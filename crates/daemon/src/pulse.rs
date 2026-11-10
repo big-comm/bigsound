@@ -248,6 +248,19 @@ mod tests {
     }
 
     #[test]
+    fn unusable_node_id_is_absent() {
+        let mut graph = graph("BigSound");
+        let sink = &mut graph.sinks[1];
+        for bad in ["", "x12", "-1", "4294967296"] {
+            sink.properties.insert("object.id".into(), bad.into());
+            assert_eq!(sink.node_id(), None, "{bad:?}");
+        }
+        sink.properties.remove("object.id");
+        assert_eq!(sink.node_id(), None);
+        assert!(graph.sink("speaker-a").is_none());
+    }
+
+    #[test]
     fn unlinked_output_has_no_device() {
         let mut graph = graph("BigSound");
         graph.inputs[1].sink = None;
