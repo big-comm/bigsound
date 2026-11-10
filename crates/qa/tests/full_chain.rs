@@ -1,6 +1,7 @@
-use bigsound_qa::{bundled_profiles, stimulus, Chain};
+use bigsound_qa::{bundled_profiles, db, stimulus, tone_amplitude, Chain};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::time::Instant;
 
 thread_local! {
     static TRACK: Cell<bool> = const { Cell::new(false) };
@@ -40,8 +41,8 @@ fn all_profiles_stay_finite_and_obey_sample_peak_ceiling_at_all_rates() {
     ] {
         let mut chain = Chain::new(rate);
         for (name, params) in &profiles {
-            chain.reset();
             chain.apply(params);
+            chain.reset();
             let ceiling = 10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0);
             let mut seed = 0x13579bdf;
             for i in 0..16384 {
@@ -116,4 +117,98 @@ fn mono_content_remains_centred_with_every_profile() {
             assert!((l - r).abs() < 1e-6);
         }
     }
+}
+
+#[test]
+fn silence_after_noise_has_no_subnormals() {
+    const RATE: usize = 48000;
+    let bigsound = bundled_profiles()
+        .into_iter()
+        .find(|(name, _)| name == "BigSound")
+        .expect("BigSound profile")
+        .1;
+    for clarity_mix in [None, Some(0.0)] {
+        let mut params = bigsound.clone();
+        if let Some(mix) = clarity_mix {
+            params.insert("bigclarity:mix".into(), mix);
+        }
+        let mut chain = Chain::new(RATE as f32);
+        chain.apply(&params);
+        let mut seed = 99;
+        let start = Instant::now();
+        for _ in 0..RATE {
+            chain.process([stimulus(&mut seed) * 0.5, stimulus(&mut seed) * 0.5]);
+        }
+        let noise = start.elapsed().as_secs_f64();
+        let mut subnormal = 0;
+        let start = Instant::now();
+        for _ in 0..20 * RATE {
+            for out in chain.process([0.0, 0.0]) {
+                subnormal += usize::from(out.is_subnormal());
+            }
+        }
+        let silence = start.elapsed().as_secs_f64() / 20.0;
+        // Timing depends on the machine and build profile, so it is reported, not asserted.
+        eprintln!(
+            "clarity mix {clarity_mix:?}: silence/noise time {:.2}",
+            silence / noise
+        );
+        assert_eq!(subnormal, 0, "clarity mix {clarity_mix:?}");
+    }
+}
+
+#[test]
+fn bigsound_profile_keeps_its_loudness() {
+    let bigsound = bundled_profiles()
+        .into_iter()
+        .find(|(name, _)| name == "BigSound")
+        .expect("BigSound profile")
+        .1;
+    // Gain of the profile for a 1 kHz sine, in dB, per input level.
+    for (level, expected) in [(-40.0, 10.5), (-20.0, 10.5), (-6.0, 4.9)] {
+        let mut chain = Chain::new(48000.0);
+        chain.apply(&bigsound);
+        let amplitude = 10f64.powf(level / 20.0);
+        let out: Vec<f32> = (0..96000)
+            .map(|n| {
+                let x = (amplitude * (std::f64::consts::TAU * 1000.0 * n as f64 / 48000.0).sin())
+                    as f32;
+                chain.process([x, x])[0]
+            })
+            .skip(48000)
+            .collect();
+        let gain = db(tone_amplitude(&out, 1000.0, 48000.0) / amplitude);
+        eprintln!("BigSound gain at {level} dBFS: {gain:.2} dB");
+        assert!((gain - expected).abs() <= 0.5, "{level} dBFS: {gain:.2} dB");
+    }
+}
+
+#[test]
+fn profile_switch_ramps_without_steps() {
+    let profiles = bundled_profiles();
+    let get = |name: &str| &profiles.iter().find(|(n, _)| n == name).expect(name).1;
+    let (quiet, loud) = (get("Studio Reference"), get("Punchy"));
+    // A 100 Hz sine changes by at most this much between samples, times the gain.
+    let input = |n: usize| 0.1 * (std::f32::consts::TAU * 100.0 * n as f32 / 48000.0).sin();
+    let largest_step = |switching: bool| {
+        let mut chain = Chain::new(48000.0);
+        chain.apply(loud);
+        chain.reset();
+        let mut previous = 0.0_f32;
+        let mut largest = 0.0_f32;
+        for n in 0..96000 {
+            if switching && n % 12000 == 0 {
+                chain.apply(if n % 24000 == 0 { quiet } else { loud });
+            }
+            let out = chain.process([input(n), input(n)])[0];
+            if n > 4800 {
+                largest = largest.max((out - previous).abs());
+            }
+            previous = out;
+        }
+        largest
+    };
+    let steady = largest_step(false);
+    let switching = largest_step(true);
+    assert!(switching <= steady * 1.5, "{switching} vs steady {steady}");
 }

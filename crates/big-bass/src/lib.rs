@@ -4,71 +4,61 @@
 //! synthesising harmonics in a band the speaker can reproduce; the brain
 //! reconstructs the missing fundamental from the harmonic series
 //! (Aarts/Larsen "phantom bass" / "missing fundamental" effect).
+//!
+//! The band below `target_freq` is normalised by its own peak envelope,
+//! `u = band / env`, so `|u| <= 1`. Chebyshev polynomials map a full-scale
+//! sine `u = cos(θ)` to `T_n(u) = cos(nθ)`: `env * Σ a_n T_n(u)` is a set of
+//! clean 2nd, 3rd and 4th harmonics whose level follows the band level, with
+//! no intermodulation from a saturator and no fundamental of its own.
 
 pub mod biquad;
+pub mod smooth;
 
 use biquad::{Biquad, BiquadCoeffs};
+use smooth::{Smoothed, SmoothedFreq};
 
-/// Anti-denormal DC seed added to inputs. Below ~1e-38 the FPU drops into
-/// sub-normal mode and slows 10-50×, causing realtime underruns on quiet
-/// passages. 1e-20 is well above that threshold yet inaudible.
-const DENORMAL_SEED: f32 = 1.0e-20;
+/// Chebyshev weights of the 2nd, 3rd and 4th harmonics.
+const A2: f32 = 0.57;
+const A3: f32 = 0.29;
+const A4: f32 = 0.14;
 
-/// Drive knob (0..=1) maps linearly to a tanh pre-gain in [DRIVE_MIN..=DRIVE_MAX].
-/// 10× max drive matches the harmonic richness of classic hardware exciters
-/// without flattening the input into a square wave.
+/// Drive (0..=1) scales the harmonic level linearly from 1× to 10×.
 const DRIVE_MIN: f32 = 1.0;
 const DRIVE_MAX: f32 = 10.0;
 
-/// Smooths the corner of the half-wave rectifier `0.5*(x + sqrt(x² + ε))`
-/// so the function is smooth at x=0. This reduces corner discontinuity,
-/// but nonlinear processing can still generate aliasing without oversampling.
-const RECTIFIER_EPS: f32 = 1.0e-3;
+/// Harmonic gain at drive 0 and mix 1. Set so the BigSound profile (drive
+/// 0.45, mix 0.35) puts the harmonics 34 dB under a bass line at the band
+/// centre.
+const HARMONIC_GAIN: f32 = 0.042;
 
-/// Compensates the amplitude loss of half-wave rectification (mean ≈ 0.5×
-/// the original peak).
-const HALFWAVE_GAIN_COMP: f32 = 2.0;
-
-/// Exponential rate of the harmonic gate `1 - exp(-k * env)`. Higher = the
-/// gate opens faster as the sidechain envelope rises. 8.0 hits ~99% open
-/// at env ≈ 0.6, soft enough to avoid AM sidebands on percussion.
-const GATE_RATE: f32 = 8.0;
-
-/// DC blocker placed on the rectifier output. 20 Hz is the conventional
-/// edge — below the audible band but high enough to converge fast.
-const DC_BLOCKER_HZ: f32 = 20.0;
-
-/// Sidechain bandpass centre, expressed as a fraction of `target_freq`.
-/// Slightly below target captures the bass content the speaker is rolling
-/// off rather than the target itself.
+/// Band whose harmonics are synthesised, centred below `target_freq` on the
+/// bass the speaker is rolling off.
 const SIDECHAIN_BAND_RATIO: f32 = 0.75;
 const SIDECHAIN_BAND_Q: f32 = 0.7;
 
-/// Harmonic bandpass centre — covers ~2nd through ~5th harmonics of `target`.
-const HARMONICS_BAND_RATIO: f32 = 2.5;
-const HARMONICS_BAND_Q: f32 = 0.5;
+/// The harmonics are high-passed at `target_freq` (4th order, removing the
+/// band itself and the DC of the even polynomials) and low-passed here,
+/// above the 4th harmonic of the band centre.
+const HARMONICS_LP_RATIO: f32 = 4.5;
 
-/// Sidechain envelope follower constants. Faster (~5 ms) attack sounds
-/// "scratchy" on percussion because the gate transitions are too abrupt
-/// and produce audible AM sidebands when the harmonics get multiplied.
-const SIDECHAIN_ATTACK_MS: f32 = 12.0;
-const SIDECHAIN_RELEASE_MS: f32 = 200.0;
+/// The envelope holds a peak for 25 ms, a half cycle at 20 Hz, so steady
+/// bass sees a constant envelope and `u` stays a clean sine.
+const ENVELOPE_HOLD_MS: f32 = 25.0;
+const ENVELOPE_RELEASE_MS: f32 = 80.0;
 
-/// Peak limiter on the make-up gain stage. 0.95 (-0.45 dBFS) leaves a
-/// sliver of headroom for the LADSPA host's own clipping; 50 ms release
-/// is fast enough not to choke transients, slow enough not to pump on
-/// sustained content.
-const LIMITER_THRESHOLD: f32 = 0.95;
-const LIMITER_RELEASE_MS: f32 = 50.0;
+/// Below -60 dBFS of band level the harmonics fade out over ~20 ms, so the
+/// noise floor is not turned into harmonics.
+const GATE_THRESHOLD: f32 = 1.0e-3;
+const GATE_MS: f32 = 20.0;
 
-use crate::biquad::finite_clamp;
+use crate::biquad::{finite_clamp, flush_denormal};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BassEnhancerParams {
     /// Lower edge of the band the speaker fails to reproduce (Hz).
     /// Typical: 80 Hz (large speaker) .. 180 Hz (laptop / phone).
     pub target_freq: f32,
-    /// Waveshaper drive — controls harmonic richness. 0..=1
+    /// Harmonic level, scaled 1× to 10× over 0..=1.
     pub drive: f32,
     /// Mix amount of the synthesised harmonics into the dry signal. 0..=1
     pub mix: f32,
@@ -80,10 +70,10 @@ pub struct BassEnhancerParams {
     /// matters for the JSON profile schema and the LADSPA bridge — both
     /// wire all controls through the same `f32` path.
     pub cut_dry_lows: f32,
-    /// Make-up gain in dB applied after the harmonic mix. Combined with
-    /// the built-in peak limiter, this raises perceived loudness without
-    /// clipping — the "FxSound-on" feel where flipping the effect on
-    /// makes everything noticeably louder. Range -12..=+12 dB. 0 = unity.
+    /// Broadband make-up gain in dB applied after the harmonic mix: the
+    /// "FxSound-on" feel where flipping the effect on makes everything
+    /// noticeably louder. Range -12..=+12 dB. 0 = unity. Peaks above
+    /// 0 dBFS pass on in float; BigLoud at the end of the chain limits them.
     pub loudness_db: f32,
     /// Pass-through.
     pub bypass: bool,
@@ -113,216 +103,147 @@ impl Default for BassEnhancerParams {
     }
 }
 
-/// Peak envelope follower with separate attack/release time constants.
-#[derive(Clone, Copy, Debug, Default)]
-struct PeakEnvelope {
-    attack_coef: f32,
+/// Peak envelope with instant attack: a new peak is held for `hold`
+/// samples, then the envelope releases exponentially. Never below `|x|`.
+#[derive(Clone, Copy, Debug)]
+pub struct PeakHold {
+    hold: u32,
+    countdown: u32,
     release_coef: f32,
     env: f32,
 }
 
-/// Single-band peak limiter with instant attack and exponential release.
-/// Holds the output peak below `threshold` by attenuating gain when an
-/// over-threshold sample arrives, then recovering toward unity. Cheap
-/// (no look-ahead, no oversampling) but sufficient as a safety net for
-/// the make-up gain stage. A future BigLoud module will replace this
-/// with a multiband stereo-linked limiter for proper loudness shaping.
-#[derive(Clone, Copy, Debug, Default)]
-struct PeakLimiter {
-    threshold: f32,
-    release_coef: f32,
-    gain: f32,
-}
-
-impl PeakLimiter {
-    fn new(sample_rate: f32, threshold: f32, release_ms: f32) -> Self {
+impl PeakHold {
+    pub fn new(sample_rate: f32, hold_ms: f32, release_ms: f32) -> Self {
         Self {
-            threshold,
-            release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
-            gain: 1.0,
-        }
-    }
-
-    #[inline]
-    fn process(&mut self, x: f32) -> f32 {
-        // Recovery is a candidate gain, still bounded by this sample's peak.
-        let recovered = 1.0 + self.release_coef * (self.gain - 1.0);
-        let allowed = if x.abs() > self.threshold {
-            self.threshold / x.abs()
-        } else {
-            1.0
-        };
-        self.gain = recovered.min(allowed);
-        x * self.gain
-    }
-
-    fn reset(&mut self) {
-        self.gain = 1.0;
-    }
-}
-
-impl PeakEnvelope {
-    fn new(sample_rate: f32, attack_ms: f32, release_ms: f32) -> Self {
-        Self {
-            attack_coef: (-1.0 / (attack_ms * 0.001 * sample_rate)).exp(),
+            hold: (hold_ms * 0.001 * sample_rate) as u32,
+            countdown: 0,
             release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
             env: 0.0,
         }
     }
 
     #[inline]
-    fn process(&mut self, x: f32) -> f32 {
+    pub fn process(&mut self, x: f32) -> f32 {
         let abs = x.abs();
-        let coef = if abs > self.env {
-            self.attack_coef
+        if abs >= self.env {
+            self.env = abs;
+            self.countdown = self.hold;
+        } else if self.countdown > 0 {
+            self.countdown -= 1;
         } else {
-            self.release_coef
-        };
-        self.env = abs + coef * (self.env - abs);
+            self.env = flush_denormal((self.env * self.release_coef).max(abs));
+        }
         self.env
     }
 
-    fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.env = 0.0;
+        self.countdown = 0;
     }
 }
 
-#[derive(Debug)]
-pub struct BassEnhancerChannel {
-    sidechain_bp: [Biquad; 2],
-    harmonics_bp: [Biquad; 2],
-    dry_hp: [Biquad; 2],
-    dc_blocker: Biquad,
-    sidechain_env: PeakEnvelope,
-    limiter: PeakLimiter,
+/// Smoothed per-sample values shared by every channel.
+#[derive(Clone, Copy)]
+struct Controls {
+    harmonic_gain: f32,
+    cut_dry_lows: f32,
     makeup_gain: f32,
 }
 
+#[derive(Debug)]
+struct BassEnhancerChannel {
+    sidechain_bp: [Biquad; 2],
+    harmonics_hp: [Biquad; 2],
+    harmonics_lp: Biquad,
+    dry_hp: [Biquad; 2],
+    envelope: PeakHold,
+    gate: f32,
+    gate_coef: f32,
+}
+
 impl BassEnhancerChannel {
-    pub fn new(sample_rate: f32) -> Self {
+    fn new(sample_rate: f32) -> Self {
         Self {
             sidechain_bp: [Biquad::default(); 2],
-            harmonics_bp: [Biquad::default(); 2],
+            harmonics_hp: [Biquad::default(); 2],
+            harmonics_lp: Biquad::default(),
             dry_hp: [Biquad::default(); 2],
-            dc_blocker: Biquad::default(),
-            // Medium attack / long release. Faster envelope (e.g. 5ms
-            // attack) sounds "scratchy" on percussion because the gate
-            // transitions are too abrupt and generate audible AM sidebands
-            // when the harmonic signal is multiplied by the gate.
-            sidechain_env: PeakEnvelope::new(
-                sample_rate,
-                SIDECHAIN_ATTACK_MS,
-                SIDECHAIN_RELEASE_MS,
-            ),
-            limiter: PeakLimiter::new(sample_rate, LIMITER_THRESHOLD, LIMITER_RELEASE_MS),
-            makeup_gain: 1.0,
+            envelope: PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS),
+            gate: 0.0,
+            gate_coef: (-1.0 / (GATE_MS * 0.001 * sample_rate)).exp(),
         }
     }
 
-    pub fn reset(&mut self) {
-        for f in &mut self.sidechain_bp {
+    fn reset(&mut self) {
+        for f in self
+            .sidechain_bp
+            .iter_mut()
+            .chain(&mut self.harmonics_hp)
+            .chain(&mut self.dry_hp)
+        {
             f.reset();
         }
-        for f in &mut self.harmonics_bp {
-            f.reset();
-        }
-        for f in &mut self.dry_hp {
-            f.reset();
-        }
-        self.dc_blocker.reset();
-        self.sidechain_env.reset();
-        self.limiter.reset();
+        self.harmonics_lp.reset();
+        self.envelope.reset();
+        self.gate = 0.0;
     }
 
-    fn update_coeffs(&mut self, sample_rate: f32, params: &BassEnhancerParams) {
-        let target = params.target_freq;
-        self.makeup_gain = 10.0_f32.powf(params.loudness_db / 20.0);
-
+    fn set_target(&mut self, sample_rate: f32, target: f32) {
         let sc_coeffs =
             BiquadCoeffs::bandpass(sample_rate, target * SIDECHAIN_BAND_RATIO, SIDECHAIN_BAND_Q);
         for f in &mut self.sidechain_bp {
             f.set_coeffs(sc_coeffs);
         }
 
-        let hb_coeffs =
-            BiquadCoeffs::bandpass(sample_rate, target * HARMONICS_BAND_RATIO, HARMONICS_BAND_Q);
-        for f in &mut self.harmonics_bp {
-            f.set_coeffs(hb_coeffs);
+        // The same cascade of two Butterworth sections high-passes the
+        // harmonics and the dry signal.
+        let hp = BiquadCoeffs::highpass(sample_rate, target, 0.707);
+        for f in self.harmonics_hp.iter_mut().chain(&mut self.dry_hp) {
+            f.set_coeffs(hp);
         }
-
-        // Optional dry HP — Linkwitz-Riley-ish pair of Butterworths.
-        let dry_coeffs = BiquadCoeffs::highpass(sample_rate, target, 0.707);
-        for f in &mut self.dry_hp {
-            f.set_coeffs(dry_coeffs);
-        }
-
-        self.dc_blocker
-            .set_coeffs(BiquadCoeffs::highpass(sample_rate, DC_BLOCKER_HZ, 0.707));
+        self.harmonics_lp.set_coeffs(BiquadCoeffs::lowpass(
+            sample_rate,
+            target * HARMONICS_LP_RATIO,
+            0.707,
+        ));
     }
 
     #[inline]
-    pub fn process(&mut self, input: f32, params: &BassEnhancerParams) -> f32 {
-        let input = if input.is_finite() {
-            input.clamp(-16.0, 16.0)
+    fn process(&mut self, input: f32, controls: Controls) -> f32 {
+        let mut band = input;
+        for f in &mut self.sidechain_bp {
+            band = f.process(band);
+        }
+
+        let env = self.envelope.process(band);
+        let open = if env > GATE_THRESHOLD { 1.0 } else { 0.0 };
+        self.gate = flush_denormal(open + self.gate_coef * (self.gate - open));
+
+        let harmonics = if env > 0.0 {
+            let u = band / env;
+            let u2 = u * u;
+            let t2 = 2.0 * u2 - 1.0;
+            let t3 = u * (4.0 * u2 - 3.0);
+            let t4 = 8.0 * u2 * (u2 - 1.0) + 1.0;
+            env * (A2 * t2 + A3 * t3 + A4 * t4)
         } else {
             0.0
         };
-        if params.bypass {
-            return input;
-        }
-
-        let input_safe = input + DENORMAL_SEED;
-
-        // 1. Isolate the band to enhance.
-        let mut sc = input_safe;
-        for f in &mut self.sidechain_bp {
-            sc = f.process(sc);
-        }
-
-        // 2. Track sidechain envelope (drives the gate later).
-        let env = self.sidechain_env.process(sc);
-
-        // 3. Smooth half-wave rectifier (Aarts NLD, smoothed):
-        //    f(x) = 0.5 * (x + sqrt(x² + ε)), ε rounds the corner at x=0.
-        //    `tanh` after caps amplitude.
-        let drive = DRIVE_MIN + params.drive * (DRIVE_MAX - DRIVE_MIN);
-        let scaled = drive * sc;
-        let smooth_abs = (scaled * scaled + RECTIFIER_EPS).sqrt();
-        let smooth_halfwave = 0.5 * (scaled + smooth_abs);
-        let rectified = smooth_halfwave.tanh();
-
-        // 4. Block DC introduced by rectification.
-        let no_dc = self.dc_blocker.process(rectified);
-
-        // 5. Bandpass to keep only the harmonic series (2nd..5th).
-        let mut harm = no_dc;
-        for f in &mut self.harmonics_bp {
+        let mut harm = harmonics * self.gate;
+        for f in &mut self.harmonics_hp {
             harm = f.process(harm);
         }
+        harm = self.harmonics_lp.process(harm);
 
-        // 6. Gate harmonics by sidechain envelope: `1 - exp(-k*env)` rises
-        //    smoothly from 0 to 1 with no plateau-clipping.
-        let gate = 1.0 - (-env * GATE_RATE).exp();
-        let harm_out = harm * gate;
+        // The dry high-pass always runs, so toggling it crossfades.
+        let mut cut = input;
+        for f in &mut self.dry_hp {
+            cut = f.process(cut);
+        }
+        let dry = input + controls.cut_dry_lows * (cut - input);
 
-        // 7. Optional cut of un-reproducible lows on the dry signal.
-        let dry = if params.cut_dry_lows > 0.5 {
-            let mut d = input_safe;
-            for f in &mut self.dry_hp {
-                d = f.process(d);
-            }
-            d
-        } else {
-            input
-        };
-
-        let enhanced = dry + params.mix * HALFWAVE_GAIN_COMP * harm_out;
-
-        // Make-up gain: this is what gives BigSound the "feel louder"
-        // perception that's expected from a FxSound-style enhancer.
-        // The limiter immediately after catches any peaks that would
-        // clip, so we can push hard without distortion.
-        self.limiter.process(enhanced * self.makeup_gain)
+        (dry + controls.harmonic_gain * harm) * controls.makeup_gain
     }
 }
 
@@ -330,7 +251,11 @@ impl BassEnhancerChannel {
 pub struct BassEnhancer {
     channels: Vec<BassEnhancerChannel>,
     sample_rate: f32,
-    params: BassEnhancerParams,
+    bypass: bool,
+    target_freq: SmoothedFreq,
+    harmonic_gain: Smoothed,
+    cut_dry_lows: Smoothed,
+    makeup_gain: Smoothed,
 }
 
 impl BassEnhancer {
@@ -339,31 +264,43 @@ impl BassEnhancer {
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
         let mut s = Self {
             channels: (0..num_channels)
                 .map(|_| BassEnhancerChannel::new(sample_rate))
                 .collect(),
             sample_rate,
-            params,
+            bypass: false,
+            target_freq: SmoothedFreq::new(sample_rate, 100.0),
+            harmonic_gain: Smoothed::new(sample_rate, 0.0),
+            cut_dry_lows: Smoothed::new(sample_rate, 0.0),
+            makeup_gain: Smoothed::new(sample_rate, 1.0),
         };
-        for ch in &mut s.channels {
-            ch.update_coeffs(sample_rate, &s.params);
-        }
+        s.set_params(params);
+        s.reset();
         s
     }
 
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, params: BassEnhancerParams) {
-        let params = params.sanitised();
-        self.params = params;
-        for ch in &mut self.channels {
-            ch.update_coeffs(self.sample_rate, &self.params);
-        }
+        let p = params.sanitised();
+        self.bypass = p.bypass;
+        self.target_freq.set(p.target_freq);
+        let drive = DRIVE_MIN + p.drive * (DRIVE_MAX - DRIVE_MIN);
+        self.harmonic_gain.set(p.mix * HARMONIC_GAIN * drive);
+        self.cut_dry_lows
+            .set(if p.cut_dry_lows > 0.5 { 1.0 } else { 0.0 });
+        self.makeup_gain.set(10.0_f32.powf(p.loudness_db / 20.0));
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
+        self.harmonic_gain.snap();
+        self.cut_dry_lows.snap();
+        self.makeup_gain.snap();
+        let target = self.target_freq.snap();
         for ch in &mut self.channels {
             ch.reset();
+            ch.set_target(self.sample_rate, target);
         }
     }
 
@@ -371,8 +308,28 @@ impl BassEnhancer {
     /// `frame.len()` must equal the channel count.
     #[inline]
     pub fn process_frame(&mut self, frame: &mut [f32]) {
+        for sample in frame.iter_mut() {
+            *sample = if sample.is_finite() {
+                sample.clamp(-16.0, 16.0)
+            } else {
+                0.0
+            };
+        }
+        if self.bypass {
+            return;
+        }
+        if let Some(target) = self.target_freq.tick() {
+            for ch in &mut self.channels {
+                ch.set_target(self.sample_rate, target);
+            }
+        }
+        let controls = Controls {
+            harmonic_gain: self.harmonic_gain.tick(),
+            cut_dry_lows: self.cut_dry_lows.tick(),
+            makeup_gain: self.makeup_gain.tick(),
+        };
         for (ch, sample) in self.channels.iter_mut().zip(frame.iter_mut()) {
-            *sample = ch.process(*sample, &self.params);
+            *sample = ch.process(*sample, controls);
         }
     }
 
@@ -430,8 +387,6 @@ mod tests {
     fn silence_in_silence_out_within_tolerance() {
         let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
         let output = process_mono(&mut enh, &vec![0.0; 4096]);
-        // Steady-state output on silence must be tiny — the only
-        // contribution is the anti-denormal seed propagating through.
         let tail_max = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
         assert!(tail_max < 1.0e-3, "tail max = {tail_max}");
     }
@@ -441,24 +396,6 @@ mod tests {
         let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
         let output = process_mono(&mut enh, &sine(120.0, 4096, SR));
         assert!(output.iter().all(|x| x.is_finite()));
-    }
-
-    #[test]
-    fn limiter_caps_loud_makeup_below_unity() {
-        let mut enh = BassEnhancer::new(
-            1,
-            SR,
-            BassEnhancerParams {
-                loudness_db: 12.0,
-                drive: 1.0,
-                mix: 1.0,
-                ..Default::default()
-            },
-        );
-        let input: Vec<f32> = sine(100.0, 4096, SR).iter().map(|x| x * 1.8).collect();
-        let output = process_mono(&mut enh, &input);
-        let peak = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(peak <= 1.0, "limiter let peak through: {peak}");
     }
 
     #[test]

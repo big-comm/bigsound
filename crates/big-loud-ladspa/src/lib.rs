@@ -1,5 +1,7 @@
 //! LADSPA wrapper for BigLoud — stereo plugin (2 in / 2 out) so the
-//! compressor can detect stereo-linked peaks and preserve the image.
+//! compressor can detect stereo-linked peaks and preserve the image. The
+//! `latency` output port reports the limiter lookahead delay in samples;
+//! `volume_l`/`volume_r` take the sink volume ahead of the limiter.
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]
@@ -7,10 +9,9 @@
 use big_loud::{LoudnessParams, LoudnessProcessor};
 use ladspa_wrapper::{
     c_char, c_ulong, c_void, read_control, CCharPtrArray, Descriptor, PortRangeHint,
-    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_HIGH,
-    LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_HINT_DEFAULT_MIDDLE, LADSPA_PORT_AUDIO,
-    LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT, LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE,
-    NO_HINT,
+    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_1,
+    LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL,
+    LADSPA_PORT_INPUT, LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
 
 // Port layout ---------------------------------------------------------------
@@ -22,7 +23,10 @@ const PORT_AUDIO_IN_L: usize = 3;
 const PORT_AUDIO_IN_R: usize = 4;
 const PORT_AUDIO_OUT_L: usize = 5;
 const PORT_AUDIO_OUT_R: usize = 6;
-const PORT_COUNT: usize = 7;
+const PORT_LATENCY: usize = 7;
+const PORT_VOLUME_L: usize = 8;
+const PORT_VOLUME_R: usize = 9;
+const PORT_COUNT: usize = 10;
 
 static PORT_DESCRIPTORS: [i32; PORT_COUNT] = [
     LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
@@ -32,6 +36,9 @@ static PORT_DESCRIPTORS: [i32; PORT_COUNT] = [
     LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO,
     LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
     LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
+    LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL,
+    LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
+    LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
 ];
 
 static PORT_NAME_AMOUNT: &[u8] = b"amount\0";
@@ -41,6 +48,9 @@ static PORT_NAME_INPUT_L: &[u8] = b"Input_L\0";
 static PORT_NAME_INPUT_R: &[u8] = b"Input_R\0";
 static PORT_NAME_OUTPUT_L: &[u8] = b"Output_L\0";
 static PORT_NAME_OUTPUT_R: &[u8] = b"Output_R\0";
+static PORT_NAME_LATENCY: &[u8] = b"latency\0";
+static PORT_NAME_VOLUME_L: &[u8] = b"volume_l\0";
+static PORT_NAME_VOLUME_R: &[u8] = b"volume_r\0";
 
 static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
     PORT_NAME_AMOUNT.as_ptr() as *const c_char,
@@ -50,6 +60,9 @@ static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
     PORT_NAME_INPUT_R.as_ptr() as *const c_char,
     PORT_NAME_OUTPUT_L.as_ptr() as *const c_char,
     PORT_NAME_OUTPUT_R.as_ptr() as *const c_char,
+    PORT_NAME_LATENCY.as_ptr() as *const c_char,
+    PORT_NAME_VOLUME_L.as_ptr() as *const c_char,
+    PORT_NAME_VOLUME_R.as_ptr() as *const c_char,
 ]);
 
 static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
@@ -61,13 +74,12 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 0.0,
         upper_bound: 1.0,
     },
-    // ceiling_db: -3..=0, middle of range used as default; filter-chain
-    // config overrides anyway.
+    // ceiling_db: -12..=0, default high (-3); filter-chain config sets -1.
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
-            | LADSPA_HINT_DEFAULT_MIDDLE,
-        lower_bound: -3.0,
+            | LADSPA_HINT_DEFAULT_HIGH,
+        lower_bound: -12.0,
         upper_bound: 0.0,
     },
     // mix: 0..=1, default 1 (fully wet)
@@ -82,6 +94,23 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
     NO_HINT,
     NO_HINT,
     NO_HINT,
+    // latency: output, samples.
+    NO_HINT,
+    // volume_l, volume_r: linear 0..=4, default 1.
+    PortRangeHint {
+        hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
+            | LADSPA_HINT_BOUNDED_ABOVE
+            | LADSPA_HINT_DEFAULT_1,
+        lower_bound: 0.0,
+        upper_bound: 4.0,
+    },
+    PortRangeHint {
+        hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
+            | LADSPA_HINT_BOUNDED_ABOVE
+            | LADSPA_HINT_DEFAULT_1,
+        lower_bound: 0.0,
+        upper_bound: 4.0,
+    },
 ];
 
 static LABEL: &[u8] = b"big_loud\0";
@@ -117,6 +146,8 @@ static DESCRIPTOR: Descriptor = Descriptor {
 struct Instance {
     processor: LoudnessProcessor,
     last_params: LoudnessParams,
+    /// Set by activate(): the next run() lands the controls on their values.
+    pending_reset: bool,
     port_amount: *const f32,
     port_ceiling: *const f32,
     port_mix: *const f32,
@@ -124,6 +155,9 @@ struct Instance {
     port_audio_in_r: *const f32,
     port_audio_out_l: *mut f32,
     port_audio_out_r: *mut f32,
+    port_latency: *mut f32,
+    port_volume_l: *const f32,
+    port_volume_r: *const f32,
 }
 
 unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) -> *mut c_void {
@@ -135,6 +169,7 @@ unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) ->
     let inst = Box::new(Instance {
         processor: LoudnessProcessor::new(sr, params),
         last_params: params,
+        pending_reset: true,
         port_amount: std::ptr::null(),
         port_ceiling: std::ptr::null(),
         port_mix: std::ptr::null(),
@@ -142,6 +177,9 @@ unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) ->
         port_audio_in_r: std::ptr::null(),
         port_audio_out_l: std::ptr::null_mut(),
         port_audio_out_r: std::ptr::null_mut(),
+        port_latency: std::ptr::null_mut(),
+        port_volume_l: std::ptr::null(),
+        port_volume_r: std::ptr::null(),
     });
     Box::into_raw(inst) as *mut c_void
 }
@@ -156,13 +194,25 @@ unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut
         PORT_AUDIO_IN_R => inst.port_audio_in_r = data,
         PORT_AUDIO_OUT_L => inst.port_audio_out_l = data,
         PORT_AUDIO_OUT_R => inst.port_audio_out_r = data,
+        PORT_LATENCY => inst.port_latency = data,
+        PORT_VOLUME_L => inst.port_volume_l = data,
+        PORT_VOLUME_R => inst.port_volume_r = data,
         _ => {}
     }
 }
 
 unsafe extern "C" fn activate(handle: *mut c_void) {
     let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.processor.reset();
+    inst.pending_reset = true;
+    unsafe { report_latency(inst) };
+}
+
+/// # Safety
+/// `port_latency` is null or a live host buffer from `connect_port`.
+unsafe fn report_latency(inst: &Instance) {
+    if !inst.port_latency.is_null() {
+        unsafe { *inst.port_latency = inst.processor.latency() as f32 };
+    }
 }
 
 unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
@@ -171,6 +221,8 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
     let amount = unsafe { read_control(inst.port_amount, 0.6) };
     let ceiling = unsafe { read_control(inst.port_ceiling, -1.0) };
     let mix = unsafe { read_control(inst.port_mix, 1.0) };
+    let volume_l = unsafe { read_control(inst.port_volume_l, 1.0) };
+    let volume_r = unsafe { read_control(inst.port_volume_r, 1.0) };
 
     let params = LoudnessParams {
         amount: amount.clamp(0.0, 1.0),
@@ -183,6 +235,12 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
         inst.processor.set_params(params);
         inst.last_params = params;
     }
+    inst.processor.set_volume(volume_l, volume_r);
+    if inst.pending_reset {
+        inst.processor.reset();
+        inst.pending_reset = false;
+    }
+    unsafe { report_latency(inst) };
 
     let n = sample_count as usize;
     if inst.port_audio_in_l.is_null()

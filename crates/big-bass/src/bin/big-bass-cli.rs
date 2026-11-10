@@ -26,7 +26,7 @@ struct Cli {
     #[arg(long, default_value_t = 100.0)]
     target: f32,
 
-    /// Waveshaper drive (0..=100) — harmonic richness
+    /// Harmonic level (0..=100), 1× to 10×
     #[arg(long, default_value_t = 60.0)]
     drive: f32,
 
@@ -39,7 +39,7 @@ struct Cli {
     cut_dry_lows: bool,
 
     /// Make-up gain in dB (-12..=+12). Positive values raise perceived
-    /// loudness; the built-in peak limiter prevents clipping.
+    /// loudness; the soft-knee limiter below keeps the WAV in range.
     #[arg(long, default_value_t = 4.0)]
     loudness: f32,
 

@@ -14,9 +14,9 @@
     "bigspace:width":         1.4,
     "bigspace:bass_keep_hz": 150.0,
     "bigspace:mix":           1.0,
-    "bigcross:amount":        0.35,
+    "bigcross:amount":        0.0,
     "bigcross:cutoff_hz":   650.0,
-    "bigcross:delay_us":    300.0,
+    "bigcross:delay_us":     55.0,
     "bigloud:amount":         0.6,
     "bigloud:ceiling_db":    -1.0,
     "bigloud:mix":            1.0

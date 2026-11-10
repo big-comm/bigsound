@@ -65,13 +65,13 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 400.0,
         upper_bound: 1500.0,
     },
-    // delay_us: 100..=500, default 280.
+    // delay_us: 0..=300, default low (75); filter-chain config sets 53.
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
-            | LADSPA_HINT_DEFAULT_MIDDLE,
-        lower_bound: 100.0,
-        upper_bound: 500.0,
+            | LADSPA_HINT_DEFAULT_LOW,
+        lower_bound: 0.0,
+        upper_bound: 300.0,
     },
     NO_HINT,
     NO_HINT,
@@ -110,6 +110,8 @@ static DESCRIPTOR: Descriptor = Descriptor {
 struct Instance {
     processor: CrossfeedProcessor,
     last_params: CrossfeedParams,
+    /// Set by activate(): the next run() lands the controls on their values.
+    pending_reset: bool,
     port_amount: *const f32,
     port_cutoff: *const f32,
     port_delay: *const f32,
@@ -128,6 +130,7 @@ unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) ->
     let inst = Box::new(Instance {
         processor: CrossfeedProcessor::new(sr, params),
         last_params: params,
+        pending_reset: true,
         port_amount: std::ptr::null(),
         port_cutoff: std::ptr::null(),
         port_delay: std::ptr::null(),
@@ -155,7 +158,7 @@ unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut
 
 unsafe extern "C" fn activate(handle: *mut c_void) {
     let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.processor.reset();
+    inst.pending_reset = true;
 }
 
 unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
@@ -163,18 +166,22 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
 
     let amount = unsafe { read_control(inst.port_amount, 0.0) };
     let cutoff = unsafe { read_control(inst.port_cutoff, 700.0) };
-    let delay = unsafe { read_control(inst.port_delay, 280.0) };
+    let delay = unsafe { read_control(inst.port_delay, 53.0) };
 
     let params = CrossfeedParams {
         amount: amount.clamp(0.0, 1.0),
         cutoff_hz: cutoff.clamp(400.0, 1500.0),
-        delay_us: delay.clamp(100.0, 500.0),
+        delay_us: delay.clamp(0.0, 300.0),
         bypass: false,
     };
 
     if params != inst.last_params {
         inst.processor.set_params(params);
         inst.last_params = params;
+    }
+    if inst.pending_reset {
+        inst.processor.reset();
+        inst.pending_reset = false;
     }
 
     let n = sample_count as usize;

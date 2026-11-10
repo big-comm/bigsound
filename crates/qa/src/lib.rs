@@ -50,7 +50,7 @@ impl Chain {
         self.cross.set_params(CrossfeedParams {
             amount: get("bigcross:amount", 0.3),
             cutoff_hz: get("bigcross:cutoff_hz", 700.0),
-            delay_us: get("bigcross:delay_us", 280.0),
+            delay_us: get("bigcross:delay_us", 53.0),
             bypass: false,
         });
         self.loud.set_params(LoudnessParams {
@@ -107,4 +107,27 @@ pub fn stimulus(seed: &mut u32) -> f32 {
     *seed ^= *seed >> 17;
     *seed ^= *seed << 5;
     (*seed as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32
+}
+
+/// Amplitude and phase (radians, relative to a sine starting at sample 0)
+/// of the `freq` component of `signal`. Exact when the signal holds a
+/// whole number of periods of every component (coherent sampling).
+pub fn tone(signal: &[f32], freq: f64, sample_rate: f64) -> (f64, f64) {
+    let w = std::f64::consts::TAU * freq / sample_rate;
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, &x) in signal.iter().enumerate() {
+        let (s, c) = (w * n as f64).sin_cos();
+        re += x as f64 * c;
+        im += x as f64 * s;
+    }
+    let scale = if freq == 0.0 { 1.0 } else { 2.0 };
+    (scale * re.hypot(im) / signal.len() as f64, re.atan2(im))
+}
+
+pub fn tone_amplitude(signal: &[f32], freq: f64, sample_rate: f64) -> f64 {
+    tone(signal, freq, sample_rate).0
+}
+
+pub fn db(x: f64) -> f64 {
+    20.0 * x.log10()
 }

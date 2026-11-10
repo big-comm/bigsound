@@ -70,7 +70,7 @@ fn run_chain(width: f32, cross_amount: f32, order: Order) -> (Vec<f32>, Vec<f32>
         CrossfeedParams {
             amount: cross_amount,
             cutoff_hz: 700.0,
-            delay_us: 280.0,
+            delay_us: 53.0,
             bypass: false,
         },
     );

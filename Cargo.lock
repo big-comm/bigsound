@@ -135,6 +135,9 @@ dependencies = [
 [[package]]
 name = "big-loud"
 version = "0.7.3"
+dependencies = [
+ "big-bass",
+]
 
 [[package]]
 name = "big-loud-ladspa"

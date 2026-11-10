@@ -3,6 +3,7 @@
 import ctypes as C
 import math
 from pathlib import Path
+import random
 import sys
 
 
@@ -18,6 +19,42 @@ class Descriptor(C.Structure):
                 ('data', C.c_void_p)] + [(n, C.c_void_p) for n in
                 ('instantiate', 'connect', 'activate', 'run', 'run_adding',
                  'adding_gain', 'deactivate', 'cleanup')]
+
+
+def port_index(d, name):
+    return next(i for i in range(d.count) if d.names[i] == name.encode())
+
+
+def check_limiter(d, handle, connect, activate, run, rate):
+    """BigLoud: reported latency, and no sample above the ceiling for noise
+    with spikes cut into irregular blocks."""
+    ports = {name: port_index(d, name) for name in
+             ('amount', 'ceiling_db', 'mix', 'volume_l', 'volume_r', 'latency',
+              'Input_L', 'Input_R', 'Output_L', 'Output_R')}
+    buffers = {name: (C.c_float * 1024)() for name in ports}
+    for name, port in ports.items():
+        connect(handle, port, buffers[name])
+    # The highest volume drives the limiter hardest.
+    for name, value in (('amount', 1.0), ('ceiling_db', -1.0), ('mix', 1.0),
+                        ('volume_l', 4.0), ('volume_r', 4.0)):
+        buffers[name][0] = value
+    activate(handle)
+    # Lookahead of round(1.5 ms) samples, less one, plus 6 for the true-peak filter.
+    latency = max(2, round(0.0015 * rate)) - 1 + 6
+    assert buffers['latency'][0] == latency, f'loud at {rate}: latency {buffers["latency"][0]}'
+    ceiling = 10 ** (-1 / 20)
+    rng = random.Random(rate)
+    peak = 0.0
+    for i in range(400):
+        block = rng.choice((1, 3, 7, 64, 127, 256, 333, 1024))
+        for channel in ('Input_L', 'Input_R'):
+            for j in range(block):
+                spike = 8.0 if rng.random() < 0.002 else 1.0
+                buffers[channel][j] = rng.uniform(-1.5, 1.5) * spike
+        run(handle, block)
+        assert buffers['latency'][0] == latency
+        peak = max(peak, *(abs(buffers[c][j]) for c in ('Output_L', 'Output_R') for j in range(block)))
+    assert peak <= ceiling + 1e-6, f'loud at {rate}: peak {peak} above ceiling {ceiling}'
 
 
 def validate(directory):
@@ -78,9 +115,13 @@ def validate(directory):
                             assert all(abs(channel[j] - buffers[inp][j]) < 1e-6 for j in range(block)), name
                             connect(handle, out, buffers[out])
                         cases += 1
+                if name == 'loud':
+                    check_limiter(d, handle, connect, activate, run, rate)
             finally:
                 cleanup(handle)
         print(f'{name}: descriptor, rate validation, null ports, controls, reset and in-place OK')
+        if name == 'loud':
+            print('loud: latency port and ceiling over irregular blocks OK')
     print(f'LADSPA: {cases} block/control/rate cases passed')
 
 
