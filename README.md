@@ -225,11 +225,11 @@ flowchart LR
 
 | Módulo | Processamento |
 |---|---|
-| BigBass | Síntese psicoacústica de harmônicos de grave |
-| BigClarity | Exciter de agudos |
-| BigSpace | Largura estéreo Mid/Side, com grave preservado no centro |
-| BigCross | Crossfeed estéreo filtrado e atrasado para fones |
-| BigLoud | Compressor estéreo vinculado e limiter de pico de amostra |
+| BigBass | Síntese psicoacústica de grave: 2º, 3º e 4º harmônicos (polinômios de Chebyshev) que seguem o nível da banda |
+| BigClarity | Exciter de agudos pelo 2º harmônico, com a banda limitada para não gerar aliasing |
+| BigSpace | Largura estéreo Mid/Side acima de uma frequência de corte, com o grave preservado no centro |
+| BigCross | Crossfeed de 1ª ordem para fones, com soma mono plana |
+| BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4× |
 
 O áudio passa pelo motor do BigSound: um processo próprio do PipeWire
 (`bigsound-filter-chain.service`, configuração em
@@ -240,12 +240,25 @@ plugin LADSPA independente. O processamento DSP validado não aloca memória
 durante processamento, atualização de parâmetros ou reset.
 
 Compare efeitos em volume moderado e com loudness equivalente. O limiter
-limita **picos de amostra**, sem garantia de true peak entre amostras. Os
-estágios não lineares não usam oversampling e podem gerar aliasing. Largura
-acima de 1,5 pode alterar a fase de material panoramizado. Crossfeed não é
-decodificação surround; **Atmos / Cinema** é um preset estéreo, sem
-decodificação Dolby Atmos ou renderização HRTF. Processamento de Bluetooth
-não recupera informação descartada pelo codec.
+olha 1,5 ms adiante e detecta picos entre amostras com sobreamostragem 4×
+(BS.1770-4): a saída fica no teto com tolerância de 0,1 dB, e o limiter
+acrescenta cerca de 1,6 ms de latência (77 amostras a 48 kHz). O volume
+do sistema é aplicado dentro do BigLoud, antes do limiter, então aumentá-lo
+não ultrapassa o teto. Os
+harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
+banda normalizada, sem intermodulação; o BigClarity limita a banda a um
+quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
+Todos os controles mudam em rampas de 20 ms, sem cliques. Largura acima de
+1,5 pode alterar a fase de material panoramizado. O atraso do crossfeed
+(0–300 µs) soma-se ao atraso do próprio filtro de sombra da cabeça;
+crossfeed não é decodificação surround e só está ativo nos perfis para fones
+(Headphones, Headphones - Cinema e Audiophile). **Atmos / Cinema**
+é um preset estéreo, sem decodificação Dolby Atmos ou renderização HRTF.
+Processamento de Bluetooth não recupera informação descartada pelo codec.
+
+Perfis salvos antes desta versão guardavam o atraso total do crossfeed; ao
+carregá-los, o BigSound subtrai o atraso do filtro (280 µs com corte em
+700 Hz viram 53 µs).
 
 ## Desenvolvimento e validação
 

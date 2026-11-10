@@ -218,7 +218,7 @@ fn slider_specs() -> Vec<SliderSpec> {
             1.0,
             0.05,
             2,
-            0.3,
+            0.0,
         ),
         spec(
             "Crossfeed Cutoff (Hz)",
@@ -232,7 +232,7 @@ fn slider_specs() -> Vec<SliderSpec> {
         ),
         spec(
             "Crossfeed Delay (µs)",
-            "Delay of the signal blended between channels",
+            "Extra delay, 0–300 µs, on top of the head-shadow filter's own delay",
             "bigcross:delay_us",
             0.0,
             300.0,
@@ -252,7 +252,7 @@ fn slider_specs() -> Vec<SliderSpec> {
         ),
         spec(
             "Output Ceiling (dB)",
-            "Sample-peak ceiling; does not measure inter-sample true peaks",
+            "Peak ceiling, including peaks between samples (4× true-peak detection)",
             "bigloud:ceiling_db",
             -12.0,
             0.0,

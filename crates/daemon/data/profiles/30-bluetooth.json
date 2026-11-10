@@ -1,6 +1,6 @@
 {
   "name": "Bluetooth",
-  "description": "Bass and treble enhancement with moderate crossfeed for Bluetooth outputs. Processing changes the received stereo signal; it does not restore information discarded by a codec.",
+  "description": "Bass and treble enhancement for Bluetooth outputs, without crossfeed. Processing changes the received stereo signal; it does not restore information discarded by a codec.",
   "match_patterns": [
     "bluez_output\\..*",
     "bluez_sink\\..*"

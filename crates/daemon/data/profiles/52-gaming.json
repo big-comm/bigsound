@@ -1,6 +1,6 @@
 {
   "name": "Gaming",
-  "description": "Stereo widening, crossfeed and light compression for games. These effects can alter positional cues; compare with the game's own binaural processing before combining them.",
+  "description": "Stereo widening and light compression for games. Widening can alter positional cues; compare with the game's own binaural processing before combining them.",
   "match_patterns": [],
   "params": {
     "bigbass:target_freq":   80.0,

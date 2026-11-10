@@ -203,8 +203,8 @@ msgstr "Realce suave e crossfeed para escuta com fones. O crossfeed mistura entr
 msgid "Manual stereo cinema preset for headphones, combining Bauer crossfeed and bass-aware widening. No surround decoding, HRTF convolution or head tracking."
 msgstr "Preset manual de cinema estéreo para fones, combinando crossfeed Bauer e alargamento com proteção do grave. Sem decodificação surround, convolução HRTF ou rastreamento da cabeça."
 
-msgid "Bass and treble enhancement with moderate crossfeed for Bluetooth outputs. Processing changes the received stereo signal; it does not restore information discarded by a codec."
-msgstr "Realce de graves e agudos com crossfeed moderado para saídas Bluetooth. O processamento altera o sinal estéreo recebido; não restaura informação descartada por um codec."
+msgid "Bass and treble enhancement for Bluetooth outputs, without crossfeed. Processing changes the received stereo signal; it does not restore information discarded by a codec."
+msgstr "Realce de graves e agudos para saídas Bluetooth, sem crossfeed. O processamento altera o sinal estéreo recebido; não restaura informação descartada por um codec."
 
 msgid "Neutral tuning for TV / external display speakers — variable hardware, conservative defaults"
 msgstr "Tuning neutro para TVs e displays externos — hardware variável, padrões conservadores"
@@ -212,11 +212,11 @@ msgstr "Tuning neutro para TVs e displays externos — hardware variável, padr�
 msgid "Mastering-grade transparency — minimal coloration, true dynamics preserved. Use for critical listening, mixing, A/B reference. The chain becomes nearly invisible: only the peak limiter stays as a safety net."
 msgstr "Transparência de masterização — coloração mínima, dinâmica preservada. Use para escuta crítica, mixagem, referência A/B. A cadeia fica praticamente invisível: só o peak limiter permanece como rede de segurança."
 
-msgid "Stereo cinema preset with widening, crossfeed and bass enhancement. The name describes the intended character; this does not decode Dolby Atmos or render HRTF audio."
-msgstr "Preset de cinema estéreo com alargamento, crossfeed e realce de grave. O nome descreve o caráter pretendido; não decodifica Dolby Atmos nem renderiza áudio HRTF."
+msgid "Stereo cinema preset with widening and bass enhancement. The name describes the intended character; this does not decode Dolby Atmos or render HRTF audio."
+msgstr "Preset de cinema estéreo com alargamento e realce de grave. O nome descreve o caráter pretendido; não decodifica Dolby Atmos nem renderiza áudio HRTF."
 
-msgid "Stereo widening, crossfeed and light compression for games. These effects can alter positional cues; compare with the game's own binaural processing before combining them."
-msgstr "Alargamento estéreo, crossfeed e compressão leve para jogos. Esses efeitos podem alterar pistas de posição; compare com o processamento binaural do próprio jogo antes de combiná-los."
+msgid "Stereo widening and light compression for games. Widening can alter positional cues; compare with the game's own binaural processing before combining them."
+msgstr "Alargamento estéreo e compressão leve para jogos. O alargamento pode alterar pistas de posição; compare com o processamento binaural do próprio jogo antes de combiná-los."
 
 msgid "Vocal clarity boost + heavy compression for consistent talk-radio level. Stereo image kept narrow (close to mono) — speech is centred anyway and widening makes lispy sibilance worse."
 msgstr "Reforço de clareza vocal + compressão pesada para nível constante tipo talk-radio. Imagem estéreo mantida estreita (próxima do mono) — a fala já fica no centro e o alargamento piora sibilância e ceceio."
@@ -309,8 +309,8 @@ msgstr "Frequência de corte do sinal misturado entre os canais"
 msgid "Crossfeed Delay (µs)"
 msgstr "Atraso do Crossfeed (µs)"
 
-msgid "Delay of the signal blended between channels"
-msgstr "Atraso do sinal misturado entre os canais"
+msgid "Extra delay, 0–300 µs, on top of the head-shadow filter's own delay"
+msgstr "Atraso extra, de 0 a 300 µs, somado ao atraso do próprio filtro de sombra da cabeça"
 
 msgid "Compression"
 msgstr "Compressão"
@@ -318,8 +318,8 @@ msgstr "Compressão"
 msgid "Higher values reduce dynamics and raise average loudness"
 msgstr "Valores maiores reduzem a dinâmica e elevam o volume médio"
 
-msgid "Sample-peak ceiling; does not measure inter-sample true peaks"
-msgstr "Teto de pico de amostra; não mede picos entre amostras"
+msgid "Peak ceiling, including peaks between samples (4× true-peak detection)"
+msgstr "Teto de pico, incluindo picos entre amostras (detecção de true peak 4×)"
 
 msgid "Compression Mix"
 msgstr "Mix da Compressão"

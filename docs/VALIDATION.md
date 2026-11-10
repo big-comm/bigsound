@@ -53,7 +53,8 @@ wake up.
 | Layer | Evidence | Limit |
 |---|---|---|
 | Unit tests | filters, delay, peak safety, invalid values, subprocess deadlines, persistence and control validation | deterministic inputs, not all numerical possibilities |
-| Full DSP chain | all 15 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, ceiling | sample peaks, not reconstructed true peaks |
+| Full DSP chain | all 15 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling | the chain check uses sample peaks; true peaks are checked per module |
+| DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigLoud clean bass under compression and true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase | steady test tones, not programme material |
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
@@ -79,11 +80,17 @@ inside that bound. Public DSP controls clamp to the supported range;
 non-finite controls use defaults. D-Bus rejects invalid controls instead of
 advertising values different from the DSP's clamped state.
 
-The last stage is a stereo-linked **sample-peak** limiter. It does not
-implement oversampling, lookahead or inter-sample true-peak measurement.
-Bass/clarity nonlinearities can generate aliasing; downstream low-pass
-filtering cannot reverse spectral folding that already occurred. Crossfeed
-is stereo filtering and delay, without Atmos decoding or head tracking.
+The last stage is a stereo-linked limiter with 1.5 ms lookahead and 4×
+true-peak detection (BS.1770-4 Annex 2) in its detector; it adds 77
+samples of latency at 48 kHz, reported on its `latency` port. PipeWire 1.6
+reads that port but does not add it to the node's Latency parameter. The engine passes the sink volume to BigLoud's `volume_l` and
+`volume_r` controls (`capture.volumes`), ahead of the limiter, and keeps the
+stream's soft volume at 1. BigBass and BigClarity build their harmonics with
+Chebyshev polynomials of the band normalised by its peak envelope; BigClarity
+band-limits its input to a quarter of the sample rate, so its 2nd harmonic
+cannot alias. Every control ramps over 20 ms. Crossfeed is first-order
+stereo filtering plus 0–300 µs of extra delay, without Atmos decoding or
+head tracking.
 
 Before approving an audio release, listen at moderate levels with matched
 loudness against bypass, using speakers and headphones. Check vocals,
