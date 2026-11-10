@@ -49,13 +49,6 @@ const HARMONICS_BAND_Q: f32 = 0.5;
 const SIDECHAIN_ATTACK_MS: f32 = 12.0;
 const SIDECHAIN_RELEASE_MS: f32 = 200.0;
 
-/// Peak limiter on the make-up gain stage. 0.95 (-0.45 dBFS) leaves a
-/// sliver of headroom for the LADSPA host's own clipping; 50 ms release
-/// is fast enough not to choke transients, slow enough not to pump on
-/// sustained content.
-const LIMITER_THRESHOLD: f32 = 0.95;
-const LIMITER_RELEASE_MS: f32 = 50.0;
-
 use crate::biquad::{finite_clamp, flush_denormal};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,10 +68,10 @@ pub struct BassEnhancerParams {
     /// matters for the JSON profile schema and the LADSPA bridge — both
     /// wire all controls through the same `f32` path.
     pub cut_dry_lows: f32,
-    /// Make-up gain in dB applied after the harmonic mix. Combined with
-    /// the built-in peak limiter, this raises perceived loudness without
-    /// clipping — the "FxSound-on" feel where flipping the effect on
-    /// makes everything noticeably louder. Range -12..=+12 dB. 0 = unity.
+    /// Broadband make-up gain in dB applied after the harmonic mix: the
+    /// "FxSound-on" feel where flipping the effect on makes everything
+    /// noticeably louder. Range -12..=+12 dB. 0 = unity. Peaks above
+    /// 0 dBFS pass on in float; BigLoud at the end of the chain limits them.
     pub loudness_db: f32,
     /// Pass-through.
     pub bypass: bool,
@@ -116,46 +109,6 @@ struct PeakEnvelope {
     env: f32,
 }
 
-/// Single-band peak limiter with instant attack and exponential release.
-/// Holds the output peak below `threshold` by attenuating gain when an
-/// over-threshold sample arrives, then recovering toward unity. Cheap
-/// (no look-ahead, no oversampling) but sufficient as a safety net for
-/// the make-up gain stage. A future BigLoud module will replace this
-/// with a multiband stereo-linked limiter for proper loudness shaping.
-#[derive(Clone, Copy, Debug, Default)]
-struct PeakLimiter {
-    threshold: f32,
-    release_coef: f32,
-    gain: f32,
-}
-
-impl PeakLimiter {
-    fn new(sample_rate: f32, threshold: f32, release_ms: f32) -> Self {
-        Self {
-            threshold,
-            release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
-            gain: 1.0,
-        }
-    }
-
-    #[inline]
-    fn process(&mut self, x: f32) -> f32 {
-        // Recovery is a candidate gain, still bounded by this sample's peak.
-        let recovered = 1.0 + self.release_coef * (self.gain - 1.0);
-        let allowed = if x.abs() > self.threshold {
-            self.threshold / x.abs()
-        } else {
-            1.0
-        };
-        self.gain = recovered.min(allowed);
-        x * self.gain
-    }
-
-    fn reset(&mut self) {
-        self.gain = 1.0;
-    }
-}
-
 impl PeakEnvelope {
     fn new(sample_rate: f32, attack_ms: f32, release_ms: f32) -> Self {
         Self {
@@ -189,7 +142,6 @@ pub struct BassEnhancerChannel {
     dry_hp: [Biquad; 2],
     dc_blocker: Biquad,
     sidechain_env: PeakEnvelope,
-    limiter: PeakLimiter,
     makeup_gain: f32,
 }
 
@@ -209,7 +161,6 @@ impl BassEnhancerChannel {
                 SIDECHAIN_ATTACK_MS,
                 SIDECHAIN_RELEASE_MS,
             ),
-            limiter: PeakLimiter::new(sample_rate, LIMITER_THRESHOLD, LIMITER_RELEASE_MS),
             makeup_gain: 1.0,
         }
     }
@@ -226,7 +177,6 @@ impl BassEnhancerChannel {
         }
         self.dc_blocker.reset();
         self.sidechain_env.reset();
-        self.limiter.reset();
     }
 
     fn update_coeffs(&mut self, sample_rate: f32, params: &BassEnhancerParams) {
@@ -311,11 +261,7 @@ impl BassEnhancerChannel {
 
         let enhanced = dry + params.mix * HALFWAVE_GAIN_COMP * harm_out;
 
-        // Make-up gain: this is what gives BigSound the "feel louder"
-        // perception that's expected from a FxSound-style enhancer.
-        // The limiter immediately after catches any peaks that would
-        // clip, so we can push hard without distortion.
-        self.limiter.process(enhanced * self.makeup_gain)
+        enhanced * self.makeup_gain
     }
 }
 
@@ -432,24 +378,6 @@ mod tests {
         let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
         let output = process_mono(&mut enh, &sine(120.0, 4096, SR));
         assert!(output.iter().all(|x| x.is_finite()));
-    }
-
-    #[test]
-    fn limiter_caps_loud_makeup_below_unity() {
-        let mut enh = BassEnhancer::new(
-            1,
-            SR,
-            BassEnhancerParams {
-                loudness_db: 12.0,
-                drive: 1.0,
-                mix: 1.0,
-                ..Default::default()
-            },
-        );
-        let input: Vec<f32> = sine(100.0, 4096, SR).iter().map(|x| x * 1.8).collect();
-        let output = process_mono(&mut enh, &input);
-        let peak = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(peak <= 1.0, "limiter let peak through: {peak}");
     }
 
     #[test]

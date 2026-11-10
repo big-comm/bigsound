@@ -39,7 +39,7 @@ struct Cli {
     cut_dry_lows: bool,
 
     /// Make-up gain in dB (-12..=+12). Positive values raise perceived
-    /// loudness; the built-in peak limiter prevents clipping.
+    /// loudness; the soft-knee limiter below keeps the WAV in range.
     #[arg(long, default_value_t = 4.0)]
     loudness: f32,
 
