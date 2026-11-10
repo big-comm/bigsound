@@ -1,5 +1,6 @@
 //! BigLoud — single-band loudness shaping: stereo-linked feed-forward
-//! compressor with soft knee, followed by a stereo lookahead peak limiter.
+//! compressor with soft knee, followed by a stereo lookahead true-peak
+//! limiter.
 //!
 //! This is the module that gives BigSound the "FxSound feel" — when you
 //! flip it on, music feels louder and more present without the master
@@ -50,6 +51,79 @@ const DETECTOR_OFFSET_DB: f32 = 1.5;
 /// to pump.
 const LOOKAHEAD_MS: f32 = 1.5;
 const LIMITER_RELEASE_MS: f32 = 50.0;
+
+/// Polyphase 4x interpolator of ITU-R BS.1770-4 Annex 2 (48 taps, 12 per
+/// phase), as tabulated in the Recommendation.
+#[expect(
+    clippy::excessive_precision,
+    reason = "the table's decimals, each exact in f32"
+)]
+const TRUE_PEAK_PHASES: [[f32; 12]; 4] = [
+    [
+        0.001708984375,
+        0.010986328125,
+        -0.0196533203125,
+        0.033203125,
+        -0.0594482421875,
+        0.1373291015625,
+        0.97216796875,
+        -0.102294921875,
+        0.047607421875,
+        -0.026611328125,
+        0.014892578125,
+        -0.00830078125,
+    ],
+    [
+        -0.0291748046875,
+        0.029296875,
+        -0.0517578125,
+        0.089111328125,
+        -0.16650390625,
+        0.465087890625,
+        0.77978515625,
+        -0.2003173828125,
+        0.1015625,
+        -0.0582275390625,
+        0.0330810546875,
+        -0.0189208984375,
+    ],
+    [
+        -0.0189208984375,
+        0.0330810546875,
+        -0.0582275390625,
+        0.1015625,
+        -0.2003173828125,
+        0.77978515625,
+        0.465087890625,
+        -0.16650390625,
+        0.089111328125,
+        -0.0517578125,
+        0.029296875,
+        -0.0291748046875,
+    ],
+    [
+        -0.00830078125,
+        0.014892578125,
+        -0.026611328125,
+        0.047607421875,
+        -0.102294921875,
+        0.97216796875,
+        0.1373291015625,
+        -0.0594482421875,
+        0.033203125,
+        -0.0196533203125,
+        0.010986328125,
+        0.001708984375,
+    ],
+];
+
+/// The interpolated points fall between `x[t-6]` and `x[t-5]`.
+const TRUE_PEAK_DELAY: usize = 6;
+
+/// The interpolator under-reads steady tones up to fs/4 by at most 0.3 dB
+/// (fs/6 with its peaks midway between samples); the detected peak is
+/// raised by that much so such tones still stay under the ceiling.
+const TRUE_PEAK_MARGIN: f32 = 1.035;
 
 /// Floor on the level before log10, so silence maps to a finite -200 dBFS.
 const PEAK_FLOOR: f32 = 1.0e-10;
@@ -172,9 +246,33 @@ impl Compressor {
     }
 }
 
-/// Stereo-linked lookahead peak limiter.
+/// 4x oversampled peak of one channel over the interval from `x[t-6]` to
+/// `x[t-5]`, the sample included.
+#[derive(Debug, Default)]
+struct TruePeak {
+    /// `history[k]` is `x[t-k]`.
+    history: [f32; 12],
+}
+
+impl TruePeak {
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        self.history.copy_within(0..11, 1);
+        self.history[0] = x;
+        let mut peak = self.history[TRUE_PEAK_DELAY].abs();
+        for phase in &TRUE_PEAK_PHASES {
+            let y: f32 = phase.iter().zip(&self.history).map(|(h, x)| h * x).sum();
+            peak = peak.max(y.abs());
+        }
+        peak
+    }
+}
+
+/// Stereo-linked lookahead true-peak limiter.
 ///
-/// For each detector sample the allowed gain is `r = min(1, ceiling / peak)`.
+/// The detector is the 4x true peak of both channels, `TRUE_PEAK_DELAY`
+/// samples behind the input; the audio is delayed by as much more. For each
+/// detector sample the allowed gain is `r = min(1, ceiling / peak)`.
 /// The gain applied is the boxcar average over `L` samples of the sliding
 /// minimum of `r` over `L` samples, and the audio is delayed by `L - 1`:
 /// every term of the average then includes the `r` of the sample being
@@ -184,6 +282,7 @@ impl Compressor {
 /// below the average, which keeps the bound.
 #[derive(Debug)]
 struct LookaheadLimiter {
+    true_peak: [TruePeak; 2],
     window: usize,
     /// Monotonic deque of (sample index, r): r increases from front to
     /// back, the front is the window minimum. Ring of `window` slots.
@@ -208,6 +307,7 @@ impl LookaheadLimiter {
     fn new(sample_rate: f32, ceiling_db: f32, release_ms: f32) -> Self {
         let window = ((LOOKAHEAD_MS * 0.001 * sample_rate).round() as usize).max(2);
         Self {
+            true_peak: Default::default(),
             window,
             minima: vec![(0, 1.0); window],
             minima_head: 0,
@@ -215,7 +315,7 @@ impl LookaheadLimiter {
             averaged: vec![1.0; window],
             averaged_sum: window as f64,
             averaged_pos: 0,
-            delay: vec![[0.0; 2]; window - 1],
+            delay: vec![[0.0; 2]; window - 1 + TRUE_PEAK_DELAY],
             delay_pos: 0,
             now: 0,
             release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
@@ -244,7 +344,10 @@ impl LookaheadLimiter {
 
     #[inline]
     fn process_unclamped(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let peak = l.abs().max(r.abs());
+        let peak = self.true_peak[0]
+            .process(l)
+            .max(self.true_peak[1].process(r))
+            * TRUE_PEAK_MARGIN;
         let allowed = if peak > self.ceiling {
             self.ceiling / peak
         } else {
@@ -281,6 +384,7 @@ impl LookaheadLimiter {
     }
 
     fn reset(&mut self) {
+        self.true_peak = Default::default();
         self.minima_len = 0;
         self.averaged.fill(1.0);
         self.averaged_sum = self.window as f64;

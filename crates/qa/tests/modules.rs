@@ -238,3 +238,53 @@ fn loud_compresses_bass_cleanly() {
     eprintln!("loud THD at 50 Hz, -6 dBFS: {thd:.1} dB");
     assert!(thd < -60.0, "{thd:.1} dB");
 }
+
+#[test]
+fn loud_holds_true_peak_ceiling() {
+    let ceiling_db = -1.0;
+    let mut worst = f64::NEG_INFINITY;
+    for freq in [12000.0, 9600.0, 8000.0, 6000.0, 1000.0] {
+        for phase_deg in [0.0, 15.0, 30.0, 45.0, 60.0, 75.0] {
+            let mut loud = LoudnessProcessor::new(
+                SR as f32,
+                LoudnessParams {
+                    amount: 0.0,
+                    ceiling_db: ceiling_db as f32,
+                    mix: 1.0,
+                    bypass: false,
+                },
+            );
+            let phase = phase_deg / 360.0 * TAU;
+            // 0.1 s holds whole periods of every test tone.
+            let n = SR as usize / 10;
+            let settle = SR as usize / 2;
+            let out: Vec<f32> = (0..settle + n)
+                .map(|i| {
+                    let x = (2.0 * (TAU * freq * i as f64 / SR + phase).sin()) as f32;
+                    loud.process_stereo(x, x).0
+                })
+                .skip(settle)
+                .collect();
+            // A steady sine's true peak is its amplitude; the residual check
+            // proves the output is that sine.
+            let (amplitude, out_phase) = tone(&out, freq, SR);
+            let residual = out
+                .iter()
+                .enumerate()
+                .map(|(i, &y)| {
+                    let fit = amplitude * (TAU * freq * i as f64 / SR + out_phase).sin();
+                    (f64::from(y) - fit).powi(2)
+                })
+                .sum::<f64>()
+                / n as f64;
+            assert!(
+                residual.sqrt() < amplitude * 1e-3,
+                "{freq} Hz: not a clean sine"
+            );
+            let over = db(amplitude) - ceiling_db;
+            worst = worst.max(over);
+            assert!(over <= 0.1, "{freq} Hz at {phase_deg}°: {over:.3} dB over");
+        }
+    }
+    eprintln!("loud true peak, worst: {worst:+.3} dB re ceiling");
+}

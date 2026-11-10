@@ -36,8 +36,9 @@ def check_limiter(d, handle, connect, activate, run, rate):
     for name, value in (('amount', 1.0), ('ceiling_db', -1.0), ('mix', 1.0)):
         buffers[name][0] = value
     activate(handle)
-    lookahead = max(2, round(0.0015 * rate))
-    assert buffers['latency'][0] == lookahead - 1, f'loud at {rate}: latency {buffers["latency"][0]}'
+    # Lookahead of round(1.5 ms) samples, less one, plus 6 for the true-peak filter.
+    latency = max(2, round(0.0015 * rate)) - 1 + 6
+    assert buffers['latency'][0] == latency, f'loud at {rate}: latency {buffers["latency"][0]}'
     ceiling = 10 ** (-1 / 20)
     rng = random.Random(rate)
     peak = 0.0
@@ -48,7 +49,7 @@ def check_limiter(d, handle, connect, activate, run, rate):
                 spike = 8.0 if rng.random() < 0.002 else 1.0
                 buffers[channel][j] = rng.uniform(-1.5, 1.5) * spike
         run(handle, block)
-        assert buffers['latency'][0] == lookahead - 1
+        assert buffers['latency'][0] == latency
         peak = max(peak, *(abs(buffers[c][j]) for c in ('Output_L', 'Output_R') for j in range(block)))
     assert peak <= ceiling + 1e-6, f'loud at {rate}: peak {peak} above ceiling {ceiling}'
 
