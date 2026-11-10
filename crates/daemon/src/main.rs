@@ -155,6 +155,28 @@ struct Profile {
     #[serde(default)]
     match_patterns: Vec<String>,
     params: HashMap<String, f64>,
+    /// [`PROFILE_VERSION`] when SaveProfile wrote it; 0 for older saves and
+    /// for the bundled profiles.
+    #[serde(default)]
+    version: u32,
+}
+
+/// Since version 1, `bigcross:delay_us` is the delay added to the
+/// head-shadow filter's own; before, it was the total delay (100..500 µs).
+const PROFILE_VERSION: u32 = 1;
+
+/// Read a total crossfeed delay as the delay the filter does not already
+/// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
+fn migrate_crossfeed_delay(profile: &mut Profile) {
+    let cutoff = profile
+        .params
+        .get("bigcross:cutoff_hz")
+        .copied()
+        .unwrap_or(700.0);
+    if let Some(delay) = profile.params.get_mut("bigcross:delay_us") {
+        let filter = 1e6 / (2.0 * std::f64::consts::PI * cutoff);
+        *delay = (*delay - filter).round().clamp(0.0, 300.0);
+    }
 }
 
 /// `$XDG_CONFIG_HOME` (or `~/.config`) — the root under which all of
@@ -484,6 +506,14 @@ fn load_profiles() -> HashMap<String, Profile> {
                 Ok(mut p) => {
                     if !valid_display_name(&p.name) {
                         continue;
+                    }
+                    let saved_by_user = path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.starts_with("99-user-"));
+                    if saved_by_user && p.version < PROFILE_VERSION {
+                        migrate_crossfeed_delay(&mut p);
+                        p.version = PROFILE_VERSION;
                     }
                     sanitise_profile(&mut p, &path);
                     map.insert(p.name.clone(), p);
@@ -1361,6 +1391,7 @@ impl ServiceInner {
             description: "User-saved profile".to_string(),
             match_patterns: Vec::new(),
             params: cache.clone(),
+            version: PROFILE_VERSION,
         };
         drop(cache);
 
@@ -2004,6 +2035,7 @@ mod tests {
             name: "test".into(),
             description: String::new(),
             match_patterns: vec![],
+            version: 0,
             params: [
                 ("bigbass:mix".into(), 0.2),
                 ("bigcross:amount".into(), 99.0),
@@ -2015,6 +2047,28 @@ mod tests {
         sanitise_profile(&mut profile, std::path::Path::new("fixture.json"));
         assert_eq!(profile.params.len(), 1);
         assert_eq!(profile.params["bigbass:mix"], 0.2);
+    }
+
+    #[test]
+    fn saved_total_crossfeed_delay_becomes_extra_delay() {
+        let mut profile = Profile {
+            name: "Mine".into(),
+            description: String::new(),
+            match_patterns: vec![],
+            version: 0,
+            params: [
+                ("bigcross:delay_us".into(), 280.0),
+                ("bigcross:cutoff_hz".into(), 700.0),
+            ]
+            .into(),
+        };
+        migrate_crossfeed_delay(&mut profile);
+        assert_eq!(profile.params["bigcross:delay_us"], 53.0);
+        // Shorter than the filter's own delay: nothing extra.
+        profile.params.insert("bigcross:delay_us".into(), 100.0);
+        profile.params.insert("bigcross:cutoff_hz".into(), 1500.0);
+        migrate_crossfeed_delay(&mut profile);
+        assert_eq!(profile.params["bigcross:delay_us"], 0.0);
     }
 
     #[test]
