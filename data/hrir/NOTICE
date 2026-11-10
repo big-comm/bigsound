@@ -33,6 +33,7 @@ Modifications by the BigSound authors (scripts/make-hrir.py):
 - Intense uses the measurements at 47° and 313° azimuth, 0° elevation, made
   left-right symmetric. Its mono (direct + cross) and side (direct - cross)
   paths are each filtered by minimum-phase equalisers that bring their
-  1/3-octave-smoothed levels to fixed target curves, and the result is
-  truncated to 1024 taps with a 32-sample fade.
+  1/3-octave-smoothed levels to fixed target curves. Both paths are windowed
+  to 1 ms after the direct peak with a 4 ms cosine fade (342 taps), and the
+  correction is repeated six times inside that window.
 - Both sets are stored as 32-bit float.

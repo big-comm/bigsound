@@ -27,7 +27,9 @@ RATE = 48000
 FFT = 1 << 14
 NATURAL_TAPS = 256
 FADE = 32
-INTENSE_TAPS = 1024
+INTENSE_KEEP_MS = 1.0
+INTENSE_FADE_MS = 4.0
+INTENSE_ROUNDS = 6
 INTENSE_AZIMUTH = 47
 # Absolute 1/3-octave levels (dB re input) of the headphone voicing the Intense
 # set reproduces, at 1000 * 2 ** (k / 3) Hz for k = -17..13 (20 Hz to 20 kHz):
@@ -119,24 +121,30 @@ def voiced(paths):
 
     The pair is split into mono (direct + cross) and side (direct - cross)
     paths; each gets the minimum-phase filter that turns its smoothed power
-    into the target, so the measured interaural phase stays.
+    into the target, so the measured interaural phase stays. Separate mono and
+    side filters spread the recombined paths in time, heard as an echo, so
+    every round ends by windowing both paths to INTENSE_KEEP_MS after the
+    direct peak plus an INTENSE_FADE_MS fade; the next round corrects what
+    the window took away.
     """
     ll, rl, lr, rr = (spectrum(x) for x in paths)
-    direct, cross = (ll + rr) / 2, (rl + lr) / 2
-    eigen = []
-    for response, levels in ((direct + cross, MONO_DB), (direct - cross, SIDE_DB)):
-        shaped = np.fft.irfft(response, FFT)[:len(paths[0])]
-        # Smoothing spreads each correction over its neighbours; three rounds
-        # bring the smoothed result onto the target.
-        for _ in range(3):
-            power = third_octave(abs(spectrum(faded(shaped, INTENSE_TAPS))) ** 2)
-            gain = np.sqrt(target_power(levels) / power)
-            shaped = np.convolve(shaped, minimum_phase(np.clip(gain, 10 ** -1.5, 10 ** 1.5), FFT))[:FFT]
-        eigen.append(shaped)
-    d, c = (eigen[0] + eigen[1]) / 2, (eigen[0] - eigen[1]) / 2
-    d, c = faded(d, INTENSE_TAPS), faded(c, INTENSE_TAPS)
-    return (d, c, c, d)
-
+    direct = np.fft.irfft((ll + rr) / 2, FFT)
+    cross = np.fft.irfft((rl + lr) / 2, FFT)
+    start = int(np.argmax(abs(direct))) + round(INTENSE_KEEP_MS * RATE / 1000)
+    stop = start + round(INTENSE_FADE_MS * RATE / 1000)
+    window = np.zeros(FFT)
+    window[:start] = 1
+    window[start:stop] = np.cos(np.linspace(0, np.pi / 2, stop - start)) ** 2
+    for _ in range(INTENSE_ROUNDS):
+        eigen = []
+        for response, levels in ((direct + cross, MONO_DB), (direct - cross, SIDE_DB)):
+            gain = np.sqrt(target_power(levels) / third_octave(abs(spectrum(response)) ** 2))
+            filtered = np.convolve(response, minimum_phase(np.clip(gain, 10 ** -1.5, 10 ** 1.5), FFT))
+            eigen.append(filtered[:FFT])
+        direct = (eigen[0] + eigen[1]) / 2 * window
+        cross = (eigen[0] - eigen[1]) / 2 * window
+    direct, cross = direct[:stop], cross[:stop]
+    return (direct, cross, cross, direct)
 
 def normalised(paths):
     gain = 10 ** (-band_db(mono_side(paths)[0], 1000) / 20)

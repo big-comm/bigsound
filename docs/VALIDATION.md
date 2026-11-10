@@ -118,18 +118,21 @@ python3 -I scripts/make-hrir.py D1_HRIR_SOFA/D1_48K_24bit_256tap_FIR_SOFA.sofa
 The script checks the file's sha256, prints the mono and side responses
 (1/3-octave; the source relative to its mono response at 1 kHz, both sets in
 dB re input) and the interaural delay of the source and of both sets, the
-worst deviation of the intense set from its mono and side targets (2.7 dB at
-one 1/3-octave point), and writes byte-identical files for the same input.
-Measured with noise in a private session, the Headphones profile stays within
-0.45 dB RMS (mono) and 0.76 dB RMS (side) of the reference preset per
-1/3 octave from 30 Hz to 16 kHz. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
+worst deviation of the intense set from its mono and side targets, and writes
+byte-identical files for the same input. The intense set ends 5 ms after its
+direct peak: the reference preset's paths keep under -43 dB of their energy
+past that point, and a longer tail is heard as an echo. With the Headphones
+equalizer, the set is within 0.79 dB RMS (mono) and 1.0 dB RMS (side,
+100 Hz-16 kHz) of the reference preset's measured responses per 1/3 octave;
+below 100 Hz its side stays 30 dB or more under the mono instead of the
+preset's 40 dB. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
 response to the graph rate when it loads it.
 
 The private session test sends an impulse through each channel of BigSound
 with the other modules neutral and requires the captured responses of every
 mode to match the files within -40 dB: off is bit-exact, natural and intense
 came within -121 and -125 dB. The natural set has a 304 µs interaural delay
-below 1.5 kHz, the intense set 554 µs.
+below 1.5 kHz, the intense set 529 µs.
 
 ## Publication and reproducibility
 
