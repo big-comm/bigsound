@@ -12,9 +12,6 @@
 
 use big_bass::biquad::{Biquad, BiquadCoeffs};
 
-/// Anti-denormal DC seed (see big-bass for rationale).
-const DENORMAL_SEED: f32 = 1.0e-20;
-
 /// Drive knob (0..=1) maps to a tanh pre-gain in [DRIVE_MIN..=DRIVE_MAX].
 const DRIVE_MIN: f32 = 1.0;
 const DRIVE_MAX: f32 = 10.0;
@@ -114,10 +111,8 @@ impl ClarityChannel {
             return input;
         }
 
-        let input_safe = input + DENORMAL_SEED;
-
         // Isolate the high-mid band.
-        let mut hf = input_safe;
+        let mut hf = input;
         for f in &mut self.sidechain_hp {
             hf = f.process(hf);
         }
@@ -243,7 +238,6 @@ mod tests {
         );
         let input = sine(2000.0, 4096, SR);
         let output = process_mono(&mut p, &input);
-        // input + 0 * harmonics ≈ input (within denormal seed).
         for (a, b) in input[2048..].iter().zip(output[2048..].iter()) {
             assert!((a - b).abs() < 1.0e-3, "{a} vs {b}");
         }

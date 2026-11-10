@@ -1,6 +1,7 @@
 use bigsound_qa::{bundled_profiles, stimulus, Chain};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::time::Instant;
 
 thread_local! {
     static TRACK: Cell<bool> = const { Cell::new(false) };
@@ -115,5 +116,43 @@ fn mono_content_remains_centred_with_every_profile() {
             let [l, r] = chain.process([x, x]);
             assert!((l - r).abs() < 1e-6);
         }
+    }
+}
+
+#[test]
+fn silence_after_noise_has_no_subnormals() {
+    const RATE: usize = 48000;
+    let bigsound = bundled_profiles()
+        .into_iter()
+        .find(|(name, _)| name == "BigSound")
+        .expect("BigSound profile")
+        .1;
+    for clarity_mix in [None, Some(0.0)] {
+        let mut params = bigsound.clone();
+        if let Some(mix) = clarity_mix {
+            params.insert("bigclarity:mix".into(), mix);
+        }
+        let mut chain = Chain::new(RATE as f32);
+        chain.apply(&params);
+        let mut seed = 99;
+        let start = Instant::now();
+        for _ in 0..RATE {
+            chain.process([stimulus(&mut seed) * 0.5, stimulus(&mut seed) * 0.5]);
+        }
+        let noise = start.elapsed().as_secs_f64();
+        let mut subnormal = 0;
+        let start = Instant::now();
+        for _ in 0..20 * RATE {
+            for out in chain.process([0.0, 0.0]) {
+                subnormal += usize::from(out.is_subnormal());
+            }
+        }
+        let silence = start.elapsed().as_secs_f64() / 20.0;
+        // Timing depends on the machine and build profile, so it is reported, not asserted.
+        eprintln!(
+            "clarity mix {clarity_mix:?}: silence/noise time {:.2}",
+            silence / noise
+        );
+        assert_eq!(subnormal, 0, "clarity mix {clarity_mix:?}");
     }
 }

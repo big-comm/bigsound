@@ -11,6 +11,8 @@
 //! 2-3 band Linkwitz-Riley split with per-band compression — the canonical
 //! multiband-loudness architecture used by FxSound, MaxxAudio and others.
 
+use big_bass::biquad::flush_denormal;
+
 /// Compressor amount (0..=1) maps linearly onto threshold and ratio:
 ///   threshold_dB = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * amount
 ///   ratio        = RATIO_AT_ZERO + RATIO_RANGE * amount
@@ -141,7 +143,7 @@ impl Compressor {
         } else {
             self.release_coef
         };
-        self.gain_db = target_gr_db + coef * (self.gain_db - target_gr_db);
+        self.gain_db = flush_denormal(target_gr_db + coef * (self.gain_db - target_gr_db));
 
         let total_db = self.gain_db + self.makeup_db;
         let gain = 10.0_f32.powf(total_db / 20.0);

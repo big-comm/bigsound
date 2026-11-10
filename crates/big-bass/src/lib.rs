@@ -9,11 +9,6 @@ pub mod biquad;
 
 use biquad::{Biquad, BiquadCoeffs};
 
-/// Anti-denormal DC seed added to inputs. Below ~1e-38 the FPU drops into
-/// sub-normal mode and slows 10-50×, causing realtime underruns on quiet
-/// passages. 1e-20 is well above that threshold yet inaudible.
-const DENORMAL_SEED: f32 = 1.0e-20;
-
 /// Drive knob (0..=1) maps linearly to a tanh pre-gain in [DRIVE_MIN..=DRIVE_MAX].
 /// 10× max drive matches the harmonic richness of classic hardware exciters
 /// without flattening the input into a square wave.
@@ -61,7 +56,7 @@ const SIDECHAIN_RELEASE_MS: f32 = 200.0;
 const LIMITER_THRESHOLD: f32 = 0.95;
 const LIMITER_RELEASE_MS: f32 = 50.0;
 
-use crate::biquad::finite_clamp;
+use crate::biquad::{finite_clamp, flush_denormal};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BassEnhancerParams {
@@ -178,7 +173,7 @@ impl PeakEnvelope {
         } else {
             self.release_coef
         };
-        self.env = abs + coef * (self.env - abs);
+        self.env = flush_denormal(abs + coef * (self.env - abs));
         self.env
     }
 
@@ -271,10 +266,8 @@ impl BassEnhancerChannel {
             return input;
         }
 
-        let input_safe = input + DENORMAL_SEED;
-
         // 1. Isolate the band to enhance.
-        let mut sc = input_safe;
+        let mut sc = input;
         for f in &mut self.sidechain_bp {
             sc = f.process(sc);
         }
@@ -307,7 +300,7 @@ impl BassEnhancerChannel {
 
         // 7. Optional cut of un-reproducible lows on the dry signal.
         let dry = if params.cut_dry_lows > 0.5 {
-            let mut d = input_safe;
+            let mut d = input;
             for f in &mut self.dry_hp {
                 d = f.process(d);
             }
@@ -430,8 +423,6 @@ mod tests {
     fn silence_in_silence_out_within_tolerance() {
         let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
         let output = process_mono(&mut enh, &vec![0.0; 4096]);
-        // Steady-state output on silence must be tiny — the only
-        // contribution is the anti-denormal seed propagating through.
         let tail_max = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
         assert!(tail_max < 1.0e-3, "tail max = {tail_max}");
     }

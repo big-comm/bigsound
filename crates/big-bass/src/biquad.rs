@@ -14,6 +14,19 @@ pub struct BiquadCoeffs {
     pub a2: f32,
 }
 
+/// Decaying recursive state below this is zeroed: subnormal arithmetic is
+/// many times slower, and -400 dBFS is far below anything audible.
+pub const DENORMAL_FLOOR: f32 = 1.0e-20;
+
+#[inline]
+pub fn flush_denormal(x: f32) -> f32 {
+    if x.abs() < DENORMAL_FLOOR {
+        0.0
+    } else {
+        x
+    }
+}
+
 /// Clamp controls before coefficient calculation; NaN/Inf use a safe default.
 pub fn finite_clamp(value: f32, default: f32, min: f32, max: f32) -> f32 {
     if value.is_finite() {
@@ -143,8 +156,8 @@ impl Biquad {
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
         let y = self.coeffs.b0 * x + self.z1;
-        self.z1 = self.coeffs.b1 * x - self.coeffs.a1 * y + self.z2;
-        self.z2 = self.coeffs.b2 * x - self.coeffs.a2 * y;
+        self.z1 = flush_denormal(self.coeffs.b1 * x - self.coeffs.a1 * y + self.z2);
+        self.z2 = flush_denormal(self.coeffs.b2 * x - self.coeffs.a2 * y);
         y
     }
 
@@ -231,6 +244,15 @@ mod tests {
         f.reset();
         assert_eq!(f.z1, 0.0);
         assert_eq!(f.z2, 0.0);
+    }
+
+    #[test]
+    fn decayed_state_flushes_to_zero() {
+        let mut f = Biquad::new(BiquadCoeffs::lowpass(SR, 1000.0, 0.707));
+        let _ = run(&mut f, &sine(500.0, 1024, SR));
+        let tail = run(&mut f, &vec![0.0; 48000]);
+        assert_eq!(tail.last(), Some(&0.0));
+        assert_eq!((f.z1, f.z2), (0.0, 0.0));
     }
 
     #[test]
