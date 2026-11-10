@@ -191,9 +191,17 @@ o motor de novo depois de uma falha. Um motor mascarado só volta com
 
 Perfis personalizados ficam em `~/.config/bigsound/profiles/`, ou no diretório
 correspondente a `XDG_CONFIG_HOME`. Reabra a interface para incluir um perfil
-criado externamente na lista. Reaplicar um perfil ou trocar automaticamente
-de perfil substitui os ajustes manuais atuais; salve-os antes, se quiser
-reutilizá-los.
+criado externamente na lista.
+
+Ajustes feitos num perfil ficam com o dispositivo em que foram feitos: ao
+voltar a ouvir nele (outra saída, reinício do daemon ou da sessão), o
+BigSound reaplica o perfil escolhido com os controles alterados. São
+lembrados os 16 dispositivos ajustados mais recentemente, em
+`~/.config/bigsound/device-controls.json`; só as diferenças em relação ao
+perfil são guardadas, então os demais controles acompanham atualizações do
+perfil. A interface e `bigsound status` indicam quando o perfil está
+ajustado. O botão de restauração reaplica o perfil sem os ajustes. Para
+reutilizar um ajuste em outros dispositivos, salve-o como perfil.
 
 ## Cadeia de áudio
 

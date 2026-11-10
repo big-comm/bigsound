@@ -51,6 +51,7 @@
 // daemon can reach our methods — a redundant UID check inside each
 // method would not add real protection. We intentionally rely on this.
 
+mod adjustments;
 mod command;
 mod engine;
 mod pulse;
@@ -61,7 +62,7 @@ use engine::Engine;
 use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -203,6 +204,57 @@ fn enabled_state_path() -> PathBuf {
     config_base().join("bigsound").join("enabled")
 }
 
+/// The controls adjusted per listening device (see `adjustments.rs`).
+fn adjustments_path() -> PathBuf {
+    config_base().join("bigsound").join("device-controls.json")
+}
+
+fn load_adjustments() -> adjustments::Adjustments {
+    let path = adjustments_path();
+    match read_regular_file(&path, 256 * 1024) {
+        Ok(bytes) => adjustments::Adjustments::parse(&bytes).unwrap_or_else(|e| {
+            eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
+            adjustments::Adjustments::default()
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => adjustments::Adjustments::default(),
+        Err(e) => {
+            eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
+            adjustments::Adjustments::default()
+        }
+    }
+}
+
+/// Write the adjustments once the controls have been still for a second:
+/// a slider drag is one write, not one per step.
+fn save_adjustments_later(inner: &ServiceInner, requests: &Receiver<()>) {
+    const STILL: Duration = Duration::from_secs(1);
+    while requests.recv().is_ok() {
+        while let Ok(()) = requests.recv_timeout(STILL) {}
+        let json = inner
+            .adjustments
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .to_json();
+        let path = adjustments_path();
+        let saved = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| atomic_write(&path, json.as_bytes(), false));
+        if let Err(e) = saved {
+            eprintln!("bigsound-daemon: saving {}: {e}", path.display());
+        }
+    }
+}
+
+/// The controls in `cache` that `profile` sets differently or not at all.
+fn changes_from(cache: &HashMap<String, f64>, profile: &Profile) -> BTreeMap<String, f64> {
+    cache
+        .iter()
+        .filter(|(name, value)| profile.params.get(*name) != Some(*value))
+        .map(|(name, value)| (name.clone(), *value))
+        .collect()
+}
+
 fn load_enabled() -> bool {
     read_regular_file(&enabled_state_path(), 16)
         .map(|bytes| String::from_utf8_lossy(&bytes).trim() != "0")
@@ -214,7 +266,8 @@ fn save_enabled(enabled: bool) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    atomic_write(&path, if enabled { b"1\n" } else { b"0\n" }).context("persisting on/off state")
+    atomic_write(&path, if enabled { b"1\n" } else { b"0\n" }, false)
+        .context("persisting on/off state")
 }
 
 /// Make `sink` the system output, as the desktop sound menu does.
@@ -257,8 +310,12 @@ fn save_output_history(history: &[String]) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    atomic_write(&path, routing::format_history_file(history).as_bytes())
-        .context("persisting output history")
+    atomic_write(
+        &path,
+        routing::format_history_file(history).as_bytes(),
+        false,
+    )
+    .context("persisting output history")
 }
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.
@@ -299,7 +356,7 @@ fn save_output_device(target: &Option<String>) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    atomic_write(&path, target.as_deref().unwrap_or("").as_bytes())
+    atomic_write(&path, target.as_deref().unwrap_or("").as_bytes(), false)
         .context("persisting output choice")
 }
 
@@ -343,8 +400,11 @@ fn valid_profile_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ')
 }
 
-/// Write beside the destination and rename: crashes cannot leave truncated JSON.
-fn atomic_write(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+/// Write beside the destination and rename: crashes cannot leave a torn
+/// file. `durable` also flushes it to disk before returning, for files the
+/// user saved; program state (choices, history, adjustments) skips that
+/// and may lose its last change in a crash.
+fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -360,9 +420,14 @@ fn atomic_write(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
         .open(&tmp)?;
     let result = (|| {
         file.write_all(data)?;
-        file.sync_all()?;
+        if durable {
+            file.sync_all()?;
+        }
         std::fs::rename(&tmp, path)?;
-        std::fs::File::open(path.parent().unwrap_or(std::path::Path::new(".")))?.sync_all()
+        if durable {
+            std::fs::File::open(path.parent().unwrap_or(std::path::Path::new(".")))?.sync_all()?;
+        }
+        Ok(())
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -702,11 +767,15 @@ struct ServiceInner {
     /// Wakes the thread that announces state changes; holds at most one
     /// pending wake-up.
     changes: SyncSender<()>,
+    /// Controls the user adjusted per listening device. Persisted.
+    adjustments: Mutex<adjustments::Adjustments>,
+    /// Asks for the adjustments to be written; holds at most one request.
+    save_adjustments: SyncSender<()>,
 }
 
 impl ServiceInner {
     /// The node ids stay 0 until a reconcile finds the sink.
-    fn new(changes: SyncSender<()>) -> Self {
+    fn new(changes: SyncSender<()>, save_adjustments: SyncSender<()>) -> Self {
         let mut cache = HashMap::with_capacity(PARAMS.len());
         for (name, _, default) in PARAMS {
             cache.insert((*name).to_string(), *default);
@@ -734,6 +803,8 @@ impl ServiceInner {
             started: Instant::now(),
             engine: Mutex::new(engine::Status::new(Engine::Starting, "")),
             changes,
+            adjustments: Mutex::new(load_adjustments()),
+            save_adjustments,
         }
     }
 
@@ -744,33 +815,81 @@ impl ServiceInner {
         let _ = self.changes.try_send(());
     }
 
+    /// After a control change made by the user: remember the profile and
+    /// the controls that differ from it for the device listened on.
+    fn remember_adjustment(&self) {
+        let Some(device) = self
+            .listening_device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        else {
+            return;
+        };
+        let Some(profile) = self
+            .active_profile
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        else {
+            return;
+        };
+        let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let Some(changes) = self
+            .profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&profile)
+            .map(|base| changes_from(&cache, base))
+        else {
+            return;
+        };
+        let changed = self
+            .adjustments
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remember(adjustments::Adjustment {
+                device,
+                profile,
+                changes,
+            });
+        if changed {
+            // Full: a write is already pending and will include this.
+            let _ = self.save_adjustments.try_send(());
+        }
+    }
+
     fn state(&self) -> State {
         let engine = self
             .engine
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        let mut profiles: Vec<String> = self
-            .profiles
+        let profile = self
+            .active_profile
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
-            .collect();
-        profiles.sort();
+            .clone()
+            .unwrap_or_default();
+        let parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let (profiles, profile_modified) = {
+            let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+            let mut names: Vec<String> = profiles.keys().cloned().collect();
+            names.sort();
+            let modified = profiles
+                .get(&profile)
+                .is_some_and(|base| !changes_from(&parameters, base).is_empty());
+            (names, modified)
+        };
         State {
             engine: engine.engine.as_str().to_string(),
             engine_detail: engine.detail,
             node_id: self.node_id.load(Ordering::Acquire),
             enabled: self.enabled.load(Ordering::Acquire),
-            profile: self
-                .active_profile
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone()
-                .unwrap_or_default(),
+            profile,
+            profile_modified,
             profiles,
-            parameters: self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            parameters,
             devices: self
                 .devices
                 .lock()
@@ -862,13 +981,30 @@ impl ServiceInner {
                 return;
             }
             eprintln!("bigsound-daemon: listening device {:?} → '{device}'", *last);
-            *last = Some(device);
+            *last = Some(device.clone());
         }
         let text = pulse::match_text(sink);
+        let remembered = self
+            .adjustments
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&device)
+            .cloned();
         let profile = {
             let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
-            find_matching_profile(&profiles, &text)
-                .cloned()
+            // What the user left this device with: its profile as it is
+            // now, with the controls they changed.
+            let restored = remembered.and_then(|adjustment| {
+                let mut profile = profiles.get(&adjustment.profile)?.clone();
+                for (name, value) in adjustment.changes {
+                    if valid_parameter(&name, value) {
+                        profile.params.insert(name, value);
+                    }
+                }
+                Some(profile)
+            });
+            restored
+                .or_else(|| find_matching_profile(&profiles, &text).cloned())
                 .or_else(|| profiles.get("BigSound").cloned())
         };
         match profile {
@@ -1233,7 +1369,7 @@ impl ServiceInner {
         let path = dir.join(format!("99-user-{name}.json"));
         let json = serde_json::to_string_pretty(&profile)
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-        atomic_write(&path, json.as_bytes())
+        atomic_write(&path, json.as_bytes(), true)
             .map_err(|e| zbus::fdo::Error::Failed(format!("writing {}: {e}", path.display())))?;
 
         // Refresh the in-memory profiles map.
@@ -1359,6 +1495,9 @@ struct State {
     /// The profile last applied; "" before the first one.
     #[serde(with = "zbus::as_variant")]
     profile: String,
+    /// Some controls differ from `profile`.
+    #[serde(with = "zbus::as_variant")]
+    profile_modified: bool,
     #[serde(with = "zbus::as_variant")]
     profiles: Vec<String>,
     #[serde(with = "zbus::as_variant")]
@@ -1374,11 +1513,21 @@ struct State {
 #[interface(name = "com.bigcommunity.BigSound1")]
 impl BigSoundService {
     async fn set(&self, name: String, value: f64) -> zbus::fdo::Result<()> {
-        offload(&self.inner, move |inner| inner.set_control(&name, value)).await
+        offload(&self.inner, move |inner| {
+            inner.set_control(&name, value)?;
+            inner.remember_adjustment();
+            Ok(())
+        })
+        .await
     }
 
     async fn apply_profile(&self, name: String) -> zbus::fdo::Result<()> {
-        offload(&self.inner, move |inner| inner.apply_profile(&name)).await
+        offload(&self.inner, move |inner| {
+            inner.apply_profile(&name)?;
+            inner.remember_adjustment();
+            Ok(())
+        })
+        .await
     }
 
     async fn save_profile(&self, name: String) -> zbus::fdo::Result<()> {
@@ -1676,7 +1825,8 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
 
 fn main() -> Result<()> {
     let (wake, wakes) = mpsc::sync_channel(1);
-    let inner = Arc::new(ServiceInner::new(wake));
+    let (save, saves) = mpsc::sync_channel(1);
+    let inner = Arc::new(ServiceInner::new(wake, save));
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         inner
@@ -1726,6 +1876,12 @@ fn main() -> Result<()> {
     {
         let inner = Arc::clone(&inner);
         spawn("bigsound-events", move || follow_events(&inner, &received))?;
+    }
+    {
+        let inner = Arc::clone(&inner);
+        spawn("bigsound-save", move || {
+            save_adjustments_later(&inner, &saves)
+        })?;
     }
 
     let service = BigSoundService {
@@ -1914,8 +2070,8 @@ mod tests {
         let victim = dir.join("unrelated.json");
         std::fs::write(&victim, b"unchanged").unwrap();
         symlink(&victim, &target).unwrap();
-        atomic_write(&target, b"first").unwrap();
-        atomic_write(&target, b"second").unwrap();
+        atomic_write(&target, b"first", true).unwrap();
+        atomic_write(&target, b"second", false).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"second");
         assert_eq!(std::fs::read(&victim).unwrap(), b"unchanged");
         assert_eq!(

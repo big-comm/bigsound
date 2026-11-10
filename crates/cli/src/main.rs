@@ -117,6 +117,14 @@ enum OutputCmd {
     Auto,
 }
 
+/// The part of the daemon's `GetState` reply this client shows.
+#[derive(serde::Deserialize, zbus::Type)]
+#[zbus(signature = "dict")]
+struct State {
+    #[serde(default, with = "zbus::as_variant")]
+    profile_modified: bool,
+}
+
 /// Restore the default SIGPIPE disposition so that piping into `head`, `less`,
 /// etc. terminates the process silently with status 141 instead of panicking
 /// inside `println!`. Rust ignores SIGPIPE by default, which turns broken-pipe
@@ -183,7 +191,15 @@ async fn run(cli: Cli) -> Result<()> {
             } else {
                 println!("output: {output} (fixed)");
             }
-            println!("profile: {profile}");
+            let state: State = proxy
+                .call("GetState", &())
+                .await
+                .context("calling GetState")?;
+            if state.profile_modified {
+                println!("profile: {profile} (adjusted)");
+            } else {
+                println!("profile: {profile}");
+            }
         }
         Cmd::Engine {
             cmd: EngineCmd::Start,

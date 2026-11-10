@@ -71,6 +71,7 @@ class Machine:
         self.runtime = runtime
         self.config = tmp / 'config'
         self.history = self.config / 'bigsound/output-history'
+        self.adjustments = self.config / 'bigsound/device-controls.json'
         self.env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
                         XDG_CONFIG_HOME=str(self.config), XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C',
                         DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
@@ -257,6 +258,19 @@ def laptop(m):
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'speaker chosen in the sound menu: processing continues on it')
 
+    m.cli('set', 'bigbass:mix', '0.12')
+    m.sound_menu(LAPTOP)
+    m.expect(LAPTOP, 'a control adjusted on the speaker stays with the speaker')
+    assert float(m.cli('get', 'bigbass:mix')) != 0.12 and 'adjusted' not in m.cli('status')
+    m.sound_menu(SPEAKER)
+    m.expect(SPEAKER, 'back on the speaker: its profile returns with the adjusted control')
+    assert float(m.cli('get', 'bigbass:mix')) == 0.12 and '(adjusted)' in m.cli('status'), m.cli('status')
+    m.wait_for(m.adjustments.is_file, 'adjustments saved')
+    m.stop_daemon()
+    m.start_daemon()
+    m.expect(SPEAKER, 'the adjusted control survives a daemon restart')
+    assert float(m.cli('get', 'bigbass:mix')) == 0.12
+
     m.cli('output', 'set', HEADPHONES)
     m.expect(HEADPHONES, 'headphones fixed in the app')
     m.disconnect(HEADPHONES)
@@ -333,7 +347,7 @@ def main(target):
             finally:
                 machine.close()
     print('Routing: laptop and desktop; Bluetooth connect/disconnect, sound-menu choices with processing, '
-          'USB microphone ignored, fixed device, on/off, profiles per device and daemon restarts OK')
+          'USB microphone ignored, fixed device, on/off, profiles and adjusted controls per device and daemon restarts OK')
 
 
 if __name__ == '__main__':
