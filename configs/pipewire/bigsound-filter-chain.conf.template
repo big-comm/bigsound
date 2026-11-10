@@ -17,8 +17,9 @@
 #   BigClarity — treble exciter (odd-order harmonics for sparkle)
 #   BigSpace   — stereo widening (Mid/Side) with bass-keep-mono safety
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
-#   HRTF       — the speaker pair at ±30° to both ears, from the SADIE II
-#                KU100 HRIRs: natural (one pass) or intense (two passes)
+#   HRTF       — a speaker pair to both ears, from the SADIE II KU100 HRIRs:
+#                natural (±30°, neutral centre) or intense (±47°, headphone
+#                voicing)
 #   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
@@ -128,7 +129,7 @@ context.modules = [
                         name   = hrtf_nat_ll
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
                             channel  = 0
                         }
                     }
@@ -137,7 +138,7 @@ context.modules = [
                         name   = hrtf_nat_rl
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
                             channel  = 1
                         }
                     }
@@ -146,7 +147,7 @@ context.modules = [
                         name   = hrtf_nat_lr
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
                             channel  = 2
                         }
                     }
@@ -155,7 +156,7 @@ context.modules = [
                         name   = hrtf_nat_rr
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
                             channel  = 3
                         }
                     }
@@ -164,7 +165,7 @@ context.modules = [
                         name   = hrtf_int_ll
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
                             channel  = 0
                         }
                     }
@@ -173,7 +174,7 @@ context.modules = [
                         name   = hrtf_int_rl
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
                             channel  = 1
                         }
                     }
@@ -182,7 +183,7 @@ context.modules = [
                         name   = hrtf_int_lr
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
                             channel  = 2
                         }
                     }
@@ -191,7 +192,7 @@ context.modules = [
                         name   = hrtf_int_rr
                         label  = convolver
                         config = {
-                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
                             channel  = 3
                         }
                     }

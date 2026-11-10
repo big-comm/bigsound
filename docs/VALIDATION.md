@@ -116,17 +116,19 @@ python3 -I scripts/make-hrir.py D1_HRIR_SOFA/D1_48K_24bit_256tap_FIR_SOFA.sofa
 ```
 
 The script checks the file's sha256, prints the mono and side responses
-(1/3-octave, relative to the mono response at 1 kHz) and the interaural
-delay of the source and of both sets, and writes byte-identical files for
-the same input. Only 48 kHz files ship: PipeWire's convolver resamples an
-impulse response to the graph rate when it loads it.
+(1/3-octave; the source relative to its mono response at 1 kHz, both sets in
+dB re input) and the interaural delay of the source and of both sets, the
+worst deviation of the intense set from its mono and side targets (3.5 dB at
+one 1/3-octave point, 0.9 and 1.1 dB RMS with the Headphones equalizer
+against the reference preset), and writes byte-identical files for the same
+input. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
+response to the graph rate when it loads it.
 
 The private session test sends an impulse through each channel of BigSound
 with the other modules neutral and requires the captured responses of every
 mode to match the files within -40 dB: off is bit-exact, natural and intense
-came within -121 and -117 dB, with the same interaural delay (304 and 315 µs
-below 1.5 kHz) and side response at 50 Hz (-19.6 and -39.0 dB re the mono
-response at 1 kHz) as the files.
+came within -121 and -125 dB. The natural set has a 304 µs interaural delay
+below 1.5 kHz, the intense set 633 µs.
 
 ## Publication and reproducibility
 

@@ -306,7 +306,7 @@ def main(target):
                 wav.writeframes(impulses.tobytes())
             responses = {0: [[1.0], [0.0], [0.0], [1.0]]}
             for mode, name in ((1, 'natural'), (2, 'intense')):
-                responses[mode] = read_float_wav(root / f'data/hrir/sadie-d1-30deg-{name}.wav')
+                responses[mode] = read_float_wav(root / f'data/hrir/sadie-d1-{name}.wav')
             def capture_impulses(name):
                 ir_file = tmp / f'ir-{name}.raw'
                 with open(ir_file, 'wb') as ir_output:

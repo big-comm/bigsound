@@ -4,15 +4,15 @@
     python3 -I scripts/make-hrir.py D1_48K_24bit_256tap_FIR_SOFA.sofa
 
 Needs numpy and h5py. The SOFA file comes from the D1_HRIR_SOFA.zip of Zenodo
-record 12092466 and is checked by sha256. Writes data/hrir/sadie-d1-30deg-
+record 12092466 and is checked by sha256. Writes data/hrir/sadie-d1-
 {natural,intense}.wav: 4-channel float32 at 48 kHz, channels LL RL LR RR (first
-letter the speaker at ±30°, second the ear), so channel 0 and 1 feed the left
-ear and channel 2 and 3 the right ear. PipeWire's convolver resamples them to
-the graph rate.
+letter the speaker, second the ear), so channel 0 and 1 feed the left ear and
+channel 2 and 3 the right ear. PipeWire's convolver resamples them to the graph
+rate.
 
-Natural is the speaker pair equalised for a neutral centre; Intense is that
-2×2 matrix squared, the response of two passes in one. Both sets are scaled to
-0 dB mono at 1 kHz.
+Natural is the speaker pair at ±30° equalised for a neutral centre, scaled to
+0 dB mono at 1 kHz. Intense is the pair at ±47° (540 µs interaural delay) with
+its mono (L=R) and side (L=-R) responses equalised to MONO_DB and SIDE_DB.
 """
 import hashlib
 import struct
@@ -27,6 +27,17 @@ RATE = 48000
 FFT = 1 << 14
 NATURAL_TAPS = 256
 FADE = 32
+INTENSE_TAPS = 1024
+INTENSE_AZIMUTH = 47
+# Absolute 1/3-octave levels (dB re input) of the headphone voicing the Intense
+# set reproduces, at 1000 * 2 ** (k / 3) Hz for k = -17..13 (20 Hz to 20 kHz):
+# a reference preset tuned by ear (a speaker-pair HRTF applied three times and a
+# headphone correction), measured from its own filters.
+MONO_DB = (6.2, 6.2, 6.2, 6.3, 6.3, 6.3, 6.3, 6.3, 6.3, 6.2, 5.7, 4.7, 2.6, -1.0, -5.7, -9.1,
+           -15.0, -8.6, -4.6, -0.0, 5.6, 4.1, 3.5, 11.3, 7.9, 9.2, 5.2, -3.9, 8.4, -2.6, -7.7)
+SIDE_DB = (-54.7, -51.8, -48.9, -45.0, -40.3, -35.7, -30.6, -25.2, -20.0, -15.0, -10.2, -5.9,
+           -2.0, 2.0, 6.5, 11.1, 12.2, 6.0, -3.2, -7.9, -3.4, 10.5, 9.4, 9.5, 11.3, 9.1, 4.2,
+           -1.7, 8.2, -4.2, -7.6)
 # 1/3-octave points shared with docs/VALIDATION.md.
 POINTS = (50, 100, 200, 400, 700, 1000, 2000, 3000, 5000, 8000, 12000, 16000)
 
@@ -60,6 +71,7 @@ def mono_side(paths):
 
 def minimum_phase(magnitude, taps):
     """Minimum-phase FIR with the given rfft magnitude, by the real cepstrum."""
+    magnitude = np.maximum(magnitude, 1e-6)
     cepstrum = np.fft.irfft(np.log(magnitude), FFT)
     fold = np.zeros(FFT)
     fold[0] = cepstrum[0]
@@ -94,11 +106,35 @@ def centre_equaliser(paths):
     return minimum_phase(10 ** (correction / 20), NATURAL_TAPS)
 
 
-def squared(paths):
-    """The 2×2 matrix [[LL, RL], [LR, RR]] (ear × speaker) times itself."""
-    ll, rl, lr, rr = paths
-    c = np.convolve
-    return (c(ll, ll) + c(rl, lr), c(ll, rl) + c(rl, rr), c(lr, ll) + c(rr, lr), c(lr, rl) + c(rr, rr))
+def target_power(levels_db):
+    """1/3-octave levels interpolated over the FFT bins, flat beyond the ends."""
+    freqs = np.fft.rfftfreq(FFT, 1 / RATE)
+    centres = np.log2(1000 * 2 ** (np.arange(-17, 14) / 3))
+    return 10 ** (np.interp(np.log2(np.maximum(freqs, 1)), centres, levels_db) / 10)
+
+
+def voiced(paths):
+    """Symmetric pair whose smoothed mono and side powers are MONO_DB and SIDE_DB.
+
+    The pair is split into mono (direct + cross) and side (direct - cross)
+    paths; each gets the minimum-phase filter that turns its smoothed power
+    into the target, so the measured interaural phase stays.
+    """
+    ll, rl, lr, rr = (spectrum(x) for x in paths)
+    direct, cross = (ll + rr) / 2, (rl + lr) / 2
+    eigen = []
+    for response, levels in ((direct + cross, MONO_DB), (direct - cross, SIDE_DB)):
+        shaped = np.fft.irfft(response, FFT)[:len(paths[0])]
+        # Smoothing spreads each correction over its neighbours; three rounds
+        # bring the smoothed result onto the target.
+        for _ in range(3):
+            power = third_octave(abs(spectrum(faded(shaped, INTENSE_TAPS))) ** 2)
+            gain = np.sqrt(target_power(levels) / power)
+            shaped = np.convolve(shaped, minimum_phase(np.clip(gain, 10 ** -1.5, 10 ** 1.5), FFT))[:FFT]
+        eigen.append(shaped)
+    d, c = (eigen[0] + eigen[1]) / 2, (eigen[0] - eigen[1]) / 2
+    d, c = faded(d, INTENSE_TAPS), faded(c, INTENSE_TAPS)
+    return (d, c, c, d)
 
 
 def normalised(paths):
@@ -141,6 +177,17 @@ def report(name, paths, reference):
         print(f'  {label:<6}' + ''.join(f'{band_db(power, f) - reference:7.1f}' for f in POINTS))
 
 
+def target_error(paths):
+    """Worst deviation of the smoothed mono and side levels from the targets, 30 Hz–16 kHz."""
+    freqs = np.fft.rfftfreq(FFT, 1 / RATE)
+    band = (freqs >= 30) & (freqs <= 16000)
+    worst = 0.0
+    for power, levels in zip(mono_side(paths), (MONO_DB, SIDE_DB)):
+        error = 10 * np.log10(third_octave(power) / target_power(levels))
+        worst = max(worst, float(np.max(abs(error[band]))))
+    return worst
+
+
 def main(sofa):
     if hashlib.sha256(sofa.read_bytes()).hexdigest() != SOFA_SHA256:
         raise SystemExit(f'{sofa}: not the SADIE II D1 48 kHz 256-tap SOFA file')
@@ -156,15 +203,18 @@ def main(sofa):
             raise SystemExit(f'{sofa}: no single measurement at {azimuth}° azimuth, 0° elevation')
         return ir[index[0]]
 
-    left, right = at(30), at(330)
-    # Receiver 0 is the left ear.
-    measured = (left[0], right[0], left[1], right[1])
+    def pair(azimuth):
+        left, right = at(azimuth), at(360 - azimuth)
+        # Receiver 0 is the left ear.
+        return (left[0], right[0], left[1], right[1])
+
+    measured = pair(30)
     equaliser = centre_equaliser(measured)
     full = tuple(np.convolve(x, equaliser) for x in measured)
     truncated = tuple(faded(x, NATURAL_TAPS) for x in full)
     lost = max(1 - np.sum(t ** 2) / np.sum(f ** 2) for t, f in zip(truncated, full))
     natural = normalised(truncated)
-    intense = normalised(squared(natural))
+    intense = voiced(pair(INTENSE_AZIMUTH))
 
     reference = band_db(mono_side(measured)[0], 1000)
     report('SOFA', measured, reference)
@@ -175,12 +225,13 @@ def main(sofa):
     flatness = 10 * np.log10(third_octave(mono_side(natural)[0])[band])
     print(f'Natural mono 100 Hz–12 kHz: {flatness.min():+.2f} to {flatness.max():+.2f} dB; '
           f'truncation to {NATURAL_TAPS} taps drops {10 * np.log10(max(lost, 1e-30)):.0f} dB of energy')
+    print(f'Intense mono and side within {target_error(intense):.2f} dB of the targets, 30 Hz–16 kHz')
 
     out = Path(__file__).resolve().parents[1] / 'data/hrir'
     out.mkdir(parents=True, exist_ok=True)
-    write_wav(out / 'sadie-d1-30deg-natural.wav', natural)
-    write_wav(out / 'sadie-d1-30deg-intense.wav', intense)
-    print(f'Wrote {out}/sadie-d1-30deg-{{natural,intense}}.wav')
+    write_wav(out / 'sadie-d1-natural.wav', natural)
+    write_wav(out / 'sadie-d1-intense.wav', intense)
+    print(f'Wrote {out}/sadie-d1-{{natural,intense}}.wav')
 
 
 if __name__ == '__main__':
