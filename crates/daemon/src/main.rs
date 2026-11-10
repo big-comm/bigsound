@@ -130,10 +130,85 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigcross:amount", &["bigcross:amount"], 0.0),
     ("bigcross:cutoff_hz", &["bigcross:cutoff_hz"], 700.0),
     ("bigcross:delay_us", &["bigcross:delay_us"], 53.0),
+    (HRTF_MODE, &HRTF_GAINS, 0.0),
+    ("bigeq:low", &["eq_low_l:Gain", "eq_low_r:Gain"], 0.0),
+    ("bigeq:300", &["eq_300_l:Gain", "eq_300_r:Gain"], 0.0),
+    ("bigeq:1k", &["eq_1k_l:Gain", "eq_1k_r:Gain"], 0.0),
+    ("bigeq:3k", &["eq_3k_l:Gain", "eq_3k_r:Gain"], 0.0),
+    ("bigeq:6k", &["eq_6k_l:Gain", "eq_6k_r:Gain"], 0.0),
+    ("bigeq:high", &["eq_high_l:Gain", "eq_high_r:Gain"], 0.0),
     ("bigloud:amount", &["bigloud:amount"], 0.4),
     ("bigloud:ceiling_db", &["bigloud:ceiling_db"], -1.0),
     ("bigloud:mix", &["bigloud:mix"], 1.0),
 ];
+
+/// 0 off, 1 natural, 2 intense: which inputs the `hrtf_l` and `hrtf_r`
+/// mixers pass.
+const HRTF_MODE: &str = "bighrtf:mode";
+const HRTF_GAINS: [&str; 10] = [
+    "hrtf_l:Gain 1",
+    "hrtf_l:Gain 2",
+    "hrtf_l:Gain 3",
+    "hrtf_l:Gain 4",
+    "hrtf_l:Gain 5",
+    "hrtf_r:Gain 1",
+    "hrtf_r:Gain 2",
+    "hrtf_r:Gain 3",
+    "hrtf_r:Gain 4",
+    "hrtf_r:Gain 5",
+];
+/// Gains of each mixer's inputs per mode: dry, natural from the left and
+/// right speaker, intense from the left and right speaker.
+const MODE_GAINS: [[f64; 5]; 3] = [
+    [1.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0, 1.0],
+];
+
+/// The internal control values that set `public` to a validated `value`.
+fn internal_values(public: &str, value: f64) -> Vec<(&'static str, f64)> {
+    let internals = resolve_internal(public).unwrap_or_default();
+    if public == HRTF_MODE {
+        let gains = MODE_GAINS[value as usize];
+        internals
+            .iter()
+            .zip(gains.iter().cycle())
+            .map(|(&internal, &gain)| (internal, gain))
+            .collect()
+    } else {
+        internals
+            .iter()
+            .map(|&internal| (internal, value))
+            .collect()
+    }
+}
+
+/// The mixers step their gains at once, which clicks: a mode change
+/// crossfades in this many steps, one every `MODE_STEP` plus a `pw-cli` run.
+const MODE_STEPS: u32 = 16;
+const MODE_STEP: Duration = Duration::from_millis(15);
+
+/// Push the gains between modes `from` and `to`, without the last step.
+fn crossfade_mode(node_id_atom: &AtomicU32, from: f64, to: f64) -> Result<()> {
+    if from == to {
+        return Ok(());
+    }
+    let (start, end) = (
+        internal_values(HRTF_MODE, from),
+        internal_values(HRTF_MODE, to),
+    );
+    for step in 1..MODE_STEPS {
+        let t = f64::from(step) / f64::from(MODE_STEPS);
+        let values: Vec<_> = start
+            .iter()
+            .zip(&end)
+            .map(|(&(internal, a), &(_, b))| (internal, a + (b - a) * t))
+            .collect();
+        push_with_refresh(node_id_atom, &values)?;
+        thread::sleep(MODE_STEP);
+    }
+    Ok(())
+}
 
 fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
     PARAMS
@@ -161,9 +236,10 @@ struct Profile {
     version: u32,
 }
 
-/// Since version 1, `bigcross:delay_us` is the delay added to the
-/// head-shadow filter's own; before, it was the total delay (100..500 µs).
-const PROFILE_VERSION: u32 = 1;
+/// Version 1: `bigcross:delay_us` is the delay added to the head-shadow
+/// filter's own; before, it was the total delay (100..500 µs).
+/// Version 2: profiles hold the HRTF mode and the equalizer.
+const PROFILE_VERSION: u32 = 2;
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -176,6 +252,16 @@ fn migrate_crossfeed_delay(profile: &mut Profile) {
     if let Some(delay) = profile.params.get_mut("bigcross:delay_us") {
         let filter = 1e6 / (2.0 * std::f64::consts::PI * cutoff);
         *delay = (*delay - filter).round().clamp(0.0, 300.0);
+    }
+}
+
+/// Profiles saved before version 2 play without HRTF and with a flat
+/// equalizer, as they did.
+fn migrate_spatial_defaults(profile: &mut Profile) {
+    for (name, _, default) in PARAMS {
+        if name.starts_with("bighrtf:") || name.starts_with("bigeq:") {
+            profile.params.entry(name.to_string()).or_insert(*default);
+        }
     }
 }
 
@@ -400,14 +486,25 @@ fn parameter_range(name: &str) -> Option<(f64, f64)> {
         "bigcross:cutoff_hz" => (400.0, 1500.0),
         "bigcross:delay_us" => (0.0, 300.0),
         "bigloud:ceiling_db" => (-12.0, 0.0),
+        HRTF_MODE => (0.0, 2.0),
+        _ if name.starts_with("bigeq:") && resolve_internal(name).is_some() => (-12.0, 12.0),
         _ if resolve_internal(name).is_some() => (0.0, 1.0),
         _ => return None,
     })
 }
 
-fn valid_parameter(name: &str, value: f64) -> bool {
-    value.is_finite()
-        && parameter_range(name).is_some_and(|(low, high)| (low..=high).contains(&value))
+/// The value a control takes, or `None` outside its finite range. The HRTF
+/// mode rounds to a whole mode.
+fn control_value(name: &str, value: f64) -> Option<f64> {
+    // Adding 0.0 turns a rounded -0.0 into 0.0.
+    let value = if name == HRTF_MODE {
+        value.round() + 0.0
+    } else {
+        value
+    };
+    (value.is_finite()
+        && parameter_range(name).is_some_and(|(low, high)| (low..=high).contains(&value)))
+    .then_some(value)
 }
 
 fn valid_display_name(name: &str) -> bool {
@@ -465,18 +562,18 @@ fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::
 /// chain. Drops are logged so the user sees why a key was ignored.
 fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) {
     profile.params.retain(|k, v| {
-        let valid = !k.is_empty()
-            && k.len() <= 64
-            && k.chars().all(|c| c.is_ascii_graphic())
-            && valid_parameter(k, *v);
-        if !valid {
-            eprintln!(
+        let value = (!k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_graphic()))
+            .then(|| control_value(k, *v))
+            .flatten();
+        match value {
+            Some(value) => *v = value,
+            None => eprintln!(
                 "bigsound-daemon: dropping unknown/malformed param {:?} from {}",
                 k,
                 source.display()
-            );
+            ),
         }
-        valid
+        value.is_some()
     });
 }
 
@@ -511,8 +608,13 @@ fn load_profiles() -> HashMap<String, Profile> {
                         .file_name()
                         .and_then(|name| name.to_str())
                         .is_some_and(|name| name.starts_with("99-user-"));
-                    if saved_by_user && p.version < PROFILE_VERSION {
-                        migrate_crossfeed_delay(&mut p);
+                    if saved_by_user {
+                        if p.version < 1 {
+                            migrate_crossfeed_delay(&mut p);
+                        }
+                        if p.version < 2 {
+                            migrate_spatial_defaults(&mut p);
+                        }
                         p.version = PROFILE_VERSION;
                     }
                     sanitise_profile(&mut p, &path);
@@ -732,9 +834,7 @@ fn cached_control_batches(cache: &HashMap<String, f64>) -> Vec<Vec<(&'static str
             if values.len() + internals.len() > MAX_CONTROLS_PER_BATCH {
                 batches.push(std::mem::take(&mut values));
             }
-            for internal in *internals {
-                values.push((*internal, value));
-            }
+            values.extend(internal_values(public, value));
         }
     }
     if !values.is_empty() {
@@ -1028,7 +1128,7 @@ impl ServiceInner {
             let restored = remembered.and_then(|adjustment| {
                 let mut profile = profiles.get(&adjustment.profile)?.clone();
                 for (name, value) in adjustment.changes {
-                    if valid_parameter(&name, value) {
+                    if let Some(value) = control_value(&name, value) {
                         profile.params.insert(name, value);
                     }
                 }
@@ -1315,7 +1415,9 @@ impl ServiceInner {
         }
         // Commit the visible state only after PipeWire accepts the update.
         // A failed request must not be applied later by a background retry.
-        if let Err(update_error) = push_cache_to_pipewire(&self.node_id, &snapshot) {
+        let pushed = crossfade_mode(&self.node_id, previous[HRTF_MODE], snapshot[HRTF_MODE])
+            .and_then(|()| push_cache_to_pipewire(&self.node_id, &snapshot));
+        if let Err(update_error) = pushed {
             // A later batch can fail after earlier controls changed. Restore
             // the complete confirmed state before rejecting the profile.
             if let Err(rollback_error) = push_cache_to_pipewire(&self.node_id, &previous) {
@@ -1336,18 +1438,20 @@ impl ServiceInner {
 
     fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
         let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
-        if !valid_parameter(name, value) {
-            return Err(zbus::fdo::Error::InvalidArgs(format!(
+        let value = control_value(name, value).ok_or_else(|| {
+            zbus::fdo::Error::InvalidArgs(format!(
                 "unknown parameter or value outside its finite range: '{name}'"
-            )));
+            ))
+        })?;
+        if name == HRTF_MODE {
+            let previous = self.cache.lock().unwrap_or_else(|e| e.into_inner())[name];
+            if let Err(e) = crossfade_mode(&self.node_id, previous, value) {
+                // The mixers may hold gains between the two modes.
+                self.retry_push.store(true, Ordering::Release);
+                return Err(zbus::fdo::Error::Failed(e.to_string()));
+            }
         }
-        let internals = resolve_internal(name)
-            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("unknown parameter '{name}'")))?;
-        let values: Vec<_> = internals
-            .iter()
-            .map(|&internal| (internal, value))
-            .collect();
-        push_with_refresh(&self.node_id, &values)
+        push_with_refresh(&self.node_id, &internal_values(name, value))
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
         self.cache
             .lock()
@@ -1993,7 +2097,7 @@ mod tests {
     #[test]
     fn bundled_profiles_and_defaults_obey_control_ranges() {
         for (name, _, default) in PARAMS {
-            assert!(valid_parameter(name, *default), "{name}");
+            assert_eq!(control_value(name, *default), Some(*default), "{name}");
         }
         for entry in
             std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles")).unwrap()
@@ -2003,7 +2107,12 @@ mod tests {
             assert!(valid_display_name(&profile.name));
             assert_eq!(profile.params.len(), PARAMS.len());
             for (name, value) in &profile.params {
-                assert!(valid_parameter(name, *value), "{}: {name}", profile.name);
+                assert_eq!(
+                    control_value(name, *value),
+                    Some(*value),
+                    "{}: {name}",
+                    profile.name
+                );
             }
             for pattern in &profile.match_patterns {
                 assert!(Regex::new(pattern).is_ok());
@@ -2046,9 +2155,9 @@ mod tests {
     #[test]
     fn invalid_controls_and_profile_paths_are_rejected() {
         for value in [f64::NAN, f64::INFINITY, -0.1, 1.1] {
-            assert!(!valid_parameter("bigloud:amount", value));
+            assert_eq!(control_value("bigloud:amount", value), None);
         }
-        assert!(!valid_parameter("unknown", 0.5));
+        assert_eq!(control_value("unknown", 0.5), None);
         for name in ["", " ", "../private", "a/b", "a\\b", "a\n", "a∕b"] {
             assert!(!valid_profile_name(name));
         }
@@ -2099,6 +2208,44 @@ mod tests {
     }
 
     #[test]
+    fn hrtf_mode_rounds_to_mixer_gains() {
+        assert_eq!(control_value(HRTF_MODE, 1.4), Some(1.0));
+        assert_eq!(control_value(HRTF_MODE, 2.6), None);
+        assert!(control_value(HRTF_MODE, -0.4).unwrap().is_sign_positive());
+        let intense = internal_values(HRTF_MODE, 2.0);
+        assert_eq!(intense.len(), 10);
+        for (internal, gain) in intense {
+            let input = internal.chars().last().unwrap();
+            assert_eq!(
+                gain,
+                if "45".contains(input) { 1.0 } else { 0.0 },
+                "{internal}"
+            );
+        }
+        assert_eq!(
+            internal_values("bigeq:low", -12.0),
+            [("eq_low_l:Gain", -12.0), ("eq_low_r:Gain", -12.0)]
+        );
+        assert_eq!(control_value("bigeq:6k", 12.5), None);
+    }
+
+    #[test]
+    fn old_saved_profile_plays_dry_and_flat() {
+        let mut profile = Profile {
+            name: "Mine".into(),
+            description: String::new(),
+            match_patterns: vec![],
+            version: 1,
+            params: [("bigloud:amount".into(), 0.7)].into(),
+        };
+        migrate_spatial_defaults(&mut profile);
+        assert_eq!(profile.params.len(), 8);
+        assert_eq!(profile.params[HRTF_MODE], 0.0);
+        assert_eq!(profile.params["bigeq:high"], 0.0);
+        assert_eq!(profile.params["bigloud:amount"], 0.7);
+    }
+
+    #[test]
     fn control_transaction_contains_both_channels_and_rejects_injection() {
         let pod = control_pod(&[("bigbass_l:mix", 0.2), ("bigbass_r:mix", 0.2)]).unwrap();
         assert_eq!(
@@ -2116,7 +2263,7 @@ mod tests {
             .map(|(name, _, value)| (name.to_string(), *value))
             .collect();
         let batches = cached_control_batches(&cache);
-        assert_eq!(batches.len(), 2);
+        assert_eq!(batches.len(), 3);
         assert_eq!(
             batches.iter().map(Vec::len).sum::<usize>(),
             PARAMS

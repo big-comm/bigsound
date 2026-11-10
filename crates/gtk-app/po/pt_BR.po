@@ -420,6 +420,54 @@ msgstr "Crossfeed para fones"
 msgid "Dynamics and output"
 msgstr "Dinâmica e saída"
 
+msgid "Headphone spatialization"
+msgstr "Espacialização para fones"
+
+msgid "Equalizer"
+msgstr "Equalizador"
+
+msgid "Spatialization"
+msgstr "Espacialização"
+
+msgid "Plays stereo as two speakers in front of you; for headphones"
+msgstr "Reproduz o estéreo como duas caixas à sua frente; para fones"
+
+msgid "Off"
+msgstr "Desligada"
+
+msgid "Natural"
+msgstr "Natural"
+
+msgid "Intense"
+msgstr "Intensa"
+
+msgid "100 Hz"
+msgstr "100 Hz"
+
+msgid "300 Hz"
+msgstr "300 Hz"
+
+msgid "1 kHz"
+msgstr "1 kHz"
+
+msgid "3 kHz"
+msgstr "3 kHz"
+
+msgid "6 kHz"
+msgstr "6 kHz"
+
+msgid "12 kHz"
+msgstr "12 kHz"
+
+msgid "Low shelf: gain below this frequency, in dB"
+msgstr "Shelf de graves: ganho abaixo desta frequência, em dB"
+
+msgid "Gain around this frequency, in dB"
+msgstr "Ganho em torno desta frequência, em dB"
+
+msgid "High shelf: gain above this frequency, in dB"
+msgstr "Shelf de agudos: ganho acima desta frequência, em dB"
+
 msgid "Active profile: {profile}. Changes are applied live."
 msgstr "Perfil ativo: {profile}. Os ajustes são aplicados em tempo real."
 

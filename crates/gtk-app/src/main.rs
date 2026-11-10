@@ -81,6 +81,13 @@ struct SliderSpec {
     default: f64,
 }
 
+const HRTF_MODE: &str = "bighrtf:mode";
+
+/// Names of the `bighrtf:mode` values 0, 1 and 2.
+fn hrtf_modes() -> [String; 3] {
+    [tr("Off"), tr("Natural"), tr("Intense")]
+}
+
 const BASIC_PARAMS: &[&str] = &[
     "bigbass:loudness_db",
     "bigclarity:mix",
@@ -241,6 +248,76 @@ fn slider_specs() -> Vec<SliderSpec> {
             53.0,
         ),
         spec(
+            "Spatialization",
+            "Plays stereo as two speakers in front of you; for headphones",
+            HRTF_MODE,
+            0.0,
+            2.0,
+            1.0,
+            0,
+            0.0,
+        ),
+        spec(
+            "100 Hz",
+            "Low shelf: gain below this frequency, in dB",
+            "bigeq:low",
+            -12.0,
+            12.0,
+            0.5,
+            1,
+            0.0,
+        ),
+        spec(
+            "300 Hz",
+            "Gain around this frequency, in dB",
+            "bigeq:300",
+            -12.0,
+            12.0,
+            0.5,
+            1,
+            0.0,
+        ),
+        spec(
+            "1 kHz",
+            "Gain around this frequency, in dB",
+            "bigeq:1k",
+            -12.0,
+            12.0,
+            0.5,
+            1,
+            0.0,
+        ),
+        spec(
+            "3 kHz",
+            "Gain around this frequency, in dB",
+            "bigeq:3k",
+            -12.0,
+            12.0,
+            0.5,
+            1,
+            0.0,
+        ),
+        spec(
+            "6 kHz",
+            "Gain around this frequency, in dB",
+            "bigeq:6k",
+            -12.0,
+            12.0,
+            0.5,
+            1,
+            0.0,
+        ),
+        spec(
+            "12 kHz",
+            "High shelf: gain above this frequency, in dB",
+            "bigeq:high",
+            -12.0,
+            12.0,
+            0.5,
+            1,
+            0.0,
+        ),
+        spec(
             "Compression",
             "Higher values reduce dynamics and raise average loudness",
             "bigloud:amount",
@@ -311,6 +388,7 @@ fn show_about_window(parent: &impl IsA<gtk::Window>) {
             "Aphex / BBE — exciter topology (BigClarity)",
             "Benjamin Bauer (1961) — stereo crossfeed (BigCross)",
             "Robert Bristow-Johnson — RBJ biquad cookbook (all filters)",
+            "SADIE II, University of York — KU100 HRTF measurements (Apache-2.0)",
             "Linkwitz-Riley — crossover phase coherence",
         ],
     );
@@ -335,6 +413,7 @@ fn show_about_window(parent: &impl IsA<gtk::Window>) {
 enum Control {
     Scale(gtk::Scale),
     Switch(gtk::Switch),
+    Choice(adw::ComboRow),
 }
 
 type Controls = Rc<RefCell<Vec<(Control, SliderSpec)>>>;
@@ -349,6 +428,31 @@ fn build_control_row(
         .title(&spec.title)
         .subtitle(&spec.subtitle)
         .build();
+    if spec.param == HRTF_MODE {
+        let modes = hrtf_modes();
+        let names: Vec<&str> = modes.iter().map(String::as_str).collect();
+        let choice = adw::ComboRow::builder()
+            .title(&spec.title)
+            .subtitle(&spec.subtitle)
+            .model(&gtk::StringList::new(&names))
+            .build();
+        choice.set_subtitle_lines(2);
+        let client = dispatch.clone();
+        let updating = programmatic.clone();
+        choice.connect_selected_notify(move |choice| {
+            if !updating.get() && choice.selected() < 3 {
+                send(
+                    &client,
+                    choice,
+                    Command::Set(HRTF_MODE, choice.selected().into()),
+                );
+            }
+        });
+        controls
+            .borrow_mut()
+            .push((Control::Choice(choice.clone()), spec.clone()));
+        return choice.upcast();
+    }
     row.set_title_lines(1);
     row.set_subtitle_lines(2);
     if spec.param == "bigbass:cut_dry_lows" {
@@ -389,6 +493,8 @@ fn build_control_row(
             scale.set_format_value_func(|_, value| format!("{:.0}%", value * 100.0));
         } else if spec.param == "bigspace:width" {
             scale.set_format_value_func(|_, value| format!("{}×", factor_text(value)));
+        } else if spec.param.starts_with("bigeq:") {
+            scale.set_format_value_func(|_, value| decibel_text(value));
         }
         let client = dispatch.clone();
         let updating = programmatic.clone();
@@ -443,6 +549,7 @@ const SUMMARY: &[(&str, &str, f64)] = &[
     ("Clarity", "bigclarity:mix", 1.0),
     ("Space", "bigspace:width", 2.0),
     ("Crossfeed", "bigcross:amount", 1.0),
+    ("Spatialization", HRTF_MODE, 2.0),
     ("Compression", "bigloud:amount", 1.0),
 ];
 
@@ -456,6 +563,10 @@ fn fraction(value: f64, maximum: f64) -> f64 {
 
 fn factor_text(value: f64) -> String {
     format!("{value:.2}").replace('.', &gettextrs::pgettext("decimal separator", "."))
+}
+
+fn decibel_text(value: f64) -> String {
+    format!("{value:+.1} dB").replace('.', &gettextrs::pgettext("decimal separator", "."))
 }
 
 fn build_window(app: &adw::Application) {
@@ -670,6 +781,8 @@ fn build_window(app: &adw::Application) {
         ("bigclarity:", "Treble exciter"),
         ("bigspace:", "Stereo image"),
         ("bigcross:", "Headphone crossfeed"),
+        ("bighrtf:", "Headphone spatialization"),
+        ("bigeq:", "Equalizer"),
         ("bigloud:", "Dynamics and output"),
     ] {
         let group = adw::PreferencesGroup::builder().title(tr(title)).build();
@@ -790,6 +903,7 @@ fn build_window(app: &adw::Application) {
                     match widget {
                         Control::Scale(scale) => scale.set_value(*value),
                         Control::Switch(switch) => switch.set_active(*value > 0.5),
+                        Control::Choice(choice) => choice.set_selected(*value as u32),
                     }
                 }
             }
@@ -797,6 +911,11 @@ fn build_window(app: &adw::Application) {
                 if let Some(value) = state.parameters.get(*param) {
                     let formatted = if *param == "bigspace:width" {
                         format!("{}×", factor_text(*value))
+                    } else if *param == HRTF_MODE {
+                        hrtf_modes()
+                            .get(*value as usize)
+                            .cloned()
+                            .unwrap_or_default()
                     } else {
                         format!("{:.0}%", value * 100.0)
                     };
@@ -844,11 +963,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_bundled_profiles_fit_the_seventeen_exposed_controls() {
+    fn bundled_profiles_fit_exposed_controls() {
         let specs = slider_specs();
-        assert_eq!(specs.len(), 17);
+        assert_eq!(specs.len(), 24);
         let names: std::collections::BTreeSet<_> = specs.iter().map(|s| s.param).collect();
-        assert_eq!(names.len(), 17);
+        assert_eq!(names.len(), 24);
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
         let mut profiles = 0;
         for entry in std::fs::read_dir(path).unwrap() {
@@ -859,7 +978,7 @@ mod tests {
             let profile: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             let params = profile["params"].as_object().unwrap();
-            assert_eq!(params.len(), 17);
+            assert_eq!(params.len(), 24);
             for spec in &specs {
                 let value = params[spec.param].as_f64().unwrap();
                 assert!(

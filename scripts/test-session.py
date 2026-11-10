@@ -52,6 +52,33 @@ def parse_live_controls(props):
     return actual
 
 
+# Inputs of the hrtf_l/hrtf_r mixers per mode: dry, natural from the left
+# and right speaker, intense from the left and right speaker.
+MODE_GAINS = ((1, 0, 0, 0, 0), (0, 1, 1, 0, 0), (0, 0, 0, 1, 1))
+
+
+def internal_controls(key, value):
+    """The engine controls a public parameter sets, with their values."""
+    module, control = key.split(':')
+    if key == 'bighrtf:mode':
+        return {f'hrtf_{side}:Gain {i + 1}': gain for side in 'lr' for i, gain in enumerate(MODE_GAINS[int(value)])}
+    if module == 'bigeq':
+        return {f'eq_{control}_{side}:Gain': value for side in 'lr'}
+    if module in ('bigbass', 'bigclarity'):
+        return {f'{module}_{side}:{control}': value for side in 'lr'}
+    return {key: value}
+
+
+def read_float_wav(path):
+    """Channels of a 32-bit float WAV, as lists."""
+    data = path.read_bytes()
+    channels = int.from_bytes(data[22:24], 'little')
+    start = data.index(b'data') + 8
+    samples = array.array('f')
+    samples.frombytes(data[start:start + int.from_bytes(data[start - 4:start], 'little')])
+    return [list(samples[c::channels]) for c in range(channels)]
+
+
 def main(target):
     root = Path(__file__).resolve().parents[1]
     children = []
@@ -120,6 +147,21 @@ def main(target):
                     return item['id']
             return None
 
+        def connect(source, recorder, engine):
+            # A session manager normally negotiates adapter ports. Configure
+            # them explicitly here so the test never needs hardware policy;
+            # the engine's ports once after it starts.
+            nodes = [(source, 'Output'), (recorder, 'Input')]
+            if engine:
+                nodes += [('BigSound', 'Input'), ('BigSound.output', 'Output')]
+            for name, direction in nodes:
+                config_pod = '{ direction = "' + direction + '" mode = "dsp" format = { mediaType = "audio" mediaSubtype = "raw" format = "F32P" rate = 48000 channels = 2 position = [ FL FR ] } }'
+                result = run(['pw-cli', 'set-param', str(node(name)), 'PortConfig', config_pod])
+                assert 'Error:' not in result, result
+            for channel in ('FL', 'FR'):
+                run(['pw-link', f'BigSound.output:output_{channel}', f'{recorder}:input_{channel}'])
+                run(['pw-link', f'{source}:output_{channel}', f'BigSound:playback_{channel}'])
+
         def wait_for(predicate, what):
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -148,7 +190,7 @@ def main(target):
             cli('engine', 'start')
             old_id = wait_for(lambda: node('BigSound'), 'full LADSPA chain')
             wait_for(lambda: 'engine: running' in cli('status'), 'engine running')
-            assert len(cli('list').splitlines()) == 17
+            assert len(cli('list').splitlines()) == 24
             assert len(cli('profile', 'list').splitlines()) == 15
             # Drive the REAL graph and capture actual processed samples with manual links.
             stimulus = array.array('h', (int(26000 * math.sin(i // 2 * 2 * math.pi * 220 / 48000)) for i in range(48000 * 2 * 60)))
@@ -168,15 +210,7 @@ def main(target):
             recorder = subprocess.Popen(['pw-cat', *raw_flag, '--record', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-record }', '-'], env=env, stdout=record_output, stderr=record_log)
             children.append(recorder)
             wait_for(lambda: node('qa-source') and node('qa-record'), 'audio clients')
-            for name, direction in [('BigSound', 'Input'), ('BigSound.output', 'Output'), ('qa-source', 'Output'), ('qa-record', 'Input')]:
-                # A session manager normally negotiates adapter ports. Configure
-                # them explicitly here so the test never needs hardware policy.
-                config_pod = '{ direction = "' + direction + '" mode = "dsp" format = { mediaType = "audio" mediaSubtype = "raw" format = "F32P" rate = 48000 channels = 2 position = [ FL FR ] } }'
-                result = run(['pw-cli', 'set-param', str(node(name)), 'PortConfig', config_pod])
-                assert 'Error:' not in result, result
-            for channel in ('FL', 'FR'):
-                run(['pw-link', f'BigSound.output:output_{channel}', f'qa-record:input_{channel}'])
-                run(['pw-link', f'qa-source:output_{channel}', f'BigSound:playback_{channel}'])
+            connect('qa-source', 'qa-record', engine=True)
 
             cli('set', 'bigbass:mix', '0.25')
             assert float(cli('get', 'bigbass:mix')) == .25
@@ -195,14 +229,12 @@ def main(target):
             def profile_is_live(params):
                 props = run(['pw-cli', 'enum-params', str(old_id), 'Props'])
                 actual = parse_live_controls(props)
-                for key, expected in params.items():
-                    module, control = key.split(':')
-                    names = [module + suffix + ':' + control for suffix in ('_l', '_r')] if module in ('bigbass', 'bigclarity') else [key]
-                    for internal in names:
+                for key, value in params.items():
+                    for internal, expected in internal_controls(key, value).items():
                         if internal not in actual:
                             return False
-                        value = actual[internal]
-                        if not math.isfinite(value) or abs(value - expected) > 1e-5:
+                        live = actual[internal]
+                        if not math.isfinite(live) or abs(live - expected) > 1e-5:
                             return False
                 return True
             for name in cli('profile', 'list').splitlines():
@@ -240,17 +272,9 @@ def main(target):
             assert cli('profile', 'active') == active
             cli('engine', 'start')
             fresh_id = wait_for(lambda: node('BigSound'), 'engine restart')
-            for name, direction in [('BigSound', 'Input'), ('BigSound.output', 'Output'), ('qa-source', 'Output'), ('qa-record', 'Input')]:
-                # A session manager normally negotiates adapter ports. Configure
-                # them explicitly here so the test never needs hardware policy.
-                config_pod = '{ direction = "' + direction + '" mode = "dsp" format = { mediaType = "audio" mediaSubtype = "raw" format = "F32P" rate = 48000 channels = 2 position = [ FL FR ] } }'
-                result = run(['pw-cli', 'set-param', str(node(name)), 'PortConfig', config_pod])
-                assert 'Error:' not in result, result
-            for channel in ('FL', 'FR'):
-                run(['pw-link', f'BigSound.output:output_{channel}', f'qa-record:input_{channel}'])
-                run(['pw-link', f'qa-source:output_{channel}', f'BigSound:playback_{channel}'])
+            connect('qa-source', 'qa-record', engine=True)
             wait_for(lambda: '0.310000' in run(['pw-cli', 'enum-params', str(fresh_id), 'Props']), 'restored live tuning')
-            print('D-Bus/PipeWire: 17 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, failed-write/partial-profile rollback, engine state and engine restart OK')
+            print('D-Bus/PipeWire: 24 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, failed-write/partial-profile rollback, engine state and engine restart OK')
 
             cli('profile', 'apply', 'BigSound')
             time.sleep(1)
@@ -266,6 +290,56 @@ def main(target):
             peak = max(abs(x) for x in output)
             assert .01 < peak <= 1.000002, peak
             print(f'Real filter-chain audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
+
+            # Impulses through BigSound with every other module neutral come
+            # out as the shipped HRTF responses: LL and LR from the left
+            # impulse, RL and RR from the right one half a second later.
+            for name, value in [('bigbass:mix', 0), ('bigbass:loudness_db', 0), ('bigclarity:mix', 0), ('bigspace:width', 1), ('bigcross:amount', 0), ('bigloud:amount', 0)]:
+                cli('set', name, str(value))
+            for band in ('low', '300', '1k', '3k', '6k', 'high'):
+                cli('set', 'bigeq:' + band, '0')
+            impulses = array.array('h', bytes(4 * 72000))
+            impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
+            impulse_file = tmp / 'impulses.wav'
+            with wave.open(str(impulse_file), 'wb') as wav:
+                wav.setnchannels(2)
+                wav.setsampwidth(2)
+                wav.setframerate(48000)
+                wav.writeframes(impulses.tobytes())
+            responses = {0: [[1.0], [0.0], [0.0], [1.0]]}
+            for mode, name in ((1, 'natural'), (2, 'intense')):
+                responses[mode] = read_float_wav(root / f'data/hrir/sadie-d1-30deg-{name}.wav')
+            for mode, (ll, rl, lr, rr) in responses.items():
+                cli('set', 'bighrtf:mode', str(mode))
+                ir_file = tmp / f'ir-{mode}.raw'
+                with open(ir_file, 'wb') as ir_output:
+                    ir_recorder = subprocess.Popen(['pw-cat', *raw_flag, '--record', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-record }', '-'], env=env, stdout=ir_output, stderr=record_log)
+                    children.append(ir_recorder)
+                    ir_source = start(['pw-cat', '--playback', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-source }', str(impulse_file)], f'ir-source-{mode}')
+                    wait_for(lambda: node('qa-ir-source') and node('qa-ir-record'), 'impulse clients')
+                    connect('qa-ir-source', 'qa-ir-record', engine=False)
+                    ir_source.wait(timeout=10)
+                    time.sleep(.3)
+                    ir_recorder.terminate()
+                    ir_recorder.wait(timeout=5)
+                captured = array.array('f')
+                captured.frombytes(ir_file.read_bytes())
+                left, right = captured[0::2], captured[1::2]
+                expected_left = [0.0] * (24000 + len(ll))
+                expected_right = list(expected_left)
+                for i in range(len(ll)):
+                    expected_left[i] += .25 * ll[i]
+                    expected_left[24000 + i] += .25 * rl[i]
+                    expected_right[i] += .25 * lr[i]
+                    expected_right[24000 + i] += .25 * rr[i]
+                # The capture starts at an arbitrary frame: align the largest peaks.
+                offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
+                assert 0 <= offset and offset + len(expected_left) <= len(left), offset
+                error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
+                energy = sum(x * x for x in expected_left + expected_right)
+                error_db = 10 * math.log10(max(error, 1e-30) / energy)
+                assert error_db < -40, (mode, error_db)
+                print(f'HRTF mode {mode}: captured left and right impulse responses match the shipped ones within {error_db:.0f} dB')
 
             if shutil.which('gtk4-broadwayd'):
                 broadway = start(['gtk4-broadwayd', ':5'], 'broadway')

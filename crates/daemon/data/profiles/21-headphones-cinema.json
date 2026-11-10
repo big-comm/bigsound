@@ -17,6 +17,13 @@
     "bigcross:amount":        0.75,
     "bigcross:cutoff_hz":   650.0,
     "bigcross:delay_us":     65.0,
+    "bighrtf:mode":           0.0,
+    "bigeq:low":              0.0,
+    "bigeq:300":              0.0,
+    "bigeq:1k":               0.0,
+    "bigeq:3k":               0.0,
+    "bigeq:6k":               0.0,
+    "bigeq:high":             0.0,
     "bigloud:amount":         0.45,
     "bigloud:ceiling_db":    -1.5,
     "bigloud:mix":            1.0
