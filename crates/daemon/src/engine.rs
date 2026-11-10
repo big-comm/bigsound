@@ -115,10 +115,10 @@ async fn follow<F: Future<Output = ()>>(
     conn: &Connection,
     report: &mut impl FnMut(Status) -> F,
 ) -> zbus::Result<()> {
-    let manager = manager(conn).await?;
+    let systemd = manager(conn).await?;
     // systemd sends unit signals only to subscribed clients.
-    manager.call::<_, _, ()>("Subscribe", &()).await?;
-    let unit: OwnedObjectPath = manager.call("LoadUnit", &(UNIT,)).await?;
+    systemd.call::<_, _, ()>("Subscribe", &()).await?;
+    let unit: OwnedObjectPath = systemd.call("LoadUnit", &(UNIT,)).await?;
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .interface("org.freedesktop.DBus.Properties")
@@ -141,13 +141,13 @@ async fn follow<F: Future<Output = ()>>(
 
 /// Clear a failure, then start the unit as `systemctl --user start` does.
 pub async fn start(conn: &Connection) -> zbus::Result<()> {
-    let manager = manager(conn).await?;
-    match manager.call::<_, _, ()>("ResetFailedUnit", &(UNIT,)).await {
+    let systemd = manager(conn).await?;
+    match systemd.call::<_, _, ()>("ResetFailedUnit", &(UNIT,)).await {
         // A unit systemd has unloaded has no failure to clear.
         Err(zbus::Error::MethodError(name, _, _))
             if name.as_str() == "org.freedesktop.systemd1.NoSuchUnit" => {}
         other => other?,
     }
-    let _job: OwnedObjectPath = manager.call("StartUnit", &(UNIT, "replace")).await?;
+    let _job: OwnedObjectPath = systemd.call("StartUnit", &(UNIT, "replace")).await?;
     Ok(())
 }

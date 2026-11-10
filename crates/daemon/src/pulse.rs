@@ -85,14 +85,14 @@ pub fn read_sinks() -> Result<Vec<Sink>> {
 
 pub fn read() -> Result<Graph> {
     #[derive(Deserialize)]
-    struct Info {
+    struct ServerInfo {
         #[serde(default)]
         default_sink_name: Option<String>,
     }
-    let info: Info =
+    let server: ServerInfo =
         serde_json::from_slice(&pactl_json(&["info"])?).context("parsing pactl info")?;
     Ok(Graph {
-        default_sink: info.default_sink_name.filter(|name| !name.is_empty()),
+        default_sink: server.default_sink_name.filter(|name| !name.is_empty()),
         sinks: read_sinks()?,
         inputs: serde_json::from_slice(&pactl_json(&["list", "sink-inputs"])?)
             .context("parsing pactl sink-input list")?,
