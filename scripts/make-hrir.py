@@ -31,13 +31,14 @@ INTENSE_TAPS = 1024
 INTENSE_AZIMUTH = 47
 # Absolute 1/3-octave levels (dB re input) of the headphone voicing the Intense
 # set reproduces, at 1000 * 2 ** (k / 3) Hz for k = -17..13 (20 Hz to 20 kHz):
-# a reference preset tuned by ear (a speaker-pair HRTF applied three times and a
-# headphone correction), measured from its own filters.
-MONO_DB = (6.2, 6.2, 6.2, 6.3, 6.3, 6.3, 6.3, 6.3, 6.3, 6.2, 5.7, 4.7, 2.6, -1.0, -5.7, -9.1,
-           -15.0, -8.6, -4.6, -0.0, 5.6, 4.1, 3.5, 11.3, 7.9, 9.2, 5.2, -3.9, 8.4, -2.6, -7.7)
-SIDE_DB = (-54.7, -51.8, -48.9, -45.0, -40.3, -35.7, -30.6, -25.2, -20.0, -15.0, -10.2, -5.9,
-           -2.0, 2.0, 6.5, 11.1, 12.2, 6.0, -3.2, -7.9, -3.4, 10.5, 9.4, 9.5, 11.3, 9.1, 4.2,
-           -1.7, 8.2, -4.2, -7.6)
+# the mono and side transfer functions of a reference preset tuned by ear,
+# measured with noise through it, less the Headphones equalizer gains
+# (-3, +2, +4, +1.5, 0, -1.5 dB), so the profile as shipped reproduces it.
+MONO_DB = (7.8, 7.7, 7.5, 7.2, 6.5, 5.9, 5.2, 4.8, 5.1, 5.7, 5.9, 5.5, 4.7, 3.1, 0.4, -1.6,
+           -6.5, -5.8, -3.6, 0.8, 6.0, 6.0, 4.4, 11.0, 7.6, 8.7, 5.1, -3.2, 8.6, -2.5, -7.5)
+SIDE_DB = (-54.8, -52.5, -50.5, -47.2, -43.6, -40.4, -36.4, -31.8, -26.9, -21.6, -16.8, -12.9,
+           -8.8, -4.2, 0.7, 4.9, 4.9, -0.0, -5.4, -10.3, -4.1, 6.9, 5.7, 8.9, 10.3, 8.6, 3.8,
+           -2.4, 8.0, -4.1, -8.4)
 # 1/3-octave points shared with docs/VALIDATION.md.
 POINTS = (50, 100, 200, 400, 700, 1000, 2000, 3000, 5000, 8000, 12000, 16000)
 

@@ -273,7 +273,7 @@ equaliza o centro (L=R) e o lateral (L−R) para o voicing de referência para
 fones: grave mono e encorpado, médios recuados em 700 Hz–1 kHz, presença e
 brilho realçados. O perfil Headphones usa o modo intenso com o equalizador
 na curva de referência e desliga grave sintético, exciter, crossfeed e
-compressão; o limiter continua como proteção. Headphones - Cinema também usa
+compressão; o limiter continua como proteção, com teto de 0 dBTP. Headphones - Cinema também usa
 o modo intenso; os demais perfis deixam a espacialização desligada e o
 equalizador plano.
 **Atmos / Cinema** é um preset estéreo, sem decodificação Dolby Atmos.
