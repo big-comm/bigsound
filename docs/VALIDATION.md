@@ -100,6 +100,24 @@ Bluetooth/HDMI hotplug, suspend/resume and a user-session PipeWire restart
 on the target distribution. These hardware/listening checks are separate
 from automated validation and must be recorded honestly.
 
+## HRTF impulse responses
+
+`data/hrir/` holds the impulse responses of the spatialisation stage,
+generated from the SADIE II D1 (KU100) HRIRs; `data/hrir/NOTICE` lists the
+source, licence and modifications. To regenerate them, download
+`D1_HRIR_SOFA.zip` from Zenodo record 12092466, extract it into an empty
+directory and run, with numpy and h5py installed:
+
+```bash
+python3 -I scripts/make-hrir.py D1_HRIR_SOFA/D1_48K_24bit_256tap_FIR_SOFA.sofa
+```
+
+The script checks the file's sha256, prints the mono and side responses
+(1/3-octave, relative to the mono response at 1 kHz) and the interaural
+delay of the source and of both sets, and writes byte-identical files for
+the same input. Only 48 kHz files ship: PipeWire's convolver resamples an
+impulse response to the graph rate when it loads it.
+
 ## Publication and reproducibility
 
 Keep `Cargo.lock` committed and build with `--locked`; packaging uses
