@@ -30,9 +30,8 @@
 //! DSP expose the full 0–2 range with a warning about values above 1.5;
 //! users should compare hard-panned material before increasing width.
 
-use big_bass::biquad::{Biquad, BiquadCoeffs};
-
-use big_bass::biquad::finite_clamp;
+use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpaceParams {
@@ -69,12 +68,17 @@ impl Default for SpaceParams {
 }
 
 /// Stereo Mid/Side widener that leaves the bass width untouched.
+///
+/// With `S' = S + (width - 1) * HP1(S)` and a dry/wet `mix`, the output is
+/// `L + e * HP1(S)` and `R - e * HP1(S)` with `e = mix * (width - 1)`.
 #[derive(Debug)]
 pub struct SpaceProcessor {
     /// First-order high-pass at `bass_keep_hz` feeding the widening shelf.
     side_hp: Biquad,
     sample_rate: f32,
-    params: SpaceParams,
+    bypass: bool,
+    bass_keep_hz: SmoothedFreq,
+    extra_side: Smoothed,
 }
 
 impl SpaceProcessor {
@@ -83,31 +87,33 @@ impl SpaceProcessor {
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
         let mut s = Self {
             side_hp: Biquad::default(),
             sample_rate,
-            params,
+            bypass: false,
+            bass_keep_hz: SmoothedFreq::new(sample_rate, 200.0),
+            extra_side: Smoothed::new(sample_rate, 0.0),
         };
-        s.update_coeffs();
+        s.set_params(params);
+        s.reset();
         s
     }
 
-    fn update_coeffs(&mut self) {
-        self.side_hp.set_coeffs(BiquadCoeffs::highpass1(
-            self.sample_rate,
-            self.params.bass_keep_hz,
-        ));
-    }
-
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, p: SpaceParams) {
         let p = p.sanitised();
-        self.params = p;
-        self.update_coeffs();
+        self.bypass = p.bypass;
+        self.bass_keep_hz.set(p.bass_keep_hz);
+        self.extra_side.set(p.mix * (p.width - 1.0));
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
         self.side_hp.reset();
+        self.extra_side.snap();
+        let hz = self.bass_keep_hz.snap();
+        self.side_hp
+            .set_coeffs(BiquadCoeffs::highpass1(self.sample_rate, hz));
     }
 
     #[inline]
@@ -122,26 +128,16 @@ impl SpaceProcessor {
         } else {
             0.0
         };
-        if self.params.bypass {
+        if self.bypass {
             return (l, r);
         }
-
-        // Decompose into Mid/Side. The 0.5 factor preserves unity gain
-        // when reconstructing (M + S = L, M − S = R).
-        let mid = (l + r) * 0.5;
+        if let Some(hz) = self.bass_keep_hz.tick() {
+            self.side_hp
+                .set_coeffs(BiquadCoeffs::highpass1(self.sample_rate, hz));
+        }
         let side = (l - r) * 0.5;
-
-        let widened_side = side + (self.params.width - 1.0) * self.side_hp.process(side);
-
-        // Recompose.
-        let widened_l = mid + widened_side;
-        let widened_r = mid - widened_side;
-
-        // Dry/wet crossfade.
-        let m = self.params.mix.clamp(0.0, 1.0);
-        let out_l = (1.0 - m) * l + m * widened_l;
-        let out_r = (1.0 - m) * r + m * widened_r;
-        (out_l, out_r)
+        let extra = self.extra_side.tick() * self.side_hp.process(side);
+        (l + extra, r - extra)
     }
 }
 

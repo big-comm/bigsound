@@ -12,8 +12,10 @@
 //! no intermodulation from a saturator and no fundamental of its own.
 
 pub mod biquad;
+pub mod smooth;
 
 use biquad::{Biquad, BiquadCoeffs};
+use smooth::{Smoothed, SmoothedFreq};
 
 /// Chebyshev weights of the 2nd, 3rd and 4th harmonics.
 const A2: f32 = 0.57;
@@ -141,8 +143,16 @@ impl PeakHold {
     }
 }
 
+/// Smoothed per-sample values shared by every channel.
+#[derive(Clone, Copy)]
+struct Controls {
+    harmonic_gain: f32,
+    cut_dry_lows: f32,
+    makeup_gain: f32,
+}
+
 #[derive(Debug)]
-pub struct BassEnhancerChannel {
+struct BassEnhancerChannel {
     sidechain_bp: [Biquad; 2],
     harmonics_hp: [Biquad; 2],
     harmonics_lp: Biquad,
@@ -150,11 +160,10 @@ pub struct BassEnhancerChannel {
     envelope: PeakHold,
     gate: f32,
     gate_coef: f32,
-    makeup_gain: f32,
 }
 
 impl BassEnhancerChannel {
-    pub fn new(sample_rate: f32) -> Self {
+    fn new(sample_rate: f32) -> Self {
         Self {
             sidechain_bp: [Biquad::default(); 2],
             harmonics_hp: [Biquad::default(); 2],
@@ -163,11 +172,10 @@ impl BassEnhancerChannel {
             envelope: PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS),
             gate: 0.0,
             gate_coef: (-1.0 / (GATE_MS * 0.001 * sample_rate)).exp(),
-            makeup_gain: 1.0,
         }
     }
 
-    pub fn reset(&mut self) {
+    fn reset(&mut self) {
         for f in self
             .sidechain_bp
             .iter_mut()
@@ -181,10 +189,7 @@ impl BassEnhancerChannel {
         self.gate = 0.0;
     }
 
-    fn update_coeffs(&mut self, sample_rate: f32, params: &BassEnhancerParams) {
-        let target = params.target_freq;
-        self.makeup_gain = 10.0_f32.powf(params.loudness_db / 20.0);
-
+    fn set_target(&mut self, sample_rate: f32, target: f32) {
         let sc_coeffs =
             BiquadCoeffs::bandpass(sample_rate, target * SIDECHAIN_BAND_RATIO, SIDECHAIN_BAND_Q);
         for f in &mut self.sidechain_bp {
@@ -192,7 +197,7 @@ impl BassEnhancerChannel {
         }
 
         // The same cascade of two Butterworth sections high-passes the
-        // harmonics and, when enabled, the dry signal.
+        // harmonics and the dry signal.
         let hp = BiquadCoeffs::highpass(sample_rate, target, 0.707);
         for f in self.harmonics_hp.iter_mut().chain(&mut self.dry_hp) {
             f.set_coeffs(hp);
@@ -205,16 +210,7 @@ impl BassEnhancerChannel {
     }
 
     #[inline]
-    pub fn process(&mut self, input: f32, params: &BassEnhancerParams) -> f32 {
-        let input = if input.is_finite() {
-            input.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        if params.bypass {
-            return input;
-        }
-
+    fn process(&mut self, input: f32, controls: Controls) -> f32 {
         let mut band = input;
         for f in &mut self.sidechain_bp {
             band = f.process(band);
@@ -240,19 +236,14 @@ impl BassEnhancerChannel {
         }
         harm = self.harmonics_lp.process(harm);
 
-        // Optional cut of un-reproducible lows on the dry signal.
-        let dry = if params.cut_dry_lows > 0.5 {
-            let mut d = input;
-            for f in &mut self.dry_hp {
-                d = f.process(d);
-            }
-            d
-        } else {
-            input
-        };
+        // The dry high-pass always runs, so toggling it crossfades.
+        let mut cut = input;
+        for f in &mut self.dry_hp {
+            cut = f.process(cut);
+        }
+        let dry = input + controls.cut_dry_lows * (cut - input);
 
-        let drive = DRIVE_MIN + params.drive * (DRIVE_MAX - DRIVE_MIN);
-        (dry + params.mix * HARMONIC_GAIN * drive * harm) * self.makeup_gain
+        (dry + controls.harmonic_gain * harm) * controls.makeup_gain
     }
 }
 
@@ -260,7 +251,11 @@ impl BassEnhancerChannel {
 pub struct BassEnhancer {
     channels: Vec<BassEnhancerChannel>,
     sample_rate: f32,
-    params: BassEnhancerParams,
+    bypass: bool,
+    target_freq: SmoothedFreq,
+    harmonic_gain: Smoothed,
+    cut_dry_lows: Smoothed,
+    makeup_gain: Smoothed,
 }
 
 impl BassEnhancer {
@@ -269,31 +264,43 @@ impl BassEnhancer {
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
         let mut s = Self {
             channels: (0..num_channels)
                 .map(|_| BassEnhancerChannel::new(sample_rate))
                 .collect(),
             sample_rate,
-            params,
+            bypass: false,
+            target_freq: SmoothedFreq::new(sample_rate, 100.0),
+            harmonic_gain: Smoothed::new(sample_rate, 0.0),
+            cut_dry_lows: Smoothed::new(sample_rate, 0.0),
+            makeup_gain: Smoothed::new(sample_rate, 1.0),
         };
-        for ch in &mut s.channels {
-            ch.update_coeffs(sample_rate, &s.params);
-        }
+        s.set_params(params);
+        s.reset();
         s
     }
 
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, params: BassEnhancerParams) {
-        let params = params.sanitised();
-        self.params = params;
-        for ch in &mut self.channels {
-            ch.update_coeffs(self.sample_rate, &self.params);
-        }
+        let p = params.sanitised();
+        self.bypass = p.bypass;
+        self.target_freq.set(p.target_freq);
+        let drive = DRIVE_MIN + p.drive * (DRIVE_MAX - DRIVE_MIN);
+        self.harmonic_gain.set(p.mix * HARMONIC_GAIN * drive);
+        self.cut_dry_lows
+            .set(if p.cut_dry_lows > 0.5 { 1.0 } else { 0.0 });
+        self.makeup_gain.set(10.0_f32.powf(p.loudness_db / 20.0));
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
+        self.harmonic_gain.snap();
+        self.cut_dry_lows.snap();
+        self.makeup_gain.snap();
+        let target = self.target_freq.snap();
         for ch in &mut self.channels {
             ch.reset();
+            ch.set_target(self.sample_rate, target);
         }
     }
 
@@ -301,8 +308,28 @@ impl BassEnhancer {
     /// `frame.len()` must equal the channel count.
     #[inline]
     pub fn process_frame(&mut self, frame: &mut [f32]) {
+        for sample in frame.iter_mut() {
+            *sample = if sample.is_finite() {
+                sample.clamp(-16.0, 16.0)
+            } else {
+                0.0
+            };
+        }
+        if self.bypass {
+            return;
+        }
+        if let Some(target) = self.target_freq.tick() {
+            for ch in &mut self.channels {
+                ch.set_target(self.sample_rate, target);
+            }
+        }
+        let controls = Controls {
+            harmonic_gain: self.harmonic_gain.tick(),
+            cut_dry_lows: self.cut_dry_lows.tick(),
+            makeup_gain: self.makeup_gain.tick(),
+        };
         for (ch, sample) in self.channels.iter_mut().zip(frame.iter_mut()) {
-            *sample = ch.process(*sample, &self.params);
+            *sample = ch.process(*sample, controls);
         }
     }
 

@@ -1,0 +1,146 @@
+//! Per-sample control smoothing: a step in a gain clicks and a step in a
+//! filter frequency thumps, so every control ramps toward its new value.
+
+/// Time constant of every control ramp.
+const SMOOTHING_SEC: f32 = 0.02;
+
+/// A ramp closer than this to its target, relative to the target's size,
+/// lands on it, so a settled control is exact and costs one comparison.
+const SETTLE: f32 = 1.0e-5;
+
+/// Filter coefficients are recomputed this often while a frequency ramps.
+const FREQ_UPDATE_SAMPLES: u32 = 32;
+
+/// One-pole ramp, `value += k * (target - value)` with
+/// `k = 1 - exp(-1 / (0.02 * fs))` per sample.
+#[derive(Clone, Copy, Debug)]
+pub struct Smoothed {
+    value: f32,
+    target: f32,
+    coef: f32,
+}
+
+impl Smoothed {
+    /// Starts settled at `value`.
+    pub fn new(sample_rate: f32, value: f32) -> Self {
+        Self::stepping(sample_rate, value, 1)
+    }
+
+    /// Ramp advanced `step` samples per call.
+    fn stepping(sample_rate: f32, value: f32, step: u32) -> Self {
+        Self {
+            value,
+            target: value,
+            coef: 1.0 - (-(step as f32) / (SMOOTHING_SEC * sample_rate)).exp(),
+        }
+    }
+
+    pub fn set(&mut self, target: f32) {
+        self.target = target;
+    }
+
+    pub fn snap(&mut self) {
+        self.value = self.target;
+    }
+
+    /// Advances one step and returns the current value.
+    #[inline]
+    pub fn tick(&mut self) -> f32 {
+        if self.value != self.target {
+            let next = self.value + self.coef * (self.target - self.value);
+            // `next == value` once the step is below the float resolution.
+            let landed = next == self.value
+                || (self.target - next).abs() <= SETTLE * self.target.abs().max(1.0);
+            self.value = if landed { self.target } else { next };
+        }
+        self.value
+    }
+}
+
+/// Frequency ramp in the log domain, so every octave takes the same time.
+#[derive(Clone, Copy, Debug)]
+pub struct SmoothedFreq {
+    log2: Smoothed,
+    countdown: u32,
+}
+
+impl SmoothedFreq {
+    pub fn new(sample_rate: f32, hz: f32) -> Self {
+        Self {
+            log2: Smoothed::stepping(sample_rate, hz.log2(), FREQ_UPDATE_SAMPLES),
+            countdown: FREQ_UPDATE_SAMPLES,
+        }
+    }
+
+    pub fn set(&mut self, hz: f32) {
+        self.log2.set(hz.log2());
+    }
+
+    /// Lands on the target; returns the frequency to compute coefficients for.
+    pub fn snap(&mut self) -> f32 {
+        self.log2.snap();
+        self.countdown = FREQ_UPDATE_SAMPLES;
+        self.log2.target.exp2()
+    }
+
+    /// Called once per sample: the frequency to recompute coefficients for,
+    /// every `FREQ_UPDATE_SAMPLES` samples while the ramp is moving.
+    #[inline]
+    pub fn tick(&mut self) -> Option<f32> {
+        if self.log2.value == self.log2.target {
+            return None;
+        }
+        self.countdown -= 1;
+        if self.countdown > 0 {
+            return None;
+        }
+        self.countdown = FREQ_UPDATE_SAMPLES;
+        Some(self.log2.tick().exp2())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ramp_takes_time_constant_then_lands() {
+        let mut s = Smoothed::new(48000.0, 0.0);
+        s.set(1.0);
+        // After one time constant (960 samples) a one-pole is 1 - 1/e there.
+        let mut v = 0.0;
+        for _ in 0..960 {
+            v = s.tick();
+        }
+        assert!((v - (1.0 - (-1.0_f32).exp())).abs() < 1e-3, "{v}");
+        for _ in 0..48000 {
+            v = s.tick();
+        }
+        assert_eq!(v, 1.0);
+    }
+
+    #[test]
+    fn freq_ramp_recomputes_until_landed() {
+        let mut f = SmoothedFreq::new(48000.0, 100.0);
+        assert_eq!(f.tick(), None);
+        f.set(1600.0);
+        let mut updates = Vec::new();
+        for _ in 0..48000 {
+            if let Some(hz) = f.tick() {
+                updates.push(hz);
+            }
+        }
+        // Every 32 samples, rising, ending on the target, then quiet.
+        assert!(updates.windows(2).all(|w| w[1] > w[0]));
+        assert!((updates.last().copied().unwrap_or(0.0) - 1600.0).abs() < 0.01);
+        assert!(updates.len() < 48000 / 32);
+        // 1 - 1/e of the four octaves after one time constant.
+        let at_tau = updates[960 / 32 - 1];
+        let expected = 100.0 * 16.0_f32.powf(1.0 - (-1.0_f32).exp());
+        assert!(
+            (at_tau / expected - 1.0).abs() < 0.01,
+            "{at_tau} vs {expected}"
+        );
+        assert_eq!(f.tick(), None);
+    }
+}

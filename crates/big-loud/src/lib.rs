@@ -12,7 +12,8 @@
 //! 2-3 band Linkwitz-Riley split with per-band compression — the canonical
 //! multiband-loudness architecture used by FxSound, MaxxAudio and others.
 
-use big_bass::biquad::flush_denormal;
+use big_bass::biquad::{finite_clamp, flush_denormal};
+use big_bass::smooth::Smoothed;
 use big_bass::PeakHold;
 
 /// Compressor amount (0..=1) maps linearly onto threshold and ratio:
@@ -162,7 +163,7 @@ struct Compressor {
     threshold_db: f32,
     ratio: f32,
     knee_db: f32,
-    makeup_db: f32,
+    makeup_db: Smoothed,
     attack_coef: f32,
     release_coef: f32,
     gain_db: f32, // current gain reduction state, in dB (≤ 0)
@@ -175,7 +176,7 @@ impl Compressor {
             threshold_db: -18.0,
             ratio: 3.0,
             knee_db: 6.0,
-            makeup_db: 0.0,
+            makeup_db: Smoothed::new(sample_rate, 0.0),
             attack_coef: (-1.0 / (attack_ms * 0.001 * sample_rate)).exp(),
             release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
             gain_db: 0.0,
@@ -204,7 +205,7 @@ impl Compressor {
         let max_over = -self.threshold_db;
         let max_gr = max_over * (1.0 - 1.0 / self.ratio);
         // Add slope = 0 → 0 makeup, so amount=0 stays unity.
-        self.makeup_db = (target_ceiling_db + max_gr).max(0.0);
+        self.makeup_db.set((target_ceiling_db + max_gr).max(0.0));
     }
 
     #[inline]
@@ -235,7 +236,7 @@ impl Compressor {
         };
         self.gain_db = flush_denormal(target_gr_db + coef * (self.gain_db - target_gr_db));
 
-        let total_db = self.gain_db + self.makeup_db;
+        let total_db = self.gain_db + self.makeup_db.tick();
         let gain = 10.0_f32.powf(total_db / 20.0);
         (l * gain, r * gain)
     }
@@ -243,6 +244,7 @@ impl Compressor {
     fn reset(&mut self) {
         self.detector.reset();
         self.gain_db = 0.0;
+        self.makeup_db.snap();
     }
 }
 
@@ -300,7 +302,8 @@ struct LookaheadLimiter {
     now: usize,
     release_coef: f32,
     gain: f32,
-    ceiling: f32,
+    /// Linear ceiling.
+    ceiling: Smoothed,
 }
 
 impl LookaheadLimiter {
@@ -320,7 +323,7 @@ impl LookaheadLimiter {
             now: 0,
             release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
             gain: 1.0,
-            ceiling: 10.0_f32.powf(ceiling_db / 20.0),
+            ceiling: Smoothed::new(sample_rate, 10.0_f32.powf(ceiling_db / 20.0)),
         }
     }
 
@@ -330,29 +333,25 @@ impl LookaheadLimiter {
     }
 
     fn set_ceiling_db(&mut self, db: f32) {
-        self.ceiling = 10.0_f32.powf(db / 20.0);
+        self.ceiling.set(10.0_f32.powf(db / 20.0));
     }
 
     #[inline]
     fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         // The average is exact up to rounding; the clamp absorbs that and a
         // ceiling lowered while a peak is in the delay line.
-        let c = self.ceiling;
-        let (l, r) = self.process_unclamped(l, r);
+        let c = self.ceiling.tick();
+        let (l, r) = self.process_unclamped(l, r, c);
         (l.clamp(-c, c), r.clamp(-c, c))
     }
 
     #[inline]
-    fn process_unclamped(&mut self, l: f32, r: f32) -> (f32, f32) {
+    fn process_unclamped(&mut self, l: f32, r: f32, ceiling: f32) -> (f32, f32) {
         let peak = self.true_peak[0]
             .process(l)
             .max(self.true_peak[1].process(r))
             * TRUE_PEAK_MARGIN;
-        let allowed = if peak > self.ceiling {
-            self.ceiling / peak
-        } else {
-            1.0
-        };
+        let allowed = if peak > ceiling { ceiling / peak } else { 1.0 };
 
         let slots = self.window;
         while self.minima_len > 0 {
@@ -392,6 +391,7 @@ impl LookaheadLimiter {
         self.delay.fill([0.0; 2]);
         self.delay_pos = 0;
         self.gain = 1.0;
+        self.ceiling.snap();
     }
 }
 
@@ -399,7 +399,8 @@ impl LookaheadLimiter {
 pub struct LoudnessProcessor {
     compressor: Compressor,
     limiter: LookaheadLimiter,
-    params: LoudnessParams,
+    bypass: bool,
+    mix: Smoothed,
 }
 
 impl LoudnessProcessor {
@@ -410,40 +411,31 @@ impl LoudnessProcessor {
         );
         let mut s = Self {
             compressor: Compressor::new(sample_rate, COMPRESSOR_ATTACK_MS, COMPRESSOR_RELEASE_MS),
-            limiter: LookaheadLimiter::new(sample_rate, params.ceiling_db, LIMITER_RELEASE_MS),
-            params,
+            limiter: LookaheadLimiter::new(sample_rate, -1.0, LIMITER_RELEASE_MS),
+            bypass: false,
+            mix: Smoothed::new(sample_rate, 1.0),
         };
-        s.apply_params();
+        s.set_params(params);
+        s.reset();
         s
     }
 
-    fn apply_params(&mut self) {
-        let defaults = LoudnessParams::default();
-        if !self.params.amount.is_finite() {
-            self.params.amount = defaults.amount;
-        }
-        if !self.params.mix.is_finite() {
-            self.params.mix = defaults.mix;
-        }
-        if !self.params.ceiling_db.is_finite() {
-            self.params.ceiling_db = defaults.ceiling_db;
-        }
-        self.params.amount = self.params.amount.clamp(0.0, 1.0);
-        self.params.mix = self.params.mix.clamp(0.0, 1.0);
-        self.params.ceiling_db = self.params.ceiling_db.clamp(-12.0, 0.0);
-        self.compressor
-            .set_amount(self.params.amount, self.params.ceiling_db);
-        self.limiter.set_ceiling_db(self.params.ceiling_db);
-    }
-
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, p: LoudnessParams) {
-        self.params = p;
-        self.apply_params();
+        let d = LoudnessParams::default();
+        let amount = finite_clamp(p.amount, d.amount, 0.0, 1.0);
+        let ceiling_db = finite_clamp(p.ceiling_db, d.ceiling_db, -12.0, 0.0);
+        self.bypass = p.bypass;
+        self.mix.set(finite_clamp(p.mix, d.mix, 0.0, 1.0));
+        self.compressor.set_amount(amount, ceiling_db);
+        self.limiter.set_ceiling_db(ceiling_db);
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
         self.compressor.reset();
         self.limiter.reset();
+        self.mix.snap();
     }
 
     /// Delay of the processed audio, in samples.
@@ -472,14 +464,14 @@ impl LoudnessProcessor {
             },
         );
 
-        if self.params.bypass {
+        if self.bypass {
             return (l, r);
         }
 
         let (cl, cr) = self.compressor.process_stereo(l, r);
 
         // Linear dry/wet crossfade — useful for A/B and for a "subtle" preset.
-        let m = self.params.mix.clamp(0.0, 1.0);
+        let m = self.mix.tick();
         let mixed_l = (1.0 - m) * l + m * cl;
         let mixed_r = (1.0 - m) * r + m * cr;
 
@@ -642,7 +634,7 @@ mod tests {
                 1..=40 if i % 3 == 0 => 3.0,
                 _ => 1.0,
             };
-            let (l, r) = limiter.process_unclamped(noise() * spike, noise() * 0.5);
+            let (l, r) = limiter.process_unclamped(noise() * spike, noise() * 0.5, ceiling);
             worst = worst.max(l.abs()).max(r.abs());
         }
         assert!(worst <= ceiling * (1.0 + 1e-6), "{worst} > {ceiling}");

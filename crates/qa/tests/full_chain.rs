@@ -41,8 +41,8 @@ fn all_profiles_stay_finite_and_obey_sample_peak_ceiling_at_all_rates() {
     ] {
         let mut chain = Chain::new(rate);
         for (name, params) in &profiles {
-            chain.reset();
             chain.apply(params);
+            chain.reset();
             let ceiling = 10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0);
             let mut seed = 0x13579bdf;
             for i in 0..16384 {
@@ -181,4 +181,34 @@ fn bigsound_profile_keeps_its_loudness() {
         eprintln!("BigSound gain at {level} dBFS: {gain:.2} dB");
         assert!((gain - expected).abs() <= 0.5, "{level} dBFS: {gain:.2} dB");
     }
+}
+
+#[test]
+fn profile_switch_ramps_without_steps() {
+    let profiles = bundled_profiles();
+    let get = |name: &str| &profiles.iter().find(|(n, _)| n == name).expect(name).1;
+    let (quiet, loud) = (get("Studio Reference"), get("Punchy"));
+    // A 100 Hz sine changes by at most this much between samples, times the gain.
+    let input = |n: usize| 0.1 * (std::f32::consts::TAU * 100.0 * n as f32 / 48000.0).sin();
+    let largest_step = |switching: bool| {
+        let mut chain = Chain::new(48000.0);
+        chain.apply(loud);
+        chain.reset();
+        let mut previous = 0.0_f32;
+        let mut largest = 0.0_f32;
+        for n in 0..96000 {
+            if switching && n % 12000 == 0 {
+                chain.apply(if n % 24000 == 0 { quiet } else { loud });
+            }
+            let out = chain.process([input(n), input(n)])[0];
+            if n > 4800 {
+                largest = largest.max((out - previous).abs());
+            }
+            previous = out;
+        }
+        largest
+    };
+    let steady = largest_step(false);
+    let switching = largest_step(true);
+    assert!(switching <= steady * 1.5, "{switching} vs steady {steady}");
 }

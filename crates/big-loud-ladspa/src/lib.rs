@@ -122,6 +122,8 @@ static DESCRIPTOR: Descriptor = Descriptor {
 struct Instance {
     processor: LoudnessProcessor,
     last_params: LoudnessParams,
+    /// Set by activate(): the next run() lands the controls on their values.
+    pending_reset: bool,
     port_amount: *const f32,
     port_ceiling: *const f32,
     port_mix: *const f32,
@@ -141,6 +143,7 @@ unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) ->
     let inst = Box::new(Instance {
         processor: LoudnessProcessor::new(sr, params),
         last_params: params,
+        pending_reset: true,
         port_amount: std::ptr::null(),
         port_ceiling: std::ptr::null(),
         port_mix: std::ptr::null(),
@@ -170,7 +173,7 @@ unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut
 
 unsafe extern "C" fn activate(handle: *mut c_void) {
     let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.processor.reset();
+    inst.pending_reset = true;
     unsafe { report_latency(inst) };
 }
 
@@ -199,6 +202,10 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
     if params != inst.last_params {
         inst.processor.set_params(params);
         inst.last_params = params;
+    }
+    if inst.pending_reset {
+        inst.processor.reset();
+        inst.pending_reset = false;
     }
     unsafe { report_latency(inst) };
 

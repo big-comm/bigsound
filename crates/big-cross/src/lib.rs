@@ -31,6 +31,7 @@
 //! does the crossfeed physically.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 /// Bauer's classic cross-signal level: -9 dB at full crossfeed, linear ≈ 0.355.
 const BAUER_GAIN_LINEAR: f32 = 0.355;
@@ -122,9 +123,11 @@ pub struct CrossfeedProcessor {
     lp_r: Biquad,
     delay_l: FractionalDelay,
     delay_r: FractionalDelay,
-    delay_samples: f32,
     sample_rate: f32,
-    params: CrossfeedParams,
+    bypass: bool,
+    gain: Smoothed,
+    cutoff_hz: SmoothedFreq,
+    delay_samples: Smoothed,
 }
 
 impl CrossfeedProcessor {
@@ -133,44 +136,49 @@ impl CrossfeedProcessor {
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
         let max_delay = MAX_DELAY_US / US_PER_SEC * sample_rate;
         let mut s = Self {
             lp_l: Biquad::default(),
             lp_r: Biquad::default(),
             delay_l: FractionalDelay::new(max_delay),
             delay_r: FractionalDelay::new(max_delay),
-            delay_samples: 0.0,
             sample_rate,
-            params,
+            bypass: false,
+            gain: Smoothed::new(sample_rate, 0.0),
+            cutoff_hz: SmoothedFreq::new(sample_rate, 700.0),
+            delay_samples: Smoothed::new(sample_rate, 0.0),
         };
-        s.update_coeffs();
+        s.set_params(params);
+        s.reset();
         s
     }
 
-    fn update_coeffs(&mut self) {
-        let lp = BiquadCoeffs::lowpass1(self.sample_rate, self.params.cutoff_hz);
+    fn set_cutoff(&mut self, hz: f32) {
+        let lp = BiquadCoeffs::lowpass1(self.sample_rate, hz);
         self.lp_l.set_coeffs(lp);
         self.lp_r.set_coeffs(lp);
-        self.delay_samples =
-            (self.params.delay_us / US_PER_SEC * self.sample_rate).min(self.delay_l.max_delay());
     }
 
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, p: CrossfeedParams) {
         let p = p.sanitised();
-        let coeffs_changed = (self.params.cutoff_hz - p.cutoff_hz).abs() > 0.001
-            || (self.params.delay_us - p.delay_us).abs() > 0.001;
-        self.params = p;
-        if coeffs_changed {
-            self.update_coeffs();
-        }
+        self.bypass = p.bypass;
+        self.gain.set(p.amount * BAUER_GAIN_LINEAR);
+        self.cutoff_hz.set(p.cutoff_hz);
+        self.delay_samples
+            .set((p.delay_us / US_PER_SEC * self.sample_rate).min(self.delay_l.max_delay()));
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
         self.lp_l.reset();
         self.lp_r.reset();
         self.delay_l.reset();
         self.delay_r.reset();
+        self.gain.snap();
+        self.delay_samples.snap();
+        let hz = self.cutoff_hz.snap();
+        self.set_cutoff(hz);
     }
 
     #[inline]
@@ -185,16 +193,19 @@ impl CrossfeedProcessor {
         } else {
             0.0
         };
-        if self.params.bypass || self.params.amount <= 0.0 {
+        let g = self.gain.tick();
+        if self.bypass || g == 0.0 {
             return (l, r);
         }
+        if let Some(hz) = self.cutoff_hz.tick() {
+            self.set_cutoff(hz);
+        }
+        let delay = self.delay_samples.tick();
 
         let low_l = self.lp_l.process(l);
         let low_r = self.lp_r.process(r);
-        let cross_l = self.delay_l.process(low_l, self.delay_samples);
-        let cross_r = self.delay_r.process(low_r, self.delay_samples);
-
-        let g = self.params.amount * BAUER_GAIN_LINEAR;
+        let cross_l = self.delay_l.process(low_l, delay);
+        let cross_r = self.delay_r.process(low_r, delay);
         (l + g * (cross_r - low_l), r + g * (cross_l - low_r))
     }
 }

@@ -131,6 +131,8 @@ static DESCRIPTOR: Descriptor = Descriptor {
 struct Instance {
     enhancer: BassEnhancer,
     last_params: BassEnhancerParams,
+    /// Set by activate(): the next run() lands the controls on their values.
+    pending_reset: bool,
     port_target_freq: *const f32,
     port_drive: *const f32,
     port_mix: *const f32,
@@ -149,6 +151,7 @@ unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) ->
     let inst = Box::new(Instance {
         enhancer: BassEnhancer::new(1, sr, params),
         last_params: params,
+        pending_reset: true,
         port_target_freq: std::ptr::null(),
         port_drive: std::ptr::null(),
         port_mix: std::ptr::null(),
@@ -176,7 +179,7 @@ unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut
 
 unsafe extern "C" fn activate(handle: *mut c_void) {
     let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.enhancer.reset();
+    inst.pending_reset = true;
 }
 
 unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
@@ -201,6 +204,10 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
     if params != inst.last_params {
         inst.enhancer.set_params(params);
         inst.last_params = params;
+    }
+    if inst.pending_reset {
+        inst.enhancer.reset();
+        inst.pending_reset = false;
     }
 
     let n = sample_count as usize;

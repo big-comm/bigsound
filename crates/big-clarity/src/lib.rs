@@ -10,6 +10,7 @@
 //! `target_freq` removes the slow envelope term before the mix.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::smooth::{Smoothed, SmoothedFreq};
 use big_bass::PeakHold;
 
 /// The band is low-passed at a quarter of the sample rate, capped here.
@@ -55,7 +56,7 @@ impl Default for ClarityParams {
 }
 
 #[derive(Debug)]
-pub struct ClarityChannel {
+struct ClarityChannel {
     /// 4th-order high-pass (two Butterworth sections) isolating the band.
     band_hp: [Biquad; 2],
     /// 4th-order low-pass at min(fs/4, 12 kHz) bounding the band.
@@ -66,16 +67,18 @@ pub struct ClarityChannel {
 }
 
 impl ClarityChannel {
-    pub fn new(sample_rate: f32) -> Self {
+    fn new(sample_rate: f32) -> Self {
+        let lp =
+            BiquadCoeffs::lowpass(sample_rate, (sample_rate * 0.25).min(BAND_LP_MAX_HZ), 0.707);
         Self {
             band_hp: [Biquad::default(); 2],
-            band_lp: [Biquad::default(); 2],
+            band_lp: [Biquad::new(lp); 2],
             envelope: PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS),
             harmonic_hp: [Biquad::default(); 2],
         }
     }
 
-    pub fn reset(&mut self) {
+    fn reset(&mut self) {
         for f in self
             .band_hp
             .iter_mut()
@@ -87,29 +90,16 @@ impl ClarityChannel {
         self.envelope.reset();
     }
 
-    fn update_coeffs(&mut self, sample_rate: f32, params: &ClarityParams) {
-        let hp = BiquadCoeffs::highpass(sample_rate, params.target_freq, 0.707);
+    fn set_target(&mut self, sample_rate: f32, target: f32) {
+        let hp = BiquadCoeffs::highpass(sample_rate, target, 0.707);
         for f in self.band_hp.iter_mut().chain(&mut self.harmonic_hp) {
             f.set_coeffs(hp);
         }
-        let lp_freq = (sample_rate * 0.25).min(BAND_LP_MAX_HZ);
-        let lp = BiquadCoeffs::lowpass(sample_rate, lp_freq, 0.707);
-        for f in &mut self.band_lp {
-            f.set_coeffs(lp);
-        }
     }
 
+    /// `gain` is mix times drive: the octave's level in the output.
     #[inline]
-    pub fn process(&mut self, input: f32, params: &ClarityParams) -> f32 {
-        let input = if input.is_finite() {
-            input.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        if params.bypass {
-            return input;
-        }
-
+    fn process(&mut self, input: f32, gain: f32) -> f32 {
         let mut band = input;
         for f in self.band_hp.iter_mut().chain(&mut self.band_lp) {
             band = f.process(band);
@@ -117,15 +107,14 @@ impl ClarityChannel {
         let env = self.envelope.process(band);
         // env * T2(band / env), with |band| <= env.
         let mut harmonic = if env > 0.0 {
-            params.drive * (2.0 * band * band / env - env)
+            2.0 * band * band / env - env
         } else {
             0.0
         };
         for f in &mut self.harmonic_hp {
             harmonic = f.process(harmonic);
         }
-
-        input + params.mix * harmonic
+        input + gain * harmonic
     }
 }
 
@@ -133,7 +122,9 @@ impl ClarityChannel {
 pub struct ClarityProcessor {
     channels: Vec<ClarityChannel>,
     sample_rate: f32,
-    params: ClarityParams,
+    bypass: bool,
+    target_freq: SmoothedFreq,
+    gain: Smoothed,
 }
 
 impl ClarityProcessor {
@@ -142,38 +133,58 @@ impl ClarityProcessor {
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
         let mut s = Self {
             channels: (0..num_channels)
                 .map(|_| ClarityChannel::new(sample_rate))
                 .collect(),
             sample_rate,
-            params,
+            bypass: false,
+            target_freq: SmoothedFreq::new(sample_rate, 3500.0),
+            gain: Smoothed::new(sample_rate, 0.0),
         };
-        for ch in &mut s.channels {
-            ch.update_coeffs(sample_rate, &s.params);
-        }
+        s.set_params(params);
+        s.reset();
         s
     }
 
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, params: ClarityParams) {
-        let params = params.sanitised();
-        self.params = params;
-        for ch in &mut self.channels {
-            ch.update_coeffs(self.sample_rate, &self.params);
-        }
+        let p = params.sanitised();
+        self.bypass = p.bypass;
+        self.target_freq.set(p.target_freq);
+        self.gain.set(p.mix * p.drive);
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
+        self.gain.snap();
+        let target = self.target_freq.snap();
         for ch in &mut self.channels {
             ch.reset();
+            ch.set_target(self.sample_rate, target);
         }
     }
 
     #[inline]
     pub fn process_frame(&mut self, frame: &mut [f32]) {
+        for sample in frame.iter_mut() {
+            *sample = if sample.is_finite() {
+                sample.clamp(-16.0, 16.0)
+            } else {
+                0.0
+            };
+        }
+        if self.bypass {
+            return;
+        }
+        if let Some(target) = self.target_freq.tick() {
+            for ch in &mut self.channels {
+                ch.set_target(self.sample_rate, target);
+            }
+        }
+        let gain = self.gain.tick();
         for (ch, sample) in self.channels.iter_mut().zip(frame.iter_mut()) {
-            *sample = ch.process(*sample, &self.params);
+            *sample = ch.process(*sample, gain);
         }
     }
 }
