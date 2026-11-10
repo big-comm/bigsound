@@ -1,6 +1,6 @@
 //! BigSound GTK4 + libadwaita frontend.
 //!
-//! Main and advanced views for the five-stage audio chain, and a status page
+//! Main and advanced views for the audio chain, and a status page
 //! while the audio engine or the daemon is not ready. The window opens at
 //! once; D-Bus calls are async on the main context, writes are serialized
 //! and slider bursts coalesced.
@@ -357,9 +357,10 @@ fn slider_specs() -> Vec<SliderSpec> {
 fn show_about_window(parent: &impl IsA<gtk::Window>) {
     let comments = tr(concat!(
         "System-wide audio enhancement for BigCommunity.\n\n",
-        "A five-stage Rust DSP chain — BigBass (psychoacoustic bass synthesis), ",
+        "A Rust DSP chain — BigBass (psychoacoustic bass harmonics), ",
         "BigClarity (treble exciter), BigSpace (Mid/Side widener), BigCross ",
-        "(Bauer crossfeed for headphones) and BigLoud (compressor + limiter) ",
+        "(crossfeed), HRTF spatialization for headphones, BigEq (six-band ",
+        "equalizer) and BigLoud (compressor + true-peak limiter) ",
         "— routed through PipeWire's filter-chain. Auto-applies a tuned ",
         "profile when you switch output device (laptop, headphones, Bluetooth, ",
         "HDMI), with built-in presets ranging from Studio Reference to ",
