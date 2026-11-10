@@ -199,8 +199,8 @@ msgstr "Padrão balanceado, hi-fi friendly. Realça o áudio de forma perceptív
 msgid "Aggressive bass synthesis + heavy compression for tiny rolled-off speakers; no crossfeed (room provides it physically)"
 msgstr "Síntese agressiva de grave + compressão pesada para alto-falantes pequenos com resposta limitada; sem crossfeed (a sala já fornece fisicamente)"
 
-msgid "Gentle enhancement, HRTF spatialization and an equalizer tuned for headphone listening. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo."
-msgstr "Realce suave, espacialização HRTF e um equalizador ajustados para escuta com fones. A espacialização reproduz o estéreo como duas caixas à sua frente; Natural é mais sutil, Desligada reproduz o estéreo original."
+msgid "HRTF spatialization and an equalizer voiced for headphones, with no compression or synthesized harmonics. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo."
+msgstr "Espacialização HRTF e equalizador com voicing para fones, sem compressão nem harmônicos sintéticos. A espacialização reproduz o estéreo como duas caixas à sua frente; Natural é mais sutil, Desligada reproduz o estéreo original."
 
 msgid "Manual stereo cinema preset for headphones, combining HRTF spatialization, a tuned equalizer and bass-aware widening. No surround decoding or head tracking."
 msgstr "Preset manual de cinema estéreo para fones, combinando espacialização HRTF, um equalizador ajustado e alargamento com proteção do grave. Sem decodificação surround ou rastreamento da cabeça."
@@ -362,8 +362,8 @@ msgstr "Estéreo mais amplo e realce suave para gravações ao vivo."
 msgid "Strong enhancement for small speakers."
 msgstr "Realce intenso para alto-falantes pequenos."
 
-msgid "Gentle enhancement, HRTF spatialization and a tuned equalizer."
-msgstr "Realce suave, espacialização HRTF e equalizador ajustado."
+msgid "HRTF spatialization and a headphone equalizer, without compression."
+msgstr "Espacialização HRTF e equalizador para fones, sem compressão."
 
 msgid "Cinema preset for headphones with HRTF spatialization."
 msgstr "Preset de cinema para fones com espacialização HRTF."

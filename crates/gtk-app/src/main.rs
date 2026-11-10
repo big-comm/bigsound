@@ -526,7 +526,7 @@ fn profile_summary(name: &str) -> String {
         "Late Night" => "Reduced bass and steadier dialogue for quiet listening.",
         "Live / Concert" => "Wider stereo and gentle enhancement for live recordings.",
         "Punchy" | "Laptop Speaker" => "Strong enhancement for small speakers.",
-        "Headphones" => "Gentle enhancement, HRTF spatialization and a tuned equalizer.",
+        "Headphones" => "HRTF spatialization and a headphone equalizer, without compression.",
         "Bluetooth" => "Bass and treble enhancement for Bluetooth outputs.",
         "HDMI / TV" => "Conservative settings for TV and display speakers.",
         _ => "Custom listening profile.",

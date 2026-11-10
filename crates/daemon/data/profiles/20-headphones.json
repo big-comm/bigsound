@@ -1,6 +1,6 @@
 {
   "name": "Headphones",
-  "description": "Gentle enhancement, HRTF spatialization and an equalizer tuned for headphone listening. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo.",
+  "description": "HRTF spatialization and an equalizer voiced for headphones, with no compression or synthesized harmonics. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo.",
   "match_patterns": [
     "^(?:headphone|headset)@",
     "alsa_output\\..*::analog-output-headphones$",
@@ -16,12 +16,12 @@
   "params": {
     "bigbass:target_freq":   60.0,
     "bigbass:drive":          0.3,
-    "bigbass:mix":            0.25,
+    "bigbass:mix":            0.0,
     "bigbass:cut_dry_lows":   0.0,
-    "bigbass:loudness_db":    1.5,
+    "bigbass:loudness_db":    0.0,
     "bigclarity:target_freq": 4000.0,
     "bigclarity:drive":       0.25,
-    "bigclarity:mix":         0.12,
+    "bigclarity:mix":         0.0,
     "bigspace:width":         1.0,
     "bigspace:bass_keep_hz": 100.0,
     "bigspace:mix":           1.0,
@@ -35,8 +35,8 @@
     "bigeq:3k":               1.5,
     "bigeq:6k":               0.0,
     "bigeq:high":            -1.5,
-    "bigloud:amount":         0.4,
-    "bigloud:ceiling_db":    -1.5,
+    "bigloud:amount":         0.0,
+    "bigloud:ceiling_db":    -1.0,
     "bigloud:mix":            1.0
   }
 }
