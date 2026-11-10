@@ -27,7 +27,7 @@
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use zbus::blocking::{Connection, Proxy};
+use zbus::{Connection, Proxy};
 
 const SERVICE: &str = "com.bigcommunity.BigSound1";
 const PATH: &str = "/com/bigcommunity/BigSound1";
@@ -125,20 +125,30 @@ fn reset_sigpipe() {}
 fn main() -> Result<()> {
     reset_sigpipe();
     let cli = Cli::parse();
-    let conn = Connection::session().context("connecting to D-Bus session bus")?;
+    zbus::block_on(run(cli))
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    let conn = Connection::session()
+        .await
+        .context("connecting to D-Bus session bus")?;
     let proxy = Proxy::new(&conn, SERVICE, PATH, IFACE)
+        .await
         .context("creating proxy — is bigsound-daemon running?")?;
 
     match cli.cmd {
         Cmd::Status => {
             let enabled: bool = proxy
                 .call("GetEnabled", &())
+                .await
                 .context("calling GetEnabled")?;
             let output: String = proxy
                 .call("GetOutputDevice", &())
+                .await
                 .context("calling GetOutputDevice")?;
             let profile: String = proxy
                 .get_property("ActiveProfile")
+                .await
                 .context("reading ActiveProfile")?;
             println!("processing: {}", if enabled { "on" } else { "off" });
             if output.is_empty() {
@@ -152,11 +162,12 @@ fn main() -> Result<()> {
             let enable = matches!(cli.cmd, Cmd::Enable);
             proxy
                 .call::<_, _, ()>("SetEnabled", &(enable,))
+                .await
                 .context("calling SetEnabled")?;
             println!("processing {}", if enable { "on" } else { "off" });
         }
         Cmd::List => {
-            let names: Vec<String> = proxy.call("List", &()).context("calling List")?;
+            let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;
             for n in names {
                 println!("{n}");
             }
@@ -164,19 +175,21 @@ fn main() -> Result<()> {
         Cmd::Get { name } => {
             let v: f64 = proxy
                 .call("Get", &(name.as_str(),))
+                .await
                 .with_context(|| format!("Get({name})"))?;
             println!("{v}");
         }
         Cmd::Set { name, value } => {
             proxy
                 .call::<_, _, ()>("Set", &(name.as_str(), value))
+                .await
                 .with_context(|| format!("Set({name}, {value})"))?;
         }
         Cmd::Show => {
-            let names: Vec<String> = proxy.call("List", &()).context("calling List")?;
+            let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;
             let width = names.iter().map(|s| s.len()).max().unwrap_or(0);
             for n in names {
-                let v: f64 = proxy.call("Get", &(n.as_str(),)).unwrap_or(f64::NAN);
+                let v: f64 = proxy.call("Get", &(n.as_str(),)).await.unwrap_or(f64::NAN);
                 println!("  {n:<width$}  =  {v}", width = width);
             }
         }
@@ -184,6 +197,7 @@ fn main() -> Result<()> {
             ProfileCmd::List => {
                 let names: Vec<String> = proxy
                     .call("ListProfiles", &())
+                    .await
                     .context("calling ListProfiles")?;
                 for n in names {
                     println!("{n}");
@@ -192,30 +206,35 @@ fn main() -> Result<()> {
             ProfileCmd::Show { name } => {
                 let json: String = proxy
                     .call("GetProfile", &(name.as_str(),))
+                    .await
                     .with_context(|| format!("GetProfile({name})"))?;
                 println!("{json}");
             }
             ProfileCmd::Apply { name } => {
                 proxy
                     .call::<_, _, ()>("ApplyProfile", &(name.as_str(),))
+                    .await
                     .with_context(|| format!("ApplyProfile({name})"))?;
                 println!("applied profile '{name}'");
             }
             ProfileCmd::Save { name } => {
                 proxy
                     .call::<_, _, ()>("SaveProfile", &(name.as_str(),))
+                    .await
                     .with_context(|| format!("SaveProfile({name})"))?;
                 println!("saved current params as profile '{name}'");
             }
             ProfileCmd::Delete { name } => {
                 proxy
                     .call::<_, _, ()>("DeleteProfile", &(name.as_str(),))
+                    .await
                     .with_context(|| format!("DeleteProfile({name})"))?;
                 println!("deleted user profile '{name}'");
             }
             ProfileCmd::Active => {
                 let v: String = proxy
                     .get_property("ActiveProfile")
+                    .await
                     .context("reading ActiveProfile property")?;
                 if v.is_empty() {
                     println!("(no profile applied yet)");
@@ -228,9 +247,11 @@ fn main() -> Result<()> {
             OutputCmd::List => {
                 let devices: Vec<(String, String)> = proxy
                     .call("ListOutputDevices", &())
+                    .await
                     .context("calling ListOutputDevices")?;
                 let current: String = proxy
                     .call("GetOutputDevice", &())
+                    .await
                     .context("calling GetOutputDevice")?;
                 let marker = if current.is_empty() { "★" } else { " " };
                 println!("{marker} (automatic — last selected output)");
@@ -242,6 +263,7 @@ fn main() -> Result<()> {
             OutputCmd::Show => {
                 let current: String = proxy
                     .call("GetOutputDevice", &())
+                    .await
                     .context("calling GetOutputDevice")?;
                 if current.is_empty() {
                     println!("(automatic)");
@@ -252,12 +274,14 @@ fn main() -> Result<()> {
             OutputCmd::Set { name } => {
                 proxy
                     .call::<_, _, ()>("SetOutputDevice", &(name.as_str(),))
+                    .await
                     .with_context(|| format!("SetOutputDevice({name})"))?;
                 println!("routing BigSound output to '{name}'");
             }
             OutputCmd::Auto => {
                 proxy
                     .call::<_, _, ()>("SetOutputDevice", &("",))
+                    .await
                     .context("SetOutputDevice(auto)")?;
                 println!("routing set to automatic (last selected output)");
             }

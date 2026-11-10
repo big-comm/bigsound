@@ -16,7 +16,7 @@ use std::time::Duration;
 mod worker;
 use std::rc::Rc;
 use worker::Command;
-use zbus::blocking::{Connection, Proxy};
+use zbus::{Connection, Proxy};
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
 const SVC: &str = "com.bigcommunity.BigSound1";
@@ -54,44 +54,50 @@ fn tr(s: &str) -> String {
     gettext(s)
 }
 
-/// Cheap-to-clone D-Bus handle. zbus::blocking::Connection is Arc-backed
-/// internally; we share one connection across every slider callback so
-/// each Set() reuses it instead of opening a new socket.
+/// Cheap-to-clone D-Bus handle. The connection is Arc-backed and runs on
+/// zbus's helper thread; each call blocks the calling thread until its reply.
 #[derive(Clone)]
 struct Bus(Connection);
 
 impl Bus {
     fn connect() -> anyhow::Result<Self> {
-        Ok(Bus(Connection::session()?))
+        Ok(Bus(zbus::block_on(Connection::session())?))
     }
 
-    fn proxy(&self) -> zbus::Result<Proxy<'_>> {
-        Proxy::new(&self.0, SVC, PATH, IFACE)
+    fn call<B, R>(&self, method: &str, body: &B) -> zbus::Result<R>
+    where
+        B: zbus::export::serde::Serialize + zbus::DynamicType,
+        R: for<'d> zbus::export::serde::Deserialize<'d> + zbus::Type,
+    {
+        zbus::block_on(async {
+            Proxy::new(&self.0, SVC, PATH, IFACE)
+                .await?
+                .call(method, body)
+                .await
+        })
     }
 
     fn set(&self, param: &str, value: f64) -> zbus::Result<()> {
-        self.proxy()?.call("Set", &(param, value))
+        self.call("Set", &(param, value))
     }
 
     fn list_profiles(&self) -> Vec<String> {
-        self.proxy()
-            .and_then(|p| p.call("ListProfiles", &()))
-            .unwrap_or_default()
+        self.call("ListProfiles", &()).unwrap_or_default()
     }
 
     fn apply_profile(&self, name: &str) -> zbus::Result<()> {
-        self.proxy()?.call("ApplyProfile", &(name,))
+        self.call("ApplyProfile", &(name,))
     }
 
     /// Route BigSound's DSP output to `name` (a sink `node.name`), or pass
     /// "" to return to automatic routing (last selected connected output).
     fn set_output_device(&self, name: &str) -> zbus::Result<()> {
-        self.proxy()?.call("SetOutputDevice", &(name,))
+        self.call("SetOutputDevice", &(name,))
     }
 
     /// Turn system-wide processing on or off.
     fn set_enabled(&self, enabled: bool) -> zbus::Result<()> {
-        self.proxy()?.call("SetEnabled", &(enabled,))
+        self.call("SetEnabled", &(enabled,))
     }
 }
 
@@ -386,11 +392,15 @@ struct Snapshot {
 
 impl Bus {
     fn snapshot(&self) -> zbus::Result<Snapshot> {
-        let proxy = self.proxy()?;
-        let profile: String = proxy.get_property("ActiveProfile")?;
+        let profile: String = zbus::block_on(async {
+            Proxy::new(&self.0, SVC, PATH, IFACE)
+                .await?
+                .get_property("ActiveProfile")
+                .await
+        })?;
         let mut parameters = BTreeMap::new();
         for spec in slider_specs() {
-            parameters.insert(spec.param.to_string(), proxy.call("Get", &(spec.param,))?);
+            parameters.insert(spec.param.to_string(), self.call("Get", &(spec.param,))?);
         }
         Ok(Snapshot {
             profile: if profile.is_empty() {
@@ -399,9 +409,9 @@ impl Bus {
                 profile
             },
             parameters,
-            devices: proxy.call("ListOutputDevices", &())?,
-            output: proxy.call("GetOutputDevice", &())?,
-            enabled: proxy.call("GetEnabled", &())?,
+            devices: self.call("ListOutputDevices", &())?,
+            output: self.call("GetOutputDevice", &())?,
+            enabled: self.call("GetEnabled", &())?,
         })
     }
 }
@@ -903,11 +913,7 @@ fn main() -> glib::ExitCode {
     // Probe the daemon up front — bail early with a useful message if it
     // isn't running, instead of leaving the user with a window full of
     // sliders that don't do anything.
-    if bus
-        .proxy()
-        .and_then(|p| p.call::<_, _, Vec<String>>("List", &()))
-        .is_err()
-    {
+    if bus.call::<_, Vec<String>>("List", &()).is_err() {
         eprintln!(
             "{}\n{}",
             tr("BigSound app: bigsound-daemon doesn't seem to be running."),

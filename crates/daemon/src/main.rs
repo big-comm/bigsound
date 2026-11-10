@@ -1270,17 +1270,9 @@ impl ServiceInner {
             .unwrap_or_else(|e| e.into_inner()) = Some(profile.name.clone());
         Ok(())
     }
-}
 
-#[derive(Clone)]
-struct BigSoundService {
-    inner: Arc<ServiceInner>,
-}
-
-#[interface(name = "com.bigcommunity.BigSound1")]
-impl BigSoundService {
-    fn set(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
-        let _update = self.inner.updates.lock().unwrap_or_else(|e| e.into_inner());
+    fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
+        let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
         if !valid_parameter(name, value) {
             return Err(zbus::fdo::Error::InvalidArgs(format!(
                 "unknown parameter or value outside its finite range: '{name}'"
@@ -1292,15 +1284,197 @@ impl BigSoundService {
             .iter()
             .map(|&internal| (internal, value))
             .collect();
-        push_with_refresh(&self.inner.node_id, &values)
+        push_with_refresh(&self.node_id, &values)
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-        self.inner
-            .cache
+        self.cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(name.to_string(), value);
-        self.inner.bump_cache_gen();
+        self.bump_cache_gen();
         Ok(())
+    }
+
+    fn apply_profile(&self, name: &str) -> zbus::fdo::Result<()> {
+        let profile = {
+            let profiles = self
+                .profiles
+                .lock()
+                .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+            profiles
+                .get(name)
+                .cloned()
+                .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no such profile '{name}'")))?
+        };
+        self.apply_profile_inner(&profile)
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
+    }
+
+    fn save_profile(&self, name: &str) -> zbus::fdo::Result<()> {
+        // Tight allowlist — alphanumeric, dash, underscore, space — so
+        // Unicode lookalikes (∕, /, NUL bytes) can't smuggle in a path
+        // separator. Caps profile-name length too so a malicious client
+        // can't fill up disk via long filenames.
+        let valid_name = valid_profile_name(name);
+        if !valid_name {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
+            ));
+        }
+        let cache = self
+            .cache
+            .lock()
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        let profile = Profile {
+            name: name.to_string(),
+            description: "User-saved profile".to_string(),
+            match_patterns: Vec::new(),
+            params: cache.clone(),
+        };
+        drop(cache);
+
+        let dir = profiles_dir();
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| zbus::fdo::Error::Failed(format!("creating {}: {e}", dir.display())))?;
+        let path = dir.join(format!("99-user-{name}.json"));
+        let json = serde_json::to_string_pretty(&profile)
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        atomic_write(&path, json.as_bytes())
+            .map_err(|e| zbus::fdo::Error::Failed(format!("writing {}: {e}", path.display())))?;
+
+        // Refresh the in-memory profiles map.
+        if let Ok(mut profiles) = self.profiles.lock() {
+            profiles.insert(profile.name.clone(), profile);
+        }
+        Ok(())
+    }
+
+    fn delete_profile(&self, name: &str) -> zbus::fdo::Result<()> {
+        // Same allowlist as save_profile — defence in depth even though
+        // the lookup is constrained to 99-user-<name>.json.
+        let valid_name = valid_profile_name(name);
+        if !valid_name {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
+            ));
+        }
+        // Only delete user profiles (the `99-user-*.json` ones we write).
+        let path = profiles_dir().join(format!("99-user-{name}.json"));
+        if !path.exists() {
+            return Err(zbus::fdo::Error::InvalidArgs(format!(
+                "no user profile '{name}' (built-in profiles can't be deleted)"
+            )));
+        }
+        std::fs::remove_file(&path)
+            .map_err(|e| zbus::fdo::Error::Failed(format!("removing {}: {e}", path.display())))?;
+        if let Ok(mut profiles) = self.profiles.lock() {
+            profiles.remove(name);
+        }
+        Ok(())
+    }
+
+    fn set_output_device(&self, name: &str) -> zbus::fdo::Result<()> {
+        let trimmed = name.trim();
+        let new_target: Option<String> = if trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("auto")
+            || trimmed.eq_ignore_ascii_case("automatic")
+        {
+            None
+        } else {
+            // Light validation: a sink node.name is printable ASCII, never
+            // our own virtual sink, and bounded so a hostile client can't
+            // smuggle control chars into the metadata pod.
+            if !routing::valid_sink_name(trimmed) {
+                return Err(zbus::fdo::Error::InvalidArgs(format!(
+                    "invalid sink name '{name}'"
+                )));
+            }
+            Some(trimmed.to_string())
+        };
+
+        let previous_target = {
+            let mut output_device = self.output_device.lock().unwrap_or_else(|e| e.into_inner());
+            let previous = output_device.clone();
+            *output_device = new_target.clone();
+            previous
+        };
+
+        let apply_result = match &new_target {
+            Some(_) => self.enforce_output_device(true),
+            None => {
+                // Switching to automatic: drop the manual pin, then route to
+                // the most recently chosen connected output (if any).
+                discover_node_id("BigSound.output").and_then(|out_id| {
+                    set_output_target(out_id, None)?;
+                    self.output_node_id.store(out_id, Ordering::Release);
+                    self.auto_pinned.store(false, Ordering::Release);
+                    if let Err(e) = self.enforce_output_device(true) {
+                        eprintln!("bigsound-daemon: automatic routing pending retry: {e:#}");
+                    }
+                    Ok(())
+                })
+            }
+        };
+
+        if let Err(error) = apply_result {
+            *self.output_device.lock().unwrap_or_else(|e| e.into_inner()) = previous_target;
+            return Err(zbus::fdo::Error::Failed(error.to_string()));
+        }
+
+        save_output_device(&new_target).map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
+    }
+}
+
+#[derive(Clone)]
+struct BigSoundService {
+    inner: Arc<ServiceInner>,
+}
+
+/// Run blocking work (subprocesses, file writes) on zruntime's pool, so the
+/// thread serving D-Bus keeps answering other calls meanwhile.
+async fn offload<T: Send + 'static>(
+    inner: &Arc<ServiceInner>,
+    work: impl FnOnce(&ServiceInner) -> T + Send + 'static,
+) -> T {
+    let inner = Arc::clone(inner);
+    zruntime::unblock(move || work(&inner)).await
+}
+
+#[interface(name = "com.bigcommunity.BigSound1")]
+impl BigSoundService {
+    async fn set(&self, name: String, value: f64) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| inner.set_control(&name, value)).await
+    }
+
+    async fn apply_profile(&self, name: String) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| inner.apply_profile(&name)).await
+    }
+
+    async fn save_profile(&self, name: String) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| inner.save_profile(&name)).await
+    }
+
+    async fn delete_profile(&self, name: String) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| inner.delete_profile(&name)).await
+    }
+
+    /// Choose the real sink BigSound's DSP output feeds. Pass "" / "auto"
+    /// to return to automatic routing, or a sink `node.name` to pin it
+    /// there (overrides session priority so a high-priority USB gadget
+    /// can't steal the routing). The choice is persisted and re-asserted
+    /// across filter-chain restarts.
+    async fn set_output_device(&self, name: String) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| inner.set_output_device(&name)).await
+    }
+
+    /// Turn processing on or off. Off makes the device BigSound was playing
+    /// through the system output; on makes BigSound the system output.
+    async fn set_enabled(&self, enabled: bool) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| {
+            inner
+                .set_enabled(enabled)
+                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+        })
+        .await
     }
 
     fn get(&self, name: &str) -> zbus::fdo::Result<f64> {
@@ -1347,87 +1521,6 @@ impl BigSoundService {
         serde_json::to_string_pretty(profile).map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
     }
 
-    fn apply_profile(&self, name: &str) -> zbus::fdo::Result<()> {
-        let profile = {
-            let profiles = self
-                .inner
-                .profiles
-                .lock()
-                .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-            profiles
-                .get(name)
-                .cloned()
-                .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no such profile '{name}'")))?
-        };
-        self.inner
-            .apply_profile_inner(&profile)
-            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
-    }
-
-    fn save_profile(&self, name: &str) -> zbus::fdo::Result<()> {
-        // Tight allowlist — alphanumeric, dash, underscore, space — so
-        // Unicode lookalikes (∕, /, NUL bytes) can't smuggle in a path
-        // separator. Caps profile-name length too so a malicious client
-        // can't fill up disk via long filenames.
-        let valid_name = valid_profile_name(name);
-        if !valid_name {
-            return Err(zbus::fdo::Error::InvalidArgs(
-                "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
-            ));
-        }
-        let cache = self
-            .inner
-            .cache
-            .lock()
-            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-        let profile = Profile {
-            name: name.to_string(),
-            description: "User-saved profile".to_string(),
-            match_patterns: Vec::new(),
-            params: cache.clone(),
-        };
-        drop(cache);
-
-        let dir = profiles_dir();
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("creating {}: {e}", dir.display())))?;
-        let path = dir.join(format!("99-user-{name}.json"));
-        let json = serde_json::to_string_pretty(&profile)
-            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-        atomic_write(&path, json.as_bytes())
-            .map_err(|e| zbus::fdo::Error::Failed(format!("writing {}: {e}", path.display())))?;
-
-        // Refresh the in-memory profiles map.
-        if let Ok(mut profiles) = self.inner.profiles.lock() {
-            profiles.insert(profile.name.clone(), profile);
-        }
-        Ok(())
-    }
-
-    fn delete_profile(&self, name: &str) -> zbus::fdo::Result<()> {
-        // Same allowlist as save_profile — defence in depth even though
-        // the lookup is constrained to 99-user-<name>.json.
-        let valid_name = valid_profile_name(name);
-        if !valid_name {
-            return Err(zbus::fdo::Error::InvalidArgs(
-                "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
-            ));
-        }
-        // Only delete user profiles (the `99-user-*.json` ones we write).
-        let path = profiles_dir().join(format!("99-user-{name}.json"));
-        if !path.exists() {
-            return Err(zbus::fdo::Error::InvalidArgs(format!(
-                "no user profile '{name}' (built-in profiles can't be deleted)"
-            )));
-        }
-        std::fs::remove_file(&path)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("removing {}: {e}", path.display())))?;
-        if let Ok(mut profiles) = self.inner.profiles.lock() {
-            profiles.remove(name);
-        }
-        Ok(())
-    }
-
     /// Real output sinks BigSound can be routed through, as
     /// `(node.name, description)` pairs. The GUI uses `node.name` as the
     /// `SetOutputDevice` argument and shows `description` to the user.
@@ -1447,81 +1540,9 @@ impl BigSoundService {
             .unwrap_or_default())
     }
 
-    /// Choose the real sink BigSound's DSP output feeds. Pass "" / "auto"
-    /// to return to automatic routing, or a sink `node.name` to pin it
-    /// there (overrides session priority so a high-priority USB gadget
-    /// can't steal the routing). The choice is persisted and re-asserted
-    /// across filter-chain restarts.
-    fn set_output_device(&self, name: &str) -> zbus::fdo::Result<()> {
-        let trimmed = name.trim();
-        let new_target: Option<String> = if trimmed.is_empty()
-            || trimmed.eq_ignore_ascii_case("auto")
-            || trimmed.eq_ignore_ascii_case("automatic")
-        {
-            None
-        } else {
-            // Light validation: a sink node.name is printable ASCII, never
-            // our own virtual sink, and bounded so a hostile client can't
-            // smuggle control chars into the metadata pod.
-            if !routing::valid_sink_name(trimmed) {
-                return Err(zbus::fdo::Error::InvalidArgs(format!(
-                    "invalid sink name '{name}'"
-                )));
-            }
-            Some(trimmed.to_string())
-        };
-
-        let previous_target = {
-            let mut output_device = self
-                .inner
-                .output_device
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            let previous = output_device.clone();
-            *output_device = new_target.clone();
-            previous
-        };
-
-        let apply_result = match &new_target {
-            Some(_) => self.inner.enforce_output_device(true),
-            None => {
-                // Switching to automatic: drop the manual pin, then route to
-                // the most recently chosen connected output (if any).
-                discover_node_id("BigSound.output").and_then(|out_id| {
-                    set_output_target(out_id, None)?;
-                    self.inner.output_node_id.store(out_id, Ordering::Release);
-                    self.inner.auto_pinned.store(false, Ordering::Release);
-                    if let Err(e) = self.inner.enforce_output_device(true) {
-                        eprintln!("bigsound-daemon: automatic routing pending retry: {e:#}");
-                    }
-                    Ok(())
-                })
-            }
-        };
-
-        if let Err(error) = apply_result {
-            *self
-                .inner
-                .output_device
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = previous_target;
-            return Err(zbus::fdo::Error::Failed(error.to_string()));
-        }
-
-        save_output_device(&new_target).map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
-    }
-
     /// Whether BigSound processes system audio.
     fn get_enabled(&self) -> bool {
         self.inner.enabled.load(Ordering::Acquire)
-    }
-
-    /// Turn processing on or off. Off makes the device BigSound was playing
-    /// through the system output; on makes BigSound the system output.
-    fn set_enabled(&self, enabled: bool) -> zbus::fdo::Result<()> {
-        self.inner
-            .set_enabled(enabled)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
     }
 
     #[zbus(property)]
@@ -1797,17 +1818,17 @@ fn main() -> Result<()> {
 
     let service = BigSoundService { inner };
 
-    let _conn = zbus::blocking::connection::Builder::session()?
-        .name(SERVICE_NAME)?
-        .serve_at(OBJECT_PATH, service)?
-        .build()
-        .context("registering on session bus")?;
-
-    eprintln!("bigsound-daemon: serving {SERVICE_NAME} on {OBJECT_PATH}");
-
-    loop {
-        thread::park();
-    }
+    // This thread drives the connection for as long as the daemon runs.
+    zbus::block_on(async {
+        let _conn = zbus::connection::Builder::session()
+            .name(SERVICE_NAME)
+            .serve_at(OBJECT_PATH, service)
+            .build()
+            .await
+            .context("registering on session bus")?;
+        eprintln!("bigsound-daemon: serving {SERVICE_NAME} on {OBJECT_PATH}");
+        std::future::pending::<Result<()>>().await
+    })
 }
 
 #[cfg(test)]
