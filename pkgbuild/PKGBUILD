@@ -27,7 +27,7 @@ makedepends=(
 pkgver=$(date +%y.%m.%d)
 pkgrel=$(date +%H%M)
 arch=('x86_64')
-license=('GPL-3.0-or-later')
+license=('GPL-3.0-or-later' 'Apache-2.0')
 url="https://github.com/big-comm/${pkgname}"
 source=("git+${url}.git")
 md5sums=('SKIP')
@@ -96,6 +96,7 @@ package() {
         -e "s|__BIG_SPACE_SO_PATH__|/usr/lib/ladspa/big_space.so|g"     \
         -e "s|__BIG_CROSS_SO_PATH__|/usr/lib/ladspa/big_cross.so|g"     \
         -e "s|__BIG_LOUD_SO_PATH__|/usr/lib/ladspa/big_loud.so|g"       \
+        -e "s|__BIGSOUND_HRIR_DIR__|/usr/share/bigsound/hrir|g"         \
         configs/pipewire/bigsound-filter-chain.conf.template            \
         > "${pkgdir}/usr/share/pipewire/bigsound-filter-chain.conf"
 
@@ -105,6 +106,11 @@ package() {
     install -dm755 "${pkgdir}/usr/lib/systemd/user/pipewire.service.wants"
     ln -s ../bigsound-filter-chain.service \
         "${pkgdir}/usr/lib/systemd/user/pipewire.service.wants/bigsound-filter-chain.service"
+
+    # HRTF impulse responses for the engine's convolvers, with their licence.
+    for f in data/hrir/*.wav data/hrir/NOTICE data/hrir/LICENSE; do
+        install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/hrir/$(basename "$f")"
+    done
 
     # Bundled profiles; the daemon merges them with ~/.config/bigsound/profiles/.
     for f in crates/daemon/data/profiles/*.json; do

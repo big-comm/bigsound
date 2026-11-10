@@ -4,17 +4,25 @@
 #
 # Chain:
 #   sink (FL) → bigbass_l → bigclarity_l ─┐
-#                                         ├─→ bigspace → bigcross → bigloud → playback
-#   sink (FR) → bigbass_r → bigclarity_r ─┘
+#                                         ├─→ bigspace → bigcross ─┐
+#   sink (FR) → bigbass_r → bigclarity_r ─┘                        │
+#   ┌──────────────────────────────────────────────────────────────┘
+#   ├─→ hrtf_l: dry L, natural LL + RL, intense LL + RL → eq_*_l ─┐
+#   │                                                             ├─→ bigloud → playback
+#   └─→ hrtf_r: dry R, natural LR + RR, intense LR + RR → eq_*_r ─┘
+#   (LR: left speaker to right ear, one convolver per path and set)
 #
 # Modules:
 #   BigBass    — psychoacoustic bass enhancement (missing fundamental)
 #   BigClarity — treble exciter (odd-order harmonics for sparkle)
 #   BigSpace   — stereo widening (Mid/Side) with bass-keep-mono safety
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
+#   HRTF       — the speaker pair at ±30° to both ears, from the SADIE II
+#                KU100 HRIRs: natural (one pass) or intense (two passes)
+#   EQ         — low shelf, four peaks and high shelf, ahead of the limiter
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
-# The PKGBUILD and install.sh substitute the absolute .so paths.
+# The PKGBUILD and install.sh substitute the absolute .so and HRIR paths.
 
 context.properties = {
     log.level = 0
@@ -116,6 +124,177 @@ context.modules = [
                         }
                     }
                     {
+                        type   = builtin
+                        name   = hrtf_nat_ll
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            channel  = 0
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_nat_rl
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            channel  = 1
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_nat_lr
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            channel  = 2
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_nat_rr
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-natural.wav"
+                            channel  = 3
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_int_ll
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            channel  = 0
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_int_rl
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            channel  = 1
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_int_lr
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            channel  = 2
+                        }
+                    }
+                    {
+                        type   = builtin
+                        name   = hrtf_int_rr
+                        label  = convolver
+                        config = {
+                            filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-30deg-intense.wav"
+                            channel  = 3
+                        }
+                    }
+                    # Mixer inputs: 1 dry, 2-3 natural from the left and right
+                    # speaker, 4-5 intense. Unused inputs have gain 0, which
+                    # the mixer skips; the daemon sets the gains of a mode.
+                    {
+                        type    = builtin
+                        name    = hrtf_l
+                        label   = mixer
+                        control = {
+                            "Gain 1" = 1.0
+                            "Gain 2" = 0.0
+                            "Gain 3" = 0.0
+                            "Gain 4" = 0.0
+                            "Gain 5" = 0.0
+                        }
+                    }
+                    {
+                        type    = builtin
+                        name    = hrtf_r
+                        label   = mixer
+                        control = {
+                            "Gain 1" = 1.0
+                            "Gain 2" = 0.0
+                            "Gain 3" = 0.0
+                            "Gain 4" = 0.0
+                            "Gain 5" = 0.0
+                        }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_low_l
+                        label   = bq_lowshelf
+                        control = { "Freq" = 100.0 "Q" = 0.707 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_300_l
+                        label   = bq_peaking
+                        control = { "Freq" = 300.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_1k_l
+                        label   = bq_peaking
+                        control = { "Freq" = 1000.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_3k_l
+                        label   = bq_peaking
+                        control = { "Freq" = 3000.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_6k_l
+                        label   = bq_peaking
+                        control = { "Freq" = 6000.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_high_l
+                        label   = bq_highshelf
+                        control = { "Freq" = 12000.0 "Q" = 0.707 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_low_r
+                        label   = bq_lowshelf
+                        control = { "Freq" = 100.0 "Q" = 0.707 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_300_r
+                        label   = bq_peaking
+                        control = { "Freq" = 300.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_1k_r
+                        label   = bq_peaking
+                        control = { "Freq" = 1000.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_3k_r
+                        label   = bq_peaking
+                        control = { "Freq" = 3000.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_6k_r
+                        label   = bq_peaking
+                        control = { "Freq" = 6000.0 "Q" = 1.0 "Gain" = 0.0 }
+                    }
+                    {
+                        type    = builtin
+                        name    = eq_high_r
+                        label   = bq_highshelf
+                        control = { "Freq" = 12000.0 "Q" = 0.707 "Gain" = 0.0 }
+                    }
+                    {
                         type    = ladspa
                         name    = bigloud
                         plugin  = "__BIG_LOUD_SO_PATH__"
@@ -129,14 +308,44 @@ context.modules = [
                 ]
 
                 links = [
-                    { output = "bigbass_l:Output"    input = "bigclarity_l:Input"  }
-                    { output = "bigbass_r:Output"    input = "bigclarity_r:Input"  }
-                    { output = "bigclarity_l:Output" input = "bigspace:Input_L"    }
-                    { output = "bigclarity_r:Output" input = "bigspace:Input_R"    }
-                    { output = "bigspace:Output_L"   input = "bigcross:Input_L"    }
-                    { output = "bigspace:Output_R"   input = "bigcross:Input_R"    }
-                    { output = "bigcross:Output_L"   input = "bigloud:Input_L"     }
-                    { output = "bigcross:Output_R"   input = "bigloud:Input_R"     }
+                    { output = "bigbass_l:Output"       input = "bigclarity_l:Input" }
+                    { output = "bigbass_r:Output"       input = "bigclarity_r:Input" }
+                    { output = "bigclarity_l:Output"    input = "bigspace:Input_L"   }
+                    { output = "bigclarity_r:Output"    input = "bigspace:Input_R"   }
+                    { output = "bigspace:Output_L"      input = "bigcross:Input_L"   }
+                    { output = "bigspace:Output_R"      input = "bigcross:Input_R"   }
+                    { output = "bigcross:Output_L"      input = "hrtf_l:In 1"        }
+                    { output = "bigcross:Output_L"      input = "hrtf_nat_ll:In"     }
+                    { output = "bigcross:Output_L"      input = "hrtf_nat_lr:In"     }
+                    { output = "bigcross:Output_L"      input = "hrtf_int_ll:In"     }
+                    { output = "bigcross:Output_L"      input = "hrtf_int_lr:In"     }
+                    { output = "bigcross:Output_R"      input = "hrtf_r:In 1"        }
+                    { output = "bigcross:Output_R"      input = "hrtf_nat_rl:In"     }
+                    { output = "bigcross:Output_R"      input = "hrtf_nat_rr:In"     }
+                    { output = "bigcross:Output_R"      input = "hrtf_int_rl:In"     }
+                    { output = "bigcross:Output_R"      input = "hrtf_int_rr:In"     }
+                    { output = "hrtf_nat_ll:Out"        input = "hrtf_l:In 2"        }
+                    { output = "hrtf_nat_rl:Out"        input = "hrtf_l:In 3"        }
+                    { output = "hrtf_int_ll:Out"        input = "hrtf_l:In 4"        }
+                    { output = "hrtf_int_rl:Out"        input = "hrtf_l:In 5"        }
+                    { output = "hrtf_nat_lr:Out"        input = "hrtf_r:In 2"        }
+                    { output = "hrtf_nat_rr:Out"        input = "hrtf_r:In 3"        }
+                    { output = "hrtf_int_lr:Out"        input = "hrtf_r:In 4"        }
+                    { output = "hrtf_int_rr:Out"        input = "hrtf_r:In 5"        }
+                    { output = "hrtf_l:Out"             input = "eq_low_l:In"        }
+                    { output = "eq_low_l:Out"           input = "eq_300_l:In"        }
+                    { output = "eq_300_l:Out"           input = "eq_1k_l:In"         }
+                    { output = "eq_1k_l:Out"            input = "eq_3k_l:In"         }
+                    { output = "eq_3k_l:Out"            input = "eq_6k_l:In"         }
+                    { output = "eq_6k_l:Out"            input = "eq_high_l:In"       }
+                    { output = "eq_high_l:Out"          input = "bigloud:Input_L"    }
+                    { output = "hrtf_r:Out"             input = "eq_low_r:In"        }
+                    { output = "eq_low_r:Out"           input = "eq_300_r:In"        }
+                    { output = "eq_300_r:Out"           input = "eq_1k_r:In"         }
+                    { output = "eq_1k_r:Out"            input = "eq_3k_r:In"         }
+                    { output = "eq_3k_r:Out"            input = "eq_6k_r:In"         }
+                    { output = "eq_6k_r:Out"            input = "eq_high_r:In"       }
+                    { output = "eq_high_r:Out"          input = "bigloud:Input_R"    }
                 ]
 
                 inputs  = [ "bigbass_l:Input"   "bigbass_r:Input"   ]

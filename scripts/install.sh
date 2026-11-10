@@ -24,6 +24,7 @@ BIN_DIR="$HOME/.local/bin"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 APPS_DIR="$HOME/.local/share/applications"
 PROFILES_DIR="$HOME/.config/bigsound/profiles"
+HRIR_DIR="$HOME/.local/share/bigsound/hrir"
 ICON_BASE="$HOME/.local/share/icons/hicolor"
 LOCALE_BASE="$HOME/.local/share/locale"
 
@@ -76,7 +77,12 @@ systemctl --user daemon-reload
 # Starts with PipeWire from now on (pipewire.service.wants/).
 systemctl --user enable bigsound-filter-chain.service >/dev/null 2>&1
 
-# Writes $TARGET with the five plugin paths rooted at $1.
+# The engine's convolvers read the HRTF impulse responses from here.
+install -d -m 755 "$HRIR_DIR"
+install -m 644 "$BIGSOUND_DIR"/data/hrir/*.wav "$BIGSOUND_DIR/data/hrir/NOTICE" \
+    "$BIGSOUND_DIR/data/hrir/LICENSE" "$HRIR_DIR/"
+
+# Writes $TARGET with the five plugin paths rooted at $1 and the HRIR path.
 write_conf() {
     local dir="$1"
     sed -e "s|__BIG_BASS_SO_PATH__|$dir/big_bass.so|g" \
@@ -84,6 +90,7 @@ write_conf() {
         -e "s|__BIG_SPACE_SO_PATH__|$dir/big_space.so|g" \
         -e "s|__BIG_CROSS_SO_PATH__|$dir/big_cross.so|g" \
         -e "s|__BIG_LOUD_SO_PATH__|$dir/big_loud.so|g" \
+        -e "s|__BIGSOUND_HRIR_DIR__|$HRIR_DIR|g" \
         "$TEMPLATE" > "$TARGET"
 }
 
@@ -244,6 +251,7 @@ if pactl list short sinks 2>/dev/null | grep -qE "^[0-9]+\s+BigSound\b"; then
     [[ "$LADSPA_INSTALL_DIR" == "$HOME"* ]] || RM_PREFIX="sudo "
     echo -e "  ${C_DIM}${RM_PREFIX}rm \"$BASS_INSTALLED\" \"$CLARITY_INSTALLED\" \"$SPACE_INSTALLED\" \"$CROSS_INSTALLED\" \"$LOUD_INSTALLED\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$TARGET\"${C_RST}"
+    echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-daemon\" \"$BIN_DIR/bigsound-app\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR/bigsound-daemon.service\" \"$ENGINE_UNIT\" \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
 else

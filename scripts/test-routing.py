@@ -56,6 +56,7 @@ def write_chain_config(config_home, target, root):
     text = (root / 'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
     for name in ('bass', 'clarity', 'space', 'cross', 'loud'):
         text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
+    text = text.replace('__BIGSOUND_HRIR_DIR__', str(root / 'data/hrir'))
     (config_home / 'pipewire').mkdir(parents=True, exist_ok=True)
     (config_home / 'pipewire' / CHAIN_CONFIG).write_text(text)
 
