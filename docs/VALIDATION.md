@@ -53,12 +53,12 @@ wake up.
 | Layer | Evidence | Limit |
 |---|---|---|
 | Unit tests | filters, delay, peak safety, invalid values, subprocess deadlines, persistence and control validation | deterministic inputs, not all numerical possibilities |
-| Full DSP chain | all 15 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling | the chain check uses sample peaks; true peaks are checked per module |
+| Full DSP chain | all 15 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling | the five Rust modules only; the HRTF and equalizer run in PipeWire. The chain check uses sample peaks; true peaks are checked per module |
 | DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigLoud clean bass under compression and true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase | steady test tones, not programme material |
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real D-Bus CLI/daemon, engine state before and after the engine runs, live PipeWire controls, concurrent requests, profile persistence, real partial-profile rollback, engine crash and restart, captured processed audio | no physical ALSA/Bluetooth/HDMI device or WirePlumber policy; systemd is a stand-in |
+| Private session | real D-Bus CLI/daemon, engine state before and after the engine runs, live PipeWire controls, concurrent requests, profile persistence, real partial-profile rollback, engine crash and restart, captured processed audio, impulse responses of every HRTF mode against the shipped files | no physical ALSA/Bluetooth/HDMI device or WirePlumber policy; systemd is a stand-in |
 | Private routing | real WirePlumber policy and pipewire-pulse on simulated laptop and desktop: fresh install, Bluetooth connect/disconnect/reconnect, sound-menu choices keep processing, quick switches, USB microphone ignored, fixed device, on/off, per-device profiles, state across daemon restarts | fake null sinks, not physical devices; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
@@ -88,7 +88,10 @@ reads that port but does not add it to the node's Latency parameter. The engine 
 stream's soft volume at 1. BigBass and BigClarity build their harmonics with
 Chebyshev polynomials of the band normalised by its peak envelope; BigClarity
 band-limits its input to a quarter of the sample rate, so its 2nd harmonic
-cannot alias. Every control ramps over 20 ms. Crossfeed is first-order
+cannot alias. Every control of the five Rust modules ramps over 20 ms.
+PipeWire's mixer and biquads take a new value at once: the daemon crossfades
+an HRTF mode change in 16 steps, and a new equalizer gain clears the
+biquad's state, which can click. Crossfeed is first-order
 stereo filtering plus 0–300 µs of extra delay, without Atmos decoding or
 head tracking.
 
@@ -117,6 +120,13 @@ The script checks the file's sha256, prints the mono and side responses
 delay of the source and of both sets, and writes byte-identical files for
 the same input. Only 48 kHz files ship: PipeWire's convolver resamples an
 impulse response to the graph rate when it loads it.
+
+The private session test sends an impulse through each channel of BigSound
+with the other modules neutral and requires the captured responses of every
+mode to match the files within -40 dB: off is bit-exact, natural and intense
+came within -121 and -117 dB, with the same interaural delay (304 and 315 µs
+below 1.5 kHz) and side response at 50 Hz (-19.6 and -39.0 dB re the mono
+response at 1 kHz) as the files.
 
 ## Publication and reproducibility
 

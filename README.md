@@ -5,7 +5,8 @@
 # BigSound
 
 Processamento de áudio para todo o sistema no BigCommunity/BigLinux, com
-PipeWire, cinco módulos DSP em Rust e interface GTK4/libadwaita. Funciona
+PipeWire, cinco módulos DSP em Rust, espacialização HRTF e equalizador, e
+interface GTK4/libadwaita. Funciona
 com navegadores, players, jogos e chamadas quando **BigSound (DSP)** está
 selecionado como saída do sistema.
 
@@ -30,9 +31,10 @@ compressão. O perfil **BigSound** é o ponto de partida equilibrado.
 
 ### Avançado
 
-Os **17 controles** ficam organizados por módulo: síntese de grave, exciter
-de agudos, imagem estéreo, crossfeed e dinâmica/saída. Frequências, drive,
-mix, atraso e teto de pico ficam disponíveis sem ocupar a tela principal.
+Os **24 controles** ficam organizados por módulo: síntese de grave, exciter
+de agudos, imagem estéreo, crossfeed, espacialização para fones, equalizador
+e dinâmica/saída. Frequências, drive, mix, atraso, as seis bandas do
+equalizador e teto de pico ficam disponíveis sem ocupar a tela principal.
 
 **Tema claro**
 
@@ -49,7 +51,7 @@ mix, atraso e teto de pico ficam disponíveis sem ocupar a tela principal.
 ### Um resumo visual para cada perfil
 
 As barras acompanham os **valores reais dos controles** de mix de grave,
-brilho, largura estéreo, crossfeed e compressão. A descrição e o símbolo do
+brilho, largura estéreo, crossfeed, espacialização e compressão. A descrição e o símbolo do
 perfil ajudam a identificar sua finalidade.
 
 **Tema claro**
@@ -184,6 +186,8 @@ bigsound show
 bigsound profile list
 bigsound profile apply "Voice / Podcast"
 bigsound set bigclarity:mix 0.2
+bigsound set bighrtf:mode 1
+bigsound set bigeq:1k 3
 bigsound output list
 bigsound output set <node.name>
 bigsound output auto
@@ -219,7 +223,9 @@ flowchart LR
     B --> C[BigClarity]
     C --> D[BigSpace]
     D --> E[BigCross]
-    E --> F[BigLoud]
+    E --> H[HRTF]
+    H --> I[Equalizador]
+    I --> F[BigLoud]
     F --> G[Saída física]
 ```
 
@@ -229,14 +235,17 @@ flowchart LR
 | BigClarity | Exciter de agudos pelo 2º harmônico, com a banda limitada para não gerar aliasing |
 | BigSpace | Largura estéreo Mid/Side acima de uma frequência de corte, com o grave preservado no centro |
 | BigCross | Crossfeed de 1ª ordem para fones, com soma mono plana |
+| HRTF | Par de caixas a ±30° ouvido pelos fones: convolução com as respostas do SADIE II (KU100), natural (uma passada) ou intensa (duas passadas) |
+| Equalizador | Shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
 | BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4× |
 
 O áudio passa pelo motor do BigSound: um processo próprio do PipeWire
 (`bigsound-filter-chain.service`, configuração em
 `/usr/share/pipewire/bigsound-filter-chain.conf`) que roda a cadeia com o
 módulo filter-chain. O daemon gerencia parâmetros,
-perfis e roteamento via D-Bus; não processa as amostras. Cada módulo é um
-plugin LADSPA independente. O processamento DSP validado não aloca memória
+perfis e roteamento via D-Bus; não processa as amostras. Cada módulo BigX é um
+plugin LADSPA independente; HRTF e equalizador usam o convolver, o mixer e os
+biquads embutidos do PipeWire. O processamento DSP validado não aloca memória
 durante processamento, atualização de parâmetros ou reset.
 
 Compare efeitos em volume moderado e com loudness equivalente. O limiter
@@ -248,17 +257,29 @@ não ultrapassa o teto. Os
 harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
 banda normalizada, sem intermodulação; o BigClarity limita a banda a um
 quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
-Todos os controles mudam em rampas de 20 ms, sem cliques. Largura acima de
-1,5 pode alterar a fase de material panoramizado. O atraso do crossfeed
-(0–300 µs) soma-se ao atraso do próprio filtro de sombra da cabeça;
-crossfeed não é decodificação surround e só está ativo nos perfis para fones
-(Headphones, Headphones - Cinema e Audiophile). **Atmos / Cinema**
-é um preset estéreo, sem decodificação Dolby Atmos ou renderização HRTF.
+Os controles dos módulos BigX mudam em rampas de 20 ms, sem cliques. Os
+nós embutidos do PipeWire trocam valores de uma vez: o daemon passa de um
+modo de espacialização a outro em 16 passos (cerca de 0,4 s), e mudar uma
+banda do equalizador zera o estado do filtro, o que pode estalar de leve.
+Largura acima de 1,5 pode alterar a fase de material panoramizado. O atraso
+do crossfeed (0–300 µs) soma-se ao atraso do próprio filtro de sombra da
+cabeça; crossfeed não é decodificação surround e só está ativo no perfil
+Audiophile.
+
+A espacialização simula duas caixas à frente, a ±30°, com as respostas
+medidas na cabeça artificial Neumann KU100 do banco SADIE II (Universidade
+de York, Apache-2.0; veja `data/hrir/NOTICE`). As respostas são equalizadas
+para o centro soar neutro; o modo intenso aplica a matriz duas vezes numa
+única passada, como dois estágios de HRTF em sequência. Headphones e
+Headphones - Cinema usam o modo intenso e um equalizador ajustado; os
+demais perfis deixam a espacialização desligada e o equalizador plano.
+**Atmos / Cinema** é um preset estéreo, sem decodificação Dolby Atmos.
 Processamento de Bluetooth não recupera informação descartada pelo codec.
 
 Perfis salvos antes desta versão guardavam o atraso total do crossfeed; ao
 carregá-los, o BigSound subtrai o atraso do filtro (280 µs com corte em
-700 Hz viram 53 µs).
+700 Hz viram 53 µs). Perfis salvos antes da espacialização carregam com ela
+desligada e o equalizador plano.
 
 ## Desenvolvimento e validação
 
