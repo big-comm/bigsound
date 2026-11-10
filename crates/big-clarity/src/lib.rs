@@ -1,37 +1,31 @@
-//! BigClarity — treble exciter / harmonic enhancer.
+//! BigClarity — treble exciter.
 //!
-//! Adds "air" and "presence" to recorded audio by synthesising odd-order
-//! harmonics of the high-mid band (typically 3-6 kHz). The technique is
-//! the same as classic hardware exciters (BBE Sonic Maximizer, Aphex
-//! Aural Exciter): isolate a band, run it through a symmetric saturator
-//! (`tanh`) so 3rd/5th/7th harmonics fall in 6-30 kHz, lowpass the
-//! result so anything above the audible range is killed, mix back in.
-//!
-//! Result: cymbals shimmer, vocals get sibilance, recordings sound
-//! "expensive" rather than "muffled". This is FxSound's "Fidelity" knob.
+//! Adds "air" and "presence" by synthesising the 2nd harmonic of the
+//! high-mid band, as classic exciters do. The band above `target_freq` is
+//! band-limited to a quarter of the sample rate, so its 2nd harmonic stays
+//! below Nyquist and nothing aliases. The band is normalised by its peak
+//! envelope, `u = band / env`, and the Chebyshev polynomial `T2(u) = 2u² - 1`
+//! turns a full-scale sine `u = cos(θ)` into `cos(2θ)`: `env * T2(u)` is a
+//! clean octave whose level follows the band level. A high-pass at
+//! `target_freq` removes the slow envelope term before the mix.
 
-use big_bass::biquad::{Biquad, BiquadCoeffs};
+use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::PeakHold;
 
-/// Drive knob (0..=1) maps to a tanh pre-gain in [DRIVE_MIN..=DRIVE_MAX].
-const DRIVE_MIN: f32 = 1.0;
-const DRIVE_MAX: f32 = 10.0;
+/// The band is low-passed at a quarter of the sample rate, capped here.
+const BAND_LP_MAX_HZ: f32 = 12000.0;
 
-/// Anti-alias low-pass on the saturator output. Cap at ANTI_ALIAS_MAX_HZ
-/// (16 kHz: above the brilliance band, below the most fragile region of
-/// hearing) but always stay ANTI_ALIAS_NYQUIST_MARGIN_HZ below Nyquist so
-/// higher-order tanh harmonics don't fold into the audible band.
-const ANTI_ALIAS_MAX_HZ: f32 = 16000.0;
-const ANTI_ALIAS_NYQUIST_MARGIN_HZ: f32 = 200.0;
-
-use big_bass::biquad::finite_clamp;
+/// The envelope holds a peak for 20 ms, longer than the repeat of the
+/// sampled waveform of steady treble, so the envelope stays flat and adds no
+/// sidebands to the harmonic.
+const ENVELOPE_HOLD_MS: f32 = 20.0;
+const ENVELOPE_RELEASE_MS: f32 = 100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClarityParams {
-    /// Lower edge of the band that gets excited (Hz). Above this, the
-    /// saturator generates harmonic content. Range 1500..=8000.
+    /// Lower edge of the band that gets excited (Hz). Range 1500..=8000.
     pub target_freq: f32,
-    /// Saturator drive — how hard the input is pushed into `tanh`.
-    /// Higher = richer harmonics + more saturation. Range 0..=1.
+    /// Level of the 2nd harmonic relative to the band, 0..=1.
     pub drive: f32,
     /// Mix amount of synthesised harmonics into the dry signal.
     /// Range 0..=1. Subtle defaults — too much sounds harsh.
@@ -62,40 +56,45 @@ impl Default for ClarityParams {
 
 #[derive(Debug)]
 pub struct ClarityChannel {
-    /// Cascade of two Q=0.707 HP biquads, a 4th-order response.
-    /// Isolates the high-mid band that will be saturated.
-    sidechain_hp: [Biquad; 2],
-    /// Output LP capped at 16 kHz and below Nyquist to reduce HF energy.
-    /// Post-filtering cannot undo aliasing introduced by the nonlinearity.
-    output_lp: [Biquad; 2],
+    /// 4th-order high-pass (two Butterworth sections) isolating the band.
+    band_hp: [Biquad; 2],
+    /// 4th-order low-pass at min(fs/4, 12 kHz) bounding the band.
+    band_lp: [Biquad; 2],
+    envelope: PeakHold,
+    /// Removes the band itself and the envelope term from the harmonic.
+    harmonic_hp: [Biquad; 2],
 }
 
 impl ClarityChannel {
-    pub fn new() -> Self {
+    pub fn new(sample_rate: f32) -> Self {
         Self {
-            sidechain_hp: [Biquad::default(); 2],
-            output_lp: [Biquad::default(); 2],
+            band_hp: [Biquad::default(); 2],
+            band_lp: [Biquad::default(); 2],
+            envelope: PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS),
+            harmonic_hp: [Biquad::default(); 2],
         }
     }
 
     pub fn reset(&mut self) {
-        for f in &mut self.sidechain_hp {
+        for f in self
+            .band_hp
+            .iter_mut()
+            .chain(&mut self.band_lp)
+            .chain(&mut self.harmonic_hp)
+        {
             f.reset();
         }
-        for f in &mut self.output_lp {
-            f.reset();
-        }
+        self.envelope.reset();
     }
 
     fn update_coeffs(&mut self, sample_rate: f32, params: &ClarityParams) {
         let hp = BiquadCoeffs::highpass(sample_rate, params.target_freq, 0.707);
-        for f in &mut self.sidechain_hp {
+        for f in self.band_hp.iter_mut().chain(&mut self.harmonic_hp) {
             f.set_coeffs(hp);
         }
-
-        let lp_freq = (sample_rate * 0.5 - ANTI_ALIAS_NYQUIST_MARGIN_HZ).min(ANTI_ALIAS_MAX_HZ);
+        let lp_freq = (sample_rate * 0.25).min(BAND_LP_MAX_HZ);
         let lp = BiquadCoeffs::lowpass(sample_rate, lp_freq, 0.707);
-        for f in &mut self.output_lp {
+        for f in &mut self.band_lp {
             f.set_coeffs(lp);
         }
     }
@@ -111,33 +110,22 @@ impl ClarityChannel {
             return input;
         }
 
-        // Isolate the high-mid band.
-        let mut hf = input;
-        for f in &mut self.sidechain_hp {
-            hf = f.process(hf);
+        let mut band = input;
+        for f in self.band_hp.iter_mut().chain(&mut self.band_lp) {
+            band = f.process(band);
+        }
+        let env = self.envelope.process(band);
+        // env * T2(band / env), with |band| <= env.
+        let mut harmonic = if env > 0.0 {
+            params.drive * (2.0 * band * band / env - env)
+        } else {
+            0.0
+        };
+        for f in &mut self.harmonic_hp {
+            harmonic = f.process(harmonic);
         }
 
-        // Symmetric saturation. `tanh` produces ONLY odd-order harmonics
-        // (3rd, 5th, 7th…) — the kind that sound "expensive". Even
-        // harmonics would sound "fuzzy" / "tube-warm" — wrong vibe for
-        // sparkle. Dividing by drive normalises the output level so the
-        // drive knob doesn't double as a volume knob.
-        let drive = DRIVE_MIN + params.drive * (DRIVE_MAX - DRIVE_MIN);
-        let saturated = (drive * hf).tanh() / drive;
-
-        // Reduce HF energy; this does not undo aliasing already generated.
-        let mut harmonics = saturated;
-        for f in &mut self.output_lp {
-            harmonics = f.process(harmonics);
-        }
-
-        input + params.mix * harmonics
-    }
-}
-
-impl Default for ClarityChannel {
-    fn default() -> Self {
-        Self::new()
+        input + params.mix * harmonic
     }
 }
 
@@ -156,7 +144,9 @@ impl ClarityProcessor {
         );
         let params = params.sanitised();
         let mut s = Self {
-            channels: (0..num_channels).map(|_| ClarityChannel::new()).collect(),
+            channels: (0..num_channels)
+                .map(|_| ClarityChannel::new(sample_rate))
+                .collect(),
             sample_rate,
             params,
         };

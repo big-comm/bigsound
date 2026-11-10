@@ -1,5 +1,6 @@
 //! Acceptance measurements of each module through its public API.
 use big_bass::{BassEnhancer, BassEnhancerParams};
+use big_clarity::{ClarityParams, ClarityProcessor};
 use bigsound_qa::{db, tone_amplitude};
 use std::f64::consts::TAU;
 
@@ -95,4 +96,42 @@ fn bass_gate_mutes_noise_floor() {
     };
     let harm = bass_harmonics(params, 75.0, -75.0);
     assert!(harm.iter().all(|&x| x == 0.0));
+}
+
+#[test]
+fn clarity_does_not_alias() {
+    let params = ClarityParams {
+        target_freq: 3500.0,
+        drive: 1.0,
+        mix: 1.0,
+        bypass: false,
+    };
+    let amplitude = 0.5;
+    let mut worst = f64::NEG_INFINITY;
+    for rate in [44100.0, 48000.0] {
+        let mut clarity = ClarityProcessor::new(1, rate as f32, params);
+        // 0.1 s holds whole periods of every multiple of 10 Hz.
+        let n = (rate / 10.0) as usize;
+        let settle = rate as usize;
+        let out: Vec<f32> = (0..settle + n)
+            .map(|i| {
+                let mut frame = [(amplitude * (TAU * 8000.0 * i as f64 / rate).sin()) as f32];
+                clarity.process_frame(&mut frame);
+                frame[0]
+            })
+            .skip(settle)
+            .collect();
+        let octave = db(tone_amplitude(&out, 16000.0, rate) / amplitude);
+        for bin in 1..=n / 2 {
+            let freq = bin as f64 * 10.0;
+            if freq == 8000.0 || freq == 16000.0 {
+                continue;
+            }
+            let level = db(tone_amplitude(&out, freq, rate) / amplitude);
+            worst = worst.max(level);
+            assert!(level < -80.0, "{rate} Hz: {freq} Hz at {level:.1} dB");
+        }
+        eprintln!("clarity at {rate} Hz: octave {octave:.1} dB re input");
+    }
+    eprintln!("clarity alias, worst: {worst:.1} dB re input");
 }
