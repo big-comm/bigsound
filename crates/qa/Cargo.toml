@@ -12,5 +12,6 @@ big-bass = { path = "../big-bass" }
 big-clarity = { path = "../big-clarity" }
 big-space = { path = "../big-space" }
 big-cross = { path = "../big-cross" }
+big-eq = { path = "../big-eq" }
 big-loud = { path = "../big-loud" }
 serde_json.workspace = true

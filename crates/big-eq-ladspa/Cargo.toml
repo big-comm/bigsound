@@ -1,0 +1,15 @@
+[package]
+name = "big-eq-ladspa"
+description = "LADSPA wrapper around BigEq — six-band stereo equalizer for PipeWire filter-chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "big_eq"
+crate-type = ["cdylib"]
+
+[dependencies]
+big-eq = { path = "../big-eq" }
+ladspa-wrapper = { path = "../ladspa-wrapper" }

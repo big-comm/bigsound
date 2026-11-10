@@ -131,12 +131,12 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigcross:cutoff_hz", &["bigcross:cutoff_hz"], 700.0),
     ("bigcross:delay_us", &["bigcross:delay_us"], 53.0),
     (HRTF_MODE, &HRTF_GAINS, 0.0),
-    ("bigeq:low", &["eq_low_l:Gain", "eq_low_r:Gain"], 0.0),
-    ("bigeq:300", &["eq_300_l:Gain", "eq_300_r:Gain"], 0.0),
-    ("bigeq:1k", &["eq_1k_l:Gain", "eq_1k_r:Gain"], 0.0),
-    ("bigeq:3k", &["eq_3k_l:Gain", "eq_3k_r:Gain"], 0.0),
-    ("bigeq:6k", &["eq_6k_l:Gain", "eq_6k_r:Gain"], 0.0),
-    ("bigeq:high", &["eq_high_l:Gain", "eq_high_r:Gain"], 0.0),
+    ("bigeq:low", &["bigeq:low"], 0.0),
+    ("bigeq:300", &["bigeq:300"], 0.0),
+    ("bigeq:1k", &["bigeq:1k"], 0.0),
+    ("bigeq:3k", &["bigeq:3k"], 0.0),
+    ("bigeq:6k", &["bigeq:6k"], 0.0),
+    ("bigeq:high", &["bigeq:high"], 0.0),
     ("bigloud:amount", &["bigloud:amount"], 0.4),
     ("bigloud:ceiling_db", &["bigloud:ceiling_db"], -1.0),
     ("bigloud:mix", &["bigloud:mix"], 1.0),
@@ -2222,10 +2222,7 @@ mod tests {
                 "{internal}"
             );
         }
-        assert_eq!(
-            internal_values("bigeq:low", -12.0),
-            [("eq_low_l:Gain", -12.0), ("eq_low_r:Gain", -12.0)]
-        );
+        assert_eq!(internal_values("bigeq:low", -12.0), [("bigeq:low", -12.0)]);
         assert_eq!(control_value("bigeq:6k", 12.5), None);
     }
 

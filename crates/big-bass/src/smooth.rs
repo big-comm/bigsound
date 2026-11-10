@@ -57,18 +57,70 @@ impl Smoothed {
     }
 }
 
+/// Ramp of a control that costs a coefficient calculation: it advances
+/// every `every` samples, with the time constant of [`Smoothed`].
+#[derive(Clone, Copy, Debug)]
+pub struct SteppedRamp {
+    ramp: Smoothed,
+    every: u32,
+    countdown: u32,
+}
+
+impl SteppedRamp {
+    pub fn new(sample_rate: f32, value: f32, every: u32) -> Self {
+        Self {
+            ramp: Smoothed::stepping(sample_rate, value, every),
+            every,
+            countdown: every,
+        }
+    }
+
+    pub fn set(&mut self, target: f32) {
+        self.ramp.set(target);
+    }
+
+    /// Lands on the target and returns it.
+    pub fn snap(&mut self) -> f32 {
+        self.ramp.snap();
+        self.countdown = self.every;
+        self.ramp.target
+    }
+
+    pub fn value(&self) -> f32 {
+        self.ramp.value
+    }
+
+    /// The ramp has landed on its target.
+    pub fn is_settled(&self) -> bool {
+        self.ramp.value == self.ramp.target
+    }
+
+    /// Called once per sample: the value to recompute coefficients for,
+    /// every `every` samples while the ramp is moving.
+    #[inline]
+    pub fn tick(&mut self) -> Option<f32> {
+        if self.is_settled() {
+            return None;
+        }
+        self.countdown -= 1;
+        if self.countdown > 0 {
+            return None;
+        }
+        self.countdown = self.every;
+        Some(self.ramp.tick())
+    }
+}
+
 /// Frequency ramp in the log domain, so every octave takes the same time.
 #[derive(Clone, Copy, Debug)]
 pub struct SmoothedFreq {
-    log2: Smoothed,
-    countdown: u32,
+    log2: SteppedRamp,
 }
 
 impl SmoothedFreq {
     pub fn new(sample_rate: f32, hz: f32) -> Self {
         Self {
-            log2: Smoothed::stepping(sample_rate, hz.log2(), FREQ_UPDATE_SAMPLES),
-            countdown: FREQ_UPDATE_SAMPLES,
+            log2: SteppedRamp::new(sample_rate, hz.log2(), FREQ_UPDATE_SAMPLES),
         }
     }
 
@@ -78,24 +130,14 @@ impl SmoothedFreq {
 
     /// Lands on the target; returns the frequency to compute coefficients for.
     pub fn snap(&mut self) -> f32 {
-        self.log2.snap();
-        self.countdown = FREQ_UPDATE_SAMPLES;
-        self.log2.target.exp2()
+        self.log2.snap().exp2()
     }
 
     /// Called once per sample: the frequency to recompute coefficients for,
     /// every `FREQ_UPDATE_SAMPLES` samples while the ramp is moving.
     #[inline]
     pub fn tick(&mut self) -> Option<f32> {
-        if self.log2.value == self.log2.target {
-            return None;
-        }
-        self.countdown -= 1;
-        if self.countdown > 0 {
-            return None;
-        }
-        self.countdown = FREQ_UPDATE_SAMPLES;
-        Some(self.log2.tick().exp2())
+        self.log2.tick().map(f32::exp2)
     }
 }
 

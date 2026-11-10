@@ -37,7 +37,7 @@ def main(args):
         for f in (source/'crates/daemon/data/profiles').glob('*.json'):shutil.copyfile(f,profiles/f.name)
         # Private config name: an installed package owns the stock one.
         template=(source/'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
-        for name in ('bass','clarity','space','cross','loud'):template=template.replace('__BIG_'+name.upper()+'_SO_PATH__',str(target/f'libbig_{name}.so'))
+        for name in ('bass','clarity','space','cross','eq','loud'):template=template.replace('__BIG_'+name.upper()+'_SO_PATH__',str(target/f'libbig_{name}.so'))
         template=template.replace('__BIGSOUND_HRIR_DIR__',str(source/'data/hrir'))
         (work/'config/pipewire').mkdir(parents=True);(work/'config/pipewire/bigsound-test-chain.conf').write_text(template)
         catalog=work/'data/locale/pt_BR/LC_MESSAGES/bigsound.mo';catalog.parent.mkdir(parents=True)

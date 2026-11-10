@@ -1,7 +1,9 @@
-//! Offline full-chain harness. Does not connect to the user's audio server.
+//! Offline full-chain harness of the Rust modules; the HRTF stage runs in
+//! PipeWire and is left out. Does not connect to the user's audio server.
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};
 use big_cross::{CrossfeedParams, CrossfeedProcessor};
+use big_eq::EqProcessor;
 use big_loud::{LoudnessParams, LoudnessProcessor};
 use big_space::{SpaceParams, SpaceProcessor};
 use std::collections::HashMap;
@@ -11,6 +13,7 @@ pub struct Chain {
     clarity: ClarityProcessor,
     space: SpaceProcessor,
     cross: CrossfeedProcessor,
+    eq: EqProcessor,
     loud: LoudnessProcessor,
 }
 
@@ -21,6 +24,7 @@ impl Chain {
             clarity: ClarityProcessor::new(2, sample_rate, ClarityParams::default()),
             space: SpaceProcessor::new(sample_rate, SpaceParams::default()),
             cross: CrossfeedProcessor::new(sample_rate, CrossfeedParams::default()),
+            eq: EqProcessor::new(sample_rate, [0.0; big_eq::BANDS]),
             loud: LoudnessProcessor::new(sample_rate, LoudnessParams::default()),
         }
     }
@@ -53,6 +57,17 @@ impl Chain {
             delay_us: get("bigcross:delay_us", 53.0),
             bypass: false,
         });
+        self.eq.set_gains(
+            [
+                "bigeq:low",
+                "bigeq:300",
+                "bigeq:1k",
+                "bigeq:3k",
+                "bigeq:6k",
+                "bigeq:high",
+            ]
+            .map(|key| get(key, 0.0)),
+        );
         self.loud.set_params(LoudnessParams {
             amount: get("bigloud:amount", 0.4),
             ceiling_db: get("bigloud:ceiling_db", -1.0),
@@ -66,6 +81,7 @@ impl Chain {
         self.clarity.reset();
         self.space.reset();
         self.cross.reset();
+        self.eq.reset();
         self.loud.reset();
     }
 
@@ -74,6 +90,7 @@ impl Chain {
         self.clarity.process_frame(&mut frame);
         let (l, r) = self.space.process_stereo(frame[0], frame[1]);
         let (l, r) = self.cross.process_stereo(l, r);
+        let (l, r) = self.eq.process_stereo(l, r);
         let (l, r) = self.loud.process_stereo(l, r);
         [l, r]
     }

@@ -129,6 +129,80 @@ impl BiquadCoeffs {
 }
 
 impl BiquadCoeffs {
+    /// Peaking EQ: `gain_db` at `freq`, bandwidth set by `q`.
+    pub fn peaking(sample_rate: f32, freq: f32, q: f32, gain_db: f32) -> Self {
+        let Some((a, cos_o, alpha)) = Self::eq_terms(sample_rate, freq, q, gain_db) else {
+            return Self::PASSTHROUGH;
+        };
+        Self::normalised(
+            [1.0 + alpha * a, -2.0 * cos_o, 1.0 - alpha * a],
+            [1.0 + alpha / a, -2.0 * cos_o, 1.0 - alpha / a],
+        )
+    }
+
+    /// Low shelf: `gain_db` below `freq`, slope set by `q` (0.707 is S = 1).
+    pub fn low_shelf(sample_rate: f32, freq: f32, q: f32, gain_db: f32) -> Self {
+        let Some((a, cos_o, alpha)) = Self::eq_terms(sample_rate, freq, q, gain_db) else {
+            return Self::PASSTHROUGH;
+        };
+        let root = 2.0 * a.sqrt() * alpha;
+        Self::normalised(
+            [
+                a * ((a + 1.0) - (a - 1.0) * cos_o + root),
+                2.0 * a * ((a - 1.0) - (a + 1.0) * cos_o),
+                a * ((a + 1.0) - (a - 1.0) * cos_o - root),
+            ],
+            [
+                (a + 1.0) + (a - 1.0) * cos_o + root,
+                -2.0 * ((a - 1.0) + (a + 1.0) * cos_o),
+                (a + 1.0) + (a - 1.0) * cos_o - root,
+            ],
+        )
+    }
+
+    /// High shelf: `gain_db` above `freq`, slope set by `q` (0.707 is S = 1).
+    pub fn high_shelf(sample_rate: f32, freq: f32, q: f32, gain_db: f32) -> Self {
+        let Some((a, cos_o, alpha)) = Self::eq_terms(sample_rate, freq, q, gain_db) else {
+            return Self::PASSTHROUGH;
+        };
+        let root = 2.0 * a.sqrt() * alpha;
+        Self::normalised(
+            [
+                a * ((a + 1.0) + (a - 1.0) * cos_o + root),
+                -2.0 * a * ((a - 1.0) + (a + 1.0) * cos_o),
+                a * ((a + 1.0) + (a - 1.0) * cos_o - root),
+            ],
+            [
+                (a + 1.0) - (a - 1.0) * cos_o + root,
+                2.0 * ((a - 1.0) - (a + 1.0) * cos_o),
+                (a + 1.0) - (a - 1.0) * cos_o - root,
+            ],
+        )
+    }
+
+    /// `A = 10^(dB/40)`, `cos ω0` and `α = sin ω0 / 2Q` of the cookbook's
+    /// EQ filters; `None` for an unusable sample rate.
+    fn eq_terms(sample_rate: f32, freq: f32, q: f32, gain_db: f32) -> Option<(f32, f32, f32)> {
+        if !sample_rate.is_finite() || sample_rate < 2.0 {
+            return None;
+        }
+        let freq = finite_clamp(freq, 1000.0, 1.0, sample_rate * 0.49);
+        let q = finite_clamp(q, 0.707, 0.1, 100.0);
+        let gain_db = finite_clamp(gain_db, 0.0, -48.0, 48.0);
+        let (sin_o, cos_o) = (2.0 * PI * freq / sample_rate).sin_cos();
+        Some((10.0_f32.powf(gain_db / 40.0), cos_o, sin_o / (2.0 * q)))
+    }
+
+    fn normalised(b: [f32; 3], a: [f32; 3]) -> Self {
+        Self {
+            b0: b[0] / a[0],
+            b1: b[1] / a[0],
+            b2: b[2] / a[0],
+            a1: a[1] / a[0],
+            a2: a[2] / a[0],
+        }
+    }
+
     /// First-order sections, bilinear transform of `wc / (s + wc)` and
     /// `s / (s + wc)`. The pair is complementary: lowpass1 + highpass1 = 1.
     pub fn lowpass1(sample_rate: f32, freq: f32) -> Self {
@@ -287,6 +361,68 @@ mod tests {
         let tail = run(&mut f, &vec![0.0; 48000]);
         assert_eq!(tail.last(), Some(&0.0));
         assert_eq!((f.z1, f.z2), (0.0, 0.0));
+    }
+
+    fn assert_coeffs(actual: BiquadCoeffs, expected: [f64; 5]) {
+        let actual = [actual.b0, actual.b1, actual.b2, actual.a1, actual.a2];
+        for (a, e) in actual.iter().zip(expected) {
+            assert!(
+                (f64::from(*a) - e).abs() < 2e-6,
+                "{actual:?} vs {expected:?}"
+            );
+        }
+    }
+
+    // Expected values: the Audio EQ Cookbook formulae evaluated in float64,
+    // outside this code.
+    #[test]
+    fn eq_filters_match_cookbook() {
+        assert_coeffs(
+            BiquadCoeffs::peaking(48000.0, 1000.0, 1.0, 6.0),
+            [
+                1.043953087,
+                -1.895320724,
+                0.867722285,
+                -1.895320724,
+                0.911675372,
+            ],
+        );
+        assert_coeffs(
+            BiquadCoeffs::low_shelf(48000.0, 100.0, 0.707, -3.0),
+            [
+                0.998400646,
+                -1.979845673,
+                0.981587754,
+                -1.979816233,
+                0.980017841,
+            ],
+        );
+        assert_coeffs(
+            BiquadCoeffs::high_shelf(44100.0, 12000.0, 0.707, 4.0),
+            [
+                1.235578231,
+                0.035075104,
+                0.212077202,
+                0.295726302,
+                0.187004235,
+            ],
+        );
+    }
+
+    #[test]
+    fn flat_eq_filters_pass_through() {
+        for coeffs in [
+            BiquadCoeffs::peaking(SR, 300.0, 1.0, 0.0),
+            BiquadCoeffs::low_shelf(SR, 100.0, 0.707, 0.0),
+            BiquadCoeffs::high_shelf(SR, 12000.0, 0.707, 0.0),
+        ] {
+            let mut f = Biquad::new(coeffs);
+            let input = sine(1000.0, 512, SR);
+            let output = run(&mut f, &input);
+            for (x, y) in input.iter().zip(output) {
+                assert!((x - y).abs() < 1e-5);
+            }
+        }
     }
 
     #[test]

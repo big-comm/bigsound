@@ -1,7 +1,7 @@
 # Maintainer: Leonardo Athayde <leoathayde@gmail.com>
 
 pkgname=bigsound
-pkgdesc="System-wide audio enhancement for BigCommunity (BigBass + BigClarity + BigSpace + BigCross + BigLoud) with auto-profile per output device"
+pkgdesc="System-wide audio enhancement for BigCommunity (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud) with auto-profile per output device"
 depends=(
     'pipewire'
     'pipewire-pulse'
@@ -67,6 +67,7 @@ build() {
         -p big-clarity-ladspa \
         -p big-space-ladspa \
         -p big-cross-ladspa \
+        -p big-eq-ladspa \
         -p big-loud-ladspa \
         -p bigsound-daemon \
         -p bigsound-cli \
@@ -82,6 +83,7 @@ package() {
     install -Dm755 "${_release}/libbig_clarity.so" "${pkgdir}/usr/lib/ladspa/big_clarity.so"
     install -Dm755 "${_release}/libbig_space.so"   "${pkgdir}/usr/lib/ladspa/big_space.so"
     install -Dm755 "${_release}/libbig_cross.so"   "${pkgdir}/usr/lib/ladspa/big_cross.so"
+    install -Dm755 "${_release}/libbig_eq.so"      "${pkgdir}/usr/lib/ladspa/big_eq.so"
     install -Dm755 "${_release}/libbig_loud.so"    "${pkgdir}/usr/lib/ladspa/big_loud.so"
 
     # Binaries
@@ -95,6 +97,7 @@ package() {
         -e "s|__BIG_CLARITY_SO_PATH__|/usr/lib/ladspa/big_clarity.so|g" \
         -e "s|__BIG_SPACE_SO_PATH__|/usr/lib/ladspa/big_space.so|g"     \
         -e "s|__BIG_CROSS_SO_PATH__|/usr/lib/ladspa/big_cross.so|g"     \
+        -e "s|__BIG_EQ_SO_PATH__|/usr/lib/ladspa/big_eq.so|g"           \
         -e "s|__BIG_LOUD_SO_PATH__|/usr/lib/ladspa/big_loud.so|g"       \
         -e "s|__BIGSOUND_HRIR_DIR__|/usr/share/bigsound/hrir|g"         \
         configs/pipewire/bigsound-filter-chain.conf.template            \

@@ -45,13 +45,15 @@ BASS_BUILT="$TARGET_DIR/release/libbig_bass.so"
 CLARITY_BUILT="$TARGET_DIR/release/libbig_clarity.so"
 SPACE_BUILT="$TARGET_DIR/release/libbig_space.so"
 CROSS_BUILT="$TARGET_DIR/release/libbig_cross.so"
+EQ_BUILT="$TARGET_DIR/release/libbig_eq.so"
 LOUD_BUILT="$TARGET_DIR/release/libbig_loud.so"
 [[ -f "$BASS_BUILT" ]]    || { err "libbig_bass.so não foi gerada"; exit 1; }
 [[ -f "$CLARITY_BUILT" ]] || { err "libbig_clarity.so não foi gerada"; exit 1; }
 [[ -f "$SPACE_BUILT" ]]   || { err "libbig_space.so não foi gerada"; exit 1; }
 [[ -f "$CROSS_BUILT" ]]   || { err "libbig_cross.so não foi gerada"; exit 1; }
+[[ -f "$EQ_BUILT" ]]      || { err "libbig_eq.so não foi gerada"; exit 1; }
 [[ -f "$LOUD_BUILT" ]]    || { err "libbig_loud.so não foi gerada"; exit 1; }
-ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigLoud)"
+ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
 
 # 2. Install plugins + audio engine --------------------------------------
 # Try the no-sudo path first: plugins in ~/.local/lib/bigsound, conf with
@@ -82,13 +84,14 @@ install -d -m 755 "$HRIR_DIR"
 install -m 644 "$BIGSOUND_DIR"/data/hrir/*.wav "$BIGSOUND_DIR/data/hrir/NOTICE" \
     "$BIGSOUND_DIR/data/hrir/LICENSE" "$HRIR_DIR/"
 
-# Writes $TARGET with the five plugin paths rooted at $1 and the HRIR path.
+# Writes $TARGET with the six plugin paths rooted at $1 and the HRIR path.
 write_conf() {
     local dir="$1"
     sed -e "s|__BIG_BASS_SO_PATH__|$dir/big_bass.so|g" \
         -e "s|__BIG_CLARITY_SO_PATH__|$dir/big_clarity.so|g" \
         -e "s|__BIG_SPACE_SO_PATH__|$dir/big_space.so|g" \
         -e "s|__BIG_CROSS_SO_PATH__|$dir/big_cross.so|g" \
+        -e "s|__BIG_EQ_SO_PATH__|$dir/big_eq.so|g" \
         -e "s|__BIG_LOUD_SO_PATH__|$dir/big_loud.so|g" \
         -e "s|__BIGSOUND_HRIR_DIR__|$HRIR_DIR|g" \
         "$TEMPLATE" > "$TARGET"
@@ -109,6 +112,7 @@ install -m 755 "$BASS_BUILT"    "$USER_LADSPA_DIR/big_bass.so"
 install -m 755 "$CLARITY_BUILT" "$USER_LADSPA_DIR/big_clarity.so"
 install -m 755 "$SPACE_BUILT"   "$USER_LADSPA_DIR/big_space.so"
 install -m 755 "$CROSS_BUILT"   "$USER_LADSPA_DIR/big_cross.so"
+install -m 755 "$EQ_BUILT"      "$USER_LADSPA_DIR/big_eq.so"
 install -m 755 "$LOUD_BUILT"    "$USER_LADSPA_DIR/big_loud.so"
 write_conf "$USER_LADSPA_DIR"
 restart_chain
@@ -123,6 +127,7 @@ else
     sudo install -m 755 "$CLARITY_BUILT" "$LADSPA_DIR/big_clarity.so"
     sudo install -m 755 "$SPACE_BUILT"   "$LADSPA_DIR/big_space.so"
     sudo install -m 755 "$CROSS_BUILT"   "$LADSPA_DIR/big_cross.so"
+    sudo install -m 755 "$EQ_BUILT"      "$LADSPA_DIR/big_eq.so"
     sudo install -m 755 "$LOUD_BUILT"    "$LADSPA_DIR/big_loud.so"
     write_conf "$LADSPA_DIR"
     restart_chain
@@ -135,6 +140,7 @@ BASS_INSTALLED="$LADSPA_INSTALL_DIR/big_bass.so"
 CLARITY_INSTALLED="$LADSPA_INSTALL_DIR/big_clarity.so"
 SPACE_INSTALLED="$LADSPA_INSTALL_DIR/big_space.so"
 CROSS_INSTALLED="$LADSPA_INSTALL_DIR/big_cross.so"
+EQ_INSTALLED="$LADSPA_INSTALL_DIR/big_eq.so"
 LOUD_INSTALLED="$LADSPA_INSTALL_DIR/big_loud.so"
 
 # 5. Install binaries (daemon, CLI, GTK app) ------------------------------
@@ -249,7 +255,7 @@ if pactl list short sinks 2>/dev/null | grep -qE "^[0-9]+\s+BigSound\b"; then
     # sudo only needed when the plugins ended up in the system dir.
     RM_PREFIX=""
     [[ "$LADSPA_INSTALL_DIR" == "$HOME"* ]] || RM_PREFIX="sudo "
-    echo -e "  ${C_DIM}${RM_PREFIX}rm \"$BASS_INSTALLED\" \"$CLARITY_INSTALLED\" \"$SPACE_INSTALLED\" \"$CROSS_INSTALLED\" \"$LOUD_INSTALLED\"${C_RST}"
+    echo -e "  ${C_DIM}${RM_PREFIX}rm \"$BASS_INSTALLED\" \"$CLARITY_INSTALLED\" \"$SPACE_INSTALLED\" \"$CROSS_INSTALLED\" \"$EQ_INSTALLED\" \"$LOUD_INSTALLED\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$TARGET\"${C_RST}"
     echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-daemon\" \"$BIN_DIR/bigsound-app\"${C_RST}"

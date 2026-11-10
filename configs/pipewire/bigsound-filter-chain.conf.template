@@ -7,9 +7,9 @@
 #                                         ├─→ bigspace → bigcross ─┐
 #   sink (FR) → bigbass_r → bigclarity_r ─┘                        │
 #   ┌──────────────────────────────────────────────────────────────┘
-#   ├─→ hrtf_l: dry L, natural LL + RL, intense LL + RL → eq_*_l ─┐
-#   │                                                             ├─→ bigloud → playback
-#   └─→ hrtf_r: dry R, natural LR + RR, intense LR + RR → eq_*_r ─┘
+#   ├─→ hrtf_l: dry L, natural LL + RL, intense LL + RL ─┐
+#   │                                                    ├─→ bigeq → bigloud → playback
+#   └─→ hrtf_r: dry R, natural LR + RR, intense LR + RR ─┘
 #   (LR: left speaker to right ear, one convolver per path and set)
 #
 # Modules:
@@ -19,7 +19,7 @@
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
 #   HRTF       — the speaker pair at ±30° to both ears, from the SADIE II
 #                KU100 HRIRs: natural (one pass) or intense (two passes)
-#   EQ         — low shelf, four peaks and high shelf, ahead of the limiter
+#   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
 # The PKGBUILD and install.sh substitute the absolute .so and HRIR paths.
@@ -223,76 +223,18 @@ context.modules = [
                         }
                     }
                     {
-                        type    = builtin
-                        name    = eq_low_l
-                        label   = bq_lowshelf
-                        control = { "Freq" = 100.0 "Q" = 0.707 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_300_l
-                        label   = bq_peaking
-                        control = { "Freq" = 300.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_1k_l
-                        label   = bq_peaking
-                        control = { "Freq" = 1000.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_3k_l
-                        label   = bq_peaking
-                        control = { "Freq" = 3000.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_6k_l
-                        label   = bq_peaking
-                        control = { "Freq" = 6000.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_high_l
-                        label   = bq_highshelf
-                        control = { "Freq" = 12000.0 "Q" = 0.707 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_low_r
-                        label   = bq_lowshelf
-                        control = { "Freq" = 100.0 "Q" = 0.707 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_300_r
-                        label   = bq_peaking
-                        control = { "Freq" = 300.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_1k_r
-                        label   = bq_peaking
-                        control = { "Freq" = 1000.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_3k_r
-                        label   = bq_peaking
-                        control = { "Freq" = 3000.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_6k_r
-                        label   = bq_peaking
-                        control = { "Freq" = 6000.0 "Q" = 1.0 "Gain" = 0.0 }
-                    }
-                    {
-                        type    = builtin
-                        name    = eq_high_r
-                        label   = bq_highshelf
-                        control = { "Freq" = 12000.0 "Q" = 0.707 "Gain" = 0.0 }
+                        type    = ladspa
+                        name    = bigeq
+                        plugin  = "__BIG_EQ_SO_PATH__"
+                        label   = big_eq
+                        control = {
+                            "low"  = 0.0
+                            "300"  = 0.0
+                            "1k"   = 0.0
+                            "3k"   = 0.0
+                            "6k"   = 0.0
+                            "high" = 0.0
+                        }
                     }
                     {
                         type    = ladspa
@@ -332,20 +274,10 @@ context.modules = [
                     { output = "hrtf_nat_rr:Out"        input = "hrtf_r:In 3"        }
                     { output = "hrtf_int_lr:Out"        input = "hrtf_r:In 4"        }
                     { output = "hrtf_int_rr:Out"        input = "hrtf_r:In 5"        }
-                    { output = "hrtf_l:Out"             input = "eq_low_l:In"        }
-                    { output = "eq_low_l:Out"           input = "eq_300_l:In"        }
-                    { output = "eq_300_l:Out"           input = "eq_1k_l:In"         }
-                    { output = "eq_1k_l:Out"            input = "eq_3k_l:In"         }
-                    { output = "eq_3k_l:Out"            input = "eq_6k_l:In"         }
-                    { output = "eq_6k_l:Out"            input = "eq_high_l:In"       }
-                    { output = "eq_high_l:Out"          input = "bigloud:Input_L"    }
-                    { output = "hrtf_r:Out"             input = "eq_low_r:In"        }
-                    { output = "eq_low_r:Out"           input = "eq_300_r:In"        }
-                    { output = "eq_300_r:Out"           input = "eq_1k_r:In"         }
-                    { output = "eq_1k_r:Out"            input = "eq_3k_r:In"         }
-                    { output = "eq_3k_r:Out"            input = "eq_6k_r:In"         }
-                    { output = "eq_6k_r:Out"            input = "eq_high_r:In"       }
-                    { output = "eq_high_r:Out"          input = "bigloud:Input_R"    }
+                    { output = "hrtf_l:Out"             input = "bigeq:Input_L"      }
+                    { output = "hrtf_r:Out"             input = "bigeq:Input_R"      }
+                    { output = "bigeq:Output_L"         input = "bigloud:Input_L"    }
+                    { output = "bigeq:Output_R"         input = "bigloud:Input_R"    }
                 ]
 
                 inputs  = [ "bigbass_l:Input"   "bigbass_r:Input"   ]

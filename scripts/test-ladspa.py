@@ -59,7 +59,7 @@ def check_limiter(d, handle, connect, activate, run, rate):
 
 def validate(directory):
     cases = 0
-    for name in ('bass', 'clarity', 'space', 'cross', 'loud'):
+    for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
         lib = C.CDLL(str(directory / f'libbig_{name}.so'))
         lib.ladspa_descriptor.restype = C.POINTER(Descriptor)
         lib.ladspa_descriptor.argtypes = [C.c_ulong]

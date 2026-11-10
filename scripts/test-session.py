@@ -30,7 +30,7 @@ UNIT_PATH = '/org/freedesktop/systemd1/unit/bigsound_2dfilter_2dchain_2eservice'
 
 def write_chain_config(config_home, target, root):
     text = (root / 'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
-    for name in ('bass', 'clarity', 'space', 'cross', 'loud'):
+    for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
         text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
     text = text.replace('__BIGSOUND_HRIR_DIR__', str(root / 'data/hrir'))
     (config_home / 'pipewire').mkdir(parents=True, exist_ok=True)
@@ -62,8 +62,6 @@ def internal_controls(key, value):
     module, control = key.split(':')
     if key == 'bighrtf:mode':
         return {f'hrtf_{side}:Gain {i + 1}': gain for side in 'lr' for i, gain in enumerate(MODE_GAINS[int(value)])}
-    if module == 'bigeq':
-        return {f'eq_{control}_{side}:Gain': value for side in 'lr'}
     if module in ('bigbass', 'bigclarity'):
         return {f'{module}_{side}:{control}': value for side in 'lr'}
     return {key: value}
@@ -309,13 +307,12 @@ def main(target):
             responses = {0: [[1.0], [0.0], [0.0], [1.0]]}
             for mode, name in ((1, 'natural'), (2, 'intense')):
                 responses[mode] = read_float_wav(root / f'data/hrir/sadie-d1-30deg-{name}.wav')
-            for mode, (ll, rl, lr, rr) in responses.items():
-                cli('set', 'bighrtf:mode', str(mode))
-                ir_file = tmp / f'ir-{mode}.raw'
+            def capture_impulses(name):
+                ir_file = tmp / f'ir-{name}.raw'
                 with open(ir_file, 'wb') as ir_output:
                     ir_recorder = subprocess.Popen(['pw-cat', *raw_flag, '--record', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-record }', '-'], env=env, stdout=ir_output, stderr=record_log)
                     children.append(ir_recorder)
-                    ir_source = start(['pw-cat', '--playback', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-source }', str(impulse_file)], f'ir-source-{mode}')
+                    ir_source = start(['pw-cat', '--playback', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-source }', str(impulse_file)], f'ir-source-{name}')
                     wait_for(lambda: node('qa-ir-source') and node('qa-ir-record'), 'impulse clients')
                     connect('qa-ir-source', 'qa-ir-record', engine=False)
                     ir_source.wait(timeout=10)
@@ -324,7 +321,11 @@ def main(target):
                     ir_recorder.wait(timeout=5)
                 captured = array.array('f')
                 captured.frombytes(ir_file.read_bytes())
-                left, right = captured[0::2], captured[1::2]
+                return captured[0::2], captured[1::2]
+
+            for mode, (ll, rl, lr, rr) in responses.items():
+                cli('set', 'bighrtf:mode', str(mode))
+                left, right = capture_impulses(f'hrtf-{mode}')
                 expected_left = [0.0] * (24000 + len(ll))
                 expected_right = list(expected_left)
                 for i in range(len(ll)):
@@ -340,6 +341,23 @@ def main(target):
                 error_db = 10 * math.log10(max(error, 1e-30) / energy)
                 assert error_db < -40, (mode, error_db)
                 print(f'HRTF mode {mode}: captured left and right impulse responses match the shipped ones within {error_db:.0f} dB')
+
+            # BigEq with the Headphones gains, HRTF off: the left impulse
+            # response has the cookbook magnitude of the six bands (float64
+            # evaluation outside BigSound) within 0.1 dB.
+            cli('set', 'bighrtf:mode', '0')
+            for band, gain in zip(('low', '300', '1k', '3k', '6k', 'high'), (-3, 2, 4, 1.5, 0, -1.5)):
+                cli('set', 'bigeq:' + band, str(gain))
+            left, _ = capture_impulses('eq')
+            start_at = next(i for i, x in enumerate(left) if abs(x) > 1e-6)
+            response = [x / .25 for x in left[start_at:start_at + 24000]]
+            for freq, want in zip((50, 100, 300, 1000, 3000, 6000, 12000, 16000), (-2.752, -1.209, 2.379, 4.377, 2.01, 0.489, -0.669, -1.323)):
+                w = 2 * math.pi * freq / 48000
+                real = sum(x * math.cos(w * n) for n, x in enumerate(response))
+                imag = sum(x * math.sin(w * n) for n, x in enumerate(response))
+                got = 10 * math.log10(real * real + imag * imag)
+                assert abs(got - want) < .1, (freq, got, want)
+            print('BigEq: live impulse response matches the cookbook bands within 0.1 dB from 50 Hz to 16 kHz')
 
             if shutil.which('gtk4-broadwayd'):
                 broadway = start(['gtk4-broadwayd', ':5'], 'broadway')

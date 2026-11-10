@@ -133,6 +133,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "big-eq"
+version = "0.7.3"
+dependencies = [
+ "big-bass",
+]
+
+[[package]]
+name = "big-eq-ladspa"
+version = "0.7.3"
+dependencies = [
+ "big-eq",
+ "ladspa-wrapper",
+]
+
+[[package]]
 name = "big-loud"
 version = "0.7.3"
 dependencies = [
@@ -205,6 +220,7 @@ dependencies = [
  "big-bass",
  "big-clarity",
  "big-cross",
+ "big-eq",
  "big-loud",
  "big-space",
  "serde_json",
