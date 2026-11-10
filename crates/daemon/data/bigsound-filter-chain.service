@@ -1,0 +1,24 @@
+[Unit]
+Description=BigSound audio engine (PipeWire filter chain)
+Documentation=https://github.com/big-comm/bigsound
+BindsTo=pipewire.service
+After=pipewire.service wireplumber.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+# Hardening of PipeWire's own filter-chain.service.
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+Type=simple
+ExecStart=/usr/bin/pipewire -c bigsound-filter-chain.conf
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=pipewire.service

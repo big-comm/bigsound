@@ -35,9 +35,8 @@ import tempfile
 import time
 import wave
 
-# A private config name: PipeWire reads `<name>.conf.d` from every config
-# directory, so with the stock name an installed BigSound package would add a
-# second chain (with the installed plugins) to the one under test.
+# A private config name: PipeWire also merges `<name>.conf.d` drop-ins from
+# every config directory, and an installed package owns the stock name.
 CHAIN_CONFIG = 'bigsound-test-chain.conf'
 
 LAPTOP = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
@@ -53,15 +52,11 @@ PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', HEADPHONES: 'Bluetoot
 
 
 def write_chain_config(config_home, target, root):
-    base = next(p for p in (Path('/etc/pipewire/filter-chain.conf'), Path('/usr/share/pipewire/filter-chain.conf'))
-                if p.is_file())
-    pipewire = config_home / 'pipewire'
-    (pipewire / (CHAIN_CONFIG + '.d')).mkdir(parents=True)
-    (pipewire / CHAIN_CONFIG).write_text(base.read_text())
-    text = (root / 'configs/pipewire/10-bigsound.conf.template').read_text()
+    text = (root / 'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
     for name in ('bass', 'clarity', 'space', 'cross', 'loud'):
         text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
-    (pipewire / (CHAIN_CONFIG + '.d') / '99-bigsound.conf').write_text(text)
+    (config_home / 'pipewire').mkdir(parents=True, exist_ok=True)
+    (config_home / 'pipewire' / CHAIN_CONFIG).write_text(text)
 
 
 class Machine:

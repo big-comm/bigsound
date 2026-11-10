@@ -1,10 +1,8 @@
 [Unit]
 Description=BigSound DSP control daemon
 Documentation=https://github.com/big-comm/bigsound
-# Wait for the filter-chain to be live before starting — we need its
-# BigSound sink to exist when the daemon boots.
-After=filter-chain.service pipewire.service
-Wants=filter-chain.service
+Wants=bigsound-filter-chain.service
+After=bigsound-filter-chain.service pipewire.service
 
 [Service]
 Type=simple

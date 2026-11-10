@@ -88,23 +88,29 @@ package() {
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
 
-    # PipeWire filter-chain config pointing at the plugins above.
-    install -dm755 "${pkgdir}/usr/share/pipewire/filter-chain.conf.d"
+    # Audio engine: a PipeWire process running the chain with the plugins above.
+    install -dm755 "${pkgdir}/usr/share/pipewire"
     sed -e "s|__BIG_BASS_SO_PATH__|/usr/lib/ladspa/big_bass.so|g"       \
         -e "s|__BIG_CLARITY_SO_PATH__|/usr/lib/ladspa/big_clarity.so|g" \
         -e "s|__BIG_SPACE_SO_PATH__|/usr/lib/ladspa/big_space.so|g"     \
         -e "s|__BIG_CROSS_SO_PATH__|/usr/lib/ladspa/big_cross.so|g"     \
         -e "s|__BIG_LOUD_SO_PATH__|/usr/lib/ladspa/big_loud.so|g"       \
-        configs/pipewire/10-bigsound.conf.template                      \
-        > "${pkgdir}/usr/share/pipewire/filter-chain.conf.d/10-bigsound.conf"
+        configs/pipewire/bigsound-filter-chain.conf.template            \
+        > "${pkgdir}/usr/share/pipewire/bigsound-filter-chain.conf"
+
+    # The engine starts with PipeWire for every user.
+    install -Dm644 crates/daemon/data/bigsound-filter-chain.service \
+        "${pkgdir}/usr/lib/systemd/user/bigsound-filter-chain.service"
+    install -dm755 "${pkgdir}/usr/lib/systemd/user/pipewire.service.wants"
+    ln -s ../bigsound-filter-chain.service \
+        "${pkgdir}/usr/lib/systemd/user/pipewire.service.wants/bigsound-filter-chain.service"
 
     # Bundled profiles; the daemon merges them with ~/.config/bigsound/profiles/.
     for f in crates/daemon/data/profiles/*.json; do
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/profiles/$(basename "$f")"
     done
 
-    # systemd user unit, enabled globally so it starts on every login
-    # (it pulls in filter-chain.service through Wants=).
+    # systemd user unit, enabled globally so it starts on every login.
     install -Dm644 crates/daemon/data/bigsound-daemon.service \
         "${pkgdir}/usr/lib/systemd/user/bigsound-daemon.service"
     install -dm755 "${pkgdir}/usr/lib/systemd/user/default.target.wants"

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install BigSound for the current user — builds the LADSPA plugins,
-# drops the PipeWire filter-chain config in place, restarts PipeWire,
-# and verifies that the "BigSound" sink shows up.
+# installs the audio engine (a PipeWire process with the BigSound chain,
+# run by bigsound-filter-chain.service), the daemon and the app, and
+# verifies that the "BigSound" sink shows up.
 #
 # No sudo needed on most systems: plugins go to ~/.local/lib/bigsound
 # and PipeWire dlopens them via the absolute paths in the conf (verified
@@ -18,7 +19,7 @@ BIGSOUND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TARGET_DIR="${CARGO_TARGET_DIR:-$BIGSOUND_DIR/target}"
 LADSPA_DIR="/usr/lib/ladspa"
 USER_LADSPA_DIR="$HOME/.local/lib/bigsound"
-PW_CONF_DIR="$HOME/.config/pipewire/filter-chain.conf.d"
+PW_CONF_DIR="$HOME/.config/pipewire"
 BIN_DIR="$HOME/.local/bin"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 APPS_DIR="$HOME/.local/share/applications"
@@ -51,14 +52,29 @@ LOUD_BUILT="$TARGET_DIR/release/libbig_loud.so"
 [[ -f "$LOUD_BUILT" ]]    || { err "libbig_loud.so não foi gerada"; exit 1; }
 ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigLoud)"
 
-# 2. Install plugins + filter-chain config --------------------------------
+# 2. Install plugins + audio engine --------------------------------------
 # Try the no-sudo path first: plugins in ~/.local/lib/bigsound, conf with
 # absolute paths. Verified working on Arch / PipeWire 1.6.6. If the sink
 # doesn't come up (some distro builds refuse to dlopen LADSPA from $HOME),
 # fall back to /usr/lib/ladspa — the only step that ever needs sudo.
-TEMPLATE="$BIGSOUND_DIR/configs/pipewire/10-bigsound.conf.template"
-TARGET="$PW_CONF_DIR/10-bigsound.conf"
-mkdir -p "$PW_CONF_DIR"
+TEMPLATE="$BIGSOUND_DIR/configs/pipewire/bigsound-filter-chain.conf.template"
+TARGET="$PW_CONF_DIR/bigsound-filter-chain.conf"
+ENGINE_UNIT="$SYSTEMD_DIR/bigsound-filter-chain.service"
+mkdir -p "$PW_CONF_DIR" "$SYSTEMD_DIR"
+
+# Earlier versions ran the chain inside PipeWire's generic filter-chain
+# service. Left in place, that copy is a second "BigSound" sink.
+LEGACY_CONF="$PW_CONF_DIR/filter-chain.conf.d/10-bigsound.conf"
+if [[ -e "$LEGACY_CONF" ]]; then
+    rm "$LEGACY_CONF"
+    systemctl --user try-restart filter-chain.service
+    ok "configuração antiga removida: $LEGACY_CONF"
+fi
+
+install -m 644 "$BIGSOUND_DIR/crates/daemon/data/bigsound-filter-chain.service" "$ENGINE_UNIT"
+systemctl --user daemon-reload
+# Starts with PipeWire from now on (pipewire.service.wants/).
+systemctl --user enable bigsound-filter-chain.service >/dev/null 2>&1
 
 # Writes $TARGET with the five plugin paths rooted at $1.
 write_conf() {
@@ -72,8 +88,7 @@ write_conf() {
 }
 
 restart_chain() {
-    systemctl --user enable filter-chain.service >/dev/null 2>&1 || true
-    systemctl --user restart filter-chain.service
+    systemctl --user restart bigsound-filter-chain.service
     sleep 2
 }
 
@@ -223,21 +238,21 @@ if pactl list short sinks 2>/dev/null | grep -qE "^[0-9]+\s+BigSound\b"; then
     echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # exemplo (sync L+R)"
     echo
     echo -e "Pra desinstalar tudo:"
-    echo -e "  ${C_DIM}systemctl --user disable --now bigsound-daemon.service filter-chain.service${C_RST}"
+    echo -e "  ${C_DIM}systemctl --user disable --now bigsound-daemon.service bigsound-filter-chain.service${C_RST}"
     # sudo only needed when the plugins ended up in the system dir.
     RM_PREFIX=""
     [[ "$LADSPA_INSTALL_DIR" == "$HOME"* ]] || RM_PREFIX="sudo "
     echo -e "  ${C_DIM}${RM_PREFIX}rm \"$BASS_INSTALLED\" \"$CLARITY_INSTALLED\" \"$SPACE_INSTALLED\" \"$CROSS_INSTALLED\" \"$LOUD_INSTALLED\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$TARGET\"${C_RST}"
     echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-daemon\" \"$BIN_DIR/bigsound-app\"${C_RST}"
-    echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR/bigsound-daemon.service\" \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
+    echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR/bigsound-daemon.service\" \"$ENGINE_UNIT\" \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
 else
     err "sink 'BigSound' NÃO apareceu após o restart."
     echo
     echo "Sinks atuais:"
     pactl list short sinks
     echo
-    echo "Logs do PipeWire (últimas 30 linhas):"
-    journalctl --user -u pipewire -n 30 --no-pager 2>/dev/null || true
+    echo "Logs do motor de áudio (últimas 30 linhas):"
+    journalctl --user -u bigsound-filter-chain -n 30 --no-pager 2>/dev/null || true
     exit 1
 fi

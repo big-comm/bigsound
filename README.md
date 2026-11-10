@@ -85,12 +85,14 @@ compilar a receita do pacote, que baixa a versão publicada em `big-comm/bigsoun
 ```bash
 cd pkgbuild
 makepkg -si
-systemctl --user enable --now filter-chain.service bigsound-daemon.service
+systemctl --user start bigsound-filter-chain.service bigsound-daemon.service
 ```
 
-A receita instala plugins LADSPA, daemon, interface, traduções, perfis e
-integração. Com o serviço ativo, o BigSound passa a ser a saída do sistema
-automaticamente.
+A receita instala plugins LADSPA, o motor de áudio, daemon, interface,
+traduções, perfis e integração. O motor (`bigsound-filter-chain.service`)
+sobe junto com o PipeWire e o daemon a cada login; o `systemctl` acima só
+evita sair da sessão logo após instalar. Com os dois ativos, o BigSound
+passa a ser a saída do sistema automaticamente.
 
 ### Compilação e instalação local
 
@@ -99,8 +101,10 @@ automaticamente.
 ```
 
 O instalador compila com o lockfile e tenta instalar os plugins no usuário;
-a alternativa em `/usr/lib/ladspa` requer sudo. Ele configura e inicia os
-serviços de áudio do BigSound na sessão do usuário.
+a alternativa em `/usr/lib/ladspa` requer sudo. Ele instala e inicia o motor
+de áudio e o daemon na sessão do usuário, e remove a configuração antiga em
+`~/.config/pipewire/filter-chain.conf.d/10-bigsound.conf`, que criaria um
+segundo sink "BigSound".
 
 ## Uso
 
@@ -203,7 +207,10 @@ flowchart LR
 | BigCross | Crossfeed estéreo filtrado e atrasado para fones |
 | BigLoud | Compressor estéreo vinculado e limiter de pico de amostra |
 
-O áudio passa pelo filter-chain do PipeWire. O daemon gerencia parâmetros,
+O áudio passa pelo motor do BigSound: um processo próprio do PipeWire
+(`bigsound-filter-chain.service`, configuração em
+`/usr/share/pipewire/bigsound-filter-chain.conf`) que roda a cadeia com o
+módulo filter-chain. O daemon gerencia parâmetros,
 perfis e roteamento via D-Bus; não processa as amostras. Cada módulo é um
 plugin LADSPA independente. O processamento DSP validado não aloca memória
 durante processamento, atualização de parâmetros ou reset.

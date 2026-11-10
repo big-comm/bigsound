@@ -34,14 +34,10 @@ def main(args):
         env.update(DISPLAY=display,GDK_BACKEND='x11',GDK_SCALE='2',GSK_RENDERER='cairo',LIBGL_ALWAYS_SOFTWARE='1')
         profiles=work/'config/bigsound/profiles';profiles.mkdir(parents=True)
         for f in (source/'crates/daemon/data/profiles').glob('*.json'):shutil.copyfile(f,profiles/f.name)
-        # Private config name: the stock filter-chain.conf.d of an installed
-        # BigSound package would otherwise add a second chain.
-        base=next(p for p in (Path('/etc/pipewire/filter-chain.conf'),Path('/usr/share/pipewire/filter-chain.conf')) if p.is_file())
-        (work/'config/pipewire').mkdir(parents=True);(work/'config/pipewire/bigsound-test-chain.conf').write_text(base.read_text())
-        dropin=work/'config/pipewire/bigsound-test-chain.conf.d';dropin.mkdir(parents=True)
-        template=(source/'configs/pipewire/10-bigsound.conf.template').read_text()
+        # Private config name: an installed package owns the stock one.
+        template=(source/'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
         for name in ('bass','clarity','space','cross','loud'):template=template.replace('__BIG_'+name.upper()+'_SO_PATH__',str(target/f'libbig_{name}.so'))
-        (dropin/'99-bigsound.conf').write_text(template)
+        (work/'config/pipewire').mkdir(parents=True);(work/'config/pipewire/bigsound-test-chain.conf').write_text(template)
         catalog=work/'data/locale/pt_BR/LC_MESSAGES/bigsound.mo';catalog.parent.mkdir(parents=True)
         subprocess.run(['msgfmt','--check','-o',str(catalog),str(source/'crates/gtk-app/po/pt_BR.po')],check=True)
         for kind,file in [('scalable','com.bigcommunity.BigSound.svg'),('symbolic','com.bigcommunity.BigSound-symbolic.svg')]:

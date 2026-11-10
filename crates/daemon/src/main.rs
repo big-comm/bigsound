@@ -563,7 +563,7 @@ fn current_default_sink_id() -> Option<String> {
 
 /// Resolve a filter-chain node's current PipeWire id by its `node.name`.
 /// Both the `BigSound` sink and its `BigSound.output` playback stream get
-/// fresh ids every time filter-chain.service restarts, so callers must be
+/// fresh ids every time bigsound-filter-chain.service restarts, so callers must be
 /// ready to re-resolve.
 fn discover_node_id(node_name: &str) -> Result<u32> {
     Ok(discover_node_target(node_name)?.id)
@@ -632,8 +632,8 @@ fn node_target_from_dump(dump: &JsonValue, node_name: &str) -> Result<NodeTarget
         });
     }
     bail!(
-        "{node_name} node not found — make sure filter-chain.service is running \
-         (systemctl --user status filter-chain.service)"
+        "{node_name} node not found — make sure bigsound-filter-chain.service is running \
+         (systemctl --user status bigsound-filter-chain.service)"
     )
 }
 
@@ -1745,7 +1745,7 @@ fn watch_output_choices(inner: Arc<ServiceInner>) {
 }
 
 fn main() -> Result<()> {
-    // On login, systemd starts this unit alongside filter-chain.service —
+    // On login, systemd starts this unit alongside bigsound-filter-chain.service —
     // `After=` only orders the *exec*, not the moment PipeWire actually
     // publishes the BigSound node. Retry for a while instead of exiting
     // immediately, so a slow filter-chain start (cold boot, Bluetooth

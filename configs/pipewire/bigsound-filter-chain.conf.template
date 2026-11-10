@@ -1,4 +1,6 @@
-# BigSound — virtual sink with the full BigSound DSP chain.
+# BigSound — the PipeWire process that runs the BigSound DSP chain as a
+# virtual sink. bigsound-filter-chain.service starts it with
+# `pipewire -c bigsound-filter-chain.conf`.
 #
 # Chain:
 #   sink (FL) → bigbass_l → bigclarity_l ─┐
@@ -12,10 +14,29 @@
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
-# install.sh substitutes the absolute .so paths before copying it to
-# ~/.config/pipewire/filter-chain.conf.d/10-bigsound.conf.
+# The PKGBUILD and install.sh substitute the absolute .so paths.
+
+context.properties = {
+    log.level = 0
+    # Flush subnormal floats to zero on the data thread (x86 MXCSR FTZ/DAZ,
+    # aarch64 FPCR FZ): decaying filter tails otherwise cost many times the
+    # CPU of audible signal.
+    cpu.zero.denormals = true
+}
+
+context.spa-libs = {
+    audio.convert.* = audioconvert/libspa-audioconvert
+    support.*       = support/libspa-support
+}
 
 context.modules = [
+    { name = libpipewire-module-rt
+        args = { }
+        flags = [ ifexists nofail ]
+    }
+    { name = libpipewire-module-protocol-native }
+    { name = libpipewire-module-client-node }
+    { name = libpipewire-module-adapter }
     {
         name = libpipewire-module-filter-chain
         args = {
@@ -128,14 +149,6 @@ context.modules = [
                 media.class           = "Audio/Sink"
                 audio.position        = [ FL FR ]
                 node.suspend-on-idle  = false
-                # Lock the chain to a moderate quantum. Without this the
-                # filter-chain follows the driver and Bluetooth sinks (which
-                # negotiate ~150–250 ms internal buffers) can underrun when
-                # the DSP hits a CPU spike — heard as glitches/cuts on
-                # YouTube. 1024/48000 ≈ 21 ms gives the chain enough headroom
-                # while staying responsive for desktop use.
-                node.latency          = "1024/48000"
-                node.lock-quantum     = true
             }
 
             playback.props = {
@@ -143,7 +156,6 @@ context.modules = [
                 node.passive          = true
                 audio.position        = [ FL FR ]
                 node.suspend-on-idle  = false
-                node.latency          = "1024/48000"
             }
         }
     }
