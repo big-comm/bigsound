@@ -401,6 +401,8 @@ pub struct LoudnessProcessor {
     limiter: LookaheadLimiter,
     bypass: bool,
     mix: Smoothed,
+    volume_l: Smoothed,
+    volume_r: Smoothed,
 }
 
 impl LoudnessProcessor {
@@ -414,6 +416,8 @@ impl LoudnessProcessor {
             limiter: LookaheadLimiter::new(sample_rate, -1.0, LIMITER_RELEASE_MS),
             bypass: false,
             mix: Smoothed::new(sample_rate, 1.0),
+            volume_l: Smoothed::new(sample_rate, 1.0),
+            volume_r: Smoothed::new(sample_rate, 1.0),
         };
         s.set_params(params);
         s.reset();
@@ -431,11 +435,21 @@ impl LoudnessProcessor {
         self.limiter.set_ceiling_db(ceiling_db);
     }
 
+    /// Linear per-channel volume, 0..=4, applied after the compressor and
+    /// before the limiter, so the ceiling holds at any volume. Ramps like
+    /// the other controls.
+    pub fn set_volume(&mut self, left: f32, right: f32) {
+        self.volume_l.set(finite_clamp(left, 1.0, 0.0, 4.0));
+        self.volume_r.set(finite_clamp(right, 1.0, 0.0, 4.0));
+    }
+
     /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
         self.compressor.reset();
         self.limiter.reset();
         self.mix.snap();
+        self.volume_l.snap();
+        self.volume_r.snap();
     }
 
     /// Delay of the processed audio, in samples.
@@ -472,8 +486,8 @@ impl LoudnessProcessor {
 
         // Linear dry/wet crossfade — useful for A/B and for a "subtle" preset.
         let m = self.mix.tick();
-        let mixed_l = (1.0 - m) * l + m * cl;
-        let mixed_r = (1.0 - m) * r + m * cr;
+        let mixed_l = ((1.0 - m) * l + m * cl) * self.volume_l.tick();
+        let mixed_r = ((1.0 - m) * r + m * cr) * self.volume_r.tick();
 
         self.limiter.process_stereo(mixed_l, mixed_r)
     }
@@ -615,6 +629,29 @@ mod tests {
         let peak_out = output.iter().fold(0.0_f32, |a, &(l, _)| a.max(l.abs()));
         assert!(peak_out > peak_in * 0.5);
     }
+    #[test]
+    fn volume_scales_each_channel() {
+        let mut p = LoudnessProcessor::new(
+            SR,
+            LoudnessParams {
+                amount: 0.0,
+                ceiling_db: 0.0,
+                mix: 1.0,
+                bypass: false,
+            },
+        );
+        p.set_volume(0.5, 2.0);
+        let output = process(&mut p, &sine_pair(440.0, 9600, SR, 0.1));
+        let peak = |pick: fn(&(f32, f32)) -> f32| {
+            output[4800..]
+                .iter()
+                .map(pick)
+                .fold(0.0_f32, |a, x| a.max(x.abs()))
+        };
+        assert!((peak(|s| s.0) - 0.05).abs() < 1e-3);
+        assert!((peak(|s| s.1) - 0.2).abs() < 1e-3);
+    }
+
     #[test]
     fn lookahead_gain_alone_holds_ceiling() {
         let mut limiter = LookaheadLimiter::new(SR, -1.0, LIMITER_RELEASE_MS);

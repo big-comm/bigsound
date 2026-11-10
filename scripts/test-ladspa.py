@@ -29,11 +29,14 @@ def check_limiter(d, handle, connect, activate, run, rate):
     """BigLoud: reported latency, and no sample above the ceiling for noise
     with spikes cut into irregular blocks."""
     ports = {name: port_index(d, name) for name in
-             ('amount', 'ceiling_db', 'mix', 'latency', 'Input_L', 'Input_R', 'Output_L', 'Output_R')}
+             ('amount', 'ceiling_db', 'mix', 'volume_l', 'volume_r', 'latency',
+              'Input_L', 'Input_R', 'Output_L', 'Output_R')}
     buffers = {name: (C.c_float * 1024)() for name in ports}
     for name, port in ports.items():
         connect(handle, port, buffers[name])
-    for name, value in (('amount', 1.0), ('ceiling_db', -1.0), ('mix', 1.0)):
+    # The highest volume drives the limiter hardest.
+    for name, value in (('amount', 1.0), ('ceiling_db', -1.0), ('mix', 1.0),
+                        ('volume_l', 4.0), ('volume_r', 4.0)):
         buffers[name][0] = value
     activate(handle)
     # Lookahead of round(1.5 ms) samples, less one, plus 6 for the true-peak filter.
