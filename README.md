@@ -5,8 +5,8 @@
 # BigSound
 
 Processamento de áudio para todo o sistema no BigCommunity/BigLinux, com
-PipeWire, cinco módulos DSP em Rust, espacialização HRTF e equalizador, e
-interface GTK4/libadwaita. Funciona
+PipeWire, seis módulos DSP em Rust, espacialização HRTF e interface
+GTK4/libadwaita. Funciona
 com navegadores, players, jogos e chamadas quando **BigSound (DSP)** está
 selecionado como saída do sistema.
 
@@ -224,7 +224,7 @@ flowchart LR
     C --> D[BigSpace]
     D --> E[BigCross]
     E --> H[HRTF]
-    H --> I[Equalizador]
+    H --> I[BigEq]
     I --> F[BigLoud]
     F --> G[Saída física]
 ```
@@ -236,7 +236,7 @@ flowchart LR
 | BigSpace | Largura estéreo Mid/Side acima de uma frequência de corte, com o grave preservado no centro |
 | BigCross | Crossfeed de 1ª ordem para fones, com soma mono plana |
 | HRTF | Par de caixas a ±30° ouvido pelos fones: convolução com as respostas do SADIE II (KU100), natural (uma passada) ou intensa (duas passadas) |
-| Equalizador | Shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
+| BigEq | Equalizador RBJ: shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
 | BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4× |
 
 O áudio passa pelo motor do BigSound: um processo próprio do PipeWire
@@ -244,8 +244,8 @@ O áudio passa pelo motor do BigSound: um processo próprio do PipeWire
 `/usr/share/pipewire/bigsound-filter-chain.conf`) que roda a cadeia com o
 módulo filter-chain. O daemon gerencia parâmetros,
 perfis e roteamento via D-Bus; não processa as amostras. Cada módulo BigX é um
-plugin LADSPA independente; HRTF e equalizador usam o convolver, o mixer e os
-biquads embutidos do PipeWire. O processamento DSP validado não aloca memória
+plugin LADSPA independente; a HRTF usa o convolver e o mixer embutidos do
+PipeWire. O processamento DSP validado não aloca memória
 durante processamento, atualização de parâmetros ou reset.
 
 Compare efeitos em volume moderado e com loudness equivalente. O limiter
@@ -257,10 +257,9 @@ não ultrapassa o teto. Os
 harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
 banda normalizada, sem intermodulação; o BigClarity limita a banda a um
 quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
-Os controles dos módulos BigX mudam em rampas de 20 ms, sem cliques. Os
-nós embutidos do PipeWire trocam valores de uma vez: o daemon passa de um
-modo de espacialização a outro em 16 passos (cerca de 0,4 s), e mudar uma
-banda do equalizador zera o estado do filtro, o que pode estalar de leve.
+Os controles dos módulos BigX mudam em rampas de 20 ms, sem cliques. O
+mixer embutido do PipeWire troca os ganhos de uma vez, então o daemon passa
+de um modo de espacialização a outro em 16 passos (cerca de 0,4 s).
 Largura acima de 1,5 pode alterar a fase de material panoramizado. O atraso
 do crossfeed (0–300 µs) soma-se ao atraso do próprio filtro de sombra da
 cabeça; crossfeed não é decodificação surround e só está ativo no perfil
