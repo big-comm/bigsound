@@ -14,10 +14,13 @@ python3 scripts/check-publication.py . --history
 
 `cargo-audit` and ShellCheck are optional to the local convenience script;
 their checks are mandatory before publication and run in CI. The session
-integration test needs `pipewire`, `pw-cli`, `pw-link`, `pw-dump`, `pw-cat`,
-`dbus-run-session`, `gdbus` and PyGObject; GTK smoke testing additionally
-needs `gtk4-broadwayd`. It starts no hardware monitors or session manager and
-does not connect to the user's audio sockets.
+integration test needs `pipewire`, `pipewire-pulse`, `pactl` (libpulse 16 or
+later, for `-f json`), `pw-cli`, `pw-link`, `pw-dump`, `pw-cat`,
+`pw-metadata`, `stdbuf`, `dbus-run-session`, `gdbus` and PyGObject; GTK smoke
+testing additionally needs `gtk4-broadwayd`. It starts no hardware monitors
+or session manager and does not connect to the user's audio sockets. The
+daemon follows the graph through the private `pipewire-pulse` events, as it
+does on a desktop.
 
 The private bus has no systemd user manager, so `scripts/fake-systemd.py`
 stands in for it: it serves `bigsound-filter-chain.service` with the calls
@@ -35,6 +38,15 @@ named and prioritised like real hardware: laptop speakers / desktop jack
 Bluetooth speaker and the desktop where the v0.7.2 bug was reported, and
 checks the whole path (application → BigSound → one device) and the profile
 after every connection, disconnection, sound-menu choice and on/off switch.
+Each check waits for that state and requires it to hold for one second,
+several of the daemon's 250 ms event batches.
+
+The daemon does nothing while nothing changes: it reacts to
+`pactl -f json subscribe` and `pw-metadata --monitor` events and has no
+timer. To check, run the routing session with the daemon under
+`strace -f -e trace=execve,clone,clone3` and leave it idle for 60 s with an
+application playing: no process is spawned and the daemon's threads do not
+wake up.
 
 ## What each layer establishes
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Integration tests in private D-Bus/PipeWire instances; no physical device monitors.
 
-Requires pipewire, pw-cli/pw-link/pw-dump/pw-cat, dbus-run-session, gdbus,
+Requires pipewire, pipewire-pulse, pactl, pw-cli/pw-link/pw-dump/pw-cat,
+pw-metadata, stdbuf, dbus-run-session, gdbus,
 Python 3 with PyGObject (scripts/fake-systemd.py runs the engine unit).
 Optional GTK smoke test uses gtk4-broadwayd (no desktop session needed).
 """
@@ -60,9 +61,11 @@ def main(target):
         runtime.mkdir(mode=0o700)
         config = tmp / 'config'
         env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
-                   XDG_CONFIG_HOME=str(config), PULSE_SERVER='unix:' + str(runtime / 'unavailable-pulse'),
+                   XDG_CONFIG_HOME=str(config),
                    LC_ALL='C', GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
                    GIO_USE_VFS='local', DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
+        # The private pipewire-pulse listens in the private runtime directory.
+        env.pop('PULSE_SERVER', None)
         profiles = config / 'bigsound/profiles'
         profiles.mkdir(parents=True)
         for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
@@ -129,6 +132,9 @@ def main(target):
             # The PipeWire core does not discover hardware. No WirePlumber is started.
             start(['pipewire'], 'pipewire')
             wait_for(lambda: (runtime / 'pipewire-0').exists(), 'private PipeWire socket')
+            # The daemon follows the graph through Pulse events.
+            start(['pipewire-pulse'], 'pipewire-pulse')
+            wait_for(lambda: subprocess.run(['pactl', 'info'], env=env, capture_output=True).returncode == 0, 'pipewire-pulse')
             start([sys.executable, str(root / 'scripts/fake-systemd.py'), '--', 'pipewire', '-c', CHAIN_CONFIG], 'engine')
             run(['gdbus', 'wait', '--session', '--timeout', '10', 'org.freedesktop.systemd1'])
             # Without the engine the daemon serves D-Bus at once and says so.

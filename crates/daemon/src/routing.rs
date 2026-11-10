@@ -186,16 +186,6 @@ pub fn newly_missing(last: &mut Option<String>, sink: &str) -> bool {
     true
 }
 
-/// Sink names from `pactl list short sinks` (tab separated, name second).
-pub fn sink_names_from_pactl_short(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|line| line.split('\t').nth(1))
-        .map(str::trim)
-        .filter(|name| valid_sink_name(name))
-        .map(str::to_string)
-        .collect()
-}
-
 /// History file format: one sink name per line, most recent first.
 pub fn parse_history_file(text: &str) -> Vec<String> {
     let mut history = Vec::new();
@@ -333,19 +323,6 @@ mod tests {
         // Nothing remembered is connected: WirePlumber priority decides.
         assert_eq!(pick_auto_output(&history, &names(&[HDMI])), None);
         assert_eq!(pick_auto_output(&[], &names(&[HDMI])), None);
-    }
-
-    #[test]
-    fn parses_real_pactl_short_sink_list() {
-        let text = format!(
-            "35\tBigSound\tPipeWire\tfloat32le 2ch 48000Hz\tSUSPENDED\n\
-             67\t{HYPERX}\tPipeWire\ts16le 2ch 48000Hz\tSUSPENDED\n\
-             894\t{EDIFIER}\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n"
-        );
-        assert_eq!(
-            sink_names_from_pactl_short(&text),
-            names(&[HYPERX, EDIFIER])
-        );
     }
 
     #[test]

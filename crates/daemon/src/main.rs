@@ -1,42 +1,47 @@
 //! BigSound daemon — exposes the live filter-chain controls of BigSound
 //! over D-Bus (for GUI / CLI clients) and auto-applies per-device tuning
-//! profiles when the system default sink changes.
+//! profiles when the listening device changes.
 //!
-//! Architecture (v0.5):
+//!   client (GUI/CLI)  ── D-Bus ──►  daemon  ── pw-cli / pactl ──►  PipeWire
+//!                                     │
+//!                                     ├── in-memory controls (source of truth)
+//!                                     ├── profiles dir (JSON files)
+//!                                     ├── systemd: bigsound-filter-chain.service
+//!                                     └── events: `pactl -f json subscribe` and
+//!                                         `pw-metadata --monitor`, coalesced
+//!                                         for 250 ms, then one reconcile
 //!
-//!   client (GUI/CLI)  ───── D-Bus ────►  daemon  ── pw-cli ─►  PipeWire
-//!                                          │
-//!                                          ├── in-memory cache (source of truth)
-//!                                          ├── profiles dir (JSON files)
-//!                                          └── background thread
-//!                                                ├── re-pushes cache to PipeWire
-//!                                                │   every 3s (handles suspend→resume)
-//!                                                └── polls default sink, auto-applies
-//!                                                    matching profile when it changes
+//! Reconciling finds the BigSound node (pushing the controls to a new
+//! one), follows Bluetooth arrivals and sound-menu choices, keeps
+//! `BigSound.output` on the chosen device and applies the profile of the
+//! device being listened on. Nothing runs while nothing changes.
 //!
 //! D-Bus interface (com.bigcommunity.BigSound1):
-//!   Set(name, value)             → cache + push to PipeWire
-//!   Get(name) → value            → cache read
+//!   GetState() → a{sv}           → everything a client shows, in one reply
+//!   signal StateChanged          → GetState would answer differently now
+//!   Set(name, value)             → controls + push to PipeWire
+//!   Get(name) → value            → control read
 //!   List() → Vec<name>           → all parameters
 //!   ListProfiles() → Vec<name>   → all profile names
 //!   GetProfile(name) → JSON      → describe a profile
 //!   ApplyProfile(name)           → apply a profile by name
-//!   SaveProfile(name)            → snapshot current cache as a named profile
+//!   SaveProfile(name)            → snapshot current controls as a named profile
 //!   DeleteProfile(name)          → remove a profile from disk
 //!   ListOutputDevices() → Vec<(name, description)>  → real sinks to route to
 //!   GetOutputDevice() → name     → chosen output sink ("" = automatic)
 //!   SetOutputDevice(name)        → pin BigSound.output to a sink ("" = auto)
 //!   GetEnabled() → bool          → whether BigSound processes system audio
 //!   SetEnabled(bool)             → turn processing on/off
+//!   StartEngine()                → start bigsound-filter-chain.service
+//!   properties Engine, EngineDetail, NodeId, ActiveProfile
 //!
-//! While enabled, BigSound stays the system output: choosing a speaker or
-//! headphones in the desktop sound menu routes BigSound's processed audio
-//! there instead of bypassing it, and a Bluetooth output that connects takes
-//! over automatically. Automatic routing follows those choices (see
-//! `routing.rs`), falling back to WirePlumber priority when none of the
-//! remembered outputs is connected. Choosing "BigSound (DSP)" in the sound
-//! menu turns processing back on.
-//!   property NodeId, ActiveProfile
+//! While enabled and the engine runs, BigSound stays the system output:
+//! choosing a speaker or headphones in the desktop sound menu routes
+//! BigSound's processed audio there instead of bypassing it, and a Bluetooth
+//! output that connects takes over automatically. Automatic routing follows
+//! those choices (see `routing.rs`), falling back to WirePlumber priority
+//! when none of the remembered outputs is connected. Choosing "BigSound
+//! (DSP)" in the sound menu turns processing back on.
 
 // Caller-identity note: this daemon registers on the D-Bus session bus,
 // whose unix socket lives in /run/user/$UID/bus and is created with
@@ -48,27 +53,31 @@
 
 mod command;
 mod engine;
+mod pulse;
 mod routing;
-use command::BoundedCommand;
+use command::{tool, BoundedCommand};
 use engine::Engine;
 
 use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::Value as JsonValue;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zbus::interface;
+use zbus::object_server::{InterfaceRef, SignalEmitter};
 
 const SERVICE_NAME: &str = "com.bigcommunity.BigSound1";
 const OBJECT_PATH: &str = "/com/bigcommunity/BigSound1";
 
-const RE_PUSH_INTERVAL: Duration = Duration::from_secs(3);
+/// Events that arrive together (a device appearing brings several) are
+/// handled by one reconcile.
+const COALESCE: Duration = Duration::from_millis(250);
 
 /// Public alias → (internal LADSPA control IDs, default value).
 ///
@@ -210,7 +219,7 @@ fn save_enabled(enabled: bool) -> Result<()> {
 
 /// Make `sink` the system output, as the desktop sound menu does.
 fn set_default_sink(sink: &str) -> Result<()> {
-    let output = Command::new("pactl")
+    let output = tool("pactl")
         .args(["set-default-sink", sink])
         .bounded_output()
         .context("running pactl set-default-sink")?;
@@ -225,7 +234,7 @@ fn set_default_sink(sink: &str) -> Result<()> {
 
 /// The output the user last chose in the sound menu, from PipeWire metadata.
 fn configured_default_sink() -> Option<String> {
-    let output = Command::new("pw-metadata")
+    let output = tool("pw-metadata")
         .args(["-n", "default", "0", "default.configured.audio.sink"])
         .bounded_output()
         .ok()?;
@@ -250,23 +259,6 @@ fn save_output_history(history: &[String]) -> Result<()> {
     }
     atomic_write(&path, routing::format_history_file(history).as_bytes())
         .context("persisting output history")
-}
-
-/// Names of the sinks that exist right now (cheap: no JSON graph dump).
-fn available_sink_names() -> Result<Vec<String>> {
-    let output = Command::new("pactl")
-        .args(["list", "short", "sinks"])
-        .bounded_output()
-        .context("running pactl list short sinks")?;
-    if !output.status.success() {
-        bail!(
-            "pactl list short sinks failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    Ok(routing::sink_names_from_pactl_short(
-        &String::from_utf8_lossy(&output.stdout),
-    ))
 }
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.
@@ -460,132 +452,18 @@ fn find_matching_profile<'a>(
     None
 }
 
-fn current_default_sink_name() -> Option<String> {
-    let out = Command::new("pactl").arg("info").bounded_output().ok()?;
-    let txt = String::from_utf8_lossy(&out.stdout);
-    for line in txt.lines() {
-        if let Some(rest) = line.strip_prefix("Default Sink:") {
-            return Some(rest.trim().to_string());
-        }
-    }
-    None
-}
-
-/// Read the `Active Port` of a sink from `pactl list sinks`. Returns
-/// `None` when the sink reports no port (typical for bluez sinks and
-/// virtual sinks). The port name is what changes when, e.g., a user
-/// plugs headphones into a laptop's 3.5mm jack on a system whose codec
-/// keeps the same sink name and only flips the active port underneath.
-fn active_port_for_sink(sink_name: &str) -> Option<String> {
-    let out = Command::new("pactl")
-        .args(["list", "sinks"])
-        .bounded_output()
-        .ok()?;
-    let txt = String::from_utf8_lossy(&out.stdout);
-    let mut in_target = false;
-    for line in txt.lines() {
-        let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("Name: ") {
-            in_target = rest.trim() == sink_name;
-            continue;
-        }
-        if in_target {
-            if let Some(rest) = trimmed.strip_prefix("Active Port: ") {
-                let port = rest.trim();
-                if port.is_empty() || port == "(null)" {
-                    return None;
-                }
-                return Some(port.to_string());
-            }
-        }
-    }
-    None
-}
-
-/// The real sink currently receiving `BigSound.output`'s audio, resolved
-/// from the live link graph via `pw-link -l` (~4 ms, no JSON). This is
-/// what profile matching must look at in the normal topology where the
-/// system default sink IS BigSound: plugging headphones or connecting a
-/// Bluetooth speaker doesn't change the default sink — it changes which
-/// device WirePlumber links our playback stream to.
-///
-/// Output format parsed:
-///   alsa_output.pci-....analog-stereo:playback_FL
-///     |<- BigSound.output:output_FL
-/// i.e. an unindented target port line, followed by indented source lines.
-fn real_sink_behind_output() -> Option<String> {
-    let out = Command::new("pw-link")
-        .args(["-l", "BigSound.output"])
-        .bounded_output()
-        .ok()?;
-    let txt = String::from_utf8_lossy(&out.stdout);
-    let mut current_target: Option<&str> = None;
-    for line in txt.lines() {
-        if !line.starts_with(' ') {
-            current_target = Some(line.trim());
-            continue;
-        }
-        let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("|<- ") {
-            if rest.trim().starts_with("BigSound.output:") {
-                // Port is the suffix after the last ':'; node names don't
-                // contain ':' in practice.
-                if let Some(target) = current_target {
-                    let node = target.rsplit_once(':').map(|(n, _)| n).unwrap_or(target);
-                    if !node.is_empty() && node != "BigSound" {
-                        return Some(node.to_string());
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Composite identifier we match profile regex against: `<sink>::<port>`
-/// when the sink reports a port, otherwise just `<sink>`. This lets a
-/// single laptop sink (e.g. `alsa_output.pci-...analog-stereo`) yield
-/// different match strings depending on which physical jack is active —
-/// the only way to detect headphone-vs-speaker on machines whose codec
-/// doesn't rename the sink on insertion.
-///
-/// When the system default sink is BigSound itself (the normal setup),
-/// the identifier is derived from the real device behind
-/// `BigSound.output` instead — see [`real_sink_behind_output`].
-fn current_default_sink_id() -> Option<String> {
-    let mut sink = current_default_sink_name()?;
-    if sink == "BigSound" {
-        sink = real_sink_behind_output()?;
-    }
-    match active_port_for_sink(&sink) {
-        Some(port) => Some(format!("{sink}::{port}")),
-        None => Some(sink),
-    }
-}
-
-/// Resolve a filter-chain node's current PipeWire id by its `node.name`.
-/// Both the `BigSound` sink and its `BigSound.output` playback stream get
-/// fresh ids every time bigsound-filter-chain.service restarts, so callers must be
-/// ready to re-resolve.
-fn discover_node_id(node_name: &str) -> Result<u32> {
-    Ok(discover_node_target(node_name)?.id)
-}
-
-fn pipewire_dump() -> Result<JsonValue> {
-    let output = Command::new("pw-dump")
-        .bounded_output()
-        .context("running pw-dump (PipeWire installed?)")?;
-    if !output.status.success() {
-        bail!(
-            "pw-dump failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    serde_json::from_slice(&output.stdout).context("parsing pw-dump JSON")
-}
-
+/// The BigSound node's runtime id, from a fresh sink list.
 fn discover_bigsound_node_id() -> Result<u32> {
-    discover_node_id("BigSound")
+    pulse::read_sinks()?
+        .iter()
+        .find(|sink| sink.name == "BigSound")
+        .and_then(pulse::Sink::node_id)
+        .with_context(|| {
+            format!(
+                "BigSound node not found — is {} running? (bigsound status)",
+                engine::UNIT
+            )
+        })
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -594,125 +472,13 @@ struct NodeTarget {
     serial: u32,
 }
 
-/// Resolve the runtime id and stable object serial for a node. WirePlumber's
-/// move metadata is keyed by the stream's runtime id, while `target.object`
-/// must contain the target node's object serial.
-fn discover_node_target(node_name: &str) -> Result<NodeTarget> {
-    let json = pipewire_dump()?;
-    node_target_from_dump(&json, node_name)
-}
-
-fn node_target_from_dump(dump: &JsonValue, node_name: &str) -> Result<NodeTarget> {
-    let arr = dump
-        .as_array()
-        .context("pw-dump didn't return a JSON array")?;
-    for obj in arr {
-        if obj.get("type").and_then(JsonValue::as_str) != Some("PipeWire:Interface:Node") {
-            continue;
-        }
-        let props = obj.pointer("/info/props");
-        if props
-            .and_then(|p| p.get("node.name"))
-            .and_then(JsonValue::as_str)
-            != Some(node_name)
-        {
-            continue;
-        }
-        let id = obj
-            .get("id")
-            .and_then(JsonValue::as_u64)
-            .with_context(|| format!("{node_name} node has no id"))?;
-        let serial = props
-            .and_then(|p| p.get("object.serial"))
-            .and_then(JsonValue::as_u64)
-            .with_context(|| format!("{node_name} node has no object.serial"))?;
-        return Ok(NodeTarget {
-            id: u32::try_from(id)
-                .with_context(|| format!("{node_name} node id is out of range"))?,
-            serial: u32::try_from(serial)
-                .with_context(|| format!("{node_name} object.serial is out of range"))?,
-        });
-    }
-    bail!(
-        "{node_name} node not found — make sure bigsound-filter-chain.service is running \
-         (systemctl --user status bigsound-filter-chain.service)"
-    )
-}
-
-/// Cheap liveness check: does PipeWire object `id` still exist and carry
-/// the expected `node.name`? Uses `pw-cli info <id>` (one object, a few
-/// hundred bytes) instead of `pw-dump` (the whole graph as JSON, easily
-/// hundreds of KB) so it's safe to call from the 3 s background tick.
-fn node_info_matches(info: &str, node_name: &str, serial: Option<u32>) -> bool {
-    let property = |key: &str| {
-        info.lines().find_map(|line| {
-            let (name, value) = line.split_once('=')?;
-            (name.trim().trim_start_matches('*').trim() == key)
-                .then(|| value.trim().trim_matches('"'))
+impl NodeTarget {
+    fn of(sink: &pulse::Sink) -> Option<Self> {
+        Some(Self {
+            id: sink.node_id()?,
+            serial: sink.index,
         })
-    };
-    property("node.name") == Some(node_name)
-        && serial.is_none_or(|expected| {
-            property("object.serial").and_then(|s| s.parse::<u32>().ok()) == Some(expected)
-        })
-}
-
-fn node_id_matches(id: u32, node_name: &str, serial: Option<u32>) -> bool {
-    if id == 0 {
-        return false;
     }
-    let Ok(out) = Command::new("pw-cli")
-        .args(["info", &id.to_string()])
-        .bounded_output()
-    else {
-        return false;
-    };
-    if !out.status.success() {
-        return false;
-    }
-    node_info_matches(&String::from_utf8_lossy(&out.stdout), node_name, serial)
-}
-
-/// Whether the live PipeWire graph currently routes `BigSound.output` to
-/// `sink_name`. A configured metadata target is only a preference: session
-/// policy may move an already-linked stream later (for example to a
-/// high-priority USB microphone playback endpoint). Checking the actual link
-/// prevents the daemon from mistaking a live output node for a correctly
-/// routed one.
-fn output_links_to_sink(sink_name: &str) -> bool {
-    let Ok(output) = Command::new("pw-link")
-        .args(["-l", "BigSound.output"])
-        .bounded_output()
-    else {
-        return false;
-    };
-    if !output.status.success() {
-        return false;
-    }
-    output_links_to_sink_from_text(&String::from_utf8_lossy(&output.stdout), sink_name)
-}
-
-fn output_links_to_sink_from_text(links: &str, sink_name: &str) -> bool {
-    let mut target_matches = false;
-    for line in links.lines() {
-        if !line.starts_with(' ') {
-            let target = line.trim();
-            target_matches = target
-                .rsplit_once(':')
-                .map(|(node, _)| node == sink_name)
-                .unwrap_or(false);
-            continue;
-        }
-        if target_matches
-            && line
-                .trim_start()
-                .strip_prefix("|<- ")
-                .is_some_and(|source| source.starts_with("BigSound.output:"))
-        {
-            return true;
-        }
-    }
-    false
 }
 
 /// Move the already-live playback stream immediately. PipeWire metadata pins
@@ -721,7 +487,7 @@ fn output_links_to_sink_from_text(links: &str, sink_name: &str) -> bool {
 /// PipeWire's `object.serial` as the sink-input index, so this performs the
 /// same move users make in pavucontrol/wiremix.
 fn move_output_stream(out_serial: u32, sink_name: &str) -> Result<()> {
-    let output = Command::new("pactl")
+    let output = tool("pactl")
         .args(["move-sink-input", &out_serial.to_string(), sink_name])
         .bounded_output()
         .context("running pactl move-sink-input")?;
@@ -732,55 +498,6 @@ fn move_output_stream(out_serial: u32, sink_name: &str) -> Result<()> {
         );
     }
     Ok(())
-}
-
-/// Enumerate the real output sinks the user could route BigSound through —
-/// every `Audio/Sink` except BigSound's own virtual sink. Returns
-/// `(node.name, human description)` pairs sorted by description so the GUI
-/// dropdown is stable. `node.name` is the stable identifier we pin
-/// `target.object` to; the description is what the user sees.
-fn list_real_output_sinks() -> Vec<(String, String)> {
-    let Ok(output) = Command::new("pw-dump").bounded_output() else {
-        return Vec::new();
-    };
-    if !output.status.success() {
-        return Vec::new();
-    }
-    let Ok(json) = serde_json::from_slice::<JsonValue>(&output.stdout) else {
-        return Vec::new();
-    };
-    let Some(arr) = json.as_array() else {
-        return Vec::new();
-    };
-    let mut sinks = Vec::new();
-    for obj in arr {
-        if obj.get("type").and_then(JsonValue::as_str) != Some("PipeWire:Interface:Node") {
-            continue;
-        }
-        let Some(props) = obj.pointer("/info/props") else {
-            continue;
-        };
-        if props.get("media.class").and_then(JsonValue::as_str) != Some("Audio/Sink") {
-            continue;
-        }
-        let name = props
-            .get("node.name")
-            .and_then(JsonValue::as_str)
-            .unwrap_or("");
-        // Skip empty names and our own virtual sink (routing BigSound into
-        // itself would be a loop).
-        if name.is_empty() || name == "BigSound" {
-            continue;
-        }
-        let desc = props
-            .get("node.description")
-            .and_then(JsonValue::as_str)
-            .or_else(|| props.get("node.nick").and_then(JsonValue::as_str))
-            .unwrap_or(name);
-        sinks.push((name.to_string(), desc.to_string()));
-    }
-    sinks.sort_by(|a, b| a.1.cmp(&b.1));
-    sinks
 }
 
 /// Pin (or clear) the real sink that `BigSound.output` feeds, by writing
@@ -828,7 +545,7 @@ fn output_target_metadata(target_serial: Option<u32>) -> [MetadataUpdate; 2] {
 }
 
 fn set_metadata(out_id: u32, key: &str, value: Option<&str>, value_type: &str) -> Result<()> {
-    let mut cmd = Command::new("pw-metadata");
+    let mut cmd = tool("pw-metadata");
     cmd.args(["-n", "default"]);
     match value {
         Some(value) => {
@@ -867,7 +584,7 @@ fn control_pod(values: &[(&str, f64)]) -> Result<String> {
 
 fn push_internal_values(node_id: u32, values: &[(&str, f64)]) -> Result<()> {
     let pod = control_pod(values)?;
-    let output = Command::new("pw-cli")
+    let output = tool("pw-cli")
         .args(["set-param", &node_id.to_string(), "Props", &pod])
         .bounded_output()
         .context("running pw-cli set-param")?;
@@ -938,25 +655,26 @@ fn push_cache_to_pipewire(node_id_atom: &AtomicU32, cache: &HashMap<String, f64>
     Ok(())
 }
 
+/// Lock order: `updates` before `cache`, `routing` before `output_device`
+/// and `output_history`. Every other lock is held alone, briefly.
 struct ServiceInner {
-    /// Serialize cache changes and pushes, including background retries.
+    /// Serialize control changes and pushes, including retries.
     updates: Mutex<()>,
+    /// Runtime id and serial of the BigSound sink; 0 while it is missing.
     node_id: AtomicU32,
     node_serial: AtomicU32,
     cache: Mutex<HashMap<String, f64>>,
-    /// Bumped on every cache mutation. The background thread compares
-    /// against `last_pushed_gen` to skip re-pushing when nothing has
-    /// changed since the previous push — closes the race where an idle
-    /// re-push tick could overwrite a fresh user-driven Set call.
-    cache_gen: AtomicU64,
+    /// A push failed after the controls changed, so PipeWire may hold other
+    /// values than `cache`; the next reconcile pushes them again.
+    retry_push: AtomicBool,
     profiles: Mutex<HashMap<String, Profile>>,
     active_profile: Mutex<Option<String>>,
-    /// Track the last default sink we saw so the polling thread only
-    /// applies a profile when the device actually changes — never on
-    /// every tick.
-    last_default_sink: Mutex<Option<String>>,
+    /// The device whose profile was last applied (see [`pulse::device_id`]).
+    listening_device: Mutex<Option<String>>,
+    /// Real sinks BigSound can play through, from the last reconcile.
+    devices: Mutex<Vec<(String, String)>>,
     /// Last resolved id of the `BigSound.output` playback stream (the node
-    /// we pin `target.object` on). Re-resolved when a filter-chain restart
+    /// we pin `target.object` on). Re-resolved when an engine restart
     /// hands it a fresh id. 0 = unknown.
     output_node_id: AtomicU32,
     /// The real sink the user chose to route BigSound through. `None` =
@@ -968,25 +686,27 @@ struct ServiceInner {
     /// Whether Automatic left a `target.object` pin on `BigSound.output`
     /// that must be cleared once no remembered sink is connected.
     auto_pinned: AtomicBool,
-    /// Output last reported as disconnected, so the poll loop says so once
-    /// instead of failing on every tick until it returns.
+    /// Output last reported as disconnected, so the daemon says so once
+    /// instead of on every event until it returns.
     missing_output: Mutex<Option<String>>,
-    /// Serializes routing changes from D-Bus, the poll loop and the
-    /// metadata watcher.
+    /// Serializes routing changes from D-Bus and the event thread.
     routing: Mutex<()>,
     /// Whether BigSound processes system audio. While on, BigSound is kept
     /// as the system output. Persisted.
     enabled: AtomicBool,
-    /// Notices Bluetooth outputs connecting (polled).
+    /// Notices Bluetooth outputs connecting, from successive sink lists.
     arrivals: Mutex<routing::ArrivalTracker>,
-    started: std::time::Instant,
+    started: Instant,
     /// The engine unit's state, as systemd last reported it.
     engine: Mutex<engine::Status>,
+    /// Wakes the thread that announces state changes; holds at most one
+    /// pending wake-up.
+    changes: SyncSender<()>,
 }
 
 impl ServiceInner {
-    /// The node ids stay 0 until the background thread finds the sink.
-    fn new() -> Self {
+    /// The node ids stay 0 until a reconcile finds the sink.
+    fn new(changes: SyncSender<()>) -> Self {
         let mut cache = HashMap::with_capacity(PARAMS.len());
         for (name, _, default) in PARAMS {
             cache.insert((*name).to_string(), *default);
@@ -996,10 +716,11 @@ impl ServiceInner {
             node_id: AtomicU32::new(0),
             node_serial: AtomicU32::new(0),
             cache: Mutex::new(cache),
-            cache_gen: AtomicU64::new(0),
+            retry_push: AtomicBool::new(false),
             profiles: Mutex::new(load_profiles()),
             active_profile: Mutex::new(None),
-            last_default_sink: Mutex::new(None),
+            listening_device: Mutex::new(None),
+            devices: Mutex::new(Vec::new()),
             output_node_id: AtomicU32::new(0),
             output_device: Mutex::new(load_output_device()),
             output_history: Mutex::new(load_output_history()),
@@ -1010,8 +731,57 @@ impl ServiceInner {
             routing: Mutex::new(()),
             enabled: AtomicBool::new(load_enabled()),
             arrivals: Mutex::new(routing::ArrivalTracker::default()),
-            started: std::time::Instant::now(),
+            started: Instant::now(),
             engine: Mutex::new(engine::Status::new(Engine::Starting, "")),
+            changes,
+        }
+    }
+
+    /// Let clients know the state may have changed; the announcing thread
+    /// compares it with what it announced last.
+    fn changed(&self) {
+        // Full: a wake-up is already pending and will see this change too.
+        let _ = self.changes.try_send(());
+    }
+
+    fn state(&self) -> State {
+        let engine = self
+            .engine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let mut profiles: Vec<String> = self
+            .profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .cloned()
+            .collect();
+        profiles.sort();
+        State {
+            engine: engine.engine.as_str().to_string(),
+            engine_detail: engine.detail,
+            node_id: self.node_id.load(Ordering::Acquire),
+            enabled: self.enabled.load(Ordering::Acquire),
+            profile: self
+                .active_profile
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+                .unwrap_or_default(),
+            profiles,
+            parameters: self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            devices: self
+                .devices
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+            output: self
+                .output_device
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+                .unwrap_or_default(),
         }
     }
 
@@ -1020,6 +790,101 @@ impl ServiceInner {
     fn engine_ready(&self) -> bool {
         self.engine.lock().unwrap_or_else(|e| e.into_inner()).engine == Engine::Running
             && self.node_id.load(Ordering::Acquire) != 0
+    }
+
+    /// Bring the daemon in line with the audio graph after events: find the
+    /// BigSound node (pushing the controls to a new one), follow devices,
+    /// keep the output routed and apply the listening device's profile.
+    fn reconcile(&self) {
+        let graph = match pulse::read() {
+            Ok(graph) => graph,
+            Err(e) => {
+                eprintln!("bigsound-daemon: reading the audio graph failed: {e:#}");
+                return;
+            }
+        };
+        *self.devices.lock().unwrap_or_else(|e| e.into_inner()) = graph.output_devices();
+        let node = graph.sink("BigSound").and_then(NodeTarget::of);
+        let known = NodeTarget {
+            id: self.node_id.load(Ordering::Acquire),
+            serial: self.node_serial.load(Ordering::Acquire),
+        };
+        let Some(node) = node else {
+            if known.id != 0 {
+                eprintln!("bigsound-daemon: BigSound node {} is gone", known.id);
+                self.node_id.store(0, Ordering::Release);
+                self.node_serial.store(0, Ordering::Release);
+            }
+            self.changed();
+            return;
+        };
+        // An engine restart makes a node with the config's controls, and
+        // may hand the old id to an unrelated object.
+        if node != known {
+            eprintln!(
+                "bigsound-daemon: BigSound node {} (serial {}); pushing controls",
+                node.id, node.serial
+            );
+            self.node_id.store(node.id, Ordering::Release);
+            self.node_serial.store(node.serial, Ordering::Release);
+            self.retry_push.store(true, Ordering::Release);
+        }
+        if self.retry_push.load(Ordering::Acquire) {
+            let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+            let snapshot = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            match push_cache_to_pipewire(&self.node_id, &snapshot) {
+                Ok(()) => self.retry_push.store(false, Ordering::Release),
+                Err(e) => eprintln!("bigsound-daemon: control retry failed: {e:#}"),
+            }
+        }
+        self.follow_devices(&graph);
+        if let Err(e) = self.enforce_output_device(false, &graph) {
+            eprintln!("bigsound-daemon: enforcing output device failed: {e:#}");
+        }
+        self.follow_listening_device(&graph);
+        self.changed();
+    }
+
+    /// Apply the matching profile when the device being listened on
+    /// changes: `<sink>::<port>`, matched with its form factor (see
+    /// [`pulse::match_text`]), else the BigSound profile.
+    fn follow_listening_device(&self, graph: &pulse::Graph) {
+        let Some(sink) = graph.listening_sink() else {
+            return;
+        };
+        let device = pulse::device_id(sink);
+        {
+            let mut last = self
+                .listening_device
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if last.as_deref() == Some(device.as_str()) {
+                return;
+            }
+            eprintln!("bigsound-daemon: listening device {:?} → '{device}'", *last);
+            *last = Some(device);
+        }
+        let text = pulse::match_text(sink);
+        let profile = {
+            let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+            find_matching_profile(&profiles, &text)
+                .cloned()
+                .or_else(|| profiles.get("BigSound").cloned())
+        };
+        match profile {
+            Some(profile) => {
+                eprintln!(
+                    "bigsound-daemon: applying profile '{}' for '{text}'",
+                    profile.name
+                );
+                if let Err(e) = self.apply_profile_inner(&profile) {
+                    eprintln!("bigsound-daemon: applying profile failed: {e:#}");
+                }
+            }
+            None => eprintln!(
+                "bigsound-daemon: no profile matched '{text}' and no BigSound fallback found"
+            ),
+        }
     }
 
     /// The user picked `name` in the system sound menu (or `pactl
@@ -1061,12 +926,16 @@ impl ServiceInner {
                 eprintln!("bigsound-daemon: {e:#}");
             }
         }
+        if !self.engine_ready() {
+            return;
+        }
         // Route first, then take the system output back, so applications
         // move straight onto a BigSound that already plays on the device.
-        if let Err(e) = self.enforce_output_device(false) {
+        let routed = pulse::read().and_then(|graph| self.enforce_output_device(false, &graph));
+        if let Err(e) = routed {
             eprintln!("bigsound-daemon: following output choice failed: {e:#}");
         }
-        if self.enabled.load(Ordering::Acquire) && self.engine_ready() {
+        if self.enabled.load(Ordering::Acquire) {
             match set_default_sink("BigSound") {
                 Ok(()) => eprintln!(
                     "bigsound-daemon: '{name}' chosen in the sound menu; BigSound keeps processing and plays there"
@@ -1086,17 +955,17 @@ impl ServiceInner {
                 eprintln!("bigsound-daemon: processing on once the audio engine runs");
                 return Ok(());
             }
-            if let Err(e) = self.enforce_output_device(true) {
+            let routed = pulse::read().and_then(|graph| self.enforce_output_device(true, &graph));
+            if let Err(e) = routed {
                 eprintln!("bigsound-daemon: routing pending retry: {e:#}");
             }
             set_default_sink("BigSound")?;
             eprintln!("bigsound-daemon: processing on");
         } else {
+            let graph = pulse::read()?;
             let device = self
-                .desired_output()
-                .ok()
-                .flatten()
-                .or_else(real_sink_behind_output)
+                .desired_output(&graph)
+                .or_else(|| graph.sink_behind_output().map(|sink| sink.name.clone()))
                 .context("no output device to switch to")?;
             self.enabled.store(false, Ordering::Release);
             save_enabled(false)?;
@@ -1106,36 +975,37 @@ impl ServiceInner {
         Ok(())
     }
 
-    /// Poll-loop part of automatic switching: a Bluetooth output that just
-    /// connected becomes the device BigSound plays through (unless a device
-    /// is fixed in the app), and BigSound is restored as the system output
-    /// if something else took it while processing is on.
-    fn follow_devices(&self) {
-        if let Ok(available) = available_sink_names() {
-            let now = self.started.elapsed().as_millis() as u64;
-            let arrivals = self
-                .arrivals
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .update(now, &available);
-            let pinned = self
-                .output_device
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .is_some();
-            for name in arrivals {
-                eprintln!("bigsound-daemon: Bluetooth output '{name}' connected");
-                if !pinned {
-                    self.record_user_output_choice(&name);
-                }
+    /// Automatic switching: a Bluetooth output that just connected becomes
+    /// the device BigSound plays through (unless a device is fixed in the
+    /// app), and BigSound is restored as the system output if something
+    /// else took it while processing is on.
+    fn follow_devices(&self, graph: &pulse::Graph) {
+        let now = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let arrivals = self
+            .arrivals
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .update(now, &graph.real_sink_names());
+        let pinned = self
+            .output_device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some();
+        for name in arrivals {
+            eprintln!("bigsound-daemon: Bluetooth output '{name}' connected");
+            if !pinned {
+                self.record_user_output_choice(&name);
             }
         }
         if self.enabled.load(Ordering::Acquire)
             && self.engine_ready()
-            && current_default_sink_name().is_some_and(|name| name != "BigSound")
+            && graph
+                .default_sink
+                .as_deref()
+                .is_some_and(|name| name != "BigSound")
         {
             match configured_default_sink() {
-                // The watcher normally handles a menu choice instantly; this
+                // The watcher normally reports a menu choice at once; this
                 // catches one made while it was restarting.
                 Some(name) if name != "BigSound" => self.handle_sound_menu_choice(&name),
                 Some(_) => {}
@@ -1174,56 +1044,67 @@ impl ServiceInner {
     /// The sink BigSound.output should feed: the pinned device, or in
     /// Automatic the most recently chosen connected sink. `None` = let
     /// WirePlumber priority decide.
-    fn desired_output(&self) -> Result<Option<String>> {
+    fn desired_output(&self, graph: &pulse::Graph) -> Option<String> {
         if let Some(pinned) = self
             .output_device
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
         {
-            return Ok(Some(pinned));
+            return Some(pinned);
         }
-        let available = available_sink_names()?;
         let history = self
             .output_history
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        Ok(routing::pick_auto_output(&history, &available).map(str::to_string))
+        routing::pick_auto_output(&history, &graph.real_sink_names()).map(str::to_string)
     }
 
     /// Route `BigSound.output` to the desired sink (see [`Self::desired_output`]).
     /// The live stream is moved and a `target.object` pin is left behind so
-    /// the choice survives filter-chain restarts and suspend→resume. When
+    /// the choice survives engine restarts and suspend→resume. When
     /// Automatic has no remembered sink connected, a pin it left earlier is
     /// cleared and WirePlumber priority applies.
     ///
-    /// `force = false` checks node identity and the live link first, so the
-    /// steady state costs one `pactl` and one `pw-link` call. A pin is
-    /// reasserted if another stream policy moved the playback link.
+    /// `force = false` leaves a stream that already feeds the sink alone; a
+    /// pin is reasserted if another stream policy moved the playback link.
     /// `force = true` always reapplies the choice.
-    fn enforce_output_device(&self, force: bool) -> Result<()> {
+    fn enforce_output_device(&self, force: bool, graph: &pulse::Graph) -> Result<()> {
         let _routing = self.routing.lock().unwrap_or_else(|e| e.into_inner());
         let pinned = self
             .output_device
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .is_some();
-        let Some(sink) = self.desired_output()? else {
+        let Some(output) = graph.output_stream() else {
+            // Its arrival is an event of its own.
+            if force {
+                bail!("BigSound.output stream not found");
+            }
+            return Ok(());
+        };
+        let output_id = output
+            .node_id()
+            .context("BigSound.output has no object.id")?;
+        let Some(sink) = self.desired_output(graph) else {
             if self.auto_pinned.swap(false, Ordering::AcqRel) {
-                let out_id = discover_node_id("BigSound.output")?;
-                set_output_target(out_id, None).context("clearing automatic output pin")?;
+                set_output_target(output_id, None).context("clearing automatic output pin")?;
                 eprintln!("bigsound-daemon: no remembered output connected; following WirePlumber priority");
             }
             return Ok(());
         };
+        let target = graph.sink(&sink);
         if !force {
-            let cached = self.output_node_id.load(Ordering::Acquire);
-            if node_id_matches(cached, "BigSound.output", None) && output_links_to_sink(&sink) {
+            if self.output_node_id.load(Ordering::Acquire) == output_id
+                && graph
+                    .sink_behind_output()
+                    .is_some_and(|behind| behind.name == sink)
+            {
                 return Ok(());
             }
             // A fixed device that is switched off has nothing to route to:
-            // wait for it without dumping the graph on every tick.
-            if !available_sink_names()?.contains(&sink) {
+            // wait for it quietly.
+            if target.is_none() {
                 let mut missing = self
                     .missing_output
                     .lock()
@@ -1236,17 +1117,14 @@ impl ServiceInner {
                 return Ok(());
             }
         }
-        let dump = pipewire_dump()?;
-        let output = node_target_from_dump(&dump, "BigSound.output")?;
-        let target = node_target_from_dump(&dump, &sink)
-            .with_context(|| format!("resolving output device '{sink}'"))?;
+        let target = target.with_context(|| format!("output device '{sink}' is not connected"))?;
         // Move the current live link first, then leave a native PipeWire
         // metadata pin behind for subsequent reconnects/re-creations.
-        move_output_stream(output.serial, &sink)
+        move_output_stream(output.index, &sink)
             .with_context(|| format!("moving output to '{sink}'"))?;
-        set_output_target(output.id, Some(target.serial))
+        set_output_target(output_id, Some(target.index))
             .with_context(|| format!("pinning output to '{sink}'"))?;
-        self.output_node_id.store(output.id, Ordering::Release);
+        self.output_node_id.store(output_id, Ordering::Release);
         self.auto_pinned.store(!pinned, Ordering::Release);
         *self
             .missing_output
@@ -1257,12 +1135,6 @@ impl ServiceInner {
             if pinned { "pinned" } else { "automatic" }
         );
         Ok(())
-    }
-
-    /// Bump the cache generation counter — call this anywhere we mutate
-    /// the cache so the background thread knows there's new state to push.
-    fn bump_cache_gen(&self) {
-        self.cache_gen.fetch_add(1, Ordering::Release);
     }
 
     fn apply_profile_inner(&self, profile: &Profile) -> Result<()> {
@@ -1282,13 +1154,12 @@ impl ServiceInner {
             if let Err(rollback_error) = push_cache_to_pipewire(&self.node_id, &previous) {
                 // Retry only the previous confirmed cache, never the rejected
                 // profile, when the graph becomes available again.
-                self.bump_cache_gen();
+                self.retry_push.store(true, Ordering::Release);
                 bail!("profile update failed: {update_error}; restoring previous controls failed: {rollback_error}; confirmed controls will be retried");
             }
             return Err(update_error.context("profile update rejected; previous controls restored"));
         }
         *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = snapshot;
-        self.bump_cache_gen();
         *self
             .active_profile
             .lock()
@@ -1315,7 +1186,6 @@ impl ServiceInner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(name.to_string(), value);
-        self.bump_cache_gen();
         Ok(())
     }
 
@@ -1423,22 +1293,24 @@ impl ServiceInner {
             previous
         };
 
-        let apply_result = match &new_target {
-            Some(_) => self.enforce_output_device(true),
+        let apply_result = pulse::read().and_then(|graph| match &new_target {
+            Some(_) => self.enforce_output_device(true, &graph),
             None => {
                 // Switching to automatic: drop the manual pin, then route to
                 // the most recently chosen connected output (if any).
-                discover_node_id("BigSound.output").and_then(|out_id| {
-                    set_output_target(out_id, None)?;
-                    self.output_node_id.store(out_id, Ordering::Release);
-                    self.auto_pinned.store(false, Ordering::Release);
-                    if let Err(e) = self.enforce_output_device(true) {
-                        eprintln!("bigsound-daemon: automatic routing pending retry: {e:#}");
-                    }
-                    Ok(())
-                })
+                let out_id = graph
+                    .output_stream()
+                    .and_then(pulse::SinkInput::node_id)
+                    .context("BigSound.output stream not found")?;
+                set_output_target(out_id, None)?;
+                self.output_node_id.store(out_id, Ordering::Release);
+                self.auto_pinned.store(false, Ordering::Release);
+                if let Err(e) = self.enforce_output_device(true, &graph) {
+                    eprintln!("bigsound-daemon: automatic routing pending retry: {e:#}");
+                }
+                Ok(())
             }
-        };
+        });
 
         if let Err(error) = apply_result {
             *self.output_device.lock().unwrap_or_else(|e| e.into_inner()) = previous_target;
@@ -1455,13 +1327,48 @@ struct BigSoundService {
 }
 
 /// Run blocking work (subprocesses, file writes) on zruntime's pool, so the
-/// thread serving D-Bus keeps answering other calls meanwhile.
+/// thread serving D-Bus keeps answering other calls meanwhile, then let
+/// clients know what changed.
 async fn offload<T: Send + 'static>(
     inner: &Arc<ServiceInner>,
     work: impl FnOnce(&ServiceInner) -> T + Send + 'static,
 ) -> T {
     let inner = Arc::clone(inner);
-    zruntime::unblock(move || work(&inner)).await
+    zruntime::unblock(move || {
+        let result = work(&inner);
+        inner.changed();
+        result
+    })
+    .await
+}
+
+/// Everything a client shows, in one `GetState` reply.
+#[derive(Clone, Debug, PartialEq, Serialize, zbus::Type)]
+#[zbus(signature = "dict")]
+struct State {
+    /// The `Engine` property.
+    #[serde(with = "zbus::as_variant")]
+    engine: String,
+    #[serde(with = "zbus::as_variant")]
+    engine_detail: String,
+    /// The BigSound node's runtime id; 0 while the sink is missing.
+    #[serde(with = "zbus::as_variant")]
+    node_id: u32,
+    #[serde(with = "zbus::as_variant")]
+    enabled: bool,
+    /// The profile last applied; "" before the first one.
+    #[serde(with = "zbus::as_variant")]
+    profile: String,
+    #[serde(with = "zbus::as_variant")]
+    profiles: Vec<String>,
+    #[serde(with = "zbus::as_variant")]
+    parameters: HashMap<String, f64>,
+    /// `(node.name, description)` of the sinks BigSound can play through.
+    #[serde(with = "zbus::as_variant")]
+    devices: Vec<(String, String)>,
+    /// The fixed output device; "" for automatic.
+    #[serde(with = "zbus::as_variant")]
+    output: String,
 }
 
 #[interface(name = "com.bigcommunity.BigSound1")]
@@ -1549,9 +1456,21 @@ impl BigSoundService {
     /// Real output sinks BigSound can be routed through, as
     /// `(node.name, description)` pairs. The GUI uses `node.name` as the
     /// `SetOutputDevice` argument and shows `description` to the user.
-    fn list_output_devices(&self) -> zbus::fdo::Result<Vec<(String, String)>> {
-        Ok(list_real_output_sinks())
+    fn list_output_devices(&self) -> Vec<(String, String)> {
+        self.inner
+            .devices
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
+
+    fn get_state(&self) -> State {
+        self.inner.state()
+    }
+
+    /// `GetState` would answer differently than before this signal.
+    #[zbus(signal)]
+    async fn state_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// The currently chosen output device (`node.name`), or "" for
     /// automatic (last selected connected output, else WirePlumber priority).
@@ -1634,162 +1553,57 @@ impl BigSoundService {
     }
 }
 
-/// Background thread: periodically (a) re-push the cache to PipeWire so
-/// it survives suspend→resume of the BigSound sink — only when the cache
-/// has actually changed since the last push, gated by `cache_gen` — and
-/// (b) check whether the system default sink changed and, if so,
-/// auto-apply the matching profile.
-fn run_background(inner: Arc<ServiceInner>) {
-    // Tracks the cache generation we last pushed so we can skip re-pushing
-    // when nothing has changed since. Read the generation BEFORE snapshotting
-    // — any Set that lands between the read and the snapshot will already
-    // be in the snapshot (harmless redundant push) and will bump the gen
-    // again, so the next tick still triggers.
-    let mut last_pushed_gen: u64 = 0;
-    loop {
-        thread::sleep(RE_PUSH_INTERVAL);
+enum Event {
+    /// Something in the audio graph or the engine changed.
+    Changed,
+    /// The user chose this sink in the sound menu.
+    MenuChoice(String),
+}
 
-        // (a0) Liveness check on the cached BigSound node id. A filter-chain
-        // restart spawns a fresh node with **template-default controls** and
-        // may recycle our old id for an unrelated object — set-param against
-        // it either errors in unpredictable wording or, worse, lands on the
-        // wrong node and "succeeds". One cheap `pw-cli info` per tick detects
-        // both; on mismatch we re-discover and force a full cache re-push so
-        // the chain snaps back to the user's tuning within one tick.
-        let mut force_repush = false;
-        let nid = inner.node_id.load(Ordering::Acquire);
-        if !node_id_matches(
-            nid,
-            "BigSound",
-            Some(inner.node_serial.load(Ordering::Acquire)),
-        ) {
-            match discover_node_target("BigSound") {
-                Ok(fresh) => {
-                    eprintln!(
-                        "bigsound-daemon: BigSound node identity changed from {nid} (filter-chain restarted?); re-pushing tuning"
-                    );
-                    inner.node_id.store(fresh.id, Ordering::Release);
-                    inner.node_serial.store(fresh.serial, Ordering::Release);
-                    force_repush = true;
-                }
-                Err(e) => {
-                    eprintln!("bigsound-daemon: BigSound node unavailable: {e}");
-                    continue;
-                }
+/// Handle events in order, coalescing those that arrive together into one
+/// reconcile. Menu choices are handled one by one: a quick "speaker, then
+/// BigSound" must end on BigSound.
+fn follow_events(inner: &ServiceInner, events: &Receiver<Event>) {
+    let handle = |event| {
+        if let Event::MenuChoice(name) = event {
+            inner.handle_sound_menu_choice(&name);
+        }
+    };
+    while let Ok(first) = events.recv() {
+        let deadline = Instant::now() + COALESCE;
+        handle(first);
+        loop {
+            match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(event) => handle(event),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
             }
         }
-
-        // (a) Re-push cache when it changed since the last push — or
-        // unconditionally right after a filter-chain restart (see a0).
-        let current_gen = inner.cache_gen.load(Ordering::Acquire);
-        if force_repush || current_gen != last_pushed_gen {
-            let _update = inner.updates.lock().unwrap_or_else(|e| e.into_inner());
-            let snapshot = inner
-                .cache
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone();
-            match push_cache_to_pipewire(&inner.node_id, &snapshot) {
-                Ok(()) => last_pushed_gen = current_gen,
-                Err(e) => eprintln!("bigsound-daemon: control retry failed: {e}"),
-            }
-        }
-
-        // (a1) Bluetooth arrivals and keeping BigSound as system output.
-        inner.follow_devices();
-
-        // (a2) Keep BigSound.output on the pinned device, or in Automatic on
-        // the most recently chosen connected one (devices come and go: a
-        // Bluetooth speaker reconnecting is picked up here). Steady state is
-        // a light liveness + link check; the full re-discover + re-pin only
-        // happens when the target changes or filter-chain restarts hand
-        // BigSound.output a fresh node id (or after suspend→resume).
-        if let Err(e) = inner.enforce_output_device(false) {
-            eprintln!("bigsound-daemon: enforcing output device failed: {e}");
-        }
-
-        // (b) Auto-profile detection.
-        let current = match current_default_sink_id() {
-            Some(s) => s,
-            None => {
-                eprintln!("bigsound-daemon: poll: no default sink available");
-                continue;
-            }
-        };
-
-        // current_default_sink_id already resolves "default = BigSound"
-        // to the real device behind BigSound.output; this guard only
-        // remains as a belt-and-braces against matching our own sink
-        // (e.g. a transient state while links are being rebuilt).
-        if current.starts_with("BigSound::") || current == "BigSound" {
-            continue;
-        }
-
-        let mut last = inner
-            .last_default_sink
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let unchanged = last.as_deref() == Some(current.as_str());
-        if unchanged {
-            continue;
-        }
-        eprintln!(
-            "bigsound-daemon: poll: default-sink-id changed: {:?} → '{current}'",
-            *last
-        );
-        *last = Some(current.clone());
-        drop(last);
-
-        let profile_to_apply = {
-            let profiles = inner.profiles.lock().unwrap_or_else(|e| e.into_inner());
-            // Try device-matched profiles first (regex against the
-            // `<sink>::<port>` composite). If nothing matches, fall back
-            // to the canonical "BigSound" profile — balanced defaults
-            // that work on any hardware. This is the v0.7+ contract:
-            // unknown device never leaves you without a working tuning.
-            find_matching_profile(&profiles, &current)
-                .cloned()
-                .or_else(|| profiles.get("BigSound").cloned())
-        };
-        match profile_to_apply {
-            Some(profile) => {
-                eprintln!(
-                    "bigsound-daemon: applying profile '{}' for sink '{current}'",
-                    profile.name
-                );
-                if let Err(e) = inner.apply_profile_inner(&profile) {
-                    eprintln!("bigsound-daemon: applying profile failed: {e}");
-                }
-            }
-            None => {
-                eprintln!(
-                    "bigsound-daemon: no profile matched '{current}' and no BigSound fallback found (skipping)"
-                );
-            }
-        }
+        inner.reconcile();
     }
 }
 
-/// Follow the user's output choices as they happen. A desktop sound menu,
-/// `pactl set-default-sink` or `wpctl set-default` writes
-/// `default.configured.audio.sink`; `pw-metadata --monitor` reports every
-/// write, so even a quick "speaker, then BigSound" switch is seen in order
-/// (polling every few seconds would only see the last one). `stdbuf` keeps
-/// the tool's output line-buffered through the pipe. The watcher restarts
-/// with PipeWire.
-fn watch_output_choices(inner: Arc<ServiceInner>) {
+/// Run a long-lived monitor and hand each output line to `on_line`,
+/// starting it again when it exits (PipeWire restarts take it down). The
+/// wait between runs doubles up to 30 s while runs keep ending quickly.
+fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMut(&str)) {
     use std::io::{BufRead, BufReader, Read};
     use std::process::Stdio;
     const LINE_LIMIT: u64 = 64 * 1024;
+    const FIRST_WAIT: Duration = Duration::from_secs(1);
+    let mut wait = FIRST_WAIT;
     loop {
-        let child = Command::new("stdbuf")
-            .args(["-oL", "pw-metadata", "--monitor", "--name", "default"])
+        let started = Instant::now();
+        let mut command = command();
+        match command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .spawn();
-        match child {
+            .spawn()
+        {
             Ok(mut child) => {
+                // Events may have been missed while it was not running.
+                on_line("");
                 let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
                 let mut line = Vec::new();
                 loop {
@@ -1800,25 +1614,69 @@ fn watch_output_choices(inner: Arc<ServiceInner>) {
                         .read_until(b'\n', &mut line)
                     {
                         Ok(0) | Err(_) => break,
-                        Ok(_) => {}
+                        Ok(_) => on_line(&String::from_utf8_lossy(&line)),
                     }
-                    let text = String::from_utf8_lossy(&line);
-                    let Some(name) = routing::configured_sink_from_metadata_line(&text) else {
-                        continue;
-                    };
-                    inner.handle_sound_menu_choice(&name);
                 }
                 let _ = child.kill();
                 let _ = child.wait();
             }
-            Err(e) => eprintln!("bigsound-daemon: cannot watch output choices: {e}"),
+            Err(e) => eprintln!(
+                "bigsound-daemon: cannot run {:?}: {e}",
+                command.get_program()
+            ),
         }
-        thread::sleep(Duration::from_secs(2));
+        if started.elapsed() >= Duration::from_secs(30) {
+            wait = FIRST_WAIT;
+        }
+        thread::sleep(wait);
+        wait = (wait * 2).min(Duration::from_secs(30));
     }
 }
 
+/// Announce state changes: `StateChanged` whenever `GetState` would answer
+/// differently, and the engine properties when they change.
+fn announce_changes(
+    inner: &ServiceInner,
+    iface: &InterfaceRef<BigSoundService>,
+    wakes: &Receiver<()>,
+) {
+    let mut last: Option<State> = None;
+    while wakes.recv().is_ok() {
+        let state = inner.state();
+        if last.as_ref() == Some(&state) {
+            continue;
+        }
+        let engine_changed = last.as_ref().is_none_or(|last| {
+            last.engine != state.engine || last.engine_detail != state.engine_detail
+        });
+        let announced = zbus::block_on(async {
+            if engine_changed {
+                let service = iface.get().await;
+                service.engine_changed(iface.signal_emitter()).await?;
+                service
+                    .engine_detail_changed(iface.signal_emitter())
+                    .await?;
+            }
+            BigSoundService::state_changed(iface.signal_emitter()).await
+        });
+        if let Err(e) = announced {
+            eprintln!("bigsound-daemon: announcing a state change failed: {e}");
+        }
+        last = Some(state);
+    }
+}
+
+fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
+    thread::Builder::new()
+        .name(name.into())
+        .spawn(work)
+        .with_context(|| format!("spawning {name} thread"))?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
-    let inner = Arc::new(ServiceInner::new());
+    let (wake, wakes) = mpsc::sync_channel(1);
+    let inner = Arc::new(ServiceInner::new(wake));
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         inner
@@ -1828,23 +1686,46 @@ fn main() -> Result<()> {
             .len(),
         profiles_dir().display()
     );
-
-    // Remember the user's output choices for Automatic routing.
+    let (events, received): (Sender<Event>, _) = mpsc::channel();
     {
-        let inner = Arc::clone(&inner);
-        thread::Builder::new()
-            .name("bigsound-outputs".into())
-            .spawn(move || watch_output_choices(inner))
-            .context("spawning output watcher thread")?;
+        let events = events.clone();
+        spawn("bigsound-pulse", move || {
+            follow_lines(
+                || {
+                    let mut command = tool("pactl");
+                    command.args(["-f", "json", "subscribe"]);
+                    command
+                },
+                |line| {
+                    if line.is_empty() || pulse::relevant_event(line) {
+                        let _ = events.send(Event::Changed);
+                    }
+                },
+            )
+        })?;
     }
-
-    // Finds the BigSound node, pushes the controls and follows devices.
+    // The sound-menu choice is metadata, which the Pulse events don't
+    // carry. `stdbuf` keeps pw-metadata line-buffered through the pipe.
+    {
+        let events = events.clone();
+        spawn("bigsound-outputs", move || {
+            follow_lines(
+                || {
+                    let mut command = tool("stdbuf");
+                    command.args(["-oL", "pw-metadata", "--monitor", "--name", "default"]);
+                    command
+                },
+                |line| {
+                    if let Some(name) = routing::configured_sink_from_metadata_line(line) {
+                        let _ = events.send(Event::MenuChoice(name));
+                    }
+                },
+            )
+        })?;
+    }
     {
         let inner = Arc::clone(&inner);
-        thread::Builder::new()
-            .name("bigsound-bg".into())
-            .spawn(move || run_background(inner))
-            .context("spawning background thread")?;
+        spawn("bigsound-events", move || follow_events(&inner, &received))?;
     }
 
     let service = BigSoundService {
@@ -1864,6 +1745,13 @@ fn main() -> Result<()> {
             .object_server()
             .interface::<_, BigSoundService>(OBJECT_PATH)
             .await?;
+        {
+            let inner = Arc::clone(&inner);
+            spawn("bigsound-announce", move || {
+                announce_changes(&inner, &iface, &wakes)
+            })?;
+        }
+        inner.changed();
         engine::watch(&conn, |status| {
             eprintln!(
                 "bigsound-daemon: audio engine {} {}",
@@ -1871,18 +1759,9 @@ fn main() -> Result<()> {
                 status.detail
             );
             *inner.engine.lock().unwrap_or_else(|e| e.into_inner()) = status;
-            let iface = iface.clone();
-            async move {
-                let service = iface.get().await;
-                let emitter = iface.signal_emitter();
-                let announced = match service.engine_changed(emitter).await {
-                    Ok(()) => service.engine_detail_changed(emitter).await,
-                    Err(e) => Err(e),
-                };
-                if let Err(e) = announced {
-                    eprintln!("bigsound-daemon: announcing the engine state failed: {e}");
-                }
-            }
+            inner.changed();
+            let _ = events.send(Event::Changed);
+            std::future::ready(())
         })
         .await;
         std::future::pending::<Result<()>>().await
@@ -1892,73 +1771,6 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn resolves_node_id_and_serial_from_pipewire_dump() {
-        let dump = json!([
-            {
-                "id": 7,
-                "type": "PipeWire:Interface:Port",
-                "info": { "props": { "node.name": "speaker-a", "object.serial": 90 } }
-            },
-            {
-                "id": 42,
-                "type": "PipeWire:Interface:Node",
-                "info": { "props": { "node.name": "speaker-a", "object.serial": 901 } }
-            }
-        ]);
-
-        let target = node_target_from_dump(&dump, "speaker-a").unwrap();
-
-        assert_eq!(
-            target,
-            NodeTarget {
-                id: 42,
-                serial: 901
-            }
-        );
-    }
-
-    #[test]
-    fn rejects_node_without_object_serial() {
-        let dump = json!([{
-            "id": 42,
-            "type": "PipeWire:Interface:Node",
-            "info": { "props": { "node.name": "speaker-a" } }
-        }]);
-
-        let error = node_target_from_dump(&dump, "speaker-a").unwrap_err();
-
-        assert!(error.to_string().contains("object.serial"));
-    }
-
-    #[test]
-    fn rejects_object_serial_outside_spa_id_range() {
-        let dump = json!([{
-            "id": 42,
-            "type": "PipeWire:Interface:Node",
-            "info": {
-                "props": {
-                    "node.name": "speaker-a",
-                    "object.serial": u64::from(u32::MAX) + 1
-                }
-            }
-        }]);
-
-        let error = node_target_from_dump(&dump, "speaker-a").unwrap_err();
-
-        assert!(error.to_string().contains("object.serial is out of range"));
-    }
-
-    #[test]
-    fn rejects_missing_node() {
-        let dump = json!([]);
-
-        let error = node_target_from_dump(&dump, "speaker-a").unwrap_err();
-
-        assert!(error.to_string().contains("speaker-a node not found"));
-    }
 
     #[test]
     fn pins_output_with_object_serial_as_spa_id() {
@@ -1990,39 +1802,6 @@ mod tests {
         assert_eq!(updates[1].key, "target.node");
     }
 
-    #[test]
-    fn detects_configured_sink_in_live_output_links() {
-        let links = r#"BigSound.output:output_FL
-  |-> wiremix-capture:input_FL
-bluez_output.AA_BB.1:playback_FL
-  |<- BigSound.output:output_FL
-bluez_output.AA_BB.1:playback_FR
-  |<- BigSound.output:output_FR
-"#;
-
-        assert!(output_links_to_sink_from_text(
-            links,
-            "bluez_output.AA_BB.1"
-        ));
-        assert!(!output_links_to_sink_from_text(
-            links,
-            "alsa_output.usb-microphone"
-        ));
-    }
-
-    #[test]
-    fn rejects_stale_link_to_a_different_sink() {
-        let links = r#"alsa_output.usb-microphone:playback_FL
-  |<- BigSound.output:output_FL
-alsa_output.usb-microphone:playback_FR
-  |<- BigSound.output:output_FR
-"#;
-
-        assert!(!output_links_to_sink_from_text(
-            links,
-            "bluez_output.AA_BB.1"
-        ));
-    }
     #[test]
     fn bundled_profiles_and_defaults_obey_control_ranges() {
         for (name, _, default) in PARAMS {
@@ -2145,13 +1924,6 @@ alsa_output.usb-microphone:playback_FR
         );
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
         std::fs::remove_dir_all(dir).unwrap();
-    }
-    #[test]
-    fn recycled_node_id_requires_matching_object_serial() {
-        let info = "  * node.name = \"BigSound\"\n    object.serial = \"120\"\n";
-        assert!(node_info_matches(info, "BigSound", Some(120)));
-        assert!(!node_info_matches(info, "BigSound", Some(119)));
-        assert!(!node_info_matches(info, "Other", Some(120)));
     }
     #[test]
     fn bounded_file_reads_reject_large_files_and_symlinks() {

@@ -24,13 +24,14 @@ def main(args):
         work=Path(temporary)
         for d in ('runtime','config','data','cache'): (work/d).mkdir(mode=0o700)
         env=dict(os.environ,XDG_RUNTIME_DIR=str(work/'runtime'),PIPEWIRE_RUNTIME_DIR=str(work/'runtime'),XDG_CONFIG_HOME=str(work/'config'),XDG_DATA_HOME=str(work/'data'),XDG_CACHE_HOME=str(work/'cache'),
-                 PULSE_SERVER='unix:'+str(work/'unavailable-pulse'),DBUS_SYSTEM_BUS_ADDRESS='unix:path='+str(work/'unavailable-system'),
+                 DBUS_SYSTEM_BUS_ADDRESS='unix:path='+str(work/'unavailable-system'),
                  LC_ALL='pt_BR.UTF-8',LANGUAGE='pt_BR',ADW_DEBUG_COLOR_SCHEME='prefer-'+args.theme,GSETTINGS_BACKEND='memory',GTK_A11Y='none',GTK_USE_PORTAL='0',GIO_USE_VFS='local')
         if args.display is None:
             args.display=next((n for n in range(119,319) if not Path('/tmp/.X11-unix/X'+str(n)).exists() and not Path('/tmp/.X'+str(n)+'-lock').exists()),None)
             if args.display is None:raise RuntimeError('No free private X11 display')
         if Path('/tmp/.X11-unix/X'+str(args.display)).exists() or Path('/tmp/.X'+str(args.display)+'-lock').exists():raise RuntimeError('The selected X11 display is already in use')
         display=':'+str(args.display)
+        env.pop('PULSE_SERVER',None)
         env.update(DISPLAY=display,GDK_BACKEND='x11',GDK_SCALE='2',GSK_RENDERER='cairo',LIBGL_ALWAYS_SOFTWARE='1')
         profiles=work/'config/bigsound/profiles';profiles.mkdir(parents=True)
         for f in (source/'crates/daemon/data/profiles').glob('*.json'):shutil.copyfile(f,profiles/f.name)
@@ -66,6 +67,8 @@ def main(args):
             if shutil.which('xsetroot'):run(['xsetroot','-solid','#fafafb'])
             start(['pipewire'],'pipewire')
             wait_for(lambda:(work/'runtime/pipewire-0').exists(),'private PipeWire')
+            start(['pipewire-pulse'],'pipewire-pulse')
+            wait_for(lambda:subprocess.run(['pactl','info'],env=env,capture_output=True).returncode==0,'pipewire-pulse')
             start([sys.executable,str(source/'scripts/fake-systemd.py'),'--start','--','pipewire','-c','bigsound-test-chain.conf'],'engine')
             wait_for(lambda:'BigSound' in run(['pw-dump']),'LADSPA node')
             daemon=start([str(target/'bigsound-daemon')],'daemon')

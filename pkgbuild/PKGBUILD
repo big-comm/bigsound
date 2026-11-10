@@ -11,7 +11,8 @@ depends=(
     'libgcc'
     'glib2'
     'hicolor-icon-theme'
-    'libpulse'
+    # pactl -f json
+    'libpulse>=16'
 )
 optdepends=(
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'

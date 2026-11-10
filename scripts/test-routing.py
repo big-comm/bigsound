@@ -15,10 +15,11 @@ desktop where the v0.7.2 bug was reported (a USB microphone with a headphone
 jack outranked the Bluetooth speaker, so BigSound played on the wrong device,
 and choosing the speaker in the sound menu bypassed BigSound).
 
-Every check requires the whole path to hold for longer than the daemon's 3 s
-poll: the application plays into BigSound (or directly into the device when
-processing is off), BigSound plays into exactly one device, and the profile
-for that kind of device is active.
+Every check waits for the whole path and requires it to hold for a second,
+several of the daemon's 250 ms event batches: the application plays into
+BigSound (or directly into the device when processing is off), BigSound
+plays into exactly one device, and the profile for that kind of device is
+active.
 
 Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
 pw-metadata/pw-dump/pw-cat, dbus-run-session, stdbuf and PyGObject (for
@@ -212,7 +213,7 @@ class Machine:
             'profile': self.run(str(self.target / 'bigsound'), 'profile', 'active', ok=False).strip(),
         }
 
-    def expect(self, device, why, processing=True, settle=3.5):
+    def expect(self, device, why, processing=True, settle=1):
         if processing:
             wanted = {'app': {'BigSound'}, 'bigsound': {device}, 'default': 'BigSound', 'profile': PROFILE[device]}
         else:
@@ -260,7 +261,9 @@ def laptop(m):
     m.expect(HEADPHONES, 'headphones fixed in the app')
     m.disconnect(HEADPHONES)
     before = m.daemon_log()
-    time.sleep(10)  # about three poll ticks
+    m.wait_for(lambda: 'is not connected' in m.daemon_log()[len(before):], 'the daemon notices')
+    m.connect(USB_MICROPHONE)  # more sink events while it waits
+    time.sleep(1)
     waiting = m.daemon_log()[len(before):]
     assert waiting.count('is not connected') <= 1 and 'failed' not in waiting, \
         'fixed headphones switched off: the daemon must wait quietly\n' + waiting

@@ -9,6 +9,14 @@ use std::time::{Duration, Instant};
 const TIMEOUT: Duration = Duration::from_secs(2);
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
+/// An audio tool with untranslated output: `pactl` passes its JSON event
+/// names through gettext, and the daemon parses what these tools print.
+pub fn tool(program: &str) -> Command {
+    let mut command = Command::new(program);
+    command.env("LC_ALL", "C").env_remove("LANGUAGE");
+    command
+}
+
 pub trait BoundedCommand {
     fn bounded_output(&mut self) -> io::Result<Output>;
 }
