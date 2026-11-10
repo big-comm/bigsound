@@ -1,8 +1,9 @@
 //! Acceptance measurements of each module through its public API.
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};
+use big_cross::{CrossfeedParams, CrossfeedProcessor};
 use big_space::{SpaceParams, SpaceProcessor};
-use bigsound_qa::{db, tone_amplitude};
+use bigsound_qa::{bundled_profiles, db, tone, tone_amplitude};
 use std::f64::consts::TAU;
 
 const SR: f64 = 48000.0;
@@ -175,4 +176,43 @@ fn space_side_response_has_no_dip() {
         }
     }
     eprintln!("space side response, closest to the dip floor: {worst:.2} dB above it");
+}
+
+/// Steady-state stereo output of BigCross for a sine fed to the left
+/// input, and to the right one as well when `mono`.
+fn cross_output(params: CrossfeedParams, freq: f64, mono: bool) -> (Vec<f32>, Vec<f32>) {
+    let mut cross = CrossfeedProcessor::new(SR as f32, params);
+    let n = SR as usize / 10;
+    sine(freq, 0.25, 2 * n)
+        .map(|x| cross.process_stereo(x, if mono { x } else { 0.0 }))
+        .skip(n)
+        .unzip()
+}
+
+#[test]
+fn cross_path_delay_matches_settings() {
+    let mut pairs = vec![(700.0, 0.0), (700.0, 53.0), (700.0, 300.0)];
+    for (_, p) in bundled_profiles() {
+        pairs.push((p["bigcross:cutoff_hz"], p["bigcross:delay_us"]));
+    }
+    let mut worst = 0.0_f64;
+    for (cutoff_hz, delay_us) in pairs {
+        let params = CrossfeedParams {
+            amount: 1.0,
+            cutoff_hz,
+            delay_us,
+            bypass: false,
+        };
+        let expected = 1e6 / (TAU * f64::from(cutoff_hz)) + f64::from(delay_us);
+        for freq in [100.0, 200.0, 300.0] {
+            let (_, right) = cross_output(params, freq, false);
+            let delay = -tone(&right, freq, SR).1 / (TAU * freq) * 1e6;
+            worst = worst.max((delay - expected).abs());
+            assert!(
+                (delay - expected).abs() <= 50.0,
+                "{cutoff_hz} Hz / {delay_us} µs at {freq} Hz: {delay:.0} µs vs {expected:.0} µs"
+            );
+        }
+    }
+    eprintln!("cross delay, worst error: {worst:.1} µs");
 }

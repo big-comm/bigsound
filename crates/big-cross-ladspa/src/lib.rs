@@ -65,13 +65,13 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 400.0,
         upper_bound: 1500.0,
     },
-    // delay_us: 100..=500, default 280.
+    // delay_us: 0..=300, default low (75); filter-chain config sets 53.
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
-            | LADSPA_HINT_DEFAULT_MIDDLE,
-        lower_bound: 100.0,
-        upper_bound: 500.0,
+            | LADSPA_HINT_DEFAULT_LOW,
+        lower_bound: 0.0,
+        upper_bound: 300.0,
     },
     NO_HINT,
     NO_HINT,
@@ -163,12 +163,12 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
 
     let amount = unsafe { read_control(inst.port_amount, 0.0) };
     let cutoff = unsafe { read_control(inst.port_cutoff, 700.0) };
-    let delay = unsafe { read_control(inst.port_delay, 280.0) };
+    let delay = unsafe { read_control(inst.port_delay, 53.0) };
 
     let params = CrossfeedParams {
         amount: amount.clamp(0.0, 1.0),
         cutoff_hz: cutoff.clamp(400.0, 1500.0),
-        delay_us: delay.clamp(100.0, 500.0),
+        delay_us: delay.clamp(0.0, 300.0),
         bypass: false,
     };
 
