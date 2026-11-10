@@ -12,6 +12,7 @@
 //! multiband-loudness architecture used by FxSound, MaxxAudio and others.
 
 use big_bass::biquad::flush_denormal;
+use big_bass::PeakHold;
 
 /// Compressor amount (0..=1) maps linearly onto threshold and ratio:
 ///   threshold_dB = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * amount
@@ -33,12 +34,22 @@ const KNEE_DB: f32 = 6.0;
 const COMPRESSOR_ATTACK_MS: f32 = 10.0;
 const COMPRESSOR_RELEASE_MS: f32 = 80.0;
 
+/// The level detector holds each peak for 25 ms, a half cycle at 20 Hz, so
+/// a steady bass note sees a constant level and the gain does not follow
+/// the waveform. After the hold the level falls quickly and the 80 ms
+/// release above sets the recovery.
+const DETECTOR_HOLD_MS: f32 = 25.0;
+const DETECTOR_RELEASE_MS: f32 = 10.0;
+
+/// The gain computer sees the held peak this much lower, between a sine's
+/// peak and RMS level: the compression the profiles' loudness is tuned to.
+const DETECTOR_OFFSET_DB: f32 = 1.5;
+
 /// Output limiter release. Same rationale as big-bass: fast enough not to
 /// choke transients, slow enough not to pump.
 const LIMITER_RELEASE_MS: f32 = 50.0;
 
-/// Floor used to clamp the peak before log10 — guards against NaN inputs
-/// and Inf squared-overflow upstream. ~ -200 dBFS, well below dither.
+/// Floor on the level before log10, so silence maps to a finite -200 dBFS.
 const PEAK_FLOOR: f32 = 1.0e-10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +82,7 @@ impl Default for LoudnessParams {
 /// channels — the stereo image stays intact.
 #[derive(Debug)]
 struct Compressor {
+    detector: PeakHold,
     threshold_db: f32,
     ratio: f32,
     knee_db: f32,
@@ -83,6 +95,7 @@ struct Compressor {
 impl Compressor {
     fn new(sample_rate: f32, attack_ms: f32, release_ms: f32) -> Self {
         Self {
+            detector: PeakHold::new(sample_rate, DETECTOR_HOLD_MS, DETECTOR_RELEASE_MS),
             threshold_db: -18.0,
             ratio: 3.0,
             knee_db: 6.0,
@@ -95,9 +108,10 @@ impl Compressor {
 
     /// Map a single 0..=1 "amount" knob to threshold, ratio, makeup. The
     /// makeup is *calibrated* — for a given `target_ceiling_db`, the math
-    /// places the makeup so that a 0 dBFS input peak (the loudest possible
-    /// sample) hits exactly `target_ceiling_db` after compression + makeup.
-    /// The limiter then catches anything that overshoots.
+    /// places the makeup so that a 0 dBFS level hits exactly
+    /// `target_ceiling_db` after compression + makeup. A full-scale peak
+    /// reads `DETECTOR_OFFSET_DB` lower and lands slightly above the
+    /// ceiling; the limiter takes the rest.
     ///
     /// Why this matters: a fixed makeup like `+8·amount` undershoots the
     /// gain reduction at higher ratios — the compressor then *reduces*
@@ -119,9 +133,9 @@ impl Compressor {
 
     #[inline]
     fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        // Stereo-linked peak detection. Clamp keeps the log argument finite.
-        let peak = l.abs().max(r.abs()).clamp(PEAK_FLOOR, 1.0);
-        let peak_db = 20.0 * peak.log10();
+        // Stereo-linked level, measured above 0 dBFS as well.
+        let level = self.detector.process(l.abs().max(r.abs()));
+        let peak_db = 20.0 * level.max(PEAK_FLOOR).log10() - DETECTOR_OFFSET_DB;
 
         // Soft-knee gain reduction calculation.
         let over = peak_db - self.threshold_db;
@@ -151,6 +165,7 @@ impl Compressor {
     }
 
     fn reset(&mut self) {
+        self.detector.reset();
         self.gain_db = 0.0;
     }
 }
@@ -359,10 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn peak_floor_keeps_silence_finite() {
-        // The 1e-10 floor in the peak detector exists so that log10(peak)
-        // stays finite when the input is exact zero. Without it the gain
-        // calculation would produce -Inf and propagate.
+    fn silence_stays_finite() {
         let mut p = LoudnessProcessor::new(SR, LoudnessParams::default());
         for _ in 0..4096 {
             let (l, r) = p.process_stereo(0.0, 0.0);

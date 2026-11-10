@@ -2,6 +2,7 @@
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};
 use big_cross::{CrossfeedParams, CrossfeedProcessor};
+use big_loud::{LoudnessParams, LoudnessProcessor};
 use big_space::{SpaceParams, SpaceProcessor};
 use bigsound_qa::{bundled_profiles, db, tone, tone_amplitude};
 use std::f64::consts::TAU;
@@ -215,4 +216,25 @@ fn cross_path_delay_matches_settings() {
         }
     }
     eprintln!("cross delay, worst error: {worst:.1} µs");
+}
+
+#[test]
+fn loud_compresses_bass_cleanly() {
+    let mut loud = LoudnessProcessor::new(
+        SR as f32,
+        LoudnessParams {
+            amount: 0.4,
+            ceiling_db: -1.0,
+            mix: 1.0,
+            bypass: false,
+        },
+    );
+    let n = SR as usize;
+    let out: Vec<f32> = sine(50.0, 10f64.powf(-6.0 / 20.0), 2 * n)
+        .map(|x| loud.process_stereo(x, x).0)
+        .skip(n)
+        .collect();
+    let thd = db(harmonic_sum(&out, 50.0, 2..10) / tone_amplitude(&out, 50.0, SR));
+    eprintln!("loud THD at 50 Hz, -6 dBFS: {thd:.1} dB");
+    assert!(thd < -60.0, "{thd:.1} dB");
 }

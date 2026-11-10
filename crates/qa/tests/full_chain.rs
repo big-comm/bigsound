@@ -1,4 +1,4 @@
-use bigsound_qa::{bundled_profiles, stimulus, Chain};
+use bigsound_qa::{bundled_profiles, db, stimulus, tone_amplitude, Chain};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::time::Instant;
@@ -154,5 +154,31 @@ fn silence_after_noise_has_no_subnormals() {
             silence / noise
         );
         assert_eq!(subnormal, 0, "clarity mix {clarity_mix:?}");
+    }
+}
+
+#[test]
+fn bigsound_profile_keeps_its_loudness() {
+    let bigsound = bundled_profiles()
+        .into_iter()
+        .find(|(name, _)| name == "BigSound")
+        .expect("BigSound profile")
+        .1;
+    // Gain of the profile for a 1 kHz sine, in dB, per input level.
+    for (level, expected) in [(-40.0, 10.5), (-20.0, 10.5), (-6.0, 4.9)] {
+        let mut chain = Chain::new(48000.0);
+        chain.apply(&bigsound);
+        let amplitude = 10f64.powf(level / 20.0);
+        let out: Vec<f32> = (0..96000)
+            .map(|n| {
+                let x = (amplitude * (std::f64::consts::TAU * 1000.0 * n as f64 / 48000.0).sin())
+                    as f32;
+                chain.process([x, x])[0]
+            })
+            .skip(48000)
+            .collect();
+        let gain = db(tone_amplitude(&out, 1000.0, 48000.0) / amplitude);
+        eprintln!("BigSound gain at {level} dBFS: {gain:.2} dB");
+        assert!((gain - expected).abs() <= 0.5, "{level} dBFS: {gain:.2} dB");
     }
 }
