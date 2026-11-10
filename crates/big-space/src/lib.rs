@@ -10,7 +10,7 @@
 //! `side + (width - 1) * HP1(side)`, moves the Side gain from 1 below the
 //! corner to `width` above it with no dip in between. Bass keeps its
 //! original width, so widening adds no low-end L/R difference for speakers
-//! that physically sum to mono, and the image stays anchored — wide highs,
+//! that physically sum to mono, and the image stays anchored: wide highs,
 //! solid lows.
 //!
 //! ## Phase-flip on hard-panned content at width > 1

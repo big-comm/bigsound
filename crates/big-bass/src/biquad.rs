@@ -1,4 +1,4 @@
-//! RBJ biquad filters — Direct Form II Transposed — and first-order
+//! RBJ biquad filters (Direct Form II Transposed) and first-order
 //! bilinear sections run on the same structure.
 //!
 //! Reference: Robert Bristow-Johnson, "Cookbook formulae for audio EQ

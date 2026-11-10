@@ -134,7 +134,7 @@ pub struct LoudnessParams {
     /// Compression amount 0..=1. Internally maps to threshold + ratio +
     /// makeup. 0 = no compression (pass through). 1 = aggressive squash.
     pub amount: f32,
-    /// Output ceiling in dBFS — the limiter holds the true peak under this.
+    /// Output ceiling in dBFS: the limiter holds the true peak under this.
     /// Default -1.0 (= 0.891 linear). Range -12..=0.
     pub ceiling_db: f32,
     /// Dry/wet mix. 1.0 = fully processed. 0.0 = pass through.
