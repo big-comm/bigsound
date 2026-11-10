@@ -105,9 +105,9 @@ impl ClarityChannel {
             band = f.process(band);
         }
         let env = self.envelope.process(band);
-        // env * T2(band / env), with |band| <= env.
         let mut harmonic = if env > 0.0 {
-            2.0 * band * band / env - env
+            let u = band / env;
+            env * (2.0 * u * u - 1.0)
         } else {
             0.0
         };
