@@ -26,7 +26,7 @@ struct Cli {
     #[arg(long, default_value_t = 100.0)]
     target: f32,
 
-    /// Waveshaper drive (0..=100) — harmonic richness
+    /// Harmonic level (0..=100), 1× to 10×
     #[arg(long, default_value_t = 60.0)]
     drive: f32,
 
