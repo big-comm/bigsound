@@ -6,11 +6,12 @@
 //! audio enhancers (FxSound's "Ambience" / "Surround", BBE 3-D Sound,
 //! Waves S1).
 //!
-//! With a bass-keep-mono safety: the Side component is high-passed before
-//! the widening so low frequencies remain centred. This preserves mono
-//! compatibility (laptop/phone speakers that physically sum to mono don't
-//! lose any low-end energy due to L/R cancellation) and produces a more
-//! "anchored" image — wide highs, solid lows.
+//! Only the Side above `bass_keep_hz` is widened: a first-order shelf,
+//! `side + (width - 1) * HP1(side)`, moves the Side gain from 1 below the
+//! corner to `width` above it with no dip in between. Bass keeps its
+//! original width, so widening adds no low-end L/R difference for speakers
+//! that physically sum to mono, and the image stays anchored — wide highs,
+//! solid lows.
 //!
 //! ## Phase-flip on hard-panned content at width > 1
 //!
@@ -38,8 +39,8 @@ pub struct SpaceParams {
     /// Width factor on the Side component.
     /// 0.0 = mono · 1.0 = neutral · up to 2.0 = very wide.
     pub width: f32,
-    /// Below this frequency (Hz) the Side is high-passed to nothing —
-    /// keeps bass centred for mono compatibility. Range 40..=400.
+    /// The Side is widened above this frequency (Hz) and keeps its
+    /// original width below it. Range 40..=400.
     pub bass_keep_hz: f32,
     /// Dry/wet — 1.0 = fully widened, 0.0 = unaffected.
     pub mix: f32,
@@ -67,13 +68,11 @@ impl Default for SpaceParams {
     }
 }
 
-/// Stereo Mid/Side widener with optional bass-keep-mono safety.
+/// Stereo Mid/Side widener that leaves the bass width untouched.
 #[derive(Debug)]
 pub struct SpaceProcessor {
-    /// 4th-order high-pass (two Q=0.707 biquads) on the Side path. Cascade of two
-    /// biquads at the same cutoff so the bass below `bass_keep_hz` is
-    /// only present in the Mid component.
-    side_hp: [Biquad; 2],
+    /// First-order high-pass at `bass_keep_hz` feeding the widening shelf.
+    side_hp: Biquad,
     sample_rate: f32,
     params: SpaceParams,
 }
@@ -86,7 +85,7 @@ impl SpaceProcessor {
         );
         let params = params.sanitised();
         let mut s = Self {
-            side_hp: [Biquad::default(); 2],
+            side_hp: Biquad::default(),
             sample_rate,
             params,
         };
@@ -95,10 +94,10 @@ impl SpaceProcessor {
     }
 
     fn update_coeffs(&mut self) {
-        let hp = BiquadCoeffs::highpass(self.sample_rate, self.params.bass_keep_hz, 0.707);
-        for f in &mut self.side_hp {
-            f.set_coeffs(hp);
-        }
+        self.side_hp.set_coeffs(BiquadCoeffs::highpass1(
+            self.sample_rate,
+            self.params.bass_keep_hz,
+        ));
     }
 
     pub fn set_params(&mut self, p: SpaceParams) {
@@ -108,9 +107,7 @@ impl SpaceProcessor {
     }
 
     pub fn reset(&mut self) {
-        for f in &mut self.side_hp {
-            f.reset();
-        }
+        self.side_hp.reset();
     }
 
     #[inline]
@@ -134,16 +131,7 @@ impl SpaceProcessor {
         let mid = (l + r) * 0.5;
         let side = (l - r) * 0.5;
 
-        // High-pass the Side so the bass stays in Mid only.
-        let mut side_hp = side;
-        for f in &mut self.side_hp {
-            side_hp = f.process(side_hp);
-        }
-        // What's been removed from Side stays in the Side path as the
-        // un-widened low-frequency component. We add it back unscaled so
-        // bass below `bass_keep_hz` is preserved at original level.
-        let side_low = side - side_hp;
-        let widened_side = side_hp * self.params.width + side_low;
+        let widened_side = side + (self.params.width - 1.0) * self.side_hp.process(side);
 
         // Recompose.
         let widened_l = mid + widened_side;

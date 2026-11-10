@@ -1,6 +1,7 @@
 //! Acceptance measurements of each module through its public API.
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};
+use big_space::{SpaceParams, SpaceProcessor};
 use bigsound_qa::{db, tone_amplitude};
 use std::f64::consts::TAU;
 
@@ -134,4 +135,44 @@ fn clarity_does_not_alias() {
         eprintln!("clarity at {rate} Hz: octave {octave:.1} dB re input");
     }
     eprintln!("clarity alias, worst: {worst:.1} dB re input");
+}
+
+#[test]
+fn space_side_response_has_no_dip() {
+    let mut worst = f64::INFINITY;
+    for bass_keep_hz in [40.0, 150.0, 400.0] {
+        for width in [0.5_f32, 0.85, 1.2, 1.5, 2.0] {
+            let floor = db(f64::from(width)).min(0.0) - 0.5;
+            for freq in [
+                20.0, 40.0, 60.0, 100.0, 150.0, 200.0, 300.0, 400.0, 600.0, 1000.0, 3000.0,
+                10000.0, 20000.0,
+            ] {
+                let mut space = SpaceProcessor::new(
+                    SR as f32,
+                    SpaceParams {
+                        width,
+                        bass_keep_hz,
+                        mix: 1.0,
+                        bypass: false,
+                    },
+                );
+                // 0.1 s settles the corner and holds whole periods on a 10 Hz grid.
+                let n = SR as usize / 10;
+                let side: Vec<f32> = sine(freq, 0.25, 2 * n)
+                    .map(|x| {
+                        let (l, r) = space.process_stereo(x, -x);
+                        (l - r) * 0.5
+                    })
+                    .skip(n)
+                    .collect();
+                let gain = db(tone_amplitude(&side, freq, SR) / 0.25);
+                worst = worst.min(gain - floor);
+                assert!(
+                    gain >= floor,
+                    "width {width} keep {bass_keep_hz} Hz: {gain:.2} dB at {freq} Hz"
+                );
+            }
+        }
+    }
+    eprintln!("space side response, closest to the dip floor: {worst:.2} dB above it");
 }

@@ -1,4 +1,5 @@
-//! RBJ biquad filters — Direct Form II Transposed.
+//! RBJ biquad filters — Direct Form II Transposed — and first-order
+//! bilinear sections run on the same structure.
 //!
 //! Reference: Robert Bristow-Johnson, "Cookbook formulae for audio EQ
 //! biquad filter coefficients".
@@ -124,6 +125,39 @@ impl BiquadCoeffs {
             a1: a1 / a0,
             a2: a2 / a0,
         }
+    }
+}
+
+impl BiquadCoeffs {
+    /// First-order sections, bilinear transform of `wc / (s + wc)` and
+    /// `s / (s + wc)`. The pair is complementary: lowpass1 + highpass1 = 1.
+    pub fn lowpass1(sample_rate: f32, freq: f32) -> Self {
+        let (k, a1) = Self::first_order(sample_rate, freq);
+        Self {
+            b0: k / (1.0 + k),
+            b1: k / (1.0 + k),
+            b2: 0.0,
+            a1,
+            a2: 0.0,
+        }
+    }
+
+    pub fn highpass1(sample_rate: f32, freq: f32) -> Self {
+        let (k, a1) = Self::first_order(sample_rate, freq);
+        Self {
+            b0: 1.0 / (1.0 + k),
+            b1: -1.0 / (1.0 + k),
+            b2: 0.0,
+            a1,
+            a2: 0.0,
+        }
+    }
+
+    fn first_order(sample_rate: f32, freq: f32) -> (f32, f32) {
+        let sample_rate = finite_clamp(sample_rate, 48000.0, 2.0, f32::MAX);
+        let freq = finite_clamp(freq, 100.0, 1.0, sample_rate * 0.49);
+        let k = (PI * freq / sample_rate).tan();
+        (k, (k - 1.0) / (k + 1.0))
     }
 }
 
