@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Integration tests in private D-Bus/PipeWire instances; no physical device monitors.
 
-Requires pipewire, pw-cli/pw-link/pw-dump/pw-cat, dbus-run-session, Python 3.
+Requires pipewire, pw-cli/pw-link/pw-dump/pw-cat, dbus-run-session, gdbus,
+Python 3 with PyGObject (scripts/fake-systemd.py runs the engine unit).
 Optional GTK smoke test uses gtk4-broadwayd (no desktop session needed).
 """
 import array
@@ -12,6 +13,7 @@ import os
 import re
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,7 @@ import wave
 # A private config name: PipeWire also merges `<name>.conf.d` drop-ins from
 # every config directory, and an installed package owns the stock name.
 CHAIN_CONFIG = 'bigsound-test-chain.conf'
+UNIT_PATH = '/org/freedesktop/systemd1/unit/bigsound_2dfilter_2dchain_2eservice'
 
 
 def write_chain_config(config_home, target, root):
@@ -126,10 +129,18 @@ def main(target):
             # The PipeWire core does not discover hardware. No WirePlumber is started.
             start(['pipewire'], 'pipewire')
             wait_for(lambda: (runtime / 'pipewire-0').exists(), 'private PipeWire socket')
-            chain = start(['pipewire', '-c', CHAIN_CONFIG], 'chain')
-            old_id = wait_for(lambda: node('BigSound'), 'full LADSPA chain')
+            start([sys.executable, str(root / 'scripts/fake-systemd.py'), '--', 'pipewire', '-c', CHAIN_CONFIG], 'engine')
+            run(['gdbus', 'wait', '--session', '--timeout', '10', 'org.freedesktop.systemd1'])
+            # Without the engine the daemon serves D-Bus at once and says so.
+            launched = time.monotonic()
             daemon = start([str(target / 'bigsound-daemon')], 'daemon')
-            wait_for(lambda: subprocess.run([str(target / 'bigsound'), 'list'], env=env, capture_output=True).returncode == 0, 'D-Bus daemon')
+            wait_for(lambda: 'engine: failed (inactive)' in subprocess.run([str(target / 'bigsound'), 'status'], env=env, capture_output=True, text=True).stdout,
+                     'engine state from the D-Bus daemon')
+            answered = time.monotonic() - launched
+            assert answered < 1, answered
+            cli('engine', 'start')
+            old_id = wait_for(lambda: node('BigSound'), 'full LADSPA chain')
+            wait_for(lambda: 'engine: running' in cli('status'), 'engine running')
             assert len(cli('list').splitlines()) == 17
             assert len(cli('profile', 'list').splitlines()) == 15
             # Drive the REAL graph and capture actual processed samples with manual links.
@@ -208,17 +219,20 @@ def main(target):
             assert cli('profile', 'active') == previous_profile
             assert float(cli('get', 'bigbass:mix')) == .31
             wait_for(lambda: profile_is_live(previous), 'live rollback after second profile batch failed')
-            chain.terminate()
-            chain.wait(timeout=5)
-            wait_for(lambda: not node('BigSound'), 'filter-chain removal')
+            # The engine crashes: systemd marks it failed, StartEngine restarts it.
+            engine_pid = run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.systemd1', '--object-path', UNIT_PATH,
+                              '--method', 'org.freedesktop.DBus.Properties.Get', 'org.freedesktop.systemd1.Service', 'MainPID'])
+            os.kill(int(re.search(r'uint32 (\d+)', engine_pid).group(1)), signal.SIGKILL)
+            wait_for(lambda: not node('BigSound'), 'engine removal')
+            wait_for(lambda: 'engine: failed (signal)' in cli('status'), 'engine failure reported')
             active = cli('profile', 'active')
             cli('set', 'bigbass:mix', '0.73', ok=False)
             assert float(cli('get', 'bigbass:mix')) == .31
             cli('profile', 'apply', 'BigSound', ok=False)
             assert float(cli('get', 'bigbass:mix')) == .31
             assert cli('profile', 'active') == active
-            chain = start(['pipewire', '-c', CHAIN_CONFIG], 'chain-restarted')
-            fresh_id = wait_for(lambda: node('BigSound'), 'filter-chain restart')
+            cli('engine', 'start')
+            fresh_id = wait_for(lambda: node('BigSound'), 'engine restart')
             for name, direction in [('BigSound', 'Input'), ('BigSound.output', 'Output'), ('qa-source', 'Output'), ('qa-record', 'Input')]:
                 # A session manager normally negotiates adapter ports. Configure
                 # them explicitly here so the test never needs hardware policy.
@@ -229,7 +243,7 @@ def main(target):
                 run(['pw-link', f'BigSound.output:output_{channel}', f'qa-record:input_{channel}'])
                 run(['pw-link', f'qa-source:output_{channel}', f'BigSound:playback_{channel}'])
             wait_for(lambda: '0.310000' in run(['pw-cli', 'enum-params', str(fresh_id), 'Props']), 'restored live tuning')
-            print('D-Bus/PipeWire: 17 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, failed-write/partial-profile rollback and filter-chain restart OK')
+            print('D-Bus/PipeWire: 17 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, failed-write/partial-profile rollback, engine state and engine restart OK')
 
             cli('profile', 'apply', 'BigSound')
             time.sleep(1)

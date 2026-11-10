@@ -47,8 +47,10 @@
 // method would not add real protection. We intentionally rely on this.
 
 mod command;
+mod engine;
 mod routing;
 use command::BoundedCommand;
+use engine::Engine;
 
 use anyhow::{bail, Context, Result};
 use regex::Regex;
@@ -886,14 +888,21 @@ fn push_internal_values(node_id: u32, values: &[(&str, f64)]) -> Result<()> {
 
 fn push_with_refresh(node_id_atom: &AtomicU32, values: &[(&str, f64)]) -> Result<()> {
     let nid = node_id_atom.load(Ordering::Acquire);
-    match push_internal_values(nid, values) {
+    // Id 0 is the PipeWire core, never the BigSound node.
+    let pushed = if nid == 0 {
+        Err(anyhow::anyhow!("the BigSound node is not known yet"))
+    } else {
+        push_internal_values(nid, values)
+    };
+    match pushed {
         Ok(()) => Ok(()),
         Err(e) => match discover_bigsound_node_id() {
             Ok(fresh) if fresh != nid => {
                 node_id_atom.store(fresh, Ordering::Release);
                 push_internal_values(fresh, values)
             }
-            _ => Err(e),
+            Ok(_) => Err(e),
+            Err(missing) => Err(missing),
         },
     }
 }
@@ -971,18 +980,21 @@ struct ServiceInner {
     /// Notices Bluetooth outputs connecting (polled).
     arrivals: Mutex<routing::ArrivalTracker>,
     started: std::time::Instant,
+    /// The engine unit's state, as systemd last reported it.
+    engine: Mutex<engine::Status>,
 }
 
 impl ServiceInner {
-    fn new(node: NodeTarget) -> Self {
+    /// The node ids stay 0 until the background thread finds the sink.
+    fn new() -> Self {
         let mut cache = HashMap::with_capacity(PARAMS.len());
         for (name, _, default) in PARAMS {
             cache.insert((*name).to_string(), *default);
         }
         Self {
             updates: Mutex::new(()),
-            node_id: AtomicU32::new(node.id),
-            node_serial: AtomicU32::new(node.serial),
+            node_id: AtomicU32::new(0),
+            node_serial: AtomicU32::new(0),
             cache: Mutex::new(cache),
             cache_gen: AtomicU64::new(0),
             profiles: Mutex::new(load_profiles()),
@@ -999,7 +1011,15 @@ impl ServiceInner {
             enabled: AtomicBool::new(load_enabled()),
             arrivals: Mutex::new(routing::ArrivalTracker::default()),
             started: std::time::Instant::now(),
+            engine: Mutex::new(engine::Status::new(Engine::Starting, "")),
         }
+    }
+
+    /// BigSound may become the system output: the engine runs and its sink
+    /// exists.
+    fn engine_ready(&self) -> bool {
+        self.engine.lock().unwrap_or_else(|e| e.into_inner()).engine == Engine::Running
+            && self.node_id.load(Ordering::Acquire) != 0
     }
 
     /// The user picked `name` in the system sound menu (or `pactl
@@ -1046,7 +1066,7 @@ impl ServiceInner {
         if let Err(e) = self.enforce_output_device(false) {
             eprintln!("bigsound-daemon: following output choice failed: {e:#}");
         }
-        if self.enabled.load(Ordering::Acquire) {
+        if self.enabled.load(Ordering::Acquire) && self.engine_ready() {
             match set_default_sink("BigSound") {
                 Ok(()) => eprintln!(
                     "bigsound-daemon: '{name}' chosen in the sound menu; BigSound keeps processing and plays there"
@@ -1062,6 +1082,10 @@ impl ServiceInner {
         if enabled {
             self.enabled.store(true, Ordering::Release);
             save_enabled(true)?;
+            if !self.engine_ready() {
+                eprintln!("bigsound-daemon: processing on once the audio engine runs");
+                return Ok(());
+            }
             if let Err(e) = self.enforce_output_device(true) {
                 eprintln!("bigsound-daemon: routing pending retry: {e:#}");
             }
@@ -1107,6 +1131,7 @@ impl ServiceInner {
             }
         }
         if self.enabled.load(Ordering::Acquire)
+            && self.engine_ready()
             && current_default_sink_name().is_some_and(|name| name != "BigSound")
         {
             match configured_default_sink() {
@@ -1545,6 +1570,54 @@ impl BigSoundService {
         self.inner.enabled.load(Ordering::Acquire)
     }
 
+    /// `running`, `starting`, `failed`, `masked` or `missing`: the state of
+    /// bigsound-filter-chain.service.
+    #[zbus(property)]
+    fn engine(&self) -> String {
+        self.inner
+            .engine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .engine
+            .as_str()
+            .to_string()
+    }
+
+    /// Why the engine is failed or missing, in systemd's terms.
+    #[zbus(property)]
+    fn engine_detail(&self) -> String {
+        self.inner
+            .engine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .detail
+            .clone()
+    }
+
+    /// Start bigsound-filter-chain.service, clearing an earlier failure.
+    async fn start_engine(
+        &self,
+        #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        let masked = self
+            .inner
+            .engine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .engine
+            == Engine::Masked;
+        if masked {
+            return Err(zbus::fdo::Error::Failed(format!(
+                "{} is masked; unmask it with: systemctl --user unmask {}",
+                engine::UNIT,
+                engine::UNIT
+            )));
+        }
+        engine::start(conn)
+            .await
+            .map_err(|e| zbus::fdo::Error::Failed(format!("starting {}: {e}", engine::UNIT)))
+    }
+
     #[zbus(property)]
     fn node_id(&self) -> u32 {
         self.inner.node_id.load(Ordering::Acquire)
@@ -1745,49 +1818,7 @@ fn watch_output_choices(inner: Arc<ServiceInner>) {
 }
 
 fn main() -> Result<()> {
-    // On login, systemd starts this unit alongside bigsound-filter-chain.service —
-    // `After=` only orders the *exec*, not the moment PipeWire actually
-    // publishes the BigSound node. Retry for a while instead of exiting
-    // immediately, so a slow filter-chain start (cold boot, Bluetooth
-    // session bring-up) doesn't burn through systemd's restart limit.
-    const DISCOVER_ATTEMPTS: u32 = 30;
-    let mut attempt = 0;
-    let node = loop {
-        match discover_node_target("BigSound") {
-            Ok(id) => break id,
-            Err(e) => {
-                attempt += 1;
-                if attempt >= DISCOVER_ATTEMPTS {
-                    return Err(e.context("discovering BigSound sink"));
-                }
-                eprintln!(
-                    "bigsound-daemon: BigSound sink not up yet (attempt {attempt}/{DISCOVER_ATTEMPTS}), retrying in 1s"
-                );
-                thread::sleep(Duration::from_secs(1));
-            }
-        }
-    };
-    eprintln!("bigsound-daemon: BigSound node id = {}", node.id);
-
-    let inner = Arc::new(ServiceInner::new(node));
-
-    // Initial push of cache to PipeWire so the running filter-chain
-    // matches our defaults from the get-go.
-    {
-        let cache = inner.cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Err(e) = push_cache_to_pipewire(&inner.node_id, &cache) {
-            eprintln!("bigsound-daemon: initial controls pending retry: {e}");
-            inner.bump_cache_gen();
-        }
-    }
-
-    // Re-assert a persisted output-device pin on startup (no-op when the
-    // saved choice is automatic) so the routing matches the user's last
-    // choice as soon as the daemon comes up. The cached output node id is
-    // still 0 here, so this always does the full discover-and-pin.
-    if let Err(e) = inner.enforce_output_device(false) {
-        eprintln!("bigsound-daemon: restoring output device failed: {e}");
-    }
+    let inner = Arc::new(ServiceInner::new());
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         inner
@@ -1807,7 +1838,7 @@ fn main() -> Result<()> {
             .context("spawning output watcher thread")?;
     }
 
-    // Background re-push + auto-profile thread.
+    // Finds the BigSound node, pushes the controls and follows devices.
     {
         let inner = Arc::clone(&inner);
         thread::Builder::new()
@@ -1816,17 +1847,44 @@ fn main() -> Result<()> {
             .context("spawning background thread")?;
     }
 
-    let service = BigSoundService { inner };
-
+    let service = BigSoundService {
+        inner: Arc::clone(&inner),
+    };
+    // D-Bus is served before the engine runs, so clients can show its state.
     // This thread drives the connection for as long as the daemon runs.
     zbus::block_on(async {
-        let _conn = zbus::connection::Builder::session()
+        let conn = zbus::connection::Builder::session()
             .name(SERVICE_NAME)
             .serve_at(OBJECT_PATH, service)
             .build()
             .await
             .context("registering on session bus")?;
         eprintln!("bigsound-daemon: serving {SERVICE_NAME} on {OBJECT_PATH}");
+        let iface = conn
+            .object_server()
+            .interface::<_, BigSoundService>(OBJECT_PATH)
+            .await?;
+        engine::watch(&conn, |status| {
+            eprintln!(
+                "bigsound-daemon: audio engine {} {}",
+                status.engine.as_str(),
+                status.detail
+            );
+            *inner.engine.lock().unwrap_or_else(|e| e.into_inner()) = status;
+            let iface = iface.clone();
+            async move {
+                let service = iface.get().await;
+                let emitter = iface.signal_emitter();
+                let announced = match service.engine_changed(emitter).await {
+                    Ok(()) => service.engine_detail_changed(emitter).await,
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = announced {
+                    eprintln!("bigsound-daemon: announcing the engine state failed: {e}");
+                }
+            }
+        })
+        .await;
         std::future::pending::<Result<()>>().await
     })
 }

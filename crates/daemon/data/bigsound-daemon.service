@@ -3,9 +3,13 @@ Description=BigSound DSP control daemon
 Documentation=https://github.com/big-comm/bigsound
 Wants=bigsound-filter-chain.service
 After=bigsound-filter-chain.service pipewire.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
-Type=simple
+# Ready once it owns its bus name; it answers before the engine runs.
+Type=dbus
+BusName=com.bigcommunity.BigSound1
 # Canonical path for packaged installs (PKGBUILD copies binaries to
 # /usr/bin/). The user-local install path differs — `scripts/install.sh`
 # patches this line via sed when dropping the unit in

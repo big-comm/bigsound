@@ -15,9 +15,12 @@
 //!   bigsound profile active                # which profile was last applied
 //!
 //! Processing on/off:
-//!   bigsound status                        # on/off, output device, profile
+//!   bigsound status                        # engine, on/off, output device, profile
 //!   bigsound enable                        # process system audio
 //!   bigsound disable                       # play directly on the device
+//!
+//! Audio engine (bigsound-filter-chain.service):
+//!   bigsound engine start                  # start it, clearing a failure
 //!
 //! Output device:
 //!   bigsound output list                   # sinks BigSound can play through
@@ -62,8 +65,13 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ProfileCmd,
     },
-    /// Show whether processing is on, the output device and the profile
+    /// Show the engine state, whether processing is on, the output device and the profile
     Status,
+    /// The audio engine that runs the DSP chain
+    Engine {
+        #[command(subcommand)]
+        cmd: EngineCmd,
+    },
     /// Turn processing on: BigSound becomes the system output
     Enable,
     /// Turn processing off: sound plays directly on the output device
@@ -89,6 +97,12 @@ enum ProfileCmd {
     Delete { name: String },
     /// Print the name of the last applied profile (auto or manual)
     Active,
+}
+
+#[derive(Subcommand, Debug)]
+enum EngineCmd {
+    /// Start bigsound-filter-chain.service, clearing an earlier failure
+    Start,
 }
 
 #[derive(Subcommand, Debug)]
@@ -138,6 +152,19 @@ async fn run(cli: Cli) -> Result<()> {
 
     match cli.cmd {
         Cmd::Status => {
+            let engine: String = proxy
+                .get_property("Engine")
+                .await
+                .context("reading Engine")?;
+            let detail: String = proxy
+                .get_property("EngineDetail")
+                .await
+                .context("reading EngineDetail")?;
+            if detail.is_empty() {
+                println!("engine: {engine}");
+            } else {
+                println!("engine: {engine} ({detail})");
+            }
             let enabled: bool = proxy
                 .call("GetEnabled", &())
                 .await
@@ -157,6 +184,15 @@ async fn run(cli: Cli) -> Result<()> {
                 println!("output: {output} (fixed)");
             }
             println!("profile: {profile}");
+        }
+        Cmd::Engine {
+            cmd: EngineCmd::Start,
+        } => {
+            proxy
+                .call::<_, _, ()>("StartEngine", &())
+                .await
+                .context("calling StartEngine")?;
+            println!("starting the audio engine");
         }
         Cmd::Enable | Cmd::Disable => {
             let enable = matches!(cli.cmd, Cmd::Enable);

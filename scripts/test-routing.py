@@ -21,8 +21,8 @@ processing is off), BigSound plays into exactly one device, and the profile
 for that kind of device is active.
 
 Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
-pw-metadata/pw-dump/pw-cat, dbus-run-session, stdbuf. No physical device is
-touched.
+pw-metadata/pw-dump/pw-cat, dbus-run-session, stdbuf and PyGObject (for
+scripts/fake-systemd.py). No physical device is touched.
 """
 import array
 import json
@@ -63,7 +63,7 @@ class Machine:
     """One private audio session: PipeWire, WirePlumber, pulse, BigSound, an app."""
 
     def __init__(self, name, target, root, tmp):
-        self.name, self.target, self.tmp = name, target, tmp
+        self.name, self.target, self.root, self.tmp = name, target, root, tmp
         self.children, self.logs = [], []
         runtime = tmp / 'runtime'
         runtime.mkdir(mode=0o700)
@@ -138,8 +138,10 @@ class Machine:
                       'pipewire-pulse')
         for device in devices:
             self.connect(device)
-        self.start(['pipewire', '-c', CHAIN_CONFIG], 'chain')
-        self.wait_for(lambda: 'BigSound.output' in self.nodes(), 'BigSound filter-chain')
+        # The engine unit starts with PipeWire, as pipewire.service.wants/ does.
+        self.start([sys.executable, str(self.root / 'scripts/fake-systemd.py'), '--start', '--',
+                    'pipewire', '-c', CHAIN_CONFIG], 'engine')
+        self.wait_for(lambda: 'BigSound.output' in self.nodes(), 'BigSound engine')
         if before_daemon:
             before_daemon()
         self.start_daemon()

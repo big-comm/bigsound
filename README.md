@@ -169,6 +169,7 @@ de maior prioridade altere o destino escolhido.
 
 ```bash
 bigsound status
+bigsound engine start
 bigsound enable
 bigsound disable
 bigsound show
@@ -180,6 +181,13 @@ bigsound output set <node.name>
 bigsound output auto
 bigsound profile save "Meu ajuste"
 ```
+
+`bigsound status` mostra também o estado do motor de áudio: `running`,
+`starting`, `failed` (com o motivo do systemd), `masked` ou `missing`.
+Enquanto o motor não roda, o BigSound não assume a saída do sistema; o som
+segue pela saída escolhida pelo WirePlumber. `bigsound engine start` inicia
+o motor de novo depois de uma falha. Um motor mascarado só volta com
+`systemctl --user unmask bigsound-filter-chain.service`.
 
 Perfis personalizados ficam em `~/.config/bigsound/profiles/`, ou no diretório
 correspondente a `XDG_CONFIG_HOME`. Reabra a interface para incluir um perfil

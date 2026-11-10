@@ -66,7 +66,7 @@ def main(args):
             if shutil.which('xsetroot'):run(['xsetroot','-solid','#fafafb'])
             start(['pipewire'],'pipewire')
             wait_for(lambda:(work/'runtime/pipewire-0').exists(),'private PipeWire')
-            chain=start(['pipewire','-c','bigsound-test-chain.conf'],'chain')
+            start([sys.executable,str(source/'scripts/fake-systemd.py'),'--start','--','pipewire','-c','bigsound-test-chain.conf'],'engine')
             wait_for(lambda:'BigSound' in run(['pw-dump']),'LADSPA node')
             daemon=start([str(target/'bigsound-daemon')],'daemon')
             wait_for(lambda:subprocess.run([str(target/'bigsound'),'list'],env=env,capture_output=True).returncode==0,'audio daemon')
