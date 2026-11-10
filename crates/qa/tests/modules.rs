@@ -219,6 +219,34 @@ fn cross_path_delay_matches_settings() {
 }
 
 #[test]
+fn cross_keeps_mono_sum_flat() {
+    let mut worst = 0.0_f64;
+    for (name, p) in bundled_profiles() {
+        let params = CrossfeedParams {
+            amount: p["bigcross:amount"],
+            cutoff_hz: p["bigcross:cutoff_hz"],
+            delay_us: p["bigcross:delay_us"],
+            bypass: false,
+        };
+        for freq in [
+            20.0, 50.0, 100.0, 200.0, 400.0, 700.0, 1000.0, 1500.0, 2000.0, 3000.0, 5000.0, 8000.0,
+            12000.0, 20000.0,
+        ] {
+            let (left, right) = cross_output(params, freq, true);
+            let sum: Vec<f32> = left
+                .iter()
+                .zip(&right)
+                .map(|(l, r)| (l + r) * 0.5)
+                .collect();
+            let gain = db(tone_amplitude(&sum, freq, SR) / 0.25);
+            worst = worst.max(gain.abs());
+            assert!(gain.abs() <= 0.6, "{name}: {gain:.2} dB at {freq} Hz");
+        }
+    }
+    eprintln!("cross mono sum, worst: {worst:.2} dB");
+}
+
+#[test]
 fn loud_compresses_bass_cleanly() {
     let mut loud = LoudnessProcessor::new(
         SR as f32,

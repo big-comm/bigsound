@@ -115,7 +115,7 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigspace:width", &["bigspace:width"], 1.2),
     ("bigspace:bass_keep_hz", &["bigspace:bass_keep_hz"], 150.0),
     ("bigspace:mix", &["bigspace:mix"], 1.0),
-    ("bigcross:amount", &["bigcross:amount"], 0.3),
+    ("bigcross:amount", &["bigcross:amount"], 0.0),
     ("bigcross:cutoff_hz", &["bigcross:cutoff_hz"], 700.0),
     ("bigcross:delay_us", &["bigcross:delay_us"], 53.0),
     ("bigloud:amount", &["bigloud:amount"], 0.4),

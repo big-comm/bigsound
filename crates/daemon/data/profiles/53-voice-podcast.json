@@ -10,7 +10,7 @@
     "bigbass:loudness_db":    2.0,
     "bigclarity:target_freq": 2800.0,
     "bigclarity:drive":       0.4,
-    "bigclarity:mix":         0.4,
+    "bigclarity:mix":         0.15,
     "bigspace:width":         0.85,
     "bigspace:bass_keep_hz": 200.0,
     "bigspace:mix":           1.0,
