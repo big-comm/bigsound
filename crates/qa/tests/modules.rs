@@ -1,0 +1,98 @@
+//! Acceptance measurements of each module through its public API.
+use big_bass::{BassEnhancer, BassEnhancerParams};
+use bigsound_qa::{db, tone_amplitude};
+use std::f64::consts::TAU;
+
+const SR: f64 = 48000.0;
+
+fn sine(freq: f64, amplitude: f64, n: usize) -> impl Iterator<Item = f32> {
+    (0..n).map(move |i| (amplitude * (TAU * freq * i as f64 / SR).sin()) as f32)
+}
+
+/// Harmonic path of BigBass (output minus dry input) for a steady sine:
+/// two seconds after one second of settling, whole periods for a frequency
+/// on a 0.5 Hz grid.
+fn bass_harmonics(params: BassEnhancerParams, freq: f64, level_db: f64) -> Vec<f32> {
+    let mut bass = BassEnhancer::new(1, SR as f32, params);
+    let n = 2 * SR as usize;
+    let settle = SR as usize;
+    sine(freq, 10f64.powf(level_db / 20.0), settle + n)
+        .map(|x| {
+            let mut frame = [x];
+            bass.process_frame(&mut frame);
+            frame[0] - x
+        })
+        .skip(settle)
+        .collect()
+}
+
+fn harmonic_sum(signal: &[f32], freq: f64, orders: std::ops::Range<u32>) -> f64 {
+    orders
+        .map(|k| tone_amplitude(signal, freq * f64::from(k), SR).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+#[test]
+fn bass_harmonic_ratio_ignores_level() {
+    let params = BassEnhancerParams {
+        target_freq: 90.0,
+        drive: 0.45,
+        mix: 0.35,
+        cut_dry_lows: 0.0,
+        loudness_db: 0.0,
+        bypass: false,
+    };
+    // 67.5 Hz sits at the band centre, 0.75 * target_freq.
+    let freq = 67.5;
+    let ratio = |level: f64| {
+        db(
+            harmonic_sum(&bass_harmonics(params, freq, level), freq, 2..6)
+                / 10f64.powf(level / 20.0),
+        )
+    };
+    let reference = ratio(-20.0);
+    eprintln!("bass harmonics at -20 dBFS: {reference:.1} dB re input");
+    for level in [-40.0, -30.0, -12.0, -6.0] {
+        let r = ratio(level);
+        eprintln!("bass harmonics at {level} dBFS: {r:.1} dB re input");
+        assert!(
+            (r - reference).abs() <= 3.0,
+            "{level} dBFS: {r:.1} vs {reference:.1}"
+        );
+    }
+}
+
+#[test]
+fn bass_harmonic_path_rejects_fundamental() {
+    let params = BassEnhancerParams {
+        target_freq: 90.0,
+        drive: 1.0,
+        mix: 1.0,
+        cut_dry_lows: 0.0,
+        loudness_db: 0.0,
+        bypass: false,
+    };
+    let mut worst = f64::NEG_INFINITY;
+    for freq in [45.0, 67.5, 90.0, 135.0] {
+        for level in [-40.0, -20.0, -6.0] {
+            let harm = bass_harmonics(params, freq, level);
+            let leak = db(tone_amplitude(&harm, freq, SR) / 10f64.powf(level / 20.0));
+            worst = worst.max(leak);
+            assert!(leak <= -40.0, "{freq} Hz at {level} dBFS: {leak:.1} dB");
+        }
+    }
+    eprintln!("bass fundamental leak, worst: {worst:.1} dB re input");
+}
+
+#[test]
+fn bass_gate_mutes_noise_floor() {
+    let params = BassEnhancerParams {
+        drive: 1.0,
+        mix: 1.0,
+        loudness_db: 0.0,
+        ..BassEnhancerParams::default()
+    };
+    let harm = bass_harmonics(params, 75.0, -75.0);
+    assert!(harm.iter().all(|&x| x == 0.0));
+}
