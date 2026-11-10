@@ -1,5 +1,6 @@
 //! LADSPA wrapper for BigLoud — stereo plugin (2 in / 2 out) so the
-//! compressor can detect stereo-linked peaks and preserve the image.
+//! compressor can detect stereo-linked peaks and preserve the image. The
+//! `latency` output port reports the limiter lookahead delay in samples.
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]
@@ -8,9 +9,8 @@ use big_loud::{LoudnessParams, LoudnessProcessor};
 use ladspa_wrapper::{
     c_char, c_ulong, c_void, read_control, CCharPtrArray, Descriptor, PortRangeHint,
     LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_HIGH,
-    LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_HINT_DEFAULT_MIDDLE, LADSPA_PORT_AUDIO,
-    LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT, LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE,
-    NO_HINT,
+    LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT,
+    LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
 
 // Port layout ---------------------------------------------------------------
@@ -22,7 +22,8 @@ const PORT_AUDIO_IN_L: usize = 3;
 const PORT_AUDIO_IN_R: usize = 4;
 const PORT_AUDIO_OUT_L: usize = 5;
 const PORT_AUDIO_OUT_R: usize = 6;
-const PORT_COUNT: usize = 7;
+const PORT_LATENCY: usize = 7;
+const PORT_COUNT: usize = 8;
 
 static PORT_DESCRIPTORS: [i32; PORT_COUNT] = [
     LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
@@ -32,6 +33,7 @@ static PORT_DESCRIPTORS: [i32; PORT_COUNT] = [
     LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO,
     LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
     LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
+    LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL,
 ];
 
 static PORT_NAME_AMOUNT: &[u8] = b"amount\0";
@@ -41,6 +43,7 @@ static PORT_NAME_INPUT_L: &[u8] = b"Input_L\0";
 static PORT_NAME_INPUT_R: &[u8] = b"Input_R\0";
 static PORT_NAME_OUTPUT_L: &[u8] = b"Output_L\0";
 static PORT_NAME_OUTPUT_R: &[u8] = b"Output_R\0";
+static PORT_NAME_LATENCY: &[u8] = b"latency\0";
 
 static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
     PORT_NAME_AMOUNT.as_ptr() as *const c_char,
@@ -50,6 +53,7 @@ static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
     PORT_NAME_INPUT_R.as_ptr() as *const c_char,
     PORT_NAME_OUTPUT_L.as_ptr() as *const c_char,
     PORT_NAME_OUTPUT_R.as_ptr() as *const c_char,
+    PORT_NAME_LATENCY.as_ptr() as *const c_char,
 ]);
 
 static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
@@ -61,13 +65,12 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 0.0,
         upper_bound: 1.0,
     },
-    // ceiling_db: -3..=0, middle of range used as default; filter-chain
-    // config overrides anyway.
+    // ceiling_db: -12..=0, default high (-3); filter-chain config sets -1.
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
-            | LADSPA_HINT_DEFAULT_MIDDLE,
-        lower_bound: -3.0,
+            | LADSPA_HINT_DEFAULT_HIGH,
+        lower_bound: -12.0,
         upper_bound: 0.0,
     },
     // mix: 0..=1, default 1 (fully wet)
@@ -81,6 +84,8 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
     NO_HINT,
     NO_HINT,
     NO_HINT,
+    NO_HINT,
+    // latency: output, samples.
     NO_HINT,
 ];
 
@@ -124,6 +129,7 @@ struct Instance {
     port_audio_in_r: *const f32,
     port_audio_out_l: *mut f32,
     port_audio_out_r: *mut f32,
+    port_latency: *mut f32,
 }
 
 unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) -> *mut c_void {
@@ -142,6 +148,7 @@ unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) ->
         port_audio_in_r: std::ptr::null(),
         port_audio_out_l: std::ptr::null_mut(),
         port_audio_out_r: std::ptr::null_mut(),
+        port_latency: std::ptr::null_mut(),
     });
     Box::into_raw(inst) as *mut c_void
 }
@@ -156,6 +163,7 @@ unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut
         PORT_AUDIO_IN_R => inst.port_audio_in_r = data,
         PORT_AUDIO_OUT_L => inst.port_audio_out_l = data,
         PORT_AUDIO_OUT_R => inst.port_audio_out_r = data,
+        PORT_LATENCY => inst.port_latency = data,
         _ => {}
     }
 }
@@ -163,6 +171,15 @@ unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut
 unsafe extern "C" fn activate(handle: *mut c_void) {
     let inst = unsafe { &mut *(handle as *mut Instance) };
     inst.processor.reset();
+    unsafe { report_latency(inst) };
+}
+
+/// # Safety
+/// `port_latency` is null or a live host buffer from `connect_port`.
+unsafe fn report_latency(inst: &Instance) {
+    if !inst.port_latency.is_null() {
+        unsafe { *inst.port_latency = inst.processor.latency() as f32 };
+    }
 }
 
 unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
@@ -183,6 +200,7 @@ unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
         inst.processor.set_params(params);
         inst.last_params = params;
     }
+    unsafe { report_latency(inst) };
 
     let n = sample_count as usize;
     if inst.port_audio_in_l.is_null()

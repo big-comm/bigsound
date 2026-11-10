@@ -1,5 +1,5 @@
 //! BigLoud — single-band loudness shaping: stereo-linked feed-forward
-//! compressor with soft knee, followed by a stereo peak limiter.
+//! compressor with soft knee, followed by a stereo lookahead peak limiter.
 //!
 //! This is the module that gives BigSound the "FxSound feel" — when you
 //! flip it on, music feels louder and more present without the master
@@ -45,8 +45,10 @@ const DETECTOR_RELEASE_MS: f32 = 10.0;
 /// peak and RMS level: the compression the profiles' loudness is tuned to.
 const DETECTOR_OFFSET_DB: f32 = 1.5;
 
-/// Output limiter release. Same rationale as big-bass: fast enough not to
-/// choke transients, slow enough not to pump.
+/// Output limiter lookahead and release: 1.5 ms ramps the gain down ahead
+/// of a peak; 50 ms is fast enough not to choke transients, slow enough not
+/// to pump.
+const LOOKAHEAD_MS: f32 = 1.5;
 const LIMITER_RELEASE_MS: f32 = 50.0;
 
 /// Floor on the level before log10, so silence maps to a finite -200 dBFS.
@@ -170,43 +172,121 @@ impl Compressor {
     }
 }
 
-/// Stereo-linked peak limiter. Same algorithm as `big_bass::PeakLimiter`
-/// but the detector is the max of both channels so the stereo image
-/// is preserved when the limiter pulls back gain.
+/// Stereo-linked lookahead peak limiter.
+///
+/// For each detector sample the allowed gain is `r = min(1, ceiling / peak)`.
+/// The gain applied is the boxcar average over `L` samples of the sliding
+/// minimum of `r` over `L` samples, and the audio is delayed by `L - 1`:
+/// every term of the average then includes the `r` of the sample being
+/// output, so the gain never exceeds it and no sample passes the ceiling.
+/// The gain ramps down over `L` samples ahead of a peak instead of clipping
+/// it. Recovery is a one-pole release toward unity, taken only where it is
+/// below the average, which keeps the bound.
 #[derive(Debug)]
-struct StereoPeakLimiter {
-    threshold: f32,
+struct LookaheadLimiter {
+    window: usize,
+    /// Monotonic deque of (sample index, r): r increases from front to
+    /// back, the front is the window minimum. Ring of `window` slots.
+    minima: Vec<(usize, f32)>,
+    minima_head: usize,
+    minima_len: usize,
+    /// Last `window` minima and their sum, for the boxcar average.
+    averaged: Vec<f32>,
+    averaged_sum: f64,
+    averaged_pos: usize,
+    /// Audio delay line, one stereo frame per slot.
+    delay: Vec<[f32; 2]>,
+    delay_pos: usize,
+    /// Sample index for the deque; differences wrap correctly.
+    now: usize,
     release_coef: f32,
     gain: f32,
+    ceiling: f32,
 }
 
-impl StereoPeakLimiter {
+impl LookaheadLimiter {
     fn new(sample_rate: f32, ceiling_db: f32, release_ms: f32) -> Self {
+        let window = ((LOOKAHEAD_MS * 0.001 * sample_rate).round() as usize).max(2);
         Self {
-            threshold: 10.0_f32.powf(ceiling_db / 20.0),
+            window,
+            minima: vec![(0, 1.0); window],
+            minima_head: 0,
+            minima_len: 0,
+            averaged: vec![1.0; window],
+            averaged_sum: window as f64,
+            averaged_pos: 0,
+            delay: vec![[0.0; 2]; window - 1],
+            delay_pos: 0,
+            now: 0,
             release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
             gain: 1.0,
+            ceiling: 10.0_f32.powf(ceiling_db / 20.0),
         }
     }
 
+    /// Delay of the audio path, in samples.
+    fn latency(&self) -> usize {
+        self.delay.len()
+    }
+
     fn set_ceiling_db(&mut self, db: f32) {
-        self.threshold = 10.0_f32.powf(db / 20.0);
+        self.ceiling = 10.0_f32.powf(db / 20.0);
     }
 
     #[inline]
     fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
+        // The average is exact up to rounding; the clamp absorbs that and a
+        // ceiling lowered while a peak is in the delay line.
+        let c = self.ceiling;
+        let (l, r) = self.process_unclamped(l, r);
+        (l.clamp(-c, c), r.clamp(-c, c))
+    }
+
+    #[inline]
+    fn process_unclamped(&mut self, l: f32, r: f32) -> (f32, f32) {
         let peak = l.abs().max(r.abs());
-        let recovered = 1.0 + self.release_coef * (self.gain - 1.0);
-        let allowed = if peak > self.threshold {
-            self.threshold / peak
+        let allowed = if peak > self.ceiling {
+            self.ceiling / peak
         } else {
             1.0
         };
-        self.gain = recovered.min(allowed);
-        (l * self.gain, r * self.gain)
+
+        let slots = self.window;
+        while self.minima_len > 0 {
+            let back = (self.minima_head + self.minima_len - 1) % slots;
+            if self.minima[back].1 < allowed {
+                break;
+            }
+            self.minima_len -= 1;
+        }
+        if self.minima_len > 0 && self.now.wrapping_sub(self.minima[self.minima_head].0) >= slots {
+            self.minima_head = (self.minima_head + 1) % slots;
+            self.minima_len -= 1;
+        }
+        self.minima[(self.minima_head + self.minima_len) % slots] = (self.now, allowed);
+        self.minima_len += 1;
+        let minimum = self.minima[self.minima_head].1;
+
+        let slot = self.averaged_pos;
+        self.averaged_sum += f64::from(minimum) - f64::from(self.averaged[slot]);
+        self.averaged[slot] = minimum;
+        self.averaged_pos = (slot + 1) % slots;
+        let average = (self.averaged_sum / slots as f64) as f32;
+        self.gain = average.min(1.0 - self.release_coef * (1.0 - self.gain));
+        self.now = self.now.wrapping_add(1);
+
+        let [dl, dr] = std::mem::replace(&mut self.delay[self.delay_pos], [l, r]);
+        self.delay_pos = (self.delay_pos + 1) % self.delay.len();
+        (dl * self.gain, dr * self.gain)
     }
 
     fn reset(&mut self) {
+        self.minima_len = 0;
+        self.averaged.fill(1.0);
+        self.averaged_sum = self.window as f64;
+        self.averaged_pos = 0;
+        self.delay.fill([0.0; 2]);
+        self.delay_pos = 0;
         self.gain = 1.0;
     }
 }
@@ -214,7 +294,7 @@ impl StereoPeakLimiter {
 #[derive(Debug)]
 pub struct LoudnessProcessor {
     compressor: Compressor,
-    limiter: StereoPeakLimiter,
+    limiter: LookaheadLimiter,
     params: LoudnessParams,
 }
 
@@ -226,7 +306,7 @@ impl LoudnessProcessor {
         );
         let mut s = Self {
             compressor: Compressor::new(sample_rate, COMPRESSOR_ATTACK_MS, COMPRESSOR_RELEASE_MS),
-            limiter: StereoPeakLimiter::new(sample_rate, params.ceiling_db, LIMITER_RELEASE_MS),
+            limiter: LookaheadLimiter::new(sample_rate, params.ceiling_db, LIMITER_RELEASE_MS),
             params,
         };
         s.apply_params();
@@ -262,11 +342,16 @@ impl LoudnessProcessor {
         self.limiter.reset();
     }
 
+    /// Delay of the processed audio, in samples.
+    pub fn latency(&self) -> usize {
+        self.limiter.latency()
+    }
+
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         // Sanitise NaN/Inf at the audio boundary. Without this, a single
         // upstream glitch poisons `Compressor::gain_db` and
-        // `StereoPeakLimiter::gain` permanently — every subsequent sample
+        // the limiter gain permanently — every subsequent sample
         // would come out NaN until `reset()` is called. The D-Bus boundary
         // already rejects non-finite parameter writes; this is the
         // equivalent for the audio path.
@@ -344,7 +429,8 @@ mod tests {
         );
         let input = sine_pair(440.0, 4096, SR, 0.4);
         let output = process(&mut p, &input);
-        for ((il, _), (ol, _)) in input[2048..].iter().zip(output[2048..].iter()) {
+        let delayed = &output[p.latency()..];
+        for ((il, _), (ol, _)) in input[2048..].iter().zip(&delayed[2048..]) {
             assert!((il - ol).abs() < 1.0e-2, "{il} vs {ol}");
         }
     }
@@ -434,12 +520,27 @@ mod tests {
         assert!(peak_out > peak_in * 0.5);
     }
     #[test]
-    fn limiter_never_overshoots_during_release() {
-        let mut limiter = StereoPeakLimiter::new(SR, -1.0, LIMITER_RELEASE_MS);
+    fn lookahead_gain_alone_holds_ceiling() {
+        let mut limiter = LookaheadLimiter::new(SR, -1.0, LIMITER_RELEASE_MS);
         let ceiling = 10.0_f32.powf(-1.0 / 20.0);
-        for _ in 0..1024 {
-            let (l, r) = limiter.process_stereo(2.0, -1.0);
-            assert!(l.abs() <= ceiling + 1e-6 && r.abs() <= ceiling + 1e-6);
+        let mut seed = 0x2468_ace1_u32;
+        let mut noise = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as f32 / u32::MAX as f32 * 2.0 - 1.0
+        };
+        let mut worst = 0.0_f32;
+        for i in 0..200_000 {
+            // Noise with isolated spikes and bursts of up to +18 dBFS.
+            let spike = match i % 997 {
+                0 => 8.0,
+                1..=40 if i % 3 == 0 => 3.0,
+                _ => 1.0,
+            };
+            let (l, r) = limiter.process_unclamped(noise() * spike, noise() * 0.5);
+            worst = worst.max(l.abs()).max(r.abs());
         }
+        assert!(worst <= ceiling * (1.0 + 1e-6), "{worst} > {ceiling}");
     }
 }
