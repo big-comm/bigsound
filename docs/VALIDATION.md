@@ -59,7 +59,7 @@ wake up.
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real D-Bus CLI/daemon, engine state before and after the engine runs, live PipeWire controls, concurrent requests, profile persistence, real partial-profile rollback, engine crash and restart, captured processed audio | no physical ALSA/Bluetooth/HDMI device or WirePlumber policy; systemd is a stand-in |
 | Private routing | real WirePlumber policy and pipewire-pulse on simulated laptop and desktop: fresh install, Bluetooth connect/disconnect/reconnect, sound-menu choices keep processing, quick switches, USB microphone ignored, fixed device, on/off, per-device profiles, state across daemon restarts | fake null sinks, not physical devices; the WirePlumber version is the distribution's |
-| GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; worker coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
+| GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
 The stress duration is **simulated audio time per rate/block combination**.

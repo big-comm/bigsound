@@ -238,15 +238,6 @@ msgstr "Agressivo no estilo FxSound — grave +6 dB, compressão completa, esmag
 
 # === Error messages ===
 
-msgid "BigSound app: cannot reach session bus"
-msgstr "BigSound: não foi possível acessar o barramento de sessão"
-
-msgid "BigSound app: bigsound-daemon doesn't seem to be running."
-msgstr "BigSound: o bigsound-daemon não parece estar rodando."
-
-msgid "Try: systemctl --user start bigsound-daemon.service"
-msgstr "Tente: systemctl --user start bigsound-daemon.service"
-
 msgid "Audio update failed"
 msgstr "Falha ao atualizar o áudio"
 
@@ -447,3 +438,68 @@ msgstr "Ligado, o BigSound continua como saída do sistema: caixas ou fones esco
 
 msgid "Process system audio"
 msgstr "Processar o áudio do sistema"
+
+# === Audio engine and service state ===
+
+msgid "Connecting to BigSound"
+msgstr "Conectando ao BigSound"
+
+msgid "Starting the audio engine"
+msgstr "Iniciando o motor de áudio"
+
+msgid "BigSound will be ready in a moment."
+msgstr "O BigSound fica pronto em instantes."
+
+msgid "BigSound service unavailable"
+msgstr "Serviço do BigSound indisponível"
+
+msgid "The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:"
+msgstr "O serviço do BigSound não respondeu: {error}. Ele volta sozinho; para iniciá-lo agora, execute:"
+
+msgid "The BigSound service stopped"
+msgstr "O serviço do BigSound parou"
+
+msgid "The audio engine stopped"
+msgstr "O motor de áudio parou"
+
+msgid "The system log has the details:"
+msgstr "O registro do sistema tem os detalhes:"
+
+msgid "It was stopped."
+msgstr "Ele foi parado."
+
+msgid "It failed to start several times in a row."
+msgstr "Ele falhou ao iniciar várias vezes seguidas."
+
+msgid "It exited with an error."
+msgstr "Ele terminou com um erro."
+
+msgid "It crashed."
+msgstr "Ele travou."
+
+msgid "It did not start in time."
+msgstr "Ele não iniciou a tempo."
+
+msgid "It stopped unexpectedly ({reason})."
+msgstr "Ele parou inesperadamente ({reason})."
+
+msgid "Try again"
+msgstr "Tentar novamente"
+
+msgid "The audio engine is not installed"
+msgstr "O motor de áudio não está instalado"
+
+msgid "Its service, bigsound-filter-chain.service, is not available ({reason}). Reinstall BigSound, then try again."
+msgstr "O serviço dele, bigsound-filter-chain.service, não está disponível ({reason}). Reinstale o BigSound e tente novamente."
+
+msgid "The audio engine is turned off"
+msgstr "O motor de áudio está desativado"
+
+msgid "Its service, bigsound-filter-chain.service, is masked. To turn it back on, run:"
+msgstr "O serviço dele, bigsound-filter-chain.service, está mascarado. Para reativá-lo, execute:"
+
+msgid "Adjusted: some controls differ from this profile."
+msgstr "Ajustado: alguns controles diferem deste perfil."
+
+msgid "Active profile: {profile}, adjusted. Changes are applied live."
+msgstr "Perfil ativo: {profile}, ajustado. Os ajustes são aplicados em tempo real."

@@ -1,27 +1,24 @@
 //! BigSound GTK4 + libadwaita frontend.
 //!
-//! Main and advanced views for the five-stage audio chain. A bounded
-//! worker serializes and coalesces writes, keeping blocking D-Bus off GTK.
+//! Main and advanced views for the five-stage audio chain, and a status page
+//! while the audio engine or the daemon is not ready. The window opens at
+//! once; D-Bus calls are async on the main context, writes are serialized
+//! and slider bursts coalesced.
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
-use std::sync::mpsc::SyncSender;
-use std::time::Duration;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::VecDeque;
+use std::rc::{Rc, Weak};
+use zbus::Proxy;
 
-mod worker;
-use std::rc::Rc;
-use worker::Command;
-use zbus::{Connection, Proxy};
+mod daemon;
+use daemon::{Command, State};
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
-const SVC: &str = "com.bigcommunity.BigSound1";
-const PATH: &str = "/com/bigcommunity/BigSound1";
-const IFACE: &str = "com.bigcommunity.BigSound1";
 const TEXT_DOMAIN: &str = "bigsound";
 
 /// Set up gettext so every `gettext("...")` lookup resolves against the
@@ -52,53 +49,6 @@ fn init_i18n() {
 /// Shorthand for `gettext` to keep call sites compact.
 fn tr(s: &str) -> String {
     gettext(s)
-}
-
-/// Cheap-to-clone D-Bus handle. The connection is Arc-backed and runs on
-/// zbus's helper thread; each call blocks the calling thread until its reply.
-#[derive(Clone)]
-struct Bus(Connection);
-
-impl Bus {
-    fn connect() -> anyhow::Result<Self> {
-        Ok(Bus(zbus::block_on(Connection::session())?))
-    }
-
-    fn call<B, R>(&self, method: &str, body: &B) -> zbus::Result<R>
-    where
-        B: zbus::export::serde::Serialize + zbus::DynamicType,
-        R: for<'d> zbus::export::serde::Deserialize<'d> + zbus::Type,
-    {
-        zbus::block_on(async {
-            Proxy::new(&self.0, SVC, PATH, IFACE)
-                .await?
-                .call(method, body)
-                .await
-        })
-    }
-
-    fn set(&self, param: &str, value: f64) -> zbus::Result<()> {
-        self.call("Set", &(param, value))
-    }
-
-    fn list_profiles(&self) -> Vec<String> {
-        self.call("ListProfiles", &()).unwrap_or_default()
-    }
-
-    fn apply_profile(&self, name: &str) -> zbus::Result<()> {
-        self.call("ApplyProfile", &(name,))
-    }
-
-    /// Route BigSound's DSP output to `name` (a sink `node.name`), or pass
-    /// "" to return to automatic routing (last selected connected output).
-    fn set_output_device(&self, name: &str) -> zbus::Result<()> {
-        self.call("SetOutputDevice", &(name,))
-    }
-
-    /// Turn system-wide processing on or off.
-    fn set_enabled(&self, enabled: bool) -> zbus::Result<()> {
-        self.call("SetEnabled", &(enabled,))
-    }
 }
 
 /// Show failed writes in the UI instead of presenting them as successful.
@@ -382,56 +332,6 @@ fn show_about_window(parent: &impl IsA<gtk::Window>) {
 }
 
 #[derive(Clone)]
-struct Snapshot {
-    profile: String,
-    parameters: BTreeMap<String, f64>,
-    devices: Vec<(String, String)>,
-    output: String,
-    enabled: bool,
-}
-
-impl Bus {
-    fn snapshot(&self) -> zbus::Result<Snapshot> {
-        let profile: String = zbus::block_on(async {
-            Proxy::new(&self.0, SVC, PATH, IFACE)
-                .await?
-                .get_property("ActiveProfile")
-                .await
-        })?;
-        let mut parameters = BTreeMap::new();
-        for spec in slider_specs() {
-            parameters.insert(spec.param.to_string(), self.call("Get", &(spec.param,))?);
-        }
-        Ok(Snapshot {
-            profile: if profile.is_empty() {
-                "BigSound".into()
-            } else {
-                profile
-            },
-            parameters,
-            devices: self.call("ListOutputDevices", &())?,
-            output: self.call("GetOutputDevice", &())?,
-            enabled: self.call("GetEnabled", &())?,
-        })
-    }
-}
-
-#[derive(Clone)]
-struct Dispatcher {
-    sender: SyncSender<Command>,
-    pending: Rc<Cell<usize>>,
-}
-
-impl Dispatcher {
-    fn send(&self, widget: &impl IsA<gtk::Widget>, command: Command) {
-        match self.sender.try_send(command) {
-            Ok(()) => self.pending.set(self.pending.get() + 1),
-            Err(_) => show_bus_error(widget, &tr("Audio controls are busy. Please try again.")),
-        }
-    }
-}
-
-#[derive(Clone)]
 enum Control {
     Scale(gtk::Scale),
     Switch(gtk::Switch),
@@ -441,7 +341,7 @@ type Controls = Rc<RefCell<Vec<(Control, SliderSpec)>>>;
 
 fn build_control_row(
     spec: &SliderSpec,
-    dispatch: &Dispatcher,
+    dispatch: &Weak<Client>,
     controls: &Controls,
     programmatic: &Rc<Cell<bool>>,
 ) -> adw::ActionRow {
@@ -455,11 +355,12 @@ fn build_control_row(
         let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
         switch.set_tooltip_text(Some(&spec.title));
         switch.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
-        let dispatcher = dispatch.clone();
+        let client = dispatch.clone();
         let updating = programmatic.clone();
         switch.connect_active_notify(move |switch| {
             if !updating.get() {
-                dispatcher.send(
+                send(
+                    &client,
                     switch,
                     Command::Set(
                         "bigbass:cut_dry_lows",
@@ -489,12 +390,12 @@ fn build_control_row(
         } else if spec.param == "bigspace:width" {
             scale.set_format_value_func(|_, value| format!("{}×", factor_text(value)));
         }
-        let dispatcher = dispatch.clone();
+        let client = dispatch.clone();
         let updating = programmatic.clone();
         let param = spec.param;
         scale.connect_value_changed(move |scale| {
             if !updating.get() {
-                dispatcher.send(scale, Command::Set(param, scale.value()));
+                send(&client, scale, Command::Set(param, scale.value()));
             }
         });
         controls
@@ -557,24 +458,337 @@ fn factor_text(value: f64) -> String {
     format!("{value:.2}").replace('.', &gettextrs::pgettext("decimal separator", "."))
 }
 
-fn build_window(app: &adw::Application, bus: Bus) {
-    let initial = match bus.snapshot() {
-        Ok(snapshot) => snapshot,
-        Err(error) => {
-            eprintln!("{}: {error}", tr("Audio update failed"));
+/// Most writes waiting at once; more means the daemon has stopped answering.
+const QUEUE_LIMIT: usize = 64;
+
+/// What the window shows instead of the controls, and why.
+enum Notice {
+    Connecting,
+    Unreachable(String),
+    Starting,
+    Failed(String),
+    Missing(String),
+    Masked,
+}
+
+impl Notice {
+    /// `None` when the controls work: the engine runs and its sink exists.
+    fn for_state(state: &State) -> Option<Self> {
+        Some(match state.engine.as_str() {
+            "running" if state.node_id != 0 => return None,
+            "failed" => Notice::Failed(state.engine_detail.clone()),
+            "missing" => Notice::Missing(state.engine_detail.clone()),
+            "masked" => Notice::Masked,
+            _ => Notice::Starting,
+        })
+    }
+}
+
+/// Why the engine stopped, from systemd's result.
+fn engine_failure(detail: &str) -> String {
+    match detail {
+        "inactive" => tr("It was stopped."),
+        "start-limit-hit" => tr("It failed to start several times in a row."),
+        "exit-code" => tr("It exited with an error."),
+        "signal" | "core-dump" => tr("It crashed."),
+        "timeout" => tr("It did not start in time."),
+        _ => tr("It stopped unexpectedly ({reason}).").replace("{reason}", detail),
+    }
+}
+
+/// The parts of the window that follow the daemon.
+struct Ui {
+    window: adw::ApplicationWindow,
+    pages: gtk::Stack,
+    status: adw::StatusPage,
+    spinner: gtk::Spinner,
+    command: gtk::Label,
+    retry: gtk::Button,
+    header_controls: Vec<gtk::Widget>,
+    view_actions: Vec<gtk::gio::SimpleAction>,
+    /// Shows a state on the controls.
+    sync: Box<dyn Fn(&State)>,
+    /// A close waits for accepted writes.
+    closing: Cell<bool>,
+}
+
+impl Ui {
+    fn show(&self, notice: Option<Notice>) {
+        let Some(notice) = notice else {
+            self.spinner.set_spinning(false);
+            self.pages.set_visible_child_name("controls");
+            self.show_header_controls(true);
+            return;
+        };
+        let (icon, title, description, command, retry) = match notice {
+            Notice::Connecting => (None, tr("Connecting to BigSound"), String::new(), None, false),
+            Notice::Starting => (
+                None,
+                tr("Starting the audio engine"),
+                tr("BigSound will be ready in a moment."),
+                None,
+                false,
+            ),
+            Notice::Unreachable(error) => (
+                Some("dialog-warning-symbolic"),
+                tr("BigSound service unavailable"),
+                tr("The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:")
+                    .replace("{error}", &error),
+                Some("systemctl --user start bigsound-daemon.service"),
+                false,
+            ),
+            Notice::Failed(detail) => (
+                Some("dialog-error-symbolic"),
+                tr("The audio engine stopped"),
+                format!(
+                    "{} {}",
+                    engine_failure(&detail),
+                    tr("The system log has the details:")
+                ),
+                Some("journalctl --user -u bigsound-filter-chain.service"),
+                true,
+            ),
+            Notice::Missing(detail) => (
+                Some("dialog-error-symbolic"),
+                tr("The audio engine is not installed"),
+                tr("Its service, bigsound-filter-chain.service, is not available ({reason}). Reinstall BigSound, then try again.")
+                    .replace("{reason}", &detail),
+                None,
+                true,
+            ),
+            Notice::Masked => (
+                Some("action-unavailable-symbolic"),
+                tr("The audio engine is turned off"),
+                tr("Its service, bigsound-filter-chain.service, is masked. To turn it back on, run:"),
+                Some("systemctl --user unmask bigsound-filter-chain.service"),
+                false,
+            ),
+        };
+        self.status.set_icon_name(icon);
+        self.spinner.set_visible(icon.is_none());
+        self.spinner.set_spinning(icon.is_none());
+        self.spinner
+            .update_property(&[gtk::accessible::Property::Label(&title)]);
+        self.status.set_title(&title);
+        self.status
+            .set_description((!description.is_empty()).then_some(description.as_str()));
+        self.command.set_visible(command.is_some());
+        self.command.set_text(command.unwrap_or_default());
+        self.retry.set_visible(retry);
+        self.retry.set_sensitive(true);
+        self.pages.set_visible_child_name("status");
+        self.show_header_controls(false);
+    }
+
+    /// The profile reset and the view switcher act on the controls only.
+    fn show_header_controls(&self, visible: bool) {
+        for widget in &self.header_controls {
+            widget.set_visible(visible);
+        }
+        for action in &self.view_actions {
+            action.set_enabled(visible);
+        }
+    }
+}
+
+/// The app's side of the daemon connection. Widget closures hold it weakly.
+struct Client {
+    proxy: RefCell<Option<Proxy<'static>>>,
+    /// Writes not handed to the daemon yet, in order.
+    queue: RefCell<VecDeque<Command>>,
+    /// Writes accepted from the controls and not finished.
+    pending: Cell<usize>,
+    writing: Cell<bool>,
+    /// The state the daemon last confirmed.
+    confirmed: RefCell<Option<State>>,
+    /// Numbers the `GetState` requests; only the newest reply is shown.
+    requests: Cell<u64>,
+    ui: OnceCell<Ui>,
+}
+
+impl Client {
+    fn ui(&self) -> &Ui {
+        self.ui
+            .get()
+            .expect("the window is built before the client runs")
+    }
+
+    fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) {
+        if self.queue.borrow().len() >= QUEUE_LIMIT {
+            show_bus_error(widget, &tr("Audio controls are busy. Please try again."));
             return;
         }
-    };
-    let names = Rc::new(bus.list_profiles());
-    let state = Rc::new(RefCell::new(initial));
+        self.queue.borrow_mut().push_back(command);
+        self.pending.set(self.pending.get() + 1);
+        if !self.writing.replace(true) {
+            glib::spawn_future_local(Rc::clone(self).write());
+        }
+    }
+
+    /// Hand the queued writes to the daemon in order, slider bursts
+    /// coalesced, and show the state it confirms after each.
+    async fn write(self: Rc<Self>) {
+        loop {
+            let batch: Vec<Command> = self.queue.borrow_mut().drain(..).collect();
+            if batch.is_empty() {
+                self.writing.set(false);
+                return;
+            }
+            let proxy = self.proxy.borrow().clone();
+            for (job, completed) in daemon::coalesce(batch) {
+                let mut error = None;
+                let mut state = None;
+                match &proxy {
+                    Some(proxy) => {
+                        for command in job {
+                            if let Err(failure) = daemon::run(proxy, command).await {
+                                error.get_or_insert_with(|| failure.to_string());
+                            }
+                        }
+                        match daemon::state(proxy).await {
+                            Ok(confirmed) => state = Some(confirmed),
+                            Err(failure) => {
+                                error.get_or_insert_with(|| failure.to_string());
+                            }
+                        }
+                    }
+                    None => error = Some(tr("BigSound service unavailable")),
+                }
+                self.finish(completed, state, error);
+            }
+        }
+    }
+
+    fn finish(&self, completed: usize, state: Option<State>, error: Option<String>) {
+        let ui = self.ui();
+        self.pending
+            .set(self.pending.get().saturating_sub(completed));
+        if let Some(error) = error {
+            ui.closing.set(false);
+            ui.window.set_cursor_from_name(None);
+            show_bus_error(&ui.window, &error);
+        }
+        if let Some(state) = state {
+            *self.confirmed.borrow_mut() = Some(state);
+        }
+        if self.pending.get() == 0 {
+            // Without a fresh state, the last confirmed one replaces any
+            // slider value the daemon never accepted.
+            if let Some(state) = self.confirmed.borrow().as_ref() {
+                self.present(state);
+            }
+            if ui.closing.get() {
+                ui.window.set_cursor_from_name(None);
+                ui.window.close();
+            }
+        }
+    }
+
+    fn present(&self, state: &State) {
+        let ui = self.ui();
+        (ui.sync)(state);
+        ui.show(Notice::for_state(state));
+    }
+
+    async fn refresh(self: Rc<Self>) {
+        let Some(proxy) = self.proxy.borrow().clone() else {
+            return;
+        };
+        let request = self.requests.get() + 1;
+        self.requests.set(request);
+        let reply = daemon::state(&proxy).await;
+        if self.requests.get() != request {
+            return;
+        }
+        match reply {
+            Ok(state) => {
+                if self.pending.get() == 0 {
+                    self.present(&state);
+                }
+                *self.confirmed.borrow_mut() = Some(state);
+            }
+            Err(error) => self.ui().show(Some(Notice::Unreachable(error.to_string()))),
+        }
+    }
+
+    /// Connect, show the daemon's state and follow it: a new state after
+    /// every `StateChanged`, and the service going away or coming back.
+    async fn follow(self: Rc<Self>) {
+        let proxy = match daemon::connect().await {
+            Ok(proxy) => proxy,
+            Err(error) => {
+                self.ui().show(Some(Notice::Unreachable(error.to_string())));
+                return;
+            }
+        };
+        *self.proxy.borrow_mut() = Some(proxy.clone());
+        let streams = async {
+            let changes = proxy.receive_signal("StateChanged").await?;
+            let owners = proxy.receive_owner_changed().await?;
+            zbus::Result::Ok((changes, owners))
+        };
+        let (mut changes, mut owners) = match streams.await {
+            Ok(streams) => streams,
+            Err(error) => {
+                self.ui().show(Some(Notice::Unreachable(error.to_string())));
+                return;
+            }
+        };
+        Rc::clone(&self).refresh().await;
+        glib::spawn_future_local({
+            let client = Rc::clone(&self);
+            async move {
+                while let Some(owner) = daemon::next(&mut owners).await {
+                    if owner.is_some() {
+                        Rc::clone(&client).refresh().await;
+                    } else {
+                        client.ui().show(Some(Notice::Unreachable(tr(
+                            "The BigSound service stopped",
+                        ))));
+                    }
+                }
+            }
+        });
+        while daemon::next(&mut changes).await.is_some() {
+            Rc::clone(&self).refresh().await;
+        }
+    }
+
+    async fn start_engine(self: Rc<Self>) {
+        let ui = self.ui();
+        ui.retry.set_sensitive(false);
+        let Some(proxy) = self.proxy.borrow().clone() else {
+            return;
+        };
+        // Success shows as the engine's state changing.
+        if let Err(error) = daemon::start_engine(&proxy).await {
+            ui.retry.set_sensitive(true);
+            show_bus_error(&ui.window, &error.to_string());
+        }
+    }
+}
+
+fn send(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>, command: Command) {
+    if let Some(client) = client.upgrade() {
+        client.send(widget, command);
+    }
+}
+
+fn build_window(app: &adw::Application) {
+    let names = Rc::new(RefCell::new(Vec::<String>::new()));
+    let profile = Rc::new(RefCell::new(String::new()));
     let updating = Rc::new(Cell::new(false));
     let controls: Controls = Rc::new(RefCell::new(Vec::new()));
-    let (sender, events) = worker::start(bus);
-    let dispatch = Dispatcher {
-        sender,
-        pending: Rc::new(Cell::new(0)),
-    };
-    let closing = Rc::new(Cell::new(false));
+    let client = Rc::new(Client {
+        proxy: RefCell::new(None),
+        queue: RefCell::new(VecDeque::new()),
+        pending: Cell::new(0),
+        writing: Cell::new(false),
+        confirmed: RefCell::new(None),
+        requests: Cell::new(0),
+        ui: OnceCell::new(),
+    });
+    let dispatch = Rc::downgrade(&client);
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("BigSound")
@@ -584,20 +798,19 @@ fn build_window(app: &adw::Application, bus: Bus) {
         .build();
     let main_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     {
-        let pending = dispatch.pending.clone();
-        let closing = closing.clone();
-        window.connect_close_request(move |window| {
-            if pending.get() > 0 {
-                closing.set(true);
+        let client = dispatch.clone();
+        window.connect_close_request(move |window| match client.upgrade() {
+            Some(client) if client.pending.get() > 0 => {
+                client.ui().closing.set(true);
                 window.set_cursor_from_name(Some("wait"));
                 glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
             }
+            _ => glib::Propagation::Proceed,
         });
     }
     let stack = adw::ViewStack::new();
     stack.set_vexpand(true);
+    let mut view_actions = Vec::new();
     for (name, view, accelerator) in [
         ("main-view", "main", "<Primary>1"),
         ("advanced-view", "advanced", "<Primary>2"),
@@ -611,6 +824,7 @@ fn build_window(app: &adw::Application, bus: Bus) {
         });
         app.add_action(&action);
         app.set_accels_for_action(&format!("app.{name}"), &[accelerator]);
+        view_actions.push(action);
     }
     let header = adw::HeaderBar::new();
     let icon = gtk::Image::from_icon_name(APP_ID);
@@ -619,11 +833,14 @@ fn build_window(app: &adw::Application, bus: Bus) {
     header.pack_start(&icon);
     let reset = gtk::Button::from_icon_name("view-refresh-symbolic");
     reset.set_tooltip_text(Some(&tr("Restore selected profile")));
+    reset.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Restore selected profile",
+    ))]);
     {
-        let dispatcher = dispatch.clone();
-        let state = state.clone();
+        let client = dispatch.clone();
+        let profile = profile.clone();
         reset.connect_clicked(move |button| {
-            dispatcher.send(button, Command::Profile(state.borrow().profile.clone()))
+            send(&client, button, Command::Profile(profile.borrow().clone()))
         });
     }
     header.pack_start(&reset);
@@ -648,23 +865,22 @@ fn build_window(app: &adw::Application, bus: Bus) {
         .title(tr("Listening profile"))
         .build();
     let row = adw::ActionRow::builder().title(tr("Profile")).build();
-    row.set_subtitle_lines(2);
+    row.set_subtitle_lines(3);
     let profile_image = gtk::Image::from_icon_name("audio-speakers-symbolic");
     row.add_prefix(&profile_image);
-    let display: Vec<String> = names.iter().map(|s| tr(s)).collect();
-    let display_refs: Vec<&str> = display.iter().map(String::as_str).collect();
-    let dropdown = gtk::DropDown::from_strings(&display_refs);
+    let dropdown = gtk::DropDown::from_strings(&[]);
     dropdown.set_valign(gtk::Align::Center);
+    dropdown.update_property(&[gtk::accessible::Property::Label(&tr("Profile"))]);
     row.add_suffix(&dropdown);
     row.set_activatable_widget(Some(&dropdown));
     {
-        let dispatcher = dispatch.clone();
+        let client = dispatch.clone();
         let updating = updating.clone();
         let names = names.clone();
         dropdown.connect_selected_notify(move |dd| {
             if !updating.get() {
-                if let Some(name) = names.get(dd.selected() as usize) {
-                    dispatcher.send(dd, Command::Profile(name.clone()));
+                if let Some(name) = names.borrow().get(dd.selected() as usize) {
+                    send(&client, dd, Command::Profile(name.clone()));
                 }
             }
         });
@@ -680,11 +896,11 @@ fn build_window(app: &adw::Application, bus: Bus) {
         .title(tr("Process system audio"))
         .build();
     {
-        let dispatcher = dispatch.clone();
+        let client = dispatch.clone();
         let updating = updating.clone();
         power.connect_active_notify(move |row| {
             if !updating.get() {
-                dispatcher.send(row, Command::Enabled(row.is_active()));
+                send(&client, row, Command::Enabled(row.is_active()));
             }
         });
     }
@@ -695,7 +911,7 @@ fn build_window(app: &adw::Application, bus: Bus) {
         .build();
     let devices = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
     {
-        let dispatcher = dispatch.clone();
+        let client = dispatch.clone();
         let updating = updating.clone();
         let devices = devices.clone();
         output.connect_selected_notify(move |row| {
@@ -714,7 +930,7 @@ fn build_window(app: &adw::Application, bus: Bus) {
                 };
                 name
             };
-            dispatcher.send(row, Command::Output(name));
+            send(&client, row, Command::Output(name));
         });
     }
     routing.add(&output);
@@ -793,10 +1009,43 @@ fn build_window(app: &adw::Application, bus: Bus) {
         "preferences-system-symbolic",
     );
     stack.set_visible_child_name("main");
-    main_box.append(&stack);
+
+    let status = adw::StatusPage::new();
+    status.set_vexpand(true);
+    let status_box = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    status_box.set_halign(gtk::Align::Center);
+    let spinner = gtk::Spinner::new();
+    spinner.set_size_request(32, 32);
+    status_box.append(&spinner);
+    // Selectable, so the command can be copied into a terminal.
+    let command = gtk::Label::new(None);
+    command.set_selectable(true);
+    command.set_wrap(true);
+    command.add_css_class("monospace");
+    status_box.append(&command);
+    let retry = gtk::Button::with_label(&tr("Try again"));
+    retry.set_halign(gtk::Align::Center);
+    retry.add_css_class("pill");
+    retry.add_css_class("suggested-action");
+    {
+        let client = dispatch.clone();
+        retry.connect_clicked(move |_| {
+            if let Some(client) = client.upgrade() {
+                glib::spawn_future_local(client.start_engine());
+            }
+        });
+    }
+    status_box.append(&retry);
+    status.set_child(Some(&status_box));
+
+    let pages = gtk::Stack::new();
+    pages.set_vexpand(true);
+    pages.add_named(&stack, Some("controls"));
+    pages.add_named(&status, Some("status"));
+    main_box.append(&pages);
     window.set_content(Some(&main_box));
 
-    let sync: Rc<dyn Fn(&Snapshot)> = Rc::new({
+    let sync = Box::new({
         let updating = updating.clone();
         let controls = controls.clone();
         let names = names.clone();
@@ -804,38 +1053,64 @@ fn build_window(app: &adw::Application, bus: Bus) {
         let devices = devices.clone();
         let dropdown = dropdown.clone();
         let power = power.clone();
-        move |snapshot| {
+        let reset = reset.clone();
+        move |state: &State| {
             updating.set(true);
-            power.set_active(snapshot.enabled);
-            row.set_subtitle(&profile_summary(&snapshot.profile));
-            profile_image.set_icon_name(Some(profile_icon(&snapshot.profile)));
-            if let Some(index) = names.iter().position(|name| name == &snapshot.profile) {
+            let active = if state.profile.is_empty() {
+                "BigSound"
+            } else {
+                state.profile.as_str()
+            };
+            *profile.borrow_mut() = active.to_string();
+            power.set_active(state.enabled);
+            if *names.borrow() != state.profiles {
+                let display: Vec<String> = state.profiles.iter().map(|s| tr(s)).collect();
+                let references: Vec<&str> = display.iter().map(String::as_str).collect();
+                dropdown.set_model(Some(&gtk::StringList::new(&references)));
+                *names.borrow_mut() = state.profiles.clone();
+            }
+            let summary = profile_summary(active);
+            if state.profile_modified {
+                row.set_subtitle(&format!(
+                    "{summary}\n{}",
+                    tr("Adjusted: some controls differ from this profile.")
+                ));
+            } else {
+                row.set_subtitle(&summary);
+            }
+            // Restoring an unchanged profile would do nothing.
+            reset.set_sensitive(state.profile_modified);
+            profile_image.set_icon_name(Some(profile_icon(active)));
+            if let Some(index) = names.borrow().iter().position(|name| name == active) {
                 row.set_title(&tr("Profile"));
                 dropdown.set_selected(index as u32);
             } else {
                 row.set_use_markup(false);
-                row.set_title(&snapshot.profile);
+                row.set_title(active);
                 dropdown.set_selected(gtk::INVALID_LIST_POSITION);
             }
-            let description = tr("Active profile: {profile}. Changes are applied live.")
-                .replace("{profile}", &tr(&snapshot.profile));
-            context.set_description(Some(&description));
-            if *devices.borrow() != snapshot.devices || output.model().is_none() {
+            let description = if state.profile_modified {
+                tr("Active profile: {profile}, adjusted. Changes are applied live.")
+            } else {
+                tr("Active profile: {profile}. Changes are applied live.")
+            };
+            context.set_description(Some(&description.replace("{profile}", &tr(active))));
+            if *devices.borrow() != state.devices || output.model().is_none() {
                 let mut labels = vec![tr("Automatic")];
-                labels.extend(snapshot.devices.iter().map(|v| v.1.clone()));
+                labels.extend(state.devices.iter().map(|v| v.1.clone()));
                 let references: Vec<&str> = labels.iter().map(String::as_str).collect();
                 output.set_model(Some(&gtk::StringList::new(&references)));
-                *devices.borrow_mut() = snapshot.devices.clone();
+                *devices.borrow_mut() = state.devices.clone();
             }
-            let selected = snapshot
+            let selected = state
                 .devices
                 .iter()
-                .position(|v| v.0 == snapshot.output)
+                .position(|v| v.0 == state.output)
                 .map(|i| i + 1)
                 .unwrap_or(0);
             output.set_selected(selected as u32);
             for (widget, spec) in controls.borrow().iter() {
-                if let Some(value) = snapshot.parameters.get(spec.param) {
+                if let Some(value) = state.parameters.get(spec.param) {
                     match widget {
                         Control::Scale(scale) => scale.set_value(*value),
                         Control::Switch(switch) => switch.set_active(*value > 0.5),
@@ -843,7 +1118,7 @@ fn build_window(app: &adw::Application, bus: Bus) {
                 }
             }
             for ((title, param, maximum), (label, bar)) in SUMMARY.iter().zip(bars.iter()) {
-                if let Some(value) = snapshot.parameters.get(*param) {
+                if let Some(value) = state.parameters.get(*param) {
                     let formatted = if *param == "bigspace:width" {
                         format!("{}×", factor_text(*value))
                     } else {
@@ -857,78 +1132,34 @@ fn build_window(app: &adw::Application, bus: Bus) {
             updating.set(false);
         }
     });
-    sync(&state.borrow());
-    let weak = window.downgrade();
-    let mut disconnected = false;
-    glib::timeout_add_local(Duration::from_millis(40), move || {
-        let Some(window) = weak.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        for event in events.try_iter() {
-            dispatch
-                .pending
-                .set(dispatch.pending.get().saturating_sub(event.completed));
-            if let Some(error) = event.error {
-                closing.set(false);
-                window.set_cursor_from_name(None);
-                if event.completed > 0 || !disconnected {
-                    show_bus_error(&window, &error);
-                }
-                disconnected = true;
-            } else {
-                disconnected = false;
-            }
-            if let Some(snapshot) = event.snapshot {
-                if dispatch.pending.get() == 0 {
-                    sync(&snapshot);
-                    *state.borrow_mut() = snapshot;
-                }
-            } else if event.completed > 0 && dispatch.pending.get() == 0 {
-                // A disconnected daemon cannot supply a fresh snapshot.
-                // Restore the last confirmed state instead of keeping an
-                // optimistic slider value that was never accepted.
-                sync(&state.borrow());
-            }
-        }
-        if closing.get() && dispatch.pending.get() == 0 {
-            window.set_cursor_from_name(None);
-            window.close();
-        }
-        glib::ControlFlow::Continue
-    });
+    let ui = Ui {
+        window: window.clone(),
+        pages,
+        status,
+        spinner,
+        command,
+        retry,
+        header_controls: vec![reset.upcast(), switcher.upcast()],
+        view_actions,
+        sync,
+        closing: Cell::new(false),
+    };
+    ui.show(Some(Notice::Connecting));
+    if client.ui.set(ui).is_err() {
+        unreachable!("one window per client");
+    }
     window.present();
+    glib::spawn_future_local(client.follow());
 }
 
 fn main() -> glib::ExitCode {
     init_i18n();
-
-    let bus = match Bus::connect() {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("{}: {e}", tr("BigSound app: cannot reach session bus"));
-            return glib::ExitCode::FAILURE;
-        }
-    };
-
-    // Probe the daemon up front — bail early with a useful message if it
-    // isn't running, instead of leaving the user with a window full of
-    // sliders that don't do anything.
-    if bus.call::<_, Vec<String>>("List", &()).is_err() {
-        eprintln!(
-            "{}\n{}",
-            tr("BigSound app: bigsound-daemon doesn't seem to be running."),
-            tr("Try: systemctl --user start bigsound-daemon.service"),
-        );
-        return glib::ExitCode::FAILURE;
-    }
-
     let app = adw::Application::builder().application_id(APP_ID).build();
-
-    app.connect_activate(move |app| {
+    app.connect_activate(|app| {
         if let Some(window) = app.active_window() {
             window.present();
         } else {
-            build_window(app, bus.clone());
+            build_window(app);
         }
     });
     app.run()

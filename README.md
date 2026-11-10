@@ -138,11 +138,19 @@ uso. Escolher **BigSound (DSP)** no menu de som, ou `bigsound enable`, liga
 de novo.
 
 O botão de restauração reaplica o **perfil selecionado inteiro**, incluindo
-os controles avançados. `Ctrl+1` e `Ctrl+2` alternam as abas. Mudanças de
-perfil pelo daemon/CLI e alterações de dispositivos são atualizadas na
-interface. Escritas são serializadas fora da thread GTK; movimentos
-consecutivos dos sliders são agrupados. Falhas são exibidas e os controles
-voltam ao estado confirmado pelo daemon.
+os controles avançados; ele fica ativo quando o perfil está ajustado.
+`Ctrl+1` e `Ctrl+2` alternam as abas. A janela abre na hora e acompanha o
+daemon pelo sinal D-Bus `StateChanged`, sem consultas periódicas: mudanças
+de perfil pelo daemon/CLI e alterações de dispositivos aparecem assim que
+acontecem. Nenhuma chamada D-Bus espera na thread GTK; escritas são
+serializadas e movimentos consecutivos dos sliders são agrupados. Falhas
+são exibidas e os controles voltam ao estado confirmado pelo daemon.
+
+Enquanto o motor de áudio não está pronto, a janela mostra o motivo no
+lugar dos controles: **iniciando**; **parado** ou **não instalado**, com a
+explicação do systemd e o botão **Tentar novamente**, que inicia o motor;
+**desativado** (mascarado), com o comando que o reativa; ou o **serviço do
+BigSound indisponível**. Os controles voltam sozinhos quando o motor sobe.
 
 | Objetivo | Perfil |
 |---|---|

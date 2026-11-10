@@ -167,6 +167,7 @@ dependencies = [
  "gettext-rs",
  "gtk4",
  "libadwaita",
+ "serde",
  "serde_json",
  "zbus",
 ]
