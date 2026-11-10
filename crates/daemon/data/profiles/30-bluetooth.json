@@ -2,7 +2,8 @@
   "name": "Bluetooth",
   "description": "Bass and treble enhancement for Bluetooth outputs, without crossfeed. Processing changes the received stereo signal; it does not restore information discarded by a codec.",
   "match_patterns": [
-    "bluez_output\\..*",
+    "^(?:speaker|portable|hifi|car|hands-free|tv|computer|handset)@bluez_output\\.",
+    "^bluez_output\\.",
     "bluez_sink\\..*"
   ],
   "params": {

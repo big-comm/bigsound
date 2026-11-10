@@ -2017,6 +2017,33 @@ mod tests {
     }
 
     #[test]
+    fn bluetooth_headphones_get_headphone_profile() {
+        let profiles: HashMap<String, Profile> =
+            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
+                .unwrap()
+                .map(|entry| {
+                    let profile: Profile =
+                        serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap())
+                            .unwrap();
+                    (profile.name.clone(), profile)
+                })
+                .collect();
+        let matched = |id: &str| find_matching_profile(&profiles, id).map(|p| p.name.as_str());
+        assert_eq!(
+            matched("headphone@bluez_output.AA_BB.1"),
+            Some("Headphones")
+        );
+        assert_eq!(matched("headset@bluez_output.AA_BB.1"), Some("Headphones"));
+        assert_eq!(matched("speaker@bluez_output.AA_BB.1"), Some("Bluetooth"));
+        assert_eq!(matched("computer@bluez_output.AA_BB.1"), Some("Bluetooth"));
+        assert_eq!(matched("bluez_output.AA_BB.1"), Some("Bluetooth"));
+        assert_eq!(
+            matched("internal@alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-speaker"),
+            Some("Laptop Speaker")
+        );
+    }
+
+    #[test]
     fn invalid_controls_and_profile_paths_are_rejected() {
         for value in [f64::NAN, f64::INFINITY, -0.1, 1.1] {
             assert!(!valid_parameter("bigloud:amount", value));

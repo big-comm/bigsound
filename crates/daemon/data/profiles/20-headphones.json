@@ -2,6 +2,7 @@
   "name": "Headphones",
   "description": "Gentle enhancement and crossfeed for headphone listening. Crossfeed mixes a filtered, delayed signal between channels; adjust it to taste.",
   "match_patterns": [
+    "^(?:headphone|headset)@",
     "alsa_output\\..*::analog-output-headphones$",
     "alsa_output\\..*::analog-output-headset$",
     "alsa_output\\..*\\.headphones",
