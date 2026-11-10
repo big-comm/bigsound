@@ -565,7 +565,12 @@ fn factor_text(value: f64) -> String {
 }
 
 fn decibel_text(value: f64) -> String {
-    format!("{value:+.1} dB").replace('.', &gettextrs::pgettext("decimal separator", "."))
+    let text = if value.abs() < 0.05 {
+        "0.0 dB".to_string()
+    } else {
+        format!("{value:+.1} dB")
+    };
+    text.replace('.', &gettextrs::pgettext("decimal separator", "."))
 }
 
 fn build_window(app: &adw::Application) {
