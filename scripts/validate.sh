@@ -16,8 +16,9 @@ for shell_source in scripts/*.sh pkgbuild/PKGBUILD; do
 done
 if command -v shellcheck >/dev/null; then
     shellcheck scripts/*.sh
-    # makepkg provides the package metadata and srcdir/pkgdir variables.
-    shellcheck --shell=bash --exclude=SC2034,SC2154 pkgbuild/PKGBUILD
+    # makepkg provides the package metadata and srcdir/pkgdir variables,
+    # and runs each function with errexit, so a failed cd stops it.
+    shellcheck --shell=bash --exclude=SC2034,SC2154,SC2164 pkgbuild/PKGBUILD
 else
     echo 'ShellCheck skipped: install shellcheck for the full shell lint gate.' >&2
 fi
