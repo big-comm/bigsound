@@ -787,7 +787,8 @@ impl ServiceInner {
             cache: Mutex::new(cache),
             retry_push: AtomicBool::new(false),
             profiles: Mutex::new(load_profiles()),
-            active_profile: Mutex::new(None),
+            // PARAMS holds the BigSound profile's values.
+            active_profile: Mutex::new(Some("BigSound".to_string())),
             listening_device: Mutex::new(None),
             devices: Mutex::new(Vec::new()),
             output_node_id: AtomicU32::new(0),
@@ -1492,7 +1493,7 @@ struct State {
     node_id: u32,
     #[serde(with = "zbus::as_variant")]
     enabled: bool,
-    /// The profile last applied; "" before the first one.
+    /// The profile last applied; BigSound at start.
     #[serde(with = "zbus::as_variant")]
     profile: String,
     /// Some controls differ from `profile`.
