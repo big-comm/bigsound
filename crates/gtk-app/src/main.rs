@@ -517,16 +517,15 @@ fn profile_summary(name: &str) -> String {
         "BigSound" => "Balanced enhancement for everyday listening.",
         "Studio Reference" => "Minimal processing for reference listening.",
         "Audiophile" => "Restrained enhancement and gentle headphone crossfeed.",
-        "Atmos / Cinema" | "Headphones - Cinema" => {
-            "Stereo cinema preset with bass and spatial processing."
-        }
+        "Atmos / Cinema" => "Stereo cinema preset with bass and spatial processing.",
+        "Headphones - Cinema" => "Cinema preset for headphones with HRTF spatialization.",
         "Gaming" => "Stereo processing for games; compare positional cues.",
         "Voice / Podcast" => "Vocal clarity and compression for dialogue.",
         "Bass Heavy" => "Strong bass harmonics and compression.",
         "Late Night" => "Reduced bass and steadier dialogue for quiet listening.",
         "Live / Concert" => "Wider stereo and gentle enhancement for live recordings.",
         "Punchy" | "Laptop Speaker" => "Strong enhancement for small speakers.",
-        "Headphones" => "Gentle enhancement with headphone crossfeed.",
+        "Headphones" => "Gentle enhancement, HRTF spatialization and a tuned equalizer.",
         "Bluetooth" => "Bass and treble enhancement for Bluetooth outputs.",
         "HDMI / TV" => "Conservative settings for TV and display speakers.",
         _ => "Custom listening profile.",

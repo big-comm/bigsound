@@ -197,11 +197,11 @@ msgstr "Padrão balanceado, hi-fi friendly. Realça o áudio de forma perceptív
 msgid "Aggressive bass synthesis + heavy compression for tiny rolled-off speakers; no crossfeed (room provides it physically)"
 msgstr "Síntese agressiva de grave + compressão pesada para alto-falantes pequenos com resposta limitada; sem crossfeed (a sala já fornece fisicamente)"
 
-msgid "Gentle enhancement and crossfeed for headphone listening. Crossfeed mixes a filtered, delayed signal between channels; adjust it to taste."
-msgstr "Realce suave e crossfeed para escuta com fones. O crossfeed mistura entre canais um sinal filtrado e atrasado; ajuste conforme a preferência."
+msgid "Gentle enhancement, HRTF spatialization and an equalizer tuned for headphone listening. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo."
+msgstr "Realce suave, espacialização HRTF e um equalizador ajustados para escuta com fones. A espacialização reproduz o estéreo como duas caixas à sua frente; Natural é mais sutil, Desligada reproduz o estéreo original."
 
-msgid "Manual stereo cinema preset for headphones, combining Bauer crossfeed and bass-aware widening. No surround decoding, HRTF convolution or head tracking."
-msgstr "Preset manual de cinema estéreo para fones, combinando crossfeed Bauer e alargamento com proteção do grave. Sem decodificação surround, convolução HRTF ou rastreamento da cabeça."
+msgid "Manual stereo cinema preset for headphones, combining HRTF spatialization, a tuned equalizer and bass-aware widening. No surround decoding or head tracking."
+msgstr "Preset manual de cinema estéreo para fones, combinando espacialização HRTF, um equalizador ajustado e alargamento com proteção do grave. Sem decodificação surround ou rastreamento da cabeça."
 
 msgid "Bass and treble enhancement for Bluetooth outputs, without crossfeed. Processing changes the received stereo signal; it does not restore information discarded by a codec."
 msgstr "Realce de graves e agudos para saídas Bluetooth, sem crossfeed. O processamento altera o sinal estéreo recebido; não restaura informação descartada por um codec."
@@ -360,8 +360,11 @@ msgstr "Estéreo mais amplo e realce suave para gravações ao vivo."
 msgid "Strong enhancement for small speakers."
 msgstr "Realce intenso para alto-falantes pequenos."
 
-msgid "Gentle enhancement with headphone crossfeed."
-msgstr "Realce suave com crossfeed para fones."
+msgid "Gentle enhancement, HRTF spatialization and a tuned equalizer."
+msgstr "Realce suave, espacialização HRTF e equalizador ajustado."
+
+msgid "Cinema preset for headphones with HRTF spatialization."
+msgstr "Preset de cinema para fones com espacialização HRTF."
 
 msgid "Bass and treble enhancement for Bluetooth outputs."
 msgstr "Realce de graves e agudos para saídas Bluetooth."
