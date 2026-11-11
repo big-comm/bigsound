@@ -129,7 +129,12 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigloud:amount", &["bigloud:amount"], 0.4),
     ("bigloud:ceiling_db", &["bigloud:ceiling_db"], -1.0),
     ("bigloud:mix", &["bigloud:mix"], 1.0),
+    ("bigloud:release_ms", &["bigloud:release_ms"], 50.0),
 ];
+
+/// The limiter release every graph played before it was a control: state
+/// saved before then keeps it.
+const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
 
 /// 0 off, 1 natural, 2 intense: which inputs the `hrtf_l` and `hrtf_r`
 /// mixers pass.
@@ -228,7 +233,8 @@ struct Profile {
 /// Version 1: `bigcross:delay_us` is the delay added to the head-shadow
 /// filter's own; before, it was the total delay (100..500 µs).
 /// Version 2: profiles hold the HRTF mode and the equalizer.
-const PROFILE_VERSION: u32 = 2;
+/// Version 3: profiles hold the limiter release.
+const PROFILE_VERSION: u32 = 3;
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -252,6 +258,21 @@ fn migrate_spatial_defaults(profile: &mut Profile) {
             profile.params.entry(name.to_string()).or_insert(*default);
         }
     }
+}
+
+/// Bring a profile SaveProfile wrote to [`PROFILE_VERSION`].
+fn migrate_saved_profile(profile: &mut Profile) {
+    if profile.version < 1 {
+        migrate_crossfeed_delay(profile);
+    }
+    if profile.version < 2 {
+        migrate_spatial_defaults(profile);
+    }
+    if profile.version < 3 {
+        let (name, release) = FIXED_RELEASE;
+        profile.params.entry(name.to_string()).or_insert(release);
+    }
+    profile.version = PROFILE_VERSION;
 }
 
 /// `$XDG_CONFIG_HOME` (or `~/.config`) — the root under which all of
@@ -379,6 +400,7 @@ fn parameter_range(name: &str) -> Option<(f64, f64)> {
         "bigcross:cutoff_hz" => (400.0, 1500.0),
         "bigcross:delay_us" => (0.0, 300.0),
         "bigloud:ceiling_db" => (-12.0, 0.0),
+        "bigloud:release_ms" => (5.0, 200.0),
         HRTF_MODE => (0.0, 2.0),
         _ if name.starts_with("bigeq:") && resolve_internal(name).is_some() => (-12.0, 12.0),
         _ if resolve_internal(name).is_some() => (0.0, 1.0),
@@ -502,13 +524,7 @@ fn load_profiles() -> HashMap<String, Profile> {
                         .and_then(|name| name.to_str())
                         .is_some_and(|name| name.starts_with("99-user-"));
                     if saved_by_user {
-                        if p.version < 1 {
-                            migrate_crossfeed_delay(&mut p);
-                        }
-                        if p.version < 2 {
-                            migrate_spatial_defaults(&mut p);
-                        }
-                        p.version = PROFILE_VERSION;
+                        migrate_saved_profile(&mut p);
                     }
                     sanitise_profile(&mut p, &path);
                     map.insert(p.name.clone(), p);
@@ -1496,6 +1512,26 @@ mod tests {
     }
 
     #[test]
+    fn old_saved_profile_keeps_limiter_release() {
+        let saved = |version, params: &[(&str, f64)]| Profile {
+            name: "Mine".into(),
+            description: String::new(),
+            match_patterns: vec![],
+            version,
+            params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
+        };
+        let mut old = saved(2, &[("bigloud:amount", 0.7)]);
+        migrate_saved_profile(&mut old);
+        assert_eq!(old.version, PROFILE_VERSION);
+        assert_eq!(old.params["bigloud:release_ms"], 50.0);
+        assert_eq!(old.params["bigloud:amount"], 0.7);
+        let mut current = saved(3, &[("bigloud:release_ms", 10.0)]);
+        migrate_saved_profile(&mut current);
+        assert_eq!(current.params.len(), 1);
+        assert_eq!(current.params["bigloud:release_ms"], 10.0);
+    }
+
+    #[test]
     fn control_transaction_contains_both_channels_and_rejects_injection() {
         let pod = control_pod(&[("bigbass_l:mix", 0.2), ("bigbass_r:mix", 0.2)]).unwrap();
         assert_eq!(
@@ -1509,7 +1545,7 @@ mod tests {
     #[test]
     fn graph_needs_push_until_it_matches() {
         let wanted = all_values(&with_defaults(&HashMap::new()));
-        assert_eq!(wanted.len(), 41);
+        assert_eq!(wanted.len(), 42);
         assert!(needs_push(None, &wanted));
         let mut live: HashMap<String, f64> = wanted
             .iter()

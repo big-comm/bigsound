@@ -948,7 +948,7 @@ mod tests {
             let profile: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             let params = profile["params"].as_object().unwrap();
-            assert_eq!(params.len(), 24);
+            assert_eq!(params.len(), 25);
             for spec in &specs {
                 let value = params[spec.param].as_f64().unwrap();
                 assert!(

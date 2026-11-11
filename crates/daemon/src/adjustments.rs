@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 /// Devices remembered, most recently adjusted first.
 pub const LIMIT: usize = 16;
 
+/// Version 1: the limiter release is a control; devices adjusted before
+/// keep the release they played with.
+const VERSION: u32 = 1;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Adjustment {
     pub device: String,
@@ -16,10 +20,22 @@ pub struct Adjustment {
     pub changes: BTreeMap<String, f64>,
 }
 
-#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Adjustments {
+    /// Absent in files written before version 1.
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
     devices: Vec<Adjustment>,
+}
+
+impl Default for Adjustments {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            devices: Vec::new(),
+        }
+    }
 }
 
 impl Adjustments {
@@ -43,6 +59,13 @@ impl Adjustments {
     pub fn parse(bytes: &[u8]) -> serde_json::Result<Self> {
         let mut adjustments: Self = serde_json::from_slice(bytes)?;
         adjustments.devices.truncate(LIMIT);
+        if adjustments.version < 1 {
+            let (name, release) = super::FIXED_RELEASE;
+            for entry in &mut adjustments.devices {
+                entry.changes.entry(name.to_string()).or_insert(release);
+            }
+        }
+        adjustments.version = VERSION;
         Ok(adjustments)
     }
 
@@ -88,5 +111,21 @@ mod tests {
         let parsed = Adjustments::parse(adjustments.to_json().as_bytes()).unwrap();
         assert_eq!(parsed.devices.len(), LIMIT);
         assert!(Adjustments::parse(b"[1, 2]").is_err());
+    }
+
+    #[test]
+    fn old_file_keeps_limiter_release() {
+        let old = br#"{"devices": [{"device": "sink0", "profile": "Headphones",
+            "changes": {"bigbass:mix": 0.1}}]}"#;
+        let parsed = Adjustments::parse(old).unwrap();
+        let changes = &parsed.get("sink0").unwrap().changes;
+        assert_eq!(changes["bigloud:release_ms"], 50.0);
+        assert_eq!(changes["bigbass:mix"], 0.1);
+        // Written back, it reads as current: no release is added again.
+        let mut current = Adjustments::default();
+        current.remember(adjustment("sink0", 0.1));
+        let parsed = Adjustments::parse(current.to_json().as_bytes()).unwrap();
+        assert_eq!(parsed, current);
+        assert_eq!(Adjustments::parse(b"{}").unwrap(), Adjustments::default());
     }
 }

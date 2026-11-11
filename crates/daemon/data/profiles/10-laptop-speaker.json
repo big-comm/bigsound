@@ -30,6 +30,7 @@
     "bigeq:high":             0.0,
     "bigloud:amount":         1.0,
     "bigloud:ceiling_db":    -1.0,
-    "bigloud:mix":            1.0
+    "bigloud:mix":            1.0,
+    "bigloud:release_ms":    50.0
   }
 }
