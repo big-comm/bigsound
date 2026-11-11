@@ -19,24 +19,21 @@ A varredura de sigilo complementa a conferência humana do pacote final.
 - Ganho de compensação do BigBass calculado na atualização de parâmetros,
   evitando uma exponenciação por amostra e canal.
 - Controles estéreo mantidos juntos e atualizações/retentativas serializadas.
-  Perfis são enviados em lotes limitados para caber no buffer de 1 KiB do
-  `pw-cli` antigo. A falha de um lote restaura os controles confirmados; se
-  a restauração também falhar, somente o estado anterior é agendado para retry.
-  Não há garantia de troca simultânea de todo o perfil num único frame.
-  Limite conferido no [código oficial do pw-cli 1.0.5](https://github.com/PipeWire/pipewire/blob/1.0.5/src/tools/pw-cli.c).
+  Um perfil chega ao grafo do dispositivo numa única atualização de `Props`;
+  se ela falha, os controles confirmados continuam valendo.
 - Subprocessos limitados a dois segundos e 4 MiB por saída; testes incluem
   processo travado, descendente mantendo pipe aberto e saída excessiva.
 - Persistência atômica com permissão 0600 e sincronização; leitura limitada de
   arquivos regulares, sem seguir symlinks. Perfis têm limite de 64 KiB.
-- Identidade do nó inclui `object.serial`, detectando também reutilização do
-  mesmo id após recriar a cadeia. Mantida a correção local preexistente de
-  movimentação e conferência do roteamento fixado.
+- O processamento roda dentro do dispositivo escolhido no menu de som, sem
+  saída virtual nem roteamento próprio; um grafo recriado recebe de novo os
+  controles do dispositivo.
 - Interface dividida em Principal e Avançado. A primeira oferece perfil,
   destino, quatro ajustes rápidos e cinco barras dos controles reais; a segunda
   expõe todos os 17 parâmetros. As barras não representam espectro, resposta
   em frequência, loudness ou áudio medido.
 - Fila limitada de comandos fora da thread GTK, com coalescência de sliders e
-  preservação da ordem entre alterações de perfil/saída. Erros são exibidos;
+  preservação da ordem entre alterações de perfil e liga/desliga. Erros são exibidos;
   controles retornam ao estado confirmado, inclusive se o daemon ficar offline.
   Fechar a janela aguarda comandos já aceitos; uma falha cancela o fechamento.
 - Restauração reaplica o perfil inteiro. Atualização periódica acompanha perfil,
@@ -116,7 +113,7 @@ versão da distribuição ou política WirePlumber.
 
 1. **Antes da release de áudio:** revisar o diff e anexos; testar com fones/alto-falantes
    em volume moderado e A/B com loudness equivalente. Validar Bluetooth,
-   HDMI, hotplug, suspensão/retomada e roteamento fixado/automático no
+   HDMI, hotplug, suspensão/retomada e troca de dispositivo pelo menu de som no
    hardware e na versão BigCommunity de destino. A sessão privada não usa
    dispositivos físicos nem política WirePlumber.
 2. **Antes de distribuir binário:** construir em ambiente limpo da distribuição,

@@ -14,39 +14,46 @@ python3 scripts/check-publication.py . --history
 
 `cargo-audit` and ShellCheck are optional to the local convenience script;
 their checks are mandatory before publication and run in CI. The session
-integration test needs `pipewire`, `pipewire-pulse`, `pactl` (libpulse 16 or
-later, for `-f json`), `pw-cli`, `pw-link`, `pw-dump`, `pw-cat`,
-`pw-metadata`, `stdbuf`, `dbus-run-session`, `gdbus` and PyGObject; GTK smoke
-testing additionally needs `gtk4-broadwayd`. It starts no hardware monitors
-or session manager and does not connect to the user's audio sockets. The
-daemon follows the graph through the private `pipewire-pulse` events, as it
-does on a desktop.
+and routing integration tests need PipeWire 1.6.10 and WirePlumber 0.5.18
+or later (`pipewire`, `pipewire-pulse`, `wireplumber`), `pactl` (libpulse 16
+or later, for `-f json`), `pw-cli`, `pw-link`, `pw-dump`, `pw-cat` and
+`dbus-run-session`; GTK smoke testing additionally needs `gtk4-broadwayd`.
+Each runs a private PipeWire, pipewire-pulse and WirePlumber with hardware
+monitors disabled and BigSound's drop-in and script in private XDG
+directories, and does not connect to the user's audio sockets. Fake output
+devices carry `device.api` like real ones: null sinks, whose graphs report
+their controls in Props once they have run, and a pipe sink whose processed
+output the test reads. `LADSPA_PATH` points PipeWire at the plugins under
+test: a device graph loads plugins only from the LADSPA search path.
 
-The private bus has no systemd user manager, so `scripts/fake-systemd.py`
-stands in for it: it serves `bigsound-filter-chain.service` with the calls
-and signals the daemon uses, runs the engine when the unit starts and marks
-the unit failed when the engine dies. The session test starts the daemon
-with the engine stopped and requires it to report that within one second,
-starts the engine through the daemon, then kills it and starts it again.
+The session test (`scripts/test-session.py`) requires the daemon to answer
+within one second of starting, then checks every control and profile in the
+live graph, invalid input, concurrent writes and a failed write that leaves
+the confirmed controls in place. It removes and recreates the device 26
+times, as a reconnecting Bluetooth device would, and requires each new
+graph to hold the controls again. Through the pipe sink it captures the
+processed audio across all profiles, the impulse responses of every HRTF
+mode and BigEq's response.
 
-The routing integration test (`scripts/test-routing.py`, also run by
-`BIGSOUND_TEST_SESSION=1`) adds `wireplumber`, `pipewire-pulse`, `pactl`,
-`pw-metadata` and `stdbuf`. It runs a private WirePlumber with hardware
-monitors disabled, an application playing audio, and fake output devices
-named and prioritised like real hardware: laptop speakers / desktop jack
-(1009), Bluetooth (1010) and USB (1109). It simulates a laptop gaining a
-Bluetooth speaker and the desktop where the v0.7.2 bug was reported, and
-checks the whole path (application → BigSound → one device) and the profile
-after every connection, disconnection, sound-menu choice and on/off switch.
-Each check waits for that state and requires it to hold for one second,
-several of the daemon's 250 ms event batches.
+The routing test (`scripts/test-routing.py`, also run by
+`BIGSOUND_TEST_SESSION=1`) plays a tone from an application that follows
+the system output, with laptop speakers (ALSA, priority 1009), a Bluetooth
+speaker (`bluez5`, 1010) and a USB microphone with a headphone jack (ALSA,
+1109). Each check waits for its state and requires it to hold for one
+second, several of the daemon's 250 ms event batches: the application plays
+on the device chosen in the sound menu, its profile is active, no BigSound
+sink exists, and every other device's graph holds that device's own
+profile. It covers sound-menu switches, a Bluetooth device appearing and
+reconnecting, the USB microphone not taking the output, controls adjusted
+per device across a daemon restart, the daemon adopting the processing node
+it finds, and turning processing off and on while the tone plays: the
+laptop output goes dry at the tone's own level and back to the processed
+level, with the laptop's controls rather than the graph's defaults.
 
 The daemon does nothing while nothing changes: it reacts to
-`pactl -f json subscribe` and `pw-metadata --monitor` events and has no
-timer. To check, run the routing session with the daemon under
-`strace -f -e trace=execve,clone,clone3` and leave it idle for 60 s with an
-application playing: no process is spawned and the daemon's threads do not
-wake up.
+`pactl -f json subscribe` events and has no timer. To check, run the
+daemon under `strace -f -e trace=execve,clone,clone3` in a private session
+and leave it idle for 60 s: no process is spawned.
 
 ## What each layer establishes
 
@@ -58,8 +65,8 @@ wake up.
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real D-Bus CLI/daemon, engine state before and after the engine runs, live PipeWire controls, concurrent requests, profile persistence, real partial-profile rollback, engine crash and restart, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | no physical ALSA/Bluetooth/HDMI device or WirePlumber policy; systemd is a stand-in |
-| Private routing | real WirePlumber policy and pipewire-pulse on simulated laptop and desktop: fresh install, Bluetooth connect/disconnect/reconnect, sound-menu choices keep processing, quick switches, USB microphone ignored, fixed device, on/off, per-device profiles, state across daemon restarts | fake null sinks, not physical devices; the WirePlumber version is the distribution's |
+| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls, concurrent requests, profile persistence, failed-write rollback, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
@@ -69,6 +76,20 @@ wall time, realtime factor, p99 and maximum block processing time. Compare
 against the block deadline (`block_frames / sample_rate`) and repeat under
 controlled CPU load when investigating underruns. Do not turn
 machine-dependent performance numbers into brittle CI assertions.
+
+## Cost of processing in the device
+
+Measured in a private session (PipeWire 1.6.10, WirePlumber 0.5.18,
+i5-13400): with a null output playing a 200 Hz tone, the main `pipewire`
+process used 3.2 % of one core with the graph and 0.17 % without. With
+nothing playing, the `bigsound-processing` node stays suspended and never
+runs (`pw-top` shows it without a quantum or rate), and `pipewire` made no
+context switch in 60 s with the node present, as with it absent.
+
+Turning processing on or off swaps the graph at once, which clicks: with a
+200 Hz tone at -23 dBFS, the peak second difference of the output reached
+0.05 to 0.27 at the switches, against 0.0003 processed and 0.0001 dry in
+steady play.
 
 ## Audio boundaries and listening
 
@@ -83,9 +104,10 @@ advertising values different from the DSP's clamped state.
 The last stage is a stereo-linked limiter with 1.5 ms lookahead and 4×
 true-peak detection (BS.1770-4 Annex 2) in its detector; it adds 77
 samples of latency at 48 kHz, reported on its `latency` port. PipeWire 1.6
-reads that port but does not add it to the node's Latency parameter. The engine passes the sink volume to BigLoud's `volume_l` and
-`volume_r` controls (`capture.volumes`), ahead of the limiter, and keeps the
-stream's soft volume at 1. BigBass and BigClarity build their harmonics with
+reads that port but does not add it to the node's Latency parameter. The
+device's software volume reaches BigLoud's `volume_l` and `volume_r`
+controls (`capture.volumes`), ahead of the limiter; a hardware volume acts
+after the chain. BigBass and BigClarity build their harmonics with
 Chebyshev polynomials of the band normalised by its peak envelope; BigClarity
 band-limits its input to a quarter of the sample rate, so its 2nd harmonic
 cannot alias. Every control of the six Rust modules ramps over 20 ms; BigEq
@@ -195,15 +217,8 @@ of GTK critical errors. All child processes are stopped on exit.
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.
 
-## Legacy pw-cli profile boundary
+## Profile writes
 
-Older `pw-cli` versions use a fixed 1024-byte POD buffer for `set-param`.
-The daemon partitions profile updates into bounded batches without splitting
-stereo aliases. The Rust regression test checks a conservative encoded-size
-bound. Profile selection is committed only after all batches succeed.
-
-The private-session test injects one failure in the second profile batch,
-then confirms every live control returns to the previous state and the cached
-profile remains unchanged. If restoration fails because the graph is gone,
-the daemon retries only the previous confirmed cache. Multiple batches do
-not imply a sample-synchronous, globally atomic profile change.
+A profile reaches a device graph in one `Props` update. When `pw-cli` reports
+an error, the daemon keeps the confirmed controls and profile; the session
+test injects such a failure for a control and for a profile.

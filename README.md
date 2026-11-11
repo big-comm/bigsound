@@ -6,16 +6,17 @@
 
 Processamento de áudio para todo o sistema no BigCommunity/BigLinux, com
 PipeWire, seis módulos DSP em Rust, espacialização HRTF e interface
-GTK4/libadwaita. Funciona
-com navegadores, players, jogos e chamadas quando **BigSound (DSP)** está
-selecionado como saída do sistema.
+GTK4/libadwaita. O processamento roda dentro do dispositivo de saída em uso
+(alto-falantes, fones, Bluetooth), sem criar outra saída: navegadores,
+players, jogos e chamadas passam por ele, e a saída escolhida no menu de som
+do sistema continua sendo a saída.
 
 ## Interface
 
 ### Principal
 
-Escolha um perfil, confirme a saída e ajuste grave, brilho, espaço estéreo e
-compressão. O perfil **BigSound** é o ponto de partida equilibrado.
+Escolha um perfil, veja qual dispositivo está sendo processado e ajuste
+grave, brilho, espaço estéreo e compressão. O perfil **BigSound** é o ponto de partida equilibrado.
 
 **Tema claro**
 
@@ -77,7 +78,8 @@ desktop do usuário foi capturado. Clique nas imagens para ver os originais.
 
 ## Instalação
 
-Requer Linux com PipeWire, GTK4, libadwaita ≥ 1.4, gettext e Rust/Cargo.
+Requer Linux com PipeWire ≥ 1.6.10, WirePlumber ≥ 0.5.18, GTK4,
+libadwaita ≥ 1.4, gettext e Rust/Cargo.
 
 ### Arch / BigCommunity
 
@@ -87,14 +89,15 @@ compilar a receita do pacote, que baixa a versão publicada em `big-comm/bigsoun
 ```bash
 cd pkgbuild
 makepkg -si
-systemctl --user start bigsound-filter-chain.service bigsound-daemon.service
+systemctl --user restart wireplumber.service
+systemctl --user start bigsound-daemon.service
 ```
 
-A receita instala plugins LADSPA, o motor de áudio, daemon, interface,
-traduções, perfis e integração. O motor (`bigsound-filter-chain.service`)
-sobe junto com o PipeWire e o daemon a cada login; o `systemctl` acima só
-evita sair da sessão logo após instalar. Com os dois ativos, o BigSound
-passa a ser a saída do sistema automaticamente.
+A receita instala os plugins LADSPA, o script e a configuração do
+WirePlumber que colocam a cadeia dentro dos dispositivos de saída, o daemon,
+a interface, traduções e perfis. O WirePlumber lê o script ao iniciar e o
+daemon sobe a cada login; os comandos acima só evitam sair da sessão logo
+após instalar.
 
 ### Compilação e instalação local
 
@@ -102,42 +105,39 @@ passa a ser a saída do sistema automaticamente.
 ./scripts/install.sh
 ```
 
-O instalador compila com o lockfile e tenta instalar os plugins no usuário;
-a alternativa em `/usr/lib/ladspa` requer sudo. Ele instala e inicia o motor
-de áudio e o daemon na sessão do usuário, e remove a configuração antiga em
-`~/.config/pipewire/filter-chain.conf.d/10-bigsound.conf`, que criaria um
-segundo sink "BigSound".
+O instalador compila com o lockfile e instala tudo no usuário, sem sudo:
+plugins em `~/.local/lib/ladspa`, o script do WirePlumber em
+`~/.local/share/wireplumber/scripts/bigsound/` e a configuração em
+`~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf`. O PipeWire só
+carrega plugins de um grafo de dispositivo a partir do seu caminho LADSPA,
+então o instalador acrescenta `~/.local/lib/ladspa` a ele em
+`~/.config/environment.d/60-bigsound-ladspa.conf`. Ele inicia o daemon,
+remove o motor de áudio de versões anteriores (o sink "BigSound") e mostra
+como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
 
 ## Uso
 
 1. Use o som normalmente: com **Processar o áudio do sistema** ligado (padrão),
-   todo o áudio passa pelo BigSound.
-2. Abra o aplicativo e escolha um perfil na aba **Principal**.
-3. Deixe a saída física em **Automático** ou fixe seus alto-falantes/fones.
+   o dispositivo em uso toca com o BigSound.
+2. Abra o aplicativo e escolha um perfil na aba **Principal**; ela mostra o
+   dispositivo processado.
+3. Troque de alto-falante ou fone no **menu de som** do sistema, como sempre.
 4. Use **Avançado** para parâmetros específicos.
 
 ### Trocar de alto-falante ou fone
 
-Em **Automático**, a troca é automática, no laptop ou no desktop:
-
-| O que você faz | O que o BigSound faz |
-|---|---|
-| Liga uma caixa ou fone **Bluetooth** | Passa a tocar nele e aplica o perfil Bluetooth |
-| Desliga o Bluetooth | Volta para a saída anterior (alto-falante do laptop, P2, USB…) |
-| Escolhe uma saída no **menu de som** do sistema | Toca nela, **continuando a processar** |
-| Pluga um dispositivo USB ou liga um monitor HDMI | Nada muda sozinho: escolha-o no menu de som, se quiser |
-
-Cada troca aplica o perfil do tipo de dispositivo (Laptop Speaker, Headphones,
-Bluetooth, HDMI / TV ou o perfil BigSound). USB e HDMI não assumem sozinhos
-porque microfones USB costumam ter saída de fone e monitores criam saídas ao
-ligar. Se nenhuma saída lembrada estiver conectada, vale a prioridade do
-PipeWire/WirePlumber. Uma saída **fixada** no aplicativo não muda com
-conexões, só com uma escolha explícita no menu de som.
+O BigSound processa a saída padrão do sistema, a escolhida no menu de som:
+trocar de dispositivo ali troca o dispositivo processado, e conectar ou
+desconectar um dispositivo segue a política do sistema (WirePlumber). Cada
+troca aplica o perfil do tipo de dispositivo (Laptop Speaker, Headphones,
+Bluetooth, HDMI / TV ou o perfil BigSound). Os demais dispositivos também
+carregam a cadeia, cada um com o seu perfil, para o caso de um aplicativo
+tocar direto neles. Saídas virtuais (filtros, loopbacks, rede) não são
+processadas; se uma delas for a saída padrão, a interface diz isso.
 
 Para ouvir **sem** processamento, desligue **Processar o áudio do sistema** no
-aplicativo (ou `bigsound disable`): o som vai direto para o dispositivo em
-uso. Escolher **BigSound (DSP)** no menu de som, ou `bigsound enable`, liga
-de novo.
+aplicativo (ou `bigsound disable`): a cadeia sai de todos os dispositivos
+na hora, com o som tocando. `bigsound enable` liga de novo.
 
 O botão de restauração reaplica o **perfil selecionado inteiro**, incluindo
 os controles avançados; ele fica ativo quando o perfil está ajustado.
@@ -148,11 +148,9 @@ acontecem. Nenhuma chamada D-Bus espera na thread GTK; escritas são
 serializadas e movimentos consecutivos dos sliders são agrupados. Falhas
 são exibidas e os controles voltam ao estado confirmado pelo daemon.
 
-Enquanto o motor de áudio não está pronto, a janela mostra o motivo no
-lugar dos controles: **iniciando**; **parado** ou **não instalado**, com a
-explicação do systemd e o botão **Tentar novamente**, que inicia o motor;
-**desativado** (mascarado), com o comando que o reativa; ou o **serviço do
-BigSound indisponível**. Os controles voltam sozinhos quando o motor sobe.
+Se o daemon não responde, a janela mostra **serviço do BigSound
+indisponível** no lugar dos controles, com o comando que o inicia; os
+controles voltam sozinhos quando ele responde.
 
 | Objetivo | Perfil |
 |---|---|
@@ -174,12 +172,10 @@ BigSound indisponível**. Os controles voltam sozinhos quando o motor sobe.
 
 Esses nomes são os identificadores usados na CLI; a interface os traduz.
 Há 15 perfis. Cinco perfis de dispositivo e o fallback permitem seleção
-automática conforme a saída. Um dispositivo fixado evita que outra saída
-de maior prioridade altere o destino escolhido.
+automática conforme a saída.
 
 ```bash
 bigsound status
-bigsound engine start
 bigsound enable
 bigsound disable
 bigsound show
@@ -188,18 +184,12 @@ bigsound profile apply "Voice / Podcast"
 bigsound set bigclarity:mix 0.2
 bigsound set bighrtf:mode 1
 bigsound set bigeq:1k 3
-bigsound output list
-bigsound output set <node.name>
-bigsound output auto
 bigsound profile save "Meu ajuste"
 ```
 
-`bigsound status` mostra também o estado do motor de áudio: `running`,
-`starting`, `failed` (com o motivo do systemd), `masked` ou `missing`.
-Enquanto o motor não roda, o BigSound não assume a saída do sistema; o som
-segue pela saída escolhida pelo WirePlumber. `bigsound engine start` inicia
-o motor de novo depois de uma falha. Um motor mascarado só volta com
-`systemctl --user unmask bigsound-filter-chain.service`.
+`bigsound status` mostra se o processamento está ligado, o dispositivo
+processado e se o grafo dele já rodou (`graph: live`; um grafo só informa
+seus controles depois de tocar algo).
 
 Perfis personalizados ficam em `~/.config/bigsound/profiles/`, ou no diretório
 correspondente a `XDG_CONFIG_HOME`. Reabra a interface para incluir um perfil
@@ -239,11 +229,13 @@ flowchart LR
 | BigEq | Equalizador RBJ: shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
 | BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4× |
 
-O áudio passa pelo motor do BigSound: um processo próprio do PipeWire
-(`bigsound-filter-chain.service`, configuração em
-`/usr/share/pipewire/bigsound-filter-chain.conf`) que roda a cadeia com o
-módulo filter-chain. O daemon gerencia parâmetros,
-perfis e roteamento via D-Bus; não processa as amostras. Cada módulo BigX é um
+A cadeia roda dentro do conversor de cada dispositivo de saída ALSA ou
+Bluetooth, como um grafo de filtros do PipeWire. O script
+`bigsound/processing.lua` do WirePlumber carrega o grafo descrito em
+`/usr/share/wireplumber/wireplumber.conf.d/80-bigsound.conf` enquanto existe
+o nó `bigsound-processing`, que o daemon cria ao ligar o processamento e
+remove ao desligar. O daemon gerencia parâmetros e perfis via D-Bus e os
+envia a cada grafo; não processa as amostras. Cada módulo BigX é um
 plugin LADSPA independente; a HRTF usa o convolver e o mixer embutidos do
 PipeWire. O processamento DSP validado não aloca memória
 durante processamento, atualização de parâmetros ou reset.
@@ -252,8 +244,9 @@ Compare efeitos em volume moderado e com loudness equivalente. O limiter
 olha 1,5 ms adiante e detecta picos entre amostras com sobreamostragem 4×
 (BS.1770-4): a saída fica no teto com tolerância de 0,1 dB, e o limiter
 acrescenta cerca de 1,6 ms de latência (77 amostras a 48 kHz). O volume
-do sistema é aplicado dentro do BigLoud, antes do limiter, então aumentá-lo
-não ultrapassa o teto. Os
+que o dispositivo aplica por software entra no BigLoud, antes do limiter,
+então aumentá-lo não ultrapassa o teto; o volume de hardware vem depois da
+cadeia. Os
 harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
 banda normalizada, sem intermodulação; o BigClarity limita a banda a um
 quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
