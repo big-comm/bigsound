@@ -3,8 +3,7 @@
   "description": "Aggressive bass synthesis + heavy compression for tiny rolled-off speakers; no crossfeed (room provides it physically)",
   "match_patterns": [
     "alsa_output\\.pci-.*::analog-output-speaker$",
-    "alsa_output\\..*\\.HiFi__Speaker__sink",
-    "alsa_output\\.pci-.*\\.analog-stereo$"
+    "alsa_output\\..*\\.HiFi__Speaker[_0-9]*__sink"
   ],
   "priority": -40,
   "params": {

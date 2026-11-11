@@ -7,9 +7,9 @@ the private XDG_CONFIG_HOME and XDG_DATA_HOME, then the daemon, an
 application playing a tone, and fake output devices whose names, APIs and
 priorities match what WirePlumber gives real hardware:
 
-    laptop speakers                  alsa_output.pci-...analog-stereo   1009
-    Bluetooth speaker                bluez_output.<address>.1           1010
-    USB microphone with a jack       alsa_output.usb-...analog-stereo   1109
+    laptop speakers (UCM)            alsa_output.pci-...HiFi__Speaker__sink   1009
+    Bluetooth speaker                bluez_output.<address>.1                 1010
+    USB microphone with a jack       alsa_output.usb-...analog-stereo         1109
 
 The laptop speakers are a pipe sink whose output the test reads, so the
 processed and the dry sound are measured. The other devices are null sinks;
@@ -36,11 +36,13 @@ import threading
 import time
 import wave
 
-LAPTOP = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
+LAPTOP = 'alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__Speaker__sink'
 SPEAKER = 'bluez_output.00_1A_7D_DA_71_13.1'
 USB_MICROPHONE = 'alsa_output.usb-Generic_USB_Microphone-00.analog-stereo'
 PRIORITY = {LAPTOP: 1009, SPEAKER: 1010, USB_MICROPHONE: 1109}
 API = {LAPTOP: 'alsa', SPEAKER: 'bluez5', USB_MICROPHONE: 'alsa'}
+# BlueZ always declares one; the ALSA devices here declare none.
+FORM_FACTOR = {SPEAKER: 'speaker'}
 # Profiles auto-applied for these names (crates/daemon/data/profiles). The USB
 # name carries no port, so it falls back to the BigSound profile.
 PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound'}
@@ -226,6 +228,8 @@ class Machine:
     def connect(self, device):
         props = {'device.api': API[device], 'priority.session': PRIORITY[device],
                  'priority.driver': PRIORITY[device]}
+        if device in FORM_FACTOR:
+            props['device.form-factor'] = FORM_FACTOR[device]
         if device == LAPTOP:
             fifo = self.tmp / 'laptop.fifo'
             self.run('pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={device}',

@@ -1408,21 +1408,76 @@ mod tests {
     }
 
     #[test]
-    fn bluetooth_headphones_get_headphone_profile() {
+    fn devices_get_their_kind_of_profile() {
         let profiles = bundled_profiles();
-        let matched = |id: &str| find_matching_profile(&profiles, id).map(|p| p.name.as_str());
-        assert_eq!(
-            matched("headphone@bluez_output.AA_BB.1"),
-            Some("Headphones")
-        );
-        assert_eq!(matched("headset@bluez_output.AA_BB.1"), Some("Headphones"));
-        assert_eq!(matched("speaker@bluez_output.AA_BB.1"), Some("Bluetooth"));
-        assert_eq!(matched("computer@bluez_output.AA_BB.1"), Some("Bluetooth"));
-        assert_eq!(matched("bluez_output.AA_BB.1"), Some("Bluetooth"));
-        assert_eq!(
-            matched("internal@alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-speaker"),
-            Some("Laptop Speaker")
-        );
+        let ucm = "alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic";
+        let pci = "alsa_output.pci-0000_00_1f.3.analog-stereo";
+        let usb = "alsa_output.usb-Generic_USB_Audio-00";
+        for (text, expected) in [
+            (
+                "headphone@bluez_output.00_1B_66_A1_B2_C3.1",
+                Some("Headphones"),
+            ),
+            (
+                "headset@bluez_output.00_1B_66_A1_B2_C3.1",
+                Some("Headphones"),
+            ),
+            (
+                "speaker@bluez_output.00_1B_66_A1_B2_C3.1",
+                Some("Bluetooth"),
+            ),
+            (
+                "portable@bluez_output.00_1B_66_A1_B2_C3.1",
+                Some("Bluetooth"),
+            ),
+            (
+                "hands-free@bluez_output.00_1B_66_A1_B2_C3.1",
+                Some("Bluetooth"),
+            ),
+            (
+                "unknown@bluez_output.00_1B_66_A1_B2_C3.1",
+                Some("Bluetooth"),
+            ),
+            (
+                &format!("internal@{pci}::analog-output-speaker"),
+                Some("Laptop Speaker"),
+            ),
+            (
+                &format!("internal@{pci}::analog-output-headphones"),
+                Some("Headphones"),
+            ),
+            (&format!("{pci}::analog-output-lineout"), None),
+            (pci, None),
+            (
+                &format!("internal@{ucm}.HiFi__Speaker__sink::[Out] Speaker"),
+                Some("Laptop Speaker"),
+            ),
+            (
+                &format!("internal@{ucm}.HiFi__Headphones__sink::[Out] Headphones"),
+                Some("Headphones"),
+            ),
+            (
+                &format!("internal@{ucm}.HiFi__HDMI1__sink::[Out] HDMI1"),
+                Some("HDMI / TV"),
+            ),
+            (
+                "alsa_output.pci-0000_01_00.1.hdmi-stereo::hdmi-output-0",
+                Some("HDMI / TV"),
+            ),
+            (
+                &format!("headset@{usb}.analog-stereo::analog-output"),
+                Some("Headphones"),
+            ),
+            (
+                &format!("{usb}.analog-stereo::usb-gaming-headset-output-stereo"),
+                Some("Headphones"),
+            ),
+            (&format!("speaker@{usb}.analog-stereo::analog-output"), None),
+            (&format!("{usb}.iec958-stereo::iec958-stereo-output"), None),
+        ] {
+            let matched = find_matching_profile(&profiles, text).map(|p| p.name.as_str());
+            assert_eq!(matched, expected, "{text}");
+        }
     }
 
     #[test]
