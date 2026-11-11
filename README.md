@@ -79,8 +79,8 @@ desktop do usuário foi capturado. Clique nas imagens para ver os originais.
 
 ## Instalação
 
-Requer Linux com PipeWire ≥ 1.6.10, WirePlumber ≥ 0.5.18, GTK4,
-libadwaita ≥ 1.4, gettext e Rust/Cargo.
+Requer Linux com PipeWire ≥ 1.6.10, WirePlumber ≥ 0.5.18, GTK ≥ 4.22,
+libadwaita ≥ 1.9, gettext e Rust/Cargo.
 
 ### Arch / BigCommunity
 

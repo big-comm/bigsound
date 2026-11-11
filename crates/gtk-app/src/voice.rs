@@ -294,7 +294,7 @@ impl VoicePage {
             } else {
                 &stream.icon
             }));
-            row.switch.set_active(stream.cleaned);
+            big_gtk_kit::switch::set_active(&row.switch, stream.cleaned);
             row.switch
                 .update_property(&[gtk::accessible::Property::Label(
                     &tr("Clean the voices of {stream}").replace("{stream}", title),

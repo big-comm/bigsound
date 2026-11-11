@@ -56,16 +56,11 @@ fn tr(s: &str) -> String {
 
 /// Show failed writes in the UI instead of presenting them as successful.
 fn show_bus_error(widget: &impl IsA<gtk::Widget>, error: &str) {
-    if let Some(window) = widget
-        .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok())
-    {
-        let dialog =
-            adw::MessageDialog::new(Some(&window), Some(&tr("Audio update failed")), Some(error));
-        dialog.add_response("close", &tr("Close"));
-        dialog.set_close_response("close");
-        dialog.present();
-    }
+    let alert =
+        big_gtk_kit::alert::Alert::new(Some(widget), Some(&tr("Audio update failed")), Some(error));
+    alert.add_response("close", &tr("Close"));
+    alert.set_close_response("close");
+    alert.present();
 }
 
 const HRTF_MODE: &str = "bighrtf:mode";
@@ -89,7 +84,7 @@ const BASIC_PARAMS: &[&str] = &[
 /// declared here travel with the binary so the dialog matches the
 /// version the user is actually running, regardless of how the package
 /// was assembled.
-fn show_about_window(parent: &impl IsA<gtk::Window>) {
+fn show_about_window(parent: &impl IsA<gtk::Widget>) {
     let comments = tr(concat!(
         "System-wide audio enhancement for BigCommunity.\n\n",
         "A Rust DSP chain — BigBass (psychoacoustic bass harmonics), ",
@@ -102,9 +97,7 @@ fn show_about_window(parent: &impl IsA<gtk::Window>) {
         "Atmos / Cinema.",
     ));
 
-    let about = adw::AboutWindow::builder()
-        .transient_for(parent)
-        .modal(true)
+    let about = adw::AboutDialog::builder()
         .application_name("BigSound")
         .application_icon("com.bigcommunity.BigSound")
         .version(env!("CARGO_PKG_VERSION"))
@@ -142,7 +135,7 @@ fn show_about_window(parent: &impl IsA<gtk::Window>) {
     // handling of `set_translator_credits`. Empty single-line section.
     about.add_credit_section(Some(&tr("Translation")), &["BigCommunity Team"]);
 
-    about.present();
+    about.present(Some(parent));
 }
 
 #[derive(Clone)]
@@ -335,7 +328,7 @@ fn build_window(app: &adw::Application) {
             _ => glib::Propagation::Proceed,
         });
     }
-    let stack = adw::ViewStack::new();
+    let stack = gtk::Stack::new();
     stack.set_vexpand(true);
     let mut view_actions = Vec::new();
     for (name, view, accelerator) in [
@@ -381,11 +374,6 @@ fn build_window(app: &adw::Application) {
         }
     });
     header.pack_end(&about);
-    let switcher = adw::ViewSwitcher::builder()
-        .stack(&stack)
-        .policy(adw::ViewSwitcherPolicy::Wide)
-        .build();
-    header.set_title_widget(Some(&switcher));
     main_box.append(&header);
 
     let main = adw::PreferencesPage::new();
@@ -487,7 +475,7 @@ fn build_window(app: &adw::Application) {
         ));
     }
     main.add(&basic);
-    stack.add_titled_with_icon(&main, Some("main"), &tr("Main"), "audio-speakers-symbolic");
+    stack.add_titled(&main, Some("main"), &tr("Main"));
 
     let advanced = adw::PreferencesPage::new();
     let context = adw::PreferencesGroup::builder()
@@ -509,20 +497,12 @@ fn build_window(app: &adw::Application) {
         }
         advanced.add(&group);
     }
-    stack.add_titled_with_icon(
-        &advanced,
-        Some("advanced"),
-        &tr("Advanced"),
-        "preferences-system-symbolic",
-    );
+    stack.add_titled(&advanced, Some("advanced"), &tr("Advanced"));
     let voice = voice::VoicePage::new(dispatch.clone(), updating.clone());
-    stack.add_titled_with_icon(
-        &voice.page,
-        Some("voice"),
-        &tr("Voice cleanup"),
-        "audio-input-microphone-symbolic",
-    );
+    stack.add_titled(&voice.page, Some("voice"), &tr("Voice cleanup"));
     stack.set_visible_child_name("main");
+    let switcher = big_gtk_kit::view_switcher::toggles_for(&stack, false);
+    header.set_title_widget(Some(&switcher));
 
     let status = adw::StatusPage::new();
     status.set_vexpand(true);
@@ -636,7 +616,9 @@ fn build_window(app: &adw::Application) {
                 if let Some(value) = state.parameters.get(spec.param) {
                     match widget {
                         Control::Scale(scale) => scale.set_value(*value),
-                        Control::Switch(switch) => switch.set_active(*value > 0.5),
+                        Control::Switch(switch) => {
+                            big_gtk_kit::switch::set_active(switch, *value > 0.5)
+                        }
                         Control::Choice(choice) => choice.set_selected(*value as u32),
                     }
                 }
@@ -682,6 +664,7 @@ fn build_window(app: &adw::Application) {
 fn main() -> glib::ExitCode {
     init_i18n();
     let app = adw::Application::builder().application_id(APP_ID).build();
+    app.connect_startup(|_| big_gtk_kit::install());
     app.connect_activate(|app| {
         if let Some(window) = app.active_window() {
             window.present();
