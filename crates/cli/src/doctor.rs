@@ -217,6 +217,9 @@ fn hosts(dump: &[serde_json::Value]) -> Vec<(&'static str, u64)> {
             _ => {}
         }
     }
+    // WirePlumber 0.5.16+ opens a second connection from the same process.
+    hosts.sort_unstable();
+    hosts.dedup();
     hosts
 }
 
@@ -421,6 +424,14 @@ pub async fn run() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_host_per_process() {
+        let client = serde_json::json!({"type": "PipeWire:Interface:Client",
+            "info": {"props": {"application.process.binary": "wireplumber", "application.process.id": 7}}});
+        let dump = vec![client.clone(), client];
+        assert_eq!(hosts(&dump), [("WirePlumber", 7)]);
+    }
 
     #[test]
     fn drop_in_plugins_pair_with_labels() {
