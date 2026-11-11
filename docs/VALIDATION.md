@@ -61,9 +61,9 @@ and leave it idle for 60 s: no process is spawned.
 |---|---|---|
 | Unit tests | filters, delay, peak safety, invalid values, subprocess deadlines, persistence and control validation | deterministic inputs, not all numerical possibilities |
 | Full DSP chain | all 15 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling | the Rust modules only; the HRTF stage runs in PipeWire. The chain check uses sample peaks; true peaks are checked per module |
-| DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigEq magnitude within 0.1 dB of the cookbook bands at 48 and 44.1 kHz, gain changes without a step; BigLoud clean bass under compression and true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase | steady test tones, not programme material |
+| DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigEq magnitude within 0.1 dB of the cookbook bands at 48 and 44.1 kHz, gain changes without a step; BigLoud clean bass under compression, true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase, the lookahead bound at limiter releases of 5, 10, 50 and 200 ms, and a release change without a gain step | steady test tones, not programme material |
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
-| LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes | assumes host supplies valid non-null pointers and adequate buffer lengths |
+| LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls, concurrent requests, profile persistence, failed-write rollback, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
 | Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
@@ -110,7 +110,9 @@ controls (`capture.volumes`), ahead of the limiter; a hardware volume acts
 after the chain. BigBass and BigClarity build their harmonics with
 Chebyshev polynomials of the band normalised by its peak envelope; BigClarity
 band-limits its input to a quarter of the sample rate, so its 2nd harmonic
-cannot alias. Every control of the six Rust modules ramps over 20 ms; BigEq
+cannot alias. Every control of the six Rust modules ramps over 20 ms, except
+BigLoud's `release_ms`, a time constant: a new release changes how fast the
+gain recovers from where it is, so the gain never steps. BigEq
 recomputes its coefficients every 8 samples while a gain ramps and keeps
 the filter state. PipeWire's mixer takes a new gain at once, so the daemon
 crossfades an HRTF mode change in 16 steps. Crossfeed is first-order

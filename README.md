@@ -32,10 +32,11 @@ grave, brilho, espaço estéreo e compressão. O perfil **BigSound** é o ponto 
 
 ### Avançado
 
-Os **24 controles** ficam organizados por módulo: síntese de grave, exciter
+Os **25 controles** ficam organizados por módulo: síntese de grave, exciter
 de agudos, imagem estéreo, crossfeed, espacialização para fones, equalizador
 e dinâmica/saída. Frequências, drive, mix, atraso, as seis bandas do
-equalizador e teto de pico ficam disponíveis sem ocupar a tela principal.
+equalizador, teto de pico e liberação do limitador ficam disponíveis sem
+ocupar a tela principal.
 
 **Tema claro**
 
@@ -246,11 +247,14 @@ olha 1,5 ms adiante e detecta picos entre amostras com sobreamostragem 4×
 acrescenta cerca de 1,6 ms de latência (77 amostras a 48 kHz). O volume
 que o dispositivo aplica por software entra no BigLoud, antes do limiter,
 então aumentá-lo não ultrapassa o teto; o volume de hardware vem depois da
-cadeia. Os
+cadeia. A liberação do limitador (5–200 ms) é o tempo que o volume leva para
+voltar depois de um pico: mais curta, a música soa mais densa e alta, com os
+instrumentos baixos mais à frente; mais longa, soa mais limpa. Os
 harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
 banda normalizada, sem intermodulação; o BigClarity limita a banda a um
 quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
-Os controles dos módulos BigX mudam em rampas de 20 ms, sem cliques. O
+Os controles dos módulos BigX mudam em rampas de 20 ms, sem cliques; a
+liberação muda só a velocidade da recuperação, a partir do ganho atual. O
 mixer embutido do PipeWire troca os ganhos de uma vez, então o daemon passa
 de um modo de espacialização a outro em 16 passos (cerca de 0,4 s).
 Largura acima de 1,5 pode alterar a fase de material panoramizado. O atraso
@@ -266,7 +270,8 @@ equaliza o centro (L=R) e o lateral (L−R) para o voicing de referência para
 fones: grave mono e encorpado, médios recuados em 700 Hz–1 kHz, presença e
 brilho realçados. O perfil Headphones usa o modo intenso com o equalizador
 na curva de referência e desliga grave sintético, exciter, crossfeed e
-compressão; o limiter continua como proteção, com teto de 0 dBTP. Headphones - Cinema também usa
+compressão; o limiter continua como proteção, com teto de 0 dBTP e
+liberação de 10 ms (50 ms nos demais perfis). Headphones - Cinema também usa
 o modo intenso; os demais perfis deixam a espacialização desligada e o
 equalizador plano.
 **Atmos / Cinema** é um preset estéreo, sem decodificação Dolby Atmos.
@@ -275,7 +280,9 @@ Processamento de Bluetooth não recupera informação descartada pelo codec.
 Perfis salvos antes desta versão guardavam o atraso total do crossfeed; ao
 carregá-los, o BigSound subtrai o atraso do filtro (280 µs com corte em
 700 Hz viram 53 µs). Perfis salvos antes da espacialização carregam com ela
-desligada e o equalizador plano.
+desligada e o equalizador plano. Perfis salvos e ajustes por dispositivo
+anteriores ao controle de liberação do limitador carregam com 50 ms, a
+liberação que tocavam.
 
 ## Desenvolvimento e validação
 
