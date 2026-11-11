@@ -11,11 +11,12 @@ cargo test --workspace --locked --target-dir "$target_dir" | tee "$evidence_dir/
 cargo build --workspace --release --locked --target-dir "$target_dir"
 python3 scripts/test-ladspa.py "$target_dir/release" | tee "$evidence_dir/ladspa.txt"
 "$target_dir/release/bigsound-qa" "${BIGSOUND_STRESS_SECONDS:-30}" | tee "$evidence_dir/performance.csv"
-for shell_source in scripts/*.sh pkgbuild/PKGBUILD; do
+for shell_source in scripts/*.sh pkgbuild/PKGBUILD pkgbuild/bigsound.install; do
     bash -n "$shell_source"
 done
 if command -v shellcheck >/dev/null; then
     shellcheck scripts/*.sh
+    shellcheck --shell=bash pkgbuild/bigsound.install
     # makepkg provides the package metadata and srcdir/pkgdir variables,
     # and runs each function with errexit, so a failed cd stops it.
     shellcheck --shell=bash --exclude=SC2034,SC2154,SC2164 pkgbuild/PKGBUILD

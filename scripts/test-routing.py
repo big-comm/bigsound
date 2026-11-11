@@ -1,104 +1,153 @@
 #!/usr/bin/env python3
-"""Automatic output switching with a real session manager, in private D-Bus/PipeWire.
+"""Processing inside the device in use, with a real session manager, in private D-Bus/PipeWire.
 
-scripts/test-session.py links nodes by hand, so it cannot see routing policy.
-This test starts WirePlumber and pipewire-pulse (hardware monitors disabled),
-the daemon, an application playing audio, and fake output devices whose names
-and priorities match what WirePlumber gives real hardware:
+This test starts PipeWire, WirePlumber (hardware monitors disabled) and
+pipewire-pulse with BigSound's WirePlumber drop-in and script installed in
+the private XDG_CONFIG_HOME and XDG_DATA_HOME, then the daemon, an
+application playing a tone, and fake output devices whose names, APIs and
+priorities match what WirePlumber gives real hardware:
 
-    laptop speakers / desktop jack   alsa_output.pci-...analog-stereo   1009
-    Bluetooth speaker or headphones  bluez_output.<address>.1           1010
-    USB headset or microphone jack   alsa_output.usb-...analog-stereo   1109
+    laptop speakers                  alsa_output.pci-...analog-stereo   1009
+    Bluetooth speaker                bluez_output.<address>.1           1010
+    USB microphone with a jack       alsa_output.usb-...analog-stereo   1109
 
-Two machines are simulated: a laptop that gains a Bluetooth speaker, and the
-desktop where the v0.7.2 bug was reported (a USB microphone with a headphone
-jack outranked the Bluetooth speaker, so BigSound played on the wrong device,
-and choosing the speaker in the sound menu bypassed BigSound).
+The laptop speakers are a pipe sink whose output the test reads, so the
+processed and the dry sound are measured. The other devices are null sinks;
+their graphs are checked through the controls they report in Props.
 
-Every check waits for the whole path and requires it to hold for a second,
-several of the daemon's 250 ms event batches: the application plays into
-BigSound (or directly into the device when processing is off), BigSound
-plays into exactly one device, and the profile for that kind of device is
-active.
+Every check waits for the whole state and requires it to hold for a second,
+several of the daemon's 250 ms event batches: the application plays on the
+default device, the profile for that kind of device is active, no BigSound
+sink exists, and the devices' graphs hold each device's own controls.
 
 Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
-pw-metadata/pw-dump/pw-cat, dbus-run-session, stdbuf and PyGObject (for
-scripts/fake-systemd.py). No physical device is touched.
+pw-dump/pw-cat and dbus-run-session. No physical device is touched.
 """
 import array
 import json
+import math
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 
-# A private config name: PipeWire also merges `<name>.conf.d` drop-ins from
-# every config directory, and an installed package owns the stock name.
-CHAIN_CONFIG = 'bigsound-test-chain.conf'
-
 LAPTOP = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
-USB_HEADSET = 'alsa_output.usb-Kingston_HyperX_QuadCast_S-00.analog-stereo'
-USB_MICROPHONE = 'alsa_output.usb-Generic_USB_Microphone-00.analog-stereo'
 SPEAKER = 'bluez_output.00_1A_7D_DA_71_13.1'
-HEADPHONES = 'bluez_output.00_1B_66_A1_B2_C3.1'
-PRIORITY = {LAPTOP: 1009, SPEAKER: 1010, HEADPHONES: 1010, USB_HEADSET: 1109, USB_MICROPHONE: 1109}
+USB_MICROPHONE = 'alsa_output.usb-Generic_USB_Microphone-00.analog-stereo'
+PRIORITY = {LAPTOP: 1009, SPEAKER: 1010, USB_MICROPHONE: 1109}
+API = {LAPTOP: 'alsa', SPEAKER: 'bluez5', USB_MICROPHONE: 'alsa'}
 # Profiles auto-applied for these names (crates/daemon/data/profiles). The USB
-# names carry no port in this test, so they fall back to the BigSound profile.
-PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', HEADPHONES: 'Bluetooth',
-           USB_HEADSET: 'BigSound', USB_MICROPHONE: 'BigSound'}
+# name carries no port, so it falls back to the BigSound profile.
+PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound'}
+RATE = 48000
+TONE_DB = -23
 
 
-def write_chain_config(config_home, target, root):
-    text = (root / 'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
+def write_dropin(config_home, data_home, target, root):
+    text = (root / 'configs/wireplumber/80-bigsound.conf.in').read_text()
     for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
         text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
     text = text.replace('__BIGSOUND_HRIR_DIR__', str(root / 'data/hrir'))
-    (config_home / 'pipewire').mkdir(parents=True, exist_ok=True)
-    (config_home / 'pipewire' / CHAIN_CONFIG).write_text(text)
+    dropins = config_home / 'wireplumber/wireplumber.conf.d'
+    dropins.mkdir(parents=True, exist_ok=True)
+    (dropins / '80-bigsound.conf').write_text(text)
+    scripts = data_home / 'wireplumber/scripts/bigsound'
+    scripts.mkdir(parents=True)
+    shutil.copy(root / 'configs/wireplumber/scripts/bigsound/processing.lua', scripts)
+    # CI runners have no sound hardware anyway.
+    (dropins / '90-no-hardware.conf').write_text(
+        'wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled '
+        'monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled '
+        'monitor.libcamera = disabled } }\n')
+
+
+def level_db(samples):
+    """RMS level of a sine, in dBFS."""
+    return 10 * math.log10(max(sum(x * x for x in samples) / max(len(samples), 1), 1e-20) * 2)
+
+
+def internal_controls(params):
+    """The graph controls the daemon sets for public parameters."""
+    gains = ((1, 0, 0, 0, 0), (0, 1, 1, 0, 0), (0, 0, 0, 1, 1))
+    controls = {}
+    for key, value in params.items():
+        module, control = key.split(':')
+        if key == 'bighrtf:mode':
+            for side in 'lr':
+                for i, gain in enumerate(gains[int(value)]):
+                    controls[f'hrtf_{side}:Gain {i + 1}'] = gain
+        elif module in ('bigbass', 'bigclarity'):
+            for side in 'lr':
+                controls[f'{module}_{side}:{control}'] = value
+        else:
+            controls[key] = value
+    return controls
+
+
+class Pipe:
+    """Reads a pipe sink's output and keeps its last half second, left channel."""
+
+    def __init__(self, path):
+        self.path, self.tail, self.lock = path, array.array('f'), threading.Lock()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        while not self.path.exists():
+            time.sleep(.05)
+        with open(self.path, 'rb') as fifo:
+            while chunk := fifo.read(8 * 1024):
+                samples = array.array('f')
+                samples.frombytes(chunk[:len(chunk) // 8 * 8])
+                with self.lock:
+                    self.tail.extend(samples[0::2])
+                    del self.tail[:-RATE // 2]
+
+    def level(self):
+        time.sleep(.6)
+        with self.lock:
+            return level_db(self.tail)
 
 
 class Machine:
     """One private audio session: PipeWire, WirePlumber, pulse, BigSound, an app."""
 
-    def __init__(self, name, target, root, tmp):
-        self.name, self.target, self.root, self.tmp = name, target, root, tmp
-        self.children, self.logs = [], []
+    def __init__(self, target, root, tmp):
+        self.target, self.root, self.tmp = target, root, tmp
+        self.children, self.logs, self.pipes = [], [], {}
         runtime = tmp / 'runtime'
         runtime.mkdir(mode=0o700)
         self.runtime = runtime
         self.config = tmp / 'config'
-        self.history = self.config / 'bigsound/output-history'
         self.adjustments = self.config / 'bigsound/device-controls.json'
+        # PipeWire loads the plugins of a converter graph only from its
+        # LADSPA search path.
         self.env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
-                        XDG_CONFIG_HOME=str(self.config), XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C',
+                        XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=str(tmp / 'data'),
+                        XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C',
+                        LADSPA_PATH=str(target),
                         DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
         self.env.pop('PULSE_SERVER', None)
-        dropin = self.config / 'wireplumber/wireplumber.conf.d'
-        dropin.mkdir(parents=True)
-        # WirePlumber 0.5 syntax; older versions ignore it, and CI runners have
-        # no sound hardware anyway.
-        (dropin / '90-no-hardware.conf').write_text(
-            'wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled '
-            'monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled '
-            'monitor.libcamera = disabled } }\n')
-        write_chain_config(self.config, target, root)
-        # Profiles from this checkout; an installed package's profiles in
-        # /usr/share/bigsound would otherwise be the only ones on CI-less hosts
-        # and the stale ones on a developer machine.
+        write_dropin(self.config, tmp / 'data', target, root)
         profiles = self.config / 'bigsound/profiles'
         profiles.mkdir(parents=True)
+        self.profiles = {}
         for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
             shutil.copy(profile, profiles)
-        self.silence = tmp / 'silence.wav'
-        with wave.open(str(self.silence), 'wb') as wav:
-            wav.setnchannels(1)
+            data = json.loads(profile.read_text())
+            self.profiles[data['name']] = data['params']
+        self.tone = tmp / 'tone.wav'
+        amplitude = 10 ** (TONE_DB / 20) * 32767
+        with wave.open(str(self.tone), 'wb') as wav:
+            wav.setnchannels(2)
             wav.setsampwidth(2)
-            wav.setframerate(8000)
-            wav.writeframes(array.array('h', bytes(8000 * 2 * 400)).tobytes())
+            wav.setframerate(RATE)
+            wav.writeframes(array.array('h', (int(amplitude * math.sin(2 * math.pi * 1000 * (i // 2) / RATE))
+                                              for i in range(RATE * 2 * 600))).tobytes())
         self.daemon = None
 
     # -- processes -----------------------------------------------------------
@@ -124,15 +173,20 @@ class Machine:
             time.sleep(.1)
         raise AssertionError('timed out: ' + what)
 
-    def nodes(self):
+    def node_objects(self):
         try:
             dump = json.loads(self.run('pw-dump', ok=False) or '[]')
         except json.JSONDecodeError:
-            return {}
-        return {o['info']['props'].get('node.name'): o['id'] for o in dump
-                if o.get('type') == 'PipeWire:Interface:Node'}
+            return []
+        return [o for o in dump if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')]
 
-    def boot(self, devices, before_daemon=None):
+    def nodes(self):
+        return {o['info']['props'].get('node.name'): o['id'] for o in self.node_objects()}
+
+    def switch_nodes(self):
+        return [o['id'] for o in self.node_objects() if o['info']['props'].get('node.name') == 'bigsound-processing']
+
+    def boot(self, devices):
         self.start(['pipewire'], 'pipewire')
         self.wait_for(lambda: (self.runtime / 'pipewire-0').exists(), 'private PipeWire socket')
         self.start(['wireplumber'], 'wireplumber')
@@ -141,15 +195,10 @@ class Machine:
                       'pipewire-pulse')
         for device in devices:
             self.connect(device)
-        # The engine unit starts with PipeWire, as pipewire.service.wants/ does.
-        self.start([sys.executable, str(self.root / 'scripts/fake-systemd.py'), '--start', '--',
-                    'pipewire', '-c', CHAIN_CONFIG], 'engine')
-        self.wait_for(lambda: 'BigSound.output' in self.nodes(), 'BigSound engine')
-        if before_daemon:
-            before_daemon()
+        self.sound_menu(devices[0])
         self.start_daemon()
         # An application that follows the system output, like a browser.
-        self.start(['pw-cat', '--playback', '--properties', '{ node.name = test-app }', str(self.silence)], 'app')
+        self.start(['pw-cat', '--playback', '--properties', '{ node.name = test-app }', str(self.tone)], 'app')
         self.wait_for(lambda: 'test-app' in self.nodes(), 'application stream')
 
     def start_daemon(self):
@@ -175,10 +224,19 @@ class Machine:
 
     # -- user actions --------------------------------------------------------
     def connect(self, device):
-        self.run('pw-cli', 'create-node', 'adapter',
-                 '{ factory.name = support.null-audio-sink node.name = %s node.description = %s '
-                 'media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true '
-                 'priority.session = %d priority.driver = %d }' % (device, device, PRIORITY[device], PRIORITY[device]))
+        props = {'device.api': API[device], 'priority.session': PRIORITY[device],
+                 'priority.driver': PRIORITY[device]}
+        if device == LAPTOP:
+            fifo = self.tmp / 'laptop.fifo'
+            self.run('pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={device}',
+                     'format=float32le', f'rate={RATE}', 'channels=2',
+                     'sink_properties=' + ' '.join(f'{k}={v}' for k, v in props.items()))
+            self.pipes[device] = Pipe(fifo)
+        else:
+            self.run('pw-cli', 'create-node', 'adapter',
+                     '{ factory.name = support.null-audio-sink node.name = %s node.description = %s '
+                     'media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true %s }'
+                     % (device, device, ' '.join(f'{k} = {v}' for k, v in props.items())))
         self.wait_for(lambda: device in self.nodes(), device + ' appears')
 
     def disconnect(self, device):
@@ -192,11 +250,6 @@ class Machine:
     def cli(self, *args):
         return self.run(str(self.target / 'bigsound'), *args)
 
-    def daemon_log(self):
-        for log in self.logs:
-            log.flush()
-        return (self.tmp / 'daemon.log').read_text(errors='replace')
-
     # -- observations --------------------------------------------------------
     def targets(self, source):
         found, current = set(), None
@@ -207,154 +260,157 @@ class Machine:
                 found.add(current)
         return found
 
-    def state(self):
-        return {
-            'app': self.targets('test-app'),
-            'bigsound': self.targets('BigSound.output'),
-            'default': self.run('pactl', 'get-default-sink', ok=False).strip(),
-            'profile': self.run(str(self.target / 'bigsound'), 'profile', 'active', ok=False).strip(),
-        }
+    def graph_controls(self, device):
+        """The BigSound controls the device's graph reports; None before its graph has run."""
+        for o in self.node_objects():
+            if o['info']['props'].get('node.name') != device:
+                continue
+            controls = {}
+            for props in o['info'].get('params', {}).get('Props', []):
+                values = props.get('params', [])
+                for name, value in zip(values[0::2], values[1::2]):
+                    if isinstance(name, str) and ':' in name:
+                        controls[name] = float(value)
+            return controls or None
+        return None
 
-    def expect(self, device, why, processing=True, settle=1):
-        if processing:
-            wanted = {'app': {'BigSound'}, 'bigsound': {device}, 'default': 'BigSound', 'profile': PROFILE[device]}
-        else:
-            wanted = {'app': {device}, 'default': device}
+    def graph_holds(self, device, params):
+        live = self.graph_controls(device)
+        return live is not None and all(abs(live.get(name, math.nan) - value) <= 1e-4 * max(1, abs(value))
+                                        for name, value in internal_controls(params).items())
 
-        def matches(state):
-            return all(state[key] == value for key, value in wanted.items())
+    def sinks(self):
+        return {line.split('\t')[1] for line in self.run('pactl', 'list', 'short', 'sinks').splitlines()}
+
+    def describe(self, others):
+        return (f'app on {self.targets("test-app")}, default {self.run("pactl", "get-default-sink", ok=False).strip()}, '
+                f'profile {self.cli("profile", "active").strip()}, sinks {sorted(self.sinks())}, '
+                f'graphs {[(o, self.graph_controls(o)) for o in others]}')
+
+    def expect(self, device, why, others=(), settle=1):
+        """The app plays on `device` with its profile; `others` hold their own profiles."""
+        def matches():
+            return (self.targets('test-app') == {device}
+                    and self.run('pactl', 'get-default-sink', ok=False).strip() == device
+                    and self.cli('profile', 'active').strip() == PROFILE[device]
+                    and not any('bigsound' in sink.lower() for sink in self.sinks())
+                    and all(self.graph_holds(other, self.profiles[PROFILE[other]]) for other in others))
         deadline = time.monotonic() + 25
         since = None
         while time.monotonic() < deadline:
-            if matches(self.state()):
+            if matches():
                 since = since or time.monotonic()
                 if time.monotonic() - since >= settle:
-                    print(f'ok - {self.name}: {why}')
+                    print(f'ok - {why}')
                     return
             else:
                 since = None
             time.sleep(.1)
-        raise AssertionError(f'{self.name}: {why}\n  expected {wanted}\n  got      {self.state()}')
+        raise AssertionError(f'{why}\n  {self.describe(others)}')
+
+    def expect_level(self, processed, why):
+        """The laptop pipe plays the tone processed, or dry at the tone's level."""
+        def matches():
+            level = self.pipes[LAPTOP].level()
+            return abs(level - TONE_DB) > 3 if processed else abs(level - TONE_DB) < .1
+        self.wait_for(matches, why, seconds=10)
+        level = self.pipes[LAPTOP].level()
+        print(f'ok - {why} ({level:.1f} dBFS, tone at {TONE_DB} dBFS)')
+        return level
 
     def dump_logs(self):
         print(self.run('pw-link', '-l', ok=False), file=sys.stderr)
-        print(self.run('pw-metadata', '-n', 'default', ok=False), file=sys.stderr)
+        print(self.run('pactl', 'list', 'short', 'sinks', ok=False), file=sys.stderr)
         for log in sorted(self.tmp.glob('*.log')):
-            print(f'--- {self.name} {log.name}:\n' + log.read_text(errors='replace')[-3000:], file=sys.stderr)
+            print(f'--- {log.name}:\n' + log.read_text(errors='replace')[-3000:], file=sys.stderr)
 
 
-def laptop(m):
+def scenario(m):
     m.boot([LAPTOP])
-    m.expect(LAPTOP, 'internal speakers with the Laptop Speaker profile, processing on by default')
+    m.expect(LAPTOP, 'processing on by default: the app plays on the laptop speakers with their profile')
+    processed = m.expect_level(True, 'the laptop speakers play the tone through the BigSound graph')
+    assert len(m.switch_nodes()) == 1
+
     m.connect(SPEAKER)
-    m.expect(SPEAKER, 'Bluetooth speaker turned on: it plays, with the Bluetooth profile')
-    m.disconnect(SPEAKER)
-    m.expect(LAPTOP, 'speaker turned off: back to the internal speakers')
-    m.connect(SPEAKER)
-    m.expect(SPEAKER, 'speaker on again: it plays again')
-    m.sound_menu(LAPTOP)
-    m.expect(LAPTOP, 'internal speakers chosen in the sound menu while the speaker stays connected')
-    m.connect(HEADPHONES)
-    m.expect(HEADPHONES, 'Bluetooth headphones connect: they take over')
     m.sound_menu(SPEAKER)
-    m.expect(SPEAKER, 'speaker chosen in the sound menu: processing continues on it')
+    m.expect(SPEAKER, 'Bluetooth speaker chosen in the sound menu: it plays, with the Bluetooth profile',
+             others=[SPEAKER])
+    m.sound_menu(LAPTOP)
+    m.expect(LAPTOP, 'laptop chosen again: it stays the output and the speaker keeps its own profile',
+             others=[SPEAKER])
+    m.expect_level(True, 'the laptop plays processed again')
+
+    m.connect(USB_MICROPHONE)
+    m.expect(LAPTOP, 'plugging a USB microphone with a headphone jack does not take the output',
+             others=[SPEAKER])
 
     m.cli('set', 'bigbass:mix', '0.12')
-    m.sound_menu(LAPTOP)
-    m.expect(LAPTOP, 'a control adjusted on the speaker stays with the speaker')
-    assert float(m.cli('get', 'bigbass:mix')) != 0.12 and 'adjusted' not in m.cli('status')
+    m.wait_for(lambda: 'adjusted' in m.cli('status'), 'adjustment shown')
     m.sound_menu(SPEAKER)
-    m.expect(SPEAKER, 'back on the speaker: its profile returns with the adjusted control')
+    m.expect(SPEAKER, 'a control adjusted on the laptop stays with the laptop', others=[SPEAKER])
+    assert float(m.cli('get', 'bigbass:mix')) != 0.12 and 'adjusted' not in m.cli('status')
+    m.sound_menu(LAPTOP)
+    m.expect(LAPTOP, 'back on the laptop: its profile returns with the adjusted control', others=[SPEAKER])
     assert float(m.cli('get', 'bigbass:mix')) == 0.12 and '(adjusted)' in m.cli('status'), m.cli('status')
     m.wait_for(m.adjustments.is_file, 'adjustments saved')
+
     m.stop_daemon()
     m.start_daemon()
-    m.expect(SPEAKER, 'the adjusted control survives a daemon restart')
+    m.expect(LAPTOP, 'the adjusted control survives a daemon restart', others=[SPEAKER])
     assert float(m.cli('get', 'bigbass:mix')) == 0.12
-
-    m.cli('output', 'set', HEADPHONES)
-    m.expect(HEADPHONES, 'headphones fixed in the app')
-    m.disconnect(HEADPHONES)
-    before = m.daemon_log()
-    m.wait_for(lambda: 'is not connected' in m.daemon_log()[len(before):], 'the daemon notices')
-    m.connect(USB_MICROPHONE)  # more sink events while it waits
-    time.sleep(1)
-    waiting = m.daemon_log()[len(before):]
-    assert waiting.count('is not connected') <= 1 and 'failed' not in waiting, \
-        'fixed headphones switched off: the daemon must wait quietly\n' + waiting
-    print(f'ok - {m.name}: fixed headphones switched off: the daemon waits quietly')
-    m.connect(HEADPHONES)
-    m.expect(HEADPHONES, 'fixed headphones on again: BigSound returns to them')
-
-
-def desktop(m):
-    # The reported machine: the user had chosen the speaker directly in the
-    # sound menu (bypassing BigSound) before upgrading.
-    m.boot([USB_HEADSET, SPEAKER], before_daemon=lambda: m.sound_menu(SPEAKER))
-    m.expect(SPEAKER, 'after the upgrade, BigSound takes the system output back and plays on the speaker')
-    m.sound_menu(USB_HEADSET)
-    m.expect(USB_HEADSET, 'headset chosen in the sound menu: processing continues on it')
-    m.sound_menu(SPEAKER)
-    m.expect(SPEAKER, 'speaker chosen again, despite the headset\'s higher priority (v0.7.2 bug)')
-    m.sound_menu(USB_HEADSET)
-    time.sleep(.2)
-    m.sound_menu(SPEAKER)
-    m.expect(SPEAKER, 'a quick double switch ends on the last choice')
-    m.connect(USB_MICROPHONE)
-    m.expect(SPEAKER, 'plugging a USB microphone with a headphone jack does not steal the sound')
-    m.disconnect(SPEAKER)
-    m.expect(USB_HEADSET, 'speaker turned off: the previous choice takes over')
-    m.connect(SPEAKER)
-    m.expect(SPEAKER, 'speaker on again: BigSound returns to it')
-
-    m.cli('output', 'set', USB_HEADSET)
-    m.expect(USB_HEADSET, 'a device fixed in the app')
-    m.connect(HEADPHONES)
-    m.expect(USB_HEADSET, 'a fixed device is not replaced by Bluetooth headphones connecting')
-    m.sound_menu(SPEAKER)
-    m.expect(SPEAKER, 'an explicit sound-menu choice replaces the fixed device')
-    assert m.cli('output', 'show').strip() == SPEAKER, m.cli('output', 'show')
-    m.cli('output', 'auto')
-    m.expect(SPEAKER, 'back to automatic')
+    assert len(m.switch_nodes()) == 1, 'the restarted daemon adopts the processing node'
 
     m.cli('disable')
-    m.expect(SPEAKER, 'processing off: the app plays directly on the speaker', processing=False)
-    m.sound_menu(USB_HEADSET)
-    m.expect(USB_HEADSET, 'while off, the sound menu works as usual', processing=False)
+    m.wait_for(lambda: not m.switch_nodes(), 'processing node removed')
+    m.expect_level(False, 'processing off with the tone playing: the laptop plays it dry')
+    m.wait_for(lambda: m.graph_controls(SPEAKER) is None, 'off removes every graph', seconds=5)
+    assert 'processing: off' in m.cli('status')
     m.stop_daemon()
     m.start_daemon()
-    m.expect(USB_HEADSET, 'off survives a daemon restart', processing=False)
-    m.sound_menu('BigSound')
-    m.expect(USB_HEADSET, 'choosing BigSound (DSP) in the sound menu turns processing on')
-    assert 'processing: on' in m.cli('status'), m.cli('status')
+    time.sleep(1)
+    assert not m.switch_nodes(), 'off survives a daemon restart'
+    print('ok - off survives a daemon restart')
+    m.cli('enable')
+    level = m.expect_level(True, 'processing on again with the tone playing')
+    # A new graph starts from the template's controls; the daemon sets the
+    # laptop's own at once.
+    assert abs(level - processed) < .5, (level, processed)
+    m.sound_menu(SPEAKER)
+    m.expect(SPEAKER, 'on again: the speaker plays with its profile in a new graph', others=[SPEAKER])
+    adjusted = dict(m.profiles['Laptop Speaker'], **{'bigbass:mix': 0.12})
+    m.sound_menu(LAPTOP)
+    m.wait_for(lambda: m.graph_holds(LAPTOP, adjusted) or m.graph_controls(LAPTOP) is None,
+               'the laptop graph holds its adjusted controls')
+    m.expect(LAPTOP, 'on again: the laptop plays with its adjusted profile', others=[SPEAKER])
 
-    m.stop_daemon()
-    m.history.write_text(SPEAKER + '\n' + USB_HEADSET + '\n')
-    m.start_daemon()
-    m.expect(SPEAKER, 'the saved device list is used after a daemon restart')
+    m.disconnect(SPEAKER)
+    m.connect(SPEAKER)
+    m.sound_menu(SPEAKER)
+    m.expect(SPEAKER, 'speaker turned off and on: a new graph, with the speaker profile', others=[SPEAKER])
+    assert len(m.switch_nodes()) == 1
 
 
 def main(target):
     root = Path(__file__).resolve().parents[1]
-    for name, scenario in (('laptop', laptop), ('desktop', desktop)):
-        with tempfile.TemporaryDirectory(prefix=f'bigsound-routing-{name}-') as temporary:
-            machine = Machine(name, target, root, Path(temporary))
-            try:
-                scenario(machine)
-                assert machine.daemon.poll() is None
-            except Exception:
-                machine.dump_logs()
-                raise
-            finally:
-                machine.close()
-    print('Routing: laptop and desktop; Bluetooth connect/disconnect, sound-menu choices with processing, '
-          'USB microphone ignored, fixed device, on/off, profiles and adjusted controls per device and daemon restarts OK')
+    with tempfile.TemporaryDirectory(prefix='bigsound-routing-') as temporary:
+        machine = Machine(target, root, Path(temporary))
+        try:
+            scenario(machine)
+            assert machine.daemon.poll() is None
+            wireplumber = (machine.tmp / 'wireplumber.log').read_text(errors='replace')
+            assert 'wplua' not in wireplumber, wireplumber
+        except Exception:
+            machine.dump_logs()
+            raise
+        finally:
+            machine.close()
+    print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
+          'live on/off, per-device profiles and adjusted controls across daemon restarts OK')
 
 
 if __name__ == '__main__':
     missing = [tool for tool in ('pipewire', 'pipewire-pulse', 'wireplumber', 'pactl', 'pw-cli', 'pw-cat',
-                                 'pw-link', 'pw-metadata', 'pw-dump', 'dbus-run-session', 'stdbuf')
-               if not shutil.which(tool)]
+                                 'pw-link', 'pw-dump', 'dbus-run-session') if not shutil.which(tool)]
     if missing:
         raise SystemExit('missing tools: ' + ', '.join(missing))
     if '--private-bus' not in sys.argv:

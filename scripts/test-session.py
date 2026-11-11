@@ -1,55 +1,75 @@
 #!/usr/bin/env python3
-"""Integration tests in private D-Bus/PipeWire instances; no physical device monitors.
+"""Integration tests in private D-Bus/PipeWire/WirePlumber instances; no hardware monitors.
 
-Requires pipewire, pipewire-pulse, pactl, pw-cli/pw-link/pw-dump/pw-cat,
-pw-metadata, stdbuf, dbus-run-session, gdbus,
-Python 3 with PyGObject (scripts/fake-systemd.py runs the engine unit).
-Optional GTK smoke test uses gtk4-broadwayd (no desktop session needed).
+BigSound's graph runs inside two fake devices: a null sink whose graph
+controls are read back from its Props, and a pipe sink whose processed
+output the test reads.
+
+Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-dump/pw-cat
+and dbus-run-session. Optional GTK smoke test uses gtk4-broadwayd (no desktop
+session needed).
 """
 import array
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
-import re
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 
 
-# A private config name: PipeWire also merges `<name>.conf.d` drop-ins from
-# every config directory, and an installed package owns the stock name.
-CHAIN_CONFIG = 'bigsound-test-chain.conf'
-UNIT_PATH = '/org/freedesktop/systemd1/unit/bigsound_2dfilter_2dchain_2eservice'
+NULL = 'alsa_output.qa-null'
+PIPE = 'alsa_output.qa-pipe'
 
 
-def write_chain_config(config_home, target, root):
-    text = (root / 'configs/pipewire/bigsound-filter-chain.conf.template').read_text()
+def write_dropin(config_home, data_home, target, root):
+    text = (root / 'configs/wireplumber/80-bigsound.conf.in').read_text()
     for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
         text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
     text = text.replace('__BIGSOUND_HRIR_DIR__', str(root / 'data/hrir'))
-    (config_home / 'pipewire').mkdir(parents=True, exist_ok=True)
-    (config_home / 'pipewire' / CHAIN_CONFIG).write_text(text)
+    dropins = config_home / 'wireplumber/wireplumber.conf.d'
+    dropins.mkdir(parents=True, exist_ok=True)
+    (dropins / '80-bigsound.conf').write_text(text)
+    scripts = data_home / 'wireplumber/scripts/bigsound'
+    scripts.mkdir(parents=True)
+    shutil.copy(root / 'configs/wireplumber/scripts/bigsound/processing.lua', scripts)
+    (dropins / '90-no-hardware.conf').write_text(
+        'wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled '
+        'monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled '
+        'monitor.libcamera = disabled } }\n')
 
 
-def parse_live_controls(props):
-    """Read numeric SPA values across PipeWire debug-output versions."""
-    actual = {}
-    pattern = r'String "([^"\n]+)"\n\s+(Float|Double|Int|Long|Bool) ([^\n]+)'
-    for key, kind, value in re.findall(pattern, props):
-        value = value.strip()
-        if kind == 'Bool':
-            if value not in ('true', 'false', '0', '1'):
-                raise ValueError('Unknown SPA boolean representation')
-            actual[key] = float(value in ('true', '1'))
-        else:
-            actual[key] = float(value)
-    return actual
+class Pipe:
+    """Everything a pipe sink plays, as interleaved stereo floats."""
+
+    def __init__(self, path):
+        self.path, self.data, self.lock = path, bytearray(), threading.Lock()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        while not self.path.exists():
+            time.sleep(.05)
+        with open(self.path, 'rb') as fifo:
+            while chunk := fifo.read(8 * 1024):
+                with self.lock:
+                    self.data += chunk
+
+    def mark(self):
+        with self.lock:
+            return len(self.data) // 8 * 8
+
+    def since(self, mark):
+        with self.lock:
+            end = len(self.data) // 8 * 8
+            samples = array.array('f')
+            samples.frombytes(bytes(self.data[mark:end]))
+        return samples
 
 
 # Inputs of the hrtf_l/hrtf_r mixers per mode: dry, natural from the left
@@ -86,8 +106,11 @@ def main(target):
         runtime = tmp / 'runtime'
         runtime.mkdir(mode=0o700)
         config = tmp / 'config'
+        # PipeWire loads the plugins of a converter graph only from its
+        # LADSPA search path.
         env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
-                   XDG_CONFIG_HOME=str(config),
+                   XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(tmp / 'data'), XDG_STATE_HOME=str(tmp / 'state'),
+                   LADSPA_PATH=str(target),
                    LC_ALL='C', GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
                    GIO_USE_VFS='local', DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
         # The private pipewire-pulse listens in the private runtime directory.
@@ -96,21 +119,21 @@ def main(target):
         profiles.mkdir(parents=True)
         for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
             shutil.copy(profile, profiles)
-        write_chain_config(config, target, root)
+        write_dropin(config, tmp / 'data', target, root)
 
-        # Inject one second-batch failure, then delegate every other command
-        # to the real tool. All state belongs to this private test fixture.
+        # Fail the next control write while the flag exists, then delegate
+        # every other command to the real tool.
         real_pw_cli = shutil.which('pw-cli')
         assert real_pw_cli
         tools = tmp / 'tools'
         tools.mkdir()
-        fail_batch = tmp / 'fail-second-batch'
+        fail_write = tmp / 'fail-next-write'
         wrapper = tools / 'pw-cli'
         wrapper.write_text('#!' + sys.executable + '\n' +
             'import os,sys\nfrom pathlib import Path\n' +
-            'flag=Path(' + repr(str(fail_batch)) + ')\n' +
-            "if len(sys.argv)>4 and sys.argv[1]=='set-param' and sys.argv[3]=='Props' and flag.exists() and '\"bigspace:width\"' in sys.argv[4] and '\"bigbass_l:' not in sys.argv[4]:\n" +
-            "    flag.unlink()\n    sys.stderr.write('Error: injected second-batch failure\\n')\n    sys.exit(1)\n" +
+            'flag=Path(' + repr(str(fail_write)) + ')\n' +
+            "if len(sys.argv)>4 and sys.argv[1]=='set-param' and sys.argv[3]=='Props' and flag.exists():\n" +
+            "    flag.unlink()\n    sys.stderr.write('Error: injected write failure\\n')\n    sys.exit(1)\n" +
             'os.execv(' + repr(real_pw_cli) + ',[' + repr(real_pw_cli) + ']+sys.argv[1:])\n')
         wrapper.chmod(0o755)
         env['PATH'] = str(tools) + os.pathsep + env.get('PATH', os.defpath)
@@ -133,32 +156,27 @@ def main(target):
         def cli(*args, **kwargs):
             return run([str(target / 'bigsound'), *args], **kwargs)
 
-        def graph():
+        def node_objects():
             try:
-                return json.loads(run(['pw-dump'], timeout=3))
-            except (AssertionError, subprocess.TimeoutExpired):
+                dump = json.loads(run(['pw-dump'], timeout=3))
+            except (AssertionError, subprocess.TimeoutExpired, json.JSONDecodeError):
                 return []
+            return [o for o in dump if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')]
 
         def node(name):
-            for item in graph():
-                if item.get('type') == 'PipeWire:Interface:Node' and item.get('info', {}).get('props', {}).get('node.name') == name:
-                    return item['id']
-            return None
+            return next((o['id'] for o in node_objects() if o['info']['props'].get('node.name') == name), None)
 
-        def connect(source, recorder, engine):
-            # A session manager normally negotiates adapter ports. Configure
-            # them explicitly here so the test never needs hardware policy;
-            # the engine's ports once after it starts.
-            nodes = [(source, 'Output'), (recorder, 'Input')]
-            if engine:
-                nodes += [('BigSound', 'Input'), ('BigSound.output', 'Output')]
-            for name, direction in nodes:
-                config_pod = '{ direction = "' + direction + '" mode = "dsp" format = { mediaType = "audio" mediaSubtype = "raw" format = "F32P" rate = 48000 channels = 2 position = [ FL FR ] } }'
-                result = run(['pw-cli', 'set-param', str(node(name)), 'PortConfig', config_pod])
-                assert 'Error:' not in result, result
-            for channel in ('FL', 'FR'):
-                run(['pw-link', f'BigSound.output:output_{channel}', f'{recorder}:input_{channel}'])
-                run(['pw-link', f'{source}:output_{channel}', f'BigSound:playback_{channel}'])
+        def live_controls(name):
+            for o in node_objects():
+                if o['info']['props'].get('node.name') == name:
+                    controls = {}
+                    for props in o['info'].get('params', {}).get('Props', []):
+                        values = props.get('params', [])
+                        for key, value in zip(values[0::2], values[1::2]):
+                            if isinstance(key, str) and ':' in key:
+                                controls[key] = float(value)
+                    return controls
+            return {}
 
         def wait_for(predicate, what):
             deadline = time.monotonic() + 15
@@ -169,70 +187,63 @@ def main(target):
                 time.sleep(.05)
             raise AssertionError('timed out: ' + what)
 
-        try:
-            # The PipeWire core does not discover hardware. No WirePlumber is started.
-            start(['pipewire'], 'pipewire')
-            wait_for(lambda: (runtime / 'pipewire-0').exists(), 'private PipeWire socket')
-            # The daemon follows the graph through Pulse events.
-            start(['pipewire-pulse'], 'pipewire-pulse')
-            wait_for(lambda: subprocess.run(['pactl', 'info'], env=env, capture_output=True).returncode == 0, 'pipewire-pulse')
-            start([sys.executable, str(root / 'scripts/fake-systemd.py'), '--', 'pipewire', '-c', CHAIN_CONFIG], 'engine')
-            run(['gdbus', 'wait', '--session', '--timeout', '10', 'org.freedesktop.systemd1'])
-            # Without the engine the daemon serves D-Bus at once and says so.
-            launched = time.monotonic()
-            daemon = start([str(target / 'bigsound-daemon')], 'daemon')
-            wait_for(lambda: 'engine: failed (inactive)' in subprocess.run([str(target / 'bigsound'), 'status'], env=env, capture_output=True, text=True).stdout,
-                     'engine state from the D-Bus daemon')
-            answered = time.monotonic() - launched
-            assert answered < 1, answered
-            cli('engine', 'start')
-            old_id = wait_for(lambda: node('BigSound'), 'full LADSPA chain')
-            wait_for(lambda: 'engine: running' in cli('status'), 'engine running')
-            assert len(cli('list').splitlines()) == 24
-            assert len(cli('profile', 'list').splitlines()) == 15
-            # Drive the REAL graph and capture actual processed samples with manual links.
-            stimulus = array.array('h', (int(26000 * math.sin(i // 2 * 2 * math.pi * 220 / 48000)) for i in range(48000 * 2 * 60)))
-            input_file = tmp / 'input.wav'
-            with wave.open(str(input_file), 'wb') as wav:
+        def null_sink():
+            run(['pw-cli', 'create-node', 'adapter',
+                 '{ factory.name = support.null-audio-sink node.name = ' + NULL + ' media.class = Audio/Sink '
+                 'audio.position = [ FL FR ] object.linger = true device.api = alsa priority.driver = 1000 }'])
+            wait_for(lambda: node(NULL), 'null device')
+
+        def silence(seconds):
+            path = tmp / f'silence-{seconds}.wav'
+            with wave.open(str(path), 'wb') as wav:
                 wav.setnchannels(2)
                 wav.setsampwidth(2)
                 wav.setframerate(48000)
-                wav.writeframes(stimulus.tobytes())
-            capture_file = tmp / 'capture.raw'
-            record_output = open(capture_file, 'wb')
-            files += [record_output]
-            source = start(['pw-cat', '--playback', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-source }', str(input_file)], 'source')
-            record_log = open(tmp / 'record.log', 'wb')
-            files.append(record_log)
-            raw_flag = ['--raw'] if '--raw' in run(['pw-cat', '--help']) else []
-            recorder = subprocess.Popen(['pw-cat', *raw_flag, '--record', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-record }', '-'], env=env, stdout=record_output, stderr=record_log)
-            children.append(recorder)
-            wait_for(lambda: node('qa-source') and node('qa-record'), 'audio clients')
-            connect('qa-source', 'qa-record', engine=True)
+                wav.writeframes(bytes(4 * 48000 * seconds))
+            return path
+
+        try:
+            start(['pipewire'], 'pipewire')
+            wait_for(lambda: (runtime / 'pipewire-0').exists(), 'private PipeWire socket')
+            start(['wireplumber'], 'wireplumber')
+            start(['pipewire-pulse'], 'pipewire-pulse')
+            wait_for(lambda: subprocess.run(['pactl', 'info'], env=env, capture_output=True).returncode == 0, 'pipewire-pulse')
+            null_sink()
+            fifo = tmp / 'device.fifo'
+            run(['pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={PIPE}', 'format=float32le',
+                 'rate=48000', 'channels=2', 'sink_properties=device.api=alsa'])
+            pipe = Pipe(fifo)
+            wait_for(lambda: node(PIPE), 'pipe device')
+            run(['pactl', 'set-default-sink', NULL])
+            # The daemon serves D-Bus at once.
+            launched = time.monotonic()
+            daemon = start([str(target / 'bigsound-daemon')], 'daemon')
+            wait_for(lambda: subprocess.run([str(target / 'bigsound'), 'status'], env=env, capture_output=True).returncode == 0,
+                     'D-Bus daemon')
+            answered = time.monotonic() - launched
+            assert answered < 1, answered
+            # A graph reports its controls once it has run.
+            start(['pw-cat', '--playback', '--target', NULL, str(silence(600))], 'null-player')
+            wait_for(lambda: 'bigbass_l:mix' in live_controls(NULL), 'BigSound graph in the null device')
+            wait_for(lambda: 'graph: live' in cli('status'), 'live graph reported')
+            assert len(cli('list').splitlines()) == 24
+            assert len(cli('profile', 'list').splitlines()) == 15
 
             cli('set', 'bigbass:mix', '0.25')
             assert float(cli('get', 'bigbass:mix')) == .25
-            wait_for(lambda: '0.250000' in run(['pw-cli', 'enum-params', str(old_id), 'Props']), 'live control update')
-            props = run(['pw-cli', 'enum-params', str(old_id), 'Props'])
-            assert 'bigbass_l:mix' in props and 'bigbass_r:mix' in props
-            # Validate the controls really changed, not merely the daemon cache.
-            lines = props.splitlines()
-            for name in ('bigbass_l:mix', 'bigbass_r:mix'):
-                index = next(i for i, line in enumerate(lines) if name in line)
-                assert '0.250000' in lines[index + 1], props
+            wait_for(lambda: live_controls(NULL).get('bigbass_l:mix') == .25 and live_controls(NULL).get('bigbass_r:mix') == .25,
+                     'live control update on both channels')
             for value in ('nan', 'inf', '-0.1', '1.1'):
                 cli('set', 'bigbass:mix', value, ok=False)
             for name in ('../private', 'a/b', ' ', 'x' * 65):
                 cli('profile', 'save', name, ok=False)
+
             def profile_is_live(params):
-                props = run(['pw-cli', 'enum-params', str(old_id), 'Props'])
-                actual = parse_live_controls(props)
+                actual = live_controls(NULL)
                 for key, value in params.items():
                     for internal, expected in internal_controls(key, value).items():
-                        if internal not in actual:
-                            return False
-                        live = actual[internal]
-                        if not math.isfinite(live) or abs(live - expected) > 1e-5:
+                        live = actual.get(internal)
+                        if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
                             return False
                 return True
             for name in cli('profile', 'list').splitlines():
@@ -247,50 +258,60 @@ def main(target):
                 list(pool.map(lambda i: cli('set', 'bigbass:mix', str(i / 100)), range(40)))
             cli('set', 'bigbass:mix', '0.31')
             assert float(cli('get', 'bigbass:mix')) == .31
-            previous = dict(params)
-            previous['bigbass:mix'] = .31
+            previous = dict(params, **{'bigbass:mix': .31})
             previous_profile = cli('profile', 'active')
-            fail_batch.write_text('fail once')
+            fail_write.write_text('fail once')
+            cli('set', 'bigbass:mix', '0.73', ok=False)
+            assert not fail_write.exists(), 'the write must have been attempted'
+            assert float(cli('get', 'bigbass:mix')) == .31
+            fail_write.write_text('fail once')
             cli('profile', 'apply', 'BigSound', ok=False)
-            assert not fail_batch.exists(), 'The second batch must have been attempted'
             assert cli('profile', 'active') == previous_profile
             assert float(cli('get', 'bigbass:mix')) == .31
-            wait_for(lambda: profile_is_live(previous), 'live rollback after second profile batch failed')
-            # The engine crashes: systemd marks it failed, StartEngine restarts it.
-            engine_pid = run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.systemd1', '--object-path', UNIT_PATH,
-                              '--method', 'org.freedesktop.DBus.Properties.Get', 'org.freedesktop.systemd1.Service', 'MainPID'])
-            os.kill(int(re.search(r'uint32 (\d+)', engine_pid).group(1)), signal.SIGKILL)
-            wait_for(lambda: not node('BigSound'), 'engine removal')
-            wait_for(lambda: 'engine: failed (signal)' in cli('status'), 'engine failure reported')
-            active = cli('profile', 'active')
-            cli('set', 'bigbass:mix', '0.73', ok=False)
-            assert float(cli('get', 'bigbass:mix')) == .31
-            cli('profile', 'apply', 'BigSound', ok=False)
-            assert float(cli('get', 'bigbass:mix')) == .31
-            assert cli('profile', 'active') == active
-            cli('engine', 'start')
-            fresh_id = wait_for(lambda: node('BigSound'), 'engine restart')
-            connect('qa-source', 'qa-record', engine=True)
-            wait_for(lambda: '0.310000' in run(['pw-cli', 'enum-params', str(fresh_id), 'Props']), 'restored live tuning')
-            print('D-Bus/PipeWire: 24 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, failed-write/partial-profile rollback, engine state and engine restart OK')
+            wait_for(lambda: profile_is_live(previous), 'live controls unchanged after failed writes')
+            # The device goes away and comes back, as a Bluetooth device
+            # reconnecting does: each new graph starts from the template, and
+            # the daemon gives it the controls again. WirePlumber reuses
+            # proxy addresses and node ids across these recreations.
+            for _ in range(26):
+                run(['pw-cli', 'destroy', str(node(NULL))])
+                wait_for(lambda: not node(NULL), 'device removal')
+                null_sink()
+                player = start(['pw-cat', '--playback', '--target', NULL, str(silence(5))], 'null-player-again')
+                wait_for(lambda: profile_is_live(previous), 'restored live tuning in the new graph')
+                player.terminate()
+                player.wait(timeout=5)
+            print('D-Bus/PipeWire: 24 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, '
+                  'failed-write rollback and a device coming back 26 times OK')
 
+            # Real processed audio, read from the pipe device.
+            run(['pactl', 'set-default-sink', PIPE])
+            wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device processed')
+            stimulus = array.array('h', (int(26000 * math.sin(i // 2 * 2 * math.pi * 220 / 48000)) for i in range(48000 * 2 * 20)))
+            input_file = tmp / 'input.wav'
+            with wave.open(str(input_file), 'wb') as wav:
+                wav.setnchannels(2)
+                wav.setsampwidth(2)
+                wav.setframerate(48000)
+                wav.writeframes(stimulus.tobytes())
+            mark = pipe.mark()
+            source = start(['pw-cat', '--playback', '--target', PIPE, str(input_file)], 'source')
+            time.sleep(1)
+            for name in cli('profile', 'list').splitlines():
+                cli('profile', 'apply', name)
+                time.sleep(.3)
             cli('profile', 'apply', 'BigSound')
             time.sleep(1)
             source.terminate()
             source.wait(timeout=5)
-            time.sleep(.2)
-            recorder.terminate()
-            recorder.wait(timeout=5)
-            record_output.flush()
-            output = array.array('f')
-            output.frombytes(capture_file.read_bytes())
+            output = pipe.since(mark)
             assert len(output) > 48000 and all(math.isfinite(x) for x in output)
             peak = max(abs(x) for x in output)
             assert .01 < peak <= 1.000002, peak
-            print(f'Real filter-chain audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
+            print(f'Device graph audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
 
-            # Impulses through BigSound with every other module neutral come
-            # out as the shipped HRTF responses: LL and LR from the left
+            # Impulses through the device with every other module neutral
+            # come out as the shipped HRTF responses: LL and LR from the left
             # impulse, RL and RR from the right one half a second later.
             for name, value in [('bigbass:mix', 0), ('bigbass:loudness_db', 0), ('bigclarity:mix', 0), ('bigspace:width', 1), ('bigcross:amount', 0), ('bigloud:amount', 0)]:
                 cli('set', name, str(value))
@@ -307,20 +328,12 @@ def main(target):
             responses = {0: [[1.0], [0.0], [0.0], [1.0]]}
             for mode, name in ((1, 'natural'), (2, 'intense')):
                 responses[mode] = read_float_wav(root / f'data/hrir/sadie-d1-{name}.wav')
+
             def capture_impulses(name):
-                ir_file = tmp / f'ir-{name}.raw'
-                with open(ir_file, 'wb') as ir_output:
-                    ir_recorder = subprocess.Popen(['pw-cat', *raw_flag, '--record', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-record }', '-'], env=env, stdout=ir_output, stderr=record_log)
-                    children.append(ir_recorder)
-                    ir_source = start(['pw-cat', '--playback', '--target', '0', '--rate', '48000', '--channels', '2', '--format', 'f32', '--properties', '{ node.name = qa-ir-source }', str(impulse_file)], f'ir-source-{name}')
-                    wait_for(lambda: node('qa-ir-source') and node('qa-ir-record'), 'impulse clients')
-                    connect('qa-ir-source', 'qa-ir-record', engine=False)
-                    ir_source.wait(timeout=10)
-                    time.sleep(.3)
-                    ir_recorder.terminate()
-                    ir_recorder.wait(timeout=5)
-                captured = array.array('f')
-                captured.frombytes(ir_file.read_bytes())
+                mark = pipe.mark()
+                start(['pw-cat', '--playback', '--target', PIPE, str(impulse_file)], f'ir-source-{name}').wait(timeout=10)
+                time.sleep(.3)
+                captured = pipe.since(mark)
                 return captured[0::2], captured[1::2]
 
             for mode, (ll, rl, lr, rr) in responses.items():
@@ -358,7 +371,6 @@ def main(target):
                 got = 10 * math.log10(real * real + imag * imag)
                 assert abs(got - want) < .1, (freq, got, want)
             print('BigEq: live impulse response matches the cookbook bands within 0.1 dB from 50 Hz to 16 kHz')
-
             if shutil.which('gtk4-broadwayd'):
                 broadway = start(['gtk4-broadwayd', ':5'], 'broadway')
                 time.sleep(.2)
@@ -377,15 +389,14 @@ def main(target):
             else:
                 print('GTK smoke test skipped: gtk4-broadwayd missing')
             assert daemon.poll() is None
+            wireplumber = (tmp / 'wireplumber.log').read_text(errors='replace')
+            assert 'wplua' not in wireplumber, wireplumber
         except Exception:
-            if 'old_id' in locals() and old_id is not None:
-                try:
-                    print('Live Props at failure:\n' + run(['pw-cli', 'enum-params', str(old_id), 'Props']), file=sys.stderr)
-                    if 'params' in locals():
-                        print('Expected profile controls: ' + json.dumps(params, sort_keys=True), file=sys.stderr)
-                except (AssertionError, subprocess.TimeoutExpired):
-                    pass
-            print(run(['pw-link', '-io']), file=sys.stderr)
+            print(run(['pactl', 'list', 'short', 'sinks']), file=sys.stderr)
+            print(run(['pw-link', '-l']), file=sys.stderr)
+            print('Live controls at failure: ' + json.dumps(live_controls(NULL), sort_keys=True), file=sys.stderr)
+            if 'params' in locals():
+                print('Expected profile controls: ' + json.dumps(params, sort_keys=True), file=sys.stderr)
             for log in tmp.glob('*.log'):
                 text = log.read_text(errors='replace')
                 print(log.name + ':\n' + text[-2000:], file=sys.stderr)
