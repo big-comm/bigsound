@@ -31,15 +31,15 @@
   <url type="vcs-browser">https://github.com/big-comm/bigsound</url>
   <screenshots>
     <screenshot type="default">
-      <caption>Profile, processed device and quick adjustments</caption>
+      <caption>The processed device, the active profile and quick adjustments</caption>
       <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/main-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Advanced controls of every module</caption>
+      <caption>Advanced settings by module</caption>
       <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/advanced-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>The Voice / Podcast profile</caption>
+      <caption>Voice cleanup of chosen programs and browser tabs</caption>
       <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/voice-light.png</image>
     </screenshot>
   </screenshots>

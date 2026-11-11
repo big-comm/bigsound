@@ -13,67 +13,65 @@ do sistema continua sendo a saída.
 
 ## Interface
 
-### Principal
+### Página principal
 
-Escolha um perfil, veja qual dispositivo está sendo processado e ajuste
-grave, brilho, espaço estéreo e compressão. O perfil **BigSound** é o ponto de partida equilibrado.
-
-**Tema claro**
-
-<p align="center">
-  <a href="assets/screenshots/main-light.png"><img src="assets/screenshots/main-light.png" alt="Aba Principal do BigSound: perfil equilibrado, saída, resumo dos controles e quatro ajustes rápidos" width="760" /></a>
-</p>
-
-**Tema escuro**
+O cartão no topo mostra o dispositivo que o BigSound processa, o perfil
+ativo e o estado: ativo, desligado, um módulo com falha ou o limitador
+mantido num dispositivo Bluetooth. Nele ficam o interruptor **Processar o
+áudio do sistema** e, quando o perfil está ajustado, **Restaurar perfil**.
+Abaixo, uma linha para cada página com o valor atual e os quatro ajustes
+rápidos: grave, brilho, espaço estéreo e compressão. O perfil **BigSound** é
+o ponto de partida equilibrado.
 
 <p align="center">
-  <a href="assets/screenshots/main-dark.png"><img src="assets/screenshots/main-dark.png" alt="Principal do BigSound no tema escuro" width="760" /></a>
+  <a href="assets/screenshots/main-light.png"><img src="assets/screenshots/main-light.png" alt="Página principal do BigSound: cartão com o dispositivo processado e o perfil BigSound, linhas para Perfil, Espacialização, Equalizador e Limpeza de voz, e os ajustes rápidos" width="760" /></a>
 </p>
 
-### Avançado
+### Perfil
 
-Os **26 controles** ficam organizados por módulo: síntese de grave, exciter
-de agudos, imagem estéreo, crossfeed, espacialização para fones, equalizador
-e dinâmica/saída. Frequências, drive, mix, atraso, as seis bandas do
-equalizador, o limitador de picos, seu teto e sua liberação ficam disponíveis sem
-ocupar a tela principal.
-
-**Tema claro**
+Os perfis com o símbolo e a finalidade de cada um; escolher um aplica o
+perfil inteiro na hora.
 
 <p align="center">
-  <a href="assets/screenshots/advanced-light.png"><img src="assets/screenshots/advanced-light.png" alt="Aba Avançado: parâmetros de grave e agudos; os demais módulos aparecem ao rolar a página" width="760" /></a>
+  <a href="assets/screenshots/profile-light.png"><img src="assets/screenshots/profile-light.png" alt="Página Perfil: lista de perfis de escuta com símbolo, descrição e o perfil ativo marcado" width="760" /></a>
 </p>
 
-**Tema escuro**
+### Espacialização
+
+Espacialização HRTF para fones, imagem estéreo e crossfeed.
 
 <p align="center">
-  <a href="assets/screenshots/advanced-dark.png"><img src="assets/screenshots/advanced-dark.png" alt="Avançado do BigSound no tema escuro" width="760" /></a>
+  <a href="assets/screenshots/spatial-light.png"><img src="assets/screenshots/spatial-light.png" alt="Página Espacialização com o perfil Fones de Ouvido: espacialização intensa, imagem estéreo e crossfeed" width="760" /></a>
 </p>
 
-### Um resumo visual para cada perfil
+### Equalizador
 
-As barras acompanham os **valores reais dos controles** de mix de grave,
-brilho, largura estéreo, crossfeed, espacialização e compressão. A descrição e o símbolo do
-perfil ajudam a identificar sua finalidade.
-
-**Tema claro**
+As seis bandas lado a lado, de 100 Hz a 12 kHz.
 
 <p align="center">
-  <a href="assets/screenshots/voice-light.png"><img src="assets/screenshots/voice-light.png" alt="Perfil Voz / Podcast com descrição e barras refletindo os valores dos controles" width="760" /></a>
+  <a href="assets/screenshots/equalizer-light.png"><img src="assets/screenshots/equalizer-light.png" alt="Página Equalizador com as seis bandas do perfil Fones de Ouvido" width="760" /></a>
 </p>
 
-**Tema escuro**
+### Limpeza de voz
+
+Os programas e abas do navegador que estão tocando, cada um com seu
+interruptor, e as configurações do filtro de ruído.
 
 <p align="center">
-  <a href="assets/screenshots/voice-dark.png"><img src="assets/screenshots/voice-dark.png" alt="Voz / Podcast do BigSound no tema escuro" width="760" /></a>
+  <a href="assets/screenshots/voice-light.png"><img src="assets/screenshots/voice-light.png" alt="Página Limpeza de voz: Firefox com a limpeza ligada, Chromium sem, e o filtro de ruído" width="760" /></a>
 </p>
 
-Esse resumo é um mapa dos ajustes, **não um analisador de espectro, medidor
-de volume ou curva de resposta**. Percentuais indicam posições dos controles;
-a largura estéreo aparece como fator: 1,0 é neutro. As barras são normalizadas
-por suas faixas e não comparam grandezas físicas entre módulos.
+### Ajustes avançados
 
-As imagens são capturas reais nos temas claro e escuro, em português e resolução 2×,
+Os demais controles, por módulo: síntese de grave, exciter de agudos e
+dinâmica/saída, com frequências, drive, mix, o limitador de picos, seu teto
+e sua liberação.
+
+<p align="center">
+  <a href="assets/screenshots/advanced-light.png"><img src="assets/screenshots/advanced-light.png" alt="Página Ajustes avançados: síntese de grave e exciter de agudos; dinâmica e saída aparecem ao rolar a página" width="760" /></a>
+</p>
+
+As imagens são capturas reais no tema claro, em português e resolução 2×,
 numa sessão privada de teste. Nenhum dispositivo físico, áudio pessoal ou
 desktop do usuário foi capturado. Clique nas imagens para ver os originais.
 
@@ -120,10 +118,11 @@ como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
 
 1. Use o som normalmente: com **Processar o áudio do sistema** ligado (padrão),
    o dispositivo em uso toca com o BigSound.
-2. Abra o aplicativo e escolha um perfil na aba **Principal**; ela mostra o
-   dispositivo processado.
+2. Abra o aplicativo e escolha um perfil em **Perfil**; a página principal
+   mostra o dispositivo processado.
 3. Troque de alto-falante ou fone no **menu de som** do sistema, como sempre.
-4. Use **Avançado** para parâmetros específicos.
+4. Use **Espacialização**, **Equalizador** e **Ajustes avançados** para
+   parâmetros específicos.
 5. Use **Limpeza de voz** para tirar o ruído de fundo das vozes de programas
    e abas do navegador escolhidos.
 
@@ -147,9 +146,10 @@ Para ouvir **sem** processamento, desligue **Processar o áudio do sistema** no
 aplicativo (ou `bigsound disable`): a cadeia sai de todos os dispositivos
 na hora, com o som tocando. `bigsound enable` liga de novo.
 
-O botão de restauração reaplica o **perfil selecionado inteiro**, incluindo
-os controles avançados; ele fica ativo quando o perfil está ajustado.
-`Ctrl+1`, `Ctrl+2` e `Ctrl+3` alternam as abas. A janela abre na hora e acompanha o
+**Restaurar perfil** reaplica o **perfil selecionado inteiro**, incluindo
+os controles avançados; ele aparece quando o perfil está ajustado.
+`Ctrl+1` volta à página principal, `Ctrl+2` abre os ajustes avançados e
+`Ctrl+3` a limpeza de voz; `Esc` ou `Alt+←` volta. A janela abre na hora e acompanha o
 daemon pelo sinal D-Bus `StateChanged`, sem consultas periódicas: mudanças
 de perfil pelo daemon/CLI e alterações de dispositivos aparecem assim que
 acontecem. Nenhuma chamada D-Bus espera na thread GTK; escritas são
@@ -229,27 +229,26 @@ lembrados os 16 dispositivos ajustados mais recentemente, em
 `~/.config/bigsound/device-controls.json`; só as diferenças em relação ao
 perfil são guardadas, então os demais controles acompanham atualizações do
 perfil. A interface e `bigsound status` indicam quando o perfil está
-ajustado. O botão de restauração reaplica o perfil sem os ajustes. Para
+ajustado. **Restaurar perfil** reaplica o perfil sem os ajustes. Para
 reutilizar um ajuste em outros dispositivos, salve-o como perfil.
 
 ### Limpeza de voz
 
-A aba **Limpeza de voz** tira o ruído de fundo das vozes só nos programas e
+A página **Limpeza de voz** tira o ruído de fundo das vozes só nos programas e
 abas do navegador escolhidos: uma aula no navegador, uma chamada, um
 podcast. O restante do som toca como está. O filtro é o do aplicativo de
 microfone do BigLinux (pacote `biglinux-noise-reduction-pipewire`); sem ele,
-ou com uma versão anterior à limpeza de voz, a aba diz o que instalar e fica
-desativada.
+ou com uma versão anterior à limpeza de voz, a página diz o que instalar e
+fica desativada.
 
-A aba lista o que está tocando, com o ícone e o nome do programa e o título
+A página lista o que está tocando, com o ícone e o nome do programa e o título
 da aba quando o programa informa. O Firefox mostra o título da página; o
 Chromium chama todas as abas de "Playback", então elas aparecem como
 "Chromium – áudio 1", "Chromium – áudio 2", na ordem em que começaram a
 tocar. A escolha de uma aba vale enquanto ela toca e só para ela: as outras
-abas do mesmo navegador continuam como estão. **Lembrar para este programa**
-limpa todos os sons do programa, agora e sempre que ele tocar, inclusive
+abas do mesmo navegador continuam como estão. **Lembrar** limpa todos os sons do programa, agora e sempre que ele tocar, inclusive
 depois de reiniciar; os programas lembrados ficam em
-`~/.config/bigsound/voice-programs.json` e aparecem na aba com um botão
+`~/.config/bigsound/voice-programs.json` e aparecem na página com um botão
 para esquecê-los. Desligar uma aba de um programa lembrado vale para aquela
 aba enquanto ela toca.
 
@@ -259,7 +258,7 @@ o reinicia. Ao ligar, ele leva cerca de um segundo para começar, e o som
 escolhido toca sem limpeza até lá. Se o filtro para (falha ou atualização
 do aplicativo de microfone), o som volta ao dispositivo de saída, sem
 limpeza, até ele voltar. Modelo, intensidade e modo mono do filtro ficam na
-mesma aba e são guardados pelo aplicativo de microfone, separados dos
+mesma página e são guardados pelo aplicativo de microfone, separados dos
 ajustes do microfone.
 
 ```bash

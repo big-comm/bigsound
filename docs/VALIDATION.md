@@ -274,7 +274,9 @@ output directory (default `validation-output/gui`, ignored by Git).
 The harness starts its own authenticated X11 server without TCP, private
 D-Bus and PipeWire instances, test profiles and XDG directories. It does not
 attach to the user's display, audio server or physical devices. It captures
-three actual GTK views per theme at native 2× scale, strips PNG metadata and checks
+four actual GTK views per theme at native 2× scale (the main page, the
+advanced settings and voice cleanup pages through their window actions, and
+the main page after a profile change), strips PNG metadata and checks
 window/daemon survival, distinct views, profile synchronization and absence
 of GTK critical errors. All child processes are stopped on exit.
 
