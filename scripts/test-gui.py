@@ -22,7 +22,7 @@ def main(args):
     children=[];logs=[]
     with tempfile.TemporaryDirectory(prefix='bigsound-gui-') as temporary:
         work=Path(temporary)
-        for d in ('runtime','config','data','cache'): (work/d).mkdir(mode=0o700)
+        for d in ('runtime','runtime/pulse','config','data','cache'): (work/d).mkdir(mode=0o700)
         env=dict(os.environ,XDG_RUNTIME_DIR=str(work/'runtime'),PIPEWIRE_RUNTIME_DIR=str(work/'runtime'),XDG_CONFIG_HOME=str(work/'config'),XDG_DATA_HOME=str(work/'data'),XDG_CACHE_HOME=str(work/'cache'),
                  DBUS_SYSTEM_BUS_ADDRESS='unix:path='+str(work/'unavailable-system'),
                  LC_ALL='pt_BR.UTF-8',LANGUAGE='pt_BR',ADW_DEBUG_COLOR_SCHEME='prefer-'+args.theme,GSETTINGS_BACKEND='memory',GTK_A11Y='none',GTK_USE_PORTAL='0',GIO_USE_VFS='local')

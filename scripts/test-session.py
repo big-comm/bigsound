@@ -106,6 +106,9 @@ def main(target):
         tmp = Path(temporary)
         runtime = tmp / 'runtime'
         runtime.mkdir(mode=0o700)
+        # pipewire-pulse stats, then creates, runtime/pulse: a pactl creating it
+        # in between makes the server fail with EEXIST.
+        (runtime / 'pulse').mkdir(mode=0o700)
         config = tmp / 'config'
         # PipeWire loads the plugins of a converter graph only from its
         # LADSPA search path.

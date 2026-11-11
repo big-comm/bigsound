@@ -220,6 +220,9 @@ class Machine:
         self.children, self.logs, self.pipes = [], [], {}
         runtime = tmp / 'runtime'
         runtime.mkdir(mode=0o700)
+        # pipewire-pulse stats, then creates, runtime/pulse: a pactl creating it
+        # in between makes the server fail with EEXIST.
+        (runtime / 'pulse').mkdir(mode=0o700)
         self.runtime = runtime
         self.config = tmp / 'config'
         self.adjustments = self.config / 'bigsound/device-controls.json'
