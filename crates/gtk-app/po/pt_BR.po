@@ -527,3 +527,110 @@ msgstr "Ajustado: alguns controles diferem deste perfil."
 
 msgid "Active profile: {profile}, adjusted. Changes are applied live."
 msgstr "Perfil ativo: {profile}, ajustado. Os ajustes são aplicados em tempo real."
+
+# === Voice cleanup ===
+
+msgid "Voice cleanup"
+msgstr "Limpeza de voz"
+
+msgid "Removes background noise from the voices of the programs and browser tabs you choose. Everything else plays as it is."
+msgstr "Remove o ruído de fundo das vozes nos programas e abas do navegador que você escolher. O restante toca como está."
+
+msgid "Needs the BigLinux microphone app"
+msgstr "Requer o aplicativo de microfone do BigLinux"
+
+msgid "Voice cleanup uses the noise filter of the BigLinux microphone app. Install or update the biglinux-noise-reduction-pipewire package."
+msgstr "A limpeza de voz usa o filtro de ruído do aplicativo de microfone do BigLinux. Instale ou atualize o pacote biglinux-noise-reduction-pipewire."
+
+msgid "Voice cleanup is not active yet"
+msgstr "A limpeza de voz ainda não está ativa"
+
+msgid "BigSound's part of the audio system has not loaded. Log out and back in, or run: systemctl --user restart wireplumber.service"
+msgstr "A parte do BigSound no sistema de áudio não foi carregada. Saia e entre de novo na sessão, ou execute: systemctl --user restart wireplumber.service"
+
+msgid "The noise filter failed"
+msgstr "O filtro de ruído falhou"
+
+msgid "Turn a program off and on to try again."
+msgstr "Desligue e ligue um programa para tentar de novo."
+
+msgid "Starting the noise filter"
+msgstr "Iniciando o filtro de ruído"
+
+msgid "The chosen programs play without cleaning until it runs."
+msgstr "Os programas escolhidos tocam sem limpeza até ele começar."
+
+msgid "Cleaning the chosen programs"
+msgstr "Limpando os programas escolhidos"
+
+msgid "Turn a program off to hear it as it is."
+msgstr "Desligue um programa para ouvi-lo como está."
+
+msgid "Turn on a program below to clean its voices."
+msgstr "Ligue um programa abaixo para limpar as vozes dele."
+
+msgid "Playing now"
+msgstr "Tocando agora"
+
+msgid "No program is playing sound"
+msgstr "Nenhum programa está tocando som"
+
+msgid "Programs and browser tabs appear here while they play."
+msgstr "Programas e abas do navegador aparecem aqui enquanto tocam."
+
+msgid "Unknown program"
+msgstr "Programa desconhecido"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – áudio {number}"
+
+msgid "Clean the voices of {stream}"
+msgstr "Limpar as vozes de {stream}"
+
+msgid "Remember for this program"
+msgstr "Lembrar para este programa"
+
+msgid "Remember for {program}"
+msgstr "Lembrar para {program}"
+
+msgid "Remembered programs"
+msgstr "Programas lembrados"
+
+msgid "Their voices are cleaned every time they play."
+msgstr "As vozes deles são limpas sempre que tocam."
+
+msgid "Forget"
+msgstr "Esquecer"
+
+msgid "Forget {program}"
+msgstr "Esquecer {program}"
+
+msgid "Noise filter"
+msgstr "Filtro de ruído"
+
+msgid "Applies to every program whose voices are cleaned."
+msgstr "Vale para todos os programas com limpeza de voz."
+
+msgid "Model"
+msgstr "Modelo"
+
+msgid "DeepFilterNet 3"
+msgstr "DeepFilterNet 3"
+
+msgid "DeepFilterNet 3, low latency"
+msgstr "DeepFilterNet 3, baixa latência"
+
+msgid "DPDFNet"
+msgstr "DPDFNet"
+
+msgid "Intensity"
+msgstr "Intensidade"
+
+msgid "How much noise is removed"
+msgstr "Quanto ruído é removido"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "Combines the channels: less processing, no stereo separation"
+msgstr "Combina os canais: menos processamento, sem separação estéreo"

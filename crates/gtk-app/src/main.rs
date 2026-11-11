@@ -1,7 +1,7 @@
 //! BigSound GTK4 + libadwaita frontend.
 //!
-//! Main and advanced views for the audio chain, and a status page
-//! until the daemon answers. The window opens at
+//! Main and advanced views for the audio chain, the voice cleanup page, and
+//! a status page until the daemon answers. The window opens at
 //! once; D-Bus calls are async on the main context, writes are serialized
 //! and slider bursts coalesced.
 
@@ -16,6 +16,7 @@ use std::rc::{Rc, Weak};
 mod client;
 mod controls;
 mod daemon;
+mod voice;
 use client::{send, Client, Notice, Ui};
 use controls::{slider_specs, SliderSpec};
 use daemon::{Command, State};
@@ -340,6 +341,7 @@ fn build_window(app: &adw::Application) {
     for (name, view, accelerator) in [
         ("main-view", "main", "<Primary>1"),
         ("advanced-view", "advanced", "<Primary>2"),
+        ("voice-view", "voice", "<Primary>3"),
     ] {
         let action = gtk::gio::SimpleAction::new(name, None);
         let weak = stack.downgrade();
@@ -513,6 +515,13 @@ fn build_window(app: &adw::Application) {
         &tr("Advanced"),
         "preferences-system-symbolic",
     );
+    let voice = voice::VoicePage::new(dispatch.clone(), updating.clone());
+    stack.add_titled_with_icon(
+        &voice.page,
+        Some("voice"),
+        &tr("Voice cleanup"),
+        "audio-input-microphone-symbolic",
+    );
     stack.set_visible_child_name("main");
 
     let status = adw::StatusPage::new();
@@ -632,6 +641,7 @@ fn build_window(app: &adw::Application) {
                     }
                 }
             }
+            voice.sync(state);
             for ((title, param, maximum), (label, bar)) in SUMMARY.iter().zip(bars.iter()) {
                 if let Some(value) = state.parameters.get(*param) {
                     let formatted = if *param == "bigspace:width" {

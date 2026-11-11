@@ -22,9 +22,12 @@ ExecStart=/usr/bin/bigsound-daemon
 Restart=on-failure
 RestartSec=2
 
-# The daemon and the pactl, pw-cli and pw-dump it runs talk over the
-# session's unix sockets, write ~/.config/bigsound and read the plugins'
-# fault files in $XDG_RUNTIME_DIR/bigsound.
+# The daemon and the pactl, pw-cli, pw-dump and pw-metadata it runs talk
+# over the session's unix sockets, write ~/.config/bigsound and read the
+# plugins' fault files in $XDG_RUNTIME_DIR/bigsound. For voice cleanup it
+# runs biglinux-microphone-cli, which writes ~/.config/biglinux-microphone
+# and asks the user manager over its unix socket to start the filter's unit,
+# which then runs outside this sandbox.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=

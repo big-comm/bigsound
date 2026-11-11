@@ -45,6 +45,33 @@ pub struct State {
     pub limiter: bool,
     #[serde(with = "zbus::as_variant")]
     pub ceiling_db: f64,
+    /// Voice cleanup: `missing`, `not-loaded`, `unavailable`, `off`,
+    /// `starting` or `running`.
+    #[serde(with = "zbus::as_variant")]
+    pub voice: String,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_error: String,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_model: String,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_intensity: u32,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_channels: String,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_streams: Vec<VoiceStream>,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_programs: Vec<String>,
+}
+
+/// A program playing, as `GetState` lists it.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, zbus::Type)]
+pub struct VoiceStream {
+    pub serial: u64,
+    pub program: String,
+    pub application: String,
+    pub icon: String,
+    pub title: String,
+    pub cleaned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,21 +79,31 @@ pub enum Command {
     Set(&'static str, f64),
     Profile(String),
     Enabled(bool),
+    VoiceStream(u64, bool),
+    VoiceProgram(String, bool),
+    VoiceSetting(&'static str, String),
 }
 
-/// Coalesce only consecutive slider writes. Profile and on/off writes are
-/// ordering barriers, so a drag cannot migrate across a profile change.
+impl Command {
+    /// What a later write of the same slider replaces.
+    fn slider(&self) -> Option<&str> {
+        match self {
+            Command::Set(name, _) | Command::VoiceSetting(name, _) => Some(name),
+            _ => None,
+        }
+    }
+}
+
+/// Coalesce only consecutive slider writes. Other writes are ordering
+/// barriers, so a drag cannot migrate across a profile change.
 pub fn coalesce(commands: Vec<Command>) -> Vec<(Vec<Command>, usize)> {
     let mut jobs = Vec::new();
-    let mut sets = Vec::new();
+    let mut sets: Vec<Command> = Vec::new();
     let mut count = 0;
     for command in commands {
-        if let Command::Set(name, _) = &command {
+        if let Some(name) = command.slider() {
             count += 1;
-            if let Some(index) = sets
-                .iter()
-                .position(|item| matches!(item, Command::Set(other, _) if other == name))
-            {
+            if let Some(index) = sets.iter().position(|item| item.slider() == Some(name)) {
                 sets[index] = command;
             } else {
                 sets.push(command);
@@ -107,6 +144,11 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
         Command::Set(name, value) => proxy.call("Set", &(name, value)).await,
         Command::Profile(name) => proxy.call("ApplyProfile", &(name,)).await,
         Command::Enabled(enabled) => proxy.call("SetEnabled", &(enabled,)).await,
+        Command::VoiceStream(serial, on) => proxy.call("SetVoiceCleanup", &(serial, on)).await,
+        Command::VoiceProgram(program, remembered) => {
+            proxy.call("SetVoiceProgram", &(program, remembered)).await
+        }
+        Command::VoiceSetting(name, value) => proxy.call("SetVoiceSetting", &(name, value)).await,
     }
 }
 
@@ -150,5 +192,25 @@ mod tests {
         assert_eq!(jobs[2], (vec![Command::Set("bass", 0.8)], 1));
         assert_eq!(jobs[3], (vec![Command::Enabled(false)], 1));
         assert_eq!(jobs[4], (vec![Command::Set("bass", 0.9)], 1));
+    }
+
+    #[test]
+    fn filter_intensity_drag_coalesces() {
+        let intensity = |value: &str| Command::VoiceSetting("intensity", value.into());
+        let jobs = coalesce(vec![
+            intensity("40"),
+            Command::Set("bass", 0.1),
+            intensity("55"),
+            Command::VoiceStream(7, true),
+            intensity("60"),
+        ]);
+        assert_eq!(
+            jobs,
+            vec![
+                (vec![intensity("55"), Command::Set("bass", 0.1)], 3),
+                (vec![Command::VoiceStream(7, true)], 1),
+                (vec![intensity("60")], 1),
+            ]
+        );
     }
 }

@@ -37,11 +37,24 @@ wireplumber.components = [
         name = bigsound/processing.lua, type = script/lua
         provides = hooks.bigsound.processing
     }
+    # Voice cleanup: the daemon writes which streams play through the
+    # BigLinux microphone app's filter into the "bigsound" metadata, and
+    # the hook links them there.
+    {
+        name = metadata.lua, type = script/lua
+        arguments = { metadata.name = bigsound }
+        provides = metadata.bigsound
+    }
+    {
+        name = bigsound/voice-cleanup.lua, type = script/lua
+        provides = hooks.bigsound.voice-cleanup
+        requires = [ metadata.bigsound ]
+    }
     # Wanted, not required: a script that fails to load costs BigSound
     # only, not every sound on the system.
     {
         type = virtual, provides = bigsound.processing
-        wants = [ hooks.bigsound.processing ]
+        wants = [ hooks.bigsound.processing, hooks.bigsound.voice-cleanup ]
     }
 ]
 

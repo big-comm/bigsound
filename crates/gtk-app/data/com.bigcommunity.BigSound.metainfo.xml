@@ -22,6 +22,7 @@
       <li>Fifteen profiles, from Studio Reference to Atmos / Cinema, and profiles of your own</li>
       <li>Per-device profiles for laptop speakers, headphones, Bluetooth and HDMI outputs</li>
       <li>Processing that can be turned off at any moment, with the sound playing</li>
+      <li>Voice cleanup for chosen programs and browser tabs, with the BigLinux microphone app's noise filter</li>
     </ul>
   </description>
   <launchable type="desktop-id">com.bigcommunity.BigSound.desktop</launchable>

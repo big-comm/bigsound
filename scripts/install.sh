@@ -76,7 +76,8 @@ sed -e "s|__BIG_BASS_SO_PATH__|$LADSPA_DIR/big_bass.so|g" \
     -e "s|__BIG_LOUD_SO_PATH__|$LADSPA_DIR/big_loud.so|g" \
     -e "s|__BIGSOUND_HRIR_DIR__|$HRIR_DIR|g" \
     "$BIGSOUND_DIR/configs/wireplumber/80-bigsound.conf.in" > "$WP_CONF_DIR/80-bigsound.conf"
-install -m 644 "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/processing.lua" "$WP_SCRIPT_DIR/"
+install -m 644 "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/processing.lua" \
+    "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/voice-cleanup.lua" "$WP_SCRIPT_DIR/"
 # LADSPA_PATH replaces PipeWire's default search path, so it lists it too.
 printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DIR" \
     > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"

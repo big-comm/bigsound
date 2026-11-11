@@ -18,6 +18,7 @@ depends=(
 )
 optdepends=(
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
+    'biglinux-noise-reduction-pipewire: voice cleanup of chosen programs and browser tabs'
 )
 makedepends=(
     'rust'
@@ -94,10 +95,11 @@ package() {
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
 
-    # WirePlumber script and configuration that run the chain inside the
-    # output devices.
-    install -Dm644 configs/wireplumber/scripts/bigsound/processing.lua \
-        "${pkgdir}/usr/share/wireplumber/scripts/bigsound/processing.lua"
+    # WirePlumber scripts and configuration that run the chain inside the
+    # output devices and link the streams chosen for voice cleanup.
+    install -Dm644 -t "${pkgdir}/usr/share/wireplumber/scripts/bigsound" \
+        configs/wireplumber/scripts/bigsound/processing.lua \
+        configs/wireplumber/scripts/bigsound/voice-cleanup.lua
     install -dm755 "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d"
     sed -e "s|__BIG_BASS_SO_PATH__|/usr/lib/ladspa/big_bass.so|g"       \
         -e "s|__BIG_CLARITY_SO_PATH__|/usr/lib/ladspa/big_clarity.so|g" \

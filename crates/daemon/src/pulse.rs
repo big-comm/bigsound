@@ -1,6 +1,6 @@
 //! The outputs as the Pulse server (pipewire-pulse) reports them, read with
-//! `pactl -f json`: the default sink and every sink with its active port,
-//! form factor and state.
+//! `pactl -f json`: the default sink, every sink with its active port, form
+//! factor and state, and the programs playing.
 use crate::command::{tool, BoundedCommand};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -58,10 +58,59 @@ impl Sink {
     }
 }
 
+/// A program's playback stream (a Pulse sink input).
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Stream {
+    #[serde(default)]
+    properties: HashMap<String, String>,
+}
+
+impl Stream {
+    fn property(&self, key: &str) -> &str {
+        self.properties.get(key).map_or("", String::as_str)
+    }
+
+    /// PipeWire's `object.serial`, never reused within a session.
+    pub fn serial(&self) -> Option<u64> {
+        self.properties.get("object.serial")?.parse().ok()
+    }
+
+    /// What identifies the program across runs: its executable, else the
+    /// name it gives itself. BigSound's WirePlumber hook reads the same.
+    pub fn program(&self) -> &str {
+        match self.property("application.process.binary") {
+            "" => self.property("application.name"),
+            binary => binary,
+        }
+    }
+
+    pub fn application(&self) -> &str {
+        self.property("application.name")
+    }
+
+    pub fn icon(&self) -> &str {
+        self.property("application.icon_name")
+    }
+
+    /// A browser tab's page title; Chromium names every stream "Playback".
+    pub fn title(&self) -> &str {
+        self.property("media.name")
+    }
+
+    /// A program's own stream: filters and loopbacks (a link group) play
+    /// what other programs played.
+    fn is_program(&self) -> bool {
+        self.property("media.class") == "Stream/Output/Audio"
+            && !self.properties.contains_key("node.link-group")
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Graph {
     pub default_sink: Option<String>,
     pub sinks: Vec<Sink>,
+    /// The programs playing, oldest first.
+    pub streams: Vec<Stream>,
 }
 
 fn pactl_json(args: &[&str]) -> Result<Vec<u8>> {
@@ -92,7 +141,16 @@ pub fn read() -> Result<Graph> {
         default_sink: server.default_sink_name.filter(|name| !name.is_empty()),
         sinks: serde_json::from_slice(&pactl_json(&["list", "sinks"])?)
             .context("parsing pactl sink list")?,
+        streams: program_streams(&pactl_json(&["list", "sink-inputs"])?)?,
     })
+}
+
+fn program_streams(json: &[u8]) -> Result<Vec<Stream>> {
+    let mut streams: Vec<Stream> =
+        serde_json::from_slice(json).context("parsing pactl sink input list")?;
+    streams.retain(|stream| stream.is_program() && stream.serial().is_some());
+    streams.sort_by_key(Stream::serial);
+    Ok(streams)
 }
 
 impl Graph {
@@ -134,16 +192,20 @@ pub fn match_text(sink: &Sink) -> String {
 
 /// Whether one `pactl -f json subscribe` line reports a change the daemon
 /// follows: outputs coming, going or starting to play, the default sink and
-/// port switches, and recording streams (an echo canceller's reference is
-/// one). Client and module events are skipped: every `pactl` the daemon runs
-/// is a client coming and going.
+/// port switches, programs playing and recording streams (an echo
+/// canceller's reference is one). Client and module events are skipped:
+/// every `pactl` the daemon runs is a client coming and going.
 pub fn relevant_event(line: &str) -> bool {
     #[derive(Deserialize)]
     struct Event<'a> {
         on: &'a str,
     }
-    serde_json::from_str::<Event>(line)
-        .is_ok_and(|event| matches!(event.on, "sink" | "server" | "card" | "source-output"))
+    serde_json::from_str::<Event>(line).is_ok_and(|event| {
+        matches!(
+            event.on,
+            "sink" | "server" | "card" | "sink-input" | "source-output"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -168,6 +230,7 @@ mod tests {
         Graph {
             default_sink: Some(default.into()),
             sinks: serde_json::from_str(SINKS).unwrap(),
+            streams: Vec::new(),
         }
     }
 
@@ -221,18 +284,52 @@ mod tests {
             r#"{"index":80,"event":"change","on":"sink"}"#,
             r#"{"index":4294967295,"event":"change","on":"server"}"#,
             r#"{"index":62,"event":"change","on":"card"}"#,
+            r#"{"index":5046,"event":"new","on":"sink-input"}"#,
             r#"{"index":5050,"event":"remove","on":"source-output"}"#,
         ] {
             assert!(relevant_event(line), "{line}");
         }
         for line in [
             r#"{"index":46902,"event":"new","on":"client"}"#,
-            r#"{"index":5046,"event":"new","on":"sink-input"}"#,
             r#"{"index":3,"event":"change","on":"source"}"#,
             "Got SIGINT, exiting.",
             "",
         ] {
             assert!(!relevant_event(line), "{line}");
         }
+    }
+
+    // Trimmed from `pactl -f json list sink-inputs` (pipewire-pulse 1.6): a
+    // Pulse client, a native one, the filter's own playback and a stream
+    // without a serial.
+    const SINK_INPUTS: &str = r#"[
+      {"index":141,"sink":98,"corked":false,"properties":{"application.name":"Chromium",
+       "application.process.binary":"chromium","media.name":"Playback",
+       "media.class":"Stream/Output/Audio","object.serial":"141"}},
+      {"index":135,"sink":98,"properties":{"application.name":"Firefox",
+       "media.name":"Some video - YouTube","media.class":"Stream/Output/Audio",
+       "object.serial":"135"}},
+      {"index":150,"sink":98,"properties":{"media.class":"Stream/Output/Audio",
+       "node.name":"output-biglinux-out","node.link-group":"filter-chain-1",
+       "object.serial":"150"}},
+      {"index":151,"sink":98,"properties":{"media.class":"Stream/Output/Audio"}}
+    ]"#;
+
+    #[test]
+    fn programs_by_binary_else_name() {
+        let streams = program_streams(SINK_INPUTS.as_bytes()).unwrap();
+        let seen: Vec<_> = streams
+            .iter()
+            .map(|stream| (stream.serial(), stream.program(), stream.title()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (Some(135), "Firefox", "Some video - YouTube"),
+                (Some(141), "chromium", "Playback"),
+            ]
+        );
+        assert_eq!(streams[1].application(), "Chromium");
+        assert_eq!(streams[1].icon(), "");
     }
 }

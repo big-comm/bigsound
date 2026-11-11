@@ -8,6 +8,7 @@ use std::process::Command;
 
 const DROP_IN: &str = "wireplumber/wireplumber.conf.d/80-bigsound.conf";
 const SCRIPT: &str = "wireplumber/scripts/bigsound/processing.lua";
+const VOICE_SCRIPT: &str = "wireplumber/scripts/bigsound/voice-cleanup.lua";
 
 /// Inputs of the `hrtf_l` and `hrtf_r` mixers per `bighrtf:mode`, as the
 /// daemon sets them.
@@ -396,6 +397,11 @@ pub async fn run() -> usize {
     let mut report = Report::default();
     let drop_in = installed(&mut report, "WirePlumber drop-in", DROP_IN);
     installed(&mut report, "WirePlumber script", SCRIPT);
+    installed(
+        &mut report,
+        "WirePlumber voice cleanup script",
+        VOICE_SCRIPT,
+    );
     let dump = pw_dump();
     if let Err(e) = &dump {
         report.problem(e);

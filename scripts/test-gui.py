@@ -39,7 +39,8 @@ def main(args):
         for name in ('bass','clarity','space','cross','eq','loud'):template=template.replace('__BIG_'+name.upper()+'_SO_PATH__',str(target/f'libbig_{name}.so'))
         template=template.replace('__BIGSOUND_HRIR_DIR__',str(source/'data/hrir'))
         dropins=work/'config/wireplumber/wireplumber.conf.d';dropins.mkdir(parents=True);(dropins/'80-bigsound.conf').write_text(template)
-        scripts=work/'data/wireplumber/scripts/bigsound';scripts.mkdir(parents=True);shutil.copyfile(source/'configs/wireplumber/scripts/bigsound/processing.lua',scripts/'processing.lua')
+        scripts=work/'data/wireplumber/scripts/bigsound';scripts.mkdir(parents=True)
+        for script in (source/'configs/wireplumber/scripts/bigsound').glob('*.lua'):shutil.copy(script,scripts)
         (dropins/'90-no-hardware.conf').write_text('wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled monitor.libcamera = disabled } }\n')
         # PipeWire loads the plugins of a converter graph only from its LADSPA search path.
         env['LADSPA_PATH']=str(target)

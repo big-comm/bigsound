@@ -38,7 +38,8 @@ def write_dropin(config_home, data_home, target, root):
     (dropins / '80-bigsound.conf').write_text(text)
     scripts = data_home / 'wireplumber/scripts/bigsound'
     scripts.mkdir(parents=True)
-    shutil.copy(root / 'configs/wireplumber/scripts/bigsound/processing.lua', scripts)
+    for script in (root / 'configs/wireplumber/scripts/bigsound').glob('*.lua'):
+        shutil.copy(script, scripts)
     (dropins / '90-no-hardware.conf').write_text(
         'wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled '
         'monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled '
@@ -266,7 +267,8 @@ def main(target):
             # by the private one, and the doctor says so.
             doctor = subprocess.run([str(target / 'bigsound'), 'doctor'], env=env, capture_output=True, text=True, timeout=30)
             packaged = any(Path('/usr/share', name).exists() for name in (
-                'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua'))
+                'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua',
+                'wireplumber/scripts/bigsound/voice-cleanup.lua'))
             for line in ('ok       plugins: 6 load and describe their labels',
                          'ok       PipeWire finds the plugins on its LADSPA path',
                          'ok       WirePlumber finds the plugins on its LADSPA path',

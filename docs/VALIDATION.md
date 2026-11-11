@@ -56,10 +56,35 @@ host has the BigLinux microphone app installed, its WirePlumber policy picks
 the device the reference captures and links it only while a program
 records, so the test keeps a recording stream open.
 
+A second session covers voice cleanup with a stand-in for
+`biglinux-microphone-cli` that implements its contract version 1, its
+output filter a null sink named `output-biglinux`; a release of that
+command line without the contract makes the first session report the
+missing app. Two tabs of one browser play: choosing one moves only that one
+into the filter, a third tab of the same browser stays on the speakers, and
+WirePlumber stores no target for the browser. Unchoosing returns the tab to
+the speakers, choosing it again within the five-second hold keeps the filter
+running, and the filter turns off once nothing is chosen. A remembered
+browser sends its tabs to the filter, a new tab of it from its first link
+(WirePlumber's linking log shows no other target), except a tab refused in
+this session. Filter settings go through the command line, invalid ones are
+refused, a filter sink that disappears sends its streams back to the
+speakers, and remembered programs survive a daemon restart while per-tab
+choices do not. The default sink stays the speakers throughout. With
+`BIGSOUND_MICROPHONE` set to a built checkout of the microphone app, the
+stand-in starts that app's own loader for the sink and the session runs the
+app's WirePlumber scripts: the filtered tabs play on the speakers through
+the app's chain, and choosing the filter sink in the sound menu leaves the
+speakers the default.
+
 The daemon does nothing while nothing changes: it reacts to
 `pactl -f json subscribe` events and has no timer. To check, run the
 daemon under `strace -f -e trace=execve,clone,clone3` in a private session
-and leave it idle for 60 s: no process is spawned.
+and leave it idle for 60 s: no process is spawned. With the voice cleanup
+stand-in installed and nothing playing, the daemon's seven threads made no
+context switch in 60 s. The voice thread waits only while the filter's
+five-second hold runs, and the reconcile thread retries for at most 15 s
+when it starts before WirePlumber has created BigSound's metadata.
 
 ## What each layer establishes
 
@@ -72,7 +97,7 @@ and leave it idle for 60 s: no process is spawned.
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls, concurrent requests, profile persistence, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
-| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, the echo canceller reference's graph | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 

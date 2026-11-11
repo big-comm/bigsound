@@ -21,6 +21,14 @@
 //!   bigsound enable                        # process the device in use
 //!   bigsound disable                       # play without processing
 //!
+//! Voice cleanup (needs the BigLinux microphone app):
+//!   bigsound voice status                  # the filter and the programs playing
+//!   bigsound voice on  <stream>            # clean one stream while it plays
+//!   bigsound voice off <stream>
+//!   bigsound voice remember <program>      # clean the program's streams from now on
+//!   bigsound voice forget   <program>
+//!   bigsound voice set model dfn3          # also intensity 0..100, channels stereo|mono
+//!
 //! Diagnosis:
 //!   bigsound doctor                        # read-only checks; exit 1 on a problem
 
@@ -73,6 +81,29 @@ enum Cmd {
     /// Check the installation, the plugins and the processed device
     /// without changing anything; exits with 1 when a check finds a problem
     Doctor,
+    /// Voice cleanup: chosen programs and tabs play through the BigLinux
+    /// microphone app's noise filter
+    Voice {
+        #[command(subcommand)]
+        cmd: VoiceCmd,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum VoiceCmd {
+    /// Show the filter, the programs playing and the remembered programs
+    Status,
+    /// Clean one playing stream (its number in `voice status`) while it plays
+    On { stream: u64 },
+    /// Stop cleaning one playing stream
+    Off { stream: u64 },
+    /// Clean every stream of a program from now on
+    Remember { program: String },
+    /// Stop cleaning a program's streams
+    Forget { program: String },
+    /// Set the filter's model (dfn3, dfn3-ll, dpdfnet), intensity (0..100)
+    /// or channels (stereo, mono)
+    Set { name: String, value: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -115,6 +146,57 @@ struct State {
     ceiling_db: f64,
     #[serde(default, with = "zbus::as_variant")]
     parameters: std::collections::HashMap<String, f64>,
+    #[serde(default, with = "zbus::as_variant")]
+    voice: String,
+    #[serde(default, with = "zbus::as_variant")]
+    voice_error: String,
+    #[serde(default, with = "zbus::as_variant")]
+    voice_model: String,
+    #[serde(default, with = "zbus::as_variant")]
+    voice_intensity: u32,
+    #[serde(default, with = "zbus::as_variant")]
+    voice_channels: String,
+    /// serial, program, application, icon, title, cleaned
+    #[serde(default, with = "zbus::as_variant")]
+    voice_streams: Vec<(u64, String, String, String, String, bool)>,
+    #[serde(default, with = "zbus::as_variant")]
+    voice_programs: Vec<String>,
+}
+
+fn print_voice(state: &State) {
+    let filter = match state.voice.as_str() {
+        "missing" => "needs the BigLinux microphone app with voice cleanup: install or update \
+                      biglinux-noise-reduction-pipewire"
+            .to_string(),
+        "not-loaded" => "BigSound's WirePlumber configuration is not loaded: restart WirePlumber \
+                         (systemctl --user restart wireplumber.service)"
+            .to_string(),
+        "unavailable" => format!("unavailable: {}", state.voice_error),
+        "starting" => "starting".to_string(),
+        "running" => "running".to_string(),
+        _ => "off (nothing chosen)".to_string(),
+    };
+    println!("filter: {filter}");
+    if !matches!(state.voice.as_str(), "missing" | "not-loaded") {
+        println!(
+            "settings: model {}, intensity {}, {}",
+            state.voice_model, state.voice_intensity, state.voice_channels
+        );
+    }
+    for (serial, program, application, _, title, cleaned) in &state.voice_streams {
+        let name = if application.is_empty() {
+            program
+        } else {
+            application
+        };
+        println!(
+            "stream {serial}: {} {name} \"{title}\" (program \"{program}\")",
+            if *cleaned { "cleaned" } else { "plain  " }
+        );
+    }
+    for program in &state.voice_programs {
+        println!("remembered: {program}");
+    }
 }
 
 /// Restore the default SIGPIPE disposition so that piping into `head`, `less`,
@@ -223,6 +305,29 @@ async fn run(cli: Cli) -> Result<()> {
                 println!("profile: {}", state.profile);
             }
         }
+        Cmd::Voice { cmd } => match cmd {
+            VoiceCmd::Status => print_voice(&state().await?),
+            VoiceCmd::On { stream } | VoiceCmd::Off { stream } => {
+                let on = matches!(cmd, VoiceCmd::On { .. });
+                proxy
+                    .call::<_, _, ()>("SetVoiceCleanup", &(stream, on))
+                    .await
+                    .context("calling SetVoiceCleanup")?;
+            }
+            VoiceCmd::Remember { ref program } | VoiceCmd::Forget { ref program } => {
+                let remembered = matches!(cmd, VoiceCmd::Remember { .. });
+                proxy
+                    .call::<_, _, ()>("SetVoiceProgram", &(program.as_str(), remembered))
+                    .await
+                    .context("calling SetVoiceProgram")?;
+            }
+            VoiceCmd::Set { name, value } => {
+                proxy
+                    .call::<_, _, ()>("SetVoiceSetting", &(name.as_str(), value.as_str()))
+                    .await
+                    .context("calling SetVoiceSetting")?;
+            }
+        },
         Cmd::Enable | Cmd::Disable => {
             let enable = matches!(cli.cmd, Cmd::Enable);
             proxy

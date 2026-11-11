@@ -4,13 +4,19 @@
 //! BigSound's filter graph while a node named [`PROCESSING_NODE`] exists; the
 //! daemon creates that node to turn processing on and destroys it to turn it
 //! off, and sets the graph controls through each node's `Props`.
+//!
+//! Voice cleanup choices go to WirePlumber in the [`VOICE_METADATA`]
+//! metadata object, which `voice-cleanup.lua` reads when it links a stream.
 use crate::command::{tool, BoundedCommand};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::process::Output;
 
 pub const PROCESSING_NODE: &str = "bigsound-processing";
+
+/// The metadata object BigSound's WirePlumber configuration creates.
+pub const VOICE_METADATA: &str = "bigsound";
 
 /// What `pw-dump` shows of BigSound's nodes.
 #[derive(Debug, Default, PartialEq)]
@@ -22,6 +28,10 @@ pub struct Nodes {
     pub controls: HashMap<u32, HashMap<String, f64>>,
     /// Echo canceller reference streams, as `processing.lua` matches them.
     pub references: Vec<Reference>,
+    /// The subject-0 entries of [`VOICE_METADATA`]; `None` when `pw-dump`
+    /// does not show it: WirePlumber has not created it (BigSound's
+    /// configuration is not loaded), or it has no entries.
+    pub voice: Option<BTreeMap<String, String>>,
 }
 
 /// A stream capturing an output's monitor for an echo canceller.
@@ -39,6 +49,11 @@ struct Object {
     kind: String,
     #[serde(default)]
     info: Option<Info>,
+    /// Metadata objects keep their properties and entries out of `info`.
+    #[serde(default)]
+    props: HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    metadata: Vec<Entry>,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +66,14 @@ struct Info {
     output_node: Option<u32>,
     #[serde(default, rename = "input-node-id")]
     input_node: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct Entry {
+    subject: u32,
+    key: String,
+    /// `pw-dump` shows a value that parses as JSON as that JSON.
+    value: serde_json::Value,
 }
 
 #[derive(Default, Deserialize)]
@@ -74,6 +97,30 @@ fn parse(json: &[u8]) -> Result<Nodes> {
     let mut nodes = Nodes::default();
     let mut links = Vec::new();
     for object in objects {
+        if object.kind == "PipeWire:Interface:Metadata"
+            && object
+                .props
+                .get("metadata.name")
+                .and_then(|name| name.as_str())
+                == Some(VOICE_METADATA)
+        {
+            let entries = object
+                .metadata
+                .into_iter()
+                .filter(|entry| entry.subject == 0);
+            nodes.voice = Some(
+                entries
+                    .map(|entry| {
+                        let value = match entry.value {
+                            serde_json::Value::String(text) => text,
+                            value => value.to_string(),
+                        };
+                        (entry.key, value)
+                    })
+                    .collect(),
+            );
+            continue;
+        }
         let Some(info) = object.info else { continue };
         if object.kind == "PipeWire:Interface:Link" {
             if let (Some(output), Some(input)) = (info.output_node, info.input_node) {
@@ -188,13 +235,39 @@ pub fn set_controls(node: u32, pod: &str) -> Result<()> {
     Ok(())
 }
 
+/// Set a subject-0 entry of [`VOICE_METADATA`], or delete it with `None`.
+/// `pw-metadata` succeeds without a word when the object does not exist.
+pub fn set_voice_entry(key: &str, value: Option<&str>) -> Result<()> {
+    let mut command = tool("pw-metadata");
+    command.args(["-n", VOICE_METADATA]);
+    match value {
+        Some(value) => command.args(["0", key, value]),
+        None => command.args(["-d", "0", key]),
+    };
+    let output = command.bounded_output().context("running pw-metadata")?;
+    if !output.status.success() {
+        bail!(
+            "pw-metadata failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    if !String::from_utf8_lossy(&output.stdout).contains(&format!("Found \"{VOICE_METADATA}\"")) {
+        bail!("no {VOICE_METADATA} metadata");
+    }
+    Ok(())
+}
+
+/// The entry that keeps [`VOICE_METADATA`] in `pw-dump`, which leaves out a
+/// metadata object without entries.
+pub const VOICE_MARKER: &str = "daemon";
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     // Trimmed from `pw-dump -N` (PipeWire 1.6.10): a sink whose graph has
     // run, a sink without one, the processing node, an echo canceller
-    // reference linked to the first sink.
+    // reference linked to the first sink, BigSound's metadata.
     const DUMP: &str = r#"[
       {"id":0,"type":"PipeWire:Interface:Core","info":{"props":{}}},
       {"id":49,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.a"},
@@ -212,7 +285,11 @@ mod tests {
        "node.link-group":"echo-cancel-1789751-20"}}},
       {"id":61,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"echo-cancel-sink",
        "media.class":"Audio/Sink","node.link-group":"echo-cancel-7"}}},
-      {"id":70,"type":"PipeWire:Interface:Link","info":{"output-node-id":49,"input-node-id":60}}
+      {"id":70,"type":"PipeWire:Interface:Link","info":{"output-node-id":49,"input-node-id":60}},
+      {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
+       "metadata":[{"subject":0,"key":"voice.stream.123","type":null,"value":1},
+                   {"subject":0,"key":"voice.program.Web Content","type":null,"value":"x y"},
+                   {"subject":5,"key":"other","type":null,"value":1}]}
     ]"#;
 
     #[test]
@@ -232,6 +309,10 @@ mod tests {
                 source: Some(49)
             }]
         );
+        let voice = nodes.voice.unwrap();
+        assert_eq!(voice.len(), 2);
+        assert_eq!(voice["voice.stream.123"], "1");
+        assert_eq!(voice["voice.program.Web Content"], "x y");
     }
 
     #[test]

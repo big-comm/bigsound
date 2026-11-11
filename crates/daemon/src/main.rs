@@ -19,7 +19,8 @@
 //! device, and sets every device's graph to its controls: the live ones on
 //! the default device, its own profile on the others. An echo canceller's
 //! reference stream holds the graph too, with the controls of the device it
-//! captures. Nothing runs while nothing changes.
+//! captures. Voice cleanup choices go to WirePlumber in the same reconcile
+//! (see `voice.rs`). Nothing runs while nothing changes.
 //!
 //! D-Bus interface (com.bigcommunity.BigSound1):
 //!   GetState() → a{sv}           → everything a client shows, in one reply
@@ -34,6 +35,9 @@
 //!   DeleteProfile(name)          → remove a profile from disk
 //!   GetEnabled() → bool          → whether BigSound processes system audio
 //!   SetEnabled(bool)             → turn processing on/off
+//!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
+//!   SetVoiceProgram(name, bool)  → clean a program's streams from now on
+//!   SetVoiceSetting(name, value) → the filter's model, intensity, channels
 //!   property ActiveProfile
 
 // Caller-identity note: this daemon registers on the D-Bus session bus,
@@ -49,12 +53,13 @@ mod command;
 mod faults;
 mod pipewire;
 mod pulse;
+mod voice;
 use command::tool;
 
 use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -362,6 +367,45 @@ fn changes_from(cache: &HashMap<String, f64>, profile: &Profile) -> BTreeMap<Str
         .filter(|(name, value)| profile.params.get(*name) != Some(*value))
         .map(|(name, value)| (name.clone(), *value))
         .collect()
+}
+
+/// The programs whose streams voice cleanup takes, a JSON list.
+fn voice_programs_path() -> PathBuf {
+    config_base().join("bigsound").join("voice-programs.json")
+}
+
+fn load_voice_programs() -> BTreeSet<String> {
+    let path = voice_programs_path();
+    let programs = read_regular_file(&path, 64 * 1024)
+        .map_err(anyhow::Error::from)
+        .and_then(|bytes| {
+            serde_json::from_slice::<BTreeSet<String>>(&bytes).map_err(anyhow::Error::from)
+        });
+    match programs {
+        Ok(programs) => programs
+            .into_iter()
+            .filter(|program| voice::valid_program(program))
+            .take(voice::PROGRAMS_LIMIT)
+            .collect(),
+        Err(e) => {
+            if !e
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
+                eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
+            }
+            BTreeSet::new()
+        }
+    }
+}
+
+fn save_voice_programs(programs: &BTreeSet<String>) -> Result<()> {
+    let path = voice_programs_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    atomic_write(&path, serde_json::to_string(programs)?.as_bytes(), false)
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 fn load_enabled() -> bool {
@@ -695,8 +739,47 @@ struct Device {
     references: Vec<u32>,
 }
 
-/// Lock order: `updates` before `cache`. Every other lock is held alone,
-/// briefly.
+/// Voice cleanup (see `voice.rs`).
+#[derive(Default)]
+struct Voice {
+    /// Choices made per playing stream this session, by `object.serial`.
+    choices: HashMap<u64, bool>,
+    /// Programs whose streams are cleaned. Persisted.
+    programs: BTreeSet<String>,
+    /// The programs playing, from the last reconcile.
+    streams: Vec<pulse::Stream>,
+    /// The filter sink is in the graph.
+    sink: bool,
+    /// WirePlumber created BigSound's metadata: its configuration is loaded.
+    hooked: bool,
+    /// What the microphone app reported last; `None` when it has none to
+    /// offer (see [`voice::status`]).
+    filter: Option<voice::Filter>,
+    /// The command line [`Voice::filter`] came from (see [`voice::cli_stamp`]);
+    /// outer `None` until it has been asked.
+    checked: Option<Option<(u64, u64, i64)>>,
+    /// The last filter request that failed, and why. Not tried again until
+    /// a choice changes.
+    failure: Option<(bool, String)>,
+    /// A choice changed: ask for the filter even when it is requested
+    /// already, since its unit may have stopped restarting a crashed sink.
+    ask_again: bool,
+}
+
+impl Voice {
+    /// The filter runs while a program is remembered or a playing stream
+    /// is chosen.
+    fn wanted(&self) -> bool {
+        !self.programs.is_empty()
+            || self
+                .streams
+                .iter()
+                .any(|stream| voice::cleaned(stream, &self.choices, &self.programs))
+    }
+}
+
+/// Lock order: `updates` before `cache` or `voice`. Every other lock is held
+/// alone, briefly.
 struct ServiceInner {
     /// Serializes everything that changes PipeWire: control writes, the
     /// processing switch and reconciles.
@@ -717,10 +800,18 @@ struct ServiceInner {
     adjustments: Mutex<adjustments::Adjustments>,
     /// Asks for the adjustments to be written; holds at most one request.
     save_adjustments: SyncSender<()>,
+    voice: Mutex<Voice>,
+    /// Wakes the thread that turns the voice filter on and off; holds at
+    /// most one wake-up.
+    voice_wake: SyncSender<()>,
 }
 
 impl ServiceInner {
-    fn new(changes: SyncSender<()>, save_adjustments: SyncSender<()>) -> Self {
+    fn new(
+        changes: SyncSender<()>,
+        save_adjustments: SyncSender<()>,
+        voice_wake: SyncSender<()>,
+    ) -> Self {
         Self {
             updates: Mutex::new(()),
             cache: Mutex::new(with_defaults(&HashMap::new())),
@@ -733,6 +824,13 @@ impl ServiceInner {
             changes,
             adjustments: Mutex::new(load_adjustments()),
             save_adjustments,
+            voice: Mutex::new(Voice {
+                programs: load_voice_programs(),
+                // Until the first reconcile reads the metadata.
+                hooked: true,
+                ..Voice::default()
+            }),
+            voice_wake,
         }
     }
 
@@ -839,6 +937,37 @@ impl ServiceInner {
         let faults = faults::dir()
             .map(|dir| faults::read(&dir).0)
             .unwrap_or_default();
+        let voice = self.voice.lock().unwrap_or_else(|e| e.into_inner());
+        let (voice_state, voice_error) = if voice.checked.is_some() && voice.filter.is_none() {
+            ("missing", String::new())
+        } else if !voice.hooked {
+            ("not-loaded", String::new())
+        } else if let Some((_, why)) = &voice.failure {
+            ("unavailable", why.clone())
+        } else if voice.sink {
+            ("running", String::new())
+        } else if voice.wanted() {
+            ("starting", String::new())
+        } else {
+            ("off", String::new())
+        };
+        let filter = voice.filter.clone();
+        let voice_streams = voice
+            .streams
+            .iter()
+            .filter_map(|stream| {
+                Some(VoiceStream {
+                    serial: stream.serial()?,
+                    program: stream.program().to_string(),
+                    application: stream.application().to_string(),
+                    icon: stream.icon().to_string(),
+                    title: stream.title().to_string(),
+                    cleaned: voice::cleaned(stream, &voice.choices, &voice.programs),
+                })
+            })
+            .collect();
+        let voice_programs = voice.programs.iter().cloned().collect();
+        drop(voice);
         State {
             enabled,
             faults,
@@ -851,6 +980,13 @@ impl ServiceInner {
             device: device.name,
             device_description: device.description,
             live: device.live,
+            voice: voice_state.to_string(),
+            voice_error,
+            voice_model: filter.as_ref().map(|f| f.model.clone()).unwrap_or_default(),
+            voice_intensity: filter.as_ref().map_or(0, |f| f.intensity),
+            voice_channels: filter.map(|f| f.channels).unwrap_or_default(),
+            voice_streams,
+            voice_programs,
         }
     }
 
@@ -909,6 +1045,7 @@ impl ServiceInner {
             })
         });
         *self.device.lock().unwrap_or_else(|e| e.into_inner()) = device;
+        self.follow_voice(&graph, &nodes);
         self.changed();
         Ok(())
     }
@@ -947,6 +1084,51 @@ impl ServiceInner {
                 }
             }
         }
+    }
+
+    /// Carry the voice cleanup choices to WirePlumber and wake the thread
+    /// that turns the filter on and off.
+    fn follow_voice(&self, graph: &pulse::Graph, nodes: &pipewire::Nodes) {
+        // Missing from pw-dump while empty; the marker tells whether
+        // WirePlumber created it.
+        let current = nodes.voice.clone().or_else(|| {
+            pipewire::set_voice_entry(pipewire::VOICE_MARKER, Some("1"))
+                .is_ok()
+                .then(BTreeMap::new)
+        });
+        let wanted = {
+            let mut voice = self.voice.lock().unwrap_or_else(|e| e.into_inner());
+            let playing: BTreeSet<u64> = graph
+                .streams
+                .iter()
+                .filter_map(pulse::Stream::serial)
+                .collect();
+            voice.choices.retain(|serial, _| playing.contains(serial));
+            voice.streams = graph.streams.clone();
+            voice.sink = graph
+                .sinks
+                .iter()
+                .any(|sink| sink.name == voice::FILTER_SINK);
+            voice.hooked = current.is_some();
+            voice::entries(&voice.streams, &voice.choices, &voice.programs)
+        };
+        if let Some(current) = &current {
+            let stale = current
+                .keys()
+                .filter(|key| key.starts_with("voice.") && !wanted.contains_key(*key));
+            let changes = wanted
+                .iter()
+                .filter(|(key, value)| current.get(*key) != Some(value))
+                .map(|(key, value)| (key, Some(value.as_str())))
+                .chain(stale.map(|key| (key, None)));
+            for (key, value) in changes {
+                if let Err(e) = pipewire::set_voice_entry(key, value) {
+                    eprintln!("bigsound-daemon: voice cleanup choice '{key}': {e:#}");
+                }
+            }
+        }
+        // Full: a wake-up is already pending and will see this too.
+        let _ = self.voice_wake.try_send(());
     }
 
     /// What `sink` plays with: what the user left it with (its profile as
@@ -1199,6 +1381,42 @@ struct State {
     /// processing on.
     #[serde(with = "zbus::as_variant")]
     live: bool,
+    /// Voice cleanup: `missing` (no microphone app with the contract),
+    /// `not-loaded` (BigSound's WirePlumber configuration is not running),
+    /// `unavailable` (a filter request failed: `voice_error`), `off`,
+    /// `starting` or `running`.
+    #[serde(with = "zbus::as_variant")]
+    voice: String,
+    #[serde(with = "zbus::as_variant")]
+    voice_error: String,
+    /// The output filter's settings, as the microphone app reports them.
+    #[serde(with = "zbus::as_variant")]
+    voice_model: String,
+    #[serde(with = "zbus::as_variant")]
+    voice_intensity: u32,
+    #[serde(with = "zbus::as_variant")]
+    voice_channels: String,
+    /// The programs playing, oldest first.
+    #[serde(with = "zbus::as_variant")]
+    voice_streams: Vec<VoiceStream>,
+    /// Programs whose streams are cleaned.
+    #[serde(with = "zbus::as_variant")]
+    voice_programs: Vec<String>,
+}
+
+/// A program's playback stream, as GetState lists it.
+#[derive(Clone, Debug, PartialEq, Serialize, zbus::Type)]
+struct VoiceStream {
+    /// `object.serial`, which SetVoiceCleanup takes.
+    serial: u64,
+    /// What SetVoiceProgram takes for this stream's program; may be empty.
+    program: String,
+    application: String,
+    icon: String,
+    /// `media.name`: a browser tab's title, or "Playback" for every
+    /// Chromium tab.
+    title: String,
+    cleaned: bool,
 }
 
 #[interface(name = "com.bigcommunity.BigSound1")]
@@ -1236,6 +1454,83 @@ impl BigSoundService {
             inner
                 .set_enabled(enabled)
                 .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+        })
+        .await
+    }
+
+    /// Clean one playing stream, by `object.serial`, or stop cleaning it, for
+    /// as long as it plays.
+    async fn set_voice_cleanup(&self, serial: u64, on: bool) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| {
+            {
+                let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+                if !voice
+                    .streams
+                    .iter()
+                    .any(|stream| stream.serial() == Some(serial))
+                {
+                    return Err(zbus::fdo::Error::InvalidArgs(format!(
+                        "no playing stream {serial}"
+                    )));
+                }
+                voice.choices.insert(serial, on);
+                voice.failure = None;
+                voice.ask_again = true;
+            }
+            inner
+                .reconcile()
+                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+        })
+        .await
+    }
+
+    /// Clean the streams of `program` from now on, or stop.
+    async fn set_voice_program(&self, program: String, remembered: bool) -> zbus::fdo::Result<()> {
+        if !voice::valid_program(&program) {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "a program name is 1..=256 bytes without control characters".into(),
+            ));
+        }
+        offload(&self.inner, move |inner| {
+            let programs = {
+                let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+                if remembered
+                    && !voice.programs.contains(&program)
+                    && voice.programs.len() >= voice::PROGRAMS_LIMIT
+                {
+                    return Err(zbus::fdo::Error::LimitsExceeded(format!(
+                        "at most {} programs are remembered",
+                        voice::PROGRAMS_LIMIT
+                    )));
+                }
+                if remembered {
+                    voice.programs.insert(program);
+                } else {
+                    voice.programs.remove(&program);
+                }
+                voice.failure = None;
+                voice.ask_again = true;
+                voice.programs.clone()
+            };
+            let failed = |e: anyhow::Error| zbus::fdo::Error::Failed(format!("{e:#}"));
+            save_voice_programs(&programs).map_err(failed)?;
+            inner.reconcile().map_err(failed)
+        })
+        .await
+    }
+
+    /// Set the output filter's `model` (`dfn3`, `dfn3-ll`, `dpdfnet`),
+    /// `intensity` (0..100) or `channels` (`stereo`, `mono`).
+    async fn set_voice_setting(&self, name: String, value: String) -> zbus::fdo::Result<()> {
+        let setting = voice::setting(&name, &value).ok_or_else(|| {
+            zbus::fdo::Error::InvalidArgs(format!("no filter setting {name} = {value}"))
+        })?;
+        offload(&self.inner, move |inner| {
+            let result = voice::set(&setting);
+            let status = voice::status();
+            let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+            voice.filter = status.ok();
+            result.map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
         })
         .await
     }
@@ -1310,7 +1605,19 @@ impl BigSoundService {
 
 /// Reconcile after events, once for those that arrive together.
 fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
-    while events.recv().is_ok() {
+    // WirePlumber creates BigSound's metadata a moment after it starts, and
+    // no Pulse event tells when: a reconcile that misses it looks again
+    // after 1, 2, 4 and 8 s.
+    const RETRY: Duration = Duration::from_secs(1);
+    let mut retry = None;
+    loop {
+        let event = match retry {
+            Some(wait) => events.recv_timeout(wait),
+            None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        if event == Err(RecvTimeoutError::Disconnected) {
+            return;
+        }
         let deadline = Instant::now() + COALESCE;
         loop {
             match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
@@ -1322,6 +1629,88 @@ fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
         if let Err(e) = inner.reconcile() {
             eprintln!("bigsound-daemon: {e:#}");
         }
+        let hooked = inner.voice.lock().unwrap_or_else(|e| e.into_inner()).hooked;
+        retry = match retry {
+            _ if hooked => None,
+            None => Some(RETRY),
+            Some(wait) if wait < RETRY * 8 => Some(wait * 2),
+            Some(_) => None,
+        };
+    }
+}
+
+/// Turn the voice filter on while it is wanted, and off once it has not been
+/// for a while, so a program closing one stream and opening the next does
+/// not restart it. The microphone app is asked for its state again when its
+/// command line changes (installed, removed or upgraded).
+fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
+    const HOLD: Duration = Duration::from_secs(5);
+    let mut release_at: Option<Instant> = None;
+    loop {
+        let woken = match release_at {
+            Some(at) => wakes.recv_timeout(at.saturating_duration_since(Instant::now())),
+            None => wakes.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        if woken == Err(RecvTimeoutError::Disconnected) {
+            return;
+        }
+        let stamp = voice::cli_stamp();
+        let (checked, wanted, filter, failure, missing) = {
+            let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+            let missing = std::mem::take(&mut voice.ask_again) && !voice.sink;
+            (
+                voice.checked == Some(stamp),
+                voice.wanted(),
+                voice.filter.clone(),
+                voice.failure.clone(),
+                missing,
+            )
+        };
+        let filter = if checked {
+            filter
+        } else {
+            let filter = match voice::status() {
+                Ok(filter) => Some(filter),
+                Err(e) => {
+                    if stamp.is_some() {
+                        eprintln!("bigsound-daemon: no voice cleanup: {e:#}");
+                    }
+                    None
+                }
+            };
+            let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+            voice.checked = Some(stamp);
+            voice.filter = filter.clone();
+            voice.failure = None;
+            drop(voice);
+            inner.changed();
+            filter
+        };
+        let settled = filter
+            .is_none_or(|filter| filter.requested == wanted && !(wanted && missing))
+            || failure.is_some_and(|(asked, _)| asked == wanted);
+        if settled {
+            release_at = None;
+            continue;
+        }
+        if !wanted && Instant::now() < *release_at.get_or_insert_with(|| Instant::now() + HOLD) {
+            continue;
+        }
+        release_at = None;
+        let result = voice::request(wanted);
+        let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+        match result {
+            Ok(filter) => {
+                voice.filter = Some(filter);
+                voice.failure = None;
+            }
+            Err(e) => {
+                eprintln!("bigsound-daemon: voice cleanup filter: {e:#}");
+                voice.failure = Some((wanted, format!("{e:#}")));
+            }
+        }
+        drop(voice);
+        inner.changed();
     }
 }
 
@@ -1406,7 +1795,8 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
 fn main() -> Result<()> {
     let (wake, wakes) = mpsc::sync_channel(1);
     let (save, saves) = mpsc::sync_channel(1);
-    let inner = Arc::new(ServiceInner::new(wake, save));
+    let (voice_wake, voice_wakes) = mpsc::sync_channel(1);
+    let inner = Arc::new(ServiceInner::new(wake, save, voice_wake));
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         inner
@@ -1457,6 +1847,12 @@ fn main() -> Result<()> {
         let inner = Arc::clone(&inner);
         spawn("bigsound-save", move || {
             save_adjustments_later(&inner, &saves)
+        })?;
+    }
+    {
+        let inner = Arc::clone(&inner);
+        spawn("bigsound-voice", move || {
+            drive_voice_filter(&inner, &voice_wakes)
         })?;
     }
 

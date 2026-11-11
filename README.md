@@ -124,6 +124,8 @@ como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
    dispositivo processado.
 3. Troque de alto-falante ou fone no **menu de som** do sistema, como sempre.
 4. Use **Avançado** para parâmetros específicos.
+5. Use **Limpeza de voz** para tirar o ruído de fundo das vozes de programas
+   e abas do navegador escolhidos.
 
 ### Trocar de alto-falante ou fone
 
@@ -147,7 +149,7 @@ na hora, com o som tocando. `bigsound enable` liga de novo.
 
 O botão de restauração reaplica o **perfil selecionado inteiro**, incluindo
 os controles avançados; ele fica ativo quando o perfil está ajustado.
-`Ctrl+1` e `Ctrl+2` alternam as abas. A janela abre na hora e acompanha o
+`Ctrl+1`, `Ctrl+2` e `Ctrl+3` alternam as abas. A janela abre na hora e acompanha o
 daemon pelo sinal D-Bus `StateChanged`, sem consultas periódicas: mudanças
 de perfil pelo daemon/CLI e alterações de dispositivos aparecem assim que
 acontecem. Nenhuma chamada D-Bus espera na thread GTK; escritas são
@@ -194,7 +196,7 @@ bigsound profile save "Meu ajuste"
 bigsound doctor
 ```
 
-`bigsound doctor` confere, sem mudar nada, se o script e a configuração do
+`bigsound doctor` confere, sem mudar nada, se os scripts e a configuração do
 WirePlumber estão instalados e não são encobertos por cópias em
 `~/.config` ou `~/.local/share`, se os plugins carregam do caminho que o
 grafo usa e estão no caminho LADSPA do PipeWire e do WirePlumber, se o grafo
@@ -229,6 +231,45 @@ perfil são guardadas, então os demais controles acompanham atualizações do
 perfil. A interface e `bigsound status` indicam quando o perfil está
 ajustado. O botão de restauração reaplica o perfil sem os ajustes. Para
 reutilizar um ajuste em outros dispositivos, salve-o como perfil.
+
+### Limpeza de voz
+
+A aba **Limpeza de voz** tira o ruído de fundo das vozes só nos programas e
+abas do navegador escolhidos: uma aula no navegador, uma chamada, um
+podcast. O restante do som toca como está. O filtro é o do aplicativo de
+microfone do BigLinux (pacote `biglinux-noise-reduction-pipewire`); sem ele,
+ou com uma versão anterior à limpeza de voz, a aba diz o que instalar e fica
+desativada.
+
+A aba lista o que está tocando, com o ícone e o nome do programa e o título
+da aba quando o programa informa. O Firefox mostra o título da página; o
+Chromium chama todas as abas de "Playback", então elas aparecem como
+"Chromium – áudio 1", "Chromium – áudio 2", na ordem em que começaram a
+tocar. A escolha de uma aba vale enquanto ela toca e só para ela: as outras
+abas do mesmo navegador continuam como estão. **Lembrar para este programa**
+limpa todos os sons do programa, agora e sempre que ele tocar, inclusive
+depois de reiniciar; os programas lembrados ficam em
+`~/.config/bigsound/voice-programs.json` e aparecem na aba com um botão
+para esquecê-los. Desligar uma aba de um programa lembrado vale para aquela
+aba enquanto ela toca.
+
+O filtro só roda enquanto há uma aba escolhida ou um programa lembrado, e
+desliga 5 segundos depois que não há mais nenhum, então trocar de faixa não
+o reinicia. Ao ligar, ele leva cerca de um segundo para começar, e o som
+escolhido toca sem limpeza até lá. Se o filtro para (falha ou atualização
+do aplicativo de microfone), o som volta ao dispositivo de saída, sem
+limpeza, até ele voltar. Modelo, intensidade e modo mono do filtro ficam na
+mesma aba e são guardados pelo aplicativo de microfone, separados dos
+ajustes do microfone.
+
+```bash
+bigsound voice status                # filtro, o que está tocando e programas lembrados
+bigsound voice on 812                # limpa a aba ou programa número 812
+bigsound voice off 812
+bigsound voice remember firefox      # limpa todo o som do Firefox daqui em diante
+bigsound voice forget firefox
+bigsound voice set intensity 60      # também model dfn3|dfn3-ll|dpdfnet e channels stereo|mono
+```
 
 ## Cadeia de áudio
 

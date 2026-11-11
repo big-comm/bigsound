@@ -19,11 +19,17 @@ pub fn tool(program: &str) -> Command {
 
 pub trait BoundedCommand {
     fn bounded_output(&mut self) -> io::Result<Output>;
+    /// For a tool that waits on something itself, such as a service starting.
+    fn bounded_output_within(&mut self, timeout: Duration) -> io::Result<Output>;
 }
 
 impl BoundedCommand for Command {
     fn bounded_output(&mut self) -> io::Result<Output> {
         run(self, TIMEOUT, OUTPUT_LIMIT)
+    }
+
+    fn bounded_output_within(&mut self, timeout: Duration) -> io::Result<Output> {
+        run(self, timeout, OUTPUT_LIMIT)
     }
 }
 
