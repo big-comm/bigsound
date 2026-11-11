@@ -126,14 +126,15 @@ class Machine:
         self.runtime = runtime
         self.config = tmp / 'config'
         self.adjustments = self.config / 'bigsound/device-controls.json'
+        # Nothing pointing at the user's audio servers.
+        outer = {key: value for key, value in os.environ.items() if not key.startswith(('PULSE', 'PIPEWIRE'))}
         # PipeWire loads the plugins of a converter graph only from its
         # LADSPA search path.
-        self.env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
+        self.env = dict(outer, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
                         XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=str(tmp / 'data'),
                         XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C',
                         LADSPA_PATH=str(target),
                         DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
-        self.env.pop('PULSE_SERVER', None)
         write_dropin(self.config, tmp / 'data', target, root)
         profiles = self.config / 'bigsound/profiles'
         profiles.mkdir(parents=True)
@@ -195,6 +196,9 @@ class Machine:
         self.start(['pipewire-pulse'], 'pipewire-pulse')
         self.wait_for(lambda: subprocess.run(['pactl', 'info'], env=self.env, capture_output=True).returncode == 0,
                       'pipewire-pulse')
+        # pipewire-pulse refuses a default sink until WirePlumber has created
+        # the default metadata.
+        self.wait_for(lambda: 'Found' in self.run('pw-metadata', '-n', 'default', ok=False), 'default metadata')
         for device in devices:
             self.connect(device)
         self.sound_menu(devices[0])
