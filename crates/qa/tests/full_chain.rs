@@ -1,4 +1,4 @@
-use bigsound_qa::{bundled_profiles, db, stimulus, tone_amplitude, Chain};
+use bigsound_qa::{bundled_profiles, db, output_bound, stimulus, tone_amplitude, Chain};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::time::Instant;
@@ -43,7 +43,7 @@ fn all_profiles_stay_finite_and_obey_sample_peak_ceiling_at_all_rates() {
         for (name, params) in &profiles {
             chain.apply(params);
             chain.reset();
-            let ceiling = 10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0);
+            let ceiling = output_bound(params);
             let mut seed = 0x13579bdf;
             for i in 0..16384 {
                 let frame = match i % 4096 {
@@ -211,4 +211,32 @@ fn profile_switch_ramps_without_steps() {
     let steady = largest_step(false);
     let switching = largest_step(true);
     assert!(switching <= steady * 1.5, "{switching} vs steady {steady}");
+}
+
+#[test]
+fn studio_reference_passes_a_hot_master_unchanged() {
+    let profiles = bundled_profiles();
+    let studio = &profiles
+        .iter()
+        .find(|(name, _)| name == "Studio Reference")
+        .expect("Studio Reference profile")
+        .1;
+    let mut chain = Chain::new(48000.0);
+    chain.apply(studio);
+    chain.reset();
+    // Noise clipped at full scale, true peaks above 0 dBFS.
+    let mut seed = 0x2468_ace1;
+    let input: Vec<[f32; 2]> = (0..96000)
+        .map(|_| [stimulus(&mut seed) * 1.4, stimulus(&mut seed) * 1.4].map(|x| x.clamp(-1.0, 1.0)))
+        .collect();
+    let output: Vec<[f32; 2]> = input.iter().map(|&frame| chain.process(frame)).collect();
+    let lag = output
+        .iter()
+        .position(|frame| frame != &[0.0, 0.0])
+        .expect("output");
+    let delayed = &output[lag..];
+    assert!(lag < 256, "latency {lag}");
+    for (i, (x, y)) in input.iter().zip(delayed).enumerate() {
+        assert_eq!(x.map(f32::to_bits), y.map(f32::to_bits), "frame {i}");
+    }
 }

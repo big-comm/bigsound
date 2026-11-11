@@ -88,6 +88,9 @@ fn hrtf_modes() -> [String; 3] {
     [tr("Off"), tr("Natural"), tr("Intense")]
 }
 
+/// Controls shown as an on/off switch.
+const SWITCHES: &[&str] = &["bigbass:cut_dry_lows", "bigloud:limiter"];
+
 const BASIC_PARAMS: &[&str] = &[
     "bigbass:loudness_db",
     "bigclarity:mix",
@@ -328,6 +331,16 @@ fn slider_specs() -> Vec<SliderSpec> {
             0.4,
         ),
         spec(
+            "Peak Limiter",
+            "Off passes the peaks unchanged, above 0 dBFS when the source has them",
+            "bigloud:limiter",
+            0.0,
+            1.0,
+            1.0,
+            0,
+            1.0,
+        ),
+        spec(
             "Output Ceiling (dB)",
             "Peak ceiling, including peaks between samples (4× true-peak detection)",
             "bigloud:ceiling_db",
@@ -466,21 +479,19 @@ fn build_control_row(
     }
     row.set_title_lines(1);
     row.set_subtitle_lines(2);
-    if spec.param == "bigbass:cut_dry_lows" {
+    if SWITCHES.contains(&spec.param) {
         let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
         switch.set_tooltip_text(Some(&spec.title));
         switch.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
         let client = dispatch.clone();
         let updating = programmatic.clone();
+        let param = spec.param;
         switch.connect_active_notify(move |switch| {
             if !updating.get() {
                 send(
                     &client,
                     switch,
-                    Command::Set(
-                        "bigbass:cut_dry_lows",
-                        if switch.is_active() { 1.0 } else { 0.0 },
-                    ),
+                    Command::Set(param, if switch.is_active() { 1.0 } else { 0.0 }),
                 );
             }
         });
@@ -947,9 +958,9 @@ mod tests {
     #[test]
     fn bundled_profiles_fit_exposed_controls() {
         let specs = slider_specs();
-        assert_eq!(specs.len(), 25);
+        assert_eq!(specs.len(), 26);
         let names: std::collections::BTreeSet<_> = specs.iter().map(|s| s.param).collect();
-        assert_eq!(names.len(), 25);
+        assert_eq!(names.len(), 26);
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
         let mut profiles = 0;
         for entry in std::fs::read_dir(path).unwrap() {
@@ -960,7 +971,7 @@ mod tests {
             let profile: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             let params = profile["params"].as_object().unwrap();
-            assert_eq!(params.len(), 25);
+            assert_eq!(params.len(), 26);
             for spec in &specs {
                 let value = params[spec.param].as_f64().unwrap();
                 assert!(

@@ -130,6 +130,7 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigloud:ceiling_db", &["bigloud:ceiling_db"], -1.0),
     ("bigloud:mix", &["bigloud:mix"], 1.0),
     ("bigloud:release_ms", &["bigloud:release_ms"], 10.0),
+    ("bigloud:limiter", &["bigloud:limiter"], 1.0),
 ];
 
 /// The limiter release every graph played before it was a control: state
@@ -238,7 +239,8 @@ struct Profile {
 /// filter's own; before, it was the total delay (100..500 µs).
 /// Version 2: profiles hold the HRTF mode and the equalizer.
 /// Version 3: profiles hold the limiter release.
-const PROFILE_VERSION: u32 = 3;
+/// Version 4: profiles hold whether the limiter is on.
+const PROFILE_VERSION: u32 = 4;
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -275,6 +277,12 @@ fn migrate_saved_profile(profile: &mut Profile) {
     if profile.version < 3 {
         let (name, release) = FIXED_RELEASE;
         profile.params.entry(name.to_string()).or_insert(release);
+    }
+    if profile.version < 4 {
+        profile
+            .params
+            .entry("bigloud:limiter".to_string())
+            .or_insert(1.0);
     }
     profile.version = PROFILE_VERSION;
 }
@@ -1597,7 +1605,7 @@ mod tests {
     }
 
     #[test]
-    fn old_saved_profile_keeps_limiter_release() {
+    fn old_saved_profile_keeps_limiter_and_release() {
         let saved = |version, params: &[(&str, f64)]| Profile {
             name: "Mine".into(),
             description: String::new(),
@@ -1611,7 +1619,8 @@ mod tests {
         assert_eq!(old.version, PROFILE_VERSION);
         assert_eq!(old.params["bigloud:release_ms"], 50.0);
         assert_eq!(old.params["bigloud:amount"], 0.7);
-        let mut current = saved(3, &[("bigloud:release_ms", 10.0)]);
+        assert_eq!(old.params["bigloud:limiter"], 1.0);
+        let mut current = saved(4, &[("bigloud:release_ms", 10.0)]);
         migrate_saved_profile(&mut current);
         assert_eq!(current.params.len(), 1);
         assert_eq!(current.params["bigloud:release_ms"], 10.0);
@@ -1631,7 +1640,7 @@ mod tests {
     #[test]
     fn graph_needs_push_until_it_matches() {
         let wanted = all_values(&with_defaults(&HashMap::new()));
-        assert_eq!(wanted.len(), 42);
+        assert_eq!(wanted.len(), 43);
         assert!(needs_push(None, &wanted));
         let mut live: HashMap<String, f64> = wanted
             .iter()

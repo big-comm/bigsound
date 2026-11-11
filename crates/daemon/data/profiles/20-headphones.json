@@ -33,6 +33,7 @@
     "bigloud:amount":         0.0,
     "bigloud:ceiling_db":    0.0,
     "bigloud:mix":            1.0,
-    "bigloud:release_ms":    10.0
+    "bigloud:release_ms":    10.0,
+    "bigloud:limiter":        1.0
   }
 }

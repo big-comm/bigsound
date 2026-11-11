@@ -73,6 +73,7 @@ impl Chain {
             ceiling_db: get("bigloud:ceiling_db", -1.0),
             mix: get("bigloud:mix", 1.0),
             release_ms: get("bigloud:release_ms", 50.0),
+            limiter: get("bigloud:limiter", 1.0) > 0.5,
             bypass: false,
         });
     }
@@ -94,6 +95,20 @@ impl Chain {
         let (l, r) = self.eq.process_stereo(l, r);
         let (l, r) = self.loud.process_stereo(l, r);
         [l, r]
+    }
+}
+
+pub fn limiter_on(params: &HashMap<String, f32>) -> bool {
+    params.get("bigloud:limiter").is_none_or(|&on| on > 0.5)
+}
+
+/// The largest sample `params` let through once settled: the limiter's
+/// ceiling, or with the limiter off the ±16 every module clamps its input to.
+pub fn output_bound(params: &HashMap<String, f32>) -> f32 {
+    if limiter_on(params) {
+        10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0)
+    } else {
+        16.0
     }
 }
 

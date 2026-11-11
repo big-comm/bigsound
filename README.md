@@ -32,10 +32,10 @@ grave, brilho, espaço estéreo e compressão. O perfil **BigSound** é o ponto 
 
 ### Avançado
 
-Os **25 controles** ficam organizados por módulo: síntese de grave, exciter
+Os **26 controles** ficam organizados por módulo: síntese de grave, exciter
 de agudos, imagem estéreo, crossfeed, espacialização para fones, equalizador
 e dinâmica/saída. Frequências, drive, mix, atraso, as seis bandas do
-equalizador, teto de pico e liberação do limitador ficam disponíveis sem
+equalizador, o limitador de picos, seu teto e sua liberação ficam disponíveis sem
 ocupar a tela principal.
 
 **Tema claro**
@@ -236,7 +236,7 @@ flowchart LR
 | BigCross | Crossfeed de 1ª ordem para fones, com soma mono plana |
 | HRTF | Par de caixas ouvido pelos fones, com as respostas do SADIE II (KU100): natural (±30°, centro neutro) ou intensa (±47°, voicing de referência para fones) |
 | BigEq | Equalizador RBJ: shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
-| BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4×; o ganho de compensação some abaixo de −40 dBFS RMS, então silêncio e chiado não sobem com ele |
+| BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4×; o ganho de compensação some abaixo de −40 dBFS RMS, então silêncio e chiado não sobem com ele. Com o limiter desligado (perfil Studio Reference), o áudio só é atrasado e passa de 0 dBFS quando a fonte passa |
 
 A cadeia roda dentro do conversor de cada dispositivo de saída ALSA ou
 Bluetooth, como um grafo de filtros do PipeWire. O script

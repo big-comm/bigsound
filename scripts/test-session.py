@@ -226,7 +226,7 @@ def main(target):
             start(['pw-cat', '--playback', '--target', NULL, str(silence(600))], 'null-player')
             wait_for(lambda: 'bigbass_l:mix' in live_controls(NULL), 'BigSound graph in the null device')
             wait_for(lambda: 'graph: live' in cli('status'), 'live graph reported')
-            assert len(cli('list').splitlines()) == 25
+            assert len(cli('list').splitlines()) == 26
             assert len(cli('profile', 'list').splitlines()) == 15
 
             cli('set', 'bigbass:mix', '0.25')
@@ -281,7 +281,7 @@ def main(target):
                 wait_for(lambda: profile_is_live(previous), 'restored live tuning in the new graph')
                 player.terminate()
                 player.wait(timeout=5)
-            print('D-Bus/PipeWire: 25 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, '
+            print('D-Bus/PipeWire: 26 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, '
                   'failed-write rollback and a device coming back 26 times OK')
 
             # Real processed audio, read from the pipe device.

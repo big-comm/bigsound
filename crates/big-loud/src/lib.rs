@@ -158,6 +158,9 @@ pub struct LoudnessParams {
     /// Limiter release time constant in ms, 5..=200. Shorter recovers the
     /// level sooner after a peak: denser and louder. Longer pumps less.
     pub release_ms: f32,
+    /// Off, the limiter only delays the audio: peaks pass unchanged, above
+    /// 0 dBFS when the input has them.
+    pub limiter: bool,
     /// Bypass the entire processor.
     pub bypass: bool,
 }
@@ -169,6 +172,7 @@ impl Default for LoudnessParams {
             ceiling_db: -1.0,
             mix: 1.0,
             release_ms: 50.0,
+            limiter: true,
             bypass: false,
         }
     }
@@ -361,6 +365,8 @@ struct LookaheadLimiter {
     gain: f32,
     /// Linear ceiling.
     ceiling: Smoothed,
+    /// Off, every sample is allowed through and the gain recovers to unity.
+    enabled: bool,
 }
 
 impl LookaheadLimiter {
@@ -382,6 +388,7 @@ impl LookaheadLimiter {
             release_coef: release_coef(sample_rate, release_ms),
             gain: 1.0,
             ceiling: Smoothed::new(sample_rate, 10.0_f32.powf(ceiling_db / 20.0)),
+            enabled: true,
         }
     }
 
@@ -405,7 +412,11 @@ impl LookaheadLimiter {
         // ceiling lowered while a peak is in the delay line.
         let c = self.ceiling.tick();
         let (l, r) = self.process_unclamped(l, r, c);
-        (l.clamp(-c, c), r.clamp(-c, c))
+        if self.enabled {
+            (l.clamp(-c, c), r.clamp(-c, c))
+        } else {
+            (l, r)
+        }
     }
 
     #[inline]
@@ -414,7 +425,11 @@ impl LookaheadLimiter {
             .process(l)
             .max(self.true_peak[1].process(r))
             * TRUE_PEAK_MARGIN;
-        let allowed = if peak > ceiling { ceiling / peak } else { 1.0 };
+        let allowed = if self.enabled && peak > ceiling {
+            ceiling / peak
+        } else {
+            1.0
+        };
 
         let slots = self.window;
         while self.minima_len > 0 {
@@ -497,6 +512,7 @@ impl LoudnessProcessor {
         self.mix.set(finite_clamp(p.mix, d.mix, 0.0, 1.0));
         self.compressor.set_amount(amount, ceiling_db);
         self.limiter.set_ceiling_db(ceiling_db);
+        self.limiter.enabled = p.limiter;
         self.limiter
             .set_release_ms(finite_clamp(p.release_ms, d.release_ms, 5.0, 200.0));
     }
@@ -613,6 +629,7 @@ mod tests {
                     mix: 0.0,
                     ceiling_db: 0.0,
                     release_ms,
+                    limiter: true,
                     bypass: false,
                 },
             );
@@ -635,6 +652,7 @@ mod tests {
                     ceiling_db: -1.0,
                     mix: 1.0,
                     release_ms,
+                    limiter: true,
                     bypass: false,
                 },
             );
@@ -702,6 +720,7 @@ mod tests {
                     ceiling_db: -1.0,
                     mix: 1.0,
                     release_ms,
+                    limiter: true,
                     bypass: false,
                 });
                 let output = process(&mut p, &sine_pair(440.0, 256, SR, 0.5));
@@ -735,6 +754,7 @@ mod tests {
                     ceiling_db: 0.0,
                     mix: 1.0,
                     release_ms,
+                    limiter: true,
                     bypass: false,
                 },
             );
@@ -760,6 +780,7 @@ mod tests {
             ceiling_db: 0.0,
             mix: 1.0,
             release_ms: 200.0,
+            limiter: true,
             bypass: false,
         };
         let mut p = LoudnessProcessor::new(SR, slow);
@@ -824,6 +845,7 @@ mod tests {
             ceiling_db: -1.0,
             mix: 1.0,
             release_ms: 10.0,
+            limiter: true,
             bypass: false,
         };
         // Threshold -11.4 dB at 2.5:1, so makeup is -1 + 11.4 * 0.6 dB.
@@ -911,6 +933,36 @@ mod tests {
         }
         let worst = swings.iter().fold(0.0_f32, |a, &b| a.max(b));
         assert!(worst < 1.0, "gain moves {worst} dB within a note");
+    }
+
+    #[test]
+    fn limiter_off_passes_a_hot_master_unchanged() {
+        let mut p = LoudnessProcessor::new(
+            SR,
+            LoudnessParams {
+                amount: 0.0,
+                ceiling_db: 0.0,
+                mix: 1.0,
+                release_ms: 10.0,
+                limiter: false,
+                bypass: false,
+            },
+        );
+        // Noise at -4 dBFS RMS clipped at full scale: a hot master whose true
+        // peaks pass 0 dBFS.
+        let input: Vec<(f32, f32)> = noise(48000, -4.0)
+            .into_iter()
+            .map(|(l, r)| (l.clamp(-1.0, 1.0), r.clamp(-1.0, 1.0)))
+            .collect();
+        let output = process(&mut p, &input);
+        let lag = p.latency();
+        assert!(output[..lag].iter().all(|&(l, r)| l == 0.0 && r == 0.0));
+        for (i, (x, y)) in input.iter().zip(&output[lag..]).enumerate() {
+            assert!(
+                x.0.to_bits() == y.0.to_bits() && x.1.to_bits() == y.1.to_bits(),
+                "sample {i}: {x:?} became {y:?}"
+            );
+        }
     }
 
     #[test]
