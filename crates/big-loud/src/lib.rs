@@ -47,6 +47,25 @@ const DETECTOR_RELEASE_MS: f32 = 10.0;
 /// peak and RMS level: the compression the profiles' loudness is tuned to.
 const DETECTOR_OFFSET_DB: f32 = 1.5;
 
+/// Downward expander on the makeup gain: the compressor's makeup fades out
+/// as the linked RMS level falls from `MAKEUP_FULL_DB` to `MAKEUP_NONE_DB`,
+/// so silence, room tone and hiss stay near their own level instead of
+/// rising by the full makeup. A -60 dBFS floor reaches BigLoud up to 10 dB
+/// higher after the bass and treble stages, hence -50. Music sits above the
+/// range; a fade through it steepens instead of pumping, since only the
+/// makeup moves.
+const MAKEUP_FULL_DB: f32 = -40.0;
+const MAKEUP_NONE_DB: f32 = -50.0;
+
+/// The level is a 50 ms mean square: an unbiased RMS of noise, where
+/// separate attack and release would read its peaks. The makeup share then
+/// rises in 10 ms, so a note after silence regains it within the
+/// compressor's attack, and falls in 1 s, so gaps between quiet notes move
+/// the makeup by about 1 dB, and hiss after the music stops fades out.
+const FLOOR_RMS_MS: f32 = 50.0;
+const SHARE_ATTACK_MS: f32 = 10.0;
+const SHARE_RELEASE_MS: f32 = 1000.0;
+
 /// Output limiter lookahead: 1.5 ms ramps the gain down ahead of a peak.
 const LOOKAHEAD_MS: f32 = 1.5;
 
@@ -168,6 +187,12 @@ struct Compressor {
     attack_coef: f32,
     release_coef: f32,
     gain_db: f32, // current gain reduction state, in dB (≤ 0)
+    /// Linked mean square and makeup share of the expander.
+    power: f32,
+    power_coef: f32,
+    share: f32,
+    share_attack: f32,
+    share_release: f32,
 }
 
 impl Compressor {
@@ -181,6 +206,11 @@ impl Compressor {
             attack_coef: (-1.0 / (attack_ms * 0.001 * sample_rate)).exp(),
             release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
             gain_db: 0.0,
+            power: 0.0,
+            power_coef: release_coef(sample_rate, FLOOR_RMS_MS),
+            share: 0.0,
+            share_attack: release_coef(sample_rate, SHARE_ATTACK_MS),
+            share_release: release_coef(sample_rate, SHARE_RELEASE_MS),
         }
     }
 
@@ -237,14 +267,34 @@ impl Compressor {
         };
         self.gain_db = flush_denormal(target_gr_db + coef * (self.gain_db - target_gr_db));
 
-        let total_db = self.gain_db + self.makeup_db.tick();
+        let total_db = self.gain_db + self.makeup_db.tick() * self.makeup_share(l, r);
         let gain = 10.0_f32.powf(total_db / 20.0);
         (l * gain, r * gain)
+    }
+
+    /// Share of the makeup the current level gets: 1 above
+    /// `MAKEUP_FULL_DB`, 0 below `MAKEUP_NONE_DB`, a smoothstep between.
+    #[inline]
+    fn makeup_share(&mut self, l: f32, r: f32) -> f32 {
+        let power = 0.5 * (l * l + r * r);
+        self.power = flush_denormal(power + self.power_coef * (self.power - power));
+        let level_db = 10.0 * self.power.max(PEAK_FLOOR).log10();
+        let x = ((level_db - MAKEUP_NONE_DB) / (MAKEUP_FULL_DB - MAKEUP_NONE_DB)).clamp(0.0, 1.0);
+        let target = x * x * (3.0 - 2.0 * x);
+        let coef = if target > self.share {
+            self.share_attack
+        } else {
+            self.share_release
+        };
+        self.share = flush_denormal(target + coef * (self.share - target));
+        self.share
     }
 
     fn reset(&mut self) {
         self.detector.reset();
         self.gain_db = 0.0;
+        self.power = 0.0;
+        self.share = 0.0;
         self.makeup_db.snap();
     }
 }
@@ -742,6 +792,125 @@ mod tests {
         // 50 ms later, ten time constants of the new release, it is home.
         let after = gains[switch + 2400];
         assert!(after > 0.999, "gain {after} still follows the old release");
+    }
+
+    /// Linked white noise at `rms_db` per channel.
+    fn noise(n: usize, rms_db: f32) -> Vec<(f32, f32)> {
+        let mut seed = 0x1357_9bdf_u32;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            // Uniform in -1..1 has an RMS of 1/sqrt(3).
+            (seed as f32 / u32::MAX as f32 * 2.0 - 1.0) * 3.0_f32.sqrt()
+        };
+        let scale = 10.0_f32.powf(rms_db / 20.0);
+        (0..n).map(|_| (next() * scale, next() * scale)).collect()
+    }
+
+    fn lift_db(p: &mut LoudnessProcessor, input: &[(f32, f32)]) -> f32 {
+        let output = process(p, input);
+        let rms = |x: &[(f32, f32)]| {
+            (x.iter().map(|&(l, _)| f64::from(l).powi(2)).sum::<f64>() / x.len() as f64).sqrt()
+        };
+        let settled = input.len() / 2;
+        (20.0 * (rms(&output[settled..]) / rms(&input[settled..])).log10()) as f32
+    }
+
+    #[test]
+    fn makeup_spares_the_noise_floor() {
+        let params = LoudnessParams {
+            amount: 0.3,
+            ceiling_db: -1.0,
+            mix: 1.0,
+            release_ms: 10.0,
+            bypass: false,
+        };
+        // Threshold -11.4 dB at 2.5:1, so makeup is -1 + 11.4 * 0.6 dB.
+        let makeup = -1.0 + 11.4 * 0.6;
+        let mut p = LoudnessProcessor::new(SR, params);
+        let quiet = lift_db(&mut p, &noise(96000, -30.0));
+        assert!(
+            (quiet - makeup).abs() < 0.1,
+            "-30 dBFS lifted by {quiet} dB"
+        );
+        let mut p = LoudnessProcessor::new(SR, params);
+        let floor = lift_db(&mut p, &noise(96000, -60.0));
+        assert!(floor.abs() < 0.5, "-60 dBFS lifted by {floor} dB");
+    }
+
+    #[test]
+    fn fade_out_does_not_pump() {
+        let mut p = LoudnessProcessor::new(
+            SR,
+            LoudnessParams {
+                amount: 1.0,
+                ..LoudnessParams::default()
+            },
+        );
+        // 440 Hz at -30 dBFS, under the compressor's threshold, for 1 s, then
+        // down to -90 dBFS over 6 s through the expander's range; the level in
+        // 20 ms windows from the start of the fade.
+        let n = 7 * SR as usize;
+        let window = (0.02 * SR) as usize;
+        let output: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f32 / SR;
+                let level = 10.0_f32.powf((-30.0 - 10.0 * (t - 1.0).max(0.0)) / 20.0);
+                let x = level * (std::f32::consts::TAU * 440.0 * t).sin();
+                p.process_stereo(x, x).0
+            })
+            .collect();
+        let levels: Vec<f32> = output
+            .chunks_exact(window)
+            .skip(50)
+            .map(|w| 10.0 * (w.iter().map(|x| x * x).sum::<f32>() / window as f32).log10())
+            .collect();
+        for (i, pair) in levels.windows(2).enumerate() {
+            assert!(
+                pair[1] <= pair[0] + 0.05,
+                "rises by {} dB at {} ms",
+                pair[1] - pair[0],
+                i * 20
+            );
+        }
+    }
+
+    #[test]
+    fn quiet_notes_keep_a_steady_gain() {
+        let mut p = LoudnessProcessor::new(
+            SR,
+            LoudnessParams {
+                amount: 1.0,
+                ..LoudnessParams::default()
+            },
+        );
+        // 100 ms notes of 440 Hz at -42 dBFS, in the middle of the
+        // expander's range, with 100 ms of silence between them.
+        let note = (0.1 * SR) as usize;
+        let input: Vec<f32> = (0..60 * note)
+            .map(|i| {
+                let t = (i % (2 * note)) as f32 / SR;
+                if i % (2 * note) < note {
+                    10.0_f32.powf(-42.0 / 20.0) * (std::f32::consts::TAU * 440.0 * t).sin()
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let output: Vec<f32> = input.iter().map(|&x| p.process_stereo(x, x).0).collect();
+        let lag = p.latency();
+        let mut swings = Vec::new();
+        // From the tenth note, past the compressor's 10 ms attack.
+        for start in (20 * note..58 * note).step_by(2 * note) {
+            let (low, high) = (start + note / 5..start + note)
+                .filter(|&i| input[i].abs() > 1e-3)
+                .map(|i| 20.0 * (output[i + lag].abs() / input[i].abs()).log10())
+                .fold((f32::MAX, f32::MIN), |(lo, hi), g| (lo.min(g), hi.max(g)));
+            swings.push(high - low);
+        }
+        let worst = swings.iter().fold(0.0_f32, |a, &b| a.max(b));
+        assert!(worst < 1.0, "gain moves {worst} dB within a note");
     }
 
     #[test]
