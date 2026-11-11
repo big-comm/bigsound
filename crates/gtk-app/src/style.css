@@ -1,0 +1,61 @@
+/* The desktop's colours and accent; no palette of the app's own. */
+
+/* What is processed: the card at the top of the main page, in the accent
+   while BigSound processes the device and in the card colours while it does
+   not. Its parts are tints of the text colour, so they follow both. The
+   gradient is darker than the accent so its body text keeps 4.5:1. */
+.hero-card {
+  background: linear-gradient(160deg, shade(@accent_bg_color, 0.86), shade(@accent_bg_color, 0.66));
+  border-radius: 16px;
+  padding: 20px;
+  color: @accent_fg_color;
+}
+.hero-card.idle {
+  background: @card_bg_color;
+  color: @card_fg_color;
+  box-shadow: 0 0 0 1px @shade_color, 0 1px 3px @shade_color;
+}
+.hero-card .hero-name { font-size: 1.25rem; font-weight: 800; }
+.hero-card.idle .hero-detail { color: alpha(currentColor, 0.8); }
+.hero-icon {
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 14px;
+  background-color: alpha(currentColor, 0.15);
+}
+.hero-chip {
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background-color: alpha(currentColor, 0.15);
+}
+.hero-card button.pill { background-color: alpha(currentColor, 0.15); color: inherit; }
+.hero-card button.pill:hover { background-color: alpha(currentColor, 0.25); }
+.hero-card button.pill:active { background-color: alpha(currentColor, 0.35); }
+/* On the accent, a lighter tint would take the small text below 4.5:1. */
+.hero-card:not(.idle) .hero-chip,
+.hero-card:not(.idle) button.pill { background-color: shade(@accent_bg_color, 0.55); }
+.hero-card:not(.idle) button.pill:hover { background-color: shade(@accent_bg_color, 0.45); }
+.hero-card:not(.idle) button.pill:active { background-color: shade(@accent_bg_color, 0.35); }
+/* Faults and the Bluetooth ceiling in the semantic colours, opaque so their
+   text keeps its contrast on the accent. */
+.hero-card .hero-chip.fault { background-color: @error_bg_color; color: @error_fg_color; }
+.hero-card .hero-chip.held { background-color: @warning_bg_color; color: @warning_fg_color; }
+/* Adwaita draws a checked switch in the accent, which the card already is. */
+.hero-card:not(.idle) switch { background-color: alpha(currentColor, 0.25); }
+.hero-card:not(.idle) switch:checked { background-color: @accent_fg_color; }
+.hero-card:not(.idle) switch:checked > slider { background-color: @accent_bg_color; }
+.hero-card:not(.idle) :focus-visible { outline-color: alpha(currentColor, 0.7); }
+
+/* Every icon tile is the same tile: one size, one radius, one tint. */
+.icon-tile {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.06);
+}
+
+.slider-row { padding: 10px 12px 4px; }
+.control-value { font-variant-numeric: tabular-nums; font-weight: 600; color: @accent_color; }
+.eq-bands { padding: 16px 8px 12px; }

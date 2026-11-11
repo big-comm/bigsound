@@ -3,8 +3,9 @@
 //! settings. The daemon routes the streams; this page shows its state and
 //! sends the person's choices.
 use crate::client::{send, Client};
+use crate::controls::slider_row;
 use crate::daemon::{Command, State, VoiceStream};
-use crate::tr;
+use crate::{icon_tile, tr};
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -88,6 +89,46 @@ fn stream_labels(streams: &[VoiceStream]) -> HashMap<u64, (String, String)> {
     labels
 }
 
+/// The icon, title and explanation of voice cleanup's state.
+pub fn status(state: &State) -> (&'static str, String, String) {
+    match state.voice.as_str() {
+        "missing" => (
+            "dialog-information-symbolic",
+            tr("Needs the BigLinux microphone app"),
+            tr("Voice cleanup uses the noise filter of the BigLinux microphone app. Install or update the biglinux-noise-reduction-pipewire package."),
+        ),
+        "not-loaded" => (
+            "dialog-warning-symbolic",
+            tr("Voice cleanup is not active yet"),
+            tr("BigSound's part of the audio system has not loaded. Log out and back in, or run: systemctl --user restart wireplumber.service"),
+        ),
+        "unavailable" => (
+            "dialog-warning-symbolic",
+            tr("The noise filter failed"),
+            format!(
+                "{}\n{}",
+                state.voice_error,
+                tr("Turn a program off and on to try again.")
+            ),
+        ),
+        "starting" => (
+            "content-loading-symbolic",
+            tr("Starting the noise filter"),
+            tr("The chosen programs play without cleaning until it runs."),
+        ),
+        "running" => (
+            "emblem-ok-symbolic",
+            tr("Cleaning the chosen programs"),
+            tr("Turn a program off to hear it as it is."),
+        ),
+        _ => (
+            "audio-input-microphone-symbolic",
+            tr("Off"),
+            tr("Turn on a program below to clean its voices."),
+        ),
+    }
+}
+
 impl VoicePage {
     pub fn new(client: Weak<Client>, updating: Rc<Cell<bool>>) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
@@ -100,7 +141,7 @@ impl VoicePage {
         let status = adw::ActionRow::new();
         status.set_use_markup(false);
         status.set_subtitle_lines(4);
-        let status_icon = gtk::Image::new();
+        let status_icon = icon_tile("audio-input-microphone-symbolic");
         status.add_prefix(&status_icon);
         intro.add(&status);
         page.add(&intro);
@@ -133,18 +174,22 @@ impl VoicePage {
             .model(&gtk::StringList::new(&names.each_ref().map(String::as_str)))
             .build();
         settings.add(&model);
-        let intensity_row = adw::ActionRow::builder()
-            .title(tr("Intensity"))
-            .subtitle(tr("How much noise is removed"))
-            .build();
         let intensity = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
-        intensity.set_size_request(220, -1);
-        intensity.set_valign(gtk::Align::Center);
-        intensity.set_draw_value(true);
-        intensity.set_value_pos(gtk::PositionType::Left);
-        intensity.set_format_value_func(|_, value| format!("{value:.0}%"));
+        intensity.set_draw_value(false);
         intensity.update_property(&[gtk::accessible::Property::Label(&tr("Intensity"))]);
-        intensity_row.add_suffix(&intensity);
+        let percent = gtk::Label::new(Some("0%"));
+        {
+            let percent = percent.clone();
+            intensity.connect_value_changed(move |scale| {
+                percent.set_text(&format!("{:.0}%", scale.value()));
+            });
+        }
+        let intensity_row = slider_row(
+            &tr("Intensity"),
+            &tr("How much noise is removed"),
+            &percent,
+            &intensity,
+        );
         settings.add(&intensity_row);
         let mono = adw::SwitchRow::builder()
             .title(tr("Mono"))
@@ -216,42 +261,7 @@ impl VoicePage {
     /// Show `state`; called with the shared `updating` flag set.
     pub fn sync(&self, state: &State) {
         let usable = !matches!(state.voice.as_str(), "missing" | "not-loaded");
-        let (icon, title, subtitle) = match state.voice.as_str() {
-            "missing" => (
-                "dialog-information-symbolic",
-                tr("Needs the BigLinux microphone app"),
-                tr("Voice cleanup uses the noise filter of the BigLinux microphone app. Install or update the biglinux-noise-reduction-pipewire package."),
-            ),
-            "not-loaded" => (
-                "dialog-warning-symbolic",
-                tr("Voice cleanup is not active yet"),
-                tr("BigSound's part of the audio system has not loaded. Log out and back in, or run: systemctl --user restart wireplumber.service"),
-            ),
-            "unavailable" => (
-                "dialog-warning-symbolic",
-                tr("The noise filter failed"),
-                format!(
-                    "{}\n{}",
-                    state.voice_error,
-                    tr("Turn a program off and on to try again.")
-                ),
-            ),
-            "starting" => (
-                "content-loading-symbolic",
-                tr("Starting the noise filter"),
-                tr("The chosen programs play without cleaning until it runs."),
-            ),
-            "running" => (
-                "emblem-ok-symbolic",
-                tr("Cleaning the chosen programs"),
-                tr("Turn a program off to hear it as it is."),
-            ),
-            _ => (
-                "audio-input-microphone-symbolic",
-                tr("Off"),
-                tr("Turn on a program below to clean its voices."),
-            ),
-        };
+        let (icon, title, subtitle) = status(state);
         self.status_icon.set_icon_name(Some(icon));
         self.status.set_title(&title);
         self.status.set_subtitle(&subtitle);
@@ -321,11 +331,13 @@ impl VoicePage {
     fn stream_row(&self, serial: u64) -> StreamRow {
         let row = adw::ActionRow::new();
         row.set_use_markup(false);
+        row.set_title_lines(2);
         row.set_subtitle_lines(1);
         let icon = gtk::Image::new();
         icon.set_pixel_size(32);
         row.add_prefix(&icon);
-        let remember = gtk::CheckButton::with_label(&tr("Remember for this program"));
+        let remember = gtk::CheckButton::with_label(&tr("Remember"));
+        remember.set_tooltip_text(Some(&tr("Remember for this program")));
         remember.set_valign(gtk::Align::Center);
         let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
         row.add_suffix(&remember);

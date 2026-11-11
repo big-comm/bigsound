@@ -27,7 +27,6 @@ pub struct Ui {
     pub status: adw::StatusPage,
     pub spinner: gtk::Spinner,
     pub command: gtk::Label,
-    pub header_controls: Vec<gtk::Widget>,
     pub view_actions: Vec<gtk::gio::SimpleAction>,
     /// Shows a state on the controls.
     pub sync: Box<dyn Fn(&State)>,
@@ -40,7 +39,7 @@ impl Ui {
         let Some(notice) = notice else {
             self.spinner.set_spinning(false);
             self.pages.set_visible_child_name("controls");
-            self.show_header_controls(true);
+            self.enable_views(true);
             return;
         };
         let (icon, title, description, command) = match notice {
@@ -64,16 +63,13 @@ impl Ui {
         self.command.set_visible(command.is_some());
         self.command.set_text(command.unwrap_or_default());
         self.pages.set_visible_child_name("status");
-        self.show_header_controls(false);
+        self.enable_views(false);
     }
 
-    /// The profile reset and the view switcher act on the controls only.
-    fn show_header_controls(&self, visible: bool) {
-        for widget in &self.header_controls {
-            widget.set_visible(visible);
-        }
+    /// The shortcuts to the pages act on the controls only.
+    fn enable_views(&self, enabled: bool) {
         for action in &self.view_actions {
-            action.set_enabled(visible);
+            action.set_enabled(enabled);
         }
     }
 }

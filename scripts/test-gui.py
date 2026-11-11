@@ -95,18 +95,19 @@ def main(args):
                 run(['magick','import','-window',window,'-strip',str(capture/themed(name))])
                 return themed(name)
             shot('main.png')
-            gapp('advanced-view');time.sleep(.4);shot('advanced.png')
-            gapp('main-view');cli('profile','apply','Voice / Podcast');time.sleep(3);shot('voice.png')
+            gapp('advanced-view');time.sleep(.6);shot('advanced.png')
+            gapp('voice-view');time.sleep(.6);shot('voice.png')
+            gapp('main-view');cli('profile','apply','Voice / Podcast');time.sleep(3);shot('profile.png')
             cli('profile','apply','BigSound');time.sleep(3)
             print(json.dumps({'geometry':geometry,'captures':str(capture),'active':cli('profile','active')}),flush=True)
             captures=[]
-            for name in ('main.png','advanced.png','voice.png'):
+            for name in ('main.png','advanced.png','voice.png','profile.png'):
                 data=(capture/themed(name)).read_bytes()
                 assert data[:8]==b'\x89PNG\r\n\x1a\n'
                 width,height=struct.unpack('>II',data[16:24])
                 assert width>=1200 and height>=1200,(name,width,height)
                 captures.append(hashlib.sha256(data).hexdigest())
-            assert len(set(captures))==3,'Mode/profile views must differ'
+            assert len(set(captures))==4,'Pages and profiles must look different'
             assert cli('profile','active')=='BigSound'
             assert app.poll() is None and daemon.poll() is None
             text=(work/'app.log').read_text(errors='replace')

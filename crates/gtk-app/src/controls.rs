@@ -1,5 +1,23 @@
-//! The controls the app shows, in the order of the advanced view.
-use crate::{tr, HRTF_MODE};
+//! The controls that set the audio chain: the table of parameters, the rows
+//! that show them, and the state reaching every copy of a row.
+use crate::client::{send, Client};
+use crate::daemon::{Command, State};
+use crate::tr;
+use gtk::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+pub const HRTF_MODE: &str = "bighrtf:mode";
+
+/// Names of the `bighrtf:mode` values 0, 1 and 2.
+pub fn hrtf_modes() -> [String; 3] {
+    [tr("Off"), tr("Natural"), tr("Intense")]
+}
+
+/// Controls shown as an on/off switch.
+const SWITCHES: &[&str] = &["bigbass:cut_dry_lows", "bigloud:limiter"];
 
 /// Spec for one slider row. `title` and `subtitle` are translatable strings
 /// owned at runtime (gettext returns String) so locale changes apply
@@ -15,6 +33,309 @@ pub struct SliderSpec {
     pub step: f64,
     pub digits: i32,
     pub default: f64,
+}
+
+pub fn factor_text(value: f64) -> String {
+    format!("{value:.2}").replace('.', &gettextrs::pgettext("decimal separator", "."))
+}
+
+pub fn decibel_text(value: f64) -> String {
+    let text = if value.abs() < 0.05 {
+        "0.0 dB".to_string()
+    } else {
+        format!("{value:+.1} dB")
+    };
+    text.replace('.', &gettextrs::pgettext("decimal separator", "."))
+}
+
+pub fn percent_text(value: f64) -> String {
+    format!("{:.0}%", value * 100.0)
+}
+
+/// How a parameter's value reads next to its control.
+pub fn value_text(spec: &SliderSpec, value: f64) -> String {
+    match spec.param {
+        "bigspace:width" => format!("{}×", factor_text(value)),
+        "bigloud:release_ms" => format!("{value:.0} ms"),
+        "bigbass:loudness_db" => decibel_text(value),
+        param if param.starts_with("bigeq:") => decibel_text(value),
+        _ if spec.min == 0.0 && spec.max == 1.0 => percent_text(value),
+        _ => {
+            let digits = usize::try_from(spec.digits).unwrap_or(0);
+            format!("{value:.digits$}").replace('.', &gettextrs::pgettext("decimal separator", "."))
+        }
+    }
+}
+
+/// A row with `title` and the `value` label on one line, `subtitle` under
+/// them and `scale` across the row, so the row fits a narrow window.
+pub fn slider_row(
+    title: &str,
+    subtitle: &str,
+    value: &gtk::Label,
+    scale: &gtk::Scale,
+) -> adw::PreferencesRow {
+    let heading = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .wrap(true)
+        .hexpand(true)
+        .build();
+    value.set_xalign(1.0);
+    value.add_css_class("control-value");
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    header.append(&heading);
+    header.append(value);
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .css_classes(["slider-row"])
+        .build();
+    body.append(&header);
+    body.append(
+        &gtk::Label::builder()
+            .label(subtitle)
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["caption", "dim-label"])
+            .build(),
+    );
+    body.append(scale);
+    adw::PreferencesRow::builder()
+        .title(title)
+        .activatable(false)
+        .child(&body)
+        .build()
+}
+
+#[derive(Clone)]
+enum Control {
+    Scale(gtk::Scale),
+    Switch(gtk::Switch),
+    Choice(adw::ComboRow),
+}
+
+/// Every widget that sets a parameter. One parameter can have several, on
+/// different pages; a state from the daemon reaches all of them.
+pub struct Controls {
+    specs: Vec<SliderSpec>,
+    widgets: RefCell<Vec<(Control, &'static str)>>,
+    /// The groups atop each control page that name the active profile.
+    contexts: RefCell<Vec<adw::PreferencesGroup>>,
+    client: Weak<Client>,
+    updating: Rc<Cell<bool>>,
+}
+
+impl Controls {
+    pub fn new(client: Weak<Client>, updating: Rc<Cell<bool>>) -> Rc<Self> {
+        Rc::new(Controls {
+            specs: slider_specs(),
+            widgets: RefCell::new(Vec::new()),
+            contexts: RefCell::new(Vec::new()),
+            client,
+            updating,
+        })
+    }
+
+    pub fn specs(&self) -> &[SliderSpec] {
+        &self.specs
+    }
+
+    pub fn spec(&self, param: &str) -> &SliderSpec {
+        self.specs
+            .iter()
+            .find(|spec| spec.param == param)
+            .expect("a parameter of the control table")
+    }
+
+    /// A row setting `spec.param`, shown with `spec`'s title and subtitle.
+    pub fn row(&self, spec: &SliderSpec) -> gtk::Widget {
+        if spec.param == HRTF_MODE {
+            self.choice_row(spec).upcast()
+        } else if SWITCHES.contains(&spec.param) {
+            self.switch_row(spec).upcast()
+        } else {
+            self.slider_row(spec).upcast()
+        }
+    }
+
+    fn choice_row(&self, spec: &SliderSpec) -> adw::ComboRow {
+        let modes = hrtf_modes();
+        let names: Vec<&str> = modes.iter().map(String::as_str).collect();
+        let choice = adw::ComboRow::builder()
+            .title(&spec.title)
+            .subtitle(&spec.subtitle)
+            .model(&gtk::StringList::new(&names))
+            .build();
+        choice.set_subtitle_lines(2);
+        let client = self.client.clone();
+        let updating = self.updating.clone();
+        choice.connect_selected_notify(move |choice| {
+            if !updating.get() && choice.selected() < 3 {
+                send(
+                    &client,
+                    choice,
+                    Command::Set(HRTF_MODE, choice.selected().into()),
+                );
+            }
+        });
+        self.widgets
+            .borrow_mut()
+            .push((Control::Choice(choice.clone()), spec.param));
+        choice
+    }
+
+    fn switch_row(&self, spec: &SliderSpec) -> adw::ActionRow {
+        let row = adw::ActionRow::builder()
+            .title(&spec.title)
+            .subtitle(&spec.subtitle)
+            .build();
+        row.set_title_lines(1);
+        row.set_subtitle_lines(2);
+        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        switch.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
+        let client = self.client.clone();
+        let updating = self.updating.clone();
+        let param = spec.param;
+        switch.connect_active_notify(move |switch| {
+            if !updating.get() {
+                send(
+                    &client,
+                    switch,
+                    Command::Set(param, if switch.is_active() { 1.0 } else { 0.0 }),
+                );
+            }
+        });
+        self.widgets
+            .borrow_mut()
+            .push((Control::Switch(switch.clone()), spec.param));
+        row.add_suffix(&switch);
+        row.set_activatable_widget(Some(&switch));
+        row
+    }
+
+    fn slider_row(&self, spec: &SliderSpec) -> adw::PreferencesRow {
+        let value = gtk::Label::new(None);
+        let scale = self.scale(spec, gtk::Orientation::Horizontal, &value);
+        slider_row(&spec.title, &spec.subtitle, &value, &scale)
+    }
+
+    /// A scale for `spec` that writes its value, as text, into `value`.
+    fn scale(
+        &self,
+        spec: &SliderSpec,
+        orientation: gtk::Orientation,
+        value: &gtk::Label,
+    ) -> gtk::Scale {
+        let scale = gtk::Scale::with_range(orientation, spec.min, spec.max, spec.step);
+        scale.set_digits(spec.digits);
+        scale.set_draw_value(false);
+        scale.update_property(&[
+            gtk::accessible::Property::Label(&spec.title),
+            gtk::accessible::Property::Description(&spec.subtitle),
+        ]);
+        scale.set_value(spec.default);
+        value.set_text(&value_text(spec, spec.default));
+        let client = self.client.clone();
+        let updating = self.updating.clone();
+        let label = value.clone();
+        let shown = spec.clone();
+        scale.connect_value_changed(move |scale| {
+            label.set_text(&value_text(&shown, scale.value()));
+            if !updating.get() {
+                send(&client, scale, Command::Set(shown.param, scale.value()));
+            }
+        });
+        self.widgets
+            .borrow_mut()
+            .push((Control::Scale(scale.clone()), spec.param));
+        scale
+    }
+
+    /// A page of `groups`: a title and the parameter prefix of its rows,
+    /// under a note naming the active profile.
+    pub fn page(&self, groups: &[(&str, &str)]) -> adw::PreferencesPage {
+        let page = self.context_page();
+        for (title, prefix) in groups {
+            let group = adw::PreferencesGroup::builder().title(*title).build();
+            for spec in self.specs.iter().filter(|s| s.param.starts_with(prefix)) {
+                group.add(&self.row(spec));
+            }
+            page.add(&group);
+        }
+        page
+    }
+
+    /// The six bands side by side, low to high, as an equalizer draws them.
+    pub fn equalizer_page(&self) -> adw::PreferencesPage {
+        let page = self.context_page();
+        let group = adw::PreferencesGroup::builder()
+            .description(tr(
+                "100 Hz and 12 kHz are shelves: they change everything below and above them.",
+            ))
+            .build();
+        let bands = gtk::Box::builder()
+            .homogeneous(true)
+            .spacing(4)
+            .css_classes(["card", "eq-bands"])
+            .build();
+        for spec in self.specs.iter().filter(|s| s.param.starts_with("bigeq:")) {
+            let value = gtk::Label::builder()
+                .css_classes(["control-value", "caption"])
+                .build();
+            let scale = self.scale(spec, gtk::Orientation::Vertical, &value);
+            // Up raises the gain; no fill, as the gain starts at 0 dB mid-slider.
+            scale.set_inverted(true);
+            scale.set_has_origin(false);
+            scale.set_halign(gtk::Align::Center);
+            scale.set_height_request(200);
+            scale.set_tooltip_text(Some(&spec.subtitle));
+            let title = gtk::Label::builder()
+                .label(&spec.title)
+                .css_classes(["caption-heading"])
+                .build();
+            let band = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            band.append(&value);
+            band.append(&scale);
+            band.append(&title);
+            bands.append(&band);
+        }
+        group.add(&bands);
+        page.add(&group);
+        page
+    }
+
+    fn context_page(&self) -> adw::PreferencesPage {
+        let page = adw::PreferencesPage::new();
+        let context = adw::PreferencesGroup::new();
+        page.add(&context);
+        self.contexts.borrow_mut().push(context);
+        page
+    }
+
+    /// Show `state`; called with the shared `updating` flag set.
+    pub fn sync(&self, state: &State, profile: &str) {
+        let description = if state.profile_modified {
+            tr("Active profile: {profile}, adjusted. Changes are applied live.")
+        } else {
+            tr("Active profile: {profile}. Changes are applied live.")
+        }
+        .replace("{profile}", &tr(profile));
+        for context in self.contexts.borrow().iter() {
+            context.set_description(Some(&description));
+        }
+        for (widget, param) in self.widgets.borrow().iter() {
+            if let Some(value) = state.parameters.get(*param) {
+                match widget {
+                    Control::Scale(scale) => scale.set_value(*value),
+                    Control::Switch(switch) => {
+                        big_gtk_kit::switch::set_active(switch, *value > 0.5)
+                    }
+                    Control::Choice(choice) => choice.set_selected(*value as u32),
+                }
+            }
+        }
+    }
 }
 
 pub fn slider_specs() -> Vec<SliderSpec> {

@@ -232,7 +232,7 @@ msgstr "Falha ao atualizar o áudio"
 msgid "Close"
 msgstr "Fechar"
 
-# === Main / advanced interface and control overview ===
+# === Pages and controls ===
 
 msgid "Bass enhancement make-up gain, in dB"
 msgstr "Ganho de compensação do realce de grave, em dB"
@@ -381,11 +381,11 @@ msgstr "Realce leve para alto-falantes de TVs e monitores."
 msgid "Custom listening profile."
 msgstr "Perfil de escuta personalizado."
 
-msgid "Crossfeed"
-msgstr "Crossfeed"
-
 msgid "Restore selected profile"
 msgstr "Restaurar perfil selecionado"
+
+msgid "Restore profile"
+msgstr "Restaurar perfil"
 
 msgid "Listening profile"
 msgstr "Perfil de escuta"
@@ -393,20 +393,8 @@ msgstr "Perfil de escuta"
 msgid "Profile"
 msgstr "Perfil"
 
-msgid "Control overview"
-msgstr "Resumo dos ajustes"
-
-msgid "Current control values; this does not measure the playing audio."
-msgstr "Valores atuais dos controles; não é uma medição do áudio em reprodução."
-
 msgid "Quick adjustments"
 msgstr "Ajustes rápidos"
-
-msgid "Main"
-msgstr "Principal"
-
-msgid "Advanced"
-msgstr "Avançado"
 
 msgid "Advanced settings"
 msgstr "Ajustes avançados"
@@ -484,9 +472,6 @@ msgctxt "decimal separator"
 msgid "."
 msgstr ","
 
-msgid "BigSound processes the speakers or headphones chosen in the system sound menu."
-msgstr "O BigSound processa as caixas ou os fones escolhidos no menu de som do sistema."
-
 msgid "Process system audio"
 msgstr "Processar o áudio do sistema"
 
@@ -507,6 +492,42 @@ msgstr "Nenhum dispositivo para processar"
 
 msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
 msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
+
+# === Main page ===
+
+msgid "Profile: {profile}"
+msgstr "Perfil: {profile}"
+
+msgid "Active"
+msgstr "Ativo"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "Desligado"
+
+msgid "Module failed"
+msgstr "Falha num módulo"
+
+msgid "Limited to {ceiling}"
+msgstr "Limitado a {ceiling}"
+
+msgid "Adjusted"
+msgstr "Ajustado"
+
+msgid "{mode} · width {width}× · crossfeed {crossfeed}"
+msgstr "{mode} · largura {width}× · crossfeed {crossfeed}"
+
+msgid "Flat"
+msgstr "Plano"
+
+msgid "Bass mix {bass} · compression {compression} · ceiling {ceiling}"
+msgstr "Mix do grave {bass} · compressão {compression} · teto {ceiling}"
+
+msgid "Each output device gets the profile of its kind when you switch to it."
+msgstr "Cada dispositivo de saída recebe o perfil do seu tipo quando você troca para ele."
+
+msgid "100 Hz and 12 kHz are shelves: they change everything below and above them."
+msgstr "100 Hz e 12 kHz são prateleiras: mudam tudo o que fica abaixo e acima delas."
 
 # === Service state ===
 
@@ -589,6 +610,9 @@ msgstr "Limpar as vozes de {stream}"
 
 msgid "Remember for this program"
 msgstr "Lembrar para este programa"
+
+msgid "Remember"
+msgstr "Lembrar"
 
 msgid "Remember for {program}"
 msgstr "Lembrar para {program}"
