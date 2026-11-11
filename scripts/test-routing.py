@@ -331,6 +331,15 @@ def scenario(m):
     processed = m.expect_level(True, 'the laptop speakers play the tone through the BigSound graph')
     assert len(m.switch_nodes()) == 1
 
+    # The device applies its volume; the graph must not apply it again.
+    m.run('pactl', 'set-sink-volume', LAPTOP, '50%')
+    m.wait_for(lambda: abs(m.pipes[LAPTOP].level() - (processed - 18.06)) < .3,
+               'half volume lowers the processed tone by 18 dB, once')
+    assert m.graph_controls(LAPTOP).get('bigloud:volume_l', 1.0) == 1.0, m.graph_controls(LAPTOP)
+    print('ok - the sink volume is applied once, outside the BigSound graph')
+    m.run('pactl', 'set-sink-volume', LAPTOP, '100%')
+    m.expect_level(True, 'full volume again')
+
     m.connect(SPEAKER)
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'Bluetooth speaker chosen in the sound menu: it plays, with the Bluetooth profile',

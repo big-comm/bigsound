@@ -245,9 +245,8 @@ Compare efeitos em volume moderado e com loudness equivalente. O limiter
 olha 1,5 ms adiante e detecta picos entre amostras com sobreamostragem 4×
 (BS.1770-4): a saída fica no teto com tolerância de 0,1 dB, e o limiter
 acrescenta cerca de 1,6 ms de latência (77 amostras a 48 kHz). O volume
-que o dispositivo aplica por software entra no BigLoud, antes do limiter,
-então aumentá-lo não ultrapassa o teto; o volume de hardware vem depois da
-cadeia. A liberação do limitador (5–200 ms) é o tempo que o volume leva para
+do sistema continua sendo aplicado pelo próprio dispositivo, no mixer de
+hardware quando ele existe, uma única vez. A liberação do limitador (5–200 ms) é o tempo que o volume leva para
 voltar depois de um pico: mais curta, a música soa mais densa e alta, com os
 instrumentos baixos mais à frente; mais longa, soa mais limpa. Os perfis usam
 10 ms; Punchy e Bass Heavy, que mantêm o limiter trabalhando sobre grave

@@ -105,9 +105,9 @@ The last stage is a stereo-linked limiter with 1.5 ms lookahead and 4×
 true-peak detection (BS.1770-4 Annex 2) in its detector; it adds 77
 samples of latency at 48 kHz, reported on its `latency` port. PipeWire 1.6
 reads that port but does not add it to the node's Latency parameter. The
-device's software volume reaches BigLoud's `volume_l` and `volume_r`
-controls (`capture.volumes`), ahead of the limiter; a hardware volume acts
-after the chain. BigBass and BigClarity build their harmonics with
+device applies its own volume once, in its hardware mixer when it has one;
+the graph maps no volume, since a device graph would otherwise apply the
+volume a second time inside BigLoud. BigBass and BigClarity build their harmonics with
 Chebyshev polynomials of the band normalised by its peak envelope; BigClarity
 band-limits its input to a quarter of the sample rate, so its 2nd harmonic
 cannot alias. Every control of the six Rust modules ramps over 20 ms, except

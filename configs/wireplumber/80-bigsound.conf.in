@@ -284,11 +284,6 @@ bigsound.filter-graph = {
     inputs  = [ "bigbass_l:Input"   "bigbass_r:Input"   ]
     outputs = [ "bigloud:Output_L"  "bigloud:Output_R"  ]
 
-    # The sink volume is applied inside BigLoud, ahead of its
-    # limiter, so raising it cannot push the output past the
-    # ceiling. Linear volume maps to the 0..4 gain directly.
-    capture.volumes = [
-        { control = "bigloud:volume_l" }
-        { control = "bigloud:volume_r" }
-    ]
+    # No capture.volumes: the device applies its own volume, in hardware
+    # when it has a mixer. Mapping it into BigLoud as well applied it twice.
 }
