@@ -24,8 +24,8 @@
     "bigeq:3k":               0.0,
     "bigeq:6k":               0.0,
     "bigeq:high":             0.0,
-    "bigloud:amount":         0.95,
-    "bigloud:ceiling_db":    -0.5,
+    "bigloud:amount":         0.8,
+    "bigloud:ceiling_db":    -1.0,
     "bigloud:mix":            1.0,
     "bigloud:release_ms":    25.0,
     "bigloud:limiter":        1.0

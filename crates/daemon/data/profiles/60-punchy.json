@@ -1,13 +1,13 @@
 {
   "name": "Punchy",
-  "description": "FxSound-style aggressive — bass +8 dB, full compression, max squash. The original BigSound v0.4 feel that had users saying 'passthrough is less than half the volume'. Pushes harder than the auto Laptop Speaker profile (more sub thump, more presence, wider image) so the impact is obvious on any hardware. Good on laptops, car speakers, or anywhere you want obvious impact. Fatiguing on good headphones.",
+  "description": "Aggressive FxSound-style loudness: a 4 dB broadband boost into maximum compression, strong bass harmonics, extra presence and a wide image, for obvious impact on laptops, car speakers or anywhere. Fatiguing on good headphones.",
   "match_patterns": [],
   "params": {
     "bigbass:target_freq":  100.0,
     "bigbass:drive":          0.65,
     "bigbass:mix":            0.5,
     "bigbass:cut_dry_lows":   0.0,
-    "bigbass:loudness_db":    8.0,
+    "bigbass:loudness_db":    4.0,
     "bigclarity:target_freq": 3500.0,
     "bigclarity:drive":       0.4,
     "bigclarity:mix":         0.42,

@@ -551,7 +551,7 @@ fn profile_summary(name: &str) -> String {
         "Punchy" | "Laptop Speaker" => "Strong enhancement for small speakers.",
         "Headphones" => "HRTF spatialization and a headphone equalizer, without compression.",
         "Bluetooth" => "Bass and treble enhancement for Bluetooth outputs.",
-        "HDMI / TV" => "Conservative settings for TV and display speakers.",
+        "HDMI / TV" => "Mild enhancement for TV and display speakers.",
         _ => "Custom listening profile.",
     })
 }

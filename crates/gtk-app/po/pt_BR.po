@@ -375,8 +375,8 @@ msgstr "Preset de cinema para fones com espacialização HRTF."
 msgid "Bass and treble enhancement for Bluetooth outputs."
 msgstr "Realce de graves e agudos para saídas Bluetooth."
 
-msgid "Conservative settings for TV and display speakers."
-msgstr "Ajustes conservadores para alto-falantes de TVs e monitores."
+msgid "Mild enhancement for TV and display speakers."
+msgstr "Realce leve para alto-falantes de TVs e monitores."
 
 msgid "Custom listening profile."
 msgstr "Perfil de escuta personalizado."
