@@ -880,9 +880,23 @@ fn build_window(app: &adw::Application) {
                     tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."),
                 )
             } else if state.enabled {
+                let held = state.parameters.get("bigloud:ceiling_db") != Some(&state.ceiling_db)
+                    || state
+                        .parameters
+                        .get("bigloud:limiter")
+                        .is_some_and(|&on| on < 0.5)
+                        && state.limiter;
+                let mut subtitle = tr("Change the device in the system sound menu.");
+                if held {
+                    subtitle.push('\n');
+                    subtitle.push_str(
+                        &tr("Limiter held at {ceiling} on this Bluetooth device: its codecs clip above it.")
+                            .replace("{ceiling}", &decibel_text(state.ceiling_db)),
+                    );
+                }
                 (
                     tr("Processing on: {device}").replace("{device}", &state.device_description),
-                    tr("Change the device in the system sound menu."),
+                    subtitle,
                 )
             } else {
                 (

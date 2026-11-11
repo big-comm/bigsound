@@ -348,6 +348,18 @@ def scenario(m):
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'Bluetooth speaker chosen in the sound menu: it plays, with the Bluetooth profile',
              others=[SPEAKER])
+    # A profile with a 0 dB ceiling and the limiter off, on a Bluetooth device.
+    m.cli('profile', 'apply', 'Headphones')
+    m.cli('set', 'bigloud:limiter', '0')
+    m.wait_for(lambda: (m.graph_controls(SPEAKER) or {}).get('bigloud:ceiling_db') == -1.5
+               and m.graph_controls(SPEAKER).get('bigloud:limiter') == 1.0,
+               'the Bluetooth graph holds the limiter on at -1.5 dB')
+    assert float(m.cli('get', 'bigloud:ceiling_db')) == 0.0 and float(m.cli('get', 'bigloud:limiter')) == 0.0
+    status = m.cli('status')
+    assert 'limiter: on, ceiling -1.5 dB (held there for Bluetooth' in status, status
+    print('ok - a Bluetooth device keeps its limiter on at -1.5 dB under a 0 dB profile, and status says so')
+    m.cli('profile', 'apply', 'Bluetooth')
+    m.expect(SPEAKER, 'the Bluetooth profile again on the speaker', others=[SPEAKER])
     m.sound_menu(LAPTOP)
     m.expect(LAPTOP, 'laptop chosen again: it stays the output and the speaker keeps its own profile',
              others=[SPEAKER])

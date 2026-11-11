@@ -45,6 +45,10 @@ impl Sink {
         )
     }
 
+    pub fn is_bluetooth(&self) -> bool {
+        self.properties.get("device.api").map(String::as_str) == Some("bluez5")
+    }
+
     pub fn description(&self) -> &str {
         if self.description.is_empty() {
             &self.name

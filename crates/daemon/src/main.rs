@@ -567,6 +567,28 @@ fn find_matching_profile<'a>(
         })
 }
 
+/// Bluetooth codecs clip a full-scale signal: SBC and aptX above 0 and
+/// -0.5 dBTP, AAC above -1.5 dBTP.
+const BLUETOOTH_CEILING_DB: f64 = -1.5;
+
+/// The internal `values` a device's graph takes: on Bluetooth the limiter
+/// stays on and its ceiling at most at [`BLUETOOTH_CEILING_DB`].
+fn device_values(
+    mut values: Vec<(&'static str, f64)>,
+    bluetooth: bool,
+) -> Vec<(&'static str, f64)> {
+    if bluetooth {
+        for (name, value) in &mut values {
+            match *name {
+                "bigloud:ceiling_db" => *value = value.min(BLUETOOTH_CEILING_DB),
+                "bigloud:limiter" => *value = 1.0,
+                _ => {}
+            }
+        }
+    }
+    values
+}
+
 /// One PipeWire update for the complete control transaction.
 fn control_pod(values: &[(&str, f64)]) -> Result<String> {
     use std::fmt::Write;
@@ -649,6 +671,8 @@ struct Device {
     description: String,
     /// Its graph reports BigSound's controls: it has run with processing on.
     live: bool,
+    /// A BlueZ output, whose limiter [`device_values`] keeps on.
+    bluetooth: bool,
 }
 
 /// Lock order: `updates` before `cache`. Every other lock is held alone,
@@ -699,9 +723,9 @@ impl ServiceInner {
         let _ = self.changes.try_send(());
     }
 
-    /// The node whose graph plays the controls: the default device, while
-    /// processing is on.
-    fn processed_node(&self) -> Option<u32> {
+    /// The node whose graph plays the controls, and whether it is a
+    /// Bluetooth output: the default device, while processing is on.
+    fn processed_node(&self) -> Option<(u32, bool)> {
         if !self.enabled.load(Ordering::Acquire) {
             return None;
         }
@@ -709,7 +733,7 @@ impl ServiceInner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .map(|device| device.node)
+            .map(|device| (device.node, device.bluetooth))
     }
 
     /// After a control change made by the user: remember the profile and
@@ -779,8 +803,18 @@ impl ServiceInner {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
             .unwrap_or_default();
+        let enabled = self.enabled.load(Ordering::Acquire);
+        let held = device_values(
+            vec![
+                ("bigloud:limiter", parameters["bigloud:limiter"]),
+                ("bigloud:ceiling_db", parameters["bigloud:ceiling_db"]),
+            ],
+            enabled && device.bluetooth,
+        );
         State {
-            enabled: self.enabled.load(Ordering::Acquire),
+            enabled,
+            limiter: held[0].1 > 0.5,
+            ceiling_db: held[1].1,
             profile,
             profile_modified,
             profiles,
@@ -832,6 +866,7 @@ impl ServiceInner {
                 name: sink.name.clone(),
                 description: sink.description().to_string(),
                 live: nodes.controls.contains_key(&node),
+                bluetooth: sink.is_bluetooth(),
             })
         });
         *self.device.lock().unwrap_or_else(|e| e.into_inner()) = device;
@@ -858,6 +893,7 @@ impl ServiceInner {
                     None => continue,
                 }
             };
+            let wanted = device_values(wanted, sink.is_bluetooth());
             if needs_push(nodes.controls.get(&node), &wanted) {
                 if let Err(e) = push(node, &wanted) {
                     eprintln!(
@@ -942,9 +978,9 @@ impl ServiceInner {
             snapshot.insert(k.clone(), *v);
         }
         // Commit the visible state only after PipeWire accepts the update.
-        if let Some(node) = self.processed_node() {
+        if let Some((node, bluetooth)) = self.processed_node() {
             crossfade_mode(node, previous[HRTF_MODE], snapshot[HRTF_MODE])
-                .and_then(|()| push(node, &all_values(&snapshot)))?;
+                .and_then(|()| push(node, &device_values(all_values(&snapshot), bluetooth)))?;
         }
         *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = snapshot;
         *self
@@ -961,13 +997,17 @@ impl ServiceInner {
                 "unknown parameter or value outside its finite range: '{name}'"
             ))
         })?;
-        if let Some(node) = self.processed_node() {
+        if let Some((node, bluetooth)) = self.processed_node() {
             let failed = |e: anyhow::Error| zbus::fdo::Error::Failed(format!("{e:#}"));
             if name == HRTF_MODE {
                 let previous = self.cache.lock().unwrap_or_else(|e| e.into_inner())[name];
                 crossfade_mode(node, previous, value).map_err(failed)?;
             }
-            push(node, &internal_values(name, value)).map_err(failed)?;
+            push(
+                node,
+                &device_values(internal_values(name, value), bluetooth),
+            )
+            .map_err(failed)?;
         }
         self.cache
             .lock()
@@ -1084,6 +1124,12 @@ async fn offload<T: Send + 'static>(
 struct State {
     #[serde(with = "zbus::as_variant")]
     enabled: bool,
+    /// Whether the processed device's limiter is on and its ceiling: the
+    /// controls, or what a Bluetooth device holds them to.
+    #[serde(with = "zbus::as_variant")]
+    limiter: bool,
+    #[serde(with = "zbus::as_variant")]
+    ceiling_db: f64,
     /// The profile last applied; BigSound at start.
     #[serde(with = "zbus::as_variant")]
     profile: String,
@@ -1624,6 +1670,26 @@ mod tests {
         migrate_saved_profile(&mut current);
         assert_eq!(current.params.len(), 1);
         assert_eq!(current.params["bigloud:release_ms"], 10.0);
+    }
+
+    #[test]
+    fn bluetooth_keeps_its_limiter_under_the_cap() {
+        let wanted = vec![
+            ("bigloud:ceiling_db", 0.0),
+            ("bigloud:limiter", 0.0),
+            ("bigloud:amount", 0.5),
+        ];
+        assert_eq!(device_values(wanted.clone(), false), wanted);
+        assert_eq!(
+            device_values(wanted, true),
+            [
+                ("bigloud:ceiling_db", -1.5),
+                ("bigloud:limiter", 1.0),
+                ("bigloud:amount", 0.5)
+            ]
+        );
+        let lower = vec![("bigloud:ceiling_db", -3.0)];
+        assert_eq!(device_values(lower.clone(), true), lower);
     }
 
     #[test]

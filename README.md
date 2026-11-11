@@ -136,6 +136,11 @@ carregam a cadeia, cada um com o seu perfil, para o caso de um aplicativo
 tocar direto neles. Saídas virtuais (filtros, loopbacks, rede) não são
 processadas; se uma delas for a saída padrão, a interface diz isso.
 
+Num dispositivo Bluetooth o limitador fica sempre ligado, com teto de no
+máximo −1,5 dB: os codecs (SBC, aptX, AAC) distorcem um sinal mais alto. Se o
+perfil pede mais (Headphones usa 0 dB; Studio Reference desliga o
+limitador), a interface e `bigsound status` mostram o teto mantido.
+
 Para ouvir **sem** processamento, desligue **Processar o áudio do sistema** no
 aplicativo (ou `bigsound disable`): a cadeia sai de todos os dispositivos
 na hora, com o som tocando. `bigsound enable` liga de novo.

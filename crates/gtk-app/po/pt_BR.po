@@ -318,6 +318,9 @@ msgstr "Quantidade de áudio comprimido misturada ao original"
 msgid "Limiter Release"
 msgstr "Liberação do Limitador"
 
+msgid "Limiter held at {ceiling} on this Bluetooth device: its codecs clip above it."
+msgstr "Limitador mantido em {ceiling} neste dispositivo Bluetooth: os codecs dele distorcem acima disso."
+
 msgid "Peak Limiter"
 msgstr "Limitador de Picos"
 

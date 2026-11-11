@@ -98,6 +98,12 @@ struct State {
     device_description: String,
     #[serde(default, with = "zbus::as_variant")]
     live: bool,
+    #[serde(default, with = "zbus::as_variant")]
+    limiter: bool,
+    #[serde(default, with = "zbus::as_variant")]
+    ceiling_db: f64,
+    #[serde(default, with = "zbus::as_variant")]
+    parameters: std::collections::HashMap<String, f64>,
 }
 
 /// Restore the default SIGPIPE disposition so that piping into `head`, `less`,
@@ -155,6 +161,25 @@ async fn run(cli: Cli) -> Result<()> {
                     "not seen running yet"
                 };
                 println!("graph: {graph}");
+                let held = state.parameters.get("bigloud:ceiling_db") != Some(&state.ceiling_db)
+                    || state
+                        .parameters
+                        .get("bigloud:limiter")
+                        .is_some_and(|&on| on < 0.5)
+                        && state.limiter;
+                println!(
+                    "limiter: {}{}",
+                    if state.limiter {
+                        format!("on, ceiling {:.1} dB", state.ceiling_db)
+                    } else {
+                        "off".to_string()
+                    },
+                    if held {
+                        " (held there for Bluetooth: its codecs clip above)"
+                    } else {
+                        ""
+                    }
+                );
             }
             if state.profile_modified {
                 println!("profile: {} (adjusted)", state.profile);
