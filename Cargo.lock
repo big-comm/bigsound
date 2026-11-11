@@ -196,7 +196,9 @@ version = "0.7.3"
 dependencies = [
  "anyhow",
  "clap",
+ "libc",
  "serde",
+ "serde_json",
  "zbus",
 ]
 

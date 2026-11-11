@@ -9,7 +9,9 @@ repository.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+libc = "0.2"
 serde.workspace = true
+serde_json.workspace = true
 zbus.workspace = true
 
 [[bin]]

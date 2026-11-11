@@ -191,7 +191,15 @@ bigsound set bigclarity:mix 0.2
 bigsound set bighrtf:mode 1
 bigsound set bigeq:1k 3
 bigsound profile save "Meu ajuste"
+bigsound doctor
 ```
+
+`bigsound doctor` confere, sem mudar nada, se o script e a configuração do
+WirePlumber estão instalados e não são encobertos por cópias em
+`~/.config` ou `~/.local/share`, se os plugins carregam do caminho que o
+grafo usa e estão no caminho LADSPA do PipeWire e do WirePlumber, se o grafo
+do dispositivo em uso rodou com os controles do perfil e se algum módulo
+falhou. Termina com código 1 quando encontra um problema.
 
 `bigsound status` mostra se o processamento está ligado, o dispositivo
 processado e se o grafo dele já rodou (`graph: live`; um grafo só informa

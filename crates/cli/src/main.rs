@@ -20,9 +20,15 @@
 //!   bigsound status                        # on/off, device processed, profile
 //!   bigsound enable                        # process the device in use
 //!   bigsound disable                       # play without processing
+//!
+//! Diagnosis:
+//!   bigsound doctor                        # read-only checks; exit 1 on a problem
+
+mod doctor;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use std::process::ExitCode;
 use zbus::{Connection, Proxy};
 
 const SERVICE: &str = "com.bigcommunity.BigSound1";
@@ -64,6 +70,9 @@ enum Cmd {
     Enable,
     /// Turn processing off: the device plays without BigSound
     Disable,
+    /// Check the installation, the plugins and the processed device
+    /// without changing anything; exits with 1 when a check finds a problem
+    Doctor,
 }
 
 #[derive(Subcommand, Debug)]
@@ -127,26 +136,45 @@ fn reset_sigpipe() {
 #[cfg(not(unix))]
 fn reset_sigpipe() {}
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     reset_sigpipe();
     let cli = Cli::parse();
-    zbus::block_on(run(cli))
+    if matches!(cli.cmd, Cmd::Doctor) {
+        let problems = zbus::block_on(doctor::run());
+        return Ok(if problems == 0 {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+    zbus::block_on(run(cli))?;
+    Ok(ExitCode::SUCCESS)
 }
 
-async fn run(cli: Cli) -> Result<()> {
+async fn proxy() -> Result<Proxy<'static>> {
     let conn = Connection::session()
         .await
         .context("connecting to D-Bus session bus")?;
-    let proxy = Proxy::new(&conn, SERVICE, PATH, IFACE)
+    Proxy::new(&conn, SERVICE, PATH, IFACE)
         .await
-        .context("creating proxy — is bigsound-daemon running?")?;
+        .context("creating proxy — is bigsound-daemon running?")
+}
 
+/// The daemon's state, as `GetState` answers.
+async fn state() -> Result<State> {
+    proxy()
+        .await?
+        .call("GetState", &())
+        .await
+        .context("calling GetState — is bigsound-daemon running?")
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    let proxy = proxy().await?;
     match cli.cmd {
+        Cmd::Doctor => unreachable!("handled in main"),
         Cmd::Status => {
-            let state: State = proxy
-                .call("GetState", &())
-                .await
-                .context("calling GetState")?;
+            let state = state().await?;
             println!("processing: {}", if state.enabled { "on" } else { "off" });
             if state.device.is_empty() {
                 println!(

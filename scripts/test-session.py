@@ -258,8 +258,22 @@ def main(target):
             (faults / '4194304-1').write_bytes(b'big_eq')
             wait_for(lambda: 'fault: big_loud failed' in cli('status'), 'fault reported')
             assert 'big_eq' not in cli('status')
+            doctor = subprocess.run([str(target / 'bigsound'), 'doctor'], env=env, capture_output=True, text=True, timeout=30)
+            assert 'problem  fault: big_loud failed' in doctor.stdout, doctor.stdout
             fault.unlink()
             wait_for(lambda: 'fault:' not in cli('status'), 'fault cleared')
+            # A packaged copy of the drop-in or script on this host is shadowed
+            # by the private one, and the doctor says so.
+            doctor = subprocess.run([str(target / 'bigsound'), 'doctor'], env=env, capture_output=True, text=True, timeout=30)
+            packaged = any(Path('/usr/share', name).exists() for name in (
+                'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua'))
+            for line in ('ok       plugins: 6 load and describe their labels',
+                         'ok       PipeWire finds the plugins on its LADSPA path',
+                         'ok       WirePlumber finds the plugins on its LADSPA path',
+                         f'[{NULL}]: graph live with the controls of'):
+                assert line in doctor.stdout, doctor.stdout
+            assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
+            print('Doctor:\n' + doctor.stdout.rstrip())
             cli('profile', 'save', 'QA Mix')
             assert (profiles / '99-user-QA Mix.json').is_file()
             cli('profile', 'delete', 'QA Mix')
