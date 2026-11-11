@@ -6,6 +6,10 @@
 -- last such node goes. The BigSound daemon creates that node to turn
 -- processing on and destroys it to turn processing off.
 --
+-- An echo canceller's reference stream gets the graph as well: it captures
+-- the output's monitor, which carries the sound before the output's graph,
+-- so without it the canceller subtracts an echo the speakers never played.
+--
 -- Everything is tracked by object.serial, which PipeWire never reuses; a
 -- removed node no longer knows its id. node.filter-graph.rules is not used:
 -- WirePlumber 0.5.18 keys its rule state by proxy address and keeps it after
@@ -28,9 +32,9 @@ local graph = section:to_string ()
 
 -- serials of the nodes named PROCESSING_NODE
 local switches = {}
--- serial → node of each output
-local outputs = {}
--- serials of the outputs holding the graph
+-- serial → node of each output and canceller reference
+local nodes = {}
+-- serials of the nodes holding the graph
 local loaded = {}
 
 -- The event carries it after the node is gone; the node itself may not.
@@ -47,7 +51,7 @@ end
 
 local function sync ()
   local on = next (switches) ~= nil
-  for key, node in pairs (outputs) do
+  for key, node in pairs (nodes) do
     if on and not loaded [key] then
       log:info (node, "loading the BigSound graph")
       set_graph (node, graph)
@@ -90,33 +94,41 @@ SimpleEventHook {
 
 -- device.api is set by the ALSA and BlueZ device plugins; virtual sinks
 -- (filters, loopbacks, network and pipe sinks) have none.
+local function output (event_type)
+  return EventInterest {
+    Constraint { "event.type", "=", event_type },
+    Constraint { "media.class", "=", "Audio/Sink" },
+    Constraint { "device.api", "c", "alsa", "bluez5" },
+  }
+end
+
+-- The reference stream of libpipewire-module-echo-cancel in monitor mode,
+-- as the BigLinux microphone loader and PipeWire's own module name it.
+local function reference (event_type)
+  return EventInterest {
+    Constraint { "event.type", "=", event_type },
+    Constraint { "node.name", "=", "echo-cancel-sink" },
+    Constraint { "media.class", "=", "Stream/Input/Audio" },
+    Constraint { "stream.capture.sink", "=", "true" },
+    Constraint { "node.link-group", "#", "echo-cancel-*" },
+  }
+end
+
 SimpleEventHook {
-  name = "bigsound/output-added",
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "=", "node-added" },
-      Constraint { "media.class", "=", "Audio/Sink" },
-      Constraint { "device.api", "c", "alsa", "bluez5" },
-    },
-  },
+  name = "bigsound/node-added",
+  interests = { output ("node-added"), reference ("node-added") },
   execute = function (event)
-    outputs [serial (event)] = event:get_subject ()
+    nodes [serial (event)] = event:get_subject ()
     sync ()
   end
 }:register ()
 
 SimpleEventHook {
-  name = "bigsound/output-removed",
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "=", "node-removed" },
-      Constraint { "media.class", "=", "Audio/Sink" },
-      Constraint { "device.api", "c", "alsa", "bluez5" },
-    },
-  },
+  name = "bigsound/node-removed",
+  interests = { output ("node-removed"), reference ("node-removed") },
   execute = function (event)
     local key = serial (event)
-    outputs [key] = nil
+    nodes [key] = nil
     loaded [key] = nil
   end
 }:register ()

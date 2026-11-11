@@ -134,15 +134,16 @@ pub fn match_text(sink: &Sink) -> String {
 
 /// Whether one `pactl -f json subscribe` line reports a change the daemon
 /// follows: outputs coming, going or starting to play, the default sink and
-/// port switches. Client and module events are skipped: every `pactl` the
-/// daemon runs is a client coming and going.
+/// port switches, and recording streams (an echo canceller's reference is
+/// one). Client and module events are skipped: every `pactl` the daemon runs
+/// is a client coming and going.
 pub fn relevant_event(line: &str) -> bool {
     #[derive(Deserialize)]
     struct Event<'a> {
         on: &'a str,
     }
     serde_json::from_str::<Event>(line)
-        .is_ok_and(|event| matches!(event.on, "sink" | "server" | "card"))
+        .is_ok_and(|event| matches!(event.on, "sink" | "server" | "card" | "source-output"))
 }
 
 #[cfg(test)]
@@ -220,6 +221,7 @@ mod tests {
             r#"{"index":80,"event":"change","on":"sink"}"#,
             r#"{"index":4294967295,"event":"change","on":"server"}"#,
             r#"{"index":62,"event":"change","on":"card"}"#,
+            r#"{"index":5050,"event":"remove","on":"source-output"}"#,
         ] {
             assert!(relevant_event(line), "{line}");
         }

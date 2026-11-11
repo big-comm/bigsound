@@ -1,9 +1,9 @@
 //! The PipeWire side of processing. BigSound's WirePlumber script
 //! (`configs/wireplumber/scripts/bigsound/processing.lua`) gives every ALSA
-//! and Bluetooth sink BigSound's filter graph while a node named
-//! [`PROCESSING_NODE`] exists; the daemon creates that node to turn
-//! processing on and destroys it to turn it off, and sets the graph controls
-//! through the sink's `Props`.
+//! and Bluetooth sink, and every echo canceller's reference stream,
+//! BigSound's filter graph while a node named [`PROCESSING_NODE`] exists; the
+//! daemon creates that node to turn processing on and destroys it to turn it
+//! off, and sets the graph controls through each node's `Props`.
 use crate::command::{tool, BoundedCommand};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -17,9 +17,19 @@ pub const PROCESSING_NODE: &str = "bigsound-processing";
 pub struct Nodes {
     /// How many nodes named [`PROCESSING_NODE`] exist.
     pub processing: usize,
-    /// The graph controls each sink node reports, by node id. A graph
-    /// reports them once it has run; until then it is absent here.
+    /// The graph controls each node reports, by node id. A graph reports
+    /// them once it has run; until then it is absent here.
     pub controls: HashMap<u32, HashMap<String, f64>>,
+    /// Echo canceller reference streams, as `processing.lua` matches them.
+    pub references: Vec<Reference>,
+}
+
+/// A stream capturing an output's monitor for an echo canceller.
+#[derive(Debug, PartialEq)]
+pub struct Reference {
+    pub node: u32,
+    /// The node it captures from; none while nothing records.
+    pub source: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +47,10 @@ struct Info {
     props: HashMap<String, serde_json::Value>,
     #[serde(default)]
     params: Params,
+    #[serde(default, rename = "output-node-id")]
+    output_node: Option<u32>,
+    #[serde(default, rename = "input-node-id")]
+    input_node: Option<u32>,
 }
 
 #[derive(Default, Deserialize)]
@@ -45,16 +59,39 @@ struct Params {
     props: Vec<serde_json::Value>,
 }
 
+/// The reference stream of `libpipewire-module-echo-cancel` in monitor mode,
+/// as the BigLinux microphone loader and PipeWire's own module name it.
+fn is_reference(props: &HashMap<String, serde_json::Value>) -> bool {
+    let text = |key: &str| props.get(key).and_then(serde_json::Value::as_str);
+    text("node.name") == Some("echo-cancel-sink")
+        && text("media.class") == Some("Stream/Input/Audio")
+        && props.get("stream.capture.sink") == Some(&serde_json::Value::Bool(true))
+        && text("node.link-group").is_some_and(|group| group.starts_with("echo-cancel-"))
+}
+
 fn parse(json: &[u8]) -> Result<Nodes> {
     let objects: Vec<Object> = serde_json::from_slice(json).context("parsing pw-dump")?;
     let mut nodes = Nodes::default();
+    let mut links = Vec::new();
     for object in objects {
         let Some(info) = object.info else { continue };
+        if object.kind == "PipeWire:Interface:Link" {
+            if let (Some(output), Some(input)) = (info.output_node, info.input_node) {
+                links.push((output, input));
+            }
+            continue;
+        }
         if object.kind != "PipeWire:Interface:Node" {
             continue;
         }
         if info.props.get("node.name").and_then(|name| name.as_str()) == Some(PROCESSING_NODE) {
             nodes.processing += 1;
+        }
+        if is_reference(&info.props) {
+            nodes.references.push(Reference {
+                node: object.id,
+                source: None,
+            });
         }
         // Each filter graph adds a Props object whose `params` list holds
         // its `<node>:<port>` controls between the converter's own keys.
@@ -80,6 +117,12 @@ fn parse(json: &[u8]) -> Result<Nodes> {
         if !controls.is_empty() {
             nodes.controls.insert(object.id, controls);
         }
+    }
+    for reference in &mut nodes.references {
+        reference.source = links
+            .iter()
+            .find(|(_, input)| *input == reference.node)
+            .map(|(output, _)| *output);
     }
     Ok(nodes)
 }
@@ -138,8 +181,8 @@ pub fn stop_processing() -> Result<()> {
     Ok(())
 }
 
-/// Set controls of the filter graph in sink node `node`. `pod` is a
-/// `Props` object built from validated control names.
+/// Set controls of the filter graph in node `node`. `pod` is a `Props`
+/// object built from validated control names.
 pub fn set_controls(node: u32, pod: &str) -> Result<()> {
     pw_cli(&["set-param", &node.to_string(), "Props", pod])?;
     Ok(())
@@ -150,7 +193,8 @@ mod tests {
     use super::*;
 
     // Trimmed from `pw-dump -N` (PipeWire 1.6.10): a sink whose graph has
-    // run, a sink without one, and the processing node.
+    // run, a sink without one, the processing node, an echo canceller
+    // reference linked to the first sink.
     const DUMP: &str = r#"[
       {"id":0,"type":"PipeWire:Interface:Core","info":{"props":{}}},
       {"id":49,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.a"},
@@ -162,7 +206,13 @@ mod tests {
       {"id":50,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.b"},
        "params":{"Props":[{"params":["channelmix.disable",false]}]}}},
       {"id":51,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"bigsound-processing"}}},
-      {"id":52,"type":"PipeWire:Interface:Node","info":null}
+      {"id":52,"type":"PipeWire:Interface:Node","info":null},
+      {"id":60,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"echo-cancel-sink",
+       "media.class":"Stream/Input/Audio","stream.capture.sink":true,
+       "node.link-group":"echo-cancel-1789751-20"}}},
+      {"id":61,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"echo-cancel-sink",
+       "media.class":"Audio/Sink","node.link-group":"echo-cancel-7"}}},
+      {"id":70,"type":"PipeWire:Interface:Link","info":{"output-node-id":49,"input-node-id":60}}
     ]"#;
 
     #[test]
@@ -175,6 +225,13 @@ mod tests {
         assert_eq!(controls["bigbass_l:cut_dry_lows"], 1.0);
         assert_eq!(controls["hrtf_l:Gain 1"], 1.0);
         assert_eq!(controls.len(), 4);
+        assert_eq!(
+            nodes.references,
+            [Reference {
+                node: 60,
+                source: Some(49)
+            }]
+        );
     }
 
     #[test]

@@ -260,7 +260,16 @@ Bluetooth, como um grafo de filtros do PipeWire. O script
 `/usr/share/wireplumber/wireplumber.conf.d/80-bigsound.conf` enquanto existe
 o nó `bigsound-processing`, que o daemon cria ao ligar o processamento e
 remove ao desligar. O daemon gerencia parâmetros e perfis via D-Bus e os
-envia a cada grafo; não processa as amostras. Cada módulo BigX é um
+envia a cada grafo; não processa as amostras.
+
+O cancelamento de eco do aplicativo de microfone usa como referência o que
+o alto-falante toca, lido do monitor do dispositivo, que fica antes do grafo
+do BigSound. Com os módulos não lineares (grave sintético, exciter,
+compressor), essa referência não bate com o som que sai, e parte do eco
+volta para a chamada. Por isso o mesmo grafo, com os mesmos controles ao
+vivo do dispositivo que ela escuta, roda também no fluxo de referência do
+cancelador (`echo-cancel-sink`) enquanto o processamento está ligado. Sem
+cancelamento de eco esse fluxo não existe e nada muda. Cada módulo BigX é um
 plugin LADSPA independente; a HRTF usa o convolver e o mixer embutidos do
 PipeWire. O processamento DSP validado não aloca memória
 durante processamento, atualização de parâmetros ou reset.

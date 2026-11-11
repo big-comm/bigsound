@@ -17,8 +17,9 @@
 //! sink, as the system sound menu sets it. Reconciling keeps the processing
 //! node in line with the on/off choice, applies the profile of the default
 //! device, and sets every device's graph to its controls: the live ones on
-//! the default device, its own profile on the others. Nothing runs while
-//! nothing changes.
+//! the default device, its own profile on the others. An echo canceller's
+//! reference stream holds the graph too, with the controls of the device it
+//! captures. Nothing runs while nothing changes.
 //!
 //! D-Bus interface (com.bigcommunity.BigSound1):
 //!   GetState() → a{sv}           → everything a client shows, in one reply
@@ -184,8 +185,9 @@ fn internal_values(public: &str, value: f64) -> Vec<(&'static str, f64)> {
 const MODE_STEPS: u32 = 16;
 const MODE_STEP: Duration = Duration::from_millis(15);
 
-/// Push the gains between modes `from` and `to`, without the last step.
-fn crossfade_mode(node: u32, from: f64, to: f64) -> Result<()> {
+/// Push the gains between modes `from` and `to` to `nodes`, without the
+/// last step.
+fn crossfade_mode(nodes: &[u32], from: f64, to: f64) -> Result<()> {
     if from == to {
         return Ok(());
     }
@@ -200,7 +202,9 @@ fn crossfade_mode(node: u32, from: f64, to: f64) -> Result<()> {
             .zip(&end)
             .map(|(&(internal, a), &(_, b))| (internal, a + (b - a) * t))
             .collect();
-        push(node, &values)?;
+        for &node in nodes {
+            push(node, &values)?;
+        }
         thread::sleep(MODE_STEP);
     }
     Ok(())
@@ -664,6 +668,18 @@ fn wait_for_graphs(graph: &pulse::Graph) -> Result<pipewire::Nodes> {
     }
 }
 
+/// The device an echo canceller `reference` captures, else the default
+/// device, whose sound it hears once something records.
+fn captured_device<'a>(
+    graph: &'a pulse::Graph,
+    reference: &pipewire::Reference,
+) -> Option<&'a pulse::Sink> {
+    reference
+        .source
+        .and_then(|source| graph.devices().find(|sink| sink.node_id() == Some(source)))
+        .or_else(|| graph.default_device())
+}
+
 /// The default sink, when it is a device.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Device {
@@ -674,6 +690,9 @@ struct Device {
     live: bool,
     /// A BlueZ output, whose limiter [`device_values`] keeps on.
     bluetooth: bool,
+    /// Echo canceller references capturing this device, or capturing
+    /// nothing yet: they play its controls.
+    references: Vec<u32>,
 }
 
 /// Lock order: `updates` before `cache`. Every other lock is held alone,
@@ -724,9 +743,10 @@ impl ServiceInner {
         let _ = self.changes.try_send(());
     }
 
-    /// The node whose graph plays the controls, and whether it is a
-    /// Bluetooth output: the default device, while processing is on.
-    fn processed_node(&self) -> Option<(u32, bool)> {
+    /// The nodes whose graphs play the controls, and whether they play on
+    /// a Bluetooth output: the default device and the echo canceller
+    /// references capturing it, while processing is on.
+    fn processed_nodes(&self) -> Option<(Vec<u32>, bool)> {
         if !self.enabled.load(Ordering::Acquire) {
             return None;
         }
@@ -734,7 +754,11 @@ impl ServiceInner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .map(|device| (device.node, device.bluetooth))
+            .map(|device| {
+                let mut nodes = vec![device.node];
+                nodes.extend(&device.references);
+                (nodes, device.bluetooth)
+            })
     }
 
     /// After a control change made by the user: remember the profile and
@@ -847,7 +871,8 @@ impl ServiceInner {
                 pipewire::stop_processing().context("turning processing off")?;
             }
             eprintln!("bigsound-daemon: processing off");
-            nodes = pipewire::Nodes::default();
+            nodes.processing = 0;
+            nodes.controls.clear();
         }
         let default = graph.default_device();
         match default {
@@ -872,6 +897,15 @@ impl ServiceInner {
                 description: sink.description().to_string(),
                 live: nodes.controls.contains_key(&node),
                 bluetooth: sink.is_bluetooth(),
+                references: nodes
+                    .references
+                    .iter()
+                    .filter(|reference| {
+                        captured_device(&graph, reference).and_then(pulse::Sink::node_id)
+                            == Some(node)
+                    })
+                    .map(|reference| reference.node)
+                    .collect(),
             })
         });
         *self.device.lock().unwrap_or_else(|e| e.into_inner()) = device;
@@ -879,18 +913,23 @@ impl ServiceInner {
         Ok(())
     }
 
-    /// Give each device's graph its controls where it reports others or
-    /// none yet: the live ones on the default device, the device's own
-    /// profile on the rest, so an application playing on one directly
-    /// hears that device's tuning.
+    /// Give each graph its controls where it reports others or none yet:
+    /// the live ones on the default device, the device's own profile on
+    /// the rest, so an application playing on one directly hears that
+    /// device's tuning. An echo canceller reference takes the controls of
+    /// the device it captures.
     fn push_graphs(&self, graph: &pulse::Graph, nodes: &pipewire::Nodes) {
         let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let default = graph.default_device().and_then(pulse::Sink::node_id);
-        for sink in graph.devices() {
-            let Some(node) = sink.node_id() else {
-                continue;
-            };
-            let wanted = if Some(node) == default {
+        let devices = graph
+            .devices()
+            .filter_map(|sink| Some((sink.node_id()?, sink)));
+        let references = nodes
+            .references
+            .iter()
+            .filter_map(|reference| Some((reference.node, captured_device(graph, reference)?)));
+        for (node, sink) in devices.chain(references) {
+            let wanted = if sink.node_id() == default {
                 all_values(&cache)
             } else {
                 match self.profile_for(sink) {
@@ -902,7 +941,7 @@ impl ServiceInner {
             if needs_push(nodes.controls.get(&node), &wanted) {
                 if let Err(e) = push(node, &wanted) {
                     eprintln!(
-                        "bigsound-daemon: setting the controls of '{}': {e:#}",
+                        "bigsound-daemon: setting the controls of node {node} ('{}'): {e:#}",
                         sink.name
                     );
                 }
@@ -983,9 +1022,12 @@ impl ServiceInner {
             snapshot.insert(k.clone(), *v);
         }
         // Commit the visible state only after PipeWire accepts the update.
-        if let Some((node, bluetooth)) = self.processed_node() {
-            crossfade_mode(node, previous[HRTF_MODE], snapshot[HRTF_MODE])
-                .and_then(|()| push(node, &device_values(all_values(&snapshot), bluetooth)))?;
+        if let Some((nodes, bluetooth)) = self.processed_nodes() {
+            crossfade_mode(&nodes, previous[HRTF_MODE], snapshot[HRTF_MODE])?;
+            let values = device_values(all_values(&snapshot), bluetooth);
+            for node in nodes {
+                push(node, &values)?;
+            }
         }
         *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = snapshot;
         *self
@@ -1002,17 +1044,16 @@ impl ServiceInner {
                 "unknown parameter or value outside its finite range: '{name}'"
             ))
         })?;
-        if let Some((node, bluetooth)) = self.processed_node() {
+        if let Some((nodes, bluetooth)) = self.processed_nodes() {
             let failed = |e: anyhow::Error| zbus::fdo::Error::Failed(format!("{e:#}"));
             if name == HRTF_MODE {
                 let previous = self.cache.lock().unwrap_or_else(|e| e.into_inner())[name];
-                crossfade_mode(node, previous, value).map_err(failed)?;
+                crossfade_mode(&nodes, previous, value).map_err(failed)?;
             }
-            push(
-                node,
-                &device_values(internal_values(name, value), bluetooth),
-            )
-            .map_err(failed)?;
+            let values = device_values(internal_values(name, value), bluetooth);
+            for node in nodes {
+                push(node, &values).map_err(failed)?;
+            }
         }
         self.cache
             .lock()

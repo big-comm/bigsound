@@ -48,7 +48,13 @@ reconnecting, the USB microphone not taking the output, controls adjusted
 per device across a daemon restart, the daemon adopting the processing node
 it finds, and turning processing off and on while the tone plays: the
 laptop output goes dry at the tone's own level and back to the processed
-level, with the laptop's controls rather than the graph's defaults.
+level, with the laptop's controls rather than the graph's defaults. A stream
+named and shaped as an echo canceller's reference (`echo-cancel-sink`,
+capturing a monitor) must hold the controls of the device it captures, take
+live control changes, and lose its graph when processing goes off. When the
+host has the BigLinux microphone app installed, its WirePlumber policy picks
+the device the reference captures and links it only while a program
+records, so the test keeps a recording stream open.
 
 The daemon does nothing while nothing changes: it reacts to
 `pactl -f json subscribe` events and has no timer. To check, run the
@@ -66,7 +72,7 @@ and leave it idle for 60 s: no process is spawned.
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls, concurrent requests, profile persistence, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
-| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, the echo canceller reference's graph | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
@@ -90,6 +96,34 @@ Turning processing on or off swaps the graph at once, which clicks: with a
 200 Hz tone at -23 dBFS, the peak second difference of the output reached
 0.05 to 0.27 at the switches, against 0.0003 processed and 0.0001 dry in
 steady play.
+
+## Echo canceller reference
+
+The microphone app's echo canceller takes its reference from the output's
+monitor, which carries the sound before the device's graph. BigSound loads
+the same graph into the reference stream's converter, where it runs on the
+stereo monitor ports before the stream mixes down to the canceller's mono:
+a stand-in reference captured the mean of the processed device output with
+a residual of -96 dB.
+
+How much echo a linear canceller can remove with each reference, measured in
+a private session (PipeWire 1.6.10, WirePlumber 0.5.18): a speech-like
+signal plays on the laptop pipe sink with the Laptop Speaker profile; the
+pipe's processed output, mixed to mono and given a -80 dBFS noise floor, is
+the microphone; a 512-tap NLMS filter adapts for 20 s and the echo return
+loss enhancement is read over the last 8 s.
+
+| Processing | Reference | ERLE |
+|---|---|---|
+| off | monitor | 53.3 dB |
+| on, Laptop Speaker | monitor, without the graph | 5.3 dB |
+| on, Laptop Speaker | reference stream with the graph | 63.5 dB |
+
+The noise floor bounds the figures; with processing on the echo is louder,
+so the bound is higher. The microphone app's own canceller was not measured
+here: the private session has no acoustic path, and the simulated one
+through pipes added a variable delay that kept it from converging even
+without processing.
 
 ## Audio boundaries and listening
 

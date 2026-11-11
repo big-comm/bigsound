@@ -18,7 +18,9 @@ their graphs are checked through the controls they report in Props.
 Every check waits for the whole state and requires it to hold for a second,
 several of the daemon's 250 ms event batches: the application plays on the
 default device, the profile for that kind of device is active, no BigSound
-sink exists, and the devices' graphs hold each device's own controls.
+sink exists, and the devices' graphs hold each device's own controls. A
+stream recording a device's monitor as an echo canceller's reference does
+must hold that device's controls.
 
 Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
 pw-dump/pw-cat and dbus-run-session. No physical device is touched.
@@ -48,6 +50,7 @@ FORM_FACTOR = {SPEAKER: 'speaker'}
 PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound'}
 RATE = 48000
 TONE_DB = -23
+REFERENCE = 'echo-cancel-sink'
 
 
 def write_dropin(config_home, data_home, target, root):
@@ -270,6 +273,16 @@ class Machine:
                 found.add(current)
         return found
 
+    def sources(self, sink):
+        """The nodes linked into `sink`."""
+        found, current = set(), None
+        for line in self.run('pw-link', '-l', ok=False).splitlines():
+            if not line.startswith(' '):
+                current = line.strip().rsplit(':', 1)[0]
+            elif current == sink and line.strip().startswith('|<- '):
+                found.add(line.strip()[4:].rsplit(':', 1)[0])
+        return found
+
     def graph_controls(self, device):
         """The BigSound controls the device's graph reports; None before its graph has run."""
         for o in self.node_objects():
@@ -283,6 +296,24 @@ class Machine:
                         controls[name] = float(value)
             return controls or None
         return None
+
+    def expect_reference(self, why):
+        """The canceller reference holds the controls of the device it captures.
+
+        Its own target picks the laptop; the microphone app's policy, when
+        the host has it installed, picks a device itself."""
+        def matches():
+            captured = self.sources(REFERENCE)
+            if len(captured) != 1:
+                return None
+            device = captured.pop()
+            wanted = self.graph_controls(device) or internal_controls(self.profiles[PROFILE[device]])
+            live = self.graph_controls(REFERENCE) or {}
+            held = all(abs(live.get(name, math.nan) - value) <= 1e-5 * max(1, abs(value))
+                       for name, value in wanted.items() if not name.startswith('bigloud:volume'))
+            return held and device
+        device = self.wait_for(matches, why)
+        print(f'ok - {why} ({device})')
 
     def graph_holds(self, device, params):
         live = self.graph_controls(device)
@@ -341,6 +372,21 @@ def scenario(m):
     processed = m.expect_level(True, 'the laptop speakers play the tone through the BigSound graph')
     assert len(m.switch_nodes()) == 1
 
+    # An echo canceller's reference, as the microphone app's loader names it,
+    # capturing the laptop's monitor. The app's WirePlumber policy, when it
+    # is installed on the host, links the reference only while a program
+    # records.
+    m.run('pw-cli', 'create-node', 'adapter', '{ factory.name = support.null-audio-sink node.name = microphone '
+          'media.class = Audio/Source/Virtual audio.position = [ MONO ] object.linger = true }')
+    m.start(['pw-record', '-P', '{ node.name = call }', str(m.tmp / 'call.wav')], 'call')
+    m.start(['pw-record', '--target', LAPTOP, '--channels', '1', '-P',
+             '{ node.name = echo-cancel-sink node.link-group = echo-cancel-test '
+             'stream.capture.sink = true stream.monitor = true }', str(m.tmp / 'reference.wav')], 'reference')
+    m.expect_reference('the canceller reference runs the BigSound graph with the controls of the device it captures')
+    m.cli('set', 'bigclarity:mix', '0.3')
+    m.expect_reference('a control changed live reaches the reference')
+    m.cli('profile', 'apply', PROFILE[LAPTOP])
+
     # The device applies its volume; the graph must not apply it again.
     m.run('pactl', 'set-sink-volume', LAPTOP, '50%')
     m.wait_for(lambda: abs(m.pipes[LAPTOP].level() - (processed - 18.06)) < .3,
@@ -354,6 +400,7 @@ def scenario(m):
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'Bluetooth speaker chosen in the sound menu: it plays, with the Bluetooth profile',
              others=[SPEAKER])
+    m.expect_reference('another device chosen: the reference holds the controls of the one it captures')
     # A profile with a 0 dB ceiling and the limiter off, on a Bluetooth device.
     m.cli('profile', 'apply', 'Headphones')
     m.cli('set', 'bigloud:limiter', '0')
@@ -377,6 +424,7 @@ def scenario(m):
 
     m.cli('set', 'bigbass:mix', '0.12')
     m.wait_for(lambda: 'adjusted' in m.cli('status'), 'adjustment shown')
+    m.expect_reference('a control changed on the laptop: the reference still matches what it captures')
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'a control adjusted on the laptop stays with the laptop', others=[SPEAKER])
     assert float(m.cli('get', 'bigbass:mix')) != 0.12 and 'adjusted' not in m.cli('status')
@@ -394,7 +442,8 @@ def scenario(m):
     m.cli('disable')
     m.wait_for(lambda: not m.switch_nodes(), 'processing node removed')
     m.expect_level(False, 'processing off with the tone playing: the laptop plays it dry')
-    m.wait_for(lambda: m.graph_controls(SPEAKER) is None, 'off removes every graph', seconds=5)
+    m.wait_for(lambda: m.graph_controls(SPEAKER) is None and m.graph_controls(REFERENCE) is None,
+               'off removes every graph, the reference\'s too', seconds=5)
     assert 'processing: off' in m.cli('status')
     m.stop_daemon()
     m.start_daemon()
@@ -436,7 +485,8 @@ def main(target):
         finally:
             machine.close()
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
-          'live on/off, per-device profiles and adjusted controls across daemon restarts OK')
+          'live on/off, per-device profiles and adjusted controls across daemon restarts, the echo '
+          'canceller reference OK')
 
 
 if __name__ == '__main__':
