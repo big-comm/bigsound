@@ -141,13 +141,13 @@ The script checks the file's sha256, prints the mono and side responses
 (1/3-octave; the source relative to its mono response at 1 kHz, both sets in
 dB re input) and the interaural delay of the source and of both sets, the
 worst deviation of the intense set from its mono and side targets, and writes
-byte-identical files for the same input. The intense set ends 5 ms after its
-direct peak: the reference preset's paths keep under -43 dB of their energy
-past that point, and a longer tail is heard as an echo. With the Headphones
-equalizer, the set is within 0.79 dB RMS (mono) and 1.0 dB RMS (side,
-100 Hz-16 kHz) of the reference preset's measured responses per 1/3 octave;
-below 100 Hz its side stays 30 dB or more under the mono instead of the
-preset's 40 dB. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
+byte-identical files for the same input. Above 250 Hz the intense set ends
+5 ms after its direct peak: the reference preset's paths keep under -43 dB of
+their energy past that point, and a longer tail is heard as an echo. Below
+250 Hz a separate side correction brings the bass to the preset's mono
+balance; its tail stays under -60 dB. With the Headphones equalizer, the set
+is within about 0.8 dB RMS (mono) and 1.0 dB RMS (side) of the reference
+preset's measured responses per 1/3 octave. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
 response to the graph rate when it loads it.
 
 The private session test sends an impulse through each channel of a device

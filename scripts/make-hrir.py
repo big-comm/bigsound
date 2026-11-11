@@ -30,6 +30,8 @@ FADE = 32
 INTENSE_KEEP_MS = 1.0
 INTENSE_FADE_MS = 4.0
 INTENSE_ROUNDS = 6
+INTENSE_SIDE_LF_HZ = 250
+INTENSE_TAPS = 1024
 INTENSE_AZIMUTH = 47
 # Absolute 1/3-octave levels (dB re input) of the headphone voicing the Intense
 # set reproduces, at 1000 * 2 ** (k / 3) Hz for k = -17..13 (20 Hz to 20 kHz):
@@ -143,7 +145,18 @@ def voiced(paths):
             eigen.append(filtered[:FFT])
         direct = (eigen[0] + eigen[1]) / 2 * window
         cross = (eigen[0] - eigen[1]) / 2 * window
-    direct, cross = direct[:stop], cross[:stop]
+    # The window is too short to hold the side's low-frequency attenuation:
+    # correct the side once more below INTENSE_SIDE_LF_HZ, fading to no
+    # correction an octave up. That tail is all below 250 Hz and decays
+    # under -60 dB, far from an audible echo.
+    mono, side = direct + cross, direct - cross
+    gain = np.sqrt(target_power(SIDE_DB) / third_octave(abs(spectrum(side)) ** 2))
+    freqs = np.fft.rfftfreq(FFT, 1 / RATE)
+    weight = np.clip(np.log2(INTENSE_SIDE_LF_HZ / np.maximum(freqs, 1)), 0, 1)
+    gain = np.exp(np.log(np.clip(gain, 10 ** -1.5, 10 ** 1.5)) * weight)
+    side = np.convolve(side, minimum_phase(gain, FFT))[:FFT]
+    direct = faded((mono + side) / 2, INTENSE_TAPS)
+    cross = faded((mono - side) / 2, INTENSE_TAPS)
     return (direct, cross, cross, direct)
 
 def normalised(paths):

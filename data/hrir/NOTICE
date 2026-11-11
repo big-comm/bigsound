@@ -34,6 +34,8 @@ Modifications by the BigSound authors (scripts/make-hrir.py):
   left-right symmetric. Its mono (direct + cross) and side (direct - cross)
   paths are each filtered by minimum-phase equalisers that bring their
   1/3-octave-smoothed levels to fixed target curves. Both paths are windowed
-  to 1 ms after the direct peak with a 4 ms cosine fade (342 taps), and the
-  correction is repeated six times inside that window.
+  to 1 ms after the direct peak with a 4 ms cosine fade, and the correction is
+  repeated six times inside that window. A last side correction, limited to
+  frequencies below 250 Hz, is applied outside the window, and the result is
+  truncated to 1024 taps with a 32-sample fade.
 - Both sets are stored as 32-bit float.
