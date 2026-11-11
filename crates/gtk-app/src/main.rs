@@ -338,6 +338,16 @@ fn slider_specs() -> Vec<SliderSpec> {
             -1.0,
         ),
         spec(
+            "Limiter Release",
+            "Time to recover after a peak: shorter sounds denser and louder, longer sounds cleaner",
+            "bigloud:release_ms",
+            5.0,
+            200.0,
+            1.0,
+            0,
+            50.0,
+        ),
+        spec(
             "Compression Mix",
             "Amount of compressed audio mixed with the original",
             "bigloud:mix",
@@ -496,6 +506,8 @@ fn build_control_row(
             scale.set_format_value_func(|_, value| format!("{}×", factor_text(value)));
         } else if spec.param.starts_with("bigeq:") {
             scale.set_format_value_func(|_, value| decibel_text(value));
+        } else if spec.param == "bigloud:release_ms" {
+            scale.set_format_value_func(|_, value| format!("{value:.0} ms"));
         }
         let client = dispatch.clone();
         let updating = programmatic.clone();
@@ -935,9 +947,9 @@ mod tests {
     #[test]
     fn bundled_profiles_fit_exposed_controls() {
         let specs = slider_specs();
-        assert_eq!(specs.len(), 24);
+        assert_eq!(specs.len(), 25);
         let names: std::collections::BTreeSet<_> = specs.iter().map(|s| s.param).collect();
-        assert_eq!(names.len(), 24);
+        assert_eq!(names.len(), 25);
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
         let mut profiles = 0;
         for entry in std::fs::read_dir(path).unwrap() {
