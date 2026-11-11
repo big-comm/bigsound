@@ -345,7 +345,7 @@ fn slider_specs() -> Vec<SliderSpec> {
             200.0,
             1.0,
             0,
-            50.0,
+            10.0,
         ),
         spec(
             "Compression Mix",

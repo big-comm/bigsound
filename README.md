@@ -249,7 +249,9 @@ que o dispositivo aplica por software entra no BigLoud, antes do limiter,
 então aumentá-lo não ultrapassa o teto; o volume de hardware vem depois da
 cadeia. A liberação do limitador (5–200 ms) é o tempo que o volume leva para
 voltar depois de um pico: mais curta, a música soa mais densa e alta, com os
-instrumentos baixos mais à frente; mais longa, soa mais limpa. Os
+instrumentos baixos mais à frente; mais longa, soa mais limpa. Os perfis usam
+10 ms; Punchy e Bass Heavy, que mantêm o limiter trabalhando sobre grave
+forte, usam 25 ms para não distorcer o grave. Os
 harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
 banda normalizada, sem intermodulação; o BigClarity limita a banda a um
 quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
@@ -271,7 +273,7 @@ fones: grave mono e encorpado, médios recuados em 700 Hz–1 kHz, presença e
 brilho realçados. O perfil Headphones usa o modo intenso com o equalizador
 na curva de referência e desliga grave sintético, exciter, crossfeed e
 compressão; o limiter continua como proteção, com teto de 0 dBTP e
-liberação de 10 ms (50 ms nos demais perfis). Headphones - Cinema também usa
+liberação de 10 ms. Headphones - Cinema também usa
 o modo intenso; os demais perfis deixam a espacialização desligada e o
 equalizador plano.
 **Atmos / Cinema** é um preset estéreo, sem decodificação Dolby Atmos.

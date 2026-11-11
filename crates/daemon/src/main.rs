@@ -129,7 +129,7 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigloud:amount", &["bigloud:amount"], 0.4),
     ("bigloud:ceiling_db", &["bigloud:ceiling_db"], -1.0),
     ("bigloud:mix", &["bigloud:mix"], 1.0),
-    ("bigloud:release_ms", &["bigloud:release_ms"], 50.0),
+    ("bigloud:release_ms", &["bigloud:release_ms"], 10.0),
 ];
 
 /// The limiter release every graph played before it was a control: state
