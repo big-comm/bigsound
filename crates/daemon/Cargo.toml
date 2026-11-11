@@ -1,6 +1,6 @@
 [package]
 name = "bigsound-daemon"
-description = "BigSound D-Bus daemon — exposes the live filter-chain controls for GTK app and CLI"
+description = "BigSound D-Bus daemon — exposes the live filter graph controls for GTK app and CLI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -17,18 +17,9 @@
 //!   bigsound profile active                # which profile was last applied
 //!
 //! Processing on/off:
-//!   bigsound status                        # engine, on/off, output device, profile
-//!   bigsound enable                        # process system audio
-//!   bigsound disable                       # play directly on the device
-//!
-//! Audio engine (bigsound-filter-chain.service):
-//!   bigsound engine start                  # start it, clearing a failure
-//!
-//! Output device:
-//!   bigsound output list                   # sinks BigSound can play through
-//!   bigsound output show                   # current choice ("" = automatic)
-//!   bigsound output set <node.name>        # pin DSP output to one sink
-//!   bigsound output auto                   # back to automatic routing
+//!   bigsound status                        # on/off, device processed, profile
+//!   bigsound enable                        # process the device in use
+//!   bigsound disable                       # play without processing
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -67,22 +58,12 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ProfileCmd,
     },
-    /// Show the engine state, whether processing is on, the output device and the profile
+    /// Show whether processing is on, the device it processes and the profile
     Status,
-    /// The audio engine that runs the DSP chain
-    Engine {
-        #[command(subcommand)]
-        cmd: EngineCmd,
-    },
-    /// Turn processing on: BigSound becomes the system output
+    /// Turn processing on: the device in use plays through BigSound
     Enable,
-    /// Turn processing off: sound plays directly on the output device
+    /// Turn processing off: the device plays without BigSound
     Disable,
-    /// Output device routing (which real sink BigSound plays through)
-    Output {
-        #[command(subcommand)]
-        cmd: OutputCmd,
-    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -101,30 +82,22 @@ enum ProfileCmd {
     Active,
 }
 
-#[derive(Subcommand, Debug)]
-enum EngineCmd {
-    /// Start bigsound-filter-chain.service, clearing an earlier failure
-    Start,
-}
-
-#[derive(Subcommand, Debug)]
-enum OutputCmd {
-    /// List real sinks BigSound can play through (★ marks the current one)
-    List,
-    /// Print the selected output device ("(automatic)" if unset)
-    Show,
-    /// Route BigSound's DSP output to a sink (its node.name, from `list`)
-    Set { name: String },
-    /// Return to automatic routing (last output selected in the system sound menu)
-    Auto,
-}
-
 /// The part of the daemon's `GetState` reply this client shows.
 #[derive(serde::Deserialize, zbus::Type)]
 #[zbus(signature = "dict")]
 struct State {
     #[serde(default, with = "zbus::as_variant")]
+    enabled: bool,
+    #[serde(default, with = "zbus::as_variant")]
+    profile: String,
+    #[serde(default, with = "zbus::as_variant")]
     profile_modified: bool,
+    #[serde(default, with = "zbus::as_variant")]
+    device: String,
+    #[serde(default, with = "zbus::as_variant")]
+    device_description: String,
+    #[serde(default, with = "zbus::as_variant")]
+    live: bool,
 }
 
 /// Restore the default SIGPIPE disposition so that piping into `head`, `less`,
@@ -162,55 +135,32 @@ async fn run(cli: Cli) -> Result<()> {
 
     match cli.cmd {
         Cmd::Status => {
-            let engine: String = proxy
-                .get_property("Engine")
-                .await
-                .context("reading Engine")?;
-            let detail: String = proxy
-                .get_property("EngineDetail")
-                .await
-                .context("reading EngineDetail")?;
-            if detail.is_empty() {
-                println!("engine: {engine}");
-            } else {
-                println!("engine: {engine} ({detail})");
-            }
-            let enabled: bool = proxy
-                .call("GetEnabled", &())
-                .await
-                .context("calling GetEnabled")?;
-            let output: String = proxy
-                .call("GetOutputDevice", &())
-                .await
-                .context("calling GetOutputDevice")?;
-            let profile: String = proxy
-                .get_property("ActiveProfile")
-                .await
-                .context("reading ActiveProfile")?;
-            println!("processing: {}", if enabled { "on" } else { "off" });
-            if output.is_empty() {
-                println!("output: automatic (last selected or connected device)");
-            } else {
-                println!("output: {output} (fixed)");
-            }
             let state: State = proxy
                 .call("GetState", &())
                 .await
                 .context("calling GetState")?;
-            if state.profile_modified {
-                println!("profile: {profile} (adjusted)");
+            println!("processing: {}", if state.enabled { "on" } else { "off" });
+            if state.device.is_empty() {
+                println!(
+                    "device: none (the system output is not a sound card or Bluetooth device)"
+                );
             } else {
-                println!("profile: {profile}");
+                println!("device: {} [{}]", state.device_description, state.device);
             }
-        }
-        Cmd::Engine {
-            cmd: EngineCmd::Start,
-        } => {
-            proxy
-                .call::<_, _, ()>("StartEngine", &())
-                .await
-                .context("calling StartEngine")?;
-            println!("starting the audio engine");
+            if state.enabled && !state.device.is_empty() {
+                // A graph reports its controls once it has run.
+                let graph = if state.live {
+                    "live"
+                } else {
+                    "not seen running yet"
+                };
+                println!("graph: {graph}");
+            }
+            if state.profile_modified {
+                println!("profile: {} (adjusted)", state.profile);
+            } else {
+                println!("profile: {}", state.profile);
+            }
         }
         Cmd::Enable | Cmd::Disable => {
             let enable = matches!(cli.cmd, Cmd::Enable);
@@ -295,49 +245,6 @@ async fn run(cli: Cli) -> Result<()> {
                 } else {
                     println!("{v}");
                 }
-            }
-        },
-        Cmd::Output { cmd } => match cmd {
-            OutputCmd::List => {
-                let devices: Vec<(String, String)> = proxy
-                    .call("ListOutputDevices", &())
-                    .await
-                    .context("calling ListOutputDevices")?;
-                let current: String = proxy
-                    .call("GetOutputDevice", &())
-                    .await
-                    .context("calling GetOutputDevice")?;
-                let marker = if current.is_empty() { "★" } else { " " };
-                println!("{marker} (automatic — last selected output)");
-                for (name, desc) in devices {
-                    let marker = if name == current { "★" } else { " " };
-                    println!("{marker} {desc}  [{name}]");
-                }
-            }
-            OutputCmd::Show => {
-                let current: String = proxy
-                    .call("GetOutputDevice", &())
-                    .await
-                    .context("calling GetOutputDevice")?;
-                if current.is_empty() {
-                    println!("(automatic)");
-                } else {
-                    println!("{current}");
-                }
-            }
-            OutputCmd::Set { name } => {
-                proxy
-                    .call::<_, _, ()>("SetOutputDevice", &(name.as_str(),))
-                    .await
-                    .with_context(|| format!("SetOutputDevice({name})"))?;
-                println!("routing BigSound output to '{name}'");
-            }
-            OutputCmd::Auto => {
-                proxy
-                    .call::<_, _, ()>("SetOutputDevice", &("",))
-                    .await
-                    .context("SetOutputDevice(auto)")?;
-                println!("routing set to automatic (last selected output)");
             }
         },
     }

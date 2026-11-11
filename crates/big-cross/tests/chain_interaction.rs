@@ -1,6 +1,6 @@
 //! Documents the interaction between BigSpace (M/S widener) and BigCross
 //! (Bauer crossfeed) in the chain laid out by
-//! configs/pipewire/bigsound-filter-chain.conf.template.
+//! configs/wireplumber/80-bigsound.conf.in.
 //!
 //! Background: a beta tester reported "crossfeed stops working when
 //! BigSpace width ≥ 1.0". width=1.0 is mathematically identity for

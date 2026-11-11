@@ -1,13 +1,12 @@
 [Unit]
 Description=BigSound DSP control daemon
 Documentation=https://github.com/big-comm/bigsound
-Wants=bigsound-filter-chain.service
-After=bigsound-filter-chain.service pipewire.service
+After=pipewire.service wireplumber.service pipewire-pulse.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
-# Ready once it owns its bus name; it answers before the engine runs.
+# Ready once it owns its bus name.
 Type=dbus
 BusName=com.bigcommunity.BigSound1
 # Canonical path for packaged installs (PKGBUILD copies binaries to

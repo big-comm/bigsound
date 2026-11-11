@@ -3,7 +3,9 @@
 pkgname=bigsound
 pkgdesc="System-wide audio enhancement for BigCommunity (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud) with auto-profile per output device"
 depends=(
-    'pipewire'
+    # Converter filter graphs and the WirePlumber Lua API they are loaded with.
+    'pipewire>=1.6.10'
+    'wireplumber>=0.5.18'
     'pipewire-pulse'
     'gtk4'
     'libadwaita>=1.4'
@@ -78,7 +80,8 @@ package() {
     cd "${srcdir}/${pkgname}"
     local _release="${srcdir}/target/release"
 
-    # LADSPA plugins, system-wide so PipeWire's filter-chain finds them.
+    # LADSPA plugins, in PipeWire's LADSPA search path: a converter graph
+    # loads plugins from nowhere else.
     install -Dm755 "${_release}/libbig_bass.so"    "${pkgdir}/usr/lib/ladspa/big_bass.so"
     install -Dm755 "${_release}/libbig_clarity.so" "${pkgdir}/usr/lib/ladspa/big_clarity.so"
     install -Dm755 "${_release}/libbig_space.so"   "${pkgdir}/usr/lib/ladspa/big_space.so"
@@ -91,8 +94,11 @@ package() {
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
 
-    # Audio engine: a PipeWire process running the chain with the plugins above.
-    install -dm755 "${pkgdir}/usr/share/pipewire"
+    # WirePlumber script and configuration that run the chain inside the
+    # output devices.
+    install -Dm644 configs/wireplumber/scripts/bigsound/processing.lua \
+        "${pkgdir}/usr/share/wireplumber/scripts/bigsound/processing.lua"
+    install -dm755 "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d"
     sed -e "s|__BIG_BASS_SO_PATH__|/usr/lib/ladspa/big_bass.so|g"       \
         -e "s|__BIG_CLARITY_SO_PATH__|/usr/lib/ladspa/big_clarity.so|g" \
         -e "s|__BIG_SPACE_SO_PATH__|/usr/lib/ladspa/big_space.so|g"     \
@@ -100,17 +106,10 @@ package() {
         -e "s|__BIG_EQ_SO_PATH__|/usr/lib/ladspa/big_eq.so|g"           \
         -e "s|__BIG_LOUD_SO_PATH__|/usr/lib/ladspa/big_loud.so|g"       \
         -e "s|__BIGSOUND_HRIR_DIR__|/usr/share/bigsound/hrir|g"         \
-        configs/pipewire/bigsound-filter-chain.conf.template            \
-        > "${pkgdir}/usr/share/pipewire/bigsound-filter-chain.conf"
+        configs/wireplumber/80-bigsound.conf.in                         \
+        > "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d/80-bigsound.conf"
 
-    # The engine starts with PipeWire for every user.
-    install -Dm644 crates/daemon/data/bigsound-filter-chain.service \
-        "${pkgdir}/usr/lib/systemd/user/bigsound-filter-chain.service"
-    install -dm755 "${pkgdir}/usr/lib/systemd/user/pipewire.service.wants"
-    ln -s ../bigsound-filter-chain.service \
-        "${pkgdir}/usr/lib/systemd/user/pipewire.service.wants/bigsound-filter-chain.service"
-
-    # HRTF impulse responses for the engine's convolvers, with their licence.
+    # HRTF impulse responses for the graph's convolvers, with their licence.
     for f in data/hrir/*.wav data/hrir/NOTICE data/hrir/LICENSE; do
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/hrir/$(basename "$f")"
     done
