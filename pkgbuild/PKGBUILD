@@ -133,6 +133,8 @@ package() {
     # Desktop entry and icons
     install -Dm644 crates/gtk-app/data/com.bigcommunity.BigSound.desktop \
         "${pkgdir}/usr/share/applications/com.bigcommunity.BigSound.desktop"
+    install -Dm644 crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml \
+        "${pkgdir}/usr/share/metainfo/com.bigcommunity.BigSound.metainfo.xml"
     install -Dm644 crates/gtk-app/data/icons/com.bigcommunity.BigSound.svg \
         "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.bigcommunity.BigSound.svg"
     install -Dm644 crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg \

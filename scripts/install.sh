@@ -25,6 +25,7 @@ PW_CONF_DIR="$HOME/.config/pipewire"
 BIN_DIR="$HOME/.local/bin"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 APPS_DIR="$HOME/.local/share/applications"
+METAINFO_DIR="$HOME/.local/share/metainfo"
 PROFILES_DIR="$HOME/.config/bigsound/profiles"
 HRIR_DIR="$HOME/.local/share/bigsound/hrir"
 ICON_BASE="$HOME/.local/share/icons/hicolor"
@@ -101,6 +102,9 @@ mkdir -p "$APPS_DIR"
 install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.desktop" "$APPS_DIR/"
 update-desktop-database "$APPS_DIR" 2>/dev/null || true
 ok "atalho de aplicativo registrado: $APPS_DIR/com.bigcommunity.BigSound.desktop"
+install -Dm 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml" \
+    "$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml"
+ok "metadados AppStream instalados em $METAINFO_DIR/"
 
 # 4a.1. Install application icons (full-colour + symbolic) ---------------
 ICON_SCALABLE="$ICON_BASE/scalable/apps"
@@ -194,3 +198,4 @@ echo -e "  ${C_DIM}rm \"$LADSPA_DIR\"/big_{bass,clarity,space,cross,eq,loud}.so$
 echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-daemon\" \"$BIN_DIR/bigsound-app\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR/bigsound-daemon.service\" \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml\"${C_RST}"

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.bigcommunity.BigSound</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later AND Apache-2.0</project_license>
+  <name>BigSound</name>
+  <summary>Enhance the sound of your speakers and headphones</summary>
+  <developer id="com.bigcommunity">
+    <name>BigCommunity Team</name>
+  </developer>
+  <description>
+    <p>
+      BigSound improves the sound of the speakers or headphones chosen in the system sound
+      menu: richer bass on small speakers, clearer treble, a wider or more natural stereo
+      image, and steadier, louder playback. It processes all system audio, and each kind of
+      output device gets a profile tuned for it when you switch to it.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization</li>
+      <li>A six-band equalizer and a compressor with a true-peak limiter</li>
+      <li>Fifteen profiles, from Studio Reference to Atmos / Cinema, and profiles of your own</li>
+      <li>Per-device profiles for laptop speakers, headphones, Bluetooth and HDMI outputs</li>
+      <li>Processing that can be turned off at any moment, with the sound playing</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.bigcommunity.BigSound.desktop</launchable>
+  <url type="homepage">https://communitybig.org</url>
+  <url type="bugtracker">https://github.com/big-comm/bigsound/issues</url>
+  <url type="vcs-browser">https://github.com/big-comm/bigsound</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Profile, processed device and quick adjustments</caption>
+      <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/main-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Advanced controls of every module</caption>
+      <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/advanced-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The Voice / Podcast profile</caption>
+      <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/voice-light.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>bigsound</binary>
+    <binary>bigsound-app</binary>
+  </provides>
+  <translation type="gettext">bigsound</translation>
+  <branding>
+    <color type="primary" scheme_preference="light">#e4edf3</color>
+    <color type="primary" scheme_preference="dark">#303a46</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.7.3" date="2026-10-19">
+      <description>
+        <p>Processing follows the system when it switches outputs, and the daemon starts at login and on demand.</p>
+      </description>
+    </release>
+  </releases>
+</component>
