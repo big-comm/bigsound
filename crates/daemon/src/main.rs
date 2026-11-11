@@ -212,9 +212,9 @@ fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Profile = a named bundle of parameter values plus a list of regex
-/// patterns matched against the system default-sink name. When the
-/// default sink changes, the daemon picks the first profile (in lexical
-/// profile-name order) whose match patterns hit, and applies its params.
+/// patterns matched against a device's text (see [`pulse::match_text`]).
+/// A device takes the matching profile with the highest `priority`; equal
+/// priorities go by name.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Profile {
     name: String,
@@ -223,6 +223,10 @@ struct Profile {
     /// Empty list = profile is never auto-applied (manual only).
     #[serde(default)]
     match_patterns: Vec<String>,
+    /// The bundled device profiles rank below 0, so a profile that leaves
+    /// this out wins over them where both match.
+    #[serde(default)]
+    priority: i32,
     params: HashMap<String, f64>,
     /// [`PROFILE_VERSION`] when SaveProfile wrote it; 0 for older saves and
     /// for the bundled profiles.
@@ -538,24 +542,21 @@ fn load_profiles() -> HashMap<String, Profile> {
 
 fn find_matching_profile<'a>(
     profiles: &'a HashMap<String, Profile>,
-    sink_name: &str,
+    text: &str,
 ) -> Option<&'a Profile> {
-    // Iterate in alphabetical order of profile name so behaviour is
-    // deterministic regardless of HashMap iteration order. The numeric
-    // filenames are only used when loading; this lookup orders display names.
-    let mut names: Vec<&String> = profiles.keys().collect();
-    names.sort();
-    for name in names {
-        let profile = &profiles[name];
-        for pat in &profile.match_patterns {
-            if let Ok(re) = Regex::new(pat) {
-                if re.is_match(sink_name) {
-                    return Some(profile);
-                }
-            }
-        }
-    }
-    None
+    profiles
+        .values()
+        .filter(|profile| {
+            profile
+                .match_patterns
+                .iter()
+                .any(|pattern| Regex::new(pattern).is_ok_and(|re| re.is_match(text)))
+        })
+        .min_by(|a, b| {
+            b.priority
+                .cmp(&a.priority)
+                .then_with(|| a.name.cmp(&b.name))
+        })
 }
 
 /// One PipeWire update for the complete control transaction.
@@ -1001,6 +1002,7 @@ impl ServiceInner {
             name: name.to_string(),
             description: "User-saved profile".to_string(),
             match_patterns: Vec::new(),
+            priority: 0,
             params: cache.clone(),
             version: PROFILE_VERSION,
         };
@@ -1394,18 +1396,20 @@ mod tests {
         }
     }
 
+    fn bundled_profiles() -> HashMap<String, Profile> {
+        std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
+            .unwrap()
+            .map(|entry| {
+                let profile: Profile =
+                    serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
+                (profile.name.clone(), profile)
+            })
+            .collect()
+    }
+
     #[test]
     fn bluetooth_headphones_get_headphone_profile() {
-        let profiles: HashMap<String, Profile> =
-            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
-                .unwrap()
-                .map(|entry| {
-                    let profile: Profile =
-                        serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap())
-                            .unwrap();
-                    (profile.name.clone(), profile)
-                })
-                .collect();
+        let profiles = bundled_profiles();
         let matched = |id: &str| find_matching_profile(&profiles, id).map(|p| p.name.as_str());
         assert_eq!(
             matched("headphone@bluez_output.AA_BB.1"),
@@ -1419,6 +1423,29 @@ mod tests {
             matched("internal@alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-speaker"),
             Some("Laptop Speaker")
         );
+    }
+
+    #[test]
+    fn higher_priority_profile_wins_a_device() {
+        let mut profiles = bundled_profiles();
+        let mine = |name: &str, priority| Profile {
+            name: name.into(),
+            description: String::new(),
+            match_patterns: vec!["@bluez_output\\.".into()],
+            priority,
+            params: HashMap::new(),
+            version: 0,
+        };
+        let matched = |profiles: &HashMap<String, Profile>| {
+            find_matching_profile(profiles, "headphone@bluez_output.AA_BB.1")
+                .map(|p| p.name.clone())
+        };
+        profiles.insert("Zeta".into(), mine("Zeta", -50));
+        assert_eq!(matched(&profiles).as_deref(), Some("Headphones"));
+        profiles.insert("Mine".into(), mine("Mine", 0));
+        assert_eq!(matched(&profiles).as_deref(), Some("Mine"));
+        profiles.insert("Alpha".into(), mine("Alpha", 0));
+        assert_eq!(matched(&profiles).as_deref(), Some("Alpha"));
     }
 
     #[test]
@@ -1440,6 +1467,7 @@ mod tests {
             name: "test".into(),
             description: String::new(),
             match_patterns: vec![],
+            priority: 0,
             version: 0,
             params: [
                 ("bigbass:mix".into(), 0.2),
@@ -1460,6 +1488,7 @@ mod tests {
             name: "Mine".into(),
             description: String::new(),
             match_patterns: vec![],
+            priority: 0,
             version: 0,
             params: [
                 ("bigcross:delay_us".into(), 280.0),
@@ -1501,6 +1530,7 @@ mod tests {
             name: "Mine".into(),
             description: String::new(),
             match_patterns: vec![],
+            priority: 0,
             version: 1,
             params: [("bigloud:amount".into(), 0.7)].into(),
         };
@@ -1517,6 +1547,7 @@ mod tests {
             name: "Mine".into(),
             description: String::new(),
             match_patterns: vec![],
+            priority: 0,
             version,
             params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
         };

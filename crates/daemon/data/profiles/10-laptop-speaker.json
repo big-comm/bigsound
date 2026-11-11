@@ -6,6 +6,7 @@
     "alsa_output\\..*\\.HiFi__Speaker__sink",
     "alsa_output\\.pci-.*\\.analog-stereo$"
   ],
+  "priority": -40,
   "params": {
     "bigbass:target_freq":  150.0,
     "bigbass:drive":          0.7,

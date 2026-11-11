@@ -172,7 +172,7 @@ controles voltam sozinhos quando ele responde.
 | Gravações ao vivo | Live / Concert |
 
 Esses nomes são os identificadores usados na CLI; a interface os traduz.
-Há 15 perfis. Cinco perfis de dispositivo e o fallback permitem seleção
+Há 15 perfis. Quatro perfis de dispositivo e o fallback permitem seleção
 automática conforme a saída.
 
 ```bash
@@ -195,6 +195,14 @@ seus controles depois de tocar algo).
 Perfis personalizados ficam em `~/.config/bigsound/profiles/`, ou no diretório
 correspondente a `XDG_CONFIG_HOME`. Reabra a interface para incluir um perfil
 criado externamente na lista.
+
+Um perfil com `match_patterns` é aplicado sozinho aos dispositivos cujo texto
+`<form-factor>@<sink>::<porta>` (ou `<sink>::<porta>`, sem form factor) uma
+das expressões reconhece. Se mais de um perfil reconhece o dispositivo, vence
+o de maior `priority`; nomes desempatam em ordem alfabética. Os perfis de
+dispositivo incluídos usam prioridades negativas (Headphones −10, Bluetooth
+−20, HDMI / TV −30, Laptop Speaker −40), então um perfil seu sem `priority`
+vence onde os dois reconhecem o dispositivo.
 
 Ajustes feitos num perfil ficam com o dispositivo em que foram feitos: ao
 voltar a ouvir nele (outra saída, reinício do daemon ou da sessão), o

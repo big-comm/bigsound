@@ -6,6 +6,7 @@
     "^bluez_output\\.",
     "bluez_sink\\..*"
   ],
+  "priority": -20,
   "params": {
     "bigbass:target_freq":   85.0,
     "bigbass:drive":          0.5,

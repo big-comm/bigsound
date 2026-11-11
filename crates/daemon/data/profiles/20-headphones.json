@@ -13,6 +13,7 @@
     "alsa_output\\.usb-.*-headphones",
     "alsa_output\\.usb-.*\\.HiFi__Headphone__sink"
   ],
+  "priority": -10,
   "params": {
     "bigbass:target_freq":   60.0,
     "bigbass:drive":          0.3,
