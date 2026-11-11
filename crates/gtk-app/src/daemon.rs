@@ -19,15 +19,6 @@ const INTERFACE: &str = "com.bigcommunity.BigSound1";
 #[zbus(signature = "dict")]
 #[serde(default)]
 pub struct State {
-    /// `running`, `starting`, `failed`, `masked` or `missing`.
-    #[serde(with = "zbus::as_variant")]
-    pub engine: String,
-    /// systemd's reason for `failed` or `missing`.
-    #[serde(with = "zbus::as_variant")]
-    pub engine_detail: String,
-    /// 0 while the BigSound sink is missing.
-    #[serde(with = "zbus::as_variant")]
-    pub node_id: u32,
     #[serde(with = "zbus::as_variant")]
     pub enabled: bool,
     #[serde(with = "zbus::as_variant")]
@@ -38,21 +29,22 @@ pub struct State {
     pub profiles: Vec<String>,
     #[serde(with = "zbus::as_variant")]
     pub parameters: HashMap<String, f64>,
+    /// `node.name` of the default sink when it is a sound card or
+    /// Bluetooth device, else "".
     #[serde(with = "zbus::as_variant")]
-    pub devices: Vec<(String, String)>,
+    pub device: String,
     #[serde(with = "zbus::as_variant")]
-    pub output: String,
+    pub device_description: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Set(&'static str, f64),
     Profile(String),
-    Output(String),
     Enabled(bool),
 }
 
-/// Coalesce only consecutive slider writes. Profile/output operations are
+/// Coalesce only consecutive slider writes. Profile and on/off writes are
 /// ordering barriers, so a drag cannot migrate across a profile change.
 pub fn coalesce(commands: Vec<Command>) -> Vec<(Vec<Command>, usize)> {
     let mut jobs = Vec::new();
@@ -104,13 +96,8 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
     match command {
         Command::Set(name, value) => proxy.call("Set", &(name, value)).await,
         Command::Profile(name) => proxy.call("ApplyProfile", &(name,)).await,
-        Command::Output(name) => proxy.call("SetOutputDevice", &(name,)).await,
         Command::Enabled(enabled) => proxy.call("SetEnabled", &(enabled,)).await,
     }
-}
-
-pub async fn start_engine(proxy: &Proxy<'_>) -> zbus::Result<()> {
-    proxy.call("StartEngine", &()).await
 }
 
 pub async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
@@ -138,20 +125,20 @@ mod tests {
     }
 
     #[test]
-    fn profile_and_output_are_ordering_barriers() {
+    fn profile_and_switch_are_ordering_barriers() {
         let jobs = coalesce(vec![
             Command::Set("bass", 0.1),
             Command::Set("bass", 0.2),
             Command::Profile("Cinema".into()),
             Command::Set("bass", 0.8),
-            Command::Output("speakers".into()),
+            Command::Enabled(false),
             Command::Set("bass", 0.9),
         ]);
         assert_eq!(jobs.len(), 5);
         assert_eq!(jobs[0], (vec![Command::Set("bass", 0.2)], 2));
         assert_eq!(jobs[1], (vec![Command::Profile("Cinema".into())], 1));
         assert_eq!(jobs[2], (vec![Command::Set("bass", 0.8)], 1));
-        assert_eq!(jobs[3], (vec![Command::Output("speakers".into())], 1));
+        assert_eq!(jobs[3], (vec![Command::Enabled(false)], 1));
         assert_eq!(jobs[4], (vec![Command::Set("bass", 0.9)], 1));
     }
 }

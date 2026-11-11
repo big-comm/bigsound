@@ -1,6 +1,6 @@
 //! The app's side of the daemon connection: it follows the daemon's state,
 //! queues writes from the controls, and shows a status page in place of the
-//! controls while the engine or the daemon is not ready.
+//! controls until the daemon answers.
 use crate::daemon::{self, Command, State};
 use crate::{show_bus_error, tr};
 use gtk::glib;
@@ -18,35 +18,6 @@ const QUEUE_LIMIT: usize = 64;
 pub enum Notice {
     Connecting,
     Unreachable(String),
-    Starting,
-    Failed(String),
-    Missing(String),
-    Masked,
-}
-
-impl Notice {
-    /// `None` when the controls work: the engine runs and its sink exists.
-    fn for_state(state: &State) -> Option<Self> {
-        Some(match state.engine.as_str() {
-            "running" if state.node_id != 0 => return None,
-            "failed" => Notice::Failed(state.engine_detail.clone()),
-            "missing" => Notice::Missing(state.engine_detail.clone()),
-            "masked" => Notice::Masked,
-            _ => Notice::Starting,
-        })
-    }
-}
-
-/// Why the engine stopped, from systemd's result.
-fn engine_failure(detail: &str) -> String {
-    match detail {
-        "inactive" => tr("It was stopped."),
-        "start-limit-hit" => tr("It failed to start several times in a row."),
-        "exit-code" => tr("It exited with an error."),
-        "signal" | "core-dump" => tr("It crashed."),
-        "timeout" => tr("It did not start in time."),
-        _ => tr("It stopped unexpectedly ({reason}).").replace("{reason}", detail),
-    }
 }
 
 /// The parts of the window that follow the daemon.
@@ -56,7 +27,6 @@ pub struct Ui {
     pub status: adw::StatusPage,
     pub spinner: gtk::Spinner,
     pub command: gtk::Label,
-    pub retry: gtk::Button,
     pub header_controls: Vec<gtk::Widget>,
     pub view_actions: Vec<gtk::gio::SimpleAction>,
     /// Shows a state on the controls.
@@ -73,48 +43,14 @@ impl Ui {
             self.show_header_controls(true);
             return;
         };
-        let (icon, title, description, command, retry) = match notice {
-            Notice::Connecting => (None, tr("Connecting to BigSound"), String::new(), None, false),
-            Notice::Starting => (
-                None,
-                tr("Starting the audio engine"),
-                tr("BigSound will be ready in a moment."),
-                None,
-                false,
-            ),
+        let (icon, title, description, command) = match notice {
+            Notice::Connecting => (None, tr("Connecting to BigSound"), String::new(), None),
             Notice::Unreachable(error) => (
                 Some("dialog-warning-symbolic"),
                 tr("BigSound service unavailable"),
                 tr("The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:")
                     .replace("{error}", &error),
                 Some("systemctl --user start bigsound-daemon.service"),
-                false,
-            ),
-            Notice::Failed(detail) => (
-                Some("dialog-error-symbolic"),
-                tr("The audio engine stopped"),
-                format!(
-                    "{} {}",
-                    engine_failure(&detail),
-                    tr("The system log has the details:")
-                ),
-                Some("journalctl --user -u bigsound-filter-chain.service"),
-                true,
-            ),
-            Notice::Missing(detail) => (
-                Some("dialog-error-symbolic"),
-                tr("The audio engine is not installed"),
-                tr("Its service, bigsound-filter-chain.service, is not available ({reason}). Reinstall BigSound, then try again.")
-                    .replace("{reason}", &detail),
-                None,
-                true,
-            ),
-            Notice::Masked => (
-                Some("action-unavailable-symbolic"),
-                tr("The audio engine is turned off"),
-                tr("Its service, bigsound-filter-chain.service, is masked. To turn it back on, run:"),
-                Some("systemctl --user unmask bigsound-filter-chain.service"),
-                false,
             ),
         };
         self.status.set_icon_name(icon);
@@ -127,8 +63,6 @@ impl Ui {
             .set_description((!description.is_empty()).then_some(description.as_str()));
         self.command.set_visible(command.is_some());
         self.command.set_text(command.unwrap_or_default());
-        self.retry.set_visible(retry);
-        self.retry.set_sensitive(true);
         self.pages.set_visible_child_name("status");
         self.show_header_controls(false);
     }
@@ -263,7 +197,7 @@ impl Client {
     fn present(&self, state: &State) {
         let ui = self.ui();
         (ui.sync)(state);
-        ui.show(Notice::for_state(state));
+        ui.show(None);
     }
 
     async fn refresh(self: Rc<Self>) {
@@ -327,19 +261,6 @@ impl Client {
         });
         while daemon::next(&mut changes).await.is_some() {
             Rc::clone(&self).refresh().await;
-        }
-    }
-
-    pub async fn start_engine(self: Rc<Self>) {
-        let ui = self.ui();
-        ui.retry.set_sensitive(false);
-        let Some(proxy) = self.proxy.borrow().clone() else {
-            return;
-        };
-        // Success shows as the engine's state changing.
-        if let Err(error) = daemon::start_engine(&proxy).await {
-            ui.retry.set_sensitive(true);
-            show_bus_error(&ui.window, &error.to_string());
         }
     }
 }

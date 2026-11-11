@@ -21,21 +21,6 @@ msgstr ""
 msgid "DSP"
 msgstr "DSP"
 
-msgid "System-wide audio enhancement — set output to BigSound (DSP) in Sound settings."
-msgstr "Realce de áudio do sistema todo — selecione BigSound (DSP) em Configurações de Som."
-
-msgid "Output device"
-msgstr "Dispositivo de saída"
-
-msgid "Pick \"BigSound (DSP)\" in Settings → Sound → Output to route audio through BigSound."
-msgstr "Selecione \"BigSound (DSP)\" em Configurações → Som → Saída para enviar o áudio pelo BigSound."
-
-msgid "Automatic (follow priority)"
-msgstr "Automático (segue a prioridade)"
-
-msgid "Which speakers or headphones BigSound plays through"
-msgstr "Por quais alto-falantes ou fones o BigSound toca"
-
 # === Slider titles ===
 
 msgid "Bass"
@@ -125,7 +110,7 @@ msgid ""
 "BigClarity (treble exciter), BigSpace (Mid/Side widener), BigCross "
 "(crossfeed), HRTF spatialization for headphones, BigEq (six-band "
 "equalizer) and BigLoud (compressor + true-peak limiter) "
-"— routed through PipeWire's filter-chain. Auto-applies a tuned "
+"— run by PipeWire inside the output device in use. Auto-applies a tuned "
 "profile when you switch output device (laptop, headphones, Bluetooth, "
 "HDMI), with built-in presets ranging from Studio Reference to "
 "Atmos / Cinema."
@@ -136,7 +121,8 @@ msgstr ""
 "BigClarity (exciter de agudos), BigSpace (alargamento Mid/Side), "
 "BigCross (crossfeed), espacialização HRTF para fones, BigEq "
 "(equalizador de seis bandas) e BigLoud (compressor + limiter de true "
-"peak) — roteada pelo filter-chain do PipeWire. Aplica um perfil "
+"peak) — executada pelo PipeWire dentro do dispositivo de saída em uso. "
+"Aplica um perfil "
 "afinado automaticamente ao trocar o dispositivo de saída (laptop, fones, "
 "Bluetooth, HDMI), com presets prontos que vão de Referência de Estúdio "
 "a Atmos / Cinema."
@@ -389,9 +375,6 @@ msgstr "Perfil de escuta"
 msgid "Profile"
 msgstr "Perfil"
 
-msgid "Select BigSound (DSP) as the system output in Sound settings."
-msgstr "Selecione BigSound (DSP) como saída do sistema nas Configurações de Som."
-
 msgid "Control overview"
 msgstr "Resumo dos ajustes"
 
@@ -483,25 +466,34 @@ msgctxt "decimal separator"
 msgid "."
 msgstr ","
 
-msgid "Automatic"
-msgstr "Automático"
-
-msgid "While on, BigSound stays the system output: speakers or headphones chosen in the system sound menu, and Bluetooth devices as they connect, play with processing."
-msgstr "Ligado, o BigSound continua como saída do sistema: caixas ou fones escolhidos no menu de som do sistema, e dispositivos Bluetooth assim que conectam, tocam com processamento."
+msgid "BigSound processes the speakers or headphones chosen in the system sound menu."
+msgstr "O BigSound processa as caixas ou os fones escolhidos no menu de som do sistema."
 
 msgid "Process system audio"
 msgstr "Processar o áudio do sistema"
 
-# === Audio engine and service state ===
+msgid "Processing on: {device}"
+msgstr "Processando em: {device}"
+
+msgid "Change the device in the system sound menu."
+msgstr "Troque o dispositivo no menu de som do sistema."
+
+msgid "Playing on: {device}"
+msgstr "Tocando em: {device}"
+
+msgid "Without processing."
+msgstr "Sem processamento."
+
+msgid "No device to process"
+msgstr "Nenhum dispositivo para processar"
+
+msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
+msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
+
+# === Service state ===
 
 msgid "Connecting to BigSound"
 msgstr "Conectando ao BigSound"
-
-msgid "Starting the audio engine"
-msgstr "Iniciando o motor de áudio"
-
-msgid "BigSound will be ready in a moment."
-msgstr "O BigSound fica pronto em instantes."
 
 msgid "BigSound service unavailable"
 msgstr "Serviço do BigSound indisponível"
@@ -511,45 +503,6 @@ msgstr "O serviço do BigSound não respondeu: {error}. Ele volta sozinho; para 
 
 msgid "The BigSound service stopped"
 msgstr "O serviço do BigSound parou"
-
-msgid "The audio engine stopped"
-msgstr "O motor de áudio parou"
-
-msgid "The system log has the details:"
-msgstr "O registro do sistema tem os detalhes:"
-
-msgid "It was stopped."
-msgstr "Ele foi parado."
-
-msgid "It failed to start several times in a row."
-msgstr "Ele falhou ao iniciar várias vezes seguidas."
-
-msgid "It exited with an error."
-msgstr "Ele terminou com um erro."
-
-msgid "It crashed."
-msgstr "Ele travou."
-
-msgid "It did not start in time."
-msgstr "Ele não iniciou a tempo."
-
-msgid "It stopped unexpectedly ({reason})."
-msgstr "Ele parou inesperadamente ({reason})."
-
-msgid "Try again"
-msgstr "Tentar novamente"
-
-msgid "The audio engine is not installed"
-msgstr "O motor de áudio não está instalado"
-
-msgid "Its service, bigsound-filter-chain.service, is not available ({reason}). Reinstall BigSound, then try again."
-msgstr "O serviço dele, bigsound-filter-chain.service, não está disponível ({reason}). Reinstale o BigSound e tente novamente."
-
-msgid "The audio engine is turned off"
-msgstr "O motor de áudio está desativado"
-
-msgid "Its service, bigsound-filter-chain.service, is masked. To turn it back on, run:"
-msgstr "O serviço dele, bigsound-filter-chain.service, está mascarado. Para reativá-lo, execute:"
 
 msgid "Adjusted: some controls differ from this profile."
 msgstr "Ajustado: alguns controles diferem deste perfil."

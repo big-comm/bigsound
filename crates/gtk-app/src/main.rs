@@ -1,7 +1,7 @@
 //! BigSound GTK4 + libadwaita frontend.
 //!
 //! Main and advanced views for the audio chain, and a status page
-//! while the audio engine or the daemon is not ready. The window opens at
+//! until the daemon answers. The window opens at
 //! once; D-Bus calls are async on the main context, writes are serialized
 //! and slider bursts coalesced.
 
@@ -361,7 +361,7 @@ fn show_about_window(parent: &impl IsA<gtk::Window>) {
         "BigClarity (treble exciter), BigSpace (Mid/Side widener), BigCross ",
         "(crossfeed), HRTF spatialization for headphones, BigEq (six-band ",
         "equalizer) and BigLoud (compressor + true-peak limiter) ",
-        "— routed through PipeWire's filter-chain. Auto-applies a tuned ",
+        "— run by PipeWire inside the output device in use. Auto-applies a tuned ",
         "profile when you switch output device (laptop, headphones, Bluetooth, ",
         "HDMI), with built-in presets ranging from Studio Reference to ",
         "Atmos / Cinema.",
@@ -682,7 +682,7 @@ fn build_window(app: &adw::Application) {
 
     let routing = adw::PreferencesGroup::new();
     routing.set_description(Some(&tr(
-        "While on, BigSound stays the system output: speakers or headphones chosen in the system sound menu, and Bluetooth devices as they connect, play with processing.",
+        "BigSound processes the speakers or headphones chosen in the system sound menu.",
     )));
     let power = adw::SwitchRow::builder()
         .title(tr("Process system audio"))
@@ -697,35 +697,12 @@ fn build_window(app: &adw::Application) {
         });
     }
     routing.add(&power);
-    let output = adw::ComboRow::builder()
-        .title(tr("Output device"))
-        .subtitle(tr("Which speakers or headphones BigSound plays through"))
-        .build();
-    let devices = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
-    {
-        let client = dispatch.clone();
-        let updating = updating.clone();
-        let devices = devices.clone();
-        output.connect_selected_notify(move |row| {
-            if updating.get() {
-                return;
-            }
-            let name = if row.selected() == 0 {
-                String::new()
-            } else {
-                let Some(name) = devices
-                    .borrow()
-                    .get(row.selected() as usize - 1)
-                    .map(|v| v.0.clone())
-                else {
-                    return;
-                };
-                name
-            };
-            send(&client, row, Command::Output(name));
-        });
-    }
-    routing.add(&output);
+    // Read-only: the system sound menu chooses the device.
+    let device = adw::ActionRow::new();
+    device.set_use_markup(false);
+    device.set_subtitle_lines(3);
+    device.add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
+    routing.add(&device);
     main.add(&routing);
 
     let summary_group = adw::PreferencesGroup::builder()
@@ -817,19 +794,6 @@ fn build_window(app: &adw::Application) {
     command.set_wrap(true);
     command.add_css_class("monospace");
     status_box.append(&command);
-    let retry = gtk::Button::with_label(&tr("Try again"));
-    retry.set_halign(gtk::Align::Center);
-    retry.add_css_class("pill");
-    retry.add_css_class("suggested-action");
-    {
-        let client = dispatch.clone();
-        retry.connect_clicked(move |_| {
-            if let Some(client) = client.upgrade() {
-                glib::spawn_future_local(client.start_engine());
-            }
-        });
-    }
-    status_box.append(&retry);
     status.set_child(Some(&status_box));
 
     let pages = gtk::Stack::new();
@@ -843,8 +807,6 @@ fn build_window(app: &adw::Application) {
         let updating = updating.clone();
         let controls = controls.clone();
         let names = names.clone();
-        let output = output.clone();
-        let devices = devices.clone();
         let dropdown = dropdown.clone();
         let power = power.clone();
         let reset = reset.clone();
@@ -889,20 +851,24 @@ fn build_window(app: &adw::Application) {
                 tr("Active profile: {profile}. Changes are applied live.")
             };
             context.set_description(Some(&description.replace("{profile}", &tr(active))));
-            if *devices.borrow() != state.devices || output.model().is_none() {
-                let mut labels = vec![tr("Automatic")];
-                labels.extend(state.devices.iter().map(|v| v.1.clone()));
-                let references: Vec<&str> = labels.iter().map(String::as_str).collect();
-                output.set_model(Some(&gtk::StringList::new(&references)));
-                *devices.borrow_mut() = state.devices.clone();
-            }
-            let selected = state
-                .devices
-                .iter()
-                .position(|v| v.0 == state.output)
-                .map(|i| i + 1)
-                .unwrap_or(0);
-            output.set_selected(selected as u32);
+            let (title, subtitle) = if state.device.is_empty() {
+                (
+                    tr("No device to process"),
+                    tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."),
+                )
+            } else if state.enabled {
+                (
+                    tr("Processing on: {device}").replace("{device}", &state.device_description),
+                    tr("Change the device in the system sound menu."),
+                )
+            } else {
+                (
+                    tr("Playing on: {device}").replace("{device}", &state.device_description),
+                    tr("Without processing."),
+                )
+            };
+            device.set_title(&title);
+            device.set_subtitle(&subtitle);
             for (widget, spec) in controls.borrow().iter() {
                 if let Some(value) = state.parameters.get(spec.param) {
                     match widget {
@@ -938,7 +904,6 @@ fn build_window(app: &adw::Application) {
         status,
         spinner,
         command,
-        retry,
         header_controls: vec![reset.upcast(), switcher.upcast()],
         view_actions,
         sync,
