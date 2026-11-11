@@ -34,7 +34,7 @@
     "bigeq:1k":               4.0,
     "bigeq:3k":               1.5,
     "bigeq:6k":               0.0,
-    "bigeq:high":            -1.5,
+    "bigeq:high":            0.0,
     "bigloud:amount":         0.0,
     "bigloud:ceiling_db":    0.0,
     "bigloud:mix":            1.0,

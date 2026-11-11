@@ -36,8 +36,9 @@ INTENSE_AZIMUTH = 47
 # Absolute 1/3-octave levels (dB re input) of the headphone voicing the Intense
 # set reproduces, at 1000 * 2 ** (k / 3) Hz for k = -17..13 (20 Hz to 20 kHz):
 # the mono and side transfer functions of a reference preset tuned by ear,
-# measured with noise through it, less the Headphones equalizer gains
-# (-3, +2, +4, +1.5, 0, -1.5 dB), so the profile as shipped reproduces it.
+# measured with noise through it, less the equalizer gains -3, +2, +4, +1.5,
+# 0 and -1.5 dB. With those gains the set reproduces the preset; the
+# Headphones profile lifts the 12 kHz shelf to 0 dB, by ear, for cymbals.
 MONO_DB = (7.8, 7.7, 7.5, 7.2, 6.5, 5.9, 5.2, 4.8, 5.1, 5.7, 5.9, 5.5, 4.7, 3.1, 0.4, -1.6,
            -6.5, -5.8, -3.6, 0.8, 6.0, 6.0, 4.4, 11.0, 7.6, 8.7, 5.1, -3.2, 8.6, -2.5, -7.5)
 SIDE_DB = (-54.8, -52.5, -50.5, -47.2, -43.6, -40.4, -36.4, -31.8, -26.9, -21.6, -16.8, -12.9,
