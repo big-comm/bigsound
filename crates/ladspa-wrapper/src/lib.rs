@@ -16,6 +16,14 @@
 //! only path of the device's software volume into the chain. The default
 //! panic hook still reports the panic on stderr.
 //!
+//! # Faults
+//! PipeWire keeps a graph's output control ports out of its `Props`, so a
+//! failed instance shows itself with a file: `$XDG_RUNTIME_DIR/bigsound/
+//! faults/<pid>-<instance>` holds the plugin label while the instance
+//! exists. The daemon reports the files whose process still runs. The file
+//! is written once, in the audio thread, after the panic hook already did
+//! its own I/O there.
+//!
 //! # Safety
 //! The C-ABI types here are `Sync` because the static `Descriptor` and
 //! the `*const c_char` arrays of port names are read-only after init —
@@ -29,7 +37,9 @@
 pub use std::ffi::c_ulong;
 pub use std::os::raw::{c_char, c_void};
 
+use std::ffi::CStr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 
 // LADSPA flag constants -----------------------------------------------------
 
@@ -194,29 +204,73 @@ pub trait Plugin {
 struct Guarded<P> {
     plugin: P,
     failed: bool,
+    /// The plugin label, written into the fault file.
+    label: &'static [u8],
+    /// Where this instance's fault file goes; `None` without a runtime
+    /// directory.
+    fault_file: Option<PathBuf>,
 }
 
-/// Runs `body`, setting `failed` if it panics.
-fn guard(failed: &mut bool, body: impl FnOnce()) {
-    if catch_unwind(AssertUnwindSafe(body)).is_err() {
-        *failed = true;
+impl<P> Guarded<P> {
+    /// Marks the instance failed and writes its fault file once.
+    fn fail(&mut self) {
+        if self.failed {
+            return;
+        }
+        self.failed = true;
+        if let Some(file) = &self.fault_file {
+            let mut dir = std::fs::DirBuilder::new();
+            std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
+            let _ = file
+                .parent()
+                .map_or(Ok(()), |parent| dir.recursive(true).create(parent))
+                .and_then(|()| std::fs::write(file, self.label));
+        }
+    }
+}
+
+/// Runs `body` on the plugin, failing the instance if it panics.
+fn guard<P>(inst: &mut Guarded<P>, body: impl FnOnce(&mut P)) {
+    if catch_unwind(AssertUnwindSafe(|| body(&mut inst.plugin))).is_err() {
+        inst.fail();
     }
 }
 
 /// LADSPA `instantiate`: null for an unsupported sample rate or a panic.
-pub extern "C" fn instantiate<P: Plugin>(
-    _descriptor: *const Descriptor,
+///
+/// # Safety
+/// `descriptor` is null or one of the wrappers' static descriptors.
+pub unsafe extern "C" fn instantiate<P: Plugin>(
+    descriptor: *const Descriptor,
     sample_rate: c_ulong,
 ) -> *mut c_void {
     if !(8000..=768000).contains(&sample_rate) {
         return std::ptr::null_mut();
     }
+    // SAFETY: a static descriptor's label is a static C string.
+    let label: &'static [u8] = match unsafe { descriptor.as_ref() } {
+        Some(d) if !d.label.is_null() => unsafe { CStr::from_ptr(d.label) }.to_bytes(),
+        _ => b"unknown",
+    };
     catch_unwind(|| {
         let plugin = P::new(sample_rate as f32);
-        Box::into_raw(Box::new(Guarded {
+        let inst = Box::into_raw(Box::new(Guarded {
             plugin,
             failed: false,
-        })) as *mut c_void
+            label,
+            fault_file: None,
+        }));
+        // The instance's address names its file among the process's own.
+        unsafe {
+            (*inst).fault_file = std::env::var_os("XDG_RUNTIME_DIR").map(|dir| {
+                PathBuf::from(dir).join("bigsound/faults").join(format!(
+                    "{}-{:x}",
+                    std::process::id(),
+                    inst as usize
+                ))
+            });
+        }
+        inst as *mut c_void
     })
     .unwrap_or(std::ptr::null_mut())
 }
@@ -232,9 +286,7 @@ pub unsafe extern "C" fn connect_port<P: Plugin>(
     data: *mut f32,
 ) {
     let inst = unsafe { &mut *handle.cast::<Guarded<P>>() };
-    guard(&mut inst.failed, || {
-        inst.plugin.connect_port(port as usize, data)
-    });
+    guard(inst, |plugin| plugin.connect_port(port as usize, data));
 }
 
 /// LADSPA `activate`.
@@ -244,7 +296,7 @@ pub unsafe extern "C" fn connect_port<P: Plugin>(
 pub unsafe extern "C" fn activate<P: Plugin>(handle: *mut c_void) {
     let inst = unsafe { &mut *handle.cast::<Guarded<P>>() };
     if !inst.failed {
-        guard(&mut inst.failed, || inst.plugin.activate());
+        guard(inst, P::activate);
     }
 }
 
@@ -257,7 +309,7 @@ pub unsafe extern "C" fn run<P: Plugin>(handle: *mut c_void, sample_count: c_ulo
     let inst = unsafe { &mut *handle.cast::<Guarded<P>>() };
     let n = sample_count as usize;
     if !inst.failed {
-        guard(&mut inst.failed, || unsafe { inst.plugin.run(n) });
+        guard(inst, |plugin| unsafe { plugin.run(n) });
     }
     if inst.failed {
         // A panicking pass-through leaves the output as it is.
@@ -265,13 +317,17 @@ pub unsafe extern "C" fn run<P: Plugin>(handle: *mut c_void, sample_count: c_ulo
     }
 }
 
-/// LADSPA `cleanup`. A panic while dropping leaks the rest of the instance.
+/// LADSPA `cleanup`: removes a failed instance's fault file. A panic
+/// while dropping leaks the rest of the instance.
 ///
 /// # Safety
 /// As for [`connect_port`]; `handle` is not used again.
 pub unsafe extern "C" fn cleanup<P: Plugin>(handle: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        drop(unsafe { Box::from_raw(handle.cast::<Guarded<P>>()) })
+        let inst = unsafe { Box::from_raw(handle.cast::<Guarded<P>>()) };
+        if let (true, Some(file)) = (inst.failed, &inst.fault_file) {
+            let _ = std::fs::remove_file(file);
+        }
     }));
 }
 
@@ -333,14 +389,20 @@ mod tests {
 
     #[test]
     fn panicking_new_returns_null() {
-        assert!(instantiate::<Probe>(std::ptr::null(), 8000).is_null());
+        assert!(unsafe { instantiate::<Probe>(std::ptr::null(), 8000) }.is_null());
     }
 
     #[test]
     fn panic_fails_instance_to_pass_through() {
         for entry in ["connect_port", "activate", "run"] {
-            let handle = instantiate::<Probe>(std::ptr::null(), 48000);
+            let handle = unsafe { instantiate::<Probe>(std::ptr::null(), 48000) };
             assert!(!handle.is_null());
+            let dir = std::env::temp_dir().join(format!(
+                "bigsound-fault-test-{}-{entry}",
+                std::process::id()
+            ));
+            let file = dir.join("faults/instance");
+            probe(handle).fault_file = Some(file.clone());
             let mut input = [0.25_f32, -0.5, 1.0];
             let mut output = [0.0_f32; 3];
             unsafe {
@@ -349,6 +411,7 @@ mod tests {
                 run::<Probe>(handle, 3);
             }
             assert_eq!(output, [0.5, -1.0, 2.0], "{entry}: healthy run");
+            assert!(!file.exists(), "{entry}: fault file of a healthy instance");
 
             probe(handle).plugin.panic_in = entry;
             unsafe {
@@ -360,6 +423,11 @@ mod tests {
                 run::<Probe>(handle, 3);
             }
             assert!(probe(handle).failed, "{entry}: instance not failed");
+            assert_eq!(
+                std::fs::read(&file).unwrap(),
+                b"unknown",
+                "{entry}: fault file"
+            );
             assert_eq!(output, input, "{entry}: failing run");
 
             input = [0.1, 0.2, 0.3];
@@ -375,6 +443,8 @@ mod tests {
                 "{entry}: DSP called"
             );
             unsafe { cleanup::<Probe>(handle) };
+            assert!(!file.exists(), "{entry}: fault file left behind");
+            std::fs::remove_dir_all(dir).unwrap();
         }
     }
 }

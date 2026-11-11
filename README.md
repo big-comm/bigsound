@@ -195,7 +195,10 @@ bigsound profile save "Meu ajuste"
 
 `bigsound status` mostra se o processamento está ligado, o dispositivo
 processado e se o grafo dele já rodou (`graph: live`; um grafo só informa
-seus controles depois de tocar algo).
+seus controles depois de tocar algo). Se um módulo falha (um erro interno
+capturado no plugin), ele deixa o áudio passar sem processamento até o grafo
+recarregar; `bigsound status` e a interface avisam, e desligar e ligar o
+processamento recarrega o grafo.
 
 Perfis personalizados ficam em `~/.config/bigsound/profiles/`, ou no diretório
 correspondente a `XDG_CONFIG_HOME`. Reabra a interface para incluir um perfil

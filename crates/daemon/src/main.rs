@@ -45,6 +45,7 @@
 
 mod adjustments;
 mod command;
+mod faults;
 mod pipewire;
 mod pulse;
 use command::tool;
@@ -811,8 +812,12 @@ impl ServiceInner {
             ],
             enabled && device.bluetooth,
         );
+        let faults = faults::dir()
+            .map(|dir| faults::read(&dir).0)
+            .unwrap_or_default();
         State {
             enabled,
+            faults,
             limiter: held[0].1 > 0.5,
             ceiling_db: held[1].1,
             profile,
@@ -1124,6 +1129,10 @@ async fn offload<T: Send + 'static>(
 struct State {
     #[serde(with = "zbus::as_variant")]
     enabled: bool,
+    /// Labels of the plugin instances that failed and pass their audio
+    /// through unprocessed until their graph reloads.
+    #[serde(with = "zbus::as_variant")]
+    faults: Vec<String>,
     /// Whether the processed device's limiter is on and its ceiling: the
     /// controls, or what a Bluetooth device holds them to.
     #[serde(with = "zbus::as_variant")]
@@ -1366,6 +1375,24 @@ fn main() -> Result<()> {
             .len(),
         profiles_dir().display()
     );
+    if let Some(dir) = faults::dir() {
+        let mut builder = std::fs::DirBuilder::new();
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        match builder.recursive(true).create(&dir) {
+            Ok(()) => {
+                for file in faults::read(&dir).1 {
+                    let _ = std::fs::remove_file(file);
+                }
+                let inner = Arc::clone(&inner);
+                spawn("bigsound-faults", move || {
+                    if let Err(e) = faults::follow(&dir, || inner.changed()) {
+                        eprintln!("bigsound-daemon: plugin faults show up late: {e:#}");
+                    }
+                })?;
+            }
+            Err(e) => eprintln!("bigsound-daemon: creating {}: {e}", dir.display()),
+        }
+    }
     let (events, received) = mpsc::channel();
     spawn("bigsound-pulse", move || {
         follow_lines(

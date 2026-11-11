@@ -318,6 +318,9 @@ msgstr "Quantidade de áudio comprimido misturada ao original"
 msgid "Limiter Release"
 msgstr "Liberação do Limitador"
 
+msgid "A BigSound module failed and lets the audio through unprocessed. Turn processing off and on to reload it."
+msgstr "Um módulo do BigSound falhou e deixa o áudio passar sem processamento. Desligue e ligue o processamento para recarregá-lo."
+
 msgid "Limiter held at {ceiling} on this Bluetooth device: its codecs clip above it."
 msgstr "Limitador mantido em {ceiling} neste dispositivo Bluetooth: os codecs dele distorcem acima disso."
 

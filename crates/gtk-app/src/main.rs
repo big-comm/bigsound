@@ -886,14 +886,20 @@ fn build_window(app: &adw::Application) {
                         .get("bigloud:limiter")
                         .is_some_and(|&on| on < 0.5)
                         && state.limiter;
-                let mut subtitle = tr("Change the device in the system sound menu.");
+                let mut lines = Vec::new();
+                if !state.faults.is_empty() {
+                    lines.push(tr("A BigSound module failed and lets the audio through unprocessed. Turn processing off and on to reload it."));
+                }
                 if held {
-                    subtitle.push('\n');
-                    subtitle.push_str(
-                        &tr("Limiter held at {ceiling} on this Bluetooth device: its codecs clip above it.")
+                    lines.push(
+                        tr("Limiter held at {ceiling} on this Bluetooth device: its codecs clip above it.")
                             .replace("{ceiling}", &decibel_text(state.ceiling_db)),
                     );
                 }
+                if lines.is_empty() {
+                    lines.push(tr("Change the device in the system sound menu."));
+                }
+                let subtitle = lines.join("\n");
                 (
                     tr("Processing on: {device}").replace("{device}", &state.device_description),
                     subtitle,

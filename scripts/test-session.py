@@ -203,7 +203,7 @@ def main(target):
             return path
 
         try:
-            start(['pipewire'], 'pipewire')
+            pipewire = start(['pipewire'], 'pipewire')
             wait_for(lambda: (runtime / 'pipewire-0').exists(), 'private PipeWire socket')
             start(['wireplumber'], 'wireplumber')
             start(['pipewire-pulse'], 'pipewire-pulse')
@@ -250,6 +250,16 @@ def main(target):
                 cli('profile', 'apply', name)
                 params = json.loads(cli('profile', 'show', name))['params']
                 wait_for(lambda: profile_is_live(params), 'all live controls for profile ' + name)
+            # A failed plugin instance leaves a file named after its process
+            # until its graph reloads; one of a process that is gone counts not.
+            faults = runtime / 'bigsound/faults'
+            fault = faults / f'{pipewire.pid}-7f00aa'
+            fault.write_bytes(b'big_loud')
+            (faults / '4194304-1').write_bytes(b'big_eq')
+            wait_for(lambda: 'fault: big_loud failed' in cli('status'), 'fault reported')
+            assert 'big_eq' not in cli('status')
+            fault.unlink()
+            wait_for(lambda: 'fault:' not in cli('status'), 'fault cleared')
             cli('profile', 'save', 'QA Mix')
             assert (profiles / '99-user-QA Mix.json').is_file()
             cli('profile', 'delete', 'QA Mix')
@@ -282,7 +292,7 @@ def main(target):
                 player.terminate()
                 player.wait(timeout=5)
             print('D-Bus/PipeWire: 26 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, '
-                  'failed-write rollback and a device coming back 26 times OK')
+                  'failed-write rollback, plugin faults and a device coming back 26 times OK')
 
             # Real processed audio, read from the pipe device.
             run(['pactl', 'set-default-sink', PIPE])

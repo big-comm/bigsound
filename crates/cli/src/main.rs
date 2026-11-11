@@ -99,6 +99,8 @@ struct State {
     #[serde(default, with = "zbus::as_variant")]
     live: bool,
     #[serde(default, with = "zbus::as_variant")]
+    faults: Vec<String>,
+    #[serde(default, with = "zbus::as_variant")]
     limiter: bool,
     #[serde(default, with = "zbus::as_variant")]
     ceiling_db: f64,
@@ -179,6 +181,12 @@ async fn run(cli: Cli) -> Result<()> {
                     } else {
                         ""
                     }
+                );
+            }
+            for fault in &state.faults {
+                println!(
+                    "fault: {fault} failed and passes its audio through unprocessed; \
+                     turn processing off and on to reload it"
                 );
             }
             if state.profile_modified {

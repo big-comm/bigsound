@@ -35,6 +35,10 @@ pub struct State {
     pub device: String,
     #[serde(with = "zbus::as_variant")]
     pub device_description: String,
+    /// Labels of the plugin instances that failed and pass their audio
+    /// through unprocessed.
+    #[serde(with = "zbus::as_variant")]
+    pub faults: Vec<String>,
     /// Whether the processed device's limiter is on and its ceiling: the
     /// controls, or what a Bluetooth device holds them to.
     #[serde(with = "zbus::as_variant")]
