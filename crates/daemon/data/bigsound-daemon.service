@@ -1,6 +1,11 @@
 [Unit]
 Description=BigSound DSP control daemon
 Documentation=https://github.com/big-comm/bigsound
+# Greeters and system accounts have no sound to process.
+ConditionUser=!@system
+# No PartOf=pipewire.service: the daemon follows PipeWire and WirePlumber
+# restarts by itself, and a stop of PipeWire followed by its socket
+# activation would leave it stopped and processing off.
 After=pipewire.service wireplumber.service pipewire-pulse.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
@@ -16,6 +21,32 @@ BusName=com.bigcommunity.BigSound1
 ExecStart=/usr/bin/bigsound-daemon
 Restart=on-failure
 RestartSec=2
+
+# The daemon and the pactl, pw-cli and pw-dump it runs talk over the
+# session's unix sockets, write ~/.config/bigsound and read the plugins'
+# fault files in $XDG_RUNTIME_DIR/bigsound.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=full
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=default.target
