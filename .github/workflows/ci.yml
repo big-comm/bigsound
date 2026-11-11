@@ -21,22 +21,22 @@ jobs:
   build:
     name: Build, DSP, ABI and session validation
     runs-on: ubuntu-24.04
+    # BigSound needs PipeWire 1.6.10 and WirePlumber 0.5.18, which Arch ships.
+    container: archlinux:latest
     timeout-minutes: 25
     steps:
+      - name: Install system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git base-devel rust gtk4 libadwaita gettext dbus python shellcheck \
+            pipewire pipewire-pulse wireplumber libpulse
+          pipewire --version
+          wireplumber --version
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libgtk-4-bin libadwaita-1-dev \
-            libdbus-1-dev pkg-config gettext libgettextpo-dev \
-            pipewire pipewire-bin libspa-0.2-modules dbus-x11 shellcheck \
-            pipewire-pulse wireplumber pulseaudio-utils
-      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-        with:
-          components: rustfmt, clippy
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
       - name: Validation suite
         env:
