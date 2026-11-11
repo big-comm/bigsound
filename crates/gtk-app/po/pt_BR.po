@@ -316,7 +316,7 @@ msgid "Amount of compressed audio mixed with the original"
 msgstr "Quantidade de áudio comprimido misturada ao original"
 
 msgid "Limiter Release"
-msgstr "Liberação do limitador"
+msgstr "Liberação do Limitador"
 
 msgid "Time to recover after a peak: shorter sounds denser and louder, longer sounds cleaner"
 msgstr "Tempo para se recuperar após um pico: menor soa mais denso e alto, maior soa mais limpo"
