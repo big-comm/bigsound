@@ -8,8 +8,8 @@
 
 use big_loud::{LoudnessParams, LoudnessProcessor};
 use ladspa_wrapper::{
-    c_char, c_ulong, c_void, read_control, CCharPtrArray, Descriptor, PortRangeHint,
-    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_1,
+    c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
+    PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_1,
     LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL,
     LADSPA_PORT_INPUT, LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
@@ -74,7 +74,7 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 0.0,
         upper_bound: 1.0,
     },
-    // ceiling_db: -12..=0, default high (-3); filter-chain config sets -1.
+    // ceiling_db: -12..=0, default high (-3); the graph config sets -1.
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
@@ -131,14 +131,14 @@ static DESCRIPTOR: Descriptor = Descriptor {
     port_names: PORT_NAMES.0.as_ptr(),
     port_range_hints: PORT_HINTS.as_ptr(),
     impl_data: std::ptr::null_mut(),
-    instantiate: Some(instantiate),
-    connect_port: Some(connect_port),
-    activate: Some(activate),
-    run: Some(run),
+    instantiate: Some(ladspa_wrapper::instantiate::<Instance>),
+    connect_port: Some(ladspa_wrapper::connect_port::<Instance>),
+    activate: Some(ladspa_wrapper::activate::<Instance>),
+    run: Some(ladspa_wrapper::run::<Instance>),
     run_adding: None,
     set_run_adding_gain: None,
     deactivate: None,
-    cleanup: Some(cleanup),
+    cleanup: Some(ladspa_wrapper::cleanup::<Instance>),
 };
 
 // Per-instance state -------------------------------------------------------
@@ -160,114 +160,153 @@ struct Instance {
     port_volume_r: *const f32,
 }
 
-unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) -> *mut c_void {
-    if !(8000..=768000).contains(&sample_rate) {
-        return std::ptr::null_mut();
-    }
-    let sr = sample_rate as f32;
-    let params = LoudnessParams::default();
-    let inst = Box::new(Instance {
-        processor: LoudnessProcessor::new(sr, params),
-        last_params: params,
-        pending_reset: true,
-        port_amount: std::ptr::null(),
-        port_ceiling: std::ptr::null(),
-        port_mix: std::ptr::null(),
-        port_audio_in_l: std::ptr::null(),
-        port_audio_in_r: std::ptr::null(),
-        port_audio_out_l: std::ptr::null_mut(),
-        port_audio_out_r: std::ptr::null_mut(),
-        port_latency: std::ptr::null_mut(),
-        port_volume_l: std::ptr::null(),
-        port_volume_r: std::ptr::null(),
-    });
-    Box::into_raw(inst) as *mut c_void
-}
-
-unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut f32) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-    match port as usize {
-        PORT_AMOUNT => inst.port_amount = data,
-        PORT_CEILING_DB => inst.port_ceiling = data,
-        PORT_MIX => inst.port_mix = data,
-        PORT_AUDIO_IN_L => inst.port_audio_in_l = data,
-        PORT_AUDIO_IN_R => inst.port_audio_in_r = data,
-        PORT_AUDIO_OUT_L => inst.port_audio_out_l = data,
-        PORT_AUDIO_OUT_R => inst.port_audio_out_r = data,
-        PORT_LATENCY => inst.port_latency = data,
-        PORT_VOLUME_L => inst.port_volume_l = data,
-        PORT_VOLUME_R => inst.port_volume_r = data,
-        _ => {}
-    }
-}
-
-unsafe extern "C" fn activate(handle: *mut c_void) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.pending_reset = true;
-    unsafe { report_latency(inst) };
-}
-
-/// # Safety
-/// `port_latency` is null or a live host buffer from `connect_port`.
-unsafe fn report_latency(inst: &Instance) {
-    if !inst.port_latency.is_null() {
-        unsafe { *inst.port_latency = inst.processor.latency() as f32 };
-    }
-}
-
-unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-
-    let amount = unsafe { read_control(inst.port_amount, 0.6) };
-    let ceiling = unsafe { read_control(inst.port_ceiling, -1.0) };
-    let mix = unsafe { read_control(inst.port_mix, 1.0) };
-    let volume_l = unsafe { read_control(inst.port_volume_l, 1.0) };
-    let volume_r = unsafe { read_control(inst.port_volume_r, 1.0) };
-
-    let params = LoudnessParams {
-        amount: amount.clamp(0.0, 1.0),
-        ceiling_db: ceiling.clamp(-12.0, 0.0),
-        mix: mix.clamp(0.0, 1.0),
-        bypass: false,
-    };
-
-    if params != inst.last_params {
-        inst.processor.set_params(params);
-        inst.last_params = params;
-    }
-    inst.processor.set_volume(volume_l, volume_r);
-    if inst.pending_reset {
-        inst.processor.reset();
-        inst.pending_reset = false;
-    }
-    unsafe { report_latency(inst) };
-
-    let n = sample_count as usize;
-    if inst.port_audio_in_l.is_null()
-        || inst.port_audio_in_r.is_null()
-        || inst.port_audio_out_l.is_null()
-        || inst.port_audio_out_r.is_null()
-        || n == 0
-    {
-        return;
+impl Instance {
+    /// Linear sink volume per channel, 0..=4.
+    ///
+    /// # Safety
+    /// The volume ports are null or live host buffers from `connect_port`.
+    unsafe fn volumes(&self) -> (f32, f32) {
+        let volume = |port| unsafe { read_control(port, 1.0) }.clamp(0.0, 4.0);
+        (volume(self.port_volume_l), volume(self.port_volume_r))
     }
 
-    for i in 0..n {
-        let l = unsafe { *inst.port_audio_in_l.add(i) };
-        let r = unsafe { *inst.port_audio_in_r.add(i) };
-        let (out_l, out_r) = inst.processor.process_stereo(l, r);
-        unsafe {
-            *inst.port_audio_out_l.add(i) = out_l;
-            *inst.port_audio_out_r.add(i) = out_r;
+    /// # Safety
+    /// `port_latency` is null or a live host buffer from `connect_port`.
+    unsafe fn report_latency(&self, samples: usize) {
+        if !self.port_latency.is_null() {
+            unsafe { *self.port_latency = samples as f32 };
         }
     }
 }
 
-unsafe extern "C" fn cleanup(handle: *mut c_void) {
-    drop(unsafe { Box::from_raw(handle as *mut Instance) });
+impl Plugin for Instance {
+    fn new(sample_rate: f32) -> Self {
+        let params = LoudnessParams::default();
+        Self {
+            processor: LoudnessProcessor::new(sample_rate, params),
+            last_params: params,
+            pending_reset: true,
+            port_amount: std::ptr::null(),
+            port_ceiling: std::ptr::null(),
+            port_mix: std::ptr::null(),
+            port_audio_in_l: std::ptr::null(),
+            port_audio_in_r: std::ptr::null(),
+            port_audio_out_l: std::ptr::null_mut(),
+            port_audio_out_r: std::ptr::null_mut(),
+            port_latency: std::ptr::null_mut(),
+            port_volume_l: std::ptr::null(),
+            port_volume_r: std::ptr::null(),
+        }
+    }
+
+    fn connect_port(&mut self, port: usize, data: *mut f32) {
+        match port {
+            PORT_AMOUNT => self.port_amount = data,
+            PORT_CEILING_DB => self.port_ceiling = data,
+            PORT_MIX => self.port_mix = data,
+            PORT_AUDIO_IN_L => self.port_audio_in_l = data,
+            PORT_AUDIO_IN_R => self.port_audio_in_r = data,
+            PORT_AUDIO_OUT_L => self.port_audio_out_l = data,
+            PORT_AUDIO_OUT_R => self.port_audio_out_r = data,
+            PORT_LATENCY => self.port_latency = data,
+            PORT_VOLUME_L => self.port_volume_l = data,
+            PORT_VOLUME_R => self.port_volume_r = data,
+            _ => {}
+        }
+    }
+
+    fn activate(&mut self) {
+        self.pending_reset = true;
+        unsafe { self.report_latency(self.processor.latency()) };
+    }
+
+    unsafe fn run(&mut self, n: usize) {
+        let amount = unsafe { read_control(self.port_amount, 0.6) };
+        let ceiling = unsafe { read_control(self.port_ceiling, -1.0) };
+        let mix = unsafe { read_control(self.port_mix, 1.0) };
+        let (volume_l, volume_r) = unsafe { self.volumes() };
+
+        let params = LoudnessParams {
+            amount: amount.clamp(0.0, 1.0),
+            ceiling_db: ceiling.clamp(-12.0, 0.0),
+            mix: mix.clamp(0.0, 1.0),
+            bypass: false,
+        };
+
+        if params != self.last_params {
+            self.processor.set_params(params);
+            self.last_params = params;
+        }
+        self.processor.set_volume(volume_l, volume_r);
+        if self.pending_reset {
+            self.processor.reset();
+            self.pending_reset = false;
+        }
+        unsafe { self.report_latency(self.processor.latency()) };
+
+        if self.port_audio_in_l.is_null()
+            || self.port_audio_in_r.is_null()
+            || self.port_audio_out_l.is_null()
+            || self.port_audio_out_r.is_null()
+            || n == 0
+        {
+            return;
+        }
+
+        for i in 0..n {
+            let l = unsafe { *self.port_audio_in_l.add(i) };
+            let r = unsafe { *self.port_audio_in_r.add(i) };
+            let (out_l, out_r) = self.processor.process_stereo(l, r);
+            unsafe {
+                *self.port_audio_out_l.add(i) = out_l;
+                *self.port_audio_out_r.add(i) = out_r;
+            }
+        }
+    }
+
+    /// Keeps the sink volume, which reaches the chain only through these
+    /// ports, and reports no latency: the copy has none.
+    unsafe fn pass_through(&self, n: usize) {
+        unsafe {
+            let (volume_l, volume_r) = self.volumes();
+            self.report_latency(0);
+            copy_audio(self.port_audio_in_l, self.port_audio_out_l, n, volume_l);
+            copy_audio(self.port_audio_in_r, self.port_audio_out_r, n, volume_r);
+        }
+    }
 }
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
     unsafe { ladspa_wrapper::descriptor_or_null(index, &DESCRIPTOR) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pass_through_keeps_volume() {
+        let mut inst = Instance::new(48000.0);
+        let mut left = [0.5_f32, -0.25];
+        let mut right = [0.5_f32, -0.25];
+        let mut volume_l = 2.0_f32;
+        let mut volume_r = 9.0_f32;
+        let mut latency = 1.0_f32;
+        for (port, data) in [
+            (PORT_AUDIO_IN_L, left.as_mut_ptr()),
+            (PORT_AUDIO_OUT_L, left.as_mut_ptr()),
+            (PORT_AUDIO_IN_R, right.as_mut_ptr()),
+            (PORT_AUDIO_OUT_R, right.as_mut_ptr()),
+            (PORT_VOLUME_L, &mut volume_l),
+            (PORT_VOLUME_R, &mut volume_r),
+            (PORT_LATENCY, &mut latency),
+        ] {
+            inst.connect_port(port, data);
+        }
+        unsafe { inst.pass_through(2) };
+        assert_eq!(left, [1.0, -0.5]);
+        assert_eq!(right, [2.0, -1.0], "volume above 4 is clamped");
+        assert_eq!(latency, 0.0);
+    }
 }

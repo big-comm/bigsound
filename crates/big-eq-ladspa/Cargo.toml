@@ -1,6 +1,6 @@
 [package]
 name = "big-eq-ladspa"
-description = "LADSPA wrapper around BigEq — six-band stereo equalizer for PipeWire filter-chain"
+description = "LADSPA wrapper around BigEq — six-band stereo equalizer for PipeWire filter graphs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

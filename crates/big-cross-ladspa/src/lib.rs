@@ -5,8 +5,8 @@
 
 use big_cross::{CrossfeedParams, CrossfeedProcessor};
 use ladspa_wrapper::{
-    c_char, c_ulong, c_void, read_control, CCharPtrArray, Descriptor, PortRangeHint,
-    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_LOW,
+    c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
+    PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_LOW,
     LADSPA_HINT_DEFAULT_MIDDLE, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT,
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
@@ -65,7 +65,7 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 400.0,
         upper_bound: 1500.0,
     },
-    // delay_us: 0..=300, default low (75); filter-chain config sets 53.
+    // delay_us: 0..=300, default low (75); the graph config sets 53.
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
@@ -97,14 +97,14 @@ static DESCRIPTOR: Descriptor = Descriptor {
     port_names: PORT_NAMES.0.as_ptr(),
     port_range_hints: PORT_HINTS.as_ptr(),
     impl_data: std::ptr::null_mut(),
-    instantiate: Some(instantiate),
-    connect_port: Some(connect_port),
-    activate: Some(activate),
-    run: Some(run),
+    instantiate: Some(ladspa_wrapper::instantiate::<Instance>),
+    connect_port: Some(ladspa_wrapper::connect_port::<Instance>),
+    activate: Some(ladspa_wrapper::activate::<Instance>),
+    run: Some(ladspa_wrapper::run::<Instance>),
     run_adding: None,
     set_run_adding_gain: None,
     deactivate: None,
-    cleanup: Some(cleanup),
+    cleanup: Some(ladspa_wrapper::cleanup::<Instance>),
 };
 
 struct Instance {
@@ -121,92 +121,87 @@ struct Instance {
     port_audio_out_r: *mut f32,
 }
 
-unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) -> *mut c_void {
-    if !(8000..=768000).contains(&sample_rate) {
-        return std::ptr::null_mut();
-    }
-    let sr = sample_rate as f32;
-    let params = CrossfeedParams::default();
-    let inst = Box::new(Instance {
-        processor: CrossfeedProcessor::new(sr, params),
-        last_params: params,
-        pending_reset: true,
-        port_amount: std::ptr::null(),
-        port_cutoff: std::ptr::null(),
-        port_delay: std::ptr::null(),
-        port_audio_in_l: std::ptr::null(),
-        port_audio_in_r: std::ptr::null(),
-        port_audio_out_l: std::ptr::null_mut(),
-        port_audio_out_r: std::ptr::null_mut(),
-    });
-    Box::into_raw(inst) as *mut c_void
-}
-
-unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut f32) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-    match port as usize {
-        PORT_AMOUNT => inst.port_amount = data,
-        PORT_CUTOFF => inst.port_cutoff = data,
-        PORT_DELAY => inst.port_delay = data,
-        PORT_AUDIO_IN_L => inst.port_audio_in_l = data,
-        PORT_AUDIO_IN_R => inst.port_audio_in_r = data,
-        PORT_AUDIO_OUT_L => inst.port_audio_out_l = data,
-        PORT_AUDIO_OUT_R => inst.port_audio_out_r = data,
-        _ => {}
-    }
-}
-
-unsafe extern "C" fn activate(handle: *mut c_void) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.pending_reset = true;
-}
-
-unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-
-    let amount = unsafe { read_control(inst.port_amount, 0.0) };
-    let cutoff = unsafe { read_control(inst.port_cutoff, 700.0) };
-    let delay = unsafe { read_control(inst.port_delay, 53.0) };
-
-    let params = CrossfeedParams {
-        amount: amount.clamp(0.0, 1.0),
-        cutoff_hz: cutoff.clamp(400.0, 1500.0),
-        delay_us: delay.clamp(0.0, 300.0),
-        bypass: false,
-    };
-
-    if params != inst.last_params {
-        inst.processor.set_params(params);
-        inst.last_params = params;
-    }
-    if inst.pending_reset {
-        inst.processor.reset();
-        inst.pending_reset = false;
-    }
-
-    let n = sample_count as usize;
-    if inst.port_audio_in_l.is_null()
-        || inst.port_audio_in_r.is_null()
-        || inst.port_audio_out_l.is_null()
-        || inst.port_audio_out_r.is_null()
-        || n == 0
-    {
-        return;
-    }
-
-    for i in 0..n {
-        let l = unsafe { *inst.port_audio_in_l.add(i) };
-        let r = unsafe { *inst.port_audio_in_r.add(i) };
-        let (out_l, out_r) = inst.processor.process_stereo(l, r);
-        unsafe {
-            *inst.port_audio_out_l.add(i) = out_l;
-            *inst.port_audio_out_r.add(i) = out_r;
+impl Plugin for Instance {
+    fn new(sample_rate: f32) -> Self {
+        let params = CrossfeedParams::default();
+        Self {
+            processor: CrossfeedProcessor::new(sample_rate, params),
+            last_params: params,
+            pending_reset: true,
+            port_amount: std::ptr::null(),
+            port_cutoff: std::ptr::null(),
+            port_delay: std::ptr::null(),
+            port_audio_in_l: std::ptr::null(),
+            port_audio_in_r: std::ptr::null(),
+            port_audio_out_l: std::ptr::null_mut(),
+            port_audio_out_r: std::ptr::null_mut(),
         }
     }
-}
 
-unsafe extern "C" fn cleanup(handle: *mut c_void) {
-    drop(unsafe { Box::from_raw(handle as *mut Instance) });
+    fn connect_port(&mut self, port: usize, data: *mut f32) {
+        match port {
+            PORT_AMOUNT => self.port_amount = data,
+            PORT_CUTOFF => self.port_cutoff = data,
+            PORT_DELAY => self.port_delay = data,
+            PORT_AUDIO_IN_L => self.port_audio_in_l = data,
+            PORT_AUDIO_IN_R => self.port_audio_in_r = data,
+            PORT_AUDIO_OUT_L => self.port_audio_out_l = data,
+            PORT_AUDIO_OUT_R => self.port_audio_out_r = data,
+            _ => {}
+        }
+    }
+
+    fn activate(&mut self) {
+        self.pending_reset = true;
+    }
+
+    unsafe fn run(&mut self, n: usize) {
+        let amount = unsafe { read_control(self.port_amount, 0.0) };
+        let cutoff = unsafe { read_control(self.port_cutoff, 700.0) };
+        let delay = unsafe { read_control(self.port_delay, 53.0) };
+
+        let params = CrossfeedParams {
+            amount: amount.clamp(0.0, 1.0),
+            cutoff_hz: cutoff.clamp(400.0, 1500.0),
+            delay_us: delay.clamp(0.0, 300.0),
+            bypass: false,
+        };
+
+        if params != self.last_params {
+            self.processor.set_params(params);
+            self.last_params = params;
+        }
+        if self.pending_reset {
+            self.processor.reset();
+            self.pending_reset = false;
+        }
+
+        if self.port_audio_in_l.is_null()
+            || self.port_audio_in_r.is_null()
+            || self.port_audio_out_l.is_null()
+            || self.port_audio_out_r.is_null()
+            || n == 0
+        {
+            return;
+        }
+
+        for i in 0..n {
+            let l = unsafe { *self.port_audio_in_l.add(i) };
+            let r = unsafe { *self.port_audio_in_r.add(i) };
+            let (out_l, out_r) = self.processor.process_stereo(l, r);
+            unsafe {
+                *self.port_audio_out_l.add(i) = out_l;
+                *self.port_audio_out_r.add(i) = out_r;
+            }
+        }
+    }
+
+    unsafe fn pass_through(&self, n: usize) {
+        unsafe {
+            copy_audio(self.port_audio_in_l, self.port_audio_out_l, n, 1.0);
+            copy_audio(self.port_audio_in_r, self.port_audio_out_r, n, 1.0);
+        }
+    }
 }
 
 #[no_mangle]

@@ -1,5 +1,5 @@
 //! LADSPA wrapper around the BigBass DSP — produces a `cdylib` whose
-//! `ladspa_descriptor` symbol PipeWire's filter-chain module loads to
+//! `ladspa_descriptor` symbol a PipeWire filter graph loads to
 //! place BigBass into the system-wide audio path.
 //!
 //! The C-ABI scaffolding lives in `ladspa-wrapper`.
@@ -9,8 +9,8 @@
 
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use ladspa_wrapper::{
-    c_char, c_ulong, c_void, read_control, CCharPtrArray, Descriptor, PortRangeHint,
-    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_0,
+    c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
+    PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_0,
     LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_LOW, LADSPA_HINT_DEFAULT_MIDDLE,
     LADSPA_HINT_TOGGLED, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT,
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
@@ -116,14 +116,14 @@ static DESCRIPTOR: Descriptor = Descriptor {
     port_names: PORT_NAMES.0.as_ptr(),
     port_range_hints: PORT_HINTS.as_ptr(),
     impl_data: std::ptr::null_mut(),
-    instantiate: Some(instantiate),
-    connect_port: Some(connect_port),
-    activate: Some(activate),
-    run: Some(run),
+    instantiate: Some(ladspa_wrapper::instantiate::<Instance>),
+    connect_port: Some(ladspa_wrapper::connect_port::<Instance>),
+    activate: Some(ladspa_wrapper::activate::<Instance>),
+    run: Some(ladspa_wrapper::run::<Instance>),
     run_adding: None,
     set_run_adding_gain: None,
     deactivate: None,
-    cleanup: Some(cleanup),
+    cleanup: Some(ladspa_wrapper::cleanup::<Instance>),
 };
 
 // Per-instance state ----------------------------------------------------------
@@ -142,88 +142,80 @@ struct Instance {
     port_audio_out: *mut f32,
 }
 
-unsafe extern "C" fn instantiate(_d: *const Descriptor, sample_rate: c_ulong) -> *mut c_void {
-    if !(8000..=768000).contains(&sample_rate) {
-        return std::ptr::null_mut();
-    }
-    let sr = sample_rate as f32;
-    let params = BassEnhancerParams::default();
-    let inst = Box::new(Instance {
-        enhancer: BassEnhancer::new(1, sr, params),
-        last_params: params,
-        pending_reset: true,
-        port_target_freq: std::ptr::null(),
-        port_drive: std::ptr::null(),
-        port_mix: std::ptr::null(),
-        port_cut_dry: std::ptr::null(),
-        port_loudness: std::ptr::null(),
-        port_audio_in: std::ptr::null(),
-        port_audio_out: std::ptr::null_mut(),
-    });
-    Box::into_raw(inst) as *mut c_void
-}
-
-unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut f32) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-    match port as usize {
-        PORT_TARGET_FREQ => inst.port_target_freq = data,
-        PORT_DRIVE => inst.port_drive = data,
-        PORT_MIX => inst.port_mix = data,
-        PORT_CUT_DRY => inst.port_cut_dry = data,
-        PORT_LOUDNESS => inst.port_loudness = data,
-        PORT_AUDIO_IN => inst.port_audio_in = data,
-        PORT_AUDIO_OUT => inst.port_audio_out = data,
-        _ => {}
-    }
-}
-
-unsafe extern "C" fn activate(handle: *mut c_void) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-    inst.pending_reset = true;
-}
-
-unsafe extern "C" fn run(handle: *mut c_void, sample_count: c_ulong) {
-    let inst = unsafe { &mut *(handle as *mut Instance) };
-
-    // Snapshot control values; PipeWire only updates them between blocks.
-    let target = unsafe { read_control(inst.port_target_freq, 100.0) };
-    let drive = unsafe { read_control(inst.port_drive, 0.6) };
-    let mix = unsafe { read_control(inst.port_mix, 0.5) };
-    let cut = unsafe { read_control(inst.port_cut_dry, 0.0) };
-    let loudness = unsafe { read_control(inst.port_loudness, 4.0) };
-
-    let params = BassEnhancerParams {
-        target_freq: target.clamp(40.0, 300.0),
-        drive: drive.clamp(0.0, 1.0),
-        mix: mix.clamp(0.0, 1.0),
-        cut_dry_lows: cut.clamp(0.0, 1.0),
-        loudness_db: loudness.clamp(-12.0, 12.0),
-        bypass: false,
-    };
-
-    if params != inst.last_params {
-        inst.enhancer.set_params(params);
-        inst.last_params = params;
-    }
-    if inst.pending_reset {
-        inst.enhancer.reset();
-        inst.pending_reset = false;
+impl Plugin for Instance {
+    fn new(sample_rate: f32) -> Self {
+        let params = BassEnhancerParams::default();
+        Self {
+            enhancer: BassEnhancer::new(1, sample_rate, params),
+            last_params: params,
+            pending_reset: true,
+            port_target_freq: std::ptr::null(),
+            port_drive: std::ptr::null(),
+            port_mix: std::ptr::null(),
+            port_cut_dry: std::ptr::null(),
+            port_loudness: std::ptr::null(),
+            port_audio_in: std::ptr::null(),
+            port_audio_out: std::ptr::null_mut(),
+        }
     }
 
-    let n = sample_count as usize;
-    if inst.port_audio_in.is_null() || inst.port_audio_out.is_null() || n == 0 {
-        return;
+    fn connect_port(&mut self, port: usize, data: *mut f32) {
+        match port {
+            PORT_TARGET_FREQ => self.port_target_freq = data,
+            PORT_DRIVE => self.port_drive = data,
+            PORT_MIX => self.port_mix = data,
+            PORT_CUT_DRY => self.port_cut_dry = data,
+            PORT_LOUDNESS => self.port_loudness = data,
+            PORT_AUDIO_IN => self.port_audio_in = data,
+            PORT_AUDIO_OUT => self.port_audio_out = data,
+            _ => {}
+        }
     }
 
-    for i in 0..n {
-        let mut frame = [unsafe { *inst.port_audio_in.add(i) }];
-        inst.enhancer.process_frame(&mut frame);
-        unsafe { *inst.port_audio_out.add(i) = frame[0] };
+    fn activate(&mut self) {
+        self.pending_reset = true;
     }
-}
 
-unsafe extern "C" fn cleanup(handle: *mut c_void) {
-    drop(unsafe { Box::from_raw(handle as *mut Instance) });
+    unsafe fn run(&mut self, n: usize) {
+        // Snapshot control values; PipeWire only updates them between blocks.
+        let target = unsafe { read_control(self.port_target_freq, 100.0) };
+        let drive = unsafe { read_control(self.port_drive, 0.6) };
+        let mix = unsafe { read_control(self.port_mix, 0.5) };
+        let cut = unsafe { read_control(self.port_cut_dry, 0.0) };
+        let loudness = unsafe { read_control(self.port_loudness, 4.0) };
+
+        let params = BassEnhancerParams {
+            target_freq: target.clamp(40.0, 300.0),
+            drive: drive.clamp(0.0, 1.0),
+            mix: mix.clamp(0.0, 1.0),
+            cut_dry_lows: cut.clamp(0.0, 1.0),
+            loudness_db: loudness.clamp(-12.0, 12.0),
+            bypass: false,
+        };
+
+        if params != self.last_params {
+            self.enhancer.set_params(params);
+            self.last_params = params;
+        }
+        if self.pending_reset {
+            self.enhancer.reset();
+            self.pending_reset = false;
+        }
+
+        if self.port_audio_in.is_null() || self.port_audio_out.is_null() || n == 0 {
+            return;
+        }
+
+        for i in 0..n {
+            let mut frame = [unsafe { *self.port_audio_in.add(i) }];
+            self.enhancer.process_frame(&mut frame);
+            unsafe { *self.port_audio_out.add(i) = frame[0] };
+        }
+    }
+
+    unsafe fn pass_through(&self, n: usize) {
+        unsafe { copy_audio(self.port_audio_in, self.port_audio_out, n, 1.0) };
+    }
 }
 
 // Entry point ----------------------------------------------------------------
