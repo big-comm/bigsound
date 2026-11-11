@@ -241,7 +241,9 @@ class Machine:
                      '{ factory.name = support.null-audio-sink node.name = %s node.description = %s '
                      'media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true %s }'
                      % (device, device, ' '.join(f'{k} = {v}' for k, v in props.items())))
-        self.wait_for(lambda: device in self.nodes(), device + ' appears')
+        # pipewire-pulse lists a sink after PipeWire does; choosing it before
+        # then fails.
+        self.wait_for(lambda: device in self.nodes() and device in self.sinks(), device + ' appears')
 
     def disconnect(self, device):
         self.run('pw-cli', 'destroy', str(self.nodes()[device]))
