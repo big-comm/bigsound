@@ -150,11 +150,11 @@ below 100 Hz its side stays 30 dB or more under the mono instead of the
 preset's 40 dB. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
 response to the graph rate when it loads it.
 
-The private session test sends an impulse through each channel of BigSound
-with the other modules neutral and requires the captured responses of every
-mode to match the files within -40 dB: off is bit-exact, natural and intense
-came within -121 and -125 dB. The natural set has a 304 µs interaural delay
-below 1.5 kHz, the intense set 529 µs.
+The private session test sends an impulse through each channel of a device
+graph with the other modules neutral and requires the captured responses of
+every mode to match the files within -40 dB; off, natural and intense all
+came within -83 dB. The natural set has a 304 µs interaural delay below
+1.5 kHz, the intense set 529 µs.
 
 ## Publication and reproducibility
 
