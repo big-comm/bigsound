@@ -1,7 +1,8 @@
 //! LADSPA wrapper for BigLoud — stereo plugin (2 in / 2 out) so the
 //! compressor can detect stereo-linked peaks and preserve the image. The
 //! `latency` output port reports the limiter lookahead delay in samples;
-//! `volume_l`/`volume_r` take the sink volume ahead of the limiter.
+//! `volume_l`/`volume_r` take the sink volume ahead of the limiter;
+//! `release_ms` sets the limiter release.
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]
@@ -10,8 +11,9 @@ use big_loud::{LoudnessParams, LoudnessProcessor};
 use ladspa_wrapper::{
     c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
     PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_1,
-    LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL,
-    LADSPA_PORT_INPUT, LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
+    LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_LOW, LADSPA_HINT_DEFAULT_MAXIMUM,
+    LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT, LADSPA_PORT_OUTPUT,
+    LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
 
 // Port layout ---------------------------------------------------------------
@@ -26,7 +28,8 @@ const PORT_AUDIO_OUT_R: usize = 6;
 const PORT_LATENCY: usize = 7;
 const PORT_VOLUME_L: usize = 8;
 const PORT_VOLUME_R: usize = 9;
-const PORT_COUNT: usize = 10;
+const PORT_RELEASE_MS: usize = 10;
+const PORT_COUNT: usize = 11;
 
 static PORT_DESCRIPTORS: [i32; PORT_COUNT] = [
     LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
@@ -37,6 +40,7 @@ static PORT_DESCRIPTORS: [i32; PORT_COUNT] = [
     LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
     LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
     LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL,
+    LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
     LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
     LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
 ];
@@ -51,6 +55,7 @@ static PORT_NAME_OUTPUT_R: &[u8] = b"Output_R\0";
 static PORT_NAME_LATENCY: &[u8] = b"latency\0";
 static PORT_NAME_VOLUME_L: &[u8] = b"volume_l\0";
 static PORT_NAME_VOLUME_R: &[u8] = b"volume_r\0";
+static PORT_NAME_RELEASE_MS: &[u8] = b"release_ms\0";
 
 static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
     PORT_NAME_AMOUNT.as_ptr() as *const c_char,
@@ -63,6 +68,7 @@ static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
     PORT_NAME_LATENCY.as_ptr() as *const c_char,
     PORT_NAME_VOLUME_L.as_ptr() as *const c_char,
     PORT_NAME_VOLUME_R.as_ptr() as *const c_char,
+    PORT_NAME_RELEASE_MS.as_ptr() as *const c_char,
 ]);
 
 static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
@@ -111,6 +117,14 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
         lower_bound: 0.0,
         upper_bound: 4.0,
     },
+    // release_ms: 5..=200, default low (53.75); the graph config sets 50.
+    PortRangeHint {
+        hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
+            | LADSPA_HINT_BOUNDED_ABOVE
+            | LADSPA_HINT_DEFAULT_LOW,
+        lower_bound: 5.0,
+        upper_bound: 200.0,
+    },
 ];
 
 static LABEL: &[u8] = b"big_loud\0";
@@ -158,6 +172,7 @@ struct Instance {
     port_latency: *mut f32,
     port_volume_l: *const f32,
     port_volume_r: *const f32,
+    port_release_ms: *const f32,
 }
 
 impl Instance {
@@ -196,6 +211,7 @@ impl Plugin for Instance {
             port_latency: std::ptr::null_mut(),
             port_volume_l: std::ptr::null(),
             port_volume_r: std::ptr::null(),
+            port_release_ms: std::ptr::null(),
         }
     }
 
@@ -211,6 +227,7 @@ impl Plugin for Instance {
             PORT_LATENCY => self.port_latency = data,
             PORT_VOLUME_L => self.port_volume_l = data,
             PORT_VOLUME_R => self.port_volume_r = data,
+            PORT_RELEASE_MS => self.port_release_ms = data,
             _ => {}
         }
     }
@@ -224,12 +241,14 @@ impl Plugin for Instance {
         let amount = unsafe { read_control(self.port_amount, 0.6) };
         let ceiling = unsafe { read_control(self.port_ceiling, -1.0) };
         let mix = unsafe { read_control(self.port_mix, 1.0) };
+        let release_ms = unsafe { read_control(self.port_release_ms, 50.0) };
         let (volume_l, volume_r) = unsafe { self.volumes() };
 
         let params = LoudnessParams {
             amount: amount.clamp(0.0, 1.0),
             ceiling_db: ceiling.clamp(-12.0, 0.0),
             mix: mix.clamp(0.0, 1.0),
+            release_ms: release_ms.clamp(5.0, 200.0),
             bypass: false,
         };
 

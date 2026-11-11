@@ -245,6 +245,7 @@ bigsound.filter-graph = {
                 "amount"     = 0.4
                 "ceiling_db" = -1.0
                 "mix"        = 1.0
+                "release_ms" = 50.0
             }
         }
     ]

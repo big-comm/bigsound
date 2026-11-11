@@ -72,6 +72,7 @@ impl Chain {
             amount: get("bigloud:amount", 0.4),
             ceiling_db: get("bigloud:ceiling_db", -1.0),
             mix: get("bigloud:mix", 1.0),
+            release_ms: get("bigloud:release_ms", 50.0),
             bypass: false,
         });
     }

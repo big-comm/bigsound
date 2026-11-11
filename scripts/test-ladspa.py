@@ -27,10 +27,15 @@ def port_index(d, name):
 
 def check_limiter(d, handle, connect, activate, run, rate):
     """BigLoud: reported latency, and no sample above the ceiling for noise
-    with spikes cut into irregular blocks."""
+    with spikes cut into irregular blocks, at each end of the release range
+    and the profiles' releases."""
     ports = {name: port_index(d, name) for name in
-             ('amount', 'ceiling_db', 'mix', 'volume_l', 'volume_r', 'latency',
+             ('amount', 'ceiling_db', 'mix', 'volume_l', 'volume_r', 'release_ms', 'latency',
               'Input_L', 'Input_R', 'Output_L', 'Output_R')}
+    release = d.hints[ports['release_ms']]
+    # Bounded below and above, default low: 53.75 ms, the nearest hint to 50.
+    assert ports['release_ms'] == 10 and release.descriptor == 0x83, 'loud: release_ms hint'
+    assert (release.low, release.high) == (5.0, 200.0), 'loud: release_ms range'
     buffers = {name: (C.c_float * 1024)() for name in ports}
     for name, port in ports.items():
         connect(handle, port, buffers[name])
@@ -38,23 +43,26 @@ def check_limiter(d, handle, connect, activate, run, rate):
     for name, value in (('amount', 1.0), ('ceiling_db', -1.0), ('mix', 1.0),
                         ('volume_l', 4.0), ('volume_r', 4.0)):
         buffers[name][0] = value
-    activate(handle)
     # Lookahead of round(1.5 ms) samples, less one, plus 6 for the true-peak filter.
     latency = max(2, round(0.0015 * rate)) - 1 + 6
-    assert buffers['latency'][0] == latency, f'loud at {rate}: latency {buffers["latency"][0]}'
     ceiling = 10 ** (-1 / 20)
-    rng = random.Random(rate)
-    peak = 0.0
-    for i in range(400):
-        block = rng.choice((1, 3, 7, 64, 127, 256, 333, 1024))
-        for channel in ('Input_L', 'Input_R'):
-            for j in range(block):
-                spike = 8.0 if rng.random() < 0.002 else 1.0
-                buffers[channel][j] = rng.uniform(-1.5, 1.5) * spike
-        run(handle, block)
-        assert buffers['latency'][0] == latency
-        peak = max(peak, *(abs(buffers[c][j]) for c in ('Output_L', 'Output_R') for j in range(block)))
-    assert peak <= ceiling + 1e-6, f'loud at {rate}: peak {peak} above ceiling {ceiling}'
+    for release_ms in (5.0, 10.0, 50.0, 200.0):
+        buffers['release_ms'][0] = release_ms
+        activate(handle)
+        assert buffers['latency'][0] == latency, f'loud at {rate}: latency {buffers["latency"][0]}'
+        rng = random.Random(rate)
+        peak = 0.0
+        for i in range(400):
+            block = rng.choice((1, 3, 7, 64, 127, 256, 333, 1024))
+            for channel in ('Input_L', 'Input_R'):
+                for j in range(block):
+                    spike = 8.0 if rng.random() < 0.002 else 1.0
+                    buffers[channel][j] = rng.uniform(-1.5, 1.5) * spike
+            run(handle, block)
+            assert buffers['latency'][0] == latency
+            peak = max(peak, *(abs(buffers[c][j]) for c in ('Output_L', 'Output_R') for j in range(block)))
+        assert peak <= ceiling + 1e-6, \
+            f'loud at {rate}, release {release_ms} ms: peak {peak} above ceiling {ceiling}'
 
 
 def validate(directory):
@@ -121,7 +129,7 @@ def validate(directory):
                 cleanup(handle)
         print(f'{name}: descriptor, rate validation, null ports, controls, reset and in-place OK')
         if name == 'loud':
-            print('loud: latency port and ceiling over irregular blocks OK')
+            print('loud: latency port, release_ms port and ceiling over irregular blocks OK')
     print(f'LADSPA: {cases} block/control/rate cases passed')
 
 
