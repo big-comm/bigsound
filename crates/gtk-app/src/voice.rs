@@ -13,15 +13,20 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::{Rc, Weak};
 
-/// The filter models the microphone app's contract takes, in menu order.
-const MODELS: [&str; 3] = ["dfn3", "dfn3-ll", "dpdfnet"];
+/// The filter models offered, in menu order, as the microphone app offers
+/// them. Its command line also takes `dfn3-ll`, which the menu shows as no
+/// selection.
+const MODELS: [&str; 2] = ["dfn3", "dpdfnet"];
 
-fn model_names() -> [String; 3] {
-    [
-        tr("DeepFilterNet 3"),
-        tr("DeepFilterNet 3, low latency"),
-        tr("DPDFNet"),
-    ]
+fn model_names() -> [String; 2] {
+    [tr("Light filter"), tr("High quality")]
+}
+
+fn model_description(index: usize) -> String {
+    match index {
+        0 => tr("DFN3: clear voices at the lowest processing cost."),
+        _ => tr("DPDFNet: the strongest cleanup, with more processing."),
+    }
 }
 
 struct StreamRow {
@@ -275,8 +280,15 @@ impl VoicePage {
         // Shown once the microphone app has reported them.
         self.settings.set_visible(!state.voice_model.is_empty());
         self.settings.set_sensitive(usable);
-        if let Some(index) = MODELS.iter().position(|model| *model == state.voice_model) {
-            self.model.set_selected(index as u32);
+        match MODELS.iter().position(|model| *model == state.voice_model) {
+            Some(index) => {
+                self.model.set_selected(index as u32);
+                self.model.set_subtitle(&model_description(index));
+            }
+            None => {
+                self.model.set_selected(gtk::INVALID_LIST_POSITION);
+                self.model.set_subtitle(&state.voice_model);
+            }
         }
         self.intensity.set_value(f64::from(state.voice_intensity));
         self.mono.set_active(state.voice_channels == "mono");

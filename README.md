@@ -267,7 +267,7 @@ bigsound voice on 812                # limpa a aba ou programa número 812
 bigsound voice off 812
 bigsound voice remember firefox      # limpa todo o som do Firefox daqui em diante
 bigsound voice forget firefox
-bigsound voice set intensity 60      # também model dfn3|dfn3-ll|dpdfnet e channels stereo|mono
+bigsound voice set intensity 60      # também model dfn3|dpdfnet e channels stereo|mono
 ```
 
 ## Cadeia de áudio

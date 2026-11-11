@@ -581,14 +581,17 @@ msgstr "Vale para todos os programas com limpeza de voz."
 msgid "Model"
 msgstr "Modelo"
 
-msgid "DeepFilterNet 3"
-msgstr "DeepFilterNet 3"
+msgid "Light filter"
+msgstr "Filtro leve"
 
-msgid "DeepFilterNet 3, low latency"
-msgstr "DeepFilterNet 3, baixa latência"
+msgid "High quality"
+msgstr "Alta qualidade"
 
-msgid "DPDFNet"
-msgstr "DPDFNet"
+msgid "DFN3: clear voices at the lowest processing cost."
+msgstr "DFN3: vozes limpas com o menor custo de processamento."
+
+msgid "DPDFNet: the strongest cleanup, with more processing."
+msgstr "DPDFNet: a limpeza mais forte, com mais processamento."
 
 msgid "Intensity"
 msgstr "Intensidade"

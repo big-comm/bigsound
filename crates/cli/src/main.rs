@@ -101,7 +101,7 @@ enum VoiceCmd {
     Remember { program: String },
     /// Stop cleaning a program's streams
     Forget { program: String },
-    /// Set the filter's model (dfn3, dfn3-ll, dpdfnet), intensity (0..100)
+    /// Set the filter's model (dfn3, dpdfnet), intensity (0..100)
     /// or channels (stereo, mono)
     Set { name: String, value: String },
 }

@@ -67,7 +67,7 @@ import json, os, subprocess, sys, time
 STATE, LOG, REAL = {state!r}, {log!r}, {real!r}
 SINK = 'output-biglinux'
 state = json.load(open(STATE)) if os.path.exists(STATE) else dict(
-    requested=False, model='dfn3', intensity=70, channels='stereo', loader=None)
+    requested=False, model='dfn3', intensity=70, channels='mono', loader=None)
 args = sys.argv[1:]
 with open(LOG, 'a') as log:
     log.write(' '.join(args) + '\n')
@@ -699,10 +699,11 @@ def voice_scenario(m):
 
     m.cli('voice', 'set', 'intensity', '40')
     m.cli('voice', 'set', 'model', 'dpdfnet')
+    m.cli('voice', 'set', 'channels', 'stereo')
     status = m.cli('voice', 'status')
     assert 'settings: model dpdfnet, intensity 40, stereo' in status, status
     print('ok - filter settings go through the microphone app\'s command line')
-    for bad in (('set', 'intensity', '101'), ('set', 'model', 'rnnoise'), ('on', '999999')):
+    for bad in (('set', 'intensity', '101'), ('set', 'model', 'rnnoise'), ('set', 'model', 'dfn3-ll'), ('on', '999999')):
         assert subprocess.run([str(m.target / 'bigsound'), 'voice', *bad], env=m.env,
                               capture_output=True).returncode != 0, bad
     print('ok - invalid voice cleanup requests are refused')

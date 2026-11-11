@@ -1519,7 +1519,7 @@ impl BigSoundService {
         .await
     }
 
-    /// Set the output filter's `model` (`dfn3`, `dfn3-ll`, `dpdfnet`),
+    /// Set the output filter's `model` (`dfn3`, `dpdfnet`),
     /// `intensity` (0..100) or `channels` (`stereo`, `mono`).
     async fn set_voice_setting(&self, name: String, value: String) -> zbus::fdo::Result<()> {
         let setting = voice::setting(&name, &value).ok_or_else(|| {

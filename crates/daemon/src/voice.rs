@@ -88,11 +88,11 @@ pub fn request(on: bool) -> Result<Filter> {
     parse_filter(&cli(&["output-filter", verb], SWITCH_TIMEOUT)?)
 }
 
-/// The `set` arguments for a filter setting, or `None` for one the contract
-/// does not take.
+/// The `set` arguments for a filter setting, or `None` for one BigSound does
+/// not offer. The contract also takes the `dfn3-ll` model.
 pub fn setting(name: &str, value: &str) -> Option<[String; 2]> {
     let valid = match name {
-        "model" => matches!(value, "dfn3" | "dfn3-ll" | "dpdfnet"),
+        "model" => matches!(value, "dfn3" | "dpdfnet"),
         "intensity" => value.parse::<u8>().is_ok_and(|percent| percent <= 100),
         "channels" => matches!(value, "stereo" | "mono"),
         _ => false,
@@ -191,6 +191,7 @@ mod tests {
         assert!(setting("intensity", "100").is_some());
         for (name, value) in [
             ("model", "rnnoise"),
+            ("model", "dfn3-ll"),
             ("intensity", "101"),
             ("intensity", "-1"),
             ("intensity", "50.5"),
