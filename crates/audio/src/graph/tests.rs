@@ -115,7 +115,7 @@ fn filtered_sink_is_in_use() {
     assert!(!graph.is_in_use(4));
 }
 
-/// The distinction the privacy indicator lives on: this is a recording of an
+/// The distinction the microphone indicator lives on: this is a recording of an
 /// output, so no microphone glyph.
 #[test]
 fn monitor_recording_spares_the_microphone() {

@@ -3,7 +3,7 @@
 //!
 //! **Real hardware keeps its volume on the card's Route, not on the node.**
 //! Writing `Props` to an ALSA sink gets a software gain applied on top of a
-//! mixer control nobody moved: the number in the applet then disagrees with
+//! mixer control nobody moved: the number in the mixer then disagrees with
 //! `alsamixer`, with the volume keys of the laptop, and with whatever
 //! WirePlumber restores at the next boot. So a node that belongs to a device
 //! is read and written through [`Route`], and only nodes with no device of
@@ -639,7 +639,7 @@ fn route_with_props(route: &Route, props: Value) -> Result<Vec<u8>, String> {
 /// **No level travels with it.** A socket the card was not using has no volume
 /// of its own to send, and writing one would set the level as a side effect of
 /// choosing where to listen, so the card keeps whatever it had for this socket
-/// and the applet reads the answer back out of the next `Route` param.
+/// and the mixer reads the answer back out of the next `Route` param.
 ///
 /// `save` asks WirePlumber to remember the choice, which is why headphones stay
 /// chosen across a reboot.

@@ -86,7 +86,7 @@ impl AudioConnection {
     /// Ask the server for something. Answers arrive as the next
     /// [`AudioEvent::Graph`], never as a return value: what happened is what the
     /// server says happened, and a command that reported its own success would
-    /// be the applet believing itself.
+    /// be the mixer believing itself.
     pub fn send(&self, command: AudioCommand) {
         if self.commands.send(command).is_err() {
             log::warn!("audio worker gone; command dropped");

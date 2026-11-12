@@ -136,7 +136,7 @@ pub struct Node {
     /// roundtrip later. Anything that decides something about a person from
     /// those properties has to wait, or it decides from their absence: a first
     /// reading would call filter chains recorders and one of them a microphone,
-    /// which is the privacy indicator flashing on at login for no reason.
+    /// which is the microphone indicator flashing on at login for no reason.
     pub described: bool,
     /// `node.link-group`: the several nodes a filter publishes are one thing,
     /// and this is the string that says so. **The walk cannot cross a filter
@@ -356,7 +356,7 @@ pub struct Graph {
     /// **A node's `target.object` property and the metadata of the same name are
     /// two different facts, and the second is the one that decides.** A client
     /// sets the property once when it opens the stream; everything that moves a
-    /// stream afterwards (this shell, `wpctl`, the session manager's own
+    /// stream afterwards (this crate, `wpctl`, the session manager's own
     /// restore) writes metadata against the node's id, and the property never
     /// changes. After "Seguir a saída principal" the metadata reads `-1` while
     /// the node still names the old sink, so a card reading the property alone
@@ -848,7 +848,7 @@ impl Graph {
     /// Whether anything is playing into this node right now: a sink some
     /// programme's sound reaches, however many hops away.
     ///
-    /// This is what the applet's "Em uso" says, what decides whether a meter is
+    /// This is what the mixer's "Em uso" says, what decides whether a meter is
     /// worth opening, and what keeps an output on the card when the list is
     /// summarised: a sink nothing feeds is silence by construction, and a tap on
     /// it would keep the device awake to measure nothing.

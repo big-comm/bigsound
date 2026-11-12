@@ -9,9 +9,9 @@
 //!
 //! So a tap exists only while a row that can have signal is on screen, and it
 //! goes when the row does. And it says whose it is from its very first frame:
-//! the desktop's own privacy indicator counts capture streams, and a meter that
-//! did not identify itself would light the very warning the person is looking
-//! at.
+//! the recording lists count capture streams, and a meter that
+//! did not identify itself would list BigSound as recording the very output
+//! the person is looking at.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -78,8 +78,8 @@ impl Meter {
             // reported three streams named after the application, with
             // `media.category = Capture`, which is exactly what pavucontrol's
             // Recording tab, plasma-pa and GNOME's microphone indicator read. A
-            // desktop whose own volume card makes it look like a recorder is the
-            // privacy indicator problem from the other side.
+            // mixer whose own level bar makes it look like a recorder is the
+            // recording list problem from the other side.
             //
             // `stream.monitor` is the key PipeWire documents for it and the one
             // the Pulse layer forwards; `Monitor` is a documented value of

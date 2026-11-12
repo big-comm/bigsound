@@ -2,11 +2,9 @@
 //! The PipeWire thread: one connection, one loop, and a graph that is republished
 //! whenever the server says it has finished changing.
 //!
-//! **Scope.** This reads the registry and nothing else. A node's properties are
-//! taken as the registry announced them, which is enough to say what a node is,
-//! whose it is and how it is wired: the questions the graph answers. Volume,
-//! routes and the default sink are proxy and metadata state, they are writes as
-//! much as reads, and they arrive with the control layer rather than ahead of it.
+//! The registry says what exists; nodes, cards and the default metadata are
+//! bound to read what they say about themselves (properties, levels, routes,
+//! profiles, targets) and to carry the writes [`AudioCommand`] asks for.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -254,7 +252,7 @@ struct Building {
     /// Each connected program's process, as the kernel reported it to the server
     /// (`pipewire.sec.pid`). A native client such as `pw-record` names its process
     /// only on the client, never on the node it records with, and without this
-    /// the taskbar could not tell which window is using the microphone.
+    /// a recording could not be matched to its program.
     client_pids: RefCell<HashMap<GlobalId, u32>>,
     /// The test tone playing, with its number; at most one at a time.
     tone: RefCell<Option<(u64, crate::tone::Tone)>>,
@@ -1116,7 +1114,7 @@ fn watch_node(
 /// What a card is asked about: what it is doing, what it could be doing, which
 /// socket it is on, and which sockets it has.
 ///
-/// The first two were enough while the applet only drew levels. The last two are
+/// The first two give levels and profiles. The last two are
 /// what makes a socket the card is not currently using visible at all: the
 /// internal card here reports one sink and two jacks, and the
 /// graphics card reports no node and three HDMI outputs.
@@ -1163,7 +1161,7 @@ fn watch_device(
         // **A card does not push its routes.** Writing a volume to a route
         // changes it on the server (`wpctl` sees the new value immediately),
         // and the only thing that arrives here is an info event saying the
-        // params moved. Without this the applet would write 50%, the card would
+        // params moved. Without this the mixer would write 50%, the card would
         // go to 50%, and the slider would stay where it was until something
         // else disturbed the graph.
         .info({
@@ -1192,7 +1190,7 @@ fn watch_device(
                     // **All four, because a profile change moves all four.**
                     // Selecting HDMI replaces the active route, the active
                     // profile, and which sockets are reachable at all; asking
-                    // only for `Route` left the applet still offering the
+                    // only for `Route` left the mixer still offering the
                     // analogue jack of a card that had stopped having one.
                     for kind in params {
                         proxy.enum_params(0, Some(*kind), 0, u32::MAX);
@@ -1297,7 +1295,7 @@ fn watch_defaults(
                     }
                     // **Where a stream has been told to play**, which is not the
                     // property it opened with: this is the key everything that
-                    // moves a stream writes (this shell, `wpctl`, the session
+                    // moves a stream writes (this crate, `wpctl`, the session
                     // manager's own restore), and the node's own
                     // `target.object` never changes when it is written. A card
                     // reading the property alone marked the device somebody had

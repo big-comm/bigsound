@@ -43,7 +43,7 @@ pub enum Origin {
 }
 
 impl Origin {
-    /// Whether this is the kind of recording the privacy indicator is for.
+    /// Whether this is the kind of recording the microphone indicator is for.
     #[must_use]
     pub const fn is_a_microphone(&self) -> bool {
         matches!(self, Self::Microphone(_))
@@ -164,7 +164,7 @@ impl Graph {
     /// **Every input is followed, and a microphone behind any of them wins.** A
     /// mix has several legs, and this desktop makes mixes: following a recorder
     /// that hears a programme and the microphone down the programme's leg alone
-    /// would leave the privacy indicator dark while the microphone is being
+    /// would leave the microphone indicator dark while the microphone is being
     /// recorded. Otherwise the first leg answers, in the
     /// order below. `visited` is shared by every branch, so the walk stays linear
     /// in the size of the graph however it is wired.
@@ -192,7 +192,7 @@ impl Graph {
         // Node ids say nothing about which is which: the monitor can have the
         // lower id, so a walk ordered by id alone would take it and answer "OBS
         // is recording your speakers" about somebody's microphone, leaving the
-        // privacy indicator dark on the default install of this desktop.
+        // microphone indicator dark on the default install of this desktop.
         //
         // So the real inputs come first and a monitor only when there is
         // nothing else: a filter fed by both is cleaning a microphone, and
@@ -230,7 +230,7 @@ impl Graph {
                     ),
                     // One application receiving another is not a microphone of
                     // ours. A playback stream in a link group is not a programme
-                    // but a loopback's far side (each leg of the shell's own mix
+                    // but a loopback's far side (each leg of a loopback mix
                     // is one), and the walk goes on through it to what feeds it.
                     NodeKind::PlaybackStream if node.link_group.is_none() => {
                         (Origin::Program(label.clone()), vec![label], None)
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(recordings[0].chain, vec!["Microfone USB", "Discord"]);
     }
 
-    /// A mix of a programme and the microphone, as the shell builds for a
+    /// A mix of a programme and the microphone, built from loopbacks for a
     /// recorder: the microphone is being recorded, whichever leg comes first.
     #[test]
     fn mixed_microphone_is_a_microphone() {
@@ -641,7 +641,7 @@ mod tests {
     /// by id alone would reach it first and answer `Monitor`: a program recording
     /// the microphone through the desktop's own default chain would report
     /// "recording your speakers", `is_a_microphone` would be false, and the
-    /// privacy indicator would never appear on a stock install.
+    /// microphone indicator would never appear on a stock install.
     #[test]
     fn echo_reference_is_excluded() {
         let mut graph = Graph::default();
@@ -675,7 +675,7 @@ mod tests {
         );
         assert!(
             recordings[0].origin.is_a_microphone(),
-            "and this is the boolean the privacy indicator is"
+            "and this is the boolean the microphone indicator is"
         );
     }
 
@@ -700,7 +700,7 @@ mod tests {
     /// registry announces a stream a roundtrip before its properties arrive, and
     /// every exclusion here reads a property whose absence would decide the
     /// wrong thing: judged on the first reading, filter chains would count as
-    /// recorders and one of them as a microphone, the privacy indicator flashing
+    /// recorders and one of them as a microphone, the microphone indicator flashing
     /// on at login for no reason.
     #[test]
     fn undescribed_node_is_skipped() {
