@@ -504,6 +504,22 @@ def main(args):
             wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
             cli('head-model', 'Neumann KU100')
             wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown')
+            # A SOFA file loaded is a model of its own, here SADIE II D2 when
+            # BIGSOUND_SADIE_DIR holds it (36 MB, not in the repository).
+            d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
+            if d2.is_file():
+                mine = work / 'minha-cabeca.sofa'
+                shutil.copyfile(d2, mine)
+                run(['gdbus', 'call', '--session', '--dest', 'com.bigcommunity.BigSound1',
+                     '--object-path', '/com/bigcommunity/BigSound1',
+                     '--method', 'com.bigcommunity.BigSound1.LoadHeadModel', str(mine)])
+                wait_for(lambda: accessible('Arquivo próprio: minha-cabeca.sofa', 'label'), 'SOFA model shown')
+                assert '(adjusted)' in cli('status')
+                cli('head-model', 'Neumann KU100')
+                wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
+            else:
+                print('SOFA model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa',
+                      flush=True)
             view('equalizer-view')
             captures.append(shot('equalizer'))
             view('processing-view')

@@ -10,7 +10,9 @@ and dbus-run-session. Optional GTK smoke test uses gtk4-broadwayd (no desktop
 session needed).
 """
 import array
+import base64
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import math
 import os
@@ -420,16 +422,18 @@ def main(target):
                 captured = pipe.since(mark)
                 return captured[0::2], captured[1::2]
 
-            def check_impulses(subject):
-                """Every mode plays the responses of SADIE II `subject` and no other's."""
+            def check_impulses(subject, built=None):
+                """Every mode plays the responses of SADIE II `subject`, or those
+                built from its SOFA file into folder `built`, and no other's."""
                 others = {'d1': 'd2', 'd2': 'd1'}
                 for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
                     cli('set', 'bighrtf:mode', str(mode))
                     left, right = capture_impulses(f'hrtf-{subject}-{mode}')
                     errors = {}
                     for files in (subject, others[subject]):
-                        ll, rl, lr, rr = ([[1.0], [0.0], [0.0], [1.0]] if name is None
-                                          else read_float_wav(root / f'data/hrir/sadie-{files}-{name}.wav'))
+                        path = (built / f'hrir-{name}.wav' if built and files == subject
+                                else root / f'data/hrir/sadie-{files}-{name}.wav')
+                        ll, rl, lr, rr = [[1.0], [0.0], [0.0], [1.0]] if name is None else read_float_wav(path)
                         expected_left = [0.0] * (24000 + len(ll))
                         expected_right = list(expected_left)
                         for i in range(len(ll)):
@@ -446,8 +450,9 @@ def main(target):
                     assert errors[subject] < -40, (subject, mode, errors)
                     if name is not None:
                         assert errors[others[subject]] > -20, (subject, mode, errors)
-                    print(f'HRTF {subject} mode {mode}: captured left and right impulse responses match the shipped ones '
-                          f'within {errors[subject]:.0f} dB (the other head: {errors[others[subject]]:.0f} dB)')
+                    print(f'HRTF {subject} mode {mode}: captured left and right impulse responses match the '
+                          f'{"built" if built else "shipped"} ones within {errors[subject]:.0f} dB '
+                          f'(the other head: {errors[others[subject]]:.0f} dB)')
 
             def metadata():
                 dump = json.loads(run(['pw-dump'], timeout=3))
@@ -507,6 +512,92 @@ def main(target):
                 cli('set', name, str(value))
             for band in ('low', '300', '1k', '3k', '6k', 'high'):
                 cli('set', 'bigeq:' + band, '0')
+
+            # A SOFA file the person loads: the daemon builds its impulse
+            # responses into the data folder and the device plays them. SADIE
+            # II D2 is the file the bundled KEMAR is built from; it is 36 MB
+            # and is not in the repository.
+            d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
+            if d2.is_file():
+                def bus(method, *args):
+                    result = subprocess.run(
+                        ['gdbus', 'call', '--session', '--timeout', '150', '--dest', 'com.bigcommunity.BigSound1',
+                         '--object-path', '/com/bigcommunity/BigSound1', '--method', 'com.bigcommunity.BigSound1.' + method,
+                         *args], env=env, capture_output=True, text=True, timeout=160)
+                    return result.returncode, result.stdout.strip(), result.stderr.strip()
+
+                def restart_daemon(name):
+                    daemon.terminate()
+                    daemon.wait(timeout=5)
+                    restarted = start([str(target / 'bigsound-daemon')], name)
+                    wait_for(lambda: f'[{PIPE}]' in subprocess.run([str(target / 'bigsound'), 'status'], env=env,
+                                                                   capture_output=True, text=True).stdout, 'daemon back')
+                    return restarted
+
+                mine = tmp / 'minha-cabeça.sofa'
+                shutil.copyfile(d2, mine)
+                sofa = mine.read_bytes()
+                sha = hashlib.sha256(sofa).hexdigest()
+                model = 'sofa:' + sha
+                store = tmp / 'data/bigsound/hrtf'
+                before = live_controls(PIPE)
+                started = time.monotonic()
+                code, out, err = bus('LoadHeadModel', str(mine))
+                assert code == 0 and out == f"('{model}',)", (out, err)
+                print(f'SOFA: {mine.name} built and playing {time.monotonic() - started:.1f} s after LoadHeadModel')
+                built = store / sha
+                assert sorted(p.name for p in built.iterdir()) == ['head.sofa', 'hrir-intense.wav', 'hrir-natural.wav', 'name']
+                assert (built / 'name').read_text() == mine.name and (built / 'head.sofa').read_bytes() == sofa
+                assert cli('head-model') == model and head_model_loaded(model), metadata()
+                assert live_controls(PIPE) == before, (before, live_controls(PIPE))
+                assert '(adjusted)' in cli('status')
+                check_impulses('d2', built)
+                # The file goes out as a descriptor: it does not fit a message.
+                code, out, err = bus('GetHeadModelFile', model)
+                assert code == 0 and out == '(handle 0,)', (out, err)
+                code, out, err = bus('GetHeadModelFile', 'sofa:' + '0' * 64)
+                assert code and 'org.freedesktop.DBus.Error.Failed' in err, (out, err)
+                # Damaged files are refused with the reason, and nothing changes.
+                truncated = tmp / 'truncated.sofa'
+                truncated.write_bytes(sofa[:1 << 20])
+                malformed = tmp / 'malformed.sofa'
+                malformed.write_bytes(bytes(range(256)) * 4096)
+                for path in (truncated, malformed, tmp / 'missing.sofa', 'relative.sofa'):
+                    code, out, err = bus('LoadHeadModel', str(path))
+                    assert code and 'org.freedesktop.DBus.Error.InvalidArgs' in err, (path, out, err)
+                    print(f'SOFA: {Path(path).name} refused: {err.split("InvalidArgs: ")[-1]}')
+                assert cli('head-model') == model and daemon.poll() is None
+                assert [p.name for p in store.iterdir()] == [sha]
+                # The device remembers it across a daemon restart.
+                wait_for(lambda: adjusted.exists() and sha in adjusted.read_text(), 'SOFA head model remembered')
+                daemon = restart_daemon('daemon-sofa')
+                assert cli('head-model') == model and head_model_loaded(model), metadata()
+                # A preset names the stored file; an exported one carries it,
+                # and imports where it is not stored.
+                cli('profile', 'save', 'QA SOFA')
+                saved = json.loads((profiles / '99-user-qa-sofa.json').read_text())
+                assert saved['hrtf'] == {'sofa': {'name': mine.name, 'sha256': sha}}, saved['hrtf']
+                exported = json.loads(cli('profile', 'show', 'QA SOFA'))
+                exported['hrtf']['sofa']['data'] = base64.b64encode(sofa).decode()
+                exported_file = tmp / 'qa-sofa.bigsound.json'
+                exported_file.write_text(json.dumps(exported))
+                cli('profile', 'delete', 'QA SOFA')
+                cli('head-model', 'Neumann KU100')
+                store.rename(tmp / 'hrtf-before-import')
+                daemon = restart_daemon('daemon-clean')
+                assert cli('head-model') == 'Neumann KU100'
+                cli('head-model', model, ok=False)
+                assert cli('profile', 'import', str(exported_file)) == 'QA SOFA'
+                assert (store / sha / 'head.sofa').read_bytes() == sofa
+                cli('profile', 'apply', 'QA SOFA')
+                assert cli('head-model') == model and head_model_loaded(model), metadata()
+                check_impulses('d2', store / sha)
+                cli('profile', 'delete', 'QA SOFA')
+                cli('head-model', 'Neumann KU100')
+                print('SOFA head model: the device plays the responses built from the file, damaged files are refused, '
+                      'and it survives a daemon restart and an export imported on a clean data folder')
+            else:
+                print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
 
             # BigEq with the Headphones gains, HRTF off: the left impulse
             # response has the cookbook magnitude of the six bands (float64
