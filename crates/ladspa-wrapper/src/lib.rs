@@ -456,6 +456,49 @@ mod tests {
     }
 
     #[test]
+    fn ports_process_in_place_and_apart() {
+        let mut left = [1.0_f32, 2.0, 3.0];
+        let mut right = [10.0_f32, 20.0, 30.0];
+        let mut out_right = [0.0_f32; 3];
+        // A host hands one pointer to ports that share a buffer.
+        let in_place = left.as_mut_ptr();
+        let mut ports = Ports::<4>::default();
+        ports.connect(0, in_place);
+        ports.connect(1, right.as_mut_ptr());
+        ports.connect(2, in_place);
+        ports.connect(3, out_right.as_mut_ptr());
+        ports.connect(4, std::ptr::null_mut());
+        unsafe { ports.process([0, 1], [2, 3], 3, |[l, r]| (*l, *r) = (*r, *l)) };
+        assert_eq!((left, out_right), ([10.0, 20.0, 30.0], [1.0, 2.0, 3.0]));
+    }
+
+    #[test]
+    fn unconnected_ports_leave_output_alone() {
+        let mut input = [1.0_f32; 2];
+        let mut output = [5.0_f32; 2];
+        let mut ports = Ports::<3>::default();
+        ports.connect(0, input.as_mut_ptr());
+        ports.connect(2, output.as_mut_ptr());
+        unsafe {
+            ports.process([0, 1], [2, 2], 2, |frame| *frame = [0.0; 2]);
+            ports.copy(1, 2, 2, 1.0);
+        }
+        assert_eq!(output, [5.0; 2]);
+        assert_eq!(unsafe { ports.control(1, 0.7) }, 0.7);
+    }
+
+    #[test]
+    fn copy_scales_in_place() {
+        let mut buffer = [1.0_f32, -2.0];
+        let shared = buffer.as_mut_ptr();
+        let mut ports = Ports::<2>::default();
+        ports.connect(0, shared);
+        ports.connect(1, shared);
+        unsafe { ports.copy(0, 1, 2, 0.5) };
+        assert_eq!(buffer, [0.5, -1.0]);
+    }
+
+    #[test]
     fn panicking_new_returns_null() {
         assert!(unsafe { instantiate::<Probe>(std::ptr::null(), 8000) }.is_null());
     }
@@ -473,9 +516,12 @@ mod tests {
             probe(handle).fault_file = Some(file.clone());
             let mut input = [0.25_f32, -0.5, 1.0];
             let mut output = [0.0_f32; 3];
+            // The host's pointers, taken once: a new borrow of the arrays
+            // would invalidate the ones the instance holds.
+            let (input_ptr, output_ptr) = (input.as_mut_ptr(), output.as_mut_ptr());
             unsafe {
-                connect_port::<Probe>(handle, 0, input.as_mut_ptr());
-                connect_port::<Probe>(handle, 1, output.as_mut_ptr());
+                connect_port::<Probe>(handle, 0, input_ptr);
+                connect_port::<Probe>(handle, 1, output_ptr);
                 run::<Probe>(handle, 3);
             }
             assert_eq!(output, [0.5, -1.0, 2.0], "{entry}: healthy run");
@@ -484,7 +530,7 @@ mod tests {
             probe(handle).plugin.panic_in = entry;
             unsafe {
                 match entry {
-                    "connect_port" => connect_port::<Probe>(handle, 1, output.as_mut_ptr()),
+                    "connect_port" => connect_port::<Probe>(handle, 1, output_ptr),
                     "activate" => activate::<Probe>(handle),
                     _ => {}
                 }
@@ -498,8 +544,8 @@ mod tests {
             );
             assert_eq!(output, input, "{entry}: failing run");
 
-            input = [0.1, 0.2, 0.3];
             unsafe {
+                input_ptr.cast::<[f32; 3]>().write([0.1, 0.2, 0.3]);
                 activate::<Probe>(handle);
                 run::<Probe>(handle, 3);
             }
