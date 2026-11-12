@@ -1183,6 +1183,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A D-Bus failure carrying `e` and its causes.
+fn failed(e: anyhow::Error) -> zbus::fdo::Error {
+    zbus::fdo::Error::Failed(format!("{e:#}"))
+}
+
 /// Lock order: `updates` before `cache`, `head_model` or `voice`; `presets`
 /// before `profiles`. Every other lock is held alone, briefly.
 struct ServiceInner {
@@ -1708,8 +1713,7 @@ impl ServiceInner {
         self.store_model(&sofa);
         let model = HeadModel::Own { sofa };
         let id = model.id();
-        self.set_head_model(model)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
+        self.set_head_model(model).map_err(failed)?;
         Ok(id)
     }
 
@@ -1730,9 +1734,7 @@ impl ServiceInner {
                     "depth is 0 (off), 1 (Suave), 2 (Natural) or 3 (Intensa)".into(),
                 )
             })?;
-            return self
-                .apply_controls(&controls)
-                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")));
+            return self.apply_controls(&controls).map_err(failed);
         }
         let value = control_value(name, value).ok_or_else(|| {
             zbus::fdo::Error::InvalidArgs(format!(
@@ -1740,7 +1742,6 @@ impl ServiceInner {
             ))
         })?;
         if let Some((nodes, bluetooth)) = self.processed_nodes() {
-            let failed = |e: anyhow::Error| zbus::fdo::Error::Failed(format!("{e:#}"));
             if name == HRTF_MODE {
                 let previous = lock(&self.cache)[name];
                 crossfade_mode(&nodes, previous, value).map_err(failed)?;
@@ -1765,8 +1766,7 @@ impl ServiceInner {
                 .cloned()
                 .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no such profile '{name}'")))?
         };
-        self.apply_profile_inner(&profile, true)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+        self.apply_profile_inner(&profile, true).map_err(failed)
     }
 
     /// The device in use plays what Automático picks, without the controls
@@ -1783,8 +1783,7 @@ impl ServiceInner {
             .get(&automatic)
             .cloned()
             .ok_or_else(|| zbus::fdo::Error::Failed(format!("profile '{automatic}' is gone")))?;
-        self.apply_profile_inner(&profile, false)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+        self.apply_profile_inner(&profile, false).map_err(failed)
     }
 
     /// When Automático picks another profile for the device in use, play it
@@ -2261,9 +2260,7 @@ impl BigSoundService {
             ))
         })?;
         offload(&self.inner, move |inner| {
-            inner
-                .set_head_model(model)
-                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
+            inner.set_head_model(model).map_err(failed)?;
             inner.remember_adjustment();
             Ok(())
         })
@@ -2339,9 +2336,7 @@ impl BigSoundService {
         check_output_name(&device)?;
         offload(&self.inner, move |inner| {
             inner.answer(&device, |output| output.headphone = headphone);
-            inner
-                .reconcile()
-                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
+            inner.reconcile().map_err(failed)?;
             inner.follow_automatic()
         })
         .await
@@ -2361,9 +2356,7 @@ impl BigSoundService {
     /// user chose; on runs BigSound's chain inside it.
     async fn set_enabled(&self, enabled: bool) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
-            inner
-                .set_enabled(enabled)
-                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+            inner.set_enabled(enabled).map_err(failed)
         })
         .await
     }
@@ -2387,9 +2380,7 @@ impl BigSoundService {
                 voice.failure = None;
                 voice.ask_again = true;
             }
-            inner
-                .reconcile()
-                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+            inner.reconcile().map_err(failed)
         })
         .await
     }
@@ -2422,7 +2413,6 @@ impl BigSoundService {
                 voice.ask_again = true;
                 voice.programs.clone()
             };
-            let failed = |e: anyhow::Error| zbus::fdo::Error::Failed(format!("{e:#}"));
             save_voice_programs(&programs).map_err(failed)?;
             inner.reconcile().map_err(failed)
         })
@@ -2442,7 +2432,7 @@ impl BigSoundService {
             voice.filter = status.ok();
             drop(voice);
             inner.changed();
-            result.map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+            result.map_err(failed)
         })
         .await
     }
