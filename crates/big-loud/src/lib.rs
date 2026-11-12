@@ -66,6 +66,11 @@ const FLOOR_RMS_MS: f32 = 50.0;
 const SHARE_ATTACK_MS: f32 = 10.0;
 const SHARE_RELEASE_MS: f32 = 1000.0;
 
+/// How long the limiter stays on after it is turned off: the controls of
+/// the same update, here and in the modules before it, ramp with a 20 ms
+/// time constant and settle within five.
+const LIMITER_OFF_DELAY_MS: f32 = 100.0;
+
 /// Output limiter lookahead: 1.5 ms ramps the gain down ahead of a peak.
 const LOOKAHEAD_MS: f32 = 1.5;
 
@@ -159,7 +164,8 @@ pub struct LoudnessParams {
     /// level sooner after a peak: denser and louder. Longer pumps less.
     pub release_ms: f32,
     /// Off, the limiter only delays the audio: peaks pass unchanged, above
-    /// 0 dBFS when the input has them.
+    /// 0 dBFS when the input has them. Turned off while running, it holds
+    /// the ceiling for 100 ms more, until the update's other ramps settle.
     pub limiter: bool,
     /// Bypass the entire processor.
     pub bypass: bool,
@@ -360,6 +366,8 @@ struct LookaheadLimiter {
     ceiling: Smoothed,
     /// Off, every sample is allowed through and the gain recovers to unity.
     enabled: bool,
+    /// Samples left before a requested off takes effect; 0 when none is.
+    off_in: usize,
 }
 
 impl LookaheadLimiter {
@@ -382,6 +390,16 @@ impl LookaheadLimiter {
             gain: 1.0,
             ceiling: Smoothed::new(sample_rate, 10.0_f32.powf(ceiling_db / 20.0)),
             enabled: true,
+            off_in: 0,
+        }
+    }
+
+    fn set_enabled(&mut self, on: bool) {
+        if on {
+            self.enabled = true;
+            self.off_in = 0;
+        } else if self.enabled && self.off_in == 0 {
+            self.off_in = ((LIMITER_OFF_DELAY_MS * 0.001 * self.sample_rate) as usize).max(1);
         }
     }
 
@@ -404,6 +422,10 @@ impl LookaheadLimiter {
         // The average is exact up to rounding; the clamp absorbs that and a
         // ceiling lowered while a peak is in the delay line.
         let c = self.ceiling.tick();
+        if self.off_in > 0 {
+            self.off_in -= 1;
+            self.enabled = self.off_in > 0;
+        }
         let (l, r) = self.process_unclamped(l, r, c);
         if self.enabled {
             (l.clamp(-c, c), r.clamp(-c, c))
@@ -463,6 +485,10 @@ impl LookaheadLimiter {
         self.delay_pos = 0;
         self.gain = 1.0;
         self.ceiling.snap();
+        if self.off_in > 0 {
+            self.enabled = false;
+            self.off_in = 0;
+        }
     }
 }
 
@@ -505,7 +531,7 @@ impl LoudnessProcessor {
         self.mix.set(finite_clamp(p.mix, d.mix, 0.0, 1.0));
         self.compressor.set_amount(amount, ceiling_db);
         self.limiter.set_ceiling_db(ceiling_db);
-        self.limiter.enabled = p.limiter;
+        self.limiter.set_enabled(p.limiter);
         self.limiter
             .set_release_ms(finite_clamp(p.release_ms, d.release_ms, 5.0, 200.0));
     }
@@ -916,6 +942,50 @@ mod tests {
         }
         let worst = swings.iter().fold(0.0_f32, |a, &b| a.max(b));
         assert!(worst < 1.0, "gain moves {worst} dB within a note");
+    }
+
+    #[test]
+    fn limiter_off_waits_for_ramps() {
+        let on = LoudnessParams {
+            amount: 0.0,
+            ceiling_db: 0.0,
+            mix: 1.0,
+            release_ms: 10.0,
+            limiter: true,
+            bypass: false,
+        };
+        let mut p = LoudnessProcessor::new(SR, on);
+        let tone = |n: usize| -> Vec<(f32, f32)> {
+            (0..n)
+                .map(|i| {
+                    let x = 1.5 * (i as f32 * 220.0 * std::f32::consts::TAU / SR).sin();
+                    (x, x)
+                })
+                .collect()
+        };
+        process(&mut p, &tone(4800));
+        p.set_params(LoudnessParams {
+            limiter: false,
+            ..on
+        });
+        // Upstream controls change in the same update and ramp over
+        // 5 time constants of 20 ms: the ceiling holds that long.
+        let held = process(&mut p, &tone(4800));
+        let peak = |out: &[(f32, f32)]| {
+            out.iter()
+                .fold(0.0_f32, |m, &(l, r)| m.max(l.abs()).max(r.abs()))
+        };
+        assert!(
+            peak(&held) <= 1.0,
+            "peak {} while upstream ramps settle",
+            peak(&held)
+        );
+        let after = process(&mut p, &tone(4800));
+        assert!(
+            peak(&after) > 1.4,
+            "limiter still on: peak {}",
+            peak(&after)
+        );
     }
 
     #[test]
