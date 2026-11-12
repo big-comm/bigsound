@@ -228,6 +228,7 @@ version = "0.7.3"
 dependencies = [
  "anyhow",
  "clap",
+ "ladspa-wrapper",
  "libc",
  "serde",
  "serde_json",

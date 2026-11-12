@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+ladspa-wrapper = { path = "../ladspa-wrapper" }
 libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true

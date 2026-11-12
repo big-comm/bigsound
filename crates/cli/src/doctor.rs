@@ -157,7 +157,7 @@ fn descriptor_label(path: &Path) -> Result<String, String> {
         if symbol.is_null() {
             return Err("no ladspa_descriptor".into());
         }
-        let descriptor: extern "C" fn(std::ffi::c_ulong) -> *const LadspaHead =
+        let descriptor: extern "C" fn(std::ffi::c_ulong) -> *const ladspa_wrapper::Descriptor =
             std::mem::transmute(symbol);
         let head = descriptor(0);
         if head.is_null() || (*head).label.is_null() {
@@ -165,13 +165,6 @@ fn descriptor_label(path: &Path) -> Result<String, String> {
         }
         Ok(CStr::from_ptr((*head).label).to_string_lossy().into_owned())
     }
-}
-
-/// The first fields of a LADSPA descriptor.
-#[repr(C)]
-struct LadspaHead {
-    _unique_id: std::ffi::c_ulong,
-    label: *const std::ffi::c_char,
 }
 
 /// A variable of a process of this user, from `/proc/<pid>/environ`.
