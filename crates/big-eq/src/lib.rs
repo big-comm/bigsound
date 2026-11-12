@@ -49,25 +49,41 @@ fn band_coeffs(band: usize, sample_rate: f32, gain_db: f32) -> BiquadCoeffs {
     }
 }
 
-/// The summed gain in dB of the six bands set to `gains_db` at `freq`, as
-/// the filters run at `sample_rate`.
-pub fn response_db(sample_rate: f32, gains_db: [f32; BANDS], freq: f32) -> f64 {
-    let w = std::f64::consts::TAU * f64::from(freq) / f64::from(sample_rate);
-    let (z1, z2) = (unit(-w), unit(-2.0 * w));
-    (0..BANDS)
-        .map(|band| {
+/// The six bands set to some gains, as the filters run at a sample rate,
+/// for their summed response at many frequencies.
+pub struct Response {
+    sample_rate: f32,
+    /// Numerator and denominator of each band's transfer function.
+    bands: [([f64; 3], [f64; 3]); BANDS],
+}
+
+impl Response {
+    pub fn new(sample_rate: f32, gains_db: [f32; BANDS]) -> Self {
+        let bands = std::array::from_fn(|band| {
             let gain = finite_clamp(gains_db[band], 0.0, -MAX_GAIN_DB, MAX_GAIN_DB);
             let c = band_coeffs(band, sample_rate, gain);
-            let b = [f64::from(c.b0), f64::from(c.b1), f64::from(c.b2)];
-            let a = [1.0, f64::from(c.a1), f64::from(c.a2)];
-            let magnitude = |k: [f64; 3]| {
-                let re = k[0] + k[1] * z1.0 + k[2] * z2.0;
-                let im = k[1] * z1.1 + k[2] * z2.1;
-                re.hypot(im)
-            };
-            20.0 * (magnitude(b) / magnitude(a)).log10()
-        })
-        .sum()
+            (
+                [f64::from(c.b0), f64::from(c.b1), f64::from(c.b2)],
+                [1.0, f64::from(c.a1), f64::from(c.a2)],
+            )
+        });
+        Self { sample_rate, bands }
+    }
+
+    /// The summed gain in dB of the bands at `freq`.
+    pub fn db_at(&self, freq: f32) -> f64 {
+        let w = std::f64::consts::TAU * f64::from(freq) / f64::from(self.sample_rate);
+        let (z1, z2) = (unit(-w), unit(-2.0 * w));
+        let magnitude = |k: [f64; 3]| {
+            let re = k[0] + k[1] * z1.0 + k[2] * z2.0;
+            let im = k[1] * z1.1 + k[2] * z2.1;
+            re.hypot(im)
+        };
+        self.bands
+            .iter()
+            .map(|&(b, a)| 20.0 * (magnitude(b) / magnitude(a)).log10())
+            .sum()
+    }
 }
 
 /// `e^(i·angle)` as (re, im).
@@ -227,8 +243,9 @@ mod tests {
         let gains = [-3.0, 2.0, 4.0, 1.5, 0.0, -1.5];
         let freqs = [50.0, 100.0, 300.0, 1000.0, 3000.0, 6000.0, 12000.0, 16000.0];
         let expected = [-2.752, -1.209, 2.379, 4.377, 2.01, 0.489, -0.669, -1.323];
+        let response = Response::new(48000.0, gains);
         for (freq, want) in freqs.iter().zip(expected) {
-            let got = response_db(48000.0, gains, *freq);
+            let got = response.db_at(*freq);
             assert!(
                 (got - want).abs() < 0.005,
                 "{freq} Hz: {got:.4} dB vs {want} dB"

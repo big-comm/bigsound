@@ -628,6 +628,7 @@ fn curve(
     let y = |db: f64| {
         (track.0 + (track.1 - track.0) * (max - db) / (2.0 * max)).clamp(1.0, height - 1.0)
     };
+    let response = big_eq::Response::new(RATE, gains);
     let mut points = Vec::new();
     for pair in anchors.windows(2) {
         let ((f1, x1), (f2, x2)) = (pair[0], pair[1]);
@@ -635,14 +636,11 @@ fn curve(
         for step in 0..STEPS {
             let t = f64::from(step) / f64::from(STEPS);
             let freq = f64::from(f1) * (f64::from(f2) / f64::from(f1)).powf(t);
-            points.push((
-                x1 + (x2 - x1) * t,
-                y(big_eq::response_db(RATE, gains, freq as f32)),
-            ));
+            points.push((x1 + (x2 - x1) * t, y(response.db_at(freq as f32))));
         }
     }
     let (_, last) = anchors[anchors.len() - 1];
-    points.push((last, y(big_eq::response_db(RATE, gains, AXIS_HZ.1))));
+    points.push((last, y(response.db_at(AXIS_HZ.1))));
     Some(points)
 }
 
@@ -860,12 +858,13 @@ impl Equalizer {
             ));
             return;
         }
+        let response = big_eq::Response::new(RATE, gains);
         let (mut low, mut high) = (f64::MAX, f64::MIN);
         let steps = 400;
         for step in 0..=steps {
             let t = f64::from(step) / f64::from(steps);
             let freq = f64::from(AXIS_HZ.0) * (f64::from(AXIS_HZ.1) / f64::from(AXIS_HZ.0)).powf(t);
-            let db = big_eq::response_db(RATE, gains, freq as f32);
+            let db = response.db_at(freq as f32);
             low = low.min(db);
             high = high.max(db);
         }
