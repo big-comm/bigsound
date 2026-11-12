@@ -1,4 +1,4 @@
-//! BigEq — six fixed equalizer bands ahead of BigLoud's limiter.
+//! BigEq: six fixed equalizer bands ahead of BigLoud's limiter.
 //!
 //! A low shelf at 100 Hz, peaks at 300 Hz, 1 kHz, 3 kHz and 6 kHz (Q 1) and
 //! a high shelf at 12 kHz (Q 0.707, the cookbook's S = 1), each ±12 dB, RBJ

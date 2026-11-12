@@ -1,14 +1,14 @@
-//! BigSound daemon — exposes the controls of BigSound's filter graphs over
+//! BigSound daemon: exposes the controls of BigSound's filter graphs over
 //! D-Bus (for GUI / CLI clients) and applies per-device tuning profiles to
 //! the device the system plays on.
 //!
-//!   client (GUI/CLI)  ── D-Bus ──►  daemon  ── pw-cli / pactl ──►  PipeWire
-//!                                     │
-//!                                     ├── in-memory controls (source of truth)
-//!                                     ├── profiles dir (JSON files)
-//!                                     └── events: `pactl -f json subscribe`,
-//!                                         coalesced for 250 ms, then one
-//!                                         reconcile
+//! Clients talk to it over D-Bus; it drives PipeWire with `pw-cli` and
+//! `pactl`. It holds:
+//!
+//! - the controls in memory, as the source of truth;
+//! - the profiles directory of JSON files;
+//! - the events of `pactl -f json subscribe`, coalesced for 250 ms into one
+//!   reconcile.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
 //! Bluetooth sink while the processing node exists (see `pipewire.rs`);
@@ -921,7 +921,7 @@ fn automatic_profile<'a>(
 /// What a device remembered as `entry` plays, and whether the person chose
 /// it: the profile chosen with the controls they changed, or `automatic`
 /// with the controls changed on it. A chosen profile that is gone, or
-/// changes made on an automatic choice that is no longer Automático's,
+/// changes made on an automatic choice other than Automático's current one,
 /// leave `automatic` as it is.
 fn restore(
     profiles: &HashMap<String, Profile>,

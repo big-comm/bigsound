@@ -274,9 +274,9 @@ pub struct Route {
     pub volume: Volume,
     /// Whether there is anything plugged into it.
     pub available: Availability,
-    /// The card's own ranking. Used to order the sockets it offers, so the
+    /// The card's own ranking, which orders the sockets it offers: the
     /// headphones come above the line in on every machine that ranks them that
-    /// way rather than in whatever order the pod arrived.
+    /// way, whatever order the pod arrived in.
     pub priority: i32,
     /// The profiles this socket exists in. **Empty means "whatever is selected
     /// now"**: the active `Route` param does not repeat it.

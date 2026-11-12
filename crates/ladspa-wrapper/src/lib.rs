@@ -174,7 +174,7 @@ pub unsafe fn descriptor_or_null(index: c_ulong, descriptor: &'static Descriptor
     .unwrap_or(std::ptr::null())
 }
 
-// Guarded entry points -------------------------------------------------------
+// Guarded entry points.
 
 /// One plugin instance, driven by the entry points below.
 pub trait Plugin {

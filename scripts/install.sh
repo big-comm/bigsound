@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install BigSound for the current user — builds the LADSPA plugins and
+# Install BigSound for the current user: builds the LADSPA plugins and
 # installs them with the WirePlumber script and configuration that run the
 # BigSound chain inside the output devices, the daemon and the app. Nothing
 # needs sudo.
@@ -15,7 +15,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIGSOUND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # Honour CARGO_TARGET_DIR (useful when the checkout lives in a
-# cloud-synced folder — keeps gigabytes of build artifacts out of sync).
+# cloud-synced folder: it keeps gigabytes of build artifacts out of sync).
 TARGET_DIR="${CARGO_TARGET_DIR:-$BIGSOUND_DIR/target}"
 LADSPA_DIR="$HOME/.local/lib/ladspa"
 WP_CONF_DIR="$HOME/.config/wireplumber/wireplumber.conf.d"
@@ -39,14 +39,14 @@ ok()  { echo -e "${C_OK}✓${C_RST} $*"; }
 err() { echo -e "${C_ERR}✗${C_RST} $*" >&2; }
 step(){ echo -e "${C_DIM}▸${C_RST} $*"; }
 
-# 1. Build ----------------------------------------------------------------
+# 1. Build
 step "compilando workspace em release..."
 cd "$BIGSOUND_DIR"
 TARGET_DIR="$(realpath -m "$TARGET_DIR")"
 cargo build --workspace --release --locked --quiet
 ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
 
-# 2. Remove the audio engine of earlier versions --------------------------
+# 2. Remove the audio engine of earlier versions
 # It ran the chain in a PipeWire process of its own, as a "BigSound" sink.
 if [[ -e "$SYSTEMD_DIR/bigsound-filter-chain.service" ]]; then
     systemctl --user disable --now bigsound-filter-chain.service >/dev/null 2>&1 || true
@@ -61,7 +61,7 @@ if [[ -e "$LEGACY_CONF" ]]; then
     ok "configuração antiga removida: $LEGACY_CONF"
 fi
 
-# 3. Plugins, HRTF responses and the WirePlumber script -------------------
+# 3. Plugins, HRTF responses and the WirePlumber script
 install -d -m 755 "$LADSPA_DIR" "$HRIR_DIR" "$WP_CONF_DIR" "$WP_SCRIPT_DIR" "$ENVIRONMENT_DIR"
 for name in bass clarity space cross eq loud; do
     install -m 755 "$TARGET_DIR/release/libbig_$name.so" "$LADSPA_DIR/big_$name.so"
@@ -83,7 +83,7 @@ printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DI
     > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"
 ok "plugins em $LADSPA_DIR/, configuração em $WP_CONF_DIR/80-bigsound.conf"
 
-# 4. Install binaries (daemon, CLI, GTK app) ------------------------------
+# 4. Install binaries (daemon, CLI, GTK app)
 # `install` does an atomic unlink+copy so a currently-running daemon
 # doesn't trigger ETXTBSY ("Text file busy") on subsequent runs.
 mkdir -p "$BIN_DIR"
@@ -98,7 +98,7 @@ install -m 755 "$CLI_BUILT"    "$BIN_DIR/bigsound"
 install -m 755 "$APP_BUILT"    "$BIN_DIR/bigsound-app"
 ok "binários instalados em $BIN_DIR/ (bigsound-daemon, bigsound, bigsound-app)"
 
-# 4a. Install .desktop entry so GNOME activities lists "BigSound" --------
+# 4a. Install .desktop entry so GNOME activities lists "BigSound"
 mkdir -p "$APPS_DIR"
 install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.desktop" "$APPS_DIR/"
 update-desktop-database "$APPS_DIR" 2>/dev/null || true
@@ -107,7 +107,7 @@ install -Dm 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.met
     "$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml"
 ok "metadados AppStream instalados em $METAINFO_DIR/"
 
-# 4a.1. Install application icons (full-colour + symbolic) ---------------
+# 4a.1. Install application icons (full-colour + symbolic)
 ICON_SCALABLE="$ICON_BASE/scalable/apps"
 ICON_SYMBOLIC="$ICON_BASE/symbolic/apps"
 mkdir -p "$ICON_SCALABLE" "$ICON_SYMBOLIC"
@@ -118,7 +118,7 @@ install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/icons/com.bigcommunity.BigSoun
 gtk-update-icon-cache -f -t "$ICON_BASE" 2>/dev/null || true
 ok "ícone instalado em $ICON_SCALABLE/ (full colour) e $ICON_SYMBOLIC/ (symbolic)"
 
-# 4a.2. Compile + install translation catalogs ---------------------------
+# 4a.2. Compile + install translation catalogs
 # `.po` (source) → `.mo` (binary), one per locale. Strings live in
 # crates/gtk-app/po/ and target /usr/share/locale/<LANG>/LC_MESSAGES/
 # (system) or ~/.local/share/locale/<LANG>/LC_MESSAGES/ (user). The GTK
@@ -139,7 +139,7 @@ else
     err "msgfmt não encontrado — instale 'gettext' para ter traduções (a UI vai ficar em inglês)"
 fi
 
-# 4b. Install bundled profiles ------------------------------------------
+# 4b. Install bundled profiles
 # Bundled profiles (00-/10-/20-/30-/40-*.json) are always overwritten so
 # the user gets pattern fixes from upgrades. User-saved profiles
 # (99-user-*.json) are NEVER touched.
@@ -153,7 +153,7 @@ for src in "$BIGSOUND_DIR/crates/daemon/data/profiles/"*.json; do
 done
 ok "$PROFILE_COUNT profile(s) bundled atualizados em $PROFILES_DIR/ (user 99-user-*.json preservados)"
 
-# 5. Install systemd user unit + (re)start the daemon ---------------------
+# 5. Install systemd user unit + (re)start the daemon
 # The canonical unit file ships with ExecStart=/usr/bin/bigsound-daemon
 # (correct for packaged installs). For this user-local install, patch the
 # path to point at $HOME/.local/bin/bigsound-daemon where install -m 755
@@ -175,7 +175,7 @@ else
     exit 1
 fi
 
-# 6. Next steps -----------------------------------------------------------
+# 6. Next steps
 echo
 echo -e "O BigSound processa a saída escolhida no ${C_OK}menu de som${C_RST}, sem criar outra saída."
 echo -e "Para ativar, saia e entre de novo na sessão, ou rode:"

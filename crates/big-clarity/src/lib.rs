@@ -1,4 +1,4 @@
-//! BigClarity — treble exciter.
+//! BigClarity: treble exciter.
 //!
 //! Adds "air" and "presence" by synthesising the 2nd harmonic of the
 //! high-mid band, as classic exciters do. The band above `target_freq` is

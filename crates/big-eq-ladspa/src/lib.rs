@@ -1,4 +1,4 @@
-//! LADSPA wrapper for BigEq — stereo plugin (2 in / 2 out), six gains.
+//! LADSPA wrapper for BigEq: stereo plugin (2 in / 2 out), six gains.
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]

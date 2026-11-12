@@ -401,7 +401,7 @@ impl LookaheadLimiter {
         self.ceiling.set(10.0_f32.powf(db / 20.0));
     }
 
-    /// Changes how fast the gain recovers from where it is now.
+    /// Changes how fast the gain recovers from its current value.
     fn set_release_ms(&mut self, ms: f32) {
         self.release_coef = release_coef(self.sample_rate, ms);
     }
@@ -542,9 +542,9 @@ impl LoudnessProcessor {
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         // Sanitise NaN/Inf at the audio boundary. Without this, a single
-        // upstream glitch poisons `Compressor::gain_db` and
-        // the limiter gain permanently — every subsequent sample
-        // would come out NaN until `reset()` is called. The D-Bus boundary
+        // upstream glitch poisons `Compressor::gain_db` and the limiter gain
+        // permanently: every subsequent sample would come out NaN until
+        // `reset()` is called. The D-Bus boundary
         // already rejects non-finite parameter writes; this is the
         // equivalent for the audio path.
         let (l, r) = (
