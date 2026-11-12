@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use crate::route::{Profile, Route, Volume};
+use crate::route::{BluetoothCodec, Profile, Route, Volume};
 
 /// PipeWire's own id for a live object. **Runtime only**: ids are reused after
 /// an object goes away, so nothing may be persisted under one.
@@ -333,6 +333,11 @@ pub struct Graph {
     active_profiles: HashMap<GlobalId, i32>,
     /// The cards, by registry id.
     devices: HashMap<GlobalId, Device>,
+    /// The codecs each Bluetooth card offers in its current profile, and the
+    /// one it is using. Beside the cards rather than in them, because a card is
+    /// replaced whole whenever it re-describes itself.
+    bluetooth_codecs: HashMap<GlobalId, Vec<BluetoothCodec>>,
+    bluetooth_codec: HashMap<GlobalId, u32>,
     /// A node's own level, for the nodes that keep one: streams, loopbacks,
     /// filter outputs. Hardware keeps its level on the route instead.
     volumes: HashMap<GlobalId, Volume>,
@@ -430,6 +435,29 @@ impl Graph {
     /// Every card, in no particular order.
     pub fn cards(&self) -> impl Iterator<Item = &Device> {
         self.devices.values()
+    }
+
+    /// Record the codecs a Bluetooth card offers in its current profile.
+    pub fn set_bluetooth_codecs(&mut self, card: GlobalId, codecs: Vec<BluetoothCodec>) {
+        self.bluetooth_codecs.insert(card, codecs);
+    }
+
+    /// Record the codec a Bluetooth card is using.
+    pub fn set_bluetooth_codec(&mut self, card: GlobalId, codec: u32) {
+        self.bluetooth_codec.insert(card, codec);
+    }
+
+    /// The codecs a Bluetooth card can switch between without changing
+    /// profile, in the card's order. Empty for any other card.
+    #[must_use]
+    pub fn bluetooth_codecs(&self, card: GlobalId) -> &[BluetoothCodec] {
+        self.bluetooth_codecs.get(&card).map_or(&[], Vec::as_slice)
+    }
+
+    /// The codec a Bluetooth card is using, by [`BluetoothCodec::id`].
+    #[must_use]
+    pub fn bluetooth_codec(&self, card: GlobalId) -> Option<u32> {
+        self.bluetooth_codec.get(&card).copied()
     }
 
     /// Which job a card is doing, once it has said.
@@ -629,6 +657,8 @@ impl Graph {
         self.offered.retain(|(device, _), _| *device != id);
         self.profiles.retain(|(device, _), _| *device != id);
         self.active_profiles.remove(&id);
+        self.bluetooth_codecs.remove(&id);
+        self.bluetooth_codec.remove(&id);
         // A node that goes away takes its ports and links with it. PipeWire does
         // send the removals, but not always before the next question is asked,
         // and a link to a node that is gone is a path to nowhere.

@@ -180,6 +180,15 @@ pub enum AudioCommand {
         /// The formats the receiver decodes.
         codecs: Vec<crate::Iec958Codec>,
     },
+    /// Switch a Bluetooth card to another codec of its current profile, one
+    /// from [`Graph::bluetooth_codecs`]. A codec of another family (a call
+    /// codec while in high fidelity) is a profile change: [`Self::ChooseProfile`].
+    SetBluetoothCodec {
+        /// The card, as the last [`Graph`] numbered it.
+        card: GlobalId,
+        /// The codec's [`crate::BluetoothCodec::id`].
+        codec: u32,
+    },
     /// Take a stream off the server. Not a mute: the program loses the stream
     /// and decides for itself what to do next.
     End {
@@ -666,6 +675,21 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 _ => log::info!("audio: card {card} has no passthrough socket {route}"),
             }
         }
+        AudioCommand::SetBluetoothCodec { card, codec } => {
+            let offered = building
+                .graph
+                .borrow()
+                .bluetooth_codecs(*card)
+                .iter()
+                .any(|known| known.id == *codec);
+            let watched = building.watched.borrow();
+            match (offered, watched.get(card)) {
+                (true, Some(Watched::Device { proxy, .. })) => {
+                    write_param(proxy, ParamType::Props, route::bluetooth_codec_pod(*codec))
+                }
+                _ => log::info!("audio: card {card} does not offer codec {codec}"),
+            }
+        }
         AudioCommand::End { node } => {
             if let Some(registry) = building.registry.borrow().as_ref() {
                 let _ = registry.destroy_global(*node);
@@ -1034,6 +1058,17 @@ const PARAMS: [ParamType; 4] = [
     ParamType::EnumProfile,
 ];
 
+/// A BlueZ card is also asked which codecs it offers and which one it uses;
+/// other cards publish no codec, so they are not asked.
+const BLUETOOTH_PARAMS: [ParamType; 6] = [
+    ParamType::Route,
+    ParamType::EnumRoute,
+    ParamType::Profile,
+    ParamType::EnumProfile,
+    ParamType::PropInfo,
+    ParamType::Props,
+];
+
 /// Follow a card's routes, which is to say the volume and mute of everything
 /// with real hardware behind it.
 fn watch_device(
@@ -1046,6 +1081,14 @@ fn watch_device(
         return;
     };
     let id = global.id;
+    let params: &'static [ParamType] = if global
+        .props
+        .is_some_and(|props| props.get(*pw::keys::DEVICE_API) == Some("bluez5"))
+    {
+        &BLUETOOTH_PARAMS
+    } else {
+        &PARAMS
+    };
     let listener = device
         .add_listener_local()
         // **A card does not push its routes.** Writing a volume to a route
@@ -1082,8 +1125,8 @@ fn watch_device(
                     // profile, and which sockets are reachable at all; asking
                     // only for `Route` left the applet still offering the
                     // analogue jack of a card that had stopped having one.
-                    for kind in PARAMS {
-                        proxy.enum_params(0, Some(kind), 0, u32::MAX);
+                    for kind in params {
+                        proxy.enum_params(0, Some(*kind), 0, u32::MAX);
                     }
                 }
             }
@@ -1123,15 +1166,25 @@ fn watch_device(
                             building.graph.borrow_mut().upsert_profile(id, profile);
                         }
                     }
+                    ParamType::PropInfo => {
+                        if let Some(codecs) = route::bluetooth_codecs_from_pod(param) {
+                            building.graph.borrow_mut().set_bluetooth_codecs(id, codecs);
+                        }
+                    }
+                    ParamType::Props => {
+                        if let Some(codec) = route::bluetooth_codec_from_pod(param) {
+                            building.graph.borrow_mut().set_bluetooth_codec(id, codec);
+                        }
+                    }
                     _ => return,
                 }
                 building.changed(&core);
             }
         })
         .register();
-    device.subscribe_params(&PARAMS);
-    for kind in PARAMS {
-        device.enum_params(0, Some(kind), 0, u32::MAX);
+    device.subscribe_params(params);
+    for kind in params {
+        device.enum_params(0, Some(*kind), 0, u32::MAX);
     }
     building.watched.borrow_mut().insert(
         id,
