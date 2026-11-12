@@ -1197,7 +1197,7 @@ struct ServiceInner {
     profiles: Mutex<HashMap<String, Profile>>,
     /// Serializes changes to the user presets' files.
     presets: Mutex<()>,
-    active_profile: Mutex<Option<String>>,
+    active_profile: Mutex<String>,
     /// The person chose the active profile for the listening device;
     /// `false` while it plays what Automático picks. Set with
     /// `active_profile`, under `updates`.
@@ -1235,7 +1235,7 @@ impl ServiceInner {
             profiles: Mutex::new(load_profiles()),
             presets: Mutex::new(()),
             // PARAMS holds the BigSound profile's values.
-            active_profile: Mutex::new(Some("BigSound".to_string())),
+            active_profile: Mutex::new("BigSound".to_string()),
             chosen: AtomicBool::new(false),
             listening_device: Mutex::new(None),
             device: Mutex::new(None),
@@ -1281,9 +1281,7 @@ impl ServiceInner {
         let Some(device) = lock(&self.listening_device).clone() else {
             return;
         };
-        let Some(profile) = lock(&self.active_profile).clone() else {
-            return;
-        };
+        let profile = lock(&self.active_profile).clone();
         let cache = lock(&self.cache).clone();
         let model = lock(&self.head_model).clone();
         let Some((changes, head_model)) = lock(&self.profiles).get(&profile).map(|base| {
@@ -1312,7 +1310,7 @@ impl ServiceInner {
     }
 
     fn state(&self) -> State {
-        let profile = lock(&self.active_profile).clone().unwrap_or_default();
+        let profile = lock(&self.active_profile).clone();
         let mut parameters = lock(&self.cache).clone();
         let head_model = lock(&self.head_model).clone();
         let (profiles, user_profiles, profile_modified) = {
@@ -1633,7 +1631,7 @@ impl ServiceInner {
         );
         lock(&self.cache).extend(choice.profile.params);
         *lock(&self.head_model) = choice.profile.hrtf.model;
-        *lock(&self.active_profile) = Some(choice.profile.name);
+        *lock(&self.active_profile) = choice.profile.name;
         self.chosen.store(choice.chosen, Ordering::Release);
     }
 
@@ -1670,7 +1668,7 @@ impl ServiceInner {
         {
             let _update = lock(&self.updates);
             self.apply_controls(&profile.params)?;
-            *lock(&self.active_profile) = Some(profile.name.clone());
+            *lock(&self.active_profile) = profile.name.clone();
             self.chosen.store(chosen, Ordering::Release);
         }
         self.set_head_model(profile.hrtf.model.clone())
@@ -1797,10 +1795,7 @@ impl ServiceInner {
             .map(|device| device.automatic.clone())
             .unwrap_or_default();
         let active = lock(&self.active_profile).clone();
-        if self.chosen.load(Ordering::Acquire)
-            || automatic.is_empty()
-            || active.as_deref() == Some(automatic.as_str())
-        {
+        if self.chosen.load(Ordering::Acquire) || automatic.is_empty() || active == automatic {
             return Ok(());
         }
         self.use_automatic()?;
@@ -1823,7 +1818,7 @@ impl ServiceInner {
 
     /// The target of the profile in use, else of Automático's pick.
     fn target_in_use(&self) -> Option<Target> {
-        let active = lock(&self.active_profile).clone().unwrap_or_default();
+        let active = lock(&self.active_profile).clone();
         let automatic = lock(&self.device)
             .as_ref()
             .map(|device| device.automatic.clone())
@@ -1929,8 +1924,8 @@ impl ServiceInner {
             self.persist_adjustments();
         }
         let mut active = lock(&self.active_profile);
-        if active.as_deref() == Some(old) {
-            *active = Some(new.to_string());
+        if *active == old {
+            *active = new.to_string();
         }
         Ok(())
     }
@@ -2521,8 +2516,7 @@ impl BigSoundService {
         self.inner
             .active_profile
             .lock()
-            .ok()
-            .and_then(|g| g.clone())
+            .map(|active| active.clone())
             .unwrap_or_default()
     }
 }
