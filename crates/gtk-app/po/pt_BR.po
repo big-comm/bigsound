@@ -845,110 +845,158 @@ msgstr "Neutro"
 msgid "No enhancement; depth and adjustments start off"
 msgstr "Sem realce; profundidade e ajustes começam desligados"
 
-msgid "Light filter"
-msgstr "Filtro leve"
-
-msgid "High quality"
-msgstr "Alta qualidade"
-
-msgid "DFN3: clear voices at the lowest processing cost."
-msgstr "DFN3: vozes limpas com o menor custo de processamento."
-
-msgid "DPDFNet: the strongest cleanup, with more processing."
-msgstr "DPDFNet: a limpeza mais forte, com mais processamento."
-
-msgid "Unknown program"
-msgstr "Programa desconhecido"
-
-msgid "{program} – audio {number}"
-msgstr "{program} – áudio {number}"
-
-msgid "Needs the BigLinux microphone app"
-msgstr "Requer o aplicativo de microfone do BigLinux"
-
-msgid "Voice cleanup uses the noise filter of the BigLinux microphone app. Install or update the biglinux-noise-reduction-pipewire package."
-msgstr "A limpeza de voz usa o filtro de ruído do aplicativo de microfone do BigLinux. Instale ou atualize o pacote biglinux-noise-reduction-pipewire."
-
-msgid "Voice cleanup is not active yet"
-msgstr "A limpeza de voz ainda não está ativa"
-
-msgid "BigSound's part of the audio system has not loaded. Log out and back in, or run: systemctl --user restart wireplumber.service"
-msgstr "A parte do BigSound no sistema de áudio não foi carregada. Saia e entre de novo na sessão, ou execute: systemctl --user restart wireplumber.service"
-
-msgid "The noise filter failed"
-msgstr "O filtro de ruído falhou"
-
-msgid "Turn a program off and on to try again."
-msgstr "Desligue e ligue um programa para tentar de novo."
-
-msgid "Starting the noise filter"
-msgstr "Iniciando o filtro de ruído"
-
-msgid "The chosen programs play without cleaning until it runs."
-msgstr "Os programas escolhidos tocam sem limpeza até ele começar."
-
-msgid "Cleaning the chosen programs"
-msgstr "Limpando os programas escolhidos"
-
-msgid "Turn a program off to hear it as it is."
-msgstr "Desligue um programa para ouvi-lo como está."
-
-msgid "Off"
-msgstr "Desligada"
-
-msgid "Turn on a program below to clean its voices."
-msgstr "Ligue um programa abaixo para limpar as vozes dele."
-
-msgid "Removes background noise from the voices of the programs and browser tabs you choose. Everything else plays as it is."
-msgstr "Remove o ruído de fundo das vozes nos programas e abas do navegador que você escolher. O restante toca como está."
-
 msgid "Playing now"
 msgstr "Tocando agora"
-
-msgid "No program is playing sound"
-msgstr "Nenhum programa está tocando som"
-
-msgid "Programs and browser tabs appear here while they play."
-msgstr "Programas e abas do navegador aparecem aqui enquanto tocam."
-
-msgid "Remembered programs"
-msgstr "Programas lembrados"
-
-msgid "Their voices are cleaned every time they play."
-msgstr "As vozes deles são limpas sempre que tocam."
-
-msgid "Noise filter"
-msgstr "Filtro de ruído"
-
-msgid "Applies to every program whose voices are cleaned."
-msgstr "Vale para todos os programas com limpeza de voz."
-
-msgid "Model"
-msgstr "Modelo"
 
 msgid "Intensity"
 msgstr "Intensidade"
 
-msgid "How much noise is removed"
-msgstr "Quanto ruído é removido"
+msgid "Always the device in use (now {device})"
+msgstr "Sempre o dispositivo em uso (agora {device})"
 
-msgid "Combines the channels: less processing, no stereo separation"
-msgstr "Combina os canais: menos processamento, sem separação estéreo"
+msgid "Microphones"
+msgstr "Microfones"
 
-msgid "Clean the voices of {stream}"
-msgstr "Limpar as vozes de {stream}"
+msgid "What plays"
+msgstr "O que toca"
 
-msgid "Remember for {program}"
-msgstr "Lembrar para {program}"
+msgid "No program playing sound"
+msgstr "Nenhum programa tocando som"
 
-msgid "Remember"
-msgstr "Lembrar"
+msgid "System sounds"
+msgstr "Sons do sistema"
 
-msgid "Remember for this program"
-msgstr "Lembrar para este programa"
+msgid "Alerts and notices of the desktop"
+msgstr "Avisos e alertas da área de trabalho"
 
-msgid "Forget"
-msgstr "Esquecer"
+msgid "Highlight the voice"
+msgstr "Destacar a voz"
 
-msgid "Forget {program}"
-msgstr "Esquecer {program}"
+msgid "Reduces noise, music and background sounds in the programs with Voice on. Quality, intensity and mono apply to every program with its voice highlighted."
+msgstr "Reduz ruído, música e sons de fundo nos programas com o botão Voz ligado. Qualidade, intensidade e mono valem para todos os programas com voz destacada."
+
+msgid "Quality"
+msgstr "Qualidade"
+
+msgid "Economy"
+msgstr "Econômica"
+
+msgid "Uses less processing"
+msgstr "Usa menos processador"
+
+msgid "Maximum"
+msgstr "Máxima"
+
+msgid "Cleans the voice better"
+msgstr "Limpa melhor a voz"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "Qualidade do destaque de voz dos programas"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr "Junta os dois lados num só e usa metade do processamento"
+
+msgid "Mono in the filter"
+msgstr "Mono no filtro"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "Intensidade do destaque de voz dos programas"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "Ajustes do destaque de voz dos programas"
+
+msgid "Recording"
+msgstr "Gravando"
+
+msgid "No program recording"
+msgstr "Nenhum programa gravando"
+
+msgid "Highlighting the voice needs the BigLinux Microphone app."
+msgstr "Destacar a voz requer o app Microfone do BigLinux."
+
+msgid "Highlighting the voice starts at the next login."
+msgstr "Destacar a voz passa a funcionar no próximo login."
+
+msgid "The voice filter failed. Turn Voice off and on to try again."
+msgstr "O filtro de voz falhou. Desligue e ligue a Voz para tentar de novo."
+
+msgid "Install"
+msgstr "Instalar"
+
+msgid "Starting the voice filter"
+msgstr "Iniciando o filtro de voz"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr "Reduz ruído e sons de fundo em {programs}"
+
+msgid "Voice off in {program}"
+msgstr "Voz desligada no {program}"
+
+msgid "{count} recording"
+msgstr "{count} gravando"
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Reduces noise, music and background sounds in this program"
+msgstr "Reduz ruído, música e sons de fundo neste programa"
+
+msgid "{media} · Paused"
+msgstr "{media} · Pausado"
+
+msgid "recording of {program}"
+msgstr "gravação do {program}"
+
+msgid "Pause {program}"
+msgstr "Pausar {program}"
+
+msgid "Play {program}"
+msgstr "Tocar {program}"
+
+msgid "Highlight the voice in {program}"
+msgstr "Destacar a voz em {program}"
+
+msgid "In every tab of {program}"
+msgstr "Em todas as abas do {program}"
+
+msgid "Highlights the voice in every tab of {program}, now and next time"
+msgstr "Destaca a voz em todas as abas do {program}, agora e nas próximas vezes"
+
+msgid "Always in {program}"
+msgstr "Sempre no {program}"
+
+msgid "Highlights the voice in {program} every time it plays"
+msgstr "Destaca a voz no {program} sempre que ele tocar"
+
+msgid "Voice on"
+msgstr "Voz ligada"
+
+msgid "Input of {program}"
+msgstr "Entrada de {program}"
+
+msgid "Records from {device}"
+msgstr "Grava de {device}"
+
+msgid "Output of {program}"
+msgstr "Saída de {program}"
+
+msgid "Plays on {device}"
+msgstr "Toca em {device}"
+
+msgid ", through the voice filter on the device in use"
+msgstr ", pelo filtro de voz no dispositivo em uso"
+
+msgid ", the device in use"
+msgstr ", o dispositivo em uso"
+
+msgid ", chosen for {program}"
+msgstr ", escolhido para o {program}"
+
+msgid "None"
+msgstr "Nenhum"
+
+msgid "Volume of this recording: how much {program} hears of what plays"
+msgstr "Volume desta gravação: quanto o {program} ouve do que toca"
+
+msgid "Volume of this recording: how much {program} hears of you"
+msgstr "Volume desta gravação: quanto o {program} ouve de você"

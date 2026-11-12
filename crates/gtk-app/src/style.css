@@ -54,6 +54,7 @@ banner.error { --banner-color: var(--error-bg-color); }
 /* A menu of buttons, laid out as a menu model's. */
 popover.menu .menu-item { font-weight: normal; padding: 0 12px; min-height: 32px; }
 popover.menu separator { margin: 6px 0; }
+popover.menu .menu-heading { margin: 6px 12px 2px; }
 
 toggle-group.small > toggle { min-height: 24px; padding: 0 8px; }
 .depth-box { padding: 10px 12px; }
@@ -109,3 +110,11 @@ list.strip-details .formats { padding: 10px 12px; }
 .card-row { padding: 6px 12px; min-height: 38px; }
 .card-extra { padding: 4px 0 4px 56px; }
 .card-extra button.link { padding: 0; }
+/* Voz on is filled: the filter's effect cannot be seen, so the button
+   carries it. A program sent away from the device in use is tinted. */
+button.tool.voice:checked { background-color: @accent_bg_color; color: @accent_fg_color; }
+menubutton.route > button { min-height: 30px; padding: 0 8px; font-weight: 700; }
+menubutton.route.pinned > button { color: @accent_color; }
+list.mixer > label.placeholder, list.mixer > row > label.placeholder { padding: 14px 12px; }
+.voice-header { margin: 0 2px; }
+.voice-filter { padding: 10px 12px; }

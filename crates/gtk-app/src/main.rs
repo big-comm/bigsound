@@ -22,11 +22,12 @@ mod controls;
 mod daemon;
 mod devices;
 mod mixer;
+mod mpris;
 mod naming;
 mod presets;
 mod processing;
+mod programs;
 mod targets;
-mod voice;
 use bigsound_audio::NodeKind;
 use client::{Client, Notice, Ui};
 use controls::Controls;
@@ -44,6 +45,7 @@ const PAGES: [(&str, &str); 5] = [
     ("input", n("Input")),
     ("cards", n("Cards and profiles")),
 ];
+const PROGRAMS_PAGE: u32 = 1;
 const OUTPUT_PAGE: u32 = 2;
 const INPUT_PAGE: u32 = 3;
 
@@ -239,7 +241,6 @@ fn build_window(app: &adw::Application) {
     let processing = processing::Processing::new(&controls, &presets, &shown, &dispatch, &updating);
     let advanced = Rc::new(advanced::Advanced::new(&controls, &presets));
     let equalizer = advanced::Equalizer::new(&controls, &dispatch);
-    let voice = voice::VoicePage::new(dispatch.clone(), updating.clone());
 
     // Processamento and its subpages.
     let navigation = adw::NavigationView::new();
@@ -274,6 +275,7 @@ fn build_window(app: &adw::Application) {
     let audio = audio::Audio::new();
     let outputs = devices::Devices::new(NodeKind::Sink, &audio, &dispatch, &presets);
     let inputs = devices::Devices::new(NodeKind::Source, &audio, &dispatch, &presets);
+    let programs = programs::Programs::new(&audio, &dispatch, &toasts);
     let sidebar = adw::Sidebar::new();
     let cards = {
         let (sidebar, outputs, weak) = (
@@ -296,7 +298,10 @@ fn build_window(app: &adw::Application) {
     };
     let content = gtk::Stack::new();
     content.add_named(&navigation, Some(PAGES[0].0));
-    content.add_named(&content_view(&voice.page, None), Some(PAGES[1].0));
+    content.add_named(
+        &content_view(&programs.page, Some(&programs.banner)),
+        Some(PAGES[1].0),
+    );
     content.add_named(&content_view(&outputs.page, None), Some(PAGES[2].0));
     content.add_named(&content_view(&inputs.page, None), Some(PAGES[3].0));
     content.add_named(&content_view(&cards.page, None), Some(PAGES[4].0));
@@ -346,7 +351,7 @@ fn build_window(app: &adw::Application) {
             sidebar.downgrade(),
             Rc::downgrade(&audio),
         );
-        let (outputs, inputs) = (outputs.clone(), inputs.clone());
+        let (outputs, inputs, programs) = (outputs.clone(), inputs.clone(), programs.clone());
         Rc::new(move || {
             let (Some(window), Some(sidebar), Some(audio)) =
                 (window.upgrade(), sidebar.upgrade(), audio.upgrade())
@@ -363,20 +368,26 @@ fn build_window(app: &adw::Application) {
                         gtk::gdk::ToplevelState::MINIMIZED | gtk::gdk::ToplevelState::SUSPENDED,
                     )
                 });
-            let shown = match sidebar.selected() {
+            let seen = window.is_visible() && !minimized;
+            let page = sidebar.selected();
+            let shown = match page {
                 OUTPUT_PAGE => Some(&outputs),
                 INPUT_PAGE => Some(&inputs),
                 _ => None,
             }
-            .filter(|_| window.is_visible() && !minimized);
+            .filter(|_| seen);
+            let on_programs = seen && page == PROGRAMS_PAGE;
             let nodes = match (shown, audio.graph().as_ref()) {
                 (Some(page), Some(graph)) => page.metered(graph),
+                (None, Some(graph)) if on_programs => programs.metered(graph),
                 _ => Vec::new(),
             };
             for page in [&outputs, &inputs] {
                 let metered = shown.is_some_and(|shown| Rc::ptr_eq(shown, page));
                 page.silence_except(if metered { &nodes } else { &[] });
             }
+            programs.silence_except(if on_programs { &nodes } else { &[] });
+            programs.follow_players(on_programs);
             audio.watch(nodes);
         })
     };
@@ -406,39 +417,55 @@ fn build_window(app: &adw::Application) {
         });
     }
     {
-        let (outputs, inputs, sidebar) = (outputs.clone(), inputs.clone(), sidebar.downgrade());
+        let (outputs, inputs, programs, sidebar) = (
+            outputs.clone(),
+            inputs.clone(),
+            programs.clone(),
+            sidebar.downgrade(),
+        );
         audio.connect_level(
             move |node, peak| match sidebar.upgrade().map(|s| s.selected()) {
                 Some(OUTPUT_PAGE) => outputs.level(node, peak),
                 Some(INPUT_PAGE) => inputs.level(node, peak),
+                Some(PROGRAMS_PAGE) => programs.level(node, peak),
                 _ => {}
             },
         );
     }
     {
-        let (outputs, inputs, cards, processing, shown, meters) = (
+        let (outputs, inputs, programs, cards, processing, shown, meters) = (
             outputs.clone(),
             inputs.clone(),
+            programs.clone(),
             cards.clone(),
             processing.clone(),
             shown.clone(),
             meters.clone(),
         );
-        let items = (output_item.clone(), input_item.clone(), cards_item.clone());
+        let items = (
+            output_item.clone(),
+            input_item.clone(),
+            cards_item.clone(),
+            programs_item.clone(),
+        );
         audio.connect_graph(move |graph| {
             outputs.show(graph);
             inputs.show(graph);
+            programs.show(graph);
             cards.show(graph);
             let unavailable = tr("No sound server");
             match graph {
                 Some(graph) => {
+                    items
+                        .3
+                        .set_subtitle(Some(&programs::Programs::summary(graph)));
                     items.0.set_subtitle(Some(&outputs.summary(graph)));
                     items.1.set_subtitle(Some(&inputs.summary(graph)));
                     items.2.set_subtitle(Some(&cards::Cards::summary(graph)));
                     processing.set_device_line(naming::described(graph, &shown.borrow().device));
                 }
                 None => {
-                    for item in [&items.0, &items.1, &items.2] {
+                    for item in [&items.0, &items.1, &items.2, &items.3] {
                         item.set_subtitle(Some(&unavailable));
                     }
                     processing.set_device_line(None);
@@ -456,9 +483,13 @@ fn build_window(app: &adw::Application) {
         );
         let words = |shown: bool| {
             let pages = [Rc::downgrade(&outputs), Rc::downgrade(&inputs)];
+            let programs = Rc::downgrade(&programs);
             move |_: &adw::Breakpoint| {
                 for page in pages.iter().filter_map(Weak::upgrade) {
                     page.set_words(shown);
+                }
+                if let Some(programs) = programs.upgrade() {
+                    programs.set_words(shown);
                 }
             }
         };
@@ -500,7 +531,7 @@ fn build_window(app: &adw::Application) {
             &["processing", "advanced", "equalizer"][..],
             None,
         ),
-        ("programs-view", 1, &[][..], Some("<Primary>2")),
+        ("programs-view", PROGRAMS_PAGE, &[][..], Some("<Primary>2")),
         ("output-view", OUTPUT_PAGE, &[][..], Some("<Primary>3")),
         ("input-view", INPUT_PAGE, &[][..], Some("<Primary>4")),
         ("cards-view", 4, &[][..], Some("<Primary>5")),
@@ -628,7 +659,7 @@ fn build_window(app: &adw::Application) {
                 );
             }
             equalizer.sync(state);
-            voice.sync(state);
+            programs.sync(state);
 
             let fault = state.enabled && !state.faults.is_empty();
             processing_item.set_icon_name(Some(if fault {
@@ -644,10 +675,6 @@ fn build_window(app: &adw::Application) {
                 tr("On · Automatic")
             } else {
                 tr("On · {target}").replace("{target}", &targets::title(&state.profile))
-            }));
-            programs_item.set_subtitle(Some(&match state.voice_streams.len() {
-                0 => tr("No program playing"),
-                playing => tr("{count} playing").replace("{count}", &playing.to_string()),
             }));
             *shown.borrow_mut() = state.clone();
             updating.set(false);

@@ -1,0 +1,605 @@
+//! One program in Programas: a playing or recording stream as a mixer strip.
+//! Its tools are play/pause when a media player matches it, where it plays
+//! (or records from), Voz on a playing one and Canais; with Voz on, the mark
+//! under it remembers Voz for the program.
+use super::{send_audio, Choice, Programs, Section, FILTER_SINK};
+use crate::audio::Audio;
+use crate::client::send;
+use crate::daemon::{Command, VoiceStream};
+use crate::mixer::{self, Strip, Write};
+use crate::mpris::Player;
+use crate::naming::{icon, naming, Naming};
+use crate::tr;
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
+use gtk::gio;
+use gtk::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+/// Programs that play a stream per tab, whose mark names every tab.
+const BROWSERS: [&str; 12] = [
+    "firefox",
+    "librewolf",
+    "chromium",
+    "chrome",
+    "google-chrome",
+    "brave",
+    "vivaldi",
+    "opera",
+    "msedge",
+    "epiphany",
+    "falkon",
+    "zen",
+];
+
+/// Chromium's name for every tab's stream, which says nothing.
+const GENERIC_MEDIA: &str = "Playback";
+
+/// What a program is called: the name it gives itself, else the node's.
+pub(super) fn program_name(node: &Node) -> String {
+    node.app_name
+        .clone()
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| node.label.clone())
+}
+
+/// Where a stream's sound goes, as its button shows it.
+struct Place {
+    naming: Naming,
+    /// Pinned to a device other than the one in use.
+    pinned_away: bool,
+    /// Follows the device in use.
+    follows: bool,
+}
+
+/// How a device reads on a program's button: a sink a recording reads is
+/// what that output plays.
+pub(super) fn device_naming(graph: &Graph, device: &Node, recording: bool) -> Naming {
+    let mut naming = naming(graph, device);
+    if recording && device.kind == NodeKind::Sink {
+        naming.name = tr("What plays on {device}").replace("{device}", &naming.name);
+        naming.short = tr("What plays on {device}").replace("{device}", &naming.short);
+    }
+    naming
+}
+
+pub(super) struct Program {
+    pub(super) strip: Rc<Strip>,
+    pub(super) node: Rc<Cell<GlobalId>>,
+    recording: bool,
+    audio: Weak<Audio>,
+    icon: gtk::Image,
+    play: gtk::Button,
+    route: gtk::MenuButton,
+    route_icon: gtk::Image,
+    route_word: gtk::Label,
+    /// The route menu: its items, each with the node it chooses and its
+    /// tick, the sections they show, and the node chosen.
+    popover: gtk::Popover,
+    items: gtk::Box,
+    choices: RefCell<Vec<(String, gtk::Button, gtk::Image)>>,
+    sections: RefCell<Vec<Section>>,
+    chosen: RefCell<String>,
+    /// Voz and its word, on a playing program.
+    voice: Option<(gtk::ToggleButton, gtk::Label)>,
+    keep: gtk::CheckButton,
+    keep_label: gtk::Label,
+    /// The stream's `object.serial` and the daemon's name for its program.
+    serial: Cell<Option<u64>>,
+    program: RefCell<String>,
+    /// The bus name of the media player matched to it.
+    player: RefCell<Option<String>>,
+    /// The device a recording reads, for its level.
+    pub(super) source: Cell<Option<GlobalId>>,
+    updating: Cell<bool>,
+}
+
+impl Program {
+    pub(super) fn new(page: &Rc<Programs>, recording: bool) -> Rc<Self> {
+        let node = Rc::new(Cell::new(0));
+        let strip = {
+            let (audio, node) = (page.audio.clone(), node.clone());
+            Strip::new(false, move |write| {
+                let node = node.get();
+                send_audio(
+                    &audio,
+                    match write {
+                        Write::Volume(percent) => AudioCommand::SetVolume { node, percent },
+                        Write::Muted(muted) => AudioCommand::SetMuted { node, muted },
+                        Write::Channels(channels) => AudioCommand::SetChannels { node, channels },
+                        Write::Test(_) => return,
+                    },
+                );
+            })
+        };
+        let lead = gtk::Image::builder()
+            .pixel_size(32)
+            .valign(gtk::Align::Center)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        strip.lead.append(&lead);
+
+        let play = gtk::Button::builder()
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .css_classes(["flat", "tool"])
+            .build();
+        let route_icon = gtk::Image::new();
+        let route_word = gtk::Label::new(None);
+        let content = gtk::Box::builder().spacing(4).build();
+        content.append(&route_icon);
+        content.append(&route_word);
+        content.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+        let items = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+        let popover = gtk::Popover::builder()
+            .child(&items)
+            .has_arrow(false)
+            .css_classes(["menu"])
+            .build();
+        let route = gtk::MenuButton::builder()
+            .child(&content)
+            .popover(&popover)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "tool", "route"])
+            .build();
+
+        let voice = (!recording).then(|| {
+            let (button, word) = mixer::tool("user-available-symbolic", &tr("Voice"), false);
+            if let Some(image) = button
+                .child()
+                .and_then(|content| content.first_child())
+                .and_downcast::<gtk::Image>()
+            {
+                image.set_from_gicon(&icon(&[
+                    "view-conversation-balloon-symbolic",
+                    "user-available-symbolic",
+                ]));
+            }
+            button.add_css_class("voice");
+            button.update_property(&[gtk::accessible::Property::Description(&tr(
+                "Reduces noise, music and background sounds in this program",
+            ))]);
+            strip.add_word(&word);
+            (button, word)
+        });
+        // Play/pause, the route and Voz before Canais, in that order.
+        if let Some((button, _)) = &voice {
+            strip.tools.insert_child_after(button, None::<&gtk::Widget>);
+        }
+        strip.tools.insert_child_after(&route, None::<&gtk::Widget>);
+        strip.tools.insert_child_after(&play, None::<&gtk::Widget>);
+        strip.set_words(page.words.get());
+
+        let keep_label = gtk::Label::new(None);
+        let keep = gtk::CheckButton::builder().child(&keep_label).build();
+        strip.below.append(&keep);
+
+        let program = Rc::new(Program {
+            strip,
+            node,
+            recording,
+            audio: page.audio.clone(),
+            icon: lead,
+            play,
+            route,
+            route_icon,
+            route_word,
+            popover,
+            items,
+            choices: RefCell::default(),
+            sections: RefCell::default(),
+            chosen: RefCell::default(),
+            voice,
+            keep,
+            keep_label,
+            serial: Cell::new(None),
+            program: RefCell::default(),
+            player: RefCell::default(),
+            source: Cell::new(None),
+            updating: Cell::new(false),
+        });
+        program.connect(page);
+        program
+    }
+
+    fn connect(self: &Rc<Self>, page: &Rc<Programs>) {
+        let (weak, players) = (Rc::downgrade(self), Rc::downgrade(&page.players));
+        self.play.connect_clicked(move |_| {
+            let (Some(program), Some(players)) = (weak.upgrade(), players.upgrade()) else {
+                return;
+            };
+            let bus = program.player.borrow().clone();
+            if let Some(bus) = bus {
+                players.play_pause(&bus);
+            }
+        });
+
+        if let Some((voice, _)) = &self.voice {
+            let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
+            voice.connect_toggled(move |voice| {
+                let (Some(program), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
+                    return;
+                };
+                program.voice_shown();
+                let Some(serial) = program.serial.get().filter(|_| !program.updating.get()) else {
+                    return;
+                };
+                let on = voice.is_active();
+                send(&page.client, voice, Command::VoiceStream(serial, on));
+                if !on {
+                    page.voice_off_toast(&program.strip.name(), serial);
+                }
+            });
+        }
+
+        let (weak, client) = (Rc::downgrade(self), page.client.clone());
+        self.keep.connect_toggled(move |keep| {
+            let Some(program) = weak.upgrade() else {
+                return;
+            };
+            let name = program.program.borrow().clone();
+            if program.updating.get() || name.is_empty() {
+                return;
+            }
+            if keep.is_active() {
+                send(&client, keep, Command::VoiceProgram(name, true));
+                return;
+            }
+            // Forgetting the program keeps Voz on for this stream.
+            if let Some(serial) = program.serial.get() {
+                send(&client, keep, Command::VoiceStream(serial, true));
+            }
+            send(&client, keep, Command::VoiceProgram(name, false));
+        });
+    }
+
+    /// Show the stream `node` of `graph`; `voice` is what the daemon says of
+    /// it, `usable` whether Voz can act at all.
+    pub(super) fn show(
+        &self,
+        graph: &Graph,
+        node: &Node,
+        voice: Option<&VoiceStream>,
+        usable: bool,
+        remembered: bool,
+        player: Option<Player>,
+    ) {
+        self.updating.set(true);
+        self.node.set(node.id);
+        self.serial.set(node.serial);
+        let name = program_name(node);
+        let media = node
+            .media_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|media| !media.is_empty() && *media != GENERIC_MEDIA && *media != name)
+            .unwrap_or_default();
+        let detail = match &player {
+            Some(player) if !player.title.is_empty() => {
+                let mut text = player.title.clone();
+                if !player.artist.is_empty() {
+                    text = format!("{text} — {}", player.artist);
+                }
+                if !player.playing {
+                    text = tr("{media} · Paused").replace("{media}", &text);
+                }
+                text
+            }
+            _ => media.to_owned(),
+        };
+        let label = if self.recording {
+            tr("recording of {program}").replace("{program}", &name)
+        } else {
+            name.clone()
+        };
+        self.strip.titles(&name, &detail, &label);
+        self.strip.show(graph.volume_of(node.id));
+        let names: Vec<&str> = [
+            node.app_icon.as_deref(),
+            node.app_id.as_deref(),
+            node.app_binary.as_deref(),
+            Some("application-x-executable"),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|name| !name.is_empty())
+        .collect();
+        self.icon
+            .set_from_gicon(&gio::ThemedIcon::from_names(&names));
+
+        // Play/pause, with a player.
+        self.play.set_visible(player.is_some());
+        if let Some(player) = &player {
+            let (icon, verb) = if player.playing {
+                ("media-playback-pause-symbolic", tr("Pause {program}"))
+            } else {
+                ("media-playback-start-symbolic", tr("Play {program}"))
+            };
+            self.play.set_icon_name(icon);
+            let verb = verb.replace("{program}", &name);
+            self.play.set_tooltip_text(Some(&verb));
+            self.play
+                .update_property(&[gtk::accessible::Property::Label(&verb)]);
+        }
+        self.player.replace(player.map(|player| player.bus));
+
+        self.show_route(graph, node, &name);
+        if self.recording {
+            let monitor = self
+                .source
+                .get()
+                .and_then(|source| graph.node(source))
+                .is_some_and(|source| source.kind == NodeKind::Sink);
+            let about = if monitor {
+                tr("Volume of this recording: how much {program} hears of what plays")
+            } else {
+                tr("Volume of this recording: how much {program} hears of you")
+            };
+            self.strip.about(&about.replace("{program}", &name));
+        }
+
+        // Voz and the mark that remembers it.
+        let program = voice.map(|voice| voice.program.clone()).unwrap_or_default();
+        let cleaned = voice.is_some_and(|voice| voice.cleaned);
+        if let Some((button, _)) = &self.voice {
+            button.set_sensitive(usable && voice.is_some());
+            button.set_active(cleaned);
+            self.voice_shown();
+            let label = tr("Highlight the voice in {program}").replace("{program}", &name);
+            button.update_property(&[gtk::accessible::Property::Label(&label)]);
+            button.set_tooltip_text(Some(&format!(
+                "{}\n{}",
+                tr("Highlight the voice"),
+                tr("Reduces noise, music and background sounds in this program")
+            )));
+        }
+        let keeps = !self.recording && usable && cleaned && !program.is_empty();
+        if keeps {
+            let browser = BROWSERS.contains(&program.as_str());
+            let (text, tip) = if browser {
+                (
+                    tr("In every tab of {program}"),
+                    tr("Highlights the voice in every tab of {program}, now and next time"),
+                )
+            } else {
+                (
+                    tr("Always in {program}"),
+                    tr("Highlights the voice in {program} every time it plays"),
+                )
+            };
+            self.keep_label.set_text(&text.replace("{program}", &name));
+            self.keep
+                .set_tooltip_text(Some(&tip.replace("{program}", &name)));
+            self.keep.set_active(remembered);
+        }
+        self.strip.below.set_visible(keeps);
+        self.program.replace(program);
+        self.updating.set(false);
+    }
+
+    /// "Voz ligada", filled, while the voice is highlighted.
+    fn voice_shown(&self) {
+        if let Some((button, word)) = &self.voice {
+            word.set_text(&if button.is_active() {
+                tr("Voice on")
+            } else {
+                tr("Voice")
+            });
+        }
+    }
+
+    /// Where it plays or records from now, on its button, and the menu of
+    /// where else it can.
+    fn show_route(&self, graph: &Graph, node: &Node, name: &str) {
+        let in_use = if self.recording {
+            graph.default_source()
+        } else {
+            graph.default_sink()
+        };
+        let pinned = graph.pinned_to(node.id).and_then(|id| graph.node(id));
+        // Voz plays the stream through the filter, which plays on the device
+        // in use, wherever the stream was sent.
+        let filtered = !self.recording
+            && graph.links_out_of(node.id).any(|link| {
+                graph
+                    .node(link.input_node)
+                    .is_some_and(|sink| sink.name == FILTER_SINK)
+            });
+        let place = match (pinned.filter(|_| !filtered), in_use) {
+            (Some(device), in_use) => Some(Place {
+                naming: device_naming(graph, device, self.recording),
+                pinned_away: in_use.is_none_or(|in_use| in_use.id != device.id),
+                follows: false,
+            }),
+            (None, Some(in_use)) => Some(Place {
+                naming: device_naming(graph, in_use, self.recording),
+                pinned_away: false,
+                follows: true,
+            }),
+            (None, None) => None,
+        };
+        self.source.set(
+            self.recording
+                .then(|| pinned.or(in_use).map(|node| node.id))
+                .flatten(),
+        );
+        crate::processing::set_class(
+            &self.route,
+            "pinned",
+            place.as_ref().is_some_and(|place| place.pinned_away),
+        );
+        self.route.set_sensitive(!filtered && place.is_some());
+        let (what, verb) = if self.recording {
+            (tr("Input of {program}"), tr("Records from {device}"))
+        } else {
+            (tr("Output of {program}"), tr("Plays on {device}"))
+        };
+        let what = what.replace("{program}", name);
+        match &place {
+            Some(place) => {
+                let naming = &place.naming;
+                self.route_icon.set_from_gicon(&icon(naming.icons));
+                self.route_word.set_text(&naming.short);
+                let how = if filtered {
+                    tr(", through the voice filter on the device in use")
+                } else if place.follows {
+                    tr(", the device in use")
+                } else if place.pinned_away {
+                    tr(", chosen for {program}").replace("{program}", name)
+                } else {
+                    String::new()
+                };
+                let named = if naming
+                    .name
+                    .to_lowercase()
+                    .contains(&naming.short.to_lowercase())
+                {
+                    naming.name.clone()
+                } else {
+                    format!("{} ({})", naming.short, naming.name)
+                };
+                self.route.set_tooltip_text(Some(&format!(
+                    "{}{how}",
+                    verb.replace("{device}", &naming.name)
+                )));
+                self.route
+                    .update_property(&[gtk::accessible::Property::Label(&format!(
+                        "{what}: {named}{how}"
+                    ))]);
+            }
+            None => {
+                self.route_icon.set_icon_name(None);
+                self.route_word.set_text(&tr("None"));
+                self.route.set_tooltip_text(None);
+                self.route
+                    .update_property(&[gtk::accessible::Property::Label(&what)]);
+            }
+        }
+
+        self.chosen
+            .replace(pinned.map(|device| device.name.clone()).unwrap_or_default());
+        self.ticks();
+    }
+
+    /// The route menu's choices, rebuilt only when they change.
+    pub(super) fn show_choices(self: &Rc<Self>, sections: &[Section]) {
+        if *self.sections.borrow() == sections {
+            return;
+        }
+        while let Some(child) = self.items.first_child() {
+            self.items.remove(&child);
+        }
+        let mut choices = Vec::new();
+        for (heading, section) in sections.iter().filter(|(_, section)| !section.is_empty()) {
+            if !choices.is_empty() {
+                self.items
+                    .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            }
+            if let Some(heading) = heading {
+                self.items.append(
+                    &gtk::Label::builder()
+                        .label(heading)
+                        .xalign(0.0)
+                        .css_classes(["menu-heading", "caption-heading", "dim-label"])
+                        .build(),
+                );
+            }
+            for choice in section {
+                let (button, tick) = self.choice(choice);
+                self.items.append(&button);
+                choices.push((choice.node.clone(), button, tick));
+            }
+        }
+        self.choices.replace(choices);
+        self.sections.replace(sections.to_vec());
+        self.ticks();
+    }
+
+    /// One item of the route menu, a radio item to a screen reader: GTK
+    /// 4.24 gives the items of a menu model no accessible name.
+    fn choice(self: &Rc<Self>, choice: &Choice) -> (gtk::Button, gtk::Image) {
+        let content = gtk::Box::builder().spacing(8).build();
+        let image = gtk::Image::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        if !choice.icons.is_empty() {
+            image.set_from_gicon(&icon(choice.icons));
+        }
+        content.append(&image);
+        content.append(
+            &gtk::Label::builder()
+                .label(&choice.label)
+                .xalign(0.0)
+                .hexpand(true)
+                .build(),
+        );
+        let tick = gtk::Image::builder()
+            .icon_name("object-select-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        content.append(&tick);
+        let button = gtk::Button::builder()
+            .accessible_role(gtk::AccessibleRole::MenuItemRadio)
+            .child(&content)
+            .css_classes(["flat", "menu-item"])
+            .build();
+        button.update_property(&[gtk::accessible::Property::Label(&choice.label)]);
+        let (weak, node) = (Rc::downgrade(self), choice.node.clone());
+        button.connect_clicked(move |_| {
+            if let Some(program) = weak.upgrade() {
+                program.popover.popdown();
+                program.choose(&node);
+            }
+        });
+        (button, tick)
+    }
+
+    /// Send the program to the device named `node`, or back to the device in
+    /// use for the empty name.
+    fn choose(&self, node: &str) {
+        let Some(audio) = self.audio.upgrade() else {
+            return;
+        };
+        let device = if node.is_empty() {
+            None
+        } else {
+            let graph = audio.graph();
+            let found = graph.as_ref().and_then(|graph| {
+                graph
+                    .nodes()
+                    .find(|each| each.kind.is_device() && each.name == node)
+                    .map(|each| each.id)
+            });
+            match found {
+                Some(id) => Some(id),
+                None => return,
+            }
+        };
+        let stream = self.node.get();
+        audio.send(if self.recording {
+            AudioCommand::RecordFrom { stream, device }
+        } else {
+            AudioCommand::PlayOn { stream, device }
+        });
+    }
+
+    /// The tick on the choice in force.
+    fn ticks(&self) {
+        let chosen = self.chosen.borrow();
+        for (node, button, tick) in self.choices.borrow().iter() {
+            let on = *node == *chosen;
+            tick.set_opacity(if on { 1.0 } else { 0.0 });
+            button.update_state(&[gtk::accessible::State::Checked(if on {
+                gtk::AccessibleTristate::True
+            } else {
+                gtk::AccessibleTristate::False
+            })]);
+        }
+    }
+
+    pub(super) fn set_words(&self, shown: bool) {
+        self.strip.set_words(shown);
+    }
+}
