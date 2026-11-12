@@ -139,29 +139,16 @@ local function sync (source)
 end
 
 SimpleEventHook {
-  name = "bigsound/switch-added",
+  name = "bigsound/switch",
   interests = {
     EventInterest {
-      Constraint { "event.type", "=", "node-added" },
+      Constraint { "event.type", "c", "node-added", "node-removed" },
       Constraint { "node.name", "=", PROCESSING_NODE },
     },
   },
   execute = function (event)
-    switches [serial (event)] = true
-    sync (event:get_source ())
-  end
-}:register ()
-
-SimpleEventHook {
-  name = "bigsound/switch-removed",
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "=", "node-removed" },
-      Constraint { "node.name", "=", PROCESSING_NODE },
-    },
-  },
-  execute = function (event)
-    switches [serial (event)] = nil
+    local added = event:get_properties () ["event.type"] == "node-added"
+    switches [serial (event)] = added or nil
     sync (event:get_source ())
   end
 }:register ()
