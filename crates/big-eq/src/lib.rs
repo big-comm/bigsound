@@ -122,16 +122,8 @@ impl EqProcessor {
 
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let mut l = if l.is_finite() {
-            l.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        let mut r = if r.is_finite() {
-            r.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
+        let mut l = finite_clamp(l, 0.0, -16.0, 16.0);
+        let mut r = finite_clamp(r, 0.0, -16.0, 16.0);
         if self.flat {
             return (l, r);
         }
