@@ -33,8 +33,10 @@
 //!   ApplyProfile(name)           → apply a profile by name: the person's
 //!                                  choice for the device in use
 //!   UseAutomatic()               → the device in use plays what Automático picks
-//!   SaveProfile(name)            → snapshot current controls as a named profile
-//!   DeleteProfile(name)          → remove a profile from disk
+//!   SaveProfile(name)            → snapshot current controls as a user preset
+//!   RenameProfile(old, new)      → rename a user preset
+//!   ImportProfile(json) → name   → add a preset from a file's contents
+//!   DeleteProfile(name)          → remove a user preset from disk
 //!   SetDeviceKind(device, kind)  → "headphone": Automático takes the output
 //!                                  for one; "": for what it declares
 //!   DismissKindPrompt(device)    → stop asking whether it is a headphone
@@ -299,10 +301,14 @@ struct Profile {
     #[serde(default)]
     priority: i32,
     params: HashMap<String, f64>,
-    /// [`PROFILE_VERSION`] when SaveProfile wrote it; 0 for older saves and
-    /// for the bundled profiles.
+    /// The format a preset was saved in; read as [`PROFILE_VERSION`] for
+    /// the other profiles.
     #[serde(default)]
     version: u32,
+    /// The file of a user preset, which SaveProfile, ImportProfile and
+    /// RenameProfile write and DeleteProfile removes; `None` for the others.
+    #[serde(skip)]
+    preset: Option<PathBuf>,
 }
 
 /// Version 1: `bigcross:delay_us` is the delay added to the head-shadow
@@ -553,12 +559,76 @@ fn valid_display_name(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
 }
 
-fn valid_profile_name(name: &str) -> bool {
-    !name.trim().is_empty()
-        && name.len() <= 64
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ')
+/// Characters in a preset name.
+const PRESET_NAME_LIMIT: usize = 64;
+
+/// A preset name is any text of 1..=64 characters without control
+/// characters or surrounding spaces; its file takes a [`slug`] of it.
+fn valid_preset_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.trim() == name
+        && name.chars().count() <= PRESET_NAME_LIMIT
+        && !name.chars().any(char::is_control)
+}
+
+/// The file-name form of a preset name: lowercase letters and digits, a
+/// dash for each run of anything else, at most 64 bytes. No path
+/// separator or dot survives.
+fn slug(name: &str) -> String {
+    let mut slug = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if slug.len() + c.len_utf8() > 64 {
+            break;
+        }
+        if c.is_alphanumeric() {
+            slug.push(c);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    match slug.trim_end_matches('-') {
+        "" => "preset".to_string(),
+        slug => slug.to_string(),
+    }
+}
+
+/// A file for a new preset `name` in `dir` that no file takes:
+/// `99-user-<slug>.json`, else with `-2`, `-3`...
+fn new_preset_path(dir: &std::path::Path, name: &str) -> std::io::Result<PathBuf> {
+    let slug = slug(name);
+    for n in 1..=1024 {
+        let path = match n {
+            1 => dir.join(format!("99-user-{slug}.json")),
+            n => dir.join(format!("99-user-{slug}-{n}.json")),
+        };
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(e),
+            Ok(_) => {}
+        }
+    }
+    Err(std::io::Error::other(format!(
+        "1024 preset files start with 99-user-{slug}"
+    )))
+}
+
+/// `name`, else `name (2)`, `name (3)`... the first that `taken` refuses,
+/// shortened to stay a valid preset name.
+fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
+    }
+    (2..)
+        .map(|n| {
+            let suffix = format!(" ({n})");
+            let stem: String = name
+                .chars()
+                .take(PRESET_NAME_LIMIT - suffix.len())
+                .collect();
+            format!("{}{suffix}", stem.trim_end())
+        })
+        .find(|candidate| !taken(candidate))
+        .expect("a free name among the numbers")
 }
 
 /// Write beside the destination and rename: crashes cannot leave a torn
@@ -601,22 +671,29 @@ fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::
 /// excessively long). Loaded profiles can come from anywhere on disk —
 /// validating them up front means a malformed or malicious file just
 /// becomes a no-op instead of triggering odd behaviour later in the
-/// chain. Drops are logged so the user sees why a key was ignored.
-fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) {
+/// chain. Drops are logged so the user sees why a key was ignored, and
+/// returned.
+fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) -> Vec<String> {
+    let mut dropped = Vec::new();
     profile.params.retain(|k, v| {
         let value = (!k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_graphic()))
             .then(|| control_value(k, *v))
             .flatten();
         match value {
             Some(value) => *v = value,
-            None => eprintln!(
-                "bigsound-daemon: dropping unknown/malformed param {:?} from {}",
-                k,
-                source.display()
-            ),
+            None => {
+                eprintln!(
+                    "bigsound-daemon: dropping unknown/malformed param {:?} from {}",
+                    k,
+                    source.display()
+                );
+                dropped.push(k.clone());
+            }
         }
         value.is_some()
     });
+    dropped.sort();
+    dropped
 }
 
 /// Load every profile (`*.json`) found in the system-wide path
@@ -646,12 +723,16 @@ fn load_profiles() -> HashMap<String, Profile> {
                     if !valid_display_name(&p.name) {
                         continue;
                     }
-                    let saved_by_user = path
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .is_some_and(|name| name.starts_with("99-user-"));
+                    let saved_by_user = source == user_profiles_dir()
+                        && path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name.starts_with("99-user-"));
                     if saved_by_user {
                         migrate_saved_profile(&mut p);
+                        p.preset = Some(path.clone());
+                    } else {
+                        p.version = PROFILE_VERSION;
                     }
                     sanitise_profile(&mut p, &path);
                     map.insert(p.name.clone(), p);
@@ -899,14 +980,16 @@ impl Voice {
     }
 }
 
-/// Lock order: `updates` before `cache` or `voice`. Every other lock is held
-/// alone, briefly.
+/// Lock order: `updates` before `cache` or `voice`; `presets` before
+/// `profiles`. Every other lock is held alone, briefly.
 struct ServiceInner {
     /// Serializes everything that changes PipeWire: control writes, the
     /// processing switch and reconciles.
     updates: Mutex<()>,
     cache: Mutex<HashMap<String, f64>>,
     profiles: Mutex<HashMap<String, Profile>>,
+    /// Serializes changes to the user presets' files.
+    presets: Mutex<()>,
     active_profile: Mutex<Option<String>>,
     /// The person chose the active profile for the listening device;
     /// `false` while it plays what Automático picks. Set with
@@ -941,6 +1024,7 @@ impl ServiceInner {
             updates: Mutex::new(()),
             cache: Mutex::new(with_defaults(&HashMap::new())),
             profiles: Mutex::new(load_profiles()),
+            presets: Mutex::new(()),
             // PARAMS holds the BigSound profile's values.
             active_profile: Mutex::new(Some("BigSound".to_string())),
             chosen: AtomicBool::new(false),
@@ -1043,14 +1127,20 @@ impl ServiceInner {
             .clone()
             .unwrap_or_default();
         let mut parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let (profiles, profile_modified) = {
+        let (profiles, user_profiles, profile_modified) = {
             let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
             let mut names: Vec<String> = profiles.keys().cloned().collect();
             names.sort();
+            let mut presets: Vec<String> = profiles
+                .values()
+                .filter(|profile| profile.preset.is_some())
+                .map(|profile| profile.name.clone())
+                .collect();
+            presets.sort();
             let modified = profiles
                 .get(&profile)
                 .is_some_and(|base| !changes_from(&parameters, base).is_empty());
-            (names, modified)
+            (names, presets, modified)
         };
         parameters.insert(DEPTH.to_string(), depth(&parameters));
         let device = self
@@ -1125,6 +1215,7 @@ impl ServiceInner {
             .to_string(),
             auto_profile: device.automatic,
             profiles,
+            user_profiles,
             parameters,
             device: device.name,
             device_description: device.description,
@@ -1496,84 +1587,238 @@ impl ServiceInner {
         }
     }
 
-    fn save_profile(&self, name: &str) -> zbus::fdo::Result<()> {
-        // Tight allowlist — alphanumeric, dash, underscore, space — so
-        // Unicode lookalikes (∕, /, NUL bytes) can't smuggle in a path
-        // separator. Caps profile-name length too so a malicious client
-        // can't fill up disk via long filenames.
-        let valid_name = valid_profile_name(name);
-        if !valid_name {
-            return Err(zbus::fdo::Error::InvalidArgs(
-                "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
-            ));
-        }
-        // The target of the profile in use.
+    /// The target of the profile in use, else of Automático's pick.
+    fn target_in_use(&self) -> Option<Target> {
         let active = self
             .active_profile
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
             .unwrap_or_default();
-        let base = self
+        let automatic = self
+            .device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|device| device.automatic.clone())
+            .unwrap_or_default();
+        let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+        [active, automatic]
+            .iter()
+            .find_map(|name| profiles.get(name)?.base)
+    }
+
+    /// The user preset `name` and its file, or why there is none.
+    fn preset(&self, name: &str) -> zbus::fdo::Result<(Profile, PathBuf)> {
+        match self
             .profiles
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&active)
-            .and_then(|profile| profile.base);
-        let cache = self
-            .cache
-            .lock()
+            .get(name)
+        {
+            Some(
+                profile @ Profile {
+                    preset: Some(path), ..
+                },
+            ) => Ok((profile.clone(), path.clone())),
+            Some(_) => Err(zbus::fdo::Error::InvalidArgs(format!(
+                "'{name}' is a bundled profile, not a user preset"
+            ))),
+            None => Err(zbus::fdo::Error::InvalidArgs(format!(
+                "no user preset '{name}'"
+            ))),
+        }
+    }
+
+    /// Write `profile` as a user preset, over the file at `path` or into a
+    /// new one, and add it to the profiles. Callers hold `presets`.
+    fn write_preset(&self, mut profile: Profile, path: Option<PathBuf>) -> zbus::fdo::Result<()> {
+        let failed = |what: &str, path: &std::path::Path, e: std::io::Error| {
+            zbus::fdo::Error::Failed(format!("{what} {}: {e}", path.display()))
+        };
+        let path = match path {
+            Some(path) => path,
+            None => {
+                let dir = profiles_dir();
+                std::fs::create_dir_all(&dir).map_err(|e| failed("creating", &dir, e))?;
+                new_preset_path(&dir, &profile.name).map_err(|e| failed("listing", &dir, e))?
+            }
+        };
+        let json = serde_json::to_string_pretty(&profile)
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        atomic_write(&path, json.as_bytes(), true).map_err(|e| failed("writing", &path, e))?;
+        profile.preset = Some(path);
+        self.profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(profile.name.clone(), profile);
+        Ok(())
+    }
+
+    /// Snapshot the controls as user preset `name`, over the preset of that
+    /// name if there is one, with the target in use as its base.
+    fn save_profile(&self, name: &str) -> zbus::fdo::Result<()> {
+        check_preset_name(name)?;
+        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let path = if self.profile_exists(name) {
+            Some(self.preset(name)?.1)
+        } else {
+            None
+        };
+        let base = self.target_in_use().ok_or_else(|| {
+            zbus::fdo::Error::Failed("the profile in use names no target to save".into())
+        })?;
+        let params = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let profile = Profile {
             name: name.to_string(),
             description: "User-saved profile".to_string(),
-            base,
+            base: Some(base),
             match_patterns: Vec::new(),
             priority: 0,
-            params: cache.clone(),
+            params,
             version: PROFILE_VERSION,
+            preset: None,
         };
-        drop(cache);
+        self.write_preset(profile, path)
+    }
 
-        let dir = profiles_dir();
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("creating {}: {e}", dir.display())))?;
-        let path = dir.join(format!("99-user-{name}.json"));
-        let json = serde_json::to_string_pretty(&profile)
-            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-        atomic_write(&path, json.as_bytes(), true)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("writing {}: {e}", path.display())))?;
+    fn profile_exists(&self, name: &str) -> bool {
+        self.profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(name)
+    }
 
-        // Refresh the in-memory profiles map.
-        if let Ok(mut profiles) = self.profiles.lock() {
-            profiles.insert(profile.name.clone(), profile);
+    /// Rename user preset `old` in its own file, which one rename replaces:
+    /// a crash leaves the old name or the new one.
+    fn rename_profile(&self, old: &str, new: &str) -> zbus::fdo::Result<()> {
+        check_preset_name(new)?;
+        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut profile, path) = self.preset(old)?;
+        if old == new {
+            return Ok(());
+        }
+        if self.profile_exists(new) {
+            return Err(zbus::fdo::Error::InvalidArgs(format!(
+                "a profile named '{new}' exists"
+            )));
+        }
+        profile.name = new.to_string();
+        self.write_preset(profile, Some(path))?;
+        self.profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(old);
+        let renamed = self
+            .adjustments
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .rename_profile(old, new);
+        if renamed {
+            self.persist_adjustments();
+        }
+        let mut active = self
+            .active_profile
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if active.as_deref() == Some(old) {
+            *active = Some(new.to_string());
         }
         Ok(())
+    }
+
+    /// Add the preset a file holds (see [`parse_preset`]), under its name
+    /// or the first free `name (2)`, `name (3)`..., and return the name it
+    /// took.
+    fn import_profile(&self, json: &str) -> zbus::fdo::Result<String> {
+        let mut profile = parse_preset(json).map_err(zbus::fdo::Error::InvalidArgs)?;
+        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        profile.name = unique_name(&profile.name, |name| self.profile_exists(name));
+        let name = profile.name.clone();
+        self.write_preset(profile, None)?;
+        Ok(name)
     }
 
     fn delete_profile(&self, name: &str) -> zbus::fdo::Result<()> {
-        // Same allowlist as save_profile — defence in depth even though
-        // the lookup is constrained to 99-user-<name>.json.
-        let valid_name = valid_profile_name(name);
-        if !valid_name {
-            return Err(zbus::fdo::Error::InvalidArgs(
-                "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
-            ));
-        }
-        // Only delete user profiles (the `99-user-*.json` ones we write).
-        let path = profiles_dir().join(format!("99-user-{name}.json"));
-        if !path.exists() {
-            return Err(zbus::fdo::Error::InvalidArgs(format!(
-                "no user profile '{name}' (built-in profiles can't be deleted)"
-            )));
-        }
+        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, path) = self.preset(name)?;
         std::fs::remove_file(&path)
             .map_err(|e| zbus::fdo::Error::Failed(format!("removing {}: {e}", path.display())))?;
-        if let Ok(mut profiles) = self.profiles.lock() {
-            profiles.remove(name);
-        }
+        self.profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(name);
         Ok(())
     }
+}
+
+fn check_preset_name(name: &str) -> zbus::fdo::Result<()> {
+    if valid_preset_name(name) {
+        Ok(())
+    } else {
+        Err(zbus::fdo::Error::InvalidArgs(preset_name_rule()))
+    }
+}
+
+fn preset_name_rule() -> String {
+    format!(
+        "a preset name is 1 to {PRESET_NAME_LIMIT} characters, without control characters \
+         or spaces at either end"
+    )
+}
+
+/// The preset a file holds, brought to [`PROFILE_VERSION`], or why it is
+/// refused: a newer format, an invalid name or description, no target, or
+/// a control unknown, out of range or missing. A preset never matches
+/// devices by itself.
+fn parse_preset(json: &str) -> Result<Profile, String> {
+    if json.len() > 65536 {
+        return Err("a preset file holds at most 64 KiB".into());
+    }
+    let imported: Profile =
+        serde_json::from_str(json).map_err(|e| format!("not a BigSound preset: {e}"))?;
+    if imported.version > PROFILE_VERSION {
+        return Err(format!(
+            "the preset is in version {} of the format, from a newer BigSound",
+            imported.version
+        ));
+    }
+    if !valid_preset_name(&imported.name) {
+        return Err(preset_name_rule());
+    }
+    if imported.description.chars().count() > 1024
+        || imported.description.chars().any(char::is_control)
+    {
+        return Err(
+            "the description is longer than 1024 characters or has control characters".into(),
+        );
+    }
+    let mut profile = Profile {
+        match_patterns: Vec::new(),
+        priority: 0,
+        preset: None,
+        ..imported
+    };
+    migrate_saved_profile(&mut profile);
+    if profile.base.is_none() {
+        return Err("the preset names no target in 'base'".into());
+    }
+    let dropped = sanitise_profile(&mut profile, std::path::Path::new("the imported preset"));
+    if !dropped.is_empty() {
+        return Err(format!(
+            "unknown controls or values out of range: {}",
+            dropped.join(", ")
+        ));
+    }
+    let missing: Vec<&str> = PARAMS
+        .iter()
+        .map(|(name, _, _)| *name)
+        .filter(|name| !profile.params.contains_key(*name))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!("missing controls: {}", missing.join(", ")));
+    }
+    Ok(profile)
 }
 
 /// An output's `node.name`, as SetDeviceKind and DismissKindPrompt take it.
@@ -1638,8 +1883,12 @@ struct State {
     /// chose; "" without a device.
     #[serde(with = "zbus::as_variant")]
     auto_profile: String,
+    /// Every profile, bundled ones and user presets.
     #[serde(with = "zbus::as_variant")]
     profiles: Vec<String>,
+    /// The user presets, which RenameProfile and DeleteProfile take.
+    #[serde(with = "zbus::as_variant")]
+    user_profiles: Vec<String>,
     /// The controls, and `depth`, the alias Set also takes.
     #[serde(with = "zbus::as_variant")]
     parameters: HashMap<String, f64>,
@@ -1728,6 +1977,14 @@ impl BigSoundService {
 
     async fn save_profile(&self, name: String) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| inner.save_profile(&name)).await
+    }
+
+    async fn rename_profile(&self, old: String, new: String) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| inner.rename_profile(&old, &new)).await
+    }
+
+    async fn import_profile(&self, json: String) -> zbus::fdo::Result<String> {
+        offload(&self.inner, move |inner| inner.import_profile(&json)).await
     }
 
     async fn delete_profile(&self, name: String) -> zbus::fdo::Result<()> {
@@ -2286,6 +2543,7 @@ mod tests {
             priority: 0,
             params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
             version,
+            preset: None,
         }
     }
 
@@ -2395,6 +2653,117 @@ mod tests {
     }
 
     #[test]
+    fn preset_names_take_any_text() {
+        for name in ["Filmes no sofá", "../private", "a/b", "映画", "x"] {
+            assert!(valid_preset_name(name), "{name}");
+        }
+        assert!(valid_preset_name(&"é".repeat(64)));
+        for name in ["", " ", " lead", "trail ", "a\nb", "tab\t", "\u{7f}"] {
+            assert!(!valid_preset_name(name), "{name:?}");
+        }
+        assert!(!valid_preset_name(&"é".repeat(65)));
+    }
+
+    #[test]
+    fn slug_keeps_files_in_the_directory() {
+        assert_eq!(slug("Filmes no sofá"), "filmes-no-sofá");
+        assert_eq!(slug("../private"), "private");
+        assert_eq!(slug("a/b\\c∕d"), "a-b-c-d");
+        assert_eq!(slug("★ ★"), "preset");
+        assert_eq!(slug("QA Mix"), "qa-mix");
+        let long = slug(&"á".repeat(64));
+        assert!(long.len() <= 64 && long.chars().all(|c| c == 'á'), "{long}");
+    }
+
+    #[test]
+    fn clashing_slug_takes_a_number() {
+        let dir = std::env::temp_dir().join(format!("bigsound-slug-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let first = new_preset_path(&dir, "QA Mix").unwrap();
+        assert_eq!(first, dir.join("99-user-qa-mix.json"));
+        std::fs::write(&first, b"{}").unwrap();
+        // A dangling link takes its name too.
+        std::os::unix::fs::symlink(dir.join("missing"), dir.join("99-user-qa-mix-2.json")).unwrap();
+        assert_eq!(
+            new_preset_path(&dir, "qa  mix").unwrap(),
+            dir.join("99-user-qa-mix-3.json")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn clashing_name_takes_a_number() {
+        let taken = ["Mine", "Mine (2)", &"x".repeat(64)];
+        let free = |name: &str| unique_name(name, |name| taken.contains(&name));
+        assert_eq!(free("Other"), "Other");
+        assert_eq!(free("Mine"), "Mine (3)");
+        let long = free(&"x".repeat(64));
+        assert_eq!(long, format!("{} (2)", "x".repeat(60)));
+        assert!(valid_preset_name(&long));
+    }
+
+    fn preset_json(name: &str, version: u32, base: Option<&str>) -> String {
+        let mut value = serde_json::json!({
+            "name": name,
+            "description": "User-saved profile",
+            "params": with_defaults(&HashMap::new()),
+            "version": version,
+            "match_patterns": ["bluez_output"],
+            "priority": 100,
+        });
+        if let Some(base) = base {
+            value["base"] = base.into();
+        }
+        value.to_string()
+    }
+
+    #[test]
+    fn import_accepts_complete_presets() {
+        let preset = parse_preset(&preset_json("Filmes no sofá", 5, Some("fones"))).unwrap();
+        assert_eq!(preset.name, "Filmes no sofá");
+        assert_eq!(preset.base, Some(Target::Fones));
+        assert!(preset.match_patterns.is_empty() && preset.priority == 0);
+        // Before version 5 the base was not recorded.
+        let old = parse_preset(&preset_json("Old", 4, None)).unwrap();
+        assert_eq!(
+            (old.base, old.version),
+            (Some(Target::Caixas), PROFILE_VERSION)
+        );
+    }
+
+    #[test]
+    fn import_rejects_invalid_presets() {
+        let mut out_of_range: serde_json::Value =
+            serde_json::from_str(&preset_json("Loud", 5, Some("tv"))).unwrap();
+        out_of_range["params"]["bigloud:release_ms"] = 500.0.into();
+        let mut missing = out_of_range.clone();
+        missing["params"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bigloud:release_ms");
+        let mut unknown = missing.clone();
+        unknown["params"]["bigloud:mystery"] = 1.0.into();
+        for (json, why) in [
+            ("[]".to_string(), "not a BigSound preset"),
+            (preset_json("Next", 6, Some("tv")), "newer BigSound"),
+            (preset_json("No base", 5, None), "no target"),
+            (
+                preset_json("Car", 5, Some("carro")),
+                "not a BigSound preset",
+            ),
+            (preset_json(" Mine", 5, Some("tv")), "preset name"),
+            (preset_json("a\u{0}b", 5, Some("tv")), "preset name"),
+            (out_of_range.to_string(), "bigloud:release_ms"),
+            (missing.to_string(), "missing controls: bigloud:release_ms"),
+            (unknown.to_string(), "bigloud:mystery"),
+            (" ".repeat(65537), "64 KiB"),
+        ] {
+            let error = parse_preset(&json).unwrap_err();
+            assert!(error.contains(why), "{error}");
+        }
+    }
+
+    #[test]
     fn devices_get_their_kind_of_profile() {
         let profiles = bundled_profiles();
         let ucm = "alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic";
@@ -2489,16 +2858,11 @@ mod tests {
     }
 
     #[test]
-    fn invalid_controls_and_profile_paths_are_rejected() {
+    fn invalid_controls_are_rejected() {
         for value in [f64::NAN, f64::INFINITY, -0.1, 1.1] {
             assert_eq!(control_value("bigloud:amount", value), None);
         }
         assert_eq!(control_value("unknown", 0.5), None);
-        for name in ["", " ", "../private", "a/b", "a\\b", "a\n", "a∕b"] {
-            assert!(!valid_profile_name(name));
-        }
-        assert!(valid_profile_name("My Mix-2_"));
-        assert!(!valid_profile_name(&"a".repeat(65)));
     }
 
     #[test]
@@ -2513,9 +2877,10 @@ mod tests {
                 ("bigloud:mix", f64::NAN),
             ],
         );
-        sanitise_profile(&mut profile, std::path::Path::new("fixture.json"));
+        let dropped = sanitise_profile(&mut profile, std::path::Path::new("fixture.json"));
         assert_eq!(profile.params.len(), 1);
         assert_eq!(profile.params["bigbass:mix"], 0.2);
+        assert_eq!(dropped, ["bigcross:amount", "bigloud:mix", "unknown"]);
     }
 
     #[test]
@@ -2590,7 +2955,7 @@ mod tests {
         assert_eq!(current.base, Some(Target::Fones));
         // Written and read back, a preset keeps its name and base.
         let json = serde_json::to_string(&current).unwrap();
-        assert!(json.contains("\"base\":\"fones\""));
+        assert!(json.contains("\"base\":\"fones\"") && !json.contains("preset"));
         let read: Profile = serde_json::from_str(&json).unwrap();
         assert_eq!((read.name, read.base), (current.name, current.base));
     }

@@ -81,6 +81,19 @@ impl Adjustments {
         true
     }
 
+    /// Point the devices that play profile `old` to `new`. Returns whether
+    /// any did.
+    pub fn rename_profile(&mut self, old: &str, new: &str) -> bool {
+        let mut renamed = false;
+        for entry in &mut self.devices {
+            if entry.profile == old {
+                entry.profile = new.to_string();
+                renamed = true;
+            }
+        }
+        renamed
+    }
+
     /// What the person said about output `name`; nothing, until they answer.
     pub fn output(&self, name: &str) -> Output {
         self.outputs
@@ -218,5 +231,14 @@ mod tests {
             ..headphone
         }));
         assert!(adjustments.outputs.is_empty());
+    }
+
+    #[test]
+    fn renamed_profile_keeps_its_devices() {
+        let mut adjustments = Adjustments::default();
+        adjustments.remember(adjustment("sink0", 0.1));
+        assert!(adjustments.rename_profile("Headphones", "Mine"));
+        assert!(!adjustments.rename_profile("Headphones", "Mine"));
+        assert_eq!(adjustments.get("sink0").unwrap().profile, "Mine");
     }
 }

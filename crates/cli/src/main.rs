@@ -14,8 +14,10 @@
 //!   bigsound profile show <name>           # full JSON of one profile
 //!   bigsound profile apply <name>          # play a profile on the device in use
 //!   bigsound profile auto                  # play what Automático picks there
-//!   bigsound profile save  <name>          # snapshot current cache as a user profile
-//!   bigsound profile delete <name>         # remove a user-saved profile
+//!   bigsound profile save  <name>          # snapshot current cache as a user preset
+//!   bigsound profile rename <old> <new>    # rename a user preset
+//!   bigsound profile import <file>         # add the preset a file holds
+//!   bigsound profile delete <name>         # remove a user preset
 //!   bigsound profile active                # which profile was last applied
 //!
 //! Outputs:
@@ -128,9 +130,13 @@ enum ProfileCmd {
     Apply { name: String },
     /// Play what Automático picks on the device in use
     Auto,
-    /// Snapshot the current parameter cache into a new user profile
+    /// Snapshot the current parameter cache into a user preset
     Save { name: String },
-    /// Remove a user-saved profile
+    /// Rename a user preset
+    Rename { old: String, new: String },
+    /// Add the preset a file holds; prints the name it took
+    Import { file: std::path::PathBuf },
+    /// Remove a user preset
     Delete { name: String },
     /// Print the name of the last applied profile (auto or manual)
     Active,
@@ -460,6 +466,26 @@ async fn run(cli: Cli) -> Result<()> {
                     .context("calling UseAutomatic")?;
                 println!("playing what Automático picks");
             }
+            ProfileCmd::Rename { old, new } => {
+                proxy
+                    .call::<_, _, ()>("RenameProfile", &(old.as_str(), new.as_str()))
+                    .await
+                    .with_context(|| format!("RenameProfile({old}, {new})"))?;
+                println!("renamed user preset '{old}' to '{new}'");
+            }
+            ProfileCmd::Import { file } => {
+                use std::io::Read;
+                // One byte past the daemon's limit, so it reports the size.
+                let mut json = String::new();
+                std::fs::File::open(&file)
+                    .and_then(|f| f.take(65537).read_to_string(&mut json))
+                    .with_context(|| format!("reading {}", file.display()))?;
+                let name: String = proxy
+                    .call("ImportProfile", &(json.as_str(),))
+                    .await
+                    .with_context(|| format!("ImportProfile({})", file.display()))?;
+                println!("{name}");
+            }
             ProfileCmd::Save { name } => {
                 proxy
                     .call::<_, _, ()>("SaveProfile", &(name.as_str(),))
@@ -472,7 +498,7 @@ async fn run(cli: Cli) -> Result<()> {
                     .call::<_, _, ()>("DeleteProfile", &(name.as_str(),))
                     .await
                     .with_context(|| format!("DeleteProfile({name})"))?;
-                println!("deleted user profile '{name}'");
+                println!("deleted user preset '{name}'");
             }
             ProfileCmd::Active => {
                 let v: String = proxy
