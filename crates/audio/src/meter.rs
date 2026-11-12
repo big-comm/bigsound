@@ -98,6 +98,10 @@ impl Meter {
             // Never the reason a device stays awake or a graph keeps running.
             "node.passive" => "true",
             "stream.dont-remix" => "true",
+            // That node or none. When it goes, WirePlumber destroys the tap
+            // instead of moving it to the default output, whose level would
+            // then arrive under the node that went.
+            "node.dont-fallback" => "true",
             // **By name, not by id.** `target.object` is matched against
             // `node.name` or `object.serial`, and a registry id is neither: the
             // tap opened, reported no error, and sat suspended for ever because

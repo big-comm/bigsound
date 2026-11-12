@@ -389,6 +389,33 @@ fn core_survives_pipewire_restart() {
         named(graph, "bigsound.meter").is_none()
     });
 
+    // A meter whose output is unplugged goes with it. Moved to the default
+    // output instead, it would report that output's level under the old node.
+    let unplugged = spawn(&[
+        "pw-loopback",
+        "--capture-props=media.class=Audio/Sink node.name=test_unplugged",
+        "--playback-props=node.passive=true node.autoconnect=false",
+    ]);
+    let graph = wait_for_graph(&audio, "the output to unplug", |graph| {
+        named(graph, "test_unplugged").is_some()
+    });
+    let output = named(&graph, "test_unplugged").expect("waited for it").id;
+    audio.send(AudioCommand::WatchLevels {
+        nodes: vec![(output, true)],
+    });
+    wait_for_graph(&audio, "its meter to be linked", |graph| {
+        named(graph, "bigsound.meter").is_some_and(|meter| {
+            graph
+                .links_into(meter.id)
+                .any(|link| link.output_node == output)
+        })
+    });
+    drop(unplugged);
+    wait_for_graph(&audio, "the meter to go with its output", |graph| {
+        named(graph, "test_unplugged").is_none() && named(graph, "bigsound.meter").is_none()
+    });
+    audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
+
     // Scenario J: the server goes away and comes back. The old ids are handed
     // out again to different objects, so the reading has to be rebuilt and not
     // merged.
