@@ -232,6 +232,30 @@ fn metadata_target_wins() {
     assert_eq!(graph.target_of(1), None);
 }
 
+/// A target is a serial when a mixer wrote it and a name when the program
+/// chose it itself; both pin, and `-1` or a device that is gone follows the
+/// default.
+#[test]
+fn pinned_device_by_serial_or_name() {
+    let mut graph = Graph::default();
+    graph.upsert_node(node(10, NodeKind::Sink, "test_speakers"));
+    graph.upsert_node(node(11, NodeKind::Source, "test_mic"));
+    let mut recorder = node(1, NodeKind::CaptureStream, "pw-record");
+    recorder.target = Some("test_mic".to_owned());
+    graph.upsert_node(recorder);
+    assert_eq!(graph.pinned_to(1), Some(11), "the program's own choice");
+
+    // The speakers' serial, as `node` numbers it: a recording of what they play.
+    graph.set_target(1, Some("1010".to_owned()));
+    assert_eq!(graph.pinned_to(1), Some(10));
+
+    graph.set_target(1, Some("-1".to_owned()));
+    assert_eq!(graph.pinned_to(1), None);
+
+    graph.set_target(1, Some("9999".to_owned()));
+    assert_eq!(graph.pinned_to(1), None, "unplugged plays on the default");
+}
+
 /// The name is the one [`crate::meter`] publishes, not one invented here: an
 /// invented name passes against a guard that no real node could satisfy.
 #[test]

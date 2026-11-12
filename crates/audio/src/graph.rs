@@ -542,6 +542,29 @@ impl Graph {
         self.nodes.get(&node)?.target.as_deref()
     }
 
+    /// The device this stream is pinned to, or `None` when it follows the
+    /// default output (or input, for a recording).
+    ///
+    /// The target is a serial or a node name, both spellings occur. A target
+    /// that names no node in this reading is also `None`: WirePlumber plays the
+    /// stream on the default until that device comes back, so following the
+    /// default is what is happening.
+    #[must_use]
+    pub fn pinned_to(&self, stream: GlobalId) -> Option<GlobalId> {
+        let target = self.target_of(stream).filter(|target| *target != "-1")?;
+        let serial: Option<u64> = target.parse().ok();
+        self.nodes
+            .values()
+            .find(|node| {
+                node.kind.is_device()
+                    && match serial {
+                        Some(serial) => node.serial == Some(serial),
+                        None => node.name == target,
+                    }
+            })
+            .map(|node| node.id)
+    }
+
     /// The output everything plays to unless it said otherwise.
     #[must_use]
     pub fn default_sink(&self) -> Option<&Node> {

@@ -252,6 +252,33 @@ fn core_survives_pipewire_restart() {
     // And the witness sees a stream on the sink we named.
     let playing = witness(&["pactl", "list", "short", "sink-inputs"]);
     assert!(!playing.is_empty(), "pactl sees no stream at all");
+    assert_eq!(graph.pinned_to(player), Some(speakers));
+    // WirePlumber keeps the choice for the next time the program plays. It
+    // resolves the written target by serial; a name is saved as no target.
+    let remembered = std::env::var("XDG_STATE_HOME").expect("the harness sets it")
+        + "/wireplumber/stream-properties";
+    let deadline = Instant::now() + PATIENCE;
+    while !std::fs::read_to_string(&remembered).is_ok_and(|saved| saved.contains("test_speakers")) {
+        assert!(
+            Instant::now() < deadline,
+            "WirePlumber never saved the target: {:?}",
+            std::fs::read_to_string(&remembered)
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    // Back to following the default output, which is still the HDMI one.
+    audio.send(AudioCommand::PlayOn {
+        stream: player,
+        device: None,
+    });
+    let graph = wait_for_graph(&audio, "the player to follow the default", |graph| {
+        graph
+            .links_out_of(player)
+            .next()
+            .is_some_and(|link| link.input_node == hdmi)
+    });
+    assert_eq!(graph.pinned_to(player), None);
 
     // Who is recording. The fixtures are loopbacks, so their own capture
     // sides carry a `node.link-group` and must not be counted: that is the same
@@ -287,6 +314,36 @@ fn core_survives_pipewire_restart() {
         recordings[0].chain.first().map(String::as_str),
         Some("Test Microphone")
     );
+
+    // The recorder hears what the speakers play instead: their monitor, which
+    // is the sink itself as a capture target.
+    let recorder = recordings[0].id;
+    let microphone = named(&graph, "test_mic").expect("the fixture source").id;
+    audio.send(AudioCommand::RecordFrom {
+        stream: recorder,
+        device: Some(speakers),
+    });
+    let graph = wait_for_graph(&audio, "the recorder to hear the speakers", |graph| {
+        graph
+            .links_into(recorder)
+            .next()
+            .is_some_and(|link| link.output_node == speakers)
+    });
+    assert!(graph.reads_a_monitor(recorder));
+    assert_eq!(graph.pinned_to(recorder), Some(speakers));
+
+    // And back to the default input, the only source there is.
+    audio.send(AudioCommand::RecordFrom {
+        stream: recorder,
+        device: None,
+    });
+    let graph = wait_for_graph(&audio, "the recorder to follow the default", |graph| {
+        graph
+            .links_into(recorder)
+            .next()
+            .is_some_and(|link| link.output_node == microphone)
+    });
+    assert_eq!(graph.pinned_to(recorder), None);
 
     // Scenario J: the server goes away and comes back. The old ids are handed
     // out again to different objects, so the reading has to be rebuilt and not

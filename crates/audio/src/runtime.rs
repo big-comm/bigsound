@@ -95,6 +95,18 @@ pub enum AudioCommand {
         /// Where it should play; `None` means "follow the default output".
         device: Option<GlobalId>,
     },
+    /// Have one program record from somewhere, or hand it back to the default.
+    ///
+    /// A sink is a valid answer: the program then records what that output
+    /// plays, from its monitor ports, which is what pavucontrol lists as
+    /// "Monitor of …".
+    RecordFrom {
+        /// The capture stream to move.
+        stream: GlobalId,
+        /// A source, or a sink to record what it plays; `None` means "follow
+        /// the default input".
+        device: Option<GlobalId>,
+    },
     /// Watch exactly these nodes' levels and stop watching everything else.
     ///
     /// One list rather than an add and a remove: what the caller knows is which
@@ -570,7 +582,17 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
         }
         AudioCommand::SetDefaultSink { node } => write_default(building, *node, "sink"),
         AudioCommand::SetDefaultSource { node } => write_default(building, *node, "source"),
-        AudioCommand::PlayOn { stream, device } => write_target(building, *stream, *device),
+        AudioCommand::PlayOn { stream, device } => {
+            write_target(building, *stream, *device, &[NodeKind::Sink]);
+        }
+        AudioCommand::RecordFrom { stream, device } => {
+            write_target(
+                building,
+                *stream,
+                *device,
+                &[NodeKind::Source, NodeKind::Sink],
+            );
+        }
         AudioCommand::WatchLevels { nodes } => {
             let core = building.core.borrow().clone();
             match core {
@@ -805,37 +827,45 @@ fn write_default(building: &Rc<Building>, node: GlobalId, kind: &str) {
     });
 }
 
-/// Send one program's sound somewhere, or hand it back to the default.
+/// Point one stream at a device of one of `kinds`, or hand it back to the
+/// default.
 ///
 /// **"Follow the default" is `-1`, not an empty key.** Removing `target.object`
 /// leaves the last saved target in WirePlumber's own state, so the stream goes
 /// back where it was told to go last week; `-1` is the value the session manager
 /// reads as "no target" and the value that clears what it remembered.
-fn write_target(building: &Building, stream: GlobalId, device: Option<GlobalId>) {
+///
+/// **The serial, not the name**, as `pipewire-pulse` writes it. WirePlumber
+/// matches a name only against devices facing the stream, so a recording
+/// pointed at a sink by name falls back to the default input, and it saves a
+/// target only when it can resolve it as a serial: a name was saved as no target
+/// and the choice was forgotten when the program played again.
+fn write_target(
+    building: &Building,
+    stream: GlobalId,
+    device: Option<GlobalId>,
+    kinds: &[NodeKind],
+) {
     let target = match device {
         None => String::from("-1"),
         Some(device) => {
-            let name = building
+            let serial = building
                 .graph
                 .borrow()
                 .node(device)
-                .map(|node| node.name.clone());
-            match name.filter(|name| !name.is_empty()) {
-                Some(name) => name,
+                .filter(|node| kinds.contains(&node.kind))
+                .and_then(|node| node.serial);
+            match serial {
+                Some(serial) => serial.to_string(),
                 None => {
-                    log::info!("audio: there is no device {device} to play on");
+                    log::info!("audio: there is no device {device} to send stream {stream} to");
                     return;
                 }
             }
         }
     };
-    write_target_name(building, stream, &target);
-}
-
-/// Write `target.object` verbatim. The name of a node, or `-1` for "no target".
-fn write_target_name(building: &Building, stream: GlobalId, target: &str) {
     with_metadata(building, |metadata| {
-        metadata.set_property(stream, "target.object", Some("Spa:String"), Some(target));
+        metadata.set_property(stream, "target.object", Some("Spa:Id"), Some(&target));
     });
 }
 
