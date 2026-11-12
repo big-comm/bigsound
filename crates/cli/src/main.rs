@@ -5,6 +5,7 @@
 //!   bigsound get   bigloud:amount
 //!   bigsound set   bigloud:amount 0.5
 //!   bigsound set   bighrtf:mode 2          # HRTF: 0 off, 1 natural, 2 intense
+//!   bigsound set   depth 1                 # 0 off, 1 Suave, 2 Natural, 3 Intensa
 //!   bigsound set   bigeq:1k 3              # equalizer band gain, -12..12 dB
 //!   bigsound show                          # all params + values
 //!

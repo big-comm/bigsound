@@ -222,6 +222,45 @@ fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, internals, _)| *internals)
 }
 
+/// Public alias over the crossfeed and the HRTF mode: 0 off, 1 Suave
+/// (crossfeed), 2 Natural, 3 Intensa (HRTF modes 1 and 2). Profiles hold
+/// the controls it sets, never the alias.
+const DEPTH: &str = "depth";
+
+/// Suave's crossfeed amount, cutoff and delay.
+const SUAVE: [(&str, f64); 3] = [
+    ("bigcross:amount", 0.4),
+    ("bigcross:cutoff_hz", 720.0),
+    ("bigcross:delay_us", 69.0),
+];
+
+/// The controls that set the depth to `value`, or `None` outside 0..=3. The
+/// value rounds to a whole depth, as the HRTF mode does.
+fn depth_controls(value: f64) -> Option<HashMap<String, f64>> {
+    let depth = value.round();
+    if !(0.0..=3.0).contains(&depth) {
+        return None;
+    }
+    let mut controls = HashMap::from([
+        ("bigcross:amount".to_string(), 0.0),
+        (HRTF_MODE.to_string(), (depth - 1.0).max(0.0)),
+    ]);
+    if depth == 1.0 {
+        controls.extend(SUAVE.iter().map(|&(name, value)| (name.to_string(), value)));
+    }
+    Some(controls)
+}
+
+/// The depth `controls` play: an HRTF mode, else Suave while the crossfeed
+/// runs.
+fn depth(controls: &HashMap<String, f64>) -> f64 {
+    match controls[HRTF_MODE] {
+        mode if mode > 0.0 => mode + 1.0,
+        _ if controls["bigcross:amount"] > 0.0 => 1.0,
+        _ => 0.0,
+    }
+}
+
 /// What a profile is tuned for: the six choices of "Otimizado para".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -932,7 +971,7 @@ impl ServiceInner {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
             .unwrap_or_default();
-        let parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let (profiles, profile_modified) = {
             let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
             let mut names: Vec<String> = profiles.keys().cloned().collect();
@@ -942,6 +981,7 @@ impl ServiceInner {
                 .is_some_and(|base| !changes_from(&parameters, base).is_empty());
             (names, modified)
         };
+        parameters.insert(DEPTH.to_string(), depth(&parameters));
         let device = self
             .device
             .lock()
@@ -1218,11 +1258,13 @@ impl ServiceInner {
         self.reconcile()
     }
 
-    fn apply_profile_inner(&self, profile: &Profile) -> Result<()> {
-        let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+    /// Set `params` over the controls of the processed graphs, crossfading
+    /// an HRTF mode change, and keep them once PipeWire took them. Callers
+    /// hold `updates`.
+    fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
         let previous = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let mut snapshot = previous.clone();
-        for (k, v) in &profile.params {
+        for (k, v) in params {
             snapshot.insert(k.clone(), *v);
         }
         // Commit the visible state only after PipeWire accepts the update.
@@ -1234,6 +1276,12 @@ impl ServiceInner {
             }
         }
         *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = snapshot;
+        Ok(())
+    }
+
+    fn apply_profile_inner(&self, profile: &Profile) -> Result<()> {
+        let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+        self.apply_controls(&profile.params)?;
         *self
             .active_profile
             .lock()
@@ -1243,6 +1291,16 @@ impl ServiceInner {
 
     fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
         let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+        if name == DEPTH {
+            let controls = depth_controls(value).ok_or_else(|| {
+                zbus::fdo::Error::InvalidArgs(
+                    "depth is 0 (off), 1 (Suave), 2 (Natural) or 3 (Intensa)".into(),
+                )
+            })?;
+            return self
+                .apply_controls(&controls)
+                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")));
+        }
         let value = control_value(name, value).ok_or_else(|| {
             zbus::fdo::Error::InvalidArgs(format!(
                 "unknown parameter or value outside its finite range: '{name}'"
@@ -1406,6 +1464,7 @@ struct State {
     profile_modified: bool,
     #[serde(with = "zbus::as_variant")]
     profiles: Vec<String>,
+    /// The controls, and `depth`, the alias Set also takes.
     #[serde(with = "zbus::as_variant")]
     parameters: HashMap<String, f64>,
     /// `node.name` of the default sink when it is a device, else "".
@@ -1572,7 +1631,7 @@ impl BigSoundService {
     }
 
     fn get(&self, name: &str) -> zbus::fdo::Result<f64> {
-        if resolve_internal(name).is_none() {
+        if name != DEPTH && resolve_internal(name).is_none() {
             return Err(zbus::fdo::Error::InvalidArgs(format!(
                 "unknown parameter '{name}'"
             )));
@@ -1582,6 +1641,9 @@ impl BigSoundService {
             .cache
             .lock()
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        if name == DEPTH {
+            return Ok(depth(&cache));
+        }
         cache
             .get(name)
             .copied()
@@ -1589,7 +1651,11 @@ impl BigSoundService {
     }
 
     fn list(&self) -> zbus::fdo::Result<Vec<String>> {
-        Ok(PARAMS.iter().map(|(name, _, _)| name.to_string()).collect())
+        Ok(PARAMS
+            .iter()
+            .map(|(name, _, _)| name.to_string())
+            .chain([DEPTH.to_string()])
+            .collect())
     }
 
     fn list_profiles(&self) -> zbus::fdo::Result<Vec<String>> {
@@ -1980,9 +2046,9 @@ mod tests {
             let wanted = if profile.base == Some(Target::Neutro) {
                 0.0
             } else {
-                2.0
+                3.0
             };
-            assert_eq!(profile.params[HRTF_MODE], wanted, "{}", profile.name);
+            assert_eq!(depth(&profile.params), wanted, "{}", profile.name);
         }
     }
 
@@ -1995,6 +2061,33 @@ mod tests {
             priority: 0,
             params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
             version,
+        }
+    }
+
+    #[test]
+    fn depth_maps_to_crossfeed_and_hrtf() {
+        let mut controls = with_defaults(&HashMap::new());
+        assert_eq!(depth(&controls), 3.0);
+        for (value, mode, amount) in [
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.4),
+            (2.0, 1.0, 0.0),
+            (3.0, 2.0, 0.0),
+        ] {
+            let set = depth_controls(value).unwrap();
+            assert_eq!(set[HRTF_MODE], mode, "{value}");
+            assert_eq!(set["bigcross:amount"], amount, "{value}");
+            controls.extend(set);
+            assert_eq!(depth(&controls), value);
+        }
+        let suave = depth_controls(1.0).unwrap();
+        assert_eq!(
+            (suave["bigcross:cutoff_hz"], suave["bigcross:delay_us"]),
+            (720.0, 69.0)
+        );
+        assert_eq!(depth_controls(2.6).unwrap()[HRTF_MODE], 2.0);
+        for value in [f64::NAN, f64::INFINITY, -0.6, 3.5] {
+            assert!(depth_controls(value).is_none(), "{value}");
         }
     }
 
