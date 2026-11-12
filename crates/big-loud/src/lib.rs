@@ -311,20 +311,28 @@ impl Compressor {
 /// `x[t-5]`, the sample included.
 #[derive(Debug, Default)]
 struct TruePeak {
-    /// `history[k]` is `x[t-k]`.
-    history: [f32; 12],
+    /// `history[k]` is `x[t-1-k]`.
+    history: [f32; 11],
 }
 
 impl TruePeak {
     #[inline]
     fn process(&mut self, x: f32) -> f32 {
-        self.history.copy_within(0..11, 1);
-        self.history[0] = x;
-        let mut peak = self.history[TRUE_PEAK_DELAY].abs();
+        // `x` stays in a register and the history shifts after the filter
+        // reads it: a load of samples just stored at other offsets stalls
+        // on store forwarding.
+        let at = |k: usize| if k == 0 { x } else { self.history[k - 1] };
+        let mut peak = at(TRUE_PEAK_DELAY).abs();
         for phase in &TRUE_PEAK_PHASES {
-            let y: f32 = phase.iter().zip(&self.history).map(|(h, x)| h * x).sum();
-            peak = peak.max(y.abs());
+            let y: f32 = phase.iter().enumerate().map(|(k, h)| h * at(k)).sum();
+            // The samples are finite: a compare picks what `f32::max` would,
+            // without its NaN checks on the dependency chain.
+            if y.abs() > peak {
+                peak = y.abs();
+            }
         }
+        self.history.copy_within(0..10, 1);
+        self.history[0] = x;
         peak
     }
 }
