@@ -129,8 +129,9 @@ minimizada, ou em outra página, nada é medido.
 ## Instalação
 
 Requer Linux com PipeWire ≥ 1.6.10, WirePlumber ≥ 0.5.18, GTK ≥ 4.22,
-libadwaita ≥ 1.9, gettext, Rust/Cargo e, para compilar, clang (as
-ligações do PipeWire são geradas pelo bindgen).
+libadwaita ≥ 1.9, libmysofa e FFTW (os dois vêm com o pipewire-audio),
+gettext, Rust/Cargo e, para compilar, clang (as ligações do PipeWire são
+geradas pelo bindgen).
 
 ### Arch / BigCommunity
 
@@ -248,6 +249,21 @@ o KEMAR (SADIE II D2), em Ajustes avançados ou com
 porque o arquivo do convolver é configuração e não controle, então o som
 pausa por um instante. O modelo faz parte do perfil: um preset o guarda pelo
 nome, e um perfil salvo antes disso toca o KU100.
+
+Também dá para usar as medições da **própria cabeça** (ou de outra) num
+arquivo SOFA (AES69, `SimpleFreeFieldHRIR`, até 64 MiB): "Carregar arquivo
+SOFA…" na mesma lista. O daemon lê o arquivo com a libmysofa, num processo
+à parte com limite de memória e de tempo, pega as medições a ±30° e ±47° no
+plano horizontal (interpolando quando o arquivo não tem esses ângulos e
+reamostrando para 48 kHz), monta os conjuntos Natural e Intensa como o
+`scripts/make-hrir.py` monta os do KU100 e do KEMAR, com a FFTW, e guarda
+tudo em `~/.local/share/bigsound/hrtf/<sha256>/`. Leva cerca de um segundo
+e o modelo passa a tocar na hora, como "Arquivo próprio: <nome>". Um
+arquivo que não serve (danificado, cortado, sem as duas orelhas) é recusado
+com o motivo no log do daemon e um aviso na linha. O perfil guarda o modelo
+como `"hrtf": {"sofa": {"name", "sha256"}}`; um preset exportado leva o
+próprio arquivo em `data` (base64), e importar em outro computador grava o
+SOFA e monta os conjuntos de novo.
 
 Os ajustes do momento se guardam como **preset** com qualquer nome de até 64
 caracteres; o preset lembra o tipo de dispositivo em uso como `base`. O
@@ -374,7 +390,7 @@ flowchart LR
 | BigClarity | Exciter de agudos pelo 2º harmônico, com a banda limitada para não gerar aliasing |
 | BigSpace | Largura estéreo Mid/Side acima de uma frequência de corte, com o grave preservado no centro |
 | BigCross | Crossfeed de 1ª ordem para fones, com soma mono plana |
-| HRTF | Par de caixas ouvido pelos fones, com as respostas do SADIE II (KU100 ou KEMAR): natural (±30°, centro neutro) ou intensa (±47°, voicing de referência para fones) |
+| HRTF | Par de caixas ouvido pelos fones, com as respostas do SADIE II (KU100 ou KEMAR) ou de um arquivo SOFA próprio: natural (±30°, centro neutro) ou intensa (±47°, voicing de referência para fones) |
 | BigEq | Equalizador RBJ: shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
 | BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4×; o ganho de compensação some abaixo de −40 dBFS RMS, então silêncio e chiado não sobem com ele. Com o limiter desligado (perfil Studio Reference), o áudio só é atrasado e passa de 0 dBFS quando a fonte passa |
 

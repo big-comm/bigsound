@@ -17,7 +17,8 @@ their checks are mandatory before publication and run in CI. The session
 and routing integration tests need PipeWire 1.6.10 and WirePlumber 0.5.18
 or later (`pipewire`, `pipewire-pulse`, `wireplumber`), `pactl` (libpulse 16
 or later, for `-f json`), `pw-cli`, `pw-link`, `pw-dump`, `pw-cat` and
-`dbus-run-session`; GTK smoke testing additionally needs `gtk4-broadwayd`.
+`dbus-run-session`, and `gdbus` for the SOFA head model; GTK smoke testing
+additionally needs `gtk4-broadwayd`.
 Each runs a private PipeWire, pipewire-pulse and WirePlumber with hardware
 monitors disabled and BigSound's drop-in and script in private XDG
 directories, and does not connect to the user's audio sockets. Fake output
@@ -102,7 +103,7 @@ when it starts before WirePlumber has created BigSound's metadata.
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the KEMAR switch (graph loaded again with its controls back, kept across a daemon restart, carried by a preset), BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
+| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the KEMAR switch (graph loaded again with its controls back, kept across a daemon restart, carried by a preset), a SOFA file loaded, refused when damaged and carried by an exported preset (with `BIGSOUND_SADIE_DIR`), BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
 | Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
@@ -233,6 +234,46 @@ those of the other head to miss by more than -20 dB; off, natural and intense
 came within -96 dB with the KU100 and -107 dB with the KEMAR, and the other
 head's files missed by +3 to +5 dB. The natural set has a 304 µs interaural delay below
 1.5 kHz, the intense set 525 µs.
+
+## Head models from SOFA files
+
+The daemon builds the natural and intense sets of a SOFA file the person
+loads with the processing of `make-hrir.py`, ported to Rust on FFTW's double
+precision transforms (`crates/daemon/src/hrir.rs`), with libmysofa reading
+the file (`sofa.rs`). libmysofa checks the file, resamples it to 48 kHz and
+interpolates between measured directions; the daemon also refuses sampling
+rates outside 8 to 384 kHz, measurements longer than 65536 samples, more than
+100000 directions, delay arrays that do not match the measurements, values
+that are not numbers, negative delays or delays over 50 ms, and files over
+64 MiB. A measurement whose first arrival comes more than 1 ms in is moved
+earlier, all four paths together, so the natural set's 256 taps hold it. The
+file is read in a child process limited to 2 GiB of address space and 60 s
+of CPU; a crash, an exhausted limit or a 120 s wall time refuses the file
+over D-Bus and leaves the daemon running.
+
+On the SADIE II files `make-hrir.py` reads, the port reproduces the shipped
+sets: the largest sample difference is -152.6 dB (D1 natural), -149.2 dB (D1
+intense), -154.1 dB (D2 natural) and -152.7 dB (D2 intense) re each file's
+peak, the 32-bit float rounding of the files; their 1/3-octave mono and side
+responses agree within 0.0001 dB from 30 Hz to 16 kHz. The test that measures
+this runs when the files are at hand:
+
+```bash
+BIGSOUND_SADIE_DIR=<folder with D1_48K_24bit_256tap_FIR_SOFA.sofa and D2_…> \
+    cargo test -p bigsound-daemon --locked -- --include-ignored sadie_sets_match_bundled
+```
+
+Without them it is reported as ignored. Building a set from the 36 MB D2 file
+takes about a second, reading it included. `scripts/test-session.py` and
+`scripts/test-gui.py` take the same variable: the session test loads the D2
+file through `LoadHeadModel`, captures the device graph playing the built
+files (within -107 dB in every mode, the KU100's files missing by +3 to
++5 dB), refuses a truncated and a malformed file, a missing file and a
+relative path with InvalidArgs while the daemon keeps running, keeps the
+model across a daemon restart, and imports an exported preset carrying the
+file on a clean data folder, where it rebuilds the sets and plays them. The
+GUI test checks the row names the loaded file and the profile shows as
+adjusted. Without the variable both print that they skipped the SOFA part.
 
 ## Publication and reproducibility
 
