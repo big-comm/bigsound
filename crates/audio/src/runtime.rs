@@ -169,6 +169,17 @@ pub enum AudioCommand {
         /// The delay.
         nanos: i64,
     },
+    /// Choose the formats one HDMI or S/PDIF socket passes to the receiver
+    /// untouched. Only for a socket whose [`crate::Route::codecs`] is `Some`;
+    /// PCM stays on.
+    SetFormats {
+        /// The card, as the last [`Graph`] numbered it.
+        card: GlobalId,
+        /// The route's own index.
+        route: i32,
+        /// The formats the receiver decodes.
+        codecs: Vec<crate::Iec958Codec>,
+    },
     /// Take a stream off the server. Not a mute: the program loses the stream
     /// and decides for itself what to do next.
     End {
@@ -632,6 +643,27 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                     route::route_latency_pod(&socket, *nanos),
                 ),
                 _ => log::info!("audio: card {card} is not using socket {route}"),
+            }
+        }
+        AudioCommand::SetFormats {
+            card,
+            route,
+            codecs,
+        } => {
+            let socket = building
+                .graph
+                .borrow()
+                .active_route(*card, *route)
+                .filter(|socket| socket.codecs.is_some())
+                .cloned();
+            let watched = building.watched.borrow();
+            match (socket, watched.get(card)) {
+                (Some(socket), Some(Watched::Device { proxy, .. })) => write_param(
+                    proxy,
+                    ParamType::Route,
+                    route::route_codecs_pod(&socket, codecs),
+                ),
+                _ => log::info!("audio: card {card} has no passthrough socket {route}"),
             }
         }
         AudioCommand::End { node } => {

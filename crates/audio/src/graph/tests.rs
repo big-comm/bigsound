@@ -313,7 +313,7 @@ mod outputs {
             devices,
             base_volume: 1.0,
             latency_offset_ns: 0,
-            codecs: Vec::new(),
+            codecs: None,
         }
     }
 

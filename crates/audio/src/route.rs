@@ -161,9 +161,64 @@ pub struct Route {
     pub base_volume: f32,
     /// Delay this socket adds to what goes through it, in nanoseconds.
     pub latency_offset_ns: i64,
-    /// Compressed formats this socket passes through untouched, by SPA's IEC958
-    /// codec numbers. Empty or PCM alone is ordinary audio.
-    pub codecs: Vec<u32>,
+    /// Formats this socket passes to the receiver untouched, for an HDMI or
+    /// S/PDIF socket the card is using. `None` for every other socket: the card
+    /// only reports the list where passthrough exists, and only on the active
+    /// route.
+    pub codecs: Option<Vec<Iec958Codec>>,
+}
+
+/// A format an HDMI or S/PDIF receiver can decode itself, as pavucontrol offers
+/// them. PCM is plain audio and always on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Iec958Codec {
+    /// Uncompressed audio.
+    Pcm,
+    /// Dolby Digital.
+    Ac3,
+    /// Dolby Digital Plus.
+    Eac3,
+    /// DTS.
+    Dts,
+    /// DTS-HD.
+    DtsHd,
+    /// Dolby TrueHD.
+    TrueHd,
+    /// MPEG audio.
+    Mpeg,
+    /// MPEG-2 AAC.
+    Aac,
+}
+
+impl Iec958Codec {
+    /// Every format, in pavucontrol's order.
+    pub const ALL: [Self; 8] = [
+        Self::Pcm,
+        Self::Ac3,
+        Self::Eac3,
+        Self::Dts,
+        Self::DtsHd,
+        Self::TrueHd,
+        Self::Mpeg,
+        Self::Aac,
+    ];
+
+    const fn spa(self) -> u32 {
+        match self {
+            Self::Pcm => spa::sys::SPA_AUDIO_IEC958_CODEC_PCM,
+            Self::Ac3 => spa::sys::SPA_AUDIO_IEC958_CODEC_AC3,
+            Self::Eac3 => spa::sys::SPA_AUDIO_IEC958_CODEC_EAC3,
+            Self::Dts => spa::sys::SPA_AUDIO_IEC958_CODEC_DTS,
+            Self::DtsHd => spa::sys::SPA_AUDIO_IEC958_CODEC_DTSHD,
+            Self::TrueHd => spa::sys::SPA_AUDIO_IEC958_CODEC_TRUEHD,
+            Self::Mpeg => spa::sys::SPA_AUDIO_IEC958_CODEC_MPEG,
+            Self::Aac => spa::sys::SPA_AUDIO_IEC958_CODEC_MPEG2_AAC,
+        }
+    }
+
+    fn from_spa(id: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|codec| codec.spa() == id)
+    }
 }
 
 impl Route {
@@ -209,7 +264,7 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
     let mut volume = Volume::default();
     let mut base_volume = 1.0;
     let mut latency_offset_ns = 0;
-    let mut codecs = Vec::new();
+    let mut codecs = None;
     let mut available = Availability::Unknown;
     let mut priority = 0;
     let mut profiles = Vec::new();
@@ -258,7 +313,13 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
                             (
                                 spa::sys::SPA_PROP_iec958Codecs,
                                 Value::ValueArray(ValueArray::Id(ids)),
-                            ) => codecs = ids.iter().map(|id| id.0).collect(),
+                            ) => {
+                                codecs = Some(
+                                    ids.iter()
+                                        .filter_map(|id| Iec958Codec::from_spa(id.0))
+                                        .collect(),
+                                );
+                            }
                             _ => {}
                         }
                     }
@@ -499,6 +560,33 @@ pub(crate) fn route_latency_pod(route: &Route, nanos: i64) -> Result<Vec<u8>, St
     )
 }
 
+/// The bytes that set which formats `route` passes to the receiver, leaving its
+/// level alone. PCM is added when missing: without it the socket plays nothing
+/// but compressed streams.
+///
+/// # Errors
+/// As [`props_pod`].
+pub(crate) fn route_codecs_pod(route: &Route, codecs: &[Iec958Codec]) -> Result<Vec<u8>, String> {
+    let mut ids = vec![spa::utils::Id(Iec958Codec::Pcm.spa())];
+    for codec in codecs {
+        let id = spa::utils::Id(codec.spa());
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    route_with_props(
+        route,
+        Value::Object(Object {
+            type_: spa::sys::SPA_TYPE_OBJECT_Props,
+            id: spa::sys::SPA_PARAM_Props,
+            properties: vec![property(
+                spa::sys::SPA_PROP_iec958Codecs,
+                Value::ValueArray(ValueArray::Id(ids)),
+            )],
+        }),
+    )
+}
+
 fn route_with_props(route: &Route, props: Value) -> Result<Vec<u8>, String> {
     let direction = match route.direction {
         PortDirection::Input => spa::sys::SPA_DIRECTION_INPUT,
@@ -641,7 +729,7 @@ mod tests {
             devices: vec![device],
             base_volume: 1.0,
             latency_offset_ns: 0,
-            codecs: Vec::new(),
+            codecs: None,
         }
     }
 
@@ -911,5 +999,75 @@ mod tests {
         let audible = silent.at_percent(50.0);
         assert!((audible.percent() - 50.0).abs() < 0.01);
         assert_eq!(audible.channels.len(), 2);
+    }
+
+    /// An active HDMI route as `alsa-acp-device.c` builds it: the codec list
+    /// sits in the route's props, and only on sockets that can pass formats.
+    #[test]
+    fn hdmi_route_lists_its_formats() {
+        let hdmi = |codecs: Option<Vec<u32>>| {
+            let mut props = vec![
+                property(spa::sys::SPA_PROP_mute, Value::Bool(false)),
+                property(
+                    spa::sys::SPA_PROP_channelVolumes,
+                    Value::ValueArray(ValueArray::Float(vec![1.0, 1.0])),
+                ),
+            ];
+            if let Some(codecs) = codecs {
+                props.push(property(
+                    spa::sys::SPA_PROP_iec958Codecs,
+                    Value::ValueArray(ValueArray::Id(
+                        codecs.into_iter().map(spa::utils::Id).collect(),
+                    )),
+                ));
+            }
+            let route = Value::Object(Object {
+                type_: spa::sys::SPA_TYPE_OBJECT_ParamRoute,
+                id: spa::sys::SPA_PARAM_Route,
+                properties: vec![
+                    property(spa::sys::SPA_PARAM_ROUTE_index, Value::Int(2)),
+                    property(spa::sys::SPA_PARAM_ROUTE_device, Value::Int(5)),
+                    property(
+                        spa::sys::SPA_PARAM_ROUTE_direction,
+                        Value::Id(spa::utils::Id(spa::sys::SPA_DIRECTION_OUTPUT)),
+                    ),
+                    property(
+                        spa::sys::SPA_PARAM_ROUTE_props,
+                        Value::Object(Object {
+                            type_: spa::sys::SPA_TYPE_OBJECT_Props,
+                            id: spa::sys::SPA_PARAM_Route,
+                            properties: props,
+                        }),
+                    ),
+                ],
+            });
+            let bytes = serialize(&route).expect("serialises");
+            route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses")
+        };
+        // 99 is a codec this crate does not know; it is not offered.
+        assert_eq!(
+            hdmi(Some(vec![1, 3, 8, 99])).codecs,
+            Some(vec![Iec958Codec::Pcm, Iec958Codec::Ac3, Iec958Codec::DtsHd])
+        );
+        assert_eq!(hdmi(None).codecs, None, "an analogue socket has no formats");
+    }
+
+    /// The write carries the formats and no level, and PCM stays on whatever
+    /// the caller asked for.
+    #[test]
+    fn formats_write_keeps_pcm() {
+        let hdmi = socket(2, 5, "hdmi-output-1");
+        let bytes = route_codecs_pod(
+            &hdmi,
+            &[Iec958Codec::Ac3, Iec958Codec::Dts, Iec958Codec::Ac3],
+        )
+        .expect("serialises");
+        let read = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
+        assert_eq!((read.index, read.device), (2, 5));
+        assert_eq!(
+            read.codecs,
+            Some(vec![Iec958Codec::Pcm, Iec958Codec::Ac3, Iec958Codec::Dts])
+        );
+        assert_eq!(read.volume, Volume::default(), "no level travelled with it");
     }
 }
