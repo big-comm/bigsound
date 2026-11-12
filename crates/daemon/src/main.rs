@@ -30,9 +30,14 @@
 //!   List() → Vec<name>           → all parameters
 //!   ListProfiles() → Vec<name>   → all profile names
 //!   GetProfile(name) → JSON      → describe a profile
-//!   ApplyProfile(name)           → apply a profile by name
+//!   ApplyProfile(name)           → apply a profile by name: the person's
+//!                                  choice for the device in use
+//!   UseAutomatic()               → the device in use plays what Automático picks
 //!   SaveProfile(name)            → snapshot current controls as a named profile
 //!   DeleteProfile(name)          → remove a profile from disk
+//!   SetDeviceKind(device, kind)  → "headphone": Automático takes the output
+//!                                  for one; "": for what it declares
+//!   DismissKindPrompt(device)    → stop asking whether it is a headphone
 //!   GetEnabled() → bool          → whether BigSound processes system audio
 //!   SetEnabled(bool)             → turn processing on/off
 //!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
@@ -677,6 +682,57 @@ fn find_matching_profile<'a>(
         })
 }
 
+/// What Automático plays on `sink`: the profile matching it, taken for a
+/// headphone when the person said it is one, else BigSound.
+fn automatic_profile<'a>(
+    profiles: &'a HashMap<String, Profile>,
+    sink: &pulse::Sink,
+    headphone: bool,
+) -> Option<&'a Profile> {
+    find_matching_profile(profiles, &pulse::match_text(sink, headphone))
+        .or_else(|| profiles.get("BigSound"))
+}
+
+/// What a device remembered as `entry` plays, and whether the person chose
+/// it: the profile chosen with the controls they changed, or `automatic`
+/// with the controls changed on it. A chosen profile that is gone, or
+/// changes made on an automatic choice that is no longer Automático's,
+/// leave `automatic` as it is.
+fn restore(
+    profiles: &HashMap<String, Profile>,
+    entry: Option<&adjustments::Adjustment>,
+    automatic: &Profile,
+) -> (Profile, bool) {
+    let Some(entry) = entry else {
+        return (automatic.clone(), false);
+    };
+    let chosen = entry.chosen.unwrap_or(entry.profile != automatic.name);
+    let base = if chosen {
+        profiles.get(&entry.profile)
+    } else {
+        (entry.profile == automatic.name).then_some(automatic)
+    };
+    let Some(base) = base else {
+        return (automatic.clone(), false);
+    };
+    let mut profile = base.clone();
+    for (name, &value) in &entry.changes {
+        if let Some(value) = control_value(name, value) {
+            profile.params.insert(name.clone(), value);
+        }
+    }
+    (profile, chosen)
+}
+
+/// What a device plays (see [`ServiceInner::choice_for`]).
+struct Choice {
+    profile: Profile,
+    /// The person chose `profile`.
+    chosen: bool,
+    /// The name of what Automático picks for the device.
+    automatic: String,
+}
+
 /// Bluetooth codecs clip a full-scale signal: SBC and aptX above 0 and
 /// -0.5 dBTP, AAC above -1.5 dBTP.
 const BLUETOOTH_CEILING_DB: f64 = -1.5;
@@ -795,6 +851,10 @@ struct Device {
     live: bool,
     /// A BlueZ output, whose limiter [`device_values`] keeps on.
     bluetooth: bool,
+    /// It declares a headphone or headset form factor.
+    declares_headphone: bool,
+    /// The profile Automático picks for it.
+    automatic: String,
     /// Echo canceller references capturing this device, or capturing
     /// nothing yet: they play its controls.
     references: Vec<u32>,
@@ -848,6 +908,10 @@ struct ServiceInner {
     cache: Mutex<HashMap<String, f64>>,
     profiles: Mutex<HashMap<String, Profile>>,
     active_profile: Mutex<Option<String>>,
+    /// The person chose the active profile for the listening device;
+    /// `false` while it plays what Automático picks. Set with
+    /// `active_profile`, under `updates`.
+    chosen: AtomicBool,
     /// The device whose profile was last applied (see [`pulse::device_id`]).
     listening_device: Mutex<Option<String>>,
     /// The default sink when it is a device, from the last reconcile.
@@ -879,6 +943,7 @@ impl ServiceInner {
             profiles: Mutex::new(load_profiles()),
             // PARAMS holds the BigSound profile's values.
             active_profile: Mutex::new(Some("BigSound".to_string())),
+            chosen: AtomicBool::new(false),
             listening_device: Mutex::new(None),
             device: Mutex::new(None),
             enabled: AtomicBool::new(load_enabled()),
@@ -920,8 +985,9 @@ impl ServiceInner {
             })
     }
 
-    /// After a control change made by the user: remember the profile and
-    /// the controls that differ from it for the device listened on.
+    /// After a change made by the person: remember for the device listened
+    /// on the profile, whether they chose it, and the controls that differ
+    /// from it.
     fn remember_adjustment(&self) {
         let Some(device) = self
             .listening_device
@@ -957,11 +1023,16 @@ impl ServiceInner {
                 device,
                 profile,
                 changes,
+                chosen: Some(self.chosen.load(Ordering::Acquire)),
             });
         if changed {
-            // Full: a write is already pending and will include this.
-            let _ = self.save_adjustments.try_send(());
+            self.persist_adjustments();
         }
+    }
+
+    fn persist_adjustments(&self) {
+        // Full: a write is already pending and will include this.
+        let _ = self.save_adjustments.try_send(());
     }
 
     fn state(&self) -> State {
@@ -988,6 +1059,15 @@ impl ServiceInner {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
             .unwrap_or_default();
+        let output = self
+            .adjustments
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .output(&device.name);
+        let asks_headphones = device.bluetooth
+            && !device.declares_headphone
+            && !output.headphone
+            && !output.dismissed;
         let enabled = self.enabled.load(Ordering::Acquire);
         let held = device_values(
             vec![
@@ -1037,10 +1117,19 @@ impl ServiceInner {
             ceiling_db: held[1].1,
             profile,
             profile_modified,
+            mode: if self.chosen.load(Ordering::Acquire) {
+                "escolher"
+            } else {
+                "auto"
+            }
+            .to_string(),
+            auto_profile: device.automatic,
             profiles,
             parameters,
             device: device.name,
             device_description: device.description,
+            device_bluetooth: device.bluetooth,
+            asks_headphones,
             live: device.live,
             voice: voice_state.to_string(),
             voice_error,
@@ -1095,6 +1184,11 @@ impl ServiceInner {
                 description: sink.description().to_string(),
                 live: nodes.controls.contains_key(&node),
                 bluetooth: sink.is_bluetooth(),
+                declares_headphone: pulse::declares_headphone(sink),
+                automatic: self
+                    .choice_for(sink)
+                    .map(|choice| choice.automatic)
+                    .unwrap_or_default(),
                 references: nodes
                     .references
                     .iter()
@@ -1131,8 +1225,8 @@ impl ServiceInner {
             let wanted = if sink.node_id() == default {
                 all_values(&cache)
             } else {
-                match self.profile_for(sink) {
-                    Some(profile) => all_values(&with_defaults(&profile.params)),
+                match self.choice_for(sink) {
+                    Some(choice) => all_values(&with_defaults(&choice.profile.params)),
                     None => continue,
                 }
             };
@@ -1193,29 +1287,24 @@ impl ServiceInner {
         let _ = self.voice_wake.try_send(());
     }
 
-    /// What `sink` plays with: what the user left it with (its profile as
-    /// it is now, with the controls they changed), else the profile
-    /// matching it (see [`pulse::match_text`]), else BigSound.
-    fn profile_for(&self, sink: &pulse::Sink) -> Option<Profile> {
-        let remembered = self
-            .adjustments
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&pulse::device_id(sink))
-            .cloned();
+    /// What `sink` plays with: what the person left it with, else what
+    /// Automático picks (see [`restore`]).
+    fn choice_for(&self, sink: &pulse::Sink) -> Option<Choice> {
+        let (entry, headphone) = {
+            let adjustments = self.adjustments.lock().unwrap_or_else(|e| e.into_inner());
+            (
+                adjustments.get(&pulse::device_id(sink)).cloned(),
+                adjustments.output(&sink.name).headphone,
+            )
+        };
         let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
-        let restored = remembered.and_then(|adjustment| {
-            let mut profile = profiles.get(&adjustment.profile)?.clone();
-            for (name, value) in adjustment.changes {
-                if let Some(value) = control_value(&name, value) {
-                    profile.params.insert(name, value);
-                }
-            }
-            Some(profile)
-        });
-        restored
-            .or_else(|| find_matching_profile(&profiles, &pulse::match_text(sink)).cloned())
-            .or_else(|| profiles.get("BigSound").cloned())
+        let automatic = automatic_profile(&profiles, sink, headphone)?;
+        let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
+        Some(Choice {
+            profile,
+            chosen,
+            automatic: automatic.name.clone(),
+        })
     }
 
     /// Take the profile of the default device when it changes. The new
@@ -1233,23 +1322,25 @@ impl ServiceInner {
             eprintln!("bigsound-daemon: listening device {:?} → '{device}'", *last);
             *last = Some(device);
         }
-        let Some(profile) = self.profile_for(sink) else {
+        let Some(choice) = self.choice_for(sink) else {
             eprintln!("bigsound-daemon: no profile matched and no BigSound fallback found");
             return;
         };
         eprintln!(
-            "bigsound-daemon: applying profile '{}' for '{}'",
-            profile.name,
-            pulse::match_text(sink)
+            "bigsound-daemon: applying profile '{}' for '{}'{}",
+            choice.profile.name,
+            pulse::device_id(sink),
+            if choice.chosen { ", as chosen" } else { "" }
         );
         self.cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .extend(profile.params);
+            .extend(choice.profile.params);
         *self
             .active_profile
             .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(profile.name);
+            .unwrap_or_else(|e| e.into_inner()) = Some(choice.profile.name);
+        self.chosen.store(choice.chosen, Ordering::Release);
     }
 
     fn set_enabled(&self, enabled: bool) -> Result<()> {
@@ -1279,13 +1370,16 @@ impl ServiceInner {
         Ok(())
     }
 
-    fn apply_profile_inner(&self, profile: &Profile) -> Result<()> {
+    /// Play `profile`; `chosen` when the person chose it rather than
+    /// Automático.
+    fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
         let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
         self.apply_controls(&profile.params)?;
         *self
             .active_profile
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = Some(profile.name.clone());
+        self.chosen.store(chosen, Ordering::Release);
         Ok(())
     }
 
@@ -1335,8 +1429,71 @@ impl ServiceInner {
                 .cloned()
                 .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no such profile '{name}'")))?
         };
-        self.apply_profile_inner(&profile)
+        self.apply_profile_inner(&profile, true)
             .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+    }
+
+    /// The device in use plays what Automático picks, without the controls
+    /// changed on it.
+    fn use_automatic(&self) -> zbus::fdo::Result<()> {
+        let automatic = self
+            .device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|device| device.automatic.clone())
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| {
+                zbus::fdo::Error::Failed("no sound card or Bluetooth device is in use".into())
+            })?;
+        let profile = self
+            .profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&automatic)
+            .cloned()
+            .ok_or_else(|| zbus::fdo::Error::Failed(format!("profile '{automatic}' is gone")))?;
+        self.apply_profile_inner(&profile, false)
+            .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
+    }
+
+    /// When Automático picks another profile for the device in use, play it
+    /// there, unless the person chose one.
+    fn follow_automatic(&self) -> zbus::fdo::Result<()> {
+        let automatic = self
+            .device
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|device| device.automatic.clone())
+            .unwrap_or_default();
+        let active = self
+            .active_profile
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if self.chosen.load(Ordering::Acquire)
+            || automatic.is_empty()
+            || active.as_deref() == Some(automatic.as_str())
+        {
+            return Ok(());
+        }
+        self.use_automatic()?;
+        self.remember_adjustment();
+        Ok(())
+    }
+
+    /// Record what the person said about an output.
+    fn answer(&self, device: &str, answer: impl FnOnce(&mut adjustments::Output)) {
+        let changed = {
+            let mut adjustments = self.adjustments.lock().unwrap_or_else(|e| e.into_inner());
+            let mut output = adjustments.output(device);
+            answer(&mut output);
+            adjustments.set_output(output)
+        };
+        if changed {
+            self.persist_adjustments();
+        }
     }
 
     fn save_profile(&self, name: &str) -> zbus::fdo::Result<()> {
@@ -1419,6 +1576,17 @@ impl ServiceInner {
     }
 }
 
+/// An output's `node.name`, as SetDeviceKind and DismissKindPrompt take it.
+fn check_output_name(name: &str) -> zbus::fdo::Result<()> {
+    if !name.is_empty() && name.len() <= 256 && !name.chars().any(char::is_control) {
+        Ok(())
+    } else {
+        Err(zbus::fdo::Error::InvalidArgs(
+            "an output name is 1 to 256 bytes without control characters".into(),
+        ))
+    }
+}
+
 #[derive(Clone)]
 struct BigSoundService {
     inner: Arc<ServiceInner>,
@@ -1462,6 +1630,14 @@ struct State {
     /// Some controls differ from `profile`.
     #[serde(with = "zbus::as_variant")]
     profile_modified: bool,
+    /// `escolher` when the person chose `profile` for the device in use,
+    /// `auto` while it plays what Automático picks.
+    #[serde(with = "zbus::as_variant")]
+    mode: String,
+    /// What Automático picks for the device in use, whatever the person
+    /// chose; "" without a device.
+    #[serde(with = "zbus::as_variant")]
+    auto_profile: String,
     #[serde(with = "zbus::as_variant")]
     profiles: Vec<String>,
     /// The controls, and `depth`, the alias Set also takes.
@@ -1472,6 +1648,13 @@ struct State {
     device: String,
     #[serde(with = "zbus::as_variant")]
     device_description: String,
+    #[serde(with = "zbus::as_variant")]
+    device_bluetooth: bool,
+    /// The device in use is Bluetooth, does not declare itself a headphone
+    /// or headset, and the person neither said it is one nor dismissed the
+    /// question.
+    #[serde(with = "zbus::as_variant")]
+    asks_headphones: bool,
     /// The device's graph reports BigSound's controls: it has run with
     /// processing on.
     #[serde(with = "zbus::as_variant")]
@@ -1534,12 +1717,54 @@ impl BigSoundService {
         .await
     }
 
+    async fn use_automatic(&self) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| {
+            inner.use_automatic()?;
+            inner.remember_adjustment();
+            Ok(())
+        })
+        .await
+    }
+
     async fn save_profile(&self, name: String) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| inner.save_profile(&name)).await
     }
 
     async fn delete_profile(&self, name: String) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| inner.delete_profile(&name)).await
+    }
+
+    /// `headphone`: Automático takes output `device` (a `node.name`) for a
+    /// headphone; "": for what it declares.
+    async fn set_device_kind(&self, device: String, kind: String) -> zbus::fdo::Result<()> {
+        let headphone = match kind.as_str() {
+            "headphone" => true,
+            "" => false,
+            _ => {
+                return Err(zbus::fdo::Error::InvalidArgs(format!(
+                    "a device kind is \"headphone\" or \"\", not '{kind}'"
+                )))
+            }
+        };
+        check_output_name(&device)?;
+        offload(&self.inner, move |inner| {
+            inner.answer(&device, |output| output.headphone = headphone);
+            inner
+                .reconcile()
+                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
+            inner.follow_automatic()
+        })
+        .await
+    }
+
+    /// Stop asking whether output `device` is a headphone.
+    async fn dismiss_kind_prompt(&self, device: String) -> zbus::fdo::Result<()> {
+        check_output_name(&device)?;
+        offload(&self.inner, move |inner| {
+            inner.answer(&device, |output| output.dismissed = true);
+            Ok(())
+        })
+        .await
     }
 
     /// Turn processing on or off. The system output stays the device the
@@ -2064,6 +2289,84 @@ mod tests {
         }
     }
 
+    fn sink(json: &str) -> pulse::Sink {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn headphone_answer_makes_automatic_pick_headphones() {
+        let profiles = bundled_profiles();
+        let speaker = sink(
+            r#"{"name": "bluez_output.AA_BB.1", "properties": {"device.api": "bluez5",
+                "device.form_factor": "speaker"}}"#,
+        );
+        let bare =
+            sink(r#"{"name": "bluez_output.CC_DD.1", "properties": {"device.api": "bluez5"}}"#);
+        let usb = sink(r#"{"name": "alsa_output.usb-Generic-00.analog-stereo"}"#);
+        for (sink, headphone, expected) in [
+            (&speaker, false, "Bluetooth"),
+            (&speaker, true, "Headphones"),
+            (&bare, false, "Bluetooth"),
+            (&bare, true, "Headphones"),
+            (&usb, false, "BigSound"),
+            (&usb, true, "Headphones"),
+        ] {
+            let picked = automatic_profile(&profiles, sink, headphone).unwrap();
+            assert_eq!(picked.name, expected, "{} {headphone}", sink.name);
+        }
+    }
+
+    #[test]
+    fn device_plays_choice_or_automatic() {
+        let profiles = bundled_profiles();
+        let automatic = &profiles["Bluetooth"];
+        let entry = |profile: &str, chosen| adjustments::Adjustment {
+            device: "bluez_output.AA_BB.1".into(),
+            profile: profile.into(),
+            changes: [("bigbass:mix".to_string(), 0.05)].into(),
+            chosen,
+        };
+        let restored = |entry: Option<adjustments::Adjustment>| {
+            let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
+            (profile.name, profile.params["bigbass:mix"], chosen)
+        };
+        let plain = automatic.params["bigbass:mix"];
+        let cases = [
+            (None, ("Bluetooth", plain, false)),
+            // Automático with the person's changes.
+            (
+                Some(entry("Bluetooth", Some(false))),
+                ("Bluetooth", 0.05, false),
+            ),
+            // Changes made on what Automático picked before: not carried over.
+            (
+                Some(entry("Headphones", Some(false))),
+                ("Bluetooth", plain, false),
+            ),
+            (
+                Some(entry("Headphones", Some(true))),
+                ("Headphones", 0.05, true),
+            ),
+            (
+                Some(entry("Bluetooth", Some(true))),
+                ("Bluetooth", 0.05, true),
+            ),
+            // A content profile that left the bundle.
+            (
+                Some(entry("Gaming", Some(true))),
+                ("Bluetooth", plain, false),
+            ),
+            (Some(entry("Gaming", None)), ("Bluetooth", plain, false)),
+            // Written before the choice was recorded.
+            (Some(entry("Bluetooth", None)), ("Bluetooth", 0.05, false)),
+            (Some(entry("Headphones", None)), ("Headphones", 0.05, true)),
+        ];
+        for (entry, (name, mix, chosen)) in cases {
+            let label = format!("{entry:?}");
+            assert_eq!(restored(entry), (name.to_string(), mix, chosen), "{label}");
+        }
+    }
+
     #[test]
     fn depth_maps_to_crossfeed_and_hrtf() {
         let mut controls = with_defaults(&HashMap::new());
@@ -2122,6 +2425,7 @@ mod tests {
                 "unknown@bluez_output.00_1B_66_A1_B2_C3.1",
                 Some("Bluetooth"),
             ),
+            ("bluez_output.00_1B_66_A1_B2_C3.1", Some("Bluetooth")),
             (
                 &format!("internal@{pci}::analog-output-speaker"),
                 Some("Laptop Speaker"),

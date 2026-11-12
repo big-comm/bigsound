@@ -3,7 +3,7 @@
   "description": "Bass and treble enhancement for Bluetooth outputs, with intense HRTF depth. Processing changes the received stereo signal; it does not restore information discarded by a codec.",
   "base": "bluetooth",
   "match_patterns": [
-    "^(?:speaker|portable|hifi|car|hands-free|phone|unknown)@bluez_output\\."
+    "^(?:(?:speaker|portable|hifi|car|hands-free|phone|unknown)@)?bluez_output\\."
   ],
   "priority": -20,
   "params": {

@@ -12,10 +12,16 @@
 //! Profiles:
 //!   bigsound profile list                  # all profile names
 //!   bigsound profile show <name>           # full JSON of one profile
-//!   bigsound profile apply <name>          # write profile params to current cache
+//!   bigsound profile apply <name>          # play a profile on the device in use
+//!   bigsound profile auto                  # play what Automático picks there
 //!   bigsound profile save  <name>          # snapshot current cache as a user profile
 //!   bigsound profile delete <name>         # remove a user-saved profile
 //!   bigsound profile active                # which profile was last applied
+//!
+//! Outputs:
+//!   bigsound device headphone <device>     # Automático takes it for a headphone
+//!   bigsound device unset <device>         # Automático goes by what it declares
+//!   bigsound device dismiss <device>       # stop asking whether it is a headphone
 //!
 //! Processing on/off:
 //!   bigsound status                        # on/off, device processed, profile
@@ -73,6 +79,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ProfileCmd,
     },
+    /// What an output is, for Automático (DEVICE is its node.name)
+    Device {
+        #[command(subcommand)]
+        cmd: DeviceCmd,
+    },
     /// Show whether processing is on, the device it processes and the profile
     Status,
     /// Turn processing on: the device in use plays through BigSound
@@ -113,14 +124,26 @@ enum ProfileCmd {
     List,
     /// Print a profile's JSON definition
     Show { name: String },
-    /// Apply a profile's params to the live DSP
+    /// Play a profile on the device in use, as the person's choice
     Apply { name: String },
+    /// Play what Automático picks on the device in use
+    Auto,
     /// Snapshot the current parameter cache into a new user profile
     Save { name: String },
     /// Remove a user-saved profile
     Delete { name: String },
     /// Print the name of the last applied profile (auto or manual)
     Active,
+}
+
+#[derive(Subcommand, Debug)]
+enum DeviceCmd {
+    /// Automático takes the output for a headphone
+    Headphone { device: String },
+    /// Automático takes the output for what it declares
+    Unset { device: String },
+    /// Stop asking whether the output is a headphone
+    Dismiss { device: String },
 }
 
 /// The part of the daemon's `GetState` reply this client shows.
@@ -134,9 +157,15 @@ struct State {
     #[serde(default, with = "zbus::as_variant")]
     profile_modified: bool,
     #[serde(default, with = "zbus::as_variant")]
+    mode: String,
+    #[serde(default, with = "zbus::as_variant")]
+    auto_profile: String,
+    #[serde(default, with = "zbus::as_variant")]
     device: String,
     #[serde(default, with = "zbus::as_variant")]
     device_description: String,
+    #[serde(default, with = "zbus::as_variant")]
+    asks_headphones: bool,
     #[serde(default, with = "zbus::as_variant")]
     live: bool,
     #[serde(default, with = "zbus::as_variant")]
@@ -305,6 +334,23 @@ async fn run(cli: Cli) -> Result<()> {
             } else {
                 println!("profile: {}", state.profile);
             }
+            if !state.auto_profile.is_empty() {
+                if state.mode == "escolher" {
+                    println!(
+                        "choice: chosen; automatic would play {}",
+                        state.auto_profile
+                    );
+                } else {
+                    println!("choice: automatic");
+                }
+            }
+            if state.asks_headphones {
+                println!(
+                    "kind: taken for a speaker; if it is a headphone, run \
+                     bigsound device headphone {}",
+                    state.device
+                );
+            }
         }
         Cmd::Voice { cmd } => match cmd {
             VoiceCmd::Status => print_voice(&state().await?),
@@ -364,6 +410,25 @@ async fn run(cli: Cli) -> Result<()> {
                 println!("  {n:<width$}  =  {v}", width = width);
             }
         }
+        Cmd::Device { cmd } => match cmd {
+            DeviceCmd::Headphone { ref device } | DeviceCmd::Unset { ref device } => {
+                let kind = if matches!(cmd, DeviceCmd::Headphone { .. }) {
+                    "headphone"
+                } else {
+                    ""
+                };
+                proxy
+                    .call::<_, _, ()>("SetDeviceKind", &(device.as_str(), kind))
+                    .await
+                    .with_context(|| format!("SetDeviceKind({device}, {kind:?})"))?;
+            }
+            DeviceCmd::Dismiss { device } => {
+                proxy
+                    .call::<_, _, ()>("DismissKindPrompt", &(device.as_str(),))
+                    .await
+                    .with_context(|| format!("DismissKindPrompt({device})"))?;
+            }
+        },
         Cmd::Profile { cmd } => match cmd {
             ProfileCmd::List => {
                 let names: Vec<String> = proxy
@@ -387,6 +452,13 @@ async fn run(cli: Cli) -> Result<()> {
                     .await
                     .with_context(|| format!("ApplyProfile({name})"))?;
                 println!("applied profile '{name}'");
+            }
+            ProfileCmd::Auto => {
+                proxy
+                    .call::<_, _, ()>("UseAutomatic", &())
+                    .await
+                    .context("calling UseAutomatic")?;
+                println!("playing what Automático picks");
             }
             ProfileCmd::Save { name } => {
                 proxy

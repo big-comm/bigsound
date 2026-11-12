@@ -1,16 +1,22 @@
-//! Controls the user adjusted for each listening device, restored when the
-//! device is listened on again: the profile chosen and the controls that
-//! differ from it. Only the differences are kept, so a device follows
-//! updates of its profile in every control the user left alone.
+//! Per listening device: whether the person chose its profile or it plays
+//! what Automático picks, that profile, and the controls the person changed
+//! on it. Only the differences are kept, so a device follows updates of its
+//! profile in every control the person left alone. Per output: whether the
+//! person said it is a headphone, or dismissed that question.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Devices remembered, most recently adjusted first.
 pub const LIMIT: usize = 16;
 
+/// Outputs remembered, most recently answered first.
+const OUTPUTS_LIMIT: usize = 32;
+
 /// Version 1: the limiter release is a control; devices adjusted before
 /// keep the release they played with.
-const VERSION: u32 = 1;
+/// Version 2: entries record whether the profile was chosen; outputs record
+/// whether they are headphones.
+const VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Adjustment {
@@ -18,6 +24,23 @@ pub struct Adjustment {
     pub profile: String,
     #[serde(default)]
     pub changes: BTreeMap<String, f64>,
+    /// The person chose `profile`; `false` when Automático picked it. `None`
+    /// in entries written before version 2: chosen when `profile` is not
+    /// what Automático picks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<bool>,
+}
+
+/// What the person said about an output, by `node.name`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Output {
+    pub name: String,
+    /// Automático takes it for a headphone.
+    #[serde(default)]
+    pub headphone: bool,
+    /// "Does it look like headphones?" is not asked again.
+    #[serde(default)]
+    pub dismissed: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -27,6 +50,8 @@ pub struct Adjustments {
     version: u32,
     #[serde(default)]
     devices: Vec<Adjustment>,
+    #[serde(default)]
+    outputs: Vec<Output>,
 }
 
 impl Default for Adjustments {
@@ -34,6 +59,7 @@ impl Default for Adjustments {
         Self {
             version: VERSION,
             devices: Vec::new(),
+            outputs: Vec::new(),
         }
     }
 }
@@ -55,10 +81,37 @@ impl Adjustments {
         true
     }
 
-    /// Parse the saved file, keeping at most [`LIMIT`] entries.
+    /// What the person said about output `name`; nothing, until they answer.
+    pub fn output(&self, name: &str) -> Output {
+        self.outputs
+            .iter()
+            .find(|output| output.name == name)
+            .cloned()
+            .unwrap_or_else(|| Output {
+                name: name.to_string(),
+                ..Output::default()
+            })
+    }
+
+    /// Record `output` as the newest answer. Returns whether anything changed.
+    pub fn set_output(&mut self, output: Output) -> bool {
+        if self.output(&output.name) == output {
+            return false;
+        }
+        self.outputs.retain(|entry| entry.name != output.name);
+        if output.headphone || output.dismissed {
+            self.outputs.insert(0, output);
+            self.outputs.truncate(OUTPUTS_LIMIT);
+        }
+        true
+    }
+
+    /// Parse the saved file, keeping at most [`LIMIT`] devices and
+    /// [`OUTPUTS_LIMIT`] outputs.
     pub fn parse(bytes: &[u8]) -> serde_json::Result<Self> {
         let mut adjustments: Self = serde_json::from_slice(bytes)?;
         adjustments.devices.truncate(LIMIT);
+        adjustments.outputs.truncate(OUTPUTS_LIMIT);
         if adjustments.version < 1 {
             let (name, release) = super::FIXED_RELEASE;
             for entry in &mut adjustments.devices {
@@ -83,6 +136,7 @@ mod tests {
             device: device.into(),
             profile: "Headphones".into(),
             changes: [("bigbass:mix".to_string(), mix)].into(),
+            chosen: Some(false),
         }
     }
 
@@ -107,9 +161,15 @@ mod tests {
             adjustments
                 .devices
                 .push(adjustment(&format!("sink{i}"), 0.1));
+            adjustments.outputs.push(Output {
+                name: format!("sink{i}"),
+                headphone: true,
+                dismissed: false,
+            });
         }
         let parsed = Adjustments::parse(adjustments.to_json().as_bytes()).unwrap();
         assert_eq!(parsed.devices.len(), LIMIT);
+        assert_eq!(parsed.outputs.len(), OUTPUTS_LIMIT);
         assert!(Adjustments::parse(b"[1, 2]").is_err());
     }
 
@@ -118,14 +178,45 @@ mod tests {
         let old = br#"{"devices": [{"device": "sink0", "profile": "Headphones",
             "changes": {"bigbass:mix": 0.1}}]}"#;
         let parsed = Adjustments::parse(old).unwrap();
-        let changes = &parsed.get("sink0").unwrap().changes;
-        assert_eq!(changes["bigloud:release_ms"], 50.0);
-        assert_eq!(changes["bigbass:mix"], 0.1);
+        let entry = parsed.get("sink0").unwrap();
+        assert_eq!(entry.changes["bigloud:release_ms"], 50.0);
+        assert_eq!(entry.changes["bigbass:mix"], 0.1);
         // Written back, it reads as current: no release is added again.
         let mut current = Adjustments::default();
         current.remember(adjustment("sink0", 0.1));
         let parsed = Adjustments::parse(current.to_json().as_bytes()).unwrap();
         assert_eq!(parsed, current);
         assert_eq!(Adjustments::parse(b"{}").unwrap(), Adjustments::default());
+    }
+
+    #[test]
+    fn version_one_records_no_choice() {
+        let old = br#"{"version": 1, "devices": [{"device": "sink0",
+            "profile": "Gaming", "changes": {}}]}"#;
+        let parsed = Adjustments::parse(old).unwrap();
+        assert_eq!(parsed.get("sink0").unwrap().chosen, None);
+        assert!(parsed.get("sink0").unwrap().changes.is_empty());
+        let written = parsed.to_json();
+        assert!(written.contains("\"version\": 2") && !written.contains("chosen"));
+    }
+
+    #[test]
+    fn output_answer_persists_until_cleared() {
+        let mut adjustments = Adjustments::default();
+        let headphone = Output {
+            name: "bluez_output.AA.1".into(),
+            headphone: true,
+            dismissed: false,
+        };
+        assert!(adjustments.set_output(headphone.clone()));
+        assert!(!adjustments.set_output(headphone.clone()));
+        let parsed = Adjustments::parse(adjustments.to_json().as_bytes()).unwrap();
+        assert_eq!(parsed.output("bluez_output.AA.1"), headphone);
+        assert!(!parsed.output("bluez_output.BB.1").headphone);
+        assert!(adjustments.set_output(Output {
+            headphone: false,
+            ..headphone
+        }));
+        assert!(adjustments.outputs.is_empty());
     }
 }
