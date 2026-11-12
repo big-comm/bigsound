@@ -166,7 +166,8 @@ impl<const N: usize> Ports<N> {
         }
     }
 
-    /// The value of control `port`, as [`read_control`] reads it.
+    /// The value of control `port`; `default` while it is unconnected or
+    /// not finite.
     ///
     /// # Safety
     /// As for [`Plugin::run`].
@@ -205,8 +206,8 @@ impl<const N: usize> Ports<N> {
         }
     }
 
-    /// Copies audio port `input` to `output`, scaled by `gain`, as
-    /// [`copy_audio`] does.
+    /// Copies audio port `input` to `output`, scaled by `gain`; nothing
+    /// while either is unconnected. The ports may share a buffer.
     ///
     /// # Safety
     /// As for [`Plugin::run`].

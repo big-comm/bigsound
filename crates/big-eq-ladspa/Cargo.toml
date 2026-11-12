@@ -10,6 +10,8 @@ repository.workspace = true
 name = "big_eq"
 crate-type = ["cdylib"]
 
+# The plugin has no Rust API, and its name is the DSP crate's.
+doc = false
 [dependencies]
 big-eq = { path = "../big-eq" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }

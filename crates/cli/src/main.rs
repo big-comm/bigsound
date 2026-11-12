@@ -1,5 +1,6 @@
 //! BigSound CLI — command-line client for the BigSound daemon.
 //!
+//! ```text
 //! Parameters:
 //!   bigsound list                          # all parameters
 //!   bigsound get   bigloud:amount
@@ -42,6 +43,7 @@
 //!
 //! Diagnosis:
 //!   bigsound doctor                        # read-only checks; exit 1 on a problem
+//! ```
 
 // allow-noisy-log: printing is the interface of the command.
 
@@ -81,8 +83,8 @@ enum Cmd {
     /// Print every parameter with its current value
     Show,
     /// Print the HRTF head model, or play another ("Neumann KU100",
-    /// "KEMAR", or "sofa:<sha256>" of a SOFA file loaded in the app); the
-    /// graph loads again, so the sound pauses for a moment
+    /// "KEMAR", or "sofa:" and the SHA-256 of a SOFA file loaded in the
+    /// app); the graph loads again, so the sound pauses for a moment
     HeadModel { name: Option<String> },
     /// Profile management
     Profile {

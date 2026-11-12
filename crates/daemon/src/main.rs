@@ -23,6 +23,7 @@
 //! (see `voice.rs`). Nothing runs while nothing changes.
 //!
 //! D-Bus interface (com.bigcommunity.BigSound1):
+//! ```text
 //!   GetState() → a{sv}           → everything a client shows, in one reply
 //!   signal StateChanged          → GetState would answer differently now
 //!   Set(name, value)             → controls + push to PipeWire
@@ -53,6 +54,7 @@
 //!   ImportProfileFile(fd) → name → ImportProfile for a file, which may
 //!                                  carry a SOFA file
 //!   property ActiveProfile
+//! ```
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 

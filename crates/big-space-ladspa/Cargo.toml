@@ -10,6 +10,8 @@ repository.workspace = true
 name = "big_space"
 crate-type = ["cdylib"]
 
+# The plugin has no Rust API, and its name is the DSP crate's.
+doc = false
 [dependencies]
 big-space = { path = "../big-space" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
