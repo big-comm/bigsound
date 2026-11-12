@@ -8,11 +8,13 @@ and the BigSound daemon, so nothing reaches the person's display or audio.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -43,6 +45,68 @@ def wait_for(predicate, description):
 
 
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
+
+# A media player on the session bus, as MPRIS describes one, that plays a
+# stream from a child process, as a browser does. PlayPause flips its
+# status and says so.
+MEDIA_PLAYER = r'''
+import subprocess, sys
+from gi.repository import Gio, GLib
+
+XML = """<node>
+<interface name="org.mpris.MediaPlayer2"><property name="Identity" type="s" access="read"/></interface>
+<interface name="org.mpris.MediaPlayer2.Player">
+<method name="PlayPause"/>
+<property name="PlaybackStatus" type="s" access="read"/>
+<property name="Metadata" type="a{sv}" access="read"/>
+</interface></node>"""
+state = {'status': 'Playing'}
+metadata = GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', 'Faixa de teste'),
+                                  'xesam:artist': GLib.Variant('as', ['Banda'])})
+child = subprocess.Popen(sys.argv[1:])
+
+
+def get(connection, sender, path, interface, name):
+    if name == 'PlaybackStatus':
+        return GLib.Variant('s', state['status'])
+    if name == 'Metadata':
+        return metadata
+    return GLib.Variant('s', 'Rádio')
+
+
+def call(connection, sender, path, interface, method, parameters, invocation):
+    state['status'] = 'Paused' if state['status'] == 'Playing' else 'Playing'
+    invocation.return_value(None)
+    connection.emit_signal(None, path, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
+                           GLib.Variant('(sa{sv}as)', ('org.mpris.MediaPlayer2.Player',
+                                                       {'PlaybackStatus': GLib.Variant('s', state['status'])}, [])))
+
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+for interface in Gio.DBusNodeInfo.new_for_xml(XML).interfaces:
+    bus.register_object('/org/mpris/MediaPlayer2', interface, call, get, None)
+Gio.bus_own_name_on_connection(bus, 'org.mpris.MediaPlayer2.radio', Gio.BusNameOwnerFlags.NONE, None, None)
+loop = GLib.MainLoop()
+GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, lambda *_: loop.quit())
+GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: child.terminate() or False)
+loop.run()
+'''
+
+
+def stand_in_microphone(source, work):
+    """The microphone app's command line, as the routing test fakes it: its
+    output filter is a null sink, and nothing reaches the person's own."""
+    spec = importlib.util.spec_from_file_location('test_routing', source / 'scripts/test-routing.py')
+    routing = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(routing)
+    bin_dir = work / 'bin'
+    bin_dir.mkdir()
+    (work / 'microphone').mkdir()
+    cli = bin_dir / 'biglinux-microphone-cli'
+    cli.write_text(routing.MICROPHONE_CLI.format(python=sys.executable, state=str(work / 'microphone/state.json'),
+                                                 log=str(work / 'microphone/calls.log'), real=None))
+    cli.chmod(0o755)
+    return bin_dir
 
 
 def accessibles(name, role, showing=True):
@@ -189,6 +253,141 @@ def mixer_pages(run, view, shot):
     return captures
 
 
+def programs_page(run, view, shot, start, work):
+    """Programas: programs playing and recording, each action the person
+    takes on them, and what it did to the private graph."""
+    def objects():
+        return json.loads(run(['pw-dump']))
+
+    def node(name, key='node.name'):
+        return next(o for o in objects() if o['type'].endswith('Node')
+                    and o['info']['props'].get(key) == name)
+
+    def target(stream):
+        """Where the default metadata tells `stream` to play or record."""
+        found = objects()
+        stream_id = node(stream, 'application.name')['id']
+        for o in found:
+            if o['type'].endswith('Metadata') and o['props'].get('metadata.name') == 'default':
+                for entry in o.get('metadata') or []:
+                    if entry['subject'] == stream_id and entry['key'] == 'target.object':
+                        return str(entry['value'])
+        return None
+
+    def serial_of(name):
+        return str(node(name)['info']['props']['object.serial'])
+
+    def tv():
+        """The graphics card's output, in whichever profile it is."""
+        return next(o['info']['props']['node.name'] for o in objects() if o['type'].endswith('Node')
+                    and o['info']['props'].get('node.name', '').startswith('alsa_output.fake_hdmi'))
+
+    def linked_to(stream, sink):
+        found = objects()
+        names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
+        return any(o['type'].endswith('Link')
+                   and names.get(o['info']['output-node-id'], {}).get('application.name') == stream
+                   and names.get(o['info']['input-node-id'], {}).get('node.name') == sink for o in found)
+
+    def records_from(stream, device):
+        found = objects()
+        names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
+        return any(o['type'].endswith('Link')
+                   and names.get(o['info']['output-node-id'], {}).get('node.name') == device
+                   and names.get(o['info']['input-node-id'], {}).get('application.name') == stream for o in found)
+
+    def system_sounds():
+        for o in objects():
+            if o['type'].endswith('Metadata') and o['props'].get('metadata.name') == 'route-settings':
+                for entry in o.get('metadata') or []:
+                    if entry['key'] == 'restore.stream.Output/Audio.media.role:Notification':
+                        return entry['value']
+        return None
+
+    def named_like(prefix, role):
+        def found():
+            desktop = Atspi.get_desktop(0)
+            stack = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
+            while stack:
+                each = stack.pop()
+                if each is None:
+                    continue
+                if each.get_role_name() == role and (each.get_name() or '').startswith(prefix):
+                    return each.get_name()
+                stack.extend(each.get_child_at_index(i) for i in range(each.get_child_count()))
+            return None
+        return wait_for(found, prefix)
+
+    def choose(button, item):
+        press(button, 'toggle button')
+        press(item, 'radio menu item')
+
+    # A player whose stream plays from its child, a game with no player and
+    # a program recording the microphone.
+    player = work / 'media-player.py'
+    player.write_text(MEDIA_PLAYER)
+    zero = ['--raw', '--rate', '48000', '--channels', '2', '/dev/zero']
+    start([sys.executable, '-I', str(player), 'pw-cat', '--playback', '-P',
+           '{ application.name = "Rádio" application.process.binary = "radio" media.name = "Rádio ao vivo" }'] + zero,
+          'player')
+    start(['pw-cat', '--playback', '-P',
+           '{ application.name = "Jogo" application.process.binary = "jogo" media.name = "Fase 1" }'] + zero, 'game')
+    start(['pw-cat', '--record', '--raw', '-P', '{ application.name = "Gravador" }', '/dev/null'], 'recorder')
+    view('programs-view')
+    wait_for(lambda: accessible('Volume de Jogo', 'slider') and accessible('Volume de Rádio', 'slider')
+             and accessible('Volume de gravação do Gravador', 'slider'), 'program strips')
+    wait_for(lambda: accessible('Pausar Rádio', 'button'), 'the player matched to its stream')
+    assert accessible('Volume de Sons do sistema', 'slider')
+    captures = [shot('programs')]
+
+    # A program's volume and mute land on its stream.
+    accessible('Volume de Jogo', 'slider').get_value_iface().set_current_value(50)
+    wait_for(lambda: all(abs(level - 0.125) < 0.01 for level in
+                         node('Jogo', 'application.name')['info']['params']['Props'][0]['channelVolumes']), 'game at 50%')
+    press('Silenciar Jogo', 'toggle button')
+    wait_for(lambda: node('Jogo', 'application.name')['info']['params']['Props'][0]['mute'], 'game muted')
+    press('Silenciar Jogo', 'toggle button')
+    # Sons do sistema: the level WirePlumber gives every notification.
+    accessible('Volume de Sons do sistema', 'slider').get_value_iface().set_current_value(40)
+    wait_for(lambda: (system_sounds() or {}).get('volumes') and all(
+        abs(level - 0.064) < 0.01 for level in system_sounds()['volumes']), 'system sounds at 40%')
+
+    # Where a program plays, and where a recording records from.
+    choose(named_like('Saída de Jogo:', 'toggle button'), 'TV ou monitor')
+    wait_for(lambda: target('Jogo') == serial_of(tv()) and linked_to('Jogo', tv()), 'game on the TV')
+    wait_for(lambda: accessible('Saída de Jogo: TV ou monitor, escolhido para o Jogo', 'toggle button'),
+             'the button names the TV')
+    captures.append(shot('programs-route'))
+    choose('Saída de Jogo: TV ou monitor, escolhido para o Jogo', 'Sempre o dispositivo em uso (agora Alto-falantes)')
+    wait_for(lambda: target('Jogo') == '-1' and linked_to('Jogo', SINK), 'game following the device in use')
+    choose(named_like('Entrada de Gravador', 'toggle button'), 'O que toca em Alto-falantes')
+    wait_for(lambda: target('Gravador') == serial_of(SINK) and records_from('Gravador', SINK),
+             'recording what the speakers play')
+
+    # MPRIS: pausing the player from its strip.
+    press('Pausar Rádio', 'button')
+    wait_for(lambda: accessible('Tocar Rádio', 'button'), 'the player paused')
+
+    # Voz: the game through the voice filter, the filter's settings, and Undo.
+    press('Destacar a voz em Jogo', 'toggle button')
+    wait_for(lambda: linked_to('Jogo', 'output-biglinux'), 'the game in the voice filter')
+    wait_for(lambda: accessible('Sempre no Jogo', 'check box'), 'the mark that remembers Voz')
+    wait_for(lambda: accessible('Ajustes do destaque de voz dos programas', 'list'), 'the filter settings')
+    press('Máxima', 'radio button')
+    state = work / 'microphone/state.json'
+    wait_for(lambda: json.loads(state.read_text())['model'] == 'dpdfnet', 'the filter at Máxima')
+    # What the microphone app reports comes back to the page.
+    wait_for(lambda: accessible('Máxima', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
+             'Máxima shown')
+    captures.append(shot('programs-voice'))
+    press('Destacar a voz em Jogo', 'toggle button')
+    press('Desfazer', 'button')
+    wait_for(lambda: pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz back on')
+    press('Destacar a voz em Jogo', 'toggle button')
+    wait_for(lambda: not linked_to('Jogo', 'output-biglinux'), 'the game out of the filter')
+    return captures
+
+
 def main(args):
     if not os.environ.get('WAYLAND_DISPLAY') or not os.environ.get('GUI_SESSION_RUNTIME'):
         raise SystemExit('Run inside a hidden session: gui-run -- python3 scripts/test-gui.py')
@@ -217,7 +416,8 @@ def main(args):
         # The hidden session points audio clients nowhere; these use the private one.
         env.pop('PULSE_SERVER', None)
         env.pop('PIPEWIRE_REMOTE', None)
-        profiles = work / 'config/bigsound/profiles'
+        env['PATH'] = f"{stand_in_microphone(source, work)}:{env['PATH']}"
+        profiles = work /'config/bigsound/profiles'
         profiles.mkdir(parents=True)
         for f in (source / 'crates/daemon/data/profiles').glob('*.json'):
             shutil.copyfile(f, profiles / f.name)
@@ -300,8 +500,6 @@ def main(args):
             captures.append(shot('advanced'))
             view('equalizer-view')
             captures.append(shot('equalizer'))
-            view('programs-view')
-            captures.append(shot('programs'))
             view('processing-view')
             cli('profile', 'apply', 'Laptop Speaker')
             time.sleep(3)
@@ -309,6 +507,7 @@ def main(args):
             cli('profile', 'apply', 'BigSound')
             time.sleep(1)
             captures += mixer_pages(run, view, shot)
+            captures += programs_page(run, view, shot, start, work)
             print(json.dumps({'captures': str(capture), 'active': cli('profile', 'active')}), flush=True)
             digests = []
             for path in captures:
