@@ -277,7 +277,6 @@ mod tests {
         let swing = largest_step(boosted, &[(30000, [0.0, -6.0, 0.0, 3.0, 0.0, 0.0])]);
         let nudge = largest_step(boosted, &[(30000, [0.0, 6.0, 0.0, 3.5, 0.0, 0.0])]);
         let off = largest_step(boosted, &[(30000, [0.0; BANDS]), (60000, boosted)]);
-        eprintln!("second difference: steady {steady:.6}, 300 Hz +6 to -6 dB {swing:.6}, 3 kHz +3 to +3.5 dB {nudge:.6}, to flat and back {off:.6}");
         for step in [swing, nudge, off] {
             assert!(step <= steady * 1.1, "{step} vs steady {steady}");
         }
