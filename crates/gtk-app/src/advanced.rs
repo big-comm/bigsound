@@ -30,8 +30,7 @@ const BANDS: [(&str, &str, &str); 6] = [
         n("Also changes everything above 12 kHz"),
     ),
 ];
-/// The centre of each band, and the ends of the curve's axis.
-const BAND_HZ: [f32; 6] = [100.0, 300.0, 1000.0, 3000.0, 6000.0, 12000.0];
+/// The ends of the curve's axis.
 const AXIS_HZ: (f32, f32) = (30.0, 20000.0);
 /// The rate big-eq runs at in the device graphs.
 const RATE: f32 = 48000.0;
@@ -622,10 +621,13 @@ fn curve(
         return None;
     }
     let mut anchors = vec![(AXIS_HZ.0, 0.0)];
-    anchors.extend(BAND_HZ.iter().copied().zip(columns));
+    anchors.extend(big_eq::BAND_HZ.into_iter().zip(columns));
     anchors.push((AXIS_HZ.1, f64::from(area.width())));
     let height = f64::from(area.height());
-    let y = |db: f64| (track.0 + (track.1 - track.0) * (12.0 - db) / 24.0).clamp(1.0, height - 1.0);
+    let max = f64::from(big_eq::MAX_GAIN_DB);
+    let y = |db: f64| {
+        (track.0 + (track.1 - track.0) * (max - db) / (2.0 * max)).clamp(1.0, height - 1.0)
+    };
     let mut points = Vec::new();
     for pair in anchors.windows(2) {
         let ((f1, x1), (f2, x2)) = (pair[0], pair[1]);
@@ -655,7 +657,8 @@ impl Equalizer {
         let mut sliders = Vec::new();
         for (column, (param, name, edge)) in BANDS.iter().enumerate() {
             let column = column as i32;
-            let mut spec = Spec::new(param, "", edge, -12.0, 12.0, 0.5, 1.0, Unit::Db);
+            let max = f64::from(big_eq::MAX_GAIN_DB);
+            let mut spec = Spec::new(param, "", edge, -max, max, 0.5, 1.0, Unit::Db);
             spec.title = tr("Equalizer, {band}").replace("{band}", name);
             let slider = controls.slider(spec, gtk::Orientation::Vertical, false);
             slider.scale.set_inverted(true);

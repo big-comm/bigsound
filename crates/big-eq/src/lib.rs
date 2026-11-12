@@ -26,18 +26,22 @@ enum Shape {
     HighShelf,
 }
 
-/// Shape, frequency and Q of each band.
-const LAYOUT: [(Shape, f32, f32); BANDS] = [
-    (Shape::LowShelf, 100.0, 0.707),
-    (Shape::Peaking, 300.0, 1.0),
-    (Shape::Peaking, 1000.0, 1.0),
-    (Shape::Peaking, 3000.0, 1.0),
-    (Shape::Peaking, 6000.0, 1.0),
-    (Shape::HighShelf, 12000.0, 0.707),
+/// The frequency of each band: a peak's centre, a shelf's corner.
+pub const BAND_HZ: [f32; BANDS] = [100.0, 300.0, 1000.0, 3000.0, 6000.0, 12000.0];
+
+/// Shape and Q of each band.
+const LAYOUT: [(Shape, f32); BANDS] = [
+    (Shape::LowShelf, 0.707),
+    (Shape::Peaking, 1.0),
+    (Shape::Peaking, 1.0),
+    (Shape::Peaking, 1.0),
+    (Shape::Peaking, 1.0),
+    (Shape::HighShelf, 0.707),
 ];
 
 fn band_coeffs(band: usize, sample_rate: f32, gain_db: f32) -> BiquadCoeffs {
-    let (shape, freq, q) = LAYOUT[band];
+    let (shape, q) = LAYOUT[band];
+    let freq = BAND_HZ[band];
     match shape {
         Shape::LowShelf => BiquadCoeffs::low_shelf(sample_rate, freq, q, gain_db),
         Shape::Peaking => BiquadCoeffs::peaking(sample_rate, freq, q, gain_db),
