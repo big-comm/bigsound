@@ -657,11 +657,6 @@ fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io::Result<Ve
 
 const SYSTEM_PROFILES_DIR: &str = "/usr/share/bigsound/profiles";
 
-/// Where SaveProfile writes new user-saved profiles.
-fn profiles_dir() -> PathBuf {
-    user_profiles_dir()
-}
-
 /// Parameter ranges match the LADSPA controls, keeping the cache and DSP consistent.
 fn parameter_range(name: &str) -> Option<(f64, f64)> {
     Some(match name {
@@ -844,7 +839,8 @@ fn load_profiles() -> HashMap<String, Profile> {
     let mut map = HashMap::new();
 
     // System profiles first (so user copies override them on conflict).
-    for source in [PathBuf::from(SYSTEM_PROFILES_DIR), user_profiles_dir()] {
+    let user_dir = user_profiles_dir();
+    for source in [PathBuf::from(SYSTEM_PROFILES_DIR), user_dir.clone()] {
         let Ok(entries) = std::fs::read_dir(&source) else {
             continue;
         };
@@ -863,7 +859,7 @@ fn load_profiles() -> HashMap<String, Profile> {
                     if !valid_display_name(&p.name) {
                         continue;
                     }
-                    let saved_by_user = source == user_profiles_dir()
+                    let saved_by_user = source == user_dir
                         && path
                             .file_name()
                             .and_then(|name| name.to_str())
@@ -1853,7 +1849,7 @@ impl ServiceInner {
         let path = match path {
             Some(path) => path,
             None => {
-                let dir = profiles_dir();
+                let dir = user_profiles_dir();
                 std::fs::create_dir_all(&dir).map_err(|e| failed("creating", &dir, e))?;
                 new_preset_path(&dir, &profile.name).map_err(|e| failed("listing", &dir, e))?
             }
@@ -2708,7 +2704,7 @@ fn main() -> Result<()> {
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         lock(&inner.profiles).len(),
-        profiles_dir().display()
+        user_profiles_dir().display()
     );
     if let Some(dir) = faults::dir() {
         let mut builder = std::fs::DirBuilder::new();
