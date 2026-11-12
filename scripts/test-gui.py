@@ -17,8 +17,16 @@ import tempfile
 import time
 from pathlib import Path
 
+import gi
+
+gi.require_version('Atspi', '2.0')
+from gi.repository import Atspi, GLib
+
 APP_ID = 'com.bigcommunity.BigSound'
-SINK = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
+SINK = 'alsa_output.fake_internal.analog-stereo'
+SOURCE = 'alsa_input.fake_internal.analog-stereo'
+HDMI = 'alsa_output.fake_hdmi.hdmi-stereo'
+BLUETOOTH = 'bluez_output.fake_bluetooth.1'
 
 
 def wait_for(predicate, description):
@@ -28,10 +36,157 @@ def wait_for(predicate, description):
             result = predicate()
             if result:
                 return result
-        except (OSError, ValueError, KeyError, AssertionError, RuntimeError):
+        except (OSError, ValueError, KeyError, AssertionError, RuntimeError, StopIteration, AttributeError):
             pass
         time.sleep(.1)
     raise RuntimeError('Timed out: ' + description)
+
+
+HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
+
+
+def accessibles(name, role, showing=True):
+    """The app's elements named `name` with `role`, only those on screen
+    unless `showing` is false."""
+    desktop = Atspi.get_desktop(0)
+    stack = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
+    while stack:
+        node = stack.pop()
+        if node is None:
+            continue
+        try:
+            if showing and node.get_role() != Atspi.Role.APPLICATION \
+                    and not node.get_state_set().contains(Atspi.StateType.SHOWING):
+                continue
+            if node.get_name() == name and node.get_role_name() == role:
+                yield node
+            stack.extend(node.get_child_at_index(i) for i in range(node.get_child_count()))
+        except GLib.Error:
+            continue
+
+
+def accessible(name, role, showing=True):
+    return next(accessibles(name, role, showing), None)
+
+
+def press(name, role, showing=True):
+    """Act on the element as a screen reader does. An AdwSwitchRow and its
+    switch share a name; the switch is the one with the action."""
+    def actionable():
+        return next((node for node in accessibles(name, role, showing)
+                     if node.get_action_iface() and node.get_action_iface().get_n_actions()), None)
+    node = wait_for(actionable, name)
+    assert node.get_action_iface().do_action(0), name
+
+
+def pressed(name, role):
+    node = accessible(name, role)
+    return node is not None and node.get_state_set().contains(Atspi.StateType.PRESSED)
+
+
+def mixer_pages(run, view, shot):
+    """Saída, Entrada and Placas e perfis: each action the person takes, and
+    what it did to the private graph."""
+    def objects():
+        return json.loads(run(['pw-dump']))
+
+    def card(description):
+        return next(o for o in objects() if o['type'].endswith('Device')
+                    and o['info']['props'].get('device.description') == description)
+
+    def route(description, socket):
+        routes = card(description)['info']['params'].get('Route', [])
+        return next(r['props'] for r in routes if r['name'] == socket)
+
+    def node_props(name):
+        node = next(o for o in objects() if o['type'].endswith('Node')
+                    and o['info']['props'].get('node.name') == name)
+        return node['info']['params']['Props'][0]
+
+    def metadata(name, key):
+        for o in objects():
+            if o['type'].endswith('Metadata') and o['props'].get('metadata.name') == name:
+                for entry in o.get('metadata') or []:
+                    if entry['key'] == key:
+                        return entry['value']
+        return None
+
+    def tone():
+        found = objects()
+        names = {o['id']: o['info']['props'].get('node.name') for o in found if o['type'].endswith('Node')}
+        channels = {o['id']: o['info']['props'].get('audio.channel') for o in found if o['type'].endswith('Port')}
+        return {(channels.get(o['info']['input-port-id']), names.get(o['info']['input-node-id']))
+                for o in found if o['type'].endswith('Link') and names.get(o['info']['output-node-id']) == 'bigsound.test-tone'}
+
+    tv, internal = 'TU116 High Definition Audio Controller', 'Áudio interno'
+    # WirePlumber restores a socket's level when the socket comes up; a write
+    # before that would be undone by it.
+    wait_for(lambda: route(tv, 'hdmi-output-0')['channelVolumes'] != [0.4, 0.4], 'sockets restored')
+    captures = []
+    view('output-view')
+    captures.append(shot('output'))
+    # The radio follows the device in use. GTK gives a radio no accessible
+    # action, so choosing one is checked with the pointer, by hand.
+    checked = lambda name: accessible(name, 'radio button').get_state_set().contains(Atspi.StateType.CHECKED)
+    run(['pactl', 'set-default-sink', HDMI])
+    wait_for(lambda: checked('Usar TV ou monitor') and not checked('Usar Alto-falantes'), 'TV in use')
+    run(['pactl', 'set-default-sink', SINK])
+    wait_for(lambda: checked('Usar Alto-falantes'), 'speakers in use')
+    # The volume and the mute land on the card's socket.
+    accessible('Volume de TV ou monitor', 'slider').get_value_iface().set_current_value(120)
+    wait_for(lambda: all(abs(level - 1.2 ** 3) < 0.01 for level in route(tv, 'hdmi-output-0')['channelVolumes']), 'TV at 120%')
+    wait_for(lambda: accessible('Proteção contra estouro', 'button'), 'the note above 100%')
+    press('Silenciar TV ou monitor', 'toggle button')
+    wait_for(lambda: route(tv, 'hdmi-output-0')['mute'], 'TV muted')
+    press('Silenciar TV ou monitor', 'toggle button')
+    wait_for(lambda: not route(tv, 'hdmi-output-0')['mute'], 'TV unmuted')
+    accessible('Volume de TV ou monitor', 'slider').get_value_iface().set_current_value(100)
+    # Mais ajustes: the formats the receiver decodes and the extra delay.
+    press('Mais ajustes de TV ou monitor', 'toggle button')
+    # A check box has no accessible action either: the receiver's formats are
+    # set from outside and read back.
+    run(['pw-cli', 'set-param', str(card(tv)['id']), 'Route',
+         '{ index: 0, device: 0, props: { iec958Codecs: [ PCM AC3 DTS ] }, save: true }'])
+    wait_for(lambda: accessible('DTS', 'check box').get_state_set().contains(Atspi.StateType.CHECKED), 'DTS shown')
+    for delay in (10_000_000, 20_000_000):
+        press('Aumentar o atraso', 'button')
+        wait_for(lambda: route(tv, 'hdmi-output-0')['latencyOffsetNsec'] == delay, 'delay of 10 ms more')
+    captures.append(shot('output-more'))
+    press('Mais ajustes de TV ou monitor', 'toggle button')
+
+    # Another program puts the receiver in 5.1; its link in Placas e perfis
+    # opens Mais ajustes and the six channels, and each channel plays a tone.
+    tv_card = card(tv)['id']
+    run(['pw-cli', 'set-param', str(tv_card), 'Profile', '{ index: 2 }'])
+    wait_for(lambda: any(o['type'].endswith('Node') and o['info']['props'].get('node.name') == HDMI_SURROUND
+                         for o in objects()), '5.1 output')
+    view('cards-view')
+    wait_for(lambda: accessible('Perfil de TV ou monitor: Surround 5.1 digital (HDMI)', 'combo box'), '5.1 profile shown')
+    captures.append(shot('cards'))
+    press('Formatos do aparelho e teste das caixas, em Saída', 'button')
+    wait_for(lambda: pressed('Ajustar canais separadamente: TV ou monitor', 'toggle button'), 'channels split')
+    assert pressed('Mais ajustes de TV ou monitor', 'toggle button')
+    press('Testar Traseiro esquerdo de TV ou monitor', 'button')
+    wait_for(lambda: tone() == {('RL', HDMI_SURROUND)}, 'tone on the rear left only')
+    captures.append(shot('output-test'))
+    wait_for(lambda: not tone(), 'tone over')
+
+    # Settings for every device, through WirePlumber's own.
+    view('cards-view')
+    for key, name in [('node.features.audio.mono', 'Todas as saídas em mono'),
+                      ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do Bluetooth sozinho')]:
+        before = metadata('sm-settings', key)
+        press(name, 'switch')
+        wait_for(lambda: metadata('sm-settings', key) is (not before), name)
+        press(name, 'switch')
+        wait_for(lambda: metadata('sm-settings', key) is before, name + ' back')
+
+    # Entrada. What each output plays sits in a collapsed expander, which
+    # offers a screen reader no action; its strips are checked by hand.
+    view('input-view')
+    wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'microphone strip')
+    captures.append(shot('input'))
+    return captures
 
 
 def main(args):
@@ -123,10 +278,17 @@ def main(args):
             start(['wireplumber'], 'wireplumber')
             start(['pipewire-pulse'], 'pipewire-pulse')
             wait_for(lambda: subprocess.run(['pactl', 'info'], env=env, capture_output=True).returncode == 0, 'pipewire-pulse')
-            run(['pw-cli', 'create-node', 'adapter', '{ factory.name = support.null-audio-sink node.name = ' + SINK + ' node.description = "Áudio interno estéreo analógico" media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true device.api = alsa }'])
-            wait_for(lambda: SINK in run(['pactl', 'list', 'short', 'sinks']), 'output device')
+            # Sound cards with profiles and sockets: an internal card, a
+            # graphics card's HDMI and a Bluetooth headphone.
+            fake_card = work / 'fake-card'
+            subprocess.run(['cc', '-std=gnu11', '-O1', '-o', str(fake_card), str(source / 'scripts/fake-card.c')]
+                           + run(['pkg-config', '--cflags', '--libs', 'libpipewire-0.3']).split(), check=True)
+            for kind in ('internal', 'hdmi', 'bluetooth'):
+                start([str(fake_card), kind], 'card-' + kind)
+            wait_for(lambda: all(name in run(['pactl', 'list', 'short', 'sinks']) for name in (SINK, HDMI, BLUETOOTH)), 'output devices')
             # WirePlumber takes the default only once its metadata exists.
             wait_for(lambda: run(['pactl', 'set-default-sink', SINK]) == '', 'default output')
+            wait_for(lambda: run(['pactl', 'set-default-source', SOURCE]) == '', 'default input')
             daemon = start([str(target / 'bigsound-daemon')], 'daemon')
             wait_for(lambda: subprocess.run([str(target / 'bigsound'), 'list'], env=env, capture_output=True).returncode == 0, 'audio daemon')
             cli('profile', 'apply', 'BigSound')
@@ -146,6 +308,7 @@ def main(args):
             captures.append(shot('profile'))
             cli('profile', 'apply', 'BigSound')
             time.sleep(1)
+            captures += mixer_pages(run, view, shot)
             print(json.dumps({'captures': str(capture), 'active': cli('profile', 'active')}), flush=True)
             digests = []
             for path in captures:
