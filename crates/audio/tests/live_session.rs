@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The core against a real PipeWire: the private one, never the machine's.
+//!
+//! ```text
+//! scripts/audio-session.sh --fixtures cargo test -p bigsound-audio
+//! ```
+//!
+//! Outside that harness this skips instead of failing: a test that drives audio
+//! has no business running against whatever the person is listening to, and the
+//! session variable is the only proof it is not.
+
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, NodeKind, NodeState};
+
+/// Generous: the point is to fail rather than hang, not to measure latency.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// A process this test started in the private session, killed again however
+/// the test ends. The harness removes the session's runtime directory on exit,
+/// so a client that outlives a killed test runner loses its server with it.
+struct Daemon(Child);
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn spawn(argv: &[&str]) -> Daemon {
+    let child = Command::new(argv[0])
+        .args(&argv[1..])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap_or_else(|error| panic!("{} does not start: {error}", argv[0]));
+    Daemon(child)
+}
+
+fn private_pipewire() -> Option<u32> {
+    std::env::var("AUDIO_SESSION_PIPEWIRE_PID")
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Read events until one satisfies `wanted`, or give up.
+fn wait_for<T>(
+    audio: &AudioConnection,
+    what: &str,
+    mut wanted: impl FnMut(AudioEvent) -> Option<T>,
+) -> T {
+    let deadline = Instant::now() + PATIENCE;
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        match audio.events.recv_timeout(left) {
+            Ok(event) => {
+                if let Some(found) = wanted(event) {
+                    return found;
+                }
+            }
+            Err(why) => panic!("waiting for {what}: {why}"),
+        }
+    }
+    panic!("waited {PATIENCE:?} for {what} and it never came");
+}
+
+fn wait_for_graph(audio: &AudioConnection, what: &str, ready: impl Fn(&Graph) -> bool) -> Graph {
+    wait_for(audio, what, |event| match event {
+        AudioEvent::Graph(graph) if ready(&graph) => Some(graph),
+        _ => None,
+    })
+}
+
+fn named<'a>(graph: &'a Graph, name: &str) -> Option<&'a bigsound_audio::Node> {
+    graph.nodes().find(|node| node.name == name)
+}
+
+/// Ask something outside this process what the server thinks. Our own model
+/// agreeing with itself proves nothing about a write.
+fn witness(argv: &[&str]) -> String {
+    let output = Command::new(argv[0])
+        .args(&argv[1..])
+        .output()
+        .unwrap_or_else(|error| panic!("{} does not run: {error}", argv[0]));
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The witness's own number for a sink, in percent. `pactl` prints the same
+/// cubic percentage a person sees, which is what the mixer writes in.
+fn witnessed_percent(sink: &str) -> f64 {
+    let line = witness(&["pactl", "get-sink-volume", sink]);
+    let percent = line
+        .split('/')
+        .nth(1)
+        .unwrap_or_default()
+        .trim()
+        .trim_end_matches('%');
+    percent
+        .parse()
+        .unwrap_or_else(|_| panic!("no percentage in {line:?}"))
+}
+
+#[test]
+fn core_survives_pipewire_restart() {
+    let Some(daemon_pid) = private_pipewire() else {
+        eprintln!("SKIP: not inside scripts/audio-session.sh --fixtures");
+        return;
+    };
+
+    let audio = AudioConnection::spawn();
+    // Including the default, because the metadata answers a roundtrip after the
+    // registry does and the first reading is real but incomplete.
+    let graph = wait_for_graph(&audio, "the fixtures", |graph| {
+        named(graph, "test_speakers").is_some()
+            && named(graph, "test_mic").is_some()
+            && graph.default_sink().is_some()
+    });
+
+    let speakers = named(&graph, "test_speakers").expect("waited for it");
+    assert_eq!(speakers.kind, NodeKind::Sink);
+    assert_eq!(
+        speakers.label, "Test Speakers",
+        "the description is the label"
+    );
+    assert_eq!(
+        named(&graph, "test_hdmi").map(|node| node.kind),
+        Some(NodeKind::Sink)
+    );
+    assert_eq!(
+        named(&graph, "test_mic").map(|node| node.kind),
+        Some(NodeKind::Source)
+    );
+    assert!(
+        speakers.serial.is_some(),
+        "object.serial is the identity that survives id reuse"
+    );
+    // Nothing is playing, so nothing may claim to be. The fixtures' far ends must
+    // not autoconnect, or the graph reads "in use".
+    assert!(
+        !graph.is_in_use(speakers.id),
+        "a sink with no player is not in use"
+    );
+
+    // The harness picked the default, and the metadata is where that is said.
+    assert_eq!(
+        graph.default_sink().map(|node| node.name.as_str()),
+        Some("test_speakers")
+    );
+    // A loopback has no card, so its level lives on the node itself. The route
+    // half of the same question needs real hardware and is checked against
+    // `wpctl` on a machine that has some.
+    let level = graph
+        .volume_of(speakers.id)
+        .expect("a fresh sink has a level");
+    assert!(
+        (level.percent() - 100.0).abs() < 0.5,
+        "a fixture starts at full, not at {:.1}%",
+        level.percent()
+    );
+    assert!(graph.route_of(speakers.id).is_none(), "no card, no route");
+    // The state arrives in an event of its own, after the properties. Without it
+    // a card cannot tell "in use" from "playing".
+    assert_ne!(
+        speakers.state,
+        NodeState::Unknown,
+        "the sink never said what it was doing"
+    );
+    let (speakers, hdmi) = (
+        speakers.id,
+        named(&graph, "test_hdmi").expect("a second sink").id,
+    );
+
+    // Writing a level, and asking somebody else whether it landed.
+    audio.send(AudioCommand::SetVolume {
+        node: speakers,
+        percent: 50.0,
+    });
+    let graph = wait_for_graph(&audio, "the new level", |graph| {
+        graph
+            .volume_of(speakers)
+            .is_some_and(|level| (level.percent() - 50.0).abs() < 1.0)
+    });
+    let outside = witnessed_percent("test_speakers");
+    assert!(
+        (outside - 50.0).abs() < 1.5,
+        "we say {:.1}% and pactl says {outside:.1}%",
+        graph.volume_of(speakers).expect("a level").percent()
+    );
+
+    // Silence, which must not lose the level it comes back to.
+    audio.send(AudioCommand::SetMuted {
+        node: speakers,
+        muted: true,
+    });
+    let graph = wait_for_graph(&audio, "the mute", |graph| {
+        graph.volume_of(speakers).is_some_and(|level| level.muted)
+    });
+    assert_eq!(
+        witness(&["pactl", "get-sink-mute", "test_speakers"]),
+        "Mute: yes"
+    );
+    assert!(
+        (graph.volume_of(speakers).expect("a level").percent() - 50.0).abs() < 1.0,
+        "muting is not turning down"
+    );
+
+    // The default output, which is a write to the metadata and not to a node.
+    audio.send(AudioCommand::SetDefaultSink { node: hdmi });
+    wait_for_graph(&audio, "the new default", |graph| {
+        graph.default_sink().map(|node| node.id) == Some(hdmi)
+    });
+    assert_eq!(witness(&["pactl", "get-default-sink"]), "test_hdmi");
+
+    // Sending one program somewhere. A player that follows the default is
+    // moved to the other sink, and the proof is the link, not our own record of
+    // having asked.
+    let _player = spawn(&[
+        "pw-loopback",
+        "--playback-props=node.name=test.player media.class=Stream/Output/Audio",
+    ]);
+    let graph = wait_for_graph(&audio, "the player to connect", |graph| {
+        named(graph, "test.player")
+            .is_some_and(|player| graph.links_out_of(player.id).next().is_some())
+    });
+    let player = named(&graph, "test.player").expect("waited for it").id;
+    assert!(
+        graph
+            .links_out_of(player)
+            .all(|link| link.input_node == hdmi),
+        "a new player follows the default output, which is now the HDMI one"
+    );
+
+    audio.send(AudioCommand::PlayOn {
+        stream: player,
+        device: Some(speakers),
+    });
+    let graph = wait_for_graph(&audio, "the player to move", |graph| {
+        graph
+            .links_out_of(player)
+            .next()
+            .is_some_and(|link| link.input_node == speakers)
+    });
+    assert!(
+        graph
+            .links_out_of(player)
+            .all(|link| link.input_node == speakers),
+        "moved whole, not one channel at a time"
+    );
+    // And the witness sees a stream on the sink we named.
+    let playing = witness(&["pactl", "list", "short", "sink-inputs"]);
+    assert!(!playing.is_empty(), "pactl sees no stream at all");
+
+    // Who is recording. The fixtures are loopbacks, so their own capture
+    // sides carry a `node.link-group` and must not be counted: that is the same
+    // exclusion that stops an echo canceller from claiming to be a recorder.
+    assert!(
+        graph.recordings(bigsound_audio::OUR_APP_ID).is_empty(),
+        "a loopback's own input is the graph being wired, not somebody recording"
+    );
+
+    let _recorder = spawn(&["pw-record", "--target=test_mic", "/dev/null"]);
+    // Wired, not merely present: a stream appears in the graph a moment before
+    // its links do, and in that moment the right answer about it is `Nothing`.
+    let graph = wait_for_graph(&audio, "the recorder to be wired", |graph| {
+        graph
+            .recordings(bigsound_audio::OUR_APP_ID)
+            .iter()
+            .any(|found| found.origin != bigsound_audio::Origin::Nothing)
+    });
+    let recordings = graph.recordings(bigsound_audio::OUR_APP_ID);
+    assert_eq!(
+        recordings.len(),
+        1,
+        "one recorder, not one per hop: {recordings:?}"
+    );
+    // A fixture source has no card behind it, so the right answer is that it is
+    // virtual rather than a microphone; the microphone case needs real hardware
+    // and is held by the unit tests, including this machine's own filter chain.
+    assert_eq!(
+        recordings[0].origin,
+        bigsound_audio::Origin::Virtual(String::from("Test Microphone"))
+    );
+    assert_eq!(
+        recordings[0].chain.first().map(String::as_str),
+        Some("Test Microphone")
+    );
+
+    // Scenario J: the server goes away and comes back. The old ids are handed
+    // out again to different objects, so the reading has to be rebuilt and not
+    // merged.
+    let killed = Command::new("kill")
+        .arg(daemon_pid.to_string())
+        .status()
+        .expect("kill runs");
+    assert!(
+        killed.success(),
+        "the private daemon should be ours to stop"
+    );
+
+    wait_for(&audio, "the outage to be reported", |event| {
+        matches!(event, AudioEvent::Unavailable { .. }).then_some(())
+    });
+
+    let _daemon = spawn(&["pipewire"]);
+
+    // The fixtures died with the first daemon, so a graph that still lists them
+    // is a graph that was merged into instead of rebuilt.
+    let rebuilt = wait_for_graph(&audio, "the graph to come back", |graph| {
+        graph.nodes().count() > 0
+    });
+    assert!(
+        named(&rebuilt, "test_speakers").is_none(),
+        "the fixtures went with the daemon; this reading still has {} of them",
+        rebuilt.nodes().count()
+    );
+}

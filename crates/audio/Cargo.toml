@@ -1,0 +1,16 @@
+[package]
+name = "bigsound-audio"
+description = "GTK-free PipeWire graph for the mixer pages: streams, devices, volumes, routes, levels"
+version.workspace = true
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+pipewire = { version = "0.10", features = ["v1_2_0"] }
+flume = "0.12"
+log = { version = "0.4", features = ["std"] }
+
+[lints.rust]
+missing_docs = "warn"

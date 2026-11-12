@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! BigSound's reading of the PipeWire graph, without GTK.
+//!
+//! Everything the mixer pages answer (what is playing, where it is heard, who
+//! is recording what) is one question about one graph, and this crate is where
+//! it is asked. It runs its own PipeWire thread and hands the reading up a
+//! channel.
+//!
+//! Derived from BigDesktop's `big-shell-audio` (GPL-3.0-or-later), without its
+//! screen-share mixes.
+//!
+//! ```no_run
+//! let audio = bigsound_audio::AudioConnection::spawn();
+//! while let Ok(event) = audio.events.recv() {
+//!     if let bigsound_audio::AudioEvent::Graph(graph) = event {
+//!         println!("{} nodes", graph.nodes().count());
+//!     }
+//! }
+//! ```
+//!
+//! Policy stays where it belongs: WirePlumber owns profiles, routes,
+//! autoconnect and persistence. This crate reads the result and writes the
+//! few things the person asked for.
+
+mod classify;
+mod graph;
+mod meter;
+mod route;
+mod runtime;
+
+pub use classify::{Finding, Journey, Origin, Recording};
+pub use graph::{
+    Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
+    ProfileSwitch,
+};
+pub use route::{Availability, Profile, Route, Volume};
+pub use runtime::{AudioCommand, AudioEvent};
+
+use std::thread::JoinHandle;
+
+/// How BigSound names itself in the graph. The recording lists use it to tell
+/// our own meters from somebody else's recorder, so it has to be the same
+/// string everywhere.
+pub const OUR_APP_ID: &str = "com.bigcommunity.BigSound";
+
+/// A live reading of the graph. Dropping it stops the thread.
+pub struct AudioConnection {
+    /// Graph readings and outages, in the order they happened.
+    pub events: flume::Receiver<AudioEvent>,
+    commands: pipewire::channel::Sender<AudioCommand>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl AudioConnection {
+    /// Connect on a worker thread and start reading.
+    ///
+    /// Never fails synchronously: a server that is not there arrives as
+    /// [`AudioEvent::Unavailable`] and is retried, because PipeWire restarting
+    /// is a normal event on a desktop and not an error the caller can act on.
+    #[must_use]
+    pub fn spawn() -> Self {
+        let (events_tx, events_rx) = flume::unbounded();
+        let (commands_tx, commands_rx) = pipewire::channel::channel();
+        let worker_events = events_tx.clone();
+        let worker = match std::thread::Builder::new()
+            .name("audio-pipewire".into())
+            .spawn(move || runtime::run(worker_events, commands_rx))
+        {
+            Ok(worker) => Some(worker),
+            Err(error) => {
+                let reason = format!("audio worker spawn failed: {error}");
+                log::warn!("{reason}");
+                let _ = events_tx.send(AudioEvent::Unavailable { reason });
+                None
+            }
+        };
+        Self {
+            events: events_rx,
+            commands: commands_tx,
+            worker,
+        }
+    }
+
+    /// Ask the server for something. Answers arrive as the next
+    /// [`AudioEvent::Graph`], never as a return value: what happened is what the
+    /// server says happened, and a command that reported its own success would
+    /// be the applet believing itself.
+    pub fn send(&self, command: AudioCommand) {
+        if self.commands.send(command).is_err() {
+            log::warn!("audio worker gone; command dropped");
+        }
+    }
+}
+
+/// One reading, then hang up. Blocks: call it from a worker thread.
+///
+/// For the pages that draw the graph as it was when they opened. Anything that
+/// has to stay right while a person looks at it wants [`AudioConnection`]
+/// instead, and a screen that offers actions wants the connection kept.
+///
+/// Returns the graph once it has **stopped changing**, not the first one that
+/// arrives. Startup is a burst: the registry describes every object, then each
+/// proxy answers with its properties, then the metadata says which device is the
+/// default, so the first reading is real but incomplete, and a page drawn from
+/// it would be missing the word "Principal": the first reading has no default
+/// output and the next one, a roundtrip later, does.
+///
+/// # Errors
+/// The server's own words when it is not there or never answers.
+pub fn read_once(patience: std::time::Duration) -> Result<Graph, String> {
+    /// Long enough to cover a roundtrip on a loaded machine, short enough that
+    /// nobody waits for it.
+    const SETTLED: std::time::Duration = std::time::Duration::from_millis(100);
+
+    let audio = AudioConnection::spawn();
+    let deadline = std::time::Instant::now() + patience;
+    let mut latest: Option<Graph> = None;
+    while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+        match audio.events.recv_timeout(SETTLED.min(left)) {
+            Ok(AudioEvent::Graph(graph)) => latest = Some(graph),
+            Ok(AudioEvent::Unavailable { reason }) => return Err(reason),
+            // A one-shot read asked for no meters, so this is somebody else's
+            // level arriving on a shared channel; it says nothing about whether
+            // the graph has settled.
+            Ok(AudioEvent::Level { .. }) => {}
+            // Quiet for `SETTLED` with something in hand: the burst is over.
+            Err(_) if latest.is_some() => break,
+            Err(flume::RecvTimeoutError::Timeout) => {}
+            Err(flume::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    latest.ok_or_else(|| format!("the sound server said nothing for {patience:?}"))
+}
+
+impl Drop for AudioConnection {
+    fn drop(&mut self) {
+        let _ = self.commands.send(AudioCommand::Shutdown);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
