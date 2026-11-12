@@ -165,6 +165,31 @@ def write_dropin(config_home, data_home, target, root):
         'monitor.libcamera = disabled } }\n')
 
 
+def controls_of(node):
+    """The BigSound controls the graph of a pw-dump node object reports."""
+    controls = {}
+    for props in node['info'].get('params', {}).get('Props', []):
+        values = props.get('params', [])
+        for name, value in zip(values[0::2], values[1::2]):
+            if isinstance(name, str) and ':' in name:
+                controls[name] = float(value)
+    return controls
+
+
+def private_bus(script):
+    """Run `script` again on a private session bus, with the build directory it was given."""
+    target = str(Path(sys.argv[1] if len(sys.argv) > 1 else 'target/release').resolve())
+    with tempfile.TemporaryDirectory(prefix='bigsound-bus-') as bus_tmp:
+        bus_config = Path(bus_tmp) / 'session.conf'
+        # No service directories: never activate host services (gvfs,
+        # portals, keyrings) from this private bus.
+        bus_config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=' + bus_tmp + '</listen>'
+                              '<policy context="default"><allow send_destination="*"/>'
+                              '<allow receive_sender="*"/><allow own="*"/></policy></busconfig>')
+        return subprocess.call(['dbus-run-session', '--config-file', str(bus_config), '--',
+                                sys.executable, str(Path(script).resolve()), target, '--private-bus'])
+
+
 def level_db(samples):
     """RMS level of a sine, in dBFS."""
     return 10 * math.log10(max(sum(x * x for x in samples) / max(len(samples), 1), 1e-20) * 2)
@@ -420,15 +445,8 @@ class Machine:
     def graph_controls(self, device):
         """The BigSound controls the device's graph reports; None before its graph has run."""
         for o in self.node_objects():
-            if o['info']['props'].get('node.name') != device:
-                continue
-            controls = {}
-            for props in o['info'].get('params', {}).get('Props', []):
-                values = props.get('params', [])
-                for name, value in zip(values[0::2], values[1::2]):
-                    if isinstance(name, str) and ':' in name:
-                        controls[name] = float(value)
-            return controls or None
+            if o['info']['props'].get('node.name') == device:
+                return controls_of(o) or None
         return None
 
     def expect_reference(self, why):
@@ -788,15 +806,5 @@ if __name__ == '__main__':
     if missing:
         raise SystemExit('missing tools: ' + ', '.join(missing))
     if '--private-bus' not in sys.argv:
-        target = str(Path(sys.argv[1] if len(sys.argv) > 1 else 'target/release').resolve())
-        with tempfile.TemporaryDirectory(prefix='bigsound-bus-') as bus_tmp:
-            bus_config = Path(bus_tmp) / 'session.conf'
-            # No service directories: never activate host services (gvfs,
-            # portals, keyrings) from this deliberately private bus.
-            bus_config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=' + bus_tmp + '</listen>'
-                                  '<policy context="default"><allow send_destination="*"/>'
-                                  '<allow receive_sender="*"/><allow own="*"/></policy></busconfig>')
-            raise SystemExit(subprocess.call(['dbus-run-session', '--config-file', str(bus_config), '--',
-                                              sys.executable, str(Path(__file__).resolve()), target,
-                                              '--private-bus']))
+        raise SystemExit(private_bus(__file__))
     main(Path(sys.argv[1]))

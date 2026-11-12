@@ -13,6 +13,7 @@ import array
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -26,26 +27,12 @@ import time
 import wave
 
 
+spec = importlib.util.spec_from_file_location('test_routing', Path(__file__).with_name('test-routing.py'))
+routing = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(routing)
+
 NULL = 'alsa_output.qa-null'
 PIPE = 'alsa_output.qa-pipe'
-
-
-def write_dropin(config_home, data_home, target, root):
-    text = (root / 'configs/wireplumber/80-bigsound.conf.in').read_text()
-    for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
-        text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
-    text = text.replace('__BIGSOUND_HRIR_DIR__', str(root / 'data/hrir'))
-    dropins = config_home / 'wireplumber/wireplumber.conf.d'
-    dropins.mkdir(parents=True, exist_ok=True)
-    (dropins / '80-bigsound.conf').write_text(text)
-    scripts = data_home / 'wireplumber/scripts/bigsound'
-    scripts.mkdir(parents=True)
-    for script in (root / 'configs/wireplumber/scripts/bigsound').glob('*.lua'):
-        shutil.copy(script, scripts)
-    (dropins / '90-no-hardware.conf').write_text(
-        'wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled '
-        'monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled '
-        'monitor.libcamera = disabled } }\n')
 
 
 class Pipe:
@@ -73,21 +60,6 @@ class Pipe:
             samples = array.array('f')
             samples.frombytes(bytes(self.data[mark:end]))
         return samples
-
-
-# Inputs of the hrtf_l/hrtf_r mixers per mode: dry, natural from the left
-# and right speaker, intense from the left and right speaker.
-MODE_GAINS = ((1, 0, 0, 0, 0), (0, 1, 1, 0, 0), (0, 0, 0, 1, 1))
-
-
-def internal_controls(key, value):
-    """The engine controls a public parameter sets, with their values."""
-    module, control = key.split(':')
-    if key == 'bighrtf:mode':
-        return {f'hrtf_{side}:Gain {i + 1}': gain for side in 'lr' for i, gain in enumerate(MODE_GAINS[int(value)])}
-    if module in ('bigbass', 'bigclarity'):
-        return {f'{module}_{side}:{control}': value for side in 'lr'}
-    return {key: value}
 
 
 def read_float_wav(path):
@@ -125,7 +97,7 @@ def main(target):
         profiles.mkdir(parents=True)
         for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
             shutil.copy(profile, profiles)
-        write_dropin(config, tmp / 'data', target, root)
+        routing.write_dropin(config, tmp / 'data', target, root)
 
         # Fail the next control write while the flag exists, then delegate
         # every other command to the real tool.
@@ -173,16 +145,8 @@ def main(target):
             return next((o['id'] for o in node_objects() if o['info']['props'].get('node.name') == name), None)
 
         def live_controls(name):
-            for o in node_objects():
-                if o['info']['props'].get('node.name') == name:
-                    controls = {}
-                    for props in o['info'].get('params', {}).get('Props', []):
-                        values = props.get('params', [])
-                        for key, value in zip(values[0::2], values[1::2]):
-                            if isinstance(key, str) and ':' in key:
-                                controls[key] = float(value)
-                    return controls
-            return {}
+            return next((routing.controls_of(o) for o in node_objects()
+                         if o['info']['props'].get('node.name') == name), {})
 
         def wait_for(predicate, what):
             deadline = time.monotonic() + 15
@@ -251,7 +215,7 @@ def main(target):
             def profile_is_live(params):
                 actual = live_controls(NULL)
                 for key, value in params.items():
-                    for internal, expected in internal_controls(key, value).items():
+                    for internal, expected in routing.internal_controls({key: value}).items():
                         live = actual.get(internal)
                         if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
                             return False
@@ -660,13 +624,5 @@ def main(target):
 
 if __name__ == '__main__':
     if '--private-bus' not in sys.argv:
-        target = str(Path(sys.argv[1] if len(sys.argv) > 1 else 'target/release').resolve())
-        with tempfile.TemporaryDirectory(prefix='bigsound-bus-') as bus_tmp:
-            bus_config = Path(bus_tmp) / 'session.conf'
-            # No service directories: never activate desktop portals, keyrings,
-            # or other host services from this deliberately private bus.
-            bus_config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=' + bus_tmp + '</listen>'
-                                  '<policy context="default"><allow send_destination="*"/>'
-                                  '<allow receive_sender="*"/><allow own="*"/></policy></busconfig>')
-            raise SystemExit(subprocess.call(['dbus-run-session', '--config-file', str(bus_config), '--', sys.executable, str(Path(__file__).resolve()), target, '--private-bus']))
+        raise SystemExit(routing.private_bus(__file__))
     main(Path(sys.argv[1]))

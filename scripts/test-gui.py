@@ -93,12 +93,9 @@ loop.run()
 '''
 
 
-def stand_in_microphone(source, work):
+def stand_in_microphone(routing, work):
     """The microphone app's command line, as the routing test fakes it: its
     output filter is a null sink, and nothing reaches the person's own."""
-    spec = importlib.util.spec_from_file_location('test_routing', source / 'scripts/test-routing.py')
-    routing = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(routing)
     bin_dir = work / 'bin'
     bin_dir.mkdir()
     (work / 'microphone').mkdir()
@@ -416,23 +413,15 @@ def main(args):
         # The hidden session points audio clients nowhere; these use the private one.
         env.pop('PULSE_SERVER', None)
         env.pop('PIPEWIRE_REMOTE', None)
-        env['PATH'] = f"{stand_in_microphone(source, work)}:{env['PATH']}"
+        spec = importlib.util.spec_from_file_location('test_routing', source / 'scripts/test-routing.py')
+        routing = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(routing)
+        env['PATH'] = f"{stand_in_microphone(routing, work)}:{env['PATH']}"
         profiles = work /'config/bigsound/profiles'
         profiles.mkdir(parents=True)
         for f in (source / 'crates/daemon/data/profiles').glob('*.json'):
             shutil.copyfile(f, profiles / f.name)
-        template = (source / 'configs/wireplumber/80-bigsound.conf.in').read_text()
-        for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
-            template = template.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
-        template = template.replace('__BIGSOUND_HRIR_DIR__', str(source / 'data/hrir'))
-        dropins = work / 'config/wireplumber/wireplumber.conf.d'
-        dropins.mkdir(parents=True)
-        (dropins / '80-bigsound.conf').write_text(template)
-        scripts = work / 'data/wireplumber/scripts/bigsound'
-        scripts.mkdir(parents=True)
-        for script in (source / 'configs/wireplumber/scripts/bigsound').glob('*.lua'):
-            shutil.copy(script, scripts)
-        (dropins / '90-no-hardware.conf').write_text('wireplumber.profiles = { main = { monitor.alsa = disabled monitor.bluez = disabled monitor.bluez-midi = disabled monitor.alsa-midi = disabled monitor.v4l2 = disabled monitor.libcamera = disabled } }\n')
+        routing.write_dropin(work / 'config', work / 'data', target, source)
         # PipeWire loads the plugins of a converter graph only from its LADSPA search path.
         env['LADSPA_PATH'] = str(target)
         catalog = work / 'data/locale/pt_BR/LC_MESSAGES/bigsound.mo'
