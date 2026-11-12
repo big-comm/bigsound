@@ -15,7 +15,9 @@ do sistema continua sendo a saída.
 
 A janela tem uma barra lateral com as páginas, cada uma com o seu estado
 como subtítulo (**Processamento de áudio**: "Ligado · Automático";
-**Programas**: quantos programas tocam), e a página escolhida ao lado. As
+**Programas**: quantos programas tocam; **Saída** e **Entrada**: o
+dispositivo em uso e o volume, "Notebook · 72%"; **Placas e perfis**:
+quantas placas), e a página escolhida ao lado. As
 duas colunas ficam sempre à vista; a largura mínima da janela é 770 px. O
 menu principal (☰, ou F10) tem **Salvar como preset…**, **Importar
 preset…**, **Exportar preset…** e **Sobre o BigSound**.
@@ -85,10 +87,41 @@ As imagens são capturas reais no tema claro, em português e resolução 2×,
 numa sessão privada de teste. Nenhum dispositivo físico, áudio pessoal ou
 desktop do usuário foi capturado. Clique nas imagens para ver os originais.
 
+### Saída, Entrada e Placas e perfis
+
+Fazem o que o pavucontrol faz, lendo o grafo do PipeWire direto (o crate
+`bigsound-audio`), sem passar pelo daemon. Todo volume é a mesma faixa:
+nome e detalhe do aparelho, "Em uso", as ferramentas, e embaixo o mudo, a
+barra de 0 a 153 % com marca em 100 % e o nível do som dentro dela, e o
+número, que se digita (a dica dá o dB). Acima de 100 % uma nota leva à
+**Proteção contra estouro**.
+
+- **Saída**: as saídas na ordem do sistema. O rádio ou o nome põe uma em uso
+  sem tirá-la do lugar. **Canais** mostra um volume por canal do perfil
+  atual, e numa saída cada canal tem **Testar**, um som de um segundo só
+  naquele canal, que passa pelo processamento. **Mais ajustes** abre o
+  conector, o atraso extra (−500 a 500 ms) e, no HDMI ou S/PDIF, os formatos
+  que o aparelho decodifica. Um Bluetooth reconhecido como caixa pergunta
+  "Parece um fone?".
+- **Entrada**: as entradas, com os mesmos controles; **O som que toca, para
+  gravação** tem uma faixa por saída, cujo volume e mudo valem só para quem
+  grava aquela saída, e diz quem grava agora; **Abrir o app Microfone**
+  quando ele está instalado.
+- **Placas e perfis**: o perfil de cada placa, o codec do Bluetooth, o
+  caminho para os formatos e o teste das caixas de uma TV, e duas
+  configurações do WirePlumber para todos os dispositivos: **Todas as saídas
+  em mono** (`node.features.audio.mono`) e **Ligar o microfone do Bluetooth
+  sozinho** (`bluetooth.autoswitch-to-headset-profile`).
+
+O nível só é medido para as faixas da página à vista, numa saída que toca
+ou numa entrada que algum programa grava; com a janela escondida ou
+minimizada, ou em outra página, nada é medido.
+
 ## Instalação
 
 Requer Linux com PipeWire ≥ 1.6.10, WirePlumber ≥ 0.5.18, GTK ≥ 4.22,
-libadwaita ≥ 1.9, gettext e Rust/Cargo.
+libadwaita ≥ 1.9, gettext, Rust/Cargo e, para compilar, clang (as
+ligações do PipeWire são geradas pelo bindgen).
 
 ### Arch / BigCommunity
 
@@ -135,6 +168,8 @@ como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
    para parâmetros específicos, e salve o resultado como preset.
 5. Use **Programas** para tirar o ruído de fundo das vozes de programas e
    abas do navegador escolhidos.
+6. Use **Saída**, **Entrada** e **Placas e perfis** para o dispositivo em
+   uso, volumes por canal, conector, atraso, formatos, perfis e codecs.
 
 ### Trocar de alto-falante ou fone
 
@@ -159,8 +194,9 @@ na hora, com o som tocando. `bigsound enable` liga de novo.
 
 **Restaurar** reaplica a otimização em uso inteira, incluindo os controles
 avançados, e mantém o modo (Automático ou a sua escolha); ele aparece quando
-os ajustes diferem dela. `Ctrl+1` abre **Processamento de áudio** e `Ctrl+2`
-**Programas**; `Esc` ou `Alt+←` volta de uma subpágina. A janela abre na hora e acompanha o
+os ajustes diferem dela. `Ctrl+1` abre **Processamento de áudio**, `Ctrl+2`
+**Programas**, `Ctrl+3` **Saída**, `Ctrl+4` **Entrada** e `Ctrl+5` **Placas e
+perfis**; `Esc` ou `Alt+←` volta de uma subpágina. A janela abre na hora e acompanha o
 daemon pelo sinal D-Bus `StateChanged`, sem consultas periódicas: mudanças
 de perfil pelo daemon/CLI e alterações de dispositivos aparecem assim que
 acontecem. Nenhuma chamada D-Bus espera na thread GTK; escritas são

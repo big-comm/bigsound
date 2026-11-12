@@ -104,7 +104,7 @@ when it starts before WirePlumber has created BigSound's metadata.
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
 | Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
-| GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; write coalescence/order, number formats and the bundled profiles against the slider ranges as unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
+| GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
 The stress duration is **simulated audio time per rate/block combination**.
@@ -275,19 +275,65 @@ gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target targe
 Runs inside a hidden Wayland session: `gui-run` starts a private compositor,
 session bus and accessibility bus, and the harness refuses to run without
 one. Requires `big-shot` for the captures, `gapplication`, gettext, a
-Brazilian Portuguese locale and the private-session tools above.
+Brazilian Portuguese locale, the private-session tools above, a C compiler
+with the PipeWire headers and PyGObject with AT-SPI (`Atspi-2.0`).
 `--capture DIRECTORY` selects the output directory (default
 `validation-output/gui`, ignored by Git).
 
 The harness adds private PipeWire, pipewire-pulse, WirePlumber and daemon
-instances, test profiles and XDG directories. It does not attach to the
-user's display, audio server or physical devices. It captures five actual
-GTK views per theme at 2× scale through the application's actions:
-Processamento de áudio, Ajustes avançados, Equalizador, Programas, and
-Processamento de áudio again after a profile is chosen, which shows the
-Escolher tiles. It checks window/daemon survival, distinct views, profile
+instances, test profiles and XDG directories, WirePlumber's state included.
+It does not attach to the user's display, audio server or physical devices.
+`scripts/fake-card.c`, compiled by the harness, exports three sound cards to
+the private PipeWire the way a session manager exports real ones: an
+internal card (speakers, an unplugged headphone jack, two microphones), a
+graphics card's HDMI with a stereo and a 5.1 profile and IEC958 formats, and
+a Bluetooth headphone with SBC, AAC and LDAC. Each publishes its profiles and
+sockets as `EnumProfile`, `Profile`, `EnumRoute` and `Route` params, a null
+sink or source per profile device, and keeps what it is written.
+
+It captures ten GTK views per theme at 2× scale through the application's
+actions: Processamento de áudio, Ajustes avançados, Equalizador, Programas,
+Processamento de áudio again after a profile is chosen, Saída, Saída with the
+HDMI device's Mais ajustes open, Placas e perfis, Saída with the 5.1 channels
+and a test tone playing, and Entrada. On the mixer pages it acts through
+AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the
+volume of a socket at 120 % and the note above 100 %, its mute, its extra
+delay in 10 ms steps, the device-in-use radio following an outside default
+change, the formats read back, a profile changed outside reaching the
+dropdown, the HDMI link opening Mais ajustes and Canais, a test tone linked
+to the rear left channel alone, and both WirePlumber settings written and
+restored. It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
+
+GTK 4.24 gives a radio, a check box, a dropdown's list items and an
+`AdwExpanderRow` no accessible action, so choosing a device, ticking a
+format, picking a profile, codec or socket, and the monitor strips inside
+the collapsed expander are checked with real pointer and keyboard input in a
+hidden session, by hand.
+
+The audio crate's own test runs against the private session of
+`scripts/audio-session.sh`:
+
+```bash
+scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session
+```
+
+It follows a PipeWire restart, writes volume and mute against `pactl`, and
+writes a WirePlumber setting and an output's monitor mute, which `pactl`
+reports on the monitor source while the output keeps playing.
+
+### Cost at rest
+
+Measured in a hidden session (`/proc/PID/task/*/stat` and context switches
+over 60 s, frames as `wl_surface.commit` with `WAYLAND_DEBUG=client`), the
+window on Saída with nothing playing: no frames, at most one tick and three
+context switches a minute, none of them on the PipeWire thread. With a
+steady tone playing, the output's meter wakes the main thread 25 times a
+second and draws nothing while the level holds; with a level that moves,
+the bar redraws at the frame rate, about 8 % of one core here. On another
+page, or with the window minimized, no meter exists and the cost is back to
+the idle figures.
 
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.
