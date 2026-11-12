@@ -535,23 +535,10 @@ fn adjustments_path() -> PathBuf {
 
 fn load_adjustments() -> adjustments::Adjustments {
     let path = adjustments_path();
-    match read_regular_file(&path, 256 * 1024) {
-        Ok(bytes) => match adjustments::Adjustments::parse(&bytes) {
-            Ok(mut adjustments) => {
-                adjustments.map_head_models(|model| model.or_default(&path));
-                adjustments
-            }
-            Err(e) => {
-                eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
-                adjustments::Adjustments::default()
-            }
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => adjustments::Adjustments::default(),
-        Err(e) => {
-            eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
-            adjustments::Adjustments::default()
-        }
-    }
+    let mut adjustments =
+        load_state(&path, 256 * 1024, adjustments::Adjustments::parse).unwrap_or_default();
+    adjustments.map_head_models(|model| model.or_default(&path));
+    adjustments
 }
 
 /// Write the adjustments once the controls have been still for a second:
@@ -562,11 +549,7 @@ fn save_adjustments_later(inner: &ServiceInner, requests: &Receiver<()>) {
         while let Ok(()) = requests.recv_timeout(STILL) {}
         let json = lock(&inner.adjustments).to_json();
         let path = adjustments_path();
-        let saved = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| atomic_write(&path, json.as_bytes(), false));
-        if let Err(e) = saved {
+        if let Err(e) = atomic_write(&path, json.as_bytes(), false) {
             eprintln!("bigsound-daemon: saving {}: {e}", path.display());
         }
     }
@@ -587,35 +570,19 @@ fn voice_programs_path() -> PathBuf {
 }
 
 fn load_voice_programs() -> BTreeSet<String> {
-    let path = voice_programs_path();
-    let programs = read_regular_file(&path, 64 * 1024)
-        .map_err(anyhow::Error::from)
-        .and_then(|bytes| {
-            serde_json::from_slice::<BTreeSet<String>>(&bytes).map_err(anyhow::Error::from)
-        });
-    match programs {
-        Ok(programs) => programs
-            .into_iter()
-            .filter(|program| voice::valid_program(program))
-            .take(voice::PROGRAMS_LIMIT)
-            .collect(),
-        Err(e) => {
-            if !e
-                .downcast_ref::<std::io::Error>()
-                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-            {
-                eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
-            }
-            BTreeSet::new()
-        }
-    }
+    let programs: BTreeSet<String> = load_state(&voice_programs_path(), 64 * 1024, |bytes| {
+        serde_json::from_slice(bytes)
+    })
+    .unwrap_or_default();
+    programs
+        .into_iter()
+        .filter(|program| voice::valid_program(program))
+        .take(voice::PROGRAMS_LIMIT)
+        .collect()
 }
 
 fn save_voice_programs(programs: &BTreeSet<String>) -> Result<()> {
     let path = voice_programs_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     atomic_write(&path, serde_json::to_string(programs)?.as_bytes(), false)
         .with_context(|| format!("writing {}", path.display()))
 }
@@ -627,12 +594,30 @@ fn load_enabled() -> bool {
 }
 
 fn save_enabled(enabled: bool) -> Result<()> {
-    let path = enabled_state_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+    atomic_write(
+        &enabled_state_path(),
+        if enabled { b"1\n" } else { b"0\n" },
+        false,
+    )
+    .context("persisting on/off state")
+}
+
+/// The state file at `path` as `parse` reads it. `None` when there is no
+/// file, or when it cannot be read or parsed, which is logged.
+fn load_state<T, E: std::fmt::Display>(
+    path: &std::path::Path,
+    limit: usize,
+    parse: impl FnOnce(&[u8]) -> Result<T, E>,
+) -> Option<T> {
+    let result = match read_regular_file(path, limit) {
+        Ok(bytes) => parse(&bytes).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => Err(e.to_string()),
+    };
+    if let Err(e) = &result {
+        eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
     }
-    atomic_write(&path, if enabled { b"1\n" } else { b"0\n" }, false)
-        .context("persisting on/off state")
+    result.ok()
 }
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.
@@ -766,14 +751,17 @@ fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("a free name among the numbers")
 }
 
-/// Write beside the destination and rename: crashes cannot leave a torn
-/// file. `durable` also flushes it to disk before returning, for files the
+/// Write beside the destination, creating its directory, and rename:
+/// crashes cannot leave a torn file. `durable` also flushes it to disk before returning, for files the
 /// user saved; program state (choices, history, adjustments) skips that
 /// and may lose its last change in a crash.
 fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let tmp = path.with_extension(format!(
         "tmp-{}-{}",
         std::process::id(),
@@ -1850,7 +1838,6 @@ impl ServiceInner {
             Some(path) => path,
             None => {
                 let dir = user_profiles_dir();
-                std::fs::create_dir_all(&dir).map_err(|e| failed("creating", &dir, e))?;
                 new_preset_path(&dir, &profile.name).map_err(|e| failed("listing", &dir, e))?
             }
         };
