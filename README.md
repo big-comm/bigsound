@@ -15,7 +15,7 @@ do sistema continua sendo a saída.
 
 A janela tem uma barra lateral com as páginas, cada uma com o seu estado
 como subtítulo (**Processamento de áudio**: "Ligado · Automático";
-**Programas**: quantos programas tocam; **Saída** e **Entrada**: o
+**Programas**: quantos programas tocam e gravam, "2 tocando · 1 gravando"; **Saída** e **Entrada**: o
 dispositivo em uso e o volume, "Notebook · 72%"; **Placas e perfis**:
 quantas placas), e a página escolhida ao lado. As
 duas colunas ficam sempre à vista; a largura mínima da janela é 770 px. O
@@ -75,12 +75,21 @@ otimização. A linha Equalizador dos ajustes avançados diz "Da otimização",
 
 ### Programas
 
-Os programas e abas do navegador que estão tocando, cada um com o
-interruptor da limpeza de voz, e as configurações do filtro de ruído (veja
-[Limpeza de voz](#limpeza-de-voz)).
+**Tocando agora** tem uma faixa de mixer por programa que toca, na ordem
+em que começaram, e **Sons do sistema** no fim; **Gravando**, uma por
+programa que grava. Cada faixa tem o volume com o nível do som, o mudo, o %
+digitável e **Canais**. A de um programa que toca tem também o botão de
+saída, com o nome curto do dispositivo onde ele toca, e **Voz** (veja
+[Destacar a voz](#destacar-a-voz)); a de quem grava, o botão de entrada, com
+os microfones e "O que toca em …" de cada saída. O menu do botão começa por
+"Sempre o dispositivo em uso", o padrão; um programa preso a outro
+dispositivo fica com o botão tingido. Quando um player MPRIS combina com o
+programa, a faixa mostra o título e o artista do que toca, "· Pausado" se
+pausado, e o botão de tocar e pausar. **Sons do sistema** é o volume com que
+começa todo som de aviso da área de trabalho.
 
 <p align="center">
-  <a href="assets/screenshots/voice-light.png"><img src="assets/screenshots/voice-light.png" alt="Página Programas: Firefox com a limpeza ligada, Chromium sem, e o filtro de ruído" width="760" /></a>
+  <a href="assets/screenshots/programs-light.png"><img src="assets/screenshots/programs-light.png" alt="Página Programas: Jogo com Voz ligada, Rádio pausado, Sons do sistema, Destacar a voz e um programa gravando o que toca" width="760" /></a>
 </p>
 
 As imagens são capturas reais no tema claro, em português e resolução 2×,
@@ -166,8 +175,8 @@ como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
 3. Troque de alto-falante ou fone no **menu de som** do sistema, como sempre.
 4. Use os **Ajustes rápidos**, os **Ajustes avançados** e o **Equalizador**
    para parâmetros específicos, e salve o resultado como preset.
-5. Use **Programas** para tirar o ruído de fundo das vozes de programas e
-   abas do navegador escolhidos.
+5. Use **Programas** para o volume e o dispositivo de cada programa, e
+   **Voz** para tirar o ruído de fundo das vozes de um programa ou aba.
 6. Use **Saída**, **Entrada** e **Placas e perfis** para o dispositivo em
    uso, volumes por canal, conector, atraso, formatos, perfis e codecs.
 
@@ -297,34 +306,37 @@ perfil. A interface e `bigsound status` indicam quando o perfil está
 ajustado. **Restaurar** reaplica o perfil sem os ajustes. Para
 reutilizar um ajuste em outros dispositivos, salve-o como preset.
 
-### Limpeza de voz
+### Destacar a voz
 
-A página **Programas** tira o ruído de fundo das vozes só nos programas e
-abas do navegador escolhidos: uma aula no navegador, uma chamada, um
-podcast. O restante do som toca como está. O filtro é o do aplicativo de
-microfone do BigLinux (pacote `biglinux-noise-reduction-pipewire`); sem ele,
-ou com uma versão anterior à limpeza de voz, a página diz o que instalar e
-fica desativada.
+**Voz**, na faixa de um programa em **Programas**, tira o ruído de fundo das
+vozes só naquele programa ou aba do navegador: uma aula no navegador, uma
+chamada, um podcast. O restante do som toca como está. O filtro é o do
+aplicativo de microfone do BigLinux (pacote
+`biglinux-noise-reduction-pipewire`); sem ele, ou com uma versão anterior ao
+filtro de saída, uma faixa no topo da página diz o que falta, com
+**Instalar** quando há uma loja de aplicativos, e os botões **Voz** ficam
+indisponíveis.
 
-A página lista o que está tocando, com o ícone e o nome do programa e o título
-da aba quando o programa informa. O Firefox mostra o título da página; o
-Chromium chama todas as abas de "Playback", então elas aparecem como
-"Chromium – áudio 1", "Chromium – áudio 2", na ordem em que começaram a
-tocar. A escolha de uma aba vale enquanto ela toca e só para ela: as outras
-abas do mesmo navegador continuam como estão. **Lembrar** limpa todos os sons do programa, agora e sempre que ele tocar, inclusive
-depois de reiniciar; os programas lembrados ficam em
-`~/.config/bigsound/voice-programs.json` e aparecem na página com um botão
-para esquecê-los. Desligar uma aba de um programa lembrado vale para aquela
-aba enquanto ela toca.
+Ligada, **Voz** fica preenchida na cor de destaque e vale para aquele som
+enquanto ele toca: as outras abas do mesmo navegador continuam como estão.
+A marca embaixo da faixa ("Sempre no Spotify", "Em todas as abas do
+Chromium") lembra o programa: todos os sons dele passam pelo filtro, agora e
+sempre que ele tocar, inclusive depois de reiniciar; desmarcar esquece. Os
+programas lembrados ficam em `~/.config/bigsound/voice-programs.json`.
+Desligar **Voz** mostra um aviso com **Desfazer**. Com **Voz** ligada, o
+programa toca pelo filtro no dispositivo em uso, e o botão de saída fica
+indisponível até ela ser desligada.
 
-O filtro só roda enquanto há uma aba escolhida ou um programa lembrado, e
-desliga 5 segundos depois que não há mais nenhum, então trocar de faixa não
-o reinicia. Ao ligar, ele leva cerca de um segundo para começar, e o som
-escolhido toca sem limpeza até lá. Se o filtro para (falha ou atualização
-do aplicativo de microfone), o som volta ao dispositivo de saída, sem
-limpeza, até ele voltar. Modelo, intensidade e modo mono do filtro ficam na
-mesma página e são guardados pelo aplicativo de microfone, separados dos
-ajustes do microfone.
+Enquanto algum programa usa o filtro, o grupo **Destacar a voz** mostra os
+ajustes dele, que valem para todos: **Qualidade** (Econômica, DFN3, ou
+Máxima, DPDFNet), **Mono** e **Intensidade**. O filtro só roda enquanto há
+um som escolhido ou um programa lembrado tocando, e desliga 5 segundos
+depois, então trocar de faixa não o reinicia. Ao ligar, ele leva cerca de
+um segundo para começar, e o som escolhido toca sem limpeza até lá. Se o
+filtro para (falha ou atualização do aplicativo de microfone), o som volta
+ao dispositivo de saída, sem limpeza, até ele voltar. Os ajustes são
+guardados pelo aplicativo de microfone, separados dos ajustes do microfone.
+A voz do microfone é ajustada no próprio aplicativo de microfone.
 
 ```bash
 bigsound voice status                # filtro, o que está tocando e programas lembrados

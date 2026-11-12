@@ -289,28 +289,41 @@ internal card (speakers, an unplugged headphone jack, two microphones), a
 graphics card's HDMI with a stereo and a 5.1 profile and IEC958 formats, and
 a Bluetooth headphone with SBC, AAC and LDAC. Each publishes its profiles and
 sockets as `EnumProfile`, `Profile`, `EnumRoute` and `Route` params, a null
-sink or source per profile device, and keeps what it is written.
+sink or source per profile device, and keeps what it is written. The
+microphone app's command line is the stand-in of the routing test, first on
+`PATH`, so the daemon never runs the installed one; its output filter is a
+null sink.
 
-It captures ten GTK views per theme at 2× scale through the application's
-actions: Processamento de áudio, Ajustes avançados, Equalizador, Programas,
+It captures twelve GTK views per theme at 2× scale through the application's
+actions: Processamento de áudio, Ajustes avançados, Equalizador,
 Processamento de áudio again after a profile is chosen, Saída, Saída with the
 HDMI device's Mais ajustes open, Placas e perfis, Saída with the 5.1 channels
-and a test tone playing, and Entrada. On the mixer pages it acts through
+and a test tone playing, Entrada, and Programas with two programs playing and
+one recording, with a program sent to the TV, and with Voz on. On the mixer
+pages it acts through
 AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the
 volume of a socket at 120 % and the note above 100 %, its mute, its extra
 delay in 10 ms steps, the device-in-use radio following an outside default
 change, the formats read back, a profile changed outside reaching the
 dropdown, the HDMI link opening Mais ajustes and Canais, a test tone linked
 to the rear left channel alone, and both WirePlumber settings written and
-restored. It also checks window/daemon survival, distinct views, profile
+restored. On Programas, with a media player on the session bus that plays
+from a child process, `pw-cat` streams for a game and a recorder: a
+program's volume and mute on its stream, Sons do sistema in WirePlumber's
+`route-settings`, the game sent to the TV and back to the device in use and
+the recorder to what the speakers play (the target in the metadata and the
+link), the player matched to its stream and paused from its strip, and Voz:
+the game linked to the filter sink, the remember mark, the filter's quality
+written and shown back, Desfazer after turning it off, and the game out of
+the filter. It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 
 GTK 4.24 gives a radio, a check box, a dropdown's list items and an
 `AdwExpanderRow` no accessible action, so choosing a device, ticking a
-format, picking a profile, codec or socket, and the monitor strips inside
-the collapsed expander are checked with real pointer and keyboard input in a
-hidden session, by hand.
+format, picking a profile, codec or socket, the monitor strips inside the
+collapsed expander, and the remember mark under a program are checked with
+real pointer and keyboard input in a hidden session, by hand.
 
 The audio crate's own test runs against the private session of
 `scripts/audio-session.sh`:
@@ -333,7 +346,9 @@ steady tone playing, the output's meter wakes the main thread 25 times a
 second and draws nothing while the level holds; with a level that moves,
 the bar redraws at the frame rate, about 8 % of one core here. On another
 page, or with the window minimized, no meter exists and the cost is back to
-the idle figures.
+the idle figures. On Programas with nothing playing, the window draws no
+frames and its threads switch three times a minute, none of them the
+PipeWire thread, while the media players are followed.
 
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.
