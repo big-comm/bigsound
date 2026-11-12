@@ -17,7 +17,7 @@ use gtk::gio;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use program::{device_naming, program_name, Program};
+use program::{device_naming, numbered, program_name, titles, Program};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -31,6 +31,11 @@ pub(crate) struct Choice {
     label: String,
     icons: &'static [&'static str],
     node: String,
+}
+
+/// Whether Voz can act at all.
+fn voice_usable(state: &State) -> bool {
+    !matches!(state.voice.as_str(), "missing" | "not-loaded" | "")
 }
 
 /// One section of a route menu: its heading and its choices.
@@ -468,7 +473,6 @@ impl Programs {
     /// Show a reading of the graph, or that there is none.
     pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
         let state = self.state.borrow().clone();
-        let usable = !matches!(state.voice.as_str(), "missing" | "not-loaded" | "");
         let (playing, recording) = match graph {
             Some(graph) => (playing(graph), recording(graph)),
             None => (Vec::new(), Vec::new()),
@@ -485,20 +489,26 @@ impl Programs {
             (&self.playing_strips, &playing, &sections[0]),
             (&self.recording_strips, &recording, &sections[1]),
         ] {
-            for (program, node) in strips.borrow().iter().zip(nodes.iter()) {
-                let voice = node.serial.and_then(|serial| {
-                    state
-                        .voice_streams
-                        .iter()
-                        .find(|stream| stream.serial == serial)
-                });
-                let remembered =
-                    voice.is_some_and(|voice| state.voice_programs.contains(&voice.program));
-                let player = node.process_id.and_then(|pid| {
-                    self.players
-                        .of_process(pid, node.media_name.as_deref().unwrap_or_default())
-                });
-                program.show(graph, node, voice, usable, remembered, player);
+            let players: Vec<_> = nodes
+                .iter()
+                .map(|node| {
+                    node.process_id.and_then(|pid| {
+                        self.players
+                            .of_process(pid, node.media_name.as_deref().unwrap_or_default())
+                    })
+                })
+                .collect();
+            let titles = numbered(
+                nodes
+                    .iter()
+                    .zip(&players)
+                    .map(|(node, player)| titles(node, player.as_ref()))
+                    .collect(),
+            );
+            for (((program, node), player), titles) in
+                strips.borrow().iter().zip(nodes).zip(players).zip(&titles)
+            {
+                program.show(graph, node, &state, player, titles);
                 program.show_choices(sections);
             }
         }
@@ -567,7 +577,7 @@ impl Programs {
             .set_button_label(store.then(|| tr("Install")).as_deref());
         self.banner.set_revealed(!message.is_empty());
 
-        let usable = !matches!(state.voice.as_str(), "missing" | "not-loaded" | "");
+        let usable = voice_usable(state);
         let mut cleaned: Vec<String> = Vec::new();
         if let Some(audio) = self.audio.upgrade() {
             if let Some(graph) = audio.graph().as_ref() {

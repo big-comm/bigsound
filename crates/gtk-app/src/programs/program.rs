@@ -2,10 +2,10 @@
 //! Its tools are play/pause when a media player matches it, where it plays
 //! (or records from), Voz on a playing one and Canais; with Voz on, the mark
 //! under it remembers Voz for the program.
-use super::{send_audio, Choice, Programs, Section, FILTER_SINK};
+use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
 use crate::audio::Audio;
 use crate::client::send;
-use crate::daemon::{Command, VoiceStream};
+use crate::daemon::{Command, State};
 use crate::mixer::{self, Strip, Write};
 use crate::mpris::Player;
 use crate::naming::{icon, naming, Naming};
@@ -14,6 +14,7 @@ use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::gio;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 /// Programs that play a stream per tab, whose mark names every tab.
@@ -37,10 +38,64 @@ const GENERIC_MEDIA: &str = "Playback";
 
 /// What a program is called: the name it gives itself, else the node's.
 pub(super) fn program_name(node: &Node) -> String {
-    node.app_name
-        .clone()
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| node.label.clone())
+    [node.app_name.as_deref(), Some(node.label.as_str())]
+        .into_iter()
+        .flatten()
+        .find(|name| !name.trim().is_empty())
+        .map_or_else(|| tr("Unknown program"), str::to_owned)
+}
+
+/// A stream's name and detail line: the matching media player's track, else
+/// the stream's own title when it says something.
+pub(super) fn titles(node: &Node, player: Option<&Player>) -> (String, String) {
+    let name = program_name(node);
+    let detail = match player {
+        Some(player) if !player.title.is_empty() => {
+            let mut text = player.title.clone();
+            if !player.artist.is_empty() {
+                text = format!("{text} — {}", player.artist);
+            }
+            if !player.playing {
+                text = tr("{media} · Paused").replace("{media}", &text);
+            }
+            text
+        }
+        _ => node
+            .media_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|media| !media.is_empty() && *media != GENERIC_MEDIA && *media != name)
+            .unwrap_or_default()
+            .to_owned(),
+    };
+    (name, detail)
+}
+
+/// Streams that would read the same are told apart by a number counted per
+/// program, in list order.
+pub(super) fn numbered(titles: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut numbers: HashMap<String, u32> = HashMap::new();
+    titles
+        .iter()
+        .map(|(name, detail)| {
+            if titles
+                .iter()
+                .filter(|other| other.0 == *name && other.1 == *detail)
+                .count()
+                < 2
+            {
+                return (name.clone(), detail.clone());
+            }
+            let number = numbers.entry(name.clone()).or_insert(0);
+            *number += 1;
+            (
+                tr("{program} – audio {number}")
+                    .replace("{program}", name)
+                    .replace("{number}", &number.to_string()),
+                String::new(),
+            )
+        })
+        .collect()
 }
 
 /// Where a stream's sound goes, as its button shows it.
@@ -255,46 +310,34 @@ impl Program {
         });
     }
 
-    /// Show the stream `node` of `graph`; `voice` is what the daemon says of
-    /// it, `usable` whether Voz can act at all.
+    /// Show the stream `node` of `graph` under `titles`, with Voz as the
+    /// daemon's `state` has it.
     pub(super) fn show(
         &self,
         graph: &Graph,
         node: &Node,
-        voice: Option<&VoiceStream>,
-        usable: bool,
-        remembered: bool,
+        state: &State,
         player: Option<Player>,
+        titles: &(String, String),
     ) {
+        let voice = node.serial.and_then(|serial| {
+            state
+                .voice_streams
+                .iter()
+                .find(|stream| stream.serial == serial)
+        });
+        let usable = voice_usable(state);
+        let remembered = voice.is_some_and(|voice| state.voice_programs.contains(&voice.program));
         self.updating.set(true);
         self.node.set(node.id);
         self.serial.set(node.serial);
-        let name = program_name(node);
-        let media = node
-            .media_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|media| !media.is_empty() && *media != GENERIC_MEDIA && *media != name)
-            .unwrap_or_default();
-        let detail = match &player {
-            Some(player) if !player.title.is_empty() => {
-                let mut text = player.title.clone();
-                if !player.artist.is_empty() {
-                    text = format!("{text} — {}", player.artist);
-                }
-                if !player.playing {
-                    text = tr("{media} · Paused").replace("{media}", &text);
-                }
-                text
-            }
-            _ => media.to_owned(),
-        };
+        let (name, detail) = titles;
         let label = if self.recording {
-            tr("recording of {program}").replace("{program}", &name)
+            tr("recording of {program}").replace("{program}", name)
         } else {
             name.clone()
         };
-        self.strip.titles(&name, &detail, &label);
+        self.strip.titles(name, detail, &label);
         self.strip.show(graph.volume_of(node.id));
         let names: Vec<&str> = [
             node.app_icon.as_deref(),
@@ -318,14 +361,14 @@ impl Program {
                 ("media-playback-start-symbolic", tr("Play {program}"))
             };
             self.play.set_icon_name(icon);
-            let verb = verb.replace("{program}", &name);
+            let verb = verb.replace("{program}", name);
             self.play.set_tooltip_text(Some(&verb));
             self.play
                 .update_property(&[gtk::accessible::Property::Label(&verb)]);
         }
         self.player.replace(player.map(|player| player.bus));
 
-        self.show_route(graph, node, &name);
+        self.show_route(graph, node, name);
         if self.recording {
             let monitor = self
                 .source
@@ -337,7 +380,7 @@ impl Program {
             } else {
                 tr("Volume of this recording: how much {program} hears of you")
             };
-            self.strip.about(&about.replace("{program}", &name));
+            self.strip.about(&about.replace("{program}", name));
         }
 
         // Voz and the mark that remembers it.
@@ -347,7 +390,7 @@ impl Program {
             button.set_sensitive(usable && voice.is_some());
             button.set_active(cleaned);
             self.voice_shown();
-            let label = tr("Highlight the voice in {program}").replace("{program}", &name);
+            let label = tr("Highlight the voice in {program}").replace("{program}", name);
             button.update_property(&[gtk::accessible::Property::Label(&label)]);
             button.set_tooltip_text(Some(&format!(
                 "{}\n{}",
@@ -369,9 +412,9 @@ impl Program {
                     tr("Highlights the voice in {program} every time it plays"),
                 )
             };
-            self.keep_label.set_text(&text.replace("{program}", &name));
+            self.keep_label.set_text(&text.replace("{program}", name));
             self.keep
-                .set_tooltip_text(Some(&tip.replace("{program}", &name)));
+                .set_tooltip_text(Some(&tip.replace("{program}", name)));
             self.keep.set_active(remembered);
         }
         self.strip.below.set_visible(keeps);
@@ -601,5 +644,48 @@ impl Program {
 
     pub(super) fn set_words(&self, shown: bool) {
         self.strip.set_words(shown);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream(app: &str, media: &str) -> Node {
+        Node {
+            app_name: Some(app.to_owned()),
+            media_name: Some(media.to_owned()),
+            ..Node::default()
+        }
+    }
+
+    #[test]
+    fn alike_streams_are_numbered() {
+        let streams = [
+            stream("Chromium", "Playback"),
+            stream("Firefox", "Lecture - YouTube"),
+            stream("Chromium", "Playback"),
+            stream("Firefox", "Song"),
+            stream("Firefox", "Song"),
+            stream("", ""),
+            stream("Jogo", ""),
+        ];
+        let titles = numbered(streams.iter().map(|node| titles(node, None)).collect());
+        let titles: Vec<(&str, &str)> = titles
+            .iter()
+            .map(|(name, detail)| (name.as_str(), detail.as_str()))
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                ("Chromium – audio 1", ""),
+                ("Firefox", "Lecture - YouTube"),
+                ("Chromium – audio 2", ""),
+                ("Firefox – audio 1", ""),
+                ("Firefox – audio 2", ""),
+                ("Unknown program", ""),
+                ("Jogo", ""),
+            ]
+        );
     }
 }

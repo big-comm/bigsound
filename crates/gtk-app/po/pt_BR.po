@@ -908,6 +908,12 @@ msgstr "Ajustes do destaque de voz dos programas"
 msgid "Recording"
 msgstr "Gravando"
 
+msgid "Unknown program"
+msgstr "Programa desconhecido"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – áudio {number}"
+
 msgid "No program recording"
 msgstr "Nenhum programa gravando"
 
