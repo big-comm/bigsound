@@ -400,8 +400,8 @@ msgstr "Processar o áudio"
 msgid "Adjusted by you"
 msgstr "Ajustado por você"
 
-msgid "Maximum volume limited so this speaker does not distort."
-msgstr "Volume máximo limitado para esta caixa não distorcer."
+msgid "Maximum volume limited so this Bluetooth device does not distort."
+msgstr "Volume máximo limitado para este aparelho Bluetooth não distorcer."
 
 msgid "Looks like headphones?"
 msgstr "Parece um fone?"

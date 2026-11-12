@@ -270,7 +270,7 @@ impl Processing {
         adjusted.append(&linked);
         let held = note(
             "dialog-information-symbolic",
-            &tr("Maximum volume limited so this speaker does not distort."),
+            &tr("Maximum volume limited so this Bluetooth device does not distort."),
         );
         held.set_visible(false);
         let lines = gtk::Box::builder()
