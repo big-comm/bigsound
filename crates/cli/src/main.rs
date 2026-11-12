@@ -251,13 +251,9 @@ fn print_voice(state: &State) {
 /// writes into `io::ErrorKind::BrokenPipe`; the `print*!` macros then panic.
 #[cfg(unix)]
 fn reset_sigpipe() {
-    unsafe extern "C" {
-        fn signal(signum: i32, handler: usize) -> usize;
-    }
-    const SIGPIPE: i32 = 13;
-    const SIG_DFL: usize = 0;
+    // SAFETY: `SIG_DFL` installs no handler, so no Rust code runs on the signal.
     unsafe {
-        signal(SIGPIPE, SIG_DFL);
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
 }
 
