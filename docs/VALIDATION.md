@@ -232,7 +232,7 @@ every mode to match the files of the head model in use within -40 dB, and
 those of the other head to miss by more than -20 dB; off, natural and intense
 came within -96 dB with the KU100 and -107 dB with the KEMAR, and the other
 head's files missed by +3 to +5 dB. The natural set has a 304 µs interaural delay below
-1.5 kHz, the intense set 529 µs.
+1.5 kHz, the intense set 525 µs.
 
 ## Publication and reproducibility
 

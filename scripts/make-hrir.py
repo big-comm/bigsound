@@ -172,13 +172,17 @@ def normalised(paths):
 
 
 def itd_us(paths):
-    """Lag of the cross path behind the direct path below 1.5 kHz, both speakers averaged."""
+    """Lag of the cross path behind the direct path below 1.5 kHz, both speakers averaged.
+
+    The search covers 0 to 1 ms, the lags a head allows: an equalised set's
+    band-limited correlation repeats every millisecond or so, and its
+    highest lobe can fall on a lag no head has."""
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)
     lags = []
     for direct, cross in ((paths[0], paths[2]), (paths[3], paths[1])):
         product = np.conj(spectrum(direct)) * spectrum(cross) * (freqs < 1500)
         correlation = np.roll(np.fft.irfft(product, FFT), FFT // 2)
-        k = int(np.argmax(correlation))
+        k = FFT // 2 + int(np.argmax(correlation[FFT // 2:FFT // 2 + RATE // 1000]))
         before, peak, after = correlation[k - 1:k + 2]
         lags.append(k - FFT // 2 + (before - after) / (2 * (before - 2 * peak + after)))
     return 1e6 * np.mean(lags) / RATE
