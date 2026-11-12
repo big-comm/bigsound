@@ -92,6 +92,18 @@ msgstr "Clareza"
 msgid "Stereo"
 msgstr "Estéreo"
 
+msgid "Depth"
+msgstr "Profundidade"
+
+msgid "Head model (HRTF)"
+msgstr "Modelo de cabeça (HRTF)"
+
+msgid "Measurements used in Natural and Intense. Changing it pauses the sound for a moment."
+msgstr "Medições usadas em Natural e Intensa. Ao trocar, o som pausa por um instante."
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100 (padrão)"
+
 msgid "Equalizer"
 msgstr "Equalizador"
 
@@ -654,8 +666,8 @@ msgstr "Cancelar"
 msgid "Save as preset"
 msgstr "Salvar como preset"
 
-msgid "Keeps the optimization, the depth, the quick and advanced settings and the equalizer. Volumes and devices are left out."
-msgstr "Guarda a otimização, a profundidade, os ajustes rápidos e avançados e o equalizador. Volumes e dispositivos ficam de fora."
+msgid "Keeps the optimization, the depth, the quick and advanced settings, the equalizer and the head model. Volumes and devices are left out."
+msgstr "Guarda a otimização, a profundidade, os ajustes rápidos e avançados, o equalizador e o modelo de cabeça. Volumes e dispositivos ficam de fora."
 
 msgid "Save"
 msgstr "Salvar"

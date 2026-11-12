@@ -41,6 +41,9 @@ pub struct State {
     /// The controls, and `depth`: 0 off, 1 Suave, 2 Natural, 3 Intensa.
     #[serde(with = "zbus::as_variant")]
     pub parameters: HashMap<String, f64>,
+    /// The HRTF head model: `Neumann KU100` or `KEMAR`.
+    #[serde(with = "zbus::as_variant")]
+    pub head_model: String,
     /// `node.name` of the default sink when it is a sound card or
     /// Bluetooth device, else "".
     #[serde(with = "zbus::as_variant")]
@@ -94,6 +97,7 @@ pub struct VoiceStream {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Set(&'static str, f64),
+    HeadModel(&'static str),
     Profile(String),
     Automatic,
     SaveProfile(String),
@@ -167,6 +171,7 @@ pub async fn state(proxy: &Proxy<'_>) -> zbus::Result<State> {
 pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
     match command {
         Command::Set(name, value) => proxy.call("Set", &(name, value)).await,
+        Command::HeadModel(name) => proxy.call("SetHeadModel", &(name,)).await,
         Command::Profile(name) => proxy.call("ApplyProfile", &(name,)).await,
         Command::Automatic => proxy.call("UseAutomatic", &()).await,
         Command::SaveProfile(name) => proxy.call("SaveProfile", &(name,)).await,

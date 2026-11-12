@@ -137,7 +137,7 @@ fn show_about_window(parent: &impl IsA<gtk::Widget>) {
             "Aphex / BBE — exciter topology (BigClarity)",
             "Benjamin Bauer (1961) — stereo crossfeed (BigCross)",
             "Robert Bristow-Johnson — RBJ biquad cookbook (all filters)",
-            "SADIE II, University of York — KU100 HRTF measurements (Apache-2.0)",
+            "SADIE II, University of York — KU100 and KEMAR HRTF measurements (Apache-2.0)",
             "Linkwitz-Riley — crossover phase coherence",
         ],
     );
@@ -239,7 +239,9 @@ fn build_window(app: &adw::Application) {
     let presets = Presets::new(&toasts, &shown, &dispatch);
     let controls = Controls::new(dispatch.clone(), updating.clone());
     let processing = processing::Processing::new(&controls, &presets, &shown, &dispatch, &updating);
-    let advanced = Rc::new(advanced::Advanced::new(&controls, &presets));
+    let advanced = Rc::new(advanced::Advanced::new(
+        &controls, &presets, &dispatch, &updating,
+    ));
     let equalizer = advanced::Equalizer::new(&controls, &dispatch);
 
     // Processamento and its subpages.

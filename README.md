@@ -242,6 +242,13 @@ A **profundidade** (`depth`) tem quatro valores: 0 desligada, 1 Suave
 (crossfeed), 2 Natural e 3 Intensa (os dois modos de HRTF). Os perfis de
 dispositivo começam em Intensa; Studio Reference, desligada.
 
+O **modelo de cabeça** da HRTF é o Neumann KU100 (SADIE II D1, o padrão) ou
+o KEMAR (SADIE II D2), em Ajustes avançados ou com
+`bigsound head-model KEMAR`. Trocar carrega de novo o grafo do dispositivo,
+porque o arquivo do convolver é configuração e não controle, então o som
+pausa por um instante. O modelo faz parte do perfil: um preset o guarda pelo
+nome, e um perfil salvo antes disso toca o KU100.
+
 Os ajustes do momento se guardam como **preset** com qualquer nome de até 64
 caracteres; o preset lembra o tipo de dispositivo em uso como `base`. O
 arquivo de um preset é `~/.config/bigsound/profiles/99-user-<nome>.json`,
@@ -367,7 +374,7 @@ flowchart LR
 | BigClarity | Exciter de agudos pelo 2º harmônico, com a banda limitada para não gerar aliasing |
 | BigSpace | Largura estéreo Mid/Side acima de uma frequência de corte, com o grave preservado no centro |
 | BigCross | Crossfeed de 1ª ordem para fones, com soma mono plana |
-| HRTF | Par de caixas ouvido pelos fones, com as respostas do SADIE II (KU100): natural (±30°, centro neutro) ou intensa (±47°, voicing de referência para fones) |
+| HRTF | Par de caixas ouvido pelos fones, com as respostas do SADIE II (KU100 ou KEMAR): natural (±30°, centro neutro) ou intensa (±47°, voicing de referência para fones) |
 | BigEq | Equalizador RBJ: shelf de graves em 100 Hz, picos em 300 Hz, 1 kHz, 3 kHz e 6 kHz e shelf de agudos em 12 kHz, ±12 dB |
 | BigLoud | Compressor estéreo vinculado, volume do sistema e limiter com lookahead de 1,5 ms e detecção de true peak 4×; o ganho de compensação some abaixo de −40 dBFS RMS, então silêncio e chiado não sobem com ele. Com o limiter desligado (perfil Studio Reference), o áudio só é atrasado e passa de 0 dBFS quando a fonte passa |
 
@@ -413,9 +420,9 @@ do crossfeed (0–300 µs) soma-se ao atraso do próprio filtro de sombra da
 cabeça; crossfeed não é decodificação surround e é a profundidade Suave
 (quantidade 0,4, corte em 720 Hz, 69 µs).
 
-A espacialização simula duas caixas à frente com as respostas medidas na
-cabeça artificial Neumann KU100 do banco SADIE II (Universidade de York,
-Apache-2.0; veja `data/hrir/NOTICE`). O modo natural usa caixas a ±30° com
+A espacialização simula duas caixas à frente com as respostas medidas numa
+cabeça artificial do banco SADIE II, a Neumann KU100 ou a KEMAR (Universidade
+de York, Apache-2.0; veja `data/hrir/NOTICE`). O modo natural usa caixas a ±30° com
 o centro equalizado para soar neutro. O modo intenso usa caixas a ±47° e
 equaliza o centro (L=R) e o lateral (L−R) para o voicing de referência para
 fones: grave mono e encorpado, médios recuados em 700 Hz–1 kHz, presença e

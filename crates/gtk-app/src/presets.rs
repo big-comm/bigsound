@@ -246,7 +246,7 @@ impl Presets {
             opener,
             &tr("Save as preset"),
             Some(&tr(
-                "Keeps the optimization, the depth, the quick and advanced settings and the equalizer. Volumes and devices are left out.",
+                "Keeps the optimization, the depth, the quick and advanced settings, the equalizer and the head model. Volumes and devices are left out.",
             )),
             &name,
             &tr("Save"),

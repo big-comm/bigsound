@@ -9,6 +9,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
@@ -34,6 +35,10 @@ const BAND_HZ: [f32; 6] = [100.0, 300.0, 1000.0, 3000.0, 6000.0, 12000.0];
 const AXIS_HZ: (f32, f32) = (30.0, 20000.0);
 /// The rate big-eq runs at in the device graphs.
 const RATE: f32 = 48000.0;
+
+/// The head models of the HRTF stage as the daemon names them, in the
+/// order of the list.
+const HEAD_MODELS: [&str; 2] = ["Neumann KU100", "KEMAR"];
 
 /// The detailed controls: parameter, title, subtitle, the range shown and
 /// its step, the factor from the parameter's value, and the unit. The
@@ -166,10 +171,16 @@ pub struct Advanced {
     ceiling: adw::PreferencesRow,
     release: adw::PreferencesRow,
     protection: adw::PreferencesGroup,
+    head_model: adw::ComboRow,
 }
 
 impl Advanced {
-    pub fn new(controls: &Controls, presets: &Rc<Presets>) -> Self {
+    pub fn new(
+        controls: &Controls,
+        presets: &Rc<Presets>,
+        client: &Weak<Client>,
+        updating: &Rc<Cell<bool>>,
+    ) -> Self {
         let page = adw::PreferencesPage::new();
         let intro = gtk::Label::builder()
             .xalign(0.0)
@@ -223,6 +234,30 @@ impl Advanced {
         stereo.add(&row(detail("bigspace:bass_keep_hz")));
         page.add(&stereo);
 
+        let depth = group(&tr("Depth"));
+        let head_model = adw::ComboRow::builder()
+            .title(tr("Head model (HRTF)"))
+            .subtitle(tr(
+                "Measurements used in Natural and Intense. Changing it pauses the sound for a moment.",
+            ))
+            .model(&gtk::StringList::new(&[
+                &tr("Neumann KU100 (default)"),
+                HEAD_MODELS[1],
+            ]))
+            .factory(&head_model_factory(false))
+            .list_factory(&head_model_factory(true))
+            .build();
+        let (client, updating) = (client.clone(), updating.clone());
+        head_model.connect_selected_notify(move |row| {
+            if let Some(&name) = HEAD_MODELS.get(row.selected() as usize) {
+                if !updating.get() {
+                    send(&client, row, Command::HeadModel(name));
+                }
+            }
+        });
+        depth.add(&head_model);
+        page.add(&depth);
+
         let equalizer = gtk::Label::builder()
             .css_classes(["dim-label"])
             .valign(gtk::Align::Center)
@@ -270,6 +305,7 @@ impl Advanced {
             ceiling,
             release,
             protection,
+            head_model,
         }
     }
 
@@ -295,6 +331,12 @@ impl Advanced {
                 .then(|| tr("Ceiling and release apply with the protection on"))
                 .as_deref(),
         );
+        if let Some(index) = HEAD_MODELS
+            .iter()
+            .position(|name| *name == state.head_model)
+        {
+            self.head_model.set_selected(index as u32);
+        }
     }
 }
 
@@ -302,6 +344,50 @@ fn set_bands(client: &Weak<Client>, button: &gtk::Button, gains: [f32; 6]) {
     for ((param, _, _), gain) in BANDS.iter().zip(gains) {
         send(client, button, Command::Set(param, f64::from(gain)));
     }
+}
+
+/// The head models in full, so the row's subtitle wraps instead of the
+/// model shortening; in the `list`, a check mark on the model in use.
+fn head_model_factory(list: bool) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let child = gtk::Box::builder().spacing(6).build();
+        child.append(&gtk::Label::builder().xalign(0.0).hexpand(true).build());
+        if list {
+            let check = gtk::Image::builder()
+                .icon_name("object-select-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build();
+            item.bind_property("selected", &check, "opacity")
+                .transform_to(|_, selected: bool| Some(f64::from(u8::from(selected))))
+                .sync_create()
+                .build();
+            child.append(&check);
+        }
+        item.set_child(Some(&child));
+    });
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let text = item
+            .item()
+            .and_downcast::<gtk::StringObject>()
+            .map(|text| text.string())
+            .unwrap_or_default();
+        item.set_accessible_label(&text);
+        if let Some(label) = item
+            .child()
+            .and_then(|child| child.first_child())
+            .and_downcast::<gtk::Label>()
+        {
+            label.set_text(&text);
+        }
+    });
+    factory
 }
 
 /// A row of a detailed control: the title and the number on one line, the

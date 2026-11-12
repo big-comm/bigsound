@@ -498,6 +498,12 @@ def main(args):
             captures = [shot('processing')]
             view('advanced-view')
             captures.append(shot('advanced'))
+            # Modelo de cabeça shows the model the daemon plays.
+            assert accessible('Modelo de cabeça (HRTF)', 'combo box')
+            cli('head-model', 'KEMAR')
+            wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
+            cli('head-model', 'Neumann KU100')
+            wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown')
             view('equalizer-view')
             captures.append(shot('equalizer'))
             view('processing-view')
