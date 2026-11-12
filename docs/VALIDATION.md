@@ -194,14 +194,16 @@ from automated validation and must be recorded honestly.
 
 ## HRTF impulse responses
 
-`data/hrir/` holds the impulse responses of the spatialisation stage,
-generated from the SADIE II D1 (KU100) HRIRs; `data/hrir/NOTICE` lists the
-source, licence and modifications. To regenerate them, download
-`D1_HRIR_SOFA.zip` from Zenodo record 12092466, extract it into an empty
-directory and run, with numpy and h5py installed:
+`data/hrir/` holds the impulse responses of the spatialisation stage, one
+natural and one intense set per head model, generated from the SADIE II D1
+(Neumann KU100) and D2 (KEMAR) HRIRs; `data/hrir/NOTICE` lists the source,
+licence and modifications. To regenerate them, download `D1_HRIR_SOFA.zip`
+and `D2_HRIR_SOFA.zip` from Zenodo record 12092466, extract them into an
+empty directory and run, with numpy and h5py installed:
 
 ```bash
 python3 -I scripts/make-hrir.py D1_HRIR_SOFA/D1_48K_24bit_256tap_FIR_SOFA.sofa
+python3 -I scripts/make-hrir.py D2_HRIR_SOFA/D2_48K_24bit_256tap_FIR_SOFA.sofa
 ```
 
 The script checks the file's sha256, prints the mono and side responses
@@ -216,6 +218,13 @@ balance; its tail stays under -60 dB. With the Headphones equalizer, the set
 is within about 0.8 dB RMS (mono) and 1.0 dB RMS (side) of the reference
 preset's measured responses per 1/3 octave. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
 response to the graph rate when it loads it.
+
+The same method gives the KEMAR sets. Its intense set comes within 4.4 dB of
+the targets from 30 Hz to 16 kHz (KU100: 4.1 dB), with a 530 µs interaural
+delay. Its natural set is flat from 100 Hz to 12 kHz within -3.1 to +0.3 dB
+(KU100: -1.0 to +0.3 dB): the two speakers at ±30° cancel 8.5 dB deep around
+1.7 kHz at the KEMAR's ears (KU100: 4.9 dB), and the centre equaliser lifts at
+most 6 dB.
 
 The private session test sends an impulse through each channel of a device
 graph with the other modules neutral and requires the captured responses of

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Build the BigSound HRTF impulse responses from the SADIE II D1 (KU100) SOFA file.
+"""Build the BigSound HRTF impulse responses from a SADIE II dummy-head SOFA file.
 
     python3 -I scripts/make-hrir.py D1_48K_24bit_256tap_FIR_SOFA.sofa
+    python3 -I scripts/make-hrir.py D2_48K_24bit_256tap_FIR_SOFA.sofa
 
-Needs numpy and h5py. The SOFA file comes from the D1_HRIR_SOFA.zip of Zenodo
-record 12092466 and is checked by sha256. Writes data/hrir/sadie-d1-
+Needs numpy and h5py. The SOFA files come from D1_HRIR_SOFA.zip (Neumann
+KU100) and D2_HRIR_SOFA.zip (KEMAR) of Zenodo record 12092466; the file's
+sha256 names the subject. Writes data/hrir/sadie-<subject>-
 {natural,intense}.wav: 4-channel float32 at 48 kHz, channels LL RL LR RR (first
 letter the speaker, second the ear), so channel 0 and 1 feed the left ear and
 channel 2 and 3 the right ear. PipeWire's convolver resamples them to the graph
@@ -22,7 +24,11 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-SOFA_SHA256 = '9af7cb19531e52fb7ae8ec92621e6ab62b1d5fe584b3742be36699a0ddb0ccd4'
+# sha256 of each subject's 48 kHz 256-tap SOFA file.
+SUBJECTS = {
+    '9af7cb19531e52fb7ae8ec92621e6ab62b1d5fe584b3742be36699a0ddb0ccd4': 'd1',
+    'bb4f3d4126e686f438c4dcd8c11541e62393c0d90db1da6f17d1dd13d01c8ef7': 'd2',
+}
 RATE = 48000
 FFT = 1 << 14
 NATURAL_TAPS = 256
@@ -212,8 +218,9 @@ def target_error(paths):
 
 
 def main(sofa):
-    if hashlib.sha256(sofa.read_bytes()).hexdigest() != SOFA_SHA256:
-        raise SystemExit(f'{sofa}: not the SADIE II D1 48 kHz 256-tap SOFA file')
+    subject = SUBJECTS.get(hashlib.sha256(sofa.read_bytes()).hexdigest())
+    if subject is None:
+        raise SystemExit(f'{sofa}: not the SADIE II D1 or D2 48 kHz 256-tap SOFA file')
     with h5py.File(sofa, 'r') as data:
         if data['Data.SamplingRate'][0] != RATE:
             raise SystemExit(f'{sofa}: expected {RATE} Hz')
@@ -252,9 +259,9 @@ def main(sofa):
 
     out = Path(__file__).resolve().parents[1] / 'data/hrir'
     out.mkdir(parents=True, exist_ok=True)
-    write_wav(out / 'sadie-d1-natural.wav', natural)
-    write_wav(out / 'sadie-d1-intense.wav', intense)
-    print(f'Wrote {out}/sadie-d1-{{natural,intense}}.wav')
+    write_wav(out / f'sadie-{subject}-natural.wav', natural)
+    write_wav(out / f'sadie-{subject}-intense.wav', intense)
+    print(f'Wrote {out}/sadie-{subject}-{{natural,intense}}.wav')
 
 
 if __name__ == '__main__':

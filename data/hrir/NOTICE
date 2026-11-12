@@ -5,6 +5,10 @@ the SADIE II database, subject D1 (Neumann KU100 dummy head), file
 D1_48K_24bit_256tap_FIR_SOFA.sofa of D1_HRIR_SOFA.zip, Zenodo record 12092466
 (https://doi.org/10.5281/zenodo.12092466).
 
+sadie-d2-natural.wav and sadie-d2-intense.wav are derived from the same
+database, subject D2 (KEMAR dummy head), file
+D2_48K_24bit_256tap_FIR_SOFA.sofa of D2_HRIR_SOFA.zip, Zenodo record 12092466.
+
 Copyright 2018, University of York. AudioLab, Department of Electronic
 Engineering, University of York, United Kingdom.
 
@@ -22,7 +26,8 @@ Evaluation of Individual and Non-Individual HRTFs: A Case Study of the SADIE
 II Database", Applied Sciences 8(11), 2029, 2018.
 https://doi.org/10.3390/app8112029
 
-Modifications by the BigSound authors (scripts/make-hrir.py):
+Modifications by the BigSound authors (scripts/make-hrir.py), the same for
+both subjects:
 - Natural uses the measurements at 30° and 330° azimuth, 0° elevation, as the
   four paths from a stereo speaker pair to both ears. All four paths are
   filtered by one minimum-phase equaliser that makes the mono response flat:
