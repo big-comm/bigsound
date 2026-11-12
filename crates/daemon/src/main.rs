@@ -84,7 +84,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 use zbus::interface;
@@ -561,11 +561,7 @@ fn save_adjustments_later(inner: &ServiceInner, requests: &Receiver<()>) {
     const STILL: Duration = Duration::from_secs(1);
     while requests.recv().is_ok() {
         while let Ok(()) = requests.recv_timeout(STILL) {}
-        let json = inner
-            .adjustments
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .to_json();
+        let json = lock(&inner.adjustments).to_json();
         let path = adjustments_path();
         let saved = path
             .parent()
@@ -1182,6 +1178,11 @@ impl Voice {
     }
 }
 
+/// Locks `mutex`, recovering the guard of a poisoned lock.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Lock order: `updates` before `cache`, `head_model` or `voice`; `presets`
 /// before `profiles`. Every other lock is held alone, briefly.
 struct ServiceInner {
@@ -1266,68 +1267,40 @@ impl ServiceInner {
         if !self.enabled.load(Ordering::Acquire) {
             return None;
         }
-        self.device
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(|device| {
-                let mut nodes = vec![device.node];
-                nodes.extend(&device.references);
-                (nodes, device.bluetooth)
-            })
+        lock(&self.device).as_ref().map(|device| {
+            let mut nodes = vec![device.node];
+            nodes.extend(&device.references);
+            (nodes, device.bluetooth)
+        })
     }
 
     /// After a change made by the person: remember for the device listened
     /// on the profile, whether they chose it, and the controls that differ
     /// from it.
     fn remember_adjustment(&self) {
-        let Some(device) = self
-            .listening_device
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        else {
+        let Some(device) = lock(&self.listening_device).clone() else {
             return;
         };
-        let Some(profile) = self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        else {
+        let Some(profile) = lock(&self.active_profile).clone() else {
             return;
         };
-        let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let model = self
-            .head_model
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        let Some((changes, head_model)) = self
-            .profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&profile)
-            .map(|base| {
-                (
-                    changes_from(&cache, base),
-                    (model != base.hrtf.model).then_some(model),
-                )
-            })
-        else {
+        let cache = lock(&self.cache).clone();
+        let model = lock(&self.head_model).clone();
+        let Some((changes, head_model)) = lock(&self.profiles).get(&profile).map(|base| {
+            (
+                changes_from(&cache, base),
+                (model != base.hrtf.model).then_some(model),
+            )
+        }) else {
             return;
         };
-        let changed = self
-            .adjustments
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remember(adjustments::Adjustment {
-                device,
-                profile,
-                changes,
-                head_model,
-                chosen: Some(self.chosen.load(Ordering::Acquire)),
-            });
+        let changed = lock(&self.adjustments).remember(adjustments::Adjustment {
+            device,
+            profile,
+            changes,
+            head_model,
+            chosen: Some(self.chosen.load(Ordering::Acquire)),
+        });
         if changed {
             self.persist_adjustments();
         }
@@ -1339,20 +1312,11 @@ impl ServiceInner {
     }
 
     fn state(&self) -> State {
-        let profile = self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .unwrap_or_default();
-        let mut parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let head_model = self
-            .head_model
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        let profile = lock(&self.active_profile).clone().unwrap_or_default();
+        let mut parameters = lock(&self.cache).clone();
+        let head_model = lock(&self.head_model).clone();
         let (profiles, user_profiles, profile_modified) = {
-            let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+            let profiles = lock(&self.profiles);
             let mut names: Vec<String> = profiles.keys().cloned().collect();
             names.sort();
             let mut presets: Vec<String> = profiles
@@ -1367,17 +1331,8 @@ impl ServiceInner {
             (names, presets, modified)
         };
         parameters.insert(DEPTH.to_string(), depth(&parameters));
-        let device = self
-            .device
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .unwrap_or_default();
-        let output = self
-            .adjustments
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .output(&device.name);
+        let device = lock(&self.device).clone().unwrap_or_default();
+        let output = lock(&self.adjustments).output(&device.name);
         let asks_headphones = device.bluetooth
             && !device.declares_headphone
             && !output.headphone
@@ -1393,7 +1348,7 @@ impl ServiceInner {
         let faults = faults::dir()
             .map(|dir| faults::read(&dir).0)
             .unwrap_or_default();
-        let voice = self.voice.lock().unwrap_or_else(|e| e.into_inner());
+        let voice = lock(&self.voice);
         let (voice_state, voice_error) = if voice.checked.is_some() && voice.filter.is_none() {
             ("missing", String::new())
         } else if !voice.hooked {
@@ -1445,18 +1400,12 @@ impl ServiceInner {
             head_models: Bundled::ALL
                 .iter()
                 .map(|model| (model.name().to_string(), model.name().to_string()))
-                .chain(
-                    self.own_models
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .iter()
-                        .map(|sofa| {
-                            (
-                                HeadModel::Own { sofa: sofa.clone() }.id(),
-                                sofa.name.clone(),
-                            )
-                        }),
-                )
+                .chain(lock(&self.own_models).iter().map(|sofa| {
+                    (
+                        HeadModel::Own { sofa: sofa.clone() }.id(),
+                        sofa.name.clone(),
+                    )
+                }))
                 .collect(),
             device: device.name,
             device_description: device.description,
@@ -1477,7 +1426,7 @@ impl ServiceInner {
     /// node with the on/off choice, the controls with the profile of the
     /// default device, and every device's graph with its controls.
     fn reconcile(&self) -> Result<()> {
-        let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+        let _update = lock(&self.updates);
         let graph = pulse::read().context("reading the outputs")?;
         let mut nodes = pipewire::read()?;
         let enabled = self.enabled.load(Ordering::Acquire);
@@ -1498,12 +1447,7 @@ impl ServiceInner {
             Some(sink) => self.follow_listening_device(sink),
             // Controls changed now belong to no device; the next device
             // listened on takes its own.
-            None => {
-                *self
-                    .listening_device
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = None
-            }
+            None => *lock(&self.listening_device) = None,
         }
         if enabled {
             self.push_graphs(&graph, &mut nodes);
@@ -1532,7 +1476,7 @@ impl ServiceInner {
                     .collect(),
             })
         });
-        *self.device.lock().unwrap_or_else(|e| e.into_inner()) = device;
+        *lock(&self.device) = device;
         self.follow_voice(&graph, &nodes);
         self.changed();
         Ok(())
@@ -1545,12 +1489,8 @@ impl ServiceInner {
     /// takes those of the device it captures. `nodes` becomes what
     /// `pw-dump` shows once the graphs loaded with another model are back.
     fn push_graphs(&self, graph: &pulse::Graph, nodes: &mut pipewire::Nodes) {
-        let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let live_model = self
-            .head_model
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        let cache = lock(&self.cache).clone();
+        let live_model = lock(&self.head_model).clone();
         let default = graph.default_device().and_then(pulse::Sink::node_id);
         let devices = graph
             .devices()
@@ -1615,7 +1555,7 @@ impl ServiceInner {
                 .then(BTreeMap::new)
         });
         let wanted = {
-            let mut voice = self.voice.lock().unwrap_or_else(|e| e.into_inner());
+            let mut voice = lock(&self.voice);
             let playing: BTreeSet<u64> = graph
                 .streams
                 .iter()
@@ -1653,13 +1593,13 @@ impl ServiceInner {
     /// Automático picks (see [`restore`]).
     fn choice_for(&self, sink: &pulse::Sink) -> Option<Choice> {
         let (entry, headphone) = {
-            let adjustments = self.adjustments.lock().unwrap_or_else(|e| e.into_inner());
+            let adjustments = lock(&self.adjustments);
             (
                 adjustments.get(&pulse::device_id(sink)).cloned(),
                 adjustments.output(&sink.name).headphone,
             )
         };
-        let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+        let profiles = lock(&self.profiles);
         let automatic = automatic_profile(&profiles, sink, headphone)?;
         let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
         Some(Choice {
@@ -1674,10 +1614,7 @@ impl ServiceInner {
     fn follow_listening_device(&self, sink: &pulse::Sink) {
         let device = pulse::device_id(sink);
         {
-            let mut last = self
-                .listening_device
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut last = lock(&self.listening_device);
             if last.as_deref() == Some(device.as_str()) {
                 return;
             }
@@ -1694,15 +1631,9 @@ impl ServiceInner {
             pulse::device_id(sink),
             if choice.chosen { ", as chosen" } else { "" }
         );
-        self.cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .extend(choice.profile.params);
-        *self.head_model.lock().unwrap_or_else(|e| e.into_inner()) = choice.profile.hrtf.model;
-        *self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(choice.profile.name);
+        lock(&self.cache).extend(choice.profile.params);
+        *lock(&self.head_model) = choice.profile.hrtf.model;
+        *lock(&self.active_profile) = Some(choice.profile.name);
         self.chosen.store(choice.chosen, Ordering::Release);
     }
 
@@ -1716,7 +1647,7 @@ impl ServiceInner {
     /// an HRTF mode change, and keep them once PipeWire took them. Callers
     /// hold `updates`.
     fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
-        let previous = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let previous = lock(&self.cache).clone();
         let mut snapshot = previous.clone();
         for (k, v) in params {
             snapshot.insert(k.clone(), *v);
@@ -1729,7 +1660,7 @@ impl ServiceInner {
                 push(node, &values)?;
             }
         }
-        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = snapshot;
+        *lock(&self.cache) = snapshot;
         Ok(())
     }
 
@@ -1737,12 +1668,9 @@ impl ServiceInner {
     /// Automático.
     fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
         {
-            let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+            let _update = lock(&self.updates);
             self.apply_controls(&profile.params)?;
-            *self
-                .active_profile
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some(profile.name.clone());
+            *lock(&self.active_profile) = Some(profile.name.clone());
             self.chosen.store(chosen, Ordering::Release);
         }
         self.set_head_model(profile.hrtf.model.clone())
@@ -1751,7 +1679,7 @@ impl ServiceInner {
     /// Play `model` on the listening device. Its graphs load again with
     /// the model's impulse responses, then take their controls back.
     fn set_head_model(&self, model: HeadModel) -> Result<()> {
-        let mut current = self.head_model.lock().unwrap_or_else(|e| e.into_inner());
+        let mut current = lock(&self.head_model);
         if *current == model {
             return Ok(());
         }
@@ -1789,7 +1717,7 @@ impl ServiceInner {
 
     /// List stored model `sofa` among the head models.
     fn store_model(&self, sofa: &heads::Sofa) {
-        let mut models = self.own_models.lock().unwrap_or_else(|e| e.into_inner());
+        let mut models = lock(&self.own_models);
         if !models.contains(sofa) {
             models.push(sofa.clone());
             heads::sort(&mut models);
@@ -1797,7 +1725,7 @@ impl ServiceInner {
     }
 
     fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
-        let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+        let _update = lock(&self.updates);
         if name == DEPTH {
             let controls = depth_controls(value).ok_or_else(|| {
                 zbus::fdo::Error::InvalidArgs(
@@ -1816,7 +1744,7 @@ impl ServiceInner {
         if let Some((nodes, bluetooth)) = self.processed_nodes() {
             let failed = |e: anyhow::Error| zbus::fdo::Error::Failed(format!("{e:#}"));
             if name == HRTF_MODE {
-                let previous = self.cache.lock().unwrap_or_else(|e| e.into_inner())[name];
+                let previous = lock(&self.cache)[name];
                 crossfade_mode(&nodes, previous, value).map_err(failed)?;
             }
             let values = device_values(internal_values(name, value), bluetooth);
@@ -1824,10 +1752,7 @@ impl ServiceInner {
                 push(node, &values).map_err(failed)?;
             }
         }
-        self.cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(name.to_string(), value);
+        lock(&self.cache).insert(name.to_string(), value);
         Ok(())
     }
 
@@ -1849,20 +1774,14 @@ impl ServiceInner {
     /// The device in use plays what Automático picks, without the controls
     /// changed on it.
     fn use_automatic(&self) -> zbus::fdo::Result<()> {
-        let automatic = self
-            .device
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        let automatic = lock(&self.device)
             .as_ref()
             .map(|device| device.automatic.clone())
             .filter(|name| !name.is_empty())
             .ok_or_else(|| {
                 zbus::fdo::Error::Failed("no sound card or Bluetooth device is in use".into())
             })?;
-        let profile = self
-            .profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        let profile = lock(&self.profiles)
             .get(&automatic)
             .cloned()
             .ok_or_else(|| zbus::fdo::Error::Failed(format!("profile '{automatic}' is gone")))?;
@@ -1873,18 +1792,11 @@ impl ServiceInner {
     /// When Automático picks another profile for the device in use, play it
     /// there, unless the person chose one.
     fn follow_automatic(&self) -> zbus::fdo::Result<()> {
-        let automatic = self
-            .device
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        let automatic = lock(&self.device)
             .as_ref()
             .map(|device| device.automatic.clone())
             .unwrap_or_default();
-        let active = self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        let active = lock(&self.active_profile).clone();
         if self.chosen.load(Ordering::Acquire)
             || automatic.is_empty()
             || active.as_deref() == Some(automatic.as_str())
@@ -1899,7 +1811,7 @@ impl ServiceInner {
     /// Record what the person said about an output.
     fn answer(&self, device: &str, answer: impl FnOnce(&mut adjustments::Output)) {
         let changed = {
-            let mut adjustments = self.adjustments.lock().unwrap_or_else(|e| e.into_inner());
+            let mut adjustments = lock(&self.adjustments);
             let mut output = adjustments.output(device);
             answer(&mut output);
             adjustments.set_output(output)
@@ -1911,20 +1823,12 @@ impl ServiceInner {
 
     /// The target of the profile in use, else of Automático's pick.
     fn target_in_use(&self) -> Option<Target> {
-        let active = self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .unwrap_or_default();
-        let automatic = self
-            .device
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        let active = lock(&self.active_profile).clone().unwrap_or_default();
+        let automatic = lock(&self.device)
             .as_ref()
             .map(|device| device.automatic.clone())
             .unwrap_or_default();
-        let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+        let profiles = lock(&self.profiles);
         [active, automatic]
             .iter()
             .find_map(|name| profiles.get(name)?.base)
@@ -1932,12 +1836,7 @@ impl ServiceInner {
 
     /// The user preset `name` and its file, or why there is none.
     fn preset(&self, name: &str) -> zbus::fdo::Result<(Profile, PathBuf)> {
-        match self
-            .profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(name)
-        {
+        match lock(&self.profiles).get(name) {
             Some(
                 profile @ Profile {
                     preset: Some(path), ..
@@ -1970,10 +1869,7 @@ impl ServiceInner {
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
         atomic_write(&path, json.as_bytes(), true).map_err(|e| failed("writing", &path, e))?;
         profile.preset = Some(path);
-        self.profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(profile.name.clone(), profile);
+        lock(&self.profiles).insert(profile.name.clone(), profile);
         Ok(())
     }
 
@@ -1981,7 +1877,7 @@ impl ServiceInner {
     /// name if there is one, with the target in use as its base.
     fn save_profile(&self, name: &str) -> zbus::fdo::Result<()> {
         check_preset_name(name)?;
-        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let _presets = lock(&self.presets);
         let path = if self.profile_exists(name) {
             Some(self.preset(name)?.1)
         } else {
@@ -1990,7 +1886,7 @@ impl ServiceInner {
         let base = self.target_in_use().ok_or_else(|| {
             zbus::fdo::Error::Failed("the profile in use names no target to save".into())
         })?;
-        let params = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let params = lock(&self.cache).clone();
         let profile = Profile {
             name: name.to_string(),
             description: "User-saved profile".to_string(),
@@ -1999,11 +1895,7 @@ impl ServiceInner {
             priority: 0,
             params,
             hrtf: Hrtf {
-                model: self
-                    .head_model
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone(),
+                model: lock(&self.head_model).clone(),
             },
             version: PROFILE_VERSION,
             preset: None,
@@ -2012,17 +1904,14 @@ impl ServiceInner {
     }
 
     fn profile_exists(&self, name: &str) -> bool {
-        self.profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains_key(name)
+        lock(&self.profiles).contains_key(name)
     }
 
     /// Rename user preset `old` in its own file, which one rename replaces:
     /// a crash leaves the old name or the new one.
     fn rename_profile(&self, old: &str, new: &str) -> zbus::fdo::Result<()> {
         check_preset_name(new)?;
-        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let _presets = lock(&self.presets);
         let (mut profile, path) = self.preset(old)?;
         if old == new {
             return Ok(());
@@ -2034,22 +1923,12 @@ impl ServiceInner {
         }
         profile.name = new.to_string();
         self.write_preset(profile, Some(path))?;
-        self.profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(old);
-        let renamed = self
-            .adjustments
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .rename_profile(old, new);
+        lock(&self.profiles).remove(old);
+        let renamed = lock(&self.adjustments).rename_profile(old, new);
         if renamed {
             self.persist_adjustments();
         }
-        let mut active = self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut active = lock(&self.active_profile);
         if active.as_deref() == Some(old) {
             *active = Some(new.to_string());
         }
@@ -2074,7 +1953,7 @@ impl ServiceInner {
             self.store_model(&stored);
             profile.hrtf.model = HeadModel::Own { sofa: stored };
         }
-        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let _presets = lock(&self.presets);
         profile.name = unique_name(&profile.name, |name| self.profile_exists(name));
         let name = profile.name.clone();
         self.write_preset(profile, None)?;
@@ -2082,14 +1961,11 @@ impl ServiceInner {
     }
 
     fn delete_profile(&self, name: &str) -> zbus::fdo::Result<()> {
-        let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
+        let _presets = lock(&self.presets);
         let (_, path) = self.preset(name)?;
         std::fs::remove_file(&path)
             .map_err(|e| zbus::fdo::Error::Failed(format!("removing {}: {e}", path.display())))?;
-        self.profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(name);
+        lock(&self.profiles).remove(name);
         Ok(())
     }
 }
@@ -2502,7 +2378,7 @@ impl BigSoundService {
     async fn set_voice_cleanup(&self, serial: u64, on: bool) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
             {
-                let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+                let mut voice = lock(&inner.voice);
                 if !voice
                     .streams
                     .iter()
@@ -2532,7 +2408,7 @@ impl BigSoundService {
         }
         offload(&self.inner, move |inner| {
             let programs = {
-                let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+                let mut voice = lock(&inner.voice);
                 if remembered
                     && !voice.programs.contains(&program)
                     && voice.programs.len() >= voice::PROGRAMS_LIMIT
@@ -2567,7 +2443,7 @@ impl BigSoundService {
         offload(&self.inner, move |inner| {
             let result = voice::set(&setting);
             let status = voice::status();
-            let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+            let mut voice = lock(&inner.voice);
             voice.filter = status.ok();
             drop(voice);
             inner.changed();
@@ -2677,7 +2553,7 @@ fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
         if let Err(e) = inner.reconcile() {
             eprintln!("bigsound-daemon: {e:#}");
         }
-        let hooked = inner.voice.lock().unwrap_or_else(|e| e.into_inner()).hooked;
+        let hooked = lock(&inner.voice).hooked;
         retry = match retry {
             _ if hooked => None,
             None => Some(RETRY),
@@ -2704,7 +2580,7 @@ fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
         }
         let stamp = voice::cli_stamp();
         let (checked, wanted, filter, failure, missing) = {
-            let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+            let mut voice = lock(&inner.voice);
             let missing = std::mem::take(&mut voice.ask_again) && !voice.sink;
             (
                 voice.checked == Some(stamp),
@@ -2726,7 +2602,7 @@ fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
                     None
                 }
             };
-            let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+            let mut voice = lock(&inner.voice);
             voice.checked = Some(stamp);
             voice.filter = filter.clone();
             voice.failure = None;
@@ -2746,7 +2622,7 @@ fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
         }
         release_at = None;
         let result = voice::request(wanted);
-        let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
+        let mut voice = lock(&inner.voice);
         match result {
             Ok(filter) => {
                 voice.filter = Some(filter);
@@ -2853,11 +2729,7 @@ fn main() -> Result<()> {
     let inner = Arc::new(ServiceInner::new(wake, save, voice_wake));
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
-        inner
-            .profiles
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .len(),
+        lock(&inner.profiles).len(),
         profiles_dir().display()
     );
     if let Some(dir) = faults::dir() {

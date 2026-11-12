@@ -12,6 +12,8 @@ use std::ffi::{c_int, c_uint, c_void};
 use std::ops::{Add, Mul, Sub};
 use std::sync::Mutex;
 
+use crate::lock;
+
 pub const RATE: u32 = 48000;
 /// The transform length; also the longest measurement used.
 pub const FFT: usize = 1 << 14;
@@ -144,7 +146,7 @@ impl Transform {
         let mut time = vec![0.0; n];
         let mut freq = vec![Complex::default(); n / 2 + 1];
         let n = c_int::try_from(n).expect("a transform length fits a C int");
-        let _planner = PLANNER.lock().unwrap_or_else(|e| e.into_inner());
+        let _planner = lock(&PLANNER);
         // SAFETY: both buffers hold the n reals and n/2+1 complex values the
         // plans read and write; they live in `Self` until the plans are
         // destroyed, and their heap storage never moves.
@@ -188,7 +190,7 @@ impl Transform {
 
 impl Drop for Transform {
     fn drop(&mut self) {
-        let _planner = PLANNER.lock().unwrap_or_else(|e| e.into_inner());
+        let _planner = lock(&PLANNER);
         // SAFETY: the plans came from `Transform::new` and run no more.
         unsafe {
             fftw_destroy_plan(self.forward);
