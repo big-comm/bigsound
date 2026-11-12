@@ -239,8 +239,6 @@ pub struct Builder {
     /// Twice [`FFT`] long, for linear convolutions.
     convolution: Transform,
     freqs: Vec<f64>,
-    mono_target: Vec<f64>,
-    side_target: Vec<f64>,
 }
 
 impl Default for Builder {
@@ -252,17 +250,11 @@ impl Default for Builder {
 impl Builder {
     pub fn new() -> Self {
         let step = 1.0 / (FFT as f64 * (1.0 / f64::from(RATE)));
-        let freqs: Vec<f64> = (0..BINS).map(|k| k as f64 * step).collect();
-        let mut builder = Self {
+        Self {
             fft: Transform::new(FFT),
             convolution: Transform::new(2 * FFT),
-            freqs,
-            mono_target: Vec::new(),
-            side_target: Vec::new(),
-        };
-        builder.mono_target = builder.target_power(&MONO_DB);
-        builder.side_target = builder.target_power(&SIDE_DB);
-        builder
+            freqs: (0..BINS).map(|k| k as f64 * step).collect(),
+        }
     }
 
     fn spectrum(&mut self, x: &[f64]) -> Vec<Complex> {
@@ -444,7 +436,7 @@ impl Builder {
                 window[k] = angle.cos().powi(2);
             }
         }
-        let (mono_target, side_target) = (self.mono_target.clone(), self.side_target.clone());
+        let (mono_target, side_target) = (self.target_power(&MONO_DB), self.target_power(&SIDE_DB));
         for _ in 0..INTENSE_ROUNDS {
             let mut eigen = Vec::with_capacity(2);
             for (sign, target) in [(1.0, &mono_target), (-1.0, &side_target)] {
