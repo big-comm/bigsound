@@ -330,6 +330,7 @@ fn core_survives_pipewire_restart() {
             .is_some_and(|link| link.output_node == speakers)
     });
     assert!(graph.reads_a_monitor(recorder));
+    assert!(graph.has_monitor(speakers));
     assert_eq!(graph.pinned_to(recorder), Some(speakers));
 
     // And back to the default input, the only source there is.

@@ -564,6 +564,7 @@ mod outputs {
             id: 52,
             description: String::from("Áudio interno"),
             form_factor: Some(String::from("internal")),
+            bus: Some(String::from("pci")),
         });
         assert_eq!(
             graph.outputs().len(),
@@ -681,4 +682,16 @@ fn portless_card_node_is_reopened() {
 
     graph.upsert_port(port(70, 61, PortDirection::Input, false));
     assert_eq!(graph.card_to_reopen(52, 4, NodeKind::Sink), None);
+}
+
+/// A sink with monitor ports can be recorded from; one without cannot, and a
+/// recording pointed at it would fall back to the default input.
+#[test]
+fn monitor_ports_make_a_recording_source() {
+    let mut graph = Graph::default();
+    graph.upsert_node(node(1, NodeKind::Sink, "speakers"));
+    graph.upsert_port(port(10, 1, PortDirection::Input, false));
+    assert!(!graph.has_monitor(1));
+    graph.upsert_port(port(11, 1, PortDirection::Output, true));
+    assert!(graph.has_monitor(1));
 }

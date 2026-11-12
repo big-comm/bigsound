@@ -245,6 +245,8 @@ pub struct Device {
     /// a hyphen**, unlike PulseAudio's `device.form_factor`; reading the other
     /// one gives `None` on every machine and no error anywhere.
     pub form_factor: Option<String>,
+    /// `device.bus`: `bluetooth`, `usb`, `pci`…
+    pub bus: Option<String>,
 }
 
 /// One link, kept with its ports so a monitor path can be told from a normal one.
@@ -928,6 +930,13 @@ impl Graph {
                 .get(&link.output_port)
                 .is_some_and(|port| port.monitor)
         })
+    }
+
+    /// Whether an output offers what it plays for recording: monitor ports,
+    /// which make it a valid [`crate::AudioCommand::RecordFrom`] device.
+    #[must_use]
+    pub fn has_monitor(&self, node: GlobalId) -> bool {
+        self.ports_of(node).any(|port| port.monitor)
     }
 }
 

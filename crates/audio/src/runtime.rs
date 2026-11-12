@@ -68,7 +68,7 @@ pub enum AudioCommand {
     SetVolume {
         /// The node as the last [`Graph`] numbered it.
         node: GlobalId,
-        /// 0–100, and beyond it for the devices that allow it.
+        /// 0–100, and up to [`crate::Volume::MAX_PERCENT`] beyond it.
         percent: f64,
     },
     /// Silence this node, or let it back.
@@ -157,7 +157,8 @@ pub enum AudioCommand {
     SetChannels {
         /// Which node.
         node: GlobalId,
-        /// One linear level per channel, in the node's own channel order.
+        /// One linear level per channel, in the node's own channel order, kept
+        /// under [`crate::Volume::MAX_PERCENT`].
         channels: Vec<f32>,
     },
     /// Set the delay one socket of one card adds, in nanoseconds.
@@ -666,10 +667,7 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 .graph
                 .borrow()
                 .volume_of(*node)
-                .map(|volume| crate::Volume {
-                    channels: channels.clone(),
-                    ..volume.clone()
-                });
+                .map(|volume| volume.with_channels(channels));
             match level {
                 Some(level) => write_level(building, *node, &level),
                 None => log::info!("audio: node {node} has no level to set"),
@@ -1447,6 +1445,7 @@ fn read_device(id: u32, props: &DictRef) -> Option<Device> {
             .unwrap_or_default()
             .to_owned(),
         form_factor: props.get("device.form-factor").map(str::to_owned),
+        bus: props.get(*pw::keys::DEVICE_BUS).map(str::to_owned),
     })
 }
 

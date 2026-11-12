@@ -34,6 +34,9 @@ pub struct Volume {
 }
 
 impl Volume {
+    /// The highest level a write sets: pavucontrol's limit, +11.1 dB.
+    pub const MAX_PERCENT: f64 = 153.0;
+
     /// What to show a person, 0–100 and beyond for the sinks that allow it.
     ///
     /// The loudest channel, which is what every mixer means by "the volume" of
@@ -55,8 +58,12 @@ impl Volume {
     /// than right" true across a volume change; writing one value to every
     /// channel is how a balance somebody set silently disappears.
     #[must_use]
+    #[expect(
+        clippy::manual_clamp,
+        reason = "max then min turns NaN into silence; clamp passes it to the server"
+    )]
     pub(crate) fn at_percent(&self, percent: f64) -> Self {
-        let wanted = (percent.max(0.0) / 100.0).powi(3);
+        let wanted = (percent.max(0.0).min(Self::MAX_PERCENT) / 100.0).powi(3);
         let loudest = f64::from(self.channels.iter().copied().fold(0.0_f32, f32::max));
         // From silence there is no balance left to preserve, so every channel
         // goes to the same place.
@@ -71,6 +78,21 @@ impl Volume {
         };
         Self {
             channels,
+            muted: self.muted,
+            positions: self.positions.clone(),
+        }
+    }
+
+    /// These linear levels in place of the current ones, each kept between
+    /// silence and [`Self::MAX_PERCENT`].
+    #[must_use]
+    pub(crate) fn with_channels(&self, channels: &[f32]) -> Self {
+        let loudest = (Self::MAX_PERCENT / 100.0).powi(3) as f32;
+        Self {
+            channels: channels
+                .iter()
+                .map(|level| level.max(0.0).min(loudest))
+                .collect(),
             muted: self.muted,
             positions: self.positions.clone(),
         }
@@ -841,6 +863,21 @@ mod tests {
         assert_eq!(read.direction, speakers.direction);
         assert_eq!(read.name, speakers.name);
         assert_eq!(read.volume, quieter);
+    }
+
+    /// No write goes past 153% or below silence, whichever way it is asked for.
+    #[test]
+    fn writes_stop_at_the_limit() {
+        let stereo = Volume {
+            channels: vec![1.0, 0.5],
+            muted: false,
+            positions: Vec::new(),
+        };
+        assert!((stereo.at_percent(400.0).percent() - 153.0).abs() < 0.01);
+        assert!((stereo.at_percent(-5.0).percent()).abs() < 0.01);
+        let wild = stereo.with_channels(&[9.0, -1.0, f32::NAN]);
+        assert!((wild.percent() - 153.0).abs() < 0.01);
+        assert_eq!(&wild.channels[1..], &[0.0, 0.0]);
     }
 
     /// **A profile says how many outputs and inputs it gives the card**, and this
