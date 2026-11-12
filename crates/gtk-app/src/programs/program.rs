@@ -8,10 +8,9 @@ use crate::client::send;
 use crate::daemon::{Command, State};
 use crate::mixer::{self, Strip, Write};
 use crate::mpris::Player;
-use crate::naming::{icon, naming, Naming};
+use crate::naming::{icon, naming, show_icon, Naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
-use gtk::gio;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -349,8 +348,7 @@ impl Program {
         .flatten()
         .filter(|name| !name.is_empty())
         .collect();
-        self.icon
-            .set_from_gicon(&gio::ThemedIcon::from_names(&names));
+        show_icon(&self.icon, &names);
 
         // Play/pause, with a player.
         self.play.set_visible(player.is_some());
@@ -483,7 +481,7 @@ impl Program {
         match &place {
             Some(place) => {
                 let naming = &place.naming;
-                self.route_icon.set_from_gicon(&icon(naming.icons));
+                show_icon(&self.route_icon, naming.icons);
                 self.route_word.set_text(&naming.short);
                 let how = if filtered {
                     tr(", through the voice filter on the device in use")

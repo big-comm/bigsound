@@ -4,6 +4,7 @@
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
 use gtk::gio;
+use gtk::prelude::*;
 use std::sync::OnceLock;
 
 /// Whether this machine is a laptop, from its DMI chassis type.
@@ -39,6 +40,15 @@ const WEBCAM_ICONS: &[&str] = &["camera-web-symbolic", "audio-input-microphone-s
 
 pub fn icon(icons: &[&str]) -> gio::ThemedIcon {
     gio::ThemedIcon::from_names(icons)
+}
+
+/// Show `icons` in `image` unless it shows them already: setting an icon
+/// clears the image and queues a resize, and rows show every graph reading.
+pub fn show_icon(image: &gtk::Image, icons: &[&str]) {
+    let icon = icon(icons);
+    if !image.gicon().is_some_and(|shown| shown.equal(Some(&icon))) {
+        image.set_from_gicon(&icon);
+    }
 }
 
 /// Whether a card's profiles say it is a display adapter's audio: HDMI or

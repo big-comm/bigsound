@@ -8,7 +8,7 @@ use crate::audio::Audio;
 use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
-use crate::naming::{icon, naming};
+use crate::naming::{naming, show_icon};
 use crate::presets::Presets;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
@@ -136,7 +136,7 @@ impl Monitor {
             &detail,
             &tr("What plays on {device}").replace("{device}", &naming.name),
         );
-        self.tile.set_from_gicon(&icon(naming.icons));
+        show_icon(&self.tile, naming.icons);
         self.strip.show(graph.monitor_volume_of(node.id));
     }
 }

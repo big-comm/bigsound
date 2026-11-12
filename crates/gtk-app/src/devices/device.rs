@@ -7,7 +7,7 @@ use crate::choices::{choices_factory, replace_strings};
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::daemon::Command;
 use crate::mixer::{self, Strip, Write};
-use crate::naming::{icon, naming};
+use crate::naming::{naming, show_icon};
 use crate::tr;
 use bigsound_audio::{
     AudioCommand, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
@@ -497,7 +497,7 @@ impl Device {
         let naming = naming(graph, node);
         self.strip
             .titles(&naming.name, &naming.detail, &naming.name);
-        self.tile.set_from_gicon(&icon(naming.icons));
+        show_icon(&self.tile, naming.icons);
         self.radio
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Use {device}").replace("{device}", &naming.name),
