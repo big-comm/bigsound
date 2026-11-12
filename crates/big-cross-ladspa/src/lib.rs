@@ -5,8 +5,8 @@
 
 use big_cross::{CrossfeedParams, CrossfeedProcessor};
 use ladspa_wrapper::{
-    c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
-    PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_LOW,
+    c_char, c_ulong, c_void, CCharPtrArray, Descriptor, Plugin, PortRangeHint, Ports,
+    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_LOW,
     LADSPA_HINT_DEFAULT_MIDDLE, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT,
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
@@ -112,13 +112,7 @@ struct Instance {
     last_params: CrossfeedParams,
     /// Set by activate(): the next run() lands the controls on their values.
     pending_reset: bool,
-    port_amount: *const f32,
-    port_cutoff: *const f32,
-    port_delay: *const f32,
-    port_audio_in_l: *const f32,
-    port_audio_in_r: *const f32,
-    port_audio_out_l: *mut f32,
-    port_audio_out_r: *mut f32,
+    ports: Ports<PORT_COUNT>,
 }
 
 impl Plugin for Instance {
@@ -128,27 +122,12 @@ impl Plugin for Instance {
             processor: CrossfeedProcessor::new(sample_rate, params),
             last_params: params,
             pending_reset: true,
-            port_amount: std::ptr::null(),
-            port_cutoff: std::ptr::null(),
-            port_delay: std::ptr::null(),
-            port_audio_in_l: std::ptr::null(),
-            port_audio_in_r: std::ptr::null(),
-            port_audio_out_l: std::ptr::null_mut(),
-            port_audio_out_r: std::ptr::null_mut(),
+            ports: Ports::default(),
         }
     }
 
     fn connect_port(&mut self, port: usize, data: *mut f32) {
-        match port {
-            PORT_AMOUNT => self.port_amount = data,
-            PORT_CUTOFF => self.port_cutoff = data,
-            PORT_DELAY => self.port_delay = data,
-            PORT_AUDIO_IN_L => self.port_audio_in_l = data,
-            PORT_AUDIO_IN_R => self.port_audio_in_r = data,
-            PORT_AUDIO_OUT_L => self.port_audio_out_l = data,
-            PORT_AUDIO_OUT_R => self.port_audio_out_r = data,
-            _ => {}
-        }
+        self.ports.connect(port, data);
     }
 
     fn activate(&mut self) {
@@ -156,9 +135,9 @@ impl Plugin for Instance {
     }
 
     unsafe fn run(&mut self, n: usize) {
-        let amount = unsafe { read_control(self.port_amount, 0.0) };
-        let cutoff = unsafe { read_control(self.port_cutoff, 700.0) };
-        let delay = unsafe { read_control(self.port_delay, 53.0) };
+        let amount = unsafe { self.ports.control(PORT_AMOUNT, 0.0) };
+        let cutoff = unsafe { self.ports.control(PORT_CUTOFF, 700.0) };
+        let delay = unsafe { self.ports.control(PORT_DELAY, 53.0) };
 
         let params = CrossfeedParams {
             amount: amount.clamp(0.0, 1.0),
@@ -176,30 +155,20 @@ impl Plugin for Instance {
             self.pending_reset = false;
         }
 
-        if self.port_audio_in_l.is_null()
-            || self.port_audio_in_r.is_null()
-            || self.port_audio_out_l.is_null()
-            || self.port_audio_out_r.is_null()
-            || n == 0
-        {
-            return;
-        }
-
-        for i in 0..n {
-            let l = unsafe { *self.port_audio_in_l.add(i) };
-            let r = unsafe { *self.port_audio_in_r.add(i) };
-            let (out_l, out_r) = self.processor.process_stereo(l, r);
-            unsafe {
-                *self.port_audio_out_l.add(i) = out_l;
-                *self.port_audio_out_r.add(i) = out_r;
-            }
+        unsafe {
+            self.ports.process(
+                [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
+                [PORT_AUDIO_OUT_L, PORT_AUDIO_OUT_R],
+                n,
+                |[l, r]| (*l, *r) = self.processor.process_stereo(*l, *r),
+            );
         }
     }
 
     unsafe fn pass_through(&self, n: usize) {
         unsafe {
-            copy_audio(self.port_audio_in_l, self.port_audio_out_l, n, 1.0);
-            copy_audio(self.port_audio_in_r, self.port_audio_out_r, n, 1.0);
+            self.ports.copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, 1.0);
+            self.ports.copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, 1.0);
         }
     }
 }

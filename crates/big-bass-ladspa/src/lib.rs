@@ -9,8 +9,8 @@
 
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use ladspa_wrapper::{
-    c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
-    PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_0,
+    c_char, c_ulong, c_void, CCharPtrArray, Descriptor, Plugin, PortRangeHint, Ports,
+    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_0,
     LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_LOW, LADSPA_HINT_DEFAULT_MIDDLE,
     LADSPA_HINT_TOGGLED, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT,
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
@@ -133,13 +133,7 @@ struct Instance {
     last_params: BassEnhancerParams,
     /// Set by activate(): the next run() lands the controls on their values.
     pending_reset: bool,
-    port_target_freq: *const f32,
-    port_drive: *const f32,
-    port_mix: *const f32,
-    port_cut_dry: *const f32,
-    port_loudness: *const f32,
-    port_audio_in: *const f32,
-    port_audio_out: *mut f32,
+    ports: Ports<PORT_COUNT>,
 }
 
 impl Plugin for Instance {
@@ -149,27 +143,12 @@ impl Plugin for Instance {
             enhancer: BassEnhancer::new(1, sample_rate, params),
             last_params: params,
             pending_reset: true,
-            port_target_freq: std::ptr::null(),
-            port_drive: std::ptr::null(),
-            port_mix: std::ptr::null(),
-            port_cut_dry: std::ptr::null(),
-            port_loudness: std::ptr::null(),
-            port_audio_in: std::ptr::null(),
-            port_audio_out: std::ptr::null_mut(),
+            ports: Ports::default(),
         }
     }
 
     fn connect_port(&mut self, port: usize, data: *mut f32) {
-        match port {
-            PORT_TARGET_FREQ => self.port_target_freq = data,
-            PORT_DRIVE => self.port_drive = data,
-            PORT_MIX => self.port_mix = data,
-            PORT_CUT_DRY => self.port_cut_dry = data,
-            PORT_LOUDNESS => self.port_loudness = data,
-            PORT_AUDIO_IN => self.port_audio_in = data,
-            PORT_AUDIO_OUT => self.port_audio_out = data,
-            _ => {}
-        }
+        self.ports.connect(port, data);
     }
 
     fn activate(&mut self) {
@@ -178,11 +157,11 @@ impl Plugin for Instance {
 
     unsafe fn run(&mut self, n: usize) {
         // Snapshot control values; PipeWire only updates them between blocks.
-        let target = unsafe { read_control(self.port_target_freq, 100.0) };
-        let drive = unsafe { read_control(self.port_drive, 0.6) };
-        let mix = unsafe { read_control(self.port_mix, 0.5) };
-        let cut = unsafe { read_control(self.port_cut_dry, 0.0) };
-        let loudness = unsafe { read_control(self.port_loudness, 4.0) };
+        let target = unsafe { self.ports.control(PORT_TARGET_FREQ, 100.0) };
+        let drive = unsafe { self.ports.control(PORT_DRIVE, 0.6) };
+        let mix = unsafe { self.ports.control(PORT_MIX, 0.5) };
+        let cut = unsafe { self.ports.control(PORT_CUT_DRY, 0.0) };
+        let loudness = unsafe { self.ports.control(PORT_LOUDNESS, 4.0) };
 
         let params = BassEnhancerParams {
             target_freq: target.clamp(40.0, 300.0),
@@ -202,19 +181,16 @@ impl Plugin for Instance {
             self.pending_reset = false;
         }
 
-        if self.port_audio_in.is_null() || self.port_audio_out.is_null() || n == 0 {
-            return;
-        }
-
-        for i in 0..n {
-            let mut frame = [unsafe { *self.port_audio_in.add(i) }];
-            self.enhancer.process_frame(&mut frame);
-            unsafe { *self.port_audio_out.add(i) = frame[0] };
+        unsafe {
+            self.ports
+                .process([PORT_AUDIO_IN], [PORT_AUDIO_OUT], n, |frame| {
+                    self.enhancer.process_frame(frame);
+                });
         }
     }
 
     unsafe fn pass_through(&self, n: usize) {
-        unsafe { copy_audio(self.port_audio_in, self.port_audio_out, n, 1.0) };
+        unsafe { self.ports.copy(PORT_AUDIO_IN, PORT_AUDIO_OUT, n, 1.0) };
     }
 }
 

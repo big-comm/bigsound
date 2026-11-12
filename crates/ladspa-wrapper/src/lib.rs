@@ -154,6 +154,73 @@ pub unsafe fn copy_audio(input: *const f32, output: *mut f32, n: usize, gain: f3
     }
 }
 
+/// The buffers the host connected to an instance, by port index; null
+/// while a port is unconnected.
+pub struct Ports<const N: usize>(pub [*mut f32; N]);
+
+impl<const N: usize> Ports<N> {
+    /// Stores the buffer of `port`; an index outside the layout is ignored.
+    pub fn connect(&mut self, port: usize, data: *mut f32) {
+        if let Some(slot) = self.0.get_mut(port) {
+            *slot = data;
+        }
+    }
+
+    /// The value of control `port`, as [`read_control`] reads it.
+    ///
+    /// # Safety
+    /// As for [`Plugin::run`].
+    pub unsafe fn control(&self, port: usize, default: f32) -> f32 {
+        unsafe { read_control(self.0[port], default) }
+    }
+
+    /// Runs `process` on each frame of the `inputs` ports and writes it to
+    /// the `outputs` ports; does nothing while one of them is unconnected.
+    /// A frame is read whole before it is written: ports may be in place.
+    ///
+    /// # Safety
+    /// As for [`Plugin::run`]: each port given holds `n` samples.
+    pub unsafe fn process<const C: usize>(
+        &self,
+        inputs: [usize; C],
+        outputs: [usize; C],
+        n: usize,
+        mut process: impl FnMut(&mut [f32; C]),
+    ) {
+        let (inputs, outputs) = (
+            inputs.map(|port| self.0[port]),
+            outputs.map(|port| self.0[port]),
+        );
+        if inputs.iter().chain(&outputs).any(|buffer| buffer.is_null()) {
+            return;
+        }
+        for i in 0..n {
+            // SAFETY: the buffers are non-null, and the caller keeps them
+            // live for `n` samples.
+            let mut frame = inputs.map(|buffer| unsafe { *buffer.add(i) });
+            process(&mut frame);
+            for (buffer, sample) in outputs.iter().zip(frame) {
+                unsafe { *buffer.add(i) = sample };
+            }
+        }
+    }
+
+    /// Copies audio port `input` to `output`, scaled by `gain`, as
+    /// [`copy_audio`] does.
+    ///
+    /// # Safety
+    /// As for [`Plugin::run`].
+    pub unsafe fn copy(&self, input: usize, output: usize, n: usize, gain: f32) {
+        unsafe { copy_audio(self.0[input], self.0[output], n, gain) };
+    }
+}
+
+impl<const N: usize> Default for Ports<N> {
+    fn default() -> Self {
+        Self([std::ptr::null_mut(); N])
+    }
+}
+
 /// Helper for the `#[no_mangle] pub extern "C" fn ladspa_descriptor`
 /// entry point. The wrapper still needs to declare the export itself
 /// (cdylib symbols can't be re-exported from a dependency), but this

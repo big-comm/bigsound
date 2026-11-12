@@ -10,8 +10,8 @@
 
 use big_loud::{LoudnessParams, LoudnessProcessor};
 use ladspa_wrapper::{
-    c_char, c_ulong, c_void, copy_audio, read_control, CCharPtrArray, Descriptor, Plugin,
-    PortRangeHint, LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_1,
+    c_char, c_ulong, c_void, CCharPtrArray, Descriptor, Plugin, PortRangeHint, Ports,
+    LADSPA_HINT_BOUNDED_ABOVE, LADSPA_HINT_BOUNDED_BELOW, LADSPA_HINT_DEFAULT_1,
     LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_LOW, LADSPA_HINT_DEFAULT_MAXIMUM,
     LADSPA_HINT_TOGGLED, LADSPA_PORT_AUDIO, LADSPA_PORT_CONTROL, LADSPA_PORT_INPUT,
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
@@ -176,18 +176,7 @@ struct Instance {
     last_params: LoudnessParams,
     /// Set by activate(): the next run() lands the controls on their values.
     pending_reset: bool,
-    port_amount: *const f32,
-    port_ceiling: *const f32,
-    port_mix: *const f32,
-    port_audio_in_l: *const f32,
-    port_audio_in_r: *const f32,
-    port_audio_out_l: *mut f32,
-    port_audio_out_r: *mut f32,
-    port_latency: *mut f32,
-    port_volume_l: *const f32,
-    port_volume_r: *const f32,
-    port_release_ms: *const f32,
-    port_limiter: *const f32,
+    ports: Ports<PORT_COUNT>,
 }
 
 impl Instance {
@@ -196,15 +185,16 @@ impl Instance {
     /// # Safety
     /// The volume ports are null or live host buffers from `connect_port`.
     unsafe fn volumes(&self) -> (f32, f32) {
-        let volume = |port| unsafe { read_control(port, 1.0) }.clamp(0.0, 4.0);
-        (volume(self.port_volume_l), volume(self.port_volume_r))
+        let volume = |port| unsafe { self.ports.control(port, 1.0) }.clamp(0.0, 4.0);
+        (volume(PORT_VOLUME_L), volume(PORT_VOLUME_R))
     }
 
     /// # Safety
-    /// `port_latency` is null or a live host buffer from `connect_port`.
+    /// The latency port is null or a live host buffer from `connect_port`.
     unsafe fn report_latency(&self, samples: usize) {
-        if !self.port_latency.is_null() {
-            unsafe { *self.port_latency = samples as f32 };
+        let port = self.ports.0[PORT_LATENCY];
+        if !port.is_null() {
+            unsafe { *port = samples as f32 };
         }
     }
 }
@@ -216,37 +206,12 @@ impl Plugin for Instance {
             processor: LoudnessProcessor::new(sample_rate, params),
             last_params: params,
             pending_reset: true,
-            port_amount: std::ptr::null(),
-            port_ceiling: std::ptr::null(),
-            port_mix: std::ptr::null(),
-            port_audio_in_l: std::ptr::null(),
-            port_audio_in_r: std::ptr::null(),
-            port_audio_out_l: std::ptr::null_mut(),
-            port_audio_out_r: std::ptr::null_mut(),
-            port_latency: std::ptr::null_mut(),
-            port_volume_l: std::ptr::null(),
-            port_volume_r: std::ptr::null(),
-            port_release_ms: std::ptr::null(),
-            port_limiter: std::ptr::null(),
+            ports: Ports::default(),
         }
     }
 
     fn connect_port(&mut self, port: usize, data: *mut f32) {
-        match port {
-            PORT_AMOUNT => self.port_amount = data,
-            PORT_CEILING_DB => self.port_ceiling = data,
-            PORT_MIX => self.port_mix = data,
-            PORT_AUDIO_IN_L => self.port_audio_in_l = data,
-            PORT_AUDIO_IN_R => self.port_audio_in_r = data,
-            PORT_AUDIO_OUT_L => self.port_audio_out_l = data,
-            PORT_AUDIO_OUT_R => self.port_audio_out_r = data,
-            PORT_LATENCY => self.port_latency = data,
-            PORT_VOLUME_L => self.port_volume_l = data,
-            PORT_VOLUME_R => self.port_volume_r = data,
-            PORT_RELEASE_MS => self.port_release_ms = data,
-            PORT_LIMITER => self.port_limiter = data,
-            _ => {}
-        }
+        self.ports.connect(port, data);
     }
 
     fn activate(&mut self) {
@@ -255,11 +220,11 @@ impl Plugin for Instance {
     }
 
     unsafe fn run(&mut self, n: usize) {
-        let amount = unsafe { read_control(self.port_amount, 0.6) };
-        let ceiling = unsafe { read_control(self.port_ceiling, -1.0) };
-        let mix = unsafe { read_control(self.port_mix, 1.0) };
-        let release_ms = unsafe { read_control(self.port_release_ms, 50.0) };
-        let limiter = unsafe { read_control(self.port_limiter, 1.0) } > 0.5;
+        let amount = unsafe { self.ports.control(PORT_AMOUNT, 0.6) };
+        let ceiling = unsafe { self.ports.control(PORT_CEILING_DB, -1.0) };
+        let mix = unsafe { self.ports.control(PORT_MIX, 1.0) };
+        let release_ms = unsafe { self.ports.control(PORT_RELEASE_MS, 50.0) };
+        let limiter = unsafe { self.ports.control(PORT_LIMITER, 1.0) } > 0.5;
         let (volume_l, volume_r) = unsafe { self.volumes() };
 
         let params = LoudnessParams {
@@ -282,23 +247,13 @@ impl Plugin for Instance {
         }
         unsafe { self.report_latency(self.processor.latency()) };
 
-        if self.port_audio_in_l.is_null()
-            || self.port_audio_in_r.is_null()
-            || self.port_audio_out_l.is_null()
-            || self.port_audio_out_r.is_null()
-            || n == 0
-        {
-            return;
-        }
-
-        for i in 0..n {
-            let l = unsafe { *self.port_audio_in_l.add(i) };
-            let r = unsafe { *self.port_audio_in_r.add(i) };
-            let (out_l, out_r) = self.processor.process_stereo(l, r);
-            unsafe {
-                *self.port_audio_out_l.add(i) = out_l;
-                *self.port_audio_out_r.add(i) = out_r;
-            }
+        unsafe {
+            self.ports.process(
+                [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
+                [PORT_AUDIO_OUT_L, PORT_AUDIO_OUT_R],
+                n,
+                |[l, r]| (*l, *r) = self.processor.process_stereo(*l, *r),
+            );
         }
     }
 
@@ -308,8 +263,10 @@ impl Plugin for Instance {
         unsafe {
             let (volume_l, volume_r) = self.volumes();
             self.report_latency(0);
-            copy_audio(self.port_audio_in_l, self.port_audio_out_l, n, volume_l);
-            copy_audio(self.port_audio_in_r, self.port_audio_out_r, n, volume_r);
+            self.ports
+                .copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, volume_l);
+            self.ports
+                .copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, volume_r);
         }
     }
 }
