@@ -15,7 +15,7 @@ pub mod biquad;
 pub mod smooth;
 
 use biquad::{Biquad, BiquadCoeffs};
-use smooth::{Smoothed, SmoothedFreq};
+use smooth::{one_pole_coef, Smoothed, SmoothedFreq};
 
 /// Chebyshev weights of the 2nd, 3rd and 4th harmonics.
 const A2: f32 = 0.57;
@@ -118,7 +118,7 @@ impl PeakHold {
         Self {
             hold: (hold_ms * 0.001 * sample_rate) as u32,
             countdown: 0,
-            release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
+            release_coef: one_pole_coef(sample_rate, release_ms),
             env: 0.0,
         }
     }
@@ -171,7 +171,7 @@ impl BassEnhancerChannel {
             dry_hp: [Biquad::default(); 2],
             envelope: PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS),
             gate: 0.0,
-            gate_coef: (-1.0 / (GATE_MS * 0.001 * sample_rate)).exp(),
+            gate_coef: one_pole_coef(sample_rate, GATE_MS),
         }
     }
 

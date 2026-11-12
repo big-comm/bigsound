@@ -13,7 +13,7 @@
 //! multiband-loudness architecture used by FxSound, MaxxAudio and others.
 
 use big_bass::biquad::{finite_clamp, flush_denormal};
-use big_bass::smooth::Smoothed;
+use big_bass::smooth::{one_pole_coef, Smoothed};
 use big_bass::PeakHold;
 
 /// Compressor amount (0..=1) maps linearly onto threshold and ratio:
@@ -207,14 +207,14 @@ impl Compressor {
             ratio: 3.0,
             knee_db: 6.0,
             makeup_db: Smoothed::new(sample_rate, 0.0),
-            attack_coef: (-1.0 / (attack_ms * 0.001 * sample_rate)).exp(),
-            release_coef: (-1.0 / (release_ms * 0.001 * sample_rate)).exp(),
+            attack_coef: one_pole_coef(sample_rate, attack_ms),
+            release_coef: one_pole_coef(sample_rate, release_ms),
             gain_db: 0.0,
             power: 0.0,
-            power_coef: release_coef(sample_rate, FLOOR_RMS_MS),
+            power_coef: one_pole_coef(sample_rate, FLOOR_RMS_MS),
             share: 0.0,
-            share_attack: release_coef(sample_rate, SHARE_ATTACK_MS),
-            share_release: release_coef(sample_rate, SHARE_RELEASE_MS),
+            share_attack: one_pole_coef(sample_rate, SHARE_ATTACK_MS),
+            share_release: one_pole_coef(sample_rate, SHARE_RELEASE_MS),
         }
     }
 
@@ -325,11 +325,6 @@ impl TruePeak {
     }
 }
 
-/// One-pole coefficient that closes 63% of the gap in `ms`.
-fn release_coef(sample_rate: f32, ms: f32) -> f32 {
-    (-1.0 / (ms * 0.001 * sample_rate)).exp()
-}
-
 /// Stereo-linked lookahead true-peak limiter.
 ///
 /// The detector is the 4x true peak of both channels, `TRUE_PEAK_DELAY`
@@ -385,7 +380,7 @@ impl LookaheadLimiter {
             delay_pos: 0,
             now: 0,
             sample_rate,
-            release_coef: release_coef(sample_rate, release_ms),
+            release_coef: one_pole_coef(sample_rate, release_ms),
             gain: 1.0,
             ceiling: Smoothed::new(sample_rate, 10.0_f32.powf(ceiling_db / 20.0)),
             enabled: true,
@@ -403,7 +398,7 @@ impl LookaheadLimiter {
 
     /// Changes how fast the gain recovers from its current value.
     fn set_release_ms(&mut self, ms: f32) {
-        self.release_coef = release_coef(self.sample_rate, ms);
+        self.release_coef = one_pole_coef(self.sample_rate, ms);
     }
 
     #[inline]

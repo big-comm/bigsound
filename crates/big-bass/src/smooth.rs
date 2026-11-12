@@ -11,6 +11,11 @@ const SETTLE: f32 = 1.0e-5;
 /// Filter coefficients are recomputed this often while a frequency ramps.
 const FREQ_UPDATE_SAMPLES: u32 = 32;
 
+/// One-pole coefficient that closes 63% of the gap in `ms`.
+pub fn one_pole_coef(sample_rate: f32, ms: f32) -> f32 {
+    (-1.0 / (ms * 0.001 * sample_rate)).exp()
+}
+
 /// One-pole ramp, `value += k * (target - value)` with
 /// `k = 1 - exp(-1 / (0.02 * fs))` per sample.
 #[derive(Clone, Copy, Debug)]
