@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Capture the real GTK pages with a private PipeWire session and daemon.
 
-Runs inside a hidden Wayland session (`gui-run -- python3 scripts/test-gui.py`),
-which brings a private compositor, session bus and accessibility bus. The
+Runs inside a hidden Wayland session at least 1200x1000 logical pixels
+(`gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py`), which
+brings a private compositor, session bus and accessibility bus. The
 harness adds private XDG directories, PipeWire, WirePlumber, pipewire-pulse
 and the BigSound daemon, so nothing reaches the person's display or audio.
 """
