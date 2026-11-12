@@ -166,6 +166,7 @@ const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
 /// 0 off, 1 natural, 2 intense: which inputs the `hrtf_l` and `hrtf_r`
 /// mixers pass.
 const HRTF_MODE: &str = "bighrtf:mode";
+const LIMITER: &str = "bigloud:limiter";
 const HRTF_GAINS: [&str; 10] = [
     "hrtf_l:Gain 1",
     "hrtf_l:Gain 2",
@@ -495,10 +496,7 @@ fn migrate_saved_profile(profile: &mut Profile) {
         profile.params.entry(name.to_string()).or_insert(release);
     }
     if profile.version < 4 {
-        profile
-            .params
-            .entry("bigloud:limiter".to_string())
-            .or_insert(1.0);
+        profile.params.entry(LIMITER.to_string()).or_insert(1.0);
     }
     // The target in use was not recorded: the general one.
     if profile.version < 5 {
@@ -961,7 +959,7 @@ fn device_values(
         for (name, value) in &mut values {
             match *name {
                 "bigloud:ceiling_db" => *value = value.min(BLUETOOTH_CEILING_DB),
-                "bigloud:limiter" => *value = 1.0,
+                LIMITER => *value = 1.0,
                 _ => {}
             }
         }
@@ -1331,7 +1329,7 @@ impl ServiceInner {
         let enabled = self.enabled.load(Ordering::Acquire);
         let held = device_values(
             vec![
-                ("bigloud:limiter", parameters["bigloud:limiter"]),
+                (LIMITER, parameters[LIMITER]),
                 ("bigloud:ceiling_db", parameters["bigloud:ceiling_db"]),
             ],
             enabled && device.bluetooth,
@@ -1645,6 +1643,13 @@ impl ServiceInner {
         }
         // Commit the visible state only after PipeWire accepts the update.
         if let Some((nodes, bluetooth)) = self.processed_nodes() {
+            // Before the crossfade, whose steps belong to neither profile:
+            // the new profile's ceiling holds over them.
+            if previous[LIMITER] == 0.0 && snapshot[LIMITER] != 0.0 {
+                for &node in &nodes {
+                    push(node, &[(LIMITER, 1.0)])?;
+                }
+            }
             crossfade_mode(&nodes, previous[HRTF_MODE], snapshot[HRTF_MODE])?;
             let values = device_values(all_values(&snapshot), bluetooth);
             for node in nodes {
