@@ -10,12 +10,16 @@ use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
+use std::io::Read;
 use std::rc::{Rc, Weak};
 
 /// The format version of a preset file, the daemon's `PROFILE_VERSION`.
-const PRESET_VERSION: u64 = 5;
-/// The largest preset file the daemon reads.
-const PRESET_LIMIT: i64 = 65536;
+const PRESET_VERSION: u64 = 7;
+/// The largest SOFA file the daemon reads.
+const SOFA_LIMIT: u64 = 64 << 20;
+/// The largest preset file the daemon reads: 64 KiB and a SOFA file in
+/// base64.
+const PRESET_LIMIT: i64 = 65536 + (SOFA_LIMIT as i64 + 2) / 3 * 4;
 const PATTERN: &str = "*.bigsound.json";
 const EXTENSION: &str = ".bigsound.json";
 
@@ -97,15 +101,61 @@ fn next_name(state: &State) -> String {
         .expect("a free number")
 }
 
-/// A preset file's content from a profile's JSON: the fields a file needs.
-fn file_json(profile: &serde_json::Value) -> String {
+/// The fields a preset file needs from a profile's JSON.
+fn file_fields(profile: &serde_json::Value) -> serde_json::Value {
     let mut file = serde_json::Map::new();
-    for key in ["version", "name", "description", "base", "params"] {
+    for key in ["version", "name", "description", "base", "params", "hrtf"] {
         if let Some(value) = profile.get(key) {
             file.insert(key.to_string(), value.clone());
         }
     }
-    serde_json::to_string_pretty(&file).expect("a JSON map serializes")
+    file.into()
+}
+
+/// The `hrtf` of a preset file for head model `id` of `state`.
+fn hrtf_json(state: &State) -> serde_json::Value {
+    let id = &state.head_model;
+    match id.strip_prefix("sofa:") {
+        Some(sha256) => {
+            let name = state
+                .head_models
+                .iter()
+                .find(|(model, _)| model == id)
+                .map(|(_, name)| name.as_str())
+                .unwrap_or_default();
+            serde_json::json!({"sofa": {"name": name, "sha256": sha256}})
+        }
+        None => serde_json::json!({ "model": id }),
+    }
+}
+
+/// The text of preset file `file`, with the SOFA file its head model
+/// names embedded: it goes to computers that do not have it. Encoding a
+/// file of megabytes runs off the main loop.
+async fn file_json(client: &Client, mut file: serde_json::Value) -> zbus::Result<String> {
+    let sofa = file
+        .pointer("/hrtf/sofa/sha256")
+        .and_then(serde_json::Value::as_str)
+        .map(|sha256| format!("sofa:{sha256}"));
+    let opened = match sofa {
+        Some(id) => Some(client.head_model_file(&id).await?),
+        None => None,
+    };
+    gio::spawn_blocking(move || {
+        if let (Some(opened), Some(sofa)) = (opened, file.pointer_mut("/hrtf/sofa")) {
+            let mut bytes = Vec::new();
+            std::fs::File::from(std::os::fd::OwnedFd::from(opened))
+                .take(SOFA_LIMIT)
+                .read_to_end(&mut bytes)?;
+            sofa["data"] = glib::base64_encode(&bytes).to_string().into();
+        }
+        Ok::<_, std::io::Error>(
+            serde_json::to_string_pretty(&file).expect("a JSON value serializes"),
+        )
+    })
+    .await
+    .map_err(|_| zbus::Error::Failure(tr("Could not write the preset file")))?
+    .map_err(|error| zbus::Error::Failure(error.to_string()))
 }
 
 /// The daemon refused the file's content, as opposed to not answering.
@@ -409,11 +459,13 @@ impl Presets {
                 if size > PRESET_LIMIT {
                     return None;
                 }
-                let (bytes, _) = file.load_contents_future().await.ok()?;
-                String::from_utf8(bytes.to_vec()).ok()
+                // The daemon reads it: a SOFA file in it can be larger than
+                // a D-Bus message.
+                let opened = std::fs::File::open(file.path()?).ok()?;
+                Some(zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened)))
             };
             let imported = match read.await {
-                Some(json) => client.import(&json).await,
+                Some(opened) => client.import_file(opened).await,
                 None => {
                     return presets.refuse(&shown, &opener);
                 }
@@ -555,12 +607,16 @@ impl Presets {
                 let json = client.profile(&name).await?;
                 let profile: serde_json::Value = serde_json::from_str(&json)
                     .map_err(|error| zbus::Error::Failure(error.to_string()))?;
-                Ok((name, file_json(&profile)))
+                Ok((name, file_json(client, file_fields(&profile)).await?))
             }
             None => {
-                let (profile, mut params) = {
+                let (profile, mut params, hrtf) = {
                     let state = self.state.borrow();
-                    (state.profile.clone(), state.parameters.clone())
+                    (
+                        state.profile.clone(),
+                        state.parameters.clone(),
+                        hrtf_json(&state),
+                    )
                 };
                 params.remove("depth");
                 let json = client.profile(&profile).await?;
@@ -577,8 +633,9 @@ impl Presets {
                     "description": "User-saved profile",
                     "base": base,
                     "params": params,
+                    "hrtf": hrtf,
                 });
-                Ok((name, file_json(&file)))
+                Ok((name, file_json(client, file).await?))
             }
         }
     }

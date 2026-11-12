@@ -41,9 +41,14 @@ pub struct State {
     /// The controls, and `depth`: 0 off, 1 Suave, 2 Natural, 3 Intensa.
     #[serde(with = "zbus::as_variant")]
     pub parameters: HashMap<String, f64>,
-    /// The HRTF head model: `Neumann KU100` or `KEMAR`.
+    /// The HRTF head model's id: `Neumann KU100`, `KEMAR` or
+    /// `sofa:<sha256>`.
     #[serde(with = "zbus::as_variant")]
     pub head_model: String,
+    /// Every head model's id and name: the bundled ones, then the SOFA
+    /// files loaded, by file name.
+    #[serde(with = "zbus::as_variant")]
+    pub head_models: Vec<(String, String)>,
     /// `node.name` of the default sink when it is a sound card or
     /// Bluetooth device, else "".
     #[serde(with = "zbus::as_variant")]
@@ -97,7 +102,7 @@ pub struct VoiceStream {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Set(&'static str, f64),
-    HeadModel(&'static str),
+    HeadModel(String),
     Profile(String),
     Automatic,
     SaveProfile(String),
@@ -194,6 +199,21 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
 /// Add the preset a file holds; the daemon answers with the name it took.
 pub async fn import_profile(proxy: &Proxy<'_>, json: &str) -> zbus::Result<String> {
     proxy.call("ImportProfile", &(json,)).await
+}
+
+/// Make the SOFA file at `path` a head model and play it; its id.
+pub async fn load_head_model(proxy: &Proxy<'_>, path: &str) -> zbus::Result<String> {
+    proxy.call("LoadHeadModel", &(path,)).await
+}
+
+/// The SOFA file of head model `id`, open for reading.
+pub async fn head_model_file(proxy: &Proxy<'_>, id: &str) -> zbus::Result<zbus::OwnedFd> {
+    proxy.call("GetHeadModelFile", &(id,)).await
+}
+
+/// Add the preset the file open at `file` holds; the name it took.
+pub async fn import_profile_file(proxy: &Proxy<'_>, file: zbus::OwnedFd) -> zbus::Result<String> {
+    proxy.call("ImportProfileFile", &(file,)).await
 }
 
 /// A profile as JSON, with its `base` target and the values `Restaurar`

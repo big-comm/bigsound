@@ -98,6 +98,36 @@ msgstr "Profundidade"
 msgid "Head model (HRTF)"
 msgstr "Modelo de cabeça (HRTF)"
 
+msgid "Own file: {name}"
+msgstr "Arquivo próprio: {name}"
+
+msgid "Load SOFA file…"
+msgstr "Carregar arquivo SOFA…"
+
+msgid "Load SOFA file"
+msgstr "Carregar arquivo SOFA"
+
+msgid "SOFA files"
+msgstr "Arquivos SOFA"
+
+msgid "“{file}” is not a file on this computer. Choose a SOFA file saved here."
+msgstr "“{file}” não é um arquivo deste computador. Escolha um arquivo SOFA salvo aqui."
+
+msgid "Building the head model from “{file}”…"
+msgstr "Montando o modelo de cabeça a partir de “{file}”…"
+
+msgid "Head model “{file}” in use"
+msgstr "Modelo de cabeça “{file}” em uso"
+
+msgid "“{file}” is not a SOFA file of head measurements BigSound can use, or it is damaged. Choose another SOFA file."
+msgstr "“{file}” não é um arquivo SOFA de medições de cabeça que o BigSound consiga usar, ou está danificado. Escolha outro arquivo SOFA."
+
+msgid "Could not load “{file}”: {error}"
+msgstr "Não deu para carregar “{file}”: {error}"
+
+msgid "Could not write the preset file"
+msgstr "Não deu para gravar o arquivo do preset"
+
 msgid "Measurements used in Natural and Intense. Changing it pauses the sound for a moment."
 msgstr "Medições usadas em Natural e Intensa. Ao trocar, o som pausa por um instante."
 

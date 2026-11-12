@@ -241,6 +241,24 @@ impl Client {
         daemon::import_profile(&self.connected()?, json).await
     }
 
+    /// Make the SOFA file at `path` a head model and play it, after the
+    /// queued writes; its id.
+    pub async fn load_head_model(&self, path: &str) -> zbus::Result<String> {
+        self.settled().await;
+        daemon::load_head_model(&self.connected()?, path).await
+    }
+
+    /// The SOFA file of head model `id`, open for reading.
+    pub async fn head_model_file(&self, id: &str) -> zbus::Result<zbus::OwnedFd> {
+        daemon::head_model_file(&self.connected()?, id).await
+    }
+
+    /// Add the preset the file open at `file` holds; the name it took.
+    pub async fn import_file(&self, file: zbus::OwnedFd) -> zbus::Result<String> {
+        self.settled().await;
+        daemon::import_profile_file(&self.connected()?, file).await
+    }
+
     fn present(&self, state: &State) {
         let ui = self.ui();
         (ui.sync)(state);

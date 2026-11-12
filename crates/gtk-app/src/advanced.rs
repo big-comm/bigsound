@@ -5,11 +5,11 @@ use crate::controls::{self, slider_row, switch_row, Controls, Slider, Spec, Unit
 use crate::daemon::{Command, State};
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
@@ -35,10 +35,6 @@ const BAND_HZ: [f32; 6] = [100.0, 300.0, 1000.0, 3000.0, 6000.0, 12000.0];
 const AXIS_HZ: (f32, f32) = (30.0, 20000.0);
 /// The rate big-eq runs at in the device graphs.
 const RATE: f32 = 48000.0;
-
-/// The head models of the HRTF stage as the daemon names them, in the
-/// order of the list.
-const HEAD_MODELS: [&str; 2] = ["Neumann KU100", "KEMAR"];
 
 /// The detailed controls: parameter, title, subtitle, the range shown and
 /// its step, the factor from the parameter's value, and the unit. The
@@ -171,7 +167,7 @@ pub struct Advanced {
     ceiling: adw::PreferencesRow,
     release: adw::PreferencesRow,
     protection: adw::PreferencesGroup,
-    head_model: adw::ComboRow,
+    head_models: Rc<HeadModels>,
 }
 
 impl Advanced {
@@ -235,27 +231,8 @@ impl Advanced {
         page.add(&stereo);
 
         let depth = group(&tr("Depth"));
-        let head_model = adw::ComboRow::builder()
-            .title(tr("Head model (HRTF)"))
-            .subtitle(tr(
-                "Measurements used in Natural and Intense. Changing it pauses the sound for a moment.",
-            ))
-            .model(&gtk::StringList::new(&[
-                &tr("Neumann KU100 (default)"),
-                HEAD_MODELS[1],
-            ]))
-            .factory(&head_model_factory(false))
-            .list_factory(&head_model_factory(true))
-            .build();
-        let (client, updating) = (client.clone(), updating.clone());
-        head_model.connect_selected_notify(move |row| {
-            if let Some(&name) = HEAD_MODELS.get(row.selected() as usize) {
-                if !updating.get() {
-                    send(&client, row, Command::HeadModel(name));
-                }
-            }
-        });
-        depth.add(&head_model);
+        let head_models = HeadModels::new(client, updating);
+        depth.add(&head_models.row);
         page.add(&depth);
 
         let equalizer = gtk::Label::builder()
@@ -305,7 +282,7 @@ impl Advanced {
             ceiling,
             release,
             protection,
-            head_model,
+            head_models,
         }
     }
 
@@ -331,12 +308,7 @@ impl Advanced {
                 .then(|| tr("Ceiling and release apply with the protection on"))
                 .as_deref(),
         );
-        if let Some(index) = HEAD_MODELS
-            .iter()
-            .position(|name| *name == state.head_model)
-        {
-            self.head_model.set_selected(index as u32);
-        }
+        self.head_models.sync(state);
     }
 }
 
@@ -346,30 +318,229 @@ fn set_bands(client: &Weak<Client>, button: &gtk::Button, gains: [f32; 6]) {
     }
 }
 
+/// The Modelo de cabeça row: the bundled head models, the SOFA files
+/// loaded, and, after a separator, "Load SOFA file…", which opens a file
+/// dialog instead of being chosen.
+struct HeadModels {
+    row: adw::ComboRow,
+    labels: gtk::StringList,
+    /// The id of each model of the list, in order; the load item follows.
+    ids: RefCell<Vec<String>>,
+    /// The model in use, as the last state named it.
+    current: RefCell<String>,
+    /// A SOFA file is being loaded.
+    loading: Cell<bool>,
+    client: Weak<Client>,
+    updating: Rc<Cell<bool>>,
+}
+
+impl HeadModels {
+    fn new(client: &Weak<Client>, updating: &Rc<Cell<bool>>) -> Rc<Self> {
+        let labels = gtk::StringList::new(&[]);
+        let row = adw::ComboRow::builder()
+            .title(tr("Head model (HRTF)"))
+            .subtitle(head_model_subtitle())
+            .model(&labels)
+            .factory(&head_model_factory(None))
+            .list_factory(&head_model_factory(Some(labels.clone())))
+            .build();
+        let models = Rc::new(HeadModels {
+            row,
+            labels,
+            ids: RefCell::new(Vec::new()),
+            current: RefCell::new(String::new()),
+            loading: Cell::new(false),
+            client: client.clone(),
+            updating: updating.clone(),
+        });
+        let weak = Rc::downgrade(&models);
+        models.row.connect_selected_notify(move |row| {
+            let Some(models) = weak.upgrade() else {
+                return;
+            };
+            if models.updating.get() {
+                return;
+            }
+            let id = models.ids.borrow().get(row.selected() as usize).cloned();
+            match id {
+                Some(id) => {
+                    row.set_subtitle(&head_model_subtitle());
+                    send(&models.client, row, Command::HeadModel(id));
+                }
+                None => {
+                    models.select_current();
+                    models.load();
+                }
+            }
+        });
+        models
+    }
+
+    /// Show the models of `state`, the one in use selected; called with the
+    /// shared `updating` flag set.
+    fn sync(&self, state: &State) {
+        let ids: Vec<String> = state.head_models.iter().map(|(id, _)| id.clone()).collect();
+        if *self.ids.borrow() != ids {
+            let mut labels: Vec<String> = state
+                .head_models
+                .iter()
+                .map(|(id, name)| match id.as_str() {
+                    "Neumann KU100" => tr("Neumann KU100 (default)"),
+                    _ if id.starts_with("sofa:") => tr("Own file: {name}").replace("{name}", name),
+                    _ => name.clone(),
+                })
+                .collect();
+            labels.push(tr("Load SOFA file…"));
+            let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+            self.labels.splice(0, self.labels.n_items(), &labels);
+            *self.ids.borrow_mut() = ids;
+        }
+        *self.current.borrow_mut() = state.head_model.clone();
+        self.select_current();
+    }
+
+    fn select_current(&self) {
+        let index = self
+            .ids
+            .borrow()
+            .iter()
+            .position(|id| *id == *self.current.borrow());
+        if let Some(index) = index {
+            let updating = self.updating.replace(true);
+            self.row.set_selected(index as u32);
+            self.updating.set(updating);
+        }
+    }
+
+    /// Choose a SOFA file and make it the head model. The focus comes back
+    /// to the row when the dialog closes; the subtitle says how it goes.
+    fn load(self: &Rc<Self>) {
+        let Some(window) = self.row.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        if self.loading.get() {
+            return;
+        }
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(&tr("SOFA files")));
+        filter.add_suffix("sofa");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("Load SOFA file"))
+            .filters(&filters)
+            .modal(true)
+            .build();
+        // Where a SOFA file from a database or a measurement service lands.
+        if let Some(downloads) =
+            glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
+        {
+            dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
+        }
+        let models = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let file = dialog.open_future(Some(&window)).await;
+            models.row.grab_focus();
+            let Ok(file) = file else {
+                return;
+            };
+            let shown = file
+                .basename()
+                .map(|name| name.display().to_string())
+                .unwrap_or_default();
+            let Some(path) = file
+                .path()
+                .and_then(|path| path.to_str().map(str::to_string))
+            else {
+                return models.tell(
+                    &tr("“{file}” is not a file on this computer. Choose a SOFA file saved here.")
+                        .replace("{file}", &shown),
+                );
+            };
+            let Some(client) = models.client.upgrade() else {
+                return;
+            };
+            models.loading.set(true);
+            models.tell(&tr("Building the head model from “{file}”…").replace("{file}", &shown));
+            let loaded = client.load_head_model(&path).await;
+            models.loading.set(false);
+            // The daemon says why it refused a file, in its log; the person
+            // reads what to do.
+            let refused = matches!(&loaded, Err(zbus::Error::FDO(error))
+                if matches!(**error, zbus::fdo::Error::InvalidArgs(_)));
+            match (loaded, refused) {
+                (Ok(_), _) => {
+                    models.row.set_subtitle(&head_model_subtitle());
+                    models.announce(&tr("Head model “{file}” in use").replace("{file}", &shown));
+                }
+                (Err(_), true) => models.tell(
+                    &tr("“{file}” is not a SOFA file of head measurements BigSound can use, or it is damaged. Choose another SOFA file.")
+                        .replace("{file}", &shown),
+                ),
+                (Err(error), false) => models.tell(
+                    &tr("Could not load “{file}”: {error}")
+                        .replace("{file}", &shown)
+                        .replace("{error}", &error.to_string()),
+                ),
+            }
+        });
+    }
+
+    /// Say `text` in the subtitle and to a screen reader.
+    fn tell(&self, text: &str) {
+        self.row.set_subtitle(text);
+        self.announce(text);
+    }
+
+    fn announce(&self, text: &str) {
+        self.row
+            .upcast_ref::<gtk::Widget>()
+            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+}
+
+fn head_model_subtitle() -> String {
+    tr("Measurements used in Natural and Intense. Changing it pauses the sound for a moment.")
+}
+
 /// The head models in full, so the row's subtitle wraps instead of the
-/// model shortening; in the `list`, a check mark on the model in use.
-fn head_model_factory(list: bool) -> gtk::SignalListItemFactory {
+/// model shortening; in the `list` of `labels`, a check mark on the model
+/// in use and a separator above the last item, which loads a SOFA file.
+fn head_model_factory(list: Option<gtk::StringList>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
+    let listed = list.is_some();
     factory.connect_setup(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let child = gtk::Box::builder().spacing(6).build();
-        child.append(&gtk::Label::builder().xalign(0.0).hexpand(true).build());
-        if list {
-            let check = gtk::Image::builder()
-                .icon_name("object-select-symbolic")
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build();
-            item.bind_property("selected", &check, "opacity")
-                .transform_to(|_, selected: bool| Some(f64::from(u8::from(selected))))
-                .sync_create()
-                .build();
-            child.append(&check);
+        let line = gtk::Box::builder().spacing(6).build();
+        line.append(&gtk::Label::builder().xalign(0.0).hexpand(true).build());
+        if !listed {
+            item.set_child(Some(&line));
+            return;
         }
+        let check = gtk::Image::builder()
+            .icon_name("object-select-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        item.bind_property("selected", &check, "opacity")
+            .transform_to(|_, selected: bool| Some(f64::from(u8::from(selected))))
+            .sync_create()
+            .build();
+        line.append(&check);
+        let child = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        child.append(
+            &gtk::Separator::builder()
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        child.append(&line);
         item.set_child(Some(&child));
     });
-    factory.connect_bind(|_, item| {
+    factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
@@ -379,9 +550,21 @@ fn head_model_factory(list: bool) -> gtk::SignalListItemFactory {
             .map(|text| text.string())
             .unwrap_or_default();
         item.set_accessible_label(&text);
-        if let Some(label) = item
-            .child()
-            .and_then(|child| child.first_child())
+        let Some(child) = item.child() else {
+            return;
+        };
+        let line = match &list {
+            Some(labels) => {
+                let separator = child.first_child();
+                if let Some(separator) = &separator {
+                    separator.set_visible(item.position() + 1 == labels.n_items());
+                }
+                separator.and_then(|separator| separator.next_sibling())
+            }
+            None => Some(child),
+        };
+        if let Some(label) = line
+            .and_then(|line| line.first_child())
             .and_downcast::<gtk::Label>()
         {
             label.set_text(&text);
