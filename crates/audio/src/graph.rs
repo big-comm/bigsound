@@ -375,6 +375,11 @@ pub struct Graph {
     /// WirePlumber's settings as `sm-settings` holds them: every key
     /// with its JSON value, defaults included.
     settings: HashMap<String, String>,
+    /// The `route-settings` metadata, where the session manager keeps the
+    /// level it gives every new notification sound; `None` when it keeps none.
+    route_settings: Option<GlobalId>,
+    /// That level, once it has been stored.
+    system_sounds: Option<Volume>,
 }
 
 /// How far a walk may go before the graph is assumed to be lying.
@@ -638,6 +643,36 @@ impl Graph {
         self.settings.get(key)?.trim().parse().ok()
     }
 
+    /// Note the metadata that keeps the level of notification sounds, or that
+    /// there is none.
+    pub fn set_route_settings(&mut self, metadata: Option<GlobalId>) {
+        self.route_settings = metadata;
+        if metadata.is_none() {
+            self.system_sounds = None;
+        }
+    }
+
+    /// Note the stored level of notification sounds; `None` forgets it.
+    pub fn set_system_sounds(&mut self, volume: Option<Volume>) {
+        self.system_sounds = volume;
+    }
+
+    /// The level every notification sound starts at: what the session manager
+    /// stored, else its default for a new stream, in stereo. `None` when it
+    /// keeps no such level.
+    #[must_use]
+    pub fn system_sounds(&self) -> Option<Volume> {
+        self.route_settings?;
+        Some(self.system_sounds.clone().unwrap_or_else(|| {
+            let level = self
+                .settings
+                .get("node.stream.default-playback-volume")
+                .and_then(|value| value.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            Volume::stereo(level)
+        }))
+    }
+
     /// The output everything plays to unless it said otherwise.
     #[must_use]
     pub fn default_sink(&self) -> Option<&Node> {
@@ -705,6 +740,9 @@ impl Graph {
         self.active_profiles.remove(&id);
         self.bluetooth_codecs.remove(&id);
         self.bluetooth_codec.remove(&id);
+        if self.route_settings == Some(id) {
+            self.set_route_settings(None);
+        }
         // A node that goes away takes its ports and links with it. PipeWire does
         // send the removals, but not always before the next question is asked,
         // and a link to a node that is gone is a path to nowhere.

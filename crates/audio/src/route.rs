@@ -99,6 +99,93 @@ impl Volume {
     }
 }
 
+/// The positions [`channel_abbreviation`] spells, by SPA's numbers.
+const NAMED_POSITIONS: [u32; 10] = [
+    spa::sys::SPA_AUDIO_CHANNEL_MONO,
+    spa::sys::SPA_AUDIO_CHANNEL_FL,
+    spa::sys::SPA_AUDIO_CHANNEL_FR,
+    spa::sys::SPA_AUDIO_CHANNEL_FC,
+    spa::sys::SPA_AUDIO_CHANNEL_LFE,
+    spa::sys::SPA_AUDIO_CHANNEL_SL,
+    spa::sys::SPA_AUDIO_CHANNEL_SR,
+    spa::sys::SPA_AUDIO_CHANNEL_RC,
+    spa::sys::SPA_AUDIO_CHANNEL_RL,
+    spa::sys::SPA_AUDIO_CHANNEL_RR,
+];
+
+impl Volume {
+    /// Both front channels at one linear level.
+    #[must_use]
+    pub(crate) fn stereo(level: f32) -> Self {
+        Self {
+            channels: vec![level; 2],
+            muted: false,
+            positions: vec![
+                spa::sys::SPA_AUDIO_CHANNEL_FL,
+                spa::sys::SPA_AUDIO_CHANNEL_FR,
+            ],
+        }
+    }
+
+    /// A level the session manager stored for a kind of stream, as the
+    /// `route-settings` metadata carries it:
+    /// `{"mute":false,"volumes":[0.5,0.5],"channels":["FL","FR"]}`. An older
+    /// entry has one `volume` in place of `volumes`.
+    #[must_use]
+    pub(crate) fn from_stored(json: &str) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_str(json).ok()?;
+        let channels: Vec<f32> = match value.get("volumes").and_then(|it| it.as_array()) {
+            Some(levels) => levels
+                .iter()
+                .map(|level| level.as_f64().map(|level| level as f32))
+                .collect::<Option<_>>()?,
+            None => vec![value.get("volume")?.as_f64()? as f32; 2],
+        };
+        if channels.is_empty() {
+            return None;
+        }
+        let positions = value
+            .get("channels")
+            .and_then(|it| it.as_array())
+            .and_then(|names| {
+                names
+                    .iter()
+                    .map(|name| {
+                        let name = name.as_str()?;
+                        NAMED_POSITIONS
+                            .into_iter()
+                            .find(|position| channel_abbreviation(*position) == Some(name))
+                    })
+                    .collect::<Option<Vec<u32>>>()
+            })
+            .filter(|positions| positions.len() == channels.len())
+            .unwrap_or_default();
+        Some(Self {
+            muted: value
+                .get("mute")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            channels,
+            positions,
+        })
+    }
+
+    /// This level as [`Self::from_stored`] reads it.
+    #[must_use]
+    pub(crate) fn stored(&self) -> String {
+        let mut value = serde_json::json!({ "mute": self.muted, "volumes": self.channels });
+        let names: Option<Vec<&str>> = self
+            .positions
+            .iter()
+            .map(|position| channel_abbreviation(*position))
+            .collect();
+        if let Some(names) = names.filter(|names| names.len() == self.channels.len()) {
+            value["channels"] = serde_json::json!(names);
+        }
+        value.to_string()
+    }
+}
+
 /// A channel position of [`Volume::positions`] as `audio.position` spells it:
 /// "FL", "LFE". `None` for the positions past 7.1 surround.
 #[must_use]
@@ -906,6 +993,24 @@ mod tests {
             base_volume: 1.0,
             latency_offset_ns: 0,
             codecs: None,
+        }
+    }
+
+    /// What pipewire-pulse and WirePlumber store for notification sounds,
+    /// read and written back in the same shape.
+    #[test]
+    fn stored_level_round_trips() {
+        let stored =
+            Volume::from_stored(r#"{"mute":true,"volumes":[0.125,0.25],"channels":["FL","FR"]}"#)
+                .expect("a stored level");
+        assert_eq!(stored.channels, [0.125, 0.25]);
+        assert!(stored.muted);
+        assert_eq!(stored.positions, Volume::stereo(0.0).positions);
+        assert_eq!(Volume::from_stored(&stored.stored()), Some(stored));
+        let older = Volume::from_stored(r#"{"volume":0.5}"#).expect("one volume");
+        assert_eq!((older.channels, older.muted), (vec![0.5, 0.5], false));
+        for broken in ["", "[]", r#"{"volumes":[]}"#, r#"{"volumes":["loud"]}"#] {
+            assert_eq!(Volume::from_stored(broken), None, "{broken}");
         }
     }
 

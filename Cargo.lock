@@ -219,6 +219,7 @@ dependencies = [
  "flume",
  "log",
  "pipewire",
+ "serde_json",
 ]
 
 [[package]]

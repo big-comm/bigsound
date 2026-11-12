@@ -222,6 +222,22 @@ pub enum AudioCommand {
         /// [`crate::Volume::MAX_PERCENT`].
         channels: Vec<f32>,
     },
+    /// Put the level every notification sound starts at at this percentage.
+    SetSystemSoundsVolume {
+        /// 0–100, and up to [`crate::Volume::MAX_PERCENT`] beyond it.
+        percent: f64,
+    },
+    /// Silence notification sounds, or let them back.
+    SetSystemSoundsMuted {
+        /// `true` silences.
+        muted: bool,
+    },
+    /// Put exact linear levels on the channels of notification sounds.
+    SetSystemSoundsChannels {
+        /// One linear level per channel, kept under
+        /// [`crate::Volume::MAX_PERCENT`].
+        channels: Vec<f32>,
+    },
     /// Play a one-second tone on one channel of an output, a low one on the
     /// subwoofer. It stops by itself; a new one replaces any still playing.
     /// While it plays the graph has a node named [`crate::TEST_TONE_NODE`].
@@ -611,6 +627,9 @@ fn connect(
                             Some("sm-settings") => {
                                 watch_settings(&building, &core, &registry, global);
                             }
+                            Some("route-settings") => {
+                                watch_route_settings(&building, &core, &registry, global);
+                            }
                             Some("persistent-sm-settings") => hold_metadata(
                                 &building,
                                 &registry,
@@ -806,6 +825,24 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 .monitor_volume_of(*node)
                 .map(|volume| volume.with_channels(channels));
             write_monitor(building, *node, level);
+        }
+        AudioCommand::SetSystemSoundsVolume { percent } => {
+            let level = building.graph.borrow().system_sounds();
+            write_system_sounds(building, level.map(|volume| volume.at_percent(*percent)));
+        }
+        AudioCommand::SetSystemSoundsMuted { muted } => {
+            let level = building.graph.borrow().system_sounds();
+            write_system_sounds(
+                building,
+                level.map(|volume| crate::Volume {
+                    muted: *muted,
+                    ..volume
+                }),
+            );
+        }
+        AudioCommand::SetSystemSoundsChannels { channels } => {
+            let level = building.graph.borrow().system_sounds();
+            write_system_sounds(building, level.map(|volume| volume.with_channels(channels)));
         }
         AudioCommand::TestTone { device, position } => test_tone(building, *device, *position),
         AudioCommand::End { node } => {
@@ -1485,6 +1522,71 @@ fn watch_settings(
             name: "sm-settings",
         },
     );
+}
+
+/// The key where WirePlumber keeps the level of notification sounds, which
+/// pavucontrol calls System Sounds.
+const SYSTEM_SOUNDS: &str = "restore.stream.Output/Audio.media.role:Notification";
+
+/// Follow the level the session manager gives notification sounds.
+fn watch_route_settings(
+    building: &Rc<Building>,
+    core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
+    global: &pw::registry::GlobalObject<&DictRef>,
+) {
+    let Ok(metadata) = registry.bind::<pw::metadata::Metadata, _>(global) else {
+        return;
+    };
+    let listener = metadata
+        .add_listener_local()
+        .property({
+            let building = building.clone();
+            let core = core.clone();
+            move |_subject, key, _type, value| {
+                // No key clears the whole object.
+                if key.is_some_and(|key| key != SYSTEM_SOUNDS) {
+                    return 0;
+                }
+                building
+                    .graph
+                    .borrow_mut()
+                    .set_system_sounds(value.and_then(crate::Volume::from_stored));
+                building.changed(&core);
+                0
+            }
+        })
+        .register();
+    building
+        .graph
+        .borrow_mut()
+        .set_route_settings(Some(global.id));
+    building.changed(core);
+    building.watched.borrow_mut().insert(
+        global.id,
+        Watched::Metadata {
+            _listener: listener,
+            proxy: metadata,
+            name: "route-settings",
+        },
+    );
+}
+
+/// Store the level of notification sounds; WirePlumber gives it to every new
+/// one.
+fn write_system_sounds(building: &Building, level: Option<crate::Volume>) {
+    let Some(level) = level else {
+        log::info!("audio: the server keeps no level for notification sounds");
+        return;
+    };
+    with_metadata(building, "route-settings", |metadata| {
+        metadata.set_property(
+            0,
+            SYSTEM_SOUNDS,
+            Some("Spa:String:JSON"),
+            Some(&level.stored()),
+        );
+    });
 }
 
 /// Keep a metadata object to write to, without reading it.
