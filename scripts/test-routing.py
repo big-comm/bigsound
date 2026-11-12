@@ -559,6 +559,23 @@ def scenario(m):
     print('ok - a Bluetooth device keeps its limiter on at -1.5 dB under a 0 dB profile, and status says so')
     m.cli('profile', 'apply', 'Bluetooth')
     m.expect(SPEAKER, 'the Bluetooth profile again on the speaker', others=[SPEAKER])
+
+    # A Bluetooth headphone that declares itself a speaker: the person says
+    # it is a headphone, and Automático picks Headphones for it.
+    assert 'kind: taken for a speaker' in m.cli('status'), m.cli('status')
+    m.cli('profile', 'auto')
+    assert 'choice: automatic' in m.cli('status')
+    m.cli('device', 'headphone', SPEAKER)
+    m.wait_for(lambda: m.cli('profile', 'active').strip() == 'Headphones'
+               and m.graph_holds(SPEAKER, dict(m.profiles['Headphones'], **{'bigloud:limiter': 1, 'bigloud:ceiling_db': -1.5})),
+               'the speaker taken for a headphone plays Headphones, its limiter held for Bluetooth')
+    status = m.cli('status')
+    assert 'kind:' not in status and 'choice: automatic' in status, status
+    print('ok - a Bluetooth output taken for a headphone plays the Headphones profile in Automático')
+    m.cli('device', 'unset', SPEAKER)
+    m.cli('device', 'dismiss', SPEAKER)
+    assert 'kind:' not in m.cli('status')
+    m.expect(SPEAKER, 'back to its kind: the Bluetooth profile, and the question dismissed', others=[SPEAKER])
     m.sound_menu(LAPTOP)
     m.expect(LAPTOP, 'laptop chosen again: it stays the output and the speaker keeps its own profile',
              others=[SPEAKER])

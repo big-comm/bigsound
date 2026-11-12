@@ -230,8 +230,12 @@ def main(target):
             start(['pw-cat', '--playback', '--target', NULL, str(silence(600))], 'null-player')
             wait_for(lambda: 'bigbass_l:mix' in live_controls(NULL), 'BigSound graph in the null device')
             wait_for(lambda: 'graph: live' in cli('status'), 'live graph reported')
-            assert len(cli('list').splitlines()) == 26
-            assert len(cli('profile', 'list').splitlines()) == 15
+            # 26 controls and the depth alias.
+            assert len(cli('list').splitlines()) == 27
+            # Profiles installed on the host (/usr/share/bigsound/profiles)
+            # are listed too.
+            bundle = {json.loads(p.read_text())['name'] for p in (root / 'crates/daemon/data/profiles').glob('*.json')}
+            assert len(bundle) == 6 and bundle <= set(cli('profile', 'list').splitlines())
 
             cli('set', 'bigbass:mix', '0.25')
             assert float(cli('get', 'bigbass:mix')) == .25
@@ -239,7 +243,7 @@ def main(target):
                      'live control update on both channels')
             for value in ('nan', 'inf', '-0.1', '1.1'):
                 cli('set', 'bigbass:mix', value, ok=False)
-            for name in ('../private', 'a/b', ' ', 'x' * 65):
+            for name in (' ', ' lead', 'x' * 65, 'tab\there'):
                 cli('profile', 'save', name, ok=False)
 
             def profile_is_live(params):
@@ -250,6 +254,36 @@ def main(target):
                         if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
                             return False
                 return True
+
+            # Depth: Suave is the crossfeed, Natural and Intensa the HRTF modes.
+            assert float(cli('get', 'depth')) == 3
+            for depth, controls in ((1, {'bigcross:amount': .4, 'bigcross:cutoff_hz': 720, 'bigcross:delay_us': 69,
+                                         'bighrtf:mode': 0}),
+                                    (2, {'bigcross:amount': 0, 'bighrtf:mode': 1}),
+                                    (3, {'bigcross:amount': 0, 'bighrtf:mode': 2}),
+                                    (0, {'bigcross:amount': 0, 'bighrtf:mode': 0})):
+                cli('set', 'depth', str(depth))
+                assert float(cli('get', 'depth')) == depth
+                wait_for(lambda: profile_is_live(controls), f'depth {depth} live')
+            for value in ('4', '-1', 'nan'):
+                cli('set', 'depth', value, ok=False)
+            print('Depth: off, Suave, Natural and Intensa set the crossfeed and HRTF controls live')
+
+            # Automático and the person's choice; the null device declares no
+            # form factor, so Automático plays BigSound on it.
+            assert 'choice: automatic' in cli('status')
+            cli('profile', 'apply', 'Headphones')
+            assert 'choice: chosen; automatic would play BigSound' in cli('status')
+            cli('profile', 'auto')
+            assert cli('profile', 'active') == 'BigSound' and 'choice: automatic' in cli('status')
+            cli('device', 'headphone', NULL)
+            assert cli('profile', 'active') == 'Headphones' and 'choice: automatic' in cli('status')
+            cli('device', 'unset', NULL)
+            assert cli('profile', 'active') == 'BigSound'
+            for args in (('headphone', 'a\nb'), ('dismiss', '')):
+                cli('device', *args, ok=False)
+            print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
+
             for name in cli('profile', 'list').splitlines():
                 cli('profile', 'apply', name)
                 params = json.loads(cli('profile', 'show', name))['params']
@@ -279,10 +313,35 @@ def main(target):
                 assert line in doctor.stdout, doctor.stdout
             assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
             print('Doctor:\n' + doctor.stdout.rstrip())
+            # Presets: any name, in a file named after it, with the target in
+            # use as base; renaming rewrites that file, and an imported copy
+            # takes a free name.
+            last = cli('profile', 'active')
+            cli('profile', 'apply', 'Headphones')
             cli('profile', 'save', 'QA Mix')
-            assert (profiles / '99-user-QA Mix.json').is_file()
-            cli('profile', 'delete', 'QA Mix')
-            assert not (profiles / '99-user-QA Mix.json').exists()
+            saved = profiles / '99-user-qa-mix.json'
+            assert json.loads(saved.read_text())['name'] == 'QA Mix'
+            cli('profile', 'rename', 'QA Mix', 'Filmes no sofá')
+            assert json.loads(saved.read_text())['name'] == 'Filmes no sofá'
+            listed = cli('profile', 'list').splitlines()
+            assert 'Filmes no sofá' in listed and 'QA Mix' not in listed
+            exported = tmp / 'filmes.bigsound.json'
+            exported.write_text(cli('profile', 'show', 'Filmes no sofá'))
+            assert json.loads(exported.read_text())['base'] == 'fones'
+            assert cli('profile', 'import', str(exported)) == 'Filmes no sofá (2)'
+            broken = tmp / 'broken.bigsound.json'
+            broken.write_text(exported.read_text().replace('"bigloud:release_ms": 10.0', '"bigloud:release_ms": 900.0'))
+            assert broken.read_text() != exported.read_text()
+            cli('profile', 'import', str(broken), ok=False)
+            cli('profile', 'save', '../private')
+            assert (profiles / '99-user-private.json').is_file()
+            cli('profile', 'delete', 'BigSound', ok=False)
+            for preset in ('Filmes no sofá', 'Filmes no sofá (2)', '../private'):
+                cli('profile', 'delete', preset)
+            listed = cli('profile', 'list').splitlines()
+            assert not list(profiles.glob('99-user-*')) and not any('Filmes' in n or 'private' in n for n in listed)
+            cli('profile', 'apply', last)
+            wait_for(lambda: profile_is_live(params), 'the last profile live again')
             with ThreadPoolExecutor(max_workers=8) as pool:
                 list(pool.map(lambda i: cli('set', 'bigbass:mix', str(i / 100)), range(40)))
             cli('set', 'bigbass:mix', '0.31')
@@ -310,7 +369,7 @@ def main(target):
                 wait_for(lambda: profile_is_live(previous), 'restored live tuning in the new graph')
                 player.terminate()
                 player.wait(timeout=5)
-            print('D-Bus/PipeWire: 26 controls, 15 profiles, invalid input, persistence, 40 concurrent writes, '
+            print('D-Bus/PipeWire: 26 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
                   'failed-write rollback, plugin faults and a device coming back 26 times OK')
 
             # Real processed audio, read from the pipe device.
