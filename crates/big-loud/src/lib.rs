@@ -186,7 +186,6 @@ struct Compressor {
     detector: PeakHold,
     threshold_db: f32,
     ratio: f32,
-    knee_db: f32,
     makeup_db: Smoothed,
     attack_coef: f32,
     release_coef: f32,
@@ -200,15 +199,15 @@ struct Compressor {
 }
 
 impl Compressor {
-    fn new(sample_rate: f32, attack_ms: f32, release_ms: f32) -> Self {
+    /// Unity until [`Self::set_amount`].
+    fn new(sample_rate: f32) -> Self {
         Self {
             detector: PeakHold::new(sample_rate, DETECTOR_HOLD_MS, DETECTOR_RELEASE_MS),
-            threshold_db: -18.0,
-            ratio: 3.0,
-            knee_db: 6.0,
+            threshold_db: THRESHOLD_AT_ZERO_DB,
+            ratio: RATIO_AT_ZERO,
             makeup_db: Smoothed::new(sample_rate, 0.0),
-            attack_coef: one_pole_coef(sample_rate, attack_ms),
-            release_coef: one_pole_coef(sample_rate, release_ms),
+            attack_coef: one_pole_coef(sample_rate, COMPRESSOR_ATTACK_MS),
+            release_coef: one_pole_coef(sample_rate, COMPRESSOR_RELEASE_MS),
             gain_db: 0.0,
             power: 0.0,
             power_coef: one_pole_coef(sample_rate, FLOOR_RMS_MS),
@@ -234,7 +233,6 @@ impl Compressor {
         let a = amount.clamp(0.0, 1.0);
         self.threshold_db = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * a;
         self.ratio = RATIO_AT_ZERO + RATIO_RANGE * a;
-        self.knee_db = KNEE_DB;
 
         // Expected gain reduction for a 0 dBFS input peak, in dB.
         let max_over = -self.threshold_db;
@@ -251,7 +249,7 @@ impl Compressor {
 
         // Soft-knee gain reduction calculation.
         let over = peak_db - self.threshold_db;
-        let half_knee = self.knee_db * 0.5;
+        let half_knee = KNEE_DB * 0.5;
         let target_gr_db = if over <= -half_knee {
             0.0
         } else if over >= half_knee {
@@ -259,7 +257,7 @@ impl Compressor {
         } else {
             // Quadratic in the knee region — smooth onset.
             let x = over + half_knee;
-            let factor = (x * x) / (2.0 * self.knee_db);
+            let factor = (x * x) / (2.0 * KNEE_DB);
             -factor * (1.0 - 1.0 / self.ratio)
         };
 
@@ -485,7 +483,7 @@ impl LoudnessProcessor {
             "unsupported sample rate"
         );
         let mut s = Self {
-            compressor: Compressor::new(sample_rate, COMPRESSOR_ATTACK_MS, COMPRESSOR_RELEASE_MS),
+            compressor: Compressor::new(sample_rate),
             limiter: LookaheadLimiter::new(sample_rate, -1.0, 50.0),
             bypass: false,
             mix: Smoothed::new(sample_rate, 1.0),
