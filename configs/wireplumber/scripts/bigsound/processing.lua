@@ -11,9 +11,9 @@
 -- so without it the canceller subtracts an echo the speakers never played.
 --
 -- Each graph holds the impulse responses of one head model (the
--- "bigsound.hrtf-models" section). The daemon names the model of a node in
--- the "bigsound" metadata (subject 0), and this script answers once the
--- graph holding it is loaded:
+-- "bigsound.hrtf-models" section, or a SOFA file the person loaded). The
+-- daemon names the model of a node in the "bigsound" metadata (subject 0),
+-- and this script answers once the graph holding it is loaded:
 --
 --   hrtf.model.<object.serial>  = <name>   written by the daemon; absent
 --                                          for the first model
@@ -86,10 +86,29 @@ local function metadata (source)
   }
 end
 
+-- A SOFA file the person loaded is the model "sofa:<sha256>"; the daemon
+-- builds its impulse responses in $XDG_DATA_HOME/bigsound/hrtf/<sha256>/.
+local data_home = os.getenv ("XDG_DATA_HOME")
+if data_home == nil or data_home:sub (1, 1) ~= "/" then
+  data_home = (os.getenv ("HOME") or "") .. "/.local/share"
+end
+
+-- The graph of model `name`, or nil for a name that is no model.
+local function graph_of (name)
+  local sha256 = name:match ("^sofa:(" .. string.rep ("[0-9a-f]", 64) .. ")$")
+  if graphs [name] == nil and sha256 then
+    -- Escaped for the JSON string it lands in, then for gsub.
+    local hrir = (data_home .. "/bigsound/hrtf/" .. sha256 .. "/hrir")
+        :gsub ('[\\"]', '\\%0')
+    graphs [name] = graph:gsub (default_hrir, (hrir:gsub ("%%", "%%%%")))
+  end
+  return graphs [name]
+end
+
 -- The head model the daemon names for node `key`, else the first.
 local function model_of (meta, key)
   local name = meta and meta:find (0, "hrtf.model." .. key)
-  if name == nil or graphs [name] then
+  if name == nil or graph_of (name) then
     return name or default_model
   end
   log:warning ("unknown head model '" .. name .. "': loading the first")

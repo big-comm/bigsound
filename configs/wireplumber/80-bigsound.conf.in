@@ -66,7 +66,8 @@ wireplumber.profiles = {
 
 # Head models of the HRTF stage, by the name the daemon gives each graph:
 # the prefix of their natural and intense impulse responses. The graph
-# below holds the first one's; processing.lua swaps in another's files.
+# below holds the first one's; processing.lua swaps in another's files,
+# or those the daemon built from a SOFA file the person loaded.
 bigsound.hrtf-models = [
     { name = "Neumann KU100", hrir = "__BIGSOUND_HRIR_DIR__/sadie-d1" }
     { name = "KEMAR",         hrir = "__BIGSOUND_HRIR_DIR__/sadie-d2" }

@@ -239,6 +239,7 @@ name = "bigsound-daemon"
 version = "0.7.3"
 dependencies = [
  "anyhow",
+ "glib",
  "libc",
  "regex",
  "serde",

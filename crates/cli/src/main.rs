@@ -79,7 +79,8 @@ enum Cmd {
     /// Print every parameter with its current value
     Show,
     /// Print the HRTF head model, or play another ("Neumann KU100",
-    /// "KEMAR"); the graph loads again, so the sound pauses for a moment
+    /// "KEMAR", or "sofa:<sha256>" of a SOFA file loaded in the app); the
+    /// graph loads again, so the sound pauses for a moment
     HeadModel { name: Option<String> },
     /// Profile management
     Profile {
@@ -488,16 +489,15 @@ async fn run(cli: Cli) -> Result<()> {
                 println!("renamed user preset '{old}' to '{new}'");
             }
             ProfileCmd::Import { file } => {
-                use std::io::Read;
-                // One byte past the daemon's limit, so it reports the size.
-                let mut json = String::new();
-                std::fs::File::open(&file)
-                    .and_then(|f| f.take(65537).read_to_string(&mut json))
-                    .with_context(|| format!("reading {}", file.display()))?;
+                // The daemon reads the file: a SOFA file in it can be larger
+                // than a D-Bus message.
+                let opened = std::fs::File::open(&file)
+                    .with_context(|| format!("opening {}", file.display()))?;
+                let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened));
                 let name: String = proxy
-                    .call("ImportProfile", &(json.as_str(),))
+                    .call("ImportProfileFile", &(fd,))
                     .await
-                    .with_context(|| format!("ImportProfile({})", file.display()))?;
+                    .with_context(|| format!("ImportProfileFile({})", file.display()))?;
                 println!("{name}");
             }
             ProfileCmd::Save { name } => {

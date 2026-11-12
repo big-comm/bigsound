@@ -84,6 +84,13 @@ impl Adjustments {
         true
     }
 
+    /// Replace each head model with what `stored` makes of it.
+    pub fn map_head_models(&mut self, stored: impl Fn(super::HeadModel) -> super::HeadModel) {
+        for entry in &mut self.devices {
+            entry.head_model = entry.head_model.take().map(&stored);
+        }
+    }
+
     /// Point the devices that play profile `old` to `new`. Returns whether
     /// any did.
     pub fn rename_profile(&mut self, old: &str, new: &str) -> bool {

@@ -45,8 +45,14 @@
 //!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
 //!   SetVoiceProgram(name, bool)  → clean a program's streams from now on
 //!   SetVoiceSetting(name, value) → the filter's model, intensity, channels
-//!   SetHeadModel(name)           → the HRTF head model of the device in
-//!                                  use: "Neumann KU100" or "KEMAR"
+//!   SetHeadModel(id)             → the HRTF head model of the device in
+//!                                  use: "Neumann KU100", "KEMAR" or
+//!                                  "sofa:<sha256>" of a SOFA file loaded
+//!   LoadHeadModel(path) → id     → store a SOFA file, build its impulse
+//!                                  responses and play them
+//!   GetHeadModelFile(id) → fd    → the SOFA file of a loaded head model
+//!   ImportProfileFile(fd) → name → ImportProfile for a file, which may
+//!                                  carry a SOFA file
 //!   property ActiveProfile
 
 // Caller-identity note: this daemon registers on the D-Bus session bus,
@@ -60,8 +66,11 @@
 mod adjustments;
 mod command;
 mod faults;
+mod heads;
+mod hrir;
 mod pipewire;
 mod pulse;
+mod sofa;
 mod voice;
 use command::tool;
 
@@ -176,13 +185,11 @@ const MODE_GAINS: [[f64; 5]; 3] = [
     [0.0, 0.0, 0.0, 1.0, 1.0],
 ];
 
-/// The measured head whose impulse responses the HRTF stage plays. Each
-/// graph holds one model's; switching loads the graph again (see
-/// `pipewire::model_key`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-enum HeadModel {
+/// A head model that comes with BigSound, by the name profiles, D-Bus and
+/// the WirePlumber configuration use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Bundled {
     /// SADIE II subject D1.
-    #[default]
     #[serde(rename = "Neumann KU100")]
     Ku100,
     /// SADIE II subject D2.
@@ -190,27 +197,113 @@ enum HeadModel {
     Kemar,
 }
 
-impl HeadModel {
-    /// The name profiles, D-Bus and the WirePlumber configuration use.
+impl Bundled {
+    const ALL: [Bundled; 2] = [Bundled::Ku100, Bundled::Kemar];
+
     fn name(self) -> &'static str {
         match self {
-            HeadModel::Ku100 => "Neumann KU100",
-            HeadModel::Kemar => "KEMAR",
+            Bundled::Ku100 => "Neumann KU100",
+            Bundled::Kemar => "KEMAR",
         }
-    }
-
-    fn from_name(name: &str) -> Option<Self> {
-        [HeadModel::Ku100, HeadModel::Kemar]
-            .into_iter()
-            .find(|model| model.name() == name)
     }
 }
 
-/// A profile's HRTF stage: `{ "model": "KEMAR" }`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// The measured head whose impulse responses the HRTF stage plays. Each
+/// graph holds one model's; switching loads the graph again (see
+/// `pipewire::model_key`). Stored as a bundled model's name or as
+/// `{"sofa": {"name": …, "sha256": …}}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum HeadModel {
+    Bundled(Bundled),
+    /// A SOFA file the person loaded (see `heads.rs`).
+    Own {
+        sofa: heads::Sofa,
+    },
+}
+
+impl Default for HeadModel {
+    fn default() -> Self {
+        HeadModel::Bundled(Bundled::Ku100)
+    }
+}
+
+impl HeadModel {
+    /// What SetHeadModel takes and the WirePlumber metadata carries: a
+    /// bundled model's name, or `sofa:` and the file's sha256.
+    fn id(&self) -> String {
+        match self {
+            HeadModel::Bundled(model) => model.name().to_string(),
+            HeadModel::Own { sofa } => format!("sofa:{}", sofa.sha256),
+        }
+    }
+
+    /// The model `id` names, when it is bundled or stored.
+    fn from_id(id: &str) -> Option<Self> {
+        match id.strip_prefix("sofa:") {
+            Some(sha256) => heads::find(sha256).map(|sofa| HeadModel::Own { sofa }),
+            None => Bundled::ALL
+                .into_iter()
+                .find(|model| model.name() == id)
+                .map(HeadModel::Bundled),
+        }
+    }
+
+    /// `self` as stored, or the default when it names a SOFA file that is
+    /// not; `source` says where it was read.
+    fn or_default(self, source: &std::path::Path) -> Self {
+        let HeadModel::Own { sofa } = &self else {
+            return self;
+        };
+        match heads::find(&sofa.sha256) {
+            Some(sofa) => HeadModel::Own { sofa },
+            None => {
+                eprintln!(
+                    "bigsound-daemon: {}: head model file '{}' ({}) is not in {}; playing the default",
+                    source.display(),
+                    sofa.name,
+                    sofa.sha256,
+                    heads::dir().display()
+                );
+                HeadModel::default()
+            }
+        }
+    }
+}
+
+/// A profile's HRTF stage: `{"model": "KEMAR"}`, or a SOFA file the person
+/// loaded, `{"sofa": {"name": …, "sha256": …}}`. A preset file also carries
+/// that file, base64-encoded, in `sofa.data`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "HrtfFile", into = "HrtfFile")]
 struct Hrtf {
-    #[serde(default)]
     model: HeadModel,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum HrtfFile {
+    Model { model: Bundled },
+    Sofa { sofa: heads::Sofa },
+}
+
+impl From<HrtfFile> for Hrtf {
+    fn from(file: HrtfFile) -> Self {
+        let model = match file {
+            HrtfFile::Model { model } => HeadModel::Bundled(model),
+            HrtfFile::Sofa { sofa } => HeadModel::Own { sofa },
+        };
+        Hrtf { model }
+    }
+}
+
+impl From<Hrtf> for HrtfFile {
+    fn from(hrtf: Hrtf) -> Self {
+        match hrtf.model {
+            HeadModel::Bundled(model) => HrtfFile::Model { model },
+            HeadModel::Own { sofa } => HrtfFile::Sofa { sofa },
+        }
+    }
 }
 
 /// The internal control values that set `public` to a validated `value`.
@@ -360,7 +453,8 @@ struct Profile {
 /// Version 4: profiles hold whether the limiter is on.
 /// Version 5: profiles name their target in `base`.
 /// Version 6: profiles name their head model in `hrtf`.
-const PROFILE_VERSION: u32 = 6;
+/// Version 7: the head model may be a SOFA file, `hrtf.sofa`.
+const PROFILE_VERSION: u32 = 7;
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -441,10 +535,16 @@ fn adjustments_path() -> PathBuf {
 fn load_adjustments() -> adjustments::Adjustments {
     let path = adjustments_path();
     match read_regular_file(&path, 256 * 1024) {
-        Ok(bytes) => adjustments::Adjustments::parse(&bytes).unwrap_or_else(|e| {
-            eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
-            adjustments::Adjustments::default()
-        }),
+        Ok(bytes) => match adjustments::Adjustments::parse(&bytes) {
+            Ok(mut adjustments) => {
+                adjustments.map_head_models(|model| model.or_default(&path));
+                adjustments
+            }
+            Err(e) => {
+                eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
+                adjustments::Adjustments::default()
+            }
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => adjustments::Adjustments::default(),
         Err(e) => {
             eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
@@ -778,6 +878,7 @@ fn load_profiles() -> HashMap<String, Profile> {
                         p.version = PROFILE_VERSION;
                     }
                     sanitise_profile(&mut p, &path);
+                    p.hrtf.model = p.hrtf.model.or_default(&path);
                     map.insert(p.name.clone(), p);
                 }
                 Err(e) => eprintln!("bigsound-daemon: ignoring {}: {e}", path.display()),
@@ -845,8 +946,8 @@ fn restore(
             profile.params.insert(name.clone(), value);
         }
     }
-    if let Some(model) = entry.head_model {
-        profile.hrtf.model = model;
+    if let Some(model) = &entry.head_model {
+        profile.hrtf.model = model.clone();
     }
     (profile, chosen)
 }
@@ -969,12 +1070,12 @@ fn load_head_models(nodes: &mut pipewire::Nodes, models: &[(u64, HeadModel)]) ->
         return Ok(Vec::new());
     };
     let mut changed = Vec::new();
-    for &(serial, model) in models {
-        let key = pipewire::model_key(serial);
-        let name = (model != HeadModel::default()).then(|| model.name());
-        if entries.get(&key).map(String::as_str) != name {
-            pipewire::set_entry(&key, name)?;
-            changed.push((serial, model));
+    for (serial, model) in models {
+        let key = pipewire::model_key(*serial);
+        let id = (*model != HeadModel::default()).then(|| model.id());
+        if entries.get(&key) != id.as_ref() {
+            pipewire::set_entry(&key, id.as_deref())?;
+            changed.push((*serial, model.id()));
         }
     }
     let wanted: BTreeSet<String> = models
@@ -992,13 +1093,12 @@ fn load_head_models(nodes: &mut pipewire::Nodes, models: &[(u64, HeadModel)]) ->
     let deadline = Instant::now() + LIMIT;
     loop {
         *nodes = pipewire::read()?;
-        let loaded = |&(serial, model): &(u64, HeadModel)| {
+        let loaded = |(serial, id): &(u64, String)| {
             nodes
                 .metadata
                 .as_ref()
-                .and_then(|entries| entries.get(&pipewire::loaded_key(serial)))
-                .map(String::as_str)
-                == Some(model.name())
+                .and_then(|entries| entries.get(&pipewire::loaded_key(*serial)))
+                == Some(id)
         };
         if changed.iter().all(loaded) {
             return Ok(changed.iter().map(|&(serial, _)| serial).collect());
@@ -1089,6 +1189,8 @@ struct ServiceInner {
     cache: Mutex<HashMap<String, f64>>,
     /// The head model of the listening device's graph, beside `cache`.
     head_model: Mutex<HeadModel>,
+    /// The SOFA files stored (see `heads.rs`), by name.
+    own_models: Mutex<Vec<heads::Sofa>>,
     profiles: Mutex<HashMap<String, Profile>>,
     /// Serializes changes to the user presets' files.
     presets: Mutex<()>,
@@ -1126,6 +1228,7 @@ impl ServiceInner {
             updates: Mutex::new(()),
             cache: Mutex::new(with_defaults(&HashMap::new())),
             head_model: Mutex::new(HeadModel::default()),
+            own_models: Mutex::new(heads::list()),
             profiles: Mutex::new(load_profiles()),
             presets: Mutex::new(()),
             // PARAMS holds the BigSound profile's values.
@@ -1193,7 +1296,11 @@ impl ServiceInner {
             return;
         };
         let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let model = *self.head_model.lock().unwrap_or_else(|e| e.into_inner());
+        let model = self
+            .head_model
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let Some((changes, head_model)) = self
             .profiles
             .lock()
@@ -1237,7 +1344,11 @@ impl ServiceInner {
             .clone()
             .unwrap_or_default();
         let mut parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let head_model = *self.head_model.lock().unwrap_or_else(|e| e.into_inner());
+        let head_model = self
+            .head_model
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let (profiles, user_profiles, profile_modified) = {
             let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
             let mut names: Vec<String> = profiles.keys().cloned().collect();
@@ -1328,7 +1439,23 @@ impl ServiceInner {
             profiles,
             user_profiles,
             parameters,
-            head_model: head_model.name().to_string(),
+            head_model: head_model.id(),
+            head_models: Bundled::ALL
+                .iter()
+                .map(|model| (model.name().to_string(), model.name().to_string()))
+                .chain(
+                    self.own_models
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .iter()
+                        .map(|sofa| {
+                            (
+                                HeadModel::Own { sofa: sofa.clone() }.id(),
+                                sofa.name.clone(),
+                            )
+                        }),
+                )
+                .collect(),
             device: device.name,
             device_description: device.description,
             device_bluetooth: device.bluetooth,
@@ -1417,7 +1544,11 @@ impl ServiceInner {
     /// `pw-dump` shows once the graphs loaded with another model are back.
     fn push_graphs(&self, graph: &pulse::Graph, nodes: &mut pipewire::Nodes) {
         let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let live_model = *self.head_model.lock().unwrap_or_else(|e| e.into_inner());
+        let live_model = self
+            .head_model
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let default = graph.default_device().and_then(pulse::Sink::node_id);
         let devices = graph
             .devices()
@@ -1432,7 +1563,7 @@ impl ServiceInner {
         let mut graphs = Vec::new();
         for (node, serial, sink) in devices.chain(references) {
             let (values, model) = if sink.node_id() == default {
-                (all_values(&cache), live_model)
+                (all_values(&cache), live_model.clone())
             } else {
                 match self.choice_for(sink) {
                     Some(choice) => (
@@ -1452,7 +1583,7 @@ impl ServiceInner {
         }
         let models: Vec<(u64, HeadModel)> = graphs
             .iter()
-            .filter_map(|&(_, serial, _, _, model)| Some((serial?, model)))
+            .filter_map(|(_, serial, _, _, model)| Some(((*serial)?, model.clone())))
             .collect();
         let reloaded = load_head_models(nodes, &models).unwrap_or_else(|e| {
             eprintln!("bigsound-daemon: loading head models: {e:#}");
@@ -1612,20 +1743,55 @@ impl ServiceInner {
                 .unwrap_or_else(|e| e.into_inner()) = Some(profile.name.clone());
             self.chosen.store(chosen, Ordering::Release);
         }
-        self.set_head_model(profile.hrtf.model)
+        self.set_head_model(profile.hrtf.model.clone())
     }
 
     /// Play `model` on the listening device. Its graphs load again with
     /// the model's impulse responses, then take their controls back.
     fn set_head_model(&self, model: HeadModel) -> Result<()> {
-        let previous = std::mem::replace(
-            &mut *self.head_model.lock().unwrap_or_else(|e| e.into_inner()),
-            model,
-        );
-        if previous == model {
+        let mut current = self.head_model.lock().unwrap_or_else(|e| e.into_inner());
+        if *current == model {
             return Ok(());
         }
+        *current = model;
+        drop(current);
         self.reconcile()
+    }
+
+    /// Store the SOFA file at `path`, build its impulse responses and play
+    /// them on the listening device; the model's id.
+    fn load_head_model(&self, path: &std::path::Path) -> zbus::fdo::Result<String> {
+        if !path.is_absolute() {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "the SOFA file's path must be absolute".into(),
+            ));
+        }
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let sofa = heads::read(path)
+            .and_then(|bytes| heads::add(&name, &bytes))
+            .map_err(|e| {
+                let e = zbus::fdo::Error::from(e);
+                eprintln!("bigsound-daemon: loading {}: {e}", path.display());
+                e
+            })?;
+        self.store_model(&sofa);
+        let model = HeadModel::Own { sofa };
+        let id = model.id();
+        self.set_head_model(model)
+            .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
+        Ok(id)
+    }
+
+    /// List stored model `sofa` among the head models.
+    fn store_model(&self, sofa: &heads::Sofa) {
+        let mut models = self.own_models.lock().unwrap_or_else(|e| e.into_inner());
+        if !models.contains(sofa) {
+            models.push(sofa.clone());
+            heads::sort(&mut models);
+        }
     }
 
     fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
@@ -1831,7 +1997,11 @@ impl ServiceInner {
             priority: 0,
             params,
             hrtf: Hrtf {
-                model: *self.head_model.lock().unwrap_or_else(|e| e.into_inner()),
+                model: self
+                    .head_model
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
             },
             version: PROFILE_VERSION,
             preset: None,
@@ -1888,7 +2058,20 @@ impl ServiceInner {
     /// or the first free `name (2)`, `name (3)`..., and return the name it
     /// took.
     fn import_profile(&self, json: &str) -> zbus::fdo::Result<String> {
-        let mut profile = parse_preset(json).map_err(zbus::fdo::Error::InvalidArgs)?;
+        let (mut profile, sofa_file) = parse_preset(json).map_err(zbus::fdo::Error::InvalidArgs)?;
+        if let HeadModel::Own { sofa } = &profile.hrtf.model {
+            let stored = match sofa_file {
+                Some(bytes) => heads::add(&sofa.name, &bytes)?,
+                None => heads::find(&sofa.sha256).ok_or_else(|| {
+                    zbus::fdo::Error::InvalidArgs(format!(
+                        "the SOFA file '{}' is neither in the preset nor on this computer",
+                        sofa.name
+                    ))
+                })?,
+            };
+            self.store_model(&stored);
+            profile.hrtf.model = HeadModel::Own { sofa: stored };
+        }
         let _presets = self.presets.lock().unwrap_or_else(|e| e.into_inner());
         profile.name = unique_name(&profile.name, |name| self.profile_exists(name));
         let name = profile.name.clone();
@@ -1924,16 +2107,73 @@ fn preset_name_rule() -> String {
     )
 }
 
-/// The preset a file holds, brought to [`PROFILE_VERSION`], or why it is
-/// refused: a newer format, an invalid name or description, no target, or
-/// a control unknown, out of range or missing. A preset never matches
-/// devices by itself.
-fn parse_preset(json: &str) -> Result<Profile, String> {
-    if json.len() > 65536 {
-        return Err("a preset file holds at most 64 KiB".into());
+/// The most a preset file holds: 64 KiB, and a SOFA file in base64.
+const PRESET_FILE_LIMIT: usize = 65536 + heads::FILE_LIMIT.div_ceil(3) * 4;
+
+/// The text of the preset file a client opened, a regular file; one that
+/// is too long is cut one byte past [`PRESET_FILE_LIMIT`], which
+/// [`parse_preset`] refuses.
+fn read_preset_file(file: std::fs::File) -> zbus::fdo::Result<String> {
+    use std::io::Read;
+    let refused = |why: String| zbus::fdo::Error::InvalidArgs(why);
+    if !file
+        .metadata()
+        .map_err(|e| refused(e.to_string()))?
+        .is_file()
+    {
+        return Err(refused("a preset is read from a regular file".into()));
     }
-    let imported: Profile =
-        serde_json::from_str(json).map_err(|e| format!("not a BigSound preset: {e}"))?;
+    let mut json = String::new();
+    file.take(PRESET_FILE_LIMIT as u64 + 1)
+        .read_to_string(&mut json)
+        .map_err(|e| refused(format!("not a BigSound preset: {e}")))?;
+    Ok(json)
+}
+
+/// The preset a file holds and the SOFA file it carries, brought to
+/// [`PROFILE_VERSION`], or why it is refused: a newer format, an invalid
+/// name or description, no target, a control unknown, out of range or
+/// missing, or a SOFA file that does not match its sha256. A preset never
+/// matches devices by itself.
+fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
+    if json.len() > PRESET_FILE_LIMIT {
+        return Err(format!(
+            "a preset file holds at most 64 KiB and a SOFA file of at most {} MiB",
+            heads::FILE_LIMIT >> 20
+        ));
+    }
+    let not_preset = |e: serde_json::Error| format!("not a BigSound preset: {e}");
+    let mut value: serde_json::Value = serde_json::from_str(json).map_err(not_preset)?;
+    let data = match value
+        .pointer_mut("/hrtf/sofa")
+        .and_then(|sofa| sofa.as_object_mut())
+    {
+        Some(sofa) => match sofa.remove("data") {
+            Some(serde_json::Value::String(data)) => Some(data),
+            Some(_) => return Err("the SOFA file in 'hrtf.sofa.data' is not base64 text".into()),
+            None => None,
+        },
+        None => None,
+    };
+    if json.len() - data.as_ref().map_or(0, String::len) > 65536 {
+        return Err("a preset file holds at most 64 KiB besides its SOFA file".into());
+    }
+    let imported: Profile = serde_json::from_value(value).map_err(not_preset)?;
+    let sofa_file = match &imported.hrtf.model {
+        HeadModel::Own { sofa } => {
+            if !heads::valid_name(&sofa.name) || !heads::valid_sha256(&sofa.sha256) {
+                return Err("the SOFA file's name or sha256 in 'hrtf.sofa' is invalid".into());
+            }
+            let bytes = data.map(|data| glib::base64_decode(&data));
+            if bytes.as_ref().is_some_and(|bytes| {
+                bytes.len() > heads::FILE_LIMIT || heads::sha256(bytes) != sofa.sha256
+            }) {
+                return Err("the SOFA file in the preset does not match its sha256".into());
+            }
+            bytes
+        }
+        HeadModel::Bundled(_) => None,
+    };
     if imported.version > PROFILE_VERSION {
         return Err(format!(
             "the preset is in version {} of the format, from a newer BigSound",
@@ -1975,7 +2215,7 @@ fn parse_preset(json: &str) -> Result<Profile, String> {
     if !missing.is_empty() {
         return Err(format!("missing controls: {}", missing.join(", ")));
     }
-    Ok(profile)
+    Ok((profile, sofa_file))
 }
 
 /// An output's `node.name`, as SetDeviceKind and DismissKindPrompt take it.
@@ -2052,6 +2292,10 @@ struct State {
     /// The HRTF head model, as SetHeadModel takes it.
     #[serde(with = "zbus::as_variant")]
     head_model: String,
+    /// Every head model SetHeadModel takes, and its name: the bundled
+    /// ones, then the SOFA files loaded, by file name.
+    #[serde(with = "zbus::as_variant")]
+    head_models: Vec<(String, String)>,
     /// `node.name` of the default sink when it is a device, else "".
     #[serde(with = "zbus::as_variant")]
     device: String,
@@ -2135,12 +2379,12 @@ impl BigSoundService {
         .await
     }
 
-    /// Play head model `name` ("Neumann KU100", "KEMAR") on the device in
-    /// use; its graph loads again, so the sound pauses for a moment.
-    async fn set_head_model(&self, name: String) -> zbus::fdo::Result<()> {
-        let model = HeadModel::from_name(&name).ok_or_else(|| {
+    /// Play head model `id` (see `head_models` in GetState) on the device
+    /// in use; its graph loads again, so the sound pauses for a moment.
+    async fn set_head_model(&self, id: String) -> zbus::fdo::Result<()> {
+        let model = HeadModel::from_id(&id).ok_or_else(|| {
             zbus::fdo::Error::InvalidArgs(format!(
-                "a head model is \"Neumann KU100\" or \"KEMAR\", not '{name}'"
+                "a head model is \"Neumann KU100\", \"KEMAR\" or a SOFA file loaded, not '{id}'"
             ))
         })?;
         offload(&self.inner, move |inner| {
@@ -2149,6 +2393,34 @@ impl BigSoundService {
                 .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
             inner.remember_adjustment();
             Ok(())
+        })
+        .await
+    }
+
+    /// Make the SOFA file at `path` a head model and play it on the device
+    /// in use; its id. Building its impulse responses takes a few seconds
+    /// the first time; a file that cannot be used is InvalidArgs.
+    async fn load_head_model(&self, path: String) -> zbus::fdo::Result<String> {
+        offload(&self.inner, move |inner| {
+            let id = inner.load_head_model(std::path::Path::new(&path))?;
+            inner.remember_adjustment();
+            Ok(id)
+        })
+        .await
+    }
+
+    /// The SOFA file of head model `sofa:<sha256>`, open for reading, for a
+    /// preset file: tens of megabytes do not fit a D-Bus message.
+    async fn get_head_model_file(&self, id: String) -> zbus::fdo::Result<zbus::OwnedFd> {
+        let sha256 = id
+            .strip_prefix("sofa:")
+            .filter(|sha256| heads::valid_sha256(sha256))
+            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("'{id}' is no SOFA file")))?
+            .to_string();
+        zruntime::unblock(move || {
+            heads::open(&sha256)
+                .map(|file| std::os::fd::OwnedFd::from(file).into())
+                .map_err(|e| zbus::fdo::Error::Failed(format!("opening head model {sha256}: {e}")))
         })
         .await
     }
@@ -2163,6 +2435,16 @@ impl BigSoundService {
 
     async fn import_profile(&self, json: String) -> zbus::fdo::Result<String> {
         offload(&self.inner, move |inner| inner.import_profile(&json)).await
+    }
+
+    /// ImportProfile for the preset file open at `file`, which may carry a
+    /// SOFA file too large for a D-Bus message.
+    async fn import_profile_file(&self, file: zbus::OwnedFd) -> zbus::fdo::Result<String> {
+        offload(&self.inner, move |inner| {
+            let json = read_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)))?;
+            inner.import_profile(&json)
+        })
+        .await
     }
 
     async fn delete_profile(&self, name: String) -> zbus::fdo::Result<()> {
@@ -2557,6 +2839,12 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if let [_, flag, sofa, out] = args.as_slice() {
+        if flag == heads::BUILD_FLAG {
+            std::process::exit(heads::build(sofa.as_ref(), out.as_ref()));
+        }
+    }
     let (wake, wakes) = mpsc::sync_channel(1);
     let (save, saves) = mpsc::sync_channel(1);
     let (voice_wake, voice_wakes) = mpsc::sync_channel(1);
@@ -2646,6 +2934,9 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const KU100: HeadModel = HeadModel::Bundled(Bundled::Ku100);
+    const KEMAR: HeadModel = HeadModel::Bundled(Bundled::Kemar);
 
     #[test]
     fn bundled_profiles_and_defaults_obey_control_ranges() {
@@ -2763,14 +3054,14 @@ mod tests {
             device: "bluez_output.AA_BB.1".into(),
             profile: profile.into(),
             changes: [("bigbass:mix".to_string(), 0.05)].into(),
-            head_model: Some(HeadModel::Kemar),
+            head_model: Some(KEMAR),
             chosen,
         };
         // The head model goes with the changed controls.
         let restored = |entry: Option<adjustments::Adjustment>| {
             let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
             let mix = profile.params["bigbass:mix"];
-            assert_eq!(profile.hrtf.model == HeadModel::Kemar, mix == 0.05);
+            assert_eq!(profile.hrtf.model == KEMAR, mix == 0.05);
             (profile.name, mix, chosen)
         };
         let plain = automatic.params["bigbass:mix"];
@@ -2904,12 +3195,14 @@ mod tests {
 
     #[test]
     fn import_accepts_complete_presets() {
-        let preset = parse_preset(&preset_json("Filmes no sofá", 5, Some("fones"))).unwrap();
+        let preset = parse_preset(&preset_json("Filmes no sofá", 5, Some("fones")))
+            .unwrap()
+            .0;
         assert_eq!(preset.name, "Filmes no sofá");
         assert_eq!(preset.base, Some(Target::Fones));
         assert!(preset.match_patterns.is_empty() && preset.priority == 0);
         // Before version 5 the base was not recorded.
-        let old = parse_preset(&preset_json("Old", 4, None)).unwrap();
+        let old = parse_preset(&preset_json("Old", 4, None)).unwrap().0;
         assert_eq!(
             (old.base, old.version),
             (Some(Target::Caixas), PROFILE_VERSION)
@@ -2918,20 +3211,69 @@ mod tests {
 
     #[test]
     fn head_model_travels_by_name() {
-        let old = parse_preset(&preset_json("Old", 5, Some("fones"))).unwrap();
-        assert_eq!(old.hrtf.model, HeadModel::Ku100);
+        let old = parse_preset(&preset_json("Old", 5, Some("fones")))
+            .unwrap()
+            .0;
+        assert_eq!(old.hrtf.model, KU100);
         let mut kemar: serde_json::Value =
             serde_json::from_str(&preset_json("Kemar", 6, Some("fones"))).unwrap();
         kemar["hrtf"] = serde_json::json!({"model": "KEMAR"});
-        let preset = parse_preset(&kemar.to_string()).unwrap();
-        assert_eq!(preset.hrtf.model, HeadModel::Kemar);
+        let preset = parse_preset(&kemar.to_string()).unwrap().0;
+        assert_eq!(preset.hrtf.model, KEMAR);
         let written = serde_json::to_string(&preset).unwrap();
         assert!(written.contains(r#""hrtf":{"model":"KEMAR"}"#), "{written}");
         kemar["hrtf"]["model"] = "Mine".into();
         assert!(parse_preset(&kemar.to_string()).is_err());
-        for model in [HeadModel::Ku100, HeadModel::Kemar] {
-            assert_eq!(HeadModel::from_name(model.name()), Some(model));
+        for model in [KU100, KEMAR] {
+            assert_eq!(HeadModel::from_id(&model.id()), Some(model));
         }
+    }
+
+    #[test]
+    fn sofa_travels_inside_preset() {
+        let file = b"stand-in SOFA bytes";
+        let sha256 = heads::sha256(file);
+        let mut json: serde_json::Value =
+            serde_json::from_str(&preset_json("Mine", 7, Some("fones"))).unwrap();
+        json["hrtf"] = serde_json::json!({
+            "sofa": {"name": "minha-cabeca.sofa", "sha256": sha256, "data": "c3RhbmQtaW4gU09GQSBieXRlcw=="}
+        });
+        let (preset, embedded) = parse_preset(&json.to_string()).unwrap();
+        assert_eq!(embedded.as_deref(), Some(&file[..]));
+        let sofa = heads::Sofa {
+            name: "minha-cabeca.sofa".into(),
+            sha256: sha256.clone(),
+        };
+        assert_eq!(preset.hrtf.model, HeadModel::Own { sofa: sofa.clone() });
+        // Saved locally, the preset names the stored file without it.
+        let written = serde_json::to_value(&preset).unwrap();
+        assert_eq!(
+            written["hrtf"],
+            serde_json::json!({"sofa": {"name": "minha-cabeca.sofa", "sha256": sha256}})
+        );
+        assert_eq!(HeadModel::Own { sofa }.id(), format!("sofa:{sha256}"));
+        json["hrtf"]["sofa"]["data"] = "b3RoZXIgYnl0ZXM=".into();
+        let error = parse_preset(&json.to_string()).unwrap_err();
+        assert!(error.contains("does not match"), "{error}");
+        json["hrtf"]["sofa"]["sha256"] = "../../etc".into();
+        let error = parse_preset(&json.to_string()).unwrap_err();
+        assert!(error.contains("invalid"), "{error}");
+    }
+
+    #[test]
+    fn adjusted_head_model_reads_old_and_sofa_forms() {
+        let old: adjustments::Adjustment =
+            serde_json::from_str(r#"{"device": "d", "profile": "p", "head_model": "KEMAR"}"#)
+                .unwrap();
+        assert_eq!(old.head_model, Some(KEMAR));
+        let own = HeadModel::Own {
+            sofa: heads::Sofa {
+                name: "a.sofa".into(),
+                sha256: "0".repeat(64),
+            },
+        };
+        let text = serde_json::to_string(&own).unwrap();
+        assert_eq!(serde_json::from_str::<HeadModel>(&text).unwrap(), own);
     }
 
     #[test]
@@ -2962,7 +3304,11 @@ mod tests {
             (out_of_range.to_string(), "bigloud:release_ms"),
             (missing.to_string(), "missing controls: bigloud:release_ms"),
             (unknown.to_string(), "bigloud:mystery"),
-            (" ".repeat(65537), "64 KiB"),
+            (
+                " ".repeat(65537) + &preset_json("Big", 5, Some("tv")),
+                "64 KiB",
+            ),
+            (" ".repeat(90 << 20), "64 MiB"),
         ] {
             let error = parse_preset(&json).unwrap_err();
             assert!(error.contains(why), "{error}");

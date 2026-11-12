@@ -23,11 +23,13 @@ Restart=on-failure
 RestartSec=2
 
 # The daemon and the pactl, pw-cli, pw-dump and pw-metadata it runs talk
-# over the session's unix sockets, write ~/.config/bigsound and read the
-# plugins' fault files in $XDG_RUNTIME_DIR/bigsound. For voice cleanup it
-# runs biglinux-microphone-cli, which writes ~/.config/biglinux-microphone
-# and asks the user manager over its unix socket to start the filter's unit,
-# which then runs outside this sandbox.
+# over the session's unix sockets, write ~/.config/bigsound and the head
+# models of SOFA files in ~/.local/share/bigsound, read the SOFA files the
+# person picks and the plugins' fault files in $XDG_RUNTIME_DIR/bigsound,
+# and run itself to read a SOFA file under memory and CPU limits. For voice
+# cleanup it runs biglinux-microphone-cli, which writes
+# ~/.config/biglinux-microphone and asks the user manager over its unix
+# socket to start the filter's unit, which then runs outside this sandbox.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=

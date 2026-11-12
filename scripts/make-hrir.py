@@ -15,6 +15,10 @@ rate.
 Natural is the speaker pair at ±30° equalised for a neutral centre, scaled to
 0 dB mono at 1 kHz. Intense is the pair at ±47° (540 µs interaural delay) with
 its mono (L=R) and side (L=-R) responses equalised to MONO_DB and SIDE_DB.
+
+The daemon builds the same sets from a SOFA file the person loads
+(crates/daemon/src/hrir.rs); a change here goes there too, and its test
+compares both on the SADIE II files.
 """
 import hashlib
 import struct
