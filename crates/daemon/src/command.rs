@@ -66,30 +66,48 @@ fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output>
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()?;
-    let group = child.id() as i32;
+    let pid = child.id();
     let stdout = capture(child.stdout.take().expect("piped stdout"), limit);
     let stderr = capture(child.stderr.take().expect("piped stderr"), limit);
     let (tx, exit) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(child.wait());
+        let exited = loop {
+            // SAFETY: `info` is a writable siginfo_t. WNOWAIT leaves the child
+            // unreaped, so `pid` keeps naming it and its group until `run`
+            // reaps it.
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let flags = libc::WEXITED | libc::WNOWAIT;
+            if unsafe { libc::waitid(libc::P_PID, pid, &mut info, flags) } == 0 {
+                break Ok(());
+            }
+            let e = io::Error::last_os_error();
+            if e.kind() != io::ErrorKind::Interrupted {
+                break Err(e);
+            }
+        };
+        let _ = tx.send(exited);
     });
-    let result = (|| {
-        Ok(Output {
-            status: receive(&exit, deadline, "timed out")?,
-            stdout: receive(&stdout, deadline, "pipe timed out")?,
-            stderr: receive(&stderr, deadline, "pipe timed out")?,
-        })
-    })();
-    if result.is_err() {
-        // SAFETY: the child leads its own process group (`process_group(0)`).
-        // Kill that group, including helpers holding our pipes open, and let
-        // the waiting thread reap the child.
+    let received = receive(&exit, deadline, "timed out").and_then(|()| {
+        Ok((
+            receive(&stdout, deadline, "pipe timed out")?,
+            receive(&stderr, deadline, "pipe timed out")?,
+        ))
+    });
+    if received.is_err() {
+        // SAFETY: the child leads its own process group (`process_group(0)`)
+        // and is not reaped before this point, so `pid` still names that
+        // group. Kill it, including helpers holding our pipes open.
         unsafe {
-            libc::kill(-group, libc::SIGKILL);
+            libc::kill(-(pid as i32), libc::SIGKILL);
         }
-        let _ = exit.recv();
     }
-    result
+    let status = child.wait();
+    let (stdout, stderr) = received?;
+    Ok(Output {
+        status: status?,
+        stdout,
+        stderr,
+    })
 }
 
 #[cfg(test)]
