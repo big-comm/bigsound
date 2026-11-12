@@ -1,26 +1,30 @@
 //! BigSound GTK4 + libadwaita frontend.
 //!
-//! One column of pages: the main page with what is processed and a row for
-//! each page of settings, and a status page until the daemon answers. The
-//! window opens at once; D-Bus calls are async on the main context, writes
-//! are serialized and slider bursts coalesced.
+//! A sidebar of pages, each with its state as the subtitle, beside the page
+//! chosen; a status page until the daemon answers. The window opens at
+//! once; D-Bus calls are async on the main context, writes are serialized
+//! and slider bursts coalesced.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
+mod advanced;
 mod client;
 mod controls;
 mod daemon;
-mod home;
-mod profiles;
+mod presets;
+mod processing;
+mod targets;
 mod voice;
 use client::{Client, Notice, Ui};
 use controls::Controls;
 use daemon::State;
+use presets::Presets;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
 const TEXT_DOMAIN: &str = "bigsound";
@@ -50,9 +54,20 @@ fn init_i18n() {
     let _ = bind_textdomain_codeset(TEXT_DOMAIN, "UTF-8");
 }
 
-/// Shorthand for `gettext` to keep call sites compact.
+/// Shorthand for `gettext` to keep call sites compact. The empty string
+/// stays empty: gettext would answer it with the catalog's header.
 fn tr(s: &str) -> String {
-    gettext(s)
+    if s.is_empty() {
+        String::new()
+    } else {
+        gettext(s)
+    }
+}
+
+/// Marks a literal that [`tr`] translates later, so `xgettext --keyword=n`
+/// finds it in a constant table.
+const fn n(s: &'static str) -> &'static str {
+    s
 }
 
 /// Show failed writes in the UI instead of presenting them as successful.
@@ -65,9 +80,9 @@ fn show_bus_error(widget: &impl IsA<gtk::Widget>, error: &str) {
 }
 
 /// A 44 px tile holding a symbolic icon, as on every row that opens a page.
-fn icon_tile(name: &str) -> gtk::Image {
+fn icon_tile(icon: &impl IsA<gio::Icon>) -> gtk::Image {
     gtk::Image::builder()
-        .icon_name(name)
+        .gicon(icon)
         .pixel_size(22)
         .valign(gtk::Align::Center)
         .css_classes(["icon-tile"])
@@ -75,36 +90,12 @@ fn icon_tile(name: &str) -> gtk::Image {
         .build()
 }
 
-/// A page of the navigation view with its own header bar, which offers the
-/// way back on every page but the first.
-fn navigation_page(
-    tag: &str,
-    title: &str,
-    content: &impl IsA<gtk::Widget>,
-    header: adw::HeaderBar,
-) -> adw::NavigationPage {
-    let view = adw::ToolbarView::new();
-    view.add_top_bar(&header);
-    view.set_content(Some(content));
-    adw::NavigationPage::with_tag(&view, title, tag)
-}
-
 /// Build and present the standard libadwaita About window. Contents
 /// declared here travel with the binary so the dialog matches the
 /// version the user is actually running, regardless of how the package
 /// was assembled.
 fn show_about_window(parent: &impl IsA<gtk::Widget>) {
-    let comments = tr(concat!(
-        "System-wide audio enhancement for BigCommunity.\n\n",
-        "A Rust DSP chain — BigBass (psychoacoustic bass harmonics), ",
-        "BigClarity (treble exciter), BigSpace (Mid/Side widener), BigCross ",
-        "(crossfeed), HRTF spatialization for headphones, BigEq (six-band ",
-        "equalizer) and BigLoud (compressor + true-peak limiter) ",
-        "— run by PipeWire inside the output device in use. Auto-applies a tuned ",
-        "profile when you switch output device (laptop, headphones, Bluetooth, ",
-        "HDMI), with built-in presets ranging from Studio Reference to ",
-        "Atmos / Cinema.",
-    ));
+    let comments = tr("System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose.");
 
     let about = adw::AboutDialog::builder()
         .application_name("BigSound")
@@ -147,6 +138,56 @@ fn show_about_window(parent: &impl IsA<gtk::Widget>) {
     about.present(Some(parent));
 }
 
+/// A page of the content side: its header bar with the primary menu, and
+/// `top` under the header.
+fn content_view(content: &impl IsA<gtk::Widget>, top: Option<&adw::Banner>) -> adw::ToolbarView {
+    let menu = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .popover(&presets::main_menu())
+        .primary(true)
+        .tooltip_text(tr("Main menu"))
+        .build();
+    // Else the button is named after the items of its popover.
+    menu.update_property(&[gtk::accessible::Property::Label(&tr("Main menu"))]);
+    let header = adw::HeaderBar::new();
+    header.pack_end(&menu);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    if let Some(top) = top {
+        view.add_top_bar(top);
+    }
+    view.set_content(Some(content));
+    view
+}
+
+/// The back button a header bar shows in `widget`.
+fn back_button(widget: &gtk::Widget) -> Option<gtk::Widget> {
+    if widget
+        .downcast_ref::<gtk::Button>()
+        .and_then(|button| button.action_name())
+        .is_some_and(|action| action == "navigation.pop")
+    {
+        return Some(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(each) = child {
+        if let Some(found) = back_button(&each) {
+            return Some(found);
+        }
+        child = each.next_sibling();
+    }
+    None
+}
+
+/// A profile's name and its values once fetched.
+type Reference = (String, Option<HashMap<String, f64>>);
+
+/// The parameters of a profile as `GetProfile` gives it.
+fn profile_params(json: &str) -> Option<HashMap<String, f64>> {
+    let profile: serde_json::Value = serde_json::from_str(json).ok()?;
+    serde_json::from_value(profile.get("params")?.clone()).ok()
+}
+
 fn build_window(app: &adw::Application) {
     let updating = Rc::new(Cell::new(false));
     let client = Client::new();
@@ -155,10 +196,10 @@ fn build_window(app: &adw::Application) {
         .application(app)
         .title("BigSound")
         .icon_name(APP_ID)
-        .default_width(760)
-        .default_height(780)
-        .width_request(360)
-        .height_request(294)
+        .default_width(1000)
+        .default_height(720)
+        .width_request(770)
+        .height_request(400)
         .build();
     {
         let client = dispatch.clone();
@@ -172,79 +213,158 @@ fn build_window(app: &adw::Application) {
         });
     }
 
+    // The state shown last, which the dialogs read.
+    let shown = Rc::new(RefCell::new(State::default()));
+    let toasts = adw::ToastOverlay::new();
+    let presets = Presets::new(&toasts, &shown, &dispatch);
     let controls = Controls::new(dispatch.clone(), updating.clone());
-    let home = home::Home::new(&controls, &dispatch, &updating);
-    let profiles = profiles::ProfilePage::new(dispatch.clone(), updating.clone());
+    let processing = processing::Processing::new(&controls, &presets, &shown, &dispatch, &updating);
+    let advanced = Rc::new(advanced::Advanced::new(&controls, &presets));
+    let equalizer = advanced::Equalizer::new(&controls, &dispatch);
     let voice = voice::VoicePage::new(dispatch.clone(), updating.clone());
 
-    // A button, not a menu: GTK 4.24 gives popover menu items no accessible
-    // name.
-    let about = gtk::Button::builder()
-        .icon_name("help-about-symbolic")
-        .tooltip_text(tr("About BigSound"))
+    // Processamento and its subpages.
+    let navigation = adw::NavigationView::new();
+    for (tag, title, view) in [
+        (
+            "processing",
+            tr("Audio processing"),
+            content_view(&processing.page, Some(&processing.banner)),
+        ),
+        (
+            "advanced",
+            tr("Advanced settings"),
+            content_view(&advanced.page, None),
+        ),
+        (
+            "equalizer",
+            tr("Equalizer"),
+            content_view(&equalizer.page, None),
+        ),
+    ] {
+        navigation.add(&adw::NavigationPage::with_tag(&view, &title, tag));
+    }
+    // Entering a subpage puts the focus on the way back.
+    navigation.connect_pushed(|navigation| {
+        if let Some(back) = navigation
+            .visible_page()
+            .and_then(|page| back_button(page.upcast_ref()))
+        {
+            back.grab_focus();
+        }
+    });
+    let content = gtk::Stack::new();
+    content.add_named(&navigation, Some("processing"));
+    content.add_named(&content_view(&voice.page, None), Some("programs"));
+    let content_page = adw::NavigationPage::new(&content, &tr("Audio processing"));
+
+    let sidebar = adw::Sidebar::new();
+    let section = adw::SidebarSection::new();
+    // A sidebar item takes an icon by name only. A fault shows in place of
+    // the icon: a suffix would take the room of the title.
+    let theme = gtk::IconTheme::for_display(&WidgetExt::display(&window));
+    let equalizer_icon = targets::EQUALIZER_ICONS
+        .into_iter()
+        .find(|name| theme.has_icon(name))
+        .unwrap_or(targets::EQUALIZER_ICONS[1]);
+    let processing_item = adw::SidebarItem::builder()
+        .title(tr("Audio processing"))
+        .icon_name(equalizer_icon)
         .build();
+    let programs_item = adw::SidebarItem::builder()
+        .title(tr("Programs"))
+        .icon_name("view-app-grid-symbolic")
+        .build();
+    section.append(processing_item.clone());
+    section.append(programs_item.clone());
+    sidebar.append(section);
     {
-        let weak = window.downgrade();
-        about.connect_clicked(move |_| {
-            if let Some(window) = weak.upgrade() {
-                show_about_window(&window);
-            }
+        let content = content.downgrade();
+        let page = content_page.downgrade();
+        sidebar.connect_selected_notify(move |sidebar| {
+            let (Some(content), Some(page)) = (content.upgrade(), page.upgrade()) else {
+                return;
+            };
+            let (name, title) = match sidebar.selected() {
+                1 => ("programs", tr("Programs")),
+                _ => ("processing", tr("Audio processing")),
+            };
+            content.set_visible_child_name(name);
+            page.set_title(&title);
         });
     }
-    let main_header = adw::HeaderBar::new();
-    main_header.pack_end(&about);
+    let sidebar_view = adw::ToolbarView::new();
+    sidebar_view.add_top_bar(&adw::HeaderBar::new());
+    sidebar_view.set_content(Some(&sidebar));
+    let sidebar_page = adw::NavigationPage::new(&sidebar_view, "BigSound");
+    let split = adw::NavigationSplitView::builder()
+        .sidebar(&sidebar_page)
+        .content(&content_page)
+        .min_sidebar_width(264.0)
+        .max_sidebar_width(264.0)
+        .build();
 
-    // The first page added is the root; the rest open from it.
-    let navigation = adw::NavigationView::new();
-    navigation.add(&navigation_page(
-        "main",
-        "BigSound",
-        &home.page,
-        main_header,
-    ));
-    let spatial = controls.page(&[
-        (&tr("Headphone spatialization"), "bighrtf:"),
-        (&tr("Stereo image"), "bigspace:"),
-        (&tr("Headphone crossfeed"), "bigcross:"),
-    ]);
-    let advanced = controls.page(&[
-        (&tr("Bass synthesis"), "bigbass:"),
-        (&tr("Treble exciter"), "bigclarity:"),
-        (&tr("Dynamics and output"), "bigloud:"),
-    ]);
-    for (tag, title, content) in [
-        ("profile", "Profile", &profiles.page),
-        ("spatial", "Spatialization", &spatial),
-        ("equalizer", "Equalizer", &controls.equalizer_page()),
-        ("voice", "Voice cleanup", &voice.page),
-        ("advanced", "Advanced settings", &advanced),
-    ] {
-        navigation.add(&navigation_page(
-            tag,
-            &tr(title),
-            content,
-            adw::HeaderBar::new(),
-        ));
-    }
-
-    // Ctrl+1 returns to the main page; Ctrl+2 and Ctrl+3 open the advanced
-    // settings and voice cleanup from wherever the window is.
+    // The views the shortcuts and the tests open.
     let mut view_actions = Vec::new();
-    for (name, tags, accelerator) in [
-        ("main-view", &["main"][..], "<Primary>1"),
-        ("advanced-view", &["main", "advanced"][..], "<Primary>2"),
-        ("voice-view", &["main", "voice"][..], "<Primary>3"),
+    for (name, page, tags, accelerator) in [
+        (
+            "processing-view",
+            0,
+            &["processing"][..],
+            Some("<Primary>1"),
+        ),
+        ("advanced-view", 0, &["processing", "advanced"][..], None),
+        (
+            "equalizer-view",
+            0,
+            &["processing", "advanced", "equalizer"][..],
+            None,
+        ),
+        ("programs-view", 1, &[][..], Some("<Primary>2")),
     ] {
-        let action = gtk::gio::SimpleAction::new(name, None);
-        let weak = navigation.downgrade();
+        let action = gio::SimpleAction::new(name, None);
+        let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
         action.connect_activate(move |_, _| {
-            if let Some(navigation) = weak.upgrade() {
+            let (Some(sidebar), Some(navigation)) = (sidebar.upgrade(), navigation.upgrade())
+            else {
+                return;
+            };
+            sidebar.set_selected(page);
+            if !tags.is_empty() {
                 navigation.replace_with_tags(tags);
             }
         });
         app.add_action(&action);
-        app.set_accels_for_action(&format!("app.{name}"), &[accelerator]);
+        if let Some(accelerator) = accelerator {
+            app.set_accels_for_action(&format!("app.{name}"), &[accelerator]);
+        }
         view_actions.push(action);
+    }
+
+    // The primary menu's actions; a dialog gives the focus back to where it
+    // was when the menu closed.
+    let opener = |window: &adw::ApplicationWindow| {
+        GtkWindowExt::focus(window).unwrap_or_else(|| window.clone().upcast())
+    };
+    for name in ["save-preset", "import-preset", "export-preset", "about"] {
+        let action = gio::SimpleAction::new(name, None);
+        let (window_ref, presets) = (window.downgrade(), Rc::downgrade(&presets));
+        action.connect_activate(move |_, _| {
+            let (Some(window), Some(presets)) = (window_ref.upgrade(), presets.upgrade()) else {
+                return;
+            };
+            let opener = opener(&window);
+            match name {
+                "save-preset" => presets.save(&opener),
+                "import-preset" => presets.import(&opener),
+                "export-preset" => presets.export_menu(&opener),
+                _ => show_about_window(&window),
+            }
+        });
+        window.add_action(&action);
+        if name != "about" {
+            view_actions.push(action);
+        }
     }
 
     let status = adw::StatusPage::new();
@@ -265,35 +385,87 @@ fn build_window(app: &adw::Application) {
     status_view.add_top_bar(&adw::HeaderBar::new());
     status_view.set_content(Some(&status));
 
-    let compact = adw::Breakpoint::new(
-        adw::BreakpointCondition::parse("max-width: 500sp").expect("a valid condition"),
-    );
-    compact.add_setter(
-        &home.actions,
-        "orientation",
-        Some(&gtk::Orientation::Vertical.to_value()),
-    );
-    big_gtk_kit::breakpoint::add(&window, compact);
-
     let pages = gtk::Stack::new();
-    pages.add_named(&navigation, Some("controls"));
+    pages.add_named(&split, Some("controls"));
     pages.add_named(&status_view, Some("status"));
-    window.set_content(Some(&pages));
+    toasts.set_child(Some(&pages));
+    window.set_content(Some(&toasts));
 
+    // The values of the profile in use, which the sliders mark and Restaurar
+    // returns to, fetched once per profile.
+    let reference: Rc<RefCell<Reference>> = Rc::default();
     let sync = Box::new({
         let updating = updating.clone();
+        let client = dispatch.clone();
         move |state: &State| {
             updating.set(true);
-            let active = if state.profile.is_empty() {
-                "BigSound"
-            } else {
-                state.profile.as_str()
-            };
-            home.sync(state, active, &controls);
-            profiles.sync(state, active);
-            controls.sync(state, active);
+            controls.sync(state);
+            processing.sync(state);
+            {
+                let reference = reference.borrow();
+                advanced.sync(
+                    state,
+                    reference
+                        .1
+                        .as_ref()
+                        .filter(|_| reference.0 == state.profile),
+                );
+            }
+            equalizer.sync(state);
             voice.sync(state);
+
+            let fault = state.enabled && !state.faults.is_empty();
+            processing_item.set_icon_name(Some(if fault {
+                "dialog-error-symbolic"
+            } else {
+                equalizer_icon
+            }));
+            processing_item.set_subtitle(Some(&if fault {
+                tr("No processing")
+            } else if !state.enabled {
+                gettextrs::pgettext("processing", "Off")
+            } else if state.mode == "auto" {
+                tr("On · Automatic")
+            } else {
+                tr("On · {target}").replace("{target}", &targets::title(&state.profile))
+            }));
+            programs_item.set_subtitle(Some(&match state.voice_streams.len() {
+                0 => tr("No program playing"),
+                playing => tr("{count} playing").replace("{count}", &playing.to_string()),
+            }));
+            *shown.borrow_mut() = state.clone();
             updating.set(false);
+
+            if reference.borrow().0 == state.profile || state.profile.is_empty() {
+                return;
+            }
+            *reference.borrow_mut() = (state.profile.clone(), None);
+            controls.mark(None);
+            let Some(client) = client.upgrade() else {
+                return;
+            };
+            let (reference, controls, advanced, equalizer, shown) = (
+                reference.clone(),
+                controls.clone(),
+                advanced.clone(),
+                equalizer.clone(),
+                shown.clone(),
+            );
+            let profile = state.profile.clone();
+            glib::spawn_future_local(async move {
+                let params = client
+                    .profile(&profile)
+                    .await
+                    .ok()
+                    .and_then(|json| profile_params(&json));
+                if reference.borrow().0 != profile {
+                    return;
+                }
+                controls.mark(params.as_ref());
+                advanced.sync(&shown.borrow(), params.as_ref());
+                reference.borrow_mut().1 = params;
+                equalizer.sync(&shown.borrow());
+            });
         }
     });
     let ui = Ui {
@@ -335,40 +507,4 @@ fn main() -> glib::ExitCode {
         }
     });
     app.run()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bundled_profiles_fit_exposed_controls() {
-        let specs = controls::slider_specs();
-        assert_eq!(specs.len(), 26);
-        let names: std::collections::BTreeSet<_> = specs.iter().map(|s| s.param).collect();
-        assert_eq!(names.len(), 26);
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
-        let mut profiles = 0;
-        for entry in std::fs::read_dir(path).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().and_then(|s| s.to_str()) != Some("json") {
-                continue;
-            }
-            let profile: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-            let params = profile["params"].as_object().unwrap();
-            assert_eq!(params.len(), 26);
-            for spec in &specs {
-                let value = params[spec.param].as_f64().unwrap();
-                assert!(
-                    value.is_finite() && value >= spec.min && value <= spec.max,
-                    "{} {}",
-                    profile["name"],
-                    spec.param
-                );
-            }
-            profiles += 1;
-        }
-        assert_eq!(profiles, 6);
-    }
 }

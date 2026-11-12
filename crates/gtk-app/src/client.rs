@@ -8,7 +8,9 @@ use gtk::prelude::*;
 use libadwaita as adw;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
+use std::future::poll_fn;
 use std::rc::{Rc, Weak};
+use std::task::{Poll, Waker};
 use zbus::Proxy;
 
 /// Most writes waiting at once; more means the daemon has stopped answering.
@@ -86,6 +88,8 @@ pub struct Client {
     confirmed: RefCell<Option<State>>,
     /// Numbers the `GetState` requests; only the newest reply is shown.
     requests: Cell<u64>,
+    /// Tasks waiting for the queued writes to finish.
+    settling: RefCell<Vec<Waker>>,
     ui: OnceCell<Ui>,
 }
 
@@ -98,6 +102,7 @@ impl Client {
             writing: Cell::new(false),
             confirmed: RefCell::new(None),
             requests: Cell::new(0),
+            settling: RefCell::new(Vec::new()),
             ui: OnceCell::new(),
         })
     }
@@ -178,6 +183,9 @@ impl Client {
             *self.confirmed.borrow_mut() = Some(state);
         }
         if self.pending.get() == 0 {
+            for waker in self.settling.take() {
+                waker.wake();
+            }
             // Without a fresh state, the last confirmed one replaces any
             // slider value the daemon never accepted.
             if let Some(state) = self.confirmed.borrow().as_ref() {
@@ -188,6 +196,49 @@ impl Client {
                 ui.window.close();
             }
         }
+    }
+
+    /// Resolves once the writes queued so far have finished.
+    async fn settled(&self) {
+        poll_fn(|cx| {
+            if self.pending.get() == 0 {
+                Poll::Ready(())
+            } else {
+                self.settling.borrow_mut().push(cx.waker().clone());
+                Poll::Pending
+            }
+        })
+        .await;
+    }
+
+    fn connected(&self) -> zbus::Result<Proxy<'static>> {
+        self.proxy
+            .borrow()
+            .clone()
+            .ok_or_else(|| zbus::Error::Failure(tr("BigSound service unavailable")))
+    }
+
+    /// Run `commands` in order after the queued writes; the first failure
+    /// stops them. The daemon announces the state they leave.
+    pub async fn call(&self, commands: Vec<Command>) -> zbus::Result<()> {
+        self.settled().await;
+        let proxy = self.connected()?;
+        for command in commands {
+            daemon::run(&proxy, command).await?;
+        }
+        Ok(())
+    }
+
+    /// The profile `name` as JSON, after the queued writes.
+    pub async fn profile(&self, name: &str) -> zbus::Result<String> {
+        self.settled().await;
+        daemon::profile(&self.connected()?, name).await
+    }
+
+    /// Add the preset `json` holds; the name it took.
+    pub async fn import(&self, json: &str) -> zbus::Result<String> {
+        self.settled().await;
+        daemon::import_profile(&self.connected()?, json).await
     }
 
     fn present(&self, state: &State) {

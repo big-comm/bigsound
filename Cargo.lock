@@ -201,6 +201,7 @@ name = "bigsound-app"
 version = "0.7.3"
 dependencies = [
  "anyhow",
+ "big-eq",
  "big-gtk-kit",
  "gettext-rs",
  "gtk4",

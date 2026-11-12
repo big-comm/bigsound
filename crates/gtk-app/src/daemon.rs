@@ -92,7 +92,6 @@ pub struct VoiceStream {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-#[expect(dead_code, reason = "wraps daemon methods no page calls yet")]
 pub enum Command {
     Set(&'static str, f64),
     Profile(String),
@@ -188,14 +187,12 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
 }
 
 /// Add the preset a file holds; the daemon answers with the name it took.
-#[expect(dead_code, reason = "wraps a daemon method no page calls yet")]
 pub async fn import_profile(proxy: &Proxy<'_>, json: &str) -> zbus::Result<String> {
     proxy.call("ImportProfile", &(json,)).await
 }
 
 /// A profile as JSON, with its `base` target and the values `Restaurar`
 /// returns to.
-#[expect(dead_code, reason = "wraps a daemon method no page calls yet")]
 pub async fn profile(proxy: &Proxy<'_>, name: &str) -> zbus::Result<String> {
     proxy.call("GetProfile", &(name,)).await
 }

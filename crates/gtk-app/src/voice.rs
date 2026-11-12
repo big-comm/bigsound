@@ -146,7 +146,9 @@ impl VoicePage {
         let status = adw::ActionRow::new();
         status.set_use_markup(false);
         status.set_subtitle_lines(4);
-        let status_icon = icon_tile("audio-input-microphone-symbolic");
+        let status_icon = icon_tile(&gtk::gio::ThemedIcon::new(
+            "audio-input-microphone-symbolic",
+        ));
         status.add_prefix(&status_icon);
         intro.add(&status);
         page.add(&intro);
@@ -194,6 +196,7 @@ impl VoicePage {
             &tr("How much noise is removed"),
             &percent,
             &intensity,
+            None,
         );
         settings.add(&intensity_row);
         let mono = adw::SwitchRow::builder()

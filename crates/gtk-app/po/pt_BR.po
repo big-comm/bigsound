@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bigsound 0.7\n"
 "Report-Msgid-Bugs-To: https://github.com/big-comm/bigsound/issues\n"
-"POT-Creation-Date: 2026-05-03\n"
-"PO-Revision-Date: 2026-05-03\n"
+"POT-Creation-Date: 2026-11-12\n"
+"PO-Revision-Date: 2026-11-12\n"
 "Last-Translator: Leonardo Athayde\n"
 "Language-Team: Brazilian Portuguese\n"
 "Language: pt_BR\n"
@@ -16,43 +16,204 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-# === Header / titles ===
+msgid "Also changes everything below 100 Hz"
+msgstr "Muda também tudo abaixo de 100 Hz"
 
-msgid "DSP"
-msgstr "DSP"
+msgid "Also changes everything above 12 kHz"
+msgstr "Muda também tudo acima de 12 kHz"
 
-# === Slider titles ===
+msgid "Bass frequency"
+msgstr "Frequência do grave"
 
-msgid "Bass"
-msgstr "Grave"
+msgid "Where the speaker stops playing bass; below it the bass is recreated from harmonics"
+msgstr "Onde a caixa para de tocar grave; abaixo disso o grave é recriado por harmônicos"
 
-msgid "Bass Frequency (Hz)"
-msgstr "Frequência do Grave (Hz)"
+msgid "Clarity frequency"
+msgstr "Frequência da clareza"
 
-msgid "Bass Mix"
-msgstr "Mix do Grave"
+msgid "From here up, treble harmonics add brightness"
+msgstr "A partir daqui são criados harmônicos agudos que dão brilho"
+
+msgid "Stereo width"
+msgstr "Largura do estéreo"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr "Abre os lados; 1,0 deixa como está. Aumente com cuidado."
+
+msgid "Bass centre"
+msgstr "Centro do grave"
+
+msgid "Below this frequency the bass stays in the centre, without widening"
+msgstr "Abaixo desta frequência o grave fica no centro, sem abrir"
+
+msgid "Input gain"
+msgstr "Ganho de entrada"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "Volume antes da proteção; cuidado com distorção"
+
+msgid "Output ceiling"
+msgstr "Teto de saída"
+
+msgid "The highest level that reaches the output"
+msgstr "O nível mais alto que chega à saída"
+
+msgid "Protection release"
+msgstr "Recuperação da proteção"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "Menor soa mais denso e alto, maior soa mais limpo"
+
+msgid "Flat"
+msgstr "Plano"
+
+msgid "From the optimization"
+msgstr "Da otimização"
+
+msgid "Custom"
+msgstr "Personalizado"
+
+msgid "Save as preset…"
+msgstr "Salvar como preset…"
+
+msgid "Bass boost"
+msgstr "Reforço de grave"
+
+msgid "Filter original bass"
+msgstr "Filtrar grave original"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr "Tira o grave que a caixa não reproduz, depois de recriá-lo"
 
 msgid "Clarity"
-msgstr "Brilho"
+msgstr "Clareza"
 
-msgid "Space"
-msgstr "Espaço"
+msgid "Stereo"
+msgstr "Estéreo"
 
-msgid "Crossfeed (Headphones)"
-msgstr "Crossfeed (Fones)"
+msgid "Equalizer"
+msgstr "Equalizador"
 
-msgid "Output Ceiling (dB)"
-msgstr "Teto de Saída (dB)"
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "Aumenta ou reduz o que já existe na música, em seis faixas"
 
-# === Slider subtitles ===
+msgid "Volume and protection"
+msgstr "Volume e proteção"
 
-# === Tooltips ===
+msgid "Clipping protection"
+msgstr "Proteção contra estouro"
 
-msgid "About BigSound"
-msgstr "Sobre o BigSound"
+msgid "Holds peaks before they distort"
+msgstr "Segura os picos antes que distorçam"
+
+#, rust-format
+msgid "They apply to {device}. The groups follow the order the sound passes through them."
+msgstr "Valem para {device}. Os grupos seguem a ordem em que o som passa por eles."
+
+msgid "Ceiling and release apply with the protection on"
+msgstr "Teto e recuperação valem com a proteção ligada"
+
+#, rust-format
+msgid "Equalizer, {band}"
+msgstr "Equalizador, {band}"
+
+msgid "Equalizer bands"
+msgstr "Faixas do equalizador"
+
+msgid "Restore"
+msgstr "Restaurar"
+
+msgid "The line shows how the sound comes out with the six bands together: as it is."
+msgstr "A linha mostra como o som fica com as seis faixas juntas: como está."
+
+#, rust-format
+msgid "The line shows how the sound comes out with the six bands together: from {low} to {high}."
+msgstr "A linha mostra como o som fica com as seis faixas juntas: de {low} a {high}."
+
+#, rust-format
+msgid "Back to the equalizer of {target}"
+msgstr "Volta ao equalizador de {target}"
+
+# === Service state ===
+msgid "Connecting to BigSound"
+msgstr "Conectando ao BigSound"
+
+msgid "BigSound service unavailable"
+msgstr "Serviço do BigSound indisponível"
+
+#, rust-format
+msgid "The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:"
+msgstr "O serviço do BigSound não respondeu: {error}. Ele volta sozinho; para iniciá-lo agora, execute:"
+
+msgid "Audio controls are busy. Please try again."
+msgstr "Os controles de áudio estão ocupados. Tente novamente."
+
+msgid "The BigSound service stopped"
+msgstr "O serviço do BigSound parou"
+
+msgid "hertz"
+msgstr "hertz"
+
+msgid "kilohertz"
+msgstr "quilohertz"
+
+msgid "times"
+msgstr "vezes"
+
+msgid "decibels"
+msgstr "decibéis"
+
+msgid "milliseconds"
+msgstr "milissegundos"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+#, rust-format
+msgid "{title}: {value} of 100"
+msgstr "{title}: {value} de 100"
+
+#, rust-format
+msgid "Optimization value: {value}"
+msgstr "Valor da otimização: {value}"
+
+#, rust-format
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}, em {unit}: {value}"
+
+#, rust-format
+msgid "The maximum is {max}"
+msgstr "O máximo é {max}"
+
+#, rust-format
+msgid "The minimum is {min}"
+msgstr "O mínimo é {min}"
+
+#, rust-format
+msgid "From {min} to {max}"
+msgstr "De {min} a {max}"
+
+msgid "Click to type"
+msgstr "Clique para digitar"
+
+msgid "Less"
+msgstr "Menos"
+
+msgid "More"
+msgstr "Mais"
+
+# === Error messages ===
+msgid "Audio update failed"
+msgstr "Falha ao atualizar o áudio"
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose."
+msgstr "Processamento de áudio para todo o sistema, do BigCommunity. Uma cadeia de DSP em Rust roda dentro do dispositivo de saída em uso: harmônicos de grave e agudo, largura do estéreo, profundidade para caixas e fones, um equalizador de seis faixas e um limitador de picos, ajustados para alto-falantes de notebook, fones de ouvido, Bluetooth, TV e caixas de som. Também limpa as vozes dos programas que você escolher."
 
 # === About dialog credit section titles ===
-
 msgid "DSP techniques"
 msgstr "Técnicas de DSP"
 
@@ -62,443 +223,327 @@ msgstr "Construído com"
 msgid "Translation"
 msgstr "Tradução"
 
-# === About dialog comments / description ===
-
-msgid ""
-"System-wide audio enhancement for BigCommunity.\n"
-"\n"
-"A Rust DSP chain — BigBass (psychoacoustic bass harmonics), "
-"BigClarity (treble exciter), BigSpace (Mid/Side widener), BigCross "
-"(crossfeed), HRTF spatialization for headphones, BigEq (six-band "
-"equalizer) and BigLoud (compressor + true-peak limiter) "
-"— run by PipeWire inside the output device in use. Auto-applies a tuned "
-"profile when you switch output device (laptop, headphones, Bluetooth, "
-"HDMI), with built-in presets ranging from Studio Reference to "
-"Atmos / Cinema."
-msgstr ""
-"Realce de áudio para todo o sistema, do BigCommunity.\n"
-"\n"
-"Cadeia DSP em Rust — BigBass (harmônicos psicoacústicos de grave), "
-"BigClarity (exciter de agudos), BigSpace (alargamento Mid/Side), "
-"BigCross (crossfeed), espacialização HRTF para fones, BigEq "
-"(equalizador de seis bandas) e BigLoud (compressor + limiter de true "
-"peak) — executada pelo PipeWire dentro do dispositivo de saída em uso. "
-"Aplica um perfil "
-"afinado automaticamente ao trocar o dispositivo de saída (laptop, fones, "
-"Bluetooth, HDMI), com presets prontos que vão de Referência de Estúdio "
-"a Atmos / Cinema."
-
-# === Profile names (canonical English msgid → localised display) ===
-
-msgid "BigSound"
-msgstr "BigSound"
-
-msgid "Laptop Speaker"
-msgstr "Alto-falante de Laptop"
-
-msgid "Headphones"
-msgstr "Fones de Ouvido"
-
-msgid "Headphones - Cinema"
-msgstr "Fones de Ouvido — Cinema"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "HDMI / TV"
-msgstr "HDMI / TV"
-
-msgid "Studio Reference"
-msgstr "Referência de Estúdio"
-
-msgid "Atmos / Cinema"
-msgstr "Atmos / Cinema"
-
-msgid "Audiophile"
-msgstr "Audiófilo"
-
-msgid "Punchy"
-msgstr "Impacto"
-
-msgid "Gaming"
-msgstr "Jogos"
-
-msgid "Voice / Podcast"
-msgstr "Voz / Podcast"
-
-msgid "Bass Heavy"
-msgstr "Grave Pesado"
-
-msgid "Late Night"
-msgstr "Madrugada"
-
-msgid "Live / Concert"
-msgstr "Ao Vivo / Concerto"
-
-# === Profile descriptions (canonical English msgid → localised text) ===
-# Shown as the subtitle of the sliders group when a profile is selected.
-# Keep msgid in sync with the "description" field of each profile JSON in
-# crates/daemon/data/profiles/.
-
-msgid "Balanced, hi-fi-friendly default. Lifts the audio noticeably without aggressive coloration — works on any hardware. Auto-applied when no device-specific profile matches, and the recommended starting point for exploring the other profiles."
-msgstr "Padrão balanceado, hi-fi friendly. Realça o áudio de forma perceptível mas sem coloração agressiva — funciona bem em qualquer hardware. É o perfil aplicado automaticamente quando nenhum dispositivo específico casa, e o ponto de partida recomendado para explorar os outros perfis."
-
-msgid "Aggressive bass synthesis + heavy compression for tiny rolled-off speakers; no crossfeed (room provides it physically)"
-msgstr "Síntese agressiva de grave + compressão pesada para alto-falantes pequenos com resposta limitada; sem crossfeed (a sala já fornece fisicamente)"
-
-msgid "HRTF spatialization and an equalizer voiced for headphones, with no compression or synthesized harmonics. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo."
-msgstr "Espacialização HRTF e equalizador com voicing para fones, sem compressão nem harmônicos sintéticos. A espacialização reproduz o estéreo como duas caixas à sua frente; Natural é mais sutil, Desligada reproduz o estéreo original."
-
-msgid "Manual stereo cinema preset for headphones, combining HRTF spatialization, a tuned equalizer and bass-aware widening. No surround decoding or head tracking."
-msgstr "Preset manual de cinema estéreo para fones, combinando espacialização HRTF, um equalizador ajustado e alargamento com proteção do grave. Sem decodificação surround ou rastreamento da cabeça."
-
-msgid "Bass and treble enhancement for Bluetooth outputs, without crossfeed. Processing changes the received stereo signal; it does not restore information discarded by a codec."
-msgstr "Realce de graves e agudos para saídas Bluetooth, sem crossfeed. O processamento altera o sinal estéreo recebido; não restaura informação descartada por um codec."
-
-msgid "Stereo cinema preset with widening and bass enhancement. The name describes the intended character; this does not decode Dolby Atmos or render HRTF audio."
-msgstr "Preset de cinema estéreo com alargamento e realce de grave. O nome descreve o caráter pretendido; não decodifica Dolby Atmos nem renderiza áudio HRTF."
-
-msgid "EDM, hip-hop, dubstep — maximum sub-bass psychoacoustics, restrained treble (so it doesn't shrill on hot mixes), wide image, hard compression for club-loud impact."
-msgstr "EDM, hip-hop, dubstep — psicoacústica de sub-grave no máximo, agudos contidos (para não ferir em mixagens hot), imagem ampla, compressão pesada para impacto de pista de clube."
-
-msgid "Restrained bass and treble enhancement, light compression and headphone crossfeed. Processing can alter dynamics and stereo cues; compare against bypass at matched loudness."
-msgstr "Realce contido de graves e agudos, compressão leve e crossfeed para fones. O processamento pode alterar a dinâmica e as pistas estéreo; compare com bypass em volume equivalente."
-
-msgid "Live recordings, Tiny Desk-style sessions, concert bootlegs — wide stereo image to suggest the venue, slight bass push for kick-drum punch, exciter on cymbals and brushes, moderate compression so audience-noise spikes don't startle."
-msgstr "Gravações ao vivo, sessões estilo Tiny Desk, bootlegs de show — imagem estéreo ampla para sugerir o ambiente, leve reforço de grave para o punch do bumbo, exciter em pratos e vassourinhas, compressão moderada para que picos de plateia não assustem."
-
-# === Error messages ===
-
-msgid "Audio update failed"
-msgstr "Falha ao atualizar o áudio"
-
-msgid "Close"
-msgstr "Fechar"
-
-# === Pages and controls ===
-
-msgid "Bass enhancement make-up gain, in dB"
-msgstr "Ganho de compensação do realce de grave, em dB"
-
-msgid "Frequency used to synthesise bass harmonics"
-msgstr "Frequência usada na síntese dos harmônicos de grave"
-
-msgid "Bass Drive"
-msgstr "Drive do Grave"
-
-msgid "Nonlinear harmonic generation strength"
-msgstr "Intensidade da geração não linear de harmônicos"
-
-msgid "Amount of synthesised bass added to the original"
-msgstr "Quantidade de grave sintetizado misturada ao original"
-
-msgid "Filter Original Bass"
-msgstr "Filtrar Grave Original"
-
-msgid "Remove lows from the original signal before adding harmonics"
-msgstr "Retira graves do sinal original antes de acrescentar os harmônicos"
-
-msgid "Amount of treble enhancement"
-msgstr "Quantidade de realce dos agudos"
-
-msgid "Clarity Frequency (Hz)"
-msgstr "Frequência do Brilho (Hz)"
-
-msgid "Frequency region used by the treble exciter"
-msgstr "Região de frequência usada pelo exciter de agudos"
-
-msgid "Clarity Drive"
-msgstr "Drive do Brilho"
-
-msgid "Treble harmonic generation strength"
-msgstr "Intensidade da geração de harmônicos de agudos"
-
-msgid "1.0 is neutral; above 1.5 can alter phase in hard-panned audio"
-msgstr "1,0 é neutro; acima de 1,5 pode alterar a fase em áudio panoramizado"
-
-msgid "Bass Centre (Hz)"
-msgstr "Centro do Grave (Hz)"
-
-msgid "Keep low frequencies centred in the stereo image"
-msgstr "Mantém as frequências graves no centro da imagem estéreo"
-
-msgid "Space Mix"
-msgstr "Mix do Espaço"
-
-msgid "Amount of stereo processing mixed with the original"
-msgstr "Quantidade de processamento estéreo misturada ao original"
-
-msgid "Filtered channel blending for headphones; use zero on speakers"
-msgstr "Mistura filtrada entre canais para fones; use zero em alto-falantes"
-
-msgid "Crossfeed Cutoff (Hz)"
-msgstr "Corte do Crossfeed (Hz)"
-
-msgid "Low-pass cutoff of the signal blended between channels"
-msgstr "Frequência de corte do sinal misturado entre os canais"
-
-msgid "Crossfeed Delay (µs)"
-msgstr "Atraso do Crossfeed (µs)"
-
-msgid "Extra delay, 0–300 µs, on top of the head-shadow filter's own delay"
-msgstr "Atraso extra, de 0 a 300 µs, somado ao atraso do próprio filtro de sombra da cabeça"
-
-msgid "Compression"
-msgstr "Compressão"
-
-msgid "Higher values reduce dynamics and raise average loudness"
-msgstr "Valores maiores reduzem a dinâmica e elevam o volume médio"
-
-msgid "Peak ceiling, including peaks between samples (4× true-peak detection)"
-msgstr "Teto de pico, incluindo picos entre amostras (detecção de true peak 4×)"
-
-msgid "Compression Mix"
-msgstr "Mix da Compressão"
-
-msgid "Amount of compressed audio mixed with the original"
-msgstr "Quantidade de áudio comprimido misturada ao original"
-
-msgid "Limiter Release"
-msgstr "Liberação do Limitador"
-
-msgid "A BigSound module failed and lets the audio through unprocessed. Turn processing off and on to reload it."
-msgstr "Um módulo do BigSound falhou e deixa o áudio passar sem processamento. Desligue e ligue o processamento para recarregá-lo."
-
-msgid "Limiter held at {ceiling} on this Bluetooth device: its codecs clip above it."
-msgstr "Limitador mantido em {ceiling} neste dispositivo Bluetooth: os codecs dele distorcem acima disso."
-
-msgid "Peak Limiter"
-msgstr "Limitador de Picos"
-
-msgid "Off passes the peaks unchanged, above 0 dBFS when the source has them"
-msgstr "Desligado, os picos passam inalterados, acima de 0 dBFS quando a fonte os tem"
-
-msgid "Time to recover after a peak: shorter sounds denser and louder, longer sounds cleaner"
-msgstr "Tempo para se recuperar após um pico: menor soa mais denso e alto, maior soa mais limpo"
-
-msgid "Audio controls are busy. Please try again."
-msgstr "Os controles de áudio estão ocupados. Tente novamente."
-
-msgid "Balanced enhancement for everyday listening."
-msgstr "Realce equilibrado para a escuta do dia a dia."
-
-msgid "Minimal processing for reference listening."
-msgstr "Processamento mínimo para escuta de referência."
-
-msgid "Restrained enhancement and gentle headphone crossfeed."
-msgstr "Realce contido e crossfeed suave para fones."
-
-msgid "Stereo cinema preset with bass and spatial processing."
-msgstr "Cinema estéreo com realce de grave e processamento espacial."
-
-msgid "Stereo processing for games; compare positional cues."
-msgstr "Processamento estéreo para jogos; compare as pistas de posição."
-
-msgid "Vocal clarity and compression for dialogue."
-msgstr "Clareza vocal e compressão para os diálogos."
-
-msgid "Strong bass harmonics and compression."
-msgstr "Harmônicos de grave e compressão intensos."
-
-msgid "Reduced bass and steadier dialogue for quiet listening."
-msgstr "Grave reduzido e diálogos mais constantes para escuta discreta."
-
-msgid "Wider stereo and gentle enhancement for live recordings."
-msgstr "Estéreo mais amplo e realce suave para gravações ao vivo."
-
-msgid "Strong enhancement for small speakers."
-msgstr "Realce intenso para alto-falantes pequenos."
-
-msgid "HRTF spatialization and a headphone equalizer, without compression."
-msgstr "Espacialização HRTF e equalizador para fones, sem compressão."
-
-msgid "Cinema preset for headphones with HRTF spatialization."
-msgstr "Preset de cinema para fones com espacialização HRTF."
-
-msgid "Bass and treble enhancement for Bluetooth outputs."
-msgstr "Realce de graves e agudos para saídas Bluetooth."
-
-msgid "Mild enhancement for TV and display speakers."
-msgstr "Realce leve para alto-falantes de TVs e monitores."
-
-msgid "Custom listening profile."
-msgstr "Perfil de escuta personalizado."
-
-msgid "Restore selected profile"
-msgstr "Restaurar perfil selecionado"
-
-msgid "Restore profile"
-msgstr "Restaurar perfil"
-
-msgid "Listening profile"
-msgstr "Perfil de escuta"
-
-msgid "Profile"
-msgstr "Perfil"
-
-msgid "Quick adjustments"
-msgstr "Ajustes rápidos"
+msgid "Main menu"
+msgstr "Menu principal"
+
+msgid "Audio processing"
+msgstr "Processamento de áudio"
 
 msgid "Advanced settings"
 msgstr "Ajustes avançados"
 
-msgid "Bass synthesis"
-msgstr "Síntese de grave"
+msgid "No processing"
+msgstr "Sem processamento"
 
-msgid "Treble exciter"
-msgstr "Exciter de agudos"
-
-msgid "Stereo image"
-msgstr "Imagem estéreo"
-
-msgid "Headphone crossfeed"
-msgstr "Crossfeed para fones"
-
-msgid "Dynamics and output"
-msgstr "Dinâmica e saída"
-
-msgid "Headphone spatialization"
-msgstr "Espacialização para fones"
-
-msgid "Equalizer"
-msgstr "Equalizador"
-
-msgid "Spatialization"
-msgstr "Espacialização"
-
-msgid "Plays stereo as two speakers in front of you; for headphones"
-msgstr "Reproduz o estéreo como duas caixas à sua frente; para fones"
-
-msgid "Off"
-msgstr "Desligada"
-
-msgid "Natural"
-msgstr "Natural"
-
-msgid "Intense"
-msgstr "Intensa"
-
-msgid "100 Hz"
-msgstr "100 Hz"
-
-msgid "300 Hz"
-msgstr "300 Hz"
-
-msgid "1 kHz"
-msgstr "1 kHz"
-
-msgid "3 kHz"
-msgstr "3 kHz"
-
-msgid "6 kHz"
-msgstr "6 kHz"
-
-msgid "12 kHz"
-msgstr "12 kHz"
-
-msgid "Low shelf: gain below this frequency, in dB"
-msgstr "Shelf de graves: ganho abaixo desta frequência, em dB"
-
-msgid "Gain around this frequency, in dB"
-msgstr "Ganho em torno desta frequência, em dB"
-
-msgid "High shelf: gain above this frequency, in dB"
-msgstr "Shelf de agudos: ganho acima desta frequência, em dB"
-
-msgid "Active profile: {profile}. Changes are applied live."
-msgstr "Perfil ativo: {profile}. Os ajustes são aplicados em tempo real."
-
-msgid "Stereo width; 1.0 keeps the original image. Increase carefully."
-msgstr "Largura estéreo; 1,0 mantém a imagem original. Aumente com cuidado."
-
-msgctxt "decimal separator"
-msgid "."
-msgstr ","
-
-msgid "Process system audio"
-msgstr "Processar o áudio do sistema"
-
-msgid "Processing on: {device}"
-msgstr "Processando em: {device}"
-
-msgid "Change the device in the system sound menu."
-msgstr "Troque o dispositivo no menu de som do sistema."
-
-msgid "Playing on: {device}"
-msgstr "Tocando em: {device}"
-
-msgid "Without processing."
-msgstr "Sem processamento."
-
-msgid "No device to process"
-msgstr "Nenhum dispositivo para processar"
-
-msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
-msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
-
-# === Main page ===
-
-msgid "Profile: {profile}"
-msgstr "Perfil: {profile}"
-
-msgid "Active"
-msgstr "Ativo"
+msgid "Programs"
+msgstr "Programas"
 
 msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"
 
-msgid "Module failed"
-msgstr "Falha num módulo"
+msgid "On · Automatic"
+msgstr "Ligado · Automático"
 
-msgid "Limited to {ceiling}"
-msgstr "Limitado a {ceiling}"
+#, rust-format
+msgid "On · {target}"
+msgstr "Ligado · {target}"
 
-msgid "Adjusted"
-msgstr "Ajustado"
+msgid "No program playing"
+msgstr "Nenhum programa tocando"
 
-msgid "{mode} · width {width}× · crossfeed {crossfeed}"
-msgstr "{mode} · largura {width}× · crossfeed {crossfeed}"
+#, rust-format
+msgid "{count} playing"
+msgstr "{count} tocando"
 
-msgid "Flat"
-msgstr "Plano"
+msgid "Rename…"
+msgstr "Renomear…"
 
-msgid "Bass mix {bass} · compression {compression} · ceiling {ceiling}"
-msgstr "Mix do grave {bass} · compressão {compression} · teto {ceiling}"
+msgid "Export…"
+msgstr "Exportar…"
 
-msgid "Each output device gets the profile of its kind when you switch to it."
-msgstr "Cada dispositivo de saída recebe o perfil do seu tipo quando você troca para ele."
+msgid "Delete"
+msgstr "Excluir"
 
-msgid "100 Hz and 12 kHz are shelves: they change everything below and above them."
-msgstr "100 Hz e 12 kHz são prateleiras: mudam tudo o que fica abaixo e acima delas."
+msgid "Import preset…"
+msgstr "Importar preset…"
 
-# === Service state ===
+msgid "Export preset…"
+msgstr "Exportar preset…"
 
-msgid "Connecting to BigSound"
-msgstr "Conectando ao BigSound"
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "Sobre o BigSound"
 
-msgid "BigSound service unavailable"
-msgstr "Serviço do BigSound indisponível"
+msgid "Give the preset a name"
+msgstr "Dê um nome ao preset"
 
-msgid "The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:"
-msgstr "O serviço do BigSound não respondeu: {error}. Ele volta sozinho; para iniciá-lo agora, execute:"
+msgid "A preset with this name already exists"
+msgstr "Já existe um preset com esse nome"
 
-msgid "The BigSound service stopped"
-msgstr "O serviço do BigSound parou"
+#, rust-format
+msgid "My preset {number}"
+msgstr "Meu preset {number}"
 
-msgid "Adjusted: some controls differ from this profile."
-msgstr "Ajustado: alguns controles diferem deste perfil."
+msgid "Preset name"
+msgstr "Nome do preset"
 
-msgid "Active profile: {profile}, adjusted. Changes are applied live."
-msgstr "Perfil ativo: {profile}, ajustado. Os ajustes são aplicados em tempo real."
+msgid "Cancel"
+msgstr "Cancelar"
 
-# === Voice cleanup ===
+msgid "Save as preset"
+msgstr "Salvar como preset"
 
-msgid "Voice cleanup"
-msgstr "Limpeza de voz"
+msgid "Keeps the optimization, the depth, the quick and advanced settings and the equalizer. Volumes and devices are left out."
+msgstr "Guarda a otimização, a profundidade, os ajustes rápidos e avançados e o equalizador. Volumes e dispositivos ficam de fora."
 
-msgid "Removes background noise from the voices of the programs and browser tabs you choose. Everything else plays as it is."
-msgstr "Remove o ruído de fundo das vozes nos programas e abas do navegador que você escolher. O restante toca como está."
+msgid "Save"
+msgstr "Salvar"
+
+#, rust-format
+msgid "Preset “{name}” saved and in use on {device}"
+msgstr "Preset “{name}” salvo e em uso em {device}"
+
+msgid "Rename preset"
+msgstr "Renomear preset"
+
+msgid "Rename"
+msgstr "Renomear"
+
+#, rust-format
+msgid "“{name}” deleted"
+msgstr "“{name}” excluído"
+
+msgid "Undo"
+msgstr "Desfazer"
+
+msgid "BigSound presets"
+msgstr "Presets do BigSound"
+
+msgid "Import preset"
+msgstr "Importar preset"
+
+#, rust-format
+msgid "“{name}” imported to My presets"
+msgstr "“{name}” importado para Meus presets"
+
+msgid "Could not import"
+msgstr "Não deu para importar"
+
+#, rust-format
+msgid "“{file}” is not a BigSound preset or is damaged. Choose another file."
+msgstr "“{file}” não é um preset do BigSound ou está danificado. Escolha outro arquivo."
+
+msgid "Choose another"
+msgstr "Escolher outro"
+
+msgid "Export preset"
+msgstr "Exportar preset"
+
+msgid "What to export"
+msgstr "O que exportar"
+
+msgid "Current settings"
+msgstr "Ajustes atuais"
+
+msgid "Export"
+msgstr "Exportar"
+
+msgid "The profile in use names no target"
+msgstr "O perfil em uso não diz para que dispositivo foi feito"
+
+#, rust-format
+msgid "“{file}” exported to {folder}"
+msgstr "“{file}” exportado para {folder}"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "Desligado"
+
+msgid "Sound as it was recorded"
+msgstr "Som como foi gravado"
+
+msgid "Soft"
+msgstr "Suave"
+
+msgid "Blends a little of each side into the other, as speakers do"
+msgstr "Mistura um pouco cada lado no outro, como em caixas de som"
+
+msgid "Natural"
+msgstr "Natural"
+
+msgid "Like two speakers in front of you"
+msgstr "Como duas caixas à sua frente"
+
+msgid "Intense"
+msgstr "Intensa"
+
+msgid "A wider, more enveloping stage"
+msgstr "Palco mais aberto e envolvente"
+
+msgid "Automatic choice"
+msgstr "Escolha automática"
+
+msgid "Processing stopped. The sound plays on, without BigSound's adjustments."
+msgstr "O processamento parou. O som continua, mas sem os ajustes do BigSound."
+
+msgid "Reload"
+msgstr "Recarregar"
+
+msgid "Process the audio: applies the chosen optimization to all the sound of this device"
+msgstr "Processar o áudio: aplica a otimização escolhida a todo o som deste dispositivo"
+
+msgid "Process the audio"
+msgstr "Processar o áudio"
+
+msgid "Adjusted by you"
+msgstr "Ajustado por você"
+
+msgid "Maximum volume limited so this speaker does not distort."
+msgstr "Volume máximo limitado para esta caixa não distorcer."
+
+msgid "Looks like headphones?"
+msgstr "Parece um fone?"
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "Reconhecido como caixa Bluetooth"
+
+msgid "Optimize for headphones"
+msgstr "Otimizar para fones de ouvido"
+
+msgid "Turn processing on to choose the optimization and the other settings."
+msgstr "Ligue o processamento para escolher a otimização e os outros ajustes."
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Choose"
+msgstr "Escolher"
+
+msgid "How to choose the optimization"
+msgstr "Como escolher a otimização"
+
+msgid "Remembered for each device"
+msgstr "Lembrado para cada dispositivo"
+
+msgid "Optimized for"
+msgstr "Otimizado para"
+
+msgid "My presets"
+msgstr "Meus presets"
+
+msgid "Sound with depth"
+msgstr "Som com profundidade"
+
+msgid "Quick adjustments"
+msgstr "Ajustes rápidos"
+
+msgid "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there."
+msgstr "Grave e Clareza recriam o que a caixa não toca; o equalizador só muda o que já existe."
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "Grave"
+
+msgid "Fuller bass on small speakers"
+msgstr "Grave mais cheio em caixas pequenas"
+
+msgid "Clearer voices and details"
+msgstr "Vozes e detalhes mais nítidos"
+
+msgid "Even volume"
+msgstr "Volume uniforme"
+
+msgid "Keeps ads and loud scenes from shouting"
+msgstr "Evita que anúncios e cenas gritem"
+
+msgid "Equalizer, protection and other detailed controls"
+msgstr "Equalizador, proteção e outros controles detalhados"
+
+#, rust-format
+msgid "{device}: optimized for headphones"
+msgstr "{device}: otimizado para fones de ouvido"
+
+#, rust-format
+msgid "Options of {preset}"
+msgstr "Opções de {preset}"
+
+msgid "Preset saved by you"
+msgstr "Preset salvo por você"
+
+msgid "On"
+msgstr "Ligado"
+
+msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
+msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
+
+#, rust-format
+msgid "Restore the settings of {target}"
+msgstr "Restaurar os ajustes de {target}"
+
+#, rust-format
+msgid "Optimize {device} for headphones"
+msgstr "Otimizar {device} para fones de ouvido"
+
+#, rust-format
+msgid "Dismiss: {device} is not headphones"
+msgstr "Dispensar: {device} não é um fone"
+
+msgid "Laptop speakers"
+msgstr "Alto-falantes do notebook"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "Grave reforçado e volume firme para caixas pequenas"
+
+msgid "Headphones"
+msgstr "Fones de ouvido"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "Som à sua frente, como em caixas"
+
+msgid "Bluetooth speaker"
+msgstr "Caixa Bluetooth"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "Mais grave e agudo, sem distorcer no volume máximo"
+
+msgid "TV or monitor"
+msgstr "TV ou monitor"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "Realce leve, sem atrapalhar soundbar ou receiver"
+
+msgid "Speakers"
+msgstr "Caixas de som"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "Realce equilibrado para caixas de mesa, USB e outras"
+
+msgid "Neutral"
+msgstr "Neutro"
+
+msgid "No enhancement; depth and adjustments start off"
+msgstr "Sem realce; profundidade e ajustes começam desligados"
+
+msgid "Light filter"
+msgstr "Filtro leve"
+
+msgid "High quality"
+msgstr "Alta qualidade"
+
+msgid "DFN3: clear voices at the lowest processing cost."
+msgstr "DFN3: vozes limpas com o menor custo de processamento."
+
+msgid "DPDFNet: the strongest cleanup, with more processing."
+msgstr "DPDFNet: a limpeza mais forte, com mais processamento."
+
+msgid "Unknown program"
+msgstr "Programa desconhecido"
+
+#, rust-format
+msgid "{program} – audio {number}"
+msgstr "{program} – áudio {number}"
 
 msgid "Needs the BigLinux microphone app"
 msgstr "Requer o aplicativo de microfone do BigLinux"
@@ -530,8 +575,14 @@ msgstr "Limpando os programas escolhidos"
 msgid "Turn a program off to hear it as it is."
 msgstr "Desligue um programa para ouvi-lo como está."
 
+msgid "Off"
+msgstr "Desligada"
+
 msgid "Turn on a program below to clean its voices."
 msgstr "Ligue um programa abaixo para limpar as vozes dele."
+
+msgid "Removes background noise from the voices of the programs and browser tabs you choose. Everything else plays as it is."
+msgstr "Remove o ruído de fundo das vozes nos programas e abas do navegador que você escolher. O restante toca como está."
 
 msgid "Playing now"
 msgstr "Tocando agora"
@@ -542,35 +593,11 @@ msgstr "Nenhum programa está tocando som"
 msgid "Programs and browser tabs appear here while they play."
 msgstr "Programas e abas do navegador aparecem aqui enquanto tocam."
 
-msgid "Unknown program"
-msgstr "Programa desconhecido"
-
-msgid "{program} – audio {number}"
-msgstr "{program} – áudio {number}"
-
-msgid "Clean the voices of {stream}"
-msgstr "Limpar as vozes de {stream}"
-
-msgid "Remember for this program"
-msgstr "Lembrar para este programa"
-
-msgid "Remember"
-msgstr "Lembrar"
-
-msgid "Remember for {program}"
-msgstr "Lembrar para {program}"
-
 msgid "Remembered programs"
 msgstr "Programas lembrados"
 
 msgid "Their voices are cleaned every time they play."
 msgstr "As vozes deles são limpas sempre que tocam."
-
-msgid "Forget"
-msgstr "Esquecer"
-
-msgid "Forget {program}"
-msgstr "Esquecer {program}"
 
 msgid "Noise filter"
 msgstr "Filtro de ruído"
@@ -580,18 +607,6 @@ msgstr "Vale para todos os programas com limpeza de voz."
 
 msgid "Model"
 msgstr "Modelo"
-
-msgid "Light filter"
-msgstr "Filtro leve"
-
-msgid "High quality"
-msgstr "Alta qualidade"
-
-msgid "DFN3: clear voices at the lowest processing cost."
-msgstr "DFN3: vozes limpas com o menor custo de processamento."
-
-msgid "DPDFNet: the strongest cleanup, with more processing."
-msgstr "DPDFNet: a limpeza mais forte, com mais processamento."
 
 msgid "Intensity"
 msgstr "Intensidade"
@@ -604,3 +619,24 @@ msgstr "Mono"
 
 msgid "Combines the channels: less processing, no stereo separation"
 msgstr "Combina os canais: menos processamento, sem separação estéreo"
+
+#, rust-format
+msgid "Clean the voices of {stream}"
+msgstr "Limpar as vozes de {stream}"
+
+#, rust-format
+msgid "Remember for {program}"
+msgstr "Lembrar para {program}"
+
+msgid "Remember"
+msgstr "Lembrar"
+
+msgid "Remember for this program"
+msgstr "Lembrar para este programa"
+
+msgid "Forget"
+msgstr "Esquecer"
+
+#, rust-format
+msgid "Forget {program}"
+msgstr "Esquecer {program}"

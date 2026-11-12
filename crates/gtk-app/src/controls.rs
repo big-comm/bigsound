@@ -1,5 +1,6 @@
-//! The controls that set the audio chain: the table of parameters, the rows
-//! that show them, and the state reaching every copy of a row.
+//! The controls that set the audio chain: how their numbers read and are
+//! typed, the sliders with the mark of the optimization in use, and the
+//! state reaching every control.
 use crate::client::{send, Client};
 use crate::daemon::{Command, State};
 use crate::tr;
@@ -7,73 +8,345 @@ use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
-pub const HRTF_MODE: &str = "bighrtf:mode";
-
-/// Names of the `bighrtf:mode` values 0, 1 and 2.
-pub fn hrtf_modes() -> [String; 3] {
-    [tr("Off"), tr("Natural"), tr("Intense")]
+/// How a value reads: its decimals and unit.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unit {
+    /// A 0–100 amount, without unit.
+    Plain,
+    Hz,
+    KHz,
+    Times,
+    Db,
+    Ms,
 }
 
-/// Controls shown as an on/off switch.
-const SWITCHES: &[&str] = &["bigbass:cut_dry_lows", "bigloud:limiter"];
+impl Unit {
+    fn decimals(self) -> usize {
+        match self {
+            Unit::Plain | Unit::Hz | Unit::Ms => 0,
+            Unit::KHz | Unit::Db => 1,
+            Unit::Times => 2,
+        }
+    }
 
-/// Spec for one slider row. `title` and `subtitle` are translatable strings
-/// owned at runtime (gettext returns String) so locale changes apply
-/// without recompiling. `param` is the canonical D-Bus parameter name and
-/// stays English — it's an identifier, not a label.
-#[derive(Clone)]
-pub struct SliderSpec {
-    pub title: String,
-    pub subtitle: String,
-    pub param: &'static str,
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-    pub digits: i32,
-    pub default: f64,
-}
-
-pub fn factor_text(value: f64) -> String {
-    format!("{value:.2}").replace('.', &gettextrs::pgettext("decimal separator", "."))
-}
-
-pub fn decibel_text(value: f64) -> String {
-    let text = if value.abs() < 0.05 {
-        "0.0 dB".to_string()
-    } else {
-        format!("{value:+.1} dB")
-    };
-    text.replace('.', &gettextrs::pgettext("decimal separator", "."))
-}
-
-pub fn percent_text(value: f64) -> String {
-    format!("{:.0}%", value * 100.0)
-}
-
-/// How a parameter's value reads next to its control.
-pub fn value_text(spec: &SliderSpec, value: f64) -> String {
-    match spec.param {
-        "bigspace:width" => format!("{}×", factor_text(value)),
-        "bigloud:release_ms" => format!("{value:.0} ms"),
-        "bigbass:loudness_db" => decibel_text(value),
-        param if param.starts_with("bigeq:") => decibel_text(value),
-        _ if spec.min == 0.0 && spec.max == 1.0 => percent_text(value),
-        _ => {
-            let digits = usize::try_from(spec.digits).unwrap_or(0);
-            format!("{value:.digits$}").replace('.', &gettextrs::pgettext("decimal separator", "."))
+    /// The unit as a screen reader says it.
+    fn name(self) -> Option<String> {
+        match self {
+            Unit::Plain => None,
+            Unit::Hz => Some(tr("hertz")),
+            Unit::KHz => Some(tr("kilohertz")),
+            Unit::Times => Some(tr("times")),
+            Unit::Db => Some(tr("decibels")),
+            Unit::Ms => Some(tr("milliseconds")),
         }
     }
 }
 
-/// A row with `title` and the `value` label on one line, `subtitle` under
-/// them and `scale` across the row, so the row fits a narrow window.
+/// `value` with the unit's decimals, the locale's decimal separator and a
+/// real minus sign.
+pub fn number(value: f64, unit: Unit) -> String {
+    let digits = unit.decimals();
+    let mut text = format!("{value:.digits$}");
+    // A value that rounds to zero reads without a sign.
+    if text
+        .trim_start_matches('-')
+        .chars()
+        .all(|c| c == '0' || c == '.')
+    {
+        text = text.trim_start_matches('-').to_string();
+    }
+    text.replace('.', &gettextrs::pgettext("decimal separator", "."))
+        .replace('-', "\u{2212}")
+}
+
+/// `value` as it reads beside its control: a gain in dB takes a plus sign.
+pub fn text(value: f64, unit: Unit) -> String {
+    let bare = number(value, unit);
+    match unit {
+        Unit::Plain => bare,
+        Unit::Times => format!("{bare}×"),
+        Unit::Db
+            if !bare.starts_with('\u{2212}')
+                && bare.chars().any(|c| c.is_ascii_digit() && c != '0') =>
+        {
+            format!("+{bare} dB")
+        }
+        Unit::Db => format!("{bare} dB"),
+        Unit::Hz => format!("{bare} Hz"),
+        Unit::KHz => format!("{bare} kHz"),
+        Unit::Ms => format!("{bare} ms"),
+    }
+}
+
+/// The number a person typed, with either decimal separator and either
+/// minus sign, ignoring a unit after it.
+fn parse(text: &str) -> Option<f64> {
+    let text = text.trim().replace('\u{2212}', "-").replace(',', ".");
+    let end = text
+        .char_indices()
+        .find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || (c == '-' && i == 0)))
+        .map_or(text.len(), |(i, _)| i);
+    text[..end]
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
+}
+
+/// One control of the chain as a slider: the daemon's parameter and the
+/// range shown, `factor` times the parameter's value.
+pub struct Spec {
+    pub param: &'static str,
+    pub title: String,
+    pub subtitle: String,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub factor: f64,
+    pub unit: Unit,
+}
+
+impl Spec {
+    /// A 0–100 amount over a 0–1 parameter.
+    pub fn amount(param: &'static str, title: &str, subtitle: &str) -> Self {
+        Spec {
+            param,
+            title: tr(title),
+            subtitle: tr(subtitle),
+            min: 0.0,
+            max: 100.0,
+            step: 1.0,
+            factor: 100.0,
+            unit: Unit::Plain,
+        }
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "one row of a table of controls")]
+    pub fn new(
+        param: &'static str,
+        title: &str,
+        subtitle: &str,
+        min: f64,
+        max: f64,
+        step: f64,
+        factor: f64,
+        unit: Unit,
+    ) -> Self {
+        Spec {
+            param,
+            title: tr(title),
+            subtitle: tr(subtitle),
+            min,
+            max,
+            step,
+            factor,
+            unit,
+        }
+    }
+
+    fn snap(&self, value: f64) -> f64 {
+        ((value.clamp(self.min, self.max) / self.step).round() * self.step)
+            .clamp(self.min, self.max)
+    }
+}
+
+/// A slider and the number beside it, which can be typed.
+pub struct Slider {
+    pub spec: Spec,
+    pub scale: gtk::Scale,
+    pub value: gtk::EditableLabel,
+    /// The range of the number while it is typed, under its row.
+    pub hint: gtk::Revealer,
+    /// The value of the optimization in use, shown as a mark when `marked`.
+    mark: Cell<Option<f64>>,
+    marked: bool,
+}
+
+impl Slider {
+    /// What a screen reader says for the slider's value.
+    fn describe(&self) {
+        let value = self.scale.value();
+        let mut said = if self.spec.unit == Unit::Plain {
+            tr("{title}: {value} of 100")
+                .replace("{title}", &self.spec.title)
+                .replace("{value}", &number(value, Unit::Plain))
+        } else {
+            text(value, self.spec.unit)
+        };
+        let mark = self.mark.get().filter(|_| self.marked).map(|mark| {
+            tr("Optimization value: {value}").replace("{value}", &text(mark, self.spec.unit))
+        });
+        if let Some(mark) = &mark {
+            said = format!("{said}; {mark}");
+        }
+        self.scale.set_tooltip_text(mark.as_deref());
+        self.scale
+            .update_property(&[gtk::accessible::Property::ValueText(&said)]);
+        let shown = text(value, self.spec.unit);
+        let name = match self.spec.unit.name() {
+            Some(unit) => tr("{title}, in {unit}: {value}")
+                .replace("{title}", &self.spec.title)
+                .replace("{unit}", &unit)
+                .replace("{value}", &shown),
+            None => format!("{}: {shown}", self.spec.title),
+        };
+        self.value
+            .update_property(&[gtk::accessible::Property::Label(&name)]);
+        if !self.value.is_editing() {
+            self.value.set_text(&shown);
+        }
+    }
+
+    fn set_mark(&self, mark: Option<f64>) {
+        if self.mark.replace(mark) == mark || !self.marked {
+            return;
+        }
+        self.scale.clear_marks();
+        if let Some(mark) = mark {
+            self.scale.add_mark(mark, gtk::PositionType::Top, None);
+        }
+        self.describe();
+    }
+
+    pub fn reference(&self) -> Option<f64> {
+        self.mark.get()
+    }
+}
+
+/// The "From 0 to 100" under a number being typed, or what is wrong with it.
+fn range_hint(range: (f64, f64), unit: Unit, typed: Option<f64>) -> (String, bool) {
+    let (min, max) = (text(range.0, unit), text(range.1, unit));
+    match typed {
+        Some(value) if value > range.1 => (tr("The maximum is {max}").replace("{max}", &max), true),
+        Some(value) if value < range.0 => (tr("The minimum is {min}").replace("{min}", &min), true),
+        _ => (
+            tr("From {min} to {max}")
+                .replace("{min}", &min)
+                .replace("{max}", &max),
+            false,
+        ),
+    }
+}
+
+/// Make `value` a number the person can type for `scale`: digits, and a
+/// decimal separator or a minus sign where the range has them. Enter or
+/// leaving applies it within the range; Escape or an empty field keeps the
+/// old value.
+fn typed_number(spec: &Spec, value: &gtk::EditableLabel, hint: &gtk::Revealer, scale: &gtk::Scale) {
+    value.set_alignment(1.0);
+    let chars = text(spec.min, spec.unit)
+        .chars()
+        .count()
+        .max(text(spec.max, spec.unit).chars().count()) as i32;
+    value.set_width_chars(chars);
+    value.set_max_width_chars(chars);
+    value.set_tooltip_text(Some(&tr("Click to type")));
+    value.set_cursor_from_name(Some("pointer"));
+    let bounds = (spec.min, spec.max);
+    let (range, _) = range_hint(bounds, spec.unit, None);
+    value.update_property(&[gtk::accessible::Property::Description(&range)]);
+    let message = gtk::Label::builder()
+        .xalign(1.0)
+        .wrap(true)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    hint.set_child(Some(&message));
+    hint.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+
+    let decimals = spec.unit.decimals() > 0;
+    let negative = spec.min < 0.0;
+    if let Some(entry) = value.delegate().and_downcast::<gtk::Text>() {
+        entry.set_input_purpose(if decimals || negative {
+            gtk::InputPurpose::Number
+        } else {
+            gtk::InputPurpose::Digits
+        });
+        let inserting = Rc::new(Cell::new(false));
+        let editable = value.downgrade();
+        // Only what the person types is filtered: the shown text has its unit.
+        entry.connect_insert_text(move |entry, text, position| {
+            if inserting.get() || !editable.upgrade().is_some_and(|value| value.is_editing()) {
+                return;
+            }
+            let at_start = *position == 0;
+            let kept: String = text
+                .chars()
+                .enumerate()
+                .filter_map(|(i, c)| match c {
+                    '0'..='9' => Some(c),
+                    ',' | '.' if decimals => Some(c),
+                    '-' | '\u{2212}' if negative && at_start && i == 0 => Some('-'),
+                    _ => None,
+                })
+                .collect();
+            if kept != text {
+                entry.stop_signal_emission_by_name("insert-text");
+                if !kept.is_empty() {
+                    inserting.set(true);
+                    entry.insert_text(&kept, position);
+                    inserting.set(false);
+                }
+            }
+        });
+        let (message, unit) = (message.clone(), spec.unit);
+        let editable = value.downgrade();
+        entry.connect_changed(move |entry| {
+            if !editable.upgrade().is_some_and(|value| value.is_editing()) {
+                return;
+            }
+            let (said, over) = range_hint(bounds, unit, parse(&entry.text()));
+            message.set_text(&said);
+            if over {
+                message.remove_css_class("dim-label");
+                message.add_css_class("warning");
+            } else {
+                message.remove_css_class("warning");
+                message.add_css_class("dim-label");
+            }
+        });
+    }
+
+    let (hint, scale, unit, min, max, step) = (
+        hint.clone(),
+        scale.clone(),
+        spec.unit,
+        spec.min,
+        spec.max,
+        spec.step,
+    );
+    value.connect_editing_notify(move |value| {
+        let entry = value.delegate().and_downcast::<gtk::Text>();
+        if value.is_editing() {
+            value.set_text(&number(scale.value(), unit));
+            if let Some(entry) = &entry {
+                entry.set_max_length(6);
+            }
+            value.select_region(0, -1);
+            hint.set_reveal_child(true);
+        } else {
+            hint.set_reveal_child(false);
+            if let Some(entry) = &entry {
+                entry.set_max_length(0);
+            }
+            if let Some(typed) = parse(&value.text()) {
+                let snapped = ((typed.clamp(min, max) / step).round() * step).clamp(min, max);
+                scale.set_value(snapped);
+            }
+            value.set_text(&text(scale.value(), unit));
+        }
+    });
+}
+
+/// A row with `title` and `value` on one line, `subtitle` under them and
+/// `scale` across the row, then `below`, so the row fits a narrow window.
 pub fn slider_row(
     title: &str,
     subtitle: &str,
-    value: &gtk::Label,
+    value: &impl IsA<gtk::Widget>,
     scale: &gtk::Scale,
+    below: Option<&gtk::Revealer>,
 ) -> adw::PreferencesRow {
     let heading = gtk::Label::builder()
         .label(title)
@@ -81,10 +354,22 @@ pub fn slider_row(
         .wrap(true)
         .hexpand(true)
         .build();
-    value.set_xalign(1.0);
     value.add_css_class("control-value");
+    value.set_valign(gtk::Align::Center);
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    header.append(&heading);
+    let titles = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    titles.append(&heading);
+    if !subtitle.is_empty() {
+        titles.append(
+            &gtk::Label::builder()
+                .label(subtitle)
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+    }
+    header.append(&titles);
     header.append(value);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -92,36 +377,106 @@ pub fn slider_row(
         .css_classes(["slider-row"])
         .build();
     body.append(&header);
-    body.append(
-        &gtk::Label::builder()
-            .label(subtitle)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "dim-label"])
-            .build(),
-    );
     body.append(scale);
+    if let Some(below) = below {
+        body.append(below);
+    }
     adw::PreferencesRow::builder()
         .title(title)
         .activatable(false)
+        .focusable(false)
         .child(&body)
         .build()
 }
 
-#[derive(Clone)]
-enum Control {
-    Scale(gtk::Scale),
-    Switch(gtk::Switch),
-    Choice(adw::ComboRow),
+/// A row of a quick adjustment: the title on the left, then "Less", the
+/// slider, "More" and the number.
+pub fn quick_row(slider: &Slider, tooltip: Option<&str>) -> adw::PreferencesRow {
+    let spec = &slider.spec;
+    let titles = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    titles.append(
+        &gtk::Label::builder()
+            .label(&spec.title)
+            .xalign(0.0)
+            .wrap(true)
+            .build(),
+    );
+    if !spec.subtitle.is_empty() {
+        titles.append(
+            &gtk::Label::builder()
+                .label(&spec.subtitle)
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+    }
+    let end = |text: &str| {
+        gtk::Label::builder()
+            .label(text)
+            .css_classes(["caption"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build()
+    };
+    // The slider keeps the width it has in the narrowest window; the title
+    // takes the rest.
+    slider.scale.set_width_request(158);
+    slider.scale.set_valign(gtk::Align::Center);
+    slider.value.add_css_class("control-value");
+    slider.value.set_valign(gtk::Align::Center);
+    // Its entry would pass its expansion up to the line.
+    slider.value.set_hexpand(false);
+    let line = gtk::Box::builder()
+        .spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
+    line.append(&end(&tr("Less")));
+    line.append(&slider.scale);
+    line.append(&end(&tr("More")));
+    line.append(&slider.value);
+    let grid = gtk::Grid::builder()
+        .column_spacing(16)
+        .css_classes(["quick-row"])
+        .build();
+    grid.attach(&titles, 0, 0, 1, 1);
+    grid.attach(&line, 1, 0, 1, 1);
+    slider.hint.set_halign(gtk::Align::End);
+    grid.attach(&slider.hint, 1, 1, 1, 1);
+    let row = adw::PreferencesRow::builder()
+        .title(&spec.title)
+        .activatable(false)
+        .focusable(false)
+        .child(&grid)
+        .build();
+    row.set_tooltip_text(tooltip);
+    row
 }
 
-/// Every widget that sets a parameter. One parameter can have several, on
-/// different pages; a state from the daemon reaches all of them.
+/// A row with a switch for an on/off control.
+pub fn switch_row(switch: &gtk::Switch, title: &str, subtitle: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .use_markup(false)
+        .build();
+    row.set_subtitle_lines(2);
+    switch.set_valign(gtk::Align::Center);
+    switch.update_property(&[gtk::accessible::Property::Label(title)]);
+    row.add_suffix(switch);
+    row.set_activatable_widget(Some(switch));
+    row
+}
+
+/// Every widget that sets a parameter. A state from the daemon reaches
+/// all of them.
 pub struct Controls {
-    specs: Vec<SliderSpec>,
-    widgets: RefCell<Vec<(Control, &'static str)>>,
-    /// The groups atop each control page that name the active profile.
-    contexts: RefCell<Vec<adw::PreferencesGroup>>,
+    sliders: RefCell<Vec<Rc<Slider>>>,
+    switches: RefCell<Vec<(&'static str, gtk::Switch)>>,
     client: Weak<Client>,
     updating: Rc<Cell<bool>>,
 }
@@ -129,74 +484,64 @@ pub struct Controls {
 impl Controls {
     pub fn new(client: Weak<Client>, updating: Rc<Cell<bool>>) -> Rc<Self> {
         Rc::new(Controls {
-            specs: slider_specs(),
-            widgets: RefCell::new(Vec::new()),
-            contexts: RefCell::new(Vec::new()),
+            sliders: RefCell::new(Vec::new()),
+            switches: RefCell::new(Vec::new()),
             client,
             updating,
         })
     }
 
-    pub fn specs(&self) -> &[SliderSpec] {
-        &self.specs
-    }
-
-    pub fn spec(&self, param: &str) -> &SliderSpec {
-        self.specs
-            .iter()
-            .find(|spec| spec.param == param)
-            .expect("a parameter of the control table")
-    }
-
-    /// A row setting `spec.param`, shown with `spec`'s title and subtitle.
-    pub fn row(&self, spec: &SliderSpec) -> gtk::Widget {
-        if spec.param == HRTF_MODE {
-            self.choice_row(spec).upcast()
-        } else if SWITCHES.contains(&spec.param) {
-            self.switch_row(spec).upcast()
-        } else {
-            self.slider_row(spec).upcast()
+    /// A slider for `spec` that writes its value; `marked` shows the value
+    /// of the optimization in use on it.
+    pub fn slider(&self, spec: Spec, orientation: gtk::Orientation, marked: bool) -> Rc<Slider> {
+        let scale = gtk::Scale::with_range(orientation, spec.min, spec.max, spec.step);
+        scale.set_digits(spec.unit.decimals() as i32);
+        scale.set_draw_value(false);
+        if marked {
+            scale.add_css_class("reference");
         }
-    }
-
-    fn choice_row(&self, spec: &SliderSpec) -> adw::ComboRow {
-        let modes = hrtf_modes();
-        let names: Vec<&str> = modes.iter().map(String::as_str).collect();
-        let choice = adw::ComboRow::builder()
-            .title(&spec.title)
-            .subtitle(&spec.subtitle)
-            .model(&gtk::StringList::new(&names))
+        scale.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
+        if !spec.subtitle.is_empty() {
+            scale.update_property(&[gtk::accessible::Property::Description(&spec.subtitle)]);
+        }
+        // GTK names no widget of the generic role an editable label has.
+        let value = gtk::EditableLabel::builder()
+            .accessible_role(gtk::AccessibleRole::TextBox)
+            .css_classes(["numeric"])
             .build();
-        choice.set_subtitle_lines(2);
+        let hint = gtk::Revealer::new();
+        typed_number(&spec, &value, &hint, &scale);
+        let slider = Rc::new(Slider {
+            spec,
+            scale,
+            value,
+            hint,
+            mark: Cell::new(None),
+            marked,
+        });
+        slider.describe();
         let client = self.client.clone();
         let updating = self.updating.clone();
-        choice.connect_selected_notify(move |choice| {
-            if !updating.get() && choice.selected() < 3 {
-                send(
-                    &client,
-                    choice,
-                    Command::Set(HRTF_MODE, choice.selected().into()),
-                );
+        let weak = Rc::downgrade(&slider);
+        slider.scale.connect_value_changed(move |scale| {
+            let Some(slider) = weak.upgrade() else {
+                return;
+            };
+            slider.describe();
+            if !updating.get() {
+                let value = slider.spec.snap(scale.value()) / slider.spec.factor;
+                send(&client, scale, Command::Set(slider.spec.param, value));
             }
         });
-        self.widgets
-            .borrow_mut()
-            .push((Control::Choice(choice.clone()), spec.param));
-        choice
+        self.sliders.borrow_mut().push(slider.clone());
+        slider
     }
 
-    fn switch_row(&self, spec: &SliderSpec) -> adw::ActionRow {
-        let row = adw::ActionRow::builder()
-            .title(&spec.title)
-            .subtitle(&spec.subtitle)
-            .build();
-        row.set_title_lines(1);
-        row.set_subtitle_lines(2);
-        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
-        switch.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
+    /// A switch for an on/off parameter that writes its value.
+    pub fn switch(&self, param: &'static str) -> gtk::Switch {
+        let switch = gtk::Switch::new();
         let client = self.client.clone();
         let updating = self.updating.clone();
-        let param = spec.param;
         switch.connect_active_notify(move |switch| {
             if !updating.get() {
                 send(
@@ -206,409 +551,55 @@ impl Controls {
                 );
             }
         });
-        self.widgets
-            .borrow_mut()
-            .push((Control::Switch(switch.clone()), spec.param));
-        row.add_suffix(&switch);
-        row.set_activatable_widget(Some(&switch));
-        row
-    }
-
-    fn slider_row(&self, spec: &SliderSpec) -> adw::PreferencesRow {
-        let value = gtk::Label::new(None);
-        let scale = self.scale(spec, gtk::Orientation::Horizontal, &value);
-        slider_row(&spec.title, &spec.subtitle, &value, &scale)
-    }
-
-    /// A scale for `spec` that writes its value, as text, into `value`.
-    fn scale(
-        &self,
-        spec: &SliderSpec,
-        orientation: gtk::Orientation,
-        value: &gtk::Label,
-    ) -> gtk::Scale {
-        let scale = gtk::Scale::with_range(orientation, spec.min, spec.max, spec.step);
-        scale.set_digits(spec.digits);
-        scale.set_draw_value(false);
-        scale.update_property(&[
-            gtk::accessible::Property::Label(&spec.title),
-            gtk::accessible::Property::Description(&spec.subtitle),
-        ]);
-        scale.set_value(spec.default);
-        value.set_text(&value_text(spec, spec.default));
-        let client = self.client.clone();
-        let updating = self.updating.clone();
-        let label = value.clone();
-        let shown = spec.clone();
-        scale.connect_value_changed(move |scale| {
-            label.set_text(&value_text(&shown, scale.value()));
-            if !updating.get() {
-                send(&client, scale, Command::Set(shown.param, scale.value()));
-            }
-        });
-        self.widgets
-            .borrow_mut()
-            .push((Control::Scale(scale.clone()), spec.param));
-        scale
-    }
-
-    /// A page of `groups`: a title and the parameter prefix of its rows,
-    /// under a note naming the active profile.
-    pub fn page(&self, groups: &[(&str, &str)]) -> adw::PreferencesPage {
-        let page = self.context_page();
-        for (title, prefix) in groups {
-            let group = adw::PreferencesGroup::builder().title(*title).build();
-            for spec in self.specs.iter().filter(|s| s.param.starts_with(prefix)) {
-                group.add(&self.row(spec));
-            }
-            page.add(&group);
-        }
-        page
-    }
-
-    /// The six bands side by side, low to high, as an equalizer draws them.
-    pub fn equalizer_page(&self) -> adw::PreferencesPage {
-        let page = self.context_page();
-        let group = adw::PreferencesGroup::builder()
-            .description(tr(
-                "100 Hz and 12 kHz are shelves: they change everything below and above them.",
-            ))
-            .build();
-        let bands = gtk::Box::builder()
-            .homogeneous(true)
-            .spacing(4)
-            .css_classes(["card", "eq-bands"])
-            .build();
-        for spec in self.specs.iter().filter(|s| s.param.starts_with("bigeq:")) {
-            let value = gtk::Label::builder()
-                .css_classes(["control-value", "caption"])
-                .build();
-            let scale = self.scale(spec, gtk::Orientation::Vertical, &value);
-            // Up raises the gain; no fill, as the gain starts at 0 dB mid-slider.
-            scale.set_inverted(true);
-            scale.set_has_origin(false);
-            scale.set_halign(gtk::Align::Center);
-            scale.set_height_request(200);
-            scale.set_tooltip_text(Some(&spec.subtitle));
-            let title = gtk::Label::builder()
-                .label(&spec.title)
-                .css_classes(["caption-heading"])
-                .build();
-            let band = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            band.append(&value);
-            band.append(&scale);
-            band.append(&title);
-            bands.append(&band);
-        }
-        group.add(&bands);
-        page.add(&group);
-        page
-    }
-
-    fn context_page(&self) -> adw::PreferencesPage {
-        let page = adw::PreferencesPage::new();
-        let context = adw::PreferencesGroup::new();
-        page.add(&context);
-        self.contexts.borrow_mut().push(context);
-        page
+        self.switches.borrow_mut().push((param, switch.clone()));
+        switch
     }
 
     /// Show `state`; called with the shared `updating` flag set.
-    pub fn sync(&self, state: &State, profile: &str) {
-        let description = if state.profile_modified {
-            tr("Active profile: {profile}, adjusted. Changes are applied live.")
-        } else {
-            tr("Active profile: {profile}. Changes are applied live.")
-        }
-        .replace("{profile}", &tr(profile));
-        for context in self.contexts.borrow().iter() {
-            context.set_description(Some(&description));
-        }
-        for (widget, param) in self.widgets.borrow().iter() {
-            if let Some(value) = state.parameters.get(*param) {
-                match widget {
-                    Control::Scale(scale) => scale.set_value(*value),
-                    Control::Switch(switch) => {
-                        big_gtk_kit::switch::set_active(switch, *value > 0.5)
-                    }
-                    Control::Choice(choice) => choice.set_selected(*value as u32),
-                }
+    pub fn sync(&self, state: &State) {
+        for slider in self.sliders.borrow().iter() {
+            if let Some(value) = state.parameters.get(slider.spec.param) {
+                slider.scale.set_value(value * slider.spec.factor);
             }
+        }
+        for (param, switch) in self.switches.borrow().iter() {
+            if let Some(value) = state.parameters.get(*param) {
+                big_gtk_kit::switch::set_active(switch, *value > 0.5);
+            }
+        }
+    }
+
+    /// Mark the values of the optimization in use; `None` while unknown.
+    pub fn mark(&self, reference: Option<&HashMap<String, f64>>) {
+        for slider in self.sliders.borrow().iter() {
+            let mark = reference
+                .and_then(|params| params.get(slider.spec.param))
+                .map(|value| value * slider.spec.factor);
+            slider.set_mark(mark);
         }
     }
 }
 
-pub fn slider_specs() -> Vec<SliderSpec> {
-    let spec = |title: &str, subtitle: &str, param, min, max, step, digits, default| SliderSpec {
-        title: tr(title),
-        subtitle: tr(subtitle),
-        param,
-        min,
-        max,
-        step,
-        digits,
-        default,
-    };
-    vec![
-        spec(
-            "Bass",
-            "Bass enhancement make-up gain, in dB",
-            "bigbass:loudness_db",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            2.5,
-        ),
-        spec(
-            "Bass Frequency (Hz)",
-            "Frequency used to synthesise bass harmonics",
-            "bigbass:target_freq",
-            40.0,
-            300.0,
-            5.0,
-            0,
-            90.0,
-        ),
-        spec(
-            "Bass Drive",
-            "Nonlinear harmonic generation strength",
-            "bigbass:drive",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            0.45,
-        ),
-        spec(
-            "Bass Mix",
-            "Amount of synthesised bass added to the original",
-            "bigbass:mix",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            0.35,
-        ),
-        spec(
-            "Filter Original Bass",
-            "Remove lows from the original signal before adding harmonics",
-            "bigbass:cut_dry_lows",
-            0.0,
-            1.0,
-            1.0,
-            0,
-            0.0,
-        ),
-        spec(
-            "Clarity",
-            "Amount of treble enhancement",
-            "bigclarity:mix",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            0.2,
-        ),
-        spec(
-            "Clarity Frequency (Hz)",
-            "Frequency region used by the treble exciter",
-            "bigclarity:target_freq",
-            1500.0,
-            8000.0,
-            100.0,
-            0,
-            4000.0,
-        ),
-        spec(
-            "Clarity Drive",
-            "Treble harmonic generation strength",
-            "bigclarity:drive",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            0.3,
-        ),
-        spec(
-            "Space",
-            "1.0 is neutral; above 1.5 can alter phase in hard-panned audio",
-            "bigspace:width",
-            0.0,
-            2.0,
-            0.05,
-            2,
-            1.2,
-        ),
-        spec(
-            "Bass Centre (Hz)",
-            "Keep low frequencies centred in the stereo image",
-            "bigspace:bass_keep_hz",
-            40.0,
-            400.0,
-            10.0,
-            0,
-            150.0,
-        ),
-        spec(
-            "Space Mix",
-            "Amount of stereo processing mixed with the original",
-            "bigspace:mix",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            1.0,
-        ),
-        spec(
-            "Crossfeed (Headphones)",
-            "Filtered channel blending for headphones; use zero on speakers",
-            "bigcross:amount",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            0.0,
-        ),
-        spec(
-            "Crossfeed Cutoff (Hz)",
-            "Low-pass cutoff of the signal blended between channels",
-            "bigcross:cutoff_hz",
-            400.0,
-            1500.0,
-            50.0,
-            0,
-            700.0,
-        ),
-        spec(
-            "Crossfeed Delay (µs)",
-            "Extra delay, 0–300 µs, on top of the head-shadow filter's own delay",
-            "bigcross:delay_us",
-            0.0,
-            300.0,
-            10.0,
-            0,
-            53.0,
-        ),
-        spec(
-            "Spatialization",
-            "Plays stereo as two speakers in front of you; for headphones",
-            HRTF_MODE,
-            0.0,
-            2.0,
-            1.0,
-            0,
-            0.0,
-        ),
-        spec(
-            "100 Hz",
-            "Low shelf: gain below this frequency, in dB",
-            "bigeq:low",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            0.0,
-        ),
-        spec(
-            "300 Hz",
-            "Gain around this frequency, in dB",
-            "bigeq:300",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            0.0,
-        ),
-        spec(
-            "1 kHz",
-            "Gain around this frequency, in dB",
-            "bigeq:1k",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            0.0,
-        ),
-        spec(
-            "3 kHz",
-            "Gain around this frequency, in dB",
-            "bigeq:3k",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            0.0,
-        ),
-        spec(
-            "6 kHz",
-            "Gain around this frequency, in dB",
-            "bigeq:6k",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            0.0,
-        ),
-        spec(
-            "12 kHz",
-            "High shelf: gain above this frequency, in dB",
-            "bigeq:high",
-            -12.0,
-            12.0,
-            0.5,
-            1,
-            0.0,
-        ),
-        spec(
-            "Compression",
-            "Higher values reduce dynamics and raise average loudness",
-            "bigloud:amount",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            0.4,
-        ),
-        spec(
-            "Peak Limiter",
-            "Off passes the peaks unchanged, above 0 dBFS when the source has them",
-            "bigloud:limiter",
-            0.0,
-            1.0,
-            1.0,
-            0,
-            1.0,
-        ),
-        spec(
-            "Output Ceiling (dB)",
-            "Peak ceiling, including peaks between samples (4× true-peak detection)",
-            "bigloud:ceiling_db",
-            -12.0,
-            0.0,
-            0.1,
-            1,
-            -1.0,
-        ),
-        spec(
-            "Limiter Release",
-            "Time to recover after a peak: shorter sounds denser and louder, longer sounds cleaner",
-            "bigloud:release_ms",
-            5.0,
-            200.0,
-            1.0,
-            0,
-            10.0,
-        ),
-        spec(
-            "Compression Mix",
-            "Amount of compressed audio mixed with the original",
-            "bigloud:mix",
-            0.0,
-            1.0,
-            0.05,
-            2,
-            1.0,
-        ),
-    ]
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_read_with_sign_and_unit() {
+        assert_eq!(text(4.0, Unit::Db), "+4.0 dB");
+        assert_eq!(text(-1.0, Unit::Db), "\u{2212}1.0 dB");
+        assert_eq!(text(-0.04, Unit::Db), "0.0 dB");
+        assert_eq!(text(1.2, Unit::Times), "1.20×");
+        assert_eq!(text(3.0, Unit::KHz), "3.0 kHz");
+        assert_eq!(text(55.0, Unit::Plain), "55");
+    }
+
+    #[test]
+    fn typed_numbers_parse() {
+        assert_eq!(parse("3,5"), Some(3.5));
+        assert_eq!(parse("\u{2212}1,0 dB"), Some(-1.0));
+        assert_eq!(parse("90 Hz"), Some(90.0));
+        assert_eq!(parse(""), None);
+        assert_eq!(parse("-"), None);
+    }
 }
