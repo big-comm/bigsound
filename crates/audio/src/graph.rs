@@ -175,7 +175,7 @@ impl Node {
     /// "looks like a monitor" rule would hide somebody else's recorder too.
     ///
     /// **The name is the fallback for a node whose properties have not arrived**,
-    /// and it has to be a name we actually publish: [`crate::meter`] names every
+    /// and it has to be a name we actually publish: the `meter` module names every
     /// tap `bigsound.meter`, and the tone is [`crate::TEST_TONE_NODE`].
     #[must_use]
     pub fn is_ours(&self, our_app_id: &str) -> bool {
@@ -562,7 +562,7 @@ impl Graph {
     /// Where this stream has been told to play, as the session manager sees it.
     ///
     /// The metadata override first and the node's own property after it; see
-    /// [`Graph::targets`] for why those are two facts. `-1` is carried through
+    /// the `targets` field for why those are two facts. `-1` is carried through
     /// as written rather than turned into `None`: "told to follow the default"
     /// and "never told anything" are the same behaviour and different states,
     /// and only the caller knows whether it cares.
@@ -898,7 +898,7 @@ impl Graph {
     /// from, nearest first.
     ///
     /// Cycle-safe and depth-bounded: `visited` because a filter chain can be
-    /// wired back on itself, and [`DEEPEST`] because a graph that lies must
+    /// wired back on itself, and `DEEPEST` because a graph that lies must
     /// still return.
     #[must_use]
     pub fn upstream(&self, node: GlobalId) -> Vec<GlobalId> {

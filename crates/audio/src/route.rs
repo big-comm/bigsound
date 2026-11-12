@@ -395,7 +395,7 @@ pub struct Profile {
     /// is not a guess about Bluetooth, it is `sources` being zero.
     ///
     /// Read from the profile's `classes`, whose shape `pw-dump` shows; see
-    /// [`classes_of`].
+    /// `classes_of`.
     pub sinks: u32,
     /// See [`Profile::sinks`].
     pub sources: u32,
