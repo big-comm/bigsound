@@ -13,62 +13,72 @@ do sistema continua sendo a saída.
 
 ## Interface
 
-### Página principal
+A janela tem uma barra lateral com as páginas, cada uma com o seu estado
+como subtítulo (**Processamento de áudio**: "Ligado · Automático";
+**Programas**: quantos programas tocam), e a página escolhida ao lado. As
+duas colunas ficam sempre à vista; a largura mínima da janela é 770 px. O
+menu principal (☰, ou F10) tem **Salvar como preset…**, **Importar
+preset…**, **Exportar preset…** e **Sobre o BigSound**.
 
-O cartão no topo mostra o dispositivo que o BigSound processa, o perfil
-ativo e o estado: ativo, desligado, um módulo com falha ou o limitador
-mantido num dispositivo Bluetooth. Nele ficam o interruptor **Processar o
-áudio do sistema** e, quando o perfil está ajustado, **Restaurar perfil**.
-Abaixo, uma linha para cada página com o valor atual e os quatro ajustes
-rápidos: grave, brilho, espaço estéreo e compressão. O perfil **BigSound** é
-o ponto de partida equilibrado.
+### Processamento de áudio
 
-<p align="center">
-  <a href="assets/screenshots/main-light.png"><img src="assets/screenshots/main-light.png" alt="Página principal do BigSound: cartão com o dispositivo processado e o perfil BigSound, linhas para Perfil, Espacialização, Equalizador e Limpeza de voz, e os ajustes rápidos" width="760" /></a>
-</p>
+O cartão do topo diz o estado em uma palavra, **Ligado**, **Desligado** ou
+**Sem processamento** (um módulo falhou e o som passa sem os ajustes; a
+faixa no topo da página oferece **Recarregar**), com o dispositivo em uso e
+o interruptor que liga e desliga o processamento; clicar na palavra também
+o aciona. **Ajustado por você** aparece quando algum controle difere da
+otimização, com **Restaurar** e **Salvar como preset…**. Num dispositivo
+Bluetooth uma linha avisa que o volume máximo está limitado, e um
+dispositivo Bluetooth que não se declara fone pergunta **Parece um fone?**,
+com **Otimizar para fones de ouvido** e um botão para dispensar.
 
-### Perfil
-
-Os perfis com o símbolo e a finalidade de cada um; escolher um aplica o
-perfil inteiro na hora.
-
-<p align="center">
-  <a href="assets/screenshots/profile-light.png"><img src="assets/screenshots/profile-light.png" alt="Página Perfil: lista de perfis de escuta com símbolo, descrição e o perfil ativo marcado" width="760" /></a>
-</p>
-
-### Espacialização
-
-Espacialização HRTF para fones, imagem estéreo e crossfeed.
-
-<p align="center">
-  <a href="assets/screenshots/spatial-light.png"><img src="assets/screenshots/spatial-light.png" alt="Página Espacialização com o perfil Fones de Ouvido: espacialização intensa, imagem estéreo e crossfeed" width="760" /></a>
-</p>
-
-### Equalizador
-
-As seis bandas lado a lado, de 100 Hz a 12 kHz.
+**Otimizado para** fica em **Automático** (a escolha para o tipo de
+dispositivo reconhecido) ou em **Escolher**, que mostra os seis ladrilhos
+(Alto-falantes do notebook, Fones de ouvido, Caixa Bluetooth, TV ou
+monitor, Caixas de som, Neutro) e os **Meus presets**; cada preset tem um
+menu ⋮ (ou o clique direito) com Renomear…, Exportar… e Excluir, que deixa
+**Desfazer** no aviso. **Som com profundidade** escolhe Desligado, Suave,
+Natural ou Intensa. Os **Ajustes rápidos** são Grave, Clareza e Volume
+uniforme; cada barra marca o valor da otimização em uso, e o número ao lado
+se digita. Com o processamento desligado, a otimização e a profundidade
+ficam indisponíveis e os ajustes somem.
 
 <p align="center">
-  <a href="assets/screenshots/equalizer-light.png"><img src="assets/screenshots/equalizer-light.png" alt="Página Equalizador com as seis bandas do perfil Fones de Ouvido" width="760" /></a>
-</p>
-
-### Limpeza de voz
-
-Os programas e abas do navegador que estão tocando, cada um com seu
-interruptor, e as configurações do filtro de ruído.
-
-<p align="center">
-  <a href="assets/screenshots/voice-light.png"><img src="assets/screenshots/voice-light.png" alt="Página Limpeza de voz: Firefox com a limpeza ligada, Chromium sem, e o filtro de ruído" width="760" /></a>
+  <a href="assets/screenshots/main-light.png"><img src="assets/screenshots/main-light.png" alt="Página Processamento de áudio do BigSound" width="760" /></a>
 </p>
 
 ### Ajustes avançados
 
-Os demais controles, por módulo: síntese de grave, exciter de agudos e
-dinâmica/saída, com frequências, drive, mix, o limitador de picos, seu teto
-e sua liberação.
+Os controles na ordem em que o som passa por eles: Reforço de grave
+(frequência e filtrar o grave original), Clareza, Estéreo (largura e centro
+do grave), a linha do Equalizador e Volume e proteção (ganho de entrada,
+proteção contra estouro, teto de saída e recuperação). Cada barra marca o
+valor da otimização em uso, e todo número se digita.
 
 <p align="center">
-  <a href="assets/screenshots/advanced-light.png"><img src="assets/screenshots/advanced-light.png" alt="Página Ajustes avançados: síntese de grave e exciter de agudos; dinâmica e saída aparecem ao rolar a página" width="760" /></a>
+  <a href="assets/screenshots/advanced-light.png"><img src="assets/screenshots/advanced-light.png" alt="Página Ajustes avançados" width="760" /></a>
+</p>
+
+### Equalizador
+
+As seis faixas, de 100 Hz a 12 kHz, sobre a curva da soma delas, calculada
+com os filtros do BigEq a 48 kHz; a legenda diz de quanto a quanto a curva
+vai. **Plano** zera as faixas e **Restaurar** volta ao equalizador da
+otimização. A linha Equalizador dos ajustes avançados diz "Da otimização",
+"Plano" ou "Personalizado".
+
+<p align="center">
+  <a href="assets/screenshots/equalizer-light.png"><img src="assets/screenshots/equalizer-light.png" alt="Página Equalizador" width="760" /></a>
+</p>
+
+### Programas
+
+Os programas e abas do navegador que estão tocando, cada um com o
+interruptor da limpeza de voz, e as configurações do filtro de ruído (veja
+[Limpeza de voz](#limpeza-de-voz)).
+
+<p align="center">
+  <a href="assets/screenshots/voice-light.png"><img src="assets/screenshots/voice-light.png" alt="Página Programas: Firefox com a limpeza ligada, Chromium sem, e o filtro de ruído" width="760" /></a>
 </p>
 
 As imagens são capturas reais no tema claro, em português e resolução 2×,
@@ -116,15 +126,15 @@ como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
 
 ## Uso
 
-1. Use o som normalmente: com **Processar o áudio do sistema** ligado (padrão),
-   o dispositivo em uso toca com o BigSound.
-2. Abra o aplicativo e escolha um perfil em **Perfil**; a página principal
-   mostra o dispositivo processado.
+1. Use o som normalmente: com o processamento ligado (padrão), o dispositivo
+   em uso toca com o BigSound.
+2. Abra o aplicativo: **Processamento de áudio** mostra o dispositivo
+   processado e para que ele está otimizado; **Escolher** troca a otimização.
 3. Troque de alto-falante ou fone no **menu de som** do sistema, como sempre.
-4. Use **Espacialização**, **Equalizador** e **Ajustes avançados** para
-   parâmetros específicos.
-5. Use **Limpeza de voz** para tirar o ruído de fundo das vozes de programas
-   e abas do navegador escolhidos.
+4. Use os **Ajustes rápidos**, os **Ajustes avançados** e o **Equalizador**
+   para parâmetros específicos, e salve o resultado como preset.
+5. Use **Programas** para tirar o ruído de fundo das vozes de programas e
+   abas do navegador escolhidos.
 
 ### Trocar de alto-falante ou fone
 
@@ -143,14 +153,14 @@ máximo −1,5 dB: os codecs (SBC, aptX, AAC) distorcem um sinal mais alto. Se o
 perfil pede mais (Headphones usa 0 dB; Studio Reference desliga o
 limitador), a interface e `bigsound status` mostram o teto mantido.
 
-Para ouvir **sem** processamento, desligue **Processar o áudio do sistema** no
+Para ouvir **sem** processamento, desligue o interruptor do cartão do topo no
 aplicativo (ou `bigsound disable`): a cadeia sai de todos os dispositivos
 na hora, com o som tocando. `bigsound enable` liga de novo.
 
-**Restaurar perfil** reaplica o **perfil selecionado inteiro**, incluindo
-os controles avançados; ele aparece quando o perfil está ajustado.
-`Ctrl+1` volta à página principal, `Ctrl+2` abre os ajustes avançados e
-`Ctrl+3` a limpeza de voz; `Esc` ou `Alt+←` volta. A janela abre na hora e acompanha o
+**Restaurar** reaplica a otimização em uso inteira, incluindo os controles
+avançados, e mantém o modo (Automático ou a sua escolha); ele aparece quando
+os ajustes diferem dela. `Ctrl+1` abre **Processamento de áudio** e `Ctrl+2`
+**Programas**; `Esc` ou `Alt+←` volta de uma subpágina. A janela abre na hora e acompanha o
 daemon pelo sinal D-Bus `StateChanged`, sem consultas periódicas: mudanças
 de perfil pelo daemon/CLI e alterações de dispositivos aparecem assim que
 acontecem. Nenhuma chamada D-Bus espera na thread GTK; escritas são
@@ -248,12 +258,12 @@ lembrados os 16 dispositivos ajustados mais recentemente, em
 `~/.config/bigsound/device-controls.json`; só as diferenças em relação ao
 perfil são guardadas, então os demais controles acompanham atualizações do
 perfil. A interface e `bigsound status` indicam quando o perfil está
-ajustado. **Restaurar perfil** reaplica o perfil sem os ajustes. Para
-reutilizar um ajuste em outros dispositivos, salve-o como perfil.
+ajustado. **Restaurar** reaplica o perfil sem os ajustes. Para
+reutilizar um ajuste em outros dispositivos, salve-o como preset.
 
 ### Limpeza de voz
 
-A página **Limpeza de voz** tira o ruído de fundo das vozes só nos programas e
+A página **Programas** tira o ruído de fundo das vozes só nos programas e
 abas do navegador escolhidos: uma aula no navegador, uma chamada, um
 podcast. O restante do som toca como está. O filtro é o do aplicativo de
 microfone do BigLinux (pacote `biglinux-noise-reduction-pipewire`); sem ele,
@@ -384,8 +394,8 @@ escolha sua quando o perfil difere do que o Automático escolhe.
 cargo build --release --locked
 ./scripts/validate.sh
 BIGSOUND_TEST_SESSION=1 ./scripts/validate.sh
-python3 scripts/test-gui.py --target target/release --theme light
-python3 scripts/test-gui.py --target target/release --theme dark
+gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target target/release --theme light
+gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target target/release --theme dark
 python3 scripts/check-publication.py . --history
 ```
 

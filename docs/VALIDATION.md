@@ -104,7 +104,7 @@ when it starts before WirePlumber has created BigSound's metadata.
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
 | Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
-| GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
+| GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; write coalescence/order, number formats and the bundled profiles against the slider ranges as unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
 The stress duration is **simulated audio time per rate/block combination**.
@@ -268,23 +268,26 @@ Build the workspace first, then run:
 
 ```bash
 cargo build --release --workspace --locked
-python3 scripts/test-gui.py --target target/release --theme light
-python3 scripts/test-gui.py --target target/release --theme dark
+gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target target/release --theme light
+gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target target/release --theme dark
 ```
 
-Requires Xvfb, xauth, xdotool, ImageMagick (`magick`), gettext, a Brazilian
-Portuguese locale and the private-session tools above. `--xvfb PATH` selects
-a test executable without installing it. `--capture DIRECTORY` selects the
-output directory (default `validation-output/gui`, ignored by Git).
+Runs inside a hidden Wayland session: `gui-run` starts a private compositor,
+session bus and accessibility bus, and the harness refuses to run without
+one. Requires `big-shot` for the captures, `gapplication`, gettext, a
+Brazilian Portuguese locale and the private-session tools above.
+`--capture DIRECTORY` selects the output directory (default
+`validation-output/gui`, ignored by Git).
 
-The harness starts its own authenticated X11 server without TCP, private
-D-Bus and PipeWire instances, test profiles and XDG directories. It does not
-attach to the user's display, audio server or physical devices. It captures
-four actual GTK views per theme at native 2× scale (the main page, the
-advanced settings and voice cleanup pages through their window actions, and
-the main page after a profile change), strips PNG metadata and checks
-window/daemon survival, distinct views, profile synchronization and absence
-of GTK critical errors. All child processes are stopped on exit.
+The harness adds private PipeWire, pipewire-pulse, WirePlumber and daemon
+instances, test profiles and XDG directories. It does not attach to the
+user's display, audio server or physical devices. It captures five actual
+GTK views per theme at 2× scale through the application's actions:
+Processamento de áudio, Ajustes avançados, Equalizador, Programas, and
+Processamento de áudio again after a profile is chosen, which shows the
+Escolher tiles. It checks window/daemon survival, distinct views, profile
+synchronization and absence of GTK critical errors. All child processes are
+stopped on exit.
 
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.
