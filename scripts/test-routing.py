@@ -399,24 +399,23 @@ class Machine:
         return self.run(str(self.target / 'bigsound'), *args)
 
     # -- observations --------------------------------------------------------
-    def targets(self, source):
+    def links(self):
+        """(input node, output node) of every link."""
         found, current = set(), None
         for line in self.run('pw-link', '-l', ok=False).splitlines():
             if not line.startswith(' '):
                 current = line.strip().rsplit(':', 1)[0]
-            elif line.strip().startswith(f'|<- {source}:'):
-                found.add(current)
+            elif line.strip().startswith('|<- '):
+                found.add((current, line.strip()[4:].rsplit(':', 1)[0]))
         return found
+
+    def targets(self, source):
+        """The nodes `source` is linked into."""
+        return {sink for sink, linked in self.links() if linked == source}
 
     def sources(self, sink):
         """The nodes linked into `sink`."""
-        found, current = set(), None
-        for line in self.run('pw-link', '-l', ok=False).splitlines():
-            if not line.startswith(' '):
-                current = line.strip().rsplit(':', 1)[0]
-            elif current == sink and line.strip().startswith('|<- '):
-                found.add(line.strip()[4:].rsplit(':', 1)[0])
-        return found
+        return {linked for into, linked in self.links() if into == sink}
 
     def graph_controls(self, device):
         """The BigSound controls the device's graph reports; None before its graph has run."""
