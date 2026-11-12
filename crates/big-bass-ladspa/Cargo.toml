@@ -4,14 +4,15 @@ description = "LADSPA wrapper around the BigBass DSP — loaded by PipeWire filt
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [lib]
 name = "big_bass"
 crate-type = ["cdylib"]
-
 # The plugin has no Rust API, and its name is the DSP crate's.
 doc = false
+
 [dependencies]
 big-bass = { path = "../big-bass" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }

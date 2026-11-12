@@ -4,6 +4,7 @@ description = "Treble exciter — adds the 2nd harmonic of the high-mid band for
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [dependencies]

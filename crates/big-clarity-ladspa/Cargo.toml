@@ -4,14 +4,15 @@ description = "LADSPA wrapper around BigClarity — treble exciter for PipeWire 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [lib]
 name = "big_clarity"
 crate-type = ["cdylib"]
-
 # The plugin has no Rust API, and its name is the DSP crate's.
 doc = false
+
 [dependencies]
 big-clarity = { path = "../big-clarity" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }

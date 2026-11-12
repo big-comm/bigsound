@@ -4,14 +4,15 @@ description = "LADSPA wrapper around BigLoud — stereo loudness shaper for Pipe
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [lib]
 name = "big_loud"
 crate-type = ["cdylib"]
-
 # The plugin has no Rust API, and its name is the DSP crate's.
 doc = false
+
 [dependencies]
 big-loud = { path = "../big-loud" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
