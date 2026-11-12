@@ -37,17 +37,25 @@ use presets::Presets;
 const APP_ID: &str = "com.bigcommunity.BigSound";
 const TEXT_DOMAIN: &str = "bigsound";
 
-/// The sidebar's pages, in order: the content stack's name and the title.
-const PAGES: [(&str, &str); 5] = [
-    ("processing", n("Audio processing")),
-    ("programs", n("Programs")),
-    ("output", n("Output")),
-    ("input", n("Input")),
-    ("cards", n("Cards and profiles")),
+/// The sidebar's pages, in order: the content stack's name, the title and the
+/// icon. The processing icon is the first of `targets::EQUALIZER_ICONS` the
+/// theme has.
+const PAGES: [(&str, &str, Option<&str>); 5] = [
+    ("processing", n("Audio processing"), None),
+    ("programs", n("Programs"), Some("view-app-grid-symbolic")),
+    ("output", n("Output"), Some("audio-speakers-symbolic")),
+    ("input", n("Input"), Some("audio-input-microphone-symbolic")),
+    (
+        "cards",
+        n("Cards and profiles"),
+        Some("audio-card-symbolic"),
+    ),
 ];
+const PROCESSING_PAGE: u32 = 0;
 const PROGRAMS_PAGE: u32 = 1;
 const OUTPUT_PAGE: u32 = 2;
 const INPUT_PAGE: u32 = 3;
+const CARDS_PAGE: u32 = 4;
 
 /// Set up gettext so every `gettext("...")` lookup resolves against the
 /// installed `bigsound.mo` for the current locale. We try the user's
@@ -299,15 +307,16 @@ fn build_window(app: &adw::Application) {
         })
     };
     let content = gtk::Stack::new();
-    content.add_named(&navigation, Some(PAGES[0].0));
+    let stack_name = |page: u32| Some(PAGES[page as usize].0);
+    content.add_named(&navigation, stack_name(PROCESSING_PAGE));
     content.add_named(
         &content_view(&programs.page, Some(&programs.banner)),
-        Some(PAGES[1].0),
+        stack_name(PROGRAMS_PAGE),
     );
-    content.add_named(&content_view(&outputs.page, None), Some(PAGES[2].0));
-    content.add_named(&content_view(&inputs.page, None), Some(PAGES[3].0));
-    content.add_named(&content_view(&cards.page, None), Some(PAGES[4].0));
-    let content_page = adw::NavigationPage::new(&content, &tr("Audio processing"));
+    content.add_named(&content_view(&outputs.page, None), stack_name(OUTPUT_PAGE));
+    content.add_named(&content_view(&inputs.page, None), stack_name(INPUT_PAGE));
+    content.add_named(&content_view(&cards.page, None), stack_name(CARDS_PAGE));
+    let content_page = adw::NavigationPage::new(&content, &tr(PAGES[PROCESSING_PAGE as usize].1));
 
     let section = adw::SidebarSection::new();
     // A sidebar item takes an icon by name only. A fault shows in place of
@@ -317,32 +326,15 @@ fn build_window(app: &adw::Application) {
         .into_iter()
         .find(|name| theme.has_icon(name))
         .unwrap_or(targets::EQUALIZER_ICONS[1]);
-    let processing_item = adw::SidebarItem::builder()
-        .title(tr("Audio processing"))
-        .icon_name(equalizer_icon)
-        .build();
-    let programs_item = adw::SidebarItem::builder()
-        .title(tr("Programs"))
-        .icon_name("view-app-grid-symbolic")
-        .build();
-    let device_item = |title: &str, icon: &str| {
-        adw::SidebarItem::builder()
-            .title(title)
-            .icon_name(icon)
-            .build()
-    };
-    let output_item = device_item(&tr(PAGES[2].1), "audio-speakers-symbolic");
-    let input_item = device_item(&tr(PAGES[3].1), "audio-input-microphone-symbolic");
-    let cards_item = device_item(&tr(PAGES[4].1), "audio-card-symbolic");
-    for item in [
-        &processing_item,
-        &programs_item,
-        &output_item,
-        &input_item,
-        &cards_item,
-    ] {
-        section.append(item.clone());
-    }
+    let [processing_item, programs_item, output_item, input_item, cards_item] =
+        PAGES.map(|(_, title, icon)| {
+            let item = adw::SidebarItem::builder()
+                .title(tr(title))
+                .icon_name(icon.unwrap_or(equalizer_icon))
+                .build();
+            section.append(item.clone());
+            item
+        });
     sidebar.append(section);
 
     // The levels of the strips on the page in view, and of nothing while the
@@ -401,7 +393,7 @@ fn build_window(app: &adw::Application) {
             let (Some(content), Some(page)) = (content.upgrade(), page.upgrade()) else {
                 return;
             };
-            let (name, title) = PAGES[(sidebar.selected() as usize).min(PAGES.len() - 1)];
+            let (name, title, _) = PAGES[(sidebar.selected() as usize).min(PAGES.len() - 1)];
             content.set_visible_child_name(name);
             page.set_title(&tr(title));
             meters();
@@ -444,7 +436,7 @@ fn build_window(app: &adw::Application) {
             shown.clone(),
             meters.clone(),
         );
-        let items = (
+        let (output_item, input_item, cards_item, programs_item) = (
             output_item.clone(),
             input_item.clone(),
             cards_item.clone(),
@@ -458,16 +450,14 @@ fn build_window(app: &adw::Application) {
             let unavailable = tr("No sound server");
             match graph {
                 Some(graph) => {
-                    items
-                        .3
-                        .set_subtitle(Some(&programs::Programs::summary(graph)));
-                    items.0.set_subtitle(Some(&outputs.summary(graph)));
-                    items.1.set_subtitle(Some(&inputs.summary(graph)));
-                    items.2.set_subtitle(Some(&cards::Cards::summary(graph)));
+                    programs_item.set_subtitle(Some(&programs::Programs::summary(graph)));
+                    output_item.set_subtitle(Some(&outputs.summary(graph)));
+                    input_item.set_subtitle(Some(&inputs.summary(graph)));
+                    cards_item.set_subtitle(Some(&cards::Cards::summary(graph)));
                     processing.set_device_line(naming::described(graph, &shown.borrow().device));
                 }
                 None => {
-                    for item in [&items.0, &items.1, &items.2, &items.3] {
+                    for item in [&programs_item, &output_item, &input_item, &cards_item] {
                         item.set_subtitle(Some(&unavailable));
                     }
                     processing.set_device_line(None);
@@ -522,21 +512,26 @@ fn build_window(app: &adw::Application) {
     for (name, page, tags, accelerator) in [
         (
             "processing-view",
-            0,
+            PROCESSING_PAGE,
             &["processing"][..],
             Some("<Primary>1"),
         ),
-        ("advanced-view", 0, &["processing", "advanced"][..], None),
+        (
+            "advanced-view",
+            PROCESSING_PAGE,
+            &["processing", "advanced"][..],
+            None,
+        ),
         (
             "equalizer-view",
-            0,
+            PROCESSING_PAGE,
             &["processing", "advanced", "equalizer"][..],
             None,
         ),
         ("programs-view", PROGRAMS_PAGE, &[][..], Some("<Primary>2")),
         ("output-view", OUTPUT_PAGE, &[][..], Some("<Primary>3")),
         ("input-view", INPUT_PAGE, &[][..], Some("<Primary>4")),
-        ("cards-view", 4, &[][..], Some("<Primary>5")),
+        ("cards-view", CARDS_PAGE, &[][..], Some("<Primary>5")),
     ] {
         let action = gio::SimpleAction::new(name, None);
         let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
@@ -568,7 +563,7 @@ fn build_window(app: &adw::Application) {
             else {
                 return;
             };
-            sidebar.set_selected(0);
+            sidebar.set_selected(PROCESSING_PAGE);
             navigation.replace_with_tags(&["processing", "advanced"]);
             // Once the page is laid out, so the focus scrolls it into view.
             let limiter = limiter.downgrade();
