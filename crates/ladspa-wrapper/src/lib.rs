@@ -123,7 +123,7 @@ pub const NO_HINT: PortRangeHint = PortRangeHint {
 /// `ptr` must be either null or a pointer the host gave us through
 /// `connect_port` and is keeping alive for the duration of `run`.
 #[inline]
-pub unsafe fn read_control(ptr: *const f32, default: f32) -> f32 {
+unsafe fn read_control(ptr: *const f32, default: f32) -> f32 {
     if ptr.is_null() {
         default
     } else {
@@ -142,7 +142,7 @@ pub unsafe fn read_control(ptr: *const f32, default: f32) -> f32 {
 ///
 /// # Safety
 /// Non-null pointers are live host buffers of at least `n` samples.
-pub unsafe fn copy_audio(input: *const f32, output: *mut f32, n: usize, gain: f32) {
+unsafe fn copy_audio(input: *const f32, output: *mut f32, n: usize, gain: f32) {
     if input.is_null() || output.is_null() {
         return;
     }
