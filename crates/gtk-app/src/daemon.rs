@@ -231,7 +231,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn slider_burst_keeps_latest_values_and_accounts_for_every_request() {
+    fn slider_burst_coalesces_to_latest_values() {
         let jobs = coalesce(vec![
             Command::Set("bass", 0.1),
             Command::Set("clarity", 0.2),

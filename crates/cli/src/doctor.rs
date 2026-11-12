@@ -453,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn hrtf_mode_and_channels_map_to_graph_controls() {
+    fn hrtf_and_channels_map_to_controls() {
         let controls = internal_controls(&HashMap::from([
             ("bighrtf:mode".into(), 2.0),
             ("bigbass:mix".into(), 0.3),

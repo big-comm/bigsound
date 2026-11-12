@@ -299,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn nonfinite_input_does_not_poison_state() {
+    fn nonfinite_input_leaves_state_finite() {
         let mut eq = EqProcessor::new(48000.0, [12.0, -12.0, 12.0, -12.0, 12.0, -12.0]);
         for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e38] {
             let (l, r) = eq.process_stereo(x, x);

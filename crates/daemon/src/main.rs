@@ -3261,7 +3261,7 @@ mod tests {
     }
 
     #[test]
-    fn adjusted_head_model_reads_old_and_sofa_forms() {
+    fn head_model_parses_name_and_sofa() {
         let old: adjustments::Adjustment =
             serde_json::from_str(r#"{"device": "d", "profile": "p", "head_model": "KEMAR"}"#)
                 .unwrap();

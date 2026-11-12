@@ -862,7 +862,7 @@ mod tests {
     }
 
     #[test]
-    fn fade_out_does_not_pump() {
+    fn fade_out_level_never_rises() {
         let mut p = LoudnessProcessor::new(
             SR,
             LoudnessParams {

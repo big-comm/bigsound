@@ -102,7 +102,7 @@ fn bass_gate_mutes_noise_floor() {
 }
 
 #[test]
-fn clarity_does_not_alias() {
+fn clarity_has_no_aliasing() {
     let params = ClarityParams {
         target_freq: 3500.0,
         drive: 1.0,

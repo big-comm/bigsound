@@ -644,7 +644,7 @@ mod tests {
     }
 
     #[test]
-    fn natural_of_a_flat_pair_is_its_mono_level() {
+    fn natural_flat_pair_keeps_mono_level() {
         let mut builder = Builder::new();
         // Each ear hears its own speaker alone, flat: the mono power is 1
         // in every band, so the equaliser is the regularisation's flat
