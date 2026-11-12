@@ -1755,13 +1755,12 @@ impl ServiceInner {
     /// The device in use plays what Automático picks, without the controls
     /// changed on it.
     fn use_automatic(&self) -> zbus::fdo::Result<()> {
-        let automatic = lock(&self.device)
-            .as_ref()
-            .map(|device| device.automatic.clone())
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| {
-                zbus::fdo::Error::Failed("no sound card or Bluetooth device is in use".into())
-            })?;
+        let automatic = self.automatic();
+        if automatic.is_empty() {
+            return Err(zbus::fdo::Error::Failed(
+                "no sound card or Bluetooth device is in use".into(),
+            ));
+        }
         let profile = lock(&self.profiles)
             .get(&automatic)
             .cloned()
@@ -1769,13 +1768,18 @@ impl ServiceInner {
         self.apply_profile_inner(&profile, false).map_err(failed)
     }
 
+    /// The profile Automático picks for the device in use; empty without one.
+    fn automatic(&self) -> String {
+        lock(&self.device)
+            .as_ref()
+            .map(|device| device.automatic.clone())
+            .unwrap_or_default()
+    }
+
     /// When Automático picks another profile for the device in use, play it
     /// there, unless the person chose one.
     fn follow_automatic(&self) -> zbus::fdo::Result<()> {
-        let automatic = lock(&self.device)
-            .as_ref()
-            .map(|device| device.automatic.clone())
-            .unwrap_or_default();
+        let automatic = self.automatic();
         let active = lock(&self.active_profile).clone();
         if self.chosen.load(Ordering::Acquire) || automatic.is_empty() || active == automatic {
             return Ok(());
@@ -1801,10 +1805,7 @@ impl ServiceInner {
     /// The target of the profile in use, else of Automático's pick.
     fn target_in_use(&self) -> Option<Target> {
         let active = lock(&self.active_profile).clone();
-        let automatic = lock(&self.device)
-            .as_ref()
-            .map(|device| device.automatic.clone())
-            .unwrap_or_default();
+        let automatic = self.automatic();
         let profiles = lock(&self.profiles);
         [active, automatic]
             .iter()
