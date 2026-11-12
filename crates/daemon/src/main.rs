@@ -2107,6 +2107,8 @@ impl BigSoundService {
             let status = voice::status();
             let mut voice = inner.voice.lock().unwrap_or_else(|e| e.into_inner());
             voice.filter = status.ok();
+            drop(voice);
+            inner.changed();
             result.map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))
         })
         .await
