@@ -1,3 +1,4 @@
+use big_bass::biquad::INPUT_LIMIT;
 use bigsound_qa::{bundled_profiles, limiter_on, stimulus, Chain};
 use std::time::Instant;
 
@@ -17,7 +18,7 @@ fn main() {
             let mut chain = Chain::new(rate as f32);
             chain.apply(&profiles[0].1);
             // Full scale with the limiter on: a new ceiling ramps in.
-            let bound_of = |params| if limiter_on(params) { 1.0 } else { 16.0 };
+            let bound_of = |params| if limiter_on(params) { 1.0 } else { INPUT_LIMIT };
             let mut bound = bound_of(&profiles[0].1);
             let blocks = (rate * seconds).div_ceil(block);
             let mut timings = Vec::with_capacity(blocks);

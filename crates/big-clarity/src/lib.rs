@@ -9,7 +9,7 @@
 //! clean octave whose level follows the band level. A high-pass at
 //! `target_freq` removes the slow envelope term before the mix.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 use big_bass::PeakHold;
 
@@ -168,11 +168,7 @@ impl ClarityProcessor {
     #[inline]
     pub fn process_frame(&mut self, frame: &mut [f32]) {
         for sample in frame.iter_mut() {
-            *sample = if sample.is_finite() {
-                sample.clamp(-16.0, 16.0)
-            } else {
-                0.0
-            };
+            *sample = finite_clamp(*sample, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         }
         if self.bypass {
             return;

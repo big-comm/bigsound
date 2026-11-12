@@ -51,7 +51,7 @@ const ENVELOPE_RELEASE_MS: f32 = 80.0;
 const GATE_THRESHOLD: f32 = 1.0e-3;
 const GATE_MS: f32 = 20.0;
 
-use crate::biquad::{finite_clamp, flush_denormal};
+use crate::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BassEnhancerParams {
@@ -309,11 +309,7 @@ impl BassEnhancer {
     #[inline]
     pub fn process_frame(&mut self, frame: &mut [f32]) {
         for sample in frame.iter_mut() {
-            *sample = if sample.is_finite() {
-                sample.clamp(-16.0, 16.0)
-            } else {
-                0.0
-            };
+            *sample = finite_clamp(*sample, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         }
         if self.bypass {
             return;

@@ -108,7 +108,7 @@ pub fn output_bound(params: &HashMap<String, f32>) -> f32 {
     if limiter_on(params) {
         10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0)
     } else {
-        16.0
+        big_bass::biquad::INPUT_LIMIT
     }
 }
 

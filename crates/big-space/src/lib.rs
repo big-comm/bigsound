@@ -30,7 +30,7 @@
 //! DSP expose the full 0–2 range with a warning about values above 1.5;
 //! users should compare hard-panned material before increasing width.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -118,16 +118,8 @@ impl SpaceProcessor {
 
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let l = if l.is_finite() {
-            l.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        let r = if r.is_finite() {
-            r.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
+        let l = finite_clamp(l, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let r = finite_clamp(r, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         if self.bypass {
             return (l, r);
         }

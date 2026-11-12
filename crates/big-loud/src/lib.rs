@@ -12,7 +12,7 @@
 //! 2-3 band Linkwitz-Riley split with per-band compression — the canonical
 //! multiband-loudness architecture used by FxSound, MaxxAudio and others.
 
-use big_bass::biquad::{finite_clamp, flush_denormal};
+use big_bass::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
 use big_bass::smooth::{one_pole_coef, Smoothed};
 use big_bass::PeakHold;
 
@@ -540,18 +540,8 @@ impl LoudnessProcessor {
         // `reset()` is called. The D-Bus boundary
         // already rejects non-finite parameter writes; this is the
         // equivalent for the audio path.
-        let (l, r) = (
-            if l.is_finite() {
-                l.clamp(-16.0, 16.0)
-            } else {
-                0.0
-            },
-            if r.is_finite() {
-                r.clamp(-16.0, 16.0)
-            } else {
-                0.0
-            },
-        );
+        let l = finite_clamp(l, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let r = finite_clamp(r, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
 
         if self.bypass {
             return (l, r);

@@ -30,7 +30,7 @@
 //! On speakers (not headphones), set `amount = 0` — your room already
 //! does the crossfeed physically.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs};
+use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 /// Bauer's classic cross-signal level: -9 dB at full crossfeed, linear ≈ 0.355.
@@ -183,16 +183,8 @@ impl CrossfeedProcessor {
 
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let l = if l.is_finite() {
-            l.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        let r = if r.is_finite() {
-            r.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
+        let l = finite_clamp(l, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let r = finite_clamp(r, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         let g = self.gain.tick();
         if self.bypass || g == 0.0 {
             return (l, r);

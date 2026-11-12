@@ -28,6 +28,10 @@ pub fn flush_denormal(x: f32) -> f32 {
     }
 }
 
+/// Every module clamps its input samples to ±`INPUT_LIMIT` and takes NaN/Inf
+/// as silence, so one bad sample cannot poison the filter state.
+pub const INPUT_LIMIT: f32 = 16.0;
+
 /// Clamp controls before coefficient calculation; NaN/Inf use a safe default.
 pub fn finite_clamp(value: f32, default: f32, min: f32, max: f32) -> f32 {
     if value.is_finite() {
