@@ -1091,7 +1091,7 @@ fn write_default(building: &Rc<Building>, node: GlobalId, kind: &str) {
             0,
             &format!("default.configured.audio.{kind}"),
             Some("Spa:String:JSON"),
-            Some(&format!("{{\"name\":{}}}", json_string(&name))),
+            Some(&serde_json::json!({ "name": name }).to_string()),
         );
     });
 }
@@ -1611,69 +1611,9 @@ fn hold_metadata(
 }
 
 /// The metadata carries `{"name":"alsa_output…"}` rather than a bare name.
-///
-/// Parsed by hand because it is one field of one shape, and the alternative is
-/// a JSON dependency in a crate that otherwise has three. Any client names its
-/// nodes, so the name is read and written with JSON's escapes.
 fn named_in_json(value: &str) -> Option<String> {
-    let (_, rest) = value.split_once("\"name\"")?;
-    let (_, rest) = rest.split_once(':')?;
-    let mut rest = rest.trim_start().strip_prefix('"')?.chars();
-    let mut name = String::new();
-    loop {
-        match rest.next()? {
-            '"' => return Some(name),
-            '\\' => name.push(match rest.next()? {
-                'b' => '\u{8}',
-                'f' => '\u{c}',
-                'n' => '\n',
-                'r' => '\r',
-                't' => '\t',
-                'u' => {
-                    let high = hex_unit(&mut rest)?;
-                    let code = if (0xd800..0xdc00).contains(&high) {
-                        let low = (rest.next()? == '\\' && rest.next()? == 'u')
-                            .then(|| hex_unit(&mut rest))??;
-                        if !(0xdc00..0xe000).contains(&low) {
-                            return None;
-                        }
-                        0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00)
-                    } else {
-                        high
-                    };
-                    char::from_u32(code)?
-                }
-                other => other,
-            }),
-            letter => name.push(letter),
-        }
-    }
-}
-
-/// The four hexadecimal digits of a `\\u` escape.
-fn hex_unit(rest: &mut std::str::Chars<'_>) -> Option<u32> {
-    let digits: String = rest.take(4).collect();
-    if digits.len() != 4 {
-        return None;
-    }
-    u32::from_str_radix(&digits, 16).ok()
-}
-
-/// `text` as a JSON string, quotes included.
-fn json_string(text: &str) -> String {
-    let mut quoted = String::from('"');
-    for letter in text.chars() {
-        match letter {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            letter if letter.is_control() => {
-                quoted.push_str(&format!("\\u{:04x}", u32::from(letter)));
-            }
-            letter => quoted.push(letter),
-        }
-    }
-    quoted.push('"');
-    quoted
+    let value: serde_json::Value = serde_json::from_str(value).ok()?;
+    Some(value.get("name")?.as_str()?.to_owned())
 }
 
 /// A program's name, out of the wrapper that is answering for it.
@@ -1812,7 +1752,7 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use super::{json_string, named_in_json, out_of_the_plumbing};
+    use super::{named_in_json, out_of_the_plumbing};
 
     #[test]
     fn a_default_name_survives_json() {
@@ -1823,7 +1763,7 @@ mod tests {
             "tab\there",
             "😀",
         ] {
-            let value = format!("{{\"name\":{}}}", json_string(name));
+            let value = serde_json::json!({ "name": name }).to_string();
             assert_eq!(named_in_json(&value).as_deref(), Some(name), "{value}");
         }
         assert_eq!(
