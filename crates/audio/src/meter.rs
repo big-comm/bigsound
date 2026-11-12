@@ -98,10 +98,13 @@ impl Meter {
             // Never the reason a device stays awake or a graph keeps running.
             "node.passive" => "true",
             "stream.dont-remix" => "true",
-            // That node or none. When it goes, WirePlumber destroys the tap
-            // instead of moving it to the default output, whose level would
-            // then arrive under the node that went.
+            // That node or none, as pavucontrol's peak streams ask for it
+            // (`PA_STREAM_DONT_MOVE`). Without these WirePlumber moves the tap
+            // to the default output when its node goes, and turns a tap on the
+            // default output into one following the default; either way the
+            // level of another output arrives under this node.
             "node.dont-fallback" => "true",
+            "node.dont-reconnect" => "true",
             // **By name, not by id.** `target.object` is matched against
             // `node.name` or `object.serial`, and a registry id is neither: the
             // tap opened, reported no error, and sat suspended for ever because

@@ -61,8 +61,12 @@ impl Tone {
             *pw::keys::NODE_NAME => TEST_TONE_NODE,
             *pw::keys::TARGET_OBJECT => target,
             // On that output or nowhere: falling back to the default would play
-            // the test on a speaker the person is not testing.
+            // the test on a speaker the person is not testing. Reconnecting
+            // is off too, or WirePlumber turns a tone aimed at the default
+            // output into one following the default, which `dont-fallback`
+            // then destroys.
             "node.dont-fallback" => "true",
+            "node.dont-reconnect" => "true",
             "stream.dont-remix" => "true",
             // A volume WirePlumber saved for this stream would make one test
             // quieter than the next.

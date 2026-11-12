@@ -346,17 +346,15 @@ fn core_survives_pipewire_restart() {
     });
     assert_eq!(graph.pinned_to(recorder), None);
 
-    // A tone on the right channel of the speakers, heard by their meter: one
-    // link, into the FR port and no other, and gone again by itself.
+    // A tone on the right channel of the default output, heard by its meter:
+    // one link, into the FR port and no other, and gone again by itself.
+    // WirePlumber rewrites a stream aimed at the default output into one
+    // following the default, which is the case to hold both to.
     audio.send(AudioCommand::WatchLevels {
-        nodes: vec![(speakers, true)],
-    });
-    audio.send(AudioCommand::SetMuted {
-        node: speakers,
-        muted: false,
+        nodes: vec![(hdmi, true)],
     });
     audio.send(AudioCommand::TestTone {
-        device: speakers,
+        device: hdmi,
         position: pipewire::spa::sys::SPA_AUDIO_CHANNEL_FR,
     });
     let graph = wait_for_graph(&audio, "the tone to be linked", |graph| {
@@ -367,7 +365,7 @@ fn core_survives_pipewire_restart() {
     let channels: Vec<Option<&str>> = graph
         .links_out_of(tone.id)
         .map(|link| {
-            assert_eq!(link.input_node, speakers);
+            assert_eq!(link.input_node, hdmi);
             graph
                 .port(link.input_port)
                 .and_then(|port| port.channel.as_deref())
@@ -375,8 +373,8 @@ fn core_survives_pipewire_restart() {
         .collect();
     assert_eq!(channels, vec![Some("FR")]);
     assert!(tone.is_ours(bigsound_audio::OUR_APP_ID));
-    wait_for(&audio, "the tone on the speakers' meter", |event| {
-        matches!(event, AudioEvent::Level { node, peak } if node == speakers && peak > 0.1)
+    wait_for(&audio, "the tone on the default output's meter", |event| {
+        matches!(event, AudioEvent::Level { node, peak } if node == hdmi && peak > 0.1)
             .then_some(())
     });
     wait_for_graph(&audio, "the tone to stop by itself", |graph| {
