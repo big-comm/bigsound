@@ -159,6 +159,8 @@ pub fn equalizer_summary(gains: [f32; 6], reference: Option<[f32; 6]>) -> String
 
 pub struct Advanced {
     pub page: adw::PreferencesPage,
+    /// Clipping protection, where "Acima de 100% pode distorcer" leads.
+    pub limiter: gtk::Switch,
     intro: gtk::Label,
     equalizer: gtk::Label,
     ceiling: adw::PreferencesRow,
@@ -248,8 +250,9 @@ impl Advanced {
 
         let protection = group(&tr("Volume and protection"));
         protection.add(&row(detail("bigbass:loudness_db")));
+        let limiter = controls.switch("bigloud:limiter");
         protection.add(&switch_row(
-            &controls.switch("bigloud:limiter"),
+            &limiter,
             &tr("Clipping protection"),
             &tr("Holds peaks before they distort"),
         ));
@@ -261,6 +264,7 @@ impl Advanced {
 
         Advanced {
             page,
+            limiter,
             intro,
             equalizer,
             ceiling,

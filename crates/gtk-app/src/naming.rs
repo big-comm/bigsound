@@ -1,0 +1,222 @@
+//! How devices and cards read: what a device is, then the product behind
+//! it ("Alto-falantes do notebook · Realtek ALC257"), the short name the
+//! sidebar uses, and its icon, all from the graph.
+use crate::tr;
+use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
+use gtk::gio;
+use std::sync::OnceLock;
+
+/// Whether this machine is a laptop, from its DMI chassis type.
+fn laptop() -> bool {
+    static LAPTOP: OnceLock<bool> = OnceLock::new();
+    *LAPTOP.get_or_init(|| {
+        std::fs::read_to_string("/sys/class/dmi/id/chassis_type")
+            .ok()
+            .and_then(|kind| kind.trim().parse::<u32>().ok())
+            // Portable, laptop, notebook, sub notebook, convertible, detachable.
+            .is_some_and(|kind| matches!(kind, 8 | 9 | 10 | 14 | 31 | 32))
+    })
+}
+
+/// How a device reads: its name, the short name the sidebar and the
+/// programs' buttons use, the dimmed detail after the name, and its icon.
+pub struct Naming {
+    pub name: String,
+    pub short: String,
+    pub detail: String,
+    pub icons: &'static [&'static str],
+}
+
+const SPEAKER_ICONS: &[&str] = &["audio-speakers-symbolic"];
+const LAPTOP_ICONS: &[&str] = &["laptop-symbolic", "computer-symbolic"];
+const HEADPHONE_ICONS: &[&str] = &["audio-headphones-symbolic"];
+const HEADSET_ICONS: &[&str] = &["audio-headset-symbolic", "audio-headphones-symbolic"];
+const BLUETOOTH_ICONS: &[&str] = &["bluetooth-symbolic", "bluetooth-active-symbolic"];
+const SCREEN_ICONS: &[&str] = &["tv-symbolic", "video-display-symbolic"];
+const MICROPHONE_ICONS: &[&str] = &["audio-input-microphone-symbolic"];
+const CARD_ICONS: &[&str] = &["audio-card-symbolic"];
+const WEBCAM_ICONS: &[&str] = &["camera-web-symbolic", "audio-input-microphone-symbolic"];
+
+pub fn icon(icons: &[&str]) -> gio::ThemedIcon {
+    gio::ThemedIcon::from_names(icons)
+}
+
+/// Whether a card's profiles say it is a display adapter's audio: HDMI or
+/// DisplayPort and no analogue. Profile names, which are not translated.
+pub fn over_a_screen(graph: &Graph, card: GlobalId) -> bool {
+    let mut screen = false;
+    for profile in graph.profiles_of(card) {
+        if profile.name.contains("analog") {
+            return false;
+        }
+        screen |= profile.name.contains("hdmi") || profile.name.contains("displayport");
+    }
+    screen
+}
+
+/// The monitor's own name, which the HDA driver writes into an HDMI node's
+/// nick from the screen's EDID; `None` for the driver's placeholder
+/// ("HDMI 1"), which no person can match to a cable.
+pub fn screen_named(node: &Node) -> Option<String> {
+    let nick = node.nick.as_deref()?.trim();
+    let placeholder = nick
+        .strip_prefix("HDMI")
+        .is_some_and(|rest| rest.trim().chars().all(char::is_numeric));
+    (!nick.is_empty() && !placeholder).then(|| nick.to_owned())
+}
+
+/// What an HDA card's chip is called; a USB card has none worth showing.
+fn chip(card: &bigsound_audio::Device) -> Option<String> {
+    card.mixer_name
+        .clone()
+        .filter(|name| !name.is_empty() && name != "USB Mixer")
+}
+
+/// How a device node reads. The kind of device comes first, the product
+/// after it: "Alto-falantes do notebook · Realtek ALC257".
+pub fn naming(graph: &Graph, node: &Node) -> Naming {
+    let output = node.kind == NodeKind::Sink;
+    let card = node.device_id.and_then(|id| graph.card(id));
+    let route = graph.route_of(node.id);
+    let socket = route.map(|route| route.name.as_str()).unwrap_or_default();
+    let named = |name: String, short: String, detail: String, icons| Naming {
+        name,
+        short,
+        detail,
+        icons,
+    };
+    let Some(card) = card else {
+        return named(
+            node.label.clone(),
+            node.nick.clone().unwrap_or_else(|| node.label.clone()),
+            String::new(),
+            if output {
+                SPEAKER_ICONS
+            } else {
+                MICROPHONE_ICONS
+            },
+        );
+    };
+    let form = card.form_factor.as_deref().unwrap_or_default();
+    match card.bus.as_deref() {
+        Some("bluetooth") => {
+            let headphone = matches!(form, "headphone" | "headset" | "hands-free" | "handsfree");
+            let (name, short) = match (output, headphone, form) {
+                (false, _, _) => (tr("Bluetooth headphone microphone"), tr("BT headphones")),
+                (true, true, _) => (tr("Bluetooth headphones"), tr("BT headphones")),
+                (true, false, "speaker") => (tr("Bluetooth speaker"), tr("BT speaker")),
+                (true, false, _) => (tr("Bluetooth device"), tr("Bluetooth")),
+            };
+            return named(name, short, card.description.clone(), BLUETOOTH_ICONS);
+        }
+        Some("usb") => {
+            let (name, short, icons) = match (output, form) {
+                (true, "headset") => (tr("USB headset"), tr("USB headset"), HEADSET_ICONS),
+                (false, "headset") => (
+                    tr("USB headset microphone"),
+                    tr("USB headset"),
+                    HEADSET_ICONS,
+                ),
+                (true, "headphone") => {
+                    (tr("USB headphones"), tr("USB headphones"), HEADPHONE_ICONS)
+                }
+                (false, "webcam") => (tr("Webcam microphone"), tr("Webcam"), WEBCAM_ICONS),
+                (false, "microphone") => (tr("USB microphone"), tr("USB mic."), MICROPHONE_ICONS),
+                // A microphone's own output is the socket on it for
+                // listening while recording.
+                (true, "microphone") => (
+                    tr("Headphones on the microphone"),
+                    tr("Microphone jack"),
+                    HEADPHONE_ICONS,
+                ),
+                (true, _) => (tr("USB sound card"), tr("USB"), CARD_ICONS),
+                (false, _) => (tr("USB input"), tr("USB"), MICROPHONE_ICONS),
+            };
+            return named(name, short, card.description.clone(), icons);
+        }
+        _ => {}
+    }
+    if output && (socket.contains("hdmi") || over_a_screen(graph, card.id)) {
+        let profile = graph
+            .active_profile(card.id)
+            .and_then(|active| graph.profiles_of(card.id).find(|p| p.index == active))
+            .map(|profile| profile.description.clone());
+        let detail: Vec<String> = screen_named(node).into_iter().chain(profile).collect();
+        return named(
+            tr("TV or monitor"),
+            tr("TV"),
+            detail.join(" · "),
+            SCREEN_ICONS,
+        );
+    }
+    let detail = chip(card).unwrap_or_else(|| card.description.clone());
+    let described = route.map(|route| route.description.clone());
+    let (name, short, icons) = if output {
+        if socket.contains("speaker") && laptop() {
+            (tr("Laptop speakers"), tr("Laptop"), LAPTOP_ICONS)
+        } else if socket.contains("headphones") {
+            (tr("Headphones"), tr("Headphones"), HEADPHONE_ICONS)
+        } else {
+            let name = described.unwrap_or_else(|| tr("Speakers"));
+            (name.clone(), name, SPEAKER_ICONS)
+        }
+    } else if socket.contains("internal-mic") {
+        (
+            tr("Internal microphone"),
+            tr("Internal mic."),
+            MICROPHONE_ICONS,
+        )
+    } else {
+        let name = described.unwrap_or_else(|| tr("Microphone"));
+        (name.clone(), name, MICROPHONE_ICONS)
+    };
+    named(name, short, detail, icons)
+}
+
+/// How a card reads: what it is, then the product or chip behind it.
+pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
+    let form = card.form_factor.as_deref().unwrap_or_default();
+    let (name, icons): (String, &'static [&'static str]) = match card.bus.as_deref() {
+        Some("bluetooth") => (
+            match form {
+                "headphone" | "headset" | "hands-free" | "handsfree" => tr("Bluetooth headphones"),
+                "speaker" => tr("Bluetooth speaker"),
+                _ => tr("Bluetooth device"),
+            },
+            BLUETOOTH_ICONS,
+        ),
+        Some("usb") if form == "headset" => (tr("USB headset"), HEADSET_ICONS),
+        Some("usb") if form == "webcam" => (tr("Webcam"), WEBCAM_ICONS),
+        Some("usb") if form == "microphone" => (tr("USB microphone"), MICROPHONE_ICONS),
+        _ if over_a_screen(graph, card.id) => (tr("TV or monitor"), SCREEN_ICONS),
+        _ => (card.description.clone(), CARD_ICONS),
+    };
+    let detail = if name == card.description {
+        card.mixer_name
+            .clone()
+            .filter(|chip| !chip.is_empty() && chip != "USB Mixer")
+            .unwrap_or_default()
+    } else {
+        card.description.clone()
+    };
+    Naming {
+        short: name.clone(),
+        name,
+        detail,
+        icons,
+    }
+}
+
+/// The device line of the status card: "Alto-falantes do notebook · Realtek
+/// ALC257" for the output named `device`.
+pub fn described(graph: &Graph, device: &str) -> Option<String> {
+    let node = graph
+        .nodes()
+        .find(|node| node.name == device && node.kind == NodeKind::Sink)?;
+    let naming = naming(graph, node);
+    Some(if naming.detail.is_empty() {
+        naming.name
+    } else {
+        format!("{} · {}", naming.name, naming.detail)
+    })
+}

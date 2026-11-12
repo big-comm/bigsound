@@ -11,16 +11,23 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 mod advanced;
+mod audio;
+mod cards;
+mod choices;
 mod client;
 mod controls;
 mod daemon;
+mod devices;
+mod mixer;
+mod naming;
 mod presets;
 mod processing;
 mod targets;
 mod voice;
+use bigsound_audio::NodeKind;
 use client::{Client, Notice, Ui};
 use controls::Controls;
 use daemon::State;
@@ -28,6 +35,17 @@ use presets::Presets;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
 const TEXT_DOMAIN: &str = "bigsound";
+
+/// The sidebar's pages, in order: the content stack's name and the title.
+const PAGES: [(&str, &str); 5] = [
+    ("processing", n("Audio processing")),
+    ("programs", n("Programs")),
+    ("output", n("Output")),
+    ("input", n("Input")),
+    ("cards", n("Cards and profiles")),
+];
+const OUTPUT_PAGE: u32 = 2;
+const INPUT_PAGE: u32 = 3;
 
 /// Set up gettext so every `gettext("...")` lookup resolves against the
 /// installed `bigsound.mo` for the current locale. We try the user's
@@ -253,12 +271,37 @@ fn build_window(app: &adw::Application) {
             back.grab_focus();
         }
     });
+    let audio = audio::Audio::new();
+    let outputs = devices::Devices::new(NodeKind::Sink, &audio, &dispatch, &presets);
+    let inputs = devices::Devices::new(NodeKind::Source, &audio, &dispatch, &presets);
+    let sidebar = adw::Sidebar::new();
+    let cards = {
+        let (sidebar, outputs, weak) = (
+            sidebar.downgrade(),
+            Rc::downgrade(&outputs),
+            Rc::downgrade(&audio),
+        );
+        cards::Cards::new(&audio, move |card| {
+            let (Some(sidebar), Some(outputs), Some(audio)) =
+                (sidebar.upgrade(), outputs.upgrade(), weak.upgrade())
+            else {
+                return;
+            };
+            sidebar.set_selected(OUTPUT_PAGE);
+            let graph = audio.graph();
+            if let Some(graph) = graph.as_ref() {
+                outputs.open(card, graph);
+            }
+        })
+    };
     let content = gtk::Stack::new();
-    content.add_named(&navigation, Some("processing"));
-    content.add_named(&content_view(&voice.page, None), Some("programs"));
+    content.add_named(&navigation, Some(PAGES[0].0));
+    content.add_named(&content_view(&voice.page, None), Some(PAGES[1].0));
+    content.add_named(&content_view(&outputs.page, None), Some(PAGES[2].0));
+    content.add_named(&content_view(&inputs.page, None), Some(PAGES[3].0));
+    content.add_named(&content_view(&cards.page, None), Some(PAGES[4].0));
     let content_page = adw::NavigationPage::new(&content, &tr("Audio processing"));
 
-    let sidebar = adw::Sidebar::new();
     let section = adw::SidebarSection::new();
     // A sidebar item takes an icon by name only. A fault shows in place of
     // the icon: a suffix would take the room of the title.
@@ -275,22 +318,159 @@ fn build_window(app: &adw::Application) {
         .title(tr("Programs"))
         .icon_name("view-app-grid-symbolic")
         .build();
-    section.append(processing_item.clone());
-    section.append(programs_item.clone());
+    let device_item = |title: &str, icon: &str| {
+        adw::SidebarItem::builder()
+            .title(title)
+            .icon_name(icon)
+            .build()
+    };
+    let output_item = device_item(&tr(PAGES[2].1), "audio-speakers-symbolic");
+    let input_item = device_item(&tr(PAGES[3].1), "audio-input-microphone-symbolic");
+    let cards_item = device_item(&tr(PAGES[4].1), "audio-card-symbolic");
+    for item in [
+        &processing_item,
+        &programs_item,
+        &output_item,
+        &input_item,
+        &cards_item,
+    ] {
+        section.append(item.clone());
+    }
     sidebar.append(section);
+
+    // The levels of the strips on the page in view, and of nothing while the
+    // window is hidden or minimized: a meter taps the device it reads.
+    let meters: Rc<dyn Fn()> = {
+        let (window, sidebar, audio) = (
+            window.downgrade(),
+            sidebar.downgrade(),
+            Rc::downgrade(&audio),
+        );
+        let (outputs, inputs) = (outputs.clone(), inputs.clone());
+        Rc::new(move || {
+            let (Some(window), Some(sidebar), Some(audio)) =
+                (window.upgrade(), sidebar.upgrade(), audio.upgrade())
+            else {
+                return;
+            };
+            // Wayland tells a window it is minimized or out of sight as
+            // suspended; MINIMIZED is what other backends say.
+            let minimized = window
+                .surface()
+                .and_downcast::<gtk::gdk::Toplevel>()
+                .is_some_and(|toplevel| {
+                    toplevel.state().intersects(
+                        gtk::gdk::ToplevelState::MINIMIZED | gtk::gdk::ToplevelState::SUSPENDED,
+                    )
+                });
+            let shown = match sidebar.selected() {
+                OUTPUT_PAGE => Some(&outputs),
+                INPUT_PAGE => Some(&inputs),
+                _ => None,
+            }
+            .filter(|_| window.is_visible() && !minimized);
+            let nodes = match (shown, audio.graph().as_ref()) {
+                (Some(page), Some(graph)) => page.metered(graph),
+                _ => Vec::new(),
+            };
+            for page in [&outputs, &inputs] {
+                let metered = shown.is_some_and(|shown| Rc::ptr_eq(shown, page));
+                page.silence_except(if metered { &nodes } else { &[] });
+            }
+            audio.watch(nodes);
+        })
+    };
     {
         let content = content.downgrade();
         let page = content_page.downgrade();
+        let meters = meters.clone();
         sidebar.connect_selected_notify(move |sidebar| {
             let (Some(content), Some(page)) = (content.upgrade(), page.upgrade()) else {
                 return;
             };
-            let (name, title) = match sidebar.selected() {
-                1 => ("programs", tr("Programs")),
-                _ => ("processing", tr("Audio processing")),
-            };
+            let (name, title) = PAGES[(sidebar.selected() as usize).min(PAGES.len() - 1)];
             content.set_visible_child_name(name);
-            page.set_title(&title);
+            page.set_title(&tr(title));
+            meters();
+        });
+    }
+    {
+        let visible = meters.clone();
+        window.connect_visible_notify(move |_| visible());
+        let meters = meters.clone();
+        window.connect_realize(move |window| {
+            if let Some(surface) = window.surface() {
+                let meters = meters.clone();
+                surface.connect_notify_local(Some("state"), move |_, _| meters());
+            }
+        });
+    }
+    {
+        let (outputs, inputs, sidebar) = (outputs.clone(), inputs.clone(), sidebar.downgrade());
+        audio.connect_level(
+            move |node, peak| match sidebar.upgrade().map(|s| s.selected()) {
+                Some(OUTPUT_PAGE) => outputs.level(node, peak),
+                Some(INPUT_PAGE) => inputs.level(node, peak),
+                _ => {}
+            },
+        );
+    }
+    {
+        let (outputs, inputs, cards, processing, shown, meters) = (
+            outputs.clone(),
+            inputs.clone(),
+            cards.clone(),
+            processing.clone(),
+            shown.clone(),
+            meters.clone(),
+        );
+        let items = (output_item.clone(), input_item.clone(), cards_item.clone());
+        audio.connect_graph(move |graph| {
+            outputs.show(graph);
+            inputs.show(graph);
+            cards.show(graph);
+            let unavailable = tr("No sound server");
+            match graph {
+                Some(graph) => {
+                    items.0.set_subtitle(Some(&outputs.summary(graph)));
+                    items.1.set_subtitle(Some(&inputs.summary(graph)));
+                    items.2.set_subtitle(Some(&cards::Cards::summary(graph)));
+                    processing.set_device_line(naming::described(graph, &shown.borrow().device));
+                }
+                None => {
+                    for item in [&items.0, &items.1, &items.2] {
+                        item.set_subtitle(Some(&unavailable));
+                    }
+                    processing.set_device_line(None);
+                }
+            }
+            meters();
+        });
+    }
+    // Below 840 px the tools of the strips keep their icons and lose their
+    // words, and the names take the room.
+    {
+        let breakpoint = adw::Breakpoint::new(
+            adw::BreakpointCondition::parse("max-width: 839px")
+                .expect("a literal condition parses"),
+        );
+        let words = |shown: bool| {
+            let pages = [Rc::downgrade(&outputs), Rc::downgrade(&inputs)];
+            move |_: &adw::Breakpoint| {
+                for page in pages.iter().filter_map(Weak::upgrade) {
+                    page.set_words(shown);
+                }
+            }
+        };
+        breakpoint.connect_apply(words(false));
+        breakpoint.connect_unapply(words(true));
+        big_gtk_kit::breakpoint::add(&window, breakpoint);
+    }
+    {
+        // The window owns the PipeWire connection.
+        let audio = audio.clone();
+        window.connect_destroy(move |_| {
+            let _ = &audio;
         });
     }
     let sidebar_view = adw::ToolbarView::new();
@@ -321,6 +501,9 @@ fn build_window(app: &adw::Application) {
             None,
         ),
         ("programs-view", 1, &[][..], Some("<Primary>2")),
+        ("output-view", OUTPUT_PAGE, &[][..], Some("<Primary>3")),
+        ("input-view", INPUT_PAGE, &[][..], Some("<Primary>4")),
+        ("cards-view", 4, &[][..], Some("<Primary>5")),
     ] {
         let action = gio::SimpleAction::new(name, None);
         let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
@@ -338,6 +521,31 @@ fn build_window(app: &adw::Application) {
         if let Some(accelerator) = accelerator {
             app.set_accels_for_action(&format!("app.{name}"), &[accelerator]);
         }
+        view_actions.push(action);
+    }
+    // "Proteção contra estouro" under a volume past 100 %: Ajustes avançados,
+    // scrolled to the protection, with the focus on its switch.
+    {
+        let action = gio::SimpleAction::new("protection-view", None);
+        let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
+        let limiter = advanced.limiter.downgrade();
+        action.connect_activate(move |_, _| {
+            let (Some(sidebar), Some(navigation), Some(limiter)) =
+                (sidebar.upgrade(), navigation.upgrade(), limiter.upgrade())
+            else {
+                return;
+            };
+            sidebar.set_selected(0);
+            navigation.replace_with_tags(&["processing", "advanced"]);
+            // Once the page is laid out, so the focus scrolls it into view.
+            let limiter = limiter.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(limiter) = limiter.upgrade() {
+                    limiter.grab_focus();
+                }
+            });
+        });
+        app.add_action(&action);
         view_actions.push(action);
     }
 
@@ -397,10 +605,18 @@ fn build_window(app: &adw::Application) {
     let sync = Box::new({
         let updating = updating.clone();
         let client = dispatch.clone();
+        let audio = Rc::downgrade(&audio);
         move |state: &State| {
             updating.set(true);
             controls.sync(state);
+            processing.set_device_line(audio.upgrade().and_then(|audio| {
+                let graph = audio.graph();
+                graph
+                    .as_ref()
+                    .and_then(|graph| naming::described(graph, &state.device))
+            }));
             processing.sync(state);
+            outputs.sync(state);
             {
                 let reference = reference.borrow();
                 advanced.sync(

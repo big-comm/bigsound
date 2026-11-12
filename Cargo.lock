@@ -203,6 +203,7 @@ dependencies = [
  "anyhow",
  "big-eq",
  "big-gtk-kit",
+ "bigsound-audio",
  "gettext-rs",
  "gtk4",
  "libadwaita",

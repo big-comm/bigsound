@@ -170,6 +170,9 @@ pub struct Processing {
     /// The person picked Escolher and has not chosen a tile yet: the
     /// daemon still plays Automático's pick.
     choosing: Cell<bool>,
+    /// The device in use as the graph names it, with its product; the
+    /// daemon's description until a reading has it.
+    device_line: RefCell<Option<String>>,
     state: Rc<RefCell<State>>,
     presets_dialogs: Rc<Presets>,
     client: Weak<Client>,
@@ -558,6 +561,7 @@ impl Processing {
             quick,
             more,
             choosing: Cell::new(false),
+            device_line: RefCell::default(),
             state: state.clone(),
             presets_dialogs: presets.clone(),
             client: client.clone(),
@@ -775,6 +779,25 @@ impl Processing {
         focused
     }
 
+    /// Name the device in use as the graph does: "Alto-falantes do notebook ·
+    /// Realtek ALC257".
+    pub fn set_device_line(&self, line: Option<String>) {
+        if *self.device_line.borrow() == line {
+            return;
+        }
+        self.device_line.replace(line);
+        let state = self.state.borrow();
+        if !state.device.is_empty() {
+            self.device.set_text(
+                &self
+                    .device_line
+                    .borrow()
+                    .clone()
+                    .unwrap_or_else(|| state.device_description.clone()),
+            );
+        }
+    }
+
     /// Show `state`; called with the shared `updating` flag set.
     pub fn sync(&self, state: &State) {
         let device_known = !state.device.is_empty();
@@ -796,7 +819,10 @@ impl Processing {
         set_class(&self.card, "idle", !state.enabled || fault);
         set_class(&self.card, "fault", fault);
         self.device.set_text(&if device_known {
-            state.device_description.clone()
+            self.device_line
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| state.device_description.clone())
         } else {
             tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.")
         });

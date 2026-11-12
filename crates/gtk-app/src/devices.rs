@@ -1,0 +1,485 @@
+//! The Saída and Entrada pages: every output or input of the machine as a
+//! mixer strip, in the system's order. The radio puts one in use; ⌄ opens its
+//! socket, its extra delay and, on HDMI, the formats the receiver decodes.
+//! Entrada adds what each output plays, for recording.
+mod device;
+
+use crate::audio::Audio;
+use crate::client::Client;
+use crate::daemon::State;
+use crate::mixer::{self, Strip, Write};
+use crate::naming::{icon, naming};
+use crate::presets::Presets;
+use crate::tr;
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use device::{send, Device};
+use gtk::gio;
+use gtk::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+/// The BigLinux microphone app: voice detection, echo cancelling and the
+/// microphone test.
+const MICROPHONE_APP: &str = "br.com.biglinux.microphone.desktop";
+
+/// The microphone app, when it is installed.
+fn microphone_app() -> Option<gio::AppInfo> {
+    gio::AppInfo::all()
+        .into_iter()
+        .find(|app| app.id().as_deref() == Some(MICROPHONE_APP))
+}
+
+/// The outputs or inputs a person chooses between: sound cards and
+/// Bluetooth, in the system's order (by card, then by its socket). Filters
+/// and other virtual nodes are the processing of somebody's chain, not a
+/// place to send sound.
+pub fn devices(graph: &Graph, kind: NodeKind) -> Vec<&Node> {
+    let mut found: Vec<&Node> = graph
+        .nodes()
+        .filter(|node| {
+            node.kind == kind
+                && node.described
+                && !node.virtual_node
+                && node.link_group.is_none()
+                && !node.is_ours(OUR_APP_ID)
+        })
+        .collect();
+    found.sort_by_key(|node| {
+        (
+            node.device_id.unwrap_or(GlobalId::MAX),
+            node.card_profile_device.unwrap_or_default(),
+            node.serial.unwrap_or_default(),
+            node.id,
+        )
+    });
+    found
+}
+
+/// The names programs record under, for the ones recording what `sink` plays.
+fn recorded_by(graph: &Graph, sink: GlobalId) -> Vec<String> {
+    let mut who: Vec<String> = Vec::new();
+    for recording in graph.recordings(OUR_APP_ID) {
+        let from_here = graph.links_into(recording.id).any(|link| {
+            link.output_node == sink
+                && graph
+                    .port(link.output_port)
+                    .is_some_and(|port| port.monitor)
+        });
+        if from_here && !who.contains(&recording.who) {
+            who.push(recording.who);
+        }
+    }
+    who
+}
+
+/// Whether a program records from this input now.
+fn recorded(graph: &Graph, source: GlobalId) -> bool {
+    graph
+        .recordings(OUR_APP_ID)
+        .iter()
+        .any(|recording| recording.from == Some(source))
+}
+
+/// What one output plays, as a strip in Entrada: its monitor's volume, which
+/// is how loud a program recording it hears it.
+struct Monitor {
+    strip: Rc<Strip>,
+    tile: gtk::Image,
+    node: Rc<Cell<GlobalId>>,
+}
+
+impl Monitor {
+    fn new(page: &Devices) -> Self {
+        let node = Rc::new(Cell::new(0));
+        let strip = {
+            let (audio, node) = (page.audio.clone(), node.clone());
+            Strip::new(false, move |write| {
+                let node = node.get();
+                let command = match write {
+                    Write::Volume(percent) => AudioCommand::SetMonitorVolume { node, percent },
+                    Write::Muted(muted) => AudioCommand::SetMonitorMuted { node, muted },
+                    Write::Channels(channels) => {
+                        AudioCommand::SetMonitorChannels { node, channels }
+                    }
+                    Write::Test(_) => return,
+                };
+                send(&audio, command);
+            })
+        };
+        let tile = gtk::Image::builder()
+            .pixel_size(20)
+            .valign(gtk::Align::Center)
+            .css_classes(["icon-tile"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        strip.lead.append(&tile);
+        strip.set_words(page.words.get());
+        strip.about(&tr(
+            "Choose it as the input of a program in Programs › Recording",
+        ));
+        Monitor { strip, tile, node }
+    }
+
+    fn show(&self, graph: &Graph, node: &Node) {
+        self.node.set(node.id);
+        let naming = naming(graph, node);
+        let who = recorded_by(graph, node.id);
+        let detail = if who.is_empty() {
+            String::new()
+        } else {
+            tr("Recorded now by {programs}").replace("{programs}", &who.join(", "))
+        };
+        self.strip.titles(
+            &naming.name,
+            &detail,
+            &tr("What plays on {device}").replace("{device}", &naming.name),
+        );
+        self.tile.set_from_gicon(&icon(naming.icons));
+        self.strip.show(graph.monitor_volume_of(node.id));
+    }
+}
+
+/// Saída or Entrada.
+pub struct Devices {
+    pub page: adw::PreferencesPage,
+    kind: NodeKind,
+    list: gtk::ListBox,
+    placeholder: gtk::Label,
+    devices: RefCell<Vec<Rc<Device>>>,
+    /// The group every radio joins, never shown: a lone device still draws
+    /// a radio rather than a check box.
+    radios: gtk::CheckButton,
+    /// Entrada's "O som que toca, para gravação".
+    monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
+    audio: Weak<Audio>,
+    client: Weak<Client>,
+    presets: Weak<Presets>,
+    /// The output the daemon asks "Parece um fone?" about, by node name.
+    asks: RefCell<Option<String>>,
+    words: Cell<bool>,
+}
+
+impl Devices {
+    pub fn new(
+        kind: NodeKind,
+        audio: &Rc<Audio>,
+        client: &Weak<Client>,
+        presets: &Rc<Presets>,
+    ) -> Rc<Self> {
+        let output = kind == NodeKind::Sink;
+        let page = adw::PreferencesPage::new();
+        let group = adw::PreferencesGroup::builder()
+            .title(if output {
+                tr("Play on")
+            } else {
+                tr("Record from")
+            })
+            .build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list", "mixer"])
+            .build();
+        list.update_property(&[
+            gtk::accessible::Property::Label(&if output {
+                tr("Output in use")
+            } else {
+                tr("Input in use")
+            }),
+            gtk::accessible::Property::Description(&if output {
+                tr("Programs play on the device in use, unless you choose another in Programs")
+            } else {
+                tr("Programs record from the device in use, unless you choose another in Programs")
+            }),
+        ]);
+        let placeholder = gtk::Label::builder()
+            .wrap(true)
+            .css_classes(["dim-label", "placeholder"])
+            .build();
+        list.set_placeholder(Some(&placeholder));
+        group.add(&list);
+        page.add(&group);
+
+        let monitors = (!output).then(|| {
+            let expander = adw::ExpanderRow::builder()
+                .title(tr("The sound that plays, for recording"))
+                .subtitle(tr("To record it, choose the program's input in Programs"))
+                .build();
+            expander.set_tooltip_text(Some(&tr(
+                "Programs such as OBS can record what plays on each output. Mute an output here so they record silence.",
+            )));
+            let holder = gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .css_classes(["boxed-list"])
+                .build();
+            holder.append(&expander);
+            let group = adw::PreferencesGroup::new();
+            group.add(&holder);
+            page.add(&group);
+            (expander, RefCell::new(Vec::new()))
+        });
+        if !output && microphone_app().is_some() {
+            let row = adw::ActionRow::builder()
+                .title(tr("Open the Microphone app"))
+                .activatable(true)
+                .tooltip_text(tr(
+                    "Voice detection, echo cancelling and the microphone test",
+                ))
+                .build();
+            row.add_prefix(&crate::icon_tile(&gio::ThemedIcon::new(
+                "audio-input-microphone-symbolic",
+            )));
+            row.add_suffix(
+                &gtk::Image::builder()
+                    .icon_name("send-to-symbolic")
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            row.connect_activated(|row| {
+                let Some(app) = microphone_app() else {
+                    return;
+                };
+                let context = WidgetExt::display(row).app_launch_context();
+                if let Err(error) = app.launch(&[], Some(&context)) {
+                    crate::show_bus_error(row, &error.to_string());
+                }
+            });
+            let holder = gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .css_classes(["boxed-list"])
+                .build();
+            holder.append(&row);
+            let group = adw::PreferencesGroup::new();
+            group.add(&holder);
+            page.add(&group);
+        }
+
+        let devices = Rc::new(Devices {
+            page,
+            kind,
+            list,
+            placeholder,
+            devices: RefCell::default(),
+            radios: gtk::CheckButton::new(),
+            monitors,
+            audio: Rc::downgrade(audio),
+            client: client.clone(),
+            presets: Rc::downgrade(presets),
+            asks: RefCell::default(),
+            words: Cell::new(true),
+        });
+        devices.show(audio.graph().as_ref());
+        devices
+    }
+
+    /// Show a reading of the graph, or that there is none.
+    pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
+        let output = self.kind == NodeKind::Sink;
+        let Some(graph) = graph else {
+            self.placeholder.set_text(&tr(
+                "The sound server is not answering. BigSound tries again on its own.",
+            ));
+            self.rebuild(&[]);
+            return;
+        };
+        self.placeholder.set_text(&if output {
+            tr("No sound output")
+        } else {
+            tr("No sound input")
+        });
+        let nodes = devices(graph, self.kind);
+        let ids: Vec<GlobalId> = nodes.iter().map(|node| node.id).collect();
+        let shown: Vec<GlobalId> = self.devices.borrow().iter().map(|d| d.node.get()).collect();
+        if shown != ids {
+            self.rebuild(&ids);
+        }
+        let in_use = if output {
+            graph.default_sink()
+        } else {
+            graph.default_source()
+        }
+        .map(|node| node.id);
+        let asks = self.asks.borrow().clone();
+        for (device, node) in self.devices.borrow().iter().zip(&nodes) {
+            let asking = asks.as_deref() == Some(node.name.as_str());
+            device.show(graph, node, in_use == Some(node.id), asking);
+        }
+
+        if let Some((expander, monitors)) = &self.monitors {
+            let outputs = devices(graph, NodeKind::Sink);
+            let mut monitors = monitors.borrow_mut();
+            let current: Vec<GlobalId> = monitors.iter().map(|m| m.node.get()).collect();
+            let wanted: Vec<GlobalId> = outputs.iter().map(|node| node.id).collect();
+            if current != wanted {
+                for monitor in monitors.drain(..) {
+                    expander.remove(&monitor.strip.row);
+                }
+                for _ in &outputs {
+                    let monitor = Monitor::new(self);
+                    expander.add_row(&monitor.strip.row);
+                    monitors.push(monitor);
+                }
+            }
+            for (monitor, node) in monitors.iter().zip(&outputs) {
+                monitor.show(graph, node);
+            }
+            expander.set_visible(!outputs.is_empty());
+        }
+    }
+
+    /// Strips for `ids`, reusing those still there, in that order.
+    fn rebuild(self: &Rc<Self>, ids: &[GlobalId]) {
+        let mut old: Vec<Rc<Device>> = self.devices.borrow_mut().drain(..).collect();
+        for device in &old {
+            self.list.remove(&device.strip.row);
+        }
+        for id in ids {
+            let device = match old.iter().position(|device| device.node.get() == *id) {
+                Some(index) => old.remove(index),
+                None => {
+                    let device = Device::new(self);
+                    device.node.set(*id);
+                    device
+                }
+            };
+            self.list.append(&device.strip.row);
+            self.devices.borrow_mut().push(device);
+        }
+    }
+
+    /// The daemon's state: which output it asks "Parece um fone?" about.
+    pub fn sync(self: &Rc<Self>, state: &State) {
+        let asks =
+            (state.asks_headphones && !state.device.is_empty()).then(|| state.device.clone());
+        if *self.asks.borrow() == asks {
+            return;
+        }
+        self.asks.replace(asks);
+        if let Some(audio) = self.audio.upgrade() {
+            self.show(audio.graph().as_ref());
+        }
+    }
+
+    /// The nodes worth metering while this page shows: outputs something
+    /// plays into, and inputs something records from. A tap anywhere else
+    /// would keep a device awake, or open a microphone, to draw silence.
+    pub fn metered(&self, graph: &Graph) -> Vec<(GlobalId, bool)> {
+        let output = self.kind == NodeKind::Sink;
+        let mut nodes: Vec<(GlobalId, bool)> = self
+            .devices
+            .borrow()
+            .iter()
+            .map(|device| device.node.get())
+            .filter(|node| {
+                if output {
+                    graph.is_in_use(*node)
+                } else {
+                    recorded(graph, *node)
+                }
+            })
+            .map(|node| (node, output))
+            .collect();
+        if let Some((expander, monitors)) = &self.monitors {
+            if expander.is_expanded() {
+                for monitor in monitors.borrow().iter() {
+                    let node = monitor.node.get();
+                    if graph.is_in_use(node) && !nodes.contains(&(node, true)) {
+                        nodes.push((node, true));
+                    }
+                }
+            }
+        }
+        nodes
+    }
+
+    /// A reading of the sound arriving at `node`.
+    pub fn level(&self, node: GlobalId, peak: f32) {
+        for device in self.devices.borrow().iter() {
+            if device.node.get() == node {
+                device.strip.level(peak);
+            }
+        }
+        if let Some((_, monitors)) = &self.monitors {
+            for monitor in monitors.borrow().iter() {
+                if monitor.node.get() == node {
+                    monitor.strip.level(peak);
+                }
+            }
+        }
+    }
+
+    /// Clear the levels of the strips not in `metered`.
+    pub fn silence_except(&self, metered: &[(GlobalId, bool)]) {
+        let is_metered = |node: GlobalId| metered.iter().any(|(each, _)| *each == node);
+        for device in self.devices.borrow().iter() {
+            if !is_metered(device.node.get()) {
+                device.strip.silence();
+            }
+        }
+        if let Some((_, monitors)) = &self.monitors {
+            for monitor in monitors.borrow().iter() {
+                if !is_metered(monitor.node.get()) {
+                    monitor.strip.silence();
+                }
+            }
+        }
+    }
+
+    /// Show the tools' words, or only their icons in a narrow window.
+    pub fn set_words(&self, shown: bool) {
+        self.words.set(shown);
+        for device in self.devices.borrow().iter() {
+            device.strip.set_words(shown);
+        }
+        if let Some((_, monitors)) = &self.monitors {
+            for monitor in monitors.borrow().iter() {
+                monitor.strip.set_words(shown);
+            }
+        }
+    }
+
+    /// Open the further settings of the output on `card`, with its channels
+    /// when it has more than two, and put the focus on ⌄.
+    pub fn open(&self, card: GlobalId, graph: &Graph) {
+        for device in self.devices.borrow().iter() {
+            let Some(node) = graph.node(device.node.get()) else {
+                continue;
+            };
+            if node.device_id != Some(card) {
+                continue;
+            }
+            device.more.set_active(true);
+            if graph
+                .volume_of(node.id)
+                .is_some_and(|volume| volume.channels.len() > 2)
+            {
+                device.strip.split.set_active(true);
+            }
+            device.more.grab_focus();
+            return;
+        }
+    }
+
+    /// The device in use as the sidebar says it: "Notebook · 72%".
+    pub fn summary(&self, graph: &Graph) -> String {
+        let node = if self.kind == NodeKind::Sink {
+            graph.default_sink()
+        } else {
+            graph.default_source()
+        };
+        let Some(node) = node else {
+            return if self.kind == NodeKind::Sink {
+                tr("No output")
+            } else {
+                tr("No input")
+            };
+        };
+        let short = naming(graph, node).short;
+        match graph.volume_of(node.id) {
+            Some(volume) if volume.muted => tr("{device} · muted").replace("{device}", &short),
+            Some(volume) => format!("{short} · {}", mixer::percent_text(volume.percent())),
+            None => short,
+        }
+    }
+}

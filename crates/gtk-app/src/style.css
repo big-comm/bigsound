@@ -61,9 +61,12 @@ toggle-group.small > toggle { min-height: 24px; padding: 0 8px; }
 /* The optimization's value: a tick across the trough. Marks above the
    trough are drawn before the slider, which covers the tick; the slider
    keeps the round shape it has without marks. */
-scale.reference.marks-before > trough > slider { transform: none; border-radius: 100%; }
-scale.reference > marks.top { margin-bottom: -13px; }
+scale.reference.marks-before > trough > slider,
+scale.volume.marks-before > trough > slider { transform: none; border-radius: 100%; }
+scale.reference > marks.top, scale.volume > marks.top { margin-bottom: -13px; }
 scale.reference > marks indicator { min-width: 2px; min-height: 22px; border-radius: 1px; }
+/* 100 % on a volume: a quieter tick than an optimization's value. */
+scale.volume > marks indicator { min-width: 1px; min-height: 14px; margin-bottom: 4px; color: alpha(currentColor, 0.3); }
 
 .quick-row { padding: 9px 12px; }
 .slider-row { padding: 10px 12px 4px; }
@@ -80,3 +83,29 @@ editablelabel.numeric:hover > stack > label { background-color: alpha(currentCol
 .eq-card { padding: 16px 8px 12px; }
 .eq-curve { color: @accent_bg_color; }
 .eq-legend { margin: 0 2px; }
+
+/* The mixer strip: the lead (radio, icon) over both lines, the name and the
+   tools on the first, mute, volume and number on the second. */
+.strip-grid { padding: 4px 12px 6px; }
+.strip-lead .icon-tile { min-width: 32px; min-height: 32px; border-radius: 8px; }
+.strip-tag { font-size: 0.82em; font-weight: 700; color: @accent_color; }
+button.tool { min-height: 30px; padding: 0 8px; font-weight: 700; }
+button.tool:checked, button.tool.playing { background-color: alpha(@accent_bg_color, 0.15); color: @accent_color; }
+button.mute { min-width: 30px; min-height: 30px; padding: 0; }
+.strip-value { font-variant-numeric: tabular-nums; }
+/* The sound arriving, one tint lighter than the volume it rides in. */
+.level { color: mix(@accent_bg_color, white, 0.45); }
+.over-note { font-size: 0.91em; margin: 2px 0 4px; }
+.over-note image { color: @warning_color; }
+.over-note button.link { padding: 0; min-height: 0; }
+.channels { margin: 4px 0; }
+.channels .channel-name { min-width: 120px; font-size: 0.91em; }
+.strip-below { margin: 2px 0 4px; font-weight: 700; }
+/* What ⌄ opens: a shade darker, the rows starting at the name's edge. */
+list.strip-details { background-color: alpha(currentColor, 0.03); border-top: 1px solid alpha(currentColor, 0.08); }
+list.strip-details > row { padding-left: 78px; background: none; }
+list.strip-details .formats { padding: 10px 12px; }
+/* A card: its name and profile, and the codec or the way to Saída under it. */
+.card-row { padding: 6px 12px; min-height: 38px; }
+.card-extra { padding: 4px 0 4px 56px; }
+.card-extra button.link { padding: 0; }

@@ -15,6 +15,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "Also changes everything below 100 Hz"
 msgstr "Muda também tudo abaixo de 100 Hz"
@@ -106,14 +107,12 @@ msgstr "Proteção contra estouro"
 msgid "Holds peaks before they distort"
 msgstr "Segura os picos antes que distorçam"
 
-#, rust-format
 msgid "They apply to {device}. The groups follow the order the sound passes through them."
 msgstr "Valem para {device}. Os grupos seguem a ordem em que o som passa por eles."
 
 msgid "Ceiling and release apply with the protection on"
 msgstr "Teto e recuperação valem com a proteção ligada"
 
-#, rust-format
 msgid "Equalizer, {band}"
 msgstr "Equalizador, {band}"
 
@@ -126,13 +125,83 @@ msgstr "Restaurar"
 msgid "The line shows how the sound comes out with the six bands together: as it is."
 msgstr "A linha mostra como o som fica com as seis faixas juntas: como está."
 
-#, rust-format
 msgid "The line shows how the sound comes out with the six bands together: from {low} to {high}."
 msgstr "A linha mostra como o som fica com as seis faixas juntas: de {low} a {high}."
 
-#, rust-format
 msgid "Back to the equalizer of {target}"
 msgstr "Volta ao equalizador de {target}"
+
+msgid "Bluetooth headphones"
+msgstr "Fone Bluetooth"
+
+msgid "Bluetooth speaker"
+msgstr "Caixa Bluetooth"
+
+msgid "Bluetooth device"
+msgstr "Dispositivo Bluetooth"
+
+msgid "USB headset"
+msgstr "Headset USB"
+
+msgid "Webcam"
+msgstr "Webcam"
+
+msgid "USB microphone"
+msgstr "Microfone USB"
+
+msgid "TV or monitor"
+msgstr "TV ou monitor"
+
+msgid "Codec"
+msgstr "Codec"
+
+msgid "Receiver formats and speaker test, in Output"
+msgstr "Formatos do aparelho e teste das caixas, em Saída"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile} (indisponível)"
+
+msgid "Profile of {card}"
+msgstr "Perfil de {card}"
+
+msgid "Codec of {card}"
+msgstr "Codec de {card}"
+
+msgid "Cards"
+msgstr "Placas"
+
+msgid "The profile decides which outputs and inputs each card offers"
+msgstr "O perfil decide quais saídas e entradas cada placa oferece"
+
+msgid "All devices"
+msgstr "Todos os dispositivos"
+
+msgid "All outputs in mono"
+msgstr "Todas as saídas em mono"
+
+msgid "Mixes both sides on every output, for whoever hears from one side only"
+msgstr "Junta os dois lados em todas as saídas, para quem ouve de um lado só"
+
+msgid "Turn on the Bluetooth microphone by itself"
+msgstr "Ligar o microfone do Bluetooth sozinho"
+
+msgid "Sound quality drops while it records"
+msgstr "A qualidade do som cai enquanto ele grava"
+
+msgid "When a program records, the headphones switch to the call profile"
+msgstr "Quando um programa grava, o fone muda para o perfil de chamada"
+
+msgid "The sound server is not answering. BigSound tries again on its own."
+msgstr "O servidor de som não está respondendo. O BigSound tenta de novo sozinho."
+
+msgid "No sound card"
+msgstr "Nenhuma placa de som"
+
+#, rust-format
+msgid "{count} card"
+msgid_plural "{count} cards"
+msgstr[0] "{count} placa"
+msgstr[1] "{count} placas"
 
 # === Service state ===
 msgid "Connecting to BigSound"
@@ -141,7 +210,6 @@ msgstr "Conectando ao BigSound"
 msgid "BigSound service unavailable"
 msgstr "Serviço do BigSound indisponível"
 
-#, rust-format
 msgid "The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:"
 msgstr "O serviço do BigSound não respondeu: {error}. Ele volta sozinho; para iniciá-lo agora, execute:"
 
@@ -166,31 +234,28 @@ msgstr "decibéis"
 msgid "milliseconds"
 msgstr "milissegundos"
 
+msgid "percent"
+msgstr "porcentagem"
+
 msgctxt "decimal separator"
 msgid "."
 msgstr ","
 
-#, rust-format
 msgid "{title}: {value} of 100"
 msgstr "{title}: {value} de 100"
 
-#, rust-format
 msgid "Optimization value: {value}"
 msgstr "Valor da otimização: {value}"
 
-#, rust-format
 msgid "{title}, in {unit}: {value}"
 msgstr "{title}, em {unit}: {value}"
 
-#, rust-format
 msgid "The maximum is {max}"
 msgstr "O máximo é {max}"
 
-#, rust-format
 msgid "The minimum is {min}"
 msgstr "O mínimo é {min}"
 
-#, rust-format
 msgid "From {min} to {max}"
 msgstr "De {min} a {max}"
 
@@ -202,6 +267,216 @@ msgstr "Menos"
 
 msgid "More"
 msgstr "Mais"
+
+msgid "Bluetooth headphone microphone"
+msgstr "Microfone do fone Bluetooth"
+
+msgid "BT headphones"
+msgstr "Fone BT"
+
+msgid "BT speaker"
+msgstr "Caixa BT"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "USB headset microphone"
+msgstr "Microfone do headset USB"
+
+msgid "USB headphones"
+msgstr "Fone USB"
+
+msgid "Webcam microphone"
+msgstr "Microfone da webcam"
+
+msgid "USB mic."
+msgstr "Mic. USB"
+
+msgid "Headphones on the microphone"
+msgstr "Fone no microfone"
+
+msgid "Microphone jack"
+msgstr "Saída do microfone"
+
+msgid "USB sound card"
+msgstr "Placa de som USB"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "Entrada USB"
+
+msgid "TV"
+msgstr "TV"
+
+msgid "Laptop speakers"
+msgstr "Alto-falantes do notebook"
+
+msgid "Laptop"
+msgstr "Notebook"
+
+msgid "Headphones"
+msgstr "Fones de ouvido"
+
+msgid "Speakers"
+msgstr "Caixas de som"
+
+msgid "Internal microphone"
+msgstr "Microfone interno"
+
+msgid "Internal mic."
+msgstr "Mic. interno"
+
+msgid "Microphone"
+msgstr "Microfone"
+
+msgid "More settings"
+msgstr "Mais ajustes"
+
+msgid "Connector"
+msgstr "Conector"
+
+msgid "Decrease the delay"
+msgstr "Diminuir o atraso"
+
+msgid "Increase the delay"
+msgstr "Aumentar o atraso"
+
+msgid "Extra delay"
+msgstr "Atraso extra"
+
+msgid "From −500 to 500 ms; delays or advances the sound to match the picture"
+msgstr "De −500 a 500 ms; atrasa ou adianta o som para acompanhar a imagem"
+
+msgid "PCM always passes"
+msgstr "PCM sempre passa"
+
+msgid "Formats the receiver decodes"
+msgstr "Formatos que o aparelho decodifica"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "Passam direto para o aparelho, sem conversão"
+
+msgid "Looks like headphones?"
+msgstr "Parece um fone?"
+
+msgid "Optimize for headphones"
+msgstr "Otimizar para fones de ouvido"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}: otimizado para fones de ouvido"
+
+msgid "Use {device}"
+msgstr "Usar {device}"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector} (nada ligado)"
+
+msgid "Extra delay of {device}, in milliseconds: {value}"
+msgstr "Atraso extra de {device}, em milissegundos: {value}"
+
+msgid "Formats {device} decodes"
+msgstr "Formatos que {device} decodifica"
+
+msgid "connector"
+msgstr "conector"
+
+msgid "delay"
+msgstr "atraso"
+
+msgid "formats"
+msgstr "formatos"
+
+msgid "More settings: {what}"
+msgstr "Mais ajustes: {what}"
+
+msgid "More settings of {device}"
+msgstr "Mais ajustes de {device}"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "{device} foi reconhecido como caixa Bluetooth."
+
+msgid "Optimize {device} for headphones"
+msgstr "Otimizar {device} para fones de ouvido"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "Dispensar: {device} não é um fone"
+
+msgid "{list} and {last}"
+msgstr "{list} e {last}"
+
+msgid "Choose it as the input of a program in Programs › Recording"
+msgstr "Escolha como entrada de um programa em Programas › Gravando"
+
+msgid "Recorded now by {programs}"
+msgstr "Gravado agora por {programs}"
+
+msgid "What plays on {device}"
+msgstr "O que toca em {device}"
+
+msgid "Play on"
+msgstr "Tocar em"
+
+msgid "Record from"
+msgstr "Gravar de"
+
+msgid "Output in use"
+msgstr "Saída em uso"
+
+msgid "Input in use"
+msgstr "Entrada em uso"
+
+msgid "Programs play on the device in use, unless you choose another in Programs"
+msgstr "Os programas tocam no dispositivo em uso, a não ser que você escolha outro em Programas"
+
+msgid "Programs record from the device in use, unless you choose another in Programs"
+msgstr "Os programas gravam do dispositivo em uso, a não ser que você escolha outro em Programas"
+
+msgid "The sound that plays, for recording"
+msgstr "O som que toca, para gravação"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr "Para gravar, escolha a entrada do programa em Programas"
+
+msgid "Programs such as OBS can record what plays on each output. Mute an output here so they record silence."
+msgstr "Programas como o OBS podem gravar o que toca em cada saída. Silencie uma saída aqui para que gravem silêncio."
+
+msgid "Open the Microphone app"
+msgstr "Abrir o app Microfone"
+
+msgid "Voice detection, echo cancelling and the microphone test"
+msgstr "Detector de voz, cancelamento de eco e o teste do microfone"
+
+msgid "No sound output"
+msgstr "Nenhuma saída de som"
+
+msgid "No sound input"
+msgstr "Nenhuma entrada de som"
+
+msgid "No output"
+msgstr "Sem saída"
+
+msgid "No input"
+msgstr "Sem entrada"
+
+msgid "{device} · muted"
+msgstr "{device} · sem som"
+
+msgid "Audio processing"
+msgstr "Processamento de áudio"
+
+msgid "Programs"
+msgstr "Programas"
+
+msgid "Output"
+msgstr "Saída"
+
+msgid "Input"
+msgstr "Entrada"
+
+msgid "Cards and profiles"
+msgstr "Placas e perfis"
 
 # === Error messages ===
 msgid "Audio update failed"
@@ -226,17 +501,14 @@ msgstr "Tradução"
 msgid "Main menu"
 msgstr "Menu principal"
 
-msgid "Audio processing"
-msgstr "Processamento de áudio"
-
 msgid "Advanced settings"
 msgstr "Ajustes avançados"
 
+msgid "No sound server"
+msgstr "Sem servidor de som"
+
 msgid "No processing"
 msgstr "Sem processamento"
-
-msgid "Programs"
-msgstr "Programas"
 
 msgctxt "processing"
 msgid "Off"
@@ -245,16 +517,104 @@ msgstr "Desligado"
 msgid "On · Automatic"
 msgstr "Ligado · Automático"
 
-#, rust-format
 msgid "On · {target}"
 msgstr "Ligado · {target}"
 
 msgid "No program playing"
 msgstr "Nenhum programa tocando"
 
-#, rust-format
 msgid "{count} playing"
 msgstr "{count} tocando"
+
+msgid "Left"
+msgstr "Esquerdo"
+
+msgid "Right"
+msgstr "Direito"
+
+msgid "Front left"
+msgstr "Frontal esquerdo"
+
+msgid "Front right"
+msgstr "Frontal direito"
+
+msgid "Center"
+msgstr "Central"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "Rear left"
+msgstr "Traseiro esquerdo"
+
+msgid "Rear right"
+msgstr "Traseiro direito"
+
+msgid "Rear center"
+msgstr "Traseiro central"
+
+msgid "Side left"
+msgstr "Lateral esquerdo"
+
+msgid "Side right"
+msgstr "Lateral direito"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "Channel {number}"
+msgstr "Canal {number}"
+
+msgid "Click to type · {decibels}"
+msgstr "Clique para digitar · {decibels}"
+
+msgid "In use"
+msgstr "Em uso"
+
+msgid "Channels"
+msgstr "Canais"
+
+msgid "Adjust channels separately"
+msgstr "Ajustar canais separadamente"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "One volume for each channel"
+msgstr "Um volume para cada canal"
+
+msgid "Above 100% may distort."
+msgstr "Acima de 100% pode distorcer."
+
+msgid "Mute {name}"
+msgstr "Silenciar {name}"
+
+msgid "Adjust channels separately: {name}"
+msgstr "Ajustar canais separadamente: {name}"
+
+msgid "Channels of {name}"
+msgstr "Canais de {name}"
+
+msgid "Volume of {name}"
+msgstr "Volume de {name}"
+
+msgid "Test"
+msgstr "Testar"
+
+msgid "Playing…"
+msgstr "Tocando…"
+
+msgid "Play a test sound on this channel only"
+msgstr "Tocar um som de teste só neste canal"
+
+msgid "{channel}: {name}"
+msgstr "{channel}: {name}"
+
+msgid "Test {channel} on {name}"
+msgstr "Testar {channel} de {name}"
+
+msgid "Playing on {channel}"
+msgstr "Tocando no {channel}"
 
 msgid "Rename…"
 msgstr "Renomear…"
@@ -282,7 +642,6 @@ msgstr "Dê um nome ao preset"
 msgid "A preset with this name already exists"
 msgstr "Já existe um preset com esse nome"
 
-#, rust-format
 msgid "My preset {number}"
 msgstr "Meu preset {number}"
 
@@ -301,7 +660,6 @@ msgstr "Guarda a otimização, a profundidade, os ajustes rápidos e avançados 
 msgid "Save"
 msgstr "Salvar"
 
-#, rust-format
 msgid "Preset “{name}” saved and in use on {device}"
 msgstr "Preset “{name}” salvo e em uso em {device}"
 
@@ -311,7 +669,6 @@ msgstr "Renomear preset"
 msgid "Rename"
 msgstr "Renomear"
 
-#, rust-format
 msgid "“{name}” deleted"
 msgstr "“{name}” excluído"
 
@@ -324,14 +681,12 @@ msgstr "Presets do BigSound"
 msgid "Import preset"
 msgstr "Importar preset"
 
-#, rust-format
 msgid "“{name}” imported to My presets"
 msgstr "“{name}” importado para Meus presets"
 
 msgid "Could not import"
 msgstr "Não deu para importar"
 
-#, rust-format
 msgid "“{file}” is not a BigSound preset or is damaged. Choose another file."
 msgstr "“{file}” não é um preset do BigSound ou está danificado. Escolha outro arquivo."
 
@@ -353,7 +708,6 @@ msgstr "Exportar"
 msgid "The profile in use names no target"
 msgstr "O perfil em uso não diz para que dispositivo foi feito"
 
-#, rust-format
 msgid "“{file}” exported to {folder}"
 msgstr "“{file}” exportado para {folder}"
 
@@ -403,14 +757,8 @@ msgstr "Ajustado por você"
 msgid "Maximum volume limited so this Bluetooth device does not distort."
 msgstr "Volume máximo limitado para este aparelho Bluetooth não distorcer."
 
-msgid "Looks like headphones?"
-msgstr "Parece um fone?"
-
 msgid "Recognized as a Bluetooth speaker"
 msgstr "Reconhecido como caixa Bluetooth"
-
-msgid "Optimize for headphones"
-msgstr "Otimizar para fones de ouvido"
 
 msgid "Turn processing on to choose the optimization and the other settings."
 msgstr "Ligue o processamento para escolher a otimização e os outros ajustes."
@@ -461,11 +809,6 @@ msgstr "Evita que anúncios e cenas gritem"
 msgid "Equalizer, protection and other detailed controls"
 msgstr "Equalizador, proteção e outros controles detalhados"
 
-#, rust-format
-msgid "{device}: optimized for headphones"
-msgstr "{device}: otimizado para fones de ouvido"
-
-#, rust-format
 msgid "Options of {preset}"
 msgstr "Opções de {preset}"
 
@@ -478,44 +821,20 @@ msgstr "Ligado"
 msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
 msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
 
-#, rust-format
 msgid "Restore the settings of {target}"
 msgstr "Restaurar os ajustes de {target}"
-
-#, rust-format
-msgid "Optimize {device} for headphones"
-msgstr "Otimizar {device} para fones de ouvido"
-
-#, rust-format
-msgid "Dismiss: {device} is not headphones"
-msgstr "Dispensar: {device} não é um fone"
-
-msgid "Laptop speakers"
-msgstr "Alto-falantes do notebook"
 
 msgid "Stronger bass and steady volume for small speakers"
 msgstr "Grave reforçado e volume firme para caixas pequenas"
 
-msgid "Headphones"
-msgstr "Fones de ouvido"
-
 msgid "Sound in front of you, as from speakers"
 msgstr "Som à sua frente, como em caixas"
-
-msgid "Bluetooth speaker"
-msgstr "Caixa Bluetooth"
 
 msgid "More bass and treble, without distortion at full volume"
 msgstr "Mais grave e agudo, sem distorcer no volume máximo"
 
-msgid "TV or monitor"
-msgstr "TV ou monitor"
-
 msgid "Light enhancement that leaves a soundbar or receiver alone"
 msgstr "Realce leve, sem atrapalhar soundbar ou receiver"
-
-msgid "Speakers"
-msgstr "Caixas de som"
 
 msgid "Balanced enhancement for desktop, USB and other speakers"
 msgstr "Realce equilibrado para caixas de mesa, USB e outras"
@@ -541,7 +860,6 @@ msgstr "DPDFNet: a limpeza mais forte, com mais processamento."
 msgid "Unknown program"
 msgstr "Programa desconhecido"
 
-#, rust-format
 msgid "{program} – audio {number}"
 msgstr "{program} – áudio {number}"
 
@@ -614,17 +932,12 @@ msgstr "Intensidade"
 msgid "How much noise is removed"
 msgstr "Quanto ruído é removido"
 
-msgid "Mono"
-msgstr "Mono"
-
 msgid "Combines the channels: less processing, no stereo separation"
 msgstr "Combina os canais: menos processamento, sem separação estéreo"
 
-#, rust-format
 msgid "Clean the voices of {stream}"
 msgstr "Limpar as vozes de {stream}"
 
-#, rust-format
 msgid "Remember for {program}"
 msgstr "Lembrar para {program}"
 
@@ -637,6 +950,5 @@ msgstr "Lembrar para este programa"
 msgid "Forget"
 msgstr "Esquecer"
 
-#, rust-format
 msgid "Forget {program}"
 msgstr "Esquecer {program}"

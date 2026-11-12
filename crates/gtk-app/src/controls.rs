@@ -21,12 +21,13 @@ pub enum Unit {
     Times,
     Db,
     Ms,
+    Percent,
 }
 
 impl Unit {
     fn decimals(self) -> usize {
         match self {
-            Unit::Plain | Unit::Hz | Unit::Ms => 0,
+            Unit::Plain | Unit::Hz | Unit::Ms | Unit::Percent => 0,
             Unit::KHz | Unit::Db => 1,
             Unit::Times => 2,
         }
@@ -41,6 +42,7 @@ impl Unit {
             Unit::Times => Some(tr("times")),
             Unit::Db => Some(tr("decibels")),
             Unit::Ms => Some(tr("milliseconds")),
+            Unit::Percent => Some(tr("percent")),
         }
     }
 }
@@ -78,6 +80,7 @@ pub fn text(value: f64, unit: Unit) -> String {
         Unit::Hz => format!("{bare} Hz"),
         Unit::KHz => format!("{bare} kHz"),
         Unit::Ms => format!("{bare} ms"),
+        Unit::Percent => format!("{bare}%"),
     }
 }
 
@@ -230,22 +233,38 @@ fn range_hint(range: (f64, f64), unit: Unit, typed: Option<f64>) -> (String, boo
     }
 }
 
-/// Make `value` a number the person can type for `scale`: digits, and a
-/// decimal separator or a minus sign where the range has them. Enter or
-/// leaving applies it within the range; Escape or an empty field keeps the
-/// old value.
-fn typed_number(spec: &Spec, value: &gtk::EditableLabel, hint: &gtk::Revealer, scale: &gtk::Scale) {
+/// A number the person can type, made one by [`typed_number`].
+pub fn number_label() -> gtk::EditableLabel {
+    // GTK names no widget of the generic role an editable label has.
+    gtk::EditableLabel::builder()
+        .accessible_role(gtk::AccessibleRole::TextBox)
+        .css_classes(["numeric"])
+        .build()
+}
+
+/// Make `value` a number the person can type for `adjustment`, between `min`
+/// and `max` in steps of `step`: digits, and a decimal separator or a minus
+/// sign where the range has them. Enter or leaving applies it within the
+/// range; Escape or an empty field keeps the old value.
+pub fn typed_number(
+    (min, max): (f64, f64),
+    step: f64,
+    unit: Unit,
+    value: &gtk::EditableLabel,
+    hint: &gtk::Revealer,
+    adjustment: &gtk::Adjustment,
+) {
     value.set_alignment(1.0);
-    let chars = text(spec.min, spec.unit)
+    let chars = text(min, unit)
         .chars()
         .count()
-        .max(text(spec.max, spec.unit).chars().count()) as i32;
+        .max(text(max, unit).chars().count()) as i32;
     value.set_width_chars(chars);
     value.set_max_width_chars(chars);
     value.set_tooltip_text(Some(&tr("Click to type")));
     value.set_cursor_from_name(Some("pointer"));
-    let bounds = (spec.min, spec.max);
-    let (range, _) = range_hint(bounds, spec.unit, None);
+    let bounds = (min, max);
+    let (range, _) = range_hint(bounds, unit, None);
     value.update_property(&[gtk::accessible::Property::Description(&range)]);
     let message = gtk::Label::builder()
         .xalign(1.0)
@@ -255,8 +274,8 @@ fn typed_number(spec: &Spec, value: &gtk::EditableLabel, hint: &gtk::Revealer, s
     hint.set_child(Some(&message));
     hint.set_transition_type(gtk::RevealerTransitionType::SlideDown);
 
-    let decimals = spec.unit.decimals() > 0;
-    let negative = spec.min < 0.0;
+    let decimals = unit.decimals() > 0;
+    let negative = min < 0.0;
     if let Some(entry) = value.delegate().and_downcast::<gtk::Text>() {
         entry.set_input_purpose(if decimals || negative {
             gtk::InputPurpose::Number
@@ -290,7 +309,7 @@ fn typed_number(spec: &Spec, value: &gtk::EditableLabel, hint: &gtk::Revealer, s
                 }
             }
         });
-        let (message, unit) = (message.clone(), spec.unit);
+        let message = message.clone();
         let editable = value.downgrade();
         entry.connect_changed(move |entry| {
             if !editable.upgrade().is_some_and(|value| value.is_editing()) {
@@ -308,18 +327,11 @@ fn typed_number(spec: &Spec, value: &gtk::EditableLabel, hint: &gtk::Revealer, s
         });
     }
 
-    let (hint, scale, unit, min, max, step) = (
-        hint.clone(),
-        scale.clone(),
-        spec.unit,
-        spec.min,
-        spec.max,
-        spec.step,
-    );
+    let (hint, adjustment) = (hint.clone(), adjustment.clone());
     value.connect_editing_notify(move |value| {
         let entry = value.delegate().and_downcast::<gtk::Text>();
         if value.is_editing() {
-            value.set_text(&number(scale.value(), unit));
+            value.set_text(&number(adjustment.value(), unit));
             if let Some(entry) = &entry {
                 entry.set_max_length(6);
             }
@@ -332,9 +344,9 @@ fn typed_number(spec: &Spec, value: &gtk::EditableLabel, hint: &gtk::Revealer, s
             }
             if let Some(typed) = parse(&value.text()) {
                 let snapped = ((typed.clamp(min, max) / step).round() * step).clamp(min, max);
-                scale.set_value(snapped);
+                adjustment.set_value(snapped);
             }
-            value.set_text(&text(scale.value(), unit));
+            value.set_text(&text(adjustment.value(), unit));
         }
     });
 }
@@ -504,13 +516,16 @@ impl Controls {
         if !spec.subtitle.is_empty() {
             scale.update_property(&[gtk::accessible::Property::Description(&spec.subtitle)]);
         }
-        // GTK names no widget of the generic role an editable label has.
-        let value = gtk::EditableLabel::builder()
-            .accessible_role(gtk::AccessibleRole::TextBox)
-            .css_classes(["numeric"])
-            .build();
+        let value = number_label();
         let hint = gtk::Revealer::new();
-        typed_number(&spec, &value, &hint, &scale);
+        typed_number(
+            (spec.min, spec.max),
+            spec.step,
+            spec.unit,
+            &value,
+            &hint,
+            &scale.adjustment(),
+        );
         let slider = Rc::new(Slider {
             spec,
             scale,

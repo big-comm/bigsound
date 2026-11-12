@@ -1,0 +1,620 @@
+//! One output or input in Saída or Entrada: its strip, the radio that puts
+//! it in use, and what ⌄ opens (the socket, the extra delay and, on HDMI,
+//! the formats the receiver decodes).
+use super::Devices;
+use crate::audio::Audio;
+use crate::choices::{choices_factory, replace_strings};
+use crate::controls::{self, number_label, typed_number, Unit};
+use crate::daemon::Command;
+use crate::mixer::{self, Strip, Write};
+use crate::naming::{icon, naming};
+use crate::tr;
+use bigsound_audio::{
+    AudioCommand, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
+    TEST_TONE_NODE,
+};
+use gtk::glib;
+use gtk::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+/// The sockets of the card that `node` can use in its profile, with the
+/// index of the one it uses.
+fn sockets<'a>(graph: &'a Graph, node: &Node) -> (Vec<&'a Route>, Option<i32>) {
+    let (Some(card), Some(device)) = (node.device_id, node.card_profile_device) else {
+        return (Vec::new(), None);
+    };
+    let direction = if node.kind == NodeKind::Sink {
+        PortDirection::Output
+    } else {
+        PortDirection::Input
+    };
+    let active = graph.active_profile(card);
+    let mut found: Vec<&Route> = graph
+        .offered_routes(card)
+        .filter(|route| {
+            route.direction == direction
+                && (route.devices.is_empty() || route.devices.contains(&device))
+                && (route.profiles.is_empty()
+                    || active.is_some_and(|active| route.profiles.contains(&active)))
+        })
+        .collect();
+    found.sort_by_key(|route| (std::cmp::Reverse(route.priority), route.index));
+    (found, graph.route_of(node.id).map(|route| route.index))
+}
+
+pub(super) fn send(audio: &Weak<Audio>, command: AudioCommand) {
+    if let Some(audio) = audio.upgrade() {
+        audio.send(command);
+    }
+}
+
+/// A row of a device's further settings.
+fn detail_row(title: &str) -> adw::ActionRow {
+    adw::ActionRow::builder()
+        .title(title)
+        .activatable(false)
+        .build()
+}
+
+const FORMATS: [(Iec958Codec, &str); 8] = [
+    (Iec958Codec::Pcm, "PCM"),
+    (Iec958Codec::Ac3, "AC-3"),
+    (Iec958Codec::Eac3, "E-AC-3"),
+    (Iec958Codec::Dts, "DTS"),
+    (Iec958Codec::DtsHd, "DTS-HD"),
+    (Iec958Codec::TrueHd, "TrueHD"),
+    (Iec958Codec::Mpeg, "MPEG"),
+    (Iec958Codec::Aac, "AAC"),
+];
+
+/// One output or input: its strip and what ⌄ opens.
+pub(super) struct Device {
+    pub(super) strip: Rc<Strip>,
+    radio: gtk::CheckButton,
+    tile: gtk::Image,
+    pub(super) more: gtk::ToggleButton,
+    more_icon: gtk::Image,
+    pub(super) node: Rc<Cell<GlobalId>>,
+    /// The node's name, which the daemon's prompt names.
+    node_name: RefCell<String>,
+    /// The card and the socket in use, for the writes of ⌄.
+    socket: Cell<Option<(GlobalId, i32)>>,
+    port: adw::ComboRow,
+    ports: gtk::StringList,
+    /// Each listed socket's route index.
+    port_routes: RefCell<Vec<i32>>,
+    /// Whether something is plugged into each listed socket.
+    port_plugged: Rc<RefCell<Vec<bool>>>,
+    delay_row: adw::ActionRow,
+    delay: gtk::Adjustment,
+    delay_value: gtk::EditableLabel,
+    shorter: gtk::Button,
+    longer: gtk::Button,
+    formats_row: gtk::ListBoxRow,
+    formats: Vec<(Iec958Codec, gtk::CheckButton)>,
+    formats_group: gtk::Box,
+    /// "Parece um fone?", on outputs.
+    prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
+    updating: Cell<bool>,
+}
+
+impl Device {
+    pub(super) fn new(page: &Rc<Devices>) -> Rc<Self> {
+        let output = page.kind == NodeKind::Sink;
+        let node = Rc::new(Cell::new(0));
+        let strip = {
+            let (audio, node) = (page.audio.clone(), node.clone());
+            Strip::new(output, move |write| {
+                let node = node.get();
+                send(
+                    &audio,
+                    match write {
+                        Write::Volume(percent) => AudioCommand::SetVolume { node, percent },
+                        Write::Muted(muted) => AudioCommand::SetMuted { node, muted },
+                        Write::Channels(channels) => AudioCommand::SetChannels { node, channels },
+                        Write::Test(position) => AudioCommand::TestTone {
+                            device: node,
+                            position,
+                        },
+                    },
+                );
+            })
+        };
+        let radio = gtk::CheckButton::builder()
+            .valign(gtk::Align::Center)
+            .build();
+        radio.set_group(Some(&page.radios));
+        let tile = gtk::Image::builder()
+            .pixel_size(20)
+            .valign(gtk::Align::Center)
+            .css_classes(["icon-tile"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        strip.lead.append(&radio);
+        strip.lead.append(&tile);
+        // The icon and the name put the device in use, as the radio does.
+        for target in [
+            tile.upcast_ref::<gtk::Widget>(),
+            strip.name_label().upcast_ref(),
+        ] {
+            let click = gtk::GestureClick::new();
+            let radio = radio.downgrade();
+            click.connect_released(move |_, _, _, _| {
+                if let Some(radio) = radio.upgrade() {
+                    radio.set_active(true);
+                    radio.grab_focus();
+                }
+            });
+            target.add_controller(click);
+        }
+
+        let (more, more_word) = mixer::tool("pan-down-symbolic", &tr("More settings"), true);
+        let more_icon = more
+            .child()
+            .and_then(|content| content.last_child())
+            .and_downcast::<gtk::Image>()
+            .expect("a tool ends with its icon when the word comes first");
+        strip.tools.append(&more);
+        strip.add_word(&more_word);
+        strip.set_words(page.words.get());
+
+        // ⌄: the socket, the extra delay and, on HDMI, the formats.
+        let ports = gtk::StringList::new(&[]);
+        let port_routes: RefCell<Vec<i32>> = RefCell::default();
+        let port_plugged: Rc<RefCell<Vec<bool>>> = Rc::default();
+        let port = adw::ComboRow::builder()
+            .title(tr("Connector"))
+            .model(&ports)
+            .build();
+        port.set_list_factory(Some(&choices_factory(&port_plugged)));
+
+        let delay = gtk::Adjustment::new(0.0, -500.0, 500.0, 10.0, 100.0, 0.0);
+        let delay_value = number_label();
+        delay_value.set_valign(gtk::Align::Center);
+        let delay_hint = gtk::Revealer::new();
+        typed_number(
+            (-500.0, 500.0),
+            1.0,
+            Unit::Ms,
+            &delay_value,
+            &delay_hint,
+            &delay,
+        );
+        let shorter = gtk::Button::builder()
+            .icon_name("list-remove-symbolic")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        shorter.update_property(&[gtk::accessible::Property::Label(&tr("Decrease the delay"))]);
+        let longer = gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        longer.update_property(&[gtk::accessible::Property::Label(&tr("Increase the delay"))]);
+        let spin = gtk::Box::builder().spacing(4).build();
+        spin.append(&shorter);
+        spin.append(&delay_value);
+        spin.append(&longer);
+        let delay_row = detail_row(&tr("Extra delay"));
+        delay_row.set_tooltip_text(Some(&tr(
+            "From −500 to 500 ms; delays or advances the sound to match the picture",
+        )));
+        delay_hint.set_halign(gtk::Align::End);
+        let delay_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        delay_box.append(&spin);
+        delay_box.append(&delay_hint);
+        delay_row.add_suffix(&delay_box);
+
+        let formats_group = gtk::Box::builder()
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        let checks = adw::WrapBox::builder()
+            .child_spacing(18)
+            .line_spacing(6)
+            .build();
+        let mut formats = Vec::new();
+        for (codec, label) in FORMATS {
+            let check = gtk::CheckButton::with_label(label);
+            if codec == Iec958Codec::Pcm {
+                check.set_active(true);
+                check.set_sensitive(false);
+                check.set_tooltip_text(Some(&tr("PCM always passes")));
+            }
+            checks.append(&check);
+            formats.push((codec, check));
+        }
+        formats_group.append(&checks);
+        let formats_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .css_classes(["formats"])
+            .build();
+        let titles = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .build();
+        titles.append(
+            &gtk::Label::builder()
+                .label(tr("Formats the receiver decodes"))
+                .xalign(0.0)
+                .build(),
+        );
+        titles.append(
+            &gtk::Label::builder()
+                .label(tr("They pass straight to the receiver, without conversion"))
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+        formats_box.append(&titles);
+        formats_box.append(&formats_group);
+        let formats_row = gtk::ListBoxRow::builder()
+            .activatable(false)
+            .focusable(false)
+            .child(&formats_box)
+            .build();
+        formats_row.update_property(&[gtk::accessible::Property::Label(&tr(
+            "Formats the receiver decodes",
+        ))]);
+
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["strip-details"])
+            .build();
+        list.append(&port);
+        list.append(&delay_row);
+        list.append(&formats_row);
+        strip.details.set_child(Some(&list));
+
+        let prompt = output.then(|| {
+            let ask = gtk::Label::new(Some(&tr("Looks like headphones?")));
+            let line = gtk::Box::builder().spacing(6).hexpand(true).build();
+            line.append(
+                &gtk::Image::builder()
+                    .icon_name("audio-headphones-symbolic")
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            line.append(&ask);
+            let optimize = gtk::Button::builder()
+                .label(tr("Optimize for headphones"))
+                .valign(gtk::Align::Center)
+                .css_classes(["suggested-action", "small"])
+                .build();
+            let dismiss = gtk::Button::builder()
+                .icon_name("window-close-symbolic")
+                .valign(gtk::Align::Center)
+                .css_classes(["flat", "circular", "small"])
+                .build();
+            strip.below.append(&line);
+            strip.below.append(&optimize);
+            strip.below.append(&dismiss);
+            (ask, optimize, dismiss)
+        });
+
+        let device = Rc::new(Device {
+            strip,
+            radio,
+            tile,
+            more,
+            more_icon,
+            node,
+            node_name: RefCell::default(),
+            socket: Cell::new(None),
+            port,
+            ports,
+            port_routes,
+            port_plugged,
+            delay_row,
+            delay,
+            delay_value,
+            shorter,
+            longer,
+            formats_row,
+            formats,
+            formats_group,
+            prompt,
+            updating: Cell::new(false),
+        });
+        device.connect(page);
+        device
+    }
+
+    fn connect(self: &Rc<Self>, page: &Rc<Devices>) {
+        let output = page.kind == NodeKind::Sink;
+        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+        self.radio.connect_toggled(move |radio| {
+            let Some(device) = weak.upgrade() else {
+                return;
+            };
+            if device.updating.get() || !radio.is_active() {
+                return;
+            }
+            let node = device.node.get();
+            send(
+                &audio,
+                if output {
+                    AudioCommand::SetDefaultSink { node }
+                } else {
+                    AudioCommand::SetDefaultSource { node }
+                },
+            );
+        });
+        let weak = Rc::downgrade(self);
+        self.more.connect_toggled(move |more| {
+            if let Some(device) = weak.upgrade() {
+                let open = more.is_active();
+                device.strip.details.set_reveal_child(open);
+                device.more_icon.set_icon_name(Some(if open {
+                    "pan-up-symbolic"
+                } else {
+                    "pan-down-symbolic"
+                }));
+                more.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+            }
+        });
+
+        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+        self.port.connect_selected_notify(move |port| {
+            let Some(device) = weak.upgrade() else {
+                return;
+            };
+            if device.updating.get() {
+                return;
+            }
+            let route = device
+                .port_routes
+                .borrow()
+                .get(port.selected() as usize)
+                .copied();
+            if let (Some((card, _)), Some(route)) = (device.socket.get(), route) {
+                send(&audio, AudioCommand::ChooseOutput { card, route });
+            }
+        });
+
+        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+        self.delay.connect_value_changed(move |delay| {
+            let Some(device) = weak.upgrade() else {
+                return;
+            };
+            device.delay_shown();
+            if device.updating.get() {
+                return;
+            }
+            if let Some((card, route)) = device.socket.get() {
+                send(
+                    &audio,
+                    AudioCommand::SetLatencyOffset {
+                        card,
+                        route,
+                        nanos: (delay.value() * 1e6) as i64,
+                    },
+                );
+            }
+        });
+        for (button, step) in [(&self.shorter, -10.0), (&self.longer, 10.0)] {
+            let delay = self.delay.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(delay) = delay.upgrade() {
+                    delay.set_value(delay.value() + step);
+                }
+            });
+        }
+
+        for (_, check) in &self.formats {
+            let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+            check.connect_toggled(move |_| {
+                let Some(device) = weak.upgrade() else {
+                    return;
+                };
+                if device.updating.get() {
+                    return;
+                }
+                let codecs = device
+                    .formats
+                    .iter()
+                    .filter(|(_, check)| check.is_active())
+                    .map(|(codec, _)| *codec)
+                    .collect();
+                if let Some((card, route)) = device.socket.get() {
+                    send(
+                        &audio,
+                        AudioCommand::SetFormats {
+                            card,
+                            route,
+                            codecs,
+                        },
+                    );
+                }
+            });
+        }
+
+        if let Some((_, optimize, dismiss)) = &self.prompt {
+            let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
+            optimize.connect_clicked(move |button| {
+                let (Some(device), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
+                    return;
+                };
+                let name = device.node_name.borrow().clone();
+                let shown = device.strip.name();
+                let (client, presets, radio) = (
+                    page.client.clone(),
+                    page.presets.clone(),
+                    device.radio.clone(),
+                );
+                let widget = button.clone();
+                radio.grab_focus();
+                glib::spawn_future_local(async move {
+                    let Some(client) = client.upgrade() else {
+                        return;
+                    };
+                    match client.call(vec![Command::Headphone(name, true)]).await {
+                        Ok(()) => {
+                            if let Some(presets) = presets.upgrade() {
+                                presets.toast(
+                                    &tr("{device}: optimized for headphones")
+                                        .replace("{device}", &shown),
+                                );
+                            }
+                        }
+                        Err(error) => crate::show_bus_error(&widget, &error.to_string()),
+                    }
+                });
+            });
+            let (weak, client) = (Rc::downgrade(self), page.client.clone());
+            dismiss.connect_clicked(move |button| {
+                if let Some(device) = weak.upgrade() {
+                    let name = device.node_name.borrow().clone();
+                    crate::client::send(&client, button, Command::DismissKindPrompt(name));
+                    device.radio.grab_focus();
+                }
+            });
+        }
+    }
+
+    fn delay_shown(&self) {
+        let value = self.delay.value();
+        if !self.delay_value.is_editing() {
+            self.delay_value.set_text(&controls::text(value, Unit::Ms));
+        }
+        self.shorter.set_sensitive(value > -500.0);
+        self.longer.set_sensitive(value < 500.0);
+    }
+
+    /// Show `node` as `graph` has it; `in_use` marks the default device.
+    pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, asks: bool) {
+        self.updating.set(true);
+        self.node.set(node.id);
+        node.name.clone_into(&mut self.node_name.borrow_mut());
+        let naming = naming(graph, node);
+        self.strip
+            .titles(&naming.name, &naming.detail, &naming.name);
+        self.tile.set_from_gicon(&icon(naming.icons));
+        self.radio
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Use {device}").replace("{device}", &naming.name),
+            )]);
+        if self.radio.is_active() != in_use {
+            self.radio.set_active(in_use);
+        }
+        self.strip.tag.set_visible(in_use);
+        self.strip.show(graph.volume_of(node.id));
+        let tone = graph.nodes().any(|other| {
+            other.name == TEST_TONE_NODE
+                && node.serial.is_some_and(|serial| {
+                    other.target.as_deref() == Some(serial.to_string().as_str())
+                })
+        });
+        self.strip.tone(tone);
+
+        // ⌄: what this device has of it.
+        let (routes, active) = sockets(graph, node);
+        let socket = node.device_id.zip(active);
+        self.socket.set(socket);
+        let texts: Vec<String> = routes
+            .iter()
+            .map(|route| {
+                if route.available.worth_offering() {
+                    route.description.clone()
+                } else {
+                    tr("{connector} (nothing plugged in)")
+                        .replace("{connector}", &route.description)
+                }
+            })
+            .collect();
+        let listed: Vec<i32> = routes.iter().map(|route| route.index).collect();
+        self.port_plugged.replace(
+            routes
+                .iter()
+                .map(|route| route.available.worth_offering())
+                .collect(),
+        );
+        replace_strings(&self.ports, &texts);
+        if let Some(position) = listed.iter().position(|route| Some(*route) == active) {
+            self.port.set_selected(position as u32);
+        }
+        self.port_routes.replace(listed);
+        self.port.set_visible(routes.len() > 1);
+
+        let route = socket.and_then(|(card, index)| graph.active_route(card, index));
+        self.delay_row.set_visible(route.is_some());
+        if let Some(route) = route {
+            let ms = (route.latency_offset_ns as f64 / 1e6).round();
+            if (self.delay.value() - ms).abs() >= 0.5 {
+                self.delay.set_value(ms);
+            }
+        }
+        self.delay_shown();
+        self.delay_value
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Extra delay of {device}, in milliseconds: {value}")
+                    .replace("{device}", &naming.name)
+                    .replace("{value}", &controls::text(self.delay.value(), Unit::Ms)),
+            )]);
+        let codecs = route.and_then(|route| route.codecs.as_ref());
+        self.formats_row.set_visible(codecs.is_some());
+        if let Some(codecs) = codecs {
+            for (codec, check) in &self.formats {
+                check.set_active(*codec == Iec958Codec::Pcm || codecs.contains(codec));
+            }
+        }
+        self.formats_group
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Formats {device} decodes").replace("{device}", &naming.name),
+            )]);
+
+        let what: Vec<String> = [
+            (routes.len() > 1).then(|| tr("connector")),
+            route.is_some().then(|| tr("delay")),
+            codecs.is_some().then(|| tr("formats")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        self.more.set_visible(!what.is_empty());
+        self.more.set_tooltip_text(Some(
+            &tr("More settings: {what}").replace("{what}", &join_words(&what)),
+        ));
+        self.more
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("More settings of {device}").replace("{device}", &naming.name),
+            )]);
+        if what.is_empty() && self.more.is_active() {
+            self.more.set_active(false);
+        }
+
+        if let Some((ask, optimize, dismiss)) = &self.prompt {
+            self.strip.below.set_visible(asks);
+            ask.set_tooltip_text(Some(
+                &tr("{device} was recognized as a Bluetooth speaker.")
+                    .replace("{device}", &naming.detail),
+            ));
+            optimize.update_property(&[gtk::accessible::Property::Label(
+                &tr("Optimize {device} for headphones").replace("{device}", &naming.name),
+            )]);
+            dismiss.update_property(&[gtk::accessible::Property::Label(
+                &tr("Dismiss: {device} is not headphones").replace("{device}", &naming.name),
+            )]);
+        }
+        self.updating.set(false);
+    }
+}
+
+/// "conector, atraso e formatos": a list in the locale's words.
+fn join_words(words: &[String]) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => tr("{list} and {last}")
+            .replace("{list}", &rest.join(", "))
+            .replace("{last}", last),
+    }
+}
