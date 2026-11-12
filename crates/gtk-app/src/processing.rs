@@ -788,18 +788,24 @@ impl Processing {
         self.device_line.replace(line);
         let state = self.state.borrow();
         if !state.device.is_empty() {
-            self.device.set_text(
-                &self
-                    .device_line
-                    .borrow()
-                    .clone()
-                    .unwrap_or_else(|| state.device_description.clone()),
-            );
+            self.show_device(&state);
         }
     }
 
-    /// Show `state`; called with the shared `updating` flag set.
-    pub fn sync(&self, state: &State) {
+    fn show_device(&self, state: &State) {
+        self.device.set_text(&if state.device.is_empty() {
+            tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.")
+        } else {
+            self.device_line
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| state.device_description.clone())
+        });
+    }
+
+    /// Show `state`, naming its device by `device_line`; called with the
+    /// shared `updating` flag set.
+    pub fn sync(&self, state: &State, device_line: Option<String>) {
         let device_known = !state.device.is_empty();
         let fault = state.enabled && !state.faults.is_empty();
         self.banner.set_revealed(fault);
@@ -818,14 +824,8 @@ impl Processing {
         }
         set_class(&self.card, "idle", !state.enabled || fault);
         set_class(&self.card, "fault", fault);
-        self.device.set_text(&if device_known {
-            self.device_line
-                .borrow()
-                .clone()
-                .unwrap_or_else(|| state.device_description.clone())
-        } else {
-            tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.")
-        });
+        self.device_line.replace(device_line);
+        self.show_device(state);
         big_gtk_kit::switch::set_active(&self.power, state.enabled);
         let target = targets::title(&state.profile);
         self.adjusted.set_visible(state.profile_modified);

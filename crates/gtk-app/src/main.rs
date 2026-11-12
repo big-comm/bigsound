@@ -642,13 +642,15 @@ fn build_window(app: &adw::Application) {
         move |state: &State| {
             updating.set(true);
             controls.sync(state);
-            processing.set_device_line(audio.upgrade().and_then(|audio| {
-                let graph = audio.graph();
-                graph
-                    .as_ref()
-                    .and_then(|graph| naming::described(graph, &state.device))
-            }));
-            processing.sync(state);
+            processing.sync(
+                state,
+                audio.upgrade().and_then(|audio| {
+                    let graph = audio.graph();
+                    graph
+                        .as_ref()
+                        .and_then(|graph| naming::described(graph, &state.device))
+                }),
+            );
             outputs.sync(state);
             {
                 let reference = reference.borrow();
