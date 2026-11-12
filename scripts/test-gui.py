@@ -182,7 +182,7 @@ def mixer_pages(run, view, shot):
         return {(channels.get(o['info']['input-port-id']), names.get(o['info']['input-node-id']))
                 for o in found if o['type'].endswith('Link') and names.get(o['info']['output-node-id']) == 'bigsound.test-tone'}
 
-    tv, internal = 'TU116 High Definition Audio Controller', 'Áudio interno'
+    tv = 'TU116 High Definition Audio Controller'
     # WirePlumber restores a socket's level when the socket comes up; a write
     # before that would be undone by it.
     wait_for(lambda: route(tv, 'hdmi-output-0')['channelVolumes'] != [0.4, 0.4], 'sockets restored')
