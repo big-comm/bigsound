@@ -94,6 +94,7 @@ SimpleEventHook {
     EventInterest {
       Constraint { "event.type", "=", "metadata-changed" },
       Constraint { "metadata.name", "=", METADATA },
+      Constraint { "event.subject.key", "#", "voice.*" },
     },
   },
   execute = function (event)
