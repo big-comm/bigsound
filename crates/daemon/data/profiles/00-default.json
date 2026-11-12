@@ -1,6 +1,7 @@
 {
   "name": "BigSound",
-  "description": "Balanced, hi-fi-friendly default. Lifts the audio noticeably without aggressive coloration — works on any hardware. Auto-applied when no device-specific profile matches, and the recommended starting point for exploring the other profiles.",
+  "description": "Balanced enhancement for desktop, USB and other speakers, with intense HRTF depth. Lifts the audio noticeably without aggressive coloration. Auto-applied when no device-specific profile matches.",
+  "base": "caixas",
   "match_patterns": [],
   "params": {
     "bigbass:target_freq":   90.0,
@@ -17,7 +18,7 @@
     "bigcross:amount":        0.0,
     "bigcross:cutoff_hz":   700.0,
     "bigcross:delay_us":     53.0,
-    "bighrtf:mode":           0.0,
+    "bighrtf:mode":           2.0,
     "bigeq:low":              0.0,
     "bigeq:300":              0.0,
     "bigeq:1k":               0.0,

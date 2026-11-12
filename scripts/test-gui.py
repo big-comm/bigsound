@@ -97,7 +97,7 @@ def main(args):
             shot('main.png')
             gapp('advanced-view');time.sleep(.6);shot('advanced.png')
             gapp('voice-view');time.sleep(.6);shot('voice.png')
-            gapp('main-view');cli('profile','apply','Voice / Podcast');time.sleep(3);shot('profile.png')
+            gapp('main-view');cli('profile','apply','Laptop Speaker');time.sleep(3);shot('profile.png')
             cli('profile','apply','BigSound');time.sleep(3)
             print(json.dumps({'geometry':geometry,'captures':str(capture),'active':cli('profile','active')}),flush=True)
             captures=[]

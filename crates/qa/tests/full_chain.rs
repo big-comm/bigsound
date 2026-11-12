@@ -35,7 +35,7 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 #[test]
 fn all_profiles_stay_finite_and_obey_sample_peak_ceiling_at_all_rates() {
     let profiles = bundled_profiles();
-    assert_eq!(profiles.len(), 15);
+    assert_eq!(profiles.len(), 6);
     for rate in [
         8000.0, 16000.0, 22050.0, 44100.0, 48000.0, 96000.0, 192000.0, 384000.0,
     ] {
@@ -187,7 +187,7 @@ fn bigsound_profile_keeps_its_loudness() {
 fn profile_switch_ramps_without_steps() {
     let profiles = bundled_profiles();
     let get = |name: &str| &profiles.iter().find(|(n, _)| n == name).expect(name).1;
-    let (quiet, loud) = (get("Studio Reference"), get("Punchy"));
+    let (quiet, loud) = (get("Studio Reference"), get("Laptop Speaker"));
     // A 100 Hz sine changes by at most this much between samples, times the gain.
     let input = |n: usize| 0.1 * (std::f32::consts::TAU * 100.0 * n as f32 / 48000.0).sin();
     let largest_step = |switching: bool| {

@@ -1,6 +1,7 @@
 {
   "name": "Laptop Speaker",
-  "description": "Aggressive bass synthesis + heavy compression for tiny rolled-off speakers; no crossfeed (room provides it physically)",
+  "description": "Aggressive bass synthesis and heavy compression for tiny rolled-off speakers, with intense HRTF depth.",
+  "base": "notebook",
   "match_patterns": [
     "alsa_output\\.pci-.*::analog-output-speaker$",
     "alsa_output\\..*\\.HiFi__Speaker[_0-9]*__sink"
@@ -21,7 +22,7 @@
     "bigcross:amount":        0.0,
     "bigcross:cutoff_hz":   700.0,
     "bigcross:delay_us":     53.0,
-    "bighrtf:mode":           0.0,
+    "bighrtf:mode":           2.0,
     "bigeq:low":              0.0,
     "bigeq:300":              0.0,
     "bigeq:1k":               0.0,

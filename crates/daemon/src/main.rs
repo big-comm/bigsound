@@ -126,7 +126,7 @@ const PARAMS: &[(&str, &[&str], f64)] = &[
     ("bigcross:amount", &["bigcross:amount"], 0.0),
     ("bigcross:cutoff_hz", &["bigcross:cutoff_hz"], 700.0),
     ("bigcross:delay_us", &["bigcross:delay_us"], 53.0),
-    (HRTF_MODE, &HRTF_GAINS, 0.0),
+    (HRTF_MODE, &HRTF_GAINS, 2.0),
     ("bigeq:low", &["bigeq:low"], 0.0),
     ("bigeq:300", &["bigeq:300"], 0.0),
     ("bigeq:1k", &["bigeq:1k"], 0.0),
@@ -222,6 +222,18 @@ fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, internals, _)| *internals)
 }
 
+/// What a profile is tuned for: the six choices of "Otimizado para".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Target {
+    Notebook,
+    Fones,
+    Bluetooth,
+    Tv,
+    Caixas,
+    Neutro,
+}
+
 /// Profile = a named bundle of parameter values plus a list of regex
 /// patterns matched against a device's text (see [`pulse::match_text`]).
 /// A device takes the matching profile with the highest `priority`; equal
@@ -231,6 +243,10 @@ struct Profile {
     name: String,
     #[serde(default)]
     description: String,
+    /// The target the profile is tuned for; a preset's is the one in use
+    /// when it was saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base: Option<Target>,
     /// Empty list = profile is never auto-applied (manual only).
     #[serde(default)]
     match_patterns: Vec<String>,
@@ -250,7 +266,8 @@ struct Profile {
 /// Version 2: profiles hold the HRTF mode and the equalizer.
 /// Version 3: profiles hold the limiter release.
 /// Version 4: profiles hold whether the limiter is on.
-const PROFILE_VERSION: u32 = 4;
+/// Version 5: profiles name their target in `base`.
+const PROFILE_VERSION: u32 = 5;
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -269,8 +286,9 @@ fn migrate_crossfeed_delay(profile: &mut Profile) {
 /// Profiles saved before version 2 play without HRTF and with a flat
 /// equalizer, as they did.
 fn migrate_spatial_defaults(profile: &mut Profile) {
+    profile.params.entry(HRTF_MODE.to_string()).or_insert(0.0);
     for (name, _, default) in PARAMS {
-        if name.starts_with("bighrtf:") || name.starts_with("bigeq:") {
+        if name.starts_with("bigeq:") {
             profile.params.entry(name.to_string()).or_insert(*default);
         }
     }
@@ -293,6 +311,10 @@ fn migrate_saved_profile(profile: &mut Profile) {
             .params
             .entry("bigloud:limiter".to_string())
             .or_insert(1.0);
+    }
+    // The target in use was not recorded: the general one.
+    if profile.version < 5 {
+        profile.base = profile.base.or(Some(Target::Caixas));
     }
     profile.version = PROFILE_VERSION;
 }
@@ -1270,6 +1292,19 @@ impl ServiceInner {
                 "profile name must be 1..=64 ASCII chars: alphanumeric, '-', '_', or space".into(),
             ));
         }
+        // The target of the profile in use.
+        let active = self
+            .active_profile
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .unwrap_or_default();
+        let base = self
+            .profiles
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&active)
+            .and_then(|profile| profile.base);
         let cache = self
             .cache
             .lock()
@@ -1277,6 +1312,7 @@ impl ServiceInner {
         let profile = Profile {
             name: name.to_string(),
             description: "User-saved profile".to_string(),
+            base,
             match_patterns: Vec::new(),
             priority: 0,
             params: cache.clone(),
@@ -1888,11 +1924,7 @@ mod tests {
         for (name, _, default) in PARAMS {
             assert_eq!(control_value(name, *default), Some(*default), "{name}");
         }
-        for entry in
-            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles")).unwrap()
-        {
-            let profile: Profile =
-                serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
+        for profile in bundled_profiles().into_values() {
             assert!(valid_display_name(&profile.name));
             assert_eq!(profile.params.len(), PARAMS.len());
             for (name, value) in &profile.params {
@@ -1923,6 +1955,47 @@ mod tests {
                 (profile.name.clone(), profile)
             })
             .collect()
+    }
+
+    #[test]
+    fn bundle_has_one_profile_per_target() {
+        let profiles = bundled_profiles();
+        let mut targets: Vec<_> = profiles
+            .values()
+            .map(|profile| (profile.base, profile.name.as_str()))
+            .collect();
+        targets.sort_by_key(|(_, name)| *name);
+        assert_eq!(
+            targets,
+            [
+                (Some(Target::Caixas), "BigSound"),
+                (Some(Target::Bluetooth), "Bluetooth"),
+                (Some(Target::Tv), "HDMI / TV"),
+                (Some(Target::Fones), "Headphones"),
+                (Some(Target::Notebook), "Laptop Speaker"),
+                (Some(Target::Neutro), "Studio Reference"),
+            ]
+        );
+        for profile in profiles.values() {
+            let wanted = if profile.base == Some(Target::Neutro) {
+                0.0
+            } else {
+                2.0
+            };
+            assert_eq!(profile.params[HRTF_MODE], wanted, "{}", profile.name);
+        }
+    }
+
+    fn profile(name: &str, version: u32, params: &[(&str, f64)]) -> Profile {
+        Profile {
+            name: name.into(),
+            description: String::new(),
+            base: None,
+            match_patterns: vec![],
+            priority: 0,
+            params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
+            version,
+        }
     }
 
     #[test]
@@ -2002,12 +2075,9 @@ mod tests {
     fn higher_priority_profile_wins_a_device() {
         let mut profiles = bundled_profiles();
         let mine = |name: &str, priority| Profile {
-            name: name.into(),
-            description: String::new(),
             match_patterns: vec!["@bluez_output\\.".into()],
             priority,
-            params: HashMap::new(),
-            version: 0,
+            ..profile(name, 0, &[])
         };
         let matched = |profiles: &HashMap<String, Profile>| {
             find_matching_profile(profiles, "headphone@bluez_output.AA_BB.1")
@@ -2036,20 +2106,16 @@ mod tests {
 
     #[test]
     fn loaded_profile_drops_out_of_range_and_unknown_values() {
-        let mut profile = Profile {
-            name: "test".into(),
-            description: String::new(),
-            match_patterns: vec![],
-            priority: 0,
-            version: 0,
-            params: [
-                ("bigbass:mix".into(), 0.2),
-                ("bigcross:amount".into(), 99.0),
-                ("unknown".into(), 0.3),
-                ("bigloud:mix".into(), f64::NAN),
-            ]
-            .into(),
-        };
+        let mut profile = profile(
+            "test",
+            0,
+            &[
+                ("bigbass:mix", 0.2),
+                ("bigcross:amount", 99.0),
+                ("unknown", 0.3),
+                ("bigloud:mix", f64::NAN),
+            ],
+        );
         sanitise_profile(&mut profile, std::path::Path::new("fixture.json"));
         assert_eq!(profile.params.len(), 1);
         assert_eq!(profile.params["bigbass:mix"], 0.2);
@@ -2057,18 +2123,11 @@ mod tests {
 
     #[test]
     fn saved_total_crossfeed_delay_becomes_extra_delay() {
-        let mut profile = Profile {
-            name: "Mine".into(),
-            description: String::new(),
-            match_patterns: vec![],
-            priority: 0,
-            version: 0,
-            params: [
-                ("bigcross:delay_us".into(), 280.0),
-                ("bigcross:cutoff_hz".into(), 700.0),
-            ]
-            .into(),
-        };
+        let mut profile = profile(
+            "Mine",
+            0,
+            &[("bigcross:delay_us", 280.0), ("bigcross:cutoff_hz", 700.0)],
+        );
         migrate_crossfeed_delay(&mut profile);
         assert_eq!(profile.params["bigcross:delay_us"], 53.0);
         // Shorter than the filter's own delay: nothing extra.
@@ -2099,14 +2158,7 @@ mod tests {
 
     #[test]
     fn old_saved_profile_plays_dry_and_flat() {
-        let mut profile = Profile {
-            name: "Mine".into(),
-            description: String::new(),
-            match_patterns: vec![],
-            priority: 0,
-            version: 1,
-            params: [("bigloud:amount".into(), 0.7)].into(),
-        };
+        let mut profile = profile("Mine", 1, &[("bigloud:amount", 0.7)]);
         migrate_spatial_defaults(&mut profile);
         assert_eq!(profile.params.len(), 8);
         assert_eq!(profile.params[HRTF_MODE], 0.0);
@@ -2116,24 +2168,34 @@ mod tests {
 
     #[test]
     fn old_saved_profile_keeps_limiter_and_release() {
-        let saved = |version, params: &[(&str, f64)]| Profile {
-            name: "Mine".into(),
-            description: String::new(),
-            match_patterns: vec![],
-            priority: 0,
-            version,
-            params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
-        };
-        let mut old = saved(2, &[("bigloud:amount", 0.7)]);
+        let mut old = profile("Mine", 2, &[("bigloud:amount", 0.7)]);
         migrate_saved_profile(&mut old);
         assert_eq!(old.version, PROFILE_VERSION);
         assert_eq!(old.params["bigloud:release_ms"], 50.0);
         assert_eq!(old.params["bigloud:amount"], 0.7);
         assert_eq!(old.params["bigloud:limiter"], 1.0);
-        let mut current = saved(4, &[("bigloud:release_ms", 10.0)]);
+        let mut current = profile("Mine", 4, &[("bigloud:release_ms", 10.0)]);
         migrate_saved_profile(&mut current);
         assert_eq!(current.params.len(), 1);
         assert_eq!(current.params["bigloud:release_ms"], 10.0);
+    }
+
+    #[test]
+    fn saved_profile_gains_a_base() {
+        let mut old = profile("Mine", 4, &[]);
+        migrate_saved_profile(&mut old);
+        assert_eq!((old.base, old.version), (Some(Target::Caixas), 5));
+        let mut current = Profile {
+            base: Some(Target::Fones),
+            ..profile("Mine", 5, &[])
+        };
+        migrate_saved_profile(&mut current);
+        assert_eq!(current.base, Some(Target::Fones));
+        // Written and read back, a preset keeps its name and base.
+        let json = serde_json::to_string(&current).unwrap();
+        assert!(json.contains("\"base\":\"fones\""));
+        let read: Profile = serde_json::from_str(&json).unwrap();
+        assert_eq!((read.name, read.base), (current.name, current.base));
     }
 
     #[test]

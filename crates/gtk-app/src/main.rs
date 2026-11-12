@@ -369,6 +369,6 @@ mod tests {
             }
             profiles += 1;
         }
-        assert_eq!(profiles, 15);
+        assert_eq!(profiles, 6);
     }
 }

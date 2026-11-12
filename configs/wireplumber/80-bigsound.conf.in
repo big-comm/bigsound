@@ -210,17 +210,18 @@ bigsound.filter-graph = {
         }
         # Mixer inputs: 1 dry, 2-3 natural from the left and right
         # speaker, 4-5 intense. Unused inputs have gain 0, which
-        # the mixer skips; the daemon sets the gains of a mode.
+        # the mixer skips; the daemon sets the gains of a mode. A graph
+        # starts in the intense mode, the default.
         {
             type    = builtin
             name    = hrtf_l
             label   = mixer
             control = {
-                "Gain 1" = 1.0
+                "Gain 1" = 0.0
                 "Gain 2" = 0.0
                 "Gain 3" = 0.0
-                "Gain 4" = 0.0
-                "Gain 5" = 0.0
+                "Gain 4" = 1.0
+                "Gain 5" = 1.0
             }
         }
         {
@@ -228,11 +229,11 @@ bigsound.filter-graph = {
             name    = hrtf_r
             label   = mixer
             control = {
-                "Gain 1" = 1.0
+                "Gain 1" = 0.0
                 "Gain 2" = 0.0
                 "Gain 3" = 0.0
-                "Gain 4" = 0.0
-                "Gain 5" = 0.0
+                "Gain 4" = 1.0
+                "Gain 5" = 1.0
             }
         }
         {

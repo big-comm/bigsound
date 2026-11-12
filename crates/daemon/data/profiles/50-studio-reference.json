@@ -1,6 +1,7 @@
 {
   "name": "Studio Reference",
   "description": "Mastering-grade transparency — minimal coloration, true dynamics preserved. Use for critical listening, mixing, A/B reference. Every module is neutral and the limiter is off, so the output equals the source, delayed: a source that exceeds 0 dBFS exceeds it here too.",
+  "base": "neutro",
   "match_patterns": [],
   "params": {
     "bigbass:target_freq":  100.0,

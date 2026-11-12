@@ -1,6 +1,7 @@
 {
   "name": "Headphones",
   "description": "HRTF spatialization and an equalizer voiced for headphones, with no compression or synthesized harmonics. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo.",
+  "base": "fones",
   "match_patterns": [
     "^(?:headphone|headset)@",
     "alsa_output\\..*::analog-output-headphones(?:-2)?$",
