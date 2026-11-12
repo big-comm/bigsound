@@ -15,6 +15,9 @@ depends=(
     'hicolor-icon-theme'
     # pactl -f json
     'libpulse>=16'
+    # The daemon reads SOFA files and builds head models from them.
+    'libmysofa'
+    'fftw'
 )
 optdepends=(
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
