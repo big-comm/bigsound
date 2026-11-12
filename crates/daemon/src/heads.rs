@@ -62,14 +62,9 @@ impl From<Error> for zbus::fdo::Error {
 
 /// `$XDG_DATA_HOME/bigsound/hrtf`, as `processing.lua` resolves it.
 pub fn dir() -> PathBuf {
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into()))
-                .join(".local/share")
-        });
-    data_home.join("bigsound").join("hrtf")
+    crate::xdg_dir("XDG_DATA_HOME", ".local/share")
+        .join("bigsound")
+        .join("hrtf")
 }
 
 pub fn valid_sha256(text: &str) -> bool {

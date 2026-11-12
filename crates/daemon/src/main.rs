@@ -507,16 +507,21 @@ fn migrate_saved_profile(profile: &mut Profile) {
     profile.version = PROFILE_VERSION;
 }
 
-/// `$XDG_CONFIG_HOME` (or `~/.config`) — the root under which all of
-/// BigSound's per-user state lives.
-fn config_base() -> PathBuf {
-    std::env::var("XDG_CONFIG_HOME")
-        .ok()
+/// The XDG base directory in `$var`, else `~/fallback`. The XDG spec has a
+/// relative path in `$var` ignored.
+fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(var)
         .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
         .unwrap_or_else(|| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-            PathBuf::from(home).join(".config")
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into())).join(fallback)
         })
+}
+
+/// `$XDG_CONFIG_HOME`, the root under which all of BigSound's per-user
+/// state lives.
+fn config_base() -> PathBuf {
+    xdg_dir("XDG_CONFIG_HOME", ".config")
 }
 
 fn user_profiles_dir() -> PathBuf {
