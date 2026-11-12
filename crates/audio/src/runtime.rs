@@ -6,6 +6,8 @@
 //! bound to read what they say about themselves (properties, levels, routes,
 //! profiles, targets) and to carry the writes [`AudioCommand`] asks for.
 
+// allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;

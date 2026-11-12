@@ -13,6 +13,9 @@
 //! ([`BUILD_FLAG`]) with bounded memory and CPU time, so a file that makes
 //! the parser crash or allocate without end is refused instead of taking
 //! the daemon down.
+
+// allow-noisy-log: the builder reports its failure on stderr, which the daemon passes on.
+
 use crate::command::BoundedCommand;
 use crate::{hrir, sofa};
 use serde::{Deserialize, Serialize};

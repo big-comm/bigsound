@@ -13,6 +13,8 @@
 //! did not identify itself would list BigSound as recording the very output
 //! the person is looking at.
 
+// allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};

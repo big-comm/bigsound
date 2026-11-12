@@ -55,6 +55,8 @@
 //!                                  carry a SOFA file
 //!   property ActiveProfile
 
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 // Caller-identity note: this daemon registers on the D-Bus session bus,
 // whose unix socket lives in /run/user/$UID/bus and is created with
 // owner-only permissions. zbus also negotiates the EXTERNAL auth

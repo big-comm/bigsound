@@ -9,6 +9,8 @@
 //! has no business running against whatever the person is listening to, and the
 //! session variable is the only proof it is not.
 
+// allow-noisy-log: a test that cannot run says why it skips.
+
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 

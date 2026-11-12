@@ -1,5 +1,8 @@
 //! `bigsound doctor`: read-only checks of what makes BigSound process the
 //! sound, one line each, `ok` or `problem`.
+
+// allow-noisy-log: the report of `bigsound doctor` is its output.
+
 use crate::State;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};

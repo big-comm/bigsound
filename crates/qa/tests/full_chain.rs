@@ -1,3 +1,5 @@
+// allow-noisy-log: acceptance tests report what they measure.
+
 use bigsound_qa::{bundled_profiles, db, output_bound, stimulus, tone_amplitude, Chain};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

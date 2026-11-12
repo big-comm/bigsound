@@ -8,6 +8,8 @@
 //! scripts/audio-session.sh --fixtures cargo run -p bigsound-audio --example audio_dump
 //! ```
 
+// allow-noisy-log: the example prints the graph it reads.
+
 use bigsound_audio::{AudioConnection, AudioEvent, Graph, NodeKind};
 
 fn main() {

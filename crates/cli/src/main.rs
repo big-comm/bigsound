@@ -43,6 +43,8 @@
 //! Diagnosis:
 //!   bigsound doctor                        # read-only checks; exit 1 on a problem
 
+// allow-noisy-log: printing is the interface of the command.
+
 mod doctor;
 
 use anyhow::{Context, Result};

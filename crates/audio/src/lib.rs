@@ -22,6 +22,8 @@
 //! autoconnect and persistence. This crate reads the result and writes the
 //! few things the person asked for.
 
+// allow-noisy-log: the crate example prints what it reads.
+
 mod classify;
 mod graph;
 mod meter;

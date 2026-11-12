@@ -4,6 +4,9 @@
 //! down a channel; a future on the main context awaits that channel, so a
 //! reading reaches the pages without polling and nothing on the main loop
 //! waits for PipeWire.
+
+// allow-noisy-log: failures go to stderr, which the session sends to the journal.
+
 use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, GlobalId, Graph};
 use gtk::glib;
 use std::cell::{Ref, RefCell};
