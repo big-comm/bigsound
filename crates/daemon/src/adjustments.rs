@@ -1,6 +1,6 @@
 //! Per listening device: whether the person chose its profile or it plays
-//! what Automático picks, that profile, and the controls the person changed
-//! on it. Only the differences are kept, so a device follows updates of its
+//! what Automático picks, that profile, and the controls and head model the
+//! person changed on it. Only the differences are kept, so a device follows updates of its
 //! profile in every control the person left alone. Per output: whether the
 //! person said it is a headphone, or dismissed that question.
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,9 @@ pub struct Adjustment {
     pub profile: String,
     #[serde(default)]
     pub changes: BTreeMap<String, f64>,
+    /// The head model the person chose, when it is not the profile's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_model: Option<super::HeadModel>,
     /// The person chose `profile`; `false` when Automático picked it. `None`
     /// in entries written before version 2: chosen when `profile` is not
     /// what Automático picks.
@@ -149,6 +152,7 @@ mod tests {
             device: device.into(),
             profile: "Headphones".into(),
             changes: [("bigbass:mix".to_string(), mix)].into(),
+            head_model: None,
             chosen: Some(false),
         }
     }

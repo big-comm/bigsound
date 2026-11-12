@@ -413,10 +413,6 @@ def main(target):
                 wav.setsampwidth(2)
                 wav.setframerate(48000)
                 wav.writeframes(impulses.tobytes())
-            responses = {0: [[1.0], [0.0], [0.0], [1.0]]}
-            for mode, name in ((1, 'natural'), (2, 'intense')):
-                responses[mode] = read_float_wav(root / f'data/hrir/sadie-d1-{name}.wav')
-
             def capture_impulses(name):
                 mark = pipe.mark()
                 start(['pw-cat', '--playback', '--target', PIPE, str(impulse_file)], f'ir-source-{name}').wait(timeout=10)
@@ -424,24 +420,93 @@ def main(target):
                 captured = pipe.since(mark)
                 return captured[0::2], captured[1::2]
 
-            for mode, (ll, rl, lr, rr) in responses.items():
-                cli('set', 'bighrtf:mode', str(mode))
-                left, right = capture_impulses(f'hrtf-{mode}')
-                expected_left = [0.0] * (24000 + len(ll))
-                expected_right = list(expected_left)
-                for i in range(len(ll)):
-                    expected_left[i] += .25 * ll[i]
-                    expected_left[24000 + i] += .25 * rl[i]
-                    expected_right[i] += .25 * lr[i]
-                    expected_right[24000 + i] += .25 * rr[i]
-                # The capture starts at an arbitrary frame: align the largest peaks.
-                offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
-                assert 0 <= offset and offset + len(expected_left) <= len(left), offset
-                error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
-                energy = sum(x * x for x in expected_left + expected_right)
-                error_db = 10 * math.log10(max(error, 1e-30) / energy)
-                assert error_db < -40, (mode, error_db)
-                print(f'HRTF mode {mode}: captured left and right impulse responses match the shipped ones within {error_db:.0f} dB')
+            def check_impulses(subject):
+                """Every mode plays the responses of SADIE II `subject` and no other's."""
+                others = {'d1': 'd2', 'd2': 'd1'}
+                for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
+                    cli('set', 'bighrtf:mode', str(mode))
+                    left, right = capture_impulses(f'hrtf-{subject}-{mode}')
+                    errors = {}
+                    for files in (subject, others[subject]):
+                        ll, rl, lr, rr = ([[1.0], [0.0], [0.0], [1.0]] if name is None
+                                          else read_float_wav(root / f'data/hrir/sadie-{files}-{name}.wav'))
+                        expected_left = [0.0] * (24000 + len(ll))
+                        expected_right = list(expected_left)
+                        for i in range(len(ll)):
+                            expected_left[i] += .25 * ll[i]
+                            expected_left[24000 + i] += .25 * rl[i]
+                            expected_right[i] += .25 * lr[i]
+                            expected_right[24000 + i] += .25 * rr[i]
+                        # The capture starts at an arbitrary frame: align the largest peaks.
+                        offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
+                        assert 0 <= offset and offset + len(expected_left) <= len(left), offset
+                        error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
+                        energy = sum(x * x for x in expected_left + expected_right)
+                        errors[files] = 10 * math.log10(max(error, 1e-30) / energy)
+                    assert errors[subject] < -40, (subject, mode, errors)
+                    if name is not None:
+                        assert errors[others[subject]] > -20, (subject, mode, errors)
+                    print(f'HRTF {subject} mode {mode}: captured left and right impulse responses match the shipped ones '
+                          f'within {errors[subject]:.0f} dB (the other head: {errors[others[subject]]:.0f} dB)')
+
+            def metadata():
+                dump = json.loads(run(['pw-dump'], timeout=3))
+                return next(({e['key']: e['value'] for e in o.get('metadata', []) if e['subject'] == 0} for o in dump
+                             if o.get('type') == 'PipeWire:Interface:Metadata'
+                             and o.get('props', {}).get('metadata.name') == 'bigsound'), {})
+
+            def serial(name):
+                return next(o['info']['props']['object.serial'] for o in node_objects()
+                            if o['info']['props'].get('node.name') == name)
+
+            def head_model_loaded(model):
+                entries, key = metadata(), serial(PIPE)
+                return (entries.get(f'hrtf.loaded.{key}') == model
+                        and entries.get(f'hrtf.model.{key}') == (None if model == 'Neumann KU100' else model))
+
+            check_impulses('d1')
+            # KEMAR: the device's graph loads again with the D2 responses and
+            # takes its controls back.
+            assert cli('head-model') == 'Neumann KU100'
+            before = live_controls(PIPE)
+            cli('head-model', 'KEMAR')
+            assert cli('head-model') == 'KEMAR'
+            assert head_model_loaded('KEMAR'), metadata()
+            assert live_controls(PIPE) == before, (before, live_controls(PIPE))
+            cli('head-model', 'Mine', ok=False)
+            check_impulses('d2')
+            # The device remembers it across a daemon restart.
+            adjusted = config / 'bigsound/device-controls.json'
+            wait_for(lambda: adjusted.exists() and 'KEMAR' in adjusted.read_text(), 'head model remembered')
+            daemon.terminate()
+            daemon.wait(timeout=5)
+            daemon = start([str(target / 'bigsound-daemon')], 'daemon-again')
+            wait_for(lambda: f'[{PIPE}]' in subprocess.run([str(target / 'bigsound'), 'status'], env=env,
+                                                           capture_output=True, text=True).stdout, 'daemon back')
+            assert cli('head-model') == 'KEMAR' and head_model_loaded('KEMAR'), metadata()
+            # A preset keeps it: applying one saved with KEMAR loads KEMAR.
+            cli('profile', 'save', 'QA KEMAR')
+            saved = profiles / '99-user-qa-kemar.json'
+            assert json.loads(saved.read_text())['hrtf'] == {'model': 'KEMAR'}
+            cli('head-model', 'Neumann KU100')
+            assert head_model_loaded('Neumann KU100'), metadata()
+            cli('profile', 'apply', 'QA KEMAR')
+            assert cli('head-model') == 'KEMAR' and head_model_loaded('KEMAR'), metadata()
+            check_impulses('d2')
+            cli('profile', 'apply', 'BigSound')
+            assert cli('head-model') == 'Neumann KU100' and head_model_loaded('Neumann KU100'), metadata()
+            # Another head model is a change to the profile, like a control.
+            assert '(adjusted)' not in cli('status')
+            cli('head-model', 'KEMAR')
+            assert '(adjusted)' in cli('status')
+            cli('head-model', 'Neumann KU100')
+            assert '(adjusted)' not in cli('status')
+            cli('profile', 'delete', 'QA KEMAR')
+            print('Head model: KEMAR loads the D2 responses, keeps the controls, survives a daemon restart and travels in a preset')
+            for name, value in [('bigbass:mix', 0), ('bigbass:loudness_db', 0), ('bigclarity:mix', 0), ('bigspace:width', 1), ('bigcross:amount', 0), ('bigloud:amount', 0)]:
+                cli('set', name, str(value))
+            for band in ('low', '300', '1k', '3k', '6k', 'high'):
+                cli('set', 'bigeq:' + band, '0')
 
             # BigEq with the Headphones gains, HRTF off: the left impulse
             # response has the cookbook magnitude of the six bands (float64

@@ -21,9 +21,9 @@
 #   BigClarity — treble exciter (odd-order harmonics for sparkle)
 #   BigSpace   — stereo widening (Mid/Side) with bass-keep-mono safety
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
-#   HRTF       — a speaker pair to both ears, from the SADIE II KU100 HRIRs:
-#                natural (±30°, neutral centre) or intense (±47°, headphone
-#                voicing)
+#   HRTF       — a speaker pair to both ears, from the SADIE II HRIRs of
+#                one head model: natural (±30°, neutral centre) or intense
+#                (±47°, headphone voicing)
 #   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
@@ -63,6 +63,14 @@ wireplumber.profiles = {
         bigsound.processing = required
     }
 }
+
+# Head models of the HRTF stage, by the name the daemon gives each graph:
+# the prefix of their natural and intense impulse responses. The graph
+# below holds the first one's; processing.lua swaps in another's files.
+bigsound.hrtf-models = [
+    { name = "Neumann KU100", hrir = "__BIGSOUND_HRIR_DIR__/sadie-d1" }
+    { name = "KEMAR",         hrir = "__BIGSOUND_HRIR_DIR__/sadie-d2" }
+]
 
 bigsound.filter-graph = {
     nodes = [

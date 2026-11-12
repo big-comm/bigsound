@@ -8,6 +8,8 @@
 //!   bigsound set   depth 1                 # 0 off, 1 Suave, 2 Natural, 3 Intensa
 //!   bigsound set   bigeq:1k 3              # equalizer band gain, -12..12 dB
 //!   bigsound show                          # all params + values
+//!   bigsound head-model                    # the HRTF head model in use
+//!   bigsound head-model KEMAR              # or "Neumann KU100"
 //!
 //! Profiles:
 //!   bigsound profile list                  # all profile names
@@ -76,6 +78,9 @@ enum Cmd {
     },
     /// Print every parameter with its current value
     Show,
+    /// Print the HRTF head model, or play another ("Neumann KU100",
+    /// "KEMAR"); the graph loads again, so the sound pauses for a moment
+    HeadModel { name: Option<String> },
     /// Profile management
     Profile {
         #[command(subcommand)]
@@ -182,6 +187,8 @@ struct State {
     ceiling_db: f64,
     #[serde(default, with = "zbus::as_variant")]
     parameters: std::collections::HashMap<String, f64>,
+    #[serde(default, with = "zbus::as_variant")]
+    head_model: String,
     #[serde(default, with = "zbus::as_variant")]
     voice: String,
     #[serde(default, with = "zbus::as_variant")]
@@ -407,6 +414,13 @@ async fn run(cli: Cli) -> Result<()> {
                 .call::<_, _, ()>("Set", &(name.as_str(), value))
                 .await
                 .with_context(|| format!("Set({name}, {value})"))?;
+        }
+        Cmd::HeadModel { name: None } => println!("{}", state().await?.head_model),
+        Cmd::HeadModel { name: Some(name) } => {
+            proxy
+                .call::<_, _, ()>("SetHeadModel", &(name.as_str(),))
+                .await
+                .with_context(|| format!("SetHeadModel({name})"))?;
         }
         Cmd::Show => {
             let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;

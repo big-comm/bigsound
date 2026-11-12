@@ -27,6 +27,11 @@ impl Sink {
         self.properties.get("object.id")?.parse().ok()
     }
 
+    /// PipeWire's `object.serial`, never reused within a session.
+    pub fn serial(&self) -> Option<u64> {
+        self.properties.get("object.serial")?.parse().ok()
+    }
+
     /// `headphone`, `headset`, `speaker`, `internal`, ... when the device
     /// declares one (ALSA cards, Bluetooth class of device).
     pub fn form_factor(&self) -> Option<&str> {

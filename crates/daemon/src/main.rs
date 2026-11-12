@@ -45,6 +45,8 @@
 //!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
 //!   SetVoiceProgram(name, bool)  → clean a program's streams from now on
 //!   SetVoiceSetting(name, value) → the filter's model, intensity, channels
+//!   SetHeadModel(name)           → the HRTF head model of the device in
+//!                                  use: "Neumann KU100" or "KEMAR"
 //!   property ActiveProfile
 
 // Caller-identity note: this daemon registers on the D-Bus session bus,
@@ -174,6 +176,43 @@ const MODE_GAINS: [[f64; 5]; 3] = [
     [0.0, 0.0, 0.0, 1.0, 1.0],
 ];
 
+/// The measured head whose impulse responses the HRTF stage plays. Each
+/// graph holds one model's; switching loads the graph again (see
+/// `pipewire::model_key`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum HeadModel {
+    /// SADIE II subject D1.
+    #[default]
+    #[serde(rename = "Neumann KU100")]
+    Ku100,
+    /// SADIE II subject D2.
+    #[serde(rename = "KEMAR")]
+    Kemar,
+}
+
+impl HeadModel {
+    /// The name profiles, D-Bus and the WirePlumber configuration use.
+    fn name(self) -> &'static str {
+        match self {
+            HeadModel::Ku100 => "Neumann KU100",
+            HeadModel::Kemar => "KEMAR",
+        }
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        [HeadModel::Ku100, HeadModel::Kemar]
+            .into_iter()
+            .find(|model| model.name() == name)
+    }
+}
+
+/// A profile's HRTF stage: `{ "model": "KEMAR" }`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Hrtf {
+    #[serde(default)]
+    model: HeadModel,
+}
+
 /// The internal control values that set `public` to a validated `value`.
 fn internal_values(public: &str, value: f64) -> Vec<(&'static str, f64)> {
     let internals = resolve_internal(public).unwrap_or_default();
@@ -301,6 +340,9 @@ struct Profile {
     #[serde(default)]
     priority: i32,
     params: HashMap<String, f64>,
+    /// Absent in profiles that predate it: the KU100.
+    #[serde(default)]
+    hrtf: Hrtf,
     /// The format a preset was saved in; read as [`PROFILE_VERSION`] for
     /// the other profiles.
     #[serde(default)]
@@ -317,7 +359,8 @@ struct Profile {
 /// Version 3: profiles hold the limiter release.
 /// Version 4: profiles hold whether the limiter is on.
 /// Version 5: profiles name their target in `base`.
-const PROFILE_VERSION: u32 = 5;
+/// Version 6: profiles name their head model in `hrtf`.
+const PROFILE_VERSION: u32 = 6;
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -802,6 +845,9 @@ fn restore(
             profile.params.insert(name.clone(), value);
         }
     }
+    if let Some(model) = entry.head_model {
+        profile.hrtf.model = model;
+    }
     (profile, chosen)
 }
 
@@ -910,6 +956,60 @@ fn wait_for_graphs(graph: &pulse::Graph) -> Result<pipewire::Nodes> {
     }
 }
 
+/// Name the head model of each graph in `models` (by `object.serial`) in
+/// BigSound's metadata, and wait for `processing.lua` to load the graphs
+/// whose model changed. Those start from the template's controls; the
+/// serials of those it loaded are returned, and `nodes` becomes what
+/// `pw-dump` shows then. Entries of graphs that are gone are removed.
+fn load_head_models(nodes: &mut pipewire::Nodes, models: &[(u64, HeadModel)]) -> Result<Vec<u64>> {
+    const LIMIT: Duration = Duration::from_secs(2);
+    // Without the metadata BigSound's configuration is not loaded, and
+    // nothing can carry a model.
+    let Some(entries) = &nodes.metadata else {
+        return Ok(Vec::new());
+    };
+    let mut changed = Vec::new();
+    for &(serial, model) in models {
+        let key = pipewire::model_key(serial);
+        let name = (model != HeadModel::default()).then(|| model.name());
+        if entries.get(&key).map(String::as_str) != name {
+            pipewire::set_entry(&key, name)?;
+            changed.push((serial, model));
+        }
+    }
+    let wanted: BTreeSet<String> = models
+        .iter()
+        .map(|&(serial, _)| pipewire::model_key(serial))
+        .collect();
+    for key in entries.keys() {
+        if key.starts_with(pipewire::MODEL_PREFIX) && !wanted.contains(key) {
+            pipewire::set_entry(key, None)?;
+        }
+    }
+    if changed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let deadline = Instant::now() + LIMIT;
+    loop {
+        *nodes = pipewire::read()?;
+        let loaded = |&(serial, model): &(u64, HeadModel)| {
+            nodes
+                .metadata
+                .as_ref()
+                .and_then(|entries| entries.get(&pipewire::loaded_key(serial)))
+                .map(String::as_str)
+                == Some(model.name())
+        };
+        if changed.iter().all(loaded) {
+            return Ok(changed.iter().map(|&(serial, _)| serial).collect());
+        }
+        if Instant::now() >= deadline {
+            bail!("WirePlumber did not load the graphs with their head model within {LIMIT:?}");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// The device an echo canceller `reference` captures, else the default
 /// device, whose sound it hears once something records.
 fn captured_device<'a>(
@@ -980,13 +1080,15 @@ impl Voice {
     }
 }
 
-/// Lock order: `updates` before `cache` or `voice`; `presets` before
-/// `profiles`. Every other lock is held alone, briefly.
+/// Lock order: `updates` before `cache`, `head_model` or `voice`; `presets`
+/// before `profiles`. Every other lock is held alone, briefly.
 struct ServiceInner {
     /// Serializes everything that changes PipeWire: control writes, the
     /// processing switch and reconciles.
     updates: Mutex<()>,
     cache: Mutex<HashMap<String, f64>>,
+    /// The head model of the listening device's graph, beside `cache`.
+    head_model: Mutex<HeadModel>,
     profiles: Mutex<HashMap<String, Profile>>,
     /// Serializes changes to the user presets' files.
     presets: Mutex<()>,
@@ -1023,6 +1125,7 @@ impl ServiceInner {
         Self {
             updates: Mutex::new(()),
             cache: Mutex::new(with_defaults(&HashMap::new())),
+            head_model: Mutex::new(HeadModel::default()),
             profiles: Mutex::new(load_profiles()),
             presets: Mutex::new(()),
             // PARAMS holds the BigSound profile's values.
@@ -1090,12 +1193,18 @@ impl ServiceInner {
             return;
         };
         let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let Some(changes) = self
+        let model = *self.head_model.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((changes, head_model)) = self
             .profiles
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&profile)
-            .map(|base| changes_from(&cache, base))
+            .map(|base| {
+                (
+                    changes_from(&cache, base),
+                    (model != base.hrtf.model).then_some(model),
+                )
+            })
         else {
             return;
         };
@@ -1107,6 +1216,7 @@ impl ServiceInner {
                 device,
                 profile,
                 changes,
+                head_model,
                 chosen: Some(self.chosen.load(Ordering::Acquire)),
             });
         if changed {
@@ -1127,6 +1237,7 @@ impl ServiceInner {
             .clone()
             .unwrap_or_default();
         let mut parameters = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let head_model = *self.head_model.lock().unwrap_or_else(|e| e.into_inner());
         let (profiles, user_profiles, profile_modified) = {
             let profiles = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
             let mut names: Vec<String> = profiles.keys().cloned().collect();
@@ -1137,9 +1248,9 @@ impl ServiceInner {
                 .map(|profile| profile.name.clone())
                 .collect();
             presets.sort();
-            let modified = profiles
-                .get(&profile)
-                .is_some_and(|base| !changes_from(&parameters, base).is_empty());
+            let modified = profiles.get(&profile).is_some_and(|base| {
+                !changes_from(&parameters, base).is_empty() || head_model != base.hrtf.model
+            });
             (names, presets, modified)
         };
         parameters.insert(DEPTH.to_string(), depth(&parameters));
@@ -1217,6 +1328,7 @@ impl ServiceInner {
             profiles,
             user_profiles,
             parameters,
+            head_model: head_model.name().to_string(),
             device: device.name,
             device_description: device.description,
             device_bluetooth: device.bluetooth,
@@ -1265,7 +1377,7 @@ impl ServiceInner {
             }
         }
         if enabled {
-            self.push_graphs(&graph, &nodes);
+            self.push_graphs(&graph, &mut nodes);
         }
         let device = default.and_then(|sink| {
             let node = sink.node_id()?;
@@ -1297,33 +1409,59 @@ impl ServiceInner {
         Ok(())
     }
 
-    /// Give each graph its controls where it reports others or none yet:
-    /// the live ones on the default device, the device's own profile on
-    /// the rest, so an application playing on one directly hears that
-    /// device's tuning. An echo canceller reference takes the controls of
-    /// the device it captures.
-    fn push_graphs(&self, graph: &pulse::Graph, nodes: &pipewire::Nodes) {
+    /// Give each graph its head model and its controls where it holds
+    /// others or none yet: the live ones on the default device, the
+    /// device's own profile on the rest, so an application playing on one
+    /// directly hears that device's tuning. An echo canceller reference
+    /// takes those of the device it captures. `nodes` becomes what
+    /// `pw-dump` shows once the graphs loaded with another model are back.
+    fn push_graphs(&self, graph: &pulse::Graph, nodes: &mut pipewire::Nodes) {
         let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let live_model = *self.head_model.lock().unwrap_or_else(|e| e.into_inner());
         let default = graph.default_device().and_then(pulse::Sink::node_id);
         let devices = graph
             .devices()
-            .filter_map(|sink| Some((sink.node_id()?, sink)));
-        let references = nodes
-            .references
-            .iter()
-            .filter_map(|reference| Some((reference.node, captured_device(graph, reference)?)));
-        for (node, sink) in devices.chain(references) {
-            let wanted = if sink.node_id() == default {
-                all_values(&cache)
+            .filter_map(|sink| Some((sink.node_id()?, sink.serial(), sink)));
+        let references = nodes.references.iter().filter_map(|reference| {
+            Some((
+                reference.node,
+                reference.serial,
+                captured_device(graph, reference)?,
+            ))
+        });
+        let mut graphs = Vec::new();
+        for (node, serial, sink) in devices.chain(references) {
+            let (values, model) = if sink.node_id() == default {
+                (all_values(&cache), live_model)
             } else {
                 match self.choice_for(sink) {
-                    Some(choice) => all_values(&with_defaults(&choice.profile.params)),
+                    Some(choice) => (
+                        all_values(&with_defaults(&choice.profile.params)),
+                        choice.profile.hrtf.model,
+                    ),
                     None => continue,
                 }
             };
-            let wanted = device_values(wanted, sink.is_bluetooth());
-            if needs_push(nodes.controls.get(&node), &wanted) {
-                if let Err(e) = push(node, &wanted) {
+            graphs.push((
+                node,
+                serial,
+                sink,
+                device_values(values, sink.is_bluetooth()),
+                model,
+            ));
+        }
+        let models: Vec<(u64, HeadModel)> = graphs
+            .iter()
+            .filter_map(|&(_, serial, _, _, model)| Some((serial?, model)))
+            .collect();
+        let reloaded = load_head_models(nodes, &models).unwrap_or_else(|e| {
+            eprintln!("bigsound-daemon: loading head models: {e:#}");
+            Vec::new()
+        });
+        for (node, serial, sink, values, _) in graphs {
+            let reloaded = serial.is_some_and(|serial| reloaded.contains(&serial));
+            if reloaded || needs_push(nodes.controls.get(&node), &values) {
+                if let Err(e) = push(node, &values) {
                     eprintln!(
                         "bigsound-daemon: setting the controls of node {node} ('{}'): {e:#}",
                         sink.name
@@ -1338,8 +1476,8 @@ impl ServiceInner {
     fn follow_voice(&self, graph: &pulse::Graph, nodes: &pipewire::Nodes) {
         // Missing from pw-dump while empty; the marker tells whether
         // WirePlumber created it.
-        let current = nodes.voice.clone().or_else(|| {
-            pipewire::set_voice_entry(pipewire::VOICE_MARKER, Some("1"))
+        let current = nodes.metadata.clone().or_else(|| {
+            pipewire::set_entry(pipewire::MARKER, Some("1"))
                 .is_ok()
                 .then(BTreeMap::new)
         });
@@ -1369,7 +1507,7 @@ impl ServiceInner {
                 .map(|(key, value)| (key, Some(value.as_str())))
                 .chain(stale.map(|key| (key, None)));
             for (key, value) in changes {
-                if let Err(e) = pipewire::set_voice_entry(key, value) {
+                if let Err(e) = pipewire::set_entry(key, value) {
                     eprintln!("bigsound-daemon: voice cleanup choice '{key}': {e:#}");
                 }
             }
@@ -1427,6 +1565,7 @@ impl ServiceInner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .extend(choice.profile.params);
+        *self.head_model.lock().unwrap_or_else(|e| e.into_inner()) = choice.profile.hrtf.model;
         *self
             .active_profile
             .lock()
@@ -1464,14 +1603,29 @@ impl ServiceInner {
     /// Play `profile`; `chosen` when the person chose it rather than
     /// Automático.
     fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
-        let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
-        self.apply_controls(&profile.params)?;
-        *self
-            .active_profile
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(profile.name.clone());
-        self.chosen.store(chosen, Ordering::Release);
-        Ok(())
+        {
+            let _update = self.updates.lock().unwrap_or_else(|e| e.into_inner());
+            self.apply_controls(&profile.params)?;
+            *self
+                .active_profile
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(profile.name.clone());
+            self.chosen.store(chosen, Ordering::Release);
+        }
+        self.set_head_model(profile.hrtf.model)
+    }
+
+    /// Play `model` on the listening device. Its graphs load again with
+    /// the model's impulse responses, then take their controls back.
+    fn set_head_model(&self, model: HeadModel) -> Result<()> {
+        let previous = std::mem::replace(
+            &mut *self.head_model.lock().unwrap_or_else(|e| e.into_inner()),
+            model,
+        );
+        if previous == model {
+            return Ok(());
+        }
+        self.reconcile()
     }
 
     fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
@@ -1676,6 +1830,9 @@ impl ServiceInner {
             match_patterns: Vec::new(),
             priority: 0,
             params,
+            hrtf: Hrtf {
+                model: *self.head_model.lock().unwrap_or_else(|e| e.into_inner()),
+            },
             version: PROFILE_VERSION,
             preset: None,
         };
@@ -1892,6 +2049,9 @@ struct State {
     /// The controls, and `depth`, the alias Set also takes.
     #[serde(with = "zbus::as_variant")]
     parameters: HashMap<String, f64>,
+    /// The HRTF head model, as SetHeadModel takes it.
+    #[serde(with = "zbus::as_variant")]
+    head_model: String,
     /// `node.name` of the default sink when it is a device, else "".
     #[serde(with = "zbus::as_variant")]
     device: String,
@@ -1969,6 +2129,24 @@ impl BigSoundService {
     async fn use_automatic(&self) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
             inner.use_automatic()?;
+            inner.remember_adjustment();
+            Ok(())
+        })
+        .await
+    }
+
+    /// Play head model `name` ("Neumann KU100", "KEMAR") on the device in
+    /// use; its graph loads again, so the sound pauses for a moment.
+    async fn set_head_model(&self, name: String) -> zbus::fdo::Result<()> {
+        let model = HeadModel::from_name(&name).ok_or_else(|| {
+            zbus::fdo::Error::InvalidArgs(format!(
+                "a head model is \"Neumann KU100\" or \"KEMAR\", not '{name}'"
+            ))
+        })?;
+        offload(&self.inner, move |inner| {
+            inner
+                .set_head_model(model)
+                .map_err(|e| zbus::fdo::Error::Failed(format!("{e:#}")))?;
             inner.remember_adjustment();
             Ok(())
         })
@@ -2544,6 +2722,7 @@ mod tests {
             match_patterns: vec![],
             priority: 0,
             params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
+            hrtf: Hrtf::default(),
             version,
             preset: None,
         }
@@ -2584,11 +2763,15 @@ mod tests {
             device: "bluez_output.AA_BB.1".into(),
             profile: profile.into(),
             changes: [("bigbass:mix".to_string(), 0.05)].into(),
+            head_model: Some(HeadModel::Kemar),
             chosen,
         };
+        // The head model goes with the changed controls.
         let restored = |entry: Option<adjustments::Adjustment>| {
             let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
-            (profile.name, profile.params["bigbass:mix"], chosen)
+            let mix = profile.params["bigbass:mix"];
+            assert_eq!(profile.hrtf.model == HeadModel::Kemar, mix == 0.05);
+            (profile.name, mix, chosen)
         };
         let plain = automatic.params["bigbass:mix"];
         let cases = [
@@ -2734,6 +2917,24 @@ mod tests {
     }
 
     #[test]
+    fn head_model_travels_by_name() {
+        let old = parse_preset(&preset_json("Old", 5, Some("fones"))).unwrap();
+        assert_eq!(old.hrtf.model, HeadModel::Ku100);
+        let mut kemar: serde_json::Value =
+            serde_json::from_str(&preset_json("Kemar", 6, Some("fones"))).unwrap();
+        kemar["hrtf"] = serde_json::json!({"model": "KEMAR"});
+        let preset = parse_preset(&kemar.to_string()).unwrap();
+        assert_eq!(preset.hrtf.model, HeadModel::Kemar);
+        let written = serde_json::to_string(&preset).unwrap();
+        assert!(written.contains(r#""hrtf":{"model":"KEMAR"}"#), "{written}");
+        kemar["hrtf"]["model"] = "Mine".into();
+        assert!(parse_preset(&kemar.to_string()).is_err());
+        for model in [HeadModel::Ku100, HeadModel::Kemar] {
+            assert_eq!(HeadModel::from_name(model.name()), Some(model));
+        }
+    }
+
+    #[test]
     fn import_rejects_invalid_presets() {
         let mut out_of_range: serde_json::Value =
             serde_json::from_str(&preset_json("Loud", 5, Some("tv"))).unwrap();
@@ -2747,7 +2948,10 @@ mod tests {
         unknown["params"]["bigloud:mystery"] = 1.0.into();
         for (json, why) in [
             ("[]".to_string(), "not a BigSound preset"),
-            (preset_json("Next", 6, Some("tv")), "newer BigSound"),
+            (
+                preset_json("Next", PROFILE_VERSION + 1, Some("tv")),
+                "newer BigSound",
+            ),
             (preset_json("No base", 5, None), "no target"),
             (
                 preset_json("Car", 5, Some("carro")),
@@ -2948,7 +3152,10 @@ mod tests {
     fn saved_profile_gains_a_base() {
         let mut old = profile("Mine", 4, &[]);
         migrate_saved_profile(&mut old);
-        assert_eq!((old.base, old.version), (Some(Target::Caixas), 5));
+        assert_eq!(
+            (old.base, old.version),
+            (Some(Target::Caixas), PROFILE_VERSION)
+        );
         let mut current = Profile {
             base: Some(Target::Fones),
             ..profile("Mine", 5, &[])
