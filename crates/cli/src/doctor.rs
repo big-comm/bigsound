@@ -58,7 +58,7 @@ fn env_dirs(name: &str, default: &str) -> Vec<PathBuf> {
 /// fragments from the user's, the system's and the data directories, scripts
 /// from the user's and the data directories. The first copy found is used.
 fn search_order(file: &str) -> Vec<PathBuf> {
-    let data = env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
+    let data_dirs = env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
     let mut dirs = if file == DROP_IN {
         let mut dirs = vec![env_dir("XDG_CONFIG_HOME", ".config")];
         dirs.extend(env_dirs("XDG_CONFIG_DIRS", "/etc/xdg"));
@@ -67,7 +67,7 @@ fn search_order(file: &str) -> Vec<PathBuf> {
     } else {
         vec![env_dir("XDG_DATA_HOME", ".local/share")]
     };
-    dirs.extend(data);
+    dirs.extend(data_dirs);
     dirs.push("/usr/share".into());
     let mut paths: Vec<PathBuf> = Vec::new();
     for path in dirs.into_iter().map(|dir| dir.join(file)) {

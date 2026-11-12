@@ -59,14 +59,14 @@ impl From<Error> for zbus::fdo::Error {
 
 /// `$XDG_DATA_HOME/bigsound/hrtf`, as `processing.lua` resolves it.
 pub fn dir() -> PathBuf {
-    let data = std::env::var_os("XDG_DATA_HOME")
+    let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into()))
                 .join(".local/share")
         });
-    data.join("bigsound").join("hrtf")
+    data_home.join("bigsound").join("hrtf")
 }
 
 pub fn valid_sha256(text: &str) -> bool {
@@ -325,13 +325,13 @@ mod tests {
     /// The four paths of a WAV file `hrir::wav` writes.
     fn read_wav(path: &Path) -> hrir::Paths {
         let bytes = std::fs::read(path).unwrap();
-        let data = bytes
+        let samples_start = bytes
             .windows(4)
             .position(|chunk| chunk == b"data")
             .expect("a data chunk")
             + 8;
         let mut paths: hrir::Paths = Default::default();
-        for (k, sample) in bytes[data..].as_chunks::<4>().0.iter().enumerate() {
+        for (k, sample) in bytes[samples_start..].as_chunks::<4>().0.iter().enumerate() {
             paths[k % 4].push(f64::from(f32::from_le_bytes(*sample)));
         }
         paths

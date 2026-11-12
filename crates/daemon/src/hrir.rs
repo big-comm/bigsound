@@ -697,8 +697,7 @@ mod tests {
         assert_eq!(&bytes[20..24], &[3, 0, 4, 0]);
         assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 48000);
         assert_eq!(&bytes[32..36], &[16, 0, 32, 0]);
-        let data = &bytes[bytes.len() - 32..];
-        let samples: Vec<f32> = data
+        let samples: Vec<f32> = bytes[bytes.len() - 32..]
             .chunks(4)
             .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
             .collect();

@@ -2144,7 +2144,7 @@ fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
     }
     let not_preset = |e: serde_json::Error| format!("not a BigSound preset: {e}");
     let mut value: serde_json::Value = serde_json::from_str(json).map_err(not_preset)?;
-    let data = match value
+    let sofa_base64 = match value
         .pointer_mut("/hrtf/sofa")
         .and_then(|sofa| sofa.as_object_mut())
     {
@@ -2155,7 +2155,7 @@ fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
         },
         None => None,
     };
-    if json.len() - data.as_ref().map_or(0, String::len) > 65536 {
+    if json.len() - sofa_base64.as_ref().map_or(0, String::len) > 65536 {
         return Err("a preset file holds at most 64 KiB besides its SOFA file".into());
     }
     let imported: Profile = serde_json::from_value(value).map_err(not_preset)?;
@@ -2164,7 +2164,7 @@ fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
             if !heads::valid_name(&sofa.name) || !heads::valid_sha256(&sofa.sha256) {
                 return Err("the SOFA file's name or sha256 in 'hrtf.sofa' is invalid".into());
             }
-            let bytes = data.map(|data| glib::base64_decode(&data));
+            let bytes = sofa_base64.map(|text| glib::base64_decode(&text));
             if bytes.as_ref().is_some_and(|bytes| {
                 bytes.len() > heads::FILE_LIMIT || heads::sha256(bytes) != sofa.sha256
             }) {

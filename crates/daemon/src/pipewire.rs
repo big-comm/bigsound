@@ -52,7 +52,7 @@ struct Object {
     #[serde(rename = "type")]
     kind: String,
     #[serde(default)]
-    info: Option<Info>,
+    info: Option<ObjectInfo>,
     /// Metadata objects keep their properties and entries out of `info`.
     #[serde(default)]
     props: HashMap<String, serde_json::Value>,
@@ -61,7 +61,7 @@ struct Object {
 }
 
 #[derive(Deserialize)]
-struct Info {
+struct ObjectInfo {
     #[serde(default)]
     props: HashMap<String, serde_json::Value>,
     #[serde(default)]
