@@ -27,9 +27,14 @@ output the test reads. `LADSPA_PATH` points PipeWire at the plugins under
 test: a device graph loads plugins only from the LADSPA search path.
 
 The session test (`scripts/test-session.py`) requires the daemon to answer
-within one second of starting, then checks every control and profile in the
-live graph, invalid input, concurrent writes and a failed write that leaves
-the confirmed controls in place. It removes and recreates the device 26
+within one second of starting, then checks every control, the depth alias
+and every profile in the live graph, Automático against a chosen profile and
+an output taken for a headphone, presets (a Unicode name, rename in place,
+import with a name clash and a rejected file, a path-like name kept in the
+profiles directory), invalid input, concurrent writes and a failed write
+that leaves the confirmed controls in place. Profiles installed on the host
+in `/usr/share/bigsound/profiles` load too, so the test requires the bundled
+ones among those listed. It removes and recreates the device 26
 times, as a reconnecting Bluetooth device would, and requires each new
 graph to hold the controls again. Through the pipe sink it captures the
 processed audio across all profiles, the impulse responses of every HRTF
@@ -44,7 +49,8 @@ second, several of the daemon's 250 ms event batches: the application plays
 on the device chosen in the sound menu, its profile is active, no BigSound
 sink exists, and every other device's graph holds that device's own
 profile. It covers sound-menu switches, a Bluetooth device appearing and
-reconnecting, the USB microphone not taking the output, controls adjusted
+reconnecting, the Bluetooth speaker taken for a headphone (Automático then
+picks Headphones), the USB microphone not taking the output, controls adjusted
 per device across a daemon restart, the daemon adopting the processing node
 it finds, and turning processing off and on while the tone plays: the
 laptop output goes dry at the tone's own level and back to the processed
@@ -91,13 +97,13 @@ when it starts before WirePlumber has created BigSound's metadata.
 | Layer | Evidence | Limit |
 |---|---|---|
 | Unit tests | filters, delay, peak safety, invalid values, subprocess deadlines, persistence and control validation | deterministic inputs, not all numerical possibilities |
-| Full DSP chain | all 15 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling; Studio Reference passes a clipped master bit for bit, delayed | the Rust modules only; the HRTF stage runs in PipeWire. The chain check uses sample peaks; true peaks are checked per module |
+| Full DSP chain | all 6 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling; Studio Reference passes a clipped master bit for bit, delayed | the Rust modules only; the HRTF stage runs in PipeWire. The chain check uses sample peaks; true peaks are checked per module |
 | DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigEq magnitude within 0.1 dB of the cookbook bands at 48 and 44.1 kHz, gain changes without a step; BigLoud clean bass under compression, true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase, the lookahead bound at limiter releases of 5, 10, 50 and 200 ms, a release change without a gain step, and the makeup expander: a −60 dBFS floor keeps its level, quiet notes keep a steady gain and a fade does not pump | steady test tones, not programme material |
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls, concurrent requests, profile persistence, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
-| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
+| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files, BigEq's live response | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and private X11 2× captures with mode/profile synchronization; write coalescence/order unit tests | no comprehensive accessibility, visual or prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 

@@ -132,7 +132,8 @@ O BigSound processa a saída padrão do sistema, a escolhida no menu de som:
 trocar de dispositivo ali troca o dispositivo processado, e conectar ou
 desconectar um dispositivo segue a política do sistema (WirePlumber). Cada
 troca aplica o perfil do tipo de dispositivo (Laptop Speaker, Headphones,
-Bluetooth, HDMI / TV ou o perfil BigSound). Os demais dispositivos também
+Bluetooth, HDMI / TV ou o perfil BigSound), ou o que você escolheu para
+aquele dispositivo (veja [Perfis](#perfis)). Os demais dispositivos também
 carregam a cadeia, cada um com o seu perfil, para o caso de um aplicativo
 tocar direto neles. Saídas virtuais (filtros, loopbacks, rede) não são
 processadas; se uma delas for a saída padrão, a interface diz isso.
@@ -160,27 +161,38 @@ Se o daemon não responde, a janela mostra **serviço do BigSound
 indisponível** no lugar dos controles, com o comando que o inicia; os
 controles voltam sozinhos quando ele responde.
 
-| Objetivo | Perfil |
-|---|---|
-| Uso geral | BigSound |
-| Escuta de referência | Studio Reference |
-| Realce contido | Audiophile |
-| Alto-falantes pequenos | Laptop Speaker |
-| Fones | Headphones |
-| Fones com caráter de cinema | Headphones - Cinema |
-| Bluetooth | Bluetooth |
-| TV / monitor externo | HDMI / TV |
-| Cinema estéreo | Atmos / Cinema |
-| Jogos | Gaming |
-| Voz e diálogos | Voice / Podcast |
-| Realce intenso | Punchy |
-| Grave intenso | Bass Heavy |
-| Escuta discreta | Late Night |
-| Gravações ao vivo | Live / Concert |
+### Perfis
+
+Há 6 perfis, um por tipo de dispositivo (o campo `base` do perfil):
+
+| Otimizado para | `base` | Perfil |
+|---|---|---|
+| Alto-falantes do notebook | `notebook` | Laptop Speaker |
+| Fones de ouvido | `fones` | Headphones |
+| Caixa Bluetooth | `bluetooth` | Bluetooth |
+| TV ou monitor | `tv` | HDMI / TV |
+| Caixas de som (e o que nenhum outro reconhece) | `caixas` | BigSound |
+| Neutro | `neutro` | Studio Reference |
 
 Esses nomes são os identificadores usados na CLI; a interface os traduz.
-Há 15 perfis. Quatro perfis de dispositivo e o fallback permitem seleção
-automática conforme a saída.
+Em **Automático**, o padrão, cada dispositivo toca o perfil do seu tipo.
+Aplicar um perfil (`bigsound profile apply`) é uma escolha sua para aquele
+dispositivo, lembrada até `bigsound profile auto` voltar ao Automático.
+Uma saída Bluetooth que não se declara fone é tomada por caixa; se for um
+fone, `bigsound device headphone <saída>` faz o Automático escolher
+Headphones para ela, e `bigsound status` lembra disso enquanto ninguém
+responde.
+
+A **profundidade** (`depth`) tem quatro valores: 0 desligada, 1 Suave
+(crossfeed), 2 Natural e 3 Intensa (os dois modos de HRTF). Os perfis de
+dispositivo começam em Intensa; Studio Reference, desligada.
+
+Os ajustes do momento se guardam como **preset** com qualquer nome de até 64
+caracteres; o preset lembra o tipo de dispositivo em uso como `base`. O
+arquivo de um preset é `~/.config/bigsound/profiles/99-user-<nome>.json`,
+com o nome em minúsculas, só letras e números ligados por `-`; o nome
+exibido fica dentro do JSON. Importar um preset com um nome que já existe
+acrescenta " (2)".
 
 ```bash
 bigsound status
@@ -188,11 +200,15 @@ bigsound enable
 bigsound disable
 bigsound show
 bigsound profile list
-bigsound profile apply "Voice / Podcast"
+bigsound profile apply Headphones
+bigsound profile auto
+bigsound set depth 1
 bigsound set bigclarity:mix 0.2
-bigsound set bighrtf:mode 1
 bigsound set bigeq:1k 3
-bigsound profile save "Meu ajuste"
+bigsound profile save "Filmes no sofá"
+bigsound profile rename "Filmes no sofá" "Filmes"
+bigsound profile import Filmes.bigsound.json
+bigsound device headphone bluez_output.00_1B_66_A1_B2_C3.1
 bigsound doctor
 ```
 
@@ -224,7 +240,10 @@ vence onde os dois reconhecem o dispositivo.
 
 Ajustes feitos num perfil ficam com o dispositivo em que foram feitos: ao
 voltar a ouvir nele (outra saída, reinício do daemon ou da sessão), o
-BigSound reaplica o perfil escolhido com os controles alterados. São
+BigSound reaplica o perfil, escolhido ou automático, com os controles
+alterados. Se você escolheu um perfil que deixou de existir, ou o Automático
+passa a escolher outro, o dispositivo toca o perfil do Automático sem os
+ajustes. São
 lembrados os 16 dispositivos ajustados mais recentemente, em
 `~/.config/bigsound/device-controls.json`; só as diferenças em relação ao
 perfil são guardadas, então os demais controles acompanham atualizações do
@@ -322,8 +341,8 @@ do sistema continua sendo aplicado pelo próprio dispositivo, no mixer de
 hardware quando ele existe, uma única vez. A liberação do limitador (5–200 ms) é o tempo que o volume leva para
 voltar depois de um pico: mais curta, a música soa mais densa e alta, com os
 instrumentos baixos mais à frente; mais longa, soa mais limpa. Os perfis usam
-10 ms; Punchy e Bass Heavy, que mantêm o limiter trabalhando sobre grave
-forte, usam 25 ms para não distorcer o grave. Os
+10 ms; um limiter que trabalha sobre grave forte pede uns 25 ms para não
+distorcer o grave. Os
 harmônicos de BigBass e BigClarity vêm de polinômios de Chebyshev sobre a
 banda normalizada, sem intermodulação; o BigClarity limita a banda a um
 quarto da taxa de amostragem, então o 2º harmônico não sofre aliasing.
@@ -333,8 +352,8 @@ mixer embutido do PipeWire troca os ganhos de uma vez, então o daemon passa
 de um modo de espacialização a outro em 16 passos (cerca de 0,4 s).
 Largura acima de 1,5 pode alterar a fase de material panoramizado. O atraso
 do crossfeed (0–300 µs) soma-se ao atraso do próprio filtro de sombra da
-cabeça; crossfeed não é decodificação surround e só está ativo no perfil
-Audiophile.
+cabeça; crossfeed não é decodificação surround e é a profundidade Suave
+(quantidade 0,4, corte em 720 Hz, 69 µs).
 
 A espacialização simula duas caixas à frente com as respostas medidas na
 cabeça artificial Neumann KU100 do banco SADIE II (Universidade de York,
@@ -345,10 +364,9 @@ fones: grave mono e encorpado, médios recuados em 700 Hz–1 kHz, presença e
 brilho realçados. O perfil Headphones usa o modo intenso com o equalizador
 na curva de referência e desliga grave sintético, exciter, crossfeed e
 compressão; o limiter continua como proteção, com teto de 0 dBTP e
-liberação de 10 ms. Headphones - Cinema também usa
-o modo intenso; os demais perfis deixam a espacialização desligada e o
-equalizador plano.
-**Atmos / Cinema** é um preset estéreo, sem decodificação Dolby Atmos.
+liberação de 10 ms. Os demais perfis de dispositivo também usam o modo
+intenso, com o equalizador plano; Studio Reference deixa a espacialização
+desligada.
 Processamento de Bluetooth não recupera informação descartada pelo codec.
 
 Perfis salvos antes desta versão guardavam o atraso total do crossfeed; ao
@@ -356,7 +374,9 @@ carregá-los, o BigSound subtrai o atraso do filtro (280 µs com corte em
 700 Hz viram 53 µs). Perfis salvos antes da espacialização carregam com ela
 desligada e o equalizador plano. Perfis salvos e ajustes por dispositivo
 anteriores ao controle de liberação do limitador carregam com 50 ms, a
-liberação que tocavam.
+liberação que tocavam. Presets salvos antes do campo `base` carregam com
+`caixas`, e ajustes por dispositivo anteriores ao Automático contam como
+escolha sua quando o perfil difere do que o Automático escolhe.
 
 ## Desenvolvimento e validação
 
