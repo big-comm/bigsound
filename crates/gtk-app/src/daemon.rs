@@ -25,8 +25,20 @@ pub struct State {
     pub profile: String,
     #[serde(with = "zbus::as_variant")]
     pub profile_modified: bool,
+    /// `escolher` when the person chose `profile` for the device in use,
+    /// `auto` while it plays what Automático picks.
+    #[serde(with = "zbus::as_variant")]
+    pub mode: String,
+    /// What Automático picks for the device in use, whatever the person
+    /// chose; "" without a device.
+    #[serde(with = "zbus::as_variant")]
+    pub auto_profile: String,
+    /// Bundled profiles and user presets.
     #[serde(with = "zbus::as_variant")]
     pub profiles: Vec<String>,
+    #[serde(with = "zbus::as_variant")]
+    pub user_profiles: Vec<String>,
+    /// The controls, and `depth`: 0 off, 1 Suave, 2 Natural, 3 Intensa.
     #[serde(with = "zbus::as_variant")]
     pub parameters: HashMap<String, f64>,
     /// `node.name` of the default sink when it is a sound card or
@@ -35,6 +47,11 @@ pub struct State {
     pub device: String,
     #[serde(with = "zbus::as_variant")]
     pub device_description: String,
+    #[serde(with = "zbus::as_variant")]
+    pub device_bluetooth: bool,
+    /// Ask whether the Bluetooth device in use is a headphone.
+    #[serde(with = "zbus::as_variant")]
+    pub asks_headphones: bool,
     /// Labels of the plugin instances that failed and pass their audio
     /// through unprocessed.
     #[serde(with = "zbus::as_variant")]
@@ -75,9 +92,18 @@ pub struct VoiceStream {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[expect(dead_code, reason = "wraps daemon methods no page calls yet")]
 pub enum Command {
     Set(&'static str, f64),
     Profile(String),
+    Automatic,
+    SaveProfile(String),
+    RenameProfile(String, String),
+    DeleteProfile(String),
+    /// An output's `node.name`, and whether Automático takes it for a
+    /// headphone.
+    Headphone(String, bool),
+    DismissKindPrompt(String),
     Enabled(bool),
     VoiceStream(u64, bool),
     VoiceProgram(String, bool),
@@ -143,6 +169,15 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
     match command {
         Command::Set(name, value) => proxy.call("Set", &(name, value)).await,
         Command::Profile(name) => proxy.call("ApplyProfile", &(name,)).await,
+        Command::Automatic => proxy.call("UseAutomatic", &()).await,
+        Command::SaveProfile(name) => proxy.call("SaveProfile", &(name,)).await,
+        Command::RenameProfile(old, new) => proxy.call("RenameProfile", &(old, new)).await,
+        Command::DeleteProfile(name) => proxy.call("DeleteProfile", &(name,)).await,
+        Command::Headphone(device, headphone) => {
+            let kind = if headphone { "headphone" } else { "" };
+            proxy.call("SetDeviceKind", &(device, kind)).await
+        }
+        Command::DismissKindPrompt(device) => proxy.call("DismissKindPrompt", &(device,)).await,
         Command::Enabled(enabled) => proxy.call("SetEnabled", &(enabled,)).await,
         Command::VoiceStream(serial, on) => proxy.call("SetVoiceCleanup", &(serial, on)).await,
         Command::VoiceProgram(program, remembered) => {
@@ -150,6 +185,19 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
         }
         Command::VoiceSetting(name, value) => proxy.call("SetVoiceSetting", &(name, value)).await,
     }
+}
+
+/// Add the preset a file holds; the daemon answers with the name it took.
+#[expect(dead_code, reason = "wraps a daemon method no page calls yet")]
+pub async fn import_profile(proxy: &Proxy<'_>, json: &str) -> zbus::Result<String> {
+    proxy.call("ImportProfile", &(json,)).await
+}
+
+/// A profile as JSON, with its `base` target and the values `Restaurar`
+/// returns to.
+#[expect(dead_code, reason = "wraps a daemon method no page calls yet")]
+pub async fn profile(proxy: &Proxy<'_>, name: &str) -> zbus::Result<String> {
+    proxy.call("GetProfile", &(name,)).await
 }
 
 pub async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
