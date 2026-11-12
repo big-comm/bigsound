@@ -27,6 +27,7 @@ mod graph;
 mod meter;
 mod route;
 mod runtime;
+mod tone;
 
 pub use classify::{Finding, Journey, Origin, Recording};
 pub use graph::{
@@ -35,6 +36,7 @@ pub use graph::{
 };
 pub use route::{Availability, BluetoothCodec, Iec958Codec, Profile, Route, Volume};
 pub use runtime::{AudioCommand, AudioEvent};
+pub use tone::TEST_TONE_NODE;
 
 use std::thread::JoinHandle;
 

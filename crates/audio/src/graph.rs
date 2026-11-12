@@ -168,18 +168,20 @@ pub struct Node {
 }
 
 impl Node {
-    /// Whether this node belongs to BigSound itself: a meter.
+    /// Whether this node belongs to BigSound itself: a meter or the test tone.
     ///
-    /// The only nodes the recording lists may hide, and they hide them by
+    /// The only nodes the stream lists may hide, and they hide them by
     /// identity rather than by guessing from a name: a generic
     /// "looks like a monitor" rule would hide somebody else's recorder too.
     ///
     /// **The name is the fallback for a node whose properties have not arrived**,
-    /// and it has to be the name we actually publish: [`crate::meter`] names every
-    /// tap `bigsound.meter`, with no suffix.
+    /// and it has to be a name we actually publish: [`crate::meter`] names every
+    /// tap `bigsound.meter`, and the tone is [`crate::TEST_TONE_NODE`].
     #[must_use]
     pub fn is_ours(&self, our_app_id: &str) -> bool {
-        self.app_id.as_deref() == Some(our_app_id) || self.name.starts_with("bigsound.meter")
+        self.app_id.as_deref() == Some(our_app_id)
+            || self.name == "bigsound.meter"
+            || self.name == crate::TEST_TONE_NODE
     }
 }
 

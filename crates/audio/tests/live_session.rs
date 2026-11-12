@@ -345,6 +345,49 @@ fn core_survives_pipewire_restart() {
     });
     assert_eq!(graph.pinned_to(recorder), None);
 
+    // A tone on the right channel of the speakers, heard by their meter: one
+    // link, into the FR port and no other, and gone again by itself.
+    audio.send(AudioCommand::WatchLevels {
+        nodes: vec![(speakers, true)],
+    });
+    audio.send(AudioCommand::SetMuted {
+        node: speakers,
+        muted: false,
+    });
+    audio.send(AudioCommand::TestTone {
+        device: speakers,
+        position: pipewire::spa::sys::SPA_AUDIO_CHANNEL_FR,
+    });
+    let graph = wait_for_graph(&audio, "the tone to be linked", |graph| {
+        named(graph, bigsound_audio::TEST_TONE_NODE)
+            .is_some_and(|tone| graph.links_out_of(tone.id).next().is_some())
+    });
+    let tone = named(&graph, bigsound_audio::TEST_TONE_NODE).expect("waited for it");
+    let channels: Vec<Option<&str>> = graph
+        .links_out_of(tone.id)
+        .map(|link| {
+            assert_eq!(link.input_node, speakers);
+            graph
+                .port(link.input_port)
+                .and_then(|port| port.channel.as_deref())
+        })
+        .collect();
+    assert_eq!(channels, vec![Some("FR")]);
+    assert!(tone.is_ours(bigsound_audio::OUR_APP_ID));
+    wait_for(&audio, "the tone on the speakers' meter", |event| {
+        matches!(event, AudioEvent::Level { node, peak } if node == speakers && peak > 0.1)
+            .then_some(())
+    });
+    wait_for_graph(&audio, "the tone to stop by itself", |graph| {
+        named(graph, bigsound_audio::TEST_TONE_NODE).is_none()
+    });
+
+    // An empty list closes every tap.
+    audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
+    wait_for_graph(&audio, "the meter to close", |graph| {
+        named(graph, "bigsound.meter").is_none()
+    });
+
     // Scenario J: the server goes away and comes back. The old ids are handed
     // out again to different objects, so the reading has to be rebuilt and not
     // merged.

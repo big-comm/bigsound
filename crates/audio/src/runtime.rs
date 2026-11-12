@@ -189,6 +189,16 @@ pub enum AudioCommand {
         /// The codec's [`crate::BluetoothCodec::id`].
         codec: u32,
     },
+    /// Play a one-second tone on one channel of an output, a low one on the
+    /// subwoofer. It stops by itself; a new one replaces any still playing.
+    /// While it plays the graph has a node named [`crate::TEST_TONE_NODE`].
+    TestTone {
+        /// The output, as the last [`Graph`] numbered it.
+        device: GlobalId,
+        /// The channel, by SPA's `SPA_AUDIO_CHANNEL_*` number, as in
+        /// [`crate::Volume::positions`].
+        position: u32,
+    },
     /// Take a stream off the server. Not a mute: the program loses the stream
     /// and decides for itself what to do next.
     End {
@@ -245,6 +255,14 @@ struct Building {
     /// only on the client, never on the node it records with, and without this
     /// the taskbar could not tell which window is using the microphone.
     client_pids: RefCell<HashMap<GlobalId, u32>>,
+    /// The test tone playing, with its number; at most one at a time.
+    tone: RefCell<Option<(u64, crate::tone::Tone)>>,
+    /// The number of the last tone started.
+    tones: Cell<u64>,
+    /// Where a tone reports that it is over. The tone cannot drop its own
+    /// stream from inside the stream's callback, so the report comes back
+    /// through the loop and the tone is dropped there.
+    tone_done: pw::channel::Sender<u64>,
 }
 
 impl Building {
@@ -365,6 +383,7 @@ pub(crate) fn run(
         move |_| mainloop.quit()
     });
 
+    let (tone_done, tone_over) = pw::channel::channel::<u64>();
     let building = Rc::new(Building {
         graph: RefCell::new(Graph::default()),
         dirty: Cell::new(false),
@@ -374,6 +393,19 @@ pub(crate) fn run(
         registry: RefCell::new(None),
         meters: crate::meter::Meters::default(),
         client_pids: RefCell::new(HashMap::new()),
+        tone: RefCell::new(None),
+        tones: Cell::new(0),
+        tone_done,
+    });
+    let _tones = tone_over.attach(mainloop.loop_(), {
+        let building = building.clone();
+        move |over| {
+            let playing = building.tone.borrow().as_ref().map(|(tone, _)| *tone);
+            // A report from a tone already replaced by a newer one.
+            if playing == Some(over) {
+                building.tone.replace(None);
+            }
+        }
     });
     let _commands = commands.attach(mainloop.loop_(), {
         let mainloop = mainloop.clone();
@@ -418,6 +450,7 @@ pub(crate) fn run(
         building.graph.replace(Graph::default());
         building.watched.borrow_mut().clear();
         building.meters.clear();
+        building.tone.replace(None);
         building.core.replace(None);
         building.registry.replace(None);
         building.dirty.set(false);
@@ -690,12 +723,50 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 _ => log::info!("audio: card {card} does not offer codec {codec}"),
             }
         }
+        AudioCommand::TestTone { device, position } => test_tone(building, *device, *position),
         AudioCommand::End { node } => {
             if let Some(registry) = building.registry.borrow().as_ref() {
                 let _ = registry.destroy_global(*node);
             }
         }
         AudioCommand::Shutdown => {}
+    }
+}
+
+/// Start a tone on one channel of one output, in place of any still playing.
+///
+/// A channel the output does not have is refused: with no port of that
+/// position to link to, the tone would play nowhere.
+fn test_tone(building: &Building, device: GlobalId, position: u32) {
+    let target = {
+        let graph = building.graph.borrow();
+        let has_channel = graph.volume_of(device).is_none_or(|volume| {
+            volume.positions.is_empty() || volume.positions.contains(&position)
+        });
+        graph
+            .node(device)
+            .filter(|node| node.kind == NodeKind::Sink && has_channel)
+            .and_then(|node| node.serial)
+    };
+    let core = building.core.borrow().clone();
+    let (Some(target), Some(core)) = (target, core) else {
+        log::info!("audio: no channel {position} on output {device} to test");
+        return;
+    };
+    building.tone.replace(None);
+    let tone = building.tones.get() + 1;
+    building.tones.set(tone);
+    match crate::tone::Tone::play(
+        &core,
+        &target.to_string(),
+        position,
+        tone,
+        building.tone_done.clone(),
+    ) {
+        Ok(playing) => {
+            building.tone.replace(Some((tone, playing)));
+        }
+        Err(error) => log::info!("audio: no test tone on {device}: {error}"),
     }
 }
 
