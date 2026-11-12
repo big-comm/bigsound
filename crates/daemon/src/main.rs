@@ -40,7 +40,6 @@
 //!   SetDeviceKind(device, kind)  → "headphone": Automático takes the output
 //!                                  for one; "": for what it declares
 //!   DismissKindPrompt(device)    → stop asking whether it is a headphone
-//!   GetEnabled() → bool          → whether BigSound processes system audio
 //!   SetEnabled(bool)             → turn processing on/off
 //!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
 //!   SetVoiceProgram(name, bool)  → clean a program's streams from now on
@@ -2495,11 +2494,6 @@ impl BigSoundService {
     /// `GetState` would answer differently than before this signal.
     #[zbus(signal)]
     async fn state_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
-
-    /// Whether BigSound processes system audio.
-    fn get_enabled(&self) -> bool {
-        self.inner.enabled.load(Ordering::Acquire)
-    }
 
     #[zbus(property)]
     fn active_profile(&self) -> String {
