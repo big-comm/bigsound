@@ -34,7 +34,9 @@ pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
 };
-pub use route::{Availability, BluetoothCodec, Iec958Codec, Profile, Route, Volume};
+pub use route::{
+    Availability, BluetoothCodec, Iec958Codec, Profile, Route, Volume, channel_abbreviation,
+};
 pub use runtime::{AudioCommand, AudioEvent};
 pub use tone::TEST_TONE_NODE;
 

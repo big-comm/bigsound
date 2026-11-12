@@ -1247,6 +1247,7 @@ mod finding_tests {
             description: String::from("Sony WH-1000XM5"),
             form_factor: Some(String::from("headset")),
             bus: Some(String::from("bluetooth")),
+            mixer_name: None,
         });
         graph.upsert_profile(
             50,

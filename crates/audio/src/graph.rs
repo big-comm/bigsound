@@ -247,6 +247,9 @@ pub struct Device {
     pub form_factor: Option<String>,
     /// `device.bus`: `bluetooth`, `usb`, `pci`…
     pub bus: Option<String>,
+    /// `alsa.mixer_name`: the codec chip of an HDA card, "Realtek ALC897". A USB
+    /// card says "USB Mixer" here, which names nothing.
+    pub mixer_name: Option<String>,
 }
 
 /// One link, kept with its ports so a monitor path can be told from a normal one.
@@ -345,6 +348,9 @@ pub struct Graph {
     /// A node's own level, for the nodes that keep one: streams, loopbacks,
     /// filter outputs. Hardware keeps its level on the route instead.
     volumes: HashMap<GlobalId, Volume>,
+    /// What a recording of an output hears: the level of its monitor ports,
+    /// which a node keeps apart from its own level.
+    monitor_volumes: HashMap<GlobalId, Volume>,
     /// What the session manager currently calls the default output and input.
     /// Names, because that is what the metadata carries and what a write has to
     /// send back.
@@ -366,6 +372,9 @@ pub struct Graph {
     /// whole every time the server re-describes it, which would drop the
     /// override a moment after it arrived.
     targets: HashMap<GlobalId, String>,
+    /// WirePlumber's settings as `sm-settings` holds them: every key
+    /// with its JSON value, defaults included.
+    settings: HashMap<String, String>,
 }
 
 /// How far a walk may go before the graph is assumed to be lying.
@@ -540,6 +549,23 @@ impl Graph {
         true
     }
 
+    /// Record the level of a node's monitor ports, and say whether it differs
+    /// from the one kept.
+    pub fn set_monitor_volume(&mut self, node: GlobalId, volume: Volume) -> bool {
+        if self.monitor_volumes.get(&node) == Some(&volume) {
+            return false;
+        }
+        self.monitor_volumes.insert(node, volume);
+        true
+    }
+
+    /// What a program recording this output hears of it: the level of its
+    /// monitor ports, independent of what the output plays.
+    #[must_use]
+    pub fn monitor_volume_of(&self, node: GlobalId) -> Option<&Volume> {
+        self.monitor_volumes.get(&node)
+    }
+
     /// Name the default output; `None` forgets it.
     pub fn set_default_sink(&mut self, name: Option<String>) {
         self.default_sink = name;
@@ -595,6 +621,21 @@ impl Graph {
                     }
             })
             .map(|node| node.id)
+    }
+
+    /// Note one of WirePlumber's settings, or its removal.
+    pub fn set_setting(&mut self, key: &str, value: Option<String>) {
+        match value {
+            Some(value) => self.settings.insert(key.to_owned(), value),
+            None => self.settings.remove(key),
+        };
+    }
+
+    /// A boolean setting of WirePlumber, `None` when this version does not
+    /// have it.
+    #[must_use]
+    pub fn setting(&self, key: &str) -> Option<bool> {
+        self.settings.get(key)?.trim().parse().ok()
     }
 
     /// The output everything plays to unless it said otherwise.
@@ -653,6 +694,7 @@ impl Graph {
         self.ports.remove(&id);
         self.links.remove(&id);
         self.volumes.remove(&id);
+        self.monitor_volumes.remove(&id);
         self.devices.remove(&id);
         // The override belongs to the stream. Left behind, it would answer for
         // whatever node the server numbers next with this id.

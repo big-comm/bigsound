@@ -565,6 +565,7 @@ mod outputs {
             description: String::from("Áudio interno"),
             form_factor: Some(String::from("internal")),
             bus: Some(String::from("pci")),
+            mixer_name: None,
         });
         assert_eq!(
             graph.outputs().len(),

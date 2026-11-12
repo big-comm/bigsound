@@ -443,3 +443,58 @@ fn core_survives_pipewire_restart() {
         rebuilt.nodes().count()
     );
 }
+
+#[test]
+fn settings_and_monitor_writes_land() {
+    const MONO: &str = "node.features.audio.mono";
+    if private_pipewire().is_none() {
+        eprintln!("SKIP: not inside scripts/audio-session.sh --fixtures");
+        return;
+    }
+    let audio = AudioConnection::spawn();
+    let graph = wait_for_graph(&audio, "the fixtures and the settings", |graph| {
+        named(graph, "test_speakers").is_some() && graph.setting(MONO).is_some()
+    });
+    let speakers = named(&graph, "test_speakers").expect("waited for it").id;
+    let mono = graph.setting(MONO).expect("waited for it");
+
+    // A setting is written where WirePlumber keeps it and read back from where
+    // its scripts read it.
+    for value in [!mono, mono] {
+        audio.send(AudioCommand::SetSetting {
+            key: MONO.to_owned(),
+            value,
+        });
+        wait_for_graph(&audio, "the setting", |graph| {
+            graph.setting(MONO) == Some(value)
+        });
+    }
+
+    // Silencing what an output plays for recording leaves the output playing.
+    audio.send(AudioCommand::SetMonitorMuted {
+        node: speakers,
+        muted: true,
+    });
+    let graph = wait_for_graph(&audio, "the monitor muted", |graph| {
+        graph
+            .monitor_volume_of(speakers)
+            .is_some_and(|level| level.muted)
+    });
+    assert!(
+        !graph.volume_of(speakers).expect("a level").muted,
+        "the output itself keeps playing"
+    );
+    assert!(
+        witness(&["pactl", "get-source-mute", "test_speakers.monitor"]).ends_with("yes"),
+        "pactl sees the monitor muted"
+    );
+    audio.send(AudioCommand::SetMonitorMuted {
+        node: speakers,
+        muted: false,
+    });
+    wait_for_graph(&audio, "the monitor back", |graph| {
+        graph
+            .monitor_volume_of(speakers)
+            .is_some_and(|level| !level.muted)
+    });
+}

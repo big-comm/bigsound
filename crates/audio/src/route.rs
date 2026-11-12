@@ -99,6 +99,30 @@ impl Volume {
     }
 }
 
+/// A channel position of [`Volume::positions`] as `audio.position` spells it:
+/// "FL", "LFE". `None` for the positions past 7.1 surround.
+#[must_use]
+pub fn channel_abbreviation(position: u32) -> Option<&'static str> {
+    use spa::sys::{
+        SPA_AUDIO_CHANNEL_FC, SPA_AUDIO_CHANNEL_FL, SPA_AUDIO_CHANNEL_FR, SPA_AUDIO_CHANNEL_LFE,
+        SPA_AUDIO_CHANNEL_MONO, SPA_AUDIO_CHANNEL_RC, SPA_AUDIO_CHANNEL_RL, SPA_AUDIO_CHANNEL_RR,
+        SPA_AUDIO_CHANNEL_SL, SPA_AUDIO_CHANNEL_SR,
+    };
+    Some(match position {
+        SPA_AUDIO_CHANNEL_MONO => "MONO",
+        SPA_AUDIO_CHANNEL_FL => "FL",
+        SPA_AUDIO_CHANNEL_FR => "FR",
+        SPA_AUDIO_CHANNEL_FC => "FC",
+        SPA_AUDIO_CHANNEL_LFE => "LFE",
+        SPA_AUDIO_CHANNEL_SL => "SL",
+        SPA_AUDIO_CHANNEL_SR => "SR",
+        SPA_AUDIO_CHANNEL_RC => "RC",
+        SPA_AUDIO_CHANNEL_RL => "RL",
+        SPA_AUDIO_CHANNEL_RR => "RR",
+        _ => return None,
+    })
+}
+
 /// Whether a socket or a profile is there to be used.
 ///
 /// **Tri-state, and the third state is the common one.** A card says `yes` for a
@@ -510,6 +534,49 @@ pub(crate) fn volume_from_props(props: &Object) -> Volume {
         }
     }
     volume
+}
+
+/// The level of a node's monitor ports in its `Props` param, `None` when the
+/// node has none.
+#[must_use]
+pub(crate) fn monitor_volume_from_pod(pod: &Pod) -> Option<Volume> {
+    let (_, value) =
+        spa::pod::deserialize::PodDeserializer::deserialize_any_from(pod.as_bytes()).ok()?;
+    let Value::Object(props) = value else {
+        return None;
+    };
+    let mut volume = Volume::default();
+    for property in &props.properties {
+        match (property.key, &property.value) {
+            (spa::sys::SPA_PROP_monitorVolumes, Value::ValueArray(ValueArray::Float(levels))) => {
+                volume.channels.clone_from(levels);
+            }
+            (spa::sys::SPA_PROP_monitorMute, Value::Bool(muted)) => volume.muted = *muted,
+            (spa::sys::SPA_PROP_channelMap, Value::ValueArray(ValueArray::Id(ids))) => {
+                volume.positions = ids.iter().map(|id| id.0).collect();
+            }
+            _ => {}
+        }
+    }
+    (!volume.channels.is_empty()).then_some(volume)
+}
+
+/// The bytes that set the level of a node's monitor ports.
+///
+/// # Errors
+/// As [`props_pod`].
+pub(crate) fn monitor_props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
+    serialize(&Value::Object(Object {
+        type_: spa::sys::SPA_TYPE_OBJECT_Props,
+        id: spa::sys::SPA_PARAM_Props,
+        properties: vec![
+            property(
+                spa::sys::SPA_PROP_monitorVolumes,
+                Value::ValueArray(ValueArray::Float(volume.channels.clone())),
+            ),
+            property(spa::sys::SPA_PROP_monitorMute, Value::Bool(volume.muted)),
+        ],
+    }))
 }
 
 /// Read a node's own `Props` param.

@@ -188,6 +188,40 @@ pub enum AudioCommand {
         /// The codec's [`crate::BluetoothCodec::id`].
         codec: u32,
     },
+    /// Change one of WirePlumber's boolean settings, such as
+    /// `node.features.audio.mono`, and keep it across restarts. The new value
+    /// arrives in [`Graph::setting`]; WirePlumber applies the ones it follows
+    /// at once.
+    SetSetting {
+        /// The setting's key, as `wpctl settings` lists it.
+        key: String,
+        /// Its new value.
+        value: bool,
+    },
+    /// Put an output's monitor at this percentage: how loud a program
+    /// recording that output hears it. What the output plays is untouched.
+    SetMonitorVolume {
+        /// The output, as the last [`Graph`] numbered it.
+        node: GlobalId,
+        /// 0–100, and up to [`crate::Volume::MAX_PERCENT`] beyond it.
+        percent: f64,
+    },
+    /// Silence an output's monitor, or let it back: a recording of that
+    /// output gets silence while the output still plays.
+    SetMonitorMuted {
+        /// The output, as the last [`Graph`] numbered it.
+        node: GlobalId,
+        /// `true` silences.
+        muted: bool,
+    },
+    /// Put exact linear levels on an output monitor's channels.
+    SetMonitorChannels {
+        /// The output, as the last [`Graph`] numbered it.
+        node: GlobalId,
+        /// One linear level per channel, kept under
+        /// [`crate::Volume::MAX_PERCENT`].
+        channels: Vec<f32>,
+    },
     /// Play a one-second tone on one channel of an output, a low one on the
     /// subwoofer. It stops by itself; a new one replaces any still playing.
     /// While it plays the graph has a node named [`crate::TEST_TONE_NODE`].
@@ -294,6 +328,8 @@ enum Watched {
     Metadata {
         _listener: pw::metadata::MetadataListener,
         proxy: pw::metadata::Metadata,
+        /// `metadata.name`: which of the server's metadata objects this is.
+        name: &'static str,
     },
 }
 
@@ -569,8 +605,20 @@ fn connect(
                         }
                         false
                     }
-                    ObjectType::Metadata if props.get("metadata.name") == Some("default") => {
-                        watch_defaults(&building, &core, &registry, global);
+                    ObjectType::Metadata => {
+                        match props.get("metadata.name") {
+                            Some("default") => watch_defaults(&building, &core, &registry, global),
+                            Some("sm-settings") => {
+                                watch_settings(&building, &core, &registry, global);
+                            }
+                            Some("persistent-sm-settings") => hold_metadata(
+                                &building,
+                                &registry,
+                                global,
+                                "persistent-sm-settings",
+                            ),
+                            _ => {}
+                        }
                         false
                     }
                     _ => false,
@@ -719,6 +767,46 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 _ => log::info!("audio: card {card} does not offer codec {codec}"),
             }
         }
+        // The persistent object is the one `wpctl settings --save` writes:
+        // WirePlumber stores it and copies it into `sm-settings`, which is what
+        // its scripts and this crate read.
+        AudioCommand::SetSetting { key, value } => {
+            with_metadata(building, "persistent-sm-settings", |metadata| {
+                metadata.set_property(
+                    0,
+                    key,
+                    Some("Spa:String:JSON"),
+                    Some(if *value { "true" } else { "false" }),
+                );
+            });
+        }
+        AudioCommand::SetMonitorVolume { node, percent } => {
+            let level = building
+                .graph
+                .borrow()
+                .monitor_volume_of(*node)
+                .map(|volume| volume.at_percent(*percent));
+            write_monitor(building, *node, level);
+        }
+        AudioCommand::SetMonitorMuted { node, muted } => {
+            let level = building
+                .graph
+                .borrow()
+                .monitor_volume_of(*node)
+                .map(|volume| crate::Volume {
+                    muted: *muted,
+                    ..volume.clone()
+                });
+            write_monitor(building, *node, level);
+        }
+        AudioCommand::SetMonitorChannels { node, channels } => {
+            let level = building
+                .graph
+                .borrow()
+                .monitor_volume_of(*node)
+                .map(|volume| volume.with_channels(channels));
+            write_monitor(building, *node, level);
+        }
         AudioCommand::TestTone { device, position } => test_tone(building, *device, *position),
         AudioCommand::End { node } => {
             if let Some(registry) = building.registry.borrow().as_ref() {
@@ -763,6 +851,27 @@ fn test_tone(building: &Building, device: GlobalId, position: u32) {
             building.tone.replace(Some((tone, playing)));
         }
         Err(error) => log::info!("audio: no test tone on {device}: {error}"),
+    }
+}
+
+/// Put a level on a node's monitor ports, which every node keeps in its own
+/// `Props`, a card's included.
+fn write_monitor(building: &Building, node: GlobalId, level: Option<crate::Volume>) {
+    let Some(level) = level else {
+        log::info!("audio: node {node} has no monitor level to set");
+        return;
+    };
+    let watched = building.watched.borrow();
+    let Some(Watched::Node { proxy, .. }) = watched.get(&node) else {
+        log::info!("audio: node {node} is not one we follow");
+        return;
+    };
+    match route::monitor_props_pod(&level) {
+        Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
+            Some(pod) => proxy.set_param(ParamType::Props, 0, pod),
+            None => log::warn!("audio: the monitor level we built is not a pod"),
+        },
+        Err(error) => log::warn!("audio: {error}"),
     }
 }
 
@@ -940,7 +1049,7 @@ fn write_default(building: &Rc<Building>, node: GlobalId, kind: &str) {
     if let Some((card, profiles)) = card {
         reopen_card(building, card, profiles);
     }
-    with_metadata(building, |metadata| {
+    with_metadata(building, "default", |metadata| {
         metadata.set_property(
             0,
             &format!("default.configured.audio.{kind}"),
@@ -987,20 +1096,22 @@ fn write_target(
             }
         }
     };
-    with_metadata(building, |metadata| {
+    with_metadata(building, "default", |metadata| {
         metadata.set_property(stream, "target.object", Some("Spa:Id"), Some(&target));
     });
 }
 
-fn with_metadata(building: &Building, write: impl FnOnce(&pw::metadata::Metadata)) {
+fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metadata::Metadata)) {
     let watched = building.watched.borrow();
     let metadata = watched.values().find_map(|watched| match watched {
-        Watched::Metadata { proxy, .. } => Some(proxy),
+        Watched::Metadata {
+            proxy, name: of, ..
+        } if *of == name => Some(proxy),
         _ => None,
     });
     match metadata {
         Some(metadata) => write(metadata),
-        None => log::info!("audio: the server has no default metadata to write to"),
+        None => log::info!("audio: the server has no {name} metadata to write to"),
     }
 }
 
@@ -1081,6 +1192,12 @@ fn watch_node(
                 let Some(param) = param.filter(|_| kind == ParamType::Props) else {
                     return;
                 };
+                let monitor = route::monitor_volume_from_pod(param).is_some_and(|volume| {
+                    building.graph.borrow_mut().set_monitor_volume(id, volume)
+                });
+                if monitor {
+                    building.changed(&core);
+                }
                 // A `Props` with no `channelVolumes` is not a level of zero; it
                 // is a node that does not keep one. Storing it would draw a
                 // slider at the bottom under a device that is playing.
@@ -1324,6 +1441,69 @@ fn watch_defaults(
         Watched::Metadata {
             _listener: listener,
             proxy: metadata,
+            name: "default",
+        },
+    );
+}
+
+/// Follow WirePlumber's settings. `sm-settings` lists every one, defaults
+/// included, and changes as they are written.
+fn watch_settings(
+    building: &Rc<Building>,
+    core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
+    global: &pw::registry::GlobalObject<&DictRef>,
+) {
+    let Ok(metadata) = registry.bind::<pw::metadata::Metadata, _>(global) else {
+        return;
+    };
+    let listener = metadata
+        .add_listener_local()
+        .property({
+            let building = building.clone();
+            let core = core.clone();
+            move |_subject, key, _type, value| {
+                // No key clears the whole object, which only WirePlumber
+                // leaving does.
+                let Some(key) = key else {
+                    return 0;
+                };
+                building
+                    .graph
+                    .borrow_mut()
+                    .set_setting(key, value.map(str::to_owned));
+                building.changed(&core);
+                0
+            }
+        })
+        .register();
+    building.watched.borrow_mut().insert(
+        global.id,
+        Watched::Metadata {
+            _listener: listener,
+            proxy: metadata,
+            name: "sm-settings",
+        },
+    );
+}
+
+/// Keep a metadata object to write to, without reading it.
+fn hold_metadata(
+    building: &Building,
+    registry: &pw::registry::RegistryRc,
+    global: &pw::registry::GlobalObject<&DictRef>,
+    name: &'static str,
+) {
+    let Ok(metadata) = registry.bind::<pw::metadata::Metadata, _>(global) else {
+        return;
+    };
+    let listener = metadata.add_listener_local().register();
+    building.watched.borrow_mut().insert(
+        global.id,
+        Watched::Metadata {
+            _listener: listener,
+            proxy: metadata,
+            name,
         },
     );
 }
@@ -1444,6 +1624,7 @@ fn read_device(id: u32, props: &DictRef) -> Option<Device> {
             .to_owned(),
         form_factor: props.get("device.form-factor").map(str::to_owned),
         bus: props.get(*pw::keys::DEVICE_BUS).map(str::to_owned),
+        mixer_name: props.get("alsa.mixer_name").map(str::to_owned),
     })
 }
 
