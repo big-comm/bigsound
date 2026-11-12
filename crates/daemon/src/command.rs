@@ -52,6 +52,12 @@ fn capture(
     rx
 }
 
+/// What `rx` delivers before `deadline`.
+fn receive<T>(rx: &mpsc::Receiver<io::Result<T>>, deadline: Instant, what: &str) -> io::Result<T> {
+    rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, format!("audio command {what}")))?
+}
+
 fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output> {
     let deadline = Instant::now() + timeout;
     let mut child = cmd
@@ -60,40 +66,28 @@ fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output>
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()?;
+    let group = child.id() as i32;
     let stdout = capture(child.stdout.take().expect("piped stdout"), limit);
     let stderr = capture(child.stderr.take().expect("piped stderr"), limit);
+    let (tx, exit) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(child.wait());
+    });
     let result = (|| {
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            if Instant::now() >= deadline {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "audio command timed out",
-                ));
-            }
-            thread::sleep(Duration::from_millis(5));
-        };
-        let receive = |rx: mpsc::Receiver<io::Result<Vec<u8>>>| {
-            rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                .map_err(|_| {
-                    io::Error::new(io::ErrorKind::TimedOut, "audio command pipe timed out")
-                })?
-        };
         Ok(Output {
-            status,
-            stdout: receive(stdout)?,
-            stderr: receive(stderr)?,
+            status: receive(&exit, deadline, "timed out")?,
+            stdout: receive(&stdout, deadline, "pipe timed out")?,
+            stderr: receive(&stderr, deadline, "pipe timed out")?,
         })
     })();
     if result.is_err() {
-        // SAFETY: the child was placed in its own process group. Kill that group,
-        // including helpers holding our pipes open, then reap the direct child.
+        // SAFETY: the child leads its own process group (`process_group(0)`).
+        // Kill that group, including helpers holding our pipes open, and let
+        // the waiting thread reap the child.
         unsafe {
-            libc::kill(-(child.id() as i32), libc::SIGKILL);
+            libc::kill(-group, libc::SIGKILL);
         }
-        let _ = child.wait();
+        let _ = exit.recv();
     }
     result
 }
@@ -134,5 +128,15 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("exceeds limit"));
+    }
+    #[test]
+    fn times_out_on_pipe_left_open() {
+        let err = run(
+            Command::new("sh").args(["-c", "sleep 10 &"]),
+            Duration::from_millis(100),
+            100,
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "audio command pipe timed out");
     }
 }
