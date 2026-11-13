@@ -127,6 +127,21 @@ def accessibles(name, role, showing=True):
             continue
 
 
+CONTROL_ROLES = {'button', 'toggle button', 'check box', 'radio button', 'switch', 'slider', 'spin button',
+                 'combo box', 'text', 'entry', 'link', 'menu item'}
+
+
+def unnamed_controls():
+    """The controls on screen that a screen reader would announce without a
+    name."""
+    found = []
+    for role in CONTROL_ROLES:
+        for node in accessibles('', role):
+            parent = node.get_parent()
+            found.append(f'{role} in {parent.get_role_name()} {parent.get_name()!r}' if parent else role)
+    return found
+
+
 def accessible(name, role, showing=True):
     return next(accessibles(name, role, showing), None)
 
@@ -460,6 +475,8 @@ def main(args):
         def shot(name):
             path = capture / themed(name)
             run(['big-shot', '--fullscreen', '--no-pointer', '-o', str(path)])
+            unnamed = unnamed_controls()
+            assert not unnamed, (name, unnamed)
             return path
 
         try:
@@ -516,7 +533,12 @@ def main(args):
             cli('profile', 'apply', 'Laptop Speaker')
             time.sleep(3)
             captures.append(shot('profile'))
+            # Names are text, not Pango markup.
+            cli('profile', 'save', 'Rock & Roll')
+            cli('profile', 'apply', 'Rock & Roll')
+            wait_for(lambda: any(accessibles('Rock & Roll', 'label')), 'a preset name with an ampersand')
             cli('profile', 'apply', 'BigSound')
+            cli('profile', 'delete', 'Rock & Roll')
             time.sleep(1)
             captures += mixer_pages(run, view, shot)
             captures += programs_page(run, view, shot, start, work)
@@ -532,7 +554,9 @@ def main(args):
             assert cli('profile', 'active') == 'BigSound'
             assert app.poll() is None and daemon.poll() is None
             text = (work / 'app.log').read_text(errors='replace')
-            assert 'CRITICAL' not in text and 'ERROR' not in text, text[-1000:]
+            # GDK's frame clock warns when a compositor's presentation
+            # feedback is late, whatever the app does.
+            assert not any(level in text for level in ('CRITICAL', 'ERROR', 'Gtk-WARNING', 'Adwaita-WARNING')), text[-1000:]
             print('GTK/Wayland capture and page/profile synchronization completed.', flush=True)
         except Exception:
             for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log']:
