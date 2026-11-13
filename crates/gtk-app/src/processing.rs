@@ -450,7 +450,6 @@ impl Processing {
             .justify(gtk::Justification::Center)
             .css_classes(["caption", "dim-label"])
             .build();
-        depth_hint.update_property(&[gtk::accessible::Property::Label(&tr("Sound with depth"))]);
         let depth_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
@@ -843,11 +842,11 @@ impl Processing {
                 &tr("Optimize {device} for headphones")
                     .replace("{device}", &state.device_description),
             )]);
+        let dismiss = tr("Dismiss: {device} is not headphones")
+            .replace("{device}", &state.device_description);
+        self.prompt_dismiss.set_tooltip_text(Some(&dismiss));
         self.prompt_dismiss
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Dismiss: {device} is not headphones")
-                    .replace("{device}", &state.device_description),
-            )]);
+            .update_property(&[gtk::accessible::Property::Label(&dismiss)]);
 
         self.off_note.set_visible(!state.enabled);
         self.settings.set_sensitive(state.enabled && device_known);

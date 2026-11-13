@@ -187,12 +187,14 @@ impl Device {
             .icon_name("list-remove-symbolic")
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
+            .tooltip_text(tr("Decrease the delay"))
             .build();
         shorter.update_property(&[gtk::accessible::Property::Label(&tr("Decrease the delay"))]);
         let longer = gtk::Button::builder()
             .icon_name("list-add-symbolic")
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
+            .tooltip_text(tr("Increase the delay"))
             .build();
         longer.update_property(&[gtk::accessible::Property::Label(&tr("Increase the delay"))]);
         let spin = gtk::Box::builder().spacing(4).build();
@@ -482,9 +484,16 @@ impl Device {
 
     fn delay_shown(&self) {
         let value = self.delay.value();
+        let shown = controls::text(value, Unit::Ms);
         if !self.delay_value.is_editing() {
-            self.delay_value.set_text(&controls::text(value, Unit::Ms));
+            self.delay_value.set_text(&shown);
         }
+        self.delay_value
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Extra delay of {device}, in milliseconds: {value}")
+                    .replace("{device}", &self.strip.name())
+                    .replace("{value}", &shown),
+            )]);
         self.shorter.set_sensitive(value > -500.0);
         self.longer.set_sensitive(value < 500.0);
     }
@@ -553,12 +562,6 @@ impl Device {
             }
         }
         self.delay_shown();
-        self.delay_value
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Extra delay of {device}, in milliseconds: {value}")
-                    .replace("{device}", &naming.name)
-                    .replace("{value}", &controls::text(self.delay.value(), Unit::Ms)),
-            )]);
         let codecs = route.and_then(|route| route.codecs.as_ref());
         self.formats_row.set_visible(codecs.is_some());
         if let Some(codecs) = codecs {
@@ -599,9 +602,10 @@ impl Device {
             optimize.update_property(&[gtk::accessible::Property::Label(
                 &tr("Optimize {device} for headphones").replace("{device}", &naming.name),
             )]);
-            dismiss.update_property(&[gtk::accessible::Property::Label(
-                &tr("Dismiss: {device} is not headphones").replace("{device}", &naming.name),
-            )]);
+            let dismissed =
+                tr("Dismiss: {device} is not headphones").replace("{device}", &naming.name);
+            dismiss.set_tooltip_text(Some(&dismissed));
+            dismiss.update_property(&[gtk::accessible::Property::Label(&dismissed)]);
         }
         self.updating.set(false);
     }

@@ -705,7 +705,10 @@ impl Equalizer {
         let overlay = gtk::Overlay::builder().child(&area).build();
         overlay.add_overlay(&grid);
         overlay.set_measure_overlay(&grid, true);
-        let card = gtk::Box::builder().css_classes(["card", "eq-card"]).build();
+        let card = gtk::Box::builder()
+            .css_classes(["card", "eq-card"])
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
         card.append(&overlay);
         card.update_property(&[gtk::accessible::Property::Label(&tr("Equalizer bands"))]);
         let legend = gtk::Label::builder()

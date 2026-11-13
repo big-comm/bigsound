@@ -240,6 +240,11 @@ impl Presets {
             .css_classes(["caption", "error"])
             .visible(false)
             .build();
+        big_gtk_kit::accessible::relate(
+            &entry,
+            gtk::AccessibleRelation::DescribedBy,
+            &[problem.upcast_ref()],
+        );
         let field = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
@@ -266,6 +271,11 @@ impl Presets {
             } else {
                 entry.remove_css_class("error");
             }
+            entry.update_state(&[gtk::accessible::State::Invalid(if wrong.is_some() {
+                gtk::AccessibleInvalidState::True
+            } else {
+                gtk::AccessibleInvalidState::False
+            })]);
         });
         let opener = opener.downgrade();
         alert.connect_closed(move |_| {

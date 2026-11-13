@@ -265,14 +265,31 @@ pub fn typed_number(
     value.set_cursor_from_name(Some("pointer"));
     let bounds = (min, max);
     let (range, _) = range_hint(bounds, unit, None);
-    value.update_property(&[gtk::accessible::Property::Description(&range)]);
+    // The hint describes the number, revealed or not.
     let message = gtk::Label::builder()
+        .label(&range)
         .xalign(1.0)
         .wrap(true)
         .css_classes(["caption", "dim-label"])
         .build();
+    big_gtk_kit::accessible::relate(
+        value,
+        gtk::AccessibleRelation::DescribedBy,
+        &[message.upcast_ref()],
+    );
     hint.set_child(Some(&message));
     hint.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    // Once out of sight, the hint describes the range again.
+    {
+        let message = message.clone();
+        hint.connect_child_revealed_notify(move |hint| {
+            if !hint.is_child_revealed() {
+                message.set_text(&range);
+                message.remove_css_class("warning");
+                message.add_css_class("dim-label");
+            }
+        });
+    }
 
     let decimals = unit.decimals() > 0;
     let negative = min < 0.0;
@@ -312,11 +329,12 @@ pub fn typed_number(
         let message = message.clone();
         let editable = value.downgrade();
         entry.connect_changed(move |entry| {
-            if !editable.upgrade().is_some_and(|value| value.is_editing()) {
+            let Some(value) = editable.upgrade().filter(|value| value.is_editing()) else {
                 return;
-            }
+            };
             let (said, over) = range_hint(bounds, unit, parse(&entry.text()));
             message.set_text(&said);
+            invalid(&value, over);
             if over {
                 message.remove_css_class("dim-label");
                 message.add_css_class("warning");
@@ -339,6 +357,7 @@ pub fn typed_number(
             hint.set_reveal_child(true);
         } else {
             hint.set_reveal_child(false);
+            invalid(value, false);
             if let Some(entry) = &entry {
                 entry.set_max_length(0);
             }
@@ -349,6 +368,15 @@ pub fn typed_number(
             value.set_text(&text(adjustment.value(), unit));
         }
     });
+}
+
+/// Mark `value` as out of range, or not.
+fn invalid(value: &gtk::EditableLabel, invalid: bool) {
+    value.update_state(&[gtk::accessible::State::Invalid(if invalid {
+        gtk::AccessibleInvalidState::True
+    } else {
+        gtk::AccessibleInvalidState::False
+    })]);
 }
 
 /// A row with `title` and `value` on one line, `subtitle` under them and
