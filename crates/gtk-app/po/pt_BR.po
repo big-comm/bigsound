@@ -421,17 +421,20 @@ msgstr "Atraso extra de {device}, em milissegundos: {value}"
 msgid "Formats {device} decodes"
 msgstr "Formatos que {device} decodifica"
 
-msgid "connector"
-msgstr "conector"
+msgid "More settings: connector"
+msgstr "Mais ajustes: conector"
 
-msgid "delay"
-msgstr "atraso"
+msgid "More settings: delay"
+msgstr "Mais ajustes: atraso"
 
-msgid "formats"
-msgstr "formatos"
+msgid "More settings: connector and delay"
+msgstr "Mais ajustes: conector e atraso"
 
-msgid "More settings: {what}"
-msgstr "Mais ajustes: {what}"
+msgid "More settings: delay and formats"
+msgstr "Mais ajustes: atraso e formatos"
+
+msgid "More settings: connector, delay and formats"
+msgstr "Mais ajustes: conector, atraso e formatos"
 
 msgid "More settings of {device}"
 msgstr "Mais ajustes de {device}"
@@ -444,9 +447,6 @@ msgstr "Otimizar {device} para fones de ouvido"
 
 msgid "Dismiss: {device} is not headphones"
 msgstr "Dispensar: {device} não é um fone"
-
-msgid "{list} and {last}"
-msgstr "{list} e {last}"
 
 msgid "Choose it as the input of a program in Programs › Recording"
 msgstr "Escolha como entrada de um programa em Programas › Gravando"
@@ -565,8 +565,11 @@ msgstr "Ligado · {target}"
 msgid "No program playing"
 msgstr "Nenhum programa tocando"
 
+#, rust-format
 msgid "{count} playing"
-msgstr "{count} tocando"
+msgid_plural "{count} playing"
+msgstr[0] "{count} tocando"
+msgstr[1] "{count} tocando"
 
 msgid "Left"
 msgstr "Esquerdo"
@@ -980,8 +983,11 @@ msgstr "Reduz ruído e sons de fundo em {programs}"
 msgid "Voice off in {program}"
 msgstr "Voz desligada no {program}"
 
+#, rust-format
 msgid "{count} recording"
-msgstr "{count} gravando"
+msgid_plural "{count} recording"
+msgstr[0] "{count} gravando"
+msgstr[1] "{count} gravando"
 
 msgid "Voice"
 msgstr "Voz"
@@ -1031,14 +1037,41 @@ msgstr "Saída de {program}"
 msgid "Plays on {device}"
 msgstr "Toca em {device}"
 
-msgid ", through the voice filter on the device in use"
-msgstr ", pelo filtro de voz no dispositivo em uso"
+msgid "Plays on {device}, through the voice filter on the device in use"
+msgstr "Toca em {device}, pelo filtro de voz no dispositivo em uso"
 
-msgid ", the device in use"
-msgstr ", o dispositivo em uso"
+msgid "Output of {program}: {device}, through the voice filter on the device in use"
+msgstr "Saída de {program}: {device}, pelo filtro de voz no dispositivo em uso"
 
-msgid ", chosen for {program}"
-msgstr ", escolhido para o {program}"
+msgid "Plays on {device}, the device in use"
+msgstr "Toca em {device}, o dispositivo em uso"
+
+msgid "Output of {program}: {device}, the device in use"
+msgstr "Saída de {program}: {device}, o dispositivo em uso"
+
+msgid "Records from {device}, the device in use"
+msgstr "Grava de {device}, o dispositivo em uso"
+
+msgid "Input of {program}: {device}, the device in use"
+msgstr "Entrada de {program}: {device}, o dispositivo em uso"
+
+msgid "Plays on {device}, chosen for {program}"
+msgstr "Toca em {device}, escolhido para o {program}"
+
+msgid "Output of {program}: {device}, chosen for {program}"
+msgstr "Saída de {program}: {device}, escolhido para o {program}"
+
+msgid "Records from {device}, chosen for {program}"
+msgstr "Grava de {device}, escolhido para o {program}"
+
+msgid "Input of {program}: {device}, chosen for {program}"
+msgstr "Entrada de {program}: {device}, escolhido para o {program}"
+
+msgid "Output of {program}: {device}"
+msgstr "Saída de {program}: {device}"
+
+msgid "Input of {program}: {device}"
+msgstr "Entrada de {program}: {device}"
 
 msgid "None"
 msgstr "Nenhum"

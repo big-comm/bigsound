@@ -708,8 +708,12 @@ impl Programs {
     /// What the sidebar says: "5 playing · 2 recording".
     pub fn summary(graph: &Graph) -> String {
         let (playing, recording) = (playing(graph).len(), recording(graph).len());
-        let playing_text = tr("{count} playing").replace("{count}", &playing.to_string());
-        let recording_text = tr("{count} recording").replace("{count}", &recording.to_string());
+        let playing_text =
+            gettextrs::ngettext("{count} playing", "{count} playing", playing as u32)
+                .replace("{count}", &playing.to_string());
+        let recording_text =
+            gettextrs::ngettext("{count} recording", "{count} recording", recording as u32)
+                .replace("{count}", &recording.to_string());
         match (playing, recording) {
             (0, 0) => tr("No program playing"),
             (_, 0) => playing_text,

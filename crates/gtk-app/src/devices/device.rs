@@ -571,23 +571,22 @@ impl Device {
                 &tr("Formats {device} decodes").replace("{device}", &naming.name),
             )]);
 
-        let what: Vec<String> = [
-            (routes.len() > 1).then(|| tr("connector")),
-            route.is_some().then(|| tr("delay")),
-            codecs.is_some().then(|| tr("formats")),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        self.more.set_visible(!what.is_empty());
-        self.more.set_tooltip_text(Some(
-            &tr("More settings: {what}").replace("{what}", &join_words(&what)),
-        ));
+        // The formats come with a route, and so with the delay.
+        let what = match (routes.len() > 1, route.is_some(), codecs.is_some()) {
+            (true, false, _) => Some(tr("More settings: connector")),
+            (false, true, false) => Some(tr("More settings: delay")),
+            (true, true, false) => Some(tr("More settings: connector and delay")),
+            (false, true, true) => Some(tr("More settings: delay and formats")),
+            (true, true, true) => Some(tr("More settings: connector, delay and formats")),
+            (false, false, _) => None,
+        };
+        self.more.set_visible(what.is_some());
+        self.more.set_tooltip_text(what.as_deref());
         self.more
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("More settings of {device}").replace("{device}", &naming.name),
             )]);
-        if what.is_empty() && self.more.is_active() {
+        if what.is_none() && self.more.is_active() {
             self.more.set_active(false);
         }
 
@@ -605,16 +604,5 @@ impl Device {
             )]);
         }
         self.updating.set(false);
-    }
-}
-
-/// "conector, atraso e formatos": a list in the locale's words.
-fn join_words(words: &[String]) -> String {
-    match words {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => tr("{list} and {last}")
-            .replace("{list}", &rest.join(", "))
-            .replace("{last}", last),
     }
 }

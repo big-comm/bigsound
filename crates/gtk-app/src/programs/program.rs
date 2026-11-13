@@ -472,25 +472,44 @@ impl Program {
             place.as_ref().is_some_and(|place| place.pinned_away),
         );
         self.route.set_sensitive(!filtered && place.is_some());
-        let (what, verb) = if self.recording {
-            (tr("Input of {program}"), tr("Records from {device}"))
-        } else {
-            (tr("Output of {program}"), tr("Plays on {device}"))
-        };
-        let what = what.replace("{program}", name);
         match &place {
             Some(place) => {
                 let naming = &place.naming;
                 show_icon(&self.route_icon, naming.icons);
                 self.route_word.set_text(&naming.short);
-                let how = if filtered {
-                    tr(", through the voice filter on the device in use")
-                } else if place.follows {
-                    tr(", the device in use")
-                } else if place.pinned_away {
-                    tr(", chosen for {program}").replace("{program}", name)
-                } else {
-                    String::new()
+                // The tooltip and the accessible name; only a playing stream
+                // goes through the voice filter.
+                let (tip, label) = match (
+                    self.recording,
+                    filtered,
+                    place.follows,
+                    place.pinned_away,
+                ) {
+                    (_, true, _, _) => (
+                        tr("Plays on {device}, through the voice filter on the device in use"),
+                        tr("Output of {program}: {device}, through the voice filter on the device in use"),
+                    ),
+                    (false, _, true, _) => (
+                        tr("Plays on {device}, the device in use"),
+                        tr("Output of {program}: {device}, the device in use"),
+                    ),
+                    (true, _, true, _) => (
+                        tr("Records from {device}, the device in use"),
+                        tr("Input of {program}: {device}, the device in use"),
+                    ),
+                    (false, _, _, true) => (
+                        tr("Plays on {device}, chosen for {program}"),
+                        tr("Output of {program}: {device}, chosen for {program}"),
+                    ),
+                    (true, _, _, true) => (
+                        tr("Records from {device}, chosen for {program}"),
+                        tr("Input of {program}: {device}, chosen for {program}"),
+                    ),
+                    (false, ..) => (tr("Plays on {device}"), tr("Output of {program}: {device}")),
+                    (true, ..) => (
+                        tr("Records from {device}"),
+                        tr("Input of {program}: {device}"),
+                    ),
                 };
                 let named = if naming
                     .name
@@ -501,21 +520,28 @@ impl Program {
                 } else {
                     format!("{} ({})", naming.short, naming.name)
                 };
-                self.route.set_tooltip_text(Some(&format!(
-                    "{}{how}",
-                    verb.replace("{device}", &naming.name)
-                )));
+                self.route.set_tooltip_text(Some(
+                    &tip.replace("{device}", &naming.name)
+                        .replace("{program}", name),
+                ));
                 self.route
-                    .update_property(&[gtk::accessible::Property::Label(&format!(
-                        "{what}: {named}{how}"
-                    ))]);
+                    .update_property(&[gtk::accessible::Property::Label(
+                        &label.replace("{device}", &named).replace("{program}", name),
+                    )]);
             }
             None => {
                 self.route_icon.set_icon_name(None);
                 self.route_word.set_text(&tr("None"));
                 self.route.set_tooltip_text(None);
+                let what = if self.recording {
+                    tr("Input of {program}")
+                } else {
+                    tr("Output of {program}")
+                };
                 self.route
-                    .update_property(&[gtk::accessible::Property::Label(&what)]);
+                    .update_property(&[gtk::accessible::Property::Label(
+                        &what.replace("{program}", name),
+                    )]);
             }
         }
 
