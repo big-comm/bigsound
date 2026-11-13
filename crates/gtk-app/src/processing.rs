@@ -832,6 +832,35 @@ impl Processing {
     /// shared `updating` flag set.
     pub fn sync(&self, state: &State, device_line: Option<String>) {
         let device_known = !state.device.is_empty();
+        self.device_line.replace(device_line);
+        self.show_card(state);
+        self.prompt
+            .set_visible(state.asks_headphones && device_known);
+        self.prompt_optimize
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Optimize {device} for headphones")
+                    .replace("{device}", &state.device_description),
+            )]);
+        let dismiss = tr("Dismiss: {device} is not headphones")
+            .replace("{device}", &state.device_description);
+        self.prompt_dismiss.set_tooltip_text(Some(&dismiss));
+        self.prompt_dismiss
+            .update_property(&[gtk::accessible::Property::Label(&dismiss)]);
+        self.off_note.set_visible(!state.enabled);
+        self.settings.set_sensitive(state.enabled && device_known);
+        self.quick.set_visible(state.enabled);
+        self.more.set_visible(state.enabled);
+
+        self.show_targets(state);
+        self.show_tiles(state);
+        let depth = state.parameters.get("depth").copied().unwrap_or_default();
+        self.depth
+            .set_active_name(Some(&(depth.round().clamp(0.0, 3.0) as u32).to_string()));
+    }
+
+    /// The status card: on, off or failed, the device, and whether the
+    /// settings are the optimization's.
+    fn show_card(&self, state: &State) {
         let fault = state.enabled && !state.faults.is_empty();
         self.banner.set_revealed(fault);
         self.state_word.set_text(&if fault {
@@ -849,7 +878,6 @@ impl Processing {
         }
         set_class(&self.card, "idle", !state.enabled || fault);
         set_class(&self.card, "fault", fault);
-        self.device_line.replace(device_line);
         self.show_device(state);
         big_gtk_kit::switch::set_active(&self.power, state.enabled);
         let target = targets::title(&state.profile);
@@ -861,25 +889,10 @@ impl Processing {
             )]);
         self.held
             .set_visible(state.enabled && !fault && state.device_bluetooth);
+    }
 
-        self.prompt
-            .set_visible(state.asks_headphones && device_known);
-        self.prompt_optimize
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Optimize {device} for headphones")
-                    .replace("{device}", &state.device_description),
-            )]);
-        let dismiss = tr("Dismiss: {device} is not headphones")
-            .replace("{device}", &state.device_description);
-        self.prompt_dismiss.set_tooltip_text(Some(&dismiss));
-        self.prompt_dismiss
-            .update_property(&[gtk::accessible::Property::Label(&dismiss)]);
-
-        self.off_note.set_visible(!state.enabled);
-        self.settings.set_sensitive(state.enabled && device_known);
-        self.quick.set_visible(state.enabled);
-        self.more.set_visible(state.enabled);
-
+    /// Automático or a chosen optimization, and what Automático picks.
+    fn show_targets(&self, state: &State) {
         if self.state.borrow().device != state.device {
             self.choosing.set(false);
         }
@@ -902,6 +915,10 @@ impl Processing {
                 self.auto_row.set_tooltip_text(None);
             }
         }
+    }
+
+    /// The tiles of the optimizations and presets, the one playing chosen.
+    fn show_tiles(&self, state: &State) {
         let focus_lost = self.sync_presets(&state.user_profiles);
         self.presets_head
             .set_visible(!state.user_profiles.is_empty());
@@ -932,10 +949,6 @@ impl Processing {
                 tile.child.grab_focus();
             }
         }
-
-        let depth = state.parameters.get("depth").copied().unwrap_or_default();
-        self.depth
-            .set_active_name(Some(&(depth.round().clamp(0.0, 3.0) as u32).to_string()));
     }
 }
 
