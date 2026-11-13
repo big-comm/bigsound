@@ -7,8 +7,8 @@
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::tr;
 use bigsound_audio::{channel_abbreviation, Volume};
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::rc::{Rc, Weak};
@@ -79,12 +79,52 @@ fn node_named(from: Option<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
     None
 }
 
-/// Whether the person is holding the scale's handle: a reading arriving then
-/// would pull the handle from under the pointer.
-fn held(scale: &gtk::Scale) -> bool {
+/// The scale's handle, which is active while the person holds it.
+fn handle(scale: &gtk::Scale) -> Option<gtk::Widget> {
     node_named(scale.first_child(), "trough")
         .and_then(|trough| node_named(trough.first_child(), "slider"))
-        .is_some_and(|slider| slider.state_flags().contains(gtk::StateFlags::ACTIVE))
+}
+
+/// Whether the person is holding the scale's handle: a reading arriving then
+/// would pull the handle from under the pointer.
+pub fn held(scale: &gtk::Scale) -> bool {
+    handle(scale).is_some_and(|slider| slider.state_flags().contains(gtk::StateFlags::ACTIVE))
+}
+
+/// Call `released` when the person lets go of the scale's handle. A press
+/// anywhere on the scale drags the handle, but GTK marks the handle active
+/// only for a press on the handle itself: the press marks it here too.
+pub fn on_release(scale: &gtk::Scale, released: impl Fn() + 'static) {
+    if let Some(handle) = handle(scale) {
+        let press = gtk::EventControllerLegacy::new();
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let slider = handle.downgrade();
+        press.connect_event(move |_, event| {
+            let primary = event
+                .downcast_ref::<gdk::ButtonEvent>()
+                .is_some_and(|button| button.button() == gdk::BUTTON_PRIMARY);
+            if let Some(slider) = slider.upgrade().filter(|_| primary) {
+                match event.event_type() {
+                    gdk::EventType::ButtonPress => {
+                        slider.set_state_flags(gtk::StateFlags::ACTIVE, false)
+                    }
+                    gdk::EventType::ButtonRelease => {
+                        slider.unset_state_flags(gtk::StateFlags::ACTIVE)
+                    }
+                    _ => {}
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        scale.add_controller(press);
+        handle.connect_state_flags_changed(move |handle, before| {
+            if before.contains(gtk::StateFlags::ACTIVE)
+                && !handle.state_flags().contains(gtk::StateFlags::ACTIVE)
+            {
+                released();
+            }
+        });
+    }
 }
 
 /// The sound arriving now, drawn over the volume as one lighter bar.
@@ -545,6 +585,12 @@ impl Strip {
             }
         });
         let weak = Rc::downgrade(self);
+        on_release(&self.main.scale, move || {
+            if let Some(strip) = weak.upgrade() {
+                strip.over_note();
+            }
+        });
+        let weak = Rc::downgrade(self);
         self.mute.connect_toggled(move |mute| {
             if let Some(strip) = weak.upgrade() {
                 strip.mute_icon();
@@ -670,17 +716,21 @@ impl Strip {
         });
     }
 
-    /// "Above 100% may distort" while any volume shown is past 100 %.
+    /// "Above 100% may distort" while any volume shown is past 100 %. The
+    /// note sits under the scales, so showing it moves nothing above it; it
+    /// goes once the handle is let go, as hiding it at the end of a scrolled
+    /// page would move the page under the pointer.
     fn over_note(&self) {
+        let lines = self.lines.borrow();
         let over = if self.split.is_active() {
-            self.lines
-                .borrow()
-                .iter()
-                .any(|line| line.fader.scale.value() > 100.5)
+            lines.iter().any(|line| line.fader.scale.value() > 100.5)
         } else {
             self.main.scale.value() > 100.5
         };
-        self.over.set_visible(over);
+        let holding = held(&self.main.scale) || lines.iter().any(|line| held(&line.fader.scale));
+        if over || !holding {
+            self.over.set_visible(over);
+        }
     }
 
     fn split_changed(&self) {
@@ -791,6 +841,12 @@ impl Strip {
                     *level = (scale.value() / 100.0).powi(3) as f32;
                 }
                 (strip.write)(Write::Channels(channels));
+            });
+            let weak = strip.clone();
+            on_release(&line.fader.scale, move || {
+                if let Some(strip) = weak.upgrade() {
+                    strip.over_note();
+                }
             });
             if let Some((button, _)) = &line.test {
                 let (weak, position) = (strip.clone(), line.position);

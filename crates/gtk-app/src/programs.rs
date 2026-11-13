@@ -13,8 +13,8 @@ use crate::mpris::Players;
 use crate::naming::{icon, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
-use gtk::gio;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use program::{device_naming, numbered, program_name, titles, Program};
@@ -618,7 +618,9 @@ impl Programs {
     /// go with it.
     fn voice_off_toast(&self, program: &str, serial: u64) {
         let toast = adw::Toast::builder()
-            .title(tr("Voice off in {program}").replace("{program}", program))
+            .title(glib::markup_escape_text(
+                &tr("Voice off in {program}").replace("{program}", program),
+            ))
             .button_label(tr("Undo"))
             .build();
         let (client, page) = (self.client.clone(), self.page.downgrade());

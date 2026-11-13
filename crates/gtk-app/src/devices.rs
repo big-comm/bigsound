@@ -13,8 +13,8 @@ use crate::presets::Presets;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
-use gtk::gio;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -23,6 +23,14 @@ use std::rc::{Rc, Weak};
 /// The BigLinux microphone app: voice detection, echo cancelling and the
 /// microphone test.
 const MICROPHONE_APP: &str = "br.com.biglinux.microphone.desktop";
+
+/// Whether the microphone app is installed: its desktop file in an XDG data
+/// directory, without parsing every installed one.
+fn microphone_installed() -> bool {
+    std::iter::once(glib::user_data_dir())
+        .chain(glib::system_data_dirs())
+        .any(|dir| dir.join("applications").join(MICROPHONE_APP).is_file())
+}
 
 /// The microphone app, when it is installed.
 fn microphone_app() -> Option<gio::AppInfo> {
@@ -219,7 +227,7 @@ impl Devices {
             page.add(&group);
             (expander, RefCell::new(Vec::new()))
         });
-        if !output && microphone_app().is_some() {
+        if !output && microphone_installed() {
             let row = adw::ActionRow::builder()
                 .title(tr("Open the Microphone app"))
                 .activatable(true)

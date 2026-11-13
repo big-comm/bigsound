@@ -46,11 +46,12 @@ impl Ui {
         };
         let (icon, title, description, command) = match notice {
             Notice::Connecting => (None, tr("Connecting to BigSound"), String::new(), None),
+            // A status page's description is markup.
             Notice::Unreachable(error) => (
                 Some("dialog-warning-symbolic"),
                 tr("BigSound service unavailable"),
                 tr("The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:")
-                    .replace("{error}", &error),
+                    .replace("{error}", &glib::markup_escape_text(&error)),
                 Some("systemctl --user start bigsound-daemon.service"),
             ),
         };

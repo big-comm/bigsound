@@ -4,6 +4,7 @@
 use crate::client::{send, Client};
 use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
+use crate::mixer;
 use crate::presets::Presets;
 use crate::targets::{self, TARGETS};
 use crate::{icon_tile, n, tr};
@@ -147,6 +148,9 @@ pub struct Processing {
     state_word: gtk::Label,
     device: gtk::Label,
     adjusted: adw::WrapBox,
+    /// Whether the settings differ from the optimization's, which
+    /// `adjusted` shows.
+    modified: Cell<bool>,
     restore: gtk::Button,
     held: gtk::Box,
     pub power: gtk::Switch,
@@ -166,6 +170,7 @@ pub struct Processing {
     depth: adw::ToggleGroup,
     depth_hint: gtk::Label,
     quick: adw::PreferencesGroup,
+    quick_scales: Vec<gtk::Scale>,
     more: adw::PreferencesGroup,
     /// The person picked Escolher and has not chosen a tile yet: the
     /// daemon still plays Automático's pick.
@@ -490,6 +495,7 @@ impl Processing {
                 "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there.",
             ))
             .build();
+        let mut quick_scales = Vec::new();
         for (spec, tooltip) in [
             (
                 Spec::amount("bigbass:mix", n("Bass"), n("Fuller bass on small speakers")),
@@ -510,6 +516,7 @@ impl Processing {
         ] {
             let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
             quick.add(&quick_row(&slider, tooltip.as_deref()));
+            quick_scales.push(slider.scale.clone());
         }
         page.add(&quick);
 
@@ -539,6 +546,7 @@ impl Processing {
             state_word,
             device,
             adjusted,
+            modified: Cell::new(false),
             restore,
             held,
             power,
@@ -558,6 +566,7 @@ impl Processing {
             depth,
             depth_hint,
             quick,
+            quick_scales,
             more,
             choosing: Cell::new(false),
             device_line: RefCell::default(),
@@ -571,6 +580,14 @@ impl Processing {
     }
 
     fn connect(self: &Rc<Self>, save: &gtk::Button, tile_list: &gtk::FlowBox) {
+        for scale in &self.quick_scales {
+            let weak = Rc::downgrade(self);
+            mixer::on_release(scale, move || {
+                if let Some(page) = weak.upgrade() {
+                    page.show_adjusted();
+                }
+            });
+        }
         let weak = Rc::downgrade(self);
         self.power.connect_active_notify(move |switch| {
             if let Some(page) = weak.upgrade() {
@@ -778,6 +795,15 @@ impl Processing {
         focused
     }
 
+    /// "Adjusted by you" while the settings differ from the optimization's.
+    /// The line is above the quick adjustments: it changes once their handle
+    /// is let go, so a dragged slider stays under the pointer.
+    fn show_adjusted(&self) {
+        if !self.quick_scales.iter().any(mixer::held) {
+            self.adjusted.set_visible(self.modified.get());
+        }
+    }
+
     /// Name the device in use as the graph does: "Alto-falantes do notebook ·
     /// Realtek ALC257".
     pub fn set_device_line(&self, line: Option<String>) {
@@ -827,7 +853,8 @@ impl Processing {
         self.show_device(state);
         big_gtk_kit::switch::set_active(&self.power, state.enabled);
         let target = targets::title(&state.profile);
-        self.adjusted.set_visible(state.profile_modified);
+        self.modified.set(state.profile_modified);
+        self.show_adjusted();
         self.restore
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Restore the settings of {target}").replace("{target}", &target),
@@ -869,7 +896,9 @@ impl Processing {
             }
             None => {
                 self.auto_icon.set_from_gicon(&device_icon(state));
-                self.auto_row.set_title(&targets::title(&state.profile));
+                // A preset's name as it is: a row's title is markup.
+                self.auto_row
+                    .set_title(&glib::markup_escape_text(&targets::title(&state.profile)));
                 self.auto_row.set_tooltip_text(None);
             }
         }

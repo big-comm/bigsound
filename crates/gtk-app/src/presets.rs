@@ -183,8 +183,11 @@ impl Presets {
         })
     }
 
+    /// A toast saying `text`, which names presets, devices and files as they
+    /// are: a toast's title is markup.
     pub fn toast(&self, text: &str) {
-        self.toasts.add_toast(adw::Toast::new(text));
+        self.toasts
+            .add_toast(adw::Toast::new(&glib::markup_escape_text(text)));
     }
 
     /// The actions of the tile of preset `name`, whose menu is `menu`.
@@ -207,7 +210,7 @@ impl Presets {
                 match action {
                     "rename" => presets.rename(&name, opener),
                     "export" => presets.export(Some(name.clone()), opener),
-                    _ => presets.delete(&name, opener),
+                    _ => presets.delete(&name),
                 }
             });
             group.add_action(&entry);
@@ -367,12 +370,13 @@ impl Presets {
     /// Delete preset `name` without asking; the toast offers Undo, which
     /// imports it again. A preset in use leaves its device on the target
     /// it was saved from.
-    fn delete(self: &Rc<Self>, name: &str, opener: &gtk::Widget) {
+    fn delete(self: &Rc<Self>, name: &str) {
         let Some(client) = self.client.upgrade() else {
             return;
         };
         let presets = Rc::downgrade(self);
-        let widget = opener.clone();
+        // Errors show on the window: the tile and its menu go with the preset.
+        let widget = self.toasts.clone();
         let name = name.to_string();
         glib::spawn_future_local(async move {
             let json = match client.profile(&name).await {
@@ -396,15 +400,17 @@ impl Presets {
                 return show_bus_error(&widget, &error.to_string());
             }
             let toast = adw::Toast::builder()
-                .title(tr("“{name}” deleted").replace("{name}", &name))
+                .title(glib::markup_escape_text(
+                    &tr("“{name}” deleted").replace("{name}", &name),
+                ))
                 .button_label(tr("Undo"))
                 .build();
-            let client = Rc::downgrade(&client);
+            let (client, widget) = (Rc::downgrade(&client), widget.downgrade());
             toast.connect_button_clicked(move |_| {
-                let Some(client) = client.upgrade() else {
+                let (Some(client), Some(widget)) = (client.upgrade(), widget.upgrade()) else {
                     return;
                 };
-                let (widget, json) = (widget.clone(), json.clone());
+                let json = json.clone();
                 glib::spawn_future_local(async move {
                     if let Err(error) = client.import(&json).await {
                         show_bus_error(&widget, &error.to_string());
@@ -471,7 +477,11 @@ impl Presets {
                 }
                 // The daemon reads it: a SOFA file in it can be larger than
                 // a D-Bus message.
-                let opened = std::fs::File::open(file.path()?).ok()?;
+                let path = file.path()?;
+                let opened = gio::spawn_blocking(move || std::fs::File::open(path))
+                    .await
+                    .ok()?
+                    .ok()?;
                 Some(zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened)))
             };
             let imported = match read.await {
@@ -549,9 +559,9 @@ impl Presets {
                 check.set_active(true);
             }
             first.get_or_insert_with(|| check.clone());
+            // A preset's name as it is: a row's title is markup.
             let row = adw::ActionRow::builder()
-                .title(&title)
-                .use_markup(false)
+                .title(glib::markup_escape_text(&title))
                 .build();
             row.add_prefix(
                 &gtk::Image::builder()

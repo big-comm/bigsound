@@ -485,9 +485,9 @@ impl HeadModels {
         });
     }
 
-    /// Say `text` in the subtitle and to a screen reader.
+    /// Say `text` in the subtitle, which is markup, and to a screen reader.
     fn tell(&self, text: &str) {
-        self.row.set_subtitle(text);
+        self.row.set_subtitle(&glib::markup_escape_text(text));
         self.announce(text);
     }
 
