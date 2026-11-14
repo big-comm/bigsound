@@ -3,6 +3,7 @@ name = "bigsound-audio"
 description = "GTK-free PipeWire graph for the mixer pages: streams, devices, volumes, routes, levels"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 license = "GPL-3.0-or-later"
 repository.workspace = true
 publish = false

@@ -3,6 +3,7 @@ name = "bigsound-cli"
 description = "BigSound CLI client — talks to the BigSound D-Bus daemon to tune the DSP live"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 repository.workspace = true
