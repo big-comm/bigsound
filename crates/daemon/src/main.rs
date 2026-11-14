@@ -86,6 +86,7 @@
 
 mod adjustments;
 mod command;
+mod confine;
 mod controls;
 mod faults;
 mod get_state;

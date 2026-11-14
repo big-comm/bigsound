@@ -12,11 +12,15 @@
 //! into place. The SOFA file is read by libmysofa in a child process
 //! ([`BUILD_FLAG`]) with bounded memory and CPU time, so a file that makes
 //! the parser crash or allocate without end is refused instead of taking
-//! the daemon down.
+//! the daemon down. The child reads the file before libmysofa sees it, then
+//! confines itself with Landlock (see `confine.rs`) to writing the sets
+//! into the model's directory, which holds nothing else yet: a parser bug
+//! cannot reach the person's files. Without Landlock no imported file is
+//! parsed; the bundled models need no parsing.
 
 // allow-noisy-log: the builder reports its failure on stderr, which the daemon passes on.
 
-use crate::{command, hrir, sofa};
+use crate::{command, confine, hrir, sofa};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -197,16 +201,20 @@ pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
+    // The builder may write anywhere in `building`, so the SOFA file it
+    // reads waits beside it and moves in once the sets are built.
+    let input = building.with_added_extension("sofa");
     builder
         .recursive(false)
         .create(&building)
         .map_err(|e| failed("creating", &building, e))?;
     let result = (|| {
+        std::fs::write(&input, bytes).map_err(|e| failed("writing", &input, e))?;
+        build_in_child(&input, &building)?;
         let sofa = building.join("head.sofa");
-        std::fs::write(&sofa, bytes).map_err(|e| failed("writing", &sofa, e))?;
+        std::fs::rename(&input, &sofa).map_err(|e| failed("storing", &sofa, e))?;
         let named = building.join("name");
         std::fs::write(&named, name).map_err(|e| failed("writing", &named, e))?;
-        build_in_child(&sofa, &building)?;
         let model = dir.join(&sha256);
         match std::fs::rename(&building, &model) {
             Ok(()) => Ok(()),
@@ -215,6 +223,9 @@ pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
             Err(e) => Err(failed("storing", &model, e)),
         }
     })();
+    if input.exists() {
+        let _ = std::fs::remove_file(&input);
+    }
     if building.exists() {
         let _ = std::fs::remove_dir_all(&building);
     }
@@ -248,9 +259,10 @@ fn build_in_child(sofa: &Path, out: &Path) -> Result<(), Error> {
     }
 }
 
-/// The child's work: read SOFA file `sofa` and write the Natural and
-/// Intense sets into `out`. Exits 0, [`REFUSED`] for a file it cannot use,
-/// 1 when writing fails.
+/// The child's work: read SOFA file `sofa`, confine itself to writing in
+/// `out`, and write the Natural and Intense sets there. Exits 0,
+/// [`REFUSED`] for a file it cannot use, 1 when it cannot confine itself
+/// or writing fails.
 pub fn build(sofa: &Path, out: &Path) -> i32 {
     for (resource, limit) in [
         (libc::RLIMIT_CPU, CPU_LIMIT_SECONDS),
@@ -266,10 +278,19 @@ pub fn build(sofa: &Path, out: &Path) -> i32 {
             return 1;
         }
     }
-    let sets = match crate::state_files::read_regular_file(sofa, FILE_LIMIT)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| sets(&bytes))
-    {
+    let bytes = match crate::state_files::read_regular_file(sofa, FILE_LIMIT) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln!("{e}");
+            return REFUSED;
+        }
+    };
+    // Refused rather than parsed unconfined: the file comes from outside.
+    if let Err(e) = confine::confine_writes_to(out) {
+        eprintln!("the SOFA reader cannot be confined: {e}");
+        return 1;
+    }
+    let sets = match sets(&bytes) {
         Ok(sets) => sets,
         Err(why) => {
             eprintln!("{why}");
