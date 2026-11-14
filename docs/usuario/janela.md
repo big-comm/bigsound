@@ -25,6 +25,8 @@ os controles voltam ao valor que o serviço confirmou.
 
 ## Processamento de áudio
 
+![Página Processamento de áudio: o processamento ligado esperando som nos alto-falantes, Otimizado para em Automático, Som com profundidade e Ajustes rápidos](../../assets/screenshots/main-light.png)
+
 O cartão do topo diz o estado em uma palavra:
 
 - **Ligado**: o dispositivo em uso toca pelo BigSound.
@@ -60,6 +62,8 @@ indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
 
 ## Ajustes avançados
 
+![Ajustes avançados: Reforço de grave, Clareza e Estéreo com seus controles](../../assets/screenshots/advanced-light.png)
+
 Os controles aparecem na ordem em que o som passa por eles:
 
 1. Reforço de grave: frequência e filtrar o grave original.
@@ -74,6 +78,8 @@ digitação. A mesma página tem o **Modelo de cabeça (HRTF)**, descrito em
 [Perfis e presets](perfis-e-presets.md#modelo-de-cabeça).
 
 ## Equalizador
+
+![Equalizador: seis faixas de 100 Hz a 12 kHz em 0 dB, com Plano e Restaurar](../../assets/screenshots/equalizer-light.png)
 
 Seis faixas, de 100 Hz a 12 kHz, sobre a curva da soma delas. A curva é
 calculada com os mesmos filtros que tocam o som, a 48 kHz, e a legenda diz
