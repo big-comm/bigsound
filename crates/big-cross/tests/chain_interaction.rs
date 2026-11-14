@@ -11,17 +11,17 @@
 //! crossfeed pull in opposite directions:
 //!
 //!   * BigCross reduces inter-aural difference (mixes some L into R
-//!     and vice versa, low-passed and delayed) — the brain reads the
+//!     and vice versa, low-passed and delayed); the brain reads the
 //!     resulting high inter-aural correlation as "speakers in front
 //!     of me", out of the head.
-//!   * BigSpace at width > 1 amplifies the (L − R) side component —
+//!   * BigSpace at width > 1 amplifies the (L − R) side component,
 //!     the brain reads the resulting low inter-aural correlation as
 //!     "very wide stereo, hard inside the head".
 //!
 //! These are not bugs; they are conflicting psychoacoustic goals on
 //! the same signal. The two operators are also linear and time-
 //! invariant, so re-ordering the chain (BigCross before BigSpace vs
-//! after) produces identical output — there is no algorithmic fix.
+//! after) produces identical output; there is no algorithmic fix.
 //! The remedy lives at the profile-design layer: when crossfeed is
 //! intended to dominate (headphone profiles), keep width at or near
 //! 1.0; when widening is intended to dominate (speaker profiles),
@@ -113,7 +113,7 @@ fn pearson(l: &[f32], r: &[f32]) -> f32 {
 #[test]
 fn chain_order_is_irrelevant() {
     // BigSpace and BigCross are LTI; they commute. Swapping order must
-    // produce numerically identical output — this guards against any
+    // produce numerically identical output; this guards against any
     // future change that would silently make one of them stateful in
     // a way that breaks commutativity.
     for &(w, a) in &[(1.0, 0.6), (1.5, 0.6), (2.0, 0.6), (1.2, 0.3)] {
@@ -138,7 +138,7 @@ fn chain_order_is_irrelevant() {
 fn widening_reduces_crossfeed_correlation() {
     // The brain reads inter-aural correlation as "out of head". This
     // pins that crossfeed alone produces high correlation, and that
-    // increasing BigSpace width measurably erodes it — confirming the
+    // increasing BigSpace width measurably erodes it, confirming the
     // perceptual report from the beta tester.
     let tail = 1024..N;
 

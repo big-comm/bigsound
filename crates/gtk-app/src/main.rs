@@ -62,7 +62,7 @@ const CARDS_PAGE: u32 = 4;
 /// `~/.local/share/locale` first (where `scripts/install.sh` puts the
 /// catalog) and fall back to the system path `/usr/share/locale` (where
 /// the PKGBUILD installs it). English literals in the source are the
-/// canonical msgid strings — translations live in `crates/gtk-app/po/`.
+/// canonical msgid strings; translations live in `crates/gtk-app/po/`.
 fn init_i18n() {
     let _ = textdomain(TEXT_DOMAIN);
 

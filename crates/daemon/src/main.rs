@@ -63,8 +63,8 @@
 // owner-only permissions. zbus also negotiates the EXTERNAL auth
 // mechanism on connect, which verifies peer credentials via SO_PEERCRED.
 // Together these mean only processes running as the same UID as the
-// daemon can reach our methods — a redundant UID check inside each
-// method would not add real protection. We intentionally rely on this.
+// daemon can reach our methods, so a redundant UID check inside each
+// method would not add real protection.
 
 mod adjustments;
 mod command;
@@ -100,7 +100,7 @@ const COALESCE: Duration = Duration::from_millis(250);
 
 /// Public alias → (internal LADSPA control IDs, default value).
 ///
-/// Defaults match the **BigSound** profile (balanced/hi-fi friendly) —
+/// Defaults match the **BigSound** profile (balanced/hi-fi friendly);
 /// same values as `crates/daemon/data/profiles/00-default.json` and the
 /// graph in `configs/wireplumber/80-bigsound.conf.in`, which every graph
 /// starts from.
@@ -796,7 +796,7 @@ fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::
 
 /// Drop any `params` key that doesn't appear in the canonical PARAMS
 /// list, and reject keys that obviously look hostile (control chars,
-/// excessively long). Loaded profiles can come from anywhere on disk —
+/// excessively long). Loaded profiles can come from anywhere on disk,
 /// validating them up front means a malformed or malicious file just
 /// becomes a no-op instead of triggering odd behaviour later in the
 /// chain. Drops are logged so the user sees why a key was ignored, and

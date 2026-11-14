@@ -1,4 +1,4 @@
-//! BigSound CLI — command-line client for the BigSound daemon.
+//! BigSound CLI: command-line client for the BigSound daemon.
 //!
 //! ```text
 //! Parameters:

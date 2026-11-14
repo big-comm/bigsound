@@ -1,15 +1,15 @@
-//! BigLoud — single-band loudness shaping: stereo-linked feed-forward
+//! BigLoud: single-band loudness shaping: stereo-linked feed-forward
 //! compressor with soft knee, followed by a stereo lookahead true-peak
 //! limiter.
 //!
-//! This is the module that gives BigSound the "FxSound feel" — when you
+//! This is the module that gives BigSound the "FxSound feel": when you
 //! flip it on, music feels louder and more present without the master
 //! volume changing. The compressor lifts the RMS by squashing peaks and
 //! adding makeup gain; the limiter catches the remaining peaks so the
 //! signal never clips.
 //!
 //! v0.1 is single-band (broadband). A future v0.2 will swap this for a
-//! 2-3 band Linkwitz-Riley split with per-band compression — the canonical
+//! 2-3 band Linkwitz-Riley split with per-band compression, the canonical
 //! multiband-loudness architecture used by FxSound, MaxxAudio and others.
 
 use big_bass::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
@@ -26,7 +26,7 @@ const THRESHOLD_RANGE_DB: f32 = 18.0;
 const RATIO_AT_ZERO: f32 = 1.0;
 const RATIO_RANGE: f32 = 5.0;
 
-/// Soft-knee width in dB — quadratic transition from no-compression to
+/// Soft-knee width in dB: quadratic transition from no-compression to
 /// the linear-above-threshold regime.
 const KNEE_DB: f32 = 6.0;
 
@@ -186,7 +186,7 @@ impl Default for LoudnessParams {
 
 /// Stereo-linked feed-forward compressor. Detection is on the maximum of
 /// |L| and |R| so the gain reduction is applied identically to both
-/// channels — the stereo image stays intact.
+/// channels, so the stereo image stays intact.
 #[derive(Debug)]
 struct Compressor {
     detector: PeakHold,
@@ -224,17 +224,17 @@ impl Compressor {
     }
 
     /// Map a single 0..=1 "amount" knob to threshold, ratio, makeup. The
-    /// makeup is *calibrated* — for a given `target_ceiling_db`, the math
+    /// makeup is *calibrated*: for a given `target_ceiling_db`, the math
     /// places the makeup so that a 0 dBFS level hits exactly
     /// `target_ceiling_db` after compression + makeup. A full-scale peak
     /// reads `DETECTOR_OFFSET_DB` lower and lands slightly above the
     /// ceiling; the limiter takes the rest.
     ///
     /// Why this matters: a fixed makeup like `+8·amount` undershoots the
-    /// gain reduction at higher ratios — the compressor then *reduces*
+    /// gain reduction at higher ratios, and the compressor then *reduces*
     /// loudness instead of raising it. Calibrating to the ceiling extracts
     /// the maximum perceivable loudness for any chosen compression amount
-    /// — the FxSound trick.
+    /// (the FxSound trick).
     fn set_amount(&mut self, amount: f32, target_ceiling_db: f32) {
         let a = amount.clamp(0.0, 1.0);
         self.threshold_db = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * a;
@@ -261,7 +261,7 @@ impl Compressor {
         } else if over >= half_knee {
             -over * (1.0 - 1.0 / self.ratio)
         } else {
-            // Quadratic in the knee region — smooth onset.
+            // Quadratic in the knee region for a smooth onset.
             let x = over + half_knee;
             let factor = (x * x) / (2.0 * KNEE_DB);
             -factor * (1.0 - 1.0 / self.ratio)
@@ -583,7 +583,7 @@ impl LoudnessProcessor {
 
         let (cl, cr) = self.compressor.process_stereo(l, r);
 
-        // Linear dry/wet crossfade — useful for A/B and for a "subtle" preset.
+        // Linear dry/wet crossfade, useful for A/B and for a "subtle" preset.
         let m = self.mix.tick();
         let mixed_l = ((1.0 - m) * l + m * cl) * self.volume_l.tick();
         let mixed_r = ((1.0 - m) * r + m * cr) * self.volume_r.tick();
@@ -713,7 +713,7 @@ mod tests {
     #[test]
     fn nan_input_does_not_poison_state() {
         // A NaN sample must be sanitised at the audio boundary so it does
-        // not propagate into `Compressor::gain_db` / limiter gain — those
+        // not propagate into `Compressor::gain_db` / limiter gain; those
         // would then emit NaN forever on otherwise-finite input.
         for release_ms in RELEASES {
             let mut p = LoudnessProcessor::new(SR, with_release(release_ms));

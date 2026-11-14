@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn lowpass_attenuates_high_frequencies() {
         let mut lp = Biquad::new(BiquadCoeffs::lowpass(SR, 1000.0, 0.707));
-        // Discard transient, then measure RMS of a 8 kHz sine — well above cutoff.
+        // Discard transient, then measure RMS of a 8 kHz sine, well above cutoff.
         let signal = sine(8000.0, 8192, SR);
         let output = run(&mut lp, &signal);
         let in_rms = rms(&signal[4096..]);

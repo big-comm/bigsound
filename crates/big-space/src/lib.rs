@@ -1,8 +1,8 @@
-//! BigSpace — stereo widening via Mid/Side processing.
+//! BigSpace: stereo widening via Mid/Side processing.
 //!
 //! Decomposes the stereo signal into Mid (L+R) and Side (L−R), scales the
 //! Side component, and recomposes. This is the canonical stereo-widener
-//! technique — used in everywhere from mastering plugins to consumer
+//! technique, used everywhere from mastering plugins to consumer
 //! audio enhancers (FxSound's "Ambience" / "Surround", BBE 3-D Sound,
 //! Waves S1).
 //!
@@ -16,12 +16,12 @@
 //! ## Phase-flip on hard-panned content at width > 1
 //!
 //! M/S widening with `width > 1` amplifies the (L − R) Side component.
-//! For *hard-panned* input — say L = x, R = 0 — that gives Mid = x/2,
+//! For *hard-panned* input (say L = x, R = 0), that gives Mid = x/2,
 //! Side = x/2, and recomposed channels L' = x(1 + W)/2, R' = x(1 − W)/2.
 //! At W > 1 the recovered R' carries the **opposite phase** of the
 //! original input. Combined with BigCross (which adds in-phase delayed
 //! copies of the opposite channel) the apparent inter-aural correlation
-//! flips strongly negative — perceptually the brain reads this as
+//! flips strongly negative; perceptually the brain reads this as
 //! "anti-phase mush", not as the natural out-of-head image crossfeed
 //! would produce on its own. This is intrinsic to all linear M/S
 //! wideners; pro-audio plugins handle it by capping the slider.
@@ -41,7 +41,7 @@ pub struct SpaceParams {
     /// The Side is widened above this frequency (Hz) and keeps its
     /// original width below it. Range 40..=400.
     pub bass_keep_hz: f32,
-    /// Dry/wet — 1.0 = fully widened, 0.0 = unaffected.
+    /// Dry/wet: 1.0 = fully widened, 0.0 = unaffected.
     pub mix: f32,
     /// Pass-through.
     pub bypass: bool,

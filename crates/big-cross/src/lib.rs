@@ -1,6 +1,6 @@
-//! BigCross — Bauer-style stereo crossfeed.
+//! BigCross: Bauer-style stereo crossfeed.
 //!
-//! When you listen to headphones, each ear gets ONE channel — pure L on
+//! When you listen to headphones, each ear gets one channel: pure L on
 //! left, pure R on right. That's not how human hearing works in real
 //! life: with speakers, both ears receive both channels, but the
 //! "wrong-ear" channel arrives slightly later (the time it takes sound
@@ -27,7 +27,7 @@
 //! Reference: Benjamin Bauer (1961), "Stereophonic Earphones and
 //! Binaural Loudspeakers". HeadRoom and the AMB β22 use similar topology.
 //!
-//! On speakers (not headphones), set `amount = 0` — your room already
+//! On speakers (not headphones), set `amount = 0`; your room already
 //! does the crossfeed physically.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};

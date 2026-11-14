@@ -29,7 +29,7 @@ pub struct ClarityParams {
     /// Level of the 2nd harmonic relative to the band, 0..=1.
     pub drive: f32,
     /// Mix amount of synthesised harmonics into the dry signal.
-    /// Range 0..=1. Subtle defaults — too much sounds harsh.
+    /// Range 0..=1. Subtle defaults; too much sounds harsh.
     pub mix: f32,
     /// Pass-through.
     pub bypass: bool,

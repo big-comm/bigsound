@@ -312,7 +312,7 @@ class Machine:
                                               for i in range(RATE * 2 * 600))).tobytes())
         self.daemon = None
 
-    # -- processes -----------------------------------------------------------
+    # Processes
     def start(self, args, name):
         log = open(self.tmp / (name + '.log'), 'ab')
         self.logs.append(log)
@@ -391,7 +391,7 @@ class Machine:
         for log in self.logs:
             log.close()
 
-    # -- user actions --------------------------------------------------------
+    # User actions
     def connect(self, device):
         props = {'device.api': API[device], 'priority.session': PRIORITY[device],
                  'priority.driver': PRIORITY[device]}
@@ -423,7 +423,7 @@ class Machine:
     def cli(self, *args):
         return self.run(str(self.target / 'bigsound'), *args)
 
-    # -- observations --------------------------------------------------------
+    # Observations
     def links(self):
         """(input node, output node) of every link."""
         found, current = set(), None

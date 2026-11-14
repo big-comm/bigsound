@@ -1,4 +1,4 @@
-//! BigBass — psychoacoustic bass enhancement.
+//! BigBass: psychoacoustic bass enhancement.
 //!
 //! Restores the *perceived* low-frequency content of small speakers by
 //! synthesising harmonics in a band the speaker can reproduce; the brain
@@ -67,7 +67,7 @@ pub struct BassEnhancerParams {
     /// value `> 0.5` enables the high-pass. The field is `f32` rather
     /// than `bool` to keep the public API uniform with the rest of the
     /// parameter set (every other field is a continuous control), which
-    /// matters for the JSON profile schema and the LADSPA bridge — both
+    /// matters for the JSON profile schema and the LADSPA bridge; both
     /// wire all controls through the same `f32` path.
     pub cut_dry_lows: f32,
     /// Broadband make-up gain in dB applied after the harmonic mix: the

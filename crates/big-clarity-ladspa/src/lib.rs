@@ -1,4 +1,4 @@
-//! LADSPA wrapper for BigClarity — mono plugin (one instance per channel).
+//! LADSPA wrapper for BigClarity: mono plugin (one instance per channel).
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]

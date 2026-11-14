@@ -1,4 +1,4 @@
-//! LADSPA wrapper for BigSpace — stereo (2 in / 2 out).
+//! LADSPA wrapper for BigSpace: stereo (2 in / 2 out).
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]

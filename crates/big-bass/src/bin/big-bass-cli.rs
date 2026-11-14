@@ -1,4 +1,4 @@
-//! Offline CLI — runs BigBass over a WAV file. Use it for A/B comparison
+//! Offline CLI: runs BigBass over a WAV file. Use it for A/B comparison
 //! during DSP tuning, before any realtime plumbing exists.
 
 use anyhow::{bail, Context};
@@ -43,7 +43,7 @@ struct Cli {
     #[arg(long, default_value_t = 4.0)]
     loudness: f32,
 
-    /// Bypass — copy input straight through (sanity check)
+    /// Bypass: copy input straight through (sanity check)
     #[arg(long)]
     bypass: bool,
 }
@@ -99,7 +99,7 @@ fn main() -> anyhow::Result<()> {
     let mut enhancer = BassEnhancer::new(n_ch, sr, params);
     enhancer.process_interleaved(&mut buf);
 
-    // Soft-knee limiter — only touches samples that would otherwise clip.
+    // Soft-knee limiter: only touches samples that would otherwise clip.
     // Below -1.4 dBFS (|x| ≤ 0.85) the signal passes untouched, so the
     // unprocessed bulk of the track does not pick up extra distortion.
     // Above the knee, a tanh-shaped curve compresses smoothly into the

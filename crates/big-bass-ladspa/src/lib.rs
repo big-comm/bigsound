@@ -1,4 +1,4 @@
-//! LADSPA wrapper around the BigBass DSP — produces a `cdylib` whose
+//! LADSPA wrapper around the BigBass DSP. It produces a `cdylib` whose
 //! `ladspa_descriptor` symbol a PipeWire filter graph loads to
 //! place BigBass into the system-wide audio path.
 //!
@@ -16,7 +16,7 @@ use ladspa_wrapper::{
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
 
-// Port layout -----------------------------------------------------------------
+// Port layout
 
 const PORT_TARGET_FREQ: usize = 0;
 const PORT_DRIVE: usize = 1;
@@ -97,7 +97,7 @@ static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
 ];
 
 // Plugin metadata. UniqueID 7000-9999 is the LADSPA "experimental/personal"
-// range — collision-safe for now.
+// range, so it cannot collide with a published plugin.
 static LABEL: &[u8] = b"big_bass\0";
 static NAME: &[u8] = b"BigBass - psychoacoustic bass enhancement\0";
 static MAKER: &[u8] = b"BigCommunity / Leonardo Athayde\0";
@@ -126,7 +126,7 @@ static DESCRIPTOR: Descriptor = Descriptor {
     cleanup: Some(ladspa_wrapper::cleanup::<Instance>),
 };
 
-// Per-instance state ----------------------------------------------------------
+// Per-instance state
 
 struct Instance {
     enhancer: BassEnhancer,
@@ -194,7 +194,7 @@ impl Plugin for Instance {
     }
 }
 
-// Entry point ----------------------------------------------------------------
+// Entry point
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {

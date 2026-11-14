@@ -26,7 +26,7 @@
 //!
 //! # Safety
 //! The C-ABI types here are `Sync` because the static `Descriptor` and
-//! the `*const c_char` arrays of port names are read-only after init —
+//! the `*const c_char` arrays of port names are read-only after init,
 //! LADSPA hosts only read them and never mutate. The wrappers must keep
 //! the underlying `&[u8]` byte literals alive for the lifetime of the
 //! library, which `static` storage already guarantees.
@@ -41,7 +41,7 @@ use std::ffi::CStr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 
-// LADSPA flag constants -----------------------------------------------------
+// LADSPA flag constants
 
 pub const LADSPA_PROPERTY_HARD_RT_CAPABLE: i32 = 0x4;
 
@@ -60,7 +60,7 @@ pub const LADSPA_HINT_DEFAULT_MIDDLE: i32 = 0xC0;
 pub const LADSPA_HINT_DEFAULT_HIGH: i32 = 0x100;
 pub const LADSPA_HINT_DEFAULT_MAXIMUM: i32 = 0x140;
 
-// LADSPA C structs ----------------------------------------------------------
+// LADSPA C structs
 
 #[repr(C)]
 pub struct PortRangeHint {
@@ -105,7 +105,7 @@ pub struct CCharPtrArray<const N: usize>(pub [*const c_char; N]);
 // never mutated.
 unsafe impl<const N: usize> Sync for CCharPtrArray<N> {}
 
-/// Audio ports do not carry hint information — LADSPA hosts ignore the
+/// Audio ports do not carry hint information; LADSPA hosts ignore the
 /// range data on `LADSPA_PORT_AUDIO` ports. Use this for every audio
 /// port hint slot.
 pub const NO_HINT: PortRangeHint = PortRangeHint {
@@ -114,7 +114,7 @@ pub const NO_HINT: PortRangeHint = PortRangeHint {
     upper_bound: 0.0,
 };
 
-// Helpers used inside `run` --------------------------------------------------
+// Helpers used inside `run`
 
 /// Read a control port, falling back to `default` if the host hasn't
 /// connected it yet (the spec allows `connect_port` to set null).

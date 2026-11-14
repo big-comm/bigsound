@@ -1,4 +1,4 @@
-//! LADSPA wrapper for BigLoud — stereo plugin (2 in / 2 out) so the
+//! LADSPA wrapper for BigLoud: stereo plugin (2 in / 2 out) so the
 //! compressor can detect stereo-linked peaks and preserve the image. The
 //! `latency` output port reports the limiter lookahead delay in samples;
 //! `volume_l`/`volume_r` take the sink volume ahead of the limiter;
@@ -17,7 +17,7 @@ use ladspa_wrapper::{
     LADSPA_PORT_OUTPUT, LADSPA_PROPERTY_HARD_RT_CAPABLE, NO_HINT,
 };
 
-// Port layout ---------------------------------------------------------------
+// Port layout
 
 const PORT_AMOUNT: usize = 0;
 const PORT_CEILING_DB: usize = 1;
@@ -169,7 +169,7 @@ static DESCRIPTOR: Descriptor = Descriptor {
     cleanup: Some(ladspa_wrapper::cleanup::<Instance>),
 };
 
-// Per-instance state -------------------------------------------------------
+// Per-instance state
 
 struct Instance {
     processor: LoudnessProcessor,

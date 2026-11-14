@@ -142,7 +142,7 @@ fi
 # 4b. Install bundled profiles
 # Bundled profiles (00-/10-/20-/30-/40-*.json) are always overwritten so
 # the user gets pattern fixes from upgrades. User-saved profiles
-# (99-user-*.json) are NEVER touched.
+# (99-user-*.json) are left as they are.
 mkdir -p "$PROFILES_DIR"
 PROFILE_COUNT=0
 for src in "$BIGSOUND_DIR/crates/daemon/data/profiles/"*.json; do

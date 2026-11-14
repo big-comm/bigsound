@@ -1,4 +1,4 @@
-//! LADSPA wrapper for BigCross — stereo plugin (2 in / 2 out).
+//! LADSPA wrapper for BigCross: stereo plugin (2 in / 2 out).
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]
@@ -49,7 +49,7 @@ static PORT_NAMES: CCharPtrArray<PORT_COUNT> = CCharPtrArray([
 ]);
 
 static PORT_HINTS: [PortRangeHint; PORT_COUNT] = [
-    // amount: 0..=1, default 0 (off — speakers don't need it).
+    // amount: 0..=1, default 0 (off; speakers don't need it).
     PortRangeHint {
         hint_descriptor: LADSPA_HINT_BOUNDED_BELOW
             | LADSPA_HINT_BOUNDED_ABOVE
