@@ -2,14 +2,14 @@
 //! The core against a real PipeWire: the private one, never the machine's.
 //!
 //! ```text
-//! scripts/audio-session.sh --fixtures cargo test -p bigsound-audio
+//! scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session -- --ignored
 //! ```
 //!
-//! Outside that harness this skips instead of failing: a test that drives audio
-//! has no business running against whatever the person is listening to, and the
-//! session variable is the only proof it is not.
-
-// allow-noisy-log: a test that cannot run says why it skips.
+//! Ignored by default, so a plain `cargo test` reports them as not run rather
+//! than as passed. Asked for outside that harness they fail without touching
+//! anything: a test that drives audio has no business running against whatever
+//! the person is listening to, and the session variable is the only proof it is
+//! not.
 
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -41,12 +41,15 @@ fn spawn(argv: &[&str]) -> Daemon {
     Daemon(child)
 }
 
-fn private_pipewire() -> Option<u32> {
+/// The private daemon's pid, which `scripts/audio-session.sh` exports.
+///
+/// # Panics
+/// Outside that harness, before anything reaches the person's own session.
+fn private_pipewire() -> u32 {
     std::env::var("AUDIO_SESSION_PIPEWIRE_PID")
-        .ok()?
-        .trim()
-        .parse()
         .ok()
+        .and_then(|pid| pid.trim().parse().ok())
+        .expect("not inside scripts/audio-session.sh --fixtures")
 }
 
 /// Read events until one satisfies `wanted`, or give up.
@@ -106,11 +109,9 @@ fn witnessed_percent(sink: &str) -> f64 {
 }
 
 #[test]
+#[ignore = "needs scripts/audio-session.sh"]
 fn core_survives_pipewire_restart() {
-    let Some(daemon_pid) = private_pipewire() else {
-        eprintln!("SKIP: not inside scripts/audio-session.sh --fixtures");
-        return;
-    };
+    let daemon_pid = private_pipewire();
 
     let audio = AudioConnection::spawn();
     // Including the default, because the metadata answers a roundtrip after the
@@ -447,12 +448,10 @@ fn core_survives_pipewire_restart() {
 }
 
 #[test]
+#[ignore = "needs scripts/audio-session.sh"]
 fn settings_and_monitor_writes_land() {
     const MONO: &str = "node.features.audio.mono";
-    if private_pipewire().is_none() {
-        eprintln!("SKIP: not inside scripts/audio-session.sh --fixtures");
-        return;
-    }
+    private_pipewire();
     let audio = AudioConnection::spawn();
     let graph = wait_for_graph(&audio, "the fixtures and the settings", |graph| {
         named(graph, "test_speakers").is_some() && graph.setting(MONO).is_some()

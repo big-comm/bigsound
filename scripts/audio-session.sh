@@ -14,7 +14,7 @@
 #
 # Usage: scripts/audio-session.sh [--fixtures] <command> [args…]
 #        scripts/audio-session.sh --fixtures wpctl status
-#        scripts/audio-session.sh --fixtures cargo test -p bigsound-audio
+#        scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session -- --ignored
 # Exit: the command's exit code, 2 on missing deps.
 set -Eeuo pipefail
 
