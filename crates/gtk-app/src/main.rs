@@ -220,11 +220,11 @@ fn icon_tile(icon: &impl IsA<gio::Icon>) -> gtk::Image {
         .build()
 }
 
-/// Build and present the standard libadwaita About window. Contents
-/// declared here travel with the binary so the dialog matches the
-/// version the user is actually running, regardless of how the package
-/// was assembled.
-fn show_about_window(parent: &impl IsA<gtk::Widget>) {
+/// The standard libadwaita About dialog, built once per window and
+/// presented again: each build leaves memory behind. Contents declared
+/// here travel with the binary so the dialog matches the version the user
+/// is actually running, regardless of how the package was assembled.
+fn about_dialog() -> adw::AboutDialog {
     let comments = tr("System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose.");
 
     let about = adw::AboutDialog::builder()
@@ -264,8 +264,7 @@ fn show_about_window(parent: &impl IsA<gtk::Widget>) {
     // pinned to the top of the Credits page by libadwaita's special
     // handling of `set_translator_credits`. Empty single-line section.
     about.add_credit_section(Some(&tr("Translation")), &["BigCommunity Team"]);
-
-    about.present(Some(parent));
+    about
 }
 
 /// A page of the content side: its header bar with the primary menu, and
@@ -683,7 +682,7 @@ fn build_window(app: &adw::Application) {
     let opener = |window: &adw::ApplicationWindow| {
         GtkWindowExt::focus(window).unwrap_or_else(|| window.clone().upcast())
     };
-    for name in ["save-preset", "import-preset", "export-preset", "about"] {
+    for name in ["save-preset", "import-preset", "export-preset"] {
         let action = gio::SimpleAction::new(name, None);
         let (window_ref, presets) = (window.downgrade(), Rc::downgrade(&presets));
         action.connect_activate(move |_, _| {
@@ -694,14 +693,21 @@ fn build_window(app: &adw::Application) {
             match name {
                 "save-preset" => presets.save(&opener),
                 "import-preset" => presets.import(&opener),
-                "export-preset" => presets.export_menu(&opener),
-                _ => show_about_window(&window),
+                _ => presets.export_menu(&opener),
             }
         });
         window.add_action(&action);
-        if name != "about" {
-            view_actions.push(action);
-        }
+        view_actions.push(action);
+    }
+    {
+        let action = gio::SimpleAction::new("about", None);
+        let (window_ref, about) = (window.downgrade(), std::cell::OnceCell::new());
+        action.connect_activate(move |_, _| {
+            if let Some(window) = window_ref.upgrade() {
+                about.get_or_init(about_dialog).present(Some(&window));
+            }
+        });
+        window.add_action(&action);
     }
     // A preset just imported: Escolher, with its tile focused.
     {
