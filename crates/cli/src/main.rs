@@ -264,16 +264,36 @@ fn reset_sigpipe() {}
 
 fn main() -> Result<ExitCode> {
     reset_sigpipe();
-    let cli = Cli::parse();
-    if matches!(cli.cmd, Cmd::Doctor) {
-        let problems = zbus::block_on(doctor::run());
-        return Ok(if problems == 0 {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        });
+    zbus::block_on(run(Cli::parse().cmd))
+}
+
+async fn run(cmd: Cmd) -> Result<ExitCode> {
+    match cmd {
+        Cmd::Doctor => {
+            let problems = doctor::run().await;
+            return Ok(if problems == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            });
+        }
+        Cmd::Status => print_status(&state().await?),
+        Cmd::Enable => set_enabled(true).await?,
+        Cmd::Disable => set_enabled(false).await?,
+        Cmd::List => {
+            for name in call::<_, Vec<String>>("List", &()).await? {
+                println!("{name}");
+            }
+        }
+        Cmd::Get { name } => println!("{}", call::<_, f64>("Get", &(name,)).await?),
+        Cmd::Set { name, value } => call("Set", &(name, value)).await?,
+        Cmd::Show => show().await?,
+        Cmd::HeadModel { name: None } => println!("{}", state().await?.head_model),
+        Cmd::HeadModel { name: Some(name) } => call("SetHeadModel", &(name,)).await?,
+        Cmd::Profile { cmd } => profile(cmd).await?,
+        Cmd::Device { cmd } => device(cmd).await?,
+        Cmd::Voice { cmd } => voice(cmd).await?,
     }
-    zbus::block_on(run(cli))?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -286,6 +306,20 @@ async fn proxy() -> Result<Proxy<'static>> {
         .context("creating proxy — is bigsound-daemon running?")
 }
 
+/// The daemon's reply to `method`; an error names the method and carries
+/// the daemon's reason.
+async fn call<B, R>(method: &'static str, body: &B) -> Result<R>
+where
+    B: serde::Serialize + zbus::DynamicType,
+    R: for<'d> zbus::wire::DynamicDeserialize<'d>,
+{
+    proxy()
+        .await?
+        .call(method, body)
+        .await
+        .with_context(|| format!("calling {method}"))
+}
+
 /// The daemon's state, as `GetState` answers.
 async fn state() -> Result<State> {
     proxy()
@@ -295,237 +329,163 @@ async fn state() -> Result<State> {
         .context("calling GetState — is bigsound-daemon running?")
 }
 
-async fn run(cli: Cli) -> Result<()> {
+fn print_status(state: &State) {
+    println!("processing: {}", if state.enabled { "on" } else { "off" });
+    if state.device.is_empty() {
+        println!("device: none (the system output is not a sound card or Bluetooth device)");
+    } else {
+        println!("device: {} [{}]", state.device_description, state.device);
+    }
+    if state.enabled && !state.device.is_empty() {
+        print_graph(state);
+    }
+    for fault in &state.faults {
+        println!(
+            "fault: {fault} failed and passes its audio through unprocessed; \
+             turn processing off and on to reload it"
+        );
+    }
+    if state.profile_modified {
+        println!("profile: {} (adjusted)", state.profile);
+    } else {
+        println!("profile: {}", state.profile);
+    }
+    if !state.auto_profile.is_empty() {
+        if state.mode == "escolher" {
+            println!(
+                "choice: chosen; automatic would play {}",
+                state.auto_profile
+            );
+        } else {
+            println!("choice: automatic");
+        }
+    }
+    if state.asks_headphones {
+        println!(
+            "kind: taken for a speaker; if it is a headphone, run \
+             bigsound device headphone {}",
+            state.device
+        );
+    }
+}
+
+/// Whether the processed device's graph has run, and its limiter.
+fn print_graph(state: &State) {
+    // A graph reports its controls once it has run.
+    let graph = if state.live {
+        "live"
+    } else {
+        "not seen running yet"
+    };
+    println!("graph: {graph}");
+    let held = state.parameters.get("bigloud:ceiling_db") != Some(&state.ceiling_db)
+        || state
+            .parameters
+            .get("bigloud:limiter")
+            .is_some_and(|&on| on < 0.5)
+            && state.limiter;
+    println!(
+        "limiter: {}{}",
+        if state.limiter {
+            format!("on, ceiling {:.1} dB", state.ceiling_db)
+        } else {
+            "off".to_string()
+        },
+        if held {
+            " (held there for Bluetooth: its codecs clip above)"
+        } else {
+            ""
+        }
+    );
+}
+
+async fn set_enabled(enable: bool) -> Result<()> {
+    call::<_, ()>("SetEnabled", &(enable,)).await?;
+    println!("processing {}", if enable { "on" } else { "off" });
+    Ok(())
+}
+
+async fn show() -> Result<()> {
     let proxy = proxy().await?;
-    match cli.cmd {
-        Cmd::Doctor => unreachable!("handled in main"),
-        Cmd::Status => {
-            let state = state().await?;
-            println!("processing: {}", if state.enabled { "on" } else { "off" });
-            if state.device.is_empty() {
-                println!(
-                    "device: none (the system output is not a sound card or Bluetooth device)"
-                );
-            } else {
-                println!("device: {} [{}]", state.device_description, state.device);
-            }
-            if state.enabled && !state.device.is_empty() {
-                // A graph reports its controls once it has run.
-                let graph = if state.live {
-                    "live"
-                } else {
-                    "not seen running yet"
-                };
-                println!("graph: {graph}");
-                let held = state.parameters.get("bigloud:ceiling_db") != Some(&state.ceiling_db)
-                    || state
-                        .parameters
-                        .get("bigloud:limiter")
-                        .is_some_and(|&on| on < 0.5)
-                        && state.limiter;
-                println!(
-                    "limiter: {}{}",
-                    if state.limiter {
-                        format!("on, ceiling {:.1} dB", state.ceiling_db)
-                    } else {
-                        "off".to_string()
-                    },
-                    if held {
-                        " (held there for Bluetooth: its codecs clip above)"
-                    } else {
-                        ""
-                    }
-                );
-            }
-            for fault in &state.faults {
-                println!(
-                    "fault: {fault} failed and passes its audio through unprocessed; \
-                     turn processing off and on to reload it"
-                );
-            }
-            if state.profile_modified {
-                println!("profile: {} (adjusted)", state.profile);
-            } else {
-                println!("profile: {}", state.profile);
-            }
-            if !state.auto_profile.is_empty() {
-                if state.mode == "escolher" {
-                    println!(
-                        "choice: chosen; automatic would play {}",
-                        state.auto_profile
-                    );
-                } else {
-                    println!("choice: automatic");
-                }
-            }
-            if state.asks_headphones {
-                println!(
-                    "kind: taken for a speaker; if it is a headphone, run \
-                     bigsound device headphone {}",
-                    state.device
-                );
-            }
-        }
-        Cmd::Voice { cmd } => match cmd {
-            VoiceCmd::Status => print_voice(&state().await?),
-            VoiceCmd::On { stream } | VoiceCmd::Off { stream } => {
-                let on = matches!(cmd, VoiceCmd::On { .. });
-                proxy
-                    .call::<_, _, ()>("SetVoiceCleanup", &(stream, on))
-                    .await
-                    .context("calling SetVoiceCleanup")?;
-            }
-            VoiceCmd::Remember { ref program } | VoiceCmd::Forget { ref program } => {
-                let remembered = matches!(cmd, VoiceCmd::Remember { .. });
-                proxy
-                    .call::<_, _, ()>("SetVoiceProgram", &(program.as_str(), remembered))
-                    .await
-                    .context("calling SetVoiceProgram")?;
-            }
-            VoiceCmd::Set { name, value } => {
-                proxy
-                    .call::<_, _, ()>("SetVoiceSetting", &(name.as_str(), value.as_str()))
-                    .await
-                    .context("calling SetVoiceSetting")?;
-            }
-        },
-        Cmd::Enable | Cmd::Disable => {
-            let enable = matches!(cli.cmd, Cmd::Enable);
-            proxy
-                .call::<_, _, ()>("SetEnabled", &(enable,))
-                .await
-                .context("calling SetEnabled")?;
-            println!("processing {}", if enable { "on" } else { "off" });
-        }
-        Cmd::List => {
-            let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;
-            for n in names {
-                println!("{n}");
-            }
-        }
-        Cmd::Get { name } => {
-            let v: f64 = proxy
-                .call("Get", &(name.as_str(),))
-                .await
-                .with_context(|| format!("Get({name})"))?;
-            println!("{v}");
-        }
-        Cmd::Set { name, value } => {
-            proxy
-                .call::<_, _, ()>("Set", &(name.as_str(), value))
-                .await
-                .with_context(|| format!("Set({name}, {value})"))?;
-        }
-        Cmd::HeadModel { name: None } => println!("{}", state().await?.head_model),
-        Cmd::HeadModel { name: Some(name) } => {
-            proxy
-                .call::<_, _, ()>("SetHeadModel", &(name.as_str(),))
-                .await
-                .with_context(|| format!("SetHeadModel({name})"))?;
-        }
-        Cmd::Show => {
-            let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;
-            let width = names.iter().map(|s| s.len()).max().unwrap_or(0);
-            for n in names {
-                let v: f64 = proxy.call("Get", &(n.as_str(),)).await.unwrap_or(f64::NAN);
-                println!("  {n:<width$}  =  {v}", width = width);
-            }
-        }
-        Cmd::Device { cmd } => match cmd {
-            DeviceCmd::Headphone { ref device } | DeviceCmd::Unset { ref device } => {
-                let kind = if matches!(cmd, DeviceCmd::Headphone { .. }) {
-                    "headphone"
-                } else {
-                    ""
-                };
-                proxy
-                    .call::<_, _, ()>("SetDeviceKind", &(device.as_str(), kind))
-                    .await
-                    .with_context(|| format!("SetDeviceKind({device}, {kind:?})"))?;
-            }
-            DeviceCmd::Dismiss { device } => {
-                proxy
-                    .call::<_, _, ()>("DismissKindPrompt", &(device.as_str(),))
-                    .await
-                    .with_context(|| format!("DismissKindPrompt({device})"))?;
-            }
-        },
-        Cmd::Profile { cmd } => match cmd {
-            ProfileCmd::List => {
-                let names: Vec<String> = proxy
-                    .call("ListProfiles", &())
-                    .await
-                    .context("calling ListProfiles")?;
-                for n in names {
-                    println!("{n}");
-                }
-            }
-            ProfileCmd::Show { name } => {
-                let json: String = proxy
-                    .call("GetProfile", &(name.as_str(),))
-                    .await
-                    .with_context(|| format!("GetProfile({name})"))?;
-                println!("{json}");
-            }
-            ProfileCmd::Apply { name } => {
-                proxy
-                    .call::<_, _, ()>("ApplyProfile", &(name.as_str(),))
-                    .await
-                    .with_context(|| format!("ApplyProfile({name})"))?;
-                println!("applied profile '{name}'");
-            }
-            ProfileCmd::Auto => {
-                proxy
-                    .call::<_, _, ()>("UseAutomatic", &())
-                    .await
-                    .context("calling UseAutomatic")?;
-                println!("playing what Automático picks");
-            }
-            ProfileCmd::Rename { old, new } => {
-                proxy
-                    .call::<_, _, ()>("RenameProfile", &(old.as_str(), new.as_str()))
-                    .await
-                    .with_context(|| format!("RenameProfile({old}, {new})"))?;
-                println!("renamed user preset '{old}' to '{new}'");
-            }
-            ProfileCmd::Import { file } => {
-                // The daemon reads the file: a SOFA file in it can be larger
-                // than a D-Bus message.
-                let opened = std::fs::File::open(&file)
-                    .with_context(|| format!("opening {}", file.display()))?;
-                let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened));
-                let name: String = proxy
-                    .call("ImportProfileFile", &(fd,))
-                    .await
-                    .with_context(|| format!("ImportProfileFile({})", file.display()))?;
+    let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;
+    let width = names.iter().map(|s| s.len()).max().unwrap_or(0);
+    for n in names {
+        let v: f64 = proxy.call("Get", &(n.as_str(),)).await.unwrap_or(f64::NAN);
+        println!("  {n:<width$}  =  {v}", width = width);
+    }
+    Ok(())
+}
+
+async fn voice(cmd: VoiceCmd) -> Result<()> {
+    match cmd {
+        VoiceCmd::Status => print_voice(&state().await?),
+        VoiceCmd::On { stream } => call("SetVoiceCleanup", &(stream, true)).await?,
+        VoiceCmd::Off { stream } => call("SetVoiceCleanup", &(stream, false)).await?,
+        VoiceCmd::Remember { program } => call("SetVoiceProgram", &(program, true)).await?,
+        VoiceCmd::Forget { program } => call("SetVoiceProgram", &(program, false)).await?,
+        VoiceCmd::Set { name, value } => call("SetVoiceSetting", &(name, value)).await?,
+    }
+    Ok(())
+}
+
+async fn device(cmd: DeviceCmd) -> Result<()> {
+    match cmd {
+        DeviceCmd::Headphone { device } => call("SetDeviceKind", &(device, "headphone")).await,
+        DeviceCmd::Unset { device } => call("SetDeviceKind", &(device, "")).await,
+        DeviceCmd::Dismiss { device } => call("DismissKindPrompt", &(device,)).await,
+    }
+}
+
+async fn profile(cmd: ProfileCmd) -> Result<()> {
+    match cmd {
+        ProfileCmd::List => {
+            for name in call::<_, Vec<String>>("ListProfiles", &()).await? {
                 println!("{name}");
             }
-            ProfileCmd::Save { name } => {
-                proxy
-                    .call::<_, _, ()>("SaveProfile", &(name.as_str(),))
-                    .await
-                    .with_context(|| format!("SaveProfile({name})"))?;
-                println!("saved current params as profile '{name}'");
+        }
+        ProfileCmd::Show { name } => {
+            println!("{}", call::<_, String>("GetProfile", &(name,)).await?);
+        }
+        ProfileCmd::Apply { name } => {
+            call::<_, ()>("ApplyProfile", &(&name,)).await?;
+            println!("applied profile '{name}'");
+        }
+        ProfileCmd::Auto => {
+            call::<_, ()>("UseAutomatic", &()).await?;
+            println!("playing what Automático picks");
+        }
+        ProfileCmd::Rename { old, new } => {
+            call::<_, ()>("RenameProfile", &(&old, &new)).await?;
+            println!("renamed user preset '{old}' to '{new}'");
+        }
+        ProfileCmd::Import { file } => {
+            // The daemon reads the file: a SOFA file in it can be larger
+            // than a D-Bus message.
+            let opened = std::fs::File::open(&file)
+                .with_context(|| format!("opening {}", file.display()))?;
+            let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened));
+            println!("{}", call::<_, String>("ImportProfileFile", &(fd,)).await?);
+        }
+        ProfileCmd::Save { name } => {
+            call::<_, ()>("SaveProfile", &(&name,)).await?;
+            println!("saved current params as profile '{name}'");
+        }
+        ProfileCmd::Delete { name } => {
+            call::<_, ()>("DeleteProfile", &(&name,)).await?;
+            println!("deleted user preset '{name}'");
+        }
+        ProfileCmd::Active => {
+            let active: String = proxy()
+                .await?
+                .get_property("ActiveProfile")
+                .await
+                .context("reading ActiveProfile property")?;
+            if active.is_empty() {
+                println!("(no profile applied yet)");
+            } else {
+                println!("{active}");
             }
-            ProfileCmd::Delete { name } => {
-                proxy
-                    .call::<_, _, ()>("DeleteProfile", &(name.as_str(),))
-                    .await
-                    .with_context(|| format!("DeleteProfile({name})"))?;
-                println!("deleted user preset '{name}'");
-            }
-            ProfileCmd::Active => {
-                let v: String = proxy
-                    .get_property("ActiveProfile")
-                    .await
-                    .context("reading ActiveProfile property")?;
-                if v.is_empty() {
-                    println!("(no profile applied yet)");
-                } else {
-                    println!("{v}");
-                }
-            }
-        },
+        }
     }
     Ok(())
 }
