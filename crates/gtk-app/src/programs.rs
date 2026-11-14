@@ -180,228 +180,275 @@ fn mixer_list(name: &str) -> gtk::ListBox {
     list
 }
 
-impl Programs {
-    pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
-        let page = adw::PreferencesPage::new();
-        let banner = adw::Banner::new("");
+/// What the voice filter said when it failed, as text to copy, and the
+/// group that shows it.
+fn voice_error_group() -> (adw::PreferencesGroup, gtk::Label) {
+    let voice_error = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .selectable(true)
+        .build();
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Voice filter error"))
+        .visible(false)
+        .build();
+    group.add(&voice_error);
+    (group, voice_error)
+}
 
-        // What the voice filter said when it failed, to copy.
-        let voice_error = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .selectable(true)
-            .build();
-        let voice_error_group = adw::PreferencesGroup::builder()
-            .title(tr("Voice filter error"))
-            .visible(false)
-            .build();
-        voice_error_group.add(&voice_error);
-        page.add(&voice_error_group);
-
-        let playing_group = adw::PreferencesGroup::builder()
-            .title(tr("Playing now"))
-            .build();
-        let playing = mixer_list(&tr("Playing now"));
-        let nothing_playing = gtk::ListBoxRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(
-                &gtk::Label::builder()
-                    .label(tr("No program playing sound"))
-                    .wrap(true)
-                    .css_classes(["dim-label", "placeholder"])
-                    .build(),
-            )
-            .build();
-        playing.append(&nothing_playing);
-        let system = {
-            let audio = Rc::downgrade(audio);
-            Strip::new(false, move |write| {
-                send_audio(
-                    &audio,
-                    match write {
-                        Write::Volume(percent) => AudioCommand::SetSystemSoundsVolume { percent },
-                        Write::Muted(muted) => AudioCommand::SetSystemSoundsMuted { muted },
-                        Write::Channels(channels) => {
-                            AudioCommand::SetSystemSoundsChannels { channels }
-                        }
-                        Write::Test(_) => return,
-                    },
-                );
-            })
-        };
-        system.lead.append(
-            &gtk::Image::builder()
-                .gicon(&icon(&["preferences-system-notifications-symbolic"]))
-                .pixel_size(20)
-                .valign(gtk::Align::Center)
-                .css_classes(["icon-tile"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
+/// Sons do sistema: the strip of the desktop's alerts and notices.
+fn system_strip(audio: &Rc<Audio>) -> Rc<Strip> {
+    let audio = Rc::downgrade(audio);
+    let system = Strip::new(false, move |write| {
+        send_audio(
+            &audio,
+            match write {
+                Write::Volume(percent) => AudioCommand::SetSystemSoundsVolume { percent },
+                Write::Muted(muted) => AudioCommand::SetSystemSoundsMuted { muted },
+                Write::Channels(channels) => AudioCommand::SetSystemSoundsChannels { channels },
+                Write::Test(_) => return,
+            },
         );
-        system.titles(&tr("System sounds"), "", &tr("System sounds"));
-        system.about(&tr("Alerts and notices of the desktop"));
-        playing.append(&system.row);
-        playing_group.add(&playing);
-        page.add(&playing_group);
+    });
+    system.lead.append(
+        &gtk::Image::builder()
+            .gicon(&icon(&["preferences-system-notifications-symbolic"]))
+            .pixel_size(20)
+            .valign(gtk::Align::Center)
+            .css_classes(["icon-tile"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    system.titles(&tr("System sounds"), "", &tr("System sounds"));
+    system.about(&tr("Alerts and notices of the desktop"));
+    system
+}
 
-        // Destacar a voz: the filter's settings, once, while a program uses it.
-        let voice_group = adw::PreferencesGroup::builder().visible(false).build();
-        let heading = gtk::Box::builder().spacing(6).build();
-        heading.append(
-            &gtk::Image::builder()
-                .gicon(&icon(&[
-                    "view-conversation-balloon-symbolic",
-                    "user-available-symbolic",
-                ]))
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        heading.append(
+/// Tocando agora: its group, its list, and the row that says nothing plays,
+/// with Sons do sistema at the end.
+fn playing_group(system: &Strip) -> (adw::PreferencesGroup, gtk::ListBox, gtk::ListBoxRow) {
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Playing now"))
+        .build();
+    let playing = mixer_list(&tr("Playing now"));
+    let nothing_playing = gtk::ListBoxRow::builder()
+        .activatable(false)
+        .focusable(false)
+        .child(
             &gtk::Label::builder()
-                .label(tr("Highlight the voice"))
-                .xalign(0.0)
-                .css_classes(["heading"])
-                .build(),
-        );
-        let voice_about = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label"])
-            .build();
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .css_classes(["voice-header"])
-            .tooltip_text(tr(
-                "Reduces noise, music and background sounds in the programs with Voice on. Quality, intensity and mono apply to every program with its voice highlighted.",
-            ))
-            .build();
-        header.append(&heading);
-        header.append(&voice_about);
-        voice_group.add(&header);
-
-        let quality_label = gtk::Label::new(Some(&tr("Quality")));
-        let quality = adw::ToggleGroup::builder()
-            .css_classes(["small"])
-            .valign(gtk::Align::Center)
-            .build();
-        for (name, label, tip) in [
-            (MODELS[0], tr("Economy"), tr("Uses less processing")),
-            (MODELS[1], tr("Maximum"), tr("Cleans the voice better")),
-        ] {
-            quality.add(
-                adw::Toggle::builder()
-                    .name(name)
-                    .label(label)
-                    .tooltip(tip)
-                    .build(),
-            );
-        }
-        quality
-            .upcast_ref::<gtk::Widget>()
-            .update_property(&[gtk::accessible::Property::Label(&tr(
-                "Quality of the voice highlighting of the programs",
-            ))]);
-        let quality_box = gtk::Box::builder().spacing(8).build();
-        quality_box.append(&quality_label);
-        quality_box.append(&quality);
-
-        let mono = gtk::CheckButton::with_label(&tr("Mono"));
-        let mono_tip = tr("Joins both sides into one and uses half the processing");
-        mono.set_tooltip_text(Some(&mono_tip));
-        mono.update_property(&[
-            gtk::accessible::Property::Label(&tr("Mono in the filter")),
-            gtk::accessible::Property::Description(&mono_tip),
-        ]);
-
-        let intensity = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 0.0);
-        let scale = gtk::Scale::builder()
-            .adjustment(&intensity)
-            .draw_value(false)
-            .hexpand(true)
-            .width_request(120)
-            .valign(gtk::Align::Center)
-            .build();
-        let intensity_name = tr("Intensity of the voice highlighting of the programs");
-        scale.update_property(&[gtk::accessible::Property::Label(&intensity_name)]);
-        let value = number_label();
-        value.set_valign(gtk::Align::Center);
-        value.add_css_class("strip-value");
-        let hint = gtk::Revealer::new();
-        hint.set_halign(gtk::Align::End);
-        typed_number((0.0, 100.0), 1.0, Unit::Percent, &value, &hint, &intensity);
-        {
-            let (value, scale, name) =
-                (value.downgrade(), scale.downgrade(), intensity_name.clone());
-            let shown = move |adjustment: &gtk::Adjustment| {
-                let (Some(value), Some(scale)) = (value.upgrade(), scale.upgrade()) else {
-                    return;
-                };
-                let percent = text(adjustment.value(), Unit::Percent);
-                if !value.is_editing() {
-                    value.set_text(&percent);
-                }
-                value.update_property(&[gtk::accessible::Property::Label(
-                    &tr("{title}, in {unit}: {value}")
-                        .replace("{title}", &name)
-                        .replace("{unit}", &tr("percent"))
-                        .replace("{value}", &percent),
-                )]);
-                scale.update_property(&[gtk::accessible::Property::ValueText(&percent)]);
-            };
-            shown(&intensity);
-            intensity.connect_value_changed(shown);
-        }
-        let intensity_box = gtk::Box::builder().spacing(8).hexpand(true).build();
-        intensity_box.append(&gtk::Label::new(Some(&tr("Intensity"))));
-        intensity_box.append(&scale);
-        let number = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .valign(gtk::Align::Center)
-            .build();
-        number.append(&value);
-        number.append(&hint);
-        intensity_box.append(&number);
-
-        let line = adw::WrapBox::builder()
-            .child_spacing(18)
-            .line_spacing(8)
-            .css_classes(["voice-filter"])
-            .build();
-        line.append(&quality_box);
-        line.append(&mono);
-        line.append(&intensity_box);
-        let filter = mixer_list(&tr("Settings of the voice highlighting of the programs"));
-        filter.remove_css_class("mixer");
-        filter.append(
-            &gtk::ListBoxRow::builder()
-                .activatable(false)
-                .focusable(false)
-                .child(&line)
-                .build(),
-        );
-        voice_group.add(&filter);
-        page.add(&voice_group);
-
-        let recording_group = adw::PreferencesGroup::builder()
-            .title(tr("Recording"))
-            .build();
-        let recording = mixer_list(&tr("Recording"));
-        recording.set_placeholder(Some(
-            &gtk::Label::builder()
-                .label(tr("No program recording"))
+                .label(tr("No program playing sound"))
                 .wrap(true)
                 .css_classes(["dim-label", "placeholder"])
                 .build(),
-        ));
-        recording_group.add(&recording);
-        page.add(&recording_group);
+        )
+        .build();
+    playing.append(&nothing_playing);
+    playing.append(&system.row);
+    group.add(&playing);
+    (group, playing, nothing_playing)
+}
+
+/// Gravando: its group and its list.
+fn recording_group() -> (adw::PreferencesGroup, gtk::ListBox) {
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Recording"))
+        .build();
+    let recording = mixer_list(&tr("Recording"));
+    recording.set_placeholder(Some(
+        &gtk::Label::builder()
+            .label(tr("No program recording"))
+            .wrap(true)
+            .css_classes(["dim-label", "placeholder"])
+            .build(),
+    ));
+    group.add(&recording);
+    (group, recording)
+}
+
+/// The settings of Destacar a voz, shown once while a program uses the
+/// filter: its group, the line that says which programs, and the quality,
+/// mono and intensity.
+struct VoiceSettings {
+    group: adw::PreferencesGroup,
+    about: gtk::Label,
+    quality: adw::ToggleGroup,
+    mono: gtk::CheckButton,
+    intensity: gtk::Adjustment,
+}
+
+fn voice_settings() -> VoiceSettings {
+    let group = adw::PreferencesGroup::builder().visible(false).build();
+    let (header, about) = voice_header();
+    group.add(&header);
+    let (quality_box, quality) = quality_toggles();
+    let mono = gtk::CheckButton::with_label(&tr("Mono"));
+    let mono_tip = tr("Joins both sides into one and uses half the processing");
+    mono.set_tooltip_text(Some(&mono_tip));
+    mono.update_property(&[
+        gtk::accessible::Property::Label(&tr("Mono in the filter")),
+        gtk::accessible::Property::Description(&mono_tip),
+    ]);
+    let (intensity_box, intensity) = intensity_line();
+    let line = adw::WrapBox::builder()
+        .child_spacing(18)
+        .line_spacing(8)
+        .css_classes(["voice-filter"])
+        .build();
+    line.append(&quality_box);
+    line.append(&mono);
+    line.append(&intensity_box);
+    let filter = mixer_list(&tr("Settings of the voice highlighting of the programs"));
+    filter.remove_css_class("mixer");
+    filter.append(
+        &gtk::ListBoxRow::builder()
+            .activatable(false)
+            .focusable(false)
+            .child(&line)
+            .build(),
+    );
+    group.add(&filter);
+    VoiceSettings {
+        group,
+        about,
+        quality,
+        mono,
+        intensity,
+    }
+}
+
+/// "Destacar a voz" and, under it, the line that says which programs.
+fn voice_header() -> (gtk::Box, gtk::Label) {
+    let heading = gtk::Box::builder().spacing(6).build();
+    heading.append(
+        &gtk::Image::builder()
+            .gicon(&icon(&[
+                "view-conversation-balloon-symbolic",
+                "user-available-symbolic",
+            ]))
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    heading.append(
+        &gtk::Label::builder()
+            .label(tr("Highlight the voice"))
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    let about = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    let header = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .css_classes(["voice-header"])
+        .tooltip_text(tr(
+            "Reduces noise, music and background sounds in the programs with Voice on. Quality, intensity and mono apply to every program with its voice highlighted.",
+        ))
+        .build();
+    header.append(&heading);
+    header.append(&about);
+    (header, about)
+}
+
+/// Qualidade: Econômica or Máxima, after its label.
+fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
+    let quality = adw::ToggleGroup::builder()
+        .css_classes(["small"])
+        .valign(gtk::Align::Center)
+        .build();
+    for (name, label, tip) in [
+        (MODELS[0], tr("Economy"), tr("Uses less processing")),
+        (MODELS[1], tr("Maximum"), tr("Cleans the voice better")),
+    ] {
+        quality.add(
+            adw::Toggle::builder()
+                .name(name)
+                .label(label)
+                .tooltip(tip)
+                .build(),
+        );
+    }
+    quality
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(&tr(
+            "Quality of the voice highlighting of the programs",
+        ))]);
+    let line = gtk::Box::builder().spacing(8).build();
+    line.append(&gtk::Label::new(Some(&tr("Quality"))));
+    line.append(&quality);
+    (line, quality)
+}
+
+/// Intensidade: the slider and the typed percentage, and their value.
+fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
+    let intensity = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 0.0);
+    let scale = gtk::Scale::builder()
+        .adjustment(&intensity)
+        .draw_value(false)
+        .hexpand(true)
+        .width_request(120)
+        .valign(gtk::Align::Center)
+        .build();
+    let name = tr("Intensity of the voice highlighting of the programs");
+    scale.update_property(&[gtk::accessible::Property::Label(&name)]);
+    let value = number_label();
+    value.set_valign(gtk::Align::Center);
+    value.add_css_class("strip-value");
+    let hint = gtk::Revealer::new();
+    hint.set_halign(gtk::Align::End);
+    typed_number((0.0, 100.0), 1.0, Unit::Percent, &value, &hint, &intensity);
+    let (shown_value, shown_scale) = (value.downgrade(), scale.downgrade());
+    let shown = move |adjustment: &gtk::Adjustment| {
+        let (Some(value), Some(scale)) = (shown_value.upgrade(), shown_scale.upgrade()) else {
+            return;
+        };
+        let percent = text(adjustment.value(), Unit::Percent);
+        if !value.is_editing() {
+            value.set_text(&percent);
+        }
+        value.update_property(&[gtk::accessible::Property::Label(
+            &tr("{title}, in {unit}: {value}")
+                .replace("{title}", &name)
+                .replace("{unit}", &tr("percent"))
+                .replace("{value}", &percent),
+        )]);
+        scale.update_property(&[gtk::accessible::Property::ValueText(&percent)]);
+    };
+    shown(&intensity);
+    intensity.connect_value_changed(shown);
+    let line = gtk::Box::builder().spacing(8).hexpand(true).build();
+    line.append(&gtk::Label::new(Some(&tr("Intensity"))));
+    line.append(&scale);
+    let number = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .build();
+    number.append(&value);
+    number.append(&hint);
+    line.append(&number);
+    (line, intensity)
+}
+
+impl Programs {
+    pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
+        let page = adw::PreferencesPage::new();
+        let (voice_error_group, voice_error) = voice_error_group();
+        page.add(&voice_error_group);
+        let system = system_strip(audio);
+        let (group, playing, nothing_playing) = playing_group(&system);
+        page.add(&group);
+        let voice = voice_settings();
+        page.add(&voice.group);
+        let (group, recording) = recording_group();
+        page.add(&group);
 
         let programs = Rc::new(Programs {
             page,
-            banner,
+            banner: adw::Banner::new(""),
             voice_error,
             voice_error_group,
             playing,
@@ -410,11 +457,11 @@ impl Programs {
             playing_strips: RefCell::default(),
             recording_strips: RefCell::default(),
             system,
-            voice_group,
-            voice_about,
-            quality,
-            mono,
-            intensity,
+            voice_group: voice.group,
+            voice_about: voice.about,
+            quality: voice.quality,
+            mono: voice.mono,
+            intensity: voice.intensity,
             state: RefCell::default(),
             players: Players::new(),
             audio: Rc::downgrade(audio),
@@ -469,6 +516,20 @@ impl Programs {
                 );
             }
         });
+        self.connect_banner();
+        let weak = Rc::downgrade(self);
+        self.players.connect_changed(move || {
+            if let Some(page) = weak.upgrade() {
+                if let Some(audio) = page.audio.upgrade() {
+                    page.show(audio.graph().as_ref());
+                }
+            }
+        });
+    }
+
+    /// The banner's button: restart WirePlumber, or install the microphone
+    /// app from the software store.
+    fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.banner.connect_button_clicked(move |banner| {
             let Some(page) = weak.upgrade() else {
@@ -487,14 +548,6 @@ impl Programs {
                     &tr("Could not open the software store"),
                     error.message(),
                 );
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.players.connect_changed(move || {
-            if let Some(page) = weak.upgrade() {
-                if let Some(audio) = page.audio.upgrade() {
-                    page.show(audio.graph().as_ref());
-                }
             }
         });
     }
@@ -583,6 +636,33 @@ impl Programs {
         }
         self.state.replace(state.clone());
         self.updating.set(true);
+        self.show_voice_banner(state);
+        let usable = voice_usable(state);
+        let cleaned = self.cleaned_programs(state);
+        self.voice_group
+            .set_visible(usable && !cleaned.is_empty() && !state.voice_model.is_empty());
+        self.voice_about.set_text(&if state.voice == "starting" {
+            tr("Starting the voice filter")
+        } else {
+            tr("Reduces noise and background sounds in {programs}")
+                .replace("{programs}", &cleaned.join(", "))
+        });
+        self.quality.set_active_name(
+            MODELS
+                .contains(&state.voice_model.as_str())
+                .then_some(state.voice_model.as_str()),
+        );
+        self.mono.set_active(state.voice_channels == "mono");
+        self.intensity.set_value(f64::from(state.voice_intensity));
+        self.updating.set(false);
+        if let Some(audio) = self.audio.upgrade() {
+            self.show(audio.graph().as_ref());
+        }
+    }
+
+    /// Why Voz cannot act, with the action that fixes it, and what the
+    /// voice filter said when it failed.
+    fn show_voice_banner(&self, state: &State) {
         let (message, action) = match state.voice.as_str() {
             "missing" => (
                 tr("Highlighting the voice needs the BigLinux Microphone app."),
@@ -607,8 +687,10 @@ impl Programs {
         self.voice_error.set_text(&state.voice_error);
         self.voice_error_group
             .set_visible(state.voice == "unavailable" && !state.voice_error.is_empty());
+    }
 
-        let usable = voice_usable(state);
+    /// The programs playing whose voice is highlighted, once each.
+    fn cleaned_programs(&self, state: &State) -> Vec<String> {
         let mut cleaned: Vec<String> = Vec::new();
         if let Some(audio) = self.audio.upgrade() {
             if let Some(graph) = audio.graph().as_ref() {
@@ -624,25 +706,7 @@ impl Programs {
                 }
             }
         }
-        self.voice_group
-            .set_visible(usable && !cleaned.is_empty() && !state.voice_model.is_empty());
-        self.voice_about.set_text(&if state.voice == "starting" {
-            tr("Starting the voice filter")
-        } else {
-            tr("Reduces noise and background sounds in {programs}")
-                .replace("{programs}", &cleaned.join(", "))
-        });
-        self.quality.set_active_name(
-            MODELS
-                .contains(&state.voice_model.as_str())
-                .then_some(state.voice_model.as_str()),
-        );
-        self.mono.set_active(state.voice_channels == "mono");
-        self.intensity.set_value(f64::from(state.voice_intensity));
-        self.updating.set(false);
-        if let Some(audio) = self.audio.upgrade() {
-            self.show(audio.graph().as_ref());
-        }
+        cleaned
     }
 
     /// Follow the media players while the page is in view.
