@@ -10,13 +10,10 @@ use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
-use std::io::Read;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
-/// The format version of a preset file, the daemon's `PROFILE_VERSION`.
-const PRESET_VERSION: u64 = 7;
-/// The largest SOFA file the daemon reads.
-const SOFA_LIMIT: u64 = 64 << 20;
 const PATTERN: &str = "*.bigsound.json";
 const EXTENSION: &str = ".bigsound.json";
 
@@ -98,61 +95,45 @@ fn next_name(state: &State) -> String {
         .expect("a free number")
 }
 
-/// The fields a preset file needs from a profile's JSON.
-fn file_fields(profile: &serde_json::Value) -> serde_json::Value {
-    let mut file = serde_json::Map::new();
-    for key in ["version", "name", "description", "base", "params", "hrtf"] {
-        if let Some(value) = profile.get(key) {
-            file.insert(key.to_string(), value.clone());
-        }
-    }
-    file.into()
-}
-
-/// The `hrtf` of a preset file for head model `id` of `state`.
-fn hrtf_json(state: &State) -> serde_json::Value {
-    let id = &state.head_model;
-    match id.strip_prefix("sofa:") {
-        Some(sha256) => {
-            let name = state
-                .head_models
-                .iter()
-                .find(|(model, _)| model == id)
-                .map(|(_, name)| name.as_str())
-                .unwrap_or_default();
-            serde_json::json!({"sofa": {"name": name, "sha256": sha256}})
-        }
-        None => serde_json::json!({ "model": id }),
-    }
-}
-
-/// The text of preset file `file`, with the SOFA file its head model
-/// names embedded: it goes to computers that do not have it. Encoding a
-/// file of megabytes runs off the main loop.
-async fn file_json(client: &Client, mut file: serde_json::Value) -> zbus::Result<String> {
-    let sofa = file
-        .pointer("/hrtf/sofa/sha256")
-        .and_then(serde_json::Value::as_str)
-        .map(|sha256| format!("sofa:{sha256}"));
-    let opened = match sofa {
-        Some(id) => Some(client.head_model_file(&id).await?),
-        None => None,
+/// Have the daemon write the preset file of `name` ("" for the settings in
+/// use, SOFA file included) to `path`. It fills a new file beside `path`,
+/// which replaces it once complete and on disk, so a failure leaves the
+/// old file whole. Why it failed, else.
+async fn write_preset(client: &Client, name: &str, path: PathBuf) -> Result<(), String> {
+    let partial = path.with_added_extension(format!("{}.part", std::process::id()));
+    let created = {
+        let partial = partial.clone();
+        gio::spawn_blocking(move || {
+            let file = std::fs::File::options()
+                .write(true)
+                .create_new(true)
+                .open(partial)?;
+            let daemon = file.try_clone()?;
+            Ok::<_, std::io::Error>((file, daemon))
+        })
+        .await
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        .map_err(|error| error.to_string())?
     };
+    let (file, daemon) = created;
+    let written = client
+        .export_file(name, zbus::OwnedFd::from(OwnedFd::from(daemon)))
+        .await
+        .map_err(|error| cause(&error));
     gio::spawn_blocking(move || {
-        if let (Some(opened), Some(sofa)) = (opened, file.pointer_mut("/hrtf/sofa")) {
-            let mut bytes = Vec::new();
-            std::fs::File::from(std::os::fd::OwnedFd::from(opened))
-                .take(SOFA_LIMIT)
-                .read_to_end(&mut bytes)?;
-            sofa["data"] = glib::base64_encode(&bytes).to_string().into();
+        let published = written.and_then(|()| {
+            file.sync_all()
+                .and_then(|()| std::fs::rename(&partial, &path))
+                .map_err(|error| error.to_string())
+        });
+        if published.is_err() {
+            // The export's own failure is the one to report.
+            let _ = std::fs::remove_file(&partial);
         }
-        Ok::<_, std::io::Error>(
-            serde_json::to_string_pretty(&file).expect("a JSON value serializes"),
-        )
+        published
     })
     .await
-    .map_err(|_| zbus::Error::Failure(tr("Could not write the preset file")))?
-    .map_err(|error| zbus::Error::Failure(error.to_string()))
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// The daemon refused the file's content, as opposed to not answering.
@@ -549,73 +530,18 @@ impl Presets {
         }
     }
 
-    /// The file content of preset `name`, or of the settings in use, and
-    /// the name it goes by.
-    async fn content(
-        &self,
-        client: &Client,
-        name: Option<String>,
-    ) -> zbus::Result<(String, String)> {
-        match name {
-            Some(name) => {
-                let json = client.profile(&name).await?;
-                let profile: serde_json::Value = serde_json::from_str(&json)
-                    .map_err(|error| zbus::Error::Failure(error.to_string()))?;
-                Ok((name, file_json(client, file_fields(&profile)).await?))
-            }
-            None => {
-                let (profile, mut params, hrtf) = {
-                    let state = self.state.borrow();
-                    (
-                        state.profile.clone(),
-                        state.parameters.clone(),
-                        hrtf_json(&state),
-                    )
-                };
-                params.remove("depth");
-                let json = client.profile(&profile).await?;
-                let base = serde_json::from_str::<serde_json::Value>(&json)
-                    .ok()
-                    .and_then(|profile| profile.get("base").cloned())
-                    .ok_or_else(|| {
-                        zbus::Error::Failure(tr("The profile in use names no target"))
-                    })?;
-                let name = tr("Current settings");
-                let file = serde_json::json!({
-                    "version": PRESET_VERSION,
-                    "name": name,
-                    "description": "User-saved profile",
-                    "base": base,
-                    "params": params,
-                    "hrtf": hrtf,
-                });
-                Ok((name, file_json(client, file).await?))
-            }
-        }
-    }
-
     /// Choose where preset `name` (the settings in use for `None`) goes,
-    /// and write it there.
-    fn export(self: &Rc<Self>, name: Option<String>, opener: &gtk::Widget) {
+    /// and have the daemon write it there.
+    fn export(&self, name: Option<String>, opener: &gtk::Widget) {
         let Some(window) = opener.root().and_downcast::<gtk::Window>() else {
             return;
         };
         let Some(client) = self.client.upgrade() else {
             return;
         };
-        let presets = Rc::downgrade(self);
         let opener = opener.clone();
         glib::spawn_future_local(async move {
-            let Some(this) = presets.upgrade() else {
-                return;
-            };
-            let (shown, json) = match this.content(&client, name).await {
-                Ok(content) => content,
-                Err(error) => {
-                    return show_error(&opener, &tr("Could not export the preset"), &cause(&error));
-                }
-            };
-            drop(this);
+            let shown = name.clone().unwrap_or_else(|| tr("Current settings"));
             let dialog = Self::file_dialog(&tr("Export preset"));
             dialog.set_initial_name(Some(&format!("{shown}{EXTENSION}")));
             let file = dialog.save_future(Some(&window)).await;
@@ -623,17 +549,13 @@ impl Presets {
             let Ok(file) = file else {
                 return;
             };
-            // GIO writes beside the file and renames it into place.
-            let written = file
-                .replace_contents_future(
-                    json.into_bytes(),
-                    None,
-                    false,
-                    gio::FileCreateFlags::REPLACE_DESTINATION,
-                )
-                .await;
-            match written {
-                Ok(_) => {
+            let Some(path) = file.path() else {
+                let reason =
+                    tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri());
+                return show_error(&opener, &tr("Could not export the preset"), &reason);
+            };
+            match write_preset(&client, name.as_deref().unwrap_or_default(), path).await {
+                Ok(()) => {
                     let base = |file: &gio::File| {
                         file.basename()
                             .map(|name| name.display().to_string())
@@ -650,9 +572,7 @@ impl Presets {
                             .replace("{folder}", &folder),
                     );
                 }
-                Err((_, error)) => {
-                    show_error(&opener, &tr("Could not export the preset"), error.message());
-                }
+                Err(reason) => show_error(&opener, &tr("Could not export the preset"), &reason),
             }
         });
     }

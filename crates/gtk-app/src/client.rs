@@ -267,9 +267,11 @@ impl Client {
         daemon::load_head_model(&self.connected()?, path).await
     }
 
-    /// The SOFA file of head model `id`, open for reading.
-    pub async fn head_model_file(&self, id: &str) -> zbus::Result<zbus::OwnedFd> {
-        daemon::head_model_file(&self.connected()?, id).await
+    /// Write the preset file of `name`, or of the settings in use for "",
+    /// into the regular file open at `file`, after the queued writes.
+    pub async fn export_file(&self, name: &str, file: zbus::OwnedFd) -> zbus::Result<()> {
+        self.settled().await;
+        daemon::export_profile_file(&self.connected()?, name, file).await
     }
 
     /// Add the preset the file open at `file` holds; the name it took.
