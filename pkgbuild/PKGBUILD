@@ -4,11 +4,11 @@ pkgname=bigsound
 pkgdesc="System-wide audio enhancement for BigCommunity (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud) with auto-profile per output device"
 depends=(
     # Converter filter graphs and the WirePlumber Lua API they are loaded with.
-    'pipewire>=1.6.10'
+    'pipewire>=1:1.6.10'
     'wireplumber>=0.5.18'
     'pipewire-pulse'
-    'gtk4>=4.22'
-    'libadwaita>=1.9'
+    'gtk4>=1:4.22'
+    'libadwaita>=1:1.9'
     'glibc'
     'libgcc'
     'glib2'
@@ -126,12 +126,12 @@ package() {
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/profiles/$(basename "$f")"
     done
 
-    # systemd user unit, enabled globally so it starts on every login.
+    # systemd user unit. The preset enables it for every user (post_install
+    # applies it), and `systemctl --global disable` can still turn it off.
     install -Dm644 crates/daemon/data/bigsound-daemon.service \
         "${pkgdir}/usr/lib/systemd/user/bigsound-daemon.service"
-    install -dm755 "${pkgdir}/usr/lib/systemd/user/default.target.wants"
-    ln -s ../bigsound-daemon.service \
-        "${pkgdir}/usr/lib/systemd/user/default.target.wants/bigsound-daemon.service"
+    printf 'enable bigsound-daemon.service\n' |
+        install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user-preset/80-bigsound.preset"
 
     # D-Bus activation: the session bus starts the daemon when the app calls it.
     install -Dm644 crates/daemon/data/com.bigcommunity.BigSound1.service \
