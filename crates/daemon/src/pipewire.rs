@@ -9,7 +9,7 @@
 //! metadata object, which `voice-cleanup.lua` reads when it links a stream,
 //! and so do the head models of the graphs, which `processing.lua` loads
 //! (see [`model_key`]).
-use crate::command::{tool, BoundedCommand};
+use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -183,34 +183,17 @@ fn parse(json: &[u8]) -> Result<Nodes> {
 }
 
 pub fn read() -> Result<Nodes> {
-    let output = tool("pw-dump")
-        .arg("-N")
-        .bounded_output()
-        .context("running pw-dump")?;
-    if !output.status.success() {
-        bail!(
-            "pw-dump failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
+    let output = checked_output(tool("pw-dump").arg("-N"), TIMEOUT)?;
     parse(&output.stdout)
 }
 
 /// `pw-cli` reports most failures on its output with a zero exit status.
 fn pw_cli(args: &[&str]) -> Result<Output> {
-    let output = tool("pw-cli")
-        .args(args)
-        .bounded_output()
-        .with_context(|| format!("running pw-cli {}", args[0]))?;
+    let output = checked_output(tool("pw-cli").args(args), TIMEOUT)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
-    if !output.status.success() || stderr.contains("Error:") || stdout.contains("Error:") {
-        let message = if stderr.trim().is_empty() {
-            stdout
-        } else {
-            stderr
-        };
-        bail!("pw-cli {} failed: {}", args[0], message.trim());
+    if stderr.contains("Error:") || stdout.contains("Error:") {
+        bail!("pw-cli {} failed: {}", args[0], said(&output));
     }
     Ok(output)
 }
@@ -252,13 +235,7 @@ pub fn set_entry(key: &str, value: Option<&str>) -> Result<()> {
         Some(value) => command.args(["0", key, value]),
         None => command.args(["-d", "0", key]),
     };
-    let output = command.bounded_output().context("running pw-metadata")?;
-    if !output.status.success() {
-        bail!(
-            "pw-metadata failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
+    let output = checked_output(&mut command, TIMEOUT)?;
     if !String::from_utf8_lossy(&output.stdout).contains(&format!("Found \"{METADATA}\"")) {
         bail!("no {METADATA} metadata");
     }

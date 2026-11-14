@@ -16,11 +16,9 @@
 
 // allow-noisy-log: the builder reports its failure on stderr, which the daemon passes on.
 
-use crate::command::BoundedCommand;
-use crate::{hrir, sofa};
+use crate::{command, hrir, sofa};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -226,17 +224,12 @@ pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
 
 /// Run [`build`] on `sofa` into `out` in a child process.
 fn build_in_child(sofa: &Path, out: &Path) -> Result<(), Error> {
-    let output = Command::new("/proc/self/exe")
-        .arg(BUILD_FLAG)
-        .arg(sofa)
-        .arg(out)
-        .bounded_output_within(BUILD_TIMEOUT)
-        .map_err(|e| match e.kind() {
-            std::io::ErrorKind::TimedOut => {
-                Error::Refused("the file takes too long to read".into())
-            }
-            _ => Error::Failed(format!("running the head model builder: {e}")),
-        })?;
+    let mut builder = command::program_command("/proc/self/exe");
+    builder.arg(BUILD_FLAG).arg(sofa).arg(out);
+    let output = command::output(&mut builder, BUILD_TIMEOUT).map_err(|e| match e.kind() {
+        std::io::ErrorKind::TimedOut => Error::Refused("the file takes too long to read".into()),
+        _ => Error::Failed(format!("running the head model builder: {e}")),
+    })?;
     let said = String::from_utf8_lossy(&output.stderr)
         .lines()
         .last()

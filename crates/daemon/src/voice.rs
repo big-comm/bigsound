@@ -7,7 +7,7 @@
 //! into the `bigsound` metadata and `voice-cleanup.lua` reads them when
 //! WirePlumber links a stream. A move through the default metadata would be
 //! remembered per application, and every tab of the browser would follow.
-use crate::command::{tool, BoundedCommand};
+use crate::command::{checked_output, tool};
 use crate::pulse::Stream;
 use crate::service_inner::{lock, ServiceInner};
 use anyhow::{bail, Context, Result};
@@ -55,18 +55,7 @@ pub fn cli_stamp() -> Option<(u64, u64, i64)> {
 }
 
 fn cli(args: &[&str], timeout: Duration) -> Result<String> {
-    let output = tool(CLI)
-        .args(args)
-        .bounded_output_within(timeout)
-        .with_context(|| format!("running {CLI} {}", args.join(" ")))?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() {
-        bail!(
-            "{CLI} {}: {}",
-            args.join(" "),
-            stderr.trim().trim_start_matches("error: ")
-        );
-    }
+    let output = checked_output(tool(CLI).args(args), timeout)?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 

@@ -1,8 +1,8 @@
 //! The outputs as the Pulse server (pipewire-pulse) reports them, read with
 //! `pactl -f json`: the default sink, every sink with its active port, form
 //! factor and state, and the programs playing.
-use crate::command::{tool, BoundedCommand};
-use anyhow::{bail, Context, Result};
+use crate::command::{checked_output, tool, TIMEOUT};
+use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -119,18 +119,7 @@ pub struct Graph {
 }
 
 fn pactl_json(args: &[&str]) -> Result<Vec<u8>> {
-    let output = tool("pactl")
-        .args(["-f", "json"])
-        .args(args)
-        .bounded_output()
-        .with_context(|| format!("running pactl {}", args.join(" ")))?;
-    if !output.status.success() {
-        bail!(
-            "pactl {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
+    let output = checked_output(tool("pactl").args(["-f", "json"]).args(args), TIMEOUT)?;
     Ok(output.stdout)
 }
 

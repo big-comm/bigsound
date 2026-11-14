@@ -1,35 +1,68 @@
-//! Bound subprocess time and output: a stalled audio server must not hang D-Bus.
-use std::io::{self, Read};
+//! Every program the daemon starts goes through here: its time and output
+//! are bounded, so a stalled audio server cannot hang D-Bus.
+use anyhow::{bail, Context, Result};
+use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const TIMEOUT: Duration = Duration::from_secs(2);
+/// How long an audio tool may take.
+pub const TIMEOUT: Duration = Duration::from_secs(2);
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
 /// An audio tool with untranslated output: `pactl` passes its JSON event
 /// names through gettext, and the daemon parses what these tools print.
 pub fn tool(program: &str) -> Command {
-    let mut command = Command::new(program);
+    let mut command = program_command(program);
     command.env("LC_ALL", "C").env_remove("LANGUAGE");
     command
 }
 
-pub trait BoundedCommand {
-    fn bounded_output(&mut self) -> io::Result<Output>;
-    /// For a tool that waits on something itself, such as a service starting.
-    fn bounded_output_within(&mut self, timeout: Duration) -> io::Result<Output>;
+/// `program` with nothing set yet; only this module and the head model
+/// builder, which starts the daemon's own executable, make one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the owner of every program the daemon starts"
+)]
+pub fn program_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    Command::new(program)
 }
 
-impl BoundedCommand for Command {
-    fn bounded_output(&mut self) -> io::Result<Output> {
-        run(self, TIMEOUT, OUTPUT_LIMIT)
-    }
+/// Run `command` with its output captured, killing it and the processes it
+/// started once `timeout` passes.
+pub fn output(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+    run(command, timeout, OUTPUT_LIMIT)
+}
 
-    fn bounded_output_within(&mut self, timeout: Duration) -> io::Result<Output> {
-        run(self, timeout, OUTPUT_LIMIT)
+/// [`output`] for a tool whose exit status and output say whether it
+/// worked: an error names the command and carries what it said, on stderr
+/// or else on stdout.
+pub fn checked_output(command: &mut Command, timeout: Duration) -> Result<Output> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let output = output(command, timeout).with_context(|| format!("running {program}"))?;
+    if !output.status.success() {
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy())
+            .collect();
+        bail!("{program} {} failed: {}", args.join(" "), said(&output));
+    }
+    Ok(output)
+}
+
+/// What a tool printed about its failure: stderr, else stdout, without the
+/// `error: ` many tools start it with.
+pub fn said(output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let text = match stderr.trim() {
+        "" => String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        stderr => stderr.to_string(),
+    };
+    match text.strip_prefix("error: ") {
+        Some(rest) => rest.to_string(),
+        None => text,
     }
 }
 
@@ -114,8 +147,6 @@ fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output>
 /// starting it again when it exits (PipeWire restarts take it down). The
 /// wait between runs doubles up to 30 s while runs keep ending quickly.
 pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMut(&str)) {
-    use std::io::{BufRead, BufReader, Read};
-    use std::process::Stdio;
     const LINE_LIMIT: u64 = 64 * 1024;
     const FIRST_WAIT: Duration = Duration::from_secs(1);
     let mut wait = FIRST_WAIT;
@@ -163,10 +194,17 @@ pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sh(script: &str) -> Command {
+        let mut command = tool("sh");
+        command.args(["-c", script]);
+        command
+    }
+
     #[test]
     fn captures_stdout_stderr_and_exit_status() {
         let out = run(
-            Command::new("sh").args(["-c", "printf hello; printf error >&2; exit 7"]),
+            &mut sh("printf hello; printf error >&2; exit 7"),
             TIMEOUT,
             100,
         )
@@ -175,36 +213,69 @@ mod tests {
         assert_eq!(out.stderr, b"error");
         assert_eq!(out.status.code(), Some(7));
     }
+
+    /// Whether process `pid` has ended: gone, or a zombie nobody reaped yet.
+    fn ended(pid: &str) -> bool {
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Err(_) => true,
+            // The state follows the parenthesized command name.
+            Ok(stat) => stat
+                .rsplit_once(") ")
+                .is_some_and(|(_, rest)| rest.starts_with('Z')),
+        }
+    }
+
     #[test]
-    fn terminates_stalled_command_and_its_pipe_holders() {
+    fn stalled_command_group_is_killed() {
+        let dir = std::env::temp_dir().join(format!("bigsound-group-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let pid_file = dir.join("pid");
         let start = Instant::now();
         let err = run(
-            Command::new("sh").args(["-c", "sleep 10 & wait"]),
-            Duration::from_millis(100),
+            &mut sh(&format!(
+                "sleep 30 & echo $! > '{}'; wait",
+                pid_file.display()
+            )),
+            Duration::from_millis(300),
             100,
         )
         .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
         assert!(start.elapsed() < Duration::from_secs(2));
+        let pid = std::fs::read_to_string(&pid_file).unwrap();
+        let pid = pid.trim();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !ended(pid) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(ended(pid), "background sleep {pid} outlived the timeout");
+        std::fs::remove_dir_all(dir).unwrap();
     }
+
     #[test]
     fn rejects_excessive_output_without_deadlock() {
-        let err = run(
-            Command::new("head").args(["-c", "1000000", "/dev/zero"]),
-            TIMEOUT,
-            100,
-        )
-        .unwrap_err();
-        assert!(err.to_string().contains("exceeds limit"));
+        let mut command = tool("head");
+        command.args(["-c", "1000000", "/dev/zero"]);
+        let err = run(&mut command, TIMEOUT, 100).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::Other);
     }
+
     #[test]
     fn times_out_on_pipe_left_open() {
-        let err = run(
-            Command::new("sh").args(["-c", "sleep 10 &"]),
-            Duration::from_millis(100),
-            100,
-        )
-        .unwrap_err();
-        assert_eq!(err.to_string(), "audio command pipe timed out");
+        let err = run(&mut sh("sleep 10 &"), Duration::from_millis(100), 100).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn failure_names_command_and_reason() {
+        let error = checked_output(&mut sh("echo 'error: no server' >&2; exit 1"), TIMEOUT)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            error,
+            "sh -c echo 'error: no server' >&2; exit 1 failed: no server"
+        );
+        let output = checked_output(&mut sh("printf ok"), TIMEOUT).unwrap();
+        assert_eq!(output.stdout, b"ok");
     }
 }
