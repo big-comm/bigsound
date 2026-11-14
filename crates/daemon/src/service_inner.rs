@@ -72,7 +72,7 @@ pub struct ServiceInner {
     /// `false` while it plays what Automático picks. Set with
     /// `active_profile`, under `updates`.
     pub chosen: AtomicBool,
-    /// The device whose profile was last applied (see [`pulse::device_id`]).
+    /// The device whose profile was last applied (see [`crate::pulse::device_id`]).
     pub listening_device: Mutex<Option<String>>,
     /// The default sink when it is a device, from the last reconcile.
     pub device: Mutex<Option<Device>>,
