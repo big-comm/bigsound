@@ -5,11 +5,8 @@
 //! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
 //! in `ladspa-wrapper`.
 
-use big_cross::{CrossfeedParams, CrossfeedProcessor};
-use ladspa_wrapper::{
-    c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports, LADSPA_HINT_DEFAULT_LOW,
-    LADSPA_HINT_DEFAULT_MIDDLE,
-};
+use big_cross::{CrossfeedParams, CrossfeedProcessor, AMOUNT, CUTOFF_HZ, DELAY_US};
+use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 
 const PORT_AMOUNT: usize = 0;
 const PORT_CUTOFF: usize = 1;
@@ -21,12 +18,14 @@ const PORT_AUDIO_OUT_R: usize = 6;
 const PORT_COUNT: usize = 7;
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
-    // Default 0: off; speakers don't need it.
-    Port::control(c"amount", 0.0, 1.0, LADSPA_HINT_DEFAULT_LOW),
-    // Default 700.
-    Port::control(c"cutoff_hz", 400.0, 1500.0, LADSPA_HINT_DEFAULT_MIDDLE),
-    // Default low (75); the graph config sets 53.
-    Port::control(c"delay_us", 0.0, 300.0, LADSPA_HINT_DEFAULT_LOW),
+    Port::control(c"amount", AMOUNT.min, AMOUNT.max, AMOUNT.default),
+    Port::control(
+        c"cutoff_hz",
+        CUTOFF_HZ.min,
+        CUTOFF_HZ.max,
+        CUTOFF_HZ.default,
+    ),
+    Port::control(c"delay_us", DELAY_US.min, DELAY_US.max, DELAY_US.default),
     Port::audio_input(c"Input_L"),
     Port::audio_input(c"Input_R"),
     Port::audio_output(c"Output_L"),
@@ -55,15 +54,14 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
-        let amount = unsafe { ports.control(PORT_AMOUNT, 0.0) };
-        let cutoff = unsafe { ports.control(PORT_CUTOFF, 700.0) };
-        let delay = unsafe { ports.control(PORT_DELAY, 53.0) };
-
-        let params = CrossfeedParams {
-            amount: amount.clamp(0.0, 1.0),
-            cutoff_hz: cutoff.clamp(400.0, 1500.0),
-            delay_us: delay.clamp(0.0, 300.0),
-            bypass: false,
+        // The processor clamps the controls to their ranges.
+        let params = unsafe {
+            CrossfeedParams {
+                amount: ports.control(PORT_AMOUNT, AMOUNT.default as f32),
+                cutoff_hz: ports.control(PORT_CUTOFF, CUTOFF_HZ.default as f32),
+                delay_us: ports.control(PORT_DELAY, DELAY_US.default as f32),
+                bypass: false,
+            }
         };
 
         if params != self.last_params {

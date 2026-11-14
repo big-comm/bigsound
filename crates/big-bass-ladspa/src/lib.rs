@@ -4,12 +4,10 @@
 //!
 //! The C-ABI scaffolding lives in `ladspa-wrapper`.
 
-use big_bass::{BassEnhancer, BassEnhancerParams};
-use ladspa_wrapper::{
-    c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports, LADSPA_HINT_DEFAULT_0,
-    LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_LOW, LADSPA_HINT_DEFAULT_MIDDLE,
-    LADSPA_HINT_TOGGLED,
+use big_bass::{
+    BassEnhancer, BassEnhancerParams, CUT_DRY_LOWS, DRIVE, LOUDNESS_DB, MIX, TARGET_FREQ,
 };
+use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 
 // Port layout
 
@@ -23,16 +21,21 @@ const PORT_AUDIO_OUT: usize = 6;
 const PORT_COUNT: usize = 7;
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
-    Port::control(c"target_freq", 40.0, 300.0, LADSPA_HINT_DEFAULT_LOW),
-    Port::control(c"drive", 0.0, 1.0, LADSPA_HINT_DEFAULT_MIDDLE),
-    Port::control(c"mix", 0.0, 1.0, LADSPA_HINT_DEFAULT_MIDDLE),
     Port::control(
-        c"cut_dry_lows",
-        0.0,
-        1.0,
-        LADSPA_HINT_TOGGLED | LADSPA_HINT_DEFAULT_0,
+        c"target_freq",
+        TARGET_FREQ.min,
+        TARGET_FREQ.max,
+        TARGET_FREQ.default,
     ),
-    Port::control(c"loudness_db", -12.0, 12.0, LADSPA_HINT_DEFAULT_HIGH),
+    Port::control(c"drive", DRIVE.min, DRIVE.max, DRIVE.default),
+    Port::control(c"mix", MIX.min, MIX.max, MIX.default),
+    Port::toggle(c"cut_dry_lows", CUT_DRY_LOWS.default),
+    Port::control(
+        c"loudness_db",
+        LOUDNESS_DB.min,
+        LOUDNESS_DB.max,
+        LOUDNESS_DB.default,
+    ),
     Port::audio_input(c"Input"),
     Port::audio_output(c"Output"),
 ]);
@@ -63,20 +66,17 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
-        // Snapshot control values; PipeWire only updates them between blocks.
-        let target = unsafe { ports.control(PORT_TARGET_FREQ, 100.0) };
-        let drive = unsafe { ports.control(PORT_DRIVE, 0.6) };
-        let mix = unsafe { ports.control(PORT_MIX, 0.5) };
-        let cut = unsafe { ports.control(PORT_CUT_DRY, 0.0) };
-        let loudness = unsafe { ports.control(PORT_LOUDNESS, 4.0) };
-
-        let params = BassEnhancerParams {
-            target_freq: target.clamp(40.0, 300.0),
-            drive: drive.clamp(0.0, 1.0),
-            mix: mix.clamp(0.0, 1.0),
-            cut_dry_lows: cut.clamp(0.0, 1.0),
-            loudness_db: loudness.clamp(-12.0, 12.0),
-            bypass: false,
+        // Snapshot control values; PipeWire only updates them between
+        // blocks. The enhancer clamps them to their ranges.
+        let params = unsafe {
+            BassEnhancerParams {
+                target_freq: ports.control(PORT_TARGET_FREQ, TARGET_FREQ.default as f32),
+                drive: ports.control(PORT_DRIVE, DRIVE.default as f32),
+                mix: ports.control(PORT_MIX, MIX.default as f32),
+                cut_dry_lows: ports.control(PORT_CUT_DRY, CUT_DRY_LOWS.default as f32),
+                loudness_db: ports.control(PORT_LOUDNESS, LOUDNESS_DB.default as f32),
+                bypass: false,
+            }
         };
 
         if params != self.last_params {

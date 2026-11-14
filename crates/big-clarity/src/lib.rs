@@ -10,6 +10,14 @@
 //! `target_freq` removes the slow envelope term before the mix.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::control::Control;
+
+/// [`ClarityParams::target_freq`] in Hz.
+pub const TARGET_FREQ: Control = Control::new(1500.0, 8000.0, 4000.0);
+/// [`ClarityParams::drive`].
+pub const DRIVE: Control = Control::new(0.0, 1.0, 0.3);
+/// [`ClarityParams::mix`].
+pub const MIX: Control = Control::new(0.0, 1.0, 0.2);
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 use big_bass::PeakHold;
 
@@ -24,12 +32,12 @@ const ENVELOPE_RELEASE_MS: f32 = 100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClarityParams {
-    /// Lower edge of the band that gets excited (Hz). Range 1500..=8000.
+    /// Lower edge of the band that gets excited (Hz).
     pub target_freq: f32,
-    /// Level of the 2nd harmonic relative to the band, 0..=1.
+    /// Level of the 2nd harmonic relative to the band.
     pub drive: f32,
-    /// Mix amount of synthesised harmonics into the dry signal.
-    /// Range 0..=1. Subtle defaults; too much sounds harsh.
+    /// Mix amount of synthesised harmonics into the dry signal. Subtle
+    /// defaults; too much sounds harsh.
     pub mix: f32,
     /// Pass-through.
     pub bypass: bool,
@@ -37,9 +45,9 @@ pub struct ClarityParams {
 
 impl ClarityParams {
     fn sanitised(mut self) -> Self {
-        self.target_freq = finite_clamp(self.target_freq, 3500.0, 1500.0, 8000.0);
-        self.drive = finite_clamp(self.drive, 0.4, 0.0, 1.0);
-        self.mix = finite_clamp(self.mix, 0.3, 0.0, 1.0);
+        self.target_freq = TARGET_FREQ.sanitise(self.target_freq);
+        self.drive = DRIVE.sanitise(self.drive);
+        self.mix = MIX.sanitise(self.mix);
         self
     }
 }
@@ -47,9 +55,9 @@ impl ClarityParams {
 impl Default for ClarityParams {
     fn default() -> Self {
         Self {
-            target_freq: 3500.0,
-            drive: 0.4,
-            mix: 0.3,
+            target_freq: TARGET_FREQ.default as f32,
+            drive: DRIVE.default as f32,
+            mix: MIX.default as f32,
             bypass: false,
         }
     }

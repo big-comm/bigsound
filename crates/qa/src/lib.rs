@@ -1,5 +1,6 @@
 //! Offline full-chain harness of the Rust modules; the HRTF stage runs in
 //! PipeWire and is left out. Does not connect to the user's audio server.
+use big_bass::control::Control;
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};
 use big_cross::{CrossfeedParams, CrossfeedProcessor};
@@ -29,32 +30,35 @@ impl Chain {
         }
     }
 
+    /// Sets every module to the controls in `p`, by the daemon's public
+    /// names; a control `p` lacks takes its default.
     pub fn apply(&mut self, p: &HashMap<String, f32>) {
-        let get = |key: &str, default| p.get(key).copied().unwrap_or(default);
+        let get =
+            |key: &str, control: Control| p.get(key).copied().unwrap_or(control.default as f32);
         self.bass.set_params(BassEnhancerParams {
-            target_freq: get("bigbass:target_freq", 90.0),
-            drive: get("bigbass:drive", 0.45),
-            mix: get("bigbass:mix", 0.35),
-            cut_dry_lows: get("bigbass:cut_dry_lows", 0.0),
-            loudness_db: get("bigbass:loudness_db", 2.5),
+            target_freq: get("bigbass:target_freq", big_bass::TARGET_FREQ),
+            drive: get("bigbass:drive", big_bass::DRIVE),
+            mix: get("bigbass:mix", big_bass::MIX),
+            cut_dry_lows: get("bigbass:cut_dry_lows", big_bass::CUT_DRY_LOWS),
+            loudness_db: get("bigbass:loudness_db", big_bass::LOUDNESS_DB),
             bypass: false,
         });
         self.clarity.set_params(ClarityParams {
-            target_freq: get("bigclarity:target_freq", 4000.0),
-            drive: get("bigclarity:drive", 0.3),
-            mix: get("bigclarity:mix", 0.2),
+            target_freq: get("bigclarity:target_freq", big_clarity::TARGET_FREQ),
+            drive: get("bigclarity:drive", big_clarity::DRIVE),
+            mix: get("bigclarity:mix", big_clarity::MIX),
             bypass: false,
         });
         self.space.set_params(SpaceParams {
-            width: get("bigspace:width", 1.2),
-            bass_keep_hz: get("bigspace:bass_keep_hz", 150.0),
-            mix: get("bigspace:mix", 1.0),
+            width: get("bigspace:width", big_space::WIDTH),
+            bass_keep_hz: get("bigspace:bass_keep_hz", big_space::BASS_KEEP_HZ),
+            mix: get("bigspace:mix", big_space::MIX),
             bypass: false,
         });
         self.cross.set_params(CrossfeedParams {
-            amount: get("bigcross:amount", 0.3),
-            cutoff_hz: get("bigcross:cutoff_hz", 700.0),
-            delay_us: get("bigcross:delay_us", 53.0),
+            amount: get("bigcross:amount", big_cross::AMOUNT),
+            cutoff_hz: get("bigcross:cutoff_hz", big_cross::CUTOFF_HZ),
+            delay_us: get("bigcross:delay_us", big_cross::DELAY_US),
             bypass: false,
         });
         self.eq.set_gains(
@@ -66,14 +70,14 @@ impl Chain {
                 "bigeq:6k",
                 "bigeq:high",
             ]
-            .map(|key| get(key, 0.0)),
+            .map(|key| get(key, big_eq::GAIN_DB)),
         );
         self.loud.set_params(LoudnessParams {
-            amount: get("bigloud:amount", 0.4),
-            ceiling_db: get("bigloud:ceiling_db", -1.0),
-            mix: get("bigloud:mix", 1.0),
-            release_ms: get("bigloud:release_ms", 50.0),
-            limiter: get("bigloud:limiter", 1.0) > 0.5,
+            amount: get("bigloud:amount", big_loud::AMOUNT),
+            ceiling_db: get("bigloud:ceiling_db", big_loud::CEILING_DB),
+            mix: get("bigloud:mix", big_loud::MIX),
+            release_ms: get("bigloud:release_ms", big_loud::RELEASE_MS),
+            limiter: get("bigloud:limiter", big_loud::LIMITER) > 0.5,
             bypass: false,
         });
     }

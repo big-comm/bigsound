@@ -9,10 +9,12 @@
 //! untouched and no filter runs.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::control::Control;
 use big_bass::smooth::SteppedRamp;
 
 pub const BANDS: usize = 6;
-pub const MAX_GAIN_DB: f32 = 12.0;
+/// The gain of each band in dB: flat.
+pub const GAIN_DB: Control = Control::new(-12.0, 12.0, 0.0);
 
 /// Coefficients follow a gain ramp this often. At 32 samples, as for
 /// frequency ramps, a 3 dB ramp at 3 kHz doubles the output's largest
@@ -60,7 +62,7 @@ pub struct Response {
 impl Response {
     pub fn new(sample_rate: f32, gains_db: [f32; BANDS]) -> Self {
         let bands = std::array::from_fn(|band| {
-            let gain = finite_clamp(gains_db[band], 0.0, -MAX_GAIN_DB, MAX_GAIN_DB);
+            let gain = GAIN_DB.sanitise(gains_db[band]);
             let c = band_coeffs(band, sample_rate, gain);
             (
                 [f64::from(c.b0), f64::from(c.b1), f64::from(c.b2)],
@@ -120,10 +122,10 @@ impl EqProcessor {
         eq
     }
 
-    /// Band gains in dB, clamped to ±12; they ramp over ~20 ms.
+    /// Band gains in dB, clamped to [`GAIN_DB`]; they ramp over ~20 ms.
     pub fn set_gains(&mut self, gains_db: [f32; BANDS]) {
         for (ramp, gain) in self.gains.iter_mut().zip(gains_db) {
-            ramp.set(finite_clamp(gain, 0.0, -MAX_GAIN_DB, MAX_GAIN_DB));
+            ramp.set(GAIN_DB.sanitise(gain));
         }
         self.flat = false;
     }

@@ -5,11 +5,8 @@
 //! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
 //! in `ladspa-wrapper`.
 
-use big_space::{SpaceParams, SpaceProcessor};
-use ladspa_wrapper::{
-    c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports, LADSPA_HINT_DEFAULT_LOW,
-    LADSPA_HINT_DEFAULT_MAXIMUM, LADSPA_HINT_DEFAULT_MIDDLE,
-};
+use big_space::{SpaceParams, SpaceProcessor, BASS_KEEP_HZ, MIX, WIDTH};
+use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 
 const PORT_WIDTH: usize = 0;
 const PORT_BASS_KEEP: usize = 1;
@@ -21,11 +18,14 @@ const PORT_AUDIO_OUT_R: usize = 6;
 const PORT_COUNT: usize = 7;
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
-    // Default 1.0 from middle.
-    Port::control(c"width", 0.0, 2.0, LADSPA_HINT_DEFAULT_MIDDLE),
-    // Default low (200).
-    Port::control(c"bass_keep_hz", 40.0, 400.0, LADSPA_HINT_DEFAULT_LOW),
-    Port::control(c"mix", 0.0, 1.0, LADSPA_HINT_DEFAULT_MAXIMUM),
+    Port::control(c"width", WIDTH.min, WIDTH.max, WIDTH.default),
+    Port::control(
+        c"bass_keep_hz",
+        BASS_KEEP_HZ.min,
+        BASS_KEEP_HZ.max,
+        BASS_KEEP_HZ.default,
+    ),
+    Port::control(c"mix", MIX.min, MIX.max, MIX.default),
     Port::audio_input(c"Input_L"),
     Port::audio_input(c"Input_R"),
     Port::audio_output(c"Output_L"),
@@ -54,15 +54,14 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
-        let width = unsafe { ports.control(PORT_WIDTH, 1.3) };
-        let bass_keep = unsafe { ports.control(PORT_BASS_KEEP, 200.0) };
-        let mix = unsafe { ports.control(PORT_MIX, 1.0) };
-
-        let params = SpaceParams {
-            width: width.clamp(0.0, 2.0),
-            bass_keep_hz: bass_keep.clamp(40.0, 400.0),
-            mix: mix.clamp(0.0, 1.0),
-            bypass: false,
+        // The processor clamps the controls to their ranges.
+        let params = unsafe {
+            SpaceParams {
+                width: ports.control(PORT_WIDTH, WIDTH.default as f32),
+                bass_keep_hz: ports.control(PORT_BASS_KEEP, BASS_KEEP_HZ.default as f32),
+                mix: ports.control(PORT_MIX, MIX.default as f32),
+                bypass: false,
+            }
         };
 
         if params != self.last_params {

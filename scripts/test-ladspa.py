@@ -33,8 +33,8 @@ def check_limiter(d, handle, connect, activate, run, rate):
              ('amount', 'ceiling_db', 'mix', 'volume_l', 'volume_r', 'release_ms', 'limiter', 'latency',
               'Input_L', 'Input_R', 'Output_L', 'Output_R')}
     release = d.hints[ports['release_ms']]
-    # Bounded below and above, default low: 53.75 ms, the nearest hint to 50.
-    assert ports['release_ms'] == 10 and release.descriptor == 0x83, 'loud: release_ms hint'
+    # Bounded below and above, default minimum: 5 ms, the nearest hint to 10.
+    assert ports['release_ms'] == 10 and release.descriptor == 0x43, 'loud: release_ms hint'
     assert (release.low, release.high) == (5.0, 200.0), 'loud: release_ms range'
     # Bounded 0..1, toggled, default 1.
     assert ports['limiter'] == 11 and d.hints[11].descriptor == 0x247, 'loud: limiter hint'

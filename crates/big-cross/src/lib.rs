@@ -31,12 +31,19 @@
 //! does the crossfeed physically.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::control::Control;
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 /// Bauer's classic cross-signal level: -9 dB at full crossfeed, linear ≈ 0.355.
 const BAUER_GAIN_LINEAR: f32 = 0.355;
 
-const MAX_DELAY_US: f32 = 300.0;
+/// [`CrossfeedParams::amount`]: off; speakers don't need it.
+pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.0);
+/// [`CrossfeedParams::cutoff_hz`] in Hz.
+pub const CUTOFF_HZ: Control = Control::new(400.0, 1500.0, 700.0);
+/// [`CrossfeedParams::delay_us`] in microseconds.
+pub const DELAY_US: Control = Control::new(0.0, 300.0, 53.0);
+
 const US_PER_SEC: f32 = 1_000_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,12 +53,12 @@ pub struct CrossfeedParams {
     pub amount: f32,
     /// Cutoff (Hz) of the low-pass on the cross signal. Mimics head
     /// shadowing: above this frequency the wrong-ear channel arrives
-    /// strongly attenuated. Range 400..=1500. Default 700.
+    /// strongly attenuated.
     pub cutoff_hz: f32,
     /// Delay (microseconds) of the cross signal on top of the low-pass
-    /// group delay, `1e6 / (2π · cutoff_hz)` (227 µs at 700 Hz). Range
-    /// 0..=300. Default 53, which makes the bass of the cross signal
-    /// arrive 280 µs late at 700 Hz, about a 10 cm path around the head.
+    /// group delay, `1e6 / (2π · cutoff_hz)` (227 µs at 700 Hz). The
+    /// default 53 makes the bass of the cross signal arrive 280 µs late at
+    /// 700 Hz, about a 10 cm path around the head.
     pub delay_us: f32,
     /// Pass-through.
     pub bypass: bool,
@@ -59,9 +66,9 @@ pub struct CrossfeedParams {
 
 impl CrossfeedParams {
     fn sanitised(mut self) -> Self {
-        self.amount = finite_clamp(self.amount, 0.0, 0.0, 1.0);
-        self.cutoff_hz = finite_clamp(self.cutoff_hz, 700.0, 400.0, 1500.0);
-        self.delay_us = finite_clamp(self.delay_us, 53.0, 0.0, MAX_DELAY_US);
+        self.amount = AMOUNT.sanitise(self.amount);
+        self.cutoff_hz = CUTOFF_HZ.sanitise(self.cutoff_hz);
+        self.delay_us = DELAY_US.sanitise(self.delay_us);
         self
     }
 }
@@ -69,9 +76,9 @@ impl CrossfeedParams {
 impl Default for CrossfeedParams {
     fn default() -> Self {
         Self {
-            amount: 0.0,
-            cutoff_hz: 700.0,
-            delay_us: 53.0,
+            amount: AMOUNT.default as f32,
+            cutoff_hz: CUTOFF_HZ.default as f32,
+            delay_us: DELAY_US.default as f32,
             bypass: false,
         }
     }
@@ -136,7 +143,7 @@ impl CrossfeedProcessor {
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let max_delay = MAX_DELAY_US / US_PER_SEC * sample_rate;
+        let max_delay = DELAY_US.max as f32 / US_PER_SEC * sample_rate;
         let mut s = Self {
             lp_l: Biquad::default(),
             lp_r: Biquad::default(),
