@@ -8,7 +8,9 @@
 //! - the controls in memory, as the source of truth;
 //! - the profiles directory of JSON files;
 //! - the events of `pactl -f json subscribe`, coalesced for 250 ms into one
-//!   reconcile.
+//!   reconcile, and a few later looks when a reconcile leaves something
+//!   no event will report: WirePlumber's metadata not there yet, or the
+//!   graph of a device that started playing not reporting its controls.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
 //! Bluetooth sink while the processing node exists (see `pipewire.rs`);

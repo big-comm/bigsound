@@ -425,9 +425,22 @@ class Machine(AudioSession):
             self.connect(device)
         self.sound_menu(devices[0])
         self.start_daemon()
-        # An application that follows the system output, like a browser.
-        self.start(['pw-cat', '--playback', '--properties', '{ node.name = test-app }', str(self.tone)], 'app')
+        self.play()
+
+    def play(self):
+        """An application that follows the system output, like a browser, playing the tone."""
+        self.app = self.start(['pw-cat', '--playback', '--properties', '{ node.name = test-app }', str(self.tone)],
+                              'app')
         wait_for(lambda: 'test-app' in self.nodes(), 'application stream')
+
+    def stop_playing(self):
+        self.app.terminate()
+        self.app.wait(timeout=5)
+        wait_for(lambda: 'test-app' not in self.nodes(), 'application stream gone')
+
+    def node_state(self, name):
+        return next((o['info'].get('state') for o in self.node_objects()
+                     if o['info']['props'].get('node.name') == name), None)
 
     def start_daemon(self):
         self.daemon = self.start([str(self.target / 'bigsound-daemon')], 'daemon')
@@ -596,6 +609,16 @@ def check_default_device(m):
     m.boot([LAPTOP])
     m.expect(LAPTOP, 'processing on by default: the app plays on the laptop speakers with their profile')
     processed = m.expect_level(True, 'the laptop speakers play the tone through the BigSound graph')
+    # A suspended device that plays again sets its graph up anew, which
+    # reports its controls a moment after the events of the start. Nothing
+    # the session does after the start sends an event: the daemon sees the
+    # graph run by itself.
+    m.stop_playing()
+    wait_for(lambda: m.node_state(LAPTOP) == 'suspended', 'the laptop suspends with nothing playing')
+    m.play()
+    m.expect_level(True, 'the laptop plays processed again after a suspend')
+    wait_for(lambda: 'graph: live' in m.cli('status'), 'status shows the playing graph live', seconds=5)
+    print('ok - the graph shows live once it plays again, with no later event')
     assert len(m.switch_nodes()) == 1
     assert 'needs the BigLinux microphone app' in m.cli('voice', 'status'), m.cli('voice', 'status')
     print('ok - without a microphone app that offers voice cleanup, voice status says what to install')
