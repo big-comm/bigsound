@@ -119,15 +119,6 @@ msgstr "Montando o modelo de cabeça a partir de “{file}”…"
 msgid "Head model “{file}” in use"
 msgstr "Modelo de cabeça “{file}” em uso"
 
-msgid "“{file}” is not a SOFA file of head measurements BigSound can use, or it is damaged. Choose another SOFA file."
-msgstr "“{file}” não é um arquivo SOFA de medições de cabeça que o BigSound consiga usar, ou está danificado. Escolha outro arquivo SOFA."
-
-msgid "Could not load “{file}”: {error}"
-msgstr "Não deu para carregar “{file}”: {error}"
-
-msgid "Could not write the preset file"
-msgstr "Não deu para gravar o arquivo do preset"
-
 msgid "Measurements used in Natural and Intense. Changing it pauses the sound for a moment."
 msgstr "Medições usadas em Natural e Intensa. Ao trocar, o som pausa por um instante."
 
@@ -252,14 +243,59 @@ msgstr "Conectando ao BigSound"
 msgid "BigSound service unavailable"
 msgstr "Serviço do BigSound indisponível"
 
-msgid "The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:"
-msgstr "O serviço do BigSound não respondeu: {error}. Ele volta sozinho; para iniciá-lo agora, execute:"
-
-msgid "Audio controls are busy. Please try again."
-msgstr "Os controles de áudio estão ocupados. Tente novamente."
-
 msgid "The BigSound service stopped"
 msgstr "O serviço do BigSound parou"
+
+msgid "The BigSound service did not answer. Start it to adjust the sound."
+msgstr "O serviço do BigSound não respondeu. Inicie-o para ajustar o som."
+
+msgid "Start"
+msgstr "Iniciar"
+
+msgid "Waiting for sound"
+msgstr "Esperando som"
+
+msgid "No device processed"
+msgstr "Nenhum dispositivo processado"
+
+msgid "Stopped"
+msgstr "Parado"
+
+msgid "Failed"
+msgstr "Falhou"
+
+msgid "Processing could not be applied. The sound plays without BigSound's adjustments."
+msgstr "Não deu para aplicar o processamento. O som toca sem os ajustes do BigSound."
+
+msgid "WirePlumber has not loaded BigSound's configuration, so no device is processed."
+msgstr "O WirePlumber não carregou a configuração do BigSound, então nenhum dispositivo é processado."
+
+msgid "{modules} failed on a device: its sound plays without them."
+msgstr "{modules} falharam em um dispositivo: o som dele toca sem eles."
+
+msgid "Bass failed on a device: its sound plays without the recreated bass."
+msgstr "O grave falhou em um dispositivo: o som dele toca sem o grave recriado."
+
+msgid "Clarity failed on a device: its sound plays without the added brightness."
+msgstr "A clareza falhou em um dispositivo: o som dele toca sem o brilho acrescentado."
+
+msgid "Stereo width failed on a device: its sound plays without widening."
+msgstr "A largura do estéreo falhou em um dispositivo: o som dele toca sem a abertura dos lados."
+
+msgid "Depth failed on a device: its sound plays without depth."
+msgstr "A profundidade falhou em um dispositivo: o som dele toca sem profundidade."
+
+msgid "The equalizer failed on a device: its sound plays without equalization."
+msgstr "O equalizador falhou em um dispositivo: o som dele toca sem equalização."
+
+msgid "The limiter failed on a device: its sound plays without protection."
+msgstr "O limitador falhou em um dispositivo: o som dele toca sem proteção."
+
+msgid "A module failed on a device: its sound plays without part of the processing."
+msgstr "Um módulo falhou em um dispositivo: o som dele toca sem parte do processamento."
+
+msgid "Unknown module"
+msgstr "Módulo desconhecido"
 
 msgid "hertz"
 msgstr "hertz"
@@ -521,11 +557,71 @@ msgid "Cards and profiles"
 msgstr "Placas e perfis"
 
 # === Error messages ===
-msgid "Audio update failed"
-msgstr "Falha ao atualizar o áudio"
-
 msgid "Close"
 msgstr "Fechar"
+
+msgid "Could not apply the change"
+msgstr "Não deu para aplicar a alteração"
+
+msgid "The BigSound service has not finished the earlier changes. Try again once it does."
+msgstr "O serviço do BigSound ainda não terminou as alterações anteriores. Tente de novo quando terminar."
+
+msgid "Could not restart WirePlumber"
+msgstr "Não deu para reiniciar o WirePlumber"
+
+msgid "Could not open the Microphone app"
+msgstr "Não deu para abrir o app Microfone"
+
+msgid "Could not open the software store"
+msgstr "Não deu para abrir a loja de programas"
+
+msgid "Could not optimize for headphones"
+msgstr "Não deu para otimizar para fones de ouvido"
+
+msgid "{uri} is not a file on this computer."
+msgstr "{uri} não é um arquivo deste computador."
+
+msgid "Could not save the preset"
+msgstr "Não deu para salvar o preset"
+
+msgid "Could not rename the preset"
+msgstr "Não deu para renomear o preset"
+
+msgid "Delete “{name}”?"
+msgstr "Excluir “{name}”?"
+
+msgid "Its settings are lost."
+msgstr "Os ajustes dele se perdem."
+
+msgid "Could not delete the preset"
+msgstr "Não deu para excluir o preset"
+
+msgid "Could not read “{file}”."
+msgstr "Não deu para ler “{file}”."
+
+msgid "“{file}” is not a preset BigSound can use."
+msgstr "“{file}” não é um preset que o BigSound consiga usar."
+
+msgid "Could not import the preset"
+msgstr "Não deu para importar o preset"
+
+msgid "Could not export the preset"
+msgstr "Não deu para exportar o preset"
+
+msgid "“{file}” is not a SOFA file of head measurements BigSound can use."
+msgstr "“{file}” não é um arquivo SOFA de medições de cabeça que o BigSound consiga usar."
+
+msgid "Could not load the SOFA file"
+msgstr "Não deu para carregar o arquivo SOFA"
+
+msgid "Voice filter error"
+msgstr "Erro do filtro de voz"
+
+msgid "WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."
+msgstr "O WirePlumber não carregou a configuração do BigSound, então a voz não pode ser destacada."
+
+msgid "Restart WirePlumber"
+msgstr "Reiniciar o WirePlumber"
 
 msgid "System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose."
 msgstr "Processamento de áudio para todo o sistema, do BigCommunity. Uma cadeia de DSP em Rust roda dentro do dispositivo de saída em uso: harmônicos de grave e agudo, largura do estéreo, profundidade para caixas e fones, um equalizador de seis faixas e um limitador de picos, ajustados para alto-falantes de notebook, fones de ouvido, Bluetooth, TV e caixas de som. Também limpa as vozes dos programas que você escolher."
@@ -548,9 +644,6 @@ msgstr "Ajustes avançados"
 
 msgid "No sound server"
 msgstr "Sem servidor de som"
-
-msgid "No processing"
-msgstr "Sem processamento"
 
 msgctxt "processing"
 msgid "Off"
@@ -714,12 +807,6 @@ msgstr "Renomear preset"
 msgid "Rename"
 msgstr "Renomear"
 
-msgid "“{name}” deleted"
-msgstr "“{name}” excluído"
-
-msgid "Undo"
-msgstr "Desfazer"
-
 msgid "BigSound presets"
 msgstr "Presets do BigSound"
 
@@ -728,12 +815,6 @@ msgstr "Importar preset"
 
 msgid "“{name}” imported to My presets"
 msgstr "“{name}” importado para Meus presets"
-
-msgid "Could not import"
-msgstr "Não deu para importar"
-
-msgid "“{file}” is not a BigSound preset or is damaged. Choose another file."
-msgstr "“{file}” não é um preset do BigSound ou está danificado. Escolha outro arquivo."
 
 msgid "Choose another"
 msgstr "Escolher outro"
@@ -749,9 +830,6 @@ msgstr "Ajustes atuais"
 
 msgid "Export"
 msgstr "Exportar"
-
-msgid "The profile in use names no target"
-msgstr "O perfil em uso não diz para que dispositivo foi feito"
 
 msgid "“{file}” exported to {folder}"
 msgstr "“{file}” exportado para {folder}"
@@ -783,9 +861,6 @@ msgstr "Palco mais aberto e envolvente"
 
 msgid "Automatic choice"
 msgstr "Escolha automática"
-
-msgid "Processing stopped. The sound plays on, without BigSound's adjustments."
-msgstr "O processamento parou. O som continua, mas sem os ajustes do BigSound."
 
 msgid "Reload"
 msgstr "Recarregar"
@@ -965,9 +1040,6 @@ msgstr "Nenhum programa gravando"
 msgid "Highlighting the voice needs the BigLinux Microphone app."
 msgstr "Destacar a voz requer o app Microfone do BigLinux."
 
-msgid "Highlighting the voice starts at the next login."
-msgstr "Destacar a voz passa a funcionar no próximo login."
-
 msgid "The voice filter failed. Turn Voice off and on to try again."
 msgstr "O filtro de voz falhou. Desligue e ligue a Voz para tentar de novo."
 
@@ -979,9 +1051,6 @@ msgstr "Iniciando o filtro de voz"
 
 msgid "Reduces noise and background sounds in {programs}"
 msgstr "Reduz ruído e sons de fundo em {programs}"
-
-msgid "Voice off in {program}"
-msgstr "Voz desligada no {program}"
 
 #, rust-format
 msgid "{count} recording"

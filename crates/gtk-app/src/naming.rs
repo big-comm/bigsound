@@ -107,43 +107,9 @@ pub fn naming(graph: &Graph, node: &Node) -> Naming {
             },
         );
     };
-    let form = card.form_factor.as_deref().unwrap_or_default();
     match card.bus.as_deref() {
-        Some("bluetooth") => {
-            let headphone = matches!(form, "headphone" | "headset" | "hands-free" | "handsfree");
-            let (name, short) = match (output, headphone, form) {
-                (false, _, _) => (tr("Bluetooth headphone microphone"), tr("BT headphones")),
-                (true, true, _) => (tr("Bluetooth headphones"), tr("BT headphones")),
-                (true, false, "speaker") => (tr("Bluetooth speaker"), tr("BT speaker")),
-                (true, false, _) => (tr("Bluetooth device"), tr("Bluetooth")),
-            };
-            return named(name, short, card.description.clone(), BLUETOOTH_ICONS);
-        }
-        Some("usb") => {
-            let (name, short, icons) = match (output, form) {
-                (true, "headset") => (tr("USB headset"), tr("USB headset"), HEADSET_ICONS),
-                (false, "headset") => (
-                    tr("USB headset microphone"),
-                    tr("USB headset"),
-                    HEADSET_ICONS,
-                ),
-                (true, "headphone") => {
-                    (tr("USB headphones"), tr("USB headphones"), HEADPHONE_ICONS)
-                }
-                (false, "webcam") => (tr("Webcam microphone"), tr("Webcam"), WEBCAM_ICONS),
-                (false, "microphone") => (tr("USB microphone"), tr("USB mic."), MICROPHONE_ICONS),
-                // A microphone's own output is the socket on it for
-                // listening while recording.
-                (true, "microphone") => (
-                    tr("Headphones on the microphone"),
-                    tr("Microphone jack"),
-                    HEADPHONE_ICONS,
-                ),
-                (true, _) => (tr("USB sound card"), tr("USB"), CARD_ICONS),
-                (false, _) => (tr("USB input"), tr("USB"), MICROPHONE_ICONS),
-            };
-            return named(name, short, card.description.clone(), icons);
-        }
+        Some("bluetooth") => return bluetooth_naming(card, output),
+        Some("usb") => return usb_naming(card, output),
         _ => {}
     }
     if output && (socket.contains("hdmi") || over_a_screen(graph, card.id)) {
@@ -159,8 +125,19 @@ pub fn naming(graph: &Graph, node: &Node) -> Naming {
             SCREEN_ICONS,
         );
     }
-    let detail = chip(card).unwrap_or_else(|| card.description.clone());
     let described = route.map(|route| route.description.clone());
+    socket_naming(card, socket, described, output)
+}
+
+/// How an output or input of a sound card in the machine reads: by its
+/// `socket` and the socket's description, `described`, with the chip after.
+fn socket_naming(
+    card: &bigsound_audio::Device,
+    socket: &str,
+    described: Option<String>,
+    output: bool,
+) -> Naming {
+    let detail = chip(card).unwrap_or_else(|| card.description.clone());
     let (name, short, icons) = if output {
         if socket.contains("speaker") && laptop() {
             (tr("Laptop speakers"), tr("Laptop"), LAPTOP_ICONS)
@@ -180,7 +157,61 @@ pub fn naming(graph: &Graph, node: &Node) -> Naming {
         let name = described.unwrap_or_else(|| tr("Microphone"));
         (name.clone(), name, MICROPHONE_ICONS)
     };
-    named(name, short, detail, icons)
+    Naming {
+        name,
+        short,
+        detail,
+        icons,
+    }
+}
+
+/// How an output or input of a Bluetooth `card` reads.
+fn bluetooth_naming(card: &bigsound_audio::Device, output: bool) -> Naming {
+    let form = card.form_factor.as_deref().unwrap_or_default();
+    let headphone = matches!(form, "headphone" | "headset" | "hands-free" | "handsfree");
+    let (name, short) = match (output, headphone, form) {
+        (false, _, _) => (tr("Bluetooth headphone microphone"), tr("BT headphones")),
+        (true, true, _) => (tr("Bluetooth headphones"), tr("BT headphones")),
+        (true, false, "speaker") => (tr("Bluetooth speaker"), tr("BT speaker")),
+        (true, false, _) => (tr("Bluetooth device"), tr("Bluetooth")),
+    };
+    Naming {
+        name,
+        short,
+        detail: card.description.clone(),
+        icons: BLUETOOTH_ICONS,
+    }
+}
+
+/// How an output or input of a USB `card` reads, by what it declares it is.
+fn usb_naming(card: &bigsound_audio::Device, output: bool) -> Naming {
+    let form = card.form_factor.as_deref().unwrap_or_default();
+    let (name, short, icons) = match (output, form) {
+        (true, "headset") => (tr("USB headset"), tr("USB headset"), HEADSET_ICONS),
+        (false, "headset") => (
+            tr("USB headset microphone"),
+            tr("USB headset"),
+            HEADSET_ICONS,
+        ),
+        (true, "headphone") => (tr("USB headphones"), tr("USB headphones"), HEADPHONE_ICONS),
+        (false, "webcam") => (tr("Webcam microphone"), tr("Webcam"), WEBCAM_ICONS),
+        (false, "microphone") => (tr("USB microphone"), tr("USB mic."), MICROPHONE_ICONS),
+        // A microphone's own output is the socket on it for listening while
+        // recording.
+        (true, "microphone") => (
+            tr("Headphones on the microphone"),
+            tr("Microphone jack"),
+            HEADPHONE_ICONS,
+        ),
+        (true, _) => (tr("USB sound card"), tr("USB"), CARD_ICONS),
+        (false, _) => (tr("USB input"), tr("USB"), MICROPHONE_ICONS),
+    };
+    Naming {
+        name,
+        short,
+        detail: card.description.clone(),
+        icons,
+    }
 }
 
 /// How a card reads: what it is, then the product or chip behind it.

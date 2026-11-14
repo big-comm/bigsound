@@ -1,25 +1,19 @@
 //! Presets: saving the settings in use under a name, renaming, deleting
-//! with undo, and moving presets in and out of the computer as
-//! `*.bigsound.json` files.
+//! once the person confirms, and moving presets in and out of the computer
+//! as `*.bigsound.json` files.
 use crate::client::Client;
 use crate::daemon::{Command, State};
-use crate::{show_bus_error, targets, tr};
+use crate::{announce, cause, open_for_daemon, refuse_file, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
-use std::io::Read;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
-/// The format version of a preset file, the daemon's `PROFILE_VERSION`.
-const PRESET_VERSION: u64 = 7;
-/// The largest SOFA file the daemon reads.
-const SOFA_LIMIT: u64 = 64 << 20;
-/// The largest preset file the daemon reads: 64 KiB and a SOFA file in
-/// base64.
-const PRESET_LIMIT: i64 = 65536 + (SOFA_LIMIT as i64 + 2) / 3 * 4;
 const PATTERN: &str = "*.bigsound.json";
 const EXTENSION: &str = ".bigsound.json";
 
@@ -93,6 +87,108 @@ fn name_problem(state: &State, name: &str, except: &str) -> Option<String> {
     }
 }
 
+/// The field of a preset's name, holding `name`: the entry and, under it,
+/// what is wrong with the name, which describes the entry.
+fn name_field(name: &str) -> (gtk::Box, gtk::Entry, gtk::Label) {
+    let entry = gtk::Entry::builder()
+        .text(name)
+        .max_length(64)
+        .activates_default(true)
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label(&tr("Preset name"))]);
+    let problem = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["caption", "error"])
+        .visible(false)
+        .build();
+    big_gtk_kit::accessible::relate(
+        &entry,
+        gtk::AccessibleRelation::DescribedBy,
+        &[problem.upcast_ref()],
+    );
+    let field = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    field.append(&entry);
+    field.append(&problem);
+    (field, entry, problem)
+}
+
+/// Show `wrong`, what is wrong with the name in `entry`, under it, and mark
+/// the entry invalid; nothing while the name is right.
+fn show_name_problem(entry: &gtk::Entry, problem: &gtk::Label, wrong: Option<&str>) {
+    problem.set_visible(wrong.is_some());
+    problem.set_text(wrong.unwrap_or_default());
+    if wrong.is_some() {
+        entry.add_css_class("error");
+    } else {
+        entry.remove_css_class("error");
+    }
+    entry.update_state(&[gtk::accessible::State::Invalid(if wrong.is_some() {
+        gtk::AccessibleInvalidState::True
+    } else {
+        gtk::AccessibleInvalidState::False
+    })]);
+}
+
+/// What to export: the settings in use, chosen, then each preset of
+/// `names`, as radio rows; each choice's preset name (none for the settings
+/// in use) and its radio.
+fn export_choices(names: &[String]) -> (gtk::Box, Vec<(Option<String>, gtk::CheckButton)>) {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    list.update_property(&[gtk::accessible::Property::Label(&tr("What to export"))]);
+    let mut first: Option<gtk::CheckButton> = None;
+    let mut choices = Vec::new();
+    let preset = gio::ThemedIcon::new(targets::PRESET_ICON);
+    for (name, icon) in std::iter::once((None, targets::equalizer_icon())).chain(
+        names
+            .iter()
+            .map(|name| (Some(name.clone()), preset.clone())),
+    ) {
+        let title = name.clone().unwrap_or_else(|| tr("Current settings"));
+        let check = gtk::CheckButton::builder()
+            .valign(gtk::Align::Center)
+            .build();
+        check.set_group(first.as_ref());
+        if first.is_none() {
+            check.set_active(true);
+        }
+        first.get_or_insert_with(|| check.clone());
+        // A preset's name as it is: a row's title is markup.
+        let row = adw::ActionRow::builder()
+            .title(glib::markup_escape_text(&title))
+            .build();
+        row.add_prefix(
+            &gtk::Image::builder()
+                .gicon(&icon)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        row.add_prefix(&check);
+        row.set_activatable_widget(Some(&check));
+        list.append(&row);
+        choices.push((name, check));
+    }
+    let field = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    field.append(
+        &gtk::Label::builder()
+            .label(tr("What to export"))
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    field.append(&list);
+    (field, choices)
+}
+
 /// The first "My preset N" no profile takes.
 fn next_name(state: &State) -> String {
     (1..)
@@ -101,61 +197,45 @@ fn next_name(state: &State) -> String {
         .expect("a free number")
 }
 
-/// The fields a preset file needs from a profile's JSON.
-fn file_fields(profile: &serde_json::Value) -> serde_json::Value {
-    let mut file = serde_json::Map::new();
-    for key in ["version", "name", "description", "base", "params", "hrtf"] {
-        if let Some(value) = profile.get(key) {
-            file.insert(key.to_string(), value.clone());
-        }
-    }
-    file.into()
-}
-
-/// The `hrtf` of a preset file for head model `id` of `state`.
-fn hrtf_json(state: &State) -> serde_json::Value {
-    let id = &state.head_model;
-    match id.strip_prefix("sofa:") {
-        Some(sha256) => {
-            let name = state
-                .head_models
-                .iter()
-                .find(|(model, _)| model == id)
-                .map(|(_, name)| name.as_str())
-                .unwrap_or_default();
-            serde_json::json!({"sofa": {"name": name, "sha256": sha256}})
-        }
-        None => serde_json::json!({ "model": id }),
-    }
-}
-
-/// The text of preset file `file`, with the SOFA file its head model
-/// names embedded: it goes to computers that do not have it. Encoding a
-/// file of megabytes runs off the main loop.
-async fn file_json(client: &Client, mut file: serde_json::Value) -> zbus::Result<String> {
-    let sofa = file
-        .pointer("/hrtf/sofa/sha256")
-        .and_then(serde_json::Value::as_str)
-        .map(|sha256| format!("sofa:{sha256}"));
-    let opened = match sofa {
-        Some(id) => Some(client.head_model_file(&id).await?),
-        None => None,
+/// Have the daemon write the preset file of `name` ("" for the settings in
+/// use, SOFA file included) to `path`. It fills a new file beside `path`,
+/// which replaces it once complete and on disk, so a failure leaves the
+/// old file whole. Why it failed, else.
+async fn write_preset(client: &Client, name: &str, path: PathBuf) -> Result<(), String> {
+    let partial = path.with_added_extension(format!("{}.part", std::process::id()));
+    let created = {
+        let partial = partial.clone();
+        gio::spawn_blocking(move || {
+            let file = std::fs::File::options()
+                .write(true)
+                .create_new(true)
+                .open(partial)?;
+            let daemon = file.try_clone()?;
+            Ok::<_, std::io::Error>((file, daemon))
+        })
+        .await
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        .map_err(|error| error.to_string())?
     };
+    let (file, daemon) = created;
+    let written = client
+        .export_file(name, zbus::OwnedFd::from(OwnedFd::from(daemon)))
+        .await
+        .map_err(|error| cause(&error));
     gio::spawn_blocking(move || {
-        if let (Some(opened), Some(sofa)) = (opened, file.pointer_mut("/hrtf/sofa")) {
-            let mut bytes = Vec::new();
-            std::fs::File::from(std::os::fd::OwnedFd::from(opened))
-                .take(SOFA_LIMIT)
-                .read_to_end(&mut bytes)?;
-            sofa["data"] = glib::base64_encode(&bytes).to_string().into();
+        let published = written.and_then(|()| {
+            file.sync_all()
+                .and_then(|()| std::fs::rename(&partial, &path))
+                .map_err(|error| error.to_string())
+        });
+        if published.is_err() {
+            // The export's own failure is the one to report.
+            let _ = std::fs::remove_file(&partial);
         }
-        Ok::<_, std::io::Error>(
-            serde_json::to_string_pretty(&file).expect("a JSON value serializes"),
-        )
+        published
     })
     .await
-    .map_err(|_| zbus::Error::Failure(tr("Could not write the preset file")))?
-    .map_err(|error| zbus::Error::Failure(error.to_string()))
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// The daemon refused the file's content, as opposed to not answering.
@@ -163,31 +243,18 @@ fn invalid_file(error: &zbus::Error) -> bool {
     matches!(error, zbus::Error::FDO(error) if matches!(**error, zbus::fdo::Error::InvalidArgs(_)))
 }
 
-/// The dialogs and files of presets, over the window's toasts.
+/// The dialogs and files of presets.
 pub struct Presets {
-    toasts: adw::ToastOverlay,
     state: Rc<RefCell<State>>,
     client: Weak<Client>,
 }
 
 impl Presets {
-    pub fn new(
-        toasts: &adw::ToastOverlay,
-        state: &Rc<RefCell<State>>,
-        client: &Weak<Client>,
-    ) -> Rc<Self> {
+    pub fn new(state: &Rc<RefCell<State>>, client: &Weak<Client>) -> Rc<Self> {
         Rc::new(Presets {
-            toasts: toasts.clone(),
             state: state.clone(),
             client: client.clone(),
         })
-    }
-
-    /// A toast saying `text`, which names presets, devices and files as they
-    /// are: a toast's title is markup.
-    pub fn toast(&self, text: &str) {
-        self.toasts
-            .add_toast(adw::Toast::new(&glib::markup_escape_text(text)));
     }
 
     /// The actions of the tile of preset `name`, whose menu is `menu`.
@@ -210,7 +277,7 @@ impl Presets {
                 match action {
                     "rename" => presets.rename(&name, opener),
                     "export" => presets.export(Some(name.clone()), opener),
-                    _ => presets.delete(&name),
+                    _ => presets.delete(&name, opener),
                 }
             });
             group.add_action(&entry);
@@ -231,29 +298,7 @@ impl Presets {
         done: impl FnOnce(String) + 'static,
     ) {
         let alert = Alert::new(Some(opener), Some(heading), body);
-        let entry = gtk::Entry::builder()
-            .text(name)
-            .max_length(64)
-            .activates_default(true)
-            .build();
-        entry.update_property(&[gtk::accessible::Property::Label(&tr("Preset name"))]);
-        let problem = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "error"])
-            .visible(false)
-            .build();
-        big_gtk_kit::accessible::relate(
-            &entry,
-            gtk::AccessibleRelation::DescribedBy,
-            &[problem.upcast_ref()],
-        );
-        let field = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .build();
-        field.append(&entry);
-        field.append(&problem);
+        let (field, entry, problem) = name_field(name);
         alert.set_extra_child(Some(&field));
         alert.add_response("cancel", &tr("Cancel"));
         alert.add_response("accept", accept);
@@ -264,21 +309,10 @@ impl Presets {
         let weak = alert.downgrade();
         entry.connect_changed(move |entry| {
             let wrong = name_problem(&state.borrow(), &entry.text(), &except_name);
-            problem.set_visible(wrong.is_some());
-            problem.set_text(wrong.as_deref().unwrap_or_default());
             if let Some(alert) = weak.upgrade() {
                 alert.set_response_enabled("accept", wrong.is_none());
             }
-            if wrong.is_some() {
-                entry.add_css_class("error");
-            } else {
-                entry.remove_css_class("error");
-            }
-            entry.update_state(&[gtk::accessible::State::Invalid(if wrong.is_some() {
-                gtk::AccessibleInvalidState::True
-            } else {
-                gtk::AccessibleInvalidState::False
-            })]);
+            show_name_problem(entry, &problem, wrong.as_deref());
         });
         let opener = opener.downgrade();
         alert.connect_closed(move |_| {
@@ -325,13 +359,17 @@ impl Presets {
                     match client.call(commands).await {
                         Ok(()) => {
                             let device = presets.state.borrow().device_description.clone();
-                            presets.toast(
+                            // The tile of the preset shows it chosen.
+                            announce(
+                                &widget,
                                 &tr("Preset “{name}” saved and in use on {device}")
                                     .replace("{name}", &name)
                                     .replace("{device}", &device),
                             );
                         }
-                        Err(error) => show_bus_error(&widget, &error.to_string()),
+                        Err(error) => {
+                            show_error(&widget, &tr("Could not save the preset"), &cause(&error));
+                        }
                     }
                 });
             },
@@ -360,85 +398,56 @@ impl Presets {
                         .call(vec![Command::RenameProfile(previous, name)])
                         .await
                     {
-                        show_bus_error(&widget, &error.to_string());
+                        show_error(&widget, &tr("Could not rename the preset"), &cause(&error));
                     }
                 });
             },
         );
     }
 
-    /// Delete preset `name` without asking; the toast offers Undo, which
-    /// imports it again. A preset in use leaves its device on the target
-    /// it was saved from.
-    fn delete(self: &Rc<Self>, name: &str) {
-        let Some(client) = self.client.upgrade() else {
+    /// Ask over `opener` before deleting preset `name`, which cannot be
+    /// undone, then delete it. The daemon moves a device playing it to the
+    /// target it was saved from.
+    fn delete(&self, name: &str, opener: &gtk::Widget) {
+        // Errors show on the window: the tile and its menu go with the preset.
+        let Some(window) = opener.root() else {
             return;
         };
-        let presets = Rc::downgrade(self);
-        // Errors show on the window: the tile and its menu go with the preset.
-        let widget = self.toasts.clone();
-        let name = name.to_string();
-        glib::spawn_future_local(async move {
-            let json = match client.profile(&name).await {
-                Ok(json) => json,
-                Err(error) => return show_bus_error(&widget, &error.to_string()),
-            };
-            let Some(presets) = presets.upgrade() else {
+        let alert = Alert::new(
+            Some(opener),
+            Some(&tr("Delete “{name}”?").replace("{name}", name)),
+            Some(&tr("Its settings are lost.")),
+        );
+        alert.add_response("cancel", &tr("Cancel"));
+        alert.add_response("delete", &tr("Delete"));
+        alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        alert.set_default_response(Some("cancel"));
+        alert.set_close_response("cancel");
+        let (client, name, opener) = (self.client.clone(), name.to_string(), opener.downgrade());
+        alert.choose(move |response| {
+            if response != "delete" {
+                if let Some(opener) = opener.upgrade() {
+                    opener.grab_focus();
+                }
+                return;
+            }
+            let Some(client) = client.upgrade() else {
                 return;
             };
-            let mut commands = vec![Command::DeleteProfile(name.clone())];
-            if presets.state.borrow().profile == name {
-                let base = serde_json::from_str::<serde_json::Value>(&json)
-                    .ok()
-                    .and_then(|profile| profile["base"].as_str().and_then(targets::of_base))
-                    .map(|target| target.profile);
-                commands.push(base.map_or(Command::Automatic, |profile| {
-                    Command::Profile(profile.to_string())
-                }));
-            }
-            if let Err(error) = client.call(commands).await {
-                return show_bus_error(&widget, &error.to_string());
-            }
-            let toast = adw::Toast::builder()
-                .title(glib::markup_escape_text(
-                    &tr("“{name}” deleted").replace("{name}", &name),
-                ))
-                .button_label(tr("Undo"))
-                .build();
-            let (client, widget) = (Rc::downgrade(&client), widget.downgrade());
-            toast.connect_button_clicked(move |_| {
-                let (Some(client), Some(widget)) = (client.upgrade(), widget.upgrade()) else {
-                    return;
-                };
-                let json = json.clone();
-                glib::spawn_future_local(async move {
-                    if let Err(error) = client.import(&json).await {
-                        show_bus_error(&widget, &error.to_string());
-                    }
-                });
+            glib::spawn_future_local(async move {
+                if let Err(error) = client.call(vec![Command::DeleteProfile(name)]).await {
+                    show_error(&window, &tr("Could not delete the preset"), &cause(&error));
+                }
             });
-            presets.toasts.add_toast(toast);
         });
     }
 
-    /// A file dialog for preset files, opening in Downloads.
+    /// A file dialog for preset files.
     fn file_dialog(title: &str) -> gtk::FileDialog {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some(&tr("BigSound presets")));
         filter.add_pattern(PATTERN);
-        let filters = gio::ListStore::new::<gtk::FileFilter>();
-        filters.append(&filter);
-        let dialog = gtk::FileDialog::builder()
-            .title(title)
-            .filters(&filters)
-            .modal(true)
-            .build();
-        if let Some(downloads) =
-            glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
-        {
-            dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
-        }
-        dialog
+        crate::file_dialog(title, &filter)
     }
 
     /// Choose a preset file and add it to My presets.
@@ -462,71 +471,48 @@ impl Presets {
                 .basename()
                 .map(|name| name.display().to_string())
                 .unwrap_or_default();
-            let read = async {
-                let size = file
-                    .query_info_future(
-                        "standard::size",
-                        gio::FileQueryInfoFlags::NONE,
-                        glib::Priority::DEFAULT,
-                    )
-                    .await
-                    .ok()?
-                    .size();
-                if size > PRESET_LIMIT {
-                    return None;
-                }
-                // The daemon reads it: a SOFA file in it can be larger than
-                // a D-Bus message.
-                let path = file.path()?;
-                let opened = gio::spawn_blocking(move || std::fs::File::open(path))
-                    .await
-                    .ok()?
-                    .ok()?;
-                Some(zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened)))
-            };
-            let imported = match read.await {
-                Some(opened) => client.import_file(opened).await,
-                None => {
-                    return presets.refuse(&shown, &opener);
+            // The daemon reads the file: a SOFA file in it can be larger than
+            // a D-Bus message. It refuses one too large with the limits.
+            let imported = match open_for_daemon(&file).await {
+                Ok(opened) => client.import_file(opened).await,
+                Err(reason) => {
+                    let body = tr("Could not read “{file}”.").replace("{file}", &shown);
+                    return presets.refuse(&opener, &body, &reason);
                 }
             };
             match imported {
-                Ok(name) => {
-                    presets.toast(&tr("“{name}” imported to My presets").replace("{name}", &name))
+                // Escolher shows its tile, focused, and says it was imported.
+                Ok(name) => opener
+                    .activate_action("win.show-preset", Some(&name.to_variant()))
+                    .expect("the window has the show-preset action"),
+                Err(error) if invalid_file(&error) => {
+                    let body =
+                        tr("“{file}” is not a preset BigSound can use.").replace("{file}", &shown);
+                    presets.refuse(&opener, &body, &cause(&error));
                 }
-                Err(error) if invalid_file(&error) => presets.refuse(&shown, &opener),
-                Err(error) => show_bus_error(&opener, &error.to_string()),
+                Err(error) => {
+                    show_error(&opener, &tr("Could not import the preset"), &cause(&error))
+                }
             }
         });
     }
 
-    /// Say the file `shown` holds no preset, and offer another.
-    fn refuse(self: &Rc<Self>, shown: &str, opener: &gtk::Widget) {
-        let alert = Alert::new(
-            Some(opener),
-            Some(&tr("Could not import")),
-            Some(
-                &tr("“{file}” is not a BigSound preset or is damaged. Choose another file.")
-                    .replace("{file}", shown),
-            ),
-        );
-        alert.add_response("close", &tr("Close"));
-        alert.add_response("again", &tr("Choose another"));
-        alert.set_response_appearance("again", adw::ResponseAppearance::Suggested);
-        alert.set_default_response(Some("again"));
-        alert.set_close_response("close");
+    /// Say the file chosen was not imported, `body` saying why in words and
+    /// `reason` as the daemon or the system put it, and offer another.
+    fn refuse(self: &Rc<Self>, opener: &gtk::Widget, body: &str, reason: &str) {
         let presets = Rc::downgrade(self);
-        let opener = opener.downgrade();
-        alert.choose(move |response| {
-            let (Some(presets), Some(opener)) = (presets.upgrade(), opener.upgrade()) else {
-                return;
-            };
-            if response == "again" {
-                presets.import(&opener);
-            } else {
-                opener.grab_focus();
-            }
-        });
+        let again = opener.downgrade();
+        refuse_file(
+            opener,
+            &tr("Could not import the preset"),
+            body,
+            reason,
+            move || {
+                if let (Some(presets), Some(opener)) = (presets.upgrade(), again.upgrade()) {
+                    presets.import(&opener);
+                }
+            },
+        );
     }
 
     /// Ask what to export, the settings in use or a preset, then export it.
@@ -537,54 +523,8 @@ impl Presets {
             return self.export(None, opener);
         }
         let alert = Alert::new(Some(opener), Some(&tr("Export preset")), None);
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .build();
-        list.update_property(&[gtk::accessible::Property::Label(&tr("What to export"))]);
-        let mut first: Option<gtk::CheckButton> = None;
-        let mut choices = Vec::new();
-        let preset = gio::ThemedIcon::new(targets::PRESET_ICON);
-        for (name, icon) in std::iter::once((None, targets::equalizer_icon())).chain(
-            names
-                .iter()
-                .map(|name| (Some(name.clone()), preset.clone())),
-        ) {
-            let title = name.clone().unwrap_or_else(|| tr("Current settings"));
-            let check = gtk::CheckButton::builder()
-                .valign(gtk::Align::Center)
-                .build();
-            check.set_group(first.as_ref());
-            if first.is_none() {
-                check.set_active(true);
-            }
-            first.get_or_insert_with(|| check.clone());
-            // A preset's name as it is: a row's title is markup.
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&title))
-                .build();
-            row.add_prefix(
-                &gtk::Image::builder()
-                    .gicon(&icon)
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build(),
-            );
-            row.add_prefix(&check);
-            row.set_activatable_widget(Some(&check));
-            list.append(&row);
-            choices.push((name, check));
-        }
-        let heading = gtk::Label::builder()
-            .label(tr("What to export"))
-            .xalign(0.0)
-            .css_classes(["heading"])
-            .build();
-        let field = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .build();
-        field.append(&heading);
-        field.append(&list);
+        let (field, choices) = export_choices(&names);
+        let first = choices.first().map(|(_, check)| check.clone());
         alert.set_extra_child(Some(&field));
         alert.add_response("cancel", &tr("Cancel"));
         alert.add_response("export", &tr("Export"));
@@ -615,71 +555,18 @@ impl Presets {
         }
     }
 
-    /// The file content of preset `name`, or of the settings in use, and
-    /// the name it goes by.
-    async fn content(
-        &self,
-        client: &Client,
-        name: Option<String>,
-    ) -> zbus::Result<(String, String)> {
-        match name {
-            Some(name) => {
-                let json = client.profile(&name).await?;
-                let profile: serde_json::Value = serde_json::from_str(&json)
-                    .map_err(|error| zbus::Error::Failure(error.to_string()))?;
-                Ok((name, file_json(client, file_fields(&profile)).await?))
-            }
-            None => {
-                let (profile, mut params, hrtf) = {
-                    let state = self.state.borrow();
-                    (
-                        state.profile.clone(),
-                        state.parameters.clone(),
-                        hrtf_json(&state),
-                    )
-                };
-                params.remove("depth");
-                let json = client.profile(&profile).await?;
-                let base = serde_json::from_str::<serde_json::Value>(&json)
-                    .ok()
-                    .and_then(|profile| profile.get("base").cloned())
-                    .ok_or_else(|| {
-                        zbus::Error::Failure(tr("The profile in use names no target"))
-                    })?;
-                let name = tr("Current settings");
-                let file = serde_json::json!({
-                    "version": PRESET_VERSION,
-                    "name": name,
-                    "description": "User-saved profile",
-                    "base": base,
-                    "params": params,
-                    "hrtf": hrtf,
-                });
-                Ok((name, file_json(client, file).await?))
-            }
-        }
-    }
-
     /// Choose where preset `name` (the settings in use for `None`) goes,
-    /// and write it there.
-    fn export(self: &Rc<Self>, name: Option<String>, opener: &gtk::Widget) {
+    /// and have the daemon write it there.
+    fn export(&self, name: Option<String>, opener: &gtk::Widget) {
         let Some(window) = opener.root().and_downcast::<gtk::Window>() else {
             return;
         };
         let Some(client) = self.client.upgrade() else {
             return;
         };
-        let presets = Rc::downgrade(self);
         let opener = opener.clone();
         glib::spawn_future_local(async move {
-            let Some(this) = presets.upgrade() else {
-                return;
-            };
-            let (shown, json) = match this.content(&client, name).await {
-                Ok(content) => content,
-                Err(error) => return show_bus_error(&opener, &error.to_string()),
-            };
-            drop(this);
+            let shown = name.clone().unwrap_or_else(|| tr("Current settings"));
             let dialog = Self::file_dialog(&tr("Export preset"));
             dialog.set_initial_name(Some(&format!("{shown}{EXTENSION}")));
             let file = dialog.save_future(Some(&window)).await;
@@ -687,20 +574,13 @@ impl Presets {
             let Ok(file) = file else {
                 return;
             };
-            // GIO writes beside the file and renames it into place.
-            let written = file
-                .replace_contents_future(
-                    json.into_bytes(),
-                    None,
-                    false,
-                    gio::FileCreateFlags::REPLACE_DESTINATION,
-                )
-                .await;
-            let Some(presets) = presets.upgrade() else {
-                return;
+            let Some(path) = file.path() else {
+                let reason =
+                    tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri());
+                return show_error(&opener, &tr("Could not export the preset"), &reason);
             };
-            match written {
-                Ok(_) => {
+            match write_preset(&client, name.as_deref().unwrap_or_default(), path).await {
+                Ok(()) => {
                     let base = |file: &gio::File| {
                         file.basename()
                             .map(|name| name.display().to_string())
@@ -710,13 +590,14 @@ impl Presets {
                         .parent()
                         .map(|parent| base(&parent))
                         .unwrap_or_default();
-                    presets.toast(
+                    announce(
+                        &opener,
                         &tr("“{file}” exported to {folder}")
                             .replace("{file}", &base(&file))
                             .replace("{folder}", &folder),
                     );
                 }
-                Err((_, error)) => show_bus_error(&opener, &error.to_string()),
+                Err(reason) => show_error(&opener, &tr("Could not export the preset"), &reason),
             }
         });
     }

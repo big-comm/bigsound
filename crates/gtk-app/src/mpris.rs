@@ -231,10 +231,8 @@ enum Event {
     Change(zbus::Result<zbus::Message>),
 }
 
-/// Subscribe, read the players there, then follow both kinds of signal.
-async fn run(weak: Weak<Players>) -> zbus::Result<()> {
-    let connection = zbus::Connection::session().await?;
-    let dbus = zbus::fdo::DBusProxy::new(&connection).await?;
+/// The signals of players coming and going, and of their changes.
+async fn subscribe(connection: &zbus::Connection) -> zbus::Result<(MessageStream, MessageStream)> {
     let owners = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender("org.freedesktop.DBus")
@@ -248,8 +246,69 @@ async fn run(weak: Weak<Players>) -> zbus::Result<()> {
         .member("PropertiesChanged")
         .path(PATH)
         .build()?;
-    let mut owners = MessageStream::for_match_rule(owners, &connection, None).await?;
-    let mut changes = MessageStream::for_match_rule(changes, &connection, None).await?;
+    Ok((
+        MessageStream::for_match_rule(owners, connection, None).await?,
+        MessageStream::for_match_rule(changes, connection, None).await?,
+    ))
+}
+
+/// Apply the PropertiesChanged `message` to the player that sent it;
+/// whether that changed what the player shows.
+fn apply_change(players: &Players, message: &zbus::Message) -> bool {
+    let Some(sender) = message.header().sender().map(ToString::to_string) else {
+        return false;
+    };
+    let Ok((interface, properties, _)) =
+        message
+            .body()
+            .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
+    else {
+        return false;
+    };
+    if interface != PLAYER {
+        return false;
+    }
+    let mut list = players.players.borrow_mut();
+    let Some(player) = list.get_mut(&sender) else {
+        return false;
+    };
+    let before = player.clone();
+    player.apply(&properties);
+    *player != before
+}
+
+/// Follow the NameOwnerChanged `message`: a player gone is forgotten, one
+/// come or moved is read again. Whether it concerned a player; a signal
+/// that does not read is skipped, not the end of following.
+async fn owner_changed(
+    weak: &Weak<Players>,
+    connection: &zbus::Connection,
+    dbus: &zbus::fdo::DBusProxy<'_>,
+    message: &zbus::Message,
+) -> bool {
+    let Ok((name, _, new_owner)) = message.body().deserialize::<(String, String, String)>() else {
+        return false;
+    };
+    if !name.starts_with(PREFIX) {
+        return false;
+    }
+    if let Some(players) = weak.upgrade() {
+        players
+            .players
+            .borrow_mut()
+            .retain(|_, player| player.bus != name);
+    }
+    if !new_owner.is_empty() {
+        add_player(weak, connection, dbus, &name).await;
+    }
+    true
+}
+
+/// Subscribe, read the players there, then follow both kinds of signal.
+async fn run(weak: Weak<Players>) -> zbus::Result<()> {
+    let connection = zbus::Connection::session().await?;
+    let dbus = zbus::fdo::DBusProxy::new(&connection).await?;
+    let (mut owners, mut changes) = subscribe(&connection).await?;
     match weak.upgrade() {
         Some(players) => players.connection.replace(Some(connection.clone())),
         None => return Ok(()),
@@ -279,47 +338,13 @@ async fn run(weak: Weak<Players>) -> zbus::Result<()> {
         match event {
             None => return Ok(()),
             Some(Event::Owner(message)) => {
-                // A signal that does not read is skipped, not the end of
-                // following.
-                let Ok((name, _, new_owner)) =
-                    message?.body().deserialize::<(String, String, String)>()
-                else {
-                    continue;
-                };
-                if !name.starts_with(PREFIX) {
-                    continue;
-                }
-                players
-                    .players
-                    .borrow_mut()
-                    .retain(|_, player| player.bus != name);
                 drop(players);
-                if !new_owner.is_empty() {
-                    add_player(&weak, &connection, &dbus, &name).await;
+                if !owner_changed(&weak, &connection, &dbus, &message?).await {
+                    continue;
                 }
             }
             Some(Event::Change(message)) => {
-                let message = message?;
-                let Some(sender) = message.header().sender().map(ToString::to_string) else {
-                    continue;
-                };
-                let Ok((interface, properties, _)) =
-                    message
-                        .body()
-                        .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
-                else {
-                    continue;
-                };
-                if interface != PLAYER {
-                    continue;
-                }
-                let mut list = players.players.borrow_mut();
-                let Some(player) = list.get_mut(&sender) else {
-                    continue;
-                };
-                let before = player.clone();
-                player.apply(&properties);
-                if *player == before {
+                if !apply_change(&players, &message?) {
                     continue;
                 }
             }

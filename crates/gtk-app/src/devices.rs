@@ -9,7 +9,6 @@ use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
-use crate::presets::Presets;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
@@ -149,6 +148,79 @@ impl Monitor {
     }
 }
 
+/// The list of outputs, or of inputs, and the placeholder that says why it
+/// is empty.
+fn device_list(output: bool) -> (gtk::ListBox, gtk::Label) {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list", "mixer"])
+        .build();
+    list.update_property(&[
+        gtk::accessible::Property::Label(&if output {
+            tr("Output in use")
+        } else {
+            tr("Input in use")
+        }),
+        gtk::accessible::Property::Description(&if output {
+            tr("Programs play on the device in use, unless you choose another in Programs")
+        } else {
+            tr("Programs record from the device in use, unless you choose another in Programs")
+        }),
+    ]);
+    let placeholder = gtk::Label::builder()
+        .wrap(true)
+        .css_classes(["dim-label", "placeholder"])
+        .build();
+    list.set_placeholder(Some(&placeholder));
+    (list, placeholder)
+}
+
+/// A group holding `row` alone, in a list of its own.
+fn row_group(row: &impl IsA<gtk::Widget>) -> adw::PreferencesGroup {
+    let holder = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    holder.append(row);
+    let group = adw::PreferencesGroup::new();
+    group.add(&holder);
+    group
+}
+
+/// The row that opens the BigLinux Microphone app.
+fn microphone_row() -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(tr("Open the Microphone app"))
+        .activatable(true)
+        .tooltip_text(tr(
+            "Voice detection, echo cancelling and the microphone test",
+        ))
+        .build();
+    row.add_prefix(&crate::icon_tile(&gio::ThemedIcon::new(
+        "audio-input-microphone-symbolic",
+    )));
+    row.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("send-to-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    row.connect_activated(|row| {
+        let Some(app) = microphone_app() else {
+            return;
+        };
+        let context = WidgetExt::display(row).app_launch_context();
+        if let Err(error) = app.launch(&[], Some(&context)) {
+            crate::show_error(
+                row,
+                &tr("Could not open the Microphone app"),
+                error.message(),
+            );
+        }
+    });
+    row
+}
+
 /// Saída or Entrada.
 pub struct Devices {
     pub page: adw::PreferencesPage,
@@ -163,19 +235,13 @@ pub struct Devices {
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
     audio: Weak<Audio>,
     client: Weak<Client>,
-    presets: Weak<Presets>,
     /// The output the daemon asks "Parece um fone?" about, by node name.
     asks: RefCell<Option<String>>,
     words: Cell<bool>,
 }
 
 impl Devices {
-    pub fn new(
-        kind: NodeKind,
-        audio: &Rc<Audio>,
-        client: &Weak<Client>,
-        presets: &Rc<Presets>,
-    ) -> Rc<Self> {
+    pub fn new(kind: NodeKind, audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
         let output = kind == NodeKind::Sink;
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::builder()
@@ -185,27 +251,7 @@ impl Devices {
                 tr("Record from")
             })
             .build();
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list", "mixer"])
-            .build();
-        list.update_property(&[
-            gtk::accessible::Property::Label(&if output {
-                tr("Output in use")
-            } else {
-                tr("Input in use")
-            }),
-            gtk::accessible::Property::Description(&if output {
-                tr("Programs play on the device in use, unless you choose another in Programs")
-            } else {
-                tr("Programs record from the device in use, unless you choose another in Programs")
-            }),
-        ]);
-        let placeholder = gtk::Label::builder()
-            .wrap(true)
-            .css_classes(["dim-label", "placeholder"])
-            .build();
-        list.set_placeholder(Some(&placeholder));
+        let (list, placeholder) = device_list(output);
         group.add(&list);
         page.add(&group);
 
@@ -217,50 +263,11 @@ impl Devices {
             expander.set_tooltip_text(Some(&tr(
                 "Programs such as OBS can record what plays on each output. Mute an output here so they record silence.",
             )));
-            let holder = gtk::ListBox::builder()
-                .selection_mode(gtk::SelectionMode::None)
-                .css_classes(["boxed-list"])
-                .build();
-            holder.append(&expander);
-            let group = adw::PreferencesGroup::new();
-            group.add(&holder);
-            page.add(&group);
+            page.add(&row_group(&expander));
             (expander, RefCell::new(Vec::new()))
         });
         if !output && microphone_installed() {
-            let row = adw::ActionRow::builder()
-                .title(tr("Open the Microphone app"))
-                .activatable(true)
-                .tooltip_text(tr(
-                    "Voice detection, echo cancelling and the microphone test",
-                ))
-                .build();
-            row.add_prefix(&crate::icon_tile(&gio::ThemedIcon::new(
-                "audio-input-microphone-symbolic",
-            )));
-            row.add_suffix(
-                &gtk::Image::builder()
-                    .icon_name("send-to-symbolic")
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build(),
-            );
-            row.connect_activated(|row| {
-                let Some(app) = microphone_app() else {
-                    return;
-                };
-                let context = WidgetExt::display(row).app_launch_context();
-                if let Err(error) = app.launch(&[], Some(&context)) {
-                    crate::show_bus_error(row, &error.to_string());
-                }
-            });
-            let holder = gtk::ListBox::builder()
-                .selection_mode(gtk::SelectionMode::None)
-                .css_classes(["boxed-list"])
-                .build();
-            holder.append(&row);
-            let group = adw::PreferencesGroup::new();
-            group.add(&holder);
-            page.add(&group);
+            page.add(&row_group(&microphone_row()));
         }
 
         let devices = Rc::new(Devices {
@@ -273,7 +280,6 @@ impl Devices {
             monitors,
             audio: Rc::downgrade(audio),
             client: client.clone(),
-            presets: Rc::downgrade(presets),
             asks: RefCell::default(),
             words: Cell::new(true),
         });

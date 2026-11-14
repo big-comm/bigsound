@@ -157,6 +157,72 @@ pub fn equalizer_summary(gains: [f32; 6], reference: Option<[f32; 6]>) -> String
     }
 }
 
+/// The row of the detailed control `param`.
+fn detail_row(controls: &Controls, param: &str) -> adw::PreferencesRow {
+    value_row(&controls.slider(detail(param), gtk::Orientation::Horizontal, true))
+}
+
+/// The page's head: which device the settings apply to, which the label it
+/// returns says, and Save as preset.
+fn intro_group(presets: &Rc<Presets>) -> (adw::PreferencesGroup, gtk::Label) {
+    let intro = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .hexpand(true)
+        .css_classes(["dim-label"])
+        .build();
+    let save = gtk::Button::builder()
+        .child(
+            &adw::ButtonContent::builder()
+                .icon_name("document-save-symbolic")
+                .label(tr("Save as preset…"))
+                .build(),
+        )
+        .valign(gtk::Align::Center)
+        .build();
+    let weak = Rc::downgrade(presets);
+    save.connect_clicked(move |button| {
+        if let Some(presets) = weak.upgrade() {
+            presets.save(button.upcast_ref());
+        }
+    });
+    let head = gtk::Box::builder().spacing(12).build();
+    head.append(&intro);
+    head.append(&save);
+    let top = adw::PreferencesGroup::new();
+    top.add(&head);
+    (top, intro)
+}
+
+/// The way to the Equalizador page, with the label that says what the
+/// equalizer plays.
+fn equalizer_group() -> (adw::PreferencesGroup, gtk::Label) {
+    let equalizer = gtk::Label::builder()
+        .css_classes(["dim-label"])
+        .valign(gtk::Align::Center)
+        .build();
+    let row = adw::ActionRow::builder()
+        .title(tr("Equalizer"))
+        .subtitle(tr(
+            "Raises or lowers what is already in the music, in six bands",
+        ))
+        .activatable(true)
+        .action_name("navigation.push")
+        .action_target(&"equalizer".to_variant())
+        .build();
+    row.add_prefix(&icon_tile(&targets::equalizer_icon()));
+    row.add_suffix(&equalizer);
+    row.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("go-next-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let group = adw::PreferencesGroup::new();
+    group.add(&row);
+    (group, equalizer)
+}
+
 pub struct Advanced {
     pub page: adw::PreferencesPage,
     /// Clipping protection, where "Acima de 100% pode distorcer" leads.
@@ -177,42 +243,12 @@ impl Advanced {
         updating: &Rc<Cell<bool>>,
     ) -> Self {
         let page = adw::PreferencesPage::new();
-        let intro = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .hexpand(true)
-            .css_classes(["dim-label"])
-            .build();
-        let save = gtk::Button::builder()
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("document-save-symbolic")
-                    .label(tr("Save as preset…"))
-                    .build(),
-            )
-            .valign(gtk::Align::Center)
-            .build();
-        let weak = Rc::downgrade(presets);
-        save.connect_clicked(move |button| {
-            if let Some(presets) = weak.upgrade() {
-                presets.save(button.upcast_ref());
-            }
-        });
-        let head = gtk::Box::builder().spacing(12).build();
-        head.append(&intro);
-        head.append(&save);
-        let top = adw::PreferencesGroup::new();
-        top.add(&head);
+        let (top, intro) = intro_group(presets);
         page.add(&top);
-
-        let row = |spec: Spec| {
-            let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
-            value_row(&slider)
-        };
         let group = |title: &str| adw::PreferencesGroup::builder().title(title).build();
 
         let bass = group(&tr("Bass boost"));
-        bass.add(&row(detail("bigbass:target_freq")));
+        bass.add(&detail_row(controls, "bigbass:target_freq"));
         bass.add(&switch_row(
             &controls.switch("bigbass:cut_dry_lows"),
             &tr("Filter original bass"),
@@ -221,12 +257,12 @@ impl Advanced {
         page.add(&bass);
 
         let clarity = group(&tr("Clarity"));
-        clarity.add(&row(detail("bigclarity:target_freq")));
+        clarity.add(&detail_row(controls, "bigclarity:target_freq"));
         page.add(&clarity);
 
         let stereo = group(&tr("Stereo"));
-        stereo.add(&row(detail("bigspace:width")));
-        stereo.add(&row(detail("bigspace:bass_keep_hz")));
+        stereo.add(&detail_row(controls, "bigspace:width"));
+        stereo.add(&detail_row(controls, "bigspace:bass_keep_hz"));
         page.add(&stereo);
 
         let depth = group(&tr("Depth"));
@@ -234,41 +270,19 @@ impl Advanced {
         depth.add(&head_models.row);
         page.add(&depth);
 
-        let equalizer = gtk::Label::builder()
-            .css_classes(["dim-label"])
-            .valign(gtk::Align::Center)
-            .build();
-        let equalizer_row = adw::ActionRow::builder()
-            .title(tr("Equalizer"))
-            .subtitle(tr(
-                "Raises or lowers what is already in the music, in six bands",
-            ))
-            .activatable(true)
-            .action_name("navigation.push")
-            .action_target(&"equalizer".to_variant())
-            .build();
-        equalizer_row.add_prefix(&icon_tile(&targets::equalizer_icon()));
-        equalizer_row.add_suffix(&equalizer);
-        equalizer_row.add_suffix(
-            &gtk::Image::builder()
-                .icon_name("go-next-symbolic")
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        let equalizer_group = adw::PreferencesGroup::new();
-        equalizer_group.add(&equalizer_row);
+        let (equalizer_group, equalizer) = equalizer_group();
         page.add(&equalizer_group);
 
         let protection = group(&tr("Volume and protection"));
-        protection.add(&row(detail("bigbass:loudness_db")));
+        protection.add(&detail_row(controls, "bigbass:loudness_db"));
         let limiter = controls.switch("bigloud:limiter");
         protection.add(&switch_row(
             &limiter,
             &tr("Clipping protection"),
             &tr("Holds peaks before they distort"),
         ));
-        let ceiling = row(detail("bigloud:ceiling_db"));
-        let release = row(detail("bigloud:release_ms"));
+        let ceiling = detail_row(controls, "bigloud:ceiling_db");
+        let release = detail_row(controls, "bigloud:release_ms");
         protection.add(&ceiling);
         protection.add(&release);
         page.add(&protection);
@@ -423,83 +437,120 @@ impl HeadModels {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some(&tr("SOFA files")));
         filter.add_suffix("sofa");
-        let filters = gio::ListStore::new::<gtk::FileFilter>();
-        filters.append(&filter);
-        let dialog = gtk::FileDialog::builder()
-            .title(tr("Load SOFA file"))
-            .filters(&filters)
-            .modal(true)
-            .build();
-        // Where a SOFA file from a database or a measurement service lands.
-        if let Some(downloads) =
-            glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
-        {
-            dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
-        }
+        let dialog = crate::file_dialog(&tr("Load SOFA file"), &filter);
         let models = Rc::clone(self);
         glib::spawn_future_local(async move {
             let file = dialog.open_future(Some(&window)).await;
             models.row.grab_focus();
-            let Ok(file) = file else {
-                return;
-            };
-            let shown = file
-                .basename()
-                .map(|name| name.display().to_string())
-                .unwrap_or_default();
-            let Some(path) = file
-                .path()
-                .and_then(|path| path.to_str().map(str::to_string))
-            else {
-                return models.tell(
-                    &tr("“{file}” is not a file on this computer. Choose a SOFA file saved here.")
-                        .replace("{file}", &shown),
-                );
-            };
-            let Some(client) = models.client.upgrade() else {
-                return;
-            };
-            models.loading.set(true);
-            models.tell(&tr("Building the head model from “{file}”…").replace("{file}", &shown));
-            let loaded = client.load_head_model(&path).await;
-            models.loading.set(false);
-            // The daemon says why it refused a file, in its log; the person
-            // reads what to do.
-            let refused = matches!(&loaded, Err(zbus::Error::FDO(error))
-                if matches!(**error, zbus::fdo::Error::InvalidArgs(_)));
-            match (loaded, refused) {
-                (Ok(_), _) => {
-                    models.row.set_subtitle(&head_model_subtitle());
-                    models.announce(&tr("Head model “{file}” in use").replace("{file}", &shown));
-                }
-                (Err(_), true) => models.tell(
-                    &tr("“{file}” is not a SOFA file of head measurements BigSound can use, or it is damaged. Choose another SOFA file.")
-                        .replace("{file}", &shown),
-                ),
-                (Err(error), false) => models.tell(
-                    &tr("Could not load “{file}”: {error}")
-                        .replace("{file}", &shown)
-                        .replace("{error}", &error.to_string()),
-                ),
+            if let Ok(file) = file {
+                models.load_file(&file).await;
             }
         });
+    }
+
+    /// Have the daemon make SOFA file `file` the head model, and say how
+    /// it went.
+    async fn load_file(self: &Rc<Self>, file: &gio::File) {
+        let shown = file
+            .basename()
+            .map(|name| name.display().to_string())
+            .unwrap_or_default();
+        // The daemon takes the file by its path.
+        let Some(path) = file
+            .path()
+            .and_then(|path| path.to_str().map(str::to_string))
+        else {
+            return self.refuse(
+                &tr("“{file}” is not a file on this computer. Choose a SOFA file saved here.")
+                    .replace("{file}", &shown),
+                &file.uri(),
+            );
+        };
+        let Some(client) = self.client.upgrade() else {
+            return;
+        };
+        self.loading.set(true);
+        self.tell(&tr("Building the head model from “{file}”…").replace("{file}", &shown));
+        let loaded = client.load_head_model(&path).await;
+        self.loading.set(false);
+        self.row.set_subtitle(&head_model_subtitle());
+        match loaded {
+            Ok(_) => crate::announce(
+                &self.row,
+                &tr("Head model “{file}” in use").replace("{file}", &shown),
+            ),
+            Err(zbus::Error::FDO(error)) if matches!(*error, zbus::fdo::Error::InvalidArgs(_)) => {
+                self.refuse(
+                    &tr("“{file}” is not a SOFA file of head measurements BigSound can use.")
+                        .replace("{file}", &shown),
+                    &crate::cause(&zbus::Error::FDO(error)),
+                );
+            }
+            Err(error) => crate::show_error(
+                &self.row,
+                &tr("Could not load the SOFA file"),
+                &crate::cause(&error),
+            ),
+        }
+    }
+
+    /// Say the SOFA file chosen was not loaded, `body` saying why in words
+    /// and `reason` as the daemon put it, and offer another.
+    fn refuse(self: &Rc<Self>, body: &str, reason: &str) {
+        let models = Rc::downgrade(self);
+        crate::refuse_file(
+            self.row.upcast_ref(),
+            &tr("Could not load the SOFA file"),
+            body,
+            reason,
+            move || {
+                if let Some(models) = models.upgrade() {
+                    models.load();
+                }
+            },
+        );
     }
 
     /// Say `text` in the subtitle, which is markup, and to a screen reader.
     fn tell(&self, text: &str) {
         self.row.set_subtitle(&glib::markup_escape_text(text));
-        self.announce(text);
-    }
-
-    fn announce(&self, text: &str) {
-        self.row
-            .upcast_ref::<gtk::Widget>()
-            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+        crate::announce(&self.row, text);
     }
 }
 
 fn head_model_subtitle() -> String {
     tr("Measurements used in Natural and Intense. Changing it pauses the sound for a moment.")
+}
+
+/// The widgets of `item`: the model's name and, in the `listed` choices, a
+/// check mark after it and a separator above it.
+fn head_model_item(item: &gtk::ListItem, listed: bool) {
+    let line = gtk::Box::builder().spacing(6).build();
+    line.append(&gtk::Label::builder().xalign(0.0).hexpand(true).build());
+    if !listed {
+        item.set_child(Some(&line));
+        return;
+    }
+    let check = gtk::Image::builder()
+        .icon_name("object-select-symbolic")
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    item.bind_property("selected", &check, "opacity")
+        .transform_to(|_, selected: bool| Some(f64::from(u8::from(selected))))
+        .sync_create()
+        .build();
+    line.append(&check);
+    let child = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    child.append(
+        &gtk::Separator::builder()
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    child.append(&line);
+    item.set_child(Some(&child));
 }
 
 /// The head models in full, so the row's subtitle wraps instead of the
@@ -509,35 +560,9 @@ fn head_model_factory(list: Option<gtk::StringList>) -> gtk::SignalListItemFacto
     let factory = gtk::SignalListItemFactory::new();
     let listed = list.is_some();
     factory.connect_setup(move |_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let line = gtk::Box::builder().spacing(6).build();
-        line.append(&gtk::Label::builder().xalign(0.0).hexpand(true).build());
-        if !listed {
-            item.set_child(Some(&line));
-            return;
+        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+            head_model_item(item, listed);
         }
-        let check = gtk::Image::builder()
-            .icon_name("object-select-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        item.bind_property("selected", &check, "opacity")
-            .transform_to(|_, selected: bool| Some(f64::from(u8::from(selected))))
-            .sync_create()
-            .build();
-        line.append(&check);
-        let child = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .build();
-        child.append(
-            &gtk::Separator::builder()
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        child.append(&line);
-        item.set_child(Some(&child));
     });
     factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
@@ -644,173 +669,194 @@ fn curve(
     Some(points)
 }
 
+/// The six bands in columns: the number, the vertical slider and the band's
+/// frequency, with the typing hint across them and "0 dB" at the left.
+fn band_grid(controls: &Controls) -> (gtk::Grid, Vec<Rc<Slider>>) {
+    let grid = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .row_spacing(8)
+        .css_classes(["eq-bands"])
+        .build();
+    let mut sliders = Vec::new();
+    for (column, (param, name, edge)) in BANDS.iter().enumerate() {
+        let column = column as i32;
+        let max = f64::from(big_eq::MAX_GAIN_DB);
+        let mut spec = Spec::new(param, "", edge, -max, max, 0.5, 1.0, Unit::Db);
+        spec.title = tr("Equalizer, {band}").replace("{band}", name);
+        let slider = controls.slider(spec, gtk::Orientation::Vertical, false);
+        slider.scale.set_inverted(true);
+        slider.scale.set_has_origin(false);
+        slider.scale.set_halign(gtk::Align::Center);
+        slider.scale.set_height_request(200);
+        slider.value.add_css_class("control-value");
+        slider.value.set_halign(gtk::Align::Center);
+        slider.value.set_alignment(0.5);
+        // The typed number fits five characters; the shown one, with its
+        // unit, sizes the column at the narrowest window.
+        slider.value.set_width_chars(5);
+        slider.value.set_max_width_chars(5);
+        let label = gtk::Label::builder()
+            .label(*name)
+            .css_classes(["heading"])
+            .build();
+        if !edge.is_empty() {
+            label.set_tooltip_text(Some(&tr(edge)));
+        }
+        grid.attach(&slider.value, column, 0, 1, 1);
+        grid.attach(&slider.scale, column, 1, 1, 1);
+        grid.attach(&label, column, 2, 1, 1);
+        // Across the bands: one band is typed at a time, and its range is wider than a column.
+        slider.hint.set_halign(gtk::Align::Center);
+        grid.attach(&slider.hint, 0, 3, BANDS.len() as i32, 1);
+        sliders.push(slider);
+    }
+    let zero = gtk::Label::builder()
+        .label("0 dB")
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
+        .margin_bottom(18)
+        .can_target(false)
+        .css_classes(["caption", "dim-label"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    grid.attach(&zero, 0, 1, 1, 1);
+    (grid, sliders)
+}
+
+/// Draw in `area`, `height` high, the 0 dB line and the curve the bands of
+/// `scales` make together, filled down to the line.
+fn draw_curve(
+    area: &gtk::DrawingArea,
+    cr: &gtk::cairo::Context,
+    height: i32,
+    scales: &[gtk::Scale],
+) {
+    let gains =
+        std::array::from_fn(|band| scales.get(band).map_or(0.0, |scale| scale.value() as f32));
+    let Some(points) = curve(area, scales, gains) else {
+        return;
+    };
+    let accent = area.color();
+    let ink = area.parent().map_or(accent, |parent| parent.color());
+    let zero_y = scales
+        .first()
+        .and_then(|scale| scale.compute_bounds(area))
+        .map_or(f64::from(height) / 2.0, |bounds| {
+            f64::from(bounds.y() + bounds.height() / 2.0)
+        });
+    let width = f64::from(area.width());
+    cr.set_line_width(1.0);
+    cr.set_source_rgba(
+        f64::from(ink.red()),
+        f64::from(ink.green()),
+        f64::from(ink.blue()),
+        0.15,
+    );
+    cr.move_to(0.0, zero_y.round() + 0.5);
+    cr.line_to(width, zero_y.round() + 0.5);
+    let _ = cr.stroke();
+    let rgb = (
+        f64::from(accent.red()),
+        f64::from(accent.green()),
+        f64::from(accent.blue()),
+    );
+    cr.move_to(0.0, zero_y);
+    for (x, y) in &points {
+        cr.line_to(*x, *y);
+    }
+    cr.line_to(width, zero_y);
+    cr.close_path();
+    cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 0.12);
+    let _ = cr.fill();
+    for (index, (x, y)) in points.iter().enumerate() {
+        if index == 0 {
+            cr.move_to(*x, *y);
+        } else {
+            cr.line_to(*x, *y);
+        }
+    }
+    cr.set_line_width(2.0);
+    cr.set_line_join(gtk::cairo::LineJoin::Round);
+    cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 1.0);
+    let _ = cr.stroke();
+}
+
 impl Equalizer {
     pub fn new(controls: &Controls, client: &Weak<Client>) -> Rc<Self> {
-        let page = adw::PreferencesPage::new();
-        let grid = gtk::Grid::builder()
-            .column_homogeneous(true)
-            .row_spacing(8)
-            .css_classes(["eq-bands"])
-            .build();
-        let mut sliders = Vec::new();
-        for (column, (param, name, edge)) in BANDS.iter().enumerate() {
-            let column = column as i32;
-            let max = f64::from(big_eq::MAX_GAIN_DB);
-            let mut spec = Spec::new(param, "", edge, -max, max, 0.5, 1.0, Unit::Db);
-            spec.title = tr("Equalizer, {band}").replace("{band}", name);
-            let slider = controls.slider(spec, gtk::Orientation::Vertical, false);
-            slider.scale.set_inverted(true);
-            slider.scale.set_has_origin(false);
-            slider.scale.set_halign(gtk::Align::Center);
-            slider.scale.set_height_request(200);
-            slider.value.add_css_class("control-value");
-            slider.value.set_halign(gtk::Align::Center);
-            slider.value.set_alignment(0.5);
-            // The typed number fits five characters; the shown one, with its
-            // unit, sizes the column at the narrowest window.
-            slider.value.set_width_chars(5);
-            slider.value.set_max_width_chars(5);
-            let label = gtk::Label::builder()
-                .label(*name)
-                .css_classes(["heading"])
-                .build();
-            if !edge.is_empty() {
-                label.set_tooltip_text(Some(&tr(edge)));
-            }
-            grid.attach(&slider.value, column, 0, 1, 1);
-            grid.attach(&slider.scale, column, 1, 1, 1);
-            grid.attach(&label, column, 2, 1, 1);
-            // Across the bands: one band is typed at a time, and its range is wider than a column.
-            slider.hint.set_halign(gtk::Align::Center);
-            grid.attach(&slider.hint, 0, 3, BANDS.len() as i32, 1);
-            sliders.push(slider);
-        }
-        let zero = gtk::Label::builder()
-            .label("0 dB")
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Center)
-            .margin_bottom(18)
-            .can_target(false)
-            .css_classes(["caption", "dim-label"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        grid.attach(&zero, 0, 1, 1, 1);
+        let (grid, sliders) = band_grid(controls);
+        let equalizer = Rc::new(Equalizer {
+            page: adw::PreferencesPage::new(),
+            area: gtk::DrawingArea::builder()
+                .hexpand(true)
+                .can_target(false)
+                .css_classes(["eq-curve"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+            legend: gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["caption", "dim-label", "eq-legend"])
+                .build(),
+            flat: gtk::Button::with_label(&tr("Flat")),
+            restore: gtk::Button::builder()
+                .child(
+                    &adw::ButtonContent::builder()
+                        .icon_name("edit-undo-symbolic")
+                        .label(tr("Restore"))
+                        .build(),
+                )
+                .build(),
+            sliders,
+        });
+        equalizer.assemble(&grid);
+        let scales: Vec<glib::WeakRef<gtk::Scale>> = equalizer
+            .sliders
+            .iter()
+            .map(|slider| slider.scale.downgrade())
+            .collect();
+        equalizer.area.set_draw_func(move |area, cr, _, height| {
+            let scales: Vec<gtk::Scale> =
+                scales.iter().filter_map(|scale| scale.upgrade()).collect();
+            draw_curve(area, cr, height, &scales);
+        });
+        equalizer.connect(client);
+        equalizer
+    }
 
-        let area = gtk::DrawingArea::builder()
-            .hexpand(true)
-            .can_target(false)
-            .css_classes(["eq-curve"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        let overlay = gtk::Overlay::builder().child(&area).build();
-        overlay.add_overlay(&grid);
-        overlay.set_measure_overlay(&grid, true);
+    /// The bands of `grid` over the curve in one card, then the legend and
+    /// the buttons.
+    fn assemble(&self, grid: &gtk::Grid) {
+        let overlay = gtk::Overlay::builder().child(&self.area).build();
+        overlay.add_overlay(grid);
+        overlay.set_measure_overlay(grid, true);
         let card = gtk::Box::builder()
             .css_classes(["card", "eq-card"])
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
         card.append(&overlay);
         card.update_property(&[gtk::accessible::Property::Label(&tr("Equalizer bands"))]);
-        let legend = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "dim-label", "eq-legend"])
-            .build();
-        let flat = gtk::Button::with_label(&tr("Flat"));
-        let restore = gtk::Button::builder()
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("edit-undo-symbolic")
-                    .label(tr("Restore"))
-                    .build(),
-            )
-            .build();
         let actions = gtk::Box::builder()
             .spacing(8)
             .halign(gtk::Align::End)
             .build();
-        actions.append(&flat);
-        actions.append(&restore);
+        actions.append(&self.flat);
+        actions.append(&self.restore);
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(10)
             .build();
         column.append(&card);
-        column.append(&legend);
+        column.append(&self.legend);
         column.append(&actions);
         let group = adw::PreferencesGroup::new();
         group.add(&column);
-        page.add(&group);
+        self.page.add(&group);
+    }
 
-        let scales: Vec<glib::WeakRef<gtk::Scale>> = sliders
-            .iter()
-            .map(|slider| slider.scale.downgrade())
-            .collect();
-        area.set_draw_func(move |area, cr, _, height| {
-            let scales: Vec<gtk::Scale> =
-                scales.iter().filter_map(|scale| scale.upgrade()).collect();
-            let gains = std::array::from_fn(|band| {
-                scales.get(band).map_or(0.0, |scale| scale.value() as f32)
-            });
-            let Some(points) = curve(area, &scales, gains) else {
-                return;
-            };
-            let accent = area.color();
-            let ink = area.parent().map_or(accent, |parent| parent.color());
-            let zero_y = scales
-                .first()
-                .and_then(|scale| scale.compute_bounds(area))
-                .map_or(f64::from(height) / 2.0, |bounds| {
-                    f64::from(bounds.y() + bounds.height() / 2.0)
-                });
-            let width = f64::from(area.width());
-            cr.set_line_width(1.0);
-            cr.set_source_rgba(
-                f64::from(ink.red()),
-                f64::from(ink.green()),
-                f64::from(ink.blue()),
-                0.15,
-            );
-            cr.move_to(0.0, zero_y.round() + 0.5);
-            cr.line_to(width, zero_y.round() + 0.5);
-            let _ = cr.stroke();
-            let rgb = (
-                f64::from(accent.red()),
-                f64::from(accent.green()),
-                f64::from(accent.blue()),
-            );
-            cr.move_to(0.0, zero_y);
-            for (x, y) in &points {
-                cr.line_to(*x, *y);
-            }
-            cr.line_to(width, zero_y);
-            cr.close_path();
-            cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 0.12);
-            let _ = cr.fill();
-            for (index, (x, y)) in points.iter().enumerate() {
-                if index == 0 {
-                    cr.move_to(*x, *y);
-                } else {
-                    cr.line_to(*x, *y);
-                }
-            }
-            cr.set_line_width(2.0);
-            cr.set_line_join(gtk::cairo::LineJoin::Round);
-            cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 1.0);
-            let _ = cr.stroke();
-        });
-
-        let equalizer = Rc::new(Equalizer {
-            page,
-            area,
-            legend,
-            flat,
-            restore,
-            sliders,
-        });
+    fn connect(self: &Rc<Self>, client: &Weak<Client>) {
         // Redrawn only when a band moves.
-        for slider in &equalizer.sliders {
-            let weak = Rc::downgrade(&equalizer);
+        for slider in &self.sliders {
+            let weak = Rc::downgrade(self);
             slider.scale.connect_value_changed(move |_| {
                 if let Some(equalizer) = weak.upgrade() {
                     equalizer.area.queue_draw();
@@ -819,16 +865,14 @@ impl Equalizer {
             });
         }
         let flat = client.clone();
-        equalizer
-            .flat
+        self.flat
             .connect_clicked(move |button| set_bands(&flat, button, [0.0; 6]));
-        let (weak, restore) = (Rc::downgrade(&equalizer), client.clone());
-        equalizer.restore.connect_clicked(move |button| {
+        let (weak, restore) = (Rc::downgrade(self), client.clone());
+        self.restore.connect_clicked(move |button| {
             if let Some(gains) = weak.upgrade().and_then(|equalizer| equalizer.reference()) {
                 set_bands(&restore, button, gains);
             }
         });
-        equalizer
     }
 
     fn gains(&self) -> [f32; 6] {
@@ -904,8 +948,7 @@ mod tests {
                 serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
             let name = profile["name"].as_str().unwrap();
             let target = targets::of_profile(name).unwrap();
-            assert_eq!(profile["base"], target.base, "{name}");
-            found.push(target.base);
+            found.push(target.profile);
             for (param, _, _, min, max, step, factor, _) in DETAILED {
                 let shown = profile["params"][param].as_f64().unwrap() * factor;
                 let steps = (shown - min) / step;
@@ -914,8 +957,8 @@ mod tests {
             }
         }
         found.sort_unstable();
-        let mut bases = targets::TARGETS.map(|target| target.base);
-        bases.sort_unstable();
-        assert_eq!(found, bases);
+        let mut profiles = targets::TARGETS.map(|target| target.profile);
+        profiles.sort_unstable();
+        assert_eq!(found, profiles);
     }
 }
