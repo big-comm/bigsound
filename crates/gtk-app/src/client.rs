@@ -28,7 +28,10 @@ pub struct Ui {
     pub pages: gtk::Stack,
     pub status: adw::StatusPage,
     pub spinner: gtk::Spinner,
-    pub command: gtk::Label,
+    /// Why the daemon did not answer, as text to copy.
+    pub detail: gtk::Label,
+    /// Starts the daemon and connects again.
+    pub start: gtk::Button,
     pub view_actions: Vec<gtk::gio::SimpleAction>,
     /// Shows a state on the controls.
     pub sync: Box<dyn Fn(&State)>,
@@ -44,15 +47,13 @@ impl Ui {
             self.enable_views(true);
             return;
         };
-        let (icon, title, description, command) = match notice {
-            Notice::Connecting => (None, tr("Connecting to BigSound"), String::new(), None),
-            // A status page's description is markup.
+        let (icon, title, description, error) = match notice {
+            Notice::Connecting => (None, tr("Connecting to BigSound"), None, None),
             Notice::Unreachable(error) => (
                 Some("dialog-warning-symbolic"),
                 tr("BigSound service unavailable"),
-                tr("The BigSound service did not answer: {error}. It starts again on its own; to start it now, run:")
-                    .replace("{error}", &glib::markup_escape_text(&error)),
-                Some("systemctl --user start bigsound-daemon.service"),
+                Some(tr("The BigSound service did not answer. Start it to adjust the sound.")),
+                Some(error),
             ),
         };
         self.status.set_icon_name(icon);
@@ -61,10 +62,12 @@ impl Ui {
         self.spinner
             .update_property(&[gtk::accessible::Property::Label(&title)]);
         self.status.set_title(&title);
+        // A status page's description is markup.
         self.status
-            .set_description((!description.is_empty()).then_some(description.as_str()));
-        self.command.set_visible(command.is_some());
-        self.command.set_text(command.unwrap_or_default());
+            .set_description(description.map(|text| glib::markup_escape_text(&text)).as_deref());
+        self.detail.set_visible(error.is_some());
+        self.detail.set_text(error.as_deref().unwrap_or_default());
+        self.start.set_visible(error.is_some());
         self.pages.set_visible_child_name("status");
         self.enable_views(false);
     }
@@ -109,9 +112,26 @@ impl Client {
     }
 
     /// The window parts follow this client from now on.
-    pub fn attach(&self, ui: Ui) {
+    pub fn attach(self: &Rc<Self>, ui: Ui) {
+        let client = Rc::downgrade(self);
+        ui.start.connect_clicked(move |_| {
+            if let Some(client) = client.upgrade() {
+                client.start();
+            }
+        });
         if self.ui.set(ui).is_err() {
             unreachable!("one window per client");
+        }
+    }
+
+    /// Ask the daemon for its state, which starts it through D-Bus
+    /// activation, and show the state or why it did not answer.
+    fn start(self: Rc<Self>) {
+        self.ui().show(Some(Notice::Connecting));
+        if self.proxy.borrow().is_some() {
+            glib::spawn_future_local(self.refresh());
+        } else {
+            glib::spawn_future_local(self.follow());
         }
     }
 

@@ -731,12 +731,20 @@ fn build_window(app: &adw::Application) {
     let spinner = gtk::Spinner::new();
     spinner.set_size_request(32, 32);
     status_box.append(&spinner);
-    // Selectable, so the command can be copied into a terminal.
-    let command = gtk::Label::new(None);
-    command.set_selectable(true);
-    command.set_wrap(true);
-    command.add_css_class("monospace");
-    status_box.append(&command);
+    // Selectable, so the error can be copied into a report.
+    let detail = gtk::Label::builder()
+        .selectable(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .justify(gtk::Justification::Center)
+        .build();
+    status_box.append(&detail);
+    let start = gtk::Button::builder()
+        .label(tr("Start"))
+        .halign(gtk::Align::Center)
+        .css_classes(["pill", "suggested-action"])
+        .build();
+    status_box.append(&start);
     status.set_child(Some(&status_box));
     let status_view = adw::ToolbarView::new();
     status_view.add_top_bar(&adw::HeaderBar::new());
@@ -834,7 +842,8 @@ fn build_window(app: &adw::Application) {
         pages,
         status,
         spinner,
-        command,
+        detail,
+        start,
         view_actions,
         sync,
         closing: Cell::new(false),
