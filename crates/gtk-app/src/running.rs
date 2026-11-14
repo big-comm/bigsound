@@ -134,6 +134,15 @@ mod tests {
                 },
                 Running::NoDevice,
             ),
+        ];
+        for (state, running) in cases {
+            assert_eq!(Running::of(&state), running, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn what_stops_processing_comes_first() {
+        let cases = [
             (
                 State {
                     voice: "not-loaded".into(),

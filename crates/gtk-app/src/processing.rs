@@ -1,13 +1,19 @@
 //! The Processamento de áudio page: whether BigSound processes the device
 //! in use and what it is optimized for, the depth and the quick
 //! adjustments, and the way into the advanced settings.
+mod card;
+mod target_tiles;
+
+use card::StatusCard;
+use target_tiles::{tile, Targets, Tile};
+
 use crate::client::{send, Client};
 use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
-use crate::targets::{self, TARGETS};
+use crate::targets;
 use crate::{icon_tile, n, tr};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -43,135 +49,21 @@ pub fn device_icon(state: &State) -> gio::ThemedIcon {
     }
 }
 
-/// One tile of "Otimizado para" and the profile it applies.
-struct Tile {
-    profile: String,
-    child: gtk::FlowBoxChild,
-    caption: gtk::Label,
-}
-
-/// A tile with `icon`, `title` and `subtitle`, a check mark while chosen,
-/// and room for `extra` at its end.
-fn tile(
-    icon: &impl IsA<gio::Icon>,
-    title: &str,
-    subtitle: &str,
-    extra: Option<&gtk::Widget>,
-) -> (gtk::FlowBoxChild, gtk::Label) {
-    let image = gtk::Image::builder()
-        .gicon(icon)
-        .pixel_size(20)
-        .valign(gtk::Align::Center)
-        .css_classes(["icon-tile", "small"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    let titles = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(1)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    titles.append(
-        &gtk::Label::builder()
-            .label(title)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["heading"])
-            .build(),
-    );
-    titles.append(
-        &gtk::Label::builder()
-            .label(subtitle)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "dim-label"])
-            .build(),
-    );
-    let caption = gtk::Label::builder()
-        .label(tr("Automatic choice"))
-        .xalign(0.0)
-        .css_classes(["caption-heading"])
-        .visible(false)
-        .build();
-    titles.append(&caption);
-    let mark = gtk::Image::builder()
-        .icon_name("object-select-symbolic")
-        .pixel_size(12)
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
-        .margin_top(6)
-        .margin_end(6)
-        .css_classes(["tile-mark"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    let body = gtk::Box::builder()
-        .spacing(12)
-        .css_classes(["tile"])
-        .build();
-    body.append(&image);
-    body.append(&titles);
-    // The mark and the menu float over the corners, so the text keeps the width.
-    let layers = gtk::Overlay::builder().child(&body).build();
-    layers.add_overlay(&mark);
-    if let Some(extra) = extra {
-        extra.set_halign(gtk::Align::End);
-        extra.set_valign(gtk::Align::End);
-        extra.set_margin_end(4);
-        extra.set_margin_bottom(4);
-        body.add_css_class("with-menu");
-        layers.add_overlay(extra);
-    }
-    let child = gtk::FlowBoxChild::builder().child(&layers).build();
-    child.update_property(&[
-        gtk::accessible::Property::Label(title),
-        gtk::accessible::Property::Description(subtitle),
-    ]);
-    (child, caption)
-}
-
-fn tile_box() -> gtk::FlowBox {
-    gtk::FlowBox::builder()
-        .min_children_per_line(2)
-        .max_children_per_line(2)
-        .homogeneous(true)
-        .column_spacing(8)
-        .row_spacing(8)
-        .selection_mode(gtk::SelectionMode::Single)
-        .css_classes(["tiles"])
-        .build()
-}
-
 pub struct Processing {
     pub page: adw::PreferencesPage,
     pub banner: adw::Banner,
-    card: gtk::ListBox,
-    device_tile: gtk::Image,
-    state_word: gtk::Label,
-    device: gtk::Label,
-    /// What keeps processing from running, as text to copy: PipeWire's
-    /// error, or the command that restarts WirePlumber.
-    detail: gtk::Label,
+    status: StatusCard,
     /// The state the card and the banner show.
     running: Cell<Running>,
-    adjusted: adw::WrapBox,
-    /// Whether the settings differ from the optimization's, which
-    /// `adjusted` shows.
+    /// Whether the settings differ from the optimization's, which the
+    /// card's "Adjusted by you" shows.
     modified: Cell<bool>,
-    restore: gtk::Button,
-    held: gtk::Box,
-    pub power: gtk::Switch,
     prompt: adw::PreferencesGroup,
     prompt_optimize: gtk::Button,
     prompt_dismiss: gtk::Button,
     off_note: adw::PreferencesGroup,
     settings: gtk::Box,
-    mode: adw::ToggleGroup,
-    targets_stack: gtk::Stack,
-    auto_row: adw::ActionRow,
-    auto_icon: gtk::Image,
-    tiles: Vec<Tile>,
-    presets_head: gtk::Label,
-    presets_box: gtk::FlowBox,
+    targets: Targets,
     presets: RefCell<Vec<Tile>>,
     depth: adw::ToggleGroup,
     depth_hint: gtk::Label,
@@ -192,6 +84,179 @@ pub struct Processing {
     updating: Rc<Cell<bool>>,
 }
 
+/// "Parece um fone?" while the Bluetooth device in use may be one: the
+/// group, Optimize for headphones and Dismiss.
+fn headphone_prompt() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
+    let row = adw::ActionRow::builder()
+        .title(tr("Looks like headphones?"))
+        .subtitle(tr("Recognized as a Bluetooth speaker"))
+        .build();
+    row.add_prefix(&icon_tile(&gio::ThemedIcon::new(
+        "audio-headphones-symbolic",
+    )));
+    let optimize = gtk::Button::builder()
+        .label(tr("Optimize for headphones"))
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    let dismiss = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    row.add_suffix(&optimize);
+    row.add_suffix(&dismiss);
+    let group = adw::PreferencesGroup::builder().visible(false).build();
+    group.add(&row);
+    (group, optimize, dismiss)
+}
+
+/// The note that the settings wait for processing to be on.
+fn off_note() -> adw::PreferencesGroup {
+    let note = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["off-note"])
+        .build();
+    note.append(
+        &gtk::Image::builder()
+            .icon_name("dialog-information-symbolic")
+            .css_classes(["accent"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    note.append(
+        &gtk::Label::builder()
+            .label(tr(
+                "Turn processing on to choose the optimization and the other settings.",
+            ))
+            .wrap(true)
+            .xalign(0.0)
+            .build(),
+    );
+    // A hidden group keeps no room between its neighbours.
+    let group = adw::PreferencesGroup::builder().visible(false).build();
+    group.add(&note);
+    group
+}
+
+/// Som com profundidade: the group, its four values and the line that
+/// describes the one chosen.
+fn depth_group() -> (adw::PreferencesGroup, adw::ToggleGroup, gtk::Label) {
+    let depth = adw::ToggleGroup::builder().homogeneous(true).build();
+    for (index, (name, about)) in depths().iter().enumerate() {
+        depth.add(
+            adw::Toggle::builder()
+                .name(index.to_string())
+                .label(name)
+                .tooltip(about)
+                .build(),
+        );
+    }
+    depth
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(&tr("Sound with depth"))]);
+    let hint = gtk::Label::builder()
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .css_classes(["depth-box"])
+        .build();
+    column.append(&depth);
+    column.append(&hint);
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    list.append(
+        &gtk::ListBoxRow::builder()
+            .activatable(false)
+            .focusable(false)
+            .child(&column)
+            .build(),
+    );
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Sound with depth"))
+        .build();
+    group.add(&list);
+    (group, depth, hint)
+}
+
+/// Ajustes rápidos: Bass, Clarity and Even volume, and their sliders.
+fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) {
+    let quick = adw::PreferencesGroup::builder()
+        .title(tr("Quick adjustments"))
+        .description(tr(
+            "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there.",
+        ))
+        .build();
+    let mut scales = Vec::new();
+    for (spec, tooltip) in [
+        (
+            Spec::amount("bigbass:mix", n("Bass"), n("Fuller bass on small speakers")),
+            None,
+        ),
+        (
+            Spec::amount(
+                "bigclarity:mix",
+                n("Clarity"),
+                n("Clearer voices and details"),
+            ),
+            None,
+        ),
+        (
+            Spec::amount("bigloud:amount", n("Even volume"), ""),
+            Some(tr("Keeps ads and loud scenes from shouting")),
+        ),
+    ] {
+        let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
+        quick.add(&quick_row(&slider, tooltip.as_deref()));
+        scales.push(slider.scale.clone());
+    }
+    (quick, scales)
+}
+
+/// Otimizado para and the depth in one group, and the box that holds them.
+/// Off, they stay in sight, insensitive, so the choice still shows.
+fn settings_group(
+    targets: &adw::PreferencesGroup,
+    depth: &adw::PreferencesGroup,
+) -> (adw::PreferencesGroup, gtk::Box) {
+    let settings = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .build();
+    settings.append(targets);
+    settings.append(depth);
+    let group = adw::PreferencesGroup::new();
+    group.add(&settings);
+    (group, settings)
+}
+
+/// The way into Ajustes avançados.
+fn more_group() -> adw::PreferencesGroup {
+    let advanced = adw::ActionRow::builder()
+        .title(tr("Advanced settings"))
+        .activatable(true)
+        .action_name("navigation.push")
+        .action_target(&"advanced".to_variant())
+        .tooltip_text(tr("Equalizer, protection and other detailed controls"))
+        .build();
+    advanced.add_prefix(&icon_tile(&gio::ThemedIcon::new("emblem-system-symbolic")));
+    advanced.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("go-next-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let more = adw::PreferencesGroup::new();
+    more.add(&advanced);
+    more
+}
+
 impl Processing {
     pub fn new(
         controls: &Controls,
@@ -203,377 +268,35 @@ impl Processing {
         let page = adw::PreferencesPage::new();
         let banner = adw::Banner::builder().css_classes(["error"]).build();
         banner.set_button_style(adw::BannerButtonStyle::Suggested);
-
-        // The state, the device and the switch that turns processing on.
-        let device_tile = gtk::Image::builder()
-            .pixel_size(22)
-            .valign(gtk::Align::Start)
-            .css_classes(["icon-tile", "status-tile"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        let state_word = gtk::Label::builder()
-            .xalign(0.0)
-            .css_classes(["status-word"])
-            .build();
-        state_word.set_cursor_from_name(Some("pointer"));
-        let device = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label"])
-            .build();
-        let detail = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .selectable(true)
-            .visible(false)
-            .build();
-        let power = gtk::Switch::builder().valign(gtk::Align::Start).build();
-        power.set_tooltip_text(Some(&tr(
-            "Process the audio: applies the chosen optimization to all the sound of this device",
-        )));
-        power.update_property(&[gtk::accessible::Property::Label(&tr("Process the audio"))]);
-        let note = |icon: &str, text: &str| {
-            let line = gtk::Box::builder()
-                .spacing(6)
-                .css_classes(["status-note"])
-                .build();
-            line.append(
-                &gtk::Image::builder()
-                    .icon_name(icon)
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build(),
-            );
-            line.append(
-                &gtk::Label::builder()
-                    .label(text)
-                    .wrap(true)
-                    .xalign(0.0)
-                    .build(),
-            );
-            line
-        };
-        // A narrow window puts the buttons under the note.
-        let adjusted = adw::WrapBox::builder()
-            .child_spacing(6)
-            .line_spacing(4)
-            .visible(false)
-            .build();
-        let adjusted_note = note("document-edit-symbolic", &tr("Adjusted by you"));
-        adjusted_note.set_valign(gtk::Align::Center);
-        adjusted.append(&adjusted_note);
-        let restore = gtk::Button::builder()
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("edit-undo-symbolic")
-                    .label(tr("Restore"))
-                    .build(),
-            )
-            .build();
-        let save = gtk::Button::builder()
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("document-save-symbolic")
-                    .label(tr("Save as preset…"))
-                    .build(),
-            )
-            .build();
-        let linked = gtk::Box::builder()
-            .css_classes(["linked", "status-actions"])
-            .valign(gtk::Align::Center)
-            .build();
-        linked.append(&restore);
-        linked.append(&save);
-        adjusted.append(&linked);
-        let held = note(
-            "dialog-information-symbolic",
-            &tr("Maximum volume limited so this Bluetooth device does not distort."),
-        );
-        held.set_visible(false);
-        let lines = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .hexpand(true)
-            .build();
-        lines.append(&state_word);
-        lines.append(&device);
-        lines.append(&detail);
-        lines.append(&adjusted);
-        lines.append(&held);
-        let body = gtk::Box::builder()
-            .spacing(12)
-            .css_classes(["status-body"])
-            .build();
-        body.append(&device_tile);
-        body.append(&lines);
-        body.append(&power);
-        let card = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list", "status-card"])
-            .build();
-        card.update_property(&[gtk::accessible::Property::Label(&tr("Audio processing"))]);
-        card.append(
-            &gtk::ListBoxRow::builder()
-                .activatable(false)
-                .focusable(false)
-                .child(&body)
-                .build(),
-        );
-        let status = adw::PreferencesGroup::new();
-        status.add(&card);
-        page.add(&status);
-
-        // "Parece um fone?" while the Bluetooth device in use may be one.
-        let prompt_row = adw::ActionRow::builder()
-            .title(tr("Looks like headphones?"))
-            .subtitle(tr("Recognized as a Bluetooth speaker"))
-            .build();
-        prompt_row.add_prefix(&icon_tile(&gio::ThemedIcon::new(
-            "audio-headphones-symbolic",
-        )));
-        let prompt_optimize = gtk::Button::builder()
-            .label(tr("Optimize for headphones"))
-            .valign(gtk::Align::Center)
-            .css_classes(["suggested-action"])
-            .build();
-        let prompt_dismiss = gtk::Button::builder()
-            .icon_name("window-close-symbolic")
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "circular"])
-            .build();
-        prompt_row.add_suffix(&prompt_optimize);
-        prompt_row.add_suffix(&prompt_dismiss);
-        let prompt = adw::PreferencesGroup::builder().visible(false).build();
-        prompt.add(&prompt_row);
+        let status = StatusCard::new();
+        let status_group = adw::PreferencesGroup::new();
+        status_group.add(&status.list);
+        page.add(&status_group);
+        let (prompt, prompt_optimize, prompt_dismiss) = headphone_prompt();
         page.add(&prompt);
-
-        let note = gtk::Box::builder()
-            .spacing(8)
-            .css_classes(["off-note"])
-            .build();
-        note.append(
-            &gtk::Image::builder()
-                .icon_name("dialog-information-symbolic")
-                .css_classes(["accent"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        note.append(
-            &gtk::Label::builder()
-                .label(tr(
-                    "Turn processing on to choose the optimization and the other settings.",
-                ))
-                .wrap(true)
-                .xalign(0.0)
-                .build(),
-        );
-        // A hidden group keeps no room between its neighbours.
-        let off_note = adw::PreferencesGroup::builder().visible(false).build();
-        off_note.add(&note);
+        let off_note = off_note();
         page.add(&off_note);
-
-        // "Otimizado para": Automático shows what it applies; Escolher, the
-        // tiles and the saved presets.
-        let mode = adw::ToggleGroup::builder()
-            .css_classes(["small"])
-            .valign(gtk::Align::Center)
-            .build();
-        mode.add(
-            adw::Toggle::builder()
-                .name("auto")
-                .label(tr("Automatic"))
-                .build(),
-        );
-        mode.add(
-            adw::Toggle::builder()
-                .name("escolher")
-                .label(tr("Choose"))
-                .build(),
-        );
-        mode.upcast_ref::<gtk::Widget>()
-            .update_property(&[gtk::accessible::Property::Label(&tr(
-                "How to choose the optimization",
-            ))]);
-        mode.set_tooltip_text(Some(&tr("Remembered for each device")));
-        let auto_icon = icon_tile(&gio::ThemedIcon::new("audio-speakers-symbolic"));
-        let auto_row = adw::ActionRow::builder()
-            .subtitle(tr("Automatic choice"))
-            .activatable(false)
-            .focusable(false)
-            .build();
-        auto_row.add_prefix(&auto_icon);
-        let auto_list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .build();
-        auto_list.append(&auto_row);
-        let tile_list = tile_box();
-        tile_list.update_property(&[gtk::accessible::Property::Label(&tr("Optimized for"))]);
-        let mut tiles = Vec::new();
-        for target in &TARGETS {
-            let (child, caption) = tile(&target.icon(), &target.title(), &target.subtitle(), None);
-            tile_list.append(&child);
-            tiles.push(Tile {
-                profile: target.profile.to_string(),
-                child,
-                caption,
-            });
-        }
-        let presets_head = gtk::Label::builder()
-            .label(tr("My presets"))
-            .xalign(0.0)
-            .css_classes(["heading", "presets-head"])
-            .visible(false)
-            .build();
-        let presets_box = tile_box();
-        presets_box.update_property(&[gtk::accessible::Property::Label(&tr("My presets"))]);
-        presets_box.set_visible(false);
-        let choose = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
-        choose.append(&tile_list);
-        choose.append(&presets_head);
-        choose.append(&presets_box);
-        let targets_stack = gtk::Stack::builder()
-            .vhomogeneous(false)
-            .hhomogeneous(false)
-            .build();
-        targets_stack.add_named(&auto_list, Some("auto"));
-        targets_stack.add_named(&choose, Some("escolher"));
-        let target_group = adw::PreferencesGroup::builder()
-            .title(tr("Optimized for"))
-            .header_suffix(&mode)
-            .build();
-        target_group.add(&targets_stack);
-
-        let depth = adw::ToggleGroup::builder().homogeneous(true).build();
-        for (index, (name, about)) in depths().iter().enumerate() {
-            depth.add(
-                adw::Toggle::builder()
-                    .name(index.to_string())
-                    .label(name)
-                    .tooltip(about)
-                    .build(),
-            );
-        }
-        depth
-            .upcast_ref::<gtk::Widget>()
-            .update_property(&[gtk::accessible::Property::Label(&tr("Sound with depth"))]);
-        let depth_hint = gtk::Label::builder()
-            .wrap(true)
-            .justify(gtk::Justification::Center)
-            .css_classes(["caption", "dim-label"])
-            .build();
-        let depth_box = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .css_classes(["depth-box"])
-            .build();
-        depth_box.append(&depth);
-        depth_box.append(&depth_hint);
-        let depth_list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .build();
-        depth_list.append(
-            &gtk::ListBoxRow::builder()
-                .activatable(false)
-                .focusable(false)
-                .child(&depth_box)
-                .build(),
-        );
-        let depth_group = adw::PreferencesGroup::builder()
-            .title(tr("Sound with depth"))
-            .build();
-        depth_group.add(&depth_list);
-
-        // Off, these stay in sight, insensitive, so the choice still shows.
-        let settings = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .build();
-        settings.append(&target_group);
-        settings.append(&depth_group);
-        let settings_group = adw::PreferencesGroup::new();
-        settings_group.add(&settings);
+        let targets = Targets::new();
+        let (depth_group, depth, depth_hint) = depth_group();
+        let (settings_group, settings) = settings_group(&targets.group, &depth_group);
         page.add(&settings_group);
-
-        let quick = adw::PreferencesGroup::builder()
-            .title(tr("Quick adjustments"))
-            .description(tr(
-                "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there.",
-            ))
-            .build();
-        let mut quick_scales = Vec::new();
-        for (spec, tooltip) in [
-            (
-                Spec::amount("bigbass:mix", n("Bass"), n("Fuller bass on small speakers")),
-                None,
-            ),
-            (
-                Spec::amount(
-                    "bigclarity:mix",
-                    n("Clarity"),
-                    n("Clearer voices and details"),
-                ),
-                None,
-            ),
-            (
-                Spec::amount("bigloud:amount", n("Even volume"), ""),
-                Some(tr("Keeps ads and loud scenes from shouting")),
-            ),
-        ] {
-            let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
-            quick.add(&quick_row(&slider, tooltip.as_deref()));
-            quick_scales.push(slider.scale.clone());
-        }
+        let (quick, quick_scales) = quick_group(controls);
         page.add(&quick);
-
-        let advanced = adw::ActionRow::builder()
-            .title(tr("Advanced settings"))
-            .activatable(true)
-            .action_name("navigation.push")
-            .action_target(&"advanced".to_variant())
-            .tooltip_text(tr("Equalizer, protection and other detailed controls"))
-            .build();
-        advanced.add_prefix(&icon_tile(&gio::ThemedIcon::new("emblem-system-symbolic")));
-        advanced.add_suffix(
-            &gtk::Image::builder()
-                .icon_name("go-next-symbolic")
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        let more = adw::PreferencesGroup::new();
-        more.add(&advanced);
+        let more = more_group();
         page.add(&more);
 
         let processing = Rc::new(Processing {
             page,
             banner,
-            card,
-            device_tile,
-            state_word,
-            device,
-            detail,
+            status,
             running: Cell::new(Running::Off),
-            adjusted,
             modified: Cell::new(false),
-            restore,
-            held,
-            power,
             prompt,
             prompt_optimize,
             prompt_dismiss,
             off_note,
             settings,
-            mode,
-            targets_stack,
-            auto_row,
-            auto_icon,
-            tiles,
-            presets_head,
-            presets_box,
+            targets,
             presets: RefCell::new(Vec::new()),
             depth,
             depth_hint,
@@ -588,11 +311,11 @@ impl Processing {
             client: client.clone(),
             updating: updating.clone(),
         });
-        processing.connect(&save, &tile_list);
+        processing.connect();
         processing
     }
 
-    fn connect(self: &Rc<Self>, save: &gtk::Button, tile_list: &gtk::FlowBox) {
+    fn connect(self: &Rc<Self>) {
         for scale in &self.quick_scales {
             let weak = Rc::downgrade(self);
             mixer::on_release(scale, move || {
@@ -601,8 +324,16 @@ impl Processing {
                 }
             });
         }
+        self.connect_status();
+        self.connect_banner();
+        self.connect_prompt();
+        self.connect_choices();
+    }
+
+    /// The switch, the state word that works it, Restore and Save as preset.
+    fn connect_status(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.power.connect_active_notify(move |switch| {
+        self.status.power.connect_active_notify(move |switch| {
             if let Some(page) = weak.upgrade() {
                 if !page.updating.get() {
                     send(&page.client, switch, Command::Enabled(switch.is_active()));
@@ -615,31 +346,13 @@ impl Processing {
         let weak = Rc::downgrade(self);
         click.connect_released(move |_, _, _, _| {
             if let Some(page) = weak.upgrade() {
-                big_gtk_kit::switch::set_active(&page.power, !page.power.is_active());
-                page.power.grab_focus();
+                big_gtk_kit::switch::set_active(&page.status.power, !page.status.power.is_active());
+                page.status.power.grab_focus();
             }
         });
-        self.state_word.add_controller(click);
-
+        self.status.word.add_controller(click);
         let weak = Rc::downgrade(self);
-        self.banner.connect_button_clicked(move |banner| {
-            let Some(page) = weak.upgrade() else {
-                return;
-            };
-            if page.running.get() == Running::NotLoaded {
-                crate::client::restart_wireplumber(&page.client, banner);
-                return;
-            }
-            // Off and on again loads every graph anew.
-            let enabled = page.state.borrow().enabled;
-            send(&page.client, banner, Command::Enabled(false));
-            if enabled {
-                send(&page.client, banner, Command::Enabled(true));
-            }
-        });
-
-        let weak = Rc::downgrade(self);
-        self.restore.connect_clicked(move |button| {
+        self.status.restore.connect_clicked(move |button| {
             if let Some(page) = weak.upgrade() {
                 let state = page.state.borrow();
                 let command = if state.mode == "auto" {
@@ -649,16 +362,39 @@ impl Processing {
                 };
                 drop(state);
                 send(&page.client, button, command);
-                page.power.grab_focus();
+                page.status.power.grab_focus();
             }
         });
         let weak = Rc::downgrade(self);
-        save.connect_clicked(move |button| {
+        self.status.save.connect_clicked(move |button| {
             if let Some(page) = weak.upgrade() {
                 page.presets_dialogs.save(button.upcast_ref());
             }
         });
+    }
 
+    /// The banner's button: restart WirePlumber, or turn processing off and
+    /// on again, which loads every graph anew.
+    fn connect_banner(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.banner.connect_button_clicked(move |banner| {
+            let Some(page) = weak.upgrade() else {
+                return;
+            };
+            if page.running.get() == Running::NotLoaded {
+                crate::client::restart_wireplumber(&page.client, banner);
+                return;
+            }
+            let enabled = page.state.borrow().enabled;
+            send(&page.client, banner, Command::Enabled(false));
+            if enabled {
+                send(&page.client, banner, Command::Enabled(true));
+            }
+        });
+    }
+
+    /// Optimize for headphones and Dismiss answer "Parece um fone?".
+    fn connect_prompt(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.prompt_optimize.connect_clicked(move |button| {
             if let Some(page) = weak.upgrade() {
@@ -667,7 +403,7 @@ impl Processing {
                     (state.device.clone(), state.device_description.clone())
                 };
                 let client = page.client.clone();
-                let power = page.power.clone();
+                let power = page.status.power.clone();
                 let widget = button.clone();
                 glib::spawn_future_local(async move {
                     let Some(client) = client.upgrade() else {
@@ -693,12 +429,15 @@ impl Processing {
             if let Some(page) = weak.upgrade() {
                 let device = page.state.borrow().device.clone();
                 send(&page.client, button, Command::DismissKindPrompt(device));
-                page.power.grab_focus();
+                page.status.power.grab_focus();
             }
         });
+    }
 
+    /// Automático or Escolher, the depth, and the tiles.
+    fn connect_choices(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.mode.connect_active_name_notify(move |mode| {
+        self.targets.mode.connect_active_name_notify(move |mode| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
@@ -707,7 +446,8 @@ impl Processing {
             }
             let choose = mode.active_name().as_deref() == Some("escolher");
             page.choosing.set(choose);
-            page.targets_stack
+            page.targets
+                .stack
                 .set_visible_child_name(if choose { "escolher" } else { "auto" });
             if !choose && page.state.borrow().mode != "auto" {
                 send(&page.client, mode, Command::Automatic);
@@ -728,7 +468,7 @@ impl Processing {
             }
         });
 
-        for list in [tile_list, &self.presets_box] {
+        for list in [&self.targets.list, &self.targets.presets_box] {
             let weak = Rc::downgrade(self);
             list.connect_selected_children_changed(move |list| {
                 if let Some(page) = weak.upgrade() {
@@ -753,6 +493,7 @@ impl Processing {
     fn choose(&self, child: &gtk::FlowBoxChild, activated: bool) {
         let tiles = self.presets.borrow();
         let Some(tile) = self
+            .targets
             .tiles
             .iter()
             .chain(tiles.iter())
@@ -779,9 +520,9 @@ impl Processing {
         if presets.iter().map(|tile| &tile.profile).eq(names.iter()) {
             return false;
         }
-        let focused = self.presets_box.focus_child().is_some();
+        let focused = self.targets.presets_box.focus_child().is_some();
         for tile in presets.drain(..) {
-            self.presets_box.remove(&tile.child);
+            self.targets.presets_box.remove(&tile.child);
         }
         for name in names {
             let options = tr("Options of {preset}").replace("{preset}", name);
@@ -811,7 +552,7 @@ impl Processing {
                 }
             });
             child.add_controller(click);
-            self.presets_box.append(&child);
+            self.targets.presets_box.append(&child);
             presets.push(Tile {
                 profile: name.clone(),
                 child,
@@ -826,7 +567,7 @@ impl Processing {
     /// is let go, so a dragged slider stays under the pointer.
     fn show_adjusted(&self) {
         if !self.quick_scales.iter().any(mixer::held) {
-            self.adjusted.set_visible(self.modified.get());
+            self.status.adjusted.set_visible(self.modified.get());
         }
     }
 
@@ -844,7 +585,7 @@ impl Processing {
     }
 
     fn show_device(&self, state: &State) {
-        self.device.set_text(&if state.device.is_empty() {
+        self.status.device.set_text(&if state.device.is_empty() {
             tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.")
         } else {
             self.device_line
@@ -915,33 +656,39 @@ impl Processing {
         let running = Running::of(state);
         self.running.set(running);
         self.show_banner(state, running);
-        self.state_word.set_text(&running.word());
+        self.status.word.set_text(&running.word());
         if running.blocked() {
-            self.device_tile
+            self.status
+                .tile
                 .set_icon_name(Some("dialog-error-symbolic"));
         } else {
-            self.device_tile.set_from_gicon(&device_icon(state));
+            self.status.tile.set_from_gicon(&device_icon(state));
         }
-        set_class(&self.card, "idle", running != Running::Live);
-        set_class(&self.card, "fault", running.blocked());
+        set_class(&self.status.list, "idle", running != Running::Live);
+        set_class(&self.status.list, "fault", running.blocked());
         self.show_device(state);
         let detail = match running {
             Running::Failed => Some(state.pipewire_error.as_str()),
             Running::NotLoaded => Some(crate::daemon::RESTART_WIREPLUMBER),
             _ => None,
         };
-        self.detail.set_visible(detail.is_some());
-        self.detail.set_text(detail.unwrap_or_default());
-        set_class(&self.detail, "monospace", running == Running::NotLoaded);
-        big_gtk_kit::switch::set_active(&self.power, state.enabled);
+        self.status.detail.set_visible(detail.is_some());
+        self.status.detail.set_text(detail.unwrap_or_default());
+        set_class(
+            &self.status.detail,
+            "monospace",
+            running == Running::NotLoaded,
+        );
+        big_gtk_kit::switch::set_active(&self.status.power, state.enabled);
         let target = targets::title(&state.profile);
         self.modified.set(state.profile_modified);
         self.show_adjusted();
-        self.restore
+        self.status
+            .restore
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Restore the settings of {target}").replace("{target}", &target),
             )]);
-        self.held.set_visible(
+        self.status.held.set_visible(
             matches!(running, Running::Live | Running::Waiting) && state.device_bluetooth,
         );
     }
@@ -952,22 +699,27 @@ impl Processing {
             self.choosing.set(false);
         }
         let choose = state.mode == "escolher" || self.choosing.get();
-        self.mode
+        self.targets
+            .mode
             .set_active_name(Some(if choose { "escolher" } else { "auto" }));
-        self.targets_stack
+        self.targets
+            .stack
             .set_visible_child_name(if choose { "escolher" } else { "auto" });
         match targets::of_profile(&state.auto_profile) {
             Some(automatic) => {
-                self.auto_icon.set_from_gicon(&automatic.icon());
-                self.auto_row.set_title(&automatic.title());
-                self.auto_row.set_tooltip_text(Some(&automatic.subtitle()));
+                self.targets.auto_icon.set_from_gicon(&automatic.icon());
+                self.targets.auto_row.set_title(&automatic.title());
+                self.targets
+                    .auto_row
+                    .set_tooltip_text(Some(&automatic.subtitle()));
             }
             None => {
-                self.auto_icon.set_from_gicon(&device_icon(state));
+                self.targets.auto_icon.set_from_gicon(&device_icon(state));
                 // A preset's name as it is: a row's title is markup.
-                self.auto_row
+                self.targets
+                    .auto_row
                     .set_title(&glib::markup_escape_text(&targets::title(&state.profile)));
-                self.auto_row.set_tooltip_text(None);
+                self.targets.auto_row.set_tooltip_text(None);
             }
         }
     }
@@ -975,12 +727,14 @@ impl Processing {
     /// The tiles of the optimizations and presets, the one playing chosen.
     fn show_tiles(&self, state: &State) {
         let focus_lost = self.sync_presets(&state.user_profiles);
-        self.presets_head
+        self.targets
+            .presets_head
             .set_visible(!state.user_profiles.is_empty());
-        self.presets_box
+        self.targets
+            .presets_box
             .set_visible(!state.user_profiles.is_empty());
         let presets = self.presets.borrow();
-        for tile in self.tiles.iter().chain(presets.iter()) {
+        for tile in self.targets.tiles.iter().chain(presets.iter()) {
             tile.caption.set_visible(tile.profile == state.auto_profile);
             let list = tile.child.parent().and_downcast::<gtk::FlowBox>();
             if tile.profile == state.profile {
@@ -996,11 +750,12 @@ impl Processing {
         // A tile that held the focus went: the chosen tile takes it.
         if focus_lost {
             let chosen = self
+                .targets
                 .tiles
                 .iter()
                 .chain(presets.iter())
                 .find(|tile| tile.child.is_selected());
-            if let Some(tile) = chosen.or(self.tiles.first()) {
+            if let Some(tile) = chosen.or(self.targets.tiles.first()) {
                 tile.child.grab_focus();
             }
         }
@@ -1013,9 +768,9 @@ impl Processing {
     pub fn reveal_preset(&self, name: &str) {
         self.choosing.set(true);
         let updating = self.updating.replace(true);
-        self.mode.set_active_name(Some("escolher"));
+        self.targets.mode.set_active_name(Some("escolher"));
         self.updating.set(updating);
-        self.targets_stack.set_visible_child_name("escolher");
+        self.targets.stack.set_visible_child_name("escolher");
         self.revealing.replace(Some(name.to_string()));
         self.focus_revealed();
     }
