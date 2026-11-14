@@ -8,11 +8,8 @@ license.workspace = true
 publish = false
 repository.workspace = true
 
-[dependencies]
+# For the big-bass-cli example.
+[dev-dependencies]
 anyhow.workspace = true
 clap.workspace = true
 hound.workspace = true
-
-[[bin]]
-name = "big-bass-cli"
-path = "src/bin/big-bass-cli.rs"

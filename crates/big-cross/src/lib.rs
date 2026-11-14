@@ -251,22 +251,6 @@ mod tests {
     }
 
     #[test]
-    fn output_is_finite_under_extreme_input() {
-        let mut p = CrossfeedProcessor::new(
-            SR,
-            CrossfeedParams {
-                amount: 1.0,
-                ..Default::default()
-            },
-        );
-        for i in 0..4096 {
-            let s = if i % 2 == 0 { 10.0 } else { -10.0 };
-            let (ol, or) = p.process_stereo(s, -s);
-            assert!(ol.is_finite() && or.is_finite());
-        }
-    }
-
-    #[test]
     fn fractional_delay_reads_back() {
         // A ramp x[n] = n + 1 preceded by zeros, read `delay` samples back.
         for delay in [0.0_f32, 1.0, 2.5, 5.0, 7.75] {
@@ -331,24 +315,5 @@ mod tests {
             tail = tail.max(ol.abs()).max(or.abs());
         }
         assert!(tail < 1.0e-5);
-    }
-    #[test]
-    fn nonfinite_audio_does_not_poison_state() {
-        let mut p = CrossfeedProcessor::new(
-            SR,
-            CrossfeedParams {
-                amount: 0.7,
-                ..Default::default()
-            },
-        );
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.3, 0.0] {
-            let (l, r) = p.process_stereo(x, 0.2);
-            assert!(l.is_finite() && r.is_finite());
-        }
-        for _ in 0..4096 {
-            let x = 0.1;
-            let (l, r) = p.process_stereo(x, 0.2);
-            assert!(l.is_finite() && r.is_finite());
-        }
     }
 }

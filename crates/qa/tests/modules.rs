@@ -2,9 +2,11 @@
 
 // allow-noisy-log: acceptance tests report what they measure.
 
+use big_bass::biquad::INPUT_LIMIT;
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};
 use big_cross::{CrossfeedParams, CrossfeedProcessor};
+use big_eq::EqProcessor;
 use big_loud::{LoudnessParams, LoudnessProcessor};
 use big_space::{SpaceParams, SpaceProcessor};
 use bigsound_qa::{bundled_profiles, db, tone, tone_amplitude};
@@ -322,4 +324,104 @@ fn loud_holds_true_peak_ceiling() {
         }
     }
     eprintln!("loud true peak, worst: {worst:+.3} dB re ceiling");
+}
+
+/// Hostile samples and what every module takes each for: NaN and ±Inf are
+/// silence, anything else clamps to ±`INPUT_LIMIT`.
+const HOSTILE: [(f32, f32); 4] = [
+    (10.0, 10.0),
+    (f32::NAN, 0.0),
+    (f32::INFINITY, 0.0),
+    (f32::MAX, INPUT_LIMIT),
+];
+
+/// A 0.5 sine with `value`, alternating in sign, in every third sample.
+fn laced(value: f32) -> impl Iterator<Item = f32> {
+    (0..4800).map(move |i| match (i % 3, i % 2) {
+        (0, 0) => value,
+        (0, _) => -value,
+        _ => (0.5 * (TAU * 440.0 * i as f64 / SR).sin()) as f32,
+    })
+}
+
+type Stereo = Box<dyn FnMut(f32, f32) -> (f32, f32)>;
+type NewStereo = fn() -> Stereo;
+
+/// A module that processes a frame in place, as a [`Stereo`].
+fn framed(mut process: impl FnMut(&mut [f32]) + 'static) -> Stereo {
+    Box::new(move |l, r| {
+        let mut frame = [l, r];
+        process(&mut frame);
+        (frame[0], frame[1])
+    })
+}
+
+/// Every module, at settings that run all of its processing.
+fn stereo_modules() -> [(&'static str, NewStereo); 6] {
+    [
+        ("bass", || {
+            let params = BassEnhancerParams {
+                drive: 1.0,
+                mix: 1.0,
+                cut_dry_lows: 1.0,
+                ..BassEnhancerParams::default()
+            };
+            let mut bass = BassEnhancer::new(2, SR as f32, params);
+            framed(move |frame| bass.process_frame(frame))
+        }),
+        ("clarity", || {
+            let params = ClarityParams {
+                drive: 1.0,
+                mix: 1.0,
+                ..ClarityParams::default()
+            };
+            let mut clarity = ClarityProcessor::new(2, SR as f32, params);
+            framed(move |frame| clarity.process_frame(frame))
+        }),
+        ("space", || {
+            let params = SpaceParams {
+                width: 2.0,
+                ..SpaceParams::default()
+            };
+            let mut space = SpaceProcessor::new(SR as f32, params);
+            Box::new(move |l, r| space.process_stereo(l, r))
+        }),
+        ("cross", || {
+            let params = CrossfeedParams {
+                amount: 1.0,
+                ..CrossfeedParams::default()
+            };
+            let mut cross = CrossfeedProcessor::new(SR as f32, params);
+            Box::new(move |l, r| cross.process_stereo(l, r))
+        }),
+        ("eq", || {
+            let mut eq = EqProcessor::new(SR as f32, [12.0, -12.0, 12.0, -12.0, 12.0, -12.0]);
+            Box::new(move |l, r| eq.process_stereo(l, r))
+        }),
+        ("loud", || {
+            let params = LoudnessParams {
+                amount: 1.0,
+                ..LoudnessParams::default()
+            };
+            let mut loud = LoudnessProcessor::new(SR as f32, params);
+            Box::new(move |l, r| loud.process_stereo(l, r))
+        }),
+    ]
+}
+
+#[test]
+fn hostile_input_acts_as_sanitised() {
+    for (name, module) in stereo_modules() {
+        for (value, sanitised) in HOSTILE {
+            let (mut hostile, mut clean) = (module(), module());
+            for (i, (x, y)) in laced(value).zip(laced(sanitised)).enumerate() {
+                let out = hostile(x, -x);
+                assert!(
+                    out.0.is_finite() && out.1.is_finite(),
+                    "{name} with {value}, sample {i}: {out:?}"
+                );
+                assert_eq!(out, clean(y, -y), "{name} with {value}, sample {i}");
+            }
+        }
+    }
 }

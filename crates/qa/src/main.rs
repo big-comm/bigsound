@@ -1,3 +1,10 @@
+//! `bigsound-qa`: the realtime-factor benchmark of the offline chain. For
+//! each sample rate and block size it processes the seconds of audio given
+//! as its argument (default 10), with profile switches and resets, panics
+//! on a sample out of bounds, and prints one CSV row: wall time, realtime
+//! factor, p99 and maximum block time, peak. `scripts/validate.sh` runs
+//! it, and `scripts/stress-under-load.py` runs it under CPU load.
+
 use big_bass::biquad::INPUT_LIMIT;
 use bigsound_qa::{bundled_profiles, limiter_on, stimulus, Chain};
 use std::time::Instant;

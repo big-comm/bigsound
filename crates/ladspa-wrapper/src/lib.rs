@@ -1,57 +1,61 @@
 //! Shared LADSPA scaffolding for the BigSound plugin wrappers: the C ABI
-//! (`Descriptor`, `PortRangeHint`, the bit-flag constants, the `Sync`
-//! impls) and the guarded entry points. Each wrapper carries its port
-//! layout and hints, and implements [`Plugin`] for its instance.
+//! (`Descriptor`, `PortRangeHint`, the bit-flag constants), the descriptor
+//! builder and the guarded entry points. Each wrapper declares its ports in
+//! a [`PortTable`], builds its descriptor with [`descriptor`] and implements
+//! [`Plugin`] for its instance.
 //!
 //! Reference: <https://www.ladspa.org/ladspa_sdk/ladspa.h.txt>.
 //!
 //! # Panics
 //! The plugins run inside the user's audio server, and a panic that reaches
 //! an `extern "C"` boundary aborts that process. Every entry point catches
-//! panics. A panic in `instantiate` returns null; a panic in `connect_port`,
-//! `activate` or `run` marks the instance failed. A failed instance never
-//! calls the DSP again: `run` passes the input through
-//! ([`Plugin::pass_through`]), so the device keeps playing unprocessed audio.
-//! BigLoud's pass-through also applies its `volume_l`/`volume_r` ports, the
-//! only path of the device's software volume into the chain. The default
-//! panic hook still reports the panic on stderr.
+//! panics. A panic in `instantiate` returns null; a panic in `activate` or
+//! `run` marks the instance failed. A failed instance never calls the DSP
+//! again: `run` passes the input through ([`Plugin::pass_through`]), so the
+//! device keeps playing unprocessed audio. BigLoud's pass-through also
+//! applies its `volume_l`/`volume_r` ports, the only path of the device's
+//! software volume into the chain. The default panic hook still reports the
+//! panic on stderr.
 //!
 //! # Faults
 //! PipeWire keeps a graph's output control ports out of its `Props`, so a
 //! failed instance shows itself with a file: `$XDG_RUNTIME_DIR/bigsound/
 //! faults/<pid>-<instance>` holds the plugin label while the instance
-//! exists. The daemon reports the files whose process still runs. The file
-//! is written once, in the audio thread, after the panic hook already did
-//! its own I/O there.
+//! exists. The daemon watches the directory and reports the files whose
+//! process still runs.
+//!
+//! The file is written once, in the audio thread, at the panic. In a
+//! device's audio converter, where BigSound's graph runs, PipeWire's filter
+//! graph (spa `filter-graph.c`) calls `activate` once, right after
+//! `instantiate`; on a running instance it calls only `connect_port` and
+//! `run`, both from its data thread each cycle, until `deactivate` and
+//! `cleanup` take the instance down with its graph. No entry point off the
+//! audio thread comes while a failed instance plays, so a write deferred to
+//! one would never show the fault. The panic hook has already done its own
+//! I/O on that thread.
 //!
 //! # Safety
-//! The C-ABI types here are `Sync` because the static `Descriptor` and
-//! the `*const c_char` arrays of port names are read-only after init,
-//! LADSPA hosts only read them and never mutate. The wrappers must keep
-//! the underlying `&[u8]` byte literals alive for the lifetime of the
-//! library, which `static` storage already guarantees.
+//! [`Descriptor`] and [`PortTable`] are `Sync` because they hold pointers
+//! only to `'static` C string literals and `static` arrays, which nothing
+//! mutates: LADSPA hosts only read them.
 
-#![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
+pub use std::ffi::{c_ulong, c_void};
 
-pub use std::ffi::c_ulong;
-pub use std::os::raw::{c_char, c_void};
-
-use std::ffi::CStr;
+use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 
 // LADSPA flag constants
 
-pub const LADSPA_PROPERTY_HARD_RT_CAPABLE: i32 = 0x4;
+const LADSPA_PROPERTY_HARD_RT_CAPABLE: i32 = 0x4;
 
-pub const LADSPA_PORT_INPUT: i32 = 0x1;
-pub const LADSPA_PORT_OUTPUT: i32 = 0x2;
-pub const LADSPA_PORT_CONTROL: i32 = 0x4;
-pub const LADSPA_PORT_AUDIO: i32 = 0x8;
+const LADSPA_PORT_INPUT: i32 = 0x1;
+const LADSPA_PORT_OUTPUT: i32 = 0x2;
+const LADSPA_PORT_CONTROL: i32 = 0x4;
+const LADSPA_PORT_AUDIO: i32 = 0x8;
 
-pub const LADSPA_HINT_BOUNDED_BELOW: i32 = 0x1;
-pub const LADSPA_HINT_BOUNDED_ABOVE: i32 = 0x2;
+const LADSPA_HINT_BOUNDED_BELOW: i32 = 0x1;
+const LADSPA_HINT_BOUNDED_ABOVE: i32 = 0x2;
 pub const LADSPA_HINT_TOGGLED: i32 = 0x4;
 pub const LADSPA_HINT_DEFAULT_0: i32 = 0x200;
 pub const LADSPA_HINT_DEFAULT_1: i32 = 0x240;
@@ -60,8 +64,13 @@ pub const LADSPA_HINT_DEFAULT_MIDDLE: i32 = 0xC0;
 pub const LADSPA_HINT_DEFAULT_HIGH: i32 = 0x100;
 pub const LADSPA_HINT_DEFAULT_MAXIMUM: i32 = 0x140;
 
+/// Every BigSound plugin carries the same maker and license.
+const MAKER: &CStr = c"BigCommunity / Leonardo Athayde";
+const COPYRIGHT: &CStr = c"GPL-3.0-or-later";
+
 // LADSPA C structs
 
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct PortRangeHint {
     pub hint_descriptor: i32,
@@ -92,27 +101,127 @@ pub struct Descriptor {
     pub cleanup: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
-// SAFETY: LADSPA `Descriptor` is read-only after static init; hosts only
-// read it. The pointers it carries reference `static` byte literals.
+// SAFETY: a `Descriptor` is built once into a `static` and points only at
+// `'static` C strings, a `static` `PortTable` and functions; hosts only
+// read it.
 unsafe impl Sync for Descriptor {}
 
-/// `[*const c_char; N]` wrapped so the array can live in a `static`
-/// without each wrapper redeclaring its own `unsafe impl Sync`.
-#[repr(transparent)]
-pub struct CCharPtrArray<const N: usize>(pub [*const c_char; N]);
-
-// SAFETY: the underlying byte literals live in `static` storage and are
-// never mutated.
-unsafe impl<const N: usize> Sync for CCharPtrArray<N> {}
-
-/// Audio ports do not carry hint information; LADSPA hosts ignore the
-/// range data on `LADSPA_PORT_AUDIO` ports. Use this for every audio
-/// port hint slot.
-pub const NO_HINT: PortRangeHint = PortRangeHint {
+/// Hosts ignore the range of an audio or output port.
+const NO_HINT: PortRangeHint = PortRangeHint {
     hint_descriptor: 0,
     lower_bound: 0.0,
     upper_bound: 0.0,
 };
+
+/// One row of a plugin's port layout.
+pub struct Port {
+    descriptor: i32,
+    name: &'static CStr,
+    hint: PortRangeHint,
+}
+
+impl Port {
+    /// An input control bounded to `lower..=upper`; `hints` names its
+    /// default (`LADSPA_HINT_DEFAULT_*`), with [`LADSPA_HINT_TOGGLED`] for a
+    /// switch.
+    pub const fn control(name: &'static CStr, lower: f32, upper: f32, hints: i32) -> Self {
+        Self {
+            descriptor: LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
+            name,
+            hint: PortRangeHint {
+                hint_descriptor: LADSPA_HINT_BOUNDED_BELOW | LADSPA_HINT_BOUNDED_ABOVE | hints,
+                lower_bound: lower,
+                upper_bound: upper,
+            },
+        }
+    }
+
+    /// A control the plugin writes for the host.
+    pub const fn control_output(name: &'static CStr) -> Self {
+        Self {
+            descriptor: LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL,
+            name,
+            hint: NO_HINT,
+        }
+    }
+
+    pub const fn audio_input(name: &'static CStr) -> Self {
+        Self {
+            descriptor: LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO,
+            name,
+            hint: NO_HINT,
+        }
+    }
+
+    pub const fn audio_output(name: &'static CStr) -> Self {
+        Self {
+            descriptor: LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
+            name,
+            hint: NO_HINT,
+        }
+    }
+}
+
+/// A plugin's ports as the three parallel arrays a [`Descriptor`] points
+/// into; the index of a [`Port`] row is its LADSPA port number.
+pub struct PortTable<const N: usize> {
+    descriptors: [i32; N],
+    names: [*const c_char; N],
+    hints: [PortRangeHint; N],
+}
+
+// SAFETY: the names point at `'static` C string literals; the table lives
+// in a `static` and nothing mutates it.
+unsafe impl<const N: usize> Sync for PortTable<N> {}
+
+impl<const N: usize> PortTable<N> {
+    pub const fn new(ports: [Port; N]) -> Self {
+        let mut table = Self {
+            descriptors: [0; N],
+            names: [std::ptr::null(); N],
+            hints: [NO_HINT; N],
+        };
+        let mut i = 0;
+        while i < N {
+            table.descriptors[i] = ports[i].descriptor;
+            table.names[i] = ports[i].name.as_ptr();
+            table.hints[i] = ports[i].hint;
+            i += 1;
+        }
+        table
+    }
+}
+
+/// The descriptor of plugin `P`: hard realtime capable, BigSound's maker and
+/// license, `ports`, and the guarded entry points below.
+pub const fn descriptor<P: Plugin<N>, const N: usize>(
+    unique_id: c_ulong,
+    label: &'static CStr,
+    name: &'static CStr,
+    ports: &'static PortTable<N>,
+) -> Descriptor {
+    Descriptor {
+        unique_id,
+        label: label.as_ptr(),
+        properties: LADSPA_PROPERTY_HARD_RT_CAPABLE,
+        name: name.as_ptr(),
+        maker: MAKER.as_ptr(),
+        copyright: COPYRIGHT.as_ptr(),
+        port_count: N as c_ulong,
+        port_descriptors: ports.descriptors.as_ptr(),
+        port_names: ports.names.as_ptr(),
+        port_range_hints: ports.hints.as_ptr(),
+        impl_data: std::ptr::null_mut(),
+        instantiate: Some(instantiate::<P, N>),
+        connect_port: Some(connect_port::<P, N>),
+        activate: Some(activate::<P, N>),
+        run: Some(run::<P, N>),
+        run_adding: None,
+        set_run_adding_gain: None,
+        deactivate: None,
+        cleanup: Some(cleanup::<P, N>),
+    }
+}
 
 // Helpers used inside `run`
 
@@ -244,33 +353,37 @@ pub unsafe fn descriptor_or_null(index: c_ulong, descriptor: &'static Descriptor
 
 // Guarded entry points.
 
-/// One plugin instance, driven by the entry points below.
-pub trait Plugin {
+/// One plugin instance with `N` ports, driven by the entry points below,
+/// which keep its port buffers.
+pub trait Plugin<const N: usize> {
     /// Builds an instance; `sample_rate` is within 8000..=768000 Hz.
     fn new(sample_rate: f32) -> Self;
 
-    /// Stores the host buffer of `port`; null disconnects it.
-    fn connect_port(&mut self, port: usize, data: *mut f32);
+    /// Called by the host's `activate`, before the run it resets.
+    fn activate(&mut self, _ports: &Ports<N>) {}
 
-    fn activate(&mut self);
-
-    /// Processes `n` samples.
+    /// Processes `n` samples. `reset` is set on the first run after
+    /// `instantiate` or `activate`: the plugin clears its state and lands
+    /// its controls on their values.
     ///
     /// # Safety
-    /// Every pointer stored by `connect_port` is null or a live host buffer:
-    /// `n` samples for an audio port, one value for a control port.
-    unsafe fn run(&mut self, n: usize);
+    /// Every port in `ports` is null or a live host buffer: `n` samples for
+    /// an audio port, one value for a control port.
+    unsafe fn run(&mut self, ports: &Ports<N>, n: usize, reset: bool);
 
-    /// Copies each audio input to its output, for a failed instance. Reads
-    /// ports only, never the DSP state, which a panic may have left broken.
+    /// Copies each audio input to its output, for a failed instance. Takes
+    /// no instance: the DSP state may have been left broken by a panic.
     ///
     /// # Safety
     /// As for [`Plugin::run`].
-    unsafe fn pass_through(&self, n: usize);
+    unsafe fn pass_through(ports: &Ports<N>, n: usize);
 }
 
-struct Guarded<P> {
+struct Guarded<P, const N: usize> {
     plugin: P,
+    ports: Ports<N>,
+    /// Set by `instantiate` and `activate`; the next `run` takes it.
+    reset: bool,
     failed: bool,
     /// The plugin label, written into the fault file.
     label: &'static [u8],
@@ -279,7 +392,7 @@ struct Guarded<P> {
     fault_file: Option<PathBuf>,
 }
 
-impl<P> Guarded<P> {
+impl<P, const N: usize> Guarded<P, N> {
     /// Marks the instance failed and writes its fault file once.
     fn fail(&mut self) {
         if self.failed {
@@ -295,12 +408,12 @@ impl<P> Guarded<P> {
                 .and_then(|()| std::fs::write(file, self.label));
         }
     }
-}
 
-/// Runs `body` on the plugin, failing the instance if it panics.
-fn guard<P>(inst: &mut Guarded<P>, body: impl FnOnce(&mut P)) {
-    if catch_unwind(AssertUnwindSafe(|| body(&mut inst.plugin))).is_err() {
-        inst.fail();
+    /// Runs `body` on the plugin, failing the instance if it panics.
+    fn guard(&mut self, body: impl FnOnce(&mut P, &Ports<N>)) {
+        if catch_unwind(AssertUnwindSafe(|| body(&mut self.plugin, &self.ports))).is_err() {
+            self.fail();
+        }
     }
 }
 
@@ -308,7 +421,7 @@ fn guard<P>(inst: &mut Guarded<P>, body: impl FnOnce(&mut P)) {
 ///
 /// # Safety
 /// `descriptor` is null or one of the wrappers' static descriptors.
-pub unsafe extern "C" fn instantiate<P: Plugin>(
+unsafe extern "C" fn instantiate<P: Plugin<N>, const N: usize>(
     descriptor: *const Descriptor,
     sample_rate: c_ulong,
 ) -> *mut c_void {
@@ -324,6 +437,8 @@ pub unsafe extern "C" fn instantiate<P: Plugin>(
         let plugin = P::new(sample_rate as f32);
         let inst = Box::into_raw(Box::new(Guarded {
             plugin,
+            ports: Ports::<N>::default(),
+            reset: true,
             failed: false,
             label,
             fault_file: None,
@@ -343,28 +458,29 @@ pub unsafe extern "C" fn instantiate<P: Plugin>(
     .unwrap_or(std::ptr::null_mut())
 }
 
-/// LADSPA `connect_port`. A failed instance still records its buffers for
-/// the pass-through.
+/// LADSPA `connect_port`: stores the buffer, also for a failed instance,
+/// whose pass-through reads it. Runs no plugin code.
 ///
 /// # Safety
 /// `handle` comes from [`instantiate`] with the same `P` and is not cleaned up.
-pub unsafe extern "C" fn connect_port<P: Plugin>(
+unsafe extern "C" fn connect_port<P: Plugin<N>, const N: usize>(
     handle: *mut c_void,
     port: c_ulong,
     data: *mut f32,
 ) {
-    let inst = unsafe { &mut *handle.cast::<Guarded<P>>() };
-    guard(inst, |plugin| plugin.connect_port(port as usize, data));
+    let inst = unsafe { &mut *handle.cast::<Guarded<P, N>>() };
+    inst.ports.connect(port as usize, data);
 }
 
-/// LADSPA `activate`.
+/// LADSPA `activate`: the next run resets the plugin.
 ///
 /// # Safety
 /// As for [`connect_port`].
-pub unsafe extern "C" fn activate<P: Plugin>(handle: *mut c_void) {
-    let inst = unsafe { &mut *handle.cast::<Guarded<P>>() };
+unsafe extern "C" fn activate<P: Plugin<N>, const N: usize>(handle: *mut c_void) {
+    let inst = unsafe { &mut *handle.cast::<Guarded<P, N>>() };
     if !inst.failed {
-        guard(inst, P::activate);
+        inst.reset = true;
+        inst.guard(P::activate);
     }
 }
 
@@ -373,15 +489,18 @@ pub unsafe extern "C" fn activate<P: Plugin>(handle: *mut c_void) {
 /// # Safety
 /// As for [`connect_port`], and the connected buffers hold `sample_count`
 /// samples.
-pub unsafe extern "C" fn run<P: Plugin>(handle: *mut c_void, sample_count: c_ulong) {
-    let inst = unsafe { &mut *handle.cast::<Guarded<P>>() };
+unsafe extern "C" fn run<P: Plugin<N>, const N: usize>(handle: *mut c_void, sample_count: c_ulong) {
+    let inst = unsafe { &mut *handle.cast::<Guarded<P, N>>() };
     let n = sample_count as usize;
     if !inst.failed {
-        guard(inst, |plugin| unsafe { plugin.run(n) });
+        let reset = std::mem::take(&mut inst.reset);
+        inst.guard(|plugin, ports| unsafe { plugin.run(ports, n, reset) });
     }
     if inst.failed {
         // A panicking pass-through leaves the output as it is.
-        let _ = catch_unwind(AssertUnwindSafe(|| unsafe { inst.plugin.pass_through(n) }));
+        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+            P::pass_through(&inst.ports, n)
+        }));
     }
 }
 
@@ -390,9 +509,9 @@ pub unsafe extern "C" fn run<P: Plugin>(handle: *mut c_void, sample_count: c_ulo
 ///
 /// # Safety
 /// As for [`connect_port`]; `handle` is not used again.
-pub unsafe extern "C" fn cleanup<P: Plugin>(handle: *mut c_void) {
+unsafe extern "C" fn cleanup<P: Plugin<N>, const N: usize>(handle: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let inst = unsafe { Box::from_raw(handle.cast::<Guarded<P>>()) };
+        let inst = unsafe { Box::from_raw(handle.cast::<Guarded<P, N>>()) };
         if let (true, Some(file)) = (inst.failed, &inst.fault_file) {
             let _ = std::fs::remove_file(file);
         }
@@ -403,56 +522,40 @@ pub unsafe extern "C" fn cleanup<P: Plugin>(handle: *mut c_void) {
 mod tests {
     use super::*;
 
-    /// Mono plugin that doubles its input and panics in the call named by
-    /// `panic_in`, or in `new` at 8 kHz.
+    /// Mono plugin that doubles port 0 into port 1, records each run's
+    /// `reset`, and panics in the call named by `panic_in`, or in `new` at
+    /// 8 kHz.
     struct Probe {
-        input: *const f32,
-        output: *mut f32,
-        runs: usize,
+        resets: Vec<bool>,
         panic_in: &'static str,
     }
 
-    impl Plugin for Probe {
+    impl Plugin<2> for Probe {
         fn new(sample_rate: f32) -> Self {
             assert!(sample_rate != 8000.0, "probe panics in new");
             Self {
-                input: std::ptr::null(),
-                output: std::ptr::null_mut(),
-                runs: 0,
+                resets: Vec::new(),
                 panic_in: "",
             }
         }
 
-        fn connect_port(&mut self, port: usize, data: *mut f32) {
-            assert!(
-                self.panic_in != "connect_port",
-                "probe panics in connect_port"
-            );
-            match port {
-                0 => self.input = data,
-                _ => self.output = data,
-            }
-        }
-
-        fn activate(&mut self) {
+        fn activate(&mut self, _ports: &Ports<2>) {
             assert!(self.panic_in != "activate", "probe panics in activate");
         }
 
-        unsafe fn run(&mut self, n: usize) {
-            self.runs += 1;
+        unsafe fn run(&mut self, ports: &Ports<2>, n: usize, reset: bool) {
+            self.resets.push(reset);
             assert!(self.panic_in != "run", "probe panics in run");
-            for i in 0..n {
-                unsafe { *self.output.add(i) = 2.0 * *self.input.add(i) };
-            }
+            unsafe { ports.process([0], [1], n, |[sample]| *sample *= 2.0) };
         }
 
-        unsafe fn pass_through(&self, n: usize) {
-            unsafe { copy_audio(self.input, self.output, n, 1.0) };
+        unsafe fn pass_through(ports: &Ports<2>, n: usize) {
+            unsafe { ports.copy(0, 1, n, 1.0) };
         }
     }
 
-    fn probe(handle: *mut c_void) -> &'static mut Guarded<Probe> {
-        unsafe { &mut *handle.cast::<Guarded<Probe>>() }
+    fn probe(handle: *mut c_void) -> &'static mut Guarded<Probe, 2> {
+        unsafe { &mut *handle.cast::<Guarded<Probe, 2>>() }
     }
 
     #[test]
@@ -499,14 +602,48 @@ mod tests {
     }
 
     #[test]
+    fn port_table_keeps_row_order() {
+        static PORTS: PortTable<3> = PortTable::new([
+            Port::control(c"gain", -12.0, 12.0, LADSPA_HINT_DEFAULT_0),
+            Port::audio_input(c"Input"),
+            Port::control_output(c"latency"),
+        ]);
+        let names = PORTS.names.map(|name| unsafe { CStr::from_ptr(name) });
+        assert_eq!(names, [c"gain", c"Input", c"latency"]);
+        // ladspa.h: input 0x1, output 0x2, control 0x4, audio 0x8.
+        assert_eq!(PORTS.descriptors, [0x5, 0x9, 0x6]);
+        // Bounded below 0x1 and above 0x2, default 0 0x200.
+        let hint = PORTS.hints[0];
+        assert_eq!(
+            (hint.hint_descriptor, hint.lower_bound, hint.upper_bound),
+            (0x203, -12.0, 12.0)
+        );
+        assert_eq!(PORTS.hints[1].hint_descriptor, 0);
+    }
+
+    #[test]
     fn panicking_new_returns_null() {
-        assert!(unsafe { instantiate::<Probe>(std::ptr::null(), 8000) }.is_null());
+        assert!(unsafe { instantiate::<Probe, 2>(std::ptr::null(), 8000) }.is_null());
+    }
+
+    #[test]
+    fn activate_resets_next_run() {
+        let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), 48000) };
+        unsafe {
+            run::<Probe, 2>(handle, 0);
+            run::<Probe, 2>(handle, 0);
+            activate::<Probe, 2>(handle);
+            run::<Probe, 2>(handle, 0);
+            run::<Probe, 2>(handle, 0);
+        }
+        assert_eq!(probe(handle).plugin.resets, [true, false, true, false]);
+        unsafe { cleanup::<Probe, 2>(handle) };
     }
 
     #[test]
     fn panic_fails_instance_to_pass_through() {
-        for entry in ["connect_port", "activate", "run"] {
-            let handle = unsafe { instantiate::<Probe>(std::ptr::null(), 48000) };
+        for entry in ["activate", "run"] {
+            let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), 48000) };
             assert!(!handle.is_null());
             let dir = std::env::temp_dir().join(format!(
                 "bigsound-fault-test-{}-{entry}",
@@ -520,21 +657,19 @@ mod tests {
             // would invalidate the ones the instance holds.
             let (input_ptr, output_ptr) = (input.as_mut_ptr(), output.as_mut_ptr());
             unsafe {
-                connect_port::<Probe>(handle, 0, input_ptr);
-                connect_port::<Probe>(handle, 1, output_ptr);
-                run::<Probe>(handle, 3);
+                connect_port::<Probe, 2>(handle, 0, input_ptr);
+                connect_port::<Probe, 2>(handle, 1, output_ptr);
+                run::<Probe, 2>(handle, 3);
             }
             assert_eq!(output, [0.5, -1.0, 2.0], "{entry}: healthy run");
             assert!(!file.exists(), "{entry}: fault file of a healthy instance");
 
             probe(handle).plugin.panic_in = entry;
             unsafe {
-                match entry {
-                    "connect_port" => connect_port::<Probe>(handle, 1, output_ptr),
-                    "activate" => activate::<Probe>(handle),
-                    _ => {}
+                if entry == "activate" {
+                    activate::<Probe, 2>(handle);
                 }
-                run::<Probe>(handle, 3);
+                run::<Probe, 2>(handle, 3);
             }
             assert!(probe(handle).failed, "{entry}: instance not failed");
             assert_eq!(
@@ -546,17 +681,17 @@ mod tests {
 
             unsafe {
                 input_ptr.cast::<[f32; 3]>().write([0.1, 0.2, 0.3]);
-                activate::<Probe>(handle);
-                run::<Probe>(handle, 3);
+                activate::<Probe, 2>(handle);
+                run::<Probe, 2>(handle, 3);
             }
             assert_eq!(output, input, "{entry}: later run");
             let expected_runs = if entry == "run" { 2 } else { 1 };
             assert_eq!(
-                probe(handle).plugin.runs,
+                probe(handle).plugin.resets.len(),
                 expected_runs,
                 "{entry}: DSP called"
             );
-            unsafe { cleanup::<Probe>(handle) };
+            unsafe { cleanup::<Probe, 2>(handle) };
             assert!(!file.exists(), "{entry}: fault file left behind");
             std::fs::remove_dir_all(dir).unwrap();
         }

@@ -319,21 +319,6 @@ mod tests {
     }
 
     #[test]
-    fn lowpass_attenuates_high_frequencies() {
-        let mut lp = Biquad::new(BiquadCoeffs::lowpass(SR, 1000.0, 0.707));
-        // Discard transient, then measure RMS of a 8 kHz sine, well above cutoff.
-        let signal = sine(8000.0, 8192, SR);
-        let output = run(&mut lp, &signal);
-        let in_rms = rms(&signal[4096..]);
-        let out_rms = rms(&output[4096..]);
-        let attenuation_db = 20.0 * (out_rms / in_rms).log10();
-        assert!(
-            attenuation_db < -10.0,
-            "expected ≥10dB cut, got {attenuation_db} dB"
-        );
-    }
-
-    #[test]
     fn bandpass_passes_centre_attenuates_far() {
         let mut centre_filter = Biquad::new(BiquadCoeffs::bandpass(SR, 1000.0, 1.0));
         let mut far_filter = Biquad::new(BiquadCoeffs::bandpass(SR, 1000.0, 1.0));
@@ -350,21 +335,31 @@ mod tests {
     }
 
     #[test]
-    fn reset_clears_state() {
-        let mut f = Biquad::new(BiquadCoeffs::lowpass(SR, 1000.0, 0.707));
-        let _ = run(&mut f, &sine(500.0, 4096, SR));
-        f.reset();
-        assert_eq!(f.z1, 0.0);
-        assert_eq!(f.z2, 0.0);
+    fn reset_matches_fresh_filter() {
+        let coeffs = BiquadCoeffs::lowpass(SR, 1000.0, 0.707);
+        let mut used = Biquad::new(coeffs);
+        let _ = run(&mut used, &sine(500.0, 4096, SR));
+        used.reset();
+        let probe = sine(700.0, 256, SR);
+        assert_eq!(
+            run(&mut used, &probe),
+            run(&mut Biquad::new(coeffs), &probe)
+        );
     }
 
     #[test]
     fn decayed_state_flushes_to_zero() {
-        let mut f = Biquad::new(BiquadCoeffs::lowpass(SR, 1000.0, 0.707));
-        let _ = run(&mut f, &sine(500.0, 1024, SR));
-        let tail = run(&mut f, &vec![0.0; 48000]);
+        let coeffs = BiquadCoeffs::lowpass(SR, 1000.0, 0.707);
+        let mut used = Biquad::new(coeffs);
+        let _ = run(&mut used, &sine(500.0, 1024, SR));
+        let tail = run(&mut used, &vec![0.0; 48000]);
         assert_eq!(tail.last(), Some(&0.0));
-        assert_eq!((f.z1, f.z2), (0.0, 0.0));
+        // Flushed state is no state: the filter answers like a new one.
+        let probe = sine(700.0, 256, SR);
+        assert_eq!(
+            run(&mut used, &probe),
+            run(&mut Biquad::new(coeffs), &probe)
+        );
     }
 
     fn assert_coeffs(actual: BiquadCoeffs, expected: [f64; 5]) {
@@ -379,6 +374,36 @@ mod tests {
 
     // Expected values: the Audio EQ Cookbook formulae evaluated in float64,
     // outside this code.
+    #[test]
+    fn filters_match_cookbook() {
+        assert_coeffs(
+            BiquadCoeffs::highpass(48000.0, 100.0, 0.707),
+            [
+                0.990785326,
+                -1.981570651,
+                0.990785326,
+                -1.981485765,
+                0.981655538,
+            ],
+        );
+        assert_coeffs(
+            BiquadCoeffs::lowpass(44100.0, 1000.0, 0.707),
+            [
+                0.004603935,
+                0.009207870,
+                0.004603935,
+                -1.799071617,
+                0.817487357,
+            ],
+        );
+        // Constant skirt gain, peak gain Q.
+        assert_coeffs(
+            BiquadCoeffs::bandpass(48000.0, 67.5, 0.7),
+            [0.004390101, 0.0, -0.004390101, -1.987379275, 0.987456855],
+        );
+    }
+
+    // The same cookbook, for the EQ filters.
     #[test]
     fn eq_filters_match_cookbook() {
         assert_coeffs(
@@ -410,6 +435,20 @@ mod tests {
                 0.295726302,
                 0.187004235,
             ],
+        );
+    }
+
+    // Bilinear transform with the cutoff prewarped, K = tan(pi f / fs),
+    // evaluated in float64 outside this code.
+    #[test]
+    fn first_order_matches_bilinear() {
+        assert_coeffs(
+            BiquadCoeffs::lowpass1(48000.0, 700.0),
+            [0.043837173, 0.043837173, 0.0, -0.912325654, 0.0],
+        );
+        assert_coeffs(
+            BiquadCoeffs::highpass1(44100.0, 200.0),
+            [0.985951619, -0.985951619, 0.0, -0.971903238, 0.0],
         );
     }
 
