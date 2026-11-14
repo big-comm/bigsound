@@ -37,19 +37,33 @@ impl Volume {
     /// The highest level a write sets: pavucontrol's limit, +11.1 dB.
     pub const MAX_PERCENT: f64 = 153.0;
 
+    /// What to show a person for one channel's linear `level`: its cube root,
+    /// as a percentage. Negative and NaN levels read as silence; a level above
+    /// [`Self::MAX_PERCENT`] reads as what it is, because another mixer can
+    /// have written one.
+    #[must_use]
+    pub fn percent_of_level(level: f32) -> f64 {
+        f64::from(level.max(0.0)).cbrt() * 100.0
+    }
+
+    /// The linear level the server keeps for a `percent` a person chose: its
+    /// cube, kept between silence and [`Self::MAX_PERCENT`]. NaN is silence.
+    #[must_use]
+    #[expect(
+        clippy::manual_clamp,
+        reason = "max then min turns NaN into silence; clamp passes it to the server"
+    )]
+    pub fn level_of_percent(percent: f64) -> f32 {
+        (percent.max(0.0).min(Self::MAX_PERCENT) / 100.0).powi(3) as f32
+    }
+
     /// What to show a person, 0–100 and beyond for the sinks that allow it.
     ///
     /// The loudest channel, which is what every mixer means by "the volume" of
     /// something with a balance.
     #[must_use]
     pub fn percent(&self) -> f64 {
-        let loudest = self
-            .channels
-            .iter()
-            .copied()
-            .fold(0.0_f32, f32::max)
-            .max(0.0);
-        f64::from(loudest).cbrt() * 100.0
+        Self::percent_of_level(self.channels.iter().copied().fold(0.0_f32, f32::max))
     }
 
     /// The same balance at a different level.
@@ -58,19 +72,15 @@ impl Volume {
     /// than right" true across a volume change; writing one value to every
     /// channel is how a balance somebody set silently disappears.
     #[must_use]
-    #[expect(
-        clippy::manual_clamp,
-        reason = "max then min turns NaN into silence; clamp passes it to the server"
-    )]
     pub(crate) fn at_percent(&self, percent: f64) -> Self {
-        let wanted = (percent.max(0.0).min(Self::MAX_PERCENT) / 100.0).powi(3);
+        let wanted = Self::level_of_percent(percent);
         let loudest = f64::from(self.channels.iter().copied().fold(0.0_f32, f32::max));
         // From silence there is no balance left to preserve, so every channel
         // goes to the same place.
         let channels = if loudest <= f64::EPSILON {
-            vec![wanted as f32; self.channels.len().max(1)]
+            vec![wanted; self.channels.len().max(1)]
         } else {
-            let factor = wanted / loudest;
+            let factor = f64::from(wanted) / loudest;
             self.channels
                 .iter()
                 .map(|level| (f64::from(*level) * factor) as f32)
@@ -87,7 +97,7 @@ impl Volume {
     /// silence and [`Self::MAX_PERCENT`].
     #[must_use]
     pub(crate) fn with_channels(&self, channels: &[f32]) -> Self {
-        let loudest = (Self::MAX_PERCENT / 100.0).powi(3) as f32;
+        let loudest = Self::level_of_percent(Self::MAX_PERCENT);
         Self {
             channels: channels
                 .iter()
