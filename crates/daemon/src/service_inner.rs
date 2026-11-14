@@ -49,7 +49,7 @@ pub fn failed(e: anyhow::Error) -> zbus::fdo::Error {
 }
 
 /// Lock order: `updates` before `cache`, `head_model` or `voice`; `presets`
-/// before `profiles`. Every other lock is held alone, briefly.
+/// before `updates` and `profiles`. Every other lock is held alone, briefly.
 pub struct ServiceInner {
     /// Serializes everything that changes PipeWire: control writes, the
     /// processing switch and reconciles.

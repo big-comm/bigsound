@@ -59,7 +59,8 @@
 //!   SaveProfile(name)            → snapshot current controls as a user preset
 //!   RenameProfile(old, new)      → rename a user preset
 //!   ImportProfile(json) → name   → add a preset from a file's contents
-//!   DeleteProfile(name)          → remove a user preset from disk
+//!   DeleteProfile(name)          → remove a user preset from disk; the device
+//!                                  playing it takes its target's profile
 //!   SetDeviceKind(device, kind)  → "headphone": Automático takes the output
 //!                                  for one; "": for what it declares
 //!   DismissKindPrompt(device)    → stop asking whether it is a headphone
@@ -75,6 +76,9 @@
 //!   GetHeadModelFile(id) → fd    → the SOFA file of a loaded head model
 //!   ImportProfileFile(fd) → name → ImportProfile for a file, which may
 //!                                  carry a SOFA file
+//!   ExportProfileFile(name, fd)  → write the preset file of a profile, or of
+//!                                  the settings in use for "", SOFA file
+//!                                  included, into a regular file
 //!   property ActiveProfile
 //! ```
 

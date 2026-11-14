@@ -3,7 +3,7 @@
 use crate::controls::{depth, resolve_internal, DEPTH, PARAMS};
 use crate::get_state::State;
 use crate::head_model::HeadModel;
-use crate::presets::read_preset_file;
+use crate::presets::{read_preset_file, write_preset_file};
 use crate::service_inner::{failed, lock, ServiceInner};
 use crate::state_files::save_voice_programs;
 use crate::{heads, voice};
@@ -135,6 +135,22 @@ impl BigSoundService {
         offload(&self.inner, move |inner| {
             let json = read_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)))?;
             inner.import_profile(&json)
+        })
+        .await
+    }
+
+    /// Write the preset file of profile `name`, or of the settings in use
+    /// for "", into `file`, a regular file open for writing, which it
+    /// replaces from the start. The client writes into a file of its own
+    /// (a temporary one it renames into place keeps the old file whole).
+    async fn export_profile_file(
+        &self,
+        name: String,
+        file: zbus::OwnedFd,
+    ) -> zbus::fdo::Result<()> {
+        offload(&self.inner, move |inner| {
+            let json = inner.export_profile(&name)?;
+            write_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)), &json)
         })
         .await
     }

@@ -7,8 +7,9 @@ use crate::profiles::{
     migrate_saved_profile, sanitise_profile, Profile, Target, DIRECTORY_LIMIT, PROFILE_FILE_LIMIT,
     PROFILE_VERSION,
 };
-use crate::service_inner::{lock, ServiceInner};
+use crate::service_inner::{failed, lock, ServiceInner};
 use crate::state_files::{atomic_write, read_bounded, user_profiles_dir};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Characters in a preset name.
@@ -130,6 +131,25 @@ pub fn read_preset_file(file: std::fs::File) -> zbus::fdo::Result<String> {
     })
 }
 
+/// Replace what the regular file a client opened holds with `json`. A pipe
+/// or socket is refused: a reader that never reads would hold the daemon.
+pub fn write_preset_file(mut file: std::fs::File, json: &str) -> zbus::fdo::Result<()> {
+    use std::io::{Seek, Write};
+    let is_file = file
+        .metadata()
+        .map_err(|e| zbus::fdo::Error::InvalidArgs(e.to_string()))?
+        .is_file();
+    if !is_file {
+        return Err(zbus::fdo::Error::InvalidArgs(
+            "a preset is written into a regular file".into(),
+        ));
+    }
+    file.rewind()
+        .and_then(|()| file.set_len(0))
+        .and_then(|()| file.write_all(json.as_bytes()))
+        .map_err(|e| zbus::fdo::Error::Failed(format!("writing the preset file: {e}")))
+}
+
 /// The preset a file holds and the SOFA file it carries, brought to
 /// [`PROFILE_VERSION`], or why it is refused: a newer format, an invalid
 /// name or description, no target, a control unknown, out of range or
@@ -222,6 +242,49 @@ pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
     Ok((profile, sofa_file))
 }
 
+/// The name in the preset file of the settings in use.
+pub const CURRENT_SETTINGS: &str = "Current settings";
+
+/// The keys a preset file holds of a profile; the others (device patterns,
+/// priority) stay on the computer that made it.
+const FILE_KEYS: [&str; 6] = ["version", "name", "description", "base", "params", "hrtf"];
+
+/// The text of the preset file of `profile`, which [`parse_preset`] reads:
+/// [`FILE_KEYS`] of its JSON, and `sofa_file`, the SOFA file its head model
+/// names, base64-encoded in `hrtf.sofa.data`.
+pub fn preset_file(profile: &Profile, sofa_file: Option<&[u8]>) -> serde_json::Result<String> {
+    let json = serde_json::to_value(profile)?;
+    let mut file: serde_json::Value = FILE_KEYS
+        .iter()
+        .filter_map(|&key| Some((key.to_string(), json.get(key)?.clone())))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    if let (Some(bytes), Some(sofa)) = (sofa_file, file.pointer_mut("/hrtf/sofa")) {
+        sofa["data"] = glib::base64_encode(bytes).to_string().into();
+    }
+    serde_json::to_string_pretty(&file)
+}
+
+/// What a device playing `preset` takes once it is deleted, and whether
+/// that counts as the person's choice: the bundled profile of the preset's
+/// target, else `automatic`, Automático's pick, else BigSound.
+pub fn after_deleting(
+    profiles: &HashMap<String, Profile>,
+    preset: &Profile,
+    automatic: &str,
+) -> Option<(Profile, bool)> {
+    let bundled = preset
+        .base
+        .and_then(|base| profiles.get(base.bundled_profile()));
+    if let Some(profile) = bundled {
+        return Some((profile.clone(), true));
+    }
+    [automatic, Target::Caixas.bundled_profile()]
+        .iter()
+        .find_map(|name| profiles.get(*name))
+        .map(|profile| (profile.clone(), false))
+}
+
 impl ServiceInner {
     /// The target of the profile in use, else of Automático's pick.
     pub fn target_in_use(&self) -> Option<Target> {
@@ -294,24 +357,55 @@ impl ServiceInner {
         } else {
             None
         };
+        let profile = self.snapshot(name)?;
+        self.write_preset(profile, path)
+    }
+
+    /// The controls and head model in use as a preset named `name`, with
+    /// the target in use as its base.
+    fn snapshot(&self, name: &str) -> zbus::fdo::Result<Profile> {
         let base = self.target_in_use().ok_or_else(|| {
             zbus::fdo::Error::Failed("the profile in use names no target to save".into())
         })?;
-        let params = lock(&self.cache).clone();
-        let profile = Profile {
+        Ok(Profile {
             name: name.to_string(),
             description: "User-saved profile".to_string(),
             base: Some(base),
             match_patterns: Vec::new(),
             priority: 0,
-            params,
+            params: lock(&self.cache).clone(),
             hrtf: Hrtf {
                 model: lock(&self.head_model).clone(),
             },
             version: PROFILE_VERSION,
             preset: None,
+        })
+    }
+
+    /// The preset file of profile `name`, or of the settings in use, named
+    /// [`CURRENT_SETTINGS`], for an empty `name`; it carries the SOFA file
+    /// of its head model.
+    pub fn export_profile(&self, name: &str) -> zbus::fdo::Result<String> {
+        let profile = if name.is_empty() {
+            self.snapshot(CURRENT_SETTINGS)?
+        } else {
+            lock(&self.profiles)
+                .get(name)
+                .cloned()
+                .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no such profile '{name}'")))?
         };
-        self.write_preset(profile, path)
+        let sofa_file = match &profile.hrtf.model {
+            HeadModel::Own { sofa } => {
+                let opened = heads::open(&sofa.sha256);
+                let bytes = opened.and_then(|file| read_bounded(file, heads::FILE_LIMIT));
+                Some(bytes.map_err(|e| {
+                    zbus::fdo::Error::Failed(format!("reading head model {}: {e}", sofa.sha256))
+                })?)
+            }
+            HeadModel::Bundled(_) => None,
+        };
+        preset_file(&profile, sofa_file.as_deref())
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))
     }
 
     pub fn profile_exists(&self, name: &str) -> bool {
@@ -371,9 +465,21 @@ impl ServiceInner {
         Ok(name)
     }
 
+    /// Remove user preset `name`. When the device in use plays it, the
+    /// device first takes what [`after_deleting`] picks, so no state names
+    /// a deleted preset; if that fails, nothing is removed.
     pub fn delete_profile(&self, name: &str) -> zbus::fdo::Result<()> {
         let _presets = lock(&self.presets);
-        let (_, path) = self.preset(name)?;
+        let (preset, path) = self.preset(name)?;
+        if *lock(&self.active_profile) == name {
+            let automatic = self.automatic();
+            let next = after_deleting(&lock(&self.profiles), &preset, &automatic);
+            let (profile, chosen) = next.ok_or_else(|| {
+                zbus::fdo::Error::Failed("no profile is left to play instead".into())
+            })?;
+            self.apply_profile_inner(&profile, chosen).map_err(failed)?;
+            self.remember_adjustment();
+        }
         std::fs::remove_file(&path)
             .map_err(|e| zbus::fdo::Error::Failed(format!("removing {}: {e}", path.display())))?;
         lock(&self.profiles).remove(name);
@@ -612,6 +718,209 @@ mod tests {
                 "{what}: {result:?}"
             );
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn deleted_preset_leaves_for_its_target() {
+        let profiles = crate::profiles::bundled_profiles();
+        let preset = |base| Profile {
+            base,
+            preset: Some(PathBuf::from("99-user-mine.json")),
+            ..profiles["Headphones"].clone()
+        };
+        let mut without_tv = profiles.clone();
+        without_tv.remove("HDMI / TV");
+        // The rule the window followed: the target's bundled profile, as
+        // chosen, else Automático.
+        for (profiles, base, automatic, wanted) in [
+            (
+                &profiles,
+                Some(Target::Fones),
+                "Bluetooth",
+                ("Headphones", true),
+            ),
+            (
+                &profiles,
+                Some(Target::Neutro),
+                "",
+                ("Studio Reference", true),
+            ),
+            (&profiles, None, "Bluetooth", ("Bluetooth", false)),
+            (
+                &without_tv,
+                Some(Target::Tv),
+                "Bluetooth",
+                ("Bluetooth", false),
+            ),
+            (&profiles, None, "", ("BigSound", false)),
+        ] {
+            let (profile, chosen) = after_deleting(profiles, &preset(base), automatic).unwrap();
+            let label = format!("{base:?} {automatic}");
+            assert_eq!((profile.name.as_str(), chosen), wanted, "{label}");
+        }
+        assert!(after_deleting(&HashMap::new(), &preset(None), "").is_none());
+    }
+
+    /// Marsaglia's xorshift64: seeded input for properties, without a
+    /// dependency.
+    struct XorShift(u64);
+
+    impl XorShift {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+
+        /// A value in 0..=1, both ends included now and then.
+        fn unit(&mut self) -> f64 {
+            match self.below(16) {
+                0 => 0.0,
+                1 => 1.0,
+                _ => (self.next() >> 11) as f64 / (1u64 << 53) as f64,
+            }
+        }
+
+        /// Text of 1..=`max` characters JSON escapes or a file name could
+        /// trip over, without spaces at either end.
+        fn text(&mut self, max: usize) -> String {
+            const CHARS: [char; 14] = [
+                'a', 'Z', '0', ' ', 'é', '映', '-', '.', '/', '★', '\'', '"', '\\', '\u{2028}',
+            ];
+            let len = 1 + self.below(max);
+            let text: String = (0..len).map(|_| CHARS[self.below(CHARS.len())]).collect();
+            match text.trim() {
+                "" => "x".to_string(),
+                trimmed => trimmed.to_string(),
+            }
+        }
+    }
+
+    /// A valid preset, and the SOFA file its head model names.
+    fn generated_preset(rng: &mut XorShift) -> (Profile, Option<Vec<u8>>) {
+        const TARGETS: [Target; 6] = [
+            Target::Notebook,
+            Target::Fones,
+            Target::Bluetooth,
+            Target::Tv,
+            Target::Caixas,
+            Target::Neutro,
+        ];
+        let params = PARAMS
+            .iter()
+            .map(|&(name, _, _)| {
+                let (low, high) = crate::controls::parameter_range(name).unwrap();
+                let value = if name == crate::controls::HRTF_MODE {
+                    rng.below(3) as f64
+                } else {
+                    low + (high - low) * rng.unit()
+                };
+                (name.to_string(), value)
+            })
+            .collect();
+        let (model, sofa_file) = match rng.below(3) {
+            0 => (KU100, None),
+            1 => (KEMAR, None),
+            _ => {
+                let bytes: Vec<u8> = (0..rng.below(256)).map(|_| rng.next() as u8).collect();
+                let sofa = heads::Sofa {
+                    name: format!("{}.sofa", rng.text(32).replace('/', "-")),
+                    sha256: heads::sha256(&bytes),
+                };
+                (HeadModel::Own { sofa }, Some(bytes))
+            }
+        };
+        let profile = Profile {
+            name: rng.text(PRESET_NAME_LIMIT),
+            description: rng.text(64),
+            base: Some(TARGETS[rng.below(TARGETS.len())]),
+            match_patterns: Vec::new(),
+            priority: 0,
+            params,
+            hrtf: Hrtf { model },
+            version: PROFILE_VERSION,
+            preset: None,
+        };
+        (profile, sofa_file)
+    }
+
+    #[test]
+    fn exported_preset_imports_unchanged() {
+        let mut rng = XorShift(0x9e37_79b9_7f4a_7c15);
+        for case in 0..500 {
+            let (profile, sofa_file) = generated_preset(&mut rng);
+            let file = preset_file(&profile, sofa_file.as_deref()).unwrap();
+            let (read, embedded) = parse_preset(&file).unwrap_or_else(|e| panic!("{case}: {e}"));
+            let label = format!("case {case}: {file}");
+            assert_eq!(read.name, profile.name, "{label}");
+            assert_eq!(read.description, profile.description, "{label}");
+            assert_eq!(read.base, profile.base, "{label}");
+            assert_eq!(read.params, profile.params, "{label}");
+            assert_eq!(read.hrtf, profile.hrtf, "{label}");
+            assert_eq!(read.version, PROFILE_VERSION, "{label}");
+            assert_eq!(embedded, sofa_file, "{label}");
+        }
+    }
+
+    #[test]
+    fn preset_file_holds_what_window_wrote() {
+        // The window kept these keys of a profile's JSON and embedded the
+        // SOFA file in base64 (RFC 4648: "abc" is "YWJj").
+        let sofa = heads::Sofa {
+            name: "minha.sofa".into(),
+            sha256: heads::sha256(b"abc"),
+        };
+        let profile = Profile {
+            name: "Filmes".into(),
+            description: "User-saved profile".into(),
+            base: Some(Target::Fones),
+            match_patterns: vec!["bluez_output".into()],
+            priority: 100,
+            params: [("bigloud:amount".to_string(), 0.5)].into(),
+            hrtf: Hrtf {
+                model: HeadModel::Own { sofa: sofa.clone() },
+            },
+            version: PROFILE_VERSION,
+            preset: None,
+        };
+        let file: serde_json::Value =
+            serde_json::from_str(&preset_file(&profile, Some(b"abc")).unwrap()).unwrap();
+        assert_eq!(
+            file,
+            serde_json::json!({
+                "version": PROFILE_VERSION,
+                "name": "Filmes",
+                "description": "User-saved profile",
+                "base": "fones",
+                "params": {"bigloud:amount": 0.5},
+                "hrtf": {"sofa": {"name": "minha.sofa", "sha256": sofa.sha256, "data": "YWJj"}},
+            })
+        );
+    }
+
+    #[test]
+    fn export_replaces_regular_file_only() {
+        let dir =
+            std::env::temp_dir().join(format!("bigsound-preset-write-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("old.bigsound.json");
+        std::fs::write(&path, "a longer file that was there before").unwrap();
+        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        write_preset_file(file, "{}").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+        let (_reader, pipe) = std::io::pipe().unwrap();
+        let pipe = std::fs::File::from(std::os::fd::OwnedFd::from(pipe));
+        let result = write_preset_file(pipe, "{}");
+        assert!(
+            matches!(result, Err(zbus::fdo::Error::InvalidArgs(_))),
+            "{result:?}"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

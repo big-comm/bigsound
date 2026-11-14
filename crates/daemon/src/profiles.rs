@@ -22,6 +22,20 @@ pub enum Target {
     Neutro,
 }
 
+impl Target {
+    /// The bundled profile tuned for this target.
+    pub fn bundled_profile(self) -> &'static str {
+        match self {
+            Target::Notebook => "Laptop Speaker",
+            Target::Fones => "Headphones",
+            Target::Bluetooth => "Bluetooth",
+            Target::Tv => "HDMI / TV",
+            Target::Caixas => "BigSound",
+            Target::Neutro => "Studio Reference",
+        }
+    }
+}
+
 /// Profile = a named bundle of parameter values plus a list of regex
 /// patterns matched against a device's text (see [`pulse::match_text`]).
 /// A device takes the matching profile with the highest `priority`; equal
@@ -299,6 +313,19 @@ pub fn restore(
     (profile, chosen)
 }
 
+/// The profiles in `data/profiles`, as the package installs them.
+#[cfg(test)]
+pub fn bundled_profiles() -> HashMap<String, Profile> {
+    std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
+        .unwrap()
+        .map(|entry| {
+            let profile: Profile =
+                serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
+            (profile.name.clone(), profile)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,17 +359,6 @@ mod tests {
         }
     }
 
-    fn bundled_profiles() -> HashMap<String, Profile> {
-        std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
-            .unwrap()
-            .map(|entry| {
-                let profile: Profile =
-                    serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
-                (profile.name.clone(), profile)
-            })
-            .collect()
-    }
-
     #[test]
     fn bundle_has_one_profile_per_target() {
         let profiles = bundled_profiles();
@@ -369,6 +385,8 @@ mod tests {
                 3.0
             };
             assert_eq!(depth(&profile.params), wanted, "{}", profile.name);
+            let base = profile.base.unwrap();
+            assert_eq!(base.bundled_profile(), profile.name, "{base:?}");
         }
     }
 
@@ -411,6 +429,31 @@ mod tests {
             let picked = automatic_profile(&profiles, sink, headphone).unwrap();
             assert_eq!(picked.name, expected, "{} {headphone}", sink.name);
         }
+    }
+
+    #[test]
+    fn restore_drops_invalid_saved_changes() {
+        let profiles = bundled_profiles();
+        let automatic = &profiles["BigSound"];
+        let entry = adjustments::Adjustment {
+            device: "alsa_output.usb".into(),
+            profile: "BigSound".into(),
+            changes: [
+                ("bigbass:mix".to_string(), 0.05),
+                // The range of the release is 5..=200 ms.
+                ("bigloud:release_ms".to_string(), 500.0),
+                ("bigeq:low".to_string(), f64::NAN),
+                ("bigloud:mystery".to_string(), 1.0),
+            ]
+            .into(),
+            head_model: None,
+            chosen: Some(false),
+        };
+        let (profile, chosen) = restore(&profiles, Some(&entry), automatic);
+        assert!(!chosen);
+        let mut wanted = automatic.params.clone();
+        wanted.insert("bigbass:mix".into(), 0.05);
+        assert_eq!(profile.params, wanted);
     }
 
     #[test]
