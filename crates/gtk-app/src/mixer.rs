@@ -61,11 +61,6 @@ fn stereo(positions: &[u32]) -> bool {
         .eq([Some("FL"), Some("FR")])
 }
 
-/// The level of one channel, as a percentage.
-fn channel_percent(level: f32) -> f64 {
-    f64::from(level.max(0.0)).cbrt() * 100.0
-}
-
 /// The first of `from` and its siblings drawn under the CSS node `name`:
 /// `trough`, `slider`. GTK has no accessor for these.
 fn node_named(from: Option<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
@@ -717,7 +712,7 @@ impl Strip {
                 self.volume.replace(Some(volume.clone()));
             }
             for (line, level) in self.lines.borrow().iter().zip(&volume.channels) {
-                line.fader.show(channel_percent(*level));
+                line.fader.show(Volume::percent_of_level(*level));
             }
         } else {
             self.volume.replace(None);
@@ -856,7 +851,7 @@ impl Strip {
                     return;
                 };
                 if let Some(level) = channels.get_mut(index) {
-                    *level = (scale.value() / 100.0).powi(3) as f32;
+                    *level = Volume::level_of_percent(scale.value());
                 }
                 (strip.write)(Write::Channels(channels));
             });
