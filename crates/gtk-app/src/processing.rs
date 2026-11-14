@@ -42,6 +42,93 @@ pub fn device_icon(state: &State) -> gio::ThemedIcon {
     }
 }
 
+/// What processing does now, as the status card and the sidebar say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Running {
+    Off,
+    /// The device in use plays through BigSound's graph.
+    Live,
+    /// On, and the graph of the device in use has not played yet: it
+    /// starts with the first sound.
+    Waiting,
+    /// On, and the system output is not a sound card or Bluetooth device.
+    NoDevice,
+    /// On, and WirePlumber does not run BigSound's configuration, so no
+    /// device is processed.
+    NotLoaded,
+    /// The last change did not reach PipeWire.
+    Failed,
+}
+
+impl Running {
+    pub fn of(state: &State) -> Self {
+        if !state.pipewire_error.is_empty() {
+            Running::Failed
+        } else if !state.enabled {
+            Running::Off
+        } else if !state.configuration_loaded {
+            Running::NotLoaded
+        } else if state.device.is_empty() {
+            Running::NoDevice
+        } else if state.live {
+            Running::Live
+        } else {
+            Running::Waiting
+        }
+    }
+
+    /// The word of the status card.
+    pub fn word(self) -> String {
+        match self {
+            Running::Off => gettextrs::pgettext("processing", "Off"),
+            Running::Live => tr("On"),
+            Running::Waiting => tr("Waiting for sound"),
+            Running::NoDevice => tr("No device processed"),
+            Running::NotLoaded => tr("Stopped"),
+            Running::Failed => tr("Failed"),
+        }
+    }
+
+    /// Something keeps processing from running, which the banner explains.
+    pub fn blocked(self) -> bool {
+        matches!(self, Running::NotLoaded | Running::Failed)
+    }
+}
+
+/// What the failure of `modules` (`bigloud`, `bigeq`...) leaves undone. The
+/// daemon cannot tell which device's graph failed, so it is "a device".
+fn modules_failure(modules: &[String]) -> String {
+    let [module] = modules else {
+        let names: Vec<String> = modules.iter().map(|module| module_name(module)).collect();
+        return tr("{modules} failed on a device: its sound plays without them.")
+            .replace("{modules}", &names.join(", "));
+    };
+    match module.as_str() {
+        "bigbass" => tr("Bass failed on a device: its sound plays without the recreated bass."),
+        "bigclarity" => {
+            tr("Clarity failed on a device: its sound plays without the added brightness.")
+        }
+        "bigspace" => tr("Stereo width failed on a device: its sound plays without widening."),
+        "bigcross" => tr("Depth failed on a device: its sound plays without depth."),
+        "bigeq" => tr("The equalizer failed on a device: its sound plays without equalization."),
+        "bigloud" => tr("The limiter failed on a device: its sound plays without protection."),
+        _ => tr("A module failed on a device: its sound plays without part of the processing."),
+    }
+}
+
+/// A module as the controls name it.
+fn module_name(module: &str) -> String {
+    match module {
+        "bigbass" => tr("Bass"),
+        "bigclarity" => tr("Clarity"),
+        "bigspace" => tr("Stereo width"),
+        "bigcross" => tr("Depth"),
+        "bigeq" => tr("Equalizer"),
+        "bigloud" => tr("Clipping protection"),
+        _ => tr("Unknown module"),
+    }
+}
+
 /// One tile of "Otimizado para" and the profile it applies.
 struct Tile {
     profile: String,
@@ -147,6 +234,11 @@ pub struct Processing {
     device_tile: gtk::Image,
     state_word: gtk::Label,
     device: gtk::Label,
+    /// What keeps processing from running, as text to copy: PipeWire's
+    /// error, or the command that restarts WirePlumber.
+    detail: gtk::Label,
+    /// The state the card and the banner show.
+    running: Cell<Running>,
     adjusted: adw::WrapBox,
     /// Whether the settings differ from the optimization's, which
     /// `adjusted` shows.
@@ -193,13 +285,7 @@ impl Processing {
         updating: &Rc<Cell<bool>>,
     ) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
-        let banner = adw::Banner::builder()
-            .title(tr(
-                "Processing stopped. The sound plays on, without BigSound's adjustments.",
-            ))
-            .button_label(tr("Reload"))
-            .css_classes(["error"])
-            .build();
+        let banner = adw::Banner::builder().css_classes(["error"]).build();
         banner.set_button_style(adw::BannerButtonStyle::Suggested);
 
         // The state, the device and the switch that turns processing on.
@@ -218,6 +304,13 @@ impl Processing {
             .xalign(0.0)
             .wrap(true)
             .css_classes(["dim-label"])
+            .build();
+        let detail = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .selectable(true)
+            .visible(false)
             .build();
         let power = gtk::Switch::builder().valign(gtk::Align::Start).build();
         power.set_tooltip_text(Some(&tr(
@@ -288,6 +381,7 @@ impl Processing {
             .build();
         lines.append(&state_word);
         lines.append(&device);
+        lines.append(&detail);
         lines.append(&adjusted);
         lines.append(&held);
         let body = gtk::Box::builder()
@@ -545,6 +639,8 @@ impl Processing {
             device_tile,
             state_word,
             device,
+            detail,
+            running: Cell::new(Running::Off),
             adjusted,
             modified: Cell::new(false),
             restore,
@@ -610,8 +706,17 @@ impl Processing {
 
         let weak = Rc::downgrade(self);
         self.banner.connect_button_clicked(move |banner| {
-            if let Some(page) = weak.upgrade() {
-                send(&page.client, banner, Command::Enabled(false));
+            let Some(page) = weak.upgrade() else {
+                return;
+            };
+            if page.running.get() == Running::NotLoaded {
+                crate::client::restart_wireplumber(&page.client, banner);
+                return;
+            }
+            // Off and on again loads every graph anew.
+            let enabled = page.state.borrow().enabled;
+            send(&page.client, banner, Command::Enabled(false));
+            if enabled {
                 send(&page.client, banner, Command::Enabled(true));
             }
         });
@@ -862,27 +967,55 @@ impl Processing {
             .set_active_name(Some(&(depth.round().clamp(0.0, 3.0) as u32).to_string()));
     }
 
-    /// The status card: on, off or failed, the device, and whether the
-    /// settings are the optimization's.
+    /// The banner: what keeps processing from running, else the modules
+    /// that failed, and the action that fixes it.
+    fn show_banner(&self, state: &State, running: Running) {
+        let problem = match running {
+            Running::Failed => Some((
+                tr("Processing could not be applied. The sound plays without BigSound's adjustments."),
+                tr("Reload"),
+            )),
+            Running::NotLoaded => Some((
+                tr("WirePlumber has not loaded BigSound's configuration, so no device is processed."),
+                tr("Restart WirePlumber"),
+            )),
+            _ if state.enabled && !state.failed_modules.is_empty() => {
+                Some((modules_failure(&state.failed_modules), tr("Reload")))
+            }
+            _ => None,
+        };
+        self.banner.set_revealed(problem.is_some());
+        if let Some((title, action)) = problem {
+            // A banner's title is markup.
+            self.banner.set_title(&glib::markup_escape_text(&title));
+            self.banner.set_button_label(Some(&action));
+        }
+    }
+
+    /// The status card: what processing does now, the device, and whether
+    /// the settings are the optimization's.
     fn show_card(&self, state: &State) {
-        let fault = state.enabled && !state.faults.is_empty();
-        self.banner.set_revealed(fault);
-        self.state_word.set_text(&if fault {
-            tr("No processing")
-        } else if state.enabled {
-            tr("On")
-        } else {
-            gettextrs::pgettext("processing", "Off")
-        });
-        if fault {
+        let running = Running::of(state);
+        self.running.set(running);
+        self.show_banner(state, running);
+        self.state_word.set_text(&running.word());
+        if running.blocked() {
             self.device_tile
                 .set_icon_name(Some("dialog-error-symbolic"));
         } else {
             self.device_tile.set_from_gicon(&device_icon(state));
         }
-        set_class(&self.card, "idle", !state.enabled || fault);
-        set_class(&self.card, "fault", fault);
+        set_class(&self.card, "idle", running != Running::Live);
+        set_class(&self.card, "fault", running.blocked());
         self.show_device(state);
+        let detail = match running {
+            Running::Failed => Some(state.pipewire_error.as_str()),
+            Running::NotLoaded => Some(crate::daemon::RESTART_WIREPLUMBER),
+            _ => None,
+        };
+        self.detail.set_visible(detail.is_some());
+        self.detail.set_text(detail.unwrap_or_default());
+        set_class(&self.detail, "monospace", running == Running::NotLoaded);
         big_gtk_kit::switch::set_active(&self.power, state.enabled);
         let target = targets::title(&state.profile);
         self.modified.set(state.profile_modified);
@@ -891,8 +1024,9 @@ impl Processing {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Restore the settings of {target}").replace("{target}", &target),
             )]);
-        self.held
-            .set_visible(state.enabled && !fault && state.device_bluetooth);
+        self.held.set_visible(
+            matches!(running, Running::Live | Running::Waiting) && state.device_bluetooth,
+        );
     }
 
     /// Automático or a chosen optimization, and what Automático picks.
@@ -961,5 +1095,95 @@ pub fn set_class(widget: &impl IsA<gtk::Widget>, class: &str, on: bool) {
         widget.add_css_class(class);
     } else {
         widget.remove_css_class(class);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Processing on, WirePlumber running BigSound's configuration, and the
+    /// graph of a sound card playing.
+    fn live() -> State {
+        State {
+            enabled: true,
+            configuration_loaded: true,
+            device: "alsa_output.pci-0000_00_1f.3.analog-stereo".into(),
+            live: true,
+            ..State::default()
+        }
+    }
+
+    #[test]
+    fn on_only_while_the_device_plays_through_the_graph() {
+        assert_eq!(Running::of(&live()), Running::Live);
+        let cases = [
+            (
+                State {
+                    enabled: false,
+                    ..live()
+                },
+                Running::Off,
+            ),
+            (
+                State {
+                    live: false,
+                    ..live()
+                },
+                Running::Waiting,
+            ),
+            (
+                State {
+                    device: String::new(),
+                    live: false,
+                    ..live()
+                },
+                Running::NoDevice,
+            ),
+            (
+                State {
+                    configuration_loaded: false,
+                    live: false,
+                    ..live()
+                },
+                Running::NotLoaded,
+            ),
+            (
+                State {
+                    pipewire_error: "pw-cli: no such node".into(),
+                    ..live()
+                },
+                Running::Failed,
+            ),
+            // Turning off failed: the graphs still run.
+            (
+                State {
+                    enabled: false,
+                    pipewire_error: "pw-cli: timed out".into(),
+                    ..live()
+                },
+                Running::Failed,
+            ),
+        ];
+        for (state, running) in cases {
+            assert_eq!(Running::of(&state), running, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn module_failures_name_what_is_left_undone() {
+        let modules = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            modules_failure(&modules(&["bigloud"])),
+            "The limiter failed on a device: its sound plays without protection."
+        );
+        assert_eq!(
+            modules_failure(&modules(&["bigeq", "bigloud"])),
+            "Equalizer, Clipping protection failed on a device: its sound plays without them."
+        );
+        assert_eq!(
+            modules_failure(&modules(&["unknown"])),
+            "A module failed on a device: its sound plays without part of the processing."
+        );
     }
 }

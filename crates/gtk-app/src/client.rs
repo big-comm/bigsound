@@ -340,3 +340,21 @@ pub fn send(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>, command: Comm
         client.send(widget, command);
     }
 }
+
+/// Restart WirePlumber, which loads BigSound's configuration; a failure
+/// shows over `widget`. The daemon announces the state that follows.
+pub fn restart_wireplumber(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>) {
+    let Some(client) = client.upgrade() else {
+        return;
+    };
+    let widget = widget.clone().upcast::<gtk::Widget>();
+    glib::spawn_future_local(async move {
+        let restarted = match client.connected() {
+            Ok(proxy) => daemon::restart_wireplumber(proxy.connection()).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = restarted {
+            show_error(&widget, &tr("Could not restart WirePlumber"), &cause(&error));
+        }
+    });
+}

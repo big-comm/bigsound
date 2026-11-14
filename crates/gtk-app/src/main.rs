@@ -714,20 +714,19 @@ fn build_window(app: &adw::Application) {
             equalizer.sync(state);
             programs.sync(state);
 
-            let fault = state.enabled && !state.faults.is_empty();
+            let running = processing::Running::of(state);
+            let fault = running.blocked() || state.enabled && !state.failed_modules.is_empty();
             processing_item.set_icon_name(Some(if fault {
                 "dialog-error-symbolic"
             } else {
                 equalizer_icon
             }));
-            processing_item.set_subtitle(Some(&if fault {
-                tr("No processing")
-            } else if !state.enabled {
-                gettextrs::pgettext("processing", "Off")
-            } else if state.mode == "auto" {
-                tr("On · Automatic")
-            } else {
-                tr("On · {target}").replace("{target}", &targets::title(&state.profile))
+            processing_item.set_subtitle(Some(&match running {
+                processing::Running::Live if state.mode == "auto" => tr("On · Automatic"),
+                processing::Running::Live => {
+                    tr("On · {target}").replace("{target}", &targets::title(&state.profile))
+                }
+                _ => running.word(),
             }));
             *shown.borrow_mut() = state.clone();
             updating.set(false);
