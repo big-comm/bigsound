@@ -425,24 +425,12 @@ impl Presets {
         });
     }
 
-    /// A file dialog for preset files, opening in Downloads.
+    /// A file dialog for preset files.
     fn file_dialog(title: &str) -> gtk::FileDialog {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some(&tr("BigSound presets")));
         filter.add_pattern(PATTERN);
-        let filters = gio::ListStore::new::<gtk::FileFilter>();
-        filters.append(&filter);
-        let dialog = gtk::FileDialog::builder()
-            .title(title)
-            .filters(&filters)
-            .modal(true)
-            .build();
-        if let Some(downloads) =
-            glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
-        {
-            dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
-        }
-        dialog
+        crate::file_dialog(title, &filter)
     }
 
     /// Choose a preset file and add it to My presets.

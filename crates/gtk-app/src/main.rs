@@ -143,6 +143,24 @@ fn show_error(widget: &impl IsA<gtk::Widget>, title: &str, detail: &str) {
     alert.present();
 }
 
+/// A file dialog titled `title` for the files `filter` takes, opening in
+/// Downloads, where a preset or a SOFA file from elsewhere usually lands.
+fn file_dialog(title: &str, filter: &gtk::FileFilter) -> gtk::FileDialog {
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(filter);
+    let dialog = gtk::FileDialog::builder()
+        .title(title)
+        .filters(&filters)
+        .modal(true)
+        .build();
+    if let Some(downloads) =
+        glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
+    {
+        dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
+    }
+    dialog
+}
+
 /// A 44 px tile holding a symbolic icon, as on every row that opens a page.
 fn icon_tile(icon: &impl IsA<gio::Icon>) -> gtk::Image {
     gtk::Image::builder()

@@ -6,7 +6,7 @@ use crate::daemon::{Command, State};
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -423,19 +423,7 @@ impl HeadModels {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some(&tr("SOFA files")));
         filter.add_suffix("sofa");
-        let filters = gio::ListStore::new::<gtk::FileFilter>();
-        filters.append(&filter);
-        let dialog = gtk::FileDialog::builder()
-            .title(tr("Load SOFA file"))
-            .filters(&filters)
-            .modal(true)
-            .build();
-        // Where a SOFA file from a database or a measurement service lands.
-        if let Some(downloads) =
-            glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
-        {
-            dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
-        }
+        let dialog = crate::file_dialog(&tr("Load SOFA file"), &filter);
         let models = Rc::clone(self);
         glib::spawn_future_local(async move {
             let file = dialog.open_future(Some(&window)).await;
