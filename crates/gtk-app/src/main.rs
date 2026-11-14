@@ -151,6 +151,16 @@ fn error_alert(
         .justify(gtk::Justification::Center)
         .selectable(true)
         .build();
+    // A focused label selects all its text, and the dialog passes the focus
+    // through it on the way to its responses: the text stays selected only
+    // while the label has the focus.
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_leave(|focus| {
+        if let Some(label) = focus.widget().and_downcast::<gtk::Label>() {
+            label.select_region(0, 0);
+        }
+    });
+    label.add_controller(focus);
     alert.set_extra_child(Some(&label));
     alert
 }
