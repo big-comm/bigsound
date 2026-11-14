@@ -115,8 +115,6 @@ impl ServiceInner {
             save_adjustments,
             voice: Mutex::new(Voice {
                 programs: load_voice_programs(),
-                // Until the first reconcile reads the metadata.
-                hooked: true,
                 ..Voice::default()
             }),
             voice_wake,
