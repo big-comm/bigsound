@@ -135,6 +135,20 @@ fn printable(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
+/// Whether the processed device's limiter is on, and its ceiling: what
+/// `parameters` set, or on a processed Bluetooth output what it holds
+/// them to.
+fn held_limiter(parameters: &HashMap<String, f64>, bluetooth: bool) -> (bool, f64) {
+    let held = device_values(
+        vec![
+            (LIMITER, parameters[LIMITER]),
+            ("bigloud:ceiling_db", parameters["bigloud:ceiling_db"]),
+        ],
+        bluetooth,
+    );
+    (held[0].1 > 0.5, held[1].1)
+}
+
 /// The profile lists of [`State`].
 struct ProfileLists {
     profiles: Vec<String>,
@@ -162,13 +176,7 @@ impl ServiceInner {
         let device = lock(&self.device).clone().unwrap_or_default();
         let asks_headphones = self.asks_headphones(&device);
         let enabled = self.enabled.load(Ordering::Acquire);
-        let held = device_values(
-            vec![
-                (LIMITER, parameters[LIMITER]),
-                ("bigloud:ceiling_db", parameters["bigloud:ceiling_db"]),
-            ],
-            enabled && device.bluetooth,
-        );
+        let (limiter, ceiling_db) = held_limiter(&parameters, enabled && device.bluetooth);
         let faults = faults::dir()
             .map(|dir| faults::read(&dir))
             .unwrap_or_default();
@@ -180,8 +188,8 @@ impl ServiceInner {
             faults,
             pipewire_error: printable(&lock(&self.pipewire_error)),
             configuration_loaded: voice.configuration_loaded,
-            limiter: held[0].1 > 0.5,
-            ceiling_db: held[1].1,
+            limiter,
+            ceiling_db,
             profile,
             profile_modified: lists.modified,
             mode: if self.chosen.load(Ordering::Acquire) {

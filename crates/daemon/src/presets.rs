@@ -156,48 +156,10 @@ pub fn write_preset_file(mut file: std::fs::File, json: &str) -> zbus::fdo::Resu
 /// missing, or a SOFA file that does not match its sha256. A preset never
 /// matches devices by itself.
 pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
-    if json.len() > PRESET_FILE_LIMIT {
-        return Err(preset_size_rule());
-    }
-    let not_preset = |e: serde_json::Error| format!("not a BigSound preset: {e}");
-    let mut value: serde_json::Value = serde_json::from_str(json).map_err(not_preset)?;
-    let sofa_base64 = match value
-        .pointer_mut("/hrtf/sofa")
-        .and_then(|sofa| sofa.as_object_mut())
-    {
-        Some(sofa) => match sofa.remove("data") {
-            Some(serde_json::Value::String(data)) => Some(data),
-            Some(_) => return Err("the SOFA file in 'hrtf.sofa.data' is not base64 text".into()),
-            None => None,
-        },
-        None => None,
-    };
-    if json
-        .len()
-        .saturating_sub(sofa_base64.as_ref().map_or(0, String::len))
-        > PROFILE_FILE_LIMIT
-    {
-        return Err(format!(
-            "a preset file holds at most {} KiB besides its SOFA file",
-            PROFILE_FILE_LIMIT >> 10
-        ));
-    }
-    let imported: Profile = serde_json::from_value(value).map_err(not_preset)?;
-    let sofa_file = match &imported.hrtf.model {
-        HeadModel::Own { sofa } => {
-            if !heads::valid_name(&sofa.name) || !heads::valid_sha256(&sofa.sha256) {
-                return Err("the SOFA file's name or sha256 in 'hrtf.sofa' is invalid".into());
-            }
-            let bytes = sofa_base64.map(|text| glib::base64_decode(&text));
-            if bytes.as_ref().is_some_and(|bytes| {
-                bytes.len() > heads::FILE_LIMIT || heads::sha256(bytes) != sofa.sha256
-            }) {
-                return Err("the SOFA file in the preset does not match its sha256".into());
-            }
-            bytes
-        }
-        HeadModel::Bundled(_) => None,
-    };
+    let (value, sofa_base64) = without_sofa_data(json)?;
+    let imported: Profile =
+        serde_json::from_value(value).map_err(|e| format!("not a BigSound preset: {e}"))?;
+    let sofa_file = embedded_sofa(&imported.hrtf.model, sofa_base64)?;
     if imported.version > PROFILE_VERSION {
         return Err(format!(
             "the preset is in version {} of the format, from a newer BigSound",
@@ -224,7 +186,65 @@ pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
     if profile.base.is_none() {
         return Err("the preset names no target in 'base'".into());
     }
-    let dropped = sanitise_profile(&mut profile, std::path::Path::new("the imported preset"));
+    check_controls(&mut profile)?;
+    Ok((profile, sofa_file))
+}
+
+/// The JSON of preset file `json` and, apart, the SOFA file it carries,
+/// still in base64; refused past the size limits.
+fn without_sofa_data(json: &str) -> Result<(serde_json::Value, Option<String>), String> {
+    if json.len() > PRESET_FILE_LIMIT {
+        return Err(preset_size_rule());
+    }
+    let mut value: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("not a BigSound preset: {e}"))?;
+    let sofa_base64 = match value
+        .pointer_mut("/hrtf/sofa")
+        .and_then(|sofa| sofa.as_object_mut())
+    {
+        Some(sofa) => match sofa.remove("data") {
+            Some(serde_json::Value::String(data)) => Some(data),
+            Some(_) => return Err("the SOFA file in 'hrtf.sofa.data' is not base64 text".into()),
+            None => None,
+        },
+        None => None,
+    };
+    if json
+        .len()
+        .saturating_sub(sofa_base64.as_ref().map_or(0, String::len))
+        > PROFILE_FILE_LIMIT
+    {
+        return Err(format!(
+            "a preset file holds at most {} KiB besides its SOFA file",
+            PROFILE_FILE_LIMIT >> 10
+        ));
+    }
+    Ok((value, sofa_base64))
+}
+
+/// The SOFA file a preset of head model `model` carries in `base64`, when
+/// it matches the model's name and sha256.
+fn embedded_sofa(model: &HeadModel, base64: Option<String>) -> Result<Option<Vec<u8>>, String> {
+    let HeadModel::Own { sofa } = model else {
+        return Ok(None);
+    };
+    if !heads::valid_name(&sofa.name) || !heads::valid_sha256(&sofa.sha256) {
+        return Err("the SOFA file's name or sha256 in 'hrtf.sofa' is invalid".into());
+    }
+    let bytes = base64.map(|text| glib::base64_decode(&text));
+    if bytes
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() > heads::FILE_LIMIT || heads::sha256(bytes) != sofa.sha256)
+    {
+        return Err("the SOFA file in the preset does not match its sha256".into());
+    }
+    Ok(bytes)
+}
+
+/// Refuse an imported preset whose controls are unknown, out of range or
+/// missing.
+fn check_controls(profile: &mut Profile) -> Result<(), String> {
+    let dropped = sanitise_profile(profile, std::path::Path::new("the imported preset"));
     if !dropped.is_empty() {
         return Err(format!(
             "unknown controls or values out of range: {}",
@@ -239,7 +259,7 @@ pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
     if !missing.is_empty() {
         return Err(format!("missing controls: {}", missing.join(", ")));
     }
-    Ok((profile, sofa_file))
+    Ok(())
 }
 
 /// The name in the preset file of the settings in use.
