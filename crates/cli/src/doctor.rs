@@ -362,32 +362,24 @@ fn node_running(dump: &[serde_json::Value], node_name: &str) -> bool {
     })
 }
 
-/// The verdicts on what the daemon reports: whether WirePlumber runs
-/// BigSound's configuration, whether PipeWire took the last change, the
-/// processed device's graph and the plugins that failed. `dump`, when
+/// The verdicts on what the daemon reports: whether PipeWire took the last
+/// change and, once it did, whether WirePlumber runs BigSound's
+/// configuration and the processed device's graph; the plugins that
+/// failed. `dump`, when
 /// `pw-dump` answered, tells a device that plays without the graph from
 /// one that has not played yet.
 fn check_state(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
-    match state.configuration_loaded {
-        Some(true) => report.ok("WirePlumber runs BigSound's configuration"),
-        Some(false) => report.problem(
-            "WirePlumber has not loaded BigSound's configuration, so no device is processed; \
-             run systemctl --user restart wireplumber.service",
-        ),
-        None => report.problem(
-            "the daemon running is older than this command; \
-             run systemctl --user restart bigsound-daemon.service",
-        ),
-    }
-    if !state.pipewire_error.is_empty() {
+    if state.pipewire_error.is_empty() {
+        check_configuration(report, state, dump);
+    } else {
+        // What the daemon says of WirePlumber and the device comes from
+        // its last reconcile that worked, which may be none, so it goes
+        // unjudged.
         report.problem(&format!(
             "PipeWire did not take the last change: {}; BigSound tries again at the next \
              change, or run bigsound disable and bigsound enable",
             state.pipewire_error
         ));
-    }
-    if state.configuration_loaded == Some(true) {
-        check_device(report, state, dump);
     }
     for fault in &state.faults {
         report.problem(&format!(
@@ -400,6 +392,25 @@ fn check_state(report: &mut Report, state: &State, dump: Option<&[serde_json::Va
             "the controls of {} change nothing until their graph reloads",
             state.failed_modules.join(", ")
         ));
+    }
+}
+
+/// Whether WirePlumber runs BigSound's configuration and, when it does,
+/// the processed device.
+fn check_configuration(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
+    match state.configuration_loaded {
+        Some(true) => {
+            report.ok("WirePlumber runs BigSound's configuration");
+            check_device(report, state, dump);
+        }
+        Some(false) => report.problem(
+            "WirePlumber has not loaded BigSound's configuration, so no device is processed; \
+             run systemctl --user restart wireplumber.service",
+        ),
+        None => report.problem(
+            "the daemon running is older than this command; \
+             run systemctl --user restart bigsound-daemon.service",
+        ),
     }
 }
 
