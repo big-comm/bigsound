@@ -365,9 +365,8 @@ fn node_running(dump: &[serde_json::Value], node_name: &str) -> bool {
 /// The verdicts on what the daemon reports: whether PipeWire took the last
 /// change and, once it did, whether WirePlumber runs BigSound's
 /// configuration and the processed device's graph; the plugins that
-/// failed. `dump`, when
-/// `pw-dump` answered, tells a device that plays without the graph from
-/// one that has not played yet.
+/// failed. `dump`, when `pw-dump` answered, tells a device that plays
+/// without the graph from one that has not played yet.
 fn check_state(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
     if state.pipewire_error.is_empty() {
         check_configuration(report, state, dump);
@@ -424,32 +423,27 @@ fn check_device(report: &mut Report, state: &State, dump: Option<&[serde_json::V
         return;
     }
     let name = format!("{} [{}]", state.device_description, state.device);
+    // A graph reports its controls once it has run.
+    if !state.live {
+        match dump {
+            Some(dump) if node_running(dump, &state.device) => {
+                report.problem(&format!("device {name}: plays without the BigSound graph"));
+            }
+            Some(_) => report.ok(&format!(
+                "device {name}: graph not run yet; it reports its controls once something plays"
+            )),
+            None => report.problem(&format!(
+                "device {name}: graph not seen running, and without pw-dump whether it plays \
+                 is unknown"
+            )),
+        }
+        return;
+    }
     let profile = if state.profile_modified {
         format!("{}, adjusted", state.profile)
     } else {
         state.profile.clone()
     };
-    // A graph reports its controls once it has run.
-    match dump {
-        _ if state.live => {}
-        Some(dump) if node_running(dump, &state.device) => {
-            report.problem(&format!("device {name}: plays without the BigSound graph"));
-            return;
-        }
-        Some(_) => {
-            report.ok(&format!(
-                "device {name}: graph not run yet; it reports its controls once something plays"
-            ));
-            return;
-        }
-        None => {
-            report.problem(&format!(
-                "device {name}: graph not seen running, and without pw-dump whether it plays \
-                 is unknown"
-            ));
-            return;
-        }
-    }
     if state.mismatched_controls.is_empty() {
         report.ok(&format!(
             "device {name}: graph live with the controls of {profile}"
