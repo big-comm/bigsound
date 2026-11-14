@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use crate::pod::{property, serialize};
+use crate::xorshift::Xorshift;
 
 /// One output socket, for the tests that do not care what else it says.
 fn socket(index: i32, device: i32, name: &str) -> Route {
@@ -321,4 +322,190 @@ fn formats_write_keeps_pcm() {
         Some(vec![Iec958Codec::Pcm, Iec958Codec::Ac3, Iec958Codec::Dts])
     );
     assert_eq!(read.volume, Volume::default(), "no level travelled with it");
+}
+
+/// Cases per property: enough to reach every channel count and both mute states
+/// many times over, few enough to stay out of the way of the suite.
+const CASES: usize = 1000;
+
+/// The linear level a write may set at most.
+fn loudest_level() -> f32 {
+    Volume::level_of_percent(Volume::MAX_PERCENT)
+}
+
+/// A level as the server could hold it: one to eight channels, each between
+/// `quietest` and the write limit, with or without the positions a stored level
+/// can name.
+fn drawn_volume(random: &mut Xorshift, quietest: f64) -> Volume {
+    let count = 1 + random.below(8);
+    let channels = (0..count)
+        .map(|_| random.between(quietest, f64::from(loudest_level())) as f32)
+        .collect();
+    let positions = if random.coin() {
+        (0..count)
+            .map(|_| NAMED_POSITIONS[random.below(NAMED_POSITIONS.len())])
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Volume {
+        channels,
+        muted: random.coin(),
+        positions,
+    }
+}
+
+/// Any finite float: the pods carry the bits, so the reader owes back the very
+/// value whatever it is.
+fn drawn_float(random: &mut Xorshift) -> f32 {
+    loop {
+        let value = f32::from_bits(random.next_u32());
+        if value.is_finite() {
+            return value;
+        }
+    }
+}
+
+/// Oracle: serde_json writes an f32 widened to f64, which is exact, as the
+/// shortest decimal that parses back to that f64, so reading it and narrowing
+/// again is the identity.
+#[test]
+fn any_stored_level_reads_back() {
+    let mut random = Xorshift(0x5eed_0001);
+    for _ in 0..CASES {
+        let volume = drawn_volume(&mut random, 0.0);
+        let stored = volume.stored();
+        assert_eq!(Volume::from_stored(&stored), Some(volume), "{stored}");
+    }
+}
+
+/// Oracle: the level is kept as an f32, which rounds to within half an
+/// epsilon; a cube root divides a relative error by three, and the f64
+/// arithmetic around it is nine orders finer. So a percentage comes back within
+/// a third of an f32 epsilon of itself, and a level, already an f32, rounds
+/// back to exactly itself.
+#[test]
+fn percent_and_level_invert() {
+    let mut random = Xorshift(0x5eed_0002);
+    let tolerance = f64::from(f32::EPSILON) / 3.0;
+    for _ in 0..CASES {
+        let percent = random.between(0.0, Volume::MAX_PERCENT);
+        let back = Volume::percent_of_level(Volume::level_of_percent(percent));
+        assert!(
+            (back - percent).abs() <= percent * tolerance,
+            "{percent}% came back as {back}%"
+        );
+        let level = random.between(0.0, f64::from(loudest_level())) as f32;
+        let back = Volume::level_of_percent(Volume::percent_of_level(level));
+        assert_eq!(back, level, "level {level}");
+    }
+}
+
+/// A slider between 1% and the limit over channels no quieter than a
+/// millionth, so every scaled channel stays in f32's normal range. Oracle: the
+/// loudest channel lands on the requested level exactly, which the inverse above
+/// bounds; every other channel is one f32 rounding of an exact product, half an
+/// epsilon, and its ratio to the loudest carries that one rounding.
+#[test]
+fn any_level_change_keeps_the_balance() {
+    let mut random = Xorshift(0x5eed_0003);
+    let tolerance = f64::from(f32::EPSILON);
+    let loudest =
+        |volume: &Volume| f64::from(volume.channels.iter().copied().fold(0.0_f32, f32::max));
+    for _ in 0..CASES {
+        let before = drawn_volume(&mut random, 1e-6);
+        let percent = random.between(1.0, Volume::MAX_PERCENT);
+        let after = before.at_percent(percent);
+        assert!(
+            (after.percent() - percent).abs() <= percent * tolerance / 3.0,
+            "{before:?} at {percent}% reads {}%",
+            after.percent()
+        );
+        assert_eq!(
+            (after.muted, &after.positions),
+            (before.muted, &before.positions)
+        );
+        for (old, new) in before.channels.iter().zip(&after.channels) {
+            let was = f64::from(*old) / loudest(&before);
+            let is = f64::from(*new) / loudest(&after);
+            assert!(
+                (is - was).abs() <= was * tolerance,
+                "{before:?} at {percent}%: ratio {was} became {is}"
+            );
+        }
+    }
+}
+
+/// A route the pods can carry: any numbers, either direction, and a name of
+/// any characters but NUL, which ends a string in a pod.
+fn drawn_route(random: &mut Xorshift) -> Route {
+    const LETTERS: [char; 12] = ['a', 'Z', '0', '9', '-', '_', '.', ':', ' ', 'ç', 'ã', '😀'];
+    let name: String = (0..random.below(25))
+        .map(|_| LETTERS[random.below(LETTERS.len())])
+        .collect();
+    let direction = if random.coin() {
+        PortDirection::Input
+    } else {
+        PortDirection::Output
+    };
+    Route {
+        direction,
+        ..socket(
+            i32::from_ne_bytes(random.next_u32().to_ne_bytes()),
+            i32::from_ne_bytes(random.next_u32().to_ne_bytes()),
+            &name,
+        )
+    }
+}
+
+/// Oracle: a pod stores ints, longs and floats as their bytes and strings as
+/// UTF-8, so every field a writer sets reads back as itself. The writers send no
+/// channel positions, so none come back.
+#[test]
+fn any_level_pod_reads_back() {
+    let mut random = Xorshift(0x5eed_0004);
+    for _ in 0..CASES {
+        let volume = Volume {
+            channels: (0..1 + random.below(8))
+                .map(|_| drawn_float(&mut random))
+                .collect(),
+            muted: random.coin(),
+            positions: Vec::new(),
+        };
+
+        let node = props_pod(&volume).expect("a level serialises");
+        let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod"));
+        assert_eq!(node.as_ref(), Some(&volume));
+
+        let monitor = monitor_props_pod(&volume).expect("a level serialises");
+        let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));
+        assert_eq!(monitor.as_ref(), Some(&volume));
+
+        let socket = drawn_route(&mut random);
+        let bytes = route_pod(&socket, &volume).expect("a route serialises");
+        let back = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
+        assert_eq!(
+            (
+                back.index,
+                back.device,
+                back.direction,
+                &back.name,
+                &back.volume
+            ),
+            (
+                socket.index,
+                socket.device,
+                socket.direction,
+                &socket.name,
+                &volume
+            )
+        );
+
+        let nanos = i64::from_ne_bytes(
+            (u64::from(random.next_u32()) << 32 | u64::from(random.next_u32())).to_ne_bytes(),
+        );
+        let bytes = route_latency_pod(&socket, nanos).expect("a delay serialises");
+        let back = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
+        assert_eq!((back.index, back.latency_offset_ns), (socket.index, nanos));
+    }
 }

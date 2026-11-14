@@ -142,6 +142,7 @@ pub(crate) fn profile_pod(index: i32) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::xorshift::Xorshift;
     use spa::pod::ValueArray;
 
     /// **A profile says how many outputs and inputs it gives the card**, and this
@@ -210,5 +211,19 @@ mod tests {
         let bytes = profile_pod(7).expect("a profile serialises");
         let read = profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!(read.index, 7);
+    }
+
+    /// Oracle: a pod stores an int as its four bytes, so every index, the
+    /// extremes included, reads back as itself.
+    #[test]
+    fn any_profile_index_reads_back() {
+        let mut random = Xorshift(0x5eed_0005);
+        let drawn = (0..1000).map(|_| i32::from_ne_bytes(random.next_u32().to_ne_bytes()));
+        for index in [i32::MIN, -1, 0, i32::MAX].into_iter().chain(drawn) {
+            let bytes = profile_pod(index).expect("a profile serialises");
+            let read =
+                profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
+            assert_eq!(read.index, index);
+        }
     }
 }

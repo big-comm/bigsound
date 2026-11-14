@@ -33,6 +33,8 @@ mod profile;
 mod route;
 mod runtime;
 mod tone;
+#[cfg(test)]
+mod xorshift;
 
 pub use bluetooth_codec::BluetoothCodec;
 pub use classify::{Origin, Recording};

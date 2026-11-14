@@ -96,6 +96,7 @@ pub(crate) fn bluetooth_codec_pod(codec: u32) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::xorshift::Xorshift;
 
     /// A headset in A2DP offering SBC, AAC and LDAC, built the way
     /// `build_prop_info_codec` in `bluez5-device.c` builds it: an enum choice
@@ -198,5 +199,20 @@ mod tests {
             bluetooth_codec_from_pod(Pod::from_bytes(&write).expect("valid pod")),
             Some(spa::sys::SPA_BLUETOOTH_AUDIO_CODEC_LDAC)
         );
+    }
+
+    /// Oracle: a pod stores an id as its four bytes, so every codec number, the
+    /// extremes included, reads back as itself.
+    #[test]
+    fn any_codec_write_reads_back() {
+        let mut random = Xorshift(0x5eed_0006);
+        let drawn = (0..1000).map(|_| random.next_u32());
+        for codec in [0, u32::MAX].into_iter().chain(drawn) {
+            let write = bluetooth_codec_pod(codec).expect("serialises");
+            assert_eq!(
+                bluetooth_codec_from_pod(Pod::from_bytes(&write).expect("valid pod")),
+                Some(codec)
+            );
+        }
     }
 }
