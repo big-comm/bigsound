@@ -21,9 +21,18 @@
 //! PipeWire keeps a graph's output control ports out of its `Props`, so a
 //! failed instance shows itself with a file: `$XDG_RUNTIME_DIR/bigsound/
 //! faults/<pid>-<instance>` holds the plugin label while the instance
-//! exists. The daemon reports the files whose process still runs. The file
-//! is written once, in the audio thread, after the panic hook already did
-//! its own I/O there.
+//! exists. The daemon watches the directory and reports the files whose
+//! process still runs.
+//!
+//! The file is written once, in the audio thread, at the panic. In a
+//! device's audio converter, where BigSound's graph runs, PipeWire's filter
+//! graph (spa `filter-graph.c`) calls `activate` once, right after
+//! `instantiate`; on a running instance it calls only `connect_port` and
+//! `run`, both from its data thread each cycle, until `deactivate` and
+//! `cleanup` take the instance down with its graph. No entry point off the
+//! audio thread comes while a failed instance plays, so a write deferred to
+//! one would never show the fault. The panic hook has already done its own
+//! I/O on that thread.
 //!
 //! # Safety
 //! [`Descriptor`] and [`PortTable`] are `Sync` because they hold pointers
