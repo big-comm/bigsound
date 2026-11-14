@@ -75,6 +75,11 @@ pub struct State {
     /// graph starts with the first sound the device plays.
     #[serde(with = "zbus::as_variant")]
     pub live: bool,
+    /// The controls the graph of the device in use holds otherwise than
+    /// `parameters`: an angle of the HRTF until the graph loaded with it
+    /// plays.
+    #[serde(with = "zbus::as_variant")]
+    pub mismatched_controls: Vec<String>,
     /// Voice cleanup: `missing`, `not-loaded`, `unavailable`, `off`,
     /// `starting` or `running`.
     #[serde(with = "zbus::as_variant")]

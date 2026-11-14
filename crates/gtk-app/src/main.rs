@@ -36,6 +36,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 mod advanced;
+mod angle;
 mod audio;
 mod cards;
 mod choices;

@@ -8,13 +8,14 @@ use card::StatusCard;
 use target_tiles::{tile, Targets, Tile};
 
 use crate::client::{send, Client};
-use crate::controls::{quick_row, Controls, Spec};
+use crate::controls::{quick_row, Controls, Spec, Unit};
 use crate::daemon::{Command, State};
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
 use crate::targets;
 use crate::{icon_tile, n, tr};
+use big_bass::control::hrtf;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -68,7 +69,9 @@ pub struct Processing {
     depth: adw::ToggleGroup,
     depth_hint: gtk::Label,
     quick: adw::PreferencesGroup,
-    quick_scales: Vec<gtk::Scale>,
+    /// The sliders of the page: "Adjusted by you" waits for their handle
+    /// to be let go.
+    scales: Vec<gtk::Scale>,
     more: adw::PreferencesGroup,
     /// The person picked Escolher and has not chosen a tile yet: the
     /// daemon still plays Automático's pick.
@@ -139,9 +142,16 @@ fn off_note() -> adw::PreferencesGroup {
     group
 }
 
-/// Som com profundidade: the group, its four values and the line that
-/// describes the one chosen.
-fn depth_group() -> (adw::PreferencesGroup, adw::ToggleGroup, gtk::Label) {
+/// Som com profundidade: the group, its four values, the line that
+/// describes the one chosen, and the slider of Quantidade under them.
+fn depth_group(
+    controls: &Controls,
+) -> (
+    adw::PreferencesGroup,
+    adw::ToggleGroup,
+    gtk::Label,
+    gtk::Scale,
+) {
     let depth = adw::ToggleGroup::builder().homogeneous(true).build();
     for (index, (name, about)) in depths().iter().enumerate() {
         depth.add(
@@ -178,11 +188,43 @@ fn depth_group() -> (adw::PreferencesGroup, adw::ToggleGroup, gtk::Label) {
             .child(&column)
             .build(),
     );
+    let (amount, amount_scale) = amount_row(controls, &depth);
+    list.append(&amount);
     let group = adw::PreferencesGroup::builder()
         .title(tr("Sound with depth"))
         .build();
     group.add(&list);
-    (group, depth, hint)
+    (group, depth, hint, amount_scale)
+}
+
+/// Quantidade: how much of the HRTF plays against the direct sound, a row
+/// of the depth group shown while `depth` is Natural or Intensa.
+fn amount_row(controls: &Controls, depth: &adw::ToggleGroup) -> (adw::PreferencesRow, gtk::Scale) {
+    let spec = Spec::new(
+        "bighrtf:amount",
+        n("Amount"),
+        n("How far the sound moves out of your head: the direct sound mixed with the virtual speakers"),
+        hrtf::AMOUNT.min * 100.0,
+        hrtf::AMOUNT.max * 100.0,
+        1.0,
+        100.0,
+        Unit::Percent,
+    );
+    let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
+    // Out of its group, "Amount" alone would not say of what.
+    slider
+        .scale
+        .update_property(&[gtk::accessible::Property::Label(&tr("Amount of depth"))]);
+    let row = quick_row(&slider, None);
+    row.set_visible(false);
+    // Natural and Intensa: the HRTF plays, mixed by Quantidade.
+    let shown = row.downgrade();
+    depth.connect_active_name_notify(move |depth| {
+        if let Some(row) = shown.upgrade() {
+            row.set_visible(depth.active() >= 2);
+        }
+    });
+    (row, slider.scale.clone())
 }
 
 /// Ajustes rápidos: Bass, Clarity and Even volume, and their sliders.
@@ -277,7 +319,7 @@ impl Processing {
         let off_note = off_note();
         page.add(&off_note);
         let targets = Targets::new();
-        let (depth_group, depth, depth_hint) = depth_group();
+        let (depth_group, depth, depth_hint, amount_scale) = depth_group(controls);
         let (settings_group, settings) = settings_group(&targets.group, &depth_group);
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
@@ -301,7 +343,7 @@ impl Processing {
             depth,
             depth_hint,
             quick,
-            quick_scales,
+            scales: [quick_scales, vec![amount_scale]].concat(),
             more,
             choosing: Cell::new(false),
             revealing: RefCell::default(),
@@ -316,7 +358,7 @@ impl Processing {
     }
 
     fn connect(self: &Rc<Self>) {
-        for scale in &self.quick_scales {
+        for scale in &self.scales {
             let weak = Rc::downgrade(self);
             mixer::on_release(scale, move || {
                 if let Some(page) = weak.upgrade() {
@@ -563,10 +605,10 @@ impl Processing {
     }
 
     /// "Adjusted by you" while the settings differ from the optimization's.
-    /// The line is above the quick adjustments: it changes once their handle
-    /// is let go, so a dragged slider stays under the pointer.
+    /// The line is above the sliders: it changes once their handle is let
+    /// go, so a dragged slider stays under the pointer.
     fn show_adjusted(&self) {
-        if !self.quick_scales.iter().any(mixer::held) {
+        if !self.scales.iter().any(mixer::held) {
             self.status.adjusted.set_visible(self.modified.get());
         }
     }

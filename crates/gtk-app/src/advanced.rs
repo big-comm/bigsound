@@ -1,12 +1,13 @@
 //! Ajustes avançados and its Equalizador page: every control of the chain
 //! a person tunes, in the order the sound passes through them.
+use crate::angle::Angle;
 use crate::client::{send, Client};
 use crate::controls::{self, slider_row, switch_row, Controls, Slider, Spec, Unit};
 use crate::daemon::{Command, State};
 use crate::head_models::HeadModels;
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
-use big_bass::control::Control;
+use big_bass::control::{hrtf, Control};
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -218,6 +219,41 @@ fn equalizer_group() -> (adw::PreferencesGroup, gtk::Label) {
     (group, equalizer)
 }
 
+/// Profundidade: the head model, then Abertura and Altura, the angle of
+/// the virtual speakers.
+fn head_and_angles(
+    client: &Weak<Client>,
+    updating: &Rc<Cell<bool>>,
+) -> (adw::PreferencesGroup, Rc<HeadModels>, [Rc<Angle>; 2]) {
+    let depth = adw::PreferencesGroup::builder().title(tr("Depth")).build();
+    let head_models = HeadModels::new(client, updating);
+    depth.add(&head_models.row);
+    let angles = [
+        Angle::new(
+            (
+                "bighrtf:azimuth",
+                &hrtf::AZIMUTHS,
+                &[15.0, hrtf::NATURAL_AZIMUTH, hrtf::INTENSE_AZIMUTH, 90.0],
+            ),
+            &tr("Speaker angle"),
+            &tr("How far to each side of the front the virtual speakers stand: wider opens the stage. Changing it pauses the sound for a moment."),
+            client,
+            updating,
+        ),
+        Angle::new(
+            ("bighrtf:elevation", &hrtf::ELEVATIONS, &hrtf::ELEVATIONS),
+            &tr("Speaker height"),
+            &tr("How far above or below your ears the virtual speakers stand. Changing it pauses the sound for a moment."),
+            client,
+            updating,
+        ),
+    ];
+    for angle in &angles {
+        depth.add(&angle.row);
+    }
+    (depth, head_models, angles)
+}
+
 /// Volume e proteção: the input gain, the clipping protection's switch, and
 /// the ceiling and the release, which apply with it on: each row and its
 /// slider.
@@ -257,7 +293,10 @@ pub struct Advanced {
     /// and its slider.
     limited: [(adw::PreferencesRow, gtk::Scale); 2],
     protection: adw::PreferencesGroup,
+    depth: adw::PreferencesGroup,
     head_models: Rc<HeadModels>,
+    /// Abertura and Altura.
+    angles: [Rc<Angle>; 2],
 }
 
 impl Advanced {
@@ -290,9 +329,7 @@ impl Advanced {
         stereo.add(&detail_row(controls, "bigspace:bass_keep_hz"));
         page.add(&stereo);
 
-        let depth = group(&tr("Depth"));
-        let head_models = HeadModels::new(client, updating);
-        depth.add(&head_models.row);
+        let (depth, head_models, angles) = head_and_angles(client, updating);
         page.add(&depth);
 
         let (equalizer_group, equalizer) = equalizer_group();
@@ -308,7 +345,9 @@ impl Advanced {
             equalizer,
             limited,
             protection,
+            depth,
             head_models,
+            angles,
         }
     }
 
@@ -339,6 +378,19 @@ impl Advanced {
                 .as_deref(),
         );
         self.head_models.sync(state);
+        // The angle places the speakers of a voicing: Natural or Intensa.
+        let voiced = state
+            .parameters
+            .get("bighrtf:mode")
+            .is_some_and(|mode| *mode > 0.5);
+        for angle in &self.angles {
+            angle.sync(state, voiced);
+        }
+        self.depth.set_description(
+            (!voiced)
+                .then(|| tr("Speaker angle and height apply with Natural or Intense depth"))
+                .as_deref(),
+        );
     }
 }
 
