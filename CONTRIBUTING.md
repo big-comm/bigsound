@@ -1,24 +1,158 @@
-# Desenvolvimento do BigSound
+# Contribuir com o BigSound
 
-- `main`: versões examinadas e integradas.
-- `dev-xathay`: trabalho em andamento e correções; a CI roda a cada push.
-- Integração: pull request de `dev-xathay` para `main`, com diff revisado e CI aprovada.
+Este guia diz como compilar, validar e enviar uma alteração ao BigSound. A
+[arquitetura](docs/arquitetura.md) explica como as partes se encaixam.
 
-```bash
-git switch dev-xathay
-git pull --ff-only
+## Branches e pull requests
+
+- Cada pessoa trabalha na sua branch `dev-<nome>`, como `dev-xathay` e
+  `dev-bigbruno`.
+- O trabalho chega a `main` por pull request. Não envie trabalho em
+  andamento direto para `main`: é de `main` que sai o pacote estável.
+- A CI roda a cada push em `main` e em `dev-*`, e em cada pull request para
+  `main` (`.github/workflows/ci.yml`). Espere os dois jobs passarem antes do
+  merge: a compilação com a validação completa, e a auditoria RustSec das
+  dependências.
+
+## Requisitos para compilar
+
+- Rust 1.98.1 ou mais novo (o `rust-version` do `Cargo.toml`) e Cargo.
+- clang: o bindgen gera as ligações do PipeWire com ele.
+- gettext, pkgconf e git.
+- As bibliotecas que o BigSound usa: PipeWire 1.6.10, WirePlumber 0.5.18,
+  GTK 4.22, libadwaita 1.9, libmysofa e FFTW.
+
+No BigLinux:
+
+```sh
+sudo pacman -S --needed rust clang gettext pkgconf git pipewire wireplumber gtk4 libadwaita libmysofa fftw
 ```
 
-Use o checkout existente para trabalhar; a pasta de publicação sem `.git`
-é uma exportação para um novo repositório, não o diretório de desenvolvimento.
-Não faça push de alterações em andamento diretamente para `main`.
+## Validar uma alteração
 
-Antes de enviar, execute as verificações de [VALIDATION.md](docs/VALIDATION.md),
-revise código, imagens e anexos e confira o nome/email públicos do commit.
-A varredura inclui autores, committers, mensagens e blobs alcançáveis.
-Não inclua trailers automáticos de coautoria por IA. As identidades públicas
-do Git são definidas por quem mantém e confirma as alterações.
+```sh
+./scripts/validate.sh
+```
 
-O GitRepo pode abrir o checkout existente e auxiliar nas operações Git.
-Confira a branch selecionada e o diff antes de confirmar commit/push.
-A interface Git não substitui os testes nem a revisão do PR.
+O script roda, nesta ordem:
+
+1. `cargo fmt --check` e `cargo clippy` com `-D warnings`;
+2. os testes de todo o workspace;
+3. a compilação em release;
+4. `scripts/test-ladspa.py`, que carrega os seis plugins pela ABI LADSPA;
+5. `bigsound-qa`, a cadeia inteira sob carga por 30 s de áudio simulado
+   (`BIGSOUND_STRESS_SECONDS` muda a duração);
+6. `bash -n` e ShellCheck nos scripts e na receita do pacote;
+7. `msgfmt --check` na tradução;
+8. `cargo audit --deny warnings`, quando o cargo-audit está instalado.
+
+As saídas ficam em `validation-output/`, ou na pasta de
+`BIGSOUND_VALIDATION_DIR`.
+
+Acrescente `BIGSOUND_TEST_SESSION=1` quando a alteração mexe no serviço, na
+linha de comando, nos plugins ou na configuração do WirePlumber:
+
+```sh
+BIGSOUND_TEST_SESSION=1 ./scripts/validate.sh
+```
+
+Assim o script roda também `scripts/test-session.py` e
+`scripts/test-routing.py`, que sobem um PipeWire, um WirePlumber e um
+pipewire-pulse privados, com dispositivos falsos. Eles não tocam no áudio da
+sua sessão. A CI sempre roda com essa variável.
+
+[docs/VALIDATION.md](docs/VALIDATION.md) descreve o que cada teste comprova,
+o teste da janela (`scripts/test-gui.py`) e como repetir as medidas.
+
+## Compilar e instalar a partir do código
+
+Para instalar a sua cópia só no seu usuário, sem sudo:
+
+```sh
+./scripts/install.sh
+```
+
+O instalador compila o workspace e põe os plugins em `~/.local/lib/ladspa`,
+o script do WirePlumber em `~/.local/share/wireplumber/scripts/bigsound/` e a
+configuração em `~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf`.
+
+O PipeWire só carrega os plugins de um grafo de dispositivo a partir do seu
+caminho LADSPA. Por isso o instalador acrescenta `~/.local/lib/ladspa` a ele
+em `~/.config/environment.d/60-bigsound-ladspa.conf`. Ele inicia o serviço e
+mostra como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
+
+A receita `pkgbuild/PKGBUILD` baixa o código de
+`github.com/big-comm/bigsound`, e não da sua cópia: um `makepkg` em
+`pkgbuild/` empacota o que já foi publicado. Para empacotar o último commit
+da sua branch, gere uma cópia da receita que aponte para o seu checkout:
+
+```sh
+tmp=$(mktemp -d)
+sed "s|^source=.*|source=(\"bigsound::git+file://$PWD#branch=$(git branch --show-current)\")|" \
+    pkgbuild/PKGBUILD > "$tmp/PKGBUILD"
+(cd "$tmp" && makepkg -fsi)
+```
+
+O pacote só inclui o que está commitado. Depois de instalar, inicie o
+processamento sem sair da sessão:
+
+```sh
+systemctl --user restart wireplumber.service
+systemctl --user start bigsound-daemon.service
+```
+
+## Commits
+
+Os commits seguem o estilo do histórico: um gitmoji, o tipo e um resumo no
+imperativo, em inglês, com menos de 72 caracteres. Um commit traz uma
+alteração lógica.
+
+```text
+✨ feat: hold the limiter at -1.5 dB on Bluetooth outputs
+🐛 fix: apply the system volume once while processing
+♻️ refactor: move BigLoud's lookahead limiter into its own module
+📝 docs: describe SOFA head models and the port's fidelity
+✅ test: load a SOFA head model in the session and GUI tests
+```
+
+Não acrescente trailers de coautoria gerados por assistentes de IA. O
+histórico público nomeia as pessoas que mantêm a alteração e respondem por
+ela, e `scripts/check-publication.py --history`, que a CI roda, recusa esses
+trailers.
+
+## Tradução
+
+O código escreve as mensagens em inglês, e `crates/gtk-app/po/pt_BR.po`
+guarda a tradução para o português do Brasil. Ao mudar ou acrescentar uma
+mensagem na janela, atualize a entrada correspondente no `.po`; o
+`validate.sh` confere o arquivo com `msgfmt --check`.
+
+## Idioma da documentação
+
+- O README e os guias em `docs/usuario/` são em português do Brasil, com
+  acentos.
+- `docs/VALIDATION.md` e os comentários do código são em inglês americano.
+- A documentação descreve o comportamento atual. O histórico das mudanças
+  fica nas mensagens de commit.
+
+## Mapa dos crates
+
+| Crate | Pasta | O que é dele |
+|---|---|---|
+| `big-bass` | `crates/big-bass` | BigBass, o grave sintético, e as peças de DSP que os outros módulos usam: filtros biquad, rampas de controle e detector de pico |
+| `big-clarity` | `crates/big-clarity` | BigClarity, o realce de agudos pelo 2º harmônico |
+| `big-space` | `crates/big-space` | BigSpace, a largura estéreo Mid/Side |
+| `big-cross` | `crates/big-cross` | BigCross, o crossfeed para fones |
+| `big-eq` | `crates/big-eq` | BigEq, o equalizador de seis faixas |
+| `big-loud` | `crates/big-loud` | BigLoud, o compressor e o limitador de true peak |
+| `ladspa-wrapper` | `crates/ladspa-wrapper` | A ABI LADSPA comum aos plugins: descritor, portas e pontos de entrada que capturam falhas |
+| `big-*-ladspa` | `crates/big-*-ladspa` | Um plugin LADSPA por módulo (`libbig_*.so`), que o grafo do dispositivo carrega |
+| `bigsound-daemon` | `crates/daemon` | O serviço D-Bus: controles, perfis, presets, ajustes por dispositivo, modelos de cabeça e Voz |
+| `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor` |
+| `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução |
+| `bigsound-audio` | `crates/audio` | A leitura do grafo do PipeWire para as páginas de mixer, e as escritas de volume, mudo e destino |
+| `bigsound-qa` | `crates/qa` | A cadeia inteira dos módulos em Rust, sem PipeWire, para os testes e a medida de desempenho |
+
+A configuração e os scripts do WirePlumber ficam em `configs/wireplumber/`,
+as respostas ao impulso da HRTF em `data/hrir/` e a receita do pacote em
+`pkgbuild/`.
