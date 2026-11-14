@@ -1,5 +1,6 @@
 //! Every program the daemon starts goes through here: its time and output
-//! are bounded, so a stalled audio server cannot hang D-Bus.
+//! are bounded, so a stalled audio server cannot hang D-Bus, and it inherits
+//! no descriptor besides its standard streams.
 use anyhow::{bail, Context, Result};
 use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
@@ -28,6 +29,27 @@ pub fn tool(program: &str) -> Command {
 )]
 pub fn program_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     Command::new(program)
+}
+
+/// Mark every descriptor above stderr close-on-exec in the child, so it
+/// cannot reach a file, socket or descriptor received over D-Bus that the
+/// daemon holds without `O_CLOEXEC`. Marking instead of closing keeps
+/// open the pipe on which the standard library reports a failed `exec`.
+fn close_inherited_fds(command: &mut Command) {
+    // SAFETY: the closure runs in the child between fork and exec, where
+    // only async-signal-safe calls are allowed: close_range is a system
+    // call that touches only the child's descriptor table, and
+    // `last_os_error` reads errno without allocating.
+    unsafe {
+        command.pre_exec(|| {
+            let flags = libc::CLOSE_RANGE_CLOEXEC as libc::c_int;
+            if libc::close_range(3, libc::c_uint::MAX, flags) == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::last_os_error())
+            }
+        });
+    }
 }
 
 /// Run `command` with its output captured, killing it and the processes it
@@ -93,6 +115,7 @@ fn receive<T>(rx: &mpsc::Receiver<io::Result<T>>, deadline: Instant, what: &str)
 
 fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output> {
     let deadline = Instant::now() + timeout;
+    close_inherited_fds(cmd);
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -153,6 +176,7 @@ pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMu
     loop {
         let started = Instant::now();
         let mut command = command();
+        close_inherited_fds(&mut command);
         match command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -264,6 +288,23 @@ mod tests {
     fn times_out_on_pipe_left_open() {
         let err = run(&mut sh("sleep 10 &"), Duration::from_millis(100), 100).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn child_inherits_no_extra_descriptors() {
+        // Opened without O_CLOEXEC, as zbus receives descriptors.
+        let path = std::ffi::CString::new("/dev/null").unwrap();
+        // SAFETY: `path` is a NUL-terminated string that outlives the call.
+        let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY) };
+        assert!(fd > 2);
+        let out = run(
+            &mut sh(&format!("test -e /proc/self/fd/{fd}")),
+            TIMEOUT,
+            100,
+        );
+        // SAFETY: `fd` was opened above and is closed once.
+        unsafe { libc::close(fd) };
+        assert_eq!(out.unwrap().status.code(), Some(1), "fd {fd} leaked");
     }
 
     #[test]
