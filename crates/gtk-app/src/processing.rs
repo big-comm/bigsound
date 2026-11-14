@@ -725,6 +725,11 @@ impl Processing {
         let target = targets::title(&state.profile);
         self.modified.set(state.profile_modified);
         self.show_adjusted();
+        // AdwButtonContent names the button after its label by a relation,
+        // which outranks a label, so that goes first.
+        self.status
+            .restore
+            .reset_relation(gtk::AccessibleRelation::LabelledBy);
         self.status
             .restore
             .update_property(&[gtk::accessible::Property::Label(
