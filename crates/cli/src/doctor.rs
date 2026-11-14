@@ -5,8 +5,12 @@
 
 use crate::State;
 use std::ffi::{CStr, CString};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
 
 const DROP_IN: &str = "wireplumber/wireplumber.conf.d/80-bigsound.conf";
 const SCRIPT: &str = "wireplumber/scripts/bigsound/processing.lua";
@@ -186,20 +190,72 @@ fn process_env(pid: u64, name: &str) -> Option<String> {
     })
 }
 
+/// How long `pw-dump` may take: a stalled PipeWire must not hang the doctor.
+const PW_DUMP_TIMEOUT: Duration = Duration::from_secs(5);
+/// What `pw-dump` may print, the bound the daemon gives the same tool.
+const PW_DUMP_LIMIT: usize = 4 * 1024 * 1024;
+const PW_DUMP_ERROR_LIMIT: usize = 64 * 1024;
+
 /// The objects `pw-dump` reports, or a problem saying why not.
 fn pw_dump() -> Result<Vec<serde_json::Value>, String> {
-    let output = Command::new("pw-dump")
+    let mut child = Command::new("pw-dump")
         .arg("-N")
         .env("LC_ALL", "C")
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("pw-dump: {e}"))?;
-    if !output.status.success() {
+    let stdout = capture_pipe(child.stdout.take().expect("piped stdout"), PW_DUMP_LIMIT);
+    let stderr = capture_pipe(
+        child.stderr.take().expect("piped stderr"),
+        PW_DUMP_ERROR_LIMIT,
+    );
+    let deadline = Instant::now() + PW_DUMP_TIMEOUT;
+    let received =
+        captured_by(&stdout, deadline).and_then(|out| Ok((out, captured_by(&stderr, deadline)?)));
+    if received.is_err() {
+        // It may still run, blocked on a full pipe or a silent server. An
+        // error here means it already exited, which `wait` collects.
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(|e| format!("pw-dump: {e}"))?;
+    let (stdout, stderr) = received.map_err(|e| format!("pw-dump: {e}"))?;
+    if !status.success() {
         return Err(format!(
             "pw-dump: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            String::from_utf8_lossy(&stderr).trim()
         ));
     }
-    serde_json::from_slice(&output.stdout).map_err(|e| format!("pw-dump: {e}"))
+    serde_json::from_slice(&stdout).map_err(|e| format!("pw-dump: {e}"))
+}
+
+/// What `pipe` delivers until it closes, read on a thread of its own so
+/// two pipes drain at once; an error once it passes `limit` bytes.
+fn capture_pipe(
+    pipe: impl Read + Send + 'static,
+    limit: usize,
+) -> Receiver<Result<Vec<u8>, String>> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = match pipe.take(limit as u64 + 1).read_to_end(&mut bytes) {
+            Ok(_) if bytes.len() > limit => Err(format!("printed more than {limit} bytes")),
+            Ok(_) => Ok(bytes),
+            Err(e) => Err(e.to_string()),
+        };
+        // The receiver is gone only once the doctor gave up on the run.
+        let _ = tx.send(result);
+    });
+    rx
+}
+
+fn captured_by(
+    rx: &Receiver<Result<Vec<u8>, String>>,
+    deadline: Instant,
+) -> Result<Vec<u8>, String> {
+    rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map_err(|_| format!("no answer within {} s", PW_DUMP_TIMEOUT.as_secs()))?
 }
 
 /// The process ids of PipeWire and WirePlumber, which host the graphs of
@@ -486,6 +542,15 @@ mod tests {
             "graph not run yet",
         ),
     ];
+
+    #[test]
+    fn pipe_capture_stops_past_limit() {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let at_limit = capture_pipe(std::io::Cursor::new(vec![b'x'; 4]), 4);
+        assert_eq!(captured_by(&at_limit, deadline), Ok(vec![b'x'; 4]));
+        let past_limit = capture_pipe(std::io::Cursor::new(vec![b'x'; 5]), 4);
+        assert!(captured_by(&past_limit, deadline).is_err());
+    }
 
     #[test]
     fn one_host_per_process() {
