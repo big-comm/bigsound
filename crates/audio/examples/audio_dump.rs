@@ -10,7 +10,7 @@
 
 // allow-noisy-log: the example prints the graph it reads.
 
-use bigsound_audio::{AudioConnection, AudioEvent, Graph, NodeKind};
+use bigsound_audio::{AudioConnection, AudioEvent, Graph, Node, NodeKind};
 
 fn main() {
     let audio = AudioConnection::spawn();
@@ -49,20 +49,41 @@ fn main() {
 fn dump(graph: &Graph) {
     let mut nodes: Vec<_> = graph.nodes().collect();
     nodes.sort_by_key(|node| node.id);
-    let named = |node: Option<&bigsound_audio::Node>| {
-        node.map_or_else(|| String::from("—"), |node| node.label.clone())
-    };
+    let named =
+        |node: Option<&Node>| node.map_or_else(|| String::from("—"), |node| node.label.clone());
     println!(
         "\n-- {} nós · padrão: saída {} · entrada {}",
         nodes.len(),
         named(graph.default_sink()),
         named(graph.default_source()),
     );
-    // **Every job each card can be doing, with what it gives and what it costs.**
-    // The counts are what a job costs ("sem microfone" is `0 in`), and they
-    // come from the profile's `classes`, which is the one part of a profile that
-    // cannot be read off `wpctl status`. A card in `off` prints `0 out · 0 in`,
-    // which is exactly why an HDMI output can be missing from the list above.
+    dump_profiles(graph);
+    dump_outputs(graph);
+    dump_recordings(graph);
+    for node in nodes {
+        let kind = match node.kind {
+            NodeKind::Sink => "saída  ",
+            NodeKind::Source => "entrada",
+            NodeKind::PlaybackStream => "toca   ",
+            NodeKind::CaptureStream => "grava  ",
+            NodeKind::Other => "       ",
+        };
+        let notes = notes_on(graph, node);
+        let notes = if notes.is_empty() {
+            String::new()
+        } else {
+            format!("  [{}]", notes.join(" · "))
+        };
+        println!("{:>5} {kind} {}{notes}", node.id, node.label);
+    }
+}
+
+/// **Every job each card can be doing, with what it gives and what it costs.**
+/// The counts are what a job costs ("sem microfone" is `0 in`), and they come
+/// from the profile's `classes`, which is the one part of a profile that cannot
+/// be read off `wpctl status`. A card in `off` prints `0 out · 0 in`, which is
+/// exactly why an HDMI output can be missing from the list of outputs.
+fn dump_profiles(graph: &Graph) {
     for card in graph.cards() {
         let active = graph.active_profile(card.id);
         let mut profiles: Vec<&bigsound_audio::Profile> = graph.profiles_of(card.id).collect();
@@ -79,8 +100,11 @@ fn dump(graph: &Graph) {
             );
         }
     }
-    // Where the sound CAN come out of, which is not the list of sinks: a socket
-    // the card is not using has no node.
+}
+
+/// Where the sound CAN come out of, which is not the list of sinks: a socket the
+/// card is not using has no node.
+fn dump_outputs(graph: &Graph) {
     for output in graph.outputs() {
         let card = graph
             .card(output.card)
@@ -102,6 +126,9 @@ fn dump(graph: &Graph) {
             output.description, output.route
         );
     }
+}
+
+fn dump_recordings(graph: &Graph) {
     for found in graph.recordings(bigsound_audio::OUR_APP_ID) {
         println!(
             "   GRAVANDO {:<18} de {:<10} [{}]",
@@ -116,66 +143,56 @@ fn dump(graph: &Graph) {
             found.chain.join(" → ")
         );
     }
-    for node in nodes {
-        let kind = match node.kind {
-            NodeKind::Sink => "saída  ",
-            NodeKind::Source => "entrada",
-            NodeKind::PlaybackStream => "toca   ",
-            NodeKind::CaptureStream => "grava  ",
-            NodeKind::Other => "       ",
-        };
-        let mut notes = vec![
-            match node.state {
-                bigsound_audio::NodeState::Running => "tocando",
-                bigsound_audio::NodeState::Idle => "parado",
-                bigsound_audio::NodeState::Suspended => "suspenso",
-                bigsound_audio::NodeState::Unknown => "?",
-            }
-            .to_owned(),
-        ];
-        if node.kind.is_device() && graph.is_in_use(node.id) {
-            notes.push("em uso".to_owned());
+}
+
+/// Everything the graph says about one node, each as a few words.
+fn notes_on(graph: &Graph, node: &Node) -> Vec<String> {
+    let mut notes = vec![
+        match node.state {
+            bigsound_audio::NodeState::Running => "tocando",
+            bigsound_audio::NodeState::Idle => "parado",
+            bigsound_audio::NodeState::Suspended => "suspenso",
+            bigsound_audio::NodeState::Unknown => "?",
         }
-        if graph.reads_a_monitor(node.id) {
-            notes.push("lê um monitor".to_owned());
-        }
-        if let Some(volume) = graph.volume_of(node.id) {
-            notes.push(format!(
-                "{:.0}%{}",
-                volume.percent(),
-                if volume.muted { " mudo" } else { "" }
-            ));
-        }
-        if let Some(route) = graph.route_of(node.id) {
-            notes.push(format!("rota {} ({})", route.description, route.name));
-        }
-        if let Some(device) = graph.device_of(node.id) {
-            notes.push(format!(
-                "placa {} [{}]",
-                device.description,
-                device.form_factor.as_deref().unwrap_or("sem forma")
-            ));
-        }
-        if let Some(target) = &node.target {
-            notes.push(format!("alvo {target}"));
-        }
-        if node.is_ours(bigsound_audio::OUR_APP_ID) {
-            notes.push("nosso".to_owned());
-        }
-        let upstream: Vec<&str> = graph
-            .upstream(node.id)
-            .iter()
-            .filter_map(|id| graph.node(*id))
-            .map(|node| node.label.as_str())
-            .collect();
-        if !upstream.is_empty() {
-            notes.push(format!("vem de {}", upstream.join(" ← ")));
-        }
-        let notes = if notes.is_empty() {
-            String::new()
-        } else {
-            format!("  [{}]", notes.join(" · "))
-        };
-        println!("{:>5} {kind} {}{notes}", node.id, node.label);
+        .to_owned(),
+    ];
+    if node.kind.is_device() && graph.is_in_use(node.id) {
+        notes.push("em uso".to_owned());
     }
+    if graph.reads_a_monitor(node.id) {
+        notes.push("lê um monitor".to_owned());
+    }
+    if let Some(volume) = graph.volume_of(node.id) {
+        notes.push(format!(
+            "{:.0}%{}",
+            volume.percent(),
+            if volume.muted { " mudo" } else { "" }
+        ));
+    }
+    if let Some(route) = graph.route_of(node.id) {
+        notes.push(format!("rota {} ({})", route.description, route.name));
+    }
+    if let Some(device) = graph.device_of(node.id) {
+        notes.push(format!(
+            "placa {} [{}]",
+            device.description,
+            device.form_factor.as_deref().unwrap_or("sem forma")
+        ));
+    }
+    if let Some(target) = &node.target {
+        notes.push(format!("alvo {target}"));
+    }
+    if node.is_ours(bigsound_audio::OUR_APP_ID) {
+        notes.push("nosso".to_owned());
+    }
+    let upstream: Vec<&str> = graph
+        .upstream(node.id)
+        .iter()
+        .filter_map(|id| graph.node(*id))
+        .map(|node| node.label.as_str())
+        .collect();
+    if !upstream.is_empty() {
+        notes.push(format!("vem de {}", upstream.join(" ← ")));
+    }
+    notes
 }

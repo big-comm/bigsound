@@ -69,55 +69,7 @@ impl Meter {
         of_a_sink: bool,
         levels: flume::Sender<crate::AudioEvent>,
     ) -> Result<Self, pw::Error> {
-        let mut props = pw::properties::properties! {
-            *pw::keys::MEDIA_TYPE => "Audio",
-            // **Every mark upstream documents for "this is monitoring", because
-            // the readers are not all ours.** Our own classifier is satisfied by
-            // `media.role=monitor` and the application id, and that was all this
-            // carried, so every other tool on the machine counted these taps as
-            // an application recording. Measured through the PulseAudio
-            // compatibility layer with a card open: `pactl list source-outputs`
-            // reported three streams named after the application, with
-            // `media.category = Capture`, which is exactly what pavucontrol's
-            // Recording tab, plasma-pa and GNOME's microphone indicator read. A
-            // mixer whose own level bar makes it look like a recorder is the
-            // recording list problem from the other side.
-            //
-            // `stream.monitor` is the key PipeWire documents for it and the one
-            // the Pulse layer forwards; `Monitor` is a documented value of
-            // `media.category` beside Playback and Capture. The direction is
-            // passed to `connect` explicitly below, so naming the category
-            // Monitor does not decide which way this stream runs.
-            *pw::keys::MEDIA_CATEGORY => "Monitor",
-            *pw::keys::MEDIA_ROLE => "monitor",
-            "stream.monitor" => "true",
-            // No hardware behind it, which is what the lists that separate
-            // devices from plumbing read.
-            "node.virtual" => "true",
-            *pw::keys::APP_ID => crate::OUR_APP_ID,
-            *pw::keys::APP_NAME => "BigSound",
-            *pw::keys::NODE_NAME => "bigsound.meter",
-            // Never the reason a device stays awake or a graph keeps running.
-            "node.passive" => "true",
-            "stream.dont-remix" => "true",
-            // That node or none, as pavucontrol's peak streams ask for it
-            // (`PA_STREAM_DONT_MOVE`). Without these WirePlumber moves the tap
-            // to the default output when its node goes, and turns a tap on the
-            // default output into one following the default; either way the
-            // level of another output arrives under this node.
-            "node.dont-fallback" => "true",
-            "node.dont-reconnect" => "true",
-            // **By name, not by id.** `target.object` is matched against
-            // `node.name` or `object.serial`, and a registry id is neither: the
-            // tap opened, reported no error, and sat suspended for ever because
-            // nothing linked it. Measured: the node was there and the level
-            // never moved.
-            *pw::keys::TARGET_OBJECT => target,
-        };
-        if of_a_sink {
-            // The sink's own output rather than something playing into it.
-            props.insert("stream.capture.sink", "true");
-        }
+        let props = tap_properties(target, of_a_sink);
         let stream = pw::stream::StreamRc::new(core.clone(), "bigsound.meter", props)?;
 
         let listener = stream
@@ -128,57 +80,11 @@ impl Meter {
                 sent_at: Instant::now(),
                 levels,
             })
-            .param_changed(|_, tap, id, param| {
-                let Some(param) = param.filter(|_| id == spa::param::ParamType::Format.as_raw())
-                else {
-                    return;
-                };
-                let Ok((media_type, media_subtype)) = spa::param::format_utils::parse_format(param)
-                else {
-                    return;
-                };
-                if media_type == spa::param::format::MediaType::Audio
-                    && media_subtype == spa::param::format::MediaSubtype::Raw
-                {
-                    let _ = tap.format.parse(param);
-                }
-            })
-            .process(|stream, tap| {
-                let Some(mut buffer) = stream.dequeue_buffer() else {
-                    return;
-                };
-                for data in buffer.datas_mut() {
-                    let Some(bytes) = data.data() else { continue };
-                    tap.peak = tap.peak.max(loudest(bytes));
-                }
-                if tap.sent_at.elapsed() < AT_MOST {
-                    return;
-                }
-                tap.sent_at = Instant::now();
-                let peak = std::mem::take(&mut tap.peak);
-                // Never block the audio thread on a reader that is behind: a
-                // level is worth nothing a moment later anyway.
-                let _ = tap.levels.try_send(crate::AudioEvent::Level {
-                    node: tap.node,
-                    peak,
-                });
-            })
+            .param_changed(|_, tap, id, param| tap.read_format(id, param))
+            .process(|stream, tap| tap.take_level(stream))
             .register()?;
 
-        let mut audio = spa::param::audio::AudioInfoRaw::new();
-        audio.set_format(spa::param::audio::AudioFormat::F32LE);
-        let object = spa::pod::Object {
-            type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
-            id: spa::param::ParamType::EnumFormat.as_raw(),
-            properties: audio.into(),
-        };
-        let bytes = spa::pod::serialize::PodSerializer::serialize(
-            std::io::Cursor::new(Vec::new()),
-            &spa::pod::Value::Object(object),
-        )
-        .map_err(|_| pw::Error::CreationFailed)?
-        .0
-        .into_inner();
+        let bytes = f32_format()?;
         let Some(pod) = spa::pod::Pod::from_bytes(&bytes) else {
             return Err(pw::Error::CreationFailed);
         };
@@ -196,6 +102,120 @@ impl Meter {
             _stream: stream,
         })
     }
+}
+
+impl Tap {
+    /// The format the stream settled on, which says how to read its buffers.
+    fn read_format(&mut self, id: u32, param: Option<&spa::pod::Pod>) {
+        let Some(param) = param.filter(|_| id == spa::param::ParamType::Format.as_raw()) else {
+            return;
+        };
+        let Ok((media_type, media_subtype)) = spa::param::format_utils::parse_format(param) else {
+            return;
+        };
+        if media_type == spa::param::format::MediaType::Audio
+            && media_subtype == spa::param::format::MediaSubtype::Raw
+        {
+            let _ = self.format.parse(param);
+        }
+    }
+
+    /// One quantum, on the realtime thread: track the peak, and send it up at
+    /// most every [`AT_MOST`].
+    fn take_level(&mut self, stream: &pw::stream::Stream) {
+        let Some(mut buffer) = stream.dequeue_buffer() else {
+            return;
+        };
+        for data in buffer.datas_mut() {
+            let Some(bytes) = data.data() else { continue };
+            self.peak = self.peak.max(loudest(bytes));
+        }
+        if self.sent_at.elapsed() < AT_MOST {
+            return;
+        }
+        self.sent_at = Instant::now();
+        let peak = std::mem::take(&mut self.peak);
+        // Never block the audio thread on a reader that is behind: a
+        // level is worth nothing a moment later anyway.
+        let _ = self.levels.try_send(crate::AudioEvent::Level {
+            node: self.node,
+            peak,
+        });
+    }
+}
+
+/// What a tap says about itself, on `target`, from its sink's monitor when
+/// `of_a_sink`.
+fn tap_properties(target: &str, of_a_sink: bool) -> pw::properties::PropertiesBox {
+    let mut props = pw::properties::properties! {
+        *pw::keys::MEDIA_TYPE => "Audio",
+        // **Every mark upstream documents for "this is monitoring", because
+        // the readers are not all ours.** Our own classifier is satisfied by
+        // `media.role=monitor` and the application id, and that was all this
+        // carried, so every other tool on the machine counted these taps as
+        // an application recording. Measured through the PulseAudio
+        // compatibility layer with a card open: `pactl list source-outputs`
+        // reported three streams named after the application, with
+        // `media.category = Capture`, which is exactly what pavucontrol's
+        // Recording tab, plasma-pa and GNOME's microphone indicator read. A
+        // mixer whose own level bar makes it look like a recorder is the
+        // recording list problem from the other side.
+        //
+        // `stream.monitor` is the key PipeWire documents for it and the one
+        // the Pulse layer forwards; `Monitor` is a documented value of
+        // `media.category` beside Playback and Capture. The direction is
+        // passed to `connect` explicitly below, so naming the category
+        // Monitor does not decide which way this stream runs.
+        *pw::keys::MEDIA_CATEGORY => "Monitor",
+        *pw::keys::MEDIA_ROLE => "monitor",
+        "stream.monitor" => "true",
+        // No hardware behind it, which is what the lists that separate
+        // devices from plumbing read.
+        "node.virtual" => "true",
+        *pw::keys::APP_ID => crate::OUR_APP_ID,
+        *pw::keys::APP_NAME => "BigSound",
+        *pw::keys::NODE_NAME => "bigsound.meter",
+        // Never the reason a device stays awake or a graph keeps running.
+        "node.passive" => "true",
+        "stream.dont-remix" => "true",
+        // That node or none, as pavucontrol's peak streams ask for it
+        // (`PA_STREAM_DONT_MOVE`). Without these WirePlumber moves the tap
+        // to the default output when its node goes, and turns a tap on the
+        // default output into one following the default; either way the
+        // level of another output arrives under this node.
+        "node.dont-fallback" => "true",
+        "node.dont-reconnect" => "true",
+        // **By name, not by id.** `target.object` is matched against
+        // `node.name` or `object.serial`, and a registry id is neither: the
+        // tap opened, reported no error, and sat suspended for ever because
+        // nothing linked it. Measured: the node was there and the level
+        // never moved.
+        *pw::keys::TARGET_OBJECT => target,
+    };
+    if of_a_sink {
+        // The sink's own output rather than something playing into it.
+        props.insert("stream.capture.sink", "true");
+    }
+    props
+}
+
+/// The one format a tap accepts: 32-bit float, so the peak is a comparison.
+fn f32_format() -> Result<Vec<u8>, pw::Error> {
+    let mut audio = spa::param::audio::AudioInfoRaw::new();
+    audio.set_format(spa::param::audio::AudioFormat::F32LE);
+    let object = spa::pod::Object {
+        type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
+        id: spa::param::ParamType::EnumFormat.as_raw(),
+        properties: audio.into(),
+    };
+    let bytes = spa::pod::serialize::PodSerializer::serialize(
+        std::io::Cursor::new(Vec::new()),
+        &spa::pod::Value::Object(object),
+    )
+    .map_err(|_| pw::Error::CreationFailed)?
+    .0
+    .into_inner();
+    Ok(bytes)
 }
 
 /// The loudest sample in a buffer of 32-bit floats.
