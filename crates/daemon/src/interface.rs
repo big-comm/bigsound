@@ -142,17 +142,19 @@ impl BigSoundService {
         .await
     }
 
-    /// Write the preset file of profile `name`, or of the settings in use
-    /// for "", into `file`, a regular file open for writing, which it
-    /// replaces from the start. The client writes into a file of its own
-    /// (a temporary one it renames into place keeps the old file whole).
+    /// Write the preset file of profile `name`, or for "" of the settings
+    /// in use, named `preset_name` ("" for a profile, which keeps its own),
+    /// into `file`, a regular file open for writing, which it replaces
+    /// from the start. The client writes into a file of its own (a
+    /// temporary one it renames into place keeps the old file whole).
     async fn export_profile_file(
         &self,
         name: String,
+        preset_name: String,
         file: zbus::OwnedFd,
     ) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
-            let json = inner.export_profile(&name)?;
+            let json = inner.export_profile(&name, &preset_name)?;
             write_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)), &json)
         })
         .await

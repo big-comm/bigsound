@@ -79,9 +79,11 @@
 //!   GetHeadModelFile(id) → fd    → the SOFA file of a loaded head model
 //!   ImportProfileFile(fd) → name → ImportProfile for a file, which may
 //!                                  carry a SOFA file
-//!   ExportProfileFile(name, fd)  → write the preset file of a profile, or of
-//!                                  the settings in use for "", SOFA file
-//!                                  included, into a regular file
+//!   ExportProfileFile(name, preset_name, fd)
+//!                                → write the preset file of a profile, or
+//!                                  for "" of the settings in use, named
+//!                                  preset_name ("" for a profile), SOFA
+//!                                  file included, into a regular file
 //!   property ActiveProfile
 //! ```
 

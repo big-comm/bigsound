@@ -272,11 +272,17 @@ impl Client {
         daemon::load_head_model(&self.connected()?, path).await
     }
 
-    /// Write the preset file of `name`, or of the settings in use for "",
-    /// into the regular file open at `file`, after the queued writes.
-    pub async fn export_file(&self, name: &str, file: zbus::OwnedFd) -> zbus::Result<()> {
+    /// Write the preset file of `name`, or for "" of the settings in use
+    /// named `preset_name`, into the regular file open at `file`, after
+    /// the queued writes.
+    pub async fn export_file(
+        &self,
+        name: &str,
+        preset_name: &str,
+        file: zbus::OwnedFd,
+    ) -> zbus::Result<()> {
         self.settled().await;
-        daemon::export_profile_file(&self.connected()?, name, file).await
+        daemon::export_profile_file(&self.connected()?, name, preset_name, file).await
     }
 
     /// Add the preset the file open at `file` holds; the name it took.

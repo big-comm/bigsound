@@ -50,7 +50,7 @@ valor de `depth`.
 | `bigsound profile rename <antigo> <novo>` | Renomeia um preset. |
 | `bigsound profile import <arquivo>` | Adiciona o preset que um arquivo contém e mostra o nome que ele recebeu. |
 | `bigsound profile export <nome> <arquivo>` | Grava um perfil ou preset num arquivo de preset, com o arquivo SOFA do modelo de cabeça, para `profile import` neste ou em outro computador. |
-| `bigsound profile export --current <arquivo>` | Grava os ajustes em uso, sem precisar salvá-los antes como preset. |
+| `bigsound profile export --current [--name <nome>] <arquivo>` | Grava os ajustes em uso, sem precisar salvá-los antes como preset. No arquivo, o preset se chama `<nome>`, ou `Current settings` sem `--name`; a janela usa "Ajustes atuais". |
 | `bigsound profile delete <nome>` | Apaga um preset. Os perfis incluídos não se apagam. |
 
 `profile export` só cria um arquivo novo: se o arquivo já existe, mesmo como
@@ -61,7 +61,7 @@ documento: um preset não guarda nada secreto.
 
 ```sh
 bigsound profile export Rock ~/rock.bigsound.json
-bigsound profile export --current ~/meu-som.bigsound.json --force
+bigsound profile export --current --name "Meu som" ~/meu-som.bigsound.json --force
 ```
 
 ## Dispositivos
@@ -94,4 +94,4 @@ colchetes.
 |---|---|
 | 0 | O comando fez o que pediu, ou `bigsound doctor` não achou problema. |
 | 1 | O serviço não respondeu ou recusou o pedido (a mensagem diz o motivo), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
-| 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois). A mensagem mostra o uso certo. |
+| 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |

@@ -198,10 +198,15 @@ fn next_name(state: &State) -> String {
 }
 
 /// Have the daemon write the preset file of `name` ("" for the settings in
-/// use, SOFA file included) to `path`. It fills a new file beside `path`,
-/// which replaces it once complete and on disk, so a failure leaves the
-/// old file whole. Why it failed, else.
-async fn write_preset(client: &Client, name: &str, path: PathBuf) -> Result<(), String> {
+/// use, named `preset_name`), SOFA file included, to `path`. It fills a new
+/// file beside `path`, which replaces it once complete and on disk, so a
+/// failure leaves the old file whole. Why it failed, else.
+async fn write_preset(
+    client: &Client,
+    name: &str,
+    preset_name: &str,
+    path: PathBuf,
+) -> Result<(), String> {
     let partial = path.with_added_extension(format!("{}.part", std::process::id()));
     let created = {
         let partial = partial.clone();
@@ -219,7 +224,11 @@ async fn write_preset(client: &Client, name: &str, path: PathBuf) -> Result<(), 
     };
     let (file, daemon) = created;
     let written = client
-        .export_file(name, zbus::OwnedFd::from(OwnedFd::from(daemon)))
+        .export_file(
+            name,
+            preset_name,
+            zbus::OwnedFd::from(OwnedFd::from(daemon)),
+        )
         .await
         .map_err(|error| cause(&error));
     gio::spawn_blocking(move || {
@@ -579,7 +588,13 @@ impl Presets {
                     tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri());
                 return show_error(&opener, &tr("Could not export the preset"), &reason);
             };
-            match write_preset(&client, name.as_deref().unwrap_or_default(), path).await {
+            // The settings in use take their name in the file from the window,
+            // in the person's language; a preset keeps its own.
+            let (name, preset_name) = match &name {
+                Some(name) => (name.as_str(), ""),
+                None => ("", shown.as_str()),
+            };
+            match write_preset(&client, name, preset_name, path).await {
                 Ok(()) => {
                     let base = |file: &gio::File| {
                         file.basename()

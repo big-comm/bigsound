@@ -206,15 +206,18 @@ pub async fn load_head_model(proxy: &Proxy<'_>, path: &str) -> zbus::Result<Stri
     proxy.call("LoadHeadModel", &(path,)).await
 }
 
-/// Write the preset file of `name`, or of the settings in use for "", with
-/// the SOFA file its head model names, into the regular file open at
-/// `file`.
+/// Write the preset file of `name`, or for "" of the settings in use named
+/// `preset_name` ("" for a profile), with the SOFA file its head model
+/// names, into the regular file open at `file`.
 pub async fn export_profile_file(
     proxy: &Proxy<'_>,
     name: &str,
+    preset_name: &str,
     file: zbus::OwnedFd,
 ) -> zbus::Result<()> {
-    proxy.call("ExportProfileFile", &(name, file)).await
+    proxy
+        .call("ExportProfileFile", &(name, preset_name, file))
+        .await
 }
 
 /// Add the preset the file open at `file` holds; the name it took.
