@@ -410,57 +410,21 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
     let mut profiles = Vec::new();
     let mut devices = Vec::new();
     for property in &object.properties {
-        match property.key {
-            spa::sys::SPA_PARAM_ROUTE_index => index = as_int(&property.value),
-            spa::sys::SPA_PARAM_ROUTE_device => device = as_int(&property.value),
-            spa::sys::SPA_PARAM_ROUTE_priority => {
-                priority = as_int(&property.value).unwrap_or(0);
+        let value = &property.value;
+        match (property.key, value) {
+            (spa::sys::SPA_PARAM_ROUTE_index, _) => index = as_int(value),
+            (spa::sys::SPA_PARAM_ROUTE_device, _) => device = as_int(value),
+            (spa::sys::SPA_PARAM_ROUTE_priority, _) => priority = as_int(value).unwrap_or(0),
+            (spa::sys::SPA_PARAM_ROUTE_available, _) => available = as_availability(value),
+            (spa::sys::SPA_PARAM_ROUTE_profiles, _) => profiles = as_ints(value),
+            (spa::sys::SPA_PARAM_ROUTE_devices, _) => devices = as_ints(value),
+            (spa::sys::SPA_PARAM_ROUTE_direction, _) => direction = as_direction(value),
+            (spa::sys::SPA_PARAM_ROUTE_name, Value::String(text)) => name = text.clone(),
+            (spa::sys::SPA_PARAM_ROUTE_description, Value::String(text)) => {
+                description = text.clone();
             }
-            spa::sys::SPA_PARAM_ROUTE_available => available = as_availability(&property.value),
-            spa::sys::SPA_PARAM_ROUTE_profiles => profiles = as_ints(&property.value),
-            spa::sys::SPA_PARAM_ROUTE_devices => devices = as_ints(&property.value),
-            spa::sys::SPA_PARAM_ROUTE_direction => {
-                direction = match &property.value {
-                    Value::Id(id) => match id.0 {
-                        spa::sys::SPA_DIRECTION_INPUT => Some(PortDirection::Input),
-                        spa::sys::SPA_DIRECTION_OUTPUT => Some(PortDirection::Output),
-                        _ => None,
-                    },
-                    _ => None,
-                }
-            }
-            spa::sys::SPA_PARAM_ROUTE_name => {
-                if let Value::String(text) = &property.value {
-                    name = text.clone();
-                }
-            }
-            spa::sys::SPA_PARAM_ROUTE_description => {
-                if let Value::String(text) = &property.value {
-                    description = text.clone();
-                }
-            }
-            spa::sys::SPA_PARAM_ROUTE_props => {
-                if let Value::Object(props) = &property.value {
-                    volume = volume_from_props(props);
-                    for inner in &props.properties {
-                        match (inner.key, &inner.value) {
-                            (spa::sys::SPA_PROP_latencyOffsetNsec, Value::Long(nanos)) => {
-                                latency_offset_ns = *nanos;
-                            }
-                            (
-                                spa::sys::SPA_PROP_iec958Codecs,
-                                Value::ValueArray(ValueArray::Id(ids)),
-                            ) => {
-                                codecs = Some(
-                                    ids.iter()
-                                        .filter_map(|id| Iec958Codec::from_spa(id.0))
-                                        .collect(),
-                                );
-                            }
-                            _ => {}
-                        }
-                    }
-                }
+            (spa::sys::SPA_PARAM_ROUTE_props, Value::Object(props)) => {
+                (volume, latency_offset_ns, codecs) = route_props(props);
             }
             _ => {}
         }
@@ -479,6 +443,40 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
         latency_offset_ns,
         codecs,
     })
+}
+
+/// What a route's `props` say: its level, the delay it adds, and the formats it
+/// passes through when it is a socket that can.
+fn route_props(props: &Object) -> (Volume, i64, Option<Vec<Iec958Codec>>) {
+    let mut latency_offset_ns = 0;
+    let mut codecs = None;
+    for inner in &props.properties {
+        match (inner.key, &inner.value) {
+            (spa::sys::SPA_PROP_latencyOffsetNsec, Value::Long(nanos)) => {
+                latency_offset_ns = *nanos;
+            }
+            (spa::sys::SPA_PROP_iec958Codecs, Value::ValueArray(ValueArray::Id(ids))) => {
+                codecs = Some(
+                    ids.iter()
+                        .filter_map(|id| Iec958Codec::from_spa(id.0))
+                        .collect(),
+                );
+            }
+            _ => {}
+        }
+    }
+    (volume_from_props(props), latency_offset_ns, codecs)
+}
+
+fn as_direction(value: &Value) -> Option<PortDirection> {
+    match value {
+        Value::Id(id) => match id.0 {
+            spa::sys::SPA_DIRECTION_INPUT => Some(PortDirection::Input),
+            spa::sys::SPA_DIRECTION_OUTPUT => Some(PortDirection::Output),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The level inside a `Props` object, wherever it came from: a Route's

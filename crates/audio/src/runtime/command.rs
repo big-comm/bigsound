@@ -12,6 +12,7 @@ use pw::spa::param::ParamType;
 use super::watch::write_system_sounds;
 use super::{AudioCommand, Building, Watched, with_metadata};
 use crate::graph::{GlobalId, NodeKind, PortDirection};
+use crate::route::{Iec958Codec, Volume};
 use crate::{bluetooth_codec, profile, route};
 
 /// Carry out one intention, or say in the log why it went nowhere.
@@ -20,32 +21,11 @@ use crate::{bluetooth_codec, profile, route};
 /// from when the command was made: a card unplugged between the click and the
 /// write leaves nothing to write to, and that is a log line, not a crash.
 pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
+    if let Some((level, change)) = level_change(command) {
+        change_level(building, level, &change);
+        return;
+    }
     match command {
-        AudioCommand::SetVolume { node, percent } => {
-            let level = {
-                let graph = building.graph.borrow();
-                graph
-                    .volume_of(*node)
-                    .map(|volume| volume.at_percent(*percent))
-            };
-            match level {
-                Some(level) => write_level(building, *node, &level),
-                None => log::info!("audio: node {node} has no level to set"),
-            }
-        }
-        AudioCommand::SetMuted { node, muted } => {
-            let level = {
-                let graph = building.graph.borrow();
-                graph.volume_of(*node).map(|volume| crate::Volume {
-                    muted: *muted,
-                    ..volume.clone()
-                })
-            };
-            match level {
-                Some(level) => write_level(building, *node, &level),
-                None => log::info!("audio: node {node} cannot be muted"),
-            }
-        }
         AudioCommand::SetDefaultSink { node } => write_default(building, *node, "sink"),
         AudioCommand::SetDefaultSource { node } => write_default(building, *node, "source"),
         AudioCommand::PlayOn { stream, device } => {
@@ -59,148 +39,216 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 &[NodeKind::Source, NodeKind::Sink],
             );
         }
-        AudioCommand::WatchLevels { nodes } => {
-            let core = building.core.borrow().clone();
-            match core {
-                Some(core) => {
-                    building
-                        .meters
-                        .keep(&core, &building.graph.borrow(), nodes, &building.events)
-                }
-                None => building.meters.clear(),
-            }
-        }
+        AudioCommand::WatchLevels { nodes } => watch_levels(building, nodes),
         AudioCommand::ChooseOutput { card, route } => choose_route(building, *card, *route),
         AudioCommand::ChooseProfile { card, profile } => {
             choose_profile(building, *card, *profile);
         }
-        AudioCommand::SetChannels { node, channels } => {
-            let level = building
-                .graph
-                .borrow()
-                .volume_of(*node)
-                .map(|volume| volume.with_channels(channels));
-            match level {
-                Some(level) => write_level(building, *node, &level),
-                None => log::info!("audio: node {node} has no level to set"),
-            }
-        }
         AudioCommand::SetLatencyOffset { card, route, nanos } => {
-            let socket = building.graph.borrow().active_route(*card, *route).cloned();
-            let watched = building.watched.borrow();
-            match (socket, watched.get(card)) {
-                (Some(socket), Some(Watched::Device { proxy, .. })) => write_param(
-                    proxy,
-                    ParamType::Route,
-                    route::route_latency_pod(&socket, *nanos),
-                ),
-                _ => log::info!("audio: card {card} is not using socket {route}"),
-            }
+            set_latency_offset(building, *card, *route, *nanos);
         }
         AudioCommand::SetFormats {
             card,
             route,
             codecs,
-        } => {
-            let socket = building
-                .graph
-                .borrow()
-                .active_route(*card, *route)
-                .filter(|socket| socket.codecs.is_some())
-                .cloned();
-            let watched = building.watched.borrow();
-            match (socket, watched.get(card)) {
-                (Some(socket), Some(Watched::Device { proxy, .. })) => write_param(
-                    proxy,
-                    ParamType::Route,
-                    route::route_codecs_pod(&socket, codecs),
-                ),
-                _ => log::info!("audio: card {card} has no passthrough socket {route}"),
-            }
-        }
+        } => set_formats(building, *card, *route, codecs),
         AudioCommand::SetBluetoothCodec { card, codec } => {
-            let offered = building
-                .graph
-                .borrow()
-                .bluetooth_codecs(*card)
-                .iter()
-                .any(|known| known.id == *codec);
-            let watched = building.watched.borrow();
-            match (offered, watched.get(card)) {
-                (true, Some(Watched::Device { proxy, .. })) => write_param(
-                    proxy,
-                    ParamType::Props,
-                    bluetooth_codec::bluetooth_codec_pod(*codec),
-                ),
-                _ => log::info!("audio: card {card} does not offer codec {codec}"),
-            }
+            set_bluetooth_codec(building, *card, *codec);
         }
-        // The persistent object is the one `wpctl settings --save` writes:
-        // WirePlumber stores it and copies it into `sm-settings`, which is what
-        // its scripts and this crate read.
-        AudioCommand::SetSetting { key, value } => {
-            with_metadata(building, "persistent-sm-settings", |metadata| {
-                metadata.set_property(
-                    0,
-                    key,
-                    Some("Spa:String:JSON"),
-                    Some(if *value { "true" } else { "false" }),
-                );
-            });
-        }
-        AudioCommand::SetMonitorVolume { node, percent } => {
-            let level = building
-                .graph
-                .borrow()
-                .monitor_volume_of(*node)
-                .map(|volume| volume.at_percent(*percent));
-            write_monitor(building, *node, level);
-        }
-        AudioCommand::SetMonitorMuted { node, muted } => {
-            let level = building
-                .graph
-                .borrow()
-                .monitor_volume_of(*node)
-                .map(|volume| crate::Volume {
-                    muted: *muted,
-                    ..volume.clone()
-                });
-            write_monitor(building, *node, level);
-        }
-        AudioCommand::SetMonitorChannels { node, channels } => {
-            let level = building
-                .graph
-                .borrow()
-                .monitor_volume_of(*node)
-                .map(|volume| volume.with_channels(channels));
-            write_monitor(building, *node, level);
-        }
-        AudioCommand::SetSystemSoundsVolume { percent } => {
-            let level = building.graph.borrow().system_sounds();
-            write_system_sounds(building, level.map(|volume| volume.at_percent(*percent)));
-        }
-        AudioCommand::SetSystemSoundsMuted { muted } => {
-            let level = building.graph.borrow().system_sounds();
-            write_system_sounds(
-                building,
-                level.map(|volume| crate::Volume {
-                    muted: *muted,
-                    ..volume
-                }),
-            );
-        }
-        AudioCommand::SetSystemSoundsChannels { channels } => {
-            let level = building.graph.borrow().system_sounds();
-            write_system_sounds(building, level.map(|volume| volume.with_channels(channels)));
-        }
+        AudioCommand::SetSetting { key, value } => set_setting(building, key, *value),
         AudioCommand::TestTone { device, position } => test_tone(building, *device, *position),
         AudioCommand::End { node } => {
             if let Some(registry) = building.registry.borrow().as_ref() {
                 let _ = registry.destroy_global(*node);
             }
         }
-        AudioCommand::Shutdown => {}
+        // Changed above, by `level_change`.
+        AudioCommand::SetVolume { .. }
+        | AudioCommand::SetMuted { .. }
+        | AudioCommand::SetChannels { .. }
+        | AudioCommand::SetMonitorVolume { .. }
+        | AudioCommand::SetMonitorMuted { .. }
+        | AudioCommand::SetMonitorChannels { .. }
+        | AudioCommand::SetSystemSoundsVolume { .. }
+        | AudioCommand::SetSystemSoundsMuted { .. }
+        | AudioCommand::SetSystemSoundsChannels { .. }
+        | AudioCommand::Shutdown => {}
     }
+}
+
+/// A level a command can change.
+enum Level {
+    /// A node's own, or its card route's for a node that belongs to a card.
+    Node(GlobalId),
+    /// What a node's monitor ports pass on.
+    Monitor(GlobalId),
+    /// The notification sounds', kept by the session manager.
+    SystemSounds,
+}
+
+/// What a command does to the level it names.
+enum LevelChange<'a> {
+    /// To this percentage, keeping the balance.
+    Percent(f64),
+    Muted(bool),
+    /// These linear levels, one per channel.
+    Channels(&'a [f32]),
+}
+
+impl LevelChange<'_> {
+    fn applied_to(&self, volume: &Volume) -> Volume {
+        match self {
+            Self::Percent(percent) => volume.at_percent(*percent),
+            Self::Muted(muted) => Volume {
+                muted: *muted,
+                ..volume.clone()
+            },
+            Self::Channels(channels) => volume.with_channels(channels),
+        }
+    }
+}
+
+/// The level `command` changes and how, or `None` for a command about
+/// anything else.
+fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
+    use LevelChange::{Channels, Muted, Percent};
+    Some(match command {
+        AudioCommand::SetVolume { node, percent } => (Level::Node(*node), Percent(*percent)),
+        AudioCommand::SetMuted { node, muted } => (Level::Node(*node), Muted(*muted)),
+        AudioCommand::SetChannels { node, channels } => (Level::Node(*node), Channels(channels)),
+        AudioCommand::SetMonitorVolume { node, percent } => {
+            (Level::Monitor(*node), Percent(*percent))
+        }
+        AudioCommand::SetMonitorMuted { node, muted } => (Level::Monitor(*node), Muted(*muted)),
+        AudioCommand::SetMonitorChannels { node, channels } => {
+            (Level::Monitor(*node), Channels(channels))
+        }
+        AudioCommand::SetSystemSoundsVolume { percent } => (Level::SystemSounds, Percent(*percent)),
+        AudioCommand::SetSystemSoundsMuted { muted } => (Level::SystemSounds, Muted(*muted)),
+        AudioCommand::SetSystemSoundsChannels { channels } => {
+            (Level::SystemSounds, Channels(channels))
+        }
+        AudioCommand::SetDefaultSink { .. }
+        | AudioCommand::SetDefaultSource { .. }
+        | AudioCommand::PlayOn { .. }
+        | AudioCommand::RecordFrom { .. }
+        | AudioCommand::WatchLevels { .. }
+        | AudioCommand::ChooseOutput { .. }
+        | AudioCommand::ChooseProfile { .. }
+        | AudioCommand::SetLatencyOffset { .. }
+        | AudioCommand::SetFormats { .. }
+        | AudioCommand::SetBluetoothCodec { .. }
+        | AudioCommand::SetSetting { .. }
+        | AudioCommand::TestTone { .. }
+        | AudioCommand::End { .. }
+        | AudioCommand::Shutdown => return None,
+    })
+}
+
+/// Write `change` to `level`, or log that there is no such level to change.
+fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
+    match level {
+        Level::Node(node) => {
+            let changed = building
+                .graph
+                .borrow()
+                .volume_of(node)
+                .map(|volume| change.applied_to(volume));
+            match (changed, change) {
+                (Some(changed), _) => write_level(building, node, &changed),
+                (None, LevelChange::Muted(_)) => log::info!("audio: node {node} cannot be muted"),
+                (None, _) => log::info!("audio: node {node} has no level to set"),
+            }
+        }
+        Level::Monitor(node) => {
+            let changed = building
+                .graph
+                .borrow()
+                .monitor_volume_of(node)
+                .map(|volume| change.applied_to(volume));
+            write_monitor(building, node, changed);
+        }
+        Level::SystemSounds => {
+            let kept = building.graph.borrow().system_sounds();
+            write_system_sounds(building, kept.map(|volume| change.applied_to(&volume)));
+        }
+    }
+}
+
+/// Meter exactly `nodes`, on the live connection; with none, nothing.
+fn watch_levels(building: &Building, nodes: &[(GlobalId, bool)]) {
+    let core = building.core.borrow().clone();
+    match core {
+        Some(core) => {
+            building
+                .meters
+                .keep(&core, &building.graph.borrow(), nodes, &building.events)
+        }
+        None => building.meters.clear(),
+    }
+}
+
+fn set_latency_offset(building: &Building, card: GlobalId, route: i32, nanos: i64) {
+    let socket = building.graph.borrow().active_route(card, route).cloned();
+    let watched = building.watched.borrow();
+    match (socket, watched.get(&card)) {
+        (Some(socket), Some(Watched::Device { proxy, .. })) => write_param(
+            proxy,
+            ParamType::Route,
+            route::route_latency_pod(&socket, nanos),
+        ),
+        _ => log::info!("audio: card {card} is not using socket {route}"),
+    }
+}
+
+fn set_formats(building: &Building, card: GlobalId, route: i32, codecs: &[Iec958Codec]) {
+    let socket = building
+        .graph
+        .borrow()
+        .active_route(card, route)
+        .filter(|socket| socket.codecs.is_some())
+        .cloned();
+    let watched = building.watched.borrow();
+    match (socket, watched.get(&card)) {
+        (Some(socket), Some(Watched::Device { proxy, .. })) => write_param(
+            proxy,
+            ParamType::Route,
+            route::route_codecs_pod(&socket, codecs),
+        ),
+        _ => log::info!("audio: card {card} has no passthrough socket {route}"),
+    }
+}
+
+fn set_bluetooth_codec(building: &Building, card: GlobalId, codec: u32) {
+    let offered = building
+        .graph
+        .borrow()
+        .bluetooth_codecs(card)
+        .iter()
+        .any(|known| known.id == codec);
+    let watched = building.watched.borrow();
+    match (offered, watched.get(&card)) {
+        (true, Some(Watched::Device { proxy, .. })) => write_param(
+            proxy,
+            ParamType::Props,
+            bluetooth_codec::bluetooth_codec_pod(codec),
+        ),
+        _ => log::info!("audio: card {card} does not offer codec {codec}"),
+    }
+}
+
+/// The persistent object is the one `wpctl settings --save` writes: WirePlumber
+/// stores it and copies it into `sm-settings`, which is what its scripts and
+/// this crate read.
+fn set_setting(building: &Building, key: &str, value: bool) {
+    with_metadata(building, "persistent-sm-settings", |metadata| {
+        metadata.set_property(
+            0,
+            key,
+            Some("Spa:String:JSON"),
+            Some(if value { "true" } else { "false" }),
+        );
+    });
 }
 
 /// Start a tone on one channel of one output, in place of any still playing.
@@ -242,7 +290,7 @@ fn test_tone(building: &Building, device: GlobalId, position: u32) {
 
 /// Put a level on a node's monitor ports, which every node keeps in its own
 /// `Props`, a card's included.
-fn write_monitor(building: &Building, node: GlobalId, level: Option<crate::Volume>) {
+fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
     let Some(level) = level else {
         log::info!("audio: node {node} has no monitor level to set");
         return;
@@ -267,7 +315,7 @@ fn write_monitor(building: &Building, node: GlobalId, level: Option<crate::Volum
 /// Writing `Props` to an ALSA sink is accepted by the server and applies a
 /// software gain on top of a mixer control nobody moved, which is a slider that
 /// works once and then disagrees with everything else on the machine.
-fn write_level(building: &Rc<Building>, node: GlobalId, level: &crate::Volume) {
+fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
     let route = building.graph.borrow().route_of(node).cloned();
     let watched = building.watched.borrow();
     if let Some(route) = route {

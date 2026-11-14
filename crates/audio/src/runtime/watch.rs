@@ -8,10 +8,11 @@ use std::rc::Rc;
 
 use pipewire as pw;
 use pw::spa::param::ParamType;
+use pw::spa::pod::Pod;
 use pw::spa::utils::dict::DictRef;
 
 use super::{Building, Watched, read_device, read_node, with_metadata};
-use crate::graph::NodeState;
+use crate::graph::{GlobalId, NodeState};
 use crate::{bluetooth_codec, profile, route};
 
 /// Follow a node's own level. Streams and virtual nodes keep it here; a node
@@ -38,77 +39,14 @@ pub(super) fn watch_node(
         .info({
             let building = building.clone();
             let core = core.clone();
-            move |info| {
-                // What it is doing arrives in its own event, and separately from
-                // the properties: the two masks are read one after the other and
-                // neither may blank the other.
-                if info.change_mask().contains(pw::node::NodeChangeMask::STATE) {
-                    let state = match info.state() {
-                        pw::node::NodeState::Running => NodeState::Running,
-                        pw::node::NodeState::Idle => NodeState::Idle,
-                        pw::node::NodeState::Suspended => NodeState::Suspended,
-                        _ => NodeState::Unknown,
-                    };
-                    let mut graph = building.graph.borrow_mut();
-                    if graph.node(id).map(|node| node.state) != Some(state) {
-                        graph.set_state(id, state);
-                        drop(graph);
-                        building.changed(&core);
-                    }
-                }
-                // **Only when the mask says so.** An info event fires for a
-                // state change too, and then `props()` is empty rather than
-                // unchanged: rebuilding the node from it would wipe the name of
-                // every device the moment anything was written.
-                if !info.change_mask().contains(pw::node::NodeChangeMask::PROPS) {
-                    return;
-                }
-                let Some(props) = info.props() else { return };
-                let mut fresh = building.with_process(read_node(id, props));
-                // This is the event the rest of the node comes in; from here on
-                // its absences mean something.
-                fresh.described = true;
-                // Replacing the node wholesale would put every device back to
-                // Unknown whenever anything about it changed name.
-                fresh.state = building
-                    .graph
-                    .borrow()
-                    .node(id)
-                    .map_or(NodeState::Unknown, |node| node.state);
-                let mut graph = building.graph.borrow_mut();
-                if graph.node(id) == Some(&fresh) {
-                    return;
-                }
-                graph.upsert_node(fresh);
-                drop(graph);
-                building.changed(&core);
-            }
+            move |info| read_node_info(&building, &core, id, info)
         })
         .param({
             let building = building.clone();
             let core = core.clone();
             move |_seq, kind, _index, _next, param| {
-                let Some(param) = param.filter(|_| kind == ParamType::Props) else {
-                    return;
-                };
-                let monitor = route::monitor_volume_from_pod(param).is_some_and(|volume| {
-                    building.graph.borrow_mut().set_monitor_volume(id, volume)
-                });
-                if monitor {
-                    building.changed(&core);
-                }
-                // A `Props` with no `channelVolumes` is not a level of zero; it
-                // is a node that does not keep one. Storing it would draw a
-                // slider at the bottom under a device that is playing.
-                let Some(volume) =
-                    route::volume_from_pod(param).filter(|volume| !volume.channels.is_empty())
-                else {
-                    return;
-                };
-                // Props come again for keys that are not the level, and each
-                // change republishes the whole graph.
-                if building.graph.borrow_mut().set_volume(id, volume) {
-                    building.changed(&core);
+                if let Some(param) = param.filter(|_| kind == ParamType::Props) {
+                    read_node_props(&building, &core, id, param);
                 }
             }
         })
@@ -125,6 +63,79 @@ pub(super) fn watch_node(
             proxy: node,
         },
     );
+}
+
+/// A node's info event: what it is doing, and everything it says about itself.
+fn read_node_info(
+    building: &Building,
+    core: &pw::core::CoreRc,
+    id: GlobalId,
+    info: &pw::node::NodeInfoRef,
+) {
+    // What it is doing arrives in its own event, and separately from the
+    // properties: the two masks are read one after the other and neither may
+    // blank the other.
+    if info.change_mask().contains(pw::node::NodeChangeMask::STATE) {
+        let state = match info.state() {
+            pw::node::NodeState::Running => NodeState::Running,
+            pw::node::NodeState::Idle => NodeState::Idle,
+            pw::node::NodeState::Suspended => NodeState::Suspended,
+            _ => NodeState::Unknown,
+        };
+        let mut graph = building.graph.borrow_mut();
+        if graph.node(id).map(|node| node.state) != Some(state) {
+            graph.set_state(id, state);
+            drop(graph);
+            building.changed(core);
+        }
+    }
+    // **Only when the mask says so.** An info event fires for a state change
+    // too, and then `props()` is empty rather than unchanged: rebuilding the
+    // node from it would wipe the name of every device the moment anything was
+    // written.
+    if !info.change_mask().contains(pw::node::NodeChangeMask::PROPS) {
+        return;
+    }
+    let Some(props) = info.props() else { return };
+    let mut fresh = building.with_process(read_node(id, props));
+    // This is the event the rest of the node comes in; from here on its
+    // absences mean something.
+    fresh.described = true;
+    // Replacing the node wholesale would put every device back to Unknown
+    // whenever anything about it changed name.
+    fresh.state = building
+        .graph
+        .borrow()
+        .node(id)
+        .map_or(NodeState::Unknown, |node| node.state);
+    let mut graph = building.graph.borrow_mut();
+    if graph.node(id) == Some(&fresh) {
+        return;
+    }
+    graph.upsert_node(fresh);
+    drop(graph);
+    building.changed(core);
+}
+
+/// A node's `Props`: its own level, and its monitor ports' when it has them.
+fn read_node_props(building: &Building, core: &pw::core::CoreRc, id: GlobalId, param: &Pod) {
+    let monitor = route::monitor_volume_from_pod(param)
+        .is_some_and(|volume| building.graph.borrow_mut().set_monitor_volume(id, volume));
+    if monitor {
+        building.changed(core);
+    }
+    // A `Props` with no `channelVolumes` is not a level of zero; it is a node
+    // that does not keep one. Storing it would draw a slider at the bottom under
+    // a device that is playing.
+    let Some(volume) = route::volume_from_pod(param).filter(|volume| !volume.channels.is_empty())
+    else {
+        return;
+    };
+    // Props come again for keys that are not the level, and each change
+    // republishes the whole graph.
+    if building.graph.borrow_mut().set_volume(id, volume) {
+        building.changed(core);
+    }
 }
 
 /// What a card is asked about: what it is doing, what it could be doing, which
@@ -183,85 +194,17 @@ pub(super) fn watch_device(
         .info({
             let building = building.clone();
             let core = core.clone();
-            move |info| {
-                // As with nodes, the registry global is the poor relation: the
-                // card's description and form factor are in the info.
-                if info
-                    .change_mask()
-                    .contains(pw::device::DeviceChangeMask::PROPS)
-                    && let Some(props) = info.props()
-                    && let Some(device) = read_device(id, props)
-                {
-                    building.graph.borrow_mut().upsert_device(device);
-                    building.changed(&core);
-                }
-                if !info
-                    .change_mask()
-                    .contains(pw::device::DeviceChangeMask::PARAMS)
-                {
-                    return;
-                }
-                let watched = building.watched.borrow();
-                if let Some(Watched::Device { proxy, .. }) = watched.get(&id) {
-                    // **All four, because a profile change moves all four.**
-                    // Selecting HDMI replaces the active route, the active
-                    // profile, and which sockets are reachable at all; asking
-                    // only for `Route` left the mixer still offering the
-                    // analogue jack of a card that had stopped having one.
-                    for kind in params {
-                        proxy.enum_params(0, Some(*kind), 0, u32::MAX);
-                    }
-                }
-            }
+            move |info| read_device_info(&building, &core, id, info, params)
         })
         .param({
             let building = building.clone();
             let core = core.clone();
-            // **One entry per event, straight into the graph.** These lists
-            // arrive one item at a time with no start and no end, exactly as the
-            // routes do. Gathering `EnumProfile` until the enumeration looks
-            // finished would wait forever (it never looks finished) and leave
-            // the profile list empty and a USB card's own headphone output hidden
-            // behind a profile change nobody could see.
             move |_seq, kind, _index, _next, param| {
-                let Some(param) = param else { return };
-                match kind {
-                    ParamType::Route => {
-                        if let Some(route) = route::route_from_pod(param) {
-                            building.graph.borrow_mut().upsert_route(id, route);
-                        }
-                    }
-                    ParamType::EnumRoute => {
-                        if let Some(route) = route::route_from_pod(param) {
-                            building.graph.borrow_mut().upsert_offered_route(id, route);
-                        }
-                    }
-                    ParamType::Profile => {
-                        if let Some(profile) = profile::profile_from_pod(param) {
-                            building
-                                .graph
-                                .borrow_mut()
-                                .set_active_profile(id, profile.index);
-                        }
-                    }
-                    ParamType::EnumProfile => {
-                        if let Some(profile) = profile::profile_from_pod(param) {
-                            building.graph.borrow_mut().upsert_profile(id, profile);
-                        }
-                    }
-                    ParamType::PropInfo => {
-                        if let Some(codecs) = bluetooth_codec::bluetooth_codecs_from_pod(param) {
-                            building.graph.borrow_mut().set_bluetooth_codecs(id, codecs);
-                        }
-                    }
-                    ParamType::Props => {
-                        if let Some(codec) = bluetooth_codec::bluetooth_codec_from_pod(param) {
-                            building.graph.borrow_mut().set_bluetooth_codec(id, codec);
-                        }
-                    }
-                    _ => return,
+                if let Some(param) = param
+                    && read_device_param(&building, id, kind, param)
+                {
+                    building.changed(&core);
                 }
-                building.changed(&core);
             }
         })
         .register();
@@ -276,6 +219,90 @@ pub(super) fn watch_device(
             proxy: device,
         },
     );
+}
+
+/// A card's info event: what it says about itself, and that its params moved,
+/// which is the moment to ask for them again.
+fn read_device_info(
+    building: &Building,
+    core: &pw::core::CoreRc,
+    id: GlobalId,
+    info: &pw::device::DeviceInfoRef,
+    params: &[ParamType],
+) {
+    // As with nodes, the registry global is the poor relation: the card's
+    // description and form factor are in the info.
+    if info
+        .change_mask()
+        .contains(pw::device::DeviceChangeMask::PROPS)
+        && let Some(props) = info.props()
+        && let Some(device) = read_device(id, props)
+    {
+        building.graph.borrow_mut().upsert_device(device);
+        building.changed(core);
+    }
+    if !info
+        .change_mask()
+        .contains(pw::device::DeviceChangeMask::PARAMS)
+    {
+        return;
+    }
+    let watched = building.watched.borrow();
+    if let Some(Watched::Device { proxy, .. }) = watched.get(&id) {
+        // **All four, because a profile change moves all four.** Selecting HDMI
+        // replaces the active route, the active profile, and which sockets are
+        // reachable at all; asking only for `Route` left the mixer still
+        // offering the analogue jack of a card that had stopped having one.
+        for kind in params {
+            proxy.enum_params(0, Some(*kind), 0, u32::MAX);
+        }
+    }
+}
+
+/// One param a card sent, straight into the graph. Whether it was one this
+/// crate reads.
+///
+/// **One entry per event.** These lists arrive one item at a time with no start
+/// and no end, exactly as the routes do. Gathering `EnumProfile` until the
+/// enumeration looks finished would wait forever (it never looks finished) and
+/// leave the profile list empty and a USB card's own headphone output hidden
+/// behind a profile change nobody could see.
+fn read_device_param(building: &Building, id: GlobalId, kind: ParamType, param: &Pod) -> bool {
+    let mut graph = building.graph.borrow_mut();
+    match kind {
+        ParamType::Route => {
+            if let Some(route) = route::route_from_pod(param) {
+                graph.upsert_route(id, route);
+            }
+        }
+        ParamType::EnumRoute => {
+            if let Some(route) = route::route_from_pod(param) {
+                graph.upsert_offered_route(id, route);
+            }
+        }
+        ParamType::Profile => {
+            if let Some(profile) = profile::profile_from_pod(param) {
+                graph.set_active_profile(id, profile.index);
+            }
+        }
+        ParamType::EnumProfile => {
+            if let Some(profile) = profile::profile_from_pod(param) {
+                graph.upsert_profile(id, profile);
+            }
+        }
+        ParamType::PropInfo => {
+            if let Some(codecs) = bluetooth_codec::bluetooth_codecs_from_pod(param) {
+                graph.set_bluetooth_codecs(id, codecs);
+            }
+        }
+        ParamType::Props => {
+            if let Some(codec) = bluetooth_codec::bluetooth_codec_from_pod(param) {
+                graph.set_bluetooth_codec(id, codec);
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// Follow which output and input everything uses by default.

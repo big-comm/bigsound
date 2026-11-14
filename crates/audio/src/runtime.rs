@@ -405,27 +405,56 @@ struct Live {
     _core: pw::core::CoreRc,
 }
 
+impl Building {
+    fn new(events: flume::Sender<AudioEvent>, tone_done: pw::channel::Sender<u64>) -> Self {
+        Self {
+            graph: RefCell::new(Graph::default()),
+            dirty: Cell::new(false),
+            events,
+            watched: RefCell::new(HashMap::new()),
+            core: RefCell::new(None),
+            registry: RefCell::new(None),
+            meters: crate::meter::Meters::default(),
+            client_pids: RefCell::new(HashMap::new()),
+            tone: RefCell::new(None),
+            tones: Cell::new(0),
+            tone_done,
+        }
+    }
+
+    /// Drop everything learned from a server that went away. It takes its
+    /// numbering with it: the next one hands out the same ids for different
+    /// objects, so the old reading is dropped whole rather than merged into.
+    fn forget_the_server(&self) {
+        self.graph.replace(Graph::default());
+        self.watched.borrow_mut().clear();
+        self.meters.clear();
+        self.tone.replace(None);
+        self.core.replace(None);
+        self.registry.replace(None);
+        self.dirty.set(false);
+    }
+}
+
+/// The loop and the context the connections are made from.
+fn open_loop() -> Result<(pw::main_loop::MainLoopRc, pw::context::ContextRc), String> {
+    let mainloop =
+        pw::main_loop::MainLoopRc::new(None).map_err(|error| format!("main loop: {error}"))?;
+    let context = pw::context::ContextRc::new(&mainloop, None)
+        .map_err(|error| format!("context: {error}"))?;
+    Ok((mainloop, context))
+}
+
 pub(crate) fn run(
     events: flume::Sender<AudioEvent>,
     commands: pw::channel::Receiver<AudioCommand>,
 ) {
     init_once();
 
-    let mainloop = match pw::main_loop::MainLoopRc::new(None) {
-        Ok(mainloop) => mainloop,
-        Err(error) => {
-            let _ = events.send(AudioEvent::Unavailable {
-                reason: format!("main loop: {error}"),
-            });
-            return;
-        }
-    };
-    let context = match pw::context::ContextRc::new(&mainloop, None) {
-        Ok(context) => context,
-        Err(error) => {
-            let _ = events.send(AudioEvent::Unavailable {
-                reason: format!("context: {error}"),
-            });
+    let (mainloop, context) = match open_loop() {
+        Ok(opened) => opened,
+        Err(reason) => {
+            let _ = events.send(AudioEvent::Unavailable { reason });
             return;
         }
     };
@@ -434,27 +463,8 @@ pub(crate) fn run(
     // for two reasons and they are told apart here.
     let stopping = Rc::new(Cell::new(false));
 
-    // Armed only while waiting to redial. Waiting inside the loop rather than in
-    // `thread::sleep` is what keeps a shutdown during the wait instant.
-    let redial = mainloop.loop_().add_timer({
-        let mainloop = mainloop.clone();
-        move |_| mainloop.quit()
-    });
-
     let (tone_done, tone_over) = pw::channel::channel::<u64>();
-    let building = Rc::new(Building {
-        graph: RefCell::new(Graph::default()),
-        dirty: Cell::new(false),
-        events,
-        watched: RefCell::new(HashMap::new()),
-        core: RefCell::new(None),
-        registry: RefCell::new(None),
-        meters: crate::meter::Meters::default(),
-        client_pids: RefCell::new(HashMap::new()),
-        tone: RefCell::new(None),
-        tones: Cell::new(0),
-        tone_done,
-    });
+    let building = Rc::new(Building::new(events, tone_done));
     let _tones = tone_over.attach(mainloop.loop_(), {
         let building = building.clone();
         move |over| {
@@ -478,11 +488,28 @@ pub(crate) fn run(
             command::apply(&building, &command);
         }
     });
+    stay_connected(&context, &mainloop, &building, &stopping);
+}
+
+/// Connect, run until the connection breaks, wait, and dial again, until a
+/// shutdown arrives.
+fn stay_connected(
+    context: &pw::context::ContextRc,
+    mainloop: &pw::main_loop::MainLoopRc,
+    building: &Rc<Building>,
+    stopping: &Cell<bool>,
+) {
+    // Armed only while waiting to redial. Waiting inside the loop rather than in
+    // `thread::sleep` is what keeps a shutdown during the wait instant.
+    let redial = mainloop.loop_().add_timer({
+        let mainloop = mainloop.clone();
+        move |_| mainloop.quit()
+    });
     let mut announced_unavailable = false;
     let mut retry = RETRY;
 
     loop {
-        match connect(&context, &mainloop, &building) {
+        match connect(context, mainloop, building) {
             Ok(live) => {
                 announced_unavailable = false;
                 retry = RETRY;
@@ -502,16 +529,7 @@ pub(crate) fn run(
             break;
         }
 
-        // A server that went away takes its numbering with it: the next one
-        // hands out the same ids for different objects, so the old reading is
-        // dropped whole rather than merged into.
-        building.graph.replace(Graph::default());
-        building.watched.borrow_mut().clear();
-        building.meters.clear();
-        building.tone.replace(None);
-        building.core.replace(None);
-        building.registry.replace(None);
-        building.dirty.set(false);
+        building.forget_the_server();
 
         let _ = redial.update_timer(Some(retry), None).into_result();
         retry = (retry * 2).min(RETRY_AT_MOST);
@@ -547,31 +565,7 @@ fn connect(
         .error({
             let mainloop = mainloop.clone();
             let building = building.clone();
-            move |id, _seq, res, message| {
-                if id != pw::sys::PW_ID_CORE {
-                    log::debug!("audio: object {id} errored: {message} ({res})");
-                    return;
-                }
-                // **"There is no such object" is not "the connection is
-                // broken".** Every object this crate creates can be removed by
-                // the server a moment before we let go of our proxy (a meter's
-                // target ends, a program closes, a card is unplugged), and the
-                // destroy we then send names a resource that has gone. The
-                // server reports it on the core, and treating that as an outage
-                // tore down every meter and every proxy on the machine.
-                //
-                // So this one is a race to be logged, and the connection carries
-                // on. Anything else is still fatal, because anything else is the
-                // socket rather than one object on it.
-                if res == -NO_SUCH_OBJECT {
-                    log::info!("audio: {message} — an object went before we let go of it");
-                    return;
-                }
-                let _ = building.events.send(AudioEvent::Unavailable {
-                    reason: format!("{message} ({res})"),
-                });
-                mainloop.quit();
-            }
+            move |id, _seq, res, message| core_errored(&building, &mainloop, id, res, message)
         })
         .register();
 
@@ -582,74 +576,7 @@ fn connect(
             let core = core.clone();
             let registry = registry.clone();
             move |global| {
-                let Some(props) = global.props else { return };
-                let added = match global.type_ {
-                    ObjectType::Node => {
-                        let node = building.with_process(read_node(global.id, props));
-                        // Audio, and anything that might be a filter: a filter
-                        // chain publishes no class of its own and is exactly
-                        // what the walk must not lose. What this skips is the
-                        // video and MIDI nodes, which have no level to read and
-                        // no question asked of them.
-                        let watch = node.kind != NodeKind::Other || node.media_class.is_none();
-                        building.graph.borrow_mut().upsert_node(node);
-                        if watch {
-                            watch_node(&building, &core, &registry, global);
-                        }
-                        true
-                    }
-                    ObjectType::Port => read_port(global.id, props)
-                        .map(|port| building.graph.borrow_mut().upsert_port(port))
-                        .is_some(),
-                    ObjectType::Link => read_link(global.id, props)
-                        .map(|link| building.graph.borrow_mut().upsert_link(link))
-                        .is_some(),
-                    ObjectType::Device => match read_device(global.id, props) {
-                        Some(device) => {
-                            building.graph.borrow_mut().upsert_device(device);
-                            watch_device(&building, &core, &registry, global);
-                            true
-                        }
-                        // A camera is not a sound card. Not watched either: the
-                        // proxy and its four param subscriptions were work done to
-                        // ask a webcam about its audio routes.
-                        None => false,
-                    },
-                    // There is more than one metadata object; the defaults live
-                    // in the one called "default", and the others are somebody
-                    // else's business.
-                    // Only remembered: a client is not in the graph, but its
-                    // nodes arrive after it and read their process from here.
-                    ObjectType::Client => {
-                        if let Some(pid) =
-                            props.get("pipewire.sec.pid").and_then(|it| it.parse().ok())
-                        {
-                            building.client_pids.borrow_mut().insert(global.id, pid);
-                        }
-                        false
-                    }
-                    ObjectType::Metadata => {
-                        match props.get("metadata.name") {
-                            Some("default") => watch_defaults(&building, &core, &registry, global),
-                            Some("sm-settings") => {
-                                watch_settings(&building, &core, &registry, global);
-                            }
-                            Some("route-settings") => {
-                                watch_route_settings(&building, &core, &registry, global);
-                            }
-                            Some("persistent-sm-settings") => hold_metadata(
-                                &building,
-                                &registry,
-                                global,
-                                "persistent-sm-settings",
-                            ),
-                            _ => {}
-                        }
-                        false
-                    }
-                    _ => false,
-                };
-                if added {
+                if read_global(&building, &core, &registry, global) {
                     building.changed(&core);
                 }
             }
@@ -672,6 +599,118 @@ fn connect(
         _registry: registry,
         _core: core,
     })
+}
+
+/// An error the server sent: logged when it is about one object, the end of
+/// the connection when it is about the connection itself.
+fn core_errored(
+    building: &Building,
+    mainloop: &pw::main_loop::MainLoopRc,
+    id: u32,
+    res: i32,
+    message: &str,
+) {
+    if id != pw::sys::PW_ID_CORE {
+        log::debug!("audio: object {id} errored: {message} ({res})");
+        return;
+    }
+    // **"There is no such object" is not "the connection is broken".** Every
+    // object this crate creates can be removed by the server a moment before we
+    // let go of our proxy (a meter's target ends, a program closes, a card is
+    // unplugged), and the destroy we then send names a resource that has gone.
+    // The server reports it on the core, and treating that as an outage tore
+    // down every meter and every proxy on the machine.
+    //
+    // So this one is a race to be logged, and the connection carries on.
+    // Anything else is still fatal, because anything else is the socket rather
+    // than one object on it.
+    if res == -NO_SUCH_OBJECT {
+        log::info!("audio: {message} — an object went before we let go of it");
+        return;
+    }
+    let _ = building.events.send(AudioEvent::Unavailable {
+        reason: format!("{message} ({res})"),
+    });
+    mainloop.quit();
+}
+
+/// Take in one object the registry announced, and start watching it when it
+/// has more to say. Whether the graph changed.
+fn read_global(
+    building: &Rc<Building>,
+    core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
+    global: &pw::registry::GlobalObject<&DictRef>,
+) -> bool {
+    let Some(props) = global.props else {
+        return false;
+    };
+    match global.type_ {
+        ObjectType::Node => {
+            let node = building.with_process(read_node(global.id, props));
+            // Audio, and anything that might be a filter: a filter chain
+            // publishes no class of its own and is exactly what the walk must
+            // not lose. What this skips is the video and MIDI nodes, which have
+            // no level to read and no question asked of them.
+            let watch = node.kind != NodeKind::Other || node.media_class.is_none();
+            building.graph.borrow_mut().upsert_node(node);
+            if watch {
+                watch_node(building, core, registry, global);
+            }
+            true
+        }
+        ObjectType::Port => read_port(global.id, props)
+            .map(|port| building.graph.borrow_mut().upsert_port(port))
+            .is_some(),
+        ObjectType::Link => read_link(global.id, props)
+            .map(|link| building.graph.borrow_mut().upsert_link(link))
+            .is_some(),
+        ObjectType::Device => match read_device(global.id, props) {
+            Some(device) => {
+                building.graph.borrow_mut().upsert_device(device);
+                watch_device(building, core, registry, global);
+                true
+            }
+            // A camera is not a sound card. Not watched either: the proxy and
+            // its four param subscriptions were work done to ask a webcam about
+            // its audio routes.
+            None => false,
+        },
+        // Only remembered: a client is not in the graph, but its nodes arrive
+        // after it and read their process from here.
+        ObjectType::Client => {
+            if let Some(pid) = props.get("pipewire.sec.pid").and_then(|it| it.parse().ok()) {
+                building.client_pids.borrow_mut().insert(global.id, pid);
+            }
+            false
+        }
+        ObjectType::Metadata => {
+            watch_metadata(building, core, registry, global, props);
+            false
+        }
+        _ => false,
+    }
+}
+
+/// There is more than one metadata object; the defaults live in the one called
+/// "default", the session manager's settings in two more, and the others are
+/// somebody else's business.
+fn watch_metadata(
+    building: &Rc<Building>,
+    core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
+    global: &pw::registry::GlobalObject<&DictRef>,
+    props: &DictRef,
+) {
+    match props.get("metadata.name") {
+        Some("default") => watch_defaults(building, core, registry, global),
+        Some("sm-settings") => watch_settings(building, core, registry, global),
+        Some("route-settings") => watch_route_settings(building, core, registry, global),
+        Some("persistent-sm-settings") => {
+            hold_metadata(building, registry, global, "persistent-sm-settings");
+        }
+        _ => {}
+    }
 }
 
 fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metadata::Metadata)) {
