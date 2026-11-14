@@ -9,12 +9,14 @@
 //! remembered per application, and every tab of the browser would follow.
 use crate::command::{tool, BoundedCommand};
 use crate::pulse::Stream;
+use crate::service_inner::{lock, ServiceInner};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 pub const CLI: &str = "biglinux-microphone-cli";
 pub const FILTER_SINK: &str = "output-biglinux";
@@ -140,6 +142,120 @@ pub fn entries(
         }
     }
     entries
+}
+
+/// The daemon's voice cleanup state.
+#[derive(Default)]
+pub struct Voice {
+    /// Choices made per playing stream this session, by `object.serial`.
+    pub choices: HashMap<u64, bool>,
+    /// Programs whose streams are cleaned. Persisted.
+    pub programs: BTreeSet<String>,
+    /// The programs playing, from the last reconcile.
+    pub streams: Vec<Stream>,
+    /// The filter sink is in the graph.
+    pub sink: bool,
+    /// WirePlumber created BigSound's metadata: its configuration is loaded.
+    pub hooked: bool,
+    /// What the microphone app reported last; `None` when it has none to
+    /// offer (see [`status`]).
+    pub filter: Option<Filter>,
+    /// The command line [`Voice::filter`] came from (see [`cli_stamp`]);
+    /// outer `None` until it has been asked.
+    pub checked: Option<Option<(u64, u64, i64)>>,
+    /// The last filter request that failed, and why. Not tried again until
+    /// a choice changes.
+    pub failure: Option<(bool, String)>,
+    /// A choice changed: ask for the filter even when it is requested
+    /// already, since its unit may have stopped restarting a crashed sink.
+    pub ask_again: bool,
+}
+
+impl Voice {
+    /// The filter runs while a program is remembered or a playing stream
+    /// is chosen.
+    pub fn wanted(&self) -> bool {
+        !self.programs.is_empty()
+            || self
+                .streams
+                .iter()
+                .any(|stream| cleaned(stream, &self.choices, &self.programs))
+    }
+}
+
+/// Turn the voice filter on while it is wanted, and off once it has not been
+/// for a while, so a program closing one stream and opening the next does
+/// not restart it. The microphone app is asked for its state again when its
+/// command line changes (installed, removed or upgraded).
+pub fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
+    const HOLD: Duration = Duration::from_secs(5);
+    let mut release_at: Option<Instant> = None;
+    loop {
+        let woken = match release_at {
+            Some(at) => wakes.recv_timeout(at.saturating_duration_since(Instant::now())),
+            None => wakes.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        if woken == Err(RecvTimeoutError::Disconnected) {
+            return;
+        }
+        let stamp = cli_stamp();
+        let (checked, wanted, filter, failure, missing) = {
+            let mut voice = lock(&inner.voice);
+            let missing = std::mem::take(&mut voice.ask_again) && !voice.sink;
+            (
+                voice.checked == Some(stamp),
+                voice.wanted(),
+                voice.filter.clone(),
+                voice.failure.clone(),
+                missing,
+            )
+        };
+        let filter = if checked {
+            filter
+        } else {
+            let filter = match status() {
+                Ok(filter) => Some(filter),
+                Err(e) => {
+                    if stamp.is_some() {
+                        eprintln!("bigsound-daemon: no voice cleanup: {e:#}");
+                    }
+                    None
+                }
+            };
+            let mut voice = lock(&inner.voice);
+            voice.checked = Some(stamp);
+            voice.filter = filter.clone();
+            voice.failure = None;
+            drop(voice);
+            inner.changed();
+            filter
+        };
+        let settled = filter
+            .is_none_or(|filter| filter.requested == wanted && !(wanted && missing))
+            || failure.is_some_and(|(asked, _)| asked == wanted);
+        if settled {
+            release_at = None;
+            continue;
+        }
+        if !wanted && Instant::now() < *release_at.get_or_insert_with(|| Instant::now() + HOLD) {
+            continue;
+        }
+        release_at = None;
+        let result = request(wanted);
+        let mut voice = lock(&inner.voice);
+        match result {
+            Ok(filter) => {
+                voice.filter = Some(filter);
+                voice.failure = None;
+            }
+            Err(e) => {
+                eprintln!("bigsound-daemon: voice cleanup filter: {e:#}");
+                voice.failure = Some((wanted, format!("{e:#}")));
+            }
+        }
+        drop(voice);
+        inner.changed();
+    }
 }
 
 #[cfg(test)]

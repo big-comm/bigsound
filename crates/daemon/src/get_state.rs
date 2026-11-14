@@ -1,0 +1,222 @@
+//! `GetState`: everything a client shows, in one reply.
+use crate::controls::{depth, device_values, DEPTH, LIMITER};
+use crate::head_model::{Bundled, HeadModel};
+use crate::profiles::changes_from;
+use crate::service_inner::{lock, ServiceInner};
+use crate::{faults, voice};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+
+/// Everything a client shows, in one `GetState` reply.
+#[derive(Clone, Debug, PartialEq, Serialize, zbus::Type)]
+#[zbus(signature = "dict")]
+pub struct State {
+    #[serde(with = "zbus::as_variant")]
+    pub enabled: bool,
+    /// Labels of the plugin instances that failed and pass their audio
+    /// through unprocessed until their graph reloads.
+    #[serde(with = "zbus::as_variant")]
+    pub faults: Vec<String>,
+    /// Whether the processed device's limiter is on and its ceiling: the
+    /// controls, or what a Bluetooth device holds them to.
+    #[serde(with = "zbus::as_variant")]
+    pub limiter: bool,
+    #[serde(with = "zbus::as_variant")]
+    pub ceiling_db: f64,
+    /// The profile last applied; BigSound at start.
+    #[serde(with = "zbus::as_variant")]
+    pub profile: String,
+    /// Some controls differ from `profile`.
+    #[serde(with = "zbus::as_variant")]
+    pub profile_modified: bool,
+    /// `escolher` when the person chose `profile` for the device in use,
+    /// `auto` while it plays what Automático picks.
+    #[serde(with = "zbus::as_variant")]
+    pub mode: String,
+    /// What Automático picks for the device in use, whatever the person
+    /// chose; "" without a device.
+    #[serde(with = "zbus::as_variant")]
+    pub auto_profile: String,
+    /// Every profile, bundled ones and user presets.
+    #[serde(with = "zbus::as_variant")]
+    pub profiles: Vec<String>,
+    /// The user presets, which RenameProfile and DeleteProfile take.
+    #[serde(with = "zbus::as_variant")]
+    pub user_profiles: Vec<String>,
+    /// The controls, and `depth`, the alias Set also takes.
+    #[serde(with = "zbus::as_variant")]
+    pub parameters: HashMap<String, f64>,
+    /// The HRTF head model, as SetHeadModel takes it.
+    #[serde(with = "zbus::as_variant")]
+    pub head_model: String,
+    /// Every head model SetHeadModel takes, and its name: the bundled
+    /// ones, then the SOFA files loaded, by file name.
+    #[serde(with = "zbus::as_variant")]
+    pub head_models: Vec<(String, String)>,
+    /// `node.name` of the default sink when it is a device, else "".
+    #[serde(with = "zbus::as_variant")]
+    pub device: String,
+    #[serde(with = "zbus::as_variant")]
+    pub device_description: String,
+    #[serde(with = "zbus::as_variant")]
+    pub device_bluetooth: bool,
+    /// The device in use is Bluetooth, does not declare itself a headphone
+    /// or headset, and the person neither said it is one nor dismissed the
+    /// question.
+    #[serde(with = "zbus::as_variant")]
+    pub asks_headphones: bool,
+    /// The device's graph reports BigSound's controls: it has run with
+    /// processing on.
+    #[serde(with = "zbus::as_variant")]
+    pub live: bool,
+    /// Voice cleanup: `missing` (no microphone app with the contract),
+    /// `not-loaded` (BigSound's WirePlumber configuration is not running),
+    /// `unavailable` (a filter request failed: `voice_error`), `off`,
+    /// `starting` or `running`.
+    #[serde(with = "zbus::as_variant")]
+    pub voice: String,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_error: String,
+    /// The output filter's settings, as the microphone app reports them.
+    #[serde(with = "zbus::as_variant")]
+    pub voice_model: String,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_intensity: u32,
+    #[serde(with = "zbus::as_variant")]
+    pub voice_channels: String,
+    /// The programs playing, oldest first.
+    #[serde(with = "zbus::as_variant")]
+    pub voice_streams: Vec<VoiceStream>,
+    /// Programs whose streams are cleaned.
+    #[serde(with = "zbus::as_variant")]
+    pub voice_programs: Vec<String>,
+}
+
+/// A program's playback stream, as GetState lists it.
+#[derive(Clone, Debug, PartialEq, Serialize, zbus::Type)]
+pub struct VoiceStream {
+    /// `object.serial`, which SetVoiceCleanup takes.
+    pub serial: u64,
+    /// What SetVoiceProgram takes for this stream's program; may be empty.
+    pub program: String,
+    pub application: String,
+    pub icon: String,
+    /// `media.name`: a browser tab's title, or "Playback" for every
+    /// Chromium tab.
+    pub title: String,
+    pub cleaned: bool,
+}
+
+impl ServiceInner {
+    pub fn state(&self) -> State {
+        let profile = lock(&self.active_profile).clone();
+        let mut parameters = lock(&self.cache).clone();
+        let head_model = lock(&self.head_model).clone();
+        let (profiles, user_profiles, profile_modified) = {
+            let profiles = lock(&self.profiles);
+            let mut names: Vec<String> = profiles.keys().cloned().collect();
+            names.sort();
+            let mut presets: Vec<String> = profiles
+                .values()
+                .filter(|profile| profile.preset.is_some())
+                .map(|profile| profile.name.clone())
+                .collect();
+            presets.sort();
+            let modified = profiles.get(&profile).is_some_and(|base| {
+                !changes_from(&parameters, base).is_empty() || head_model != base.hrtf.model
+            });
+            (names, presets, modified)
+        };
+        parameters.insert(DEPTH.to_string(), depth(&parameters));
+        let device = lock(&self.device).clone().unwrap_or_default();
+        let output = lock(&self.adjustments).output(&device.name);
+        let asks_headphones = device.bluetooth
+            && !device.declares_headphone
+            && !output.headphone
+            && !output.dismissed;
+        let enabled = self.enabled.load(Ordering::Acquire);
+        let held = device_values(
+            vec![
+                (LIMITER, parameters[LIMITER]),
+                ("bigloud:ceiling_db", parameters["bigloud:ceiling_db"]),
+            ],
+            enabled && device.bluetooth,
+        );
+        let faults = faults::dir()
+            .map(|dir| faults::read(&dir).0)
+            .unwrap_or_default();
+        let voice = lock(&self.voice);
+        let (voice_state, voice_error) = if voice.checked.is_some() && voice.filter.is_none() {
+            ("missing", String::new())
+        } else if !voice.hooked {
+            ("not-loaded", String::new())
+        } else if let Some((_, why)) = &voice.failure {
+            ("unavailable", why.clone())
+        } else if voice.sink {
+            ("running", String::new())
+        } else if voice.wanted() {
+            ("starting", String::new())
+        } else {
+            ("off", String::new())
+        };
+        let filter = voice.filter.clone();
+        let voice_streams = voice
+            .streams
+            .iter()
+            .filter_map(|stream| {
+                Some(VoiceStream {
+                    serial: stream.serial()?,
+                    program: stream.program().to_string(),
+                    application: stream.application().to_string(),
+                    icon: stream.icon().to_string(),
+                    title: stream.title().to_string(),
+                    cleaned: voice::cleaned(stream, &voice.choices, &voice.programs),
+                })
+            })
+            .collect();
+        let voice_programs = voice.programs.iter().cloned().collect();
+        drop(voice);
+        State {
+            enabled,
+            faults,
+            limiter: held[0].1 > 0.5,
+            ceiling_db: held[1].1,
+            profile,
+            profile_modified,
+            mode: if self.chosen.load(Ordering::Acquire) {
+                "escolher"
+            } else {
+                "auto"
+            }
+            .to_string(),
+            auto_profile: device.automatic,
+            profiles,
+            user_profiles,
+            parameters,
+            head_model: head_model.id(),
+            head_models: Bundled::ALL
+                .iter()
+                .map(|model| (model.name().to_string(), model.name().to_string()))
+                .chain(lock(&self.own_models).iter().map(|sofa| {
+                    (
+                        HeadModel::Own { sofa: sofa.clone() }.id(),
+                        sofa.name.clone(),
+                    )
+                }))
+                .collect(),
+            device: device.name,
+            device_description: device.description,
+            device_bluetooth: device.bluetooth,
+            asks_headphones,
+            live: device.live,
+            voice: voice_state.to_string(),
+            voice_error,
+            voice_model: filter.as_ref().map(|f| f.model.clone()).unwrap_or_default(),
+            voice_intensity: filter.as_ref().map_or(0, |f| f.intensity),
+            voice_channels: filter.map(|f| f.channels).unwrap_or_default(),
+            voice_streams,
+            voice_programs,
+        }
+    }
+}

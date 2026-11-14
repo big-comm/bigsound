@@ -1,6 +1,6 @@
 //! The plugins' fault files (see `ladspa-wrapper`): a failed instance keeps
 //! one in `$XDG_RUNTIME_DIR/bigsound/faults` until its graph reloads.
-use crate::read_regular_file;
+use crate::state_files::read_regular_file;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 

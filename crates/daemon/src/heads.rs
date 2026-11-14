@@ -62,7 +62,7 @@ impl From<Error> for zbus::fdo::Error {
 
 /// `$XDG_DATA_HOME/bigsound/hrtf`, as `processing.lua` resolves it.
 pub fn dir() -> PathBuf {
-    crate::xdg_dir("XDG_DATA_HOME", ".local/share")
+    crate::state_files::xdg_dir("XDG_DATA_HOME", ".local/share")
         .join("bigsound")
         .join("hrtf")
 }
@@ -94,7 +94,7 @@ pub fn find(sha256: &str) -> Option<Sofa> {
     let complete = ["head.sofa", "hrir-natural.wav", "hrir-intense.wav"]
         .iter()
         .all(|file| model.join(file).is_file());
-    let name = crate::read_regular_file(&model.join("name"), NAME_LIMIT).ok()?;
+    let name = crate::state_files::read_regular_file(&model.join("name"), NAME_LIMIT).ok()?;
     let name = String::from_utf8(name).ok()?;
     (complete && valid_name(&name)).then(|| Sofa {
         name,
@@ -273,7 +273,7 @@ pub fn build(sofa: &Path, out: &Path) -> i32 {
             return 1;
         }
     }
-    let sets = match crate::read_regular_file(sofa, FILE_LIMIT)
+    let sets = match crate::state_files::read_regular_file(sofa, FILE_LIMIT)
         .map_err(|e| e.to_string())
         .and_then(|bytes| sets(&bytes))
     {

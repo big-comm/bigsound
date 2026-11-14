@@ -110,6 +110,56 @@ fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output>
     })
 }
 
+/// Run a long-lived monitor and hand each output line to `on_line`,
+/// starting it again when it exits (PipeWire restarts take it down). The
+/// wait between runs doubles up to 30 s while runs keep ending quickly.
+pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMut(&str)) {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+    const LINE_LIMIT: u64 = 64 * 1024;
+    const FIRST_WAIT: Duration = Duration::from_secs(1);
+    let mut wait = FIRST_WAIT;
+    loop {
+        let started = Instant::now();
+        let mut command = command();
+        match command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(mut child) => {
+                // Events may have been missed while it was not running.
+                on_line("");
+                let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
+                let mut line = Vec::new();
+                loop {
+                    line.clear();
+                    match reader
+                        .by_ref()
+                        .take(LINE_LIMIT)
+                        .read_until(b'\n', &mut line)
+                    {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => on_line(&String::from_utf8_lossy(&line)),
+                    }
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            Err(e) => eprintln!(
+                "bigsound-daemon: cannot run {:?}: {e}",
+                command.get_program()
+            ),
+        }
+        if started.elapsed() >= Duration::from_secs(30) {
+            wait = FIRST_WAIT;
+        }
+        thread::sleep(wait);
+        wait = (wait * 2).min(Duration::from_secs(30));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
