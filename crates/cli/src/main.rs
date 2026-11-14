@@ -1,49 +1,14 @@
-//! BigSound CLI: command-line client for the BigSound daemon.
+//! The `bigsound` command: a client of `bigsound-daemon` over the D-Bus
+//! session bus (`com.bigcommunity.BigSound1`). The daemon owns the
+//! controls, profiles, presets, devices and voice cleanup; this crate owns
+//! the arguments, what it prints and the exit status. `bigsound --help`
+//! lists the commands, `docs/usuario/linha-de-comando.md` documents them.
 //!
-//! ```text
-//! Parameters:
-//!   bigsound list                          # all parameters
-//!   bigsound get   bigloud:amount
-//!   bigsound set   bigloud:amount 0.5
-//!   bigsound set   bighrtf:mode 2          # HRTF: 0 off, 1 natural, 2 intense
-//!   bigsound set   depth 1                 # 0 off, 1 Suave, 2 Natural, 3 Intensa
-//!   bigsound set   bigeq:1k 3              # equalizer band gain, -12..12 dB
-//!   bigsound show                          # all params + values
-//!   bigsound head-model                    # the HRTF head model in use
-//!   bigsound head-model KEMAR              # or "Neumann KU100"
+//! Modules:
 //!
-//! Profiles:
-//!   bigsound profile list                  # all profile names
-//!   bigsound profile show <name>           # full JSON of one profile
-//!   bigsound profile apply <name>          # play a profile on the device in use
-//!   bigsound profile auto                  # play what Automático picks there
-//!   bigsound profile save  <name>          # snapshot current cache as a user preset
-//!   bigsound profile rename <old> <new>    # rename a user preset
-//!   bigsound profile import <file>         # add the preset a file holds
-//!   bigsound profile delete <name>         # remove a user preset
-//!   bigsound profile active                # which profile was last applied
-//!
-//! Outputs:
-//!   bigsound device headphone <device>     # Automático takes it for a headphone
-//!   bigsound device unset <device>         # Automático goes by what it declares
-//!   bigsound device dismiss <device>       # stop asking whether it is a headphone
-//!
-//! Processing on/off:
-//!   bigsound status                        # on/off, device processed, profile
-//!   bigsound enable                        # process the device in use
-//!   bigsound disable                       # play without processing
-//!
-//! Voice cleanup (needs the BigLinux microphone app):
-//!   bigsound voice status                  # the filter and the programs playing
-//!   bigsound voice on  <stream>            # clean one stream while it plays
-//!   bigsound voice off <stream>
-//!   bigsound voice remember <program>      # clean the program's streams from now on
-//!   bigsound voice forget   <program>
-//!   bigsound voice set model dfn3          # also intensity 0..100, channels stereo|mono
-//!
-//! Diagnosis:
-//!   bigsound doctor                        # read-only checks; exit 1 on a problem
-//! ```
+//! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
+//!   files, the LADSPA plugins and what the daemon reports; the only part
+//!   that looks past the daemon (files, `pw-dump`, `dlopen`).
 
 // allow-noisy-log: printing is the interface of the command.
 
@@ -65,7 +30,9 @@ const IFACE: &str = "com.bigcommunity.BigSound1";
 #[derive(Parser, Debug)]
 #[command(
     name = "bigsound",
-    about = "Tune BigSound DSP live; manage device profiles"
+    about = "Control BigSound: turn processing on or off, tune its controls, \
+             play profiles and save presets, tell Automático what an output is, \
+             clean voices in chosen programs, and check the installation with doctor"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -77,25 +44,33 @@ enum Cmd {
     /// List every public parameter the daemon exposes
     List,
     /// Print one parameter's current value
-    Get { name: String },
+    Get {
+        /// Parameter, as `bigsound list` prints it (bigloud:amount, depth...)
+        name: String,
+    },
     /// Write a parameter (e.g. `bigsound set bigloud:amount 0.5`)
     Set {
+        /// Parameter, as `bigsound list` prints it
         name: String,
+        /// New value, a number inside the parameter's range
         #[arg(allow_hyphen_values = true)]
         value: f64,
     },
     /// Print every parameter with its current value
     Show,
-    /// Print the HRTF head model, or play another ("Neumann KU100",
-    /// "KEMAR", or "sofa:" and the SHA-256 of a SOFA file loaded in the
-    /// app); the graph loads again, so the sound pauses for a moment
-    HeadModel { name: Option<String> },
-    /// Profile management
+    /// Print the HRTF head model, or play another; the graph loads again,
+    /// so the sound pauses for a moment
+    HeadModel {
+        /// "Neumann KU100", "KEMAR", or "sofa:" and the SHA-256 of a SOFA
+        /// file loaded in the app
+        name: Option<String>,
+    },
+    /// Profiles and presets: play, save, rename, import, export, delete
     Profile {
         #[command(subcommand)]
         cmd: ProfileCmd,
     },
-    /// What an output is, for Automático (DEVICE is its node.name)
+    /// What an output is, for Automático
     Device {
         #[command(subcommand)]
         cmd: DeviceCmd,
@@ -121,17 +96,34 @@ enum Cmd {
 enum VoiceCmd {
     /// Show the filter, the programs playing and the remembered programs
     Status,
-    /// Clean one playing stream (its number in `voice status`) while it plays
-    On { stream: u64 },
+    /// Clean one playing stream while it plays
+    On {
+        /// The stream's number, as `voice status` prints it
+        stream: u64,
+    },
     /// Stop cleaning one playing stream
-    Off { stream: u64 },
+    Off {
+        /// The stream's number, as `voice status` prints it
+        stream: u64,
+    },
     /// Clean every stream of a program from now on
-    Remember { program: String },
+    Remember {
+        /// The program, as `voice status` prints it
+        program: String,
+    },
     /// Stop cleaning a program's streams
-    Forget { program: String },
-    /// Set the filter's model (dfn3, dpdfnet), intensity (0..100)
-    /// or channels (stereo, mono)
-    Set { name: String, value: String },
+    Forget {
+        /// The program, as `voice status` prints it
+        program: String,
+    },
+    /// Change a setting of the filter
+    Set {
+        /// model, intensity or channels
+        name: String,
+        /// dfn3 or dpdfnet for model, 0..100 for intensity, stereo or mono
+        /// for channels
+        value: String,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -139,18 +131,35 @@ enum ProfileCmd {
     /// List all known profile names
     List,
     /// Print a profile's JSON definition
-    Show { name: String },
+    Show {
+        /// Profile or preset, as `profile list` prints it
+        name: String,
+    },
     /// Play a profile on the device in use, as the person's choice
-    Apply { name: String },
+    Apply {
+        /// Profile or preset, as `profile list` prints it
+        name: String,
+    },
     /// Play what Automático picks on the device in use
     Auto,
     /// Save the settings in use as a preset, without choosing it for the
     /// device in use (`profile apply` does)
-    Save { name: String },
+    Save {
+        /// Name of the new preset; an existing preset of that name is replaced
+        name: String,
+    },
     /// Rename a user preset
-    Rename { old: String, new: String },
+    Rename {
+        /// The preset's name now
+        old: String,
+        /// Its new name
+        new: String,
+    },
     /// Add the preset a file holds; prints the name it took
-    Import { file: PathBuf },
+    Import {
+        /// Preset file, as `profile export` or the app writes it
+        file: PathBuf,
+    },
     /// Write a profile, or the settings in use, into a preset file, its
     /// SOFA file included, for `profile import` here or elsewhere
     #[command(
@@ -170,7 +179,10 @@ enum ProfileCmd {
         force: bool,
     },
     /// Remove a user preset
-    Delete { name: String },
+    Delete {
+        /// The preset, as `profile list` prints it; bundled profiles stay
+        name: String,
+    },
     /// Print the name of the last applied profile (auto or manual)
     Active,
 }
@@ -178,11 +190,20 @@ enum ProfileCmd {
 #[derive(Subcommand, Debug)]
 enum DeviceCmd {
     /// Automático takes the output for a headphone
-    Headphone { device: String },
+    Headphone {
+        /// The output's node.name, as `bigsound status` prints it in brackets
+        device: String,
+    },
     /// Automático takes the output for what it declares
-    Unset { device: String },
+    Unset {
+        /// The output's node.name, as `bigsound status` prints it in brackets
+        device: String,
+    },
     /// Stop asking whether the output is a headphone
-    Dismiss { device: String },
+    Dismiss {
+        /// The output's node.name, as `bigsound status` prints it in brackets
+        device: String,
+    },
 }
 
 /// The part of the daemon's `GetState` reply this client shows.
