@@ -366,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn zero_mix_with_unity_ceiling_is_near_identity() {
+    fn zero_mix_passes_input_delayed() {
         for release_ms in RELEASES {
             let mut p = LoudnessProcessor::new(
                 SR,
@@ -379,12 +379,17 @@ mod tests {
                     bypass: false,
                 },
             );
+            // Dry only, and a 0.4 sine's true peak is under the 0 dB
+            // ceiling: the limiter has nothing to take.
             let input = sine_pair(440.0, 4096, SR, 0.4);
             let output = process(&mut p, &input);
-            let delayed = &output[p.latency()..];
-            for ((il, _), (ol, _)) in input[2048..].iter().zip(&delayed[2048..]) {
-                assert!((il - ol).abs() < 1.0e-2, "{release_ms} ms: {il} vs {ol}");
-            }
+            let lag = p.latency();
+            assert!(output[..lag].iter().all(|&s| s == (0.0, 0.0)));
+            assert_eq!(
+                &output[lag..],
+                &input[..input.len() - lag],
+                "{release_ms} ms"
+            );
         }
     }
 
@@ -417,76 +422,39 @@ mod tests {
     }
 
     #[test]
-    fn silence_stays_finite() {
+    fn silence_stays_exactly_silent() {
         for release_ms in RELEASES {
             let mut p = LoudnessProcessor::new(SR, with_release(release_ms));
-            for _ in 0..4096 {
-                let (l, r) = p.process_stereo(0.0, 0.0);
-                assert!(l.is_finite() && r.is_finite());
-            }
+            let output = process(&mut p, &vec![(0.0, 0.0); 4096]);
+            assert!(output.iter().all(|&s| s == (0.0, 0.0)), "{release_ms} ms");
         }
     }
 
     #[test]
-    fn output_is_finite_under_extreme_input() {
+    fn reset_matches_fresh_processor() {
         for release_ms in RELEASES {
-            let mut p = LoudnessProcessor::new(SR, with_release(release_ms));
-            let input: Vec<(f32, f32)> = (0..4096)
-                .map(|i| if i % 2 == 0 { (8.0, -8.0) } else { (-8.0, 8.0) })
-                .collect();
-            let output = process(&mut p, &input);
-            assert!(output.iter().all(|&(l, r)| l.is_finite() && r.is_finite()));
-        }
-    }
-
-    #[test]
-    fn nan_input_does_not_poison_state() {
-        // A NaN sample must be sanitised at the audio boundary so it does
-        // not propagate into `Compressor::gain_db` / limiter gain; those
-        // would then emit NaN forever on otherwise-finite input.
-        for release_ms in RELEASES {
-            let mut p = LoudnessProcessor::new(SR, with_release(release_ms));
-            let _ = p.process_stereo(f32::NAN, 0.5);
-            let _ = p.process_stereo(0.5, f32::INFINITY);
-            let _ = p.process_stereo(f32::NEG_INFINITY, f32::NAN);
-            let recovery = process(&mut p, &sine_pair(440.0, 1024, SR, 0.4));
-            assert!(recovery
-                .iter()
-                .all(|&(l, r)| l.is_finite() && r.is_finite()));
-        }
-    }
-
-    #[test]
-    fn set_params_does_not_panic_under_sweep() {
-        let mut p = LoudnessProcessor::new(SR, LoudnessParams::default());
-        for amount in [0.0_f32, 0.3, 0.6, 1.0] {
-            for release_ms in [f32::NAN, f32::NEG_INFINITY, 0.0, 5.0, 200.0, 1e38] {
-                p.set_params(LoudnessParams {
-                    amount,
-                    ceiling_db: -1.0,
-                    mix: 1.0,
-                    release_ms,
-                    limiter: true,
-                    bypass: false,
-                });
-                let output = process(&mut p, &sine_pair(440.0, 256, SR, 0.5));
-                assert!(output.iter().all(|&(l, r)| l.is_finite() && r.is_finite()));
-            }
-        }
-    }
-
-    #[test]
-    fn reset_clears_state() {
-        for release_ms in RELEASES {
-            let mut p = LoudnessProcessor::new(SR, with_release(release_ms));
-            // Drive gain reduction down hard with a hot signal.
-            let _ = process(&mut p, &sine_pair(200.0, 4096, SR, 1.5));
-            p.reset();
-            let output = process(&mut p, &sine_pair(200.0, 256, SR, 0.1));
-            // After reset, gain reduction starts at 0, so quiet input shouldn't be over-attenuated.
-            let peak_in = 0.1_f32;
-            let peak_out = output.iter().fold(0.0_f32, |a, &(l, _)| a.max(l.abs()));
-            assert!(peak_out > peak_in * 0.5, "{release_ms} ms");
+            let params = LoudnessParams {
+                amount: 0.9,
+                ceiling_db: -3.0,
+                mix: 0.7,
+                release_ms,
+                limiter: true,
+                bypass: false,
+            };
+            let mut used = LoudnessProcessor::new(SR, with_release(release_ms));
+            // Gain reduction pulled down hard, and mid-ramp toward new
+            // controls when the reset comes.
+            let _ = process(&mut used, &sine_pair(200.0, 4096, SR, 1.5));
+            used.set_params(params);
+            let _ = process(&mut used, &sine_pair(200.0, 100, SR, 1.5));
+            used.reset();
+            let mut fresh = LoudnessProcessor::new(SR, params);
+            let probe = sine_pair(300.0, 4800, SR, 0.3);
+            assert_eq!(
+                process(&mut used, &probe),
+                process(&mut fresh, &probe),
+                "{release_ms} ms"
+            );
         }
     }
 

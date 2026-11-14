@@ -183,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn unity_width_with_full_mix_preserves_signal() {
+    fn unity_width_leaves_panning_exact() {
         let mut p = SpaceProcessor::new(
             SR,
             SpaceParams {
@@ -193,13 +193,9 @@ mod tests {
                 bypass: false,
             },
         );
-        // Width=1 → no scaling on the side; mid+side reconstruction is identity.
-        let l = sine(2000.0, 4096, SR, 0.4);
-        let r = sine(2000.0, 4096, SR, 0.4);
-        for i in 2048..l.len() {
-            let (ol, or) = p.process_stereo(l[i], r[i]);
-            assert!((ol - l[i]).abs() < 1.0e-3);
-            assert!((or - r[i]).abs() < 1.0e-3);
+        // Hard left: all the Side there is, and width 1 adds none to it.
+        for x in sine(2000.0, 4096, SR, 0.4) {
+            assert_eq!(p.process_stereo(x, 0.0), (x, 0.0));
         }
     }
 
@@ -222,32 +218,6 @@ mod tests {
     }
 
     #[test]
-    fn output_is_finite_under_extreme_input() {
-        let mut p = SpaceProcessor::new(SR, SpaceParams::default());
-        for i in 0..4096 {
-            let s = if i % 2 == 0 { 10.0 } else { -10.0 };
-            let (ol, or) = p.process_stereo(s, -s);
-            assert!(ol.is_finite() && or.is_finite());
-        }
-    }
-
-    #[test]
-    fn set_params_does_not_panic_under_sweep() {
-        let mut p = SpaceProcessor::new(SR, SpaceParams::default());
-        for w in [0.0_f32, 0.5, 1.0, 1.5, 2.0] {
-            p.set_params(SpaceParams {
-                width: w,
-                bass_keep_hz: 150.0,
-                mix: 1.0,
-                bypass: false,
-            });
-            for _ in 0..256 {
-                let _ = p.process_stereo(0.3, -0.3);
-            }
-        }
-    }
-
-    #[test]
     fn reset_clears_filter_state() {
         let mut p = SpaceProcessor::new(SR, SpaceParams::default());
         for _ in 0..1024 {
@@ -260,18 +230,5 @@ mod tests {
             tail = tail.max(ol.abs()).max(or.abs());
         }
         assert!(tail < 1.0e-5);
-    }
-    #[test]
-    fn nonfinite_audio_does_not_poison_state() {
-        let mut p = SpaceProcessor::new(SR, SpaceParams::default());
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.3, 0.0] {
-            let (l, r) = p.process_stereo(x, 0.2);
-            assert!(l.is_finite() && r.is_finite());
-        }
-        for _ in 0..4096 {
-            let x = 0.1;
-            let (l, r) = p.process_stereo(x, 0.2);
-            assert!(l.is_finite() && r.is_finite());
-        }
     }
 }

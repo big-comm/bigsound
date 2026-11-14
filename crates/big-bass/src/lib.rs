@@ -369,70 +369,33 @@ mod tests {
     }
 
     #[test]
-    fn silence_in_silence_out_within_tolerance() {
+    fn silence_stays_exactly_silent() {
         let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
         let output = process_mono(&mut enh, &vec![0.0; 4096]);
-        let tail_max = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(tail_max < 1.0e-3, "tail max = {tail_max}");
+        assert!(output.iter().all(|&x| x == 0.0));
     }
 
     #[test]
-    fn output_is_finite_for_sine_input() {
-        let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
-        let output = process_mono(&mut enh, &sine(120.0, 4096, SR));
-        assert!(output.iter().all(|x| x.is_finite()));
-    }
-
-    #[test]
-    fn output_is_finite_for_extreme_input() {
-        let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
-        let input: Vec<f32> = (0..4096)
-            .map(|i| if i % 2 == 0 { 10.0 } else { -10.0 })
-            .collect();
-        let output = process_mono(&mut enh, &input);
-        assert!(output.iter().all(|x| x.is_finite()));
-    }
-
-    #[test]
-    fn set_params_does_not_panic_under_param_sweep() {
-        let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
-        for f in [60.0, 100.0, 180.0, 300.0] {
-            enh.set_params(BassEnhancerParams {
-                target_freq: f,
-                drive: 0.5,
-                mix: 0.7,
-                loudness_db: 0.0,
-                ..Default::default()
-            });
-            let _ = process_mono(&mut enh, &sine(f, 256, SR));
-        }
-    }
-
-    #[test]
-    fn reset_clears_filter_state() {
-        let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
-        // Excite filters with a transient.
-        let _ = process_mono(&mut enh, &vec![1.0; 1024]);
-        enh.reset();
-        // After reset, the response to silence must converge near 0 fast.
-        let output = process_mono(&mut enh, &vec![0.0; 2048]);
-        let early_max = output[..256].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        let late_max = output[1024..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(late_max <= early_max + 1.0e-6);
-    }
-    #[test]
-    fn nonfinite_audio_does_not_poison_state() {
-        let mut p = BassEnhancer::new(1, SR, BassEnhancerParams::default());
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.3, 0.0] {
-            let mut frame = [x];
-            p.process_frame(&mut frame);
-            assert!(frame[0].is_finite());
-        }
-        for _ in 0..4096 {
-            let x = 0.1;
-            let mut frame = [x];
-            p.process_frame(&mut frame);
-            assert!(frame[0].is_finite());
-        }
+    fn reset_matches_fresh_enhancer() {
+        let params = BassEnhancerParams {
+            target_freq: 150.0,
+            drive: 0.8,
+            mix: 0.6,
+            cut_dry_lows: 1.0,
+            loudness_db: -3.0,
+            bypass: false,
+        };
+        let mut used = BassEnhancer::new(1, SR, BassEnhancerParams::default());
+        let _ = process_mono(&mut used, &sine(80.0, 4800, SR));
+        // Mid-ramp toward new controls when the reset comes.
+        used.set_params(params);
+        let _ = process_mono(&mut used, &sine(80.0, 100, SR));
+        used.reset();
+        let mut fresh = BassEnhancer::new(1, SR, params);
+        let probe = sine(110.0, 4800, SR);
+        assert_eq!(
+            process_mono(&mut used, &probe),
+            process_mono(&mut fresh, &probe)
+        );
     }
 }

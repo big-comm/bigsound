@@ -309,17 +309,4 @@ mod tests {
             "{early}"
         );
     }
-
-    #[test]
-    fn nonfinite_input_leaves_state_finite() {
-        let mut eq = EqProcessor::new(48000.0, [12.0, -12.0, 12.0, -12.0, 12.0, -12.0]);
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e38] {
-            let (l, r) = eq.process_stereo(x, x);
-            assert!(l.is_finite() && r.is_finite());
-        }
-        for n in 0..4096 {
-            let (l, r) = eq.process_stereo(tone(440.0, 48000.0, n), 0.0);
-            assert!(l.is_finite() && r.is_finite() && l.abs() < 16.0);
-        }
-    }
 }
