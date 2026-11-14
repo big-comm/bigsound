@@ -19,7 +19,7 @@ use pw::spa::utils::dict::DictRef;
 use pw::types::ObjectType;
 
 use crate::graph::{Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Port, PortDirection};
-use crate::route;
+use crate::{bluetooth_codec, profile, route};
 
 /// What the thread sends up. The graph arrives whole: it is tens of objects, and
 /// a delta protocol would mean the reader reimplementing the mutation rules that
@@ -782,9 +782,11 @@ fn apply(building: &Rc<Building>, command: &AudioCommand) {
                 .any(|known| known.id == *codec);
             let watched = building.watched.borrow();
             match (offered, watched.get(card)) {
-                (true, Some(Watched::Device { proxy, .. })) => {
-                    write_param(proxy, ParamType::Props, route::bluetooth_codec_pod(*codec))
-                }
+                (true, Some(Watched::Device { proxy, .. })) => write_param(
+                    proxy,
+                    ParamType::Props,
+                    bluetooth_codec::bluetooth_codec_pod(*codec),
+                ),
                 _ => log::info!("audio: card {card} does not offer codec {codec}"),
             }
         }
@@ -985,7 +987,7 @@ fn choose_profile(building: &Rc<Building>, card: GlobalId, profile: i32) {
         log::info!("audio: card {card} is not one we follow");
         return;
     };
-    write_param(proxy, ParamType::Profile, route::profile_pod(profile));
+    write_param(proxy, ParamType::Profile, profile::profile_pod(profile));
 }
 
 fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
@@ -1012,7 +1014,11 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
     // no switch either way.
     let profile = match wanted.and_then(|wanted| wanted.needs) {
         Some(switch) => {
-            write_param(proxy, ParamType::Profile, route::profile_pod(switch.index));
+            write_param(
+                proxy,
+                ParamType::Profile,
+                profile::profile_pod(switch.index),
+            );
             switch.index
         }
         // Already in the selected profile, so the route is the whole change,
@@ -1044,8 +1050,8 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
 fn reopen_card(building: &Building, card: GlobalId, (off, selected): (i32, i32)) {
     if let Some(Watched::Device { proxy, .. }) = building.watched.borrow().get(&card) {
         log::info!("audio: reopening card {card}");
-        write_param(proxy, ParamType::Profile, route::profile_pod(off));
-        write_param(proxy, ParamType::Profile, route::profile_pod(selected));
+        write_param(proxy, ParamType::Profile, profile::profile_pod(off));
+        write_param(proxy, ParamType::Profile, profile::profile_pod(selected));
     }
 }
 
@@ -1377,7 +1383,7 @@ fn watch_device(
                         }
                     }
                     ParamType::Profile => {
-                        if let Some(profile) = route::profile_from_pod(param) {
+                        if let Some(profile) = profile::profile_from_pod(param) {
                             building
                                 .graph
                                 .borrow_mut()
@@ -1385,17 +1391,17 @@ fn watch_device(
                         }
                     }
                     ParamType::EnumProfile => {
-                        if let Some(profile) = route::profile_from_pod(param) {
+                        if let Some(profile) = profile::profile_from_pod(param) {
                             building.graph.borrow_mut().upsert_profile(id, profile);
                         }
                     }
                     ParamType::PropInfo => {
-                        if let Some(codecs) = route::bluetooth_codecs_from_pod(param) {
+                        if let Some(codecs) = bluetooth_codec::bluetooth_codecs_from_pod(param) {
                             building.graph.borrow_mut().set_bluetooth_codecs(id, codecs);
                         }
                     }
                     ParamType::Props => {
-                        if let Some(codec) = route::bluetooth_codec_from_pod(param) {
+                        if let Some(codec) = bluetooth_codec::bluetooth_codec_from_pod(param) {
                             building.graph.borrow_mut().set_bluetooth_codec(id, codec);
                         }
                     }

@@ -273,7 +273,8 @@ fn only_our_own_nodes_are_ours() {
 /// sockets and no sink at all.
 mod outputs {
     use super::*;
-    use crate::route::{Availability, Profile};
+    use crate::profile::Profile;
+    use crate::route::Availability;
 
     /// The list a card would enumerate, fed in one at a time the way the
     /// server actually sends it.
@@ -663,10 +664,10 @@ fn portless_card_node_is_reopened() {
     for (index, name) in [(0, "off"), (1, "output:analog-stereo")] {
         graph.upsert_profile(
             52,
-            crate::route::Profile {
+            crate::profile::Profile {
                 index,
                 name: name.to_owned(),
-                ..crate::route::Profile::default()
+                ..crate::profile::Profile::default()
             },
         );
     }

@@ -24,21 +24,24 @@
 
 // allow-noisy-log: the crate example prints what it reads.
 
+mod bluetooth_codec;
 mod classify;
 mod graph;
 mod meter;
+mod pod;
+mod profile;
 mod route;
 mod runtime;
 mod tone;
 
+pub use bluetooth_codec::BluetoothCodec;
 pub use classify::{Origin, Recording};
 pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
 };
-pub use route::{
-    Availability, BluetoothCodec, Iec958Codec, Profile, Route, Volume, channel_abbreviation,
-};
+pub use profile::Profile;
+pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent};
 pub use tone::TEST_TONE_NODE;
 

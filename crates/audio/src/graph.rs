@@ -17,7 +17,9 @@
 
 use std::collections::HashMap;
 
-use crate::route::{BluetoothCodec, Profile, Route, Volume};
+use crate::bluetooth_codec::BluetoothCodec;
+use crate::profile::Profile;
+use crate::route::{Route, Volume};
 
 /// PipeWire's own id for a live object. **Runtime only**: ids are reused after
 /// an object goes away, so nothing may be persisted under one.
