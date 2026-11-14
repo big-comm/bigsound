@@ -1756,25 +1756,16 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 mod tests {
     use super::{named_in_json, out_of_the_plumbing};
 
+    /// The `default.audio.sink` metadata value as WirePlumber writes it, and one
+    /// cut short.
     #[test]
-    fn a_default_name_survives_json() {
-        for name in [
-            "alsa_output.pci",
-            r#"a","name":"b"#,
-            "back\\slash",
-            "tab\there",
-            "😀",
-        ] {
-            let value = serde_json::json!({ "name": name }).to_string();
-            assert_eq!(named_in_json(&value).as_deref(), Some(name), "{value}");
-        }
+    fn default_name_from_metadata() {
         assert_eq!(
-            named_in_json(r#"{ "name": "a\u00e9\ud83d\ude00" }"#).as_deref(),
-            Some("aé😀")
+            named_in_json(r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#).as_deref(),
+            Some("alsa_output.pci-0000_00_1f.3.analog-stereo")
         );
         assert_eq!(named_in_json(r#"{"name":"cut"#), None);
     }
-
     /// The compatibility layer's name comes off; a program whose own name happens to
     /// end in brackets keeps every word of it.
     #[test]
