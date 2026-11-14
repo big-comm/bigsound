@@ -845,6 +845,8 @@ mod tests {
                 } else {
                     low + (high - low) * rng.unit()
                 };
+                // What the control takes: an angle snaps to the grid.
+                let value = crate::controls::control_value(name, value).unwrap();
                 (name.to_string(), value)
             })
             .collect();

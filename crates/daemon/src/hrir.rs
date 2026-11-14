@@ -3,16 +3,19 @@
 //! which builds the bundled sets, on FFTW's double-precision transforms.
 //!
 //! A set is four paths from a speaker pair to both ears, LL RL LR RR (first
-//! letter the speaker, second the ear), at [`RATE`]. Natural is the pair at
-//! ±30° equalised for a neutral centre and scaled to 0 dB mono at 1 kHz;
-//! Intense is the pair at ±47° with its mono (L=R) and side (L=-R) responses
-//! equalised to [`MONO_DB`] and [`SIDE_DB`].
+//! letter the speaker, second the ear), at [`RATE`]. Natural is the pair
+//! equalised for a neutral centre and scaled to 0 dB mono at 1 kHz; Intense
+//! is the pair with its mono (L=R) and side (L=-R) responses equalised to
+//! [`MONO_DB`] and [`SIDE_DB`]. Both are then moved so that the graph's dry
+//! path, delayed by [`DRY_DELAY`] samples, blends with them without combing
+//! (see [`Builder::blend_delay`]).
 use std::f64::consts::FRAC_PI_2;
 use std::ffi::{c_int, c_uint, c_void};
 use std::ops::{Add, Mul, Sub};
 use std::sync::Mutex;
 
 use crate::lock;
+use big_bass::control::hrtf::DRY_DELAY;
 
 pub const RATE: u32 = 48000;
 /// The transform length; also the longest measurement used.
@@ -25,10 +28,15 @@ const INTENSE_FADE_MS: f64 = 4.0;
 const INTENSE_ROUNDS: usize = 6;
 const INTENSE_SIDE_LF_HZ: f64 = 250.0;
 const INTENSE_TAPS: usize = 1024;
+/// The shares of a set against the dry path, and the band,
+/// [`Builder::blend_delay`] judges blends at.
+const BLEND_SHARES: [f64; 3] = [0.25, 0.5, 0.75];
+const BLEND_LOW_HZ: f64 = 100.0;
+const BLEND_HIGH_HZ: f64 = 10000.0;
 /// Natural keeps [`NATURAL_TAPS`] from the start of the measurement: a
 /// measurement whose first arrival comes later is moved to start this many
 /// samples before it.
-const LEAD: usize = 48;
+const ONSET_LEAD: usize = 48;
 /// The first arrival: the first sample within 40 dB of the pair's peak.
 const ONSET: f64 = 0.01;
 /// Absolute 1/3-octave levels (dB re input) of the voicing Intense
@@ -234,6 +242,25 @@ fn linspace(start: f64, stop: f64, n: usize) -> Vec<f64> {
     values
 }
 
+/// The running sums of `power`, from 0: entry k sums the first k values.
+fn cumulative(power: &[f64]) -> Vec<f64> {
+    let mut sums = vec![0.0; power.len() + 1];
+    for (k, p) in power.iter().enumerate() {
+        sums[k + 1] = sums[k] + p;
+    }
+    sums
+}
+
+/// `x` later by `samples`, or earlier when negative.
+fn shifted(x: &[f64], samples: isize) -> Vec<f64> {
+    match usize::try_from(samples) {
+        Ok(later) => std::iter::repeat_n(0.0, later)
+            .chain(x.iter().copied())
+            .collect(),
+        Err(_) => x.get(samples.unsigned_abs()..).unwrap_or_default().to_vec(),
+    }
+}
+
 /// `x` cut to `taps` with a half-Hann fade over the last [`FADE`] samples.
 fn faded(x: &[f64], taps: usize) -> Vec<f64> {
     let mut out = x[..taps.min(x.len())].to_vec();
@@ -310,19 +337,29 @@ impl Builder {
 
     /// Mean power over the 1/3-octave band centred on each bin.
     fn third_octave(&self, power: &[f64]) -> Vec<f64> {
-        let mut cumulative = vec![0.0; power.len() + 1];
-        for (k, p) in power.iter().enumerate() {
-            cumulative[k + 1] = cumulative[k] + p;
-        }
+        self.band_mean(power, 1.0 / 3.0)
+    }
+
+    /// Mean power over the band `octaves` wide centred on each bin.
+    fn band_mean(&self, power: &[f64], octaves: f64) -> Vec<f64> {
+        let cumulative = cumulative(power);
+        self.band_edges(octaves)
+            .into_iter()
+            .map(|(low, high)| (cumulative[high] - cumulative[low]) / (high - low) as f64)
+            .collect()
+    }
+
+    /// The first bin of the band `octaves` wide centred on each bin, and
+    /// the bin past its last.
+    fn band_edges(&self, octaves: f64) -> Vec<(usize, usize)> {
         let step = self.freqs[1];
-        let (below, above) = (2f64.powf(-1.0 / 6.0), 2f64.powf(1.0 / 6.0));
-        let len = power.len();
+        let (below, above) = (2f64.powf(-octaves / 2.0), 2f64.powf(octaves / 2.0));
         self.freqs
             .iter()
             .map(|f| {
-                let low = ((f * below / step).floor() as usize).min(len - 1);
-                let high = ((f * above / step).ceil() as usize).clamp(low + 1, len);
-                (cumulative[high] - cumulative[low]) / (high - low) as f64
+                let low = ((f * below / step).floor() as usize).min(BINS - 1);
+                let high = ((f * above / step).ceil() as usize).clamp(low + 1, BINS);
+                (low, high)
             })
             .collect()
     }
@@ -413,20 +450,122 @@ impl Builder {
             .collect()
     }
 
-    /// The Natural set from the pair at ±30°: one minimum-phase equaliser
-    /// for a flat mono response, [`NATURAL_TAPS`] long, 0 dB mono at 1 kHz.
+    /// The Natural set of a measured pair: one minimum-phase equaliser for
+    /// a flat mono response, [`NATURAL_TAPS`] long, 0 dB mono at 1 kHz.
     pub fn natural(&mut self, measured: &Paths) -> Paths {
         let equaliser = self.centre_equaliser(measured);
-        let truncated = measured
-            .each_ref()
-            .map(|x| faded(&self.convolve(x, &equaliser), NATURAL_TAPS));
-        let (mono, _) = self.mono_side(&truncated);
-        let gain = 10f64.powf(-self.band_db(&mono, 1000.0) / 20.0);
-        truncated.map(|x| x.into_iter().map(|v| v * gain).collect())
+        let full = measured.each_ref().map(|x| self.convolve(x, &equaliser));
+        self.finished(&full, NATURAL_TAPS, true)
     }
 
-    /// The Intense set from the pair at ±47°: a symmetric pair whose
-    /// smoothed mono and side powers are [`MONO_DB`] and [`SIDE_DB`].
+    /// `paths` scaled to 0 dB mono at 1 kHz.
+    fn normalised(&mut self, paths: Paths) -> Paths {
+        let (mono, _) = self.mono_side(&paths);
+        let gain = 10f64.powf(-self.band_db(&mono, 1000.0) / 20.0);
+        paths.map(|x| x.into_iter().map(|v| v * gain).collect())
+    }
+
+    /// `full` cut to `taps` and moved so that its [`Self::blend_delay`] is
+    /// [`DRY_DELAY`]; `scaled` brings it to 0 dB mono at 1 kHz after the
+    /// cut.
+    fn finished(&mut self, full: &Paths, taps: usize, scaled: bool) -> Paths {
+        let cut = |builder: &mut Self, samples: isize| {
+            let paths = full.each_ref().map(|x| faded(&shifted(x, samples), taps));
+            if scaled {
+                builder.normalised(paths)
+            } else {
+                paths
+            }
+        };
+        let unmoved = cut(self, 0);
+        let delay = isize::try_from(self.blend_delay(&unmoved)).expect("a delay under the taps");
+        let target = isize::try_from(DRY_DELAY).expect("the dry delay is a few samples");
+        cut(self, target - delay)
+    }
+
+    /// The delay, in samples, of a dry path that blends with `paths` with
+    /// the least cancellation: each ear hears the dry path and the set's
+    /// response to mono input in each of [`BLEND_SHARES`], and a blend
+    /// cancels where its power, smoothed to 1/3 octave, falls below the
+    /// power of its two parts. The delay chosen, among the first
+    /// [`NATURAL_TAPS`], is the one whose worst blend keeps the most of it
+    /// between [`BLEND_LOW_HZ`] and [`BLEND_HIGH_HZ`].
+    pub fn blend_delay(&mut self, paths: &Paths) -> usize {
+        let [ll, rl, lr, rr] = paths.each_ref().map(|x| self.spectrum(x));
+        let left: Vec<Complex> = ll.iter().zip(&rl).map(|(a, b)| *a + *b).collect();
+        let right: Vec<Complex> = rr.iter().zip(&lr).map(|(a, b)| *a + *b).collect();
+        let band: Vec<usize> = (0..BINS)
+            .filter(|&k| (BLEND_LOW_HZ..=BLEND_HIGH_HZ).contains(&self.freqs[k]))
+            .collect();
+        let edges = self.band_edges(1.0 / 3.0);
+        // The smoothing reads no bin past this one.
+        let used = band.iter().map(|&k| edges[k].1).max().unwrap_or(0);
+        let smoothed = |power: &[f64]| -> Vec<f64> {
+            let cumulative = cumulative(power);
+            band.iter()
+                .map(|&k| {
+                    let (low, high) = edges[k];
+                    (cumulative[high] - cumulative[low]) / (high - low) as f64
+                })
+                .collect()
+        };
+        let blends: Vec<(f64, &[Complex])> = BLEND_SHARES
+            .iter()
+            .flat_map(|&share| [(share, &left[..]), (share, &right[..])])
+            .collect();
+        let parts: Vec<Vec<f64>> = blends
+            .iter()
+            .map(|&(share, ear)| {
+                let power: Vec<f64> = ear[..used]
+                    .iter()
+                    .map(|h| (1.0 - share).powi(2) + (*h * share).norm_sqr())
+                    .collect();
+                smoothed(&power)
+            })
+            .collect();
+        let step = self.one_sample_later();
+        let mut dry = vec![Complex::real(1.0); used];
+        let (mut best, mut best_kept) = (0, f64::NEG_INFINITY);
+        let mut power = vec![0.0; used];
+        for delay in 0..NATURAL_TAPS {
+            let mut kept = f64::INFINITY;
+            for (&(share, ear), part) in blends.iter().zip(&parts) {
+                for (k, p) in power.iter_mut().enumerate() {
+                    *p = (dry[k] * (1.0 - share) + ear[k] * share).norm_sqr();
+                }
+                for (blend, part) in smoothed(&power).iter().zip(part) {
+                    kept = kept.min(blend / part);
+                }
+            }
+            if kept > best_kept {
+                (best, best_kept) = (delay, kept);
+            }
+            for (dry, step) in dry.iter_mut().zip(&step) {
+                *dry = *dry * *step;
+            }
+        }
+        best
+    }
+
+    /// What each bin of a spectrum is multiplied by when its signal comes a
+    /// sample later. [`Self::blend_delay`] rotates the dry path by it from
+    /// one delay to the next instead of taking a sine and a cosine per bin
+    /// and delay, which took most of the build of a grid.
+    fn one_sample_later(&self) -> Vec<Complex> {
+        self.freqs
+            .iter()
+            .map(|f| {
+                let angle = -2.0 * std::f64::consts::PI * f / f64::from(RATE);
+                Complex {
+                    re: angle.cos(),
+                    im: angle.sin(),
+                }
+            })
+            .collect()
+    }
+
+    /// The Intense set of a measured pair: a symmetric pair whose smoothed
+    /// mono and side powers are [`MONO_DB`] and [`SIDE_DB`].
     ///
     /// Each round filters the mono (direct + cross) and side (direct -
     /// cross) paths with the minimum-phase filter that turns their smoothed
@@ -482,8 +621,11 @@ impl Builder {
         let side = self.convolve(&side, &filter);
         let direct: Vec<f64> = mono.iter().zip(&side).map(|(m, s)| (m + s) / 2.0).collect();
         let cross: Vec<f64> = mono.iter().zip(&side).map(|(m, s)| (m - s) / 2.0).collect();
-        let (direct, cross) = (faded(&direct, INTENSE_TAPS), faded(&cross, INTENSE_TAPS));
-        [direct.clone(), cross.clone(), cross, direct]
+        self.finished(
+            &[direct.clone(), cross.clone(), cross, direct],
+            INTENSE_TAPS,
+            false,
+        )
     }
 
     /// The worst deviation, in dB, of the smoothed mono and side levels of
@@ -506,7 +648,7 @@ impl Builder {
 }
 
 /// `paths` moved earlier by the same number of samples, so that their first
-/// arrival lies at most [`LEAD`] samples in, and cut to [`FFT`]. Moving all
+/// arrival lies at most [`ONSET_LEAD`] samples in, and cut to [`FFT`]. Moving all
 /// four together keeps the interaural delays.
 pub fn aligned(paths: Paths) -> Paths {
     let peak = paths
@@ -518,7 +660,7 @@ pub fn aligned(paths: Paths) -> Paths {
         .filter_map(|x| x.iter().position(|v| v.abs() >= ONSET * peak))
         .min()
         .unwrap_or(0);
-    let shift = onset.saturating_sub(LEAD);
+    let shift = onset.saturating_sub(ONSET_LEAD);
     paths.map(|x| x.iter().skip(shift).take(FFT).copied().collect())
 }
 
@@ -651,14 +793,17 @@ mod tests {
         // in every band, so the equaliser is the regularisation's flat
         // 1/(1 + 1e-3) (-0.009 dB), undone by the 0 dB scaling at 1 kHz,
         // and only its fade to 0 dB above 16 kHz is left: within 0.1 %.
+        // A dry path blends with an impulse best when it lands on it, so
+        // the set moves from sample 10 to the dry delay.
         let natural = builder.natural(&[
             impulse(10, 256),
             vec![0.0; 256],
             vec![0.0; 256],
             impulse(10, 256),
         ]);
-        assert!((natural[0][10] - 1.0).abs() < 1e-3, "{}", natural[0][10]);
-        let rest: f64 = natural[0].iter().map(|x| x * x).sum::<f64>() - natural[0][10].powi(2);
+        let at = DRY_DELAY;
+        assert!((natural[0][at] - 1.0).abs() < 1e-3, "{}", natural[0][at]);
+        let rest: f64 = natural[0].iter().map(|x| x * x).sum::<f64>() - natural[0][at].powi(2);
         assert!(rest < 1e-6, "{rest}");
         assert!(natural[1].iter().all(|x| x.abs() < 1e-12));
     }
@@ -675,7 +820,7 @@ mod tests {
         let at = |x: &Vec<f64>| x.iter().position(|v| *v == 1.0);
         assert_eq!(
             aligned.each_ref().map(at),
-            [LEAD, LEAD + 10, LEAD + 20, LEAD + 1].map(Some)
+            [ONSET_LEAD, ONSET_LEAD + 10, ONSET_LEAD + 20, ONSET_LEAD + 1].map(Some)
         );
         let early = [
             impulse(20, 64),

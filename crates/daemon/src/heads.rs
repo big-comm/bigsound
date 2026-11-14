@@ -2,14 +2,18 @@
 //! `$XDG_DATA_HOME/bigsound/hrtf/<sha256>/`, named by the file's sha256 so a
 //! file loaded twice is kept once:
 //!
-//!   head.sofa            the file as loaded
-//!   name                 its file name, as the head model list shows it
-//!   hrir-natural.wav     the Natural and Intense sets (see `hrir.rs`), which
-//!   hrir-intense.wav     `processing.lua` loads for a model named
-//!                        `sofa:<sha256>`
+//!   head.sofa                      the file as loaded
+//!   name                           its file name, as the head model list
+//!                                  shows it
+//!   hrir-az47-el0-natural.wav ...  the Natural and Intense sets at every
+//!   hrir-az47-el0-intense.wav ...  angle of the grid (see `hrir.rs`), which
+//!                                  `processing.lua` loads for a model
+//!                                  named `sofa:<sha256>`
 //!
 //! A model's directory is complete or absent: it is built beside and renamed
-//! into place. The SOFA file is read by libmysofa in a child process
+//! into place. A model stored before the grid holds `hrir-natural.wav` and
+//! `hrir-intense.wav` instead; [`ensure_sets`] builds its grid the first
+//! time a graph needs it. The SOFA file is read by libmysofa in a child process
 //! ([`BUILD_FLAG`]) with bounded memory and CPU time, so a file that makes
 //! the parser crash or allocate without end is refused instead of taking
 //! the daemon down. The child reads the file before libmysofa sees it, then
@@ -20,6 +24,7 @@
 
 // allow-noisy-log: the builder reports its failure on stderr, which the daemon passes on.
 
+use crate::head_model::Angle;
 use crate::{command, confine, hrir, sofa};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -93,12 +98,10 @@ pub fn find(sha256: &str) -> Option<Sofa> {
         return None;
     }
     let model = dir().join(sha256);
-    let complete = ["head.sofa", "hrir-natural.wav", "hrir-intense.wav"]
-        .iter()
-        .all(|file| model.join(file).is_file());
+    let stored = model.join("head.sofa").is_file();
     let name = crate::state_files::read_regular_file(&model.join("name"), NAME_LIMIT).ok()?;
     let name = String::from_utf8(name).ok()?;
-    (complete && valid_name(&name)).then(|| Sofa {
+    (stored && valid_name(&name)).then(|| Sofa {
         name,
         sha256: sha256.to_string(),
     })
@@ -159,19 +162,15 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
     })
 }
 
-/// Store SOFA file `bytes` named `name` and build its sets, unless a model
-/// of the same content is stored; the model either way.
-pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
+fn failed(what: &str, path: &Path, e: std::io::Error) -> Error {
+    Error::Failed(format!("{what} {}: {e}", path.display()))
+}
+
+/// A new, empty directory beside the stored models, for the sets of model
+/// `sha256` while they are built.
+fn building_dir(sha256: &str) -> Result<PathBuf, Error> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    check_addable(name, bytes)?;
-    let sha256 = sha256(bytes);
-    if let Some(stored) = find(&sha256) {
-        return Ok(stored);
-    }
     let dir = dir();
-    let failed = |what: &str, path: &Path, e: std::io::Error| {
-        Error::Failed(format!("{what} {}: {e}", path.display()))
-    };
     let mut builder = std::fs::DirBuilder::new();
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder
@@ -183,13 +182,26 @@ pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    // The builder may write anywhere in `building`, so the SOFA file it
-    // reads waits beside it and moves in once the sets are built.
-    let input = building.with_added_extension("sofa");
     builder
         .recursive(false)
         .create(&building)
         .map_err(|e| failed("creating", &building, e))?;
+    Ok(building)
+}
+
+/// Store SOFA file `bytes` named `name` and build its sets, unless a model
+/// of the same content is stored; the model either way.
+pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
+    check_addable(name, bytes)?;
+    let sha256 = sha256(bytes);
+    if let Some(stored) = find(&sha256) {
+        return Ok(stored);
+    }
+    let dir = dir();
+    let building = building_dir(&sha256)?;
+    // The builder may write anywhere in `building`, so the SOFA file it
+    // reads waits beside it and moves in once the sets are built.
+    let input = building.with_added_extension("sofa");
     let result = (|| {
         std::fs::write(&input, bytes).map_err(|e| failed("writing", &input, e))?;
         build_in_child(&input, &building)?;
@@ -213,6 +225,36 @@ pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
     }
     result?;
     find(&sha256).ok_or_else(|| Error::Failed(format!("{sha256} is incomplete after building")))
+}
+
+/// Build the sets of stored model `sha256` that its directory lacks: a
+/// model stored before the grid has none of them. They are built beside
+/// and moved in; the sets of the former layout go.
+pub fn ensure_sets(sha256: &str) -> Result<(), Error> {
+    if !valid_sha256(sha256) {
+        return Err(Error::Refused(format!("'{sha256}' is no sha256")));
+    }
+    let model = dir().join(sha256);
+    let files: Vec<String> = Angle::grid()
+        .flat_map(|angle| VOICINGS.map(|voicing| set_file(angle, voicing)))
+        .collect();
+    if files.iter().all(|file| model.join(file).is_file()) {
+        return Ok(());
+    }
+    let building = building_dir(sha256)?;
+    let result = (|| {
+        build_in_child(&model.join("head.sofa"), &building)?;
+        for file in &files {
+            let (from, to) = (building.join(file), model.join(file));
+            std::fs::rename(&from, &to).map_err(|e| failed("storing", &to, e))?;
+        }
+        for former in ["hrir-natural.wav", "hrir-intense.wav"] {
+            let _ = std::fs::remove_file(model.join(former));
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&building);
+    result
 }
 
 /// Refuse a file name the list cannot show, or a file past [`FILE_LIMIT`].
@@ -258,7 +300,8 @@ fn build_in_child(sofa: &Path, out: &Path) -> Result<(), Error> {
 }
 
 /// The child's work: read SOFA file `sofa`, confine itself to writing in
-/// `out`, and write the Natural and Intense sets there. Exits 0,
+/// `out`, and write the Natural and Intense sets of every angle of the
+/// grid there: about 2.5 s for SADIE II's 36 MB files. Exits 0,
 /// [`REFUSED`] for a file it cannot use, 1 when it cannot confine itself
 /// or writing fails.
 pub fn build(sofa: &Path, out: &Path) -> i32 {
@@ -288,41 +331,64 @@ pub fn build(sofa: &Path, out: &Path) -> i32 {
         eprintln!("the SOFA reader cannot be confined: {e}");
         return 1;
     }
-    let sets = match sets(&bytes) {
+    let angles: Vec<Angle> = Angle::grid().collect();
+    let sets = match sets(&bytes, &angles) {
         Ok(sets) => sets,
         Err(why) => {
             eprintln!("{why}");
             return REFUSED;
         }
     };
-    for (kind, paths) in ["natural", "intense"].iter().zip(&sets) {
-        let path = out.join(format!("hrir-{kind}.wav"));
-        if let Err(e) = std::fs::write(&path, hrir::wav(paths)) {
-            eprintln!("writing {}: {e}", path.display());
-            return 1;
+    for (angle, voicings) in angles.iter().zip(&sets) {
+        for (voicing, paths) in VOICINGS.iter().zip(voicings) {
+            let path = out.join(set_file(*angle, voicing));
+            if let Err(e) = std::fs::write(&path, hrir::wav(paths)) {
+                eprintln!("writing {}: {e}", path.display());
+                return 1;
+            }
         }
     }
     0
 }
 
-/// The Natural and Intense sets of SOFA file `bytes`: the speaker pairs at
-/// ±30° and ±47° on the horizon.
-pub fn sets(bytes: &[u8]) -> Result<[hrir::Paths; 2], String> {
+/// The voicings of the sets, in the order [`sets`] builds them.
+const VOICINGS: [&str; 2] = ["natural", "intense"];
+
+/// The file of a model's `voicing` set at `angle`, as `processing.lua`
+/// names it: `hrir-az47-el0-intense.wav`.
+fn set_file(angle: Angle, voicing: &str) -> String {
+    format!("hrir-{}-{voicing}.wav", angle.stem())
+}
+
+/// The Natural and Intense sets of SOFA file `bytes` with the speaker pair
+/// at each of `angles`, in that order.
+pub fn sets(bytes: &[u8], angles: &[Angle]) -> Result<Vec<[hrir::Paths; 2]>, String> {
     let sofa = sofa::Sofa::open(bytes)?;
-    let pair = |azimuth: f64| -> Result<hrir::Paths, String> {
-        let [left_ll, left_lr] = sofa.ears(azimuth)?;
-        let [right_rl, right_rr] = sofa.ears(360.0 - azimuth)?;
+    let pair = |angle: Angle| -> Result<hrir::Paths, String> {
+        let [left_ll, left_lr] = sofa.ears(angle.azimuth, angle.elevation)?;
+        let [right_rl, right_rr] = sofa.ears(360.0 - angle.azimuth, angle.elevation)?;
         Ok(hrir::aligned([left_ll, right_rl, left_lr, right_rr]))
     };
-    let (natural, intense) = (pair(30.0)?, pair(47.0)?);
+    let measured = angles
+        .iter()
+        .map(|&angle| pair(angle))
+        .collect::<Result<Vec<_>, _>>()?;
     drop(sofa);
-    let silent = |paths: &hrir::Paths| paths.iter().flatten().all(|x| *x == 0.0);
-    if silent(&natural) || silent(&intense) {
-        return Err("the file's measurements on the horizon are silent".into());
+    if measured.iter().flatten().flatten().all(|x| *x == 0.0) {
+        return Err("the file's measurements in front of the head are silent".into());
     }
     let mut builder = hrir::Builder::new();
-    let sets = [builder.natural(&natural), builder.intense(&intense)];
-    if sets.iter().flatten().flatten().any(|x| !x.is_finite()) {
+    let sets: Vec<[hrir::Paths; 2]> = measured
+        .iter()
+        .map(|pair| [builder.natural(pair), builder.intense(pair)])
+        .collect();
+    if sets
+        .iter()
+        .flatten()
+        .flatten()
+        .flatten()
+        .any(|x| !x.is_finite())
+    {
         return Err("the file's measurements give no usable response".into());
     }
     Ok(sets)
@@ -348,8 +414,9 @@ mod tests {
     }
 
     /// The sets built from the SADIE II files make-hrir.py builds the
-    /// bundled ones from match those files. The SOFA files are 36 MB each
-    /// and stay out of the repository: run with `--include-ignored` and
+    /// bundled ones from match those files at every angle of the grid,
+    /// moved to the same dry delay. The SOFA files are 36 MB each and stay
+    /// out of the repository: run with `--include-ignored` and
     /// `BIGSOUND_SADIE_DIR` naming the folder that holds them.
     #[test]
     #[ignore = "needs the SADIE II D1 and D2 48 kHz SOFA files in BIGSOUND_SADIE_DIR"]
@@ -359,6 +426,7 @@ mod tests {
                 .expect("BIGSOUND_SADIE_DIR names the folder with the SADIE II SOFA files"),
         );
         let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/hrir");
+        let angles: Vec<Angle> = Angle::grid().collect();
         let mut builder = hrir::Builder::new();
         for subject in ["d1", "d2"] {
             let file = dir.join(format!(
@@ -366,39 +434,49 @@ mod tests {
                 subject.to_uppercase()
             ));
             let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let built = sets(&bytes).unwrap();
-            for (kind, paths) in ["natural", "intense"].iter().zip(&built) {
-                let reference = read_wav(&bundled.join(format!("sadie-{subject}-{kind}.wav")));
-                let peak = reference
-                    .iter()
-                    .flatten()
-                    .fold(0.0f64, |m, x| m.max(x.abs()));
-                let mut difference = 0.0f64;
-                for (path, expected) in paths.iter().zip(&reference) {
-                    assert_eq!(path.len(), expected.len(), "{subject} {kind} length");
-                    for (x, y) in path.iter().zip(expected) {
-                        difference = difference.max((x - y).abs());
+            let started = std::time::Instant::now();
+            let built = sets(&bytes, &angles).unwrap();
+            eprintln!(
+                "{subject}: {} sets built in {:.1} s",
+                2 * built.len(),
+                started.elapsed().as_secs_f64()
+            );
+            let (mut worst_db, mut worst_bands_db) = (f64::NEG_INFINITY, 0.0f64);
+            for (angle, voicings) in angles.iter().zip(&built) {
+                for (voicing, paths) in VOICINGS.iter().zip(voicings) {
+                    let name = format!("sadie-{subject}-{}-{voicing}.wav", angle.stem());
+                    let reference = read_wav(&bundled.join(&name));
+                    let peak = reference
+                        .iter()
+                        .flatten()
+                        .fold(0.0f64, |m, x| m.max(x.abs()));
+                    let mut difference = 0.0f64;
+                    for (path, expected) in paths.iter().zip(&reference) {
+                        assert_eq!(path.len(), expected.len(), "{name} length");
+                        for (x, y) in path.iter().zip(expected) {
+                            difference = difference.max((x - y).abs());
+                        }
                     }
+                    let difference_db = 20.0 * (difference / peak).log10();
+                    let bands_db = builder.band_deviation(paths, &reference);
+                    assert!(difference_db < -120.0, "{name}: {difference_db} dB");
+                    assert!(bands_db < 0.001, "{name}: {bands_db} dB");
+                    worst_db = worst_db.max(difference_db);
+                    worst_bands_db = worst_bands_db.max(bands_db);
                 }
-                let difference_db = 20.0 * (difference / peak).log10();
-                let bands_db = builder.band_deviation(paths, &reference);
-                eprintln!(
-                    "{subject} {kind}: largest difference {difference_db:.1} dB re peak, \
-                     mono and side within {bands_db:.5} dB (1/3 octave, 30 Hz-16 kHz)"
-                );
-                assert!(
-                    difference_db < -120.0,
-                    "{subject} {kind}: {difference_db} dB"
-                );
-                assert!(bands_db < 0.001, "{subject} {kind}: {bands_db} dB");
             }
+            eprintln!(
+                "{subject}: largest difference {worst_db:.1} dB re peak, mono and side within \
+                 {worst_bands_db:.5} dB (1/3 octave, 30 Hz-16 kHz)"
+            );
         }
     }
 
     #[test]
     fn damaged_files_are_refused() {
+        let angles: Vec<Angle> = Angle::grid().collect();
         for bytes in [&b""[..], b"not a SOFA file", b"\x89HDF\r\n\x1a\n\0\0\0\0"] {
-            assert!(sets(bytes).is_err(), "{bytes:?}");
+            assert!(sets(bytes, &angles).is_err(), "{bytes:?}");
         }
     }
 

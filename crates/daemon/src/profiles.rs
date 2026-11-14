@@ -4,10 +4,13 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::controls::{control_value, FIXED_RELEASE, HRTF_MODE, LIMITER, PARAMS};
+use crate::controls::{
+    control_value, AZIMUTH, ELEVATION, FIXED_RELEASE, HRTF_AMOUNT, HRTF_MODE, LIMITER, PARAMS,
+};
 use crate::head_model::Hrtf;
 use crate::state_files::{load_state, user_profiles_dir};
 use crate::{adjustments, pulse};
+use big_bass::control::hrtf;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -81,7 +84,30 @@ pub struct Profile {
 /// Version 5: profiles name their target in `base`.
 /// Version 6: profiles name their head model in `hrtf`.
 /// Version 7: the head model may be a SOFA file, `hrtf.sofa`.
-pub const PROFILE_VERSION: u32 = 7;
+/// Version 8: profiles hold the HRTF amount and the speakers' angle.
+pub const PROFILE_VERSION: u32 = 8;
+
+/// The azimuth HRTF `mode` played at before the angle was a control:
+/// Natural's 30° or Intensa's 47°; `None` while the stage is off.
+pub fn legacy_azimuth(mode: f64) -> Option<f64> {
+    if mode == 1.0 {
+        Some(hrtf::NATURAL_AZIMUTH)
+    } else if mode == 2.0 {
+        Some(hrtf::INTENSE_AZIMUTH)
+    } else {
+        None
+    }
+}
+
+/// Profiles saved before version 8 play the whole HRTF path with the
+/// speakers where their voicing had them, on the horizon.
+pub fn migrate_hrtf_angle(profile: &mut Profile) {
+    let mode = profile.params.get(HRTF_MODE).copied().unwrap_or(0.0);
+    let azimuth = legacy_azimuth(mode).unwrap_or(hrtf::AZIMUTH.default);
+    for (name, value) in [(AZIMUTH, azimuth), (ELEVATION, 0.0), (HRTF_AMOUNT, 1.0)] {
+        profile.params.entry(name.to_string()).or_insert(value);
+    }
+}
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
@@ -129,6 +155,9 @@ pub fn migrate_saved_profile(profile: &mut Profile) {
     // The target in use was not recorded: the general one.
     if profile.version < 5 {
         profile.base = profile.base.or(Some(Target::Caixas));
+    }
+    if profile.version < 8 {
+        migrate_hrtf_angle(profile);
     }
     profile.version = PROFILE_VERSION;
 }
@@ -667,8 +696,40 @@ mod tests {
         assert_eq!(old.params["bigloud:limiter"], 1.0);
         let mut current = profile("Mine", 4, &[("bigloud:release_ms", 10.0)]);
         migrate_saved_profile(&mut current);
-        assert_eq!(current.params.len(), 1);
         assert_eq!(current.params["bigloud:release_ms"], 10.0);
+        assert!(!current.params.contains_key("bigloud:limiter"));
+    }
+
+    /// A version 7 preset, from before the amount and the angle, plays as
+    /// it did: Natural at 30°, Intensa at 47°, on the horizon, the whole
+    /// HRTF path. A version 8 one keeps what it states.
+    #[test]
+    fn version_seven_profile_keeps_its_sound() {
+        let text = |mode: f64| {
+            format!(
+                r#"{{"name": "Mine", "version": 7, "base": "fones",
+                    "params": {{"bighrtf:mode": {mode}, "bigloud:amount": 0.7}}}}"#
+            )
+        };
+        for (mode, azimuth) in [(0.0, 47.0), (1.0, 30.0), (2.0, 47.0)] {
+            let mut old: Profile = serde_json::from_str(&text(mode)).unwrap();
+            migrate_saved_profile(&mut old);
+            assert_eq!(old.version, PROFILE_VERSION);
+            let hrtf: Vec<f64> = [HRTF_MODE, HRTF_AMOUNT, AZIMUTH, ELEVATION]
+                .iter()
+                .map(|name| old.params[*name])
+                .collect();
+            assert_eq!(hrtf, [mode, 1.0, azimuth, 0.0], "mode {mode}");
+            assert_eq!(old.params["bigloud:amount"], 0.7);
+        }
+        let mut current = profile(
+            "Mine",
+            8,
+            &[(HRTF_MODE, 1.0), (HRTF_AMOUNT, 0.5), (AZIMUTH, 60.0)],
+        );
+        migrate_saved_profile(&mut current);
+        assert_eq!(current.params.len(), 3);
+        assert_eq!(current.params[AZIMUTH], 60.0);
     }
 
     #[test]

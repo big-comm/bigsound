@@ -3,8 +3,11 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
+use crate::controls::{AZIMUTH, ELEVATION};
 use crate::heads;
+use big_bass::control::hrtf;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// A head model that comes with BigSound, by the name profiles, D-Bus and
 /// the WirePlumber configuration use.
@@ -95,6 +98,47 @@ impl HeadModel {
             }
         }
     }
+}
+
+/// Where the virtual speakers stand, a point of the grid of
+/// [`big_bass::control::hrtf`]: each graph holds the sets of one head model
+/// at one angle (see [`graph_id`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Angle {
+    pub azimuth: f64,
+    pub elevation: f64,
+}
+
+impl Angle {
+    /// The angle `controls` name.
+    pub fn of(controls: &HashMap<String, f64>) -> Self {
+        Angle {
+            azimuth: controls[AZIMUTH],
+            elevation: controls[ELEVATION],
+        }
+    }
+
+    /// Every angle of the grid.
+    pub fn grid() -> impl Iterator<Item = Angle> {
+        hrtf::ELEVATIONS.into_iter().flat_map(|elevation| {
+            hrtf::AZIMUTHS
+                .into_iter()
+                .map(move |azimuth| Angle { azimuth, elevation })
+        })
+    }
+
+    /// What the file names of the sets at this angle hold, `az47-el0`, as
+    /// `processing.lua` builds them.
+    pub fn stem(self) -> String {
+        format!("az{}-el{}", self.azimuth, self.elevation)
+    }
+}
+
+/// The impulse responses a graph holds, as the WirePlumber metadata names
+/// them: the head model's id, `@`, the azimuth and the elevation, as in
+/// `KEMAR@30,15`.
+pub fn graph_id(model: &HeadModel, angle: Angle) -> String {
+    format!("{}@{},{}", model.id(), angle.azimuth, angle.elevation)
 }
 
 /// A profile's HRTF stage: `{"model": "KEMAR"}`, or a SOFA file the person

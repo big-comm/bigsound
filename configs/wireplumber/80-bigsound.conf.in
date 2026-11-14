@@ -14,7 +14,8 @@
 #   ├─→ hrtf_l: dry L, natural LL + RL, intense LL + RL ─┐
 #   │                                                    ├─→ bigeq → bigloud → device
 #   └─→ hrtf_r: dry R, natural LR + RR, intense LR + RR ─┘
-#   (LR: left speaker to right ear, one convolver per path and set)
+#   (LR: left speaker to right ear, one convolver per path and set; the
+#   dry paths are delayed to where the sets align, so they blend)
 #
 # Modules:
 #   BigBass    — psychoacoustic bass enhancement (missing fundamental)
@@ -22,8 +23,8 @@
 #   BigSpace   — stereo widening (Mid/Side) with bass-keep-mono safety
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
 #   HRTF       — a speaker pair to both ears, from the SADIE II HRIRs of
-#                one head model: natural (±30°, neutral centre) or intense
-#                (±47°, headphone voicing)
+#                one head model at one angle: natural (neutral centre) or
+#                intense (headphone voicing), blended with the dry sound
 #   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
@@ -65,13 +66,23 @@ wireplumber.profiles = {
 }
 
 # Head models of the HRTF stage, by the name the daemon gives each graph:
-# the prefix of their natural and intense impulse responses. The graph
-# below holds the first one's; processing.lua swaps in another's files,
-# or those the daemon built from a SOFA file the person loaded.
+# the prefix of their impulse responses, which go on with the angle and
+# the voicing (sadie-d2-az30-el15-intense.wav). The graph below holds the
+# first one's at the angle below; processing.lua swaps in another's
+# files, or those the daemon built from a SOFA file the person loaded.
 bigsound.hrtf-models = [
     { name = "Neumann KU100", hrir = "__BIGSOUND_HRIR_DIR__/sadie-d1" }
     { name = "KEMAR",         hrir = "__BIGSOUND_HRIR_DIR__/sadie-d2" }
 ]
+
+# The speaker angles every head model has impulse responses for, in
+# degrees, and the one the graph below holds.
+bigsound.hrtf-angles = {
+    azimuth    = 47
+    elevation  = 0
+    azimuths   = [ 15 20 25 30 35 40 45 47 50 55 60 65 70 75 80 85 90 ]
+    elevations = [ -15 0 15 30 ]
+}
 
 bigsound.filter-graph = {
     nodes = [
@@ -150,7 +161,7 @@ bigsound.filter-graph = {
             name   = hrtf_nat_ll
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-natural.wav"
                 channel  = 0
             }
         }
@@ -159,7 +170,7 @@ bigsound.filter-graph = {
             name   = hrtf_nat_rl
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-natural.wav"
                 channel  = 1
             }
         }
@@ -168,7 +179,7 @@ bigsound.filter-graph = {
             name   = hrtf_nat_lr
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-natural.wav"
                 channel  = 2
             }
         }
@@ -177,7 +188,7 @@ bigsound.filter-graph = {
             name   = hrtf_nat_rr
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-natural.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-natural.wav"
                 channel  = 3
             }
         }
@@ -186,7 +197,7 @@ bigsound.filter-graph = {
             name   = hrtf_int_ll
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-intense.wav"
                 channel  = 0
             }
         }
@@ -195,7 +206,7 @@ bigsound.filter-graph = {
             name   = hrtf_int_rl
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-intense.wav"
                 channel  = 1
             }
         }
@@ -204,7 +215,7 @@ bigsound.filter-graph = {
             name   = hrtf_int_lr
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-intense.wav"
                 channel  = 2
             }
         }
@@ -213,14 +224,36 @@ bigsound.filter-graph = {
             name   = hrtf_int_rr
             label  = convolver
             config = {
-                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-intense.wav"
+                filename = "__BIGSOUND_HRIR_DIR__/sadie-d1-az47-el0-intense.wav"
                 channel  = 3
+            }
+        }
+        # The dry paths, delayed by the 99 samples at 48 kHz where every
+        # set's direct sound aligns, plus half a sample: PipeWire cuts the
+        # delay to whole samples at the graph rate.
+        {
+            type    = builtin
+            name    = hrtf_dry_l
+            label   = delay
+            config  = { "max-delay" = 0.01 }
+            control = {
+                "Delay (s)" = 0.0020729166666666665
+            }
+        }
+        {
+            type    = builtin
+            name    = hrtf_dry_r
+            label   = delay
+            config  = { "max-delay" = 0.01 }
+            control = {
+                "Delay (s)" = 0.0020729166666666665
             }
         }
         # Mixer inputs: 1 dry, 2-3 natural from the left and right
         # speaker, 4-5 intense. Unused inputs have gain 0, which
-        # the mixer skips; the daemon sets the gains of a mode. A graph
-        # starts in the intense mode, the default.
+        # the mixer skips; the daemon sets the gains of a mode and an
+        # amount. A graph starts in the intense mode with the whole HRTF
+        # path, the default.
         {
             type    = builtin
             name    = hrtf_l
@@ -281,16 +314,18 @@ bigsound.filter-graph = {
         { output = "bigclarity_r:Output"    input = "bigspace:Input_R"   }
         { output = "bigspace:Output_L"      input = "bigcross:Input_L"   }
         { output = "bigspace:Output_R"      input = "bigcross:Input_R"   }
-        { output = "bigcross:Output_L"      input = "hrtf_l:In 1"        }
+        { output = "bigcross:Output_L"      input = "hrtf_dry_l:In"      }
         { output = "bigcross:Output_L"      input = "hrtf_nat_ll:In"     }
         { output = "bigcross:Output_L"      input = "hrtf_nat_lr:In"     }
         { output = "bigcross:Output_L"      input = "hrtf_int_ll:In"     }
         { output = "bigcross:Output_L"      input = "hrtf_int_lr:In"     }
-        { output = "bigcross:Output_R"      input = "hrtf_r:In 1"        }
+        { output = "bigcross:Output_R"      input = "hrtf_dry_r:In"      }
         { output = "bigcross:Output_R"      input = "hrtf_nat_rl:In"     }
         { output = "bigcross:Output_R"      input = "hrtf_nat_rr:In"     }
         { output = "bigcross:Output_R"      input = "hrtf_int_rl:In"     }
         { output = "bigcross:Output_R"      input = "hrtf_int_rr:In"     }
+        { output = "hrtf_dry_l:Out"         input = "hrtf_l:In 1"        }
+        { output = "hrtf_dry_r:Out"         input = "hrtf_r:In 1"        }
         { output = "hrtf_nat_ll:Out"        input = "hrtf_l:In 2"        }
         { output = "hrtf_nat_rl:Out"        input = "hrtf_l:In 3"        }
         { output = "hrtf_int_ll:Out"        input = "hrtf_l:In 4"        }

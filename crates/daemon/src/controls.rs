@@ -2,7 +2,7 @@
 //! internal LADSPA controls each sets, defaults, ranges, the depth alias,
 //! and the values a device's graph takes.
 use anyhow::{bail, Result};
-use big_bass::control::Control;
+use big_bass::control::{hrtf, Control};
 use std::collections::HashMap;
 
 /// Public alias → (internal LADSPA control IDs, range and default).
@@ -71,6 +71,11 @@ pub const PARAMS: &[(&str, &[&str], Control)] = &[
         big_cross::DELAY_US,
     ),
     (HRTF_MODE, &HRTF_GAINS, HRTF),
+    (HRTF_AMOUNT, &HRTF_GAINS, hrtf::AMOUNT),
+    // The angle chooses the impulse responses a graph loads, not a graph
+    // control (see `head_model::graph_id`).
+    (AZIMUTH, &[], hrtf::AZIMUTH),
+    (ELEVATION, &[], hrtf::ELEVATION),
     ("bigeq:low", &["bigeq:low"], big_eq::GAIN_DB),
     ("bigeq:300", &["bigeq:300"], big_eq::GAIN_DB),
     ("bigeq:1k", &["bigeq:1k"], big_eq::GAIN_DB),
@@ -97,10 +102,16 @@ pub const PARAMS: &[(&str, &[&str], Control)] = &[
 pub const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
 
 /// 0 off, 1 natural, 2 intense: which inputs the `hrtf_l` and `hrtf_r`
-/// mixers pass.
+/// mixers pass, the voicing of the HRTF path.
 pub const HRTF_MODE: &str = "bighrtf:mode";
 /// The range of [`HRTF_MODE`]; the BigSound profile plays intense.
 const HRTF: Control = Control::new(0.0, 2.0, 2.0);
+/// How much of the HRTF path plays against the dry one while a voicing
+/// is on (see [`hrtf::blend_gains`]).
+pub const HRTF_AMOUNT: &str = "bighrtf:amount";
+/// The angle of the virtual speakers, snapped to the grid of [`hrtf`].
+pub const AZIMUTH: &str = "bighrtf:azimuth";
+pub const ELEVATION: &str = "bighrtf:elevation";
 pub const LIMITER: &str = "bigloud:limiter";
 pub const HRTF_GAINS: [&str; 10] = [
     "hrtf_l:Gain 1",
@@ -114,19 +125,32 @@ pub const HRTF_GAINS: [&str; 10] = [
     "hrtf_r:Gain 4",
     "hrtf_r:Gain 5",
 ];
-/// Gains of each mixer's inputs per mode: dry, natural from the left and
-/// right speaker, intense from the left and right speaker.
-pub const MODE_GAINS: [[f64; 5]; 3] = [
-    [1.0, 0.0, 0.0, 0.0, 0.0],
-    [0.0, 1.0, 1.0, 0.0, 0.0],
-    [0.0, 0.0, 0.0, 1.0, 1.0],
-];
+/// Gains of each mixer's inputs at HRTF `mode` and `amount`: the dry path
+/// (delayed to the sets' alignment), natural from the left and right
+/// speaker, intense from the left and right speaker.
+pub fn hrtf_gains(mode: f64, amount: f64) -> [f64; 5] {
+    let voicing = if mode == 1.0 {
+        &hrtf::NATURAL
+    } else {
+        &hrtf::INTENSE
+    };
+    let (dry, wet) = hrtf::blend_gains(voicing, amount);
+    if mode == 1.0 {
+        [dry, wet, wet, 0.0, 0.0]
+    } else if mode == 2.0 {
+        [dry, 0.0, 0.0, wet, wet]
+    } else {
+        [1.0, 0.0, 0.0, 0.0, 0.0]
+    }
+}
 
-/// The internal control values that set `public` to a validated `value`.
-pub fn internal_values(public: &str, value: f64) -> Vec<(&'static str, f64)> {
+/// The internal control values that set `public` to its value in
+/// `controls`, validated and complete: the HRTF gains follow the mode and
+/// the amount together.
+pub fn internal_values(public: &str, controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
     let internals = resolve_internal(public).unwrap_or_default();
-    if public == HRTF_MODE {
-        let gains = MODE_GAINS[value as usize];
+    if public == HRTF_MODE || public == HRTF_AMOUNT {
+        let gains = hrtf_gains(controls[HRTF_MODE], controls[HRTF_AMOUNT]);
         internals
             .iter()
             .zip(gains.iter().cycle())
@@ -135,7 +159,7 @@ pub fn internal_values(public: &str, value: f64) -> Vec<(&'static str, f64)> {
     } else {
         internals
             .iter()
-            .map(|&internal| (internal, value))
+            .map(|&internal| (internal, controls[public]))
             .collect()
     }
 }
@@ -159,21 +183,36 @@ pub const SUAVE: [(&str, f64); 3] = [
     ("bigcross:delay_us", 69.0),
 ];
 
-/// The controls that set the depth to `value`, or `None` outside 0..=3. The
-/// value rounds to a whole depth, as the HRTF mode does.
-pub fn depth_controls(value: f64) -> Option<HashMap<String, f64>> {
+/// The controls that set the depth to `value` over `controls`, or `None`
+/// outside 0..=3. The value rounds to a whole depth, as the HRTF mode does.
+/// Natural and Intensa are presets of the HRTF stage: their voicing with
+/// the speakers at [`hrtf::NATURAL_AZIMUTH`] or [`hrtf::INTENSE_AZIMUTH`],
+/// the elevation kept, and the whole HRTF path when the amount was 0.
+pub fn depth_controls(value: f64, controls: &HashMap<String, f64>) -> Option<HashMap<String, f64>> {
     let depth = value.round();
     if !(0.0..=3.0).contains(&depth) {
         return None;
     }
-    let mut controls = HashMap::from([
+    let mode = (depth - 1.0).max(0.0);
+    let mut set = HashMap::from([
         ("bigcross:amount".to_string(), 0.0),
-        (HRTF_MODE.to_string(), (depth - 1.0).max(0.0)),
+        (HRTF_MODE.to_string(), mode),
     ]);
     if depth == 1.0 {
-        controls.extend(SUAVE.iter().map(|&(name, value)| (name.to_string(), value)));
+        set.extend(SUAVE.iter().map(|&(name, value)| (name.to_string(), value)));
     }
-    Some(controls)
+    if mode > 0.0 {
+        let azimuth = if mode == 1.0 {
+            hrtf::NATURAL_AZIMUTH
+        } else {
+            hrtf::INTENSE_AZIMUTH
+        };
+        set.insert(AZIMUTH.to_string(), azimuth);
+        if controls[HRTF_AMOUNT] == 0.0 {
+            set.insert(HRTF_AMOUNT.to_string(), 1.0);
+        }
+    }
+    Some(set)
 }
 
 /// The depth `controls` play: an HRTF mode, else Suave while the crossfeed
@@ -195,7 +234,8 @@ pub fn parameter_range(name: &str) -> Option<(f64, f64)> {
 }
 
 /// The value a control takes, or `None` outside its finite range. The HRTF
-/// mode rounds to a whole mode.
+/// mode rounds to a whole mode; the azimuth and the elevation snap to the
+/// nearest angle of the grid.
 pub fn control_value(name: &str, value: f64) -> Option<f64> {
     // Adding 0.0 turns a rounded -0.0 into 0.0.
     let value = if name == HRTF_MODE {
@@ -203,9 +243,16 @@ pub fn control_value(name: &str, value: f64) -> Option<f64> {
     } else {
         value
     };
-    (value.is_finite()
-        && parameter_range(name).is_some_and(|(low, high)| (low..=high).contains(&value)))
-    .then_some(value)
+    if !value.is_finite()
+        || !parameter_range(name).is_some_and(|(low, high)| (low..=high).contains(&value))
+    {
+        return None;
+    }
+    Some(match name {
+        AZIMUTH => hrtf::snap(&hrtf::AZIMUTHS, value),
+        ELEVATION => hrtf::snap(&hrtf::ELEVATIONS, value),
+        _ => value,
+    })
 }
 
 /// Bluetooth codecs clip a full-scale signal: SBC and aptX above 0 and
@@ -244,12 +291,14 @@ pub fn control_pod(values: &[(&str, f64)]) -> Result<String> {
     Ok(pod)
 }
 
-/// The internal control values of every control in `controls`.
+/// The internal control values of every control in `controls`, which is
+/// complete (see [`with_defaults`]).
 pub fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
     let mut values = Vec::new();
     for (public, _, _) in PARAMS {
-        if let Some(&value) = controls.get(*public) {
-            values.extend(internal_values(public, value));
+        // The mode's entry sets the gains both share.
+        if *public != HRTF_AMOUNT {
+            values.extend(internal_values(public, controls));
         }
     }
     values
@@ -263,7 +312,8 @@ pub fn needs_push(live: Option<&HashMap<String, f64>>, wanted: &[(&str, f64)]) -
 
 /// The public controls whose internal values in `wanted` a graph reporting
 /// `live` lacks or holds otherwise, beyond the f32 the plugins store;
-/// sorted.
+/// sorted. A gain of the HRTF mixers names both the mode and the amount,
+/// which set it together.
 pub fn differing_controls(
     live: &HashMap<String, f64>,
     wanted: &[(&str, f64)],
@@ -274,10 +324,10 @@ pub fn differing_controls(
             live.get(name)
                 .is_none_or(|live| (live - value).abs() > 1e-5 * value.abs().max(1.0))
         })
-        .filter_map(|&(name, _)| {
+        .flat_map(|&(name, _)| {
             PARAMS
                 .iter()
-                .find(|(_, internals, _)| internals.contains(&name))
+                .filter(move |(_, internals, _)| internals.contains(&name))
                 .map(|&(public, _, _)| public)
         })
         .collect();
@@ -300,31 +350,83 @@ pub fn with_defaults(params: &HashMap<String, f64>) -> HashMap<String, f64> {
 mod tests {
     use super::*;
 
+    /// The depth alias, from the specification: Desligado and Suave set
+    /// the crossfeed and turn the HRTF stage off; Natural and Intensa set
+    /// their voicing at 30° and 47°, keep the elevation, and bring the
+    /// amount to 1 only from 0.
     #[test]
-    fn depth_maps_to_crossfeed_and_hrtf() {
-        let mut controls = with_defaults(&HashMap::new());
-        assert_eq!(depth(&controls), 3.0);
-        for (value, mode, amount) in [
-            (0.0, 0.0, 0.0),
-            (1.0, 0.0, 0.4),
-            (2.0, 1.0, 0.0),
-            (3.0, 2.0, 0.0),
-        ] {
-            let set = depth_controls(value).unwrap();
-            assert_eq!(set[HRTF_MODE], mode, "{value}");
-            assert_eq!(set["bigcross:amount"], amount, "{value}");
-            controls.extend(set);
-            assert_eq!(depth(&controls), value);
+    fn depth_presets_set_voicing_and_angle() {
+        let mut from = with_defaults(&HashMap::new());
+        from.insert(AZIMUTH.into(), 60.0);
+        from.insert(ELEVATION.into(), 15.0);
+        let (off, half) = (0.0, 0.5);
+        // (depth, amount before, mode, crossfeed, azimuth, amount set)
+        let table = [
+            (0.0, off, 0.0, 0.0, None, None),
+            (1.0, off, 0.0, 0.4, None, None),
+            (2.0, off, 1.0, 0.0, Some(30.0), Some(1.0)),
+            (2.0, half, 1.0, 0.0, Some(30.0), None),
+            (3.0, off, 2.0, 0.0, Some(47.0), Some(1.0)),
+            (3.0, half, 2.0, 0.0, Some(47.0), None),
+        ];
+        for (value, amount, mode, crossfeed, azimuth, amount_set) in table {
+            from.insert(HRTF_AMOUNT.into(), amount);
+            let set = depth_controls(value, &from).unwrap();
+            let row = format!("depth {value} from amount {amount}");
+            assert_eq!(set[HRTF_MODE], mode, "{row}");
+            assert_eq!(set["bigcross:amount"], crossfeed, "{row}");
+            assert_eq!(set.get(AZIMUTH).copied(), azimuth, "{row}");
+            assert_eq!(set.get(HRTF_AMOUNT).copied(), amount_set, "{row}");
+            assert!(!set.contains_key(ELEVATION), "{row}");
+            let mut after = from.clone();
+            after.extend(set);
+            assert_eq!(depth(&after), value, "{row}");
         }
-        let suave = depth_controls(1.0).unwrap();
+        let suave = depth_controls(1.0, &from).unwrap();
         assert_eq!(
             (suave["bigcross:cutoff_hz"], suave["bigcross:delay_us"]),
             (720.0, 69.0)
         );
-        assert_eq!(depth_controls(2.6).unwrap()[HRTF_MODE], 2.0);
+        assert_eq!(depth_controls(2.6, &from).unwrap()[HRTF_MODE], 2.0);
         for value in [f64::NAN, f64::INFINITY, -0.6, 3.5] {
-            assert!(depth_controls(value).is_none(), "{value}");
+            assert!(depth_controls(value, &from).is_none(), "{value}");
         }
+    }
+
+    /// The grid of the specification: azimuth 15 to 45 and 50 to 90 in
+    /// steps of 5, and 47; the elevations SADIE II measures in -20..40. A
+    /// value halfway between two points takes the lower one.
+    #[test]
+    fn angles_snap_to_the_grid() {
+        let table = [
+            (AZIMUTH, 15.0, Some(15.0)),
+            (AZIMUTH, 17.5, Some(15.0)),
+            (AZIMUTH, 17.6, Some(20.0)),
+            (AZIMUTH, 33.0, Some(35.0)),
+            (AZIMUTH, 46.0, Some(45.0)),
+            (AZIMUTH, 46.1, Some(47.0)),
+            (AZIMUTH, 48.5, Some(47.0)),
+            (AZIMUTH, 48.6, Some(50.0)),
+            (AZIMUTH, 88.0, Some(90.0)),
+            (AZIMUTH, 90.0, Some(90.0)),
+            (AZIMUTH, 14.9, None),
+            (AZIMUTH, 90.1, None),
+            (AZIMUTH, f64::NAN, None),
+            (ELEVATION, -15.0, Some(-15.0)),
+            (ELEVATION, -7.5, Some(-15.0)),
+            (ELEVATION, -7.4, Some(0.0)),
+            (ELEVATION, 5.0, Some(0.0)),
+            (ELEVATION, 22.5, Some(15.0)),
+            (ELEVATION, 30.0, Some(30.0)),
+            (ELEVATION, -15.1, None),
+            (ELEVATION, 30.1, None),
+            (ELEVATION, f64::INFINITY, None),
+        ];
+        for (name, value, snapped) in table {
+            assert_eq!(control_value(name, value), snapped, "{name} {value}");
+        }
+        assert_eq!(control_value(HRTF_AMOUNT, 0.3), Some(0.3));
+        assert_eq!(control_value(HRTF_AMOUNT, 1.1), None);
     }
 
     #[test]
@@ -340,17 +442,29 @@ mod tests {
         assert_eq!(control_value(HRTF_MODE, 1.4), Some(1.0));
         assert_eq!(control_value(HRTF_MODE, 2.6), None);
         assert!(control_value(HRTF_MODE, -0.4).unwrap().is_sign_positive());
-        let intense = internal_values(HRTF_MODE, 2.0);
-        assert_eq!(intense.len(), 10);
-        for (internal, gain) in intense {
-            let input = internal.chars().last().unwrap();
-            assert_eq!(
-                gain,
-                if "45".contains(input) { 1.0 } else { 0.0 },
-                "{internal}"
-            );
+        // The whole HRTF path, as every graph played before the amount.
+        let mut controls = with_defaults(&HashMap::new());
+        for (mode, playing) in [(0.0, "1"), (1.0, "23"), (2.0, "45")] {
+            controls.insert(HRTF_MODE.into(), mode);
+            let gains = internal_values(HRTF_AMOUNT, &controls);
+            assert_eq!(gains, internal_values(HRTF_MODE, &controls));
+            assert_eq!(gains.len(), 10);
+            for (internal, gain) in gains {
+                let input = internal.chars().last().unwrap();
+                let wanted = if playing.contains(input) { 1.0 } else { 0.0 };
+                assert_eq!(gain, wanted, "mode {mode} {internal}");
+            }
         }
-        assert_eq!(internal_values("bigeq:low", -12.0), [("bigeq:low", -12.0)]);
+        // No HRTF path: the dry one alone, whatever the voicing.
+        controls.insert(HRTF_AMOUNT.into(), 0.0);
+        assert_eq!(hrtf_gains(1.0, 0.0), [1.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(hrtf_gains(2.0, 0.0), [1.0, 0.0, 0.0, 0.0, 0.0]);
+        controls.insert("bigeq:low".into(), -12.0);
+        assert_eq!(
+            internal_values("bigeq:low", &controls),
+            [("bigeq:low", -12.0)]
+        );
+        assert!(internal_values(AZIMUTH, &controls).is_empty());
         assert_eq!(control_value("bigeq:6k", 12.5), None);
     }
 
@@ -415,8 +529,39 @@ mod tests {
             .into_iter()
             .map(|(internal, value)| (internal.to_string(), value))
             .collect();
+        // The dry paths' delay, which the daemon never sets: DRY_DELAY
+        // samples at 48 kHz and half a sample, as PipeWire truncates it to
+        // whole samples at the graph rate.
+        let dry_delay = (hrtf::DRY_DELAY as f64 + 0.5) / 48000.0;
+        for node in ["hrtf_dry_l", "hrtf_dry_r"] {
+            wanted.push((format!("{node}:Delay (s)"), dry_delay));
+        }
         wanted.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(graph, wanted);
+        // processing.lua loads the files of the grid's angles, and names
+        // the graph above with the default angle.
+        let numbers = |key: &str| -> Vec<f64> {
+            let line = config
+                .lines()
+                .map(str::trim)
+                .find_map(|line| line.strip_prefix(key)?.trim().strip_prefix('='))
+                .unwrap_or_else(|| panic!("{key} in bigsound.hrtf-angles"));
+            line.trim()
+                .trim_matches(['[', ']'])
+                .split_whitespace()
+                .map(|value| value.parse().unwrap())
+                .collect()
+        };
+        assert_eq!(numbers("azimuths"), hrtf::AZIMUTHS);
+        assert_eq!(numbers("elevations"), hrtf::ELEVATIONS);
+        assert_eq!(numbers("azimuth "), [hrtf::AZIMUTH.default]);
+        assert_eq!(numbers("elevation "), [hrtf::ELEVATION.default]);
+        let template = format!(
+            "sadie-d1-az{}-el{}-",
+            hrtf::AZIMUTH.default,
+            hrtf::ELEVATION.default
+        );
+        assert_eq!(config.matches(&template).count(), 8);
     }
 
     #[test]
@@ -434,7 +579,7 @@ mod tests {
         live.insert("bigbass_r:mix".into(), 0.4);
         live.insert("hrtf_l:Gain 3".into(), 1.0);
         assert!(needs_push(Some(&live), &wanted));
-        let differing = ["bigbass:mix", "bighrtf:mode"];
+        let differing = ["bigbass:mix", "bighrtf:amount", "bighrtf:mode"];
         assert_eq!(differing_controls(&live, &wanted), differing);
         live.remove("bigbass_r:mix");
         assert!(needs_push(Some(&live), &wanted));

@@ -199,15 +199,23 @@ def level_db(samples):
 
 
 def internal_controls(params):
-    """The graph controls the daemon sets for public parameters."""
+    """The graph controls the daemon sets for public parameters.
+
+    The HRTF gains follow the mode with the whole HRTF path (an amount of
+    1, the default) or none of it (0), the amounts whose gains need no
+    constants; the angle chooses files, no control."""
     gains = ((1, 0, 0, 0, 0), (0, 1, 1, 0, 0), (0, 0, 0, 1, 1))
     controls = {}
     for key, value in params.items():
         module, control = key.split(':')
         if key == 'bighrtf:mode':
+            amount = params.get('bighrtf:amount', 1)
+            assert amount in (0, 1), amount
             for side in 'lr':
-                for i, gain in enumerate(gains[int(value)]):
+                for i, gain in enumerate(gains[int(value) if amount else 0]):
                     controls[f'hrtf_{side}:Gain {i + 1}'] = gain
+        elif key in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation'):
+            continue
         elif module in ('bigbass', 'bigclarity'):
             for side in 'lr':
                 controls[f'{module}_{side}:{control}'] = value

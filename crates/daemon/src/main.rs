@@ -51,7 +51,9 @@
 //!                                  configuration_loaded b, pipewire_error s,
 //!                                  failed_modules as, mismatched_controls as
 //!   signal StateChanged          → GetState would answer differently now
-//!   Set(name, value)             → controls + push to PipeWire
+//!   Set(name, value)             → controls + push to PipeWire; the
+//!                                  angle (bighrtf:azimuth, :elevation)
+//!                                  loads the graphs again
 //!   Get(name) → value            → control read
 //!   List() → Vec<name>           → all parameters
 //!   ListProfiles() → Vec<name>   → all profile names
