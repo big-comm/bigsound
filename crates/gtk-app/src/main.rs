@@ -24,6 +24,9 @@
 //!   its advanced settings and equalizer, the sliders and switches of the
 //!   chain, the optimizations offered, and saving, importing and exporting
 //!   presets;
+//! - `head_models`, `angle`: in the advanced settings' depth group, the
+//!   head model row with loading a SOFA file, and Abertura and Altura, the
+//!   angle of the virtual speakers;
 //! - `audio`, `mixer`, `naming`, `choices`: the PipeWire graph on the main
 //!   loop, the mixer strip every volume is drawn with, how devices read,
 //!   and dropdowns whose choices can be unavailable;
