@@ -359,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn control_transaction_contains_both_channels_and_rejects_injection() {
+    fn control_pod_refuses_injection() {
         let pod = control_pod(&[("bigbass_l:mix", 0.2), ("bigbass_r:mix", 0.2)]).unwrap();
         assert_eq!(
             pod,

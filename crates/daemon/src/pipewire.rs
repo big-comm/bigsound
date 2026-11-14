@@ -96,6 +96,47 @@ fn is_reference(props: &HashMap<String, serde_json::Value>) -> bool {
         && text("node.link-group").is_some_and(|group| group.starts_with("echo-cancel-"))
 }
 
+/// The subject-0 entries of a metadata object, each value as text.
+fn subject_zero_entries(entries: Vec<Entry>) -> BTreeMap<String, String> {
+    entries
+        .into_iter()
+        .filter(|entry| entry.subject == 0)
+        .map(|entry| {
+            let value = match entry.value {
+                serde_json::Value::String(text) => text,
+                value => value.to_string(),
+            };
+            (entry.key, value)
+        })
+        .collect()
+}
+
+/// The `<node>:<port>` controls of a node's filter graph: each graph adds
+/// a Props object whose `params` list holds them between the converter's
+/// own keys.
+fn graph_controls(params: &Params) -> HashMap<String, f64> {
+    let mut controls = HashMap::new();
+    for props in &params.props {
+        let Some(params) = props.get("params").and_then(|params| params.as_array()) else {
+            continue;
+        };
+        for [name, value] in params.as_chunks::<2>().0 {
+            let Some(name) = name.as_str().filter(|name| name.contains(':')) else {
+                continue;
+            };
+            let value = match value {
+                serde_json::Value::Bool(on) => f64::from(u8::from(*on)),
+                value => match value.as_f64() {
+                    Some(value) => value,
+                    None => continue,
+                },
+            };
+            controls.insert(name.to_string(), value);
+        }
+    }
+    controls
+}
+
 fn parse(json: &[u8]) -> Result<Nodes> {
     let objects: Vec<Object> = serde_json::from_slice(json).context("parsing pw-dump")?;
     let mut nodes = Nodes::default();
@@ -108,21 +149,7 @@ fn parse(json: &[u8]) -> Result<Nodes> {
                 .and_then(|name| name.as_str())
                 == Some(METADATA)
         {
-            let entries = object
-                .metadata
-                .into_iter()
-                .filter(|entry| entry.subject == 0);
-            nodes.metadata = Some(
-                entries
-                    .map(|entry| {
-                        let value = match entry.value {
-                            serde_json::Value::String(text) => text,
-                            value => value.to_string(),
-                        };
-                        (entry.key, value)
-                    })
-                    .collect(),
-            );
+            nodes.metadata = Some(subject_zero_entries(object.metadata));
             continue;
         }
         let Some(info) = object.info else { continue };
@@ -148,27 +175,7 @@ fn parse(json: &[u8]) -> Result<Nodes> {
                 source: None,
             });
         }
-        // Each filter graph adds a Props object whose `params` list holds
-        // its `<node>:<port>` controls between the converter's own keys.
-        let mut controls = HashMap::new();
-        for props in &info.params.props {
-            let Some(params) = props.get("params").and_then(|params| params.as_array()) else {
-                continue;
-            };
-            for [name, value] in params.as_chunks::<2>().0 {
-                let Some(name) = name.as_str().filter(|name| name.contains(':')) else {
-                    continue;
-                };
-                let value = match value {
-                    serde_json::Value::Bool(on) => f64::from(u8::from(*on)),
-                    value => match value.as_f64() {
-                        Some(value) => value,
-                        None => continue,
-                    },
-                };
-                controls.insert(name.to_string(), value);
-            }
-        }
+        let controls = graph_controls(&info.params);
         if !controls.is_empty() {
             nodes.controls.insert(object.id, controls);
         }

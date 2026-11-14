@@ -143,21 +143,7 @@ fn main() -> Result<()> {
         lock(&inner.profiles).len(),
         user_profiles_dir().display()
     );
-    if let Some(dir) = faults::dir() {
-        let mut builder = std::fs::DirBuilder::new();
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        match builder.recursive(true).create(&dir) {
-            Ok(()) => {
-                let inner = Arc::clone(&inner);
-                spawn("bigsound-faults", move || {
-                    if let Err(e) = faults::follow(&dir, || inner.changed()) {
-                        eprintln!("bigsound-daemon: plugin faults show up late: {e:#}");
-                    }
-                })?;
-            }
-            Err(e) => eprintln!("bigsound-daemon: creating {}: {e}", dir.display()),
-        }
-    }
+    follow_faults(&inner)?;
     let (events, received) = mpsc::channel();
     spawn("bigsound-pulse", move || {
         follow_lines(
@@ -192,10 +178,36 @@ fn main() -> Result<()> {
         })?;
     }
 
+    serve(inner, wakes)
+}
+
+/// Let clients know when a plugin fault file comes or goes.
+fn follow_faults(inner: &Arc<ServiceInner>) -> Result<()> {
+    let Some(dir) = faults::dir() else {
+        return Ok(());
+    };
+    let mut builder = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    match builder.recursive(true).create(&dir) {
+        Ok(()) => {
+            let inner = Arc::clone(inner);
+            spawn("bigsound-faults", move || {
+                if let Err(e) = faults::follow(&dir, || inner.changed()) {
+                    eprintln!("bigsound-daemon: plugin faults show up late: {e:#}");
+                }
+            })?;
+        }
+        Err(e) => eprintln!("bigsound-daemon: creating {}: {e}", dir.display()),
+    }
+    Ok(())
+}
+
+/// Serve the interface on the session bus and announce its changes; this
+/// thread drives the connection for as long as the daemon runs.
+fn serve(inner: Arc<ServiceInner>, wakes: mpsc::Receiver<()>) -> Result<()> {
     let service = BigSoundService {
         inner: Arc::clone(&inner),
     };
-    // This thread drives the connection for as long as the daemon runs.
     zbus::block_on(async {
         let conn = zbus::connection::Builder::session()
             .name(SERVICE_NAME)

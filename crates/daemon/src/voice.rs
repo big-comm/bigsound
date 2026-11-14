@@ -202,22 +202,7 @@ pub fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
         let filter = if checked {
             filter
         } else {
-            let filter = match status() {
-                Ok(filter) => Some(filter),
-                Err(e) => {
-                    if stamp.is_some() {
-                        eprintln!("bigsound-daemon: no voice cleanup: {e:#}");
-                    }
-                    None
-                }
-            };
-            let mut voice = lock(&inner.voice);
-            voice.checked = Some(stamp);
-            voice.filter = filter.clone();
-            voice.failure = None;
-            drop(voice);
-            inner.changed();
-            filter
+            ask_status(inner, stamp)
         };
         let settled = filter
             .is_none_or(|filter| filter.requested == wanted && !(wanted && missing))
@@ -230,21 +215,46 @@ pub fn drive_voice_filter(inner: &ServiceInner, wakes: &Receiver<()>) {
             continue;
         }
         release_at = None;
-        let result = request(wanted);
-        let mut voice = lock(&inner.voice);
-        match result {
-            Ok(filter) => {
-                voice.filter = Some(filter);
-                voice.failure = None;
-            }
-            Err(e) => {
-                eprintln!("bigsound-daemon: voice cleanup filter: {e:#}");
-                voice.failure = Some((wanted, format!("{e:#}")));
-            }
-        }
-        drop(voice);
-        inner.changed();
+        request_filter(inner, wanted);
     }
+}
+
+/// Ask the microphone app at `stamp` for the filter's state, and keep it.
+fn ask_status(inner: &ServiceInner, stamp: Option<(u64, u64, i64)>) -> Option<Filter> {
+    let filter = match status() {
+        Ok(filter) => Some(filter),
+        Err(e) => {
+            if stamp.is_some() {
+                eprintln!("bigsound-daemon: no voice cleanup: {e:#}");
+            }
+            None
+        }
+    };
+    let mut voice = lock(&inner.voice);
+    voice.checked = Some(stamp);
+    voice.filter = filter.clone();
+    voice.failure = None;
+    drop(voice);
+    inner.changed();
+    filter
+}
+
+/// Ask for the filter, or release it, and keep what the app answered.
+fn request_filter(inner: &ServiceInner, wanted: bool) {
+    let result = request(wanted);
+    let mut voice = lock(&inner.voice);
+    match result {
+        Ok(filter) => {
+            voice.filter = Some(filter);
+            voice.failure = None;
+        }
+        Err(e) => {
+            eprintln!("bigsound-daemon: voice cleanup filter: {e:#}");
+            voice.failure = Some((wanted, format!("{e:#}")));
+        }
+    }
+    drop(voice);
+    inner.changed();
 }
 
 #[cfg(test)]

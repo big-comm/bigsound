@@ -163,17 +163,7 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
 /// of the same content is stored; the model either way.
 pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    if !valid_name(name) {
-        return Err(Error::Refused(format!(
-            "a file name is 1 to {NAME_LIMIT} bytes without control characters"
-        )));
-    }
-    if bytes.len() > FILE_LIMIT {
-        return Err(Error::Refused(format!(
-            "the file is larger than {} MiB",
-            FILE_LIMIT >> 20
-        )));
-    }
+    check_addable(name, bytes)?;
     let sha256 = sha256(bytes);
     if let Some(stored) = find(&sha256) {
         return Ok(stored);
@@ -223,6 +213,22 @@ pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
     }
     result?;
     find(&sha256).ok_or_else(|| Error::Failed(format!("{sha256} is incomplete after building")))
+}
+
+/// Refuse a file name the list cannot show, or a file past [`FILE_LIMIT`].
+fn check_addable(name: &str, bytes: &[u8]) -> Result<(), Error> {
+    if !valid_name(name) {
+        return Err(Error::Refused(format!(
+            "a file name is 1 to {NAME_LIMIT} bytes without control characters"
+        )));
+    }
+    if bytes.len() > FILE_LIMIT {
+        return Err(Error::Refused(format!(
+            "the file is larger than {} MiB",
+            FILE_LIMIT >> 20
+        )));
+    }
+    Ok(())
 }
 
 /// Run [`build`] on `sofa` into `out` in a child process.

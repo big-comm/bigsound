@@ -2,7 +2,7 @@
 use crate::controls::{depth, device_values, DEPTH, LIMITER};
 use crate::head_model::{Bundled, HeadModel};
 use crate::profiles::changes_from;
-use crate::service_inner::{lock, ServiceInner};
+use crate::service_inner::{lock, Device, ServiceInner};
 use crate::{faults, voice};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -160,11 +160,7 @@ impl ServiceInner {
         let lists = self.profile_lists(&profile, &parameters, &head_model);
         parameters.insert(DEPTH.to_string(), depth(&parameters));
         let device = lock(&self.device).clone().unwrap_or_default();
-        let output = lock(&self.adjustments).output(&device.name);
-        let asks_headphones = device.bluetooth
-            && !device.declares_headphone
-            && !output.headphone
-            && !output.dismissed;
+        let asks_headphones = self.asks_headphones(&device);
         let enabled = self.enabled.load(Ordering::Acquire);
         let held = device_values(
             vec![
@@ -176,16 +172,12 @@ impl ServiceInner {
         let faults = faults::dir()
             .map(|dir| faults::read(&dir))
             .unwrap_or_default();
-        let mut failed_modules: Vec<String> =
-            faults.iter().map(|label| faults::module(label)).collect();
-        failed_modules.sort();
-        failed_modules.dedup();
         let voice = self.voice_state();
         let filter = voice.filter;
         State {
             enabled,
+            failed_modules: faults::modules(&faults),
             faults,
-            failed_modules,
             pipewire_error: printable(&lock(&self.pipewire_error)),
             configuration_loaded: voice.configuration_loaded,
             limiter: held[0].1 > 0.5,
@@ -221,6 +213,14 @@ impl ServiceInner {
             voice_streams: voice.streams,
             voice_programs: voice.programs,
         }
+    }
+
+    /// Whether to ask if Bluetooth `device` is a headphone: it does not
+    /// declare itself one, and the person neither said it is nor dismissed
+    /// the question.
+    fn asks_headphones(&self, device: &Device) -> bool {
+        let output = lock(&self.adjustments).output(&device.name);
+        device.bluetooth && !device.declares_headphone && !output.headphone && !output.dismissed
     }
 
     /// Every profile, the user presets, and whether `parameters` or

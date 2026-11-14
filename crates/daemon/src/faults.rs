@@ -26,10 +26,13 @@ pub fn read(dir: &Path) -> Vec<String> {
     faults
 }
 
-/// The module a plugin label names, as control names start with it:
-/// `big_loud` is `bigloud`.
-pub fn module(label: &str) -> String {
-    label.replace('_', "")
+/// The modules plugin `labels` name, as control names start with them
+/// (`big_loud` is `bigloud`), sorted, once each.
+pub fn modules(labels: &[String]) -> Vec<String> {
+    let mut modules: Vec<String> = labels.iter().map(|label| label.replace('_', "")).collect();
+    modules.sort();
+    modules.dedup();
+    modules
 }
 
 /// The labels of the faults of running processes, and the files of
@@ -112,7 +115,8 @@ mod tests {
             "a file that is no fault removed"
         );
         assert_eq!(read(&dir), ["big_loud", "unknown"]);
-        assert_eq!(module("big_loud"), "bigloud");
+        let labels = ["big_loud", "unknown", "big_eq", "big_loud"].map(String::from);
+        assert_eq!(modules(&labels), ["bigeq", "bigloud", "unknown"]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -201,7 +201,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn persistence_replaces_atomically_and_does_not_follow_destination_symlink() {
+    fn atomic_write_replaces_link_itself() {
         use std::os::unix::fs::{symlink, PermissionsExt};
         let dir =
             std::env::temp_dir().join(format!("bigsound-persistence-test-{}", std::process::id()));
@@ -223,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn bounded_file_reads_reject_large_files_and_symlinks() {
+    fn bounded_read_refuses_links_and_oversize() {
         use std::os::unix::fs::symlink;
         let dir = std::env::temp_dir().join(format!("bigsound-read-test-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
