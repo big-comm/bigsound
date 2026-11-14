@@ -61,9 +61,11 @@ toggle-group.small > toggle { min-height: 24px; padding: 0 8px; }
 
 /* The optimization's value: a tick across the trough. Marks above the
    trough are drawn before the slider, which covers the tick; the slider
-   keeps the round shape it has without marks. */
+   keeps the round shape it has without marks, as it does over the stops
+   of an angle. */
 scale.reference.marks-before > trough > slider,
-scale.volume.marks-before > trough > slider { transform: none; border-radius: 100%; }
+scale.volume.marks-before > trough > slider,
+scale.stops.marks-after > trough > slider { transform: none; border-radius: 100%; }
 scale.reference > marks.top, scale.volume > marks.top { margin-bottom: -13px; }
 scale.reference > marks indicator { min-width: 2px; min-height: 22px; border-radius: 1px; }
 /* 100 % on a volume: a quieter tick than an optimization's value. */

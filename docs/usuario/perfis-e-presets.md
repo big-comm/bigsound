@@ -65,11 +65,41 @@ A profundidade (`depth`) tem quatro valores:
 |---|---|---|
 | 0 | Desligado | nenhuma espacialização |
 | 1 | Suave | crossfeed: um pouco de cada canal no ouvido oposto |
-| 2 | Natural | HRTF: duas caixas a ±30° |
-| 3 | Intensa | HRTF: duas caixas a ±47°, com o timbre de referência para fones |
+| 2 | Natural | HRTF: duas caixas virtuais à frente, com o centro neutro |
+| 3 | Intensa | HRTF: duas caixas virtuais à frente, com o timbre de referência para fones |
 
 Os perfis de dispositivo começam em Intensa; Studio Reference, em Desligado.
 Trocar entre os modos de HRTF passa de um ao outro em 16 passos, sem clique.
+
+Natural e Intensa são atalhos: Natural põe as caixas a 30° para cada lado,
+Intensa a 47°. Os dois mantêm a altura e, se a quantidade estava em 0, a
+põem em 100 %. Desligado e Suave desligam a HRTF sem mexer na quantidade, na
+abertura nem na altura.
+
+Com Natural ou Intensa, três controles ajustam a HRTF:
+
+- **Quantidade** (na página Processamento de áudio, embaixo dos botões de
+  profundidade), de 0 a 100 %: mistura o som direto com o das caixas
+  virtuais. Em 100 % só as caixas tocam e o som sai mais de dentro da
+  cabeça; abaixo disso o som direto volta aos poucos, e o palco fica mais
+  perto dos ouvidos, com menos coloração. Muda na hora, sem pausa.
+- **Abertura** (em Ajustes avançados, no grupo Profundidade): o ângulo das
+  caixas virtuais para cada lado da frente, de 15° a 90°. A barra para só
+  nos pontos medidos: 15°, 20°, 25°, 30°, 35°, 40°, 45°, 47° e de 5 em 5
+  até 90°. Mais aberto, o palco fica mais largo; mais fechado, o som se
+  junta no centro. A Intensa leva o timbre às mesmas curvas em todos os
+  ângulos, então nela a abertura muda sobretudo a largura, não o timbre.
+- **Altura** (no mesmo grupo): −15°, 0°, 15° ou 30° em relação à altura dos
+  ouvidos. A impressão de altura é fraca: as medições são de uma cabeça
+  artificial, não da sua, e boa parte da pista de altura mora no timbre,
+  que as duas vozes corrigem.
+
+Não há caixas atrás da cabeça. Mudar a abertura ou a altura carrega de novo
+o grafo do dispositivo com as medições daquele ângulo, então o som pausa por
+cerca de um segundo; a barra aplica o ângulo quando você a solta, ou meio
+segundo depois da última tecla, e mostra um indicador de carregamento até o
+grafo tocar no ângulo novo. Com Desligado ou Suave, Abertura e Altura ficam
+indisponíveis, com uma linha que explica por quê.
 
 ## Modelo de cabeça
 

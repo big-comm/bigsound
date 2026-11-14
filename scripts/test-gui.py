@@ -532,6 +532,84 @@ def processing_pages(gui, work):
     return captures
 
 
+AZIMUTHS = [15, 20, 25, 30, 35, 40, 45, 47, 50, 55, 60, 65, 70, 75, 80, 85, 90]
+ELEVATIONS = [-15, 0, 15, 30]
+
+
+def loaded_graph(gui):
+    """The impulse responses the default device's graph holds, as the daemon
+    names them: `<model>@<azimuth>,<elevation>`."""
+    key = f'hrtf.loaded.{gui.session.serial(SINK)}'
+    for o in json.loads(gui.run(['pw-dump'])):
+        if o.get('type') == 'PipeWire:Interface:Metadata' and o.get('props', {}).get('metadata.name') == 'bigsound':
+            return next((e['value'] for e in o.get('metadata', []) if e['subject'] == 0 and e['key'] == key), None)
+    return None
+
+
+def scroll_to(node):
+    """Scroll the page so `node` sits near its top: GTK answers no AT-SPI
+    ScrollTo, but a page's scroll bar takes a value."""
+    bar = next(n for n in accessibles('', 'scroll bar') if n.get_value_iface().get_maximum_value() > 0)
+    value = bar.get_value_iface()
+    target = value.get_current_value() + node.get_extents(Atspi.CoordType.WINDOW).y - 120
+    value.set_current_value(min(max(target, 0), value.get_maximum_value()))
+    time.sleep(.5)
+
+
+def depth_controls(gui):
+    """Quantidade in the depth card, Abertura and Altura in Ajustes
+    avançados: each writes its control, an angle reloads the device's graph
+    at that angle, the angles wait for Natural or Intensa, and Restaurar
+    brings all three back; returns the captures."""
+    cli, view, shot = gui.cli, gui.view, gui.shot
+
+    def control(name):
+        return float(cli('get', name))
+
+    def slider(name):
+        return wait_for(lambda: accessible(name, 'slider'), name)
+
+    def stop(name, grid, angle):
+        """Move the slider `name` to `angle` as a screen reader does; its
+        value is the stop's index, its text the angle."""
+        slider(name).get_value_iface().set_current_value(grid.index(angle))
+        shown = f'{angle}°'.replace('-', '\N{MINUS SIGN}')
+        wait_for(lambda: Atspi.Value.get_text(slider(name).get_value_iface()) == shown, f'{name} at {shown}')
+
+    view('processing-view')
+    # The BigSound profile plays Intensa with the whole HRTF.
+    slider('Quantidade de profundidade').get_value_iface().set_current_value(50)
+    wait_for(lambda: control('bighrtf:amount') == .5, 'Quantidade written')
+    wait_for(lambda: accessible('Ajustado por você', 'label'), 'Ajustado por você')
+    scroll_to(accessible('Som com profundidade', 'label'))
+    captures = [shot('depth-amount')]
+    # Suave plays no HRTF: Quantidade goes, the angles wait for a voicing.
+    cli('set', 'depth', '1')
+    wait_for(lambda: accessible('Quantidade de profundidade', 'slider') is None, 'Quantidade hidden with Suave')
+    view('advanced-view')
+    why = 'Abertura e altura valem com a profundidade Natural ou Intensa'
+    wait_for(lambda: accessible(why, 'label'), 'why the angles wait')
+    for name in ('Abertura', 'Altura'):
+        assert not slider(name).get_state_set().contains(Atspi.StateType.SENSITIVE), name
+    cli('set', 'depth', '3')
+    wait_for(lambda: slider('Abertura').get_state_set().contains(Atspi.StateType.SENSITIVE), 'Abertura with Intensa')
+    assert accessible(why, 'label') is None
+    stop('Abertura', AZIMUTHS, 60)
+    wait_for(lambda: control('bighrtf:azimuth') == 60 and loaded_graph(gui) == 'Neumann KU100@60,0',
+             'the graph at 60°')
+    stop('Altura', ELEVATIONS, -15)
+    wait_for(lambda: control('bighrtf:elevation') == -15 and loaded_graph(gui) == 'Neumann KU100@60,-15',
+             'the graph at 60° and −15°')
+    scroll_to(accessible('Modelo de cabeça (HRTF)', 'combo box'))
+    captures.append(shot('advanced-angles'))
+    view('processing-view')
+    press('Restaurar', 'button')
+    wait_for(lambda: [control(name) for name in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation')]
+             == [1, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Restaurar')
+    wait_for(lambda: accessible('Ajustado por você', 'label') is None, 'the profile as it is')
+    return captures
+
+
 def check_captures(gui, captures, daemon, app, work):
     """Every capture a distinct PNG of the size asked for, the app and the
     daemon alive, and nothing critical in the app's log."""
@@ -568,6 +646,7 @@ def main(args):
         try:
             daemon, app = start_app(gui, source, work)
             captures = processing_pages(gui, work)
+            captures += depth_controls(gui)
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)

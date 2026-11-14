@@ -52,9 +52,12 @@ Cada preset tem um menu ⋮, também aberto pelo clique direito, com
 Renomear…, Exportar… e Excluir. Excluir deixa **Desfazer** no aviso que
 aparece embaixo.
 
-**Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Os
-**Ajustes rápidos** são Grave, Clareza e Volume uniforme. Cada barra marca o
-valor da otimização em uso, e o número ao lado aceita digitação.
+**Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Com
+Natural ou Intensa aparece embaixo a **Quantidade**, de 0 a 100 %: quanto o
+som sai de dentro da cabeça, misturando o som direto com o das caixas
+virtuais. Os **Ajustes rápidos** são Grave, Clareza e Volume uniforme. Cada
+barra marca o valor da otimização em uso, e o número ao lado aceita
+digitação.
 
 Com o processamento desligado, a otimização e a profundidade ficam
 indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
@@ -69,13 +72,23 @@ Os controles aparecem na ordem em que o som passa por eles:
 1. Reforço de grave: frequência e filtrar o grave original.
 2. Clareza.
 3. Estéreo: largura e centro do grave.
-4. Equalizador, que abre a página Equalizador.
-5. Volume e proteção: ganho de entrada, proteção contra estouro, teto de
+4. Profundidade: modelo de cabeça, abertura e altura.
+5. Equalizador, que abre a página Equalizador.
+6. Volume e proteção: ganho de entrada, proteção contra estouro, teto de
    saída e recuperação.
 
-Cada barra marca o valor da otimização em uso, e todo número aceita
-digitação. A mesma página tem o **Modelo de cabeça (HRTF)**, descrito em
-[Perfis e presets](perfis-e-presets.md#modelo-de-cabeça).
+As barras de valor contínuo marcam o valor da otimização em uso, e o número
+delas aceita digitação.
+
+O grupo **Profundidade** tem o **Modelo de cabeça (HRTF)**, a **Abertura** e
+a **Altura** das caixas virtuais. Abertura e Altura param só nos ângulos
+medidos e mostram o ângulo em graus ("47°"). O ângulo vale quando você
+solta a barra, ou meio segundo depois da última seta do teclado; enquanto o
+som carrega no ângulo novo, cerca de um segundo, um indicador gira ao lado
+do número. Com a profundidade em Desligado ou Suave, as duas barras ficam
+indisponíveis e o grupo diz que valem com Natural ou Intensa. O que cada
+uma faz ao som está em
+[Perfis e presets](perfis-e-presets.md#profundidade).
 
 ## Equalizador
 
