@@ -3,7 +3,8 @@
 
 BigSound's graph runs inside two fake devices: a null sink whose graph
 controls are read back from its Props, and a pipe sink whose processed
-output the test reads.
+output the test reads. The private session itself is test-routing.py's
+AudioSession.
 
 Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-dump/pw-cat
 and dbus-run-session. Optional GTK smoke test uses gtk4-broadwayd (no desktop
@@ -30,9 +31,11 @@ import wave
 spec = importlib.util.spec_from_file_location('test_routing', Path(__file__).with_name('test-routing.py'))
 routing = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(routing)
+wait_for = routing.wait_for
 
 NULL = 'alsa_output.qa-null'
 PIPE = 'alsa_output.qa-pipe'
+BANDS = ('low', '300', '1k', '3k', '6k', 'high')
 
 
 class Pipe:
@@ -72,554 +75,563 @@ def read_float_wav(path):
     return [list(samples[c::channels]) for c in range(channels)]
 
 
-def main(target):
-    root = Path(__file__).resolve().parents[1]
-    children = []
-    files = []
-    with tempfile.TemporaryDirectory(prefix='bigsound-session-') as temporary:
-        tmp = Path(temporary)
-        runtime = tmp / 'runtime'
-        runtime.mkdir(mode=0o700)
-        # pipewire-pulse stats, then creates, runtime/pulse: a pactl creating it
-        # in between makes the server fail with EEXIST.
-        (runtime / 'pulse').mkdir(mode=0o700)
-        config = tmp / 'config'
-        # Nothing pointing at the user's audio servers.
-        outer = {key: value for key, value in os.environ.items() if not key.startswith(('PULSE', 'PIPEWIRE'))}
-        # PipeWire loads the plugins of a converter graph only from its
-        # LADSPA search path.
-        env = dict(outer, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
-                   XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(tmp / 'data'), XDG_STATE_HOME=str(tmp / 'state'),
-                   LADSPA_PATH=str(target),
-                   LC_ALL='C', GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
-                   GIO_USE_VFS='local', DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
-        profiles = config / 'bigsound/profiles'
-        profiles.mkdir(parents=True)
-        for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
-            shutil.copy(profile, profiles)
-        routing.write_dropin(config, tmp / 'data', target, root)
+def write_wav(path, frames):
+    """16-bit stereo at 48 kHz from interleaved `frames` bytes."""
+    with wave.open(str(path), 'wb') as wav:
+        wav.setnchannels(2)
+        wav.setsampwidth(2)
+        wav.setframerate(48000)
+        wav.writeframes(frames)
+    return path
 
+
+class Session(routing.AudioSession):
+    """The session test's devices, daemon and the readings it checks."""
+
+    def __init__(self, target, root, tmp):
+        super().__init__(target, root, tmp, GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
+                         GIO_USE_VFS='local')
+        self.profiles = self.config / 'bigsound/profiles'
+        self.profiles.mkdir(parents=True)
+        for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
+            shutil.copy(profile, self.profiles)
+        self.adjusted = self.config / 'bigsound/device-controls.json'
+        # Set by boot, check_profiles and check_head_models.
+        self.pipewire = self.pipe = self.daemon = self.expected = self.impulses = None
         # Fail the next control write while the flag exists, then delegate
         # every other command to the real tool.
         real_pw_cli = shutil.which('pw-cli')
         assert real_pw_cli
         tools = tmp / 'tools'
         tools.mkdir()
-        fail_write = tmp / 'fail-next-write'
+        self.fail_write = tmp / 'fail-next-write'
         wrapper = tools / 'pw-cli'
         wrapper.write_text('#!' + sys.executable + '\n' +
             'import os,sys\nfrom pathlib import Path\n' +
-            'flag=Path(' + repr(str(fail_write)) + ')\n' +
+            'flag=Path(' + repr(str(self.fail_write)) + ')\n' +
             "if len(sys.argv)>4 and sys.argv[1]=='set-param' and sys.argv[3]=='Props' and flag.exists():\n" +
             "    flag.unlink()\n    sys.stderr.write('Error: injected write failure\\n')\n    sys.exit(1)\n" +
             'os.execv(' + repr(real_pw_cli) + ',[' + repr(real_pw_cli) + ']+sys.argv[1:])\n')
         wrapper.chmod(0o755)
-        env['PATH'] = str(tools) + os.pathsep + env.get('PATH', os.defpath)
+        self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
 
-        def start(args, name, **kwargs):
-            log = open(tmp / (name + '.log'), 'wb')
-            files.append(log)
-            proc = subprocess.Popen(args, env=env, stdout=log, stderr=log, **kwargs)
-            children.append(proc)
-            return proc
+    def cli(self, *args, ok=True):
+        """The output of `bigsound args`; with `ok` false, the check that it refuses them."""
+        if not ok:
+            assert self.call(str(self.target / 'bigsound'), *args).returncode != 0, args
+            return None
+        return self.run(str(self.target / 'bigsound'), *args).strip()
 
-        def run(args, ok=True, timeout=15):
-            result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=timeout)
-            if ok and result.returncode:
-                raise AssertionError(f'{args[0]} failed: {result.stderr[-1500:]}')
-            if not ok:
-                assert result.returncode != 0, args
-            return result.stdout.strip()
+    def node(self, name):
+        return next((o['id'] for o in self.node_objects() if o['info']['props'].get('node.name') == name), None)
 
-        def cli(*args, **kwargs):
-            return run([str(target / 'bigsound'), *args], **kwargs)
+    def live_controls(self, name):
+        return next((routing.controls_of(o) for o in self.node_objects()
+                     if o['info']['props'].get('node.name') == name), {})
 
-        def node_objects():
-            try:
-                dump = json.loads(run(['pw-dump'], timeout=3))
-            except (AssertionError, subprocess.TimeoutExpired, json.JSONDecodeError):
-                return []
-            return [o for o in dump if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')]
+    def profile_is_live(self, params):
+        actual = self.live_controls(NULL)
+        for key, value in params.items():
+            for internal, expected in routing.internal_controls({key: value}).items():
+                live = actual.get(internal)
+                if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
+                    return False
+        return True
 
-        def node(name):
-            return next((o['id'] for o in node_objects() if o['info']['props'].get('node.name') == name), None)
-
-        def live_controls(name):
-            return next((routing.controls_of(o) for o in node_objects()
-                         if o['info']['props'].get('node.name') == name), {})
-
-        def wait_for(predicate, what):
-            deadline = time.monotonic() + 15
-            while time.monotonic() < deadline:
-                result = predicate()
-                if result:
-                    return result
-                time.sleep(.05)
-            raise AssertionError('timed out: ' + what)
-
-        def null_sink():
-            run(['pw-cli', 'create-node', 'adapter',
+    def null_sink(self):
+        self.run('pw-cli', 'create-node', 'adapter',
                  '{ factory.name = support.null-audio-sink node.name = ' + NULL + ' media.class = Audio/Sink '
-                 'audio.position = [ FL FR ] object.linger = true device.api = alsa priority.driver = 1000 }'])
-            wait_for(lambda: node(NULL), 'null device')
+                 'audio.position = [ FL FR ] object.linger = true device.api = alsa priority.driver = 1000 }')
+        wait_for(lambda: self.node(NULL), 'null device')
 
-        def silence(seconds):
-            path = tmp / f'silence-{seconds}.wav'
-            with wave.open(str(path), 'wb') as wav:
-                wav.setnchannels(2)
-                wav.setsampwidth(2)
-                wav.setframerate(48000)
-                wav.writeframes(bytes(4 * 48000 * seconds))
-            return path
+    def silence(self, seconds):
+        return write_wav(self.tmp / f'silence-{seconds}.wav', bytes(4 * 48000 * seconds))
 
+    def restart_daemon(self, name):
+        self.daemon.terminate()
+        self.daemon.wait(timeout=5)
+        self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
+        wait_for(lambda: f'[{PIPE}]' in self.call(str(self.target / 'bigsound'), 'status').stdout, 'daemon back')
+
+    def metadata(self):
+        dump = json.loads(self.run('pw-dump', timeout=3))
+        return next(({e['key']: e['value'] for e in o.get('metadata', []) if e['subject'] == 0} for o in dump
+                     if o.get('type') == 'PipeWire:Interface:Metadata'
+                     and o.get('props', {}).get('metadata.name') == 'bigsound'), {})
+
+    def head_model_loaded(self, model):
+        entries, key = self.metadata(), self.serial(PIPE)
+        return (entries.get(f'hrtf.loaded.{key}') == model
+                and entries.get(f'hrtf.model.{key}') == (None if model == 'Neumann KU100' else model))
+
+    def neutral_modules(self):
+        """Every module but the HRTF passes the sound unchanged."""
+        for name, value in [('bigbass:mix', 0), ('bigbass:loudness_db', 0), ('bigclarity:mix', 0),
+                            ('bigspace:width', 1), ('bigcross:amount', 0), ('bigloud:amount', 0)]:
+            self.cli('set', name, str(value))
+        for band in BANDS:
+            self.cli('set', 'bigeq:' + band, '0')
+
+    def capture_impulses(self, name):
+        mark = self.pipe.mark()
+        self.start(['pw-cat', '--playback', '--target', PIPE, str(self.impulses)], f'ir-source-{name}').wait(timeout=10)
+        time.sleep(.3)
+        captured = self.pipe.since(mark)
+        return captured[0::2], captured[1::2]
+
+    def check_impulses(self, subject, built=None):
+        """Every mode plays the responses of SADIE II `subject`, or those
+        built from its SOFA file into folder `built`, and no other's."""
+        others = {'d1': 'd2', 'd2': 'd1'}
+        for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
+            self.cli('set', 'bighrtf:mode', str(mode))
+            left, right = self.capture_impulses(f'hrtf-{subject}-{mode}')
+            errors = {}
+            for files in (subject, others[subject]):
+                path = (built / f'hrir-{name}.wav' if built and files == subject
+                        else self.root / f'data/hrir/sadie-{files}-{name}.wav')
+                ll, rl, lr, rr = [[1.0], [0.0], [0.0], [1.0]] if name is None else read_float_wav(path)
+                expected_left = [0.0] * (24000 + len(ll))
+                expected_right = list(expected_left)
+                for i in range(len(ll)):
+                    expected_left[i] += .25 * ll[i]
+                    expected_left[24000 + i] += .25 * rl[i]
+                    expected_right[i] += .25 * lr[i]
+                    expected_right[24000 + i] += .25 * rr[i]
+                # The capture starts at an arbitrary frame: align the largest peaks.
+                offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
+                assert 0 <= offset and offset + len(expected_left) <= len(left), offset
+                error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
+                energy = sum(x * x for x in expected_left + expected_right)
+                errors[files] = 10 * math.log10(max(error, 1e-30) / energy)
+            assert errors[subject] < -40, (subject, mode, errors)
+            if name is not None:
+                assert errors[others[subject]] > -20, (subject, mode, errors)
+            print(f'HRTF {subject} mode {mode}: captured left and right impulse responses match the '
+                  f'{"built" if built else "shipped"} ones within {errors[subject]:.0f} dB '
+                  f'(the other head: {errors[others[subject]]:.0f} dB)')
+
+    def dump_state(self):
+        print(self.run('pactl', 'list', 'short', 'sinks', ok=False), file=sys.stderr)
+        print(self.run('pw-link', '-l', ok=False), file=sys.stderr)
+        print('Live controls at failure: ' + json.dumps(self.live_controls(NULL), sort_keys=True), file=sys.stderr)
+        if self.expected is not None:
+            print('Expected profile controls: ' + json.dumps(self.expected, sort_keys=True), file=sys.stderr)
+        for log in self.tmp.glob('*.log'):
+            text = log.read_text(errors='replace')
+            print(log.name + ':\n' + text[-2000:], file=sys.stderr)
+
+
+def boot(s):
+    """Both devices, the daemon answering within a second, and a live graph in the null device."""
+    s.pipewire = s.start_audio()
+    s.null_sink()
+    fifo = s.tmp / 'device.fifo'
+    s.run('pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={PIPE}', 'format=float32le',
+          'rate=48000', 'channels=2', 'sink_properties=device.api=alsa')
+    s.pipe = Pipe(fifo)
+    wait_for(lambda: s.node(PIPE), 'pipe device')
+    s.run('pactl', 'set-default-sink', NULL)
+    # The daemon serves D-Bus at once.
+    launched = time.monotonic()
+    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon')
+    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'status').returncode == 0, 'D-Bus daemon')
+    answered = time.monotonic() - launched
+    assert answered < 1, answered
+    # A graph reports its controls once it has run.
+    s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player')
+    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'BigSound graph in the null device')
+    wait_for(lambda: 'graph: live' in s.cli('status'), 'live graph reported')
+
+
+def check_controls_and_depth(s):
+    cli = s.cli
+    # 26 controls and the depth alias.
+    assert len(cli('list').splitlines()) == 27
+    # Profiles installed on the host (/usr/share/bigsound/profiles)
+    # are listed too.
+    bundle = {json.loads(p.read_text())['name'] for p in (s.root / 'crates/daemon/data/profiles').glob('*.json')}
+    assert len(bundle) == 6 and bundle <= set(cli('profile', 'list').splitlines())
+
+    cli('set', 'bigbass:mix', '0.25')
+    assert float(cli('get', 'bigbass:mix')) == .25
+    wait_for(lambda: s.live_controls(NULL).get('bigbass_l:mix') == .25 and s.live_controls(NULL).get('bigbass_r:mix') == .25,
+             'live control update on both channels')
+    for value in ('nan', 'inf', '-0.1', '1.1'):
+        cli('set', 'bigbass:mix', value, ok=False)
+    for name in (' ', ' lead', 'x' * 65, 'tab\there'):
+        cli('profile', 'save', name, ok=False)
+
+    # Depth: Suave is the crossfeed, Natural and Intensa the HRTF modes.
+    assert float(cli('get', 'depth')) == 3
+    for depth, controls in ((1, {'bigcross:amount': .4, 'bigcross:cutoff_hz': 720, 'bigcross:delay_us': 69,
+                                 'bighrtf:mode': 0}),
+                            (2, {'bigcross:amount': 0, 'bighrtf:mode': 1}),
+                            (3, {'bigcross:amount': 0, 'bighrtf:mode': 2}),
+                            (0, {'bigcross:amount': 0, 'bighrtf:mode': 0})):
+        cli('set', 'depth', str(depth))
+        assert float(cli('get', 'depth')) == depth
+        wait_for(lambda: s.profile_is_live(controls), f'depth {depth} live')
+    for value in ('4', '-1', 'nan'):
+        cli('set', 'depth', value, ok=False)
+    print('Depth: off, Suave, Natural and Intensa set the crossfeed and HRTF controls live')
+
+
+def check_automatic(s):
+    cli = s.cli
+    # Automático and the person's choice; the null device declares no
+    # form factor, so Automático plays BigSound on it.
+    assert 'choice: automatic' in cli('status')
+    cli('profile', 'apply', 'Headphones')
+    assert 'choice: chosen; automatic would play BigSound' in cli('status')
+    cli('profile', 'auto')
+    assert cli('profile', 'active') == 'BigSound' and 'choice: automatic' in cli('status')
+    cli('device', 'headphone', NULL)
+    assert cli('profile', 'active') == 'Headphones' and 'choice: automatic' in cli('status')
+    cli('device', 'unset', NULL)
+    assert cli('profile', 'active') == 'BigSound'
+    for args in (('headphone', 'a\nb'), ('dismiss', '')):
+        cli('device', *args, ok=False)
+    print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
+
+
+def check_profiles(s):
+    """Every listed profile live in the graph; returns the controls of the last one."""
+    for name in s.cli('profile', 'list').splitlines():
+        s.cli('profile', 'apply', name)
+        params = json.loads(s.cli('profile', 'show', name))['params']
+        s.expected = params
+        wait_for(lambda: s.profile_is_live(params), 'all live controls for profile ' + name)
+    return params
+
+
+def check_faults_and_doctor(s):
+    # A failed plugin instance leaves a file named after its process
+    # until its graph reloads; one of a process that is gone counts not.
+    faults = s.runtime / 'bigsound/faults'
+    fault = faults / f'{s.pipewire.pid}-7f00aa'
+    fault.write_bytes(b'big_loud')
+    (faults / '4194304-1').write_bytes(b'big_eq')
+    wait_for(lambda: 'fault: big_loud failed' in s.cli('status'), 'fault reported')
+    assert 'big_eq' not in s.cli('status')
+    doctor = s.call(str(s.target / 'bigsound'), 'doctor', timeout=30)
+    assert 'problem  fault: big_loud failed' in doctor.stdout, doctor.stdout
+    fault.unlink()
+    wait_for(lambda: 'fault:' not in s.cli('status'), 'fault cleared')
+    # A packaged copy of the drop-in or script on this host is shadowed
+    # by the private one, and the doctor says so.
+    doctor = s.call(str(s.target / 'bigsound'), 'doctor', timeout=30)
+    packaged = any(Path('/usr/share', name).exists() for name in (
+        'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua',
+        'wireplumber/scripts/bigsound/voice-cleanup.lua'))
+    for line in ('ok       plugins: 6 load and describe their labels',
+                 'ok       PipeWire finds the plugins on its LADSPA path',
+                 'ok       WirePlumber finds the plugins on its LADSPA path',
+                 f'[{NULL}]: graph live with the controls of'):
+        assert line in doctor.stdout, doctor.stdout
+    assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
+    print('Doctor:\n' + doctor.stdout.rstrip())
+
+
+def check_presets(s, params):
+    """Presets: any name, in a file named after it, with the target in use
+    as base; renaming rewrites that file, and an imported copy takes a free
+    name. `params` are the controls of the active profile."""
+    cli, profiles = s.cli, s.profiles
+    last = cli('profile', 'active')
+    cli('profile', 'apply', 'Headphones')
+    cli('profile', 'save', 'QA Mix')
+    saved = profiles / '99-user-qa-mix.json'
+    assert json.loads(saved.read_text())['name'] == 'QA Mix'
+    cli('profile', 'rename', 'QA Mix', 'Filmes no sofá')
+    assert json.loads(saved.read_text())['name'] == 'Filmes no sofá'
+    listed = cli('profile', 'list').splitlines()
+    assert 'Filmes no sofá' in listed and 'QA Mix' not in listed
+    exported = s.tmp / 'filmes.bigsound.json'
+    exported.write_text(cli('profile', 'show', 'Filmes no sofá'))
+    assert json.loads(exported.read_text())['base'] == 'fones'
+    assert cli('profile', 'import', str(exported)) == 'Filmes no sofá (2)'
+    broken = s.tmp / 'broken.bigsound.json'
+    broken.write_text(exported.read_text().replace('"bigloud:release_ms": 10.0', '"bigloud:release_ms": 900.0'))
+    assert broken.read_text() != exported.read_text()
+    cli('profile', 'import', str(broken), ok=False)
+    cli('profile', 'save', '../private')
+    assert (profiles / '99-user-private.json').is_file()
+    cli('profile', 'delete', 'BigSound', ok=False)
+    for preset in ('Filmes no sofá', 'Filmes no sofá (2)', '../private'):
+        cli('profile', 'delete', preset)
+    listed = cli('profile', 'list').splitlines()
+    assert not list(profiles.glob('99-user-*')) and not any('Filmes' in n or 'private' in n for n in listed)
+    cli('profile', 'apply', last)
+    wait_for(lambda: s.profile_is_live(params), 'the last profile live again')
+
+
+def check_write_rollback(s, params):
+    """Concurrent writes, then failed writes that leave the confirmed
+    controls; returns the controls live afterwards."""
+    cli = s.cli
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda i: cli('set', 'bigbass:mix', str(i / 100)), range(40)))
+    cli('set', 'bigbass:mix', '0.31')
+    assert float(cli('get', 'bigbass:mix')) == .31
+    previous = dict(params, **{'bigbass:mix': .31})
+    previous_profile = cli('profile', 'active')
+    s.fail_write.write_text('fail once')
+    cli('set', 'bigbass:mix', '0.73', ok=False)
+    assert not s.fail_write.exists(), 'the write must have been attempted'
+    assert float(cli('get', 'bigbass:mix')) == .31
+    s.fail_write.write_text('fail once')
+    cli('profile', 'apply', 'BigSound', ok=False)
+    assert cli('profile', 'active') == previous_profile
+    assert float(cli('get', 'bigbass:mix')) == .31
+    wait_for(lambda: s.profile_is_live(previous), 'live controls unchanged after failed writes')
+    return previous
+
+
+def check_reconnects(s, previous):
+    # The device goes away and comes back, as a Bluetooth device
+    # reconnecting does: each new graph starts from the template, and
+    # the daemon gives it the controls again. WirePlumber reuses
+    # proxy addresses and node ids across these recreations.
+    for _ in range(26):
+        s.run('pw-cli', 'destroy', str(s.node(NULL)))
+        wait_for(lambda: not s.node(NULL), 'device removal')
+        s.null_sink()
+        player = s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(5))], 'null-player-again')
+        wait_for(lambda: s.profile_is_live(previous), 'restored live tuning in the new graph')
+        player.terminate()
+        player.wait(timeout=5)
+    print('D-Bus/PipeWire: 26 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
+          'failed-write rollback, plugin faults and a device coming back 26 times OK')
+
+
+def check_processed_audio(s):
+    # Real processed audio, read from the pipe device.
+    s.run('pactl', 'set-default-sink', PIPE)
+    wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device processed')
+    stimulus = array.array('h', (int(26000 * math.sin(i // 2 * 2 * math.pi * 220 / 48000)) for i in range(48000 * 2 * 20)))
+    input_file = write_wav(s.tmp / 'input.wav', stimulus.tobytes())
+    mark = s.pipe.mark()
+    source = s.start(['pw-cat', '--playback', '--target', PIPE, str(input_file)], 'source')
+    time.sleep(1)
+    for name in s.cli('profile', 'list').splitlines():
+        s.cli('profile', 'apply', name)
+        time.sleep(.3)
+    s.cli('profile', 'apply', 'BigSound')
+    time.sleep(1)
+    source.terminate()
+    source.wait(timeout=5)
+    output = s.pipe.since(mark)
+    assert len(output) > 48000 and all(math.isfinite(x) for x in output)
+    peak = max(abs(x) for x in output)
+    assert .01 < peak <= 1.000002, peak
+    print(f'Device graph audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
+
+
+def check_head_models(s):
+    """Impulses through the device with every other module neutral come out
+    as the shipped HRTF responses: LL and LR from the left impulse, RL and
+    RR from the right one half a second later."""
+    cli = s.cli
+    s.neutral_modules()
+    impulses = array.array('h', bytes(4 * 72000))
+    impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
+    s.impulses = write_wav(s.tmp / 'impulses.wav', impulses.tobytes())
+    s.check_impulses('d1')
+    # KEMAR: the device's graph loads again with the D2 responses and
+    # takes its controls back.
+    assert cli('head-model') == 'Neumann KU100'
+    before = s.live_controls(PIPE)
+    cli('head-model', 'KEMAR')
+    assert cli('head-model') == 'KEMAR'
+    assert s.head_model_loaded('KEMAR'), s.metadata()
+    assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
+    cli('head-model', 'Mine', ok=False)
+    s.check_impulses('d2')
+    # The device remembers it across a daemon restart.
+    wait_for(lambda: s.adjusted.exists() and 'KEMAR' in s.adjusted.read_text(), 'head model remembered')
+    s.restart_daemon('daemon-again')
+    assert cli('head-model') == 'KEMAR' and s.head_model_loaded('KEMAR'), s.metadata()
+    # A preset keeps it: applying one saved with KEMAR loads KEMAR.
+    cli('profile', 'save', 'QA KEMAR')
+    saved = s.profiles / '99-user-qa-kemar.json'
+    assert json.loads(saved.read_text())['hrtf'] == {'model': 'KEMAR'}
+    cli('head-model', 'Neumann KU100')
+    assert s.head_model_loaded('Neumann KU100'), s.metadata()
+    cli('profile', 'apply', 'QA KEMAR')
+    assert cli('head-model') == 'KEMAR' and s.head_model_loaded('KEMAR'), s.metadata()
+    s.check_impulses('d2')
+    cli('profile', 'apply', 'BigSound')
+    assert cli('head-model') == 'Neumann KU100' and s.head_model_loaded('Neumann KU100'), s.metadata()
+    # Another head model is a change to the profile, like a control.
+    assert '(adjusted)' not in cli('status')
+    cli('head-model', 'KEMAR')
+    assert '(adjusted)' in cli('status')
+    cli('head-model', 'Neumann KU100')
+    assert '(adjusted)' not in cli('status')
+    cli('profile', 'delete', 'QA KEMAR')
+    print('Head model: KEMAR loads the D2 responses, keeps the controls, survives a daemon restart and travels in a preset')
+    s.neutral_modules()
+
+
+def bus(s, method, *args):
+    """A BigSound D-Bus call through gdbus: its status, output and error."""
+    result = s.call('gdbus', 'call', '--session', '--timeout', '150', '--dest', 'com.bigcommunity.BigSound1',
+                    '--object-path', '/com/bigcommunity/BigSound1', '--method', 'com.bigcommunity.BigSound1.' + method,
+                    *args, timeout=160)
+    return result.returncode, result.stdout.strip(), result.stderr.strip()
+
+
+def check_sofa_loaded(s, d2):
+    """SADIE II D2 as a SOFA file the person loads: the daemon builds its
+    impulse responses into the data folder and the device plays them;
+    damaged files are refused. Returns the file's bytes and its model."""
+    mine = s.tmp / 'minha-cabeça.sofa'
+    shutil.copyfile(d2, mine)
+    sofa = mine.read_bytes()
+    sha = hashlib.sha256(sofa).hexdigest()
+    model = 'sofa:' + sha
+    store = s.tmp / 'data/bigsound/hrtf'
+    before = s.live_controls(PIPE)
+    started = time.monotonic()
+    code, out, err = bus(s, 'LoadHeadModel', str(mine))
+    assert code == 0 and out == f"('{model}',)", (out, err)
+    print(f'SOFA: {mine.name} built and playing {time.monotonic() - started:.1f} s after LoadHeadModel')
+    built = store / sha
+    assert sorted(p.name for p in built.iterdir()) == ['head.sofa', 'hrir-intense.wav', 'hrir-natural.wav', 'name']
+    assert (built / 'name').read_text() == mine.name and (built / 'head.sofa').read_bytes() == sofa
+    assert s.cli('head-model') == model and s.head_model_loaded(model), s.metadata()
+    assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
+    assert '(adjusted)' in s.cli('status')
+    s.check_impulses('d2', built)
+    # The file goes out as a descriptor: it does not fit a message.
+    code, out, err = bus(s, 'GetHeadModelFile', model)
+    assert code == 0 and out == '(handle 0,)', (out, err)
+    code, out, err = bus(s, 'GetHeadModelFile', 'sofa:' + '0' * 64)
+    assert code and 'org.freedesktop.DBus.Error.Failed' in err, (out, err)
+    # Damaged files are refused with the reason, and nothing changes.
+    truncated = s.tmp / 'truncated.sofa'
+    truncated.write_bytes(sofa[:1 << 20])
+    malformed = s.tmp / 'malformed.sofa'
+    malformed.write_bytes(bytes(range(256)) * 4096)
+    for path in (truncated, malformed, s.tmp / 'missing.sofa', 'relative.sofa'):
+        code, out, err = bus(s, 'LoadHeadModel', str(path))
+        assert code and 'org.freedesktop.DBus.Error.InvalidArgs' in err, (path, out, err)
+        print(f'SOFA: {Path(path).name} refused: {err.split("InvalidArgs: ")[-1]}')
+    assert s.cli('head-model') == model and s.daemon.poll() is None
+    assert [p.name for p in store.iterdir()] == [sha]
+    return mine, sofa, model
+
+
+def check_sofa_kept(s, mine, sofa, model):
+    """The SOFA model survives a daemon restart, and an exported preset
+    carrying the file imports on a clean data folder."""
+    cli = s.cli
+    sha = model.removeprefix('sofa:')
+    store = s.tmp / 'data/bigsound/hrtf'
+    wait_for(lambda: s.adjusted.exists() and sha in s.adjusted.read_text(), 'SOFA head model remembered')
+    s.restart_daemon('daemon-sofa')
+    assert cli('head-model') == model and s.head_model_loaded(model), s.metadata()
+    # A preset names the stored file; an exported one carries it, and
+    # imports where it is not stored.
+    cli('profile', 'save', 'QA SOFA')
+    saved = json.loads((s.profiles / '99-user-qa-sofa.json').read_text())
+    assert saved['hrtf'] == {'sofa': {'name': mine.name, 'sha256': sha}}, saved['hrtf']
+    exported = json.loads(cli('profile', 'show', 'QA SOFA'))
+    exported['hrtf']['sofa']['data'] = base64.b64encode(sofa).decode()
+    exported_file = s.tmp / 'qa-sofa.bigsound.json'
+    exported_file.write_text(json.dumps(exported))
+    cli('profile', 'delete', 'QA SOFA')
+    cli('head-model', 'Neumann KU100')
+    store.rename(s.tmp / 'hrtf-before-import')
+    s.restart_daemon('daemon-clean')
+    assert cli('head-model') == 'Neumann KU100'
+    cli('head-model', model, ok=False)
+    assert cli('profile', 'import', str(exported_file)) == 'QA SOFA'
+    assert (store / sha / 'head.sofa').read_bytes() == sofa
+    cli('profile', 'apply', 'QA SOFA')
+    assert cli('head-model') == model and s.head_model_loaded(model), s.metadata()
+    s.check_impulses('d2', store / sha)
+    cli('profile', 'delete', 'QA SOFA')
+    cli('head-model', 'Neumann KU100')
+    print('SOFA head model: the device plays the responses built from the file, damaged files are refused, '
+          'and it survives a daemon restart and an export imported on a clean data folder')
+
+
+def check_bigeq(s):
+    # BigEq with the Headphones gains, HRTF off: the left impulse
+    # response has the cookbook magnitude of the six bands (float64
+    # evaluation outside BigSound) within 0.1 dB.
+    s.cli('set', 'bighrtf:mode', '0')
+    for band, gain in zip(BANDS, (-3, 2, 4, 1.5, 0, -1.5)):
+        s.cli('set', 'bigeq:' + band, str(gain))
+    left, _ = s.capture_impulses('eq')
+    start_at = next(i for i, x in enumerate(left) if abs(x) > 1e-6)
+    response = [x / .25 for x in left[start_at:start_at + 24000]]
+    for freq, want in zip((50, 100, 300, 1000, 3000, 6000, 12000, 16000), (-2.752, -1.209, 2.379, 4.377, 2.01, 0.489, -0.669, -1.323)):
+        w = 2 * math.pi * freq / 48000
+        real = sum(x * math.cos(w * n) for n, x in enumerate(response))
+        imag = sum(x * math.sin(w * n) for n, x in enumerate(response))
+        got = 10 * math.log10(real * real + imag * imag)
+        assert abs(got - want) < .1, (freq, got, want)
+    print('BigEq: live impulse response matches the cookbook bands within 0.1 dB from 50 Hz to 16 kHz')
+
+
+def check_gtk_smoke(s):
+    if not shutil.which('gtk4-broadwayd'):
+        print('GTK smoke test skipped: gtk4-broadwayd missing')
+        return
+    s.start(['gtk4-broadwayd', ':5'], 'broadway')
+    time.sleep(.2)
+    app_env = dict(s.env, GDK_BACKEND='broadway', BROADWAY_DISPLAY=':5')
+    app_log = open(s.tmp / 'app.log', 'wb')
+    s.logs.append(app_log)
+    app = subprocess.Popen([str(s.target / 'bigsound-app')], env=app_env, stdout=app_log, stderr=app_log)
+    s.children.append(app)
+    time.sleep(2)
+    assert app.poll() is None, (s.tmp / 'app.log').read_text()
+    app.terminate()
+    app.wait(timeout=5)
+    text = (s.tmp / 'app.log').read_text()
+    assert 'CRITICAL' not in text and 'ERROR' not in text, text
+    print('GTK/Broadway: application starts and remains alive without critical errors (smoke test)')
+
+
+def scenario(s):
+    boot(s)
+    check_controls_and_depth(s)
+    check_automatic(s)
+    params = check_profiles(s)
+    check_faults_and_doctor(s)
+    check_presets(s, params)
+    check_reconnects(s, check_write_rollback(s, params))
+    check_processed_audio(s)
+    check_head_models(s)
+    # SADIE II D2 is the file the bundled KEMAR is built from; it is 36 MB
+    # and is not in the repository.
+    d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
+    if d2.is_file():
+        check_sofa_kept(s, *check_sofa_loaded(s, d2))
+    else:
+        print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
+    check_bigeq(s)
+    check_gtk_smoke(s)
+    assert s.daemon.poll() is None
+    wireplumber = (s.tmp / 'wireplumber.log').read_text(errors='replace')
+    assert 'wplua' not in wireplumber, wireplumber
+
+
+def main(target):
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix='bigsound-session-') as temporary:
+        session = Session(target, root, Path(temporary))
         try:
-            pipewire = start(['pipewire'], 'pipewire')
-            wait_for(lambda: (runtime / 'pipewire-0').exists(), 'private PipeWire socket')
-            start(['wireplumber'], 'wireplumber')
-            start(['pipewire-pulse'], 'pipewire-pulse')
-            wait_for(lambda: subprocess.run(['pactl', 'info'], env=env, capture_output=True).returncode == 0, 'pipewire-pulse')
-            null_sink()
-            fifo = tmp / 'device.fifo'
-            run(['pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={PIPE}', 'format=float32le',
-                 'rate=48000', 'channels=2', 'sink_properties=device.api=alsa'])
-            pipe = Pipe(fifo)
-            wait_for(lambda: node(PIPE), 'pipe device')
-            run(['pactl', 'set-default-sink', NULL])
-            # The daemon serves D-Bus at once.
-            launched = time.monotonic()
-            daemon = start([str(target / 'bigsound-daemon')], 'daemon')
-            wait_for(lambda: subprocess.run([str(target / 'bigsound'), 'status'], env=env, capture_output=True).returncode == 0,
-                     'D-Bus daemon')
-            answered = time.monotonic() - launched
-            assert answered < 1, answered
-            # A graph reports its controls once it has run.
-            start(['pw-cat', '--playback', '--target', NULL, str(silence(600))], 'null-player')
-            wait_for(lambda: 'bigbass_l:mix' in live_controls(NULL), 'BigSound graph in the null device')
-            wait_for(lambda: 'graph: live' in cli('status'), 'live graph reported')
-            # 26 controls and the depth alias.
-            assert len(cli('list').splitlines()) == 27
-            # Profiles installed on the host (/usr/share/bigsound/profiles)
-            # are listed too.
-            bundle = {json.loads(p.read_text())['name'] for p in (root / 'crates/daemon/data/profiles').glob('*.json')}
-            assert len(bundle) == 6 and bundle <= set(cli('profile', 'list').splitlines())
-
-            cli('set', 'bigbass:mix', '0.25')
-            assert float(cli('get', 'bigbass:mix')) == .25
-            wait_for(lambda: live_controls(NULL).get('bigbass_l:mix') == .25 and live_controls(NULL).get('bigbass_r:mix') == .25,
-                     'live control update on both channels')
-            for value in ('nan', 'inf', '-0.1', '1.1'):
-                cli('set', 'bigbass:mix', value, ok=False)
-            for name in (' ', ' lead', 'x' * 65, 'tab\there'):
-                cli('profile', 'save', name, ok=False)
-
-            def profile_is_live(params):
-                actual = live_controls(NULL)
-                for key, value in params.items():
-                    for internal, expected in routing.internal_controls({key: value}).items():
-                        live = actual.get(internal)
-                        if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
-                            return False
-                return True
-
-            # Depth: Suave is the crossfeed, Natural and Intensa the HRTF modes.
-            assert float(cli('get', 'depth')) == 3
-            for depth, controls in ((1, {'bigcross:amount': .4, 'bigcross:cutoff_hz': 720, 'bigcross:delay_us': 69,
-                                         'bighrtf:mode': 0}),
-                                    (2, {'bigcross:amount': 0, 'bighrtf:mode': 1}),
-                                    (3, {'bigcross:amount': 0, 'bighrtf:mode': 2}),
-                                    (0, {'bigcross:amount': 0, 'bighrtf:mode': 0})):
-                cli('set', 'depth', str(depth))
-                assert float(cli('get', 'depth')) == depth
-                wait_for(lambda: profile_is_live(controls), f'depth {depth} live')
-            for value in ('4', '-1', 'nan'):
-                cli('set', 'depth', value, ok=False)
-            print('Depth: off, Suave, Natural and Intensa set the crossfeed and HRTF controls live')
-
-            # Automático and the person's choice; the null device declares no
-            # form factor, so Automático plays BigSound on it.
-            assert 'choice: automatic' in cli('status')
-            cli('profile', 'apply', 'Headphones')
-            assert 'choice: chosen; automatic would play BigSound' in cli('status')
-            cli('profile', 'auto')
-            assert cli('profile', 'active') == 'BigSound' and 'choice: automatic' in cli('status')
-            cli('device', 'headphone', NULL)
-            assert cli('profile', 'active') == 'Headphones' and 'choice: automatic' in cli('status')
-            cli('device', 'unset', NULL)
-            assert cli('profile', 'active') == 'BigSound'
-            for args in (('headphone', 'a\nb'), ('dismiss', '')):
-                cli('device', *args, ok=False)
-            print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
-
-            for name in cli('profile', 'list').splitlines():
-                cli('profile', 'apply', name)
-                params = json.loads(cli('profile', 'show', name))['params']
-                wait_for(lambda: profile_is_live(params), 'all live controls for profile ' + name)
-            # A failed plugin instance leaves a file named after its process
-            # until its graph reloads; one of a process that is gone counts not.
-            faults = runtime / 'bigsound/faults'
-            fault = faults / f'{pipewire.pid}-7f00aa'
-            fault.write_bytes(b'big_loud')
-            (faults / '4194304-1').write_bytes(b'big_eq')
-            wait_for(lambda: 'fault: big_loud failed' in cli('status'), 'fault reported')
-            assert 'big_eq' not in cli('status')
-            doctor = subprocess.run([str(target / 'bigsound'), 'doctor'], env=env, capture_output=True, text=True, timeout=30)
-            assert 'problem  fault: big_loud failed' in doctor.stdout, doctor.stdout
-            fault.unlink()
-            wait_for(lambda: 'fault:' not in cli('status'), 'fault cleared')
-            # A packaged copy of the drop-in or script on this host is shadowed
-            # by the private one, and the doctor says so.
-            doctor = subprocess.run([str(target / 'bigsound'), 'doctor'], env=env, capture_output=True, text=True, timeout=30)
-            packaged = any(Path('/usr/share', name).exists() for name in (
-                'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua',
-                'wireplumber/scripts/bigsound/voice-cleanup.lua'))
-            for line in ('ok       plugins: 6 load and describe their labels',
-                         'ok       PipeWire finds the plugins on its LADSPA path',
-                         'ok       WirePlumber finds the plugins on its LADSPA path',
-                         f'[{NULL}]: graph live with the controls of'):
-                assert line in doctor.stdout, doctor.stdout
-            assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
-            print('Doctor:\n' + doctor.stdout.rstrip())
-            # Presets: any name, in a file named after it, with the target in
-            # use as base; renaming rewrites that file, and an imported copy
-            # takes a free name.
-            last = cli('profile', 'active')
-            cli('profile', 'apply', 'Headphones')
-            cli('profile', 'save', 'QA Mix')
-            saved = profiles / '99-user-qa-mix.json'
-            assert json.loads(saved.read_text())['name'] == 'QA Mix'
-            cli('profile', 'rename', 'QA Mix', 'Filmes no sofá')
-            assert json.loads(saved.read_text())['name'] == 'Filmes no sofá'
-            listed = cli('profile', 'list').splitlines()
-            assert 'Filmes no sofá' in listed and 'QA Mix' not in listed
-            exported = tmp / 'filmes.bigsound.json'
-            exported.write_text(cli('profile', 'show', 'Filmes no sofá'))
-            assert json.loads(exported.read_text())['base'] == 'fones'
-            assert cli('profile', 'import', str(exported)) == 'Filmes no sofá (2)'
-            broken = tmp / 'broken.bigsound.json'
-            broken.write_text(exported.read_text().replace('"bigloud:release_ms": 10.0', '"bigloud:release_ms": 900.0'))
-            assert broken.read_text() != exported.read_text()
-            cli('profile', 'import', str(broken), ok=False)
-            cli('profile', 'save', '../private')
-            assert (profiles / '99-user-private.json').is_file()
-            cli('profile', 'delete', 'BigSound', ok=False)
-            for preset in ('Filmes no sofá', 'Filmes no sofá (2)', '../private'):
-                cli('profile', 'delete', preset)
-            listed = cli('profile', 'list').splitlines()
-            assert not list(profiles.glob('99-user-*')) and not any('Filmes' in n or 'private' in n for n in listed)
-            cli('profile', 'apply', last)
-            wait_for(lambda: profile_is_live(params), 'the last profile live again')
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                list(pool.map(lambda i: cli('set', 'bigbass:mix', str(i / 100)), range(40)))
-            cli('set', 'bigbass:mix', '0.31')
-            assert float(cli('get', 'bigbass:mix')) == .31
-            previous = dict(params, **{'bigbass:mix': .31})
-            previous_profile = cli('profile', 'active')
-            fail_write.write_text('fail once')
-            cli('set', 'bigbass:mix', '0.73', ok=False)
-            assert not fail_write.exists(), 'the write must have been attempted'
-            assert float(cli('get', 'bigbass:mix')) == .31
-            fail_write.write_text('fail once')
-            cli('profile', 'apply', 'BigSound', ok=False)
-            assert cli('profile', 'active') == previous_profile
-            assert float(cli('get', 'bigbass:mix')) == .31
-            wait_for(lambda: profile_is_live(previous), 'live controls unchanged after failed writes')
-            # The device goes away and comes back, as a Bluetooth device
-            # reconnecting does: each new graph starts from the template, and
-            # the daemon gives it the controls again. WirePlumber reuses
-            # proxy addresses and node ids across these recreations.
-            for _ in range(26):
-                run(['pw-cli', 'destroy', str(node(NULL))])
-                wait_for(lambda: not node(NULL), 'device removal')
-                null_sink()
-                player = start(['pw-cat', '--playback', '--target', NULL, str(silence(5))], 'null-player-again')
-                wait_for(lambda: profile_is_live(previous), 'restored live tuning in the new graph')
-                player.terminate()
-                player.wait(timeout=5)
-            print('D-Bus/PipeWire: 26 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
-                  'failed-write rollback, plugin faults and a device coming back 26 times OK')
-
-            # Real processed audio, read from the pipe device.
-            run(['pactl', 'set-default-sink', PIPE])
-            wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device processed')
-            stimulus = array.array('h', (int(26000 * math.sin(i // 2 * 2 * math.pi * 220 / 48000)) for i in range(48000 * 2 * 20)))
-            input_file = tmp / 'input.wav'
-            with wave.open(str(input_file), 'wb') as wav:
-                wav.setnchannels(2)
-                wav.setsampwidth(2)
-                wav.setframerate(48000)
-                wav.writeframes(stimulus.tobytes())
-            mark = pipe.mark()
-            source = start(['pw-cat', '--playback', '--target', PIPE, str(input_file)], 'source')
-            time.sleep(1)
-            for name in cli('profile', 'list').splitlines():
-                cli('profile', 'apply', name)
-                time.sleep(.3)
-            cli('profile', 'apply', 'BigSound')
-            time.sleep(1)
-            source.terminate()
-            source.wait(timeout=5)
-            output = pipe.since(mark)
-            assert len(output) > 48000 and all(math.isfinite(x) for x in output)
-            peak = max(abs(x) for x in output)
-            assert .01 < peak <= 1.000002, peak
-            print(f'Device graph audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
-
-            # Impulses through the device with every other module neutral
-            # come out as the shipped HRTF responses: LL and LR from the left
-            # impulse, RL and RR from the right one half a second later.
-            for name, value in [('bigbass:mix', 0), ('bigbass:loudness_db', 0), ('bigclarity:mix', 0), ('bigspace:width', 1), ('bigcross:amount', 0), ('bigloud:amount', 0)]:
-                cli('set', name, str(value))
-            for band in ('low', '300', '1k', '3k', '6k', 'high'):
-                cli('set', 'bigeq:' + band, '0')
-            impulses = array.array('h', bytes(4 * 72000))
-            impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
-            impulse_file = tmp / 'impulses.wav'
-            with wave.open(str(impulse_file), 'wb') as wav:
-                wav.setnchannels(2)
-                wav.setsampwidth(2)
-                wav.setframerate(48000)
-                wav.writeframes(impulses.tobytes())
-            def capture_impulses(name):
-                mark = pipe.mark()
-                start(['pw-cat', '--playback', '--target', PIPE, str(impulse_file)], f'ir-source-{name}').wait(timeout=10)
-                time.sleep(.3)
-                captured = pipe.since(mark)
-                return captured[0::2], captured[1::2]
-
-            def check_impulses(subject, built=None):
-                """Every mode plays the responses of SADIE II `subject`, or those
-                built from its SOFA file into folder `built`, and no other's."""
-                others = {'d1': 'd2', 'd2': 'd1'}
-                for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
-                    cli('set', 'bighrtf:mode', str(mode))
-                    left, right = capture_impulses(f'hrtf-{subject}-{mode}')
-                    errors = {}
-                    for files in (subject, others[subject]):
-                        path = (built / f'hrir-{name}.wav' if built and files == subject
-                                else root / f'data/hrir/sadie-{files}-{name}.wav')
-                        ll, rl, lr, rr = [[1.0], [0.0], [0.0], [1.0]] if name is None else read_float_wav(path)
-                        expected_left = [0.0] * (24000 + len(ll))
-                        expected_right = list(expected_left)
-                        for i in range(len(ll)):
-                            expected_left[i] += .25 * ll[i]
-                            expected_left[24000 + i] += .25 * rl[i]
-                            expected_right[i] += .25 * lr[i]
-                            expected_right[24000 + i] += .25 * rr[i]
-                        # The capture starts at an arbitrary frame: align the largest peaks.
-                        offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
-                        assert 0 <= offset and offset + len(expected_left) <= len(left), offset
-                        error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
-                        energy = sum(x * x for x in expected_left + expected_right)
-                        errors[files] = 10 * math.log10(max(error, 1e-30) / energy)
-                    assert errors[subject] < -40, (subject, mode, errors)
-                    if name is not None:
-                        assert errors[others[subject]] > -20, (subject, mode, errors)
-                    print(f'HRTF {subject} mode {mode}: captured left and right impulse responses match the '
-                          f'{"built" if built else "shipped"} ones within {errors[subject]:.0f} dB '
-                          f'(the other head: {errors[others[subject]]:.0f} dB)')
-
-            def metadata():
-                dump = json.loads(run(['pw-dump'], timeout=3))
-                return next(({e['key']: e['value'] for e in o.get('metadata', []) if e['subject'] == 0} for o in dump
-                             if o.get('type') == 'PipeWire:Interface:Metadata'
-                             and o.get('props', {}).get('metadata.name') == 'bigsound'), {})
-
-            def serial(name):
-                return next(o['info']['props']['object.serial'] for o in node_objects()
-                            if o['info']['props'].get('node.name') == name)
-
-            def head_model_loaded(model):
-                entries, key = metadata(), serial(PIPE)
-                return (entries.get(f'hrtf.loaded.{key}') == model
-                        and entries.get(f'hrtf.model.{key}') == (None if model == 'Neumann KU100' else model))
-
-            check_impulses('d1')
-            # KEMAR: the device's graph loads again with the D2 responses and
-            # takes its controls back.
-            assert cli('head-model') == 'Neumann KU100'
-            before = live_controls(PIPE)
-            cli('head-model', 'KEMAR')
-            assert cli('head-model') == 'KEMAR'
-            assert head_model_loaded('KEMAR'), metadata()
-            assert live_controls(PIPE) == before, (before, live_controls(PIPE))
-            cli('head-model', 'Mine', ok=False)
-            check_impulses('d2')
-            # The device remembers it across a daemon restart.
-            adjusted = config / 'bigsound/device-controls.json'
-            wait_for(lambda: adjusted.exists() and 'KEMAR' in adjusted.read_text(), 'head model remembered')
-            daemon.terminate()
-            daemon.wait(timeout=5)
-            daemon = start([str(target / 'bigsound-daemon')], 'daemon-again')
-            wait_for(lambda: f'[{PIPE}]' in subprocess.run([str(target / 'bigsound'), 'status'], env=env,
-                                                           capture_output=True, text=True).stdout, 'daemon back')
-            assert cli('head-model') == 'KEMAR' and head_model_loaded('KEMAR'), metadata()
-            # A preset keeps it: applying one saved with KEMAR loads KEMAR.
-            cli('profile', 'save', 'QA KEMAR')
-            saved = profiles / '99-user-qa-kemar.json'
-            assert json.loads(saved.read_text())['hrtf'] == {'model': 'KEMAR'}
-            cli('head-model', 'Neumann KU100')
-            assert head_model_loaded('Neumann KU100'), metadata()
-            cli('profile', 'apply', 'QA KEMAR')
-            assert cli('head-model') == 'KEMAR' and head_model_loaded('KEMAR'), metadata()
-            check_impulses('d2')
-            cli('profile', 'apply', 'BigSound')
-            assert cli('head-model') == 'Neumann KU100' and head_model_loaded('Neumann KU100'), metadata()
-            # Another head model is a change to the profile, like a control.
-            assert '(adjusted)' not in cli('status')
-            cli('head-model', 'KEMAR')
-            assert '(adjusted)' in cli('status')
-            cli('head-model', 'Neumann KU100')
-            assert '(adjusted)' not in cli('status')
-            cli('profile', 'delete', 'QA KEMAR')
-            print('Head model: KEMAR loads the D2 responses, keeps the controls, survives a daemon restart and travels in a preset')
-            for name, value in [('bigbass:mix', 0), ('bigbass:loudness_db', 0), ('bigclarity:mix', 0), ('bigspace:width', 1), ('bigcross:amount', 0), ('bigloud:amount', 0)]:
-                cli('set', name, str(value))
-            for band in ('low', '300', '1k', '3k', '6k', 'high'):
-                cli('set', 'bigeq:' + band, '0')
-
-            # A SOFA file the person loads: the daemon builds its impulse
-            # responses into the data folder and the device plays them. SADIE
-            # II D2 is the file the bundled KEMAR is built from; it is 36 MB
-            # and is not in the repository.
-            d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
-            if d2.is_file():
-                def bus(method, *args):
-                    result = subprocess.run(
-                        ['gdbus', 'call', '--session', '--timeout', '150', '--dest', 'com.bigcommunity.BigSound1',
-                         '--object-path', '/com/bigcommunity/BigSound1', '--method', 'com.bigcommunity.BigSound1.' + method,
-                         *args], env=env, capture_output=True, text=True, timeout=160)
-                    return result.returncode, result.stdout.strip(), result.stderr.strip()
-
-                def restart_daemon(name):
-                    daemon.terminate()
-                    daemon.wait(timeout=5)
-                    restarted = start([str(target / 'bigsound-daemon')], name)
-                    wait_for(lambda: f'[{PIPE}]' in subprocess.run([str(target / 'bigsound'), 'status'], env=env,
-                                                                   capture_output=True, text=True).stdout, 'daemon back')
-                    return restarted
-
-                mine = tmp / 'minha-cabeça.sofa'
-                shutil.copyfile(d2, mine)
-                sofa = mine.read_bytes()
-                sha = hashlib.sha256(sofa).hexdigest()
-                model = 'sofa:' + sha
-                store = tmp / 'data/bigsound/hrtf'
-                before = live_controls(PIPE)
-                started = time.monotonic()
-                code, out, err = bus('LoadHeadModel', str(mine))
-                assert code == 0 and out == f"('{model}',)", (out, err)
-                print(f'SOFA: {mine.name} built and playing {time.monotonic() - started:.1f} s after LoadHeadModel')
-                built = store / sha
-                assert sorted(p.name for p in built.iterdir()) == ['head.sofa', 'hrir-intense.wav', 'hrir-natural.wav', 'name']
-                assert (built / 'name').read_text() == mine.name and (built / 'head.sofa').read_bytes() == sofa
-                assert cli('head-model') == model and head_model_loaded(model), metadata()
-                assert live_controls(PIPE) == before, (before, live_controls(PIPE))
-                assert '(adjusted)' in cli('status')
-                check_impulses('d2', built)
-                # The file goes out as a descriptor: it does not fit a message.
-                code, out, err = bus('GetHeadModelFile', model)
-                assert code == 0 and out == '(handle 0,)', (out, err)
-                code, out, err = bus('GetHeadModelFile', 'sofa:' + '0' * 64)
-                assert code and 'org.freedesktop.DBus.Error.Failed' in err, (out, err)
-                # Damaged files are refused with the reason, and nothing changes.
-                truncated = tmp / 'truncated.sofa'
-                truncated.write_bytes(sofa[:1 << 20])
-                malformed = tmp / 'malformed.sofa'
-                malformed.write_bytes(bytes(range(256)) * 4096)
-                for path in (truncated, malformed, tmp / 'missing.sofa', 'relative.sofa'):
-                    code, out, err = bus('LoadHeadModel', str(path))
-                    assert code and 'org.freedesktop.DBus.Error.InvalidArgs' in err, (path, out, err)
-                    print(f'SOFA: {Path(path).name} refused: {err.split("InvalidArgs: ")[-1]}')
-                assert cli('head-model') == model and daemon.poll() is None
-                assert [p.name for p in store.iterdir()] == [sha]
-                # The device remembers it across a daemon restart.
-                wait_for(lambda: adjusted.exists() and sha in adjusted.read_text(), 'SOFA head model remembered')
-                daemon = restart_daemon('daemon-sofa')
-                assert cli('head-model') == model and head_model_loaded(model), metadata()
-                # A preset names the stored file; an exported one carries it,
-                # and imports where it is not stored.
-                cli('profile', 'save', 'QA SOFA')
-                saved = json.loads((profiles / '99-user-qa-sofa.json').read_text())
-                assert saved['hrtf'] == {'sofa': {'name': mine.name, 'sha256': sha}}, saved['hrtf']
-                exported = json.loads(cli('profile', 'show', 'QA SOFA'))
-                exported['hrtf']['sofa']['data'] = base64.b64encode(sofa).decode()
-                exported_file = tmp / 'qa-sofa.bigsound.json'
-                exported_file.write_text(json.dumps(exported))
-                cli('profile', 'delete', 'QA SOFA')
-                cli('head-model', 'Neumann KU100')
-                store.rename(tmp / 'hrtf-before-import')
-                daemon = restart_daemon('daemon-clean')
-                assert cli('head-model') == 'Neumann KU100'
-                cli('head-model', model, ok=False)
-                assert cli('profile', 'import', str(exported_file)) == 'QA SOFA'
-                assert (store / sha / 'head.sofa').read_bytes() == sofa
-                cli('profile', 'apply', 'QA SOFA')
-                assert cli('head-model') == model and head_model_loaded(model), metadata()
-                check_impulses('d2', store / sha)
-                cli('profile', 'delete', 'QA SOFA')
-                cli('head-model', 'Neumann KU100')
-                print('SOFA head model: the device plays the responses built from the file, damaged files are refused, '
-                      'and it survives a daemon restart and an export imported on a clean data folder')
-            else:
-                print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
-
-            # BigEq with the Headphones gains, HRTF off: the left impulse
-            # response has the cookbook magnitude of the six bands (float64
-            # evaluation outside BigSound) within 0.1 dB.
-            cli('set', 'bighrtf:mode', '0')
-            for band, gain in zip(('low', '300', '1k', '3k', '6k', 'high'), (-3, 2, 4, 1.5, 0, -1.5)):
-                cli('set', 'bigeq:' + band, str(gain))
-            left, _ = capture_impulses('eq')
-            start_at = next(i for i, x in enumerate(left) if abs(x) > 1e-6)
-            response = [x / .25 for x in left[start_at:start_at + 24000]]
-            for freq, want in zip((50, 100, 300, 1000, 3000, 6000, 12000, 16000), (-2.752, -1.209, 2.379, 4.377, 2.01, 0.489, -0.669, -1.323)):
-                w = 2 * math.pi * freq / 48000
-                real = sum(x * math.cos(w * n) for n, x in enumerate(response))
-                imag = sum(x * math.sin(w * n) for n, x in enumerate(response))
-                got = 10 * math.log10(real * real + imag * imag)
-                assert abs(got - want) < .1, (freq, got, want)
-            print('BigEq: live impulse response matches the cookbook bands within 0.1 dB from 50 Hz to 16 kHz')
-            if shutil.which('gtk4-broadwayd'):
-                broadway = start(['gtk4-broadwayd', ':5'], 'broadway')
-                time.sleep(.2)
-                app_env = dict(env, GDK_BACKEND='broadway', BROADWAY_DISPLAY=':5')
-                app_log = open(tmp / 'app.log', 'wb')
-                files.append(app_log)
-                app = subprocess.Popen([str(target / 'bigsound-app')], env=app_env, stdout=app_log, stderr=app_log)
-                children.append(app)
-                time.sleep(2)
-                assert app.poll() is None, (tmp / 'app.log').read_text()
-                app.terminate()
-                app.wait(timeout=5)
-                text = (tmp / 'app.log').read_text()
-                assert 'CRITICAL' not in text and 'ERROR' not in text, text
-                print('GTK/Broadway: application starts and remains alive without critical errors (smoke test)')
-            else:
-                print('GTK smoke test skipped: gtk4-broadwayd missing')
-            assert daemon.poll() is None
-            wireplumber = (tmp / 'wireplumber.log').read_text(errors='replace')
-            assert 'wplua' not in wireplumber, wireplumber
+            scenario(session)
         except Exception:
-            print(run(['pactl', 'list', 'short', 'sinks']), file=sys.stderr)
-            print(run(['pw-link', '-l']), file=sys.stderr)
-            print('Live controls at failure: ' + json.dumps(live_controls(NULL), sort_keys=True), file=sys.stderr)
-            if 'params' in locals():
-                print('Expected profile controls: ' + json.dumps(params, sort_keys=True), file=sys.stderr)
-            for log in tmp.glob('*.log'):
-                text = log.read_text(errors='replace')
-                print(log.name + ':\n' + text[-2000:], file=sys.stderr)
+            session.dump_state()
             raise
         finally:
-            for proc in reversed(children):
-                if proc.poll() is None:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait()
-            for file in files:
-                file.close()
+            session.close()
 
 
 if __name__ == '__main__':

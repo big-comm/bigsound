@@ -29,6 +29,9 @@ BIGSOUND_MICROPHONE set to a built checkout of that project, the stand-in
 starts the app's own loader for the sink and the session runs the app's
 WirePlumber scripts, which keep the sink from becoming the default.
 
+AudioSession, the private session itself, and wait_for are shared:
+test-session.py and test-gui.py load this file and run in the same session.
+
 Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
 pw-dump/pw-cat and dbus-run-session. No physical device is touched.
 """
@@ -237,32 +240,142 @@ class Pipe:
             return level_db(self.tail)
 
 
-class Machine:
-    """One private audio session: PipeWire, WirePlumber, pulse, BigSound, an app."""
+def wait_for(predicate, what, seconds=15, transient=()):
+    """The first true result of `predicate`, polled every 0.1 s; an
+    AssertionError after `seconds`. Exceptions in `transient` count as false."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            result = predicate()
+            if result:
+                return result
+        except transient:
+            pass
+        time.sleep(.1)
+    raise AssertionError('timed out: ' + what)
 
-    def __init__(self, target, root, tmp, microphone=None):
+
+def holds_for(condition, settle, seconds):
+    """Whether `condition` comes true within `seconds` and stays true for `settle` seconds."""
+    deadline, since = time.monotonic() + seconds, None
+    while time.monotonic() < deadline:
+        if condition():
+            since = since or time.monotonic()
+            if time.monotonic() - since >= settle:
+                return True
+        else:
+            since = None
+        time.sleep(.1)
+    return False
+
+
+class AudioSession:
+    """A private PipeWire, WirePlumber and pipewire-pulse under `tmp`, with
+    BigSound's drop-in and script in private XDG directories, and every
+    process started in it. `env` adds to the environment or overrides it."""
+
+    def __init__(self, target, root, tmp, **env):
         self.target, self.root, self.tmp = target, root, tmp
-        self.children, self.logs, self.pipes = [], [], {}
-        runtime = tmp / 'runtime'
-        runtime.mkdir(mode=0o700)
+        self.children, self.logs = [], []
+        self.runtime = tmp / 'runtime'
+        self.runtime.mkdir(mode=0o700)
         # pipewire-pulse stats, then creates, runtime/pulse: a pactl creating it
         # in between makes the server fail with EEXIST.
-        (runtime / 'pulse').mkdir(mode=0o700)
-        self.runtime = runtime
+        (self.runtime / 'pulse').mkdir(mode=0o700)
         self.config = tmp / 'config'
-        self.adjustments = self.config / 'bigsound/device-controls.json'
         # Nothing pointing at the user's audio servers.
         outer = {key: value for key, value in os.environ.items() if not key.startswith(('PULSE', 'PIPEWIRE'))}
         # PipeWire loads the plugins of a converter graph only from its
-        # LADSPA search path.
-        self.env = dict(outer, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
+        # LADSPA search path. WirePlumber keeps defaults and levels in
+        # XDG_STATE_HOME: never the person's own.
+        self.env = dict(outer, XDG_RUNTIME_DIR=str(self.runtime), PIPEWIRE_RUNTIME_DIR=str(self.runtime),
                         XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=str(tmp / 'data'),
-                        XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C',
-                        LADSPA_PATH=str(target),
-                        DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
+                        XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C', LADSPA_PATH=str(target),
+                        DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(self.runtime / 'unavailable-system-bus'))
+        self.env.update(env)
         write_dropin(self.config, tmp / 'data', target, root)
-        # The daemon finds the microphone app's command line on PATH: the
-        # stand-in, or one from before the contract, never the host's.
+
+    def start(self, args, name):
+        """Start `args` in the session, its output appended to `name`.log."""
+        log = open(self.tmp / (name + '.log'), 'ab')
+        self.logs.append(log)
+        proc = subprocess.Popen(args, env=self.env, stdout=log, stderr=log)
+        self.children.append(proc)
+        return proc
+
+    def call(self, *args, timeout=15):
+        return subprocess.run(args, env=self.env, capture_output=True, text=True, timeout=timeout)
+
+    def run(self, *args, ok=True, timeout=15):
+        """The output of `args`; with `ok`, an AssertionError when it fails."""
+        result = self.call(*args, timeout=timeout)
+        if ok and result.returncode:
+            raise AssertionError(f'{args} failed: {result.stderr[-1500:]}')
+        return result.stdout
+
+    def node_objects(self):
+        try:
+            dump = json.loads(self.call('pw-dump', timeout=3).stdout or '[]')
+        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            return []
+        return [o for o in dump if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')]
+
+    def serial(self, name):
+        return next(o['info']['props']['object.serial'] for o in self.node_objects()
+                    if o['info']['props'].get('node.name') == name)
+
+    def start_audio(self):
+        """PipeWire, WirePlumber and pipewire-pulse, once pactl reaches them; returns PipeWire."""
+        pipewire = self.start(['pipewire'], 'pipewire')
+        wait_for(lambda: (self.runtime / 'pipewire-0').exists(), 'private PipeWire socket')
+        self.start(['wireplumber'], 'wireplumber')
+        self.start(['pipewire-pulse'], 'pipewire-pulse')
+        wait_for(lambda: self.call('pactl', 'info').returncode == 0, 'pipewire-pulse')
+        return pipewire
+
+    def close(self):
+        for proc in reversed(self.children):
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        for log in self.logs:
+            log.close()
+
+
+class Machine(AudioSession):
+    """The routing session: fake output devices, BigSound and an app playing a tone."""
+
+    def __init__(self, target, root, tmp, microphone=None):
+        super().__init__(target, root, tmp)
+        self.pipes = {}
+        self.adjustments = self.config / 'bigsound/device-controls.json'
+        self.install_microphone(microphone)
+        profiles = self.config / 'bigsound/profiles'
+        profiles.mkdir(parents=True)
+        self.profiles = {}
+        for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
+            shutil.copy(profile, profiles)
+            data = json.loads(profile.read_text())
+            self.profiles[data['name']] = data['params']
+        self.tone = tmp / 'tone.wav'
+        amplitude = 10 ** (TONE_DB / 20) * 32767
+        with wave.open(str(self.tone), 'wb') as wav:
+            wav.setnchannels(2)
+            wav.setsampwidth(2)
+            wav.setframerate(RATE)
+            wav.writeframes(array.array('h', (int(amplitude * math.sin(2 * math.pi * 1000 * (i // 2) / RATE))
+                                              for i in range(RATE * 2 * 600))).tobytes())
+        self.daemon = None
+
+    def install_microphone(self, microphone):
+        """The microphone app's command line, first on PATH so the daemon
+        never finds the host's: the stand-in when `microphone` is
+        'contract', else a release from before the contract."""
+        tmp = self.tmp
         bin_dir = tmp / 'bin'
         bin_dir.mkdir()
         self.microphone_log = tmp / 'microphone-calls.log'
@@ -295,52 +408,6 @@ class Machine:
             (self.config / 'biglinux-microphone/settings.json').write_text(
                 json.dumps({'mic_bypass': True, 'output_filter': {'requested': True}}))
         self.real_microphone = bool(real)
-        profiles = self.config / 'bigsound/profiles'
-        profiles.mkdir(parents=True)
-        self.profiles = {}
-        for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
-            shutil.copy(profile, profiles)
-            data = json.loads(profile.read_text())
-            self.profiles[data['name']] = data['params']
-        self.tone = tmp / 'tone.wav'
-        amplitude = 10 ** (TONE_DB / 20) * 32767
-        with wave.open(str(self.tone), 'wb') as wav:
-            wav.setnchannels(2)
-            wav.setsampwidth(2)
-            wav.setframerate(RATE)
-            wav.writeframes(array.array('h', (int(amplitude * math.sin(2 * math.pi * 1000 * (i // 2) / RATE))
-                                              for i in range(RATE * 2 * 600))).tobytes())
-        self.daemon = None
-
-    # Processes
-    def start(self, args, name):
-        log = open(self.tmp / (name + '.log'), 'ab')
-        self.logs.append(log)
-        proc = subprocess.Popen(args, env=self.env, stdout=log, stderr=log)
-        self.children.append(proc)
-        return proc
-
-    def run(self, *args, ok=True):
-        result = subprocess.run(args, env=self.env, capture_output=True, text=True, timeout=15)
-        if ok and result.returncode:
-            raise AssertionError(f'{args} failed: {result.stderr[-1500:]}')
-        return result.stdout
-
-    def wait_for(self, predicate, what, seconds=15):
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            result = predicate()
-            if result:
-                return result
-            time.sleep(.1)
-        raise AssertionError('timed out: ' + what)
-
-    def node_objects(self):
-        try:
-            dump = json.loads(self.run('pw-dump', ok=False) or '[]')
-        except json.JSONDecodeError:
-            return []
-        return [o for o in dump if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')]
 
     def nodes(self):
         return {o['info']['props'].get('node.name'): o['id'] for o in self.node_objects()}
@@ -349,27 +416,21 @@ class Machine:
         return [o['id'] for o in self.node_objects() if o['info']['props'].get('node.name') == 'bigsound-processing']
 
     def boot(self, devices):
-        self.start(['pipewire'], 'pipewire')
-        self.wait_for(lambda: (self.runtime / 'pipewire-0').exists(), 'private PipeWire socket')
-        self.start(['wireplumber'], 'wireplumber')
-        self.start(['pipewire-pulse'], 'pipewire-pulse')
-        self.wait_for(lambda: subprocess.run(['pactl', 'info'], env=self.env, capture_output=True).returncode == 0,
-                      'pipewire-pulse')
+        self.start_audio()
         # pipewire-pulse refuses a default sink until WirePlumber has created
         # the default metadata.
-        self.wait_for(lambda: 'Found' in self.run('pw-metadata', '-n', 'default', ok=False), 'default metadata')
+        wait_for(lambda: 'Found' in self.run('pw-metadata', '-n', 'default', ok=False), 'default metadata')
         for device in devices:
             self.connect(device)
         self.sound_menu(devices[0])
         self.start_daemon()
         # An application that follows the system output, like a browser.
         self.start(['pw-cat', '--playback', '--properties', '{ node.name = test-app }', str(self.tone)], 'app')
-        self.wait_for(lambda: 'test-app' in self.nodes(), 'application stream')
+        wait_for(lambda: 'test-app' in self.nodes(), 'application stream')
 
     def start_daemon(self):
         self.daemon = self.start([str(self.target / 'bigsound-daemon')], 'daemon')
-        self.wait_for(lambda: subprocess.run([str(self.target / 'bigsound'), 'list'], env=self.env,
-                                             capture_output=True).returncode == 0, 'D-Bus daemon')
+        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
 
     def stop_daemon(self):
         self.daemon.terminate()
@@ -380,16 +441,7 @@ class Machine:
             loader = json.loads(self.microphone_state.read_text()).get('loader')
             if loader and Path(f'/proc/{loader}/exe').resolve().name == 'biglinux-microphone-pwloader':
                 os.kill(loader, 15)
-        for proc in reversed(self.children):
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
-        for log in self.logs:
-            log.close()
+        super().close()
 
     # User actions
     def connect(self, device):
@@ -410,11 +462,11 @@ class Machine:
                      % (device, device, ' '.join(f'{k} = {v}' for k, v in props.items())))
         # pipewire-pulse lists a sink after PipeWire does; choosing it before
         # then fails.
-        self.wait_for(lambda: device in self.nodes() and device in self.sinks(), device + ' appears')
+        wait_for(lambda: device in self.nodes() and device in self.sinks(), device + ' appears')
 
     def disconnect(self, device):
         self.run('pw-cli', 'destroy', str(self.nodes()[device]))
-        self.wait_for(lambda: device not in self.nodes(), device + ' disappears')
+        wait_for(lambda: device not in self.nodes(), device + ' disappears')
 
     def sound_menu(self, device):
         """What GNOME/KDE sound menus do (through pipewire-pulse)."""
@@ -464,17 +516,13 @@ class Machine:
             held = all(abs(live.get(name, math.nan) - value) <= 1e-5 * max(1, abs(value))
                        for name, value in wanted.items() if not name.startswith('bigloud:volume'))
             return held and device
-        device = self.wait_for(matches, why)
+        device = wait_for(matches, why)
         print(f'ok - {why} ({device})')
 
     def graph_holds(self, device, params):
         live = self.graph_controls(device)
         return live is not None and all(abs(live.get(name, math.nan) - value) <= 1e-4 * max(1, abs(value))
                                         for name, value in internal_controls(params).items())
-
-    def serial(self, name):
-        return next(o['info']['props']['object.serial'] for o in self.node_objects()
-                    if o['info']['props'].get('node.name') == name)
 
     def voice_links(self):
         """Where each program stream plays: the laptop or the filter sink."""
@@ -497,25 +545,39 @@ class Machine:
                     and self.cli('profile', 'active').strip() == PROFILE[device]
                     and not any('bigsound' in sink.lower() for sink in self.sinks())
                     and all(self.graph_holds(other, self.profiles[PROFILE[other]]) for other in others))
-        deadline = time.monotonic() + 25
-        since = None
-        while time.monotonic() < deadline:
-            if matches():
-                since = since or time.monotonic()
-                if time.monotonic() - since >= settle:
-                    print(f'ok - {why}')
-                    return
-            else:
-                since = None
-            time.sleep(.1)
-        raise AssertionError(f'{why}\n  {self.describe(others)}')
+        if not holds_for(matches, settle, seconds=25):
+            raise AssertionError(f'{why}\n  {self.describe(others)}')
+        print(f'ok - {why}')
+
+    def play_tab(self, name, title, binary='browser'):
+        """A browser tab playing the tone; returns its stream number once voice status lists it."""
+        self.start(['pw-cat', '--playback', '--properties',
+                    f'{{ node.name = {name} application.name = Browser application.process.binary = {binary} '
+                    f'media.name = "{title}" }}', str(self.tone)], name)
+        wait_for(lambda: self.targets(name), name + ' plays')
+        serial = self.serial(name)
+        wait_for(lambda: f'stream {serial}:' in self.cli('voice', 'status'), name + ' listed')
+        return serial
+
+    def microphone_calls(self):
+        """The microphone app's command lines the daemon ran, in order."""
+        return self.microphone_log.read_text().splitlines() if self.microphone_log.exists() else []
+
+    def expect_voice(self, why, condition, settle=1):
+        """`condition` comes true and holds for `settle` seconds, the default sink staying the laptop."""
+        def matches():
+            return condition() and self.run('pactl', 'get-default-sink').strip() == LAPTOP
+        if not holds_for(matches, settle, seconds=20):
+            raise AssertionError(f'{why}\n  {self.voice_links()}\n  {self.cli("voice", "status")}\n'
+                                 f'  {self.microphone_calls()}')
+        print('ok - ' + why)
 
     def expect_level(self, processed, why):
         """The laptop pipe plays the tone processed, or dry at the tone's level."""
         def matches():
             level = self.pipes[LAPTOP].level()
             return abs(level - TONE_DB) > 3 if processed else abs(level - TONE_DB) < .1
-        self.wait_for(matches, why, seconds=10)
+        wait_for(matches, why, seconds=10)
         level = self.pipes[LAPTOP].level()
         print(f'ok - {why} ({level:.1f} dBFS, tone at {TONE_DB} dBFS)')
         return level
@@ -527,7 +589,9 @@ class Machine:
             print(f'--- {log.name}:\n' + log.read_text(errors='replace')[-3000:], file=sys.stderr)
 
 
-def scenario(m):
+def check_default_device(m):
+    """Processing on by default, the echo canceller's reference and the
+    device volume; returns the processed level of the tone."""
     m.boot([LAPTOP])
     m.expect(LAPTOP, 'processing on by default: the app plays on the laptop speakers with their profile')
     processed = m.expect_level(True, 'the laptop speakers play the tone through the BigSound graph')
@@ -552,13 +616,18 @@ def scenario(m):
 
     # The device applies its volume; the graph must not apply it again.
     m.run('pactl', 'set-sink-volume', LAPTOP, '50%')
-    m.wait_for(lambda: abs(m.pipes[LAPTOP].level() - (processed - 18.06)) < .3,
-               'half volume lowers the processed tone by 18 dB, once')
+    wait_for(lambda: abs(m.pipes[LAPTOP].level() - (processed - 18.06)) < .3,
+             'half volume lowers the processed tone by 18 dB, once')
     assert m.graph_controls(LAPTOP).get('bigloud:volume_l', 1.0) == 1.0, m.graph_controls(LAPTOP)
     print('ok - the sink volume is applied once, outside the BigSound graph')
     m.run('pactl', 'set-sink-volume', LAPTOP, '100%')
     m.expect_level(True, 'full volume again')
+    return processed
 
+
+def check_bluetooth(m):
+    """A Bluetooth speaker chosen in the sound menu, its limiter held, and
+    the same speaker taken for a headphone."""
     m.connect(SPEAKER)
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'Bluetooth speaker chosen in the sound menu: it plays, with the Bluetooth profile',
@@ -567,9 +636,9 @@ def scenario(m):
     # A profile with a 0 dB ceiling and the limiter off, on a Bluetooth device.
     m.cli('profile', 'apply', 'Headphones')
     m.cli('set', 'bigloud:limiter', '0')
-    m.wait_for(lambda: (m.graph_controls(SPEAKER) or {}).get('bigloud:ceiling_db') == -1.5
-               and m.graph_controls(SPEAKER).get('bigloud:limiter') == 1.0,
-               'the Bluetooth graph holds the limiter on at -1.5 dB')
+    wait_for(lambda: (m.graph_controls(SPEAKER) or {}).get('bigloud:ceiling_db') == -1.5
+             and m.graph_controls(SPEAKER).get('bigloud:limiter') == 1.0,
+             'the Bluetooth graph holds the limiter on at -1.5 dB')
     assert float(m.cli('get', 'bigloud:ceiling_db')) == 0.0 and float(m.cli('get', 'bigloud:limiter')) == 0.0
     status = m.cli('status')
     assert 'limiter: on, ceiling -1.5 dB (held there for Bluetooth' in status, status
@@ -583,9 +652,9 @@ def scenario(m):
     m.cli('profile', 'auto')
     assert 'choice: automatic' in m.cli('status')
     m.cli('device', 'headphone', SPEAKER)
-    m.wait_for(lambda: m.cli('profile', 'active').strip() == 'Headphones'
-               and m.graph_holds(SPEAKER, dict(m.profiles['Headphones'], **{'bigloud:limiter': 1, 'bigloud:ceiling_db': -1.5})),
-               'the speaker taken for a headphone plays Headphones, its limiter held for Bluetooth')
+    held = dict(m.profiles['Headphones'], **{'bigloud:limiter': 1, 'bigloud:ceiling_db': -1.5})
+    wait_for(lambda: m.cli('profile', 'active').strip() == 'Headphones' and m.graph_holds(SPEAKER, held),
+             'the speaker taken for a headphone plays Headphones, its limiter held for Bluetooth')
     status = m.cli('status')
     assert 'kind:' not in status and 'choice: automatic' in status, status
     print('ok - a Bluetooth output taken for a headphone plays the Headphones profile in Automático')
@@ -598,12 +667,16 @@ def scenario(m):
              others=[SPEAKER])
     m.expect_level(True, 'the laptop plays processed again')
 
+
+def check_adjusted_controls(m):
+    """A USB microphone leaves the output alone, and a control adjusted on
+    the laptop stays with it across device switches and a daemon restart."""
     m.connect(USB_MICROPHONE)
     m.expect(LAPTOP, 'plugging a USB microphone with a headphone jack does not take the output',
              others=[SPEAKER])
 
     m.cli('set', 'bigbass:mix', '0.12')
-    m.wait_for(lambda: 'adjusted' in m.cli('status'), 'adjustment shown')
+    wait_for(lambda: 'adjusted' in m.cli('status'), 'adjustment shown')
     m.expect_reference('a control changed on the laptop: the reference still matches what it captures')
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'a control adjusted on the laptop stays with the laptop', others=[SPEAKER])
@@ -611,7 +684,7 @@ def scenario(m):
     m.sound_menu(LAPTOP)
     m.expect(LAPTOP, 'back on the laptop: its profile returns with the adjusted control', others=[SPEAKER])
     assert float(m.cli('get', 'bigbass:mix')) == 0.12 and '(adjusted)' in m.cli('status'), m.cli('status')
-    m.wait_for(m.adjustments.is_file, 'adjustments saved')
+    wait_for(m.adjustments.is_file, 'adjustments saved')
 
     m.stop_daemon()
     m.start_daemon()
@@ -619,11 +692,15 @@ def scenario(m):
     assert float(m.cli('get', 'bigbass:mix')) == 0.12
     assert len(m.switch_nodes()) == 1, 'the restarted daemon adopts the processing node'
 
+
+def check_off_and_on(m, processed):
+    """Processing off and on again while the tone plays, across a daemon
+    restart, and a device that comes back."""
     m.cli('disable')
-    m.wait_for(lambda: not m.switch_nodes(), 'processing node removed')
+    wait_for(lambda: not m.switch_nodes(), 'processing node removed')
     m.expect_level(False, 'processing off with the tone playing: the laptop plays it dry')
-    m.wait_for(lambda: m.graph_controls(SPEAKER) is None and m.graph_controls(REFERENCE) is None,
-               'off removes every graph, the reference\'s too', seconds=5)
+    wait_for(lambda: m.graph_controls(SPEAKER) is None and m.graph_controls(REFERENCE) is None,
+             'off removes every graph, the reference\'s too', seconds=5)
     assert 'processing: off' in m.cli('status')
     m.stop_daemon()
     m.start_daemon()
@@ -639,8 +716,8 @@ def scenario(m):
     m.expect(SPEAKER, 'on again: the speaker plays with its profile in a new graph', others=[SPEAKER])
     adjusted = dict(m.profiles['Laptop Speaker'], **{'bigbass:mix': 0.12})
     m.sound_menu(LAPTOP)
-    m.wait_for(lambda: m.graph_holds(LAPTOP, adjusted) or m.graph_controls(LAPTOP) is None,
-               'the laptop graph holds its adjusted controls')
+    wait_for(lambda: m.graph_holds(LAPTOP, adjusted) or m.graph_controls(LAPTOP) is None,
+             'the laptop graph holds its adjusted controls')
     m.expect(LAPTOP, 'on again: the laptop plays with its adjusted profile', others=[SPEAKER])
 
     m.disconnect(SPEAKER)
@@ -650,52 +727,32 @@ def scenario(m):
     assert len(m.switch_nodes()) == 1
 
 
-def voice_scenario(m):
-    """Chosen streams play through the microphone app's filter, and only they."""
+def scenario(m):
+    processed = check_default_device(m)
+    check_bluetooth(m)
+    check_adjusted_controls(m)
+    check_off_and_on(m, processed)
+
+
+def check_tab_choice(m):
+    """One tab chosen moves only that tab into the filter; returns the
+    stream numbers of three tabs of one browser."""
     m.boot([LAPTOP])
     m.expect(LAPTOP, 'voice cleanup session: the app plays on the laptop')
-
-    def tab(name, title, binary='browser'):
-        m.start(['pw-cat', '--playback', '--properties',
-                 f'{{ node.name = {name} application.name = Browser application.process.binary = {binary} '
-                 f'media.name = "{title}" }}', str(m.tone)], name)
-        m.wait_for(lambda: m.targets(name), name + ' plays')
-        serial = m.serial(name)
-        m.wait_for(lambda: f'stream {serial}:' in m.cli('voice', 'status'), name + ' listed')
-        return serial
-
-    def calls():
-        return m.microphone_log.read_text().splitlines() if m.microphone_log.exists() else []
-
-    def holds(why, condition, settle=1):
-        """`condition` comes true and holds for `settle` seconds, the default sink staying the laptop."""
-        def ok():
-            return condition() and m.run('pactl', 'get-default-sink').strip() == LAPTOP
-        deadline, since = time.monotonic() + 20, None
-        while time.monotonic() < deadline:
-            if ok():
-                since = since or time.monotonic()
-                if time.monotonic() - since >= settle:
-                    print('ok - ' + why)
-                    return
-            else:
-                since = None
-            time.sleep(.1)
-        raise AssertionError(f'{why}\n  {m.voice_links()}\n  {m.cli("voice", "status")}\n  {calls()}')
-
+    calls = m.microphone_calls
     status = m.cli('voice', 'status')
     assert 'filter: off' in status and 'program "pw-cat"' in status, status
-    a, b = tab('tab-a', 'Tab A'), tab('tab-b', 'Tab B')
+    a, b = m.play_tab('tab-a', 'Tab A'), m.play_tab('tab-b', 'Tab B')
     assert m.voice_links() == {'test-app': LAPTOP, 'tab-a': LAPTOP, 'tab-b': LAPTOP}
 
     m.cli('voice', 'on', str(a))
-    holds('one tab chosen: the filter starts and only that tab of the browser plays through it',
-          lambda: m.voice_links() == {'test-app': LAPTOP, 'tab-a': FILTER_SINK, 'tab-b': LAPTOP}
-          and 'filter: running' in m.cli('voice', 'status'))
+    m.expect_voice('one tab chosen: the filter starts and only that tab of the browser plays through it',
+                   lambda: m.voice_links() == {'test-app': LAPTOP, 'tab-a': FILTER_SINK, 'tab-b': LAPTOP}
+                   and 'filter: running' in m.cli('voice', 'status'))
     assert calls() == ['output-filter status', 'output-filter on'], calls()
-    c = tab('tab-c', 'Tab C')
-    holds('a new tab of the same browser does not follow the chosen one',
-          lambda: m.voice_links()['tab-c'] == LAPTOP and m.voice_links()['tab-a'] == FILTER_SINK)
+    c = m.play_tab('tab-c', 'Tab C')
+    m.expect_voice('a new tab of the same browser does not follow the chosen one',
+                   lambda: m.voice_links()['tab-c'] == LAPTOP and m.voice_links()['tab-a'] == FILTER_SINK)
     restored = m.tmp / 'state/wireplumber/stream-properties'
     browser = [line for line in (restored.read_text() if restored.exists() else '').splitlines()
                if line.startswith('Output/Audio:application.name:Browser=')]
@@ -703,34 +760,43 @@ def voice_scenario(m):
     print('ok - WirePlumber stored no target for the browser')
 
     m.cli('voice', 'off', str(a))
-    holds('the tab unchosen plays on the laptop again',
-          lambda: m.voice_links() == {'test-app': LAPTOP, 'tab-a': LAPTOP, 'tab-b': LAPTOP, 'tab-c': LAPTOP})
+    m.expect_voice('the tab unchosen plays on the laptop again',
+                   lambda: m.voice_links() == {'test-app': LAPTOP, 'tab-a': LAPTOP, 'tab-b': LAPTOP,
+                                               'tab-c': LAPTOP})
     m.cli('voice', 'on', str(a))
-    holds('chosen again within the hold: the filter never stopped',
-          lambda: m.voice_links()['tab-a'] == FILTER_SINK)
+    m.expect_voice('chosen again within the hold: the filter never stopped',
+                   lambda: m.voice_links()['tab-a'] == FILTER_SINK)
     assert calls().count('output-filter off') == 0, calls()
     m.cli('voice', 'off', str(a))
-    holds('nothing chosen: the filter turns off after the hold',
-          lambda: FILTER_SINK not in m.sinks() and 'filter: off' in m.cli('voice', 'status'), settle=.5)
+    m.expect_voice('nothing chosen: the filter turns off after the hold',
+                   lambda: FILTER_SINK not in m.sinks() and 'filter: off' in m.cli('voice', 'status'), settle=.5)
     assert calls()[-1] == 'output-filter off' and calls().count('output-filter on') == 1, calls()
+    return a, b, c
 
+
+def check_remembered_browser(m, b):
+    """A remembered browser sends its tabs to the filter, a new one from its
+    first link, except the tab `b` refused in this session."""
+    calls = m.microphone_calls
     m.cli('voice', 'remember', 'browser')
-    holds('the browser remembered: its tabs play through the filter, but the one refused this session',
-          lambda: m.voice_links() == {'test-app': LAPTOP, 'tab-a': LAPTOP, 'tab-b': FILTER_SINK,
-                                      'tab-c': FILTER_SINK})
+    m.expect_voice('the browser remembered: its tabs play through the filter, but the one refused this session',
+                   lambda: m.voice_links() == {'test-app': LAPTOP, 'tab-a': LAPTOP, 'tab-b': FILTER_SINK,
+                                               'tab-c': FILTER_SINK})
     first = len(calls())
-    tab('tab-d', 'Tab D')
-    holds('a new tab of the remembered browser plays through the filter from the start',
-          lambda: m.voice_links().get('tab-d') == FILTER_SINK)
+    m.play_tab('tab-d', 'Tab D')
+    m.expect_voice('a new tab of the remembered browser plays through the filter from the start',
+                   lambda: m.voice_links().get('tab-d') == FILTER_SINK)
     linked = [line for line in (m.tmp / 'wireplumber.log').read_text(errors='replace').splitlines()
               if 'tab-d' in line and 'link tab-d <->' in line]
     assert linked and all(FILTER_SINK in line for line in linked), linked
     print('ok - WirePlumber linked the new tab to the filter only')
     m.cli('voice', 'off', str(b))
-    holds('one tab refused under a remembered browser plays on the laptop',
-          lambda: m.voice_links()['tab-b'] == LAPTOP and m.voice_links()['tab-c'] == FILTER_SINK)
+    m.expect_voice('one tab refused under a remembered browser plays on the laptop',
+                   lambda: m.voice_links()['tab-b'] == LAPTOP and m.voice_links()['tab-c'] == FILTER_SINK)
     assert calls()[first:] == [], calls()[first:]
 
+
+def check_filter_settings(m):
     m.cli('voice', 'set', 'intensity', '40')
     m.cli('voice', 'set', 'model', 'dpdfnet')
     m.cli('voice', 'set', 'channels', 'stereo')
@@ -738,46 +804,63 @@ def voice_scenario(m):
     assert 'settings: model dpdfnet, intensity 40, stereo' in status, status
     print('ok - filter settings go through the microphone app\'s command line')
     for bad in (('set', 'intensity', '101'), ('set', 'model', 'rnnoise'), ('set', 'model', 'dfn3-ll'), ('on', '999999')):
-        assert subprocess.run([str(m.target / 'bigsound'), 'voice', *bad], env=m.env,
-                              capture_output=True).returncode != 0, bad
+        assert m.call(str(m.target / 'bigsound'), 'voice', *bad).returncode != 0, bad
     print('ok - invalid voice cleanup requests are refused')
 
+
+def check_filter_lost(m, c):
+    """The stand-in's filter sink disappears and comes back for tab `c`; the
+    microphone app's own filter is not the default when chosen."""
     if not m.real_microphone:
         m.run('pw-cli', 'destroy', FILTER_SINK)
-        holds('the filter gone: its streams fall back to the laptop and the page says it is starting',
-              lambda: set(m.voice_links().values()) == {LAPTOP} and 'filter: starting' in m.cli('voice', 'status'))
+        m.expect_voice('the filter gone: its streams fall back to the laptop and the page says it is starting',
+                       lambda: set(m.voice_links().values()) == {LAPTOP}
+                       and 'filter: starting' in m.cli('voice', 'status'))
         m.cli('voice', 'forget', 'browser')
         m.cli('voice', 'on', str(c))
-        holds('chosen again: the filter is asked for again and takes the tab',
-              lambda: m.voice_links()['tab-c'] == FILTER_SINK)
+        m.expect_voice('chosen again: the filter is asked for again and takes the tab',
+                       lambda: m.voice_links()['tab-c'] == FILTER_SINK)
     else:
         assert 'output-biglinux-out' in m.sources(LAPTOP), m.sources(LAPTOP)
         print('ok - the microphone app\'s chain plays the filtered tabs on the laptop')
         sink = m.nodes()[FILTER_SINK]
         m.run('pactl', 'set-default-sink', FILTER_SINK)
         m.run('wpctl', 'set-default', str(sink))
-        holds('the filter chosen in the sound menu does not become the default',
-              lambda: m.voice_links()['tab-c'] == FILTER_SINK)
+        m.expect_voice('the filter chosen in the sound menu does not become the default',
+                       lambda: m.voice_links()['tab-c'] == FILTER_SINK)
         m.cli('voice', 'forget', 'browser')
         m.cli('voice', 'on', str(c))
 
+
+def check_voice_restarts(m):
+    """Remembered programs survive a daemon restart; per-tab choices do not."""
+    calls = m.microphone_calls
     m.stop_daemon()
     m.start_daemon()
-    holds('a daemon restart keeps the remembered programs and forgets per-tab choices',
-          lambda: set(m.voice_links().values()) == {LAPTOP} and 'remembered' not in m.cli('voice', 'status')
-          and FILTER_SINK not in m.sinks(), settle=.5)
+    m.expect_voice('a daemon restart keeps the remembered programs and forgets per-tab choices',
+                   lambda: set(m.voice_links().values()) == {LAPTOP} and 'remembered' not in m.cli('voice', 'status')
+                   and FILTER_SINK not in m.sinks(), settle=.5)
     m.cli('voice', 'remember', 'browser')
     m.stop_daemon()
     m.start_daemon()
-    holds('remembered across a daemon restart',
-          lambda: m.voice_links()['tab-c'] == FILTER_SINK and m.voice_links()['test-app'] == LAPTOP)
+    m.expect_voice('remembered across a daemon restart',
+                   lambda: m.voice_links()['tab-c'] == FILTER_SINK and m.voice_links()['test-app'] == LAPTOP)
     programs = json.loads((m.config / 'bigsound/voice-programs.json').read_text())
     assert programs == ['browser'], programs
     m.cli('voice', 'forget', 'browser')
-    holds('nothing remembered or chosen: the filter is off',
-          lambda: FILTER_SINK not in m.sinks() and set(m.voice_links().values()) == {LAPTOP}, settle=.5)
+    m.expect_voice('nothing remembered or chosen: the filter is off',
+                   lambda: FILTER_SINK not in m.sinks() and set(m.voice_links().values()) == {LAPTOP}, settle=.5)
     print(f'ok - the microphone app was called {len(calls())} times: {calls().count("output-filter on")} on, '
           f'{calls().count("output-filter off")} off')
+
+
+def voice_scenario(m):
+    """Chosen streams play through the microphone app's filter, and only they."""
+    _, b, c = check_tab_choice(m)
+    check_remembered_browser(m, b)
+    check_filter_settings(m)
+    check_filter_lost(m, c)
+    check_voice_restarts(m)
 
 
 def main(target):
