@@ -74,8 +74,7 @@ largura do que no timbre, e boa parte da pista de altura, que mora no
 timbre, some nas duas vozes.
 
 A quantidade (`bighrtf:amount`, 0 a 1) mistura o som direto com o das caixas
-virtuais: 0 é só o som direto, 1 só a HRTF, como era antes da quantidade
-existir. Somar duas versões do mesmo som com atrasos diferentes cria um
+virtuais: 0 é só o som direto, 1 só a HRTF; o padrão é 0,5, metade de cada. Somar duas versões do mesmo som com atrasos diferentes cria um
 filtro pente, com vales fundos. Por isso o som direto passa por um atraso de
 99 amostras a 48 kHz (2,07 ms), e cada conjunto de respostas foi deslocado
 para que esse atraso seja o que menos cancela na mistura: com o centro, a

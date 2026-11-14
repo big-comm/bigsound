@@ -131,11 +131,13 @@ class Session(routing.AudioSession):
 
     def profile_is_live(self, params):
         actual = self.live_controls(NULL)
-        for key, value in params.items():
-            for internal, expected in routing.internal_controls({key: value}).items():
-                live = actual.get(internal)
-                if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
-                    return False
+        if 'bighrtf:mode' in params and 'bighrtf:amount' not in params:
+            # The HRTF gains follow the mode and the amount together.
+            params = dict(params, **{'bighrtf:amount': float(self.cli('get', 'bighrtf:amount'))})
+        for internal, expected in routing.internal_controls(params).items():
+            live = actual.get(internal)
+            if live is None or not math.isfinite(live) or abs(live - expected) > 1e-5 * max(1, abs(expected)):
+                return False
         return True
 
     def null_sink(self):
@@ -185,7 +187,10 @@ class Session(routing.AudioSession):
     def check_impulses(self, subject, built=None, angle='az47-el0'):
         """Every mode plays the responses of SADIE II `subject` at `angle`, or
         those built from its SOFA file into folder `built`, and not the other
-        head's, nor its own at the default angle."""
+        head's, nor its own at the default angle. The whole HRTF path
+        plays while it listens; the amount comes back after."""
+        amount = self.cli('get', 'bighrtf:amount')
+        self.cli('set', 'bighrtf:amount', '1')
         others = {'d1': 'd2', 'd2': 'd1'}
         unlike = [(others[subject], angle)] + ([(subject, 'az47-el0')] if angle != 'az47-el0' else [])
         for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
@@ -222,6 +227,7 @@ class Session(routing.AudioSession):
         (DRY_DELAY) after the start of the set, both with the gains the
         graph reports: the dry path is aligned in the live graph."""
         self.cli('set', 'bighrtf:mode', '2')
+        amount = self.cli('get', 'bighrtf:amount')
         self.cli('set', 'bighrtf:amount', '0.5')
         live = self.live_controls(PIPE)
         dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:Gain 4']
@@ -252,7 +258,7 @@ class Session(routing.AudioSession):
         assert errors[99] < -40 and errors[98] > -30 and errors[100] > -30, errors
         print(f'HRTF blend {subject} {angle} at 50 %: the capture matches the set and a dry impulse '
               f'99 samples in within {errors[99]:.0f} dB (98: {errors[98]:.0f} dB, 100: {errors[100]:.0f} dB)')
-        self.cli('set', 'bighrtf:amount', '1')
+        self.cli('set', 'bighrtf:amount', amount)
 
     def dump_state(self):
         print(self.run('pactl', 'list', 'short', 'sinks', ok=False), file=sys.stderr)
@@ -306,7 +312,7 @@ def check_controls_and_depth(s):
         cli('profile', 'save', name, ok=False)
 
     # Depth: Suave is the crossfeed, Natural and Intensa the HRTF voicings
-    # at 30° and 47°; the elevation stays, and an amount of 0 becomes 1.
+    # at 30° and 47°; the elevation stays, and an amount of 0 becomes the default, 0.5.
     assert float(cli('get', 'depth')) == 3
     cli('set', 'bighrtf:elevation', '15')
     cli('set', 'bighrtf:amount', '0')
@@ -318,8 +324,8 @@ def check_controls_and_depth(s):
         cli('set', 'depth', str(depth))
         assert float(cli('get', 'depth')) == depth
         assert (float(cli('get', 'bighrtf:azimuth')), float(cli('get', 'bighrtf:elevation'))) == (azimuth, 15)
-        # Suave leaves the amount at 0; Natural brings it to 1, which stays.
-        assert float(cli('get', 'bighrtf:amount')) == (0 if depth == 1 else 1)
+        # Suave leaves the amount at 0; Natural brings it to 0.5, which stays.
+        assert float(cli('get', 'bighrtf:amount')) == (0 if depth == 1 else .5)
         wait_for(lambda: s.profile_is_live(controls), f'depth {depth} live')
     for value in ('4', '-1', 'nan'):
         cli('set', 'depth', value, ok=False)

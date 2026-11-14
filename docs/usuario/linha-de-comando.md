@@ -42,7 +42,7 @@ A espacialização (HRTF) tem quatro controles:
 | Controle | Valores | O que faz |
 |---|---|---|
 | `bighrtf:mode` | 0, 1, 2 | A voz da HRTF: 0 desligada, 1 Natural (centro neutro), 2 Intensa (timbre de referência para fones). |
-| `bighrtf:amount` | 0 a 1 (padrão 1) | Quanto da HRTF toca junto com o som sem ela: 0 só o som direto, 1 só a HRTF. |
+| `bighrtf:amount` | 0 a 1 (padrão 0,5) | Quanto da HRTF toca junto com o som sem ela: 0 só o som direto, 1 só a HRTF. |
 | `bighrtf:azimuth` | 15 a 90 (padrão 47) | O ângulo das caixas virtuais para cada lado da frente, em graus: 15, 20, 25, 30, 35, 40, 45, 47, 50 e de 5 em 5 até 90. |
 | `bighrtf:elevation` | −15 a 30 (padrão 0) | A altura das caixas virtuais acima do horizonte, em graus: −15, 0, 15 ou 30. |
 

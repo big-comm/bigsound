@@ -187,7 +187,7 @@ pub const SUAVE: [(&str, f64); 3] = [
 /// outside 0..=3. The value rounds to a whole depth, as the HRTF mode does.
 /// Natural and Intensa are presets of the HRTF stage: their voicing with
 /// the speakers at [`hrtf::NATURAL_AZIMUTH`] or [`hrtf::INTENSE_AZIMUTH`],
-/// the elevation kept, and the whole HRTF path when the amount was 0.
+/// the elevation kept, and the default amount when the amount was 0.
 pub fn depth_controls(value: f64, controls: &HashMap<String, f64>) -> Option<HashMap<String, f64>> {
     let depth = value.round();
     if !(0.0..=3.0).contains(&depth) {
@@ -209,7 +209,7 @@ pub fn depth_controls(value: f64, controls: &HashMap<String, f64>) -> Option<Has
         };
         set.insert(AZIMUTH.to_string(), azimuth);
         if controls[HRTF_AMOUNT] == 0.0 {
-            set.insert(HRTF_AMOUNT.to_string(), 1.0);
+            set.insert(HRTF_AMOUNT.to_string(), hrtf::AMOUNT.default);
         }
     }
     Some(set)
@@ -353,20 +353,20 @@ mod tests {
     /// The depth alias, from the specification: Desligado and Suave set
     /// the crossfeed and turn the HRTF stage off; Natural and Intensa set
     /// their voicing at 30° and 47°, keep the elevation, and bring the
-    /// amount to 1 only from 0.
+    /// amount to its default only from 0.
     #[test]
     fn depth_presets_set_voicing_and_angle() {
         let mut from = with_defaults(&HashMap::new());
         from.insert(AZIMUTH.into(), 60.0);
         from.insert(ELEVATION.into(), 15.0);
-        let (off, half) = (0.0, 0.5);
+        let (off, half, default) = (0.0, 0.75, Some(hrtf::AMOUNT.default));
         // (depth, amount before, mode, crossfeed, azimuth, amount set)
         let table = [
             (0.0, off, 0.0, 0.0, None, None),
             (1.0, off, 0.0, 0.4, None, None),
-            (2.0, off, 1.0, 0.0, Some(30.0), Some(1.0)),
+            (2.0, off, 1.0, 0.0, Some(30.0), default),
             (2.0, half, 1.0, 0.0, Some(30.0), None),
-            (3.0, off, 2.0, 0.0, Some(47.0), Some(1.0)),
+            (3.0, off, 2.0, 0.0, Some(47.0), default),
             (3.0, half, 2.0, 0.0, Some(47.0), None),
         ];
         for (value, amount, mode, crossfeed, azimuth, amount_set) in table {
@@ -444,6 +444,7 @@ mod tests {
         assert!(control_value(HRTF_MODE, -0.4).unwrap().is_sign_positive());
         // The whole HRTF path, as every graph played before the amount.
         let mut controls = with_defaults(&HashMap::new());
+        controls.insert(HRTF_AMOUNT.into(), 1.0);
         for (mode, playing) in [(0.0, "1"), (1.0, "23"), (2.0, "45")] {
             controls.insert(HRTF_MODE.into(), mode);
             let gains = internal_values(HRTF_AMOUNT, &controls);

@@ -19,7 +19,7 @@
     "bigcross:cutoff_hz":   700.0,
     "bigcross:delay_us":     53.0,
     "bighrtf:mode":           2.0,
-    "bighrtf:amount":         1.0,
+    "bighrtf:amount":         0.5,
     "bighrtf:azimuth":       47.0,
     "bighrtf:elevation":      0.0,
     "bigeq:low":              0.0,

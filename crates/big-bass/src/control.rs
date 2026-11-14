@@ -56,8 +56,9 @@ pub mod hrtf {
     pub const ELEVATIONS: [f64; 4] = [-15.0, 0.0, 15.0, 30.0];
     pub const AZIMUTH: Control = Control::new(15.0, 90.0, 47.0);
     pub const ELEVATION: Control = Control::new(-15.0, 30.0, 0.0);
-    /// The share of the HRTF path against the dry one: 0 dry, 1 HRTF alone.
-    pub const AMOUNT: Control = Control::new(0.0, 1.0, 1.0);
+    /// The share of the HRTF path against the dry one: 0 dry, 1 HRTF alone;
+    /// half of each by default.
+    pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.5);
     /// Where Natural places the speakers.
     pub const NATURAL_AZIMUTH: f64 = 30.0;
     /// Where Intensa places the speakers.

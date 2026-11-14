@@ -53,9 +53,9 @@ Renomear…, Exportar… e Excluir. Excluir deixa **Desfazer** no aviso que
 aparece embaixo.
 
 **Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Com
-Natural ou Intensa aparece embaixo a **Quantidade**, de 0 a 100 %: quanto o
-som sai de dentro da cabeça, misturando o som direto com o das caixas
-virtuais. Os **Ajustes rápidos** são Grave, Clareza e Volume uniforme. Cada
+Natural ou Intensa aparece embaixo a **Quantidade**, de 0 a 100 % (50 % por
+padrão): quanto o som sai de dentro da cabeça, misturando o som direto com o
+das caixas virtuais. Os **Ajustes rápidos** são Grave, Clareza e Volume uniforme. Cada
 barra marca o valor da otimização em uso, e o número ao lado aceita
 digitação.
 

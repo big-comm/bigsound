@@ -198,21 +198,37 @@ def level_db(samples):
     return 10 * math.log10(max(sum(x * x for x in samples) / max(len(samples), 1), 1e-20) * 2)
 
 
+def hrtf_gains(mode, amount):
+    """The gains of the HRTF mixers' inputs (dry, natural left and right,
+    intense left and right) at `mode` and `amount`, by `hrtf::blend_gains`
+    in crates/big-bass/src/control.rs with its voicing constants."""
+    source = (Path(__file__).resolve().parents[1] / 'crates/big-bass/src/control.rs').read_text(encoding='utf-8')
+    name = {1: 'NATURAL', 2: 'INTENSE'}.get(mode)
+    if name is None:
+        return (1, 0, 0, 0, 0)
+    voicing = source.split(f'pub const {name}: Voicing = Voicing {{', 1)[1].split('}', 1)[0]
+    fields = dict(line.strip().rstrip(',').split(': ') for line in voicing.strip().splitlines())
+    power, cross = float(fields['power']), float(fields['cross'])
+    dry, wet = 1 - amount, amount
+    scale = math.sqrt(power ** amount / (dry * dry + wet * wet * power + 2 * dry * wet * cross))
+    dry, wet = dry * scale, wet * scale
+    return (dry, wet, wet, 0, 0) if mode == 1 else (dry, 0, 0, wet, wet)
+
+
 def internal_controls(params):
     """The graph controls the daemon sets for public parameters.
 
-    The HRTF gains follow the mode with the whole HRTF path (an amount of
-    1, the default) or none of it (0), the amounts whose gains need no
-    constants; the angle chooses files, no control."""
-    gains = ((1, 0, 0, 0, 0), (0, 1, 1, 0, 0), (0, 0, 0, 1, 1))
+    The HRTF gains follow the mode and the amount, by the blend rule of
+    `crates/big-bass/src/control.rs` (`hrtf::blend_gains`) with the
+    voicing constants read from that file; the angle chooses files, no
+    control."""
     controls = {}
     for key, value in params.items():
         module, control = key.split(':')
         if key == 'bighrtf:mode':
-            amount = params.get('bighrtf:amount', 1)
-            assert amount in (0, 1), amount
+            gains = hrtf_gains(int(value), params['bighrtf:amount'])
             for side in 'lr':
-                for i, gain in enumerate(gains[int(value) if amount else 0]):
+                for i, gain in enumerate(gains):
                     controls[f'hrtf_{side}:Gain {i + 1}'] = gain
         elif key in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation'):
             continue

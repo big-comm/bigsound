@@ -577,9 +577,9 @@ def depth_controls(gui):
         wait_for(lambda: Atspi.Value.get_text(slider(name).get_value_iface()) == shown, f'{name} at {shown}')
 
     view('processing-view')
-    # The BigSound profile plays Intensa with the whole HRTF.
-    slider('Quantidade de profundidade').get_value_iface().set_current_value(50)
-    wait_for(lambda: control('bighrtf:amount') == .5, 'Quantidade written')
+    # The BigSound profile plays Intensa at half the amount.
+    slider('Quantidade de profundidade').get_value_iface().set_current_value(75)
+    wait_for(lambda: control('bighrtf:amount') == .75, 'Quantidade written')
     wait_for(lambda: accessible('Ajustado por você', 'label'), 'Ajustado por você')
     scroll_to(accessible('Som com profundidade', 'label'))
     captures = [shot('depth-amount')]
@@ -608,7 +608,7 @@ def depth_controls(gui):
                        'Restaurar named after the optimization')
     assert restore.get_action_iface().do_action(0), 'Restaurar'
     wait_for(lambda: [control(name) for name in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation')]
-             == [1, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Restaurar')
+             == [.5, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Restaurar')
     wait_for(lambda: accessible('Ajustado por você', 'label') is None, 'the profile as it is')
     return captures
 
