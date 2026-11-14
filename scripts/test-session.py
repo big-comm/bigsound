@@ -159,10 +159,13 @@ class Session(routing.AudioSession):
                      if o.get('type') == 'PipeWire:Interface:Metadata'
                      and o.get('props', {}).get('metadata.name') == 'bigsound'), {})
 
-    def head_model_loaded(self, model):
+    def head_model_loaded(self, model, azimuth=47, elevation=0):
+        """The pipe device's graph holds `model`'s sets at the angle, which the
+        daemon names unless they are the configuration's own."""
         entries, key = self.metadata(), self.serial(PIPE)
-        return (entries.get(f'hrtf.loaded.{key}') == model
-                and entries.get(f'hrtf.model.{key}') == (None if model == 'Neumann KU100' else model))
+        graph = f'{model}@{azimuth},{elevation}'
+        return (entries.get(f'hrtf.loaded.{key}') == graph
+                and entries.get(f'hrtf.model.{key}') == (None if graph == 'Neumann KU100@47,0' else graph))
 
     def neutral_modules(self):
         """Every module but the HRTF passes the sound unchanged."""
@@ -179,17 +182,19 @@ class Session(routing.AudioSession):
         captured = self.pipe.since(mark)
         return captured[0::2], captured[1::2]
 
-    def check_impulses(self, subject, built=None):
-        """Every mode plays the responses of SADIE II `subject`, or those
-        built from its SOFA file into folder `built`, and no other's."""
+    def check_impulses(self, subject, built=None, angle='az47-el0'):
+        """Every mode plays the responses of SADIE II `subject` at `angle`, or
+        those built from its SOFA file into folder `built`, and not the other
+        head's, nor its own at the default angle."""
         others = {'d1': 'd2', 'd2': 'd1'}
+        unlike = [(others[subject], angle)] + ([(subject, 'az47-el0')] if angle != 'az47-el0' else [])
         for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
             self.cli('set', 'bighrtf:mode', str(mode))
             left, right = self.capture_impulses(f'hrtf-{subject}-{mode}')
             errors = {}
-            for files in (subject, others[subject]):
-                path = (built / f'hrir-{name}.wav' if built and files == subject
-                        else self.root / f'data/hrir/sadie-{files}-{name}.wav')
+            for files, at in [(subject, angle)] + unlike:
+                path = (built / f'hrir-{at}-{name}.wav' if built and files == subject
+                        else self.root / f'data/hrir/sadie-{files}-{at}-{name}.wav')
                 ll, rl, lr, rr = [[1.0], [0.0], [0.0], [1.0]] if name is None else read_float_wav(path)
                 expected_left = [0.0] * (24000 + len(ll))
                 expected_right = list(expected_left)
@@ -203,13 +208,51 @@ class Session(routing.AudioSession):
                 assert 0 <= offset and offset + len(expected_left) <= len(left), offset
                 error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
                 energy = sum(x * x for x in expected_left + expected_right)
-                errors[files] = 10 * math.log10(max(error, 1e-30) / energy)
-            assert errors[subject] < -40, (subject, mode, errors)
+                errors[files, at] = 10 * math.log10(max(error, 1e-30) / energy)
+            assert errors[subject, angle] < -40, (subject, mode, errors)
             if name is not None:
-                assert errors[others[subject]] > -20, (subject, mode, errors)
-            print(f'HRTF {subject} mode {mode}: captured left and right impulse responses match the '
-                  f'{"built" if built else "shipped"} ones within {errors[subject]:.0f} dB '
-                  f'(the other head: {errors[others[subject]]:.0f} dB)')
+                assert all(errors[other] > -20 for other in unlike), (subject, mode, errors)
+            missed = ', '.join(f'{files} {at}: {errors[files, at]:.0f} dB' for files, at in unlike)
+            print(f'HRTF {subject} {angle} mode {mode}: captured left and right impulse responses match the '
+                  f'{"built" if built else "shipped"} ones within {errors[subject, angle]:.0f} dB '
+                  f'(the others: {missed})')
+
+    def check_blend(self, subject, angle):
+        """Intensa at half the amount plays the dry impulse 99 samples
+        (DRY_DELAY) after the start of the set, both with the gains the
+        graph reports: the dry path is aligned in the live graph."""
+        self.cli('set', 'bighrtf:mode', '2')
+        self.cli('set', 'bighrtf:amount', '0.5')
+        live = self.live_controls(PIPE)
+        dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:Gain 4']
+        assert dry_gain > 0 and abs(wet_gain / dry_gain - 1) < 1e-6, live
+        left, right = self.capture_impulses(f'blend-{subject}')
+        ll, rl, lr, rr = read_float_wav(self.root / f'data/hrir/sadie-{subject}-{angle}-intense.wav')
+        errors = {}
+        for dry_delay in (98, 99, 100):
+            expected_left = [0.0] * (24000 + len(ll))
+            expected_right = list(expected_left)
+            for i in range(len(ll)):
+                expected_left[i] += .25 * wet_gain * ll[i]
+                expected_left[24000 + i] += .25 * wet_gain * rl[i]
+                expected_right[i] += .25 * wet_gain * lr[i]
+                expected_right[24000 + i] += .25 * wet_gain * rr[i]
+            expected_left[dry_delay] += .25 * dry_gain
+            expected_right[24000 + dry_delay] += .25 * dry_gain
+            # The capture starts at an arbitrary frame: align the largest
+            # peaks, then take the best of the frames around.
+            peak = (max(range(len(left)), key=lambda i: abs(left[i]))
+                    - max(range(len(expected_left)), key=lambda i: abs(expected_left[i])))
+            energy = sum(x * x for x in expected_left + expected_right)
+            errors[dry_delay] = min(
+                10 * math.log10(max(sum((left[offset + i] - expected_left[i]) ** 2
+                                        + (right[offset + i] - expected_right[i]) ** 2
+                                        for i in range(len(expected_left))), 1e-30) / energy)
+                for offset in range(max(peak - 3, 0), peak + 4))
+        assert errors[99] < -40 and errors[98] > -30 and errors[100] > -30, errors
+        print(f'HRTF blend {subject} {angle} at 50 %: the capture matches the set and a dry impulse '
+              f'99 samples in within {errors[99]:.0f} dB (98: {errors[98]:.0f} dB, 100: {errors[100]:.0f} dB)')
+        self.cli('set', 'bighrtf:amount', '1')
 
     def dump_state(self):
         print(self.run('pactl', 'list', 'short', 'sinks', ok=False), file=sys.stderr)
@@ -246,8 +289,8 @@ def boot(s):
 
 def check_controls_and_depth(s):
     cli = s.cli
-    # 26 controls and the depth alias.
-    assert len(cli('list').splitlines()) == 27
+    # 29 controls and the depth alias.
+    assert len(cli('list').splitlines()) == 30
     # Profiles installed on the host (/usr/share/bigsound/profiles)
     # are listed too.
     bundle = {json.loads(p.read_text())['name'] for p in (s.root / 'crates/daemon/data/profiles').glob('*.json')}
@@ -262,19 +305,35 @@ def check_controls_and_depth(s):
     for name in (' ', ' lead', 'x' * 65, 'tab\there'):
         cli('profile', 'save', name, ok=False)
 
-    # Depth: Suave is the crossfeed, Natural and Intensa the HRTF modes.
+    # Depth: Suave is the crossfeed, Natural and Intensa the HRTF voicings
+    # at 30° and 47°; the elevation stays, and an amount of 0 becomes 1.
     assert float(cli('get', 'depth')) == 3
-    for depth, controls in ((1, {'bigcross:amount': .4, 'bigcross:cutoff_hz': 720, 'bigcross:delay_us': 69,
-                                 'bighrtf:mode': 0}),
-                            (2, {'bigcross:amount': 0, 'bighrtf:mode': 1}),
-                            (3, {'bigcross:amount': 0, 'bighrtf:mode': 2}),
-                            (0, {'bigcross:amount': 0, 'bighrtf:mode': 0})):
+    cli('set', 'bighrtf:elevation', '15')
+    cli('set', 'bighrtf:amount', '0')
+    for depth, controls, azimuth in ((1, {'bigcross:amount': .4, 'bigcross:cutoff_hz': 720,
+                                          'bigcross:delay_us': 69, 'bighrtf:mode': 0}, 47),
+                                     (2, {'bigcross:amount': 0, 'bighrtf:mode': 1}, 30),
+                                     (3, {'bigcross:amount': 0, 'bighrtf:mode': 2}, 47),
+                                     (0, {'bigcross:amount': 0, 'bighrtf:mode': 0}, 47)):
         cli('set', 'depth', str(depth))
         assert float(cli('get', 'depth')) == depth
+        assert (float(cli('get', 'bighrtf:azimuth')), float(cli('get', 'bighrtf:elevation'))) == (azimuth, 15)
+        # Suave leaves the amount at 0; Natural brings it to 1, which stays.
+        assert float(cli('get', 'bighrtf:amount')) == (0 if depth == 1 else 1)
         wait_for(lambda: s.profile_is_live(controls), f'depth {depth} live')
     for value in ('4', '-1', 'nan'):
         cli('set', 'depth', value, ok=False)
-    print('Depth: off, Suave, Natural and Intensa set the crossfeed and HRTF controls live')
+    # The angle snaps to the grid; outside its range it is refused.
+    for name, value, snapped in (('bighrtf:azimuth', '46', 45), ('bighrtf:azimuth', '48.6', 50),
+                                 ('bighrtf:elevation', '-8', -15), ('bighrtf:elevation', '0', 0)):
+        cli('set', name, value)
+        assert float(cli('get', name)) == snapped, (name, value)
+    for name, value in (('bighrtf:azimuth', '14'), ('bighrtf:azimuth', '91'), ('bighrtf:elevation', '31'),
+                        ('bighrtf:amount', '1.1'), ('bighrtf:azimuth', 'nan')):
+        cli('set', name, value, ok=False)
+    cli('set', 'bighrtf:azimuth', '47')
+    print('Depth: off, Suave, Natural and Intensa set the crossfeed, HRTF voicing, angle and amount live; '
+          'the angle snaps to the grid')
 
 
 def check_automatic(s):
@@ -409,7 +468,7 @@ def check_reconnects(s, previous):
         wait_for(lambda: s.profile_is_live(previous), 'restored live tuning in the new graph')
         player.terminate()
         player.wait(timeout=5)
-    print('D-Bus/PipeWire: 26 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
+    print('D-Bus/PipeWire: 29 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
           'failed-write rollback, plugin faults and a device coming back 26 times OK')
 
 
@@ -446,6 +505,18 @@ def check_head_models(s):
     impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
     s.impulses = write_wav(s.tmp / 'impulses.wav', impulses.tobytes())
     s.check_impulses('d1')
+    # Another angle: the graph loads the files of that angle, plays them,
+    # and takes its controls back.
+    before = s.live_controls(PIPE)
+    cli('set', 'bighrtf:azimuth', '60')
+    cli('set', 'bighrtf:elevation', '15')
+    assert s.head_model_loaded('Neumann KU100', 60, 15), s.metadata()
+    assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
+    s.check_impulses('d1', angle='az60-el15')
+    s.check_blend('d1', 'az60-el15')
+    cli('set', 'bighrtf:azimuth', '47')
+    cli('set', 'bighrtf:elevation', '0')
+    assert s.head_model_loaded('Neumann KU100'), s.metadata()
     # KEMAR: the device's graph loads again with the D2 responses and
     # takes its controls back.
     assert cli('head-model') == 'Neumann KU100'
@@ -490,6 +561,14 @@ def bus(s, method, *args):
     return result.returncode, result.stdout.strip(), result.stderr.strip()
 
 
+# What a SOFA model's folder holds: the file, its name, and the sets of
+# every angle of the grid.
+SOFA_MODEL_FILES = {'head.sofa', 'name'} | {
+    f'hrir-az{azimuth}-el{elevation}-{voicing}.wav'
+    for azimuth in (15, 20, 25, 30, 35, 40, 45, 47, 50, 55, 60, 65, 70, 75, 80, 85, 90)
+    for elevation in (-15, 0, 15, 30) for voicing in ('natural', 'intense')}
+
+
 def check_sofa_loaded(s, d2):
     """SADIE II D2 as a SOFA file the person loads: the daemon builds its
     impulse responses into the data folder and the device plays them;
@@ -506,7 +585,7 @@ def check_sofa_loaded(s, d2):
     assert code == 0 and out == f"('{model}',)", (out, err)
     print(f'SOFA: {mine.name} built and playing {time.monotonic() - started:.1f} s after LoadHeadModel')
     built = store / sha
-    assert sorted(p.name for p in built.iterdir()) == ['head.sofa', 'hrir-intense.wav', 'hrir-natural.wav', 'name']
+    assert {p.name for p in built.iterdir()} == SOFA_MODEL_FILES
     assert (built / 'name').read_text() == mine.name and (built / 'head.sofa').read_bytes() == sofa
     assert s.cli('head-model') == model and s.head_model_loaded(model), s.metadata()
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
@@ -561,15 +640,32 @@ def check_sofa_kept(s, mine, sofa, model):
     assert cli('head-model') == model and s.head_model_loaded(model), s.metadata()
     s.check_impulses('d2', store / sha)
     cli('profile', 'delete', 'QA SOFA')
+    # A model stored before the grid holds one natural and one intense set:
+    # the daemon builds its grid from the stored file once a graph plays it.
+    cli('head-model', 'Neumann KU100')
+    for path in (store / sha).glob('hrir-az*'):
+        path.unlink()
+    for former in ('hrir-natural.wav', 'hrir-intense.wav'):
+        (store / sha / former).write_bytes(b'RIFF')
+    s.restart_daemon('daemon-former')
+    cli('head-model', model)
+    assert s.head_model_loaded(model), s.metadata()
+    assert {p.name for p in (store / sha).iterdir()} == SOFA_MODEL_FILES
+    # The deleted preset's device plays the BigSound profile.
+    s.neutral_modules()
+    s.check_impulses('d2', store / sha)
     cli('head-model', 'Neumann KU100')
     print('SOFA head model: the device plays the responses built from the file, damaged files are refused, '
-          'and it survives a daemon restart and an export imported on a clean data folder')
+          'it survives a daemon restart and an export imported on a clean data folder, and a model stored '
+          'before the grid gets its sets')
 
 
 def check_bigeq(s):
     # BigEq with the Headphones gains, HRTF off: the left impulse
     # response has the cookbook magnitude of the six bands (float64
-    # evaluation outside BigSound) within 0.1 dB.
+    # evaluation outside BigSound) within 0.1 dB. The SOFA steps end on a
+    # deleted preset, whose device takes the BigSound profile back.
+    s.neutral_modules()
     s.cli('set', 'bighrtf:mode', '0')
     for band, gain in zip(BANDS, (-3, 2, 4, 1.5, 0, -1.5)):
         s.cli('set', 'bigeq:' + band, str(gain))

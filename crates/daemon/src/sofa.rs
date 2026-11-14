@@ -190,10 +190,10 @@ impl Sofa {
     }
 
     /// The impulse responses of the left and right ear for a source at
-    /// `azimuth` degrees (counter-clockwise from the front) on the horizon,
-    /// as far away as the farthest measurement, each delayed by the file's
-    /// delay rounded to whole samples.
-    pub fn ears(&self, azimuth: f64) -> Result<[Vec<f64>; 2], String> {
+    /// `azimuth` degrees (counter-clockwise from the front) and `elevation`
+    /// degrees above the horizon, as far away as the farthest measurement,
+    /// each delayed by the file's delay rounded to whole samples.
+    pub fn ears(&self, azimuth: f64, elevation: f64) -> Result<[Vec<f64>; 2], String> {
         let easy = self.easy.as_ptr();
         // SAFETY: `open` set every member of `easy`; `fir` and the buffers
         // below hold the `n` samples per ear libmysofa writes.
@@ -203,12 +203,13 @@ impl Sofa {
             let taps = hrtf.n as usize;
             let (mut left, mut right) = (vec![0.0f32; taps], vec![0.0f32; taps]);
             let (mut delay_left, mut delay_right) = (0.0f32, 0.0f32);
-            let angle = azimuth.to_radians();
+            let (angle, height) = (azimuth.to_radians(), elevation.to_radians());
+            let horizontal = height.cos() * f64::from(radius);
             mysofa_getfilter_float(
                 easy,
-                (angle.cos() * f64::from(radius)) as c_float,
-                (angle.sin() * f64::from(radius)) as c_float,
-                0.0,
+                (angle.cos() * horizontal) as c_float,
+                (angle.sin() * horizontal) as c_float,
+                (height.sin() * f64::from(radius)) as c_float,
                 left.as_mut_ptr(),
                 right.as_mut_ptr(),
                 &mut delay_left,

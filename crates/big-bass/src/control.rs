@@ -37,3 +37,77 @@ impl Control {
         finite_clamp(value, self.default as f32, self.min as f32, self.max as f32)
     }
 }
+
+/// The controls of the HRTF stage, which runs in PipeWire (convolvers and
+/// mixers of the filter graph) and so has no module crate of its own: the
+/// speaker angles its impulse responses are built for, and how much of it
+/// plays against the dry sound.
+pub mod hrtf {
+    use super::Control;
+
+    /// Azimuths of the virtual speakers, degrees to each side of the front.
+    /// 47 is the angle the intense voicing was tuned at.
+    pub const AZIMUTHS: [f64; 17] = [
+        15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 47.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0,
+        85.0, 90.0,
+    ];
+    /// Elevations of the virtual speakers, degrees above the horizon: the
+    /// ones SADIE II measures between -20 and 40, so no set is interpolated.
+    pub const ELEVATIONS: [f64; 4] = [-15.0, 0.0, 15.0, 30.0];
+    pub const AZIMUTH: Control = Control::new(15.0, 90.0, 47.0);
+    pub const ELEVATION: Control = Control::new(-15.0, 30.0, 0.0);
+    /// The share of the HRTF path against the dry one: 0 dry, 1 HRTF alone.
+    pub const AMOUNT: Control = Control::new(0.0, 1.0, 1.0);
+    /// Where Natural places the speakers.
+    pub const NATURAL_AZIMUTH: f64 = 30.0;
+    /// Where Intensa places the speakers.
+    pub const INTENSE_AZIMUTH: f64 = 47.0;
+
+    /// The point of `grid`, sorted, nearest `value`; the lower of two
+    /// equally near.
+    pub fn snap(grid: &[f64], value: f64) -> f64 {
+        let mut nearest = grid[0];
+        for &point in grid {
+            if (point - value).abs() < (nearest - value).abs() {
+                nearest = point;
+            }
+        }
+        nearest
+    }
+
+    /// The sample at 48 kHz every impulse response set is moved to so that
+    /// it blends with the dry path, which the graph delays by as much (see
+    /// `scripts/make-hrir.py`).
+    pub const DRY_DELAY: usize = 99;
+
+    /// The pink-noise power of a voicing's HRTF path, and of its product
+    /// with the dry path, relative to the dry path's: the mean over the
+    /// impulse response sets of both bundled heads at every angle of the
+    /// grid, mono and side input averaged. `crates/qa` measures them again
+    /// from the shipped files.
+    pub struct Voicing {
+        pub power: f64,
+        pub cross: f64,
+    }
+
+    pub const NATURAL: Voicing = Voicing {
+        power: 1.098679,
+        cross: 0.513609,
+    };
+    pub const INTENSE: Voicing = Voicing {
+        power: 2.479553,
+        cross: 0.754798,
+    };
+
+    /// The gains of the dry and HRTF paths at `amount` (0..=1) of `voicing`:
+    /// their share is `1 - amount` to `amount`, scaled so that the blend's
+    /// pink-noise level in dB moves in a straight line from the dry level
+    /// to the HRTF path's. A plain crossfade dips below both, as the two
+    /// paths are only partly coherent.
+    pub fn blend_gains(voicing: &Voicing, amount: f64) -> (f64, f64) {
+        let (dry, wet) = (1.0 - amount, amount);
+        let level = dry * dry + wet * wet * voicing.power + 2.0 * dry * wet * voicing.cross;
+        let scale = (voicing.power.powf(amount) / level).sqrt();
+        (dry * scale, wet * scale)
+    }
+}

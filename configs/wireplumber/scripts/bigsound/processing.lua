@@ -11,13 +11,15 @@
 -- so without it the canceller subtracts an echo the speakers never played.
 --
 -- Each graph holds the impulse responses of one head model (the
--- "bigsound.hrtf-models" section, or a SOFA file the person loaded). The
--- daemon names the model of a node in the "bigsound" metadata (subject 0),
--- and this script answers once the graph holding it is loaded:
+-- "bigsound.hrtf-models" section, or a SOFA file the person loaded) at one
+-- speaker angle of the "bigsound.hrtf-angles" section. The daemon names
+-- them for a node in the "bigsound" metadata (subject 0), as the model's
+-- name, "@", the azimuth and the elevation ("KEMAR@30,15"), and this
+-- script answers once the graph holding them is loaded:
 --
---   hrtf.model.<object.serial>  = <name>   written by the daemon; absent
---                                          for the first model
---   hrtf.loaded.<object.serial> = <name>   written here
+--   hrtf.model.<object.serial>  = <id>   written by the daemon; absent
+--                                        for the graph of the section
+--   hrtf.loaded.<object.serial> = <id>   written here
 --
 -- A graph loaded again starts from the controls of the section, which the
 -- daemon sets once it sees the answer.
@@ -43,29 +45,39 @@ if section == nil then
 end
 local graph = section:to_string ()
 
--- name → graph of each head model. The section's graph holds the first
--- model's impulse responses; another model's graph takes its files in
--- place of those.
+-- name → file prefix of each head model. The section's graph holds the
+-- first model's impulse responses at the section's angle; another graph
+-- takes the files of its model and angle in place of those.
 local models = Conf.get_section_as_json ("bigsound.hrtf-models")
 models = models and models:parse () or {}
 if models [1] == nil then
   log:warning ("no bigsound.hrtf-models section: one head model only")
   models = { { name = "", hrir = "" } }
 end
-local default_model = models [1].name
--- Plain text, not a Lua pattern: every punctuation character escaped.
-local default_hrir = models [1].hrir:gsub ("%p", "%%%0")
-local graphs = {}
-for index, model in ipairs (models) do
-  graphs [model.name] = index == 1 and graph
-      or graph:gsub (default_hrir, (model.hrir:gsub ("%%", "%%%%")))
+local prefixes = {}
+for _, model in ipairs (models) do
+  prefixes [model.name] = model.hrir
 end
+local angles = Conf.get_section_as_json ("bigsound.hrtf-angles")
+angles = angles and angles:parse () or {}
+if angles.azimuths == nil or angles.elevations == nil then
+  log:warning ("no bigsound.hrtf-angles section: the speakers stay where the graph has them")
+  angles = { azimuth = 0, elevation = 0, azimuths = {}, elevations = {} }
+end
+local default_graph = string.format ("%s@%d,%d", models [1].name,
+    angles.azimuth, angles.elevation)
+-- The files of the section's graph, as a Lua pattern: the first model's
+-- prefix as plain text, every punctuation character escaped, then the
+-- angle.
+local template_files = models [1].hrir:gsub ("%p", "%%%0") .. "%-az%-?%d+%-el%-?%d+"
+-- id → graph, filled as graphs are asked for.
+local graphs = { [default_graph] = graph }
 
 -- serials of the nodes named PROCESSING_NODE
 local switches = {}
 -- serial → node of each output and canceller reference
 local nodes = {}
--- serial → head model of the graph each node holds
+-- serial → id of the impulse responses of the graph each node holds
 local loaded = {}
 
 -- The event carries it after the node is gone; the node itself may not.
@@ -93,39 +105,64 @@ if data_home == nil or data_home:sub (1, 1) ~= "/" then
   data_home = (os.getenv ("HOME") or "") .. "/.local/share"
 end
 
--- The graph of model `name`, or nil for a name that is no model.
-local function graph_of (name)
-  local sha256 = name:match ("^sofa:(" .. string.rep ("[0-9a-f]", 64) .. ")$")
-  if graphs [name] == nil and sha256 then
-    -- Escaped for the JSON string it lands in, then for gsub.
-    local hrir = (data_home .. "/bigsound/hrtf/" .. sha256 .. "/hrir")
-        :gsub ('[\\"]', '\\%0')
-    graphs [name] = graph:gsub (default_hrir, (hrir:gsub ("%%", "%%%%")))
+local function on_grid (value, grid)
+  for _, point in ipairs (grid) do
+    if point == value then
+      return true
+    end
   end
-  return graphs [name]
+  return false
 end
 
--- The head model the daemon names for node `key`, else the first.
-local function model_of (meta, key)
-  local name = meta and meta:find (0, "hrtf.model." .. key)
-  if name == nil or graph_of (name) then
-    return name or default_model
+-- The file prefix of model `name`, or nil for a name that is no model.
+local function prefix_of (name)
+  local sha256 = name:match ("^sofa:(" .. string.rep ("[0-9a-f]", 64) .. ")$")
+  if sha256 then
+    -- Escaped for the JSON string it lands in.
+    return (data_home .. "/bigsound/hrtf/" .. sha256 .. "/hrir"):gsub ('[\\"]', '\\%0')
   end
-  log:warning ("unknown head model '" .. name .. "': loading the first")
-  return default_model
+  return prefixes [name]
+end
+
+-- The graph of `id`, or nil for an id that names no model or an angle off
+-- the grid.
+local function graph_of (id)
+  if graphs [id] == nil then
+    local name, azimuth, elevation = id:match ("^(.+)@(%-?%d+),(%-?%d+)$")
+    local prefix = name and prefix_of (name)
+    azimuth, elevation = tonumber (azimuth), tonumber (elevation)
+    if prefix == nil or not on_grid (azimuth, angles.azimuths)
+        or not on_grid (elevation, angles.elevations) then
+      return nil
+    end
+    local files = string.format ("%s-az%d-el%d", prefix, azimuth, elevation)
+    graphs [id] = graph:gsub (template_files, (files:gsub ("%%", "%%%%")))
+  end
+  return graphs [id]
+end
+
+-- The impulse responses the daemon names for node `key`, else those of
+-- the section's graph.
+local function graph_id_of (meta, key)
+  local id = meta and meta:find (0, "hrtf.model." .. key)
+  if id == nil or graph_of (id) then
+    return id or default_graph
+  end
+  log:warning ("unknown head model or angle '" .. id .. "': loading the first")
+  return default_graph
 end
 
 local function sync (source)
   local on = next (switches) ~= nil
   local meta = metadata (source)
   for key, node in pairs (nodes) do
-    local model = model_of (meta, key)
-    if on and loaded [key] ~= model then
-      log:info (node, "loading the BigSound graph, head model '" .. model .. "'")
-      set_graph (node, graphs [model])
-      loaded [key] = model
+    local id = graph_id_of (meta, key)
+    if on and loaded [key] ~= id then
+      log:info (node, "loading the BigSound graph, head model and angle '" .. id .. "'")
+      set_graph (node, graphs [id])
+      loaded [key] = id
       if meta then
-        meta:set (0, "hrtf.loaded." .. key, "Spa:String", model)
+        meta:set (0, "hrtf.loaded." .. key, "Spa:String", id)
       end
     elseif not on and loaded [key] then
       log:info (node, "unloading the BigSound graph")

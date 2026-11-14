@@ -37,6 +37,28 @@ equalizador (`bigeq:low`, `300`, `1k`, `3k`, `6k`, `high`) vão de −12 a
 12 dB. [Perfis e presets](perfis-e-presets.md#profundidade) explica cada
 valor de `depth`.
 
+A espacialização (HRTF) tem quatro controles:
+
+| Controle | Valores | O que faz |
+|---|---|---|
+| `bighrtf:mode` | 0, 1, 2 | A voz da HRTF: 0 desligada, 1 Natural (centro neutro), 2 Intensa (timbre de referência para fones). |
+| `bighrtf:amount` | 0 a 1 (padrão 1) | Quanto da HRTF toca junto com o som sem ela: 0 só o som direto, 1 só a HRTF. |
+| `bighrtf:azimuth` | 15 a 90 (padrão 47) | O ângulo das caixas virtuais para cada lado da frente, em graus: 15, 20, 25, 30, 35, 40, 45, 47, 50 e de 5 em 5 até 90. |
+| `bighrtf:elevation` | −15 a 30 (padrão 0) | A altura das caixas virtuais acima do horizonte, em graus: −15, 0, 15 ou 30. |
+
+Ângulo e altura vão para o ponto mais próximo da lista (no meio entre dois,
+o menor): `bigsound set bighrtf:azimuth 46` toca 45°, e `bigsound get`
+mostra 45. Mudar o ângulo ou a altura carrega o grafo de novo, e o som pausa
+por um instante, como ao trocar o modelo de cabeça. `depth 2` (Natural) põe
+a voz Natural a 30°, `depth 3` (Intensa) a voz Intensa a 47°; os dois
+mantêm a altura e, se a quantidade estava em 0, a põem em 1.
+
+```sh
+bigsound set bighrtf:amount 0.5
+bigsound set bighrtf:azimuth 60
+bigsound set bighrtf:elevation 15
+```
+
 ## Perfis e presets
 
 | Comando | O que faz |

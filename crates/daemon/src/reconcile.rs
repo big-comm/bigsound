@@ -6,36 +6,48 @@
 
 use crate::controls::{
     all_values, control_pod, device_values, differing_controls, internal_values, needs_push,
-    with_defaults, HRTF_MODE,
+    with_defaults, AZIMUTH, ELEVATION, HRTF_MODE,
 };
-use crate::head_model::HeadModel;
+use crate::head_model::{graph_id, Angle, HeadModel};
 use crate::profiles::{automatic_profile, restore, Profile};
 use crate::service_inner::{lock, Device, ServiceInner};
-use crate::{pipewire, pulse, voice};
+use crate::{heads, pipewire, pulse, voice};
 use anyhow::{bail, Context, Result};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The mixers step their gains at once, which clicks: a mode change
-/// crossfades in this many steps, one every `MODE_STEP` plus a `pw-cli` run.
+/// The mixers step their gains at once, which clicks: a change of the HRTF
+/// gains crossfades in up to this many steps, one every `MODE_STEP` plus a
+/// `pw-cli` run; a whole mode change takes them all, a small change of the
+/// amount (a slider drag) none.
 pub const MODE_STEPS: u32 = 16;
 pub const MODE_STEP: Duration = Duration::from_millis(15);
 
-/// Push the gains between modes `from` and `to` to `nodes`, without the
-/// last step.
-pub fn crossfade_mode(nodes: &[u32], from: f64, to: f64) -> Result<()> {
-    if from == to {
-        return Ok(());
-    }
+/// Push the HRTF gains between the controls `from` and `to` to `nodes`,
+/// without the last step: one step per sixteenth of the largest gain
+/// change.
+pub fn crossfade_hrtf(
+    nodes: &[u32],
+    from: &HashMap<String, f64>,
+    to: &HashMap<String, f64>,
+) -> Result<()> {
     let (start, end) = (
         internal_values(HRTF_MODE, from),
         internal_values(HRTF_MODE, to),
     );
-    for step in 1..MODE_STEPS {
-        let t = f64::from(step) / f64::from(MODE_STEPS);
+    let largest = start
+        .iter()
+        .zip(&end)
+        .map(|(&(_, a), &(_, b))| (b - a).abs())
+        .fold(0.0, f64::max);
+    let steps = (largest * f64::from(MODE_STEPS))
+        .ceil()
+        .min(f64::from(MODE_STEPS)) as u32;
+    for step in 1..steps {
+        let t = f64::from(step) / f64::from(steps);
         let values: Vec<_> = start
             .iter()
             .zip(&end)
@@ -87,31 +99,39 @@ pub fn wait_for_graphs(graph: &pulse::Graph) -> Result<pipewire::Nodes> {
     }
 }
 
-/// Name the head model of each graph in `models` (by `object.serial`) in
-/// BigSound's metadata, and wait for `processing.lua` to load the graphs
-/// whose model changed. Those start from the template's controls; the
-/// serials of those it loaded are returned, and `nodes` becomes what
-/// `pw-dump` shows then. Entries of graphs that are gone are removed.
-pub fn load_head_models(
-    nodes: &mut pipewire::Nodes,
-    models: &[(u64, HeadModel)],
-) -> Result<Vec<u64>> {
+/// The impulse responses of the configuration's graph, which the metadata
+/// leaves unnamed: the first head model at the default angle.
+fn template_graph() -> String {
+    graph_id(
+        &HeadModel::default(),
+        Angle::of(&with_defaults(&HashMap::new())),
+    )
+}
+
+/// Name the impulse responses of each graph in `graphs` (by `object.serial`,
+/// see [`graph_id`]) in BigSound's metadata, and wait for `processing.lua`
+/// to load the graphs whose responses changed. Those start from the
+/// template's controls; the serials of those it loaded are returned, and
+/// `nodes` becomes what `pw-dump` shows then. Entries of graphs that are
+/// gone are removed.
+pub fn load_head_models(nodes: &mut pipewire::Nodes, graphs: &[(u64, String)]) -> Result<Vec<u64>> {
     const LIMIT: Duration = Duration::from_secs(2);
     // Without the metadata BigSound's configuration is not loaded, and
     // nothing can carry a model.
     let Some(entries) = &nodes.metadata else {
         return Ok(Vec::new());
     };
+    let template = template_graph();
     let mut changed = Vec::new();
-    for (serial, model) in models {
+    for (serial, graph) in graphs {
         let key = pipewire::model_key(*serial);
-        let id = (*model != HeadModel::default()).then(|| model.id());
-        if entries.get(&key) != id.as_ref() {
-            pipewire::set_entry(&key, id.as_deref())?;
-            changed.push((*serial, model.id()));
+        let named = (*graph != template).then_some(graph);
+        if entries.get(&key) != named {
+            pipewire::set_entry(&key, named.map(String::as_str))?;
+            changed.push((*serial, graph.clone()));
         }
     }
-    let wanted: BTreeSet<String> = models
+    let wanted: BTreeSet<String> = graphs
         .iter()
         .map(|&(serial, _)| pipewire::model_key(serial))
         .collect();
@@ -137,7 +157,9 @@ pub fn load_head_models(
             return Ok(changed.iter().map(|&(serial, _)| serial).collect());
         }
         if Instant::now() >= deadline {
-            bail!("WirePlumber did not load the graphs with their head model within {LIMIT:?}");
+            bail!(
+                "WirePlumber did not load the graphs with their impulse responses within {LIMIT:?}"
+            );
         }
         thread::sleep(Duration::from_millis(20));
     }
@@ -155,14 +177,56 @@ pub fn captured_device<'a>(
         .or_else(|| graph.default_device())
 }
 
-/// The head model and controls one graph takes.
+/// The impulse responses and controls one graph takes.
 struct GraphTarget<'a> {
     node: u32,
     serial: Option<u64>,
     /// The device whose controls it plays.
     sink: &'a pulse::Sink,
     values: Vec<(&'static str, f64)>,
-    model: HeadModel,
+    /// See [`graph_id`].
+    graph: String,
+}
+
+/// The graph id of `model` at `angle` (see [`graph_id`]), once its sets
+/// are there: a SOFA model stored before the grid has them built now. The
+/// first model's when they cannot be, which is logged.
+fn playable_graph(model: &HeadModel, angle: Angle) -> String {
+    if let HeadModel::Own { sofa } = model {
+        if let Err(heads::Error::Refused(why) | heads::Error::Failed(why)) =
+            heads::ensure_sets(&sofa.sha256)
+        {
+            eprintln!(
+                "bigsound-daemon: building the sets of head model '{}': {why}; playing the first",
+                sofa.name
+            );
+            return graph_id(&HeadModel::default(), angle);
+        }
+    }
+    graph_id(model, angle)
+}
+
+/// The angle controls whose value differs between graph ids `wanted` and
+/// `loaded`: both, when `loaded` names no angle.
+fn differing_angle(wanted: &str, loaded: &str) -> Vec<&'static str> {
+    let angle = |id: &str| -> Option<(String, String)> {
+        let (_, angle) = id.rsplit_once('@')?;
+        let (azimuth, elevation) = angle.split_once(',')?;
+        Some((azimuth.to_string(), elevation.to_string()))
+    };
+    match (angle(wanted), angle(loaded)) {
+        (Some(wanted), Some(loaded)) => {
+            let mut differing = Vec::new();
+            if wanted.0 != loaded.0 {
+                differing.push(AZIMUTH);
+            }
+            if wanted.1 != loaded.1 {
+                differing.push(ELEVATION);
+            }
+            differing
+        }
+        _ => vec![AZIMUTH, ELEVATION],
+    }
 }
 
 /// Events that arrive together (a device appearing brings several) are
@@ -362,15 +426,28 @@ impl ServiceInner {
     ) -> Vec<&'static str> {
         let default = graph.default_device().and_then(pulse::Sink::node_id);
         let targets = self.graph_targets(graph, nodes, default);
-        let models: Vec<(u64, HeadModel)> = targets
+        let graphs: Vec<(u64, String)> = targets
             .iter()
-            .filter_map(|target| Some((target.serial?, target.model.clone())))
+            .filter_map(|target| Some((target.serial?, target.graph.clone())))
             .collect();
-        let reloaded = load_head_models(nodes, &models).unwrap_or_else(|e| {
+        let reloaded = load_head_models(nodes, &graphs).unwrap_or_else(|e| {
             eprintln!("bigsound-daemon: loading head models: {e:#}");
             Vec::new()
         });
-        let mut mismatched = Vec::new();
+        // The default device's graph holds another angle when WirePlumber
+        // did not load the one asked for.
+        let mut mismatched = targets
+            .iter()
+            .filter(|target| Some(target.node) == default)
+            .filter_map(|target| {
+                let loaded = nodes
+                    .metadata
+                    .as_ref()?
+                    .get(&pipewire::loaded_key(target.serial?))?;
+                (*loaded != target.graph).then(|| differing_angle(&target.graph, loaded))
+            })
+            .flatten()
+            .collect::<Vec<_>>();
         for target in targets {
             let live = nodes.controls.get(&target.node);
             let reloaded = target
@@ -385,12 +462,15 @@ impl ServiceInner {
                     target.node, target.sink.name
                 );
                 if Some(target.node) == default {
-                    mismatched = live
-                        .map(|live| differing_controls(live, &target.values))
-                        .unwrap_or_default();
+                    mismatched.extend(
+                        live.map(|live| differing_controls(live, &target.values))
+                            .unwrap_or_default(),
+                    );
                 }
             }
         }
+        mismatched.sort_unstable();
+        mismatched.dedup();
         mismatched
     }
 
@@ -404,6 +484,7 @@ impl ServiceInner {
     ) -> Vec<GraphTarget<'a>> {
         let cache = lock(&self.cache).clone();
         let live_model = lock(&self.head_model).clone();
+        let live_graph = playable_graph(&live_model, Angle::of(&cache));
         let devices = graph
             .devices()
             .filter_map(|sink| Some((sink.node_id()?, sink.serial(), sink)));
@@ -416,14 +497,17 @@ impl ServiceInner {
         });
         let mut targets = Vec::new();
         for (node, serial, sink) in devices.chain(references) {
-            let (values, model) = if sink.node_id() == default {
-                (all_values(&cache), live_model.clone())
+            let (values, graph) = if sink.node_id() == default {
+                (all_values(&cache), live_graph.clone())
             } else {
                 match self.choice_for(sink) {
-                    Some(choice) => (
-                        all_values(&with_defaults(&choice.profile.params)),
-                        choice.profile.hrtf.model,
-                    ),
+                    Some(choice) => {
+                        let controls = with_defaults(&choice.profile.params);
+                        (
+                            all_values(&controls),
+                            playable_graph(&choice.profile.hrtf.model, Angle::of(&controls)),
+                        )
+                    }
                     None => continue,
                 }
             };
@@ -432,7 +516,7 @@ impl ServiceInner {
                 serial,
                 sink,
                 values: device_values(values, sink.is_bluetooth()),
-                model,
+                graph,
             });
         }
         targets
@@ -554,6 +638,21 @@ mod tests {
         assert_eq!(retry.wait, Some(first));
         retry.after(now, true);
         assert_eq!((retry.wait, retry.due), (None, None));
+    }
+
+    /// A graph WirePlumber loaded at another angle than the one asked for
+    /// shows as the angle controls that differ.
+    #[test]
+    fn loaded_angle_names_mismatched_controls() {
+        let wanted = "KEMAR@30,15";
+        for (loaded, differing) in [
+            ("KEMAR@30,0", vec![ELEVATION]),
+            ("Neumann KU100@45,15", vec![AZIMUTH]),
+            ("KEMAR@45,0", vec![AZIMUTH, ELEVATION]),
+            ("KEMAR", vec![AZIMUTH, ELEVATION]),
+        ] {
+            assert_eq!(differing_angle(wanted, loaded), differing, "{loaded}");
+        }
     }
 
     /// A reconcile before a retry's look, for another reason, leaves the

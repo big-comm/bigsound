@@ -5,11 +5,11 @@
 
 use crate::controls::{
     all_values, control_value, depth_controls, device_values, internal_values, with_defaults,
-    DEPTH, HRTF_MODE, LIMITER,
+    DEPTH, LIMITER,
 };
-use crate::head_model::HeadModel;
+use crate::head_model::{graph_id, Angle, HeadModel};
 use crate::profiles::{changes_from, load_profiles, Profile};
-use crate::reconcile::{crossfade_mode, push};
+use crate::reconcile::{crossfade_hrtf, push};
 use crate::state_files::{load_adjustments, load_enabled, load_voice_programs, save_enabled};
 use crate::voice::Voice;
 use crate::{adjustments, heads};
@@ -192,8 +192,9 @@ impl ServiceInner {
     }
 
     /// Set `params` over the controls of the processed graphs, crossfading
-    /// an HRTF mode change, and keep them once PipeWire took them. Callers
-    /// hold `updates`.
+    /// a change of the HRTF gains, and keep them once PipeWire took them.
+    /// Callers hold `updates`, and reload the graphs when the angle changed
+    /// (see [`Self::graph`]).
     pub fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
         let previous = lock(&self.cache).clone();
         let mut snapshot = previous.clone();
@@ -209,7 +210,7 @@ impl ServiceInner {
                     push(node, &[(LIMITER, 1.0)])?;
                 }
             }
-            crossfade_mode(&nodes, previous[HRTF_MODE], snapshot[HRTF_MODE])?;
+            crossfade_hrtf(&nodes, &previous, &snapshot)?;
             let values = device_values(all_values(&snapshot), bluetooth);
             for node in nodes {
                 push(node, &values)?;
@@ -222,13 +223,32 @@ impl ServiceInner {
     /// Play `profile`; `chosen` when the person chose it rather than
     /// Automático.
     pub fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
+        let before = self.graph();
         {
             let _update = lock(&self.updates);
             self.apply_controls(&profile.params)?;
             *lock(&self.active_profile) = profile.name.clone();
             self.chosen.store(chosen, Ordering::Release);
+            *lock(&self.head_model) = profile.hrtf.model.clone();
         }
-        self.set_head_model(profile.hrtf.model.clone())
+        self.reload_after(&before)
+    }
+
+    /// The impulse responses the listening device's graph plays (see
+    /// [`graph_id`]).
+    fn graph(&self) -> String {
+        let model = lock(&self.head_model).clone();
+        graph_id(&model, Angle::of(&lock(&self.cache)))
+    }
+
+    /// Load the graphs again when the impulse responses they play are no
+    /// longer `before`; they take their controls back.
+    fn reload_after(&self, before: &str) -> Result<()> {
+        if self.graph() == before {
+            Ok(())
+        } else {
+            self.reconcile()
+        }
     }
 
     /// Play `model` on the listening device. Its graphs load again with
@@ -278,10 +298,19 @@ impl ServiceInner {
         }
     }
 
+    /// Set control `name` (or the depth alias) to `value`; an angle loads
+    /// the graphs again.
     pub fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
+        let before = self.graph();
+        self.set_graph_control(name, value)?;
+        self.reload_after(&before).map_err(failed)
+    }
+
+    /// [`Self::set_control`] on the graphs' controls, under `updates`.
+    fn set_graph_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
         let _update = lock(&self.updates);
         if name == DEPTH {
-            let controls = depth_controls(value).ok_or_else(|| {
+            let controls = depth_controls(value, &lock(&self.cache)).ok_or_else(|| {
                 zbus::fdo::Error::InvalidArgs(
                     "depth is 0 (off), 1 (Suave), 2 (Natural) or 3 (Intensa)".into(),
                 )
@@ -293,17 +322,17 @@ impl ServiceInner {
                 "unknown parameter or value outside its finite range: '{name}'"
             ))
         })?;
+        let previous = lock(&self.cache).clone();
+        let mut snapshot = previous.clone();
+        snapshot.insert(name.to_string(), value);
         if let Some((nodes, bluetooth)) = self.processed_nodes() {
-            if name == HRTF_MODE {
-                let previous = lock(&self.cache)[name];
-                crossfade_mode(&nodes, previous, value).map_err(failed)?;
-            }
-            let values = device_values(internal_values(name, value), bluetooth);
+            crossfade_hrtf(&nodes, &previous, &snapshot).map_err(failed)?;
+            let values = device_values(internal_values(name, &snapshot), bluetooth);
             for node in nodes {
                 push(node, &values).map_err(failed)?;
             }
         }
-        lock(&self.cache).insert(name.to_string(), value);
+        *lock(&self.cache) = snapshot;
         Ok(())
     }
 

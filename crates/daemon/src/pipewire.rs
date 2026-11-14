@@ -7,7 +7,7 @@
 //!
 //! Voice cleanup choices go to WirePlumber in the [`METADATA`]
 //! metadata object, which `voice-cleanup.lua` reads when it links a stream,
-//! and so do the head models of the graphs, which `processing.lua` loads
+//! and so do the impulse responses of the graphs, which `processing.lua` loads
 //! (see [`model_key`]).
 use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
@@ -253,10 +253,11 @@ pub fn set_entry(key: &str, value: Option<&str>) -> Result<()> {
 /// metadata object without entries.
 pub const MARKER: &str = "daemon";
 
-/// The [`METADATA`] entry naming the head model the graph of the node with
-/// `object.serial` `serial` holds; absent for the first model of the
-/// configuration. `processing.lua` answers under [`loaded_key`] once that
-/// graph is loaded.
+/// The [`METADATA`] entry naming the impulse responses (a head model at an
+/// angle, see `head_model::graph_id`) the graph of the node with
+/// `object.serial` `serial` holds; absent for those of the configuration's
+/// graph. `processing.lua` answers under [`loaded_key`] once that graph is
+/// loaded.
 pub fn model_key(serial: u64) -> String {
     format!("{MODEL_PREFIX}{serial}")
 }

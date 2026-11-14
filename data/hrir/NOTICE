@@ -1,12 +1,13 @@
 BigSound HRTF impulse responses
 
-sadie-d1-natural.wav and sadie-d1-intense.wav are derived from
+The files sadie-d1-az<azimuth>-el<elevation>-natural.wav and
+sadie-d1-az<azimuth>-el<elevation>-intense.wav are derived from
 the SADIE II database, subject D1 (Neumann KU100 dummy head), file
 D1_48K_24bit_256tap_FIR_SOFA.sofa of D1_HRIR_SOFA.zip, Zenodo record 12092466
 (https://doi.org/10.5281/zenodo.12092466).
 
-sadie-d2-natural.wav and sadie-d2-intense.wav are derived from the same
-database, subject D2 (KEMAR dummy head), file
+The files sadie-d2-az<azimuth>-el<elevation>-{natural,intense}.wav are
+derived from the same database, subject D2 (KEMAR dummy head), file
 D2_48K_24bit_256tap_FIR_SOFA.sofa of D2_HRIR_SOFA.zip, Zenodo record 12092466.
 
 Copyright 2018, University of York. AudioLab, Department of Electronic
@@ -27,20 +28,23 @@ II Database", Applied Sciences 8(11), 2029, 2018.
 https://doi.org/10.3390/app8112029
 
 Modifications by the BigSound authors (scripts/make-hrir.py), the same for
-both subjects:
-- Natural uses the measurements at 30° and 330° azimuth, 0° elevation, as the
-  four paths from a stereo speaker pair to both ears. All four paths are
-  filtered by one minimum-phase equaliser that makes the mono response flat:
-  the inverse of the 1/3-octave-smoothed mono response, regularised, limited
-  to ±6 dB, held below 100 Hz and faded out above 16 kHz. The result is
-  truncated to 256 taps with a 32-sample fade and scaled to 0 dB mono response
-  at 1 kHz.
-- Intense uses the measurements at 47° and 313° azimuth, 0° elevation, made
-  left-right symmetric. Its mono (direct + cross) and side (direct - cross)
-  paths are each filtered by minimum-phase equalisers that bring their
-  1/3-octave-smoothed levels to fixed target curves. Both paths are windowed
-  to 1 ms after the direct peak with a 4 ms cosine fade, and the correction is
-  repeated six times inside that window. A last side correction, limited to
-  frequencies below 250 Hz, is applied outside the window, and the result is
-  truncated to 1024 taps with a 32-sample fade.
-- Both sets are stored as 32-bit float.
+both subjects, at azimuth 15, 20, 25, 30, 35, 40, 45, 47, 50, 55, 60, 65,
+70, 75, 80, 85 and 90° and elevation -15, 0, 15 and 30°:
+- Natural uses the measurements at the azimuth and 360° less it, at the
+  elevation, as the four paths from a stereo speaker pair to both ears. All
+  four paths are filtered by one minimum-phase equaliser that makes the mono
+  response flat: the inverse of the 1/3-octave-smoothed mono response,
+  regularised, limited to ±6 dB, held below 100 Hz and faded out above 16 kHz.
+  The result is truncated to 256 taps with a 32-sample fade and scaled to 0 dB
+  mono response at 1 kHz.
+- Intense uses the same measurements, made left-right symmetric. Its mono
+  (direct + cross) and side (direct - cross) paths are each filtered by
+  minimum-phase equalisers that bring their 1/3-octave-smoothed levels to
+  fixed target curves. Both paths are windowed to 1 ms after the direct peak
+  with a 4 ms cosine fade, and the correction is repeated six times inside
+  that window. A last side correction, limited to frequencies below 250 Hz, is
+  applied outside the window, and the result is truncated to 1024 taps with a
+  32-sample fade.
+- Each set is moved by a few samples, all four paths together, so that a dry
+  path delayed by 99 samples blends with it with the least cancellation.
+- The sets are stored as 32-bit float.

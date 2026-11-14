@@ -16,7 +16,9 @@ const OUTPUTS_LIMIT: usize = 32;
 /// keep the release they played with.
 /// Version 2: entries record whether the profile was chosen; outputs record
 /// whether they are headphones.
-const VERSION: u32 = 2;
+/// Version 3: the speakers' angle is a control of its own; an entry that
+/// changed the HRTF voicing holds the angle that voicing played at.
+const VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Adjustment {
@@ -144,6 +146,18 @@ impl Adjustments {
                 entry.changes.entry(name.to_string()).or_insert(release);
             }
         }
+        if adjustments.version < 3 {
+            use crate::controls::{AZIMUTH, HRTF_MODE};
+            for entry in &mut adjustments.devices {
+                let azimuth = entry
+                    .changes
+                    .get(HRTF_MODE)
+                    .and_then(|&mode| crate::profiles::legacy_azimuth(mode));
+                if let Some(azimuth) = azimuth {
+                    entry.changes.entry(AZIMUTH.to_string()).or_insert(azimuth);
+                }
+            }
+        }
         adjustments.version = VERSION;
         Ok(adjustments)
     }
@@ -224,7 +238,30 @@ mod tests {
         assert_eq!(parsed.get("sink0").unwrap().chosen, None);
         assert!(parsed.get("sink0").unwrap().changes.is_empty());
         let written = parsed.to_json();
-        assert!(written.contains("\"version\": 2") && !written.contains("chosen"));
+        assert!(written.contains("\"version\": 3") && !written.contains("chosen"));
+    }
+
+    /// A device whose voicing the person changed before the angle was a
+    /// control keeps the angle that voicing played at: Natural 30°,
+    /// Intensa 47°.
+    #[test]
+    fn version_two_voicing_keeps_its_angle() {
+        let old = br#"{"version": 2, "devices": [
+            {"device": "a", "profile": "Headphones", "changes": {"bighrtf:mode": 1.0}},
+            {"device": "b", "profile": "Mine", "changes": {"bighrtf:mode": 2.0}},
+            {"device": "c", "profile": "Headphones", "changes": {"bighrtf:mode": 0.0}},
+            {"device": "d", "profile": "Headphones", "changes": {"bigbass:mix": 0.1}}]}"#;
+        let parsed = Adjustments::parse(old).unwrap();
+        let azimuth = |device| {
+            let entry = parsed.get(device).unwrap();
+            entry.changes.get("bighrtf:azimuth").copied()
+        };
+        assert_eq!(
+            ["a", "b", "c", "d"].map(azimuth),
+            [Some(30.0), Some(47.0), None, None]
+        );
+        let again = Adjustments::parse(parsed.to_json().as_bytes()).unwrap();
+        assert_eq!(again, parsed);
     }
 
     #[test]
