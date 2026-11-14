@@ -67,11 +67,17 @@ Se a falha volta, relate o problema com a saída de `bigsound doctor`.
 `bigsound doctor` confere, sem mudar nada:
 
 - se o script e a configuração do WirePlumber estão instalados, e se uma
-  cópia antiga em `~/.config` ou `~/.local/share` não os encobre;
+  cópia antiga em `~/.config` ou `~/.local/share` não os encobre (sem
+  `HOME`, ele avisa que não pôde olhar essas pastas);
 - se os plugins carregam do caminho que o grafo usa, e se estão no caminho
   LADSPA do PipeWire e do WirePlumber;
-- se o grafo do dispositivo em uso rodou com os controles do perfil;
-- se algum módulo falhou.
+- se o PipeWire aceitou a última mudança do serviço;
+- se o WirePlumber carregou a configuração do BigSound; sem ela nenhum
+  dispositivo é processado, e o doutor sugere
+  `systemctl --user restart wireplumber.service`;
+- se o grafo do dispositivo em uso rodou com os controles do perfil, ou
+  quais controles ficaram diferentes, e se o dispositivo toca sem o grafo;
+- se algum módulo falhou, e de quais controles.
 
 Cada linha começa com `ok` ou `problem`. O comando termina com código 1
 quando encontra um problema; a [referência da linha de
