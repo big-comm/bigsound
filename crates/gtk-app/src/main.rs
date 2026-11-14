@@ -58,27 +58,29 @@ const INPUT_PAGE: u32 = 3;
 const CARDS_PAGE: u32 = 4;
 
 /// Set up gettext so every `gettext("...")` lookup resolves against the
-/// installed `bigsound.mo` for the current locale. We try the user's
-/// `~/.local/share/locale` first (where `scripts/install.sh` puts the
-/// catalog) and fall back to the system path `/usr/share/locale` (where
-/// the PKGBUILD installs it). English literals in the source are the
-/// canonical msgid strings; translations live in `crates/gtk-app/po/`.
+/// installed `bigsound.mo` for the current locale: the one in the user's
+/// data directory (where `scripts/install.sh` puts it) when it holds a
+/// catalog for a language of the locale, else the system's
+/// `/usr/share/locale` (where the PKGBUILD installs it). English literals
+/// in the source are the msgids; translations live in `crates/gtk-app/po/`.
 fn init_i18n() {
     let _ = textdomain(TEXT_DOMAIN);
-
-    let home = std::env::var("HOME").unwrap_or_default();
-    let data_home = std::env::var("XDG_DATA_HOME")
-        .ok()
-        .filter(|path| std::path::Path::new(path).is_absolute())
-        .unwrap_or_else(|| format!("{home}/.local/share"));
-    let user_dir = format!("{data_home}/locale");
-    let user_mo = format!("{user_dir}/pt_BR/LC_MESSAGES/bigsound.mo");
-
-    if std::path::Path::new(&user_mo).exists() {
-        let _ = bindtextdomain(TEXT_DOMAIN, &user_dir);
+    let user_dir = glib::user_data_dir().join("locale");
+    let catalog = format!("{TEXT_DOMAIN}.mo");
+    let has_catalog = glib::language_names().iter().any(|language| {
+        language != "C"
+            && user_dir
+                .join(language.as_str())
+                .join("LC_MESSAGES")
+                .join(&catalog)
+                .is_file()
+    });
+    let dir = if has_catalog {
+        user_dir
     } else {
-        let _ = bindtextdomain(TEXT_DOMAIN, "/usr/share/locale");
-    }
+        std::path::PathBuf::from("/usr/share/locale")
+    };
+    let _ = bindtextdomain(TEXT_DOMAIN, dir);
     let _ = bind_textdomain_codeset(TEXT_DOMAIN, "UTF-8");
 }
 
