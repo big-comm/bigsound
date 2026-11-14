@@ -87,14 +87,22 @@ impl Chain {
         self.loud.reset();
     }
 
-    pub fn process(&mut self, mut frame: [f32; 2]) -> [f32; 2] {
-        self.bass.process_frame(&mut frame);
-        self.clarity.process_frame(&mut frame);
-        let (l, r) = self.space.process_stereo(frame[0], frame[1]);
-        let (l, r) = self.cross.process_stereo(l, r);
-        let (l, r) = self.eq.process_stereo(l, r);
-        let (l, r) = self.loud.process_stereo(l, r);
-        [l, r]
+    pub fn process(&mut self, frame: [f32; 2]) -> [f32; 2] {
+        self.process_stages(frame)[5]
+    }
+
+    /// The output of each stage for `frame`, in chain order: bass, clarity,
+    /// space, cross, eq, loud.
+    pub fn process_stages(&mut self, frame: [f32; 2]) -> [[f32; 2]; 6] {
+        let mut bass = frame;
+        self.bass.process_frame(&mut bass);
+        let mut clarity = bass;
+        self.clarity.process_frame(&mut clarity);
+        let space: [f32; 2] = self.space.process_stereo(clarity[0], clarity[1]).into();
+        let cross: [f32; 2] = self.cross.process_stereo(space[0], space[1]).into();
+        let eq: [f32; 2] = self.eq.process_stereo(cross[0], cross[1]).into();
+        let loud = self.loud.process_stereo(eq[0], eq[1]).into();
+        [bass, clarity, space, cross, eq, loud]
     }
 }
 

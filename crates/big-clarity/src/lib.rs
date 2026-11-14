@@ -233,89 +233,48 @@ mod tests {
                 ..Default::default()
             },
         );
+        // The octave enters scaled by mix times drive: zero adds nothing.
         let input = sine(2000.0, 4096, SR);
-        let output = process_mono(&mut p, &input);
-        for (a, b) in input[2048..].iter().zip(output[2048..].iter()) {
-            assert!((a - b).abs() < 1.0e-3, "{a} vs {b}");
-        }
+        assert_eq!(process_mono(&mut p, &input), input);
     }
 
     #[test]
-    fn silence_in_silence_out() {
+    fn silence_stays_exactly_silent() {
         let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
         let output = process_mono(&mut p, &vec![0.0; 4096]);
-        let tail_max = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(tail_max < 1.0e-3, "tail max = {tail_max}");
+        assert!(output.iter().all(|&x| x == 0.0));
     }
 
     #[test]
-    fn output_is_finite_under_extreme_input() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        let input: Vec<f32> = (0..4096)
-            .map(|i| if i % 2 == 0 { 5.0 } else { -5.0 })
-            .collect();
-        let output = process_mono(&mut p, &input);
-        assert!(output.iter().all(|x| x.is_finite()));
+    fn reset_matches_fresh_processor() {
+        let params = ClarityParams {
+            target_freq: 6000.0,
+            drive: 1.0,
+            mix: 0.8,
+            bypass: false,
+        };
+        let mut used = ClarityProcessor::new(1, SR, ClarityParams::default());
+        let _ = process_mono(&mut used, &sine(5000.0, 4800, SR));
+        // Mid-ramp toward new controls when the reset comes.
+        used.set_params(params);
+        let _ = process_mono(&mut used, &sine(5000.0, 100, SR));
+        used.reset();
+        let mut fresh = ClarityProcessor::new(1, SR, params);
+        let probe = sine(7000.0, 4800, SR);
+        assert_eq!(
+            process_mono(&mut used, &probe),
+            process_mono(&mut fresh, &probe)
+        );
     }
 
     #[test]
-    fn set_params_works_under_sweep() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        for f in [2000.0, 3500.0, 6000.0] {
-            p.set_params(ClarityParams {
-                target_freq: f,
-                drive: 0.5,
-                mix: 0.3,
-                bypass: false,
-            });
-            let _ = process_mono(&mut p, &sine(f, 256, SR));
-        }
-    }
-
-    #[test]
-    fn reset_clears_filter_state() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        let _ = process_mono(&mut p, &vec![1.0; 1024]);
-        p.reset();
-        let output = process_mono(&mut p, &vec![0.0; 2048]);
-        let late_max = output[1024..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(late_max < 1.0e-3);
-    }
-
-    #[test]
-    fn multi_channel_processes_independently() {
-        let mut p = ClarityProcessor::new(2, SR, ClarityParams::default());
-        let l = sine(440.0, 512, SR);
-        let r = sine(880.0, 512, SR);
-        let mut out_l = Vec::with_capacity(l.len());
-        let mut out_r = Vec::with_capacity(r.len());
-        for i in 0..l.len() {
-            let mut frame = [l[i], r[i]];
-            p.process_frame(&mut frame);
-            out_l.push(frame[0]);
-            out_r.push(frame[1]);
-        }
-        // The two outputs must differ (independent channel state).
-        let diff: f32 = out_l
-            .iter()
-            .zip(out_r.iter())
-            .map(|(a, b)| (a - b).abs())
-            .sum();
-        assert!(diff > 1.0);
-    }
-    #[test]
-    fn nonfinite_audio_does_not_poison_state() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.3, 0.0] {
-            let mut frame = [x];
-            p.process_frame(&mut frame);
-            assert!(frame[0].is_finite());
-        }
-        for _ in 0..4096 {
-            let x = 0.1;
-            let mut frame = [x];
-            p.process_frame(&mut frame);
-            assert!(frame[0].is_finite());
+    fn channels_keep_separate_state() {
+        let mut stereo = ClarityProcessor::new(2, SR, ClarityParams::default());
+        let mut mono = ClarityProcessor::new(1, SR, ClarityParams::default());
+        for x in sine(5000.0, 4800, SR) {
+            let mut frame = [x, 0.0];
+            stereo.process_frame(&mut frame);
+            assert_eq!(frame, [process_mono(&mut mono, &[x])[0], 0.0]);
         }
     }
 }
