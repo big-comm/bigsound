@@ -43,6 +43,7 @@ mod client;
 mod controls;
 mod daemon;
 mod devices;
+mod head_models;
 mod mixer;
 mod mpris;
 mod naming;
