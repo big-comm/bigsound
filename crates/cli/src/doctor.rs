@@ -48,12 +48,24 @@ impl Report {
     }
 }
 
-fn env_dir(name: &str, home_relative: &str) -> PathBuf {
+/// The user's directories WirePlumber looks in first: the variable, and
+/// the folder under HOME it stands for when unset.
+const USER_DIRS: [(&str, &str); 2] = [
+    ("XDG_CONFIG_HOME", ".config"),
+    ("XDG_DATA_HOME", ".local/share"),
+];
+
+/// `$name`, or `home_relative` under HOME; None when neither is an
+/// absolute path, as a relative one would name a folder of the current
+/// directory.
+fn env_dir(name: &str, home_relative: &str) -> Option<PathBuf> {
+    let absolute = |path: &PathBuf| path.is_absolute();
     std::env::var_os(name)
         .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(home_relative)
+        .filter(absolute)
+        .or_else(|| {
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            home.filter(absolute).map(|home| home.join(home_relative))
         })
 }
 
@@ -73,13 +85,14 @@ fn env_dirs(name: &str, default: &str) -> Vec<PathBuf> {
 /// from the user's and the data directories. The first copy found is used.
 fn search_order(file: &str) -> Vec<PathBuf> {
     let data_dirs = env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
+    let [config_home, data_home] = USER_DIRS;
     let mut dirs = if file == DROP_IN {
-        let mut dirs = vec![env_dir("XDG_CONFIG_HOME", ".config")];
+        let mut dirs: Vec<PathBuf> = env_dir(config_home.0, config_home.1).into_iter().collect();
         dirs.extend(env_dirs("XDG_CONFIG_DIRS", "/etc/xdg"));
         dirs.push("/etc".into());
         dirs
     } else {
-        vec![env_dir("XDG_DATA_HOME", ".local/share")]
+        env_dir(data_home.0, data_home.1).into_iter().collect()
     };
     dirs.extend(data_dirs);
     dirs.push("/usr/share".into());
@@ -441,6 +454,18 @@ fn check_device(report: &mut Report, state: &State, dump: Option<&[serde_json::V
 
 /// The WirePlumber files; returns the drop-in WirePlumber loads.
 fn check_files(report: &mut Report) -> Option<PathBuf> {
+    let unknown: Vec<&str> = USER_DIRS
+        .iter()
+        .filter(|(name, home_relative)| env_dir(name, home_relative).is_none())
+        .map(|(name, _)| *name)
+        .collect();
+    if !unknown.is_empty() {
+        report.problem(&format!(
+            "HOME, {}: not an absolute path, so your own copies, which WirePlumber prefers, \
+             are not checked; set HOME",
+            unknown.join(", ")
+        ));
+    }
     let drop_in = installed(report, "WirePlumber drop-in", DROP_IN);
     installed(report, "WirePlumber script", SCRIPT);
     installed(report, "WirePlumber voice cleanup script", VOICE_SCRIPT);
