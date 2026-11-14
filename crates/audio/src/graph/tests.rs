@@ -273,7 +273,8 @@ fn only_our_own_nodes_are_ours() {
 /// sockets and no sink at all.
 mod outputs {
     use super::*;
-    use crate::route::{Availability, Profile};
+    use crate::profile::Profile;
+    use crate::route::Availability;
 
     /// The list a card would enumerate, fed in one at a time the way the
     /// server actually sends it.
@@ -311,7 +312,6 @@ mod outputs {
             priority: 9000 - index,
             profiles,
             devices,
-            base_volume: 1.0,
             latency_offset_ns: 0,
             codecs: None,
         }
@@ -471,19 +471,40 @@ mod outputs {
         assert!(graph.outputs().is_empty());
     }
 
-    /// **The consequence, before it happens.** A card that can do HDMI
-    /// or analogue but not both is a choice with a price, and the price is the
-    /// socket somebody is listening on right now.
-    #[test]
-    fn profile_change_names_lost_socket() {
+    /// A card on profile 1 with its speakers in the profiles `speakers_in` and
+    /// an HDMI socket in `hdmi_in`, and what reaching the HDMI socket takes.
+    fn hdmi_switch(
+        profiles: Vec<Profile>,
+        speakers_in: Vec<i32>,
+        hdmi_in: Vec<i32>,
+    ) -> ProfileSwitch {
         let mut graph = Graph::default();
         graph.upsert_device(Device {
             id: 60,
             ..Device::default()
         });
-        set_profiles(
-            &mut graph,
+        set_profiles(&mut graph, 60, profiles);
+        graph.set_active_profile(60, 1);
+        graph.upsert_offered_route(
             60,
+            socket(0, "Alto-falantes", Availability::Yes, speakers_in, vec![0]),
+        );
+        graph.upsert_offered_route(60, socket(1, "HDMI", Availability::Yes, hdmi_in, vec![1]));
+        graph
+            .outputs()
+            .into_iter()
+            .find(|output| output.description == "HDMI")
+            .expect("the HDMI socket is offered")
+            .needs
+            .expect("it is in another profile")
+    }
+
+    /// **The consequence, before it happens.** A card that can do HDMI
+    /// or analogue but not both is a choice with a price, and the price is the
+    /// socket somebody is listening on right now.
+    #[test]
+    fn profile_change_names_lost_socket() {
+        let needs = hdmi_switch(
             vec![
                 profile(1, "Analógico", Availability::Yes),
                 profile(2, "HDMI", Availability::Yes),
@@ -491,23 +512,9 @@ mod outputs {
                 // this is the one that must be chosen.
                 profile(3, "Analógico + HDMI", Availability::Yes),
             ],
+            vec![1, 3],
+            vec![2, 3],
         );
-        graph.set_active_profile(60, 1);
-        graph.upsert_offered_route(
-            60,
-            socket(0, "Alto-falantes", Availability::Yes, vec![1, 3], vec![0]),
-        );
-        graph.upsert_offered_route(
-            60,
-            socket(1, "HDMI", Availability::Yes, vec![2, 3], vec![1]),
-        );
-
-        let hdmi = graph
-            .outputs()
-            .into_iter()
-            .find(|output| output.description == "HDMI")
-            .expect("the HDMI socket is offered");
-        let needs = hdmi.needs.expect("it is in another profile");
         assert_eq!(
             needs.index, 3,
             "the profile that loses nothing beats the one that does"
@@ -516,32 +523,14 @@ mod outputs {
 
         // A card that cannot do both: the only way to HDMI costs the socket
         // somebody is listening on, and the row has to name it.
-        let mut graph = Graph::default();
-        graph.upsert_device(Device {
-            id: 61,
-            ..Device::default()
-        });
-        set_profiles(
-            &mut graph,
-            61,
+        let needs = hdmi_switch(
             vec![
                 profile(1, "Analógico", Availability::Yes),
                 profile(2, "HDMI", Availability::Yes),
             ],
+            vec![1],
+            vec![2],
         );
-        graph.set_active_profile(61, 1);
-        graph.upsert_offered_route(
-            61,
-            socket(0, "Alto-falantes", Availability::Yes, vec![1], vec![0]),
-        );
-        graph.upsert_offered_route(61, socket(1, "HDMI", Availability::Yes, vec![2], vec![1]));
-
-        let hdmi = graph
-            .outputs()
-            .into_iter()
-            .find(|output| output.description == "HDMI")
-            .expect("still offered");
-        let needs = hdmi.needs.expect("still needs a profile");
         assert_eq!(needs.index, 2);
         assert_eq!(
             needs.loses,
@@ -664,10 +653,10 @@ fn portless_card_node_is_reopened() {
     for (index, name) in [(0, "off"), (1, "output:analog-stereo")] {
         graph.upsert_profile(
             52,
-            crate::route::Profile {
+            crate::profile::Profile {
                 index,
                 name: name.to_owned(),
-                ..crate::route::Profile::default()
+                ..crate::profile::Profile::default()
             },
         );
     }

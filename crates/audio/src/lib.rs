@@ -21,24 +21,41 @@
 //! Policy stays where it belongs: WirePlumber owns profiles, routes,
 //! autoconnect and persistence. This crate reads the result and writes the
 //! few things the person asked for.
+//!
+//! Where things live:
+//! - `graph`: the reading itself, and the outputs a card can reach;
+//! - `runtime`: the PipeWire thread that fills the graph and carries out
+//!   commands;
+//! - `classify`: who is recording, and what;
+//! - `route`: volumes and the card routes that keep them;
+//! - `profile`: the jobs a card can do;
+//! - `bluetooth_codec`: the codec a Bluetooth card sends its sound in;
+//! - `pod`: the SPA pod shapes every param is written in and read from;
+//! - `meter`: level taps, only while somebody looks;
+//! - `tone`: the test tone that finds which speaker is which.
 
 // allow-noisy-log: the crate example prints what it reads.
 
+mod bluetooth_codec;
 mod classify;
 mod graph;
 mod meter;
+mod pod;
+mod profile;
 mod route;
 mod runtime;
 mod tone;
+#[cfg(test)]
+mod xorshift;
 
-pub use classify::{Finding, Journey, Origin, Recording};
+pub use bluetooth_codec::BluetoothCodec;
+pub use classify::{Origin, Recording};
 pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
 };
-pub use route::{
-    Availability, BluetoothCodec, Iec958Codec, Profile, Route, Volume, channel_abbreviation,
-};
+pub use profile::Profile;
+pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent};
 pub use tone::TEST_TONE_NODE;
 

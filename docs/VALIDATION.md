@@ -381,10 +381,11 @@ collapsed expander, and the remember mark under a program are checked with
 real pointer and keyboard input in a hidden session, by hand.
 
 The audio crate's own test runs against the private session of
-`scripts/audio-session.sh`:
+`scripts/audio-session.sh`. It is ignored by default, so a plain `cargo test`
+lists it as ignored rather than passed:
 
 ```bash
-scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session
+scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session -- --ignored
 ```
 
 It follows a PipeWire restart, writes volume and mute against `pactl`, and
