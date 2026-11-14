@@ -83,6 +83,51 @@ def check_limiter(d, handle, connect, activate, run, rate):
         f'loud at {rate}: limiter off changes the audio'
 
 
+def check_blocks(d, handle, connect, activate, run, name):
+    """Disconnected ports, then every block size with a special first sample
+    and control value, out of place and in place, after a reset each time.
+    Returns the number of cases."""
+    # run(0) and disconnected audio/control ports must be harmless.
+    run(handle, 0)
+    run(handle, 64)
+    inputs = [i for i in range(d.count) if d.ports[i] == 9]
+    outputs = [i for i in range(d.count) if d.ports[i] == 10]
+    controls = [i for i in range(d.count) if d.ports[i] == 5]
+    assert len(inputs) == len(outputs)
+    buffers = [(C.c_float * 1024)() for _ in range(d.count)]
+    for i in inputs + outputs:
+        connect(handle, i, buffers[i])
+    # Defaults when control ports are disconnected.
+    run(handle, 64)
+    for i in controls:
+        connect(handle, i, buffers[i])
+        buffers[i][0] = (d.hints[i].low + d.hints[i].high) / 2
+    cases = 0
+    for block in (1, 7, 64, 127, 256, 1024):
+        for special in (0.0, float('nan'), float('inf'), -float('inf'), 1e38):
+            activate(handle)
+            for port in controls:
+                buffers[port][0] = special
+            for port in inputs:
+                for j in range(block):
+                    buffers[port][j] = special if j == 0 else math.sin(j * .13) * 1.5
+            run(handle, block)
+            reference = [[buffers[i][j] for j in range(block)] for i in outputs]
+            assert all(math.isfinite(x) for channel in reference for x in channel), name
+            # In-place buffers are permitted by the LADSPA descriptor.
+            activate(handle)
+            for inp, out in zip(inputs, outputs):
+                for j in range(block):
+                    buffers[inp][j] = special if j == 0 else math.sin(j * .13) * 1.5
+                connect(handle, out, buffers[inp])
+            run(handle, block)
+            for channel, inp, out in zip(reference, inputs, outputs):
+                assert all(abs(channel[j] - buffers[inp][j]) < 1e-6 for j in range(block)), name
+                connect(handle, out, buffers[out])
+            cases += 1
+    return cases
+
+
 def validate(directory):
     cases = 0
     for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
@@ -104,43 +149,7 @@ def validate(directory):
             handle = instantiate(descriptor, rate)
             assert handle
             try:
-                # run(0) and disconnected audio/control ports must be harmless.
-                run(handle, 0)
-                run(handle, 64)
-                inputs = [i for i in range(d.count) if d.ports[i] == 9]
-                outputs = [i for i in range(d.count) if d.ports[i] == 10]
-                controls = [i for i in range(d.count) if d.ports[i] == 5]
-                assert len(inputs) == len(outputs)
-                buffers = [(C.c_float * 1024)() for _ in range(d.count)]
-                for i in inputs + outputs:
-                    connect(handle, i, buffers[i])
-                # Defaults when control ports are disconnected.
-                run(handle, 64)
-                for i in controls:
-                    connect(handle, i, buffers[i])
-                    buffers[i][0] = (d.hints[i].low + d.hints[i].high) / 2
-                for block in (1, 7, 64, 127, 256, 1024):
-                    for special in (0.0, float('nan'), float('inf'), -float('inf'), 1e38):
-                        activate(handle)
-                        for port in controls:
-                            buffers[port][0] = special
-                        for port in inputs:
-                            for j in range(block):
-                                buffers[port][j] = special if j == 0 else math.sin(j * .13) * 1.5
-                        run(handle, block)
-                        reference = [[buffers[i][j] for j in range(block)] for i in outputs]
-                        assert all(math.isfinite(x) for channel in reference for x in channel), name
-                        # In-place buffers are permitted by the LADSPA descriptor.
-                        activate(handle)
-                        for inp, out in zip(inputs, outputs):
-                            for j in range(block):
-                                buffers[inp][j] = special if j == 0 else math.sin(j * .13) * 1.5
-                            connect(handle, out, buffers[inp])
-                        run(handle, block)
-                        for channel, inp, out in zip(reference, inputs, outputs):
-                            assert all(abs(channel[j] - buffers[inp][j]) < 1e-6 for j in range(block)), name
-                            connect(handle, out, buffers[out])
-                        cases += 1
+                cases += check_blocks(d, handle, connect, activate, run, name)
                 if name == 'loud':
                     check_limiter(d, handle, connect, activate, run, rate)
             finally:
