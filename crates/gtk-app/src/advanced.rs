@@ -218,14 +218,44 @@ fn equalizer_group() -> (adw::PreferencesGroup, gtk::Label) {
     (group, equalizer)
 }
 
+/// Volume e proteção: the input gain, the clipping protection's switch, and
+/// the ceiling and the release, which apply with it on: each row and its
+/// slider.
+fn protection_group(
+    controls: &Controls,
+) -> (
+    adw::PreferencesGroup,
+    gtk::Switch,
+    [(adw::PreferencesRow, gtk::Scale); 2],
+) {
+    let protection = adw::PreferencesGroup::builder()
+        .title(tr("Volume and protection"))
+        .build();
+    protection.add(&detail_row(controls, "bigbass:loudness_db"));
+    let limiter = controls.switch("bigloud:limiter");
+    protection.add(&switch_row(
+        &limiter,
+        &tr("Clipping protection"),
+        &tr("Holds peaks before they distort"),
+    ));
+    let limited = ["bigloud:ceiling_db", "bigloud:release_ms"].map(|param| {
+        let slider = controls.slider(detail(param), gtk::Orientation::Horizontal, true);
+        let row = value_row(&slider);
+        protection.add(&row);
+        (row, slider.scale.clone())
+    });
+    (protection, limiter, limited)
+}
+
 pub struct Advanced {
     pub page: adw::PreferencesPage,
     /// Clipping protection, where "Acima de 100% pode distorcer" leads.
     pub limiter: gtk::Switch,
     intro: gtk::Label,
     equalizer: gtk::Label,
-    ceiling: adw::PreferencesRow,
-    release: adw::PreferencesRow,
+    /// Ceiling and release, which apply with the protection on: each row
+    /// and its slider.
+    limited: [(adw::PreferencesRow, gtk::Scale); 2],
     protection: adw::PreferencesGroup,
     head_models: Rc<HeadModels>,
 }
@@ -268,18 +298,7 @@ impl Advanced {
         let (equalizer_group, equalizer) = equalizer_group();
         page.add(&equalizer_group);
 
-        let protection = group(&tr("Volume and protection"));
-        protection.add(&detail_row(controls, "bigbass:loudness_db"));
-        let limiter = controls.switch("bigloud:limiter");
-        protection.add(&switch_row(
-            &limiter,
-            &tr("Clipping protection"),
-            &tr("Holds peaks before they distort"),
-        ));
-        let ceiling = detail_row(controls, "bigloud:ceiling_db");
-        let release = detail_row(controls, "bigloud:release_ms");
-        protection.add(&ceiling);
-        protection.add(&release);
+        let (protection, limiter, limited) = protection_group(controls);
         page.add(&protection);
 
         Advanced {
@@ -287,8 +306,7 @@ impl Advanced {
             limiter,
             intro,
             equalizer,
-            ceiling,
-            release,
+            limited,
             protection,
             head_models,
         }
@@ -309,8 +327,12 @@ impl Advanced {
             .parameters
             .get("bigloud:limiter")
             .is_none_or(|on| *on > 0.5);
-        self.ceiling.set_sensitive(limiter);
-        self.release.set_sensitive(limiter);
+        for (row, scale) in &self.limited {
+            row.set_sensitive(limiter);
+            // GTK reports a widget disabled to a screen reader only when the
+            // widget itself is insensitive, not its row.
+            scale.set_sensitive(limiter);
+        }
         self.protection.set_description(
             (!limiter)
                 .then(|| tr("Ceiling and release apply with the protection on"))
