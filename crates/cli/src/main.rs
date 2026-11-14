@@ -165,6 +165,7 @@ enum DeviceCmd {
 
 /// The part of the daemon's `GetState` reply this client shows.
 #[derive(serde::Deserialize, zbus::Type)]
+#[cfg_attr(test, derive(Default))]
 #[zbus(signature = "dict")]
 struct State {
     #[serde(default, with = "zbus::as_variant")]
@@ -186,7 +187,16 @@ struct State {
     #[serde(default, with = "zbus::as_variant")]
     live: bool,
     #[serde(default, with = "zbus::as_variant")]
+    mismatched_controls: Vec<String>,
+    /// None from a daemon older than this client, which does not say.
+    #[serde(default, with = "zbus::as_variant::optional")]
+    configuration_loaded: Option<bool>,
+    #[serde(default, with = "zbus::as_variant")]
+    pipewire_error: String,
+    #[serde(default, with = "zbus::as_variant")]
     faults: Vec<String>,
+    #[serde(default, with = "zbus::as_variant")]
+    failed_modules: Vec<String>,
     #[serde(default, with = "zbus::as_variant")]
     limiter: bool,
     #[serde(default, with = "zbus::as_variant")]
@@ -270,14 +280,7 @@ fn main() -> Result<ExitCode> {
 
 async fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
-        Cmd::Doctor => {
-            let problems = doctor::run().await;
-            return Ok(if problems == 0 {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            });
-        }
+        Cmd::Doctor => return Ok(doctor::run().await),
         Cmd::Status => print_status(&state().await?),
         Cmd::Enable => set_enabled(true).await?,
         Cmd::Disable => set_enabled(false).await?,
