@@ -21,6 +21,18 @@
 //! Policy stays where it belongs: WirePlumber owns profiles, routes,
 //! autoconnect and persistence. This crate reads the result and writes the
 //! few things the person asked for.
+//!
+//! Where things live:
+//! - `graph`: the reading itself, and the outputs a card can reach;
+//! - `runtime`: the PipeWire thread that fills the graph and carries out
+//!   commands;
+//! - `classify`: who is recording, and what;
+//! - `route`: volumes and the card routes that keep them;
+//! - `profile`: the jobs a card can do;
+//! - `bluetooth_codec`: the codec a Bluetooth card sends its sound in;
+//! - `pod`: the SPA pod shapes every param is written in and read from;
+//! - `meter`: level taps, only while somebody looks;
+//! - `tone`: the test tone that finds which speaker is which.
 
 // allow-noisy-log: the crate example prints what it reads.
 
