@@ -27,11 +27,22 @@ fn run(command: &mut Command) -> Output {
 
 #[test]
 fn statuses_follow_the_table() {
-    let cases: [(&[&str], i32); 4] = [
+    let cases: [(&[&str], i32); 6] = [
         (&["--help"], 0),
         (&["show"], 1),
         (&["status"], 1),
         (&["set", "bigloud:amount", "loud"], 2),
+        (&["profile", "export", "out.bigsound.json"], 2),
+        (
+            &[
+                "profile",
+                "export",
+                "--current",
+                "Rock",
+                "out.bigsound.json",
+            ],
+            2,
+        ),
     ];
     for (args, expected) in cases {
         let output = run(&mut without_daemon(args));
@@ -50,6 +61,24 @@ fn show_without_daemon_prints_nothing() {
     let output = run(&mut without_daemon(&["show"]));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(!output.stderr.is_empty(), "{output:?}");
+}
+
+/// The refusal comes before the daemon is asked, so it holds without one.
+#[test]
+fn export_keeps_existing_file() {
+    let file = concat!(env!("CARGO_TARGET_TMPDIR"), "/existing.bigsound.json");
+    std::fs::write(file, "kept").unwrap();
+    let output = run(&mut without_daemon(&[
+        "profile",
+        "export",
+        "--current",
+        file,
+    ]));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("--force"), "{stderr}");
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "kept");
+    std::fs::remove_file(file).unwrap();
 }
 
 #[test]
