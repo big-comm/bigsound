@@ -1,6 +1,6 @@
 [package]
 name = "bigsound-daemon"
-description = "BigSound D-Bus daemon — exposes the live filter graph controls for GTK app and CLI"
+description = "BigSound D-Bus daemon: exposes the live filter graph controls to the GTK app and the CLI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,8 @@ libc = "0.2"
 zbus.workspace = true
 zruntime = { version = "0.2", default-features = false, features = ["unblock"] }
 serde.workspace = true
-serde_json.workspace = true
+# Exact float parsing: a preset exported and imported keeps every value.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 regex.workspace = true
 
 [[bin]]

@@ -15,7 +15,7 @@ StartLimitBurst=5
 Type=dbus
 BusName=com.bigcommunity.BigSound1
 # Canonical path for packaged installs (PKGBUILD copies binaries to
-# /usr/bin/). The user-local install path differs — `scripts/install.sh`
+# /usr/bin/). The user-local install path differs: `scripts/install.sh`
 # patches this line via sed when dropping the unit in
 # ~/.config/systemd/user/, replacing /usr/bin with $HOME/.local/bin.
 ExecStart=/usr/bin/bigsound-daemon

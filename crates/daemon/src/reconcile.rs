@@ -1,0 +1,486 @@
+//! Reconciling: bringing PipeWire in line with the daemon after events,
+//! the graphs' head models and controls, and the thread that runs one
+//! reconcile for each burst of events.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
+use crate::controls::{
+    all_values, control_pod, device_values, differing_controls, internal_values, needs_push,
+    with_defaults, HRTF_MODE,
+};
+use crate::head_model::HeadModel;
+use crate::profiles::{automatic_profile, restore, Profile};
+use crate::service_inner::{lock, Device, ServiceInner};
+use crate::{pipewire, pulse, voice};
+use anyhow::{bail, Context, Result};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// The mixers step their gains at once, which clicks: a mode change
+/// crossfades in this many steps, one every `MODE_STEP` plus a `pw-cli` run.
+pub const MODE_STEPS: u32 = 16;
+pub const MODE_STEP: Duration = Duration::from_millis(15);
+
+/// Push the gains between modes `from` and `to` to `nodes`, without the
+/// last step.
+pub fn crossfade_mode(nodes: &[u32], from: f64, to: f64) -> Result<()> {
+    if from == to {
+        return Ok(());
+    }
+    let (start, end) = (
+        internal_values(HRTF_MODE, from),
+        internal_values(HRTF_MODE, to),
+    );
+    for step in 1..MODE_STEPS {
+        let t = f64::from(step) / f64::from(MODE_STEPS);
+        let values: Vec<_> = start
+            .iter()
+            .zip(&end)
+            .map(|(&(internal, a), &(_, b))| (internal, a + (b - a) * t))
+            .collect();
+        for &node in nodes {
+            push(node, &values)?;
+        }
+        thread::sleep(MODE_STEP);
+    }
+    Ok(())
+}
+
+pub fn push(node: u32, values: &[(&str, f64)]) -> Result<()> {
+    pipewire::set_controls(node, &control_pod(values)?)
+}
+
+/// What a device plays (see [`ServiceInner::choice_for`]).
+pub struct Choice {
+    pub profile: Profile,
+    /// The person chose `profile`.
+    pub chosen: bool,
+    /// The name of what Automático picks for the device.
+    pub automatic: String,
+}
+
+/// BigSound's WirePlumber script gives the devices their graphs right after
+/// the processing node appears. A graph reports its controls once it runs, so this waits
+/// for those of the devices playing; the others take their controls before
+/// they first run.
+pub fn wait_for_graphs(graph: &pulse::Graph) -> Result<pipewire::Nodes> {
+    const SETTLE: Duration = Duration::from_millis(200);
+    const LIMIT: Duration = Duration::from_secs(2);
+    let playing: Vec<u32> = graph
+        .devices()
+        .filter(|sink| sink.state == "RUNNING")
+        .filter_map(pulse::Sink::node_id)
+        .collect();
+    let deadline = Instant::now() + LIMIT;
+    thread::sleep(SETTLE);
+    loop {
+        let nodes = pipewire::read()?;
+        if Instant::now() >= deadline
+            || playing.iter().all(|node| nodes.controls.contains_key(node))
+        {
+            return Ok(nodes);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Name the head model of each graph in `models` (by `object.serial`) in
+/// BigSound's metadata, and wait for `processing.lua` to load the graphs
+/// whose model changed. Those start from the template's controls; the
+/// serials of those it loaded are returned, and `nodes` becomes what
+/// `pw-dump` shows then. Entries of graphs that are gone are removed.
+pub fn load_head_models(
+    nodes: &mut pipewire::Nodes,
+    models: &[(u64, HeadModel)],
+) -> Result<Vec<u64>> {
+    const LIMIT: Duration = Duration::from_secs(2);
+    // Without the metadata BigSound's configuration is not loaded, and
+    // nothing can carry a model.
+    let Some(entries) = &nodes.metadata else {
+        return Ok(Vec::new());
+    };
+    let mut changed = Vec::new();
+    for (serial, model) in models {
+        let key = pipewire::model_key(*serial);
+        let id = (*model != HeadModel::default()).then(|| model.id());
+        if entries.get(&key) != id.as_ref() {
+            pipewire::set_entry(&key, id.as_deref())?;
+            changed.push((*serial, model.id()));
+        }
+    }
+    let wanted: BTreeSet<String> = models
+        .iter()
+        .map(|&(serial, _)| pipewire::model_key(serial))
+        .collect();
+    for key in entries.keys() {
+        if key.starts_with(pipewire::MODEL_PREFIX) && !wanted.contains(key) {
+            pipewire::set_entry(key, None)?;
+        }
+    }
+    if changed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let deadline = Instant::now() + LIMIT;
+    loop {
+        *nodes = pipewire::read()?;
+        let loaded = |(serial, id): &(u64, String)| {
+            nodes
+                .metadata
+                .as_ref()
+                .and_then(|entries| entries.get(&pipewire::loaded_key(*serial)))
+                == Some(id)
+        };
+        if changed.iter().all(loaded) {
+            return Ok(changed.iter().map(|&(serial, _)| serial).collect());
+        }
+        if Instant::now() >= deadline {
+            bail!("WirePlumber did not load the graphs with their head model within {LIMIT:?}");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The device an echo canceller `reference` captures, else the default
+/// device, whose sound it hears once something records.
+pub fn captured_device<'a>(
+    graph: &'a pulse::Graph,
+    reference: &pipewire::Reference,
+) -> Option<&'a pulse::Sink> {
+    reference
+        .source
+        .and_then(|source| graph.devices().find(|sink| sink.node_id() == Some(source)))
+        .or_else(|| graph.default_device())
+}
+
+/// The head model and controls one graph takes.
+struct GraphTarget<'a> {
+    node: u32,
+    serial: Option<u64>,
+    /// The device whose controls it plays.
+    sink: &'a pulse::Sink,
+    values: Vec<(&'static str, f64)>,
+    model: HeadModel,
+}
+
+/// Events that arrive together (a device appearing brings several) are
+/// handled by one reconcile.
+pub const COALESCE: Duration = Duration::from_millis(250);
+
+/// Reconcile after events, once for those that arrive together.
+pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
+    // WirePlumber creates BigSound's metadata a moment after it starts, and
+    // no Pulse event tells when: a reconcile that misses it looks again
+    // after 1, 2, 4 and 8 s.
+    const RETRY: Duration = Duration::from_secs(1);
+    let mut retry = None;
+    loop {
+        let event = match retry {
+            Some(wait) => events.recv_timeout(wait),
+            None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        if event == Err(RecvTimeoutError::Disconnected) {
+            return;
+        }
+        let deadline = Instant::now() + COALESCE;
+        loop {
+            match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+        if let Err(e) = inner.reconcile() {
+            eprintln!("bigsound-daemon: {e:#}");
+        }
+        let hooked = lock(&inner.voice).hooked;
+        retry = match retry {
+            _ if hooked => None,
+            None => Some(RETRY),
+            Some(wait) if wait < RETRY * 8 => Some(wait * 2),
+            Some(_) => None,
+        };
+    }
+}
+
+impl ServiceInner {
+    /// Bring PipeWire in line with the daemon after events: the processing
+    /// node with the on/off choice, the controls with the profile of the
+    /// default device, and every device's graph with its controls.
+    /// Its failure stays in `pipewire_error` until one succeeds.
+    pub fn reconcile(&self) -> Result<()> {
+        let result = self.bring_in_line();
+        *lock(&self.pipewire_error) = match &result {
+            Ok(()) => String::new(),
+            Err(e) => format!("{e:#}"),
+        };
+        self.changed();
+        result
+    }
+
+    fn bring_in_line(&self) -> Result<()> {
+        let _update = lock(&self.updates);
+        let graph = pulse::read().context("reading the outputs")?;
+        let mut nodes = pipewire::read()?;
+        let enabled = self.enabled.load(Ordering::Acquire);
+        self.switch_processing(enabled, &graph, &mut nodes)?;
+        let default = graph.default_device();
+        match default {
+            Some(sink) => self.follow_listening_device(sink),
+            // Controls changed now belong to no device; the next device
+            // listened on takes its own.
+            None => *lock(&self.listening_device) = None,
+        }
+        let mismatched = if enabled {
+            self.push_graphs(&graph, &mut nodes)
+        } else {
+            Vec::new()
+        };
+        let device = default.and_then(|sink| self.device_in_use(sink, &graph, &nodes, mismatched));
+        *lock(&self.device) = device;
+        self.follow_voice(&graph, &nodes);
+        Ok(())
+    }
+
+    /// Create or destroy the processing node as `enabled` asks; `nodes`
+    /// becomes what PipeWire shows then.
+    fn switch_processing(
+        &self,
+        enabled: bool,
+        graph: &pulse::Graph,
+        nodes: &mut pipewire::Nodes,
+    ) -> Result<()> {
+        if enabled && nodes.processing == 0 {
+            pipewire::start_processing().context("turning processing on")?;
+            eprintln!("bigsound-daemon: processing on");
+            *nodes = wait_for_graphs(graph)?;
+        } else if !enabled && nodes.processing > 0 {
+            for _ in 0..nodes.processing {
+                pipewire::stop_processing().context("turning processing off")?;
+            }
+            eprintln!("bigsound-daemon: processing off");
+            nodes.processing = 0;
+            nodes.controls.clear();
+        }
+        Ok(())
+    }
+
+    /// The default device `sink` as GetState shows it; `mismatched` are the
+    /// public controls its graph holds otherwise after this reconcile.
+    fn device_in_use(
+        &self,
+        sink: &pulse::Sink,
+        graph: &pulse::Graph,
+        nodes: &pipewire::Nodes,
+        mismatched: Vec<&'static str>,
+    ) -> Option<Device> {
+        let node = sink.node_id()?;
+        Some(Device {
+            node,
+            name: sink.name.clone(),
+            description: sink.description().to_string(),
+            live: nodes.controls.contains_key(&node),
+            bluetooth: sink.is_bluetooth(),
+            declares_headphone: pulse::declares_headphone(sink),
+            automatic: self
+                .choice_for(sink)
+                .map(|choice| choice.automatic)
+                .unwrap_or_default(),
+            references: nodes
+                .references
+                .iter()
+                .filter(|reference| {
+                    captured_device(graph, reference).and_then(pulse::Sink::node_id) == Some(node)
+                })
+                .map(|reference| reference.node)
+                .collect(),
+            mismatched_controls: mismatched.into_iter().map(String::from).collect(),
+        })
+    }
+
+    /// Give each graph its head model and its controls where it holds
+    /// others or none yet: the live ones on the default device, the
+    /// device's own profile on the rest, so an application playing on one
+    /// directly hears that device's tuning. An echo canceller reference
+    /// takes those of the device it captures. `nodes` becomes what
+    /// `pw-dump` shows once the graphs loaded with another model are back.
+    /// Returns the public controls the default device's graph still holds
+    /// otherwise: those of a push that failed.
+    pub fn push_graphs(
+        &self,
+        graph: &pulse::Graph,
+        nodes: &mut pipewire::Nodes,
+    ) -> Vec<&'static str> {
+        let default = graph.default_device().and_then(pulse::Sink::node_id);
+        let targets = self.graph_targets(graph, nodes, default);
+        let models: Vec<(u64, HeadModel)> = targets
+            .iter()
+            .filter_map(|target| Some((target.serial?, target.model.clone())))
+            .collect();
+        let reloaded = load_head_models(nodes, &models).unwrap_or_else(|e| {
+            eprintln!("bigsound-daemon: loading head models: {e:#}");
+            Vec::new()
+        });
+        let mut mismatched = Vec::new();
+        for target in targets {
+            let live = nodes.controls.get(&target.node);
+            let reloaded = target
+                .serial
+                .is_some_and(|serial| reloaded.contains(&serial));
+            if !reloaded && !needs_push(live, &target.values) {
+                continue;
+            }
+            if let Err(e) = push(target.node, &target.values) {
+                eprintln!(
+                    "bigsound-daemon: setting the controls of node {} ('{}'): {e:#}",
+                    target.node, target.sink.name
+                );
+                if Some(target.node) == default {
+                    mismatched = live
+                        .map(|live| differing_controls(live, &target.values))
+                        .unwrap_or_default();
+                }
+            }
+        }
+        mismatched
+    }
+
+    /// What each graph takes: every device's, and every echo canceller
+    /// reference's for the device it captures.
+    fn graph_targets<'a>(
+        &self,
+        graph: &'a pulse::Graph,
+        nodes: &pipewire::Nodes,
+        default: Option<u32>,
+    ) -> Vec<GraphTarget<'a>> {
+        let cache = lock(&self.cache).clone();
+        let live_model = lock(&self.head_model).clone();
+        let devices = graph
+            .devices()
+            .filter_map(|sink| Some((sink.node_id()?, sink.serial(), sink)));
+        let references = nodes.references.iter().filter_map(|reference| {
+            Some((
+                reference.node,
+                reference.serial,
+                captured_device(graph, reference)?,
+            ))
+        });
+        let mut targets = Vec::new();
+        for (node, serial, sink) in devices.chain(references) {
+            let (values, model) = if sink.node_id() == default {
+                (all_values(&cache), live_model.clone())
+            } else {
+                match self.choice_for(sink) {
+                    Some(choice) => (
+                        all_values(&with_defaults(&choice.profile.params)),
+                        choice.profile.hrtf.model,
+                    ),
+                    None => continue,
+                }
+            };
+            targets.push(GraphTarget {
+                node,
+                serial,
+                sink,
+                values: device_values(values, sink.is_bluetooth()),
+                model,
+            });
+        }
+        targets
+    }
+
+    /// Carry the voice cleanup choices to WirePlumber and wake the thread
+    /// that turns the filter on and off.
+    pub fn follow_voice(&self, graph: &pulse::Graph, nodes: &pipewire::Nodes) {
+        // Missing from pw-dump while empty; the marker tells whether
+        // WirePlumber created it.
+        let current = nodes.metadata.clone().or_else(|| {
+            pipewire::set_entry(pipewire::MARKER, Some("1"))
+                .is_ok()
+                .then(BTreeMap::new)
+        });
+        let wanted = {
+            let mut voice = lock(&self.voice);
+            let playing: BTreeSet<u64> = graph
+                .streams
+                .iter()
+                .filter_map(pulse::Stream::serial)
+                .collect();
+            voice.choices.retain(|serial, _| playing.contains(serial));
+            voice.streams = graph.streams.clone();
+            voice.sink = graph
+                .sinks
+                .iter()
+                .any(|sink| sink.name == voice::FILTER_SINK);
+            voice.hooked = current.is_some();
+            voice::entries(&voice.streams, &voice.choices, &voice.programs)
+        };
+        if let Some(current) = &current {
+            let stale = current
+                .keys()
+                .filter(|key| key.starts_with("voice.") && !wanted.contains_key(*key));
+            let changes = wanted
+                .iter()
+                .filter(|(key, value)| current.get(*key) != Some(value))
+                .map(|(key, value)| (key, Some(value.as_str())))
+                .chain(stale.map(|key| (key, None)));
+            for (key, value) in changes {
+                if let Err(e) = pipewire::set_entry(key, value) {
+                    eprintln!("bigsound-daemon: voice cleanup choice '{key}': {e:#}");
+                }
+            }
+        }
+        // Full: a wake-up is already pending and will see this too.
+        let _ = self.voice_wake.try_send(());
+    }
+
+    /// What `sink` plays with: what the person left it with, else what
+    /// Automático picks (see [`restore`]).
+    pub fn choice_for(&self, sink: &pulse::Sink) -> Option<Choice> {
+        let (entry, headphone) = {
+            let adjustments = lock(&self.adjustments);
+            (
+                adjustments.get(&pulse::device_id(sink)).cloned(),
+                adjustments.output(&sink.name).headphone,
+            )
+        };
+        let profiles = lock(&self.profiles);
+        let automatic = automatic_profile(&profiles, sink, headphone)?;
+        let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
+        Some(Choice {
+            profile,
+            chosen,
+            automatic: automatic.name.clone(),
+        })
+    }
+
+    /// Take the profile of the default device when it changes. The new
+    /// device's graph already holds that profile, so nothing crossfades.
+    pub fn follow_listening_device(&self, sink: &pulse::Sink) {
+        let device = pulse::device_id(sink);
+        {
+            let mut last = lock(&self.listening_device);
+            if last.as_deref() == Some(device.as_str()) {
+                return;
+            }
+            eprintln!("bigsound-daemon: listening device {:?} → '{device}'", *last);
+            *last = Some(device);
+        }
+        let Some(choice) = self.choice_for(sink) else {
+            eprintln!("bigsound-daemon: no profile matched and no BigSound fallback found");
+            return;
+        };
+        eprintln!(
+            "bigsound-daemon: applying profile '{}' for '{}'{}",
+            choice.profile.name,
+            pulse::device_id(sink),
+            if choice.chosen { ", as chosen" } else { "" }
+        );
+        lock(&self.cache).extend(choice.profile.params);
+        *lock(&self.head_model) = choice.profile.hrtf.model;
+        *lock(&self.active_profile) = choice.profile.name;
+        self.chosen.store(choice.chosen, Ordering::Release);
+    }
+}
