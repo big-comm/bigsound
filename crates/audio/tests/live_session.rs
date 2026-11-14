@@ -139,7 +139,7 @@ fn core_survives_pipewire_restart() {
         matches!(event, AudioEvent::Unavailable { .. }).then_some(())
     });
 
-    let _daemon = spawn(&["pipewire"]);
+    let _daemon = pipewire_again();
 
     // The fixtures died with the first daemon, so a graph that still lists them
     // is a graph that was merged into instead of rebuilt.
@@ -151,6 +151,28 @@ fn core_survives_pipewire_restart() {
         "the fixtures went with the daemon; this reading still has {} of them",
         rebuilt.nodes().count()
     );
+}
+
+/// A daemon in place of the one just stopped.
+///
+/// The socket's lock can outlive the outage report by a moment, and a daemon
+/// started inside that moment exits at once with "unable to lock lockfile",
+/// which left the test waiting for a graph no server would send. So one is
+/// started until one stays up.
+fn pipewire_again() -> Daemon {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let mut daemon = spawn(&["pipewire"]);
+        std::thread::sleep(Duration::from_millis(200));
+        match daemon.0.try_wait() {
+            Ok(None) => return daemon,
+            Ok(Some(status)) => assert!(
+                Instant::now() < deadline,
+                "pipewire would not start again: {status}"
+            ),
+            Err(error) => panic!("pipewire's state is unreadable: {error}"),
+        }
+    }
 }
 
 /// The harness's fixtures as the crate reads them; the two sinks' ids.
