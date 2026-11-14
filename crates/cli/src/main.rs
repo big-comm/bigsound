@@ -51,6 +51,7 @@ mod doctor;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use std::collections::{BTreeMap, HashMap};
 use std::process::ExitCode;
 use zbus::{Connection, Proxy};
 
@@ -191,7 +192,7 @@ struct State {
     #[serde(default, with = "zbus::as_variant")]
     ceiling_db: f64,
     #[serde(default, with = "zbus::as_variant")]
-    parameters: std::collections::HashMap<String, f64>,
+    parameters: HashMap<String, f64>,
     #[serde(default, with = "zbus::as_variant")]
     head_model: String,
     #[serde(default, with = "zbus::as_variant")]
@@ -287,7 +288,7 @@ async fn run(cmd: Cmd) -> Result<ExitCode> {
         }
         Cmd::Get { name } => println!("{}", call::<_, f64>("Get", &(name,)).await?),
         Cmd::Set { name, value } => call("Set", &(name, value)).await?,
-        Cmd::Show => show().await?,
+        Cmd::Show => print_parameters(&state().await?.parameters),
         Cmd::HeadModel { name: None } => println!("{}", state().await?.head_model),
         Cmd::HeadModel { name: Some(name) } => call("SetHeadModel", &(name,)).await?,
         Cmd::Profile { cmd } => profile(cmd).await?,
@@ -405,15 +406,13 @@ async fn set_enabled(enable: bool) -> Result<()> {
     Ok(())
 }
 
-async fn show() -> Result<()> {
-    let proxy = proxy().await?;
-    let names: Vec<String> = proxy.call("List", &()).await.context("calling List")?;
-    let width = names.iter().map(|s| s.len()).max().unwrap_or(0);
-    for n in names {
-        let v: f64 = proxy.call("Get", &(n.as_str(),)).await.unwrap_or(f64::NAN);
-        println!("  {n:<width$}  =  {v}", width = width);
+/// Every parameter and its value, by name.
+fn print_parameters(parameters: &HashMap<String, f64>) {
+    let sorted: BTreeMap<&String, &f64> = parameters.iter().collect();
+    let width = sorted.keys().map(|name| name.len()).max().unwrap_or(0);
+    for (name, value) in sorted {
+        println!("  {name:<width$}  =  {value}");
     }
-    Ok(())
 }
 
 async fn voice(cmd: VoiceCmd) -> Result<()> {
