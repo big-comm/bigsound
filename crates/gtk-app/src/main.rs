@@ -13,10 +13,11 @@
 //!
 //! - `daemon`, `client`: the daemon's D-Bus API and the connection that
 //!   follows its state, queues writes and shows the status page;
-//! - `processing`, `advanced`, `controls`, `targets`, `presets`: the
-//!   Processamento de áudio page, its advanced settings and equalizer, the
-//!   sliders and switches of the chain, the optimizations offered, and
-//!   saving, importing and exporting presets;
+//! - `processing`, `running`, `advanced`, `controls`, `targets`,
+//!   `presets`: the Processamento de áudio page, what processing does now,
+//!   its advanced settings and equalizer, the sliders and switches of the
+//!   chain, the optimizations offered, and saving, importing and exporting
+//!   presets;
 //! - `audio`, `mixer`, `naming`, `choices`: the PipeWire graph on the main
 //!   loop, the mixer strip every volume is drawn with, how devices read,
 //!   and dropdowns whose choices can be unavailable;
@@ -45,6 +46,7 @@ mod naming;
 mod presets;
 mod processing;
 mod programs;
+mod running;
 mod targets;
 use bigsound_audio::NodeKind;
 use client::{Client, Notice, Ui};
@@ -823,7 +825,7 @@ fn build_window(app: &adw::Application) {
             equalizer.sync(state);
             programs.sync(state);
 
-            let running = processing::Running::of(state);
+            let running = running::Running::of(state);
             let fault = running.blocked() || state.enabled && !state.failed_modules.is_empty();
             processing_item.set_icon_name(Some(if fault {
                 "dialog-error-symbolic"
@@ -831,8 +833,8 @@ fn build_window(app: &adw::Application) {
                 equalizer_icon
             }));
             processing_item.set_subtitle(Some(&match running {
-                processing::Running::Live if state.mode == "auto" => tr("On · Automatic"),
-                processing::Running::Live => {
+                running::Running::Live if state.mode == "auto" => tr("On · Automatic"),
+                running::Running::Live => {
                     tr("On · {target}").replace("{target}", &targets::title(&state.profile))
                 }
                 _ => running.word(),
@@ -919,7 +921,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cause_is_the_message_without_the_error_name() {
+    fn cause_drops_the_error_name() {
         let refused = zbus::Error::FDO(Box::new(zbus::fdo::Error::InvalidArgs(
             "not a BigSound preset: the file is not UTF-8 text".into(),
         )));

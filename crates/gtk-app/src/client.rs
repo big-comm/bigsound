@@ -52,7 +52,9 @@ impl Ui {
             Notice::Unreachable(error) => (
                 Some("dialog-warning-symbolic"),
                 tr("BigSound service unavailable"),
-                Some(tr("The BigSound service did not answer. Start it to adjust the sound.")),
+                Some(tr(
+                    "The BigSound service did not answer. Start it to adjust the sound.",
+                )),
                 Some(error),
             ),
         };
@@ -63,8 +65,11 @@ impl Ui {
             .update_property(&[gtk::accessible::Property::Label(&title)]);
         self.status.set_title(&title);
         // A status page's description is markup.
-        self.status
-            .set_description(description.map(|text| glib::markup_escape_text(&text)).as_deref());
+        self.status.set_description(
+            description
+                .map(|text| glib::markup_escape_text(&text))
+                .as_deref(),
+        );
         self.detail.set_visible(error.is_some());
         self.detail.set_text(error.as_deref().unwrap_or_default());
         self.start.set_visible(error.is_some());
@@ -370,7 +375,11 @@ pub fn restart_wireplumber(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>
             Err(error) => Err(error),
         };
         if let Err(error) = restarted {
-            show_error(&widget, &tr("Could not restart WirePlumber"), &cause(&error));
+            show_error(
+                &widget,
+                &tr("Could not restart WirePlumber"),
+                &cause(&error),
+            );
         }
     });
 }

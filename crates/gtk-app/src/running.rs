@@ -1,0 +1,186 @@
+//! What processing does now, as the status card and the sidebar say it
+//! from the daemon's keys, and what a failed module leaves undone.
+use crate::daemon::State;
+use crate::tr;
+
+/// What processing does now, as the status card and the sidebar say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Running {
+    Off,
+    /// The device in use plays through BigSound's graph.
+    Live,
+    /// On, and the graph of the device in use has not played yet: it
+    /// starts with the first sound.
+    Waiting,
+    /// On, and the system output is not a sound card or Bluetooth device.
+    NoDevice,
+    /// On, and WirePlumber does not run BigSound's configuration, so no
+    /// device is processed.
+    NotLoaded,
+    /// The last change did not reach PipeWire.
+    Failed,
+}
+
+impl Running {
+    pub fn of(state: &State) -> Self {
+        if !state.pipewire_error.is_empty() {
+            Running::Failed
+        } else if !state.enabled {
+            Running::Off
+        } else if !state.configuration_loaded {
+            Running::NotLoaded
+        } else if state.device.is_empty() {
+            Running::NoDevice
+        } else if state.live {
+            Running::Live
+        } else {
+            Running::Waiting
+        }
+    }
+
+    /// The word of the status card.
+    pub fn word(self) -> String {
+        match self {
+            Running::Off => gettextrs::pgettext("processing", "Off"),
+            Running::Live => tr("On"),
+            Running::Waiting => tr("Waiting for sound"),
+            Running::NoDevice => tr("No device processed"),
+            Running::NotLoaded => tr("Stopped"),
+            Running::Failed => tr("Failed"),
+        }
+    }
+
+    /// Something keeps processing from running, which the banner explains.
+    pub fn blocked(self) -> bool {
+        matches!(self, Running::NotLoaded | Running::Failed)
+    }
+}
+
+/// What the failure of `modules` (`bigloud`, `bigeq`...) leaves undone. The
+/// daemon cannot tell which device's graph failed, so it is "a device".
+pub fn modules_failure(modules: &[String]) -> String {
+    let [module] = modules else {
+        let names: Vec<String> = modules.iter().map(|module| module_name(module)).collect();
+        return tr("{modules} failed on a device: its sound plays without them.")
+            .replace("{modules}", &names.join(", "));
+    };
+    match module.as_str() {
+        "bigbass" => tr("Bass failed on a device: its sound plays without the recreated bass."),
+        "bigclarity" => {
+            tr("Clarity failed on a device: its sound plays without the added brightness.")
+        }
+        "bigspace" => tr("Stereo width failed on a device: its sound plays without widening."),
+        "bigcross" => tr("Depth failed on a device: its sound plays without depth."),
+        "bigeq" => tr("The equalizer failed on a device: its sound plays without equalization."),
+        "bigloud" => tr("The limiter failed on a device: its sound plays without protection."),
+        _ => tr("A module failed on a device: its sound plays without part of the processing."),
+    }
+}
+
+/// A module as the controls name it.
+fn module_name(module: &str) -> String {
+    match module {
+        "bigbass" => tr("Bass"),
+        "bigclarity" => tr("Clarity"),
+        "bigspace" => tr("Stereo width"),
+        "bigcross" => tr("Depth"),
+        "bigeq" => tr("Equalizer"),
+        "bigloud" => tr("Clipping protection"),
+        _ => tr("Unknown module"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Processing on, WirePlumber running BigSound's configuration, and the
+    /// graph of a sound card playing.
+    fn live() -> State {
+        State {
+            enabled: true,
+            configuration_loaded: true,
+            device: "alsa_output.pci-0000_00_1f.3.analog-stereo".into(),
+            live: true,
+            ..State::default()
+        }
+    }
+
+    #[test]
+    fn on_only_while_graph_runs() {
+        assert_eq!(Running::of(&live()), Running::Live);
+        let cases = [
+            (
+                State {
+                    enabled: false,
+                    ..live()
+                },
+                Running::Off,
+            ),
+            (
+                State {
+                    live: false,
+                    ..live()
+                },
+                Running::Waiting,
+            ),
+            (
+                State {
+                    device: String::new(),
+                    live: false,
+                    ..live()
+                },
+                Running::NoDevice,
+            ),
+            (
+                State {
+                    configuration_loaded: false,
+                    live: false,
+                    ..live()
+                },
+                Running::NotLoaded,
+            ),
+            (
+                State {
+                    pipewire_error: "pw-cli: no such node".into(),
+                    ..live()
+                },
+                Running::Failed,
+            ),
+            // Turning off failed: the graphs still run.
+            (
+                State {
+                    enabled: false,
+                    pipewire_error: "pw-cli: timed out".into(),
+                    ..live()
+                },
+                Running::Failed,
+            ),
+        ];
+        for (state, running) in cases {
+            assert_eq!(Running::of(&state), running, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn module_failures_name_what_stops() {
+        let modules = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            modules_failure(&modules(&["bigloud"])),
+            "The limiter failed on a device: its sound plays without protection."
+        );
+        assert_eq!(
+            modules_failure(&modules(&["bigeq", "bigloud"])),
+            "Equalizer, Clipping protection failed on a device: its sound plays without them."
+        );
+        assert_eq!(
+            modules_failure(&modules(&["unknown"])),
+            "A module failed on a device: its sound plays without part of the processing."
+        );
+    }
+}

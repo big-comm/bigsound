@@ -5,8 +5,8 @@ use crate::controls::{self, slider_row, switch_row, Controls, Slider, Spec, Unit
 use crate::daemon::{Command, State};
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
-use gtk::prelude::*;
 use gtk::glib;
+use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};

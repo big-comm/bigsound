@@ -168,11 +168,7 @@ pub struct Devices {
 }
 
 impl Devices {
-    pub fn new(
-        kind: NodeKind,
-        audio: &Rc<Audio>,
-        client: &Weak<Client>,
-    ) -> Rc<Self> {
+    pub fn new(kind: NodeKind, audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
         let output = kind == NodeKind::Sink;
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::builder()

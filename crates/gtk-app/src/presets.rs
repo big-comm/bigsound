@@ -421,7 +421,9 @@ impl Presets {
                         tr("“{file}” is not a preset BigSound can use.").replace("{file}", &shown);
                     presets.refuse(&opener, &body, &cause(&error));
                 }
-                Err(error) => show_error(&opener, &tr("Could not import the preset"), &cause(&error)),
+                Err(error) => {
+                    show_error(&opener, &tr("Could not import the preset"), &cause(&error))
+                }
             }
         });
     }
