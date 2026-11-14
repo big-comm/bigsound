@@ -328,17 +328,6 @@ impl BassEnhancer {
             *sample = ch.process(*sample, controls);
         }
     }
-
-    /// Process interleaved samples in place.
-    pub fn process_interleaved(&mut self, samples: &mut [f32]) {
-        let n = self.channels.len();
-        if n == 0 {
-            return;
-        }
-        for chunk in samples.chunks_exact_mut(n) {
-            self.process_frame(chunk);
-        }
-    }
 }
 
 #[cfg(test)]
