@@ -143,6 +143,46 @@ fn show_error(widget: &impl IsA<gtk::Widget>, title: &str, detail: &str) {
     alert.present();
 }
 
+/// Say that the file the person chose was refused: `title` names the
+/// action, `body` the file and what is wrong with it, `detail` the reason
+/// to copy. "Choose another" calls `again`; closing gives the focus back to
+/// `opener`.
+fn refuse_file(
+    opener: &gtk::Widget,
+    title: &str,
+    body: &str,
+    detail: &str,
+    again: impl FnOnce() + 'static,
+) {
+    let alert = error_alert(opener, title, Some(body), detail);
+    alert.add_response("close", &tr("Close"));
+    alert.add_response("again", &tr("Choose another"));
+    alert.set_response_appearance("again", adw::ResponseAppearance::Suggested);
+    alert.set_default_response(Some("again"));
+    alert.set_close_response("close");
+    let opener = opener.downgrade();
+    alert.choose(move |response| {
+        if response == "again" {
+            again();
+        } else if let Some(opener) = opener.upgrade() {
+            opener.grab_focus();
+        }
+    });
+}
+
+/// The local file `file` open for reading, for the daemon to read from; else
+/// why not.
+async fn open_for_daemon(file: &gio::File) -> Result<zbus::OwnedFd, String> {
+    let Some(path) = file.path() else {
+        return Err(tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri()));
+    };
+    let opened = gio::spawn_blocking(move || std::fs::File::open(path))
+        .await
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        .map_err(|error| error.to_string())?;
+    Ok(zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened)))
+}
+
 /// Say `text` to a screen reader: the outcome of an action that changes
 /// nothing in sight. Orca speaks it only from the widget with the focus.
 fn announce(widget: &impl IsA<gtk::Widget>, text: &str) {

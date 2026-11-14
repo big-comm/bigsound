@@ -435,13 +435,15 @@ impl HeadModels {
                 .basename()
                 .map(|name| name.display().to_string())
                 .unwrap_or_default();
+            // The daemon takes the file by its path.
             let Some(path) = file
                 .path()
                 .and_then(|path| path.to_str().map(str::to_string))
             else {
-                return models.tell(
+                return models.refuse(
                     &tr("“{file}” is not a file on this computer. Choose a SOFA file saved here.")
                         .replace("{file}", &shown),
+                    &file.uri(),
                 );
             };
             let Some(client) = models.client.upgrade() else {
@@ -451,29 +453,45 @@ impl HeadModels {
             models.tell(&tr("Building the head model from “{file}”…").replace("{file}", &shown));
             let loaded = client.load_head_model(&path).await;
             models.loading.set(false);
-            // The daemon says why it refused a file, in its log; the person
-            // reads what to do.
-            let refused = matches!(&loaded, Err(zbus::Error::FDO(error))
-                if matches!(**error, zbus::fdo::Error::InvalidArgs(_)));
-            match (loaded, refused) {
-                (Ok(_), _) => {
-                    models.row.set_subtitle(&head_model_subtitle());
-                    crate::announce(
-                        &models.row,
-                        &tr("Head model “{file}” in use").replace("{file}", &shown),
+            models.row.set_subtitle(&head_model_subtitle());
+            match loaded {
+                Ok(_) => crate::announce(
+                    &models.row,
+                    &tr("Head model “{file}” in use").replace("{file}", &shown),
+                ),
+                Err(zbus::Error::FDO(error))
+                    if matches!(*error, zbus::fdo::Error::InvalidArgs(_)) =>
+                {
+                    models.refuse(
+                        &tr("“{file}” is not a SOFA file of head measurements BigSound can use.")
+                            .replace("{file}", &shown),
+                        &crate::cause(&zbus::Error::FDO(error)),
                     );
                 }
-                (Err(_), true) => models.tell(
-                    &tr("“{file}” is not a SOFA file of head measurements BigSound can use, or it is damaged. Choose another SOFA file.")
-                        .replace("{file}", &shown),
-                ),
-                (Err(error), false) => models.tell(
-                    &tr("Could not load “{file}”: {error}")
-                        .replace("{file}", &shown)
-                        .replace("{error}", &error.to_string()),
+                Err(error) => crate::show_error(
+                    &models.row,
+                    &tr("Could not load the SOFA file"),
+                    &crate::cause(&error),
                 ),
             }
         });
+    }
+
+    /// Say the SOFA file chosen was not loaded, `body` saying why in words
+    /// and `reason` as the daemon put it, and offer another.
+    fn refuse(self: &Rc<Self>, body: &str, reason: &str) {
+        let models = Rc::downgrade(self);
+        crate::refuse_file(
+            self.row.upcast_ref(),
+            &tr("Could not load the SOFA file"),
+            body,
+            reason,
+            move || {
+                if let Some(models) = models.upgrade() {
+                    models.load();
+                }
+            },
+        );
     }
 
     /// Say `text` in the subtitle, which is markup, and to a screen reader.

@@ -3,7 +3,7 @@
 //! as `*.bigsound.json` files.
 use crate::client::Client;
 use crate::daemon::{Command, State};
-use crate::{announce, cause, show_error, targets, tr};
+use crate::{announce, cause, open_for_daemon, refuse_file, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -17,9 +17,6 @@ use std::rc::{Rc, Weak};
 const PRESET_VERSION: u64 = 7;
 /// The largest SOFA file the daemon reads.
 const SOFA_LIMIT: u64 = 64 << 20;
-/// The largest preset file the daemon reads: 64 KiB and a SOFA file in
-/// base64.
-const PRESET_LIMIT: i64 = 65536 + (SOFA_LIMIT as i64 + 2) / 3 * 4;
 const PATTERN: &str = "*.bigsound.json";
 const EXTENSION: &str = ".bigsound.json";
 
@@ -424,32 +421,13 @@ impl Presets {
                 .basename()
                 .map(|name| name.display().to_string())
                 .unwrap_or_default();
-            let read = async {
-                let size = file
-                    .query_info_future(
-                        "standard::size",
-                        gio::FileQueryInfoFlags::NONE,
-                        glib::Priority::DEFAULT,
-                    )
-                    .await
-                    .ok()?
-                    .size();
-                if size > PRESET_LIMIT {
-                    return None;
-                }
-                // The daemon reads it: a SOFA file in it can be larger than
-                // a D-Bus message.
-                let path = file.path()?;
-                let opened = gio::spawn_blocking(move || std::fs::File::open(path))
-                    .await
-                    .ok()?
-                    .ok()?;
-                Some(zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened)))
-            };
-            let imported = match read.await {
-                Some(opened) => client.import_file(opened).await,
-                None => {
-                    return presets.refuse(&shown, &opener);
+            // The daemon reads the file: a SOFA file in it can be larger than
+            // a D-Bus message. It refuses one too large with the limits.
+            let imported = match open_for_daemon(&file).await {
+                Ok(opened) => client.import_file(opened).await,
+                Err(reason) => {
+                    let body = tr("Could not read “{file}”.").replace("{file}", &shown);
+                    return presets.refuse(&opener, &body, &reason);
                 }
             };
             match imported {
@@ -457,39 +435,32 @@ impl Presets {
                 Ok(name) => opener
                     .activate_action("win.show-preset", Some(&name.to_variant()))
                     .expect("the window has the show-preset action"),
-                Err(error) if invalid_file(&error) => presets.refuse(&shown, &opener),
+                Err(error) if invalid_file(&error) => {
+                    let body =
+                        tr("“{file}” is not a preset BigSound can use.").replace("{file}", &shown);
+                    presets.refuse(&opener, &body, &cause(&error));
+                }
                 Err(error) => show_error(&opener, &tr("Could not import the preset"), &cause(&error)),
             }
         });
     }
 
-    /// Say the file `shown` holds no preset, and offer another.
-    fn refuse(self: &Rc<Self>, shown: &str, opener: &gtk::Widget) {
-        let alert = Alert::new(
-            Some(opener),
-            Some(&tr("Could not import")),
-            Some(
-                &tr("“{file}” is not a BigSound preset or is damaged. Choose another file.")
-                    .replace("{file}", shown),
-            ),
-        );
-        alert.add_response("close", &tr("Close"));
-        alert.add_response("again", &tr("Choose another"));
-        alert.set_response_appearance("again", adw::ResponseAppearance::Suggested);
-        alert.set_default_response(Some("again"));
-        alert.set_close_response("close");
+    /// Say the file chosen was not imported, `body` saying why in words and
+    /// `reason` as the daemon or the system put it, and offer another.
+    fn refuse(self: &Rc<Self>, opener: &gtk::Widget, body: &str, reason: &str) {
         let presets = Rc::downgrade(self);
-        let opener = opener.downgrade();
-        alert.choose(move |response| {
-            let (Some(presets), Some(opener)) = (presets.upgrade(), opener.upgrade()) else {
-                return;
-            };
-            if response == "again" {
-                presets.import(&opener);
-            } else {
-                opener.grab_focus();
-            }
-        });
+        let again = opener.downgrade();
+        refuse_file(
+            opener,
+            &tr("Could not import the preset"),
+            body,
+            reason,
+            move || {
+                if let (Some(presets), Some(opener)) = (presets.upgrade(), again.upgrade()) {
+                    presets.import(&opener);
+                }
+            },
+        );
     }
 
     /// Ask what to export, the settings in use or a preset, then export it.
