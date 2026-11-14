@@ -64,12 +64,6 @@ pub struct State {
     /// through unprocessed.
     #[serde(with = "zbus::as_variant")]
     pub faults: Vec<String>,
-    /// Whether the processed device's limiter is on and its ceiling: the
-    /// controls, or what a Bluetooth device holds them to.
-    #[serde(with = "zbus::as_variant")]
-    pub limiter: bool,
-    #[serde(with = "zbus::as_variant")]
-    pub ceiling_db: f64,
     /// Voice cleanup: `missing`, `not-loaded`, `unavailable`, `off`,
     /// `starting` or `running`.
     #[serde(with = "zbus::as_variant")]
