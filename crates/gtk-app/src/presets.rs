@@ -87,6 +87,108 @@ fn name_problem(state: &State, name: &str, except: &str) -> Option<String> {
     }
 }
 
+/// The field of a preset's name, holding `name`: the entry and, under it,
+/// what is wrong with the name, which describes the entry.
+fn name_field(name: &str) -> (gtk::Box, gtk::Entry, gtk::Label) {
+    let entry = gtk::Entry::builder()
+        .text(name)
+        .max_length(64)
+        .activates_default(true)
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label(&tr("Preset name"))]);
+    let problem = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["caption", "error"])
+        .visible(false)
+        .build();
+    big_gtk_kit::accessible::relate(
+        &entry,
+        gtk::AccessibleRelation::DescribedBy,
+        &[problem.upcast_ref()],
+    );
+    let field = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    field.append(&entry);
+    field.append(&problem);
+    (field, entry, problem)
+}
+
+/// Show `wrong`, what is wrong with the name in `entry`, under it, and mark
+/// the entry invalid; nothing while the name is right.
+fn show_name_problem(entry: &gtk::Entry, problem: &gtk::Label, wrong: Option<&str>) {
+    problem.set_visible(wrong.is_some());
+    problem.set_text(wrong.unwrap_or_default());
+    if wrong.is_some() {
+        entry.add_css_class("error");
+    } else {
+        entry.remove_css_class("error");
+    }
+    entry.update_state(&[gtk::accessible::State::Invalid(if wrong.is_some() {
+        gtk::AccessibleInvalidState::True
+    } else {
+        gtk::AccessibleInvalidState::False
+    })]);
+}
+
+/// What to export: the settings in use, chosen, then each preset of
+/// `names`, as radio rows; each choice's preset name (none for the settings
+/// in use) and its radio.
+fn export_choices(names: &[String]) -> (gtk::Box, Vec<(Option<String>, gtk::CheckButton)>) {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    list.update_property(&[gtk::accessible::Property::Label(&tr("What to export"))]);
+    let mut first: Option<gtk::CheckButton> = None;
+    let mut choices = Vec::new();
+    let preset = gio::ThemedIcon::new(targets::PRESET_ICON);
+    for (name, icon) in std::iter::once((None, targets::equalizer_icon())).chain(
+        names
+            .iter()
+            .map(|name| (Some(name.clone()), preset.clone())),
+    ) {
+        let title = name.clone().unwrap_or_else(|| tr("Current settings"));
+        let check = gtk::CheckButton::builder()
+            .valign(gtk::Align::Center)
+            .build();
+        check.set_group(first.as_ref());
+        if first.is_none() {
+            check.set_active(true);
+        }
+        first.get_or_insert_with(|| check.clone());
+        // A preset's name as it is: a row's title is markup.
+        let row = adw::ActionRow::builder()
+            .title(glib::markup_escape_text(&title))
+            .build();
+        row.add_prefix(
+            &gtk::Image::builder()
+                .gicon(&icon)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        row.add_prefix(&check);
+        row.set_activatable_widget(Some(&check));
+        list.append(&row);
+        choices.push((name, check));
+    }
+    let field = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    field.append(
+        &gtk::Label::builder()
+            .label(tr("What to export"))
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    field.append(&list);
+    (field, choices)
+}
+
 /// The first "My preset N" no profile takes.
 fn next_name(state: &State) -> String {
     (1..)
@@ -196,29 +298,7 @@ impl Presets {
         done: impl FnOnce(String) + 'static,
     ) {
         let alert = Alert::new(Some(opener), Some(heading), body);
-        let entry = gtk::Entry::builder()
-            .text(name)
-            .max_length(64)
-            .activates_default(true)
-            .build();
-        entry.update_property(&[gtk::accessible::Property::Label(&tr("Preset name"))]);
-        let problem = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "error"])
-            .visible(false)
-            .build();
-        big_gtk_kit::accessible::relate(
-            &entry,
-            gtk::AccessibleRelation::DescribedBy,
-            &[problem.upcast_ref()],
-        );
-        let field = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .build();
-        field.append(&entry);
-        field.append(&problem);
+        let (field, entry, problem) = name_field(name);
         alert.set_extra_child(Some(&field));
         alert.add_response("cancel", &tr("Cancel"));
         alert.add_response("accept", accept);
@@ -229,21 +309,10 @@ impl Presets {
         let weak = alert.downgrade();
         entry.connect_changed(move |entry| {
             let wrong = name_problem(&state.borrow(), &entry.text(), &except_name);
-            problem.set_visible(wrong.is_some());
-            problem.set_text(wrong.as_deref().unwrap_or_default());
             if let Some(alert) = weak.upgrade() {
                 alert.set_response_enabled("accept", wrong.is_none());
             }
-            if wrong.is_some() {
-                entry.add_css_class("error");
-            } else {
-                entry.remove_css_class("error");
-            }
-            entry.update_state(&[gtk::accessible::State::Invalid(if wrong.is_some() {
-                gtk::AccessibleInvalidState::True
-            } else {
-                gtk::AccessibleInvalidState::False
-            })]);
+            show_name_problem(entry, &problem, wrong.as_deref());
         });
         let opener = opener.downgrade();
         alert.connect_closed(move |_| {
@@ -454,54 +523,8 @@ impl Presets {
             return self.export(None, opener);
         }
         let alert = Alert::new(Some(opener), Some(&tr("Export preset")), None);
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .build();
-        list.update_property(&[gtk::accessible::Property::Label(&tr("What to export"))]);
-        let mut first: Option<gtk::CheckButton> = None;
-        let mut choices = Vec::new();
-        let preset = gio::ThemedIcon::new(targets::PRESET_ICON);
-        for (name, icon) in std::iter::once((None, targets::equalizer_icon())).chain(
-            names
-                .iter()
-                .map(|name| (Some(name.clone()), preset.clone())),
-        ) {
-            let title = name.clone().unwrap_or_else(|| tr("Current settings"));
-            let check = gtk::CheckButton::builder()
-                .valign(gtk::Align::Center)
-                .build();
-            check.set_group(first.as_ref());
-            if first.is_none() {
-                check.set_active(true);
-            }
-            first.get_or_insert_with(|| check.clone());
-            // A preset's name as it is: a row's title is markup.
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&title))
-                .build();
-            row.add_prefix(
-                &gtk::Image::builder()
-                    .gicon(&icon)
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build(),
-            );
-            row.add_prefix(&check);
-            row.set_activatable_widget(Some(&check));
-            list.append(&row);
-            choices.push((name, check));
-        }
-        let heading = gtk::Label::builder()
-            .label(tr("What to export"))
-            .xalign(0.0)
-            .css_classes(["heading"])
-            .build();
-        let field = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .build();
-        field.append(&heading);
-        field.append(&list);
+        let (field, choices) = export_choices(&names);
+        let first = choices.first().map(|(_, check)| check.clone());
         alert.set_extra_child(Some(&field));
         alert.add_response("cancel", &tr("Cancel"));
         alert.add_response("export", &tr("Export"));
