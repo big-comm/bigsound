@@ -71,10 +71,6 @@ pub struct State {
     /// `enabled` stays what the person chose.
     #[serde(with = "zbus::as_variant")]
     pub pipewire_error: String,
-    /// WirePlumber runs BigSound's configuration, without which no device
-    /// is processed.
-    #[serde(with = "zbus::as_variant")]
-    pub configuration_loaded: bool,
     /// The graph of the device in use has run with BigSound's controls: a
     /// graph starts with the first sound the device plays.
     #[serde(with = "zbus::as_variant")]

@@ -15,7 +15,9 @@ pub enum Running {
     /// On, and the system output is not a sound card or Bluetooth device.
     NoDevice,
     /// On, and WirePlumber does not run BigSound's configuration, so no
-    /// device is processed.
+    /// device is processed. Known from the voice state, which says so only
+    /// once the daemon has read PipeWire and found the configuration
+    /// missing; before that the configuration is unknown, not missing.
     NotLoaded,
     /// The last change did not reach PipeWire.
     Failed,
@@ -27,7 +29,7 @@ impl Running {
             Running::Failed
         } else if !state.enabled {
             Running::Off
-        } else if !state.configuration_loaded {
+        } else if state.voice == "not-loaded" {
             Running::NotLoaded
         } else if state.device.is_empty() {
             Running::NoDevice
@@ -99,7 +101,7 @@ mod tests {
     fn live() -> State {
         State {
             enabled: true,
-            configuration_loaded: true,
+            voice: "off".into(),
             device: "alsa_output.pci-0000_00_1f.3.analog-stereo".into(),
             live: true,
             ..State::default()
@@ -134,15 +136,26 @@ mod tests {
             ),
             (
                 State {
-                    configuration_loaded: false,
+                    voice: "not-loaded".into(),
                     live: false,
                     ..live()
                 },
                 Running::NotLoaded,
             ),
+            // Before the daemon has read PipeWire the configuration is
+            // unknown, not missing.
+            (
+                State {
+                    voice: String::new(),
+                    live: false,
+                    ..live()
+                },
+                Running::Waiting,
+            ),
             (
                 State {
                     pipewire_error: "pw-cli: no such node".into(),
+                    voice: "not-loaded".into(),
                     ..live()
                 },
                 Running::Failed,
