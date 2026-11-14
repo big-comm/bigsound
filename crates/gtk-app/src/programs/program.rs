@@ -1,7 +1,8 @@
 //! One program in Programas: a playing or recording stream as a mixer strip.
 //! Its tools are play/pause when a media player matches it, where it plays
 //! (or records from), Voz on a playing one and Canais; with Voz on, the mark
-//! under it remembers Voz for the program.
+//! under it remembers Voz for the program, and it stays while the program
+//! is remembered.
 use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
 use crate::audio::Audio;
 use crate::client::send;
@@ -301,8 +302,12 @@ impl Program {
                 send(&client, keep, Command::VoiceProgram(name, true));
                 return;
             }
-            // Forgetting the program keeps Voz on for this stream.
-            if let Some(serial) = program.serial.get() {
+            // Forgetting the program keeps Voz as it is for this stream.
+            let voiced = program
+                .voice
+                .as_ref()
+                .is_some_and(|(voice, _)| voice.is_active());
+            if let Some(serial) = program.serial.get().filter(|_| voiced) {
                 send(&client, keep, Command::VoiceStream(serial, true));
             }
             send(&client, keep, Command::VoiceProgram(name, false));
@@ -396,7 +401,9 @@ impl Program {
                 tr("Reduces noise, music and background sounds in this program")
             )));
         }
-        let keeps = !self.recording && usable && cleaned && !program.is_empty();
+        // While the program is remembered the mark stays, so it can be
+        // forgotten even with Voz off or unusable.
+        let keeps = !self.recording && !program.is_empty() && (usable && cleaned || remembered);
         if keeps {
             let browser = BROWSERS.contains(&program.as_str());
             let (text, tip) = if browser {
