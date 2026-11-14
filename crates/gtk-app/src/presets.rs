@@ -1,6 +1,6 @@
 //! Presets: saving the settings in use under a name, renaming, deleting
-//! with undo, and moving presets in and out of the computer as
-//! `*.bigsound.json` files.
+//! once the person confirms, and moving presets in and out of the computer
+//! as `*.bigsound.json` files.
 use crate::client::Client;
 use crate::daemon::{Command, State};
 use crate::{cause, show_error, targets, tr};
@@ -210,7 +210,7 @@ impl Presets {
                 match action {
                     "rename" => presets.rename(&name, opener),
                     "export" => presets.export(Some(name.clone()), opener),
-                    _ => presets.delete(&name),
+                    _ => presets.delete(&name, opener),
                 }
             });
             group.add_action(&entry);
@@ -369,59 +369,40 @@ impl Presets {
         );
     }
 
-    /// Delete preset `name` without asking; the toast offers Undo, which
-    /// imports it again. A preset in use leaves its device on the target
-    /// it was saved from.
-    fn delete(self: &Rc<Self>, name: &str) {
-        let Some(client) = self.client.upgrade() else {
+    /// Ask over `opener` before deleting preset `name`, which cannot be
+    /// undone, then delete it. The daemon moves a device playing it to the
+    /// target it was saved from.
+    fn delete(&self, name: &str, opener: &gtk::Widget) {
+        // Errors show on the window: the tile and its menu go with the preset.
+        let Some(window) = opener.root() else {
             return;
         };
-        let presets = Rc::downgrade(self);
-        // Errors show on the window: the tile and its menu go with the preset.
-        let widget = self.toasts.clone();
-        let name = name.to_string();
-        glib::spawn_future_local(async move {
-            let json = match client.profile(&name).await {
-                Ok(json) => json,
-                Err(error) => {
-                    return show_error(&widget, &tr("Could not delete the preset"), &cause(&error));
+        let alert = Alert::new(
+            Some(opener),
+            Some(&tr("Delete “{name}”?").replace("{name}", name)),
+            Some(&tr("Its settings are lost.")),
+        );
+        alert.add_response("cancel", &tr("Cancel"));
+        alert.add_response("delete", &tr("Delete"));
+        alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        alert.set_default_response(Some("cancel"));
+        alert.set_close_response("cancel");
+        let (client, name, opener) = (self.client.clone(), name.to_string(), opener.downgrade());
+        alert.choose(move |response| {
+            if response != "delete" {
+                if let Some(opener) = opener.upgrade() {
+                    opener.grab_focus();
                 }
-            };
-            let Some(presets) = presets.upgrade() else {
+                return;
+            }
+            let Some(client) = client.upgrade() else {
                 return;
             };
-            let mut commands = vec![Command::DeleteProfile(name.clone())];
-            if presets.state.borrow().profile == name {
-                let base = serde_json::from_str::<serde_json::Value>(&json)
-                    .ok()
-                    .and_then(|profile| profile["base"].as_str().and_then(targets::of_base))
-                    .map(|target| target.profile);
-                commands.push(base.map_or(Command::Automatic, |profile| {
-                    Command::Profile(profile.to_string())
-                }));
-            }
-            if let Err(error) = client.call(commands).await {
-                return show_error(&widget, &tr("Could not delete the preset"), &cause(&error));
-            }
-            let toast = adw::Toast::builder()
-                .title(glib::markup_escape_text(
-                    &tr("“{name}” deleted").replace("{name}", &name),
-                ))
-                .button_label(tr("Undo"))
-                .build();
-            let (client, widget) = (Rc::downgrade(&client), widget.downgrade());
-            toast.connect_button_clicked(move |_| {
-                let (Some(client), Some(widget)) = (client.upgrade(), widget.upgrade()) else {
-                    return;
-                };
-                let json = json.clone();
-                glib::spawn_future_local(async move {
-                    if let Err(error) = client.import(&json).await {
-                        show_error(&widget, &tr("Could not restore the preset"), &cause(&error));
-                    }
-                });
+            glib::spawn_future_local(async move {
+                if let Err(error) = client.call(vec![Command::DeleteProfile(name)]).await {
+                    show_error(&window, &tr("Could not delete the preset"), &cause(&error));
+                }
             });
-            presets.toasts.add_toast(toast);
         });
     }
 

@@ -205,11 +205,6 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
     }
 }
 
-/// Add the preset a file holds; the daemon answers with the name it took.
-pub async fn import_profile(proxy: &Proxy<'_>, json: &str) -> zbus::Result<String> {
-    proxy.call("ImportProfile", &(json,)).await
-}
-
 /// Make the SOFA file at `path` a head model and play it; its id.
 pub async fn load_head_model(proxy: &Proxy<'_>, path: &str) -> zbus::Result<String> {
     proxy.call("LoadHeadModel", &(path,)).await

@@ -892,8 +892,7 @@ mod tests {
                 serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
             let name = profile["name"].as_str().unwrap();
             let target = targets::of_profile(name).unwrap();
-            assert_eq!(profile["base"], target.base, "{name}");
-            found.push(target.base);
+            found.push(target.profile);
             for (param, _, _, min, max, step, factor, _) in DETAILED {
                 let shown = profile["params"][param].as_f64().unwrap() * factor;
                 let steps = (shown - min) / step;
@@ -902,8 +901,8 @@ mod tests {
             }
         }
         found.sort_unstable();
-        let mut bases = targets::TARGETS.map(|target| target.base);
-        bases.sort_unstable();
-        assert_eq!(found, bases);
+        let mut profiles = targets::TARGETS.map(|target| target.profile);
+        profiles.sort_unstable();
+        assert_eq!(found, profiles);
     }
 }

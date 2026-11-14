@@ -240,12 +240,6 @@ impl Client {
         daemon::profile(&self.connected()?, name).await
     }
 
-    /// Add the preset `json` holds; the name it took.
-    pub async fn import(&self, json: &str) -> zbus::Result<String> {
-        self.settled().await;
-        daemon::import_profile(&self.connected()?, json).await
-    }
-
     /// Make the SOFA file at `path` a head model and play it, after the
     /// queued writes; its id.
     pub async fn load_head_model(&self, path: &str) -> zbus::Result<String> {
