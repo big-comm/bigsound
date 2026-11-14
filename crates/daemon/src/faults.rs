@@ -1,5 +1,8 @@
 //! The plugins' fault files (see `ladspa-wrapper`): a failed instance keeps
 //! one in `$XDG_RUNTIME_DIR/bigsound/faults` until its graph reloads.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::state_files::read_regular_file;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};

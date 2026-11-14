@@ -1,6 +1,9 @@
 //! Reconciling: bringing PipeWire in line with the daemon after events,
 //! the graphs' head models and controls, and the thread that runs one
 //! reconcile for each burst of events.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::controls::{
     all_values, control_pod, device_values, differing_controls, internal_values, needs_push,
     with_defaults, HRTF_MODE,

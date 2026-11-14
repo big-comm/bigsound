@@ -1,5 +1,8 @@
 //! The head model the HRTF stage plays: a bundled one or a SOFA file the
 //! person loaded (see `heads.rs`), and how profiles name it.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::heads;
 use serde::{Deserialize, Serialize};
 

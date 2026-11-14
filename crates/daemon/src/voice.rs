@@ -7,6 +7,9 @@
 //! into the `bigsound` metadata and `voice-cleanup.lua` reads them when
 //! WirePlumber links a stream. A move through the default metadata would be
 //! remembered per application, and every tab of the browser would follow.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::command::{checked_output, tool};
 use crate::pulse::Stream;
 use crate::service_inner::{lock, ServiceInner};

@@ -1,6 +1,9 @@
 //! Profiles: named bundles of control values with the device patterns
 //! Automático matches, loaded from the system and user directories, their
 //! format versions, and what a device plays.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::controls::{control_value, FIXED_RELEASE, HRTF_MODE, LIMITER, PARAMS};
 use crate::head_model::Hrtf;
 use crate::state_files::{load_state, user_profiles_dir};

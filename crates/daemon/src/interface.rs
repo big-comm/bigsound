@@ -1,5 +1,8 @@
 //! The D-Bus interface `com.bigcommunity.BigSound1` and the thread that
 //! announces its state changes.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::controls::{depth, resolve_internal, DEPTH, PARAMS};
 use crate::get_state::State;
 use crate::head_model::HeadModel;

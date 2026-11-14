@@ -1,6 +1,9 @@
 //! Every program the daemon starts goes through here: its time and output
 //! are bounded, so a stalled audio server cannot hang D-Bus, and it inherits
 //! no descriptor besides its standard streams.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use anyhow::{bail, Context, Result};
 use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;

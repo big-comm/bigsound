@@ -1,5 +1,8 @@
 //! The per-user state files under `$XDG_CONFIG_HOME/bigsound`, and the
 //! bounded read and atomic write every file the daemon keeps goes through.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::service_inner::{lock, ServiceInner};
 use crate::{adjustments, voice};
 use anyhow::{Context, Result};

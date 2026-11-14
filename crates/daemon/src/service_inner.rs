@@ -1,5 +1,8 @@
 //! The daemon's state behind the D-Bus interface, its locks, and the
 //! changes a client asks for: controls, profiles, head models, on/off.
+
+// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+
 use crate::controls::{
     all_values, control_value, depth_controls, device_values, internal_values, with_defaults,
     DEPTH, HRTF_MODE, LIMITER,

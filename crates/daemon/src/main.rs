@@ -32,7 +32,8 @@
 //! - `profiles`: profiles, their format versions and what a device plays;
 //! - `presets`: the user presets and their file format;
 //! - `head_model`, `heads`, `sofa`, `hrir`: the HRTF head models, SOFA files
-//!   loaded and the impulse responses built from them;
+//!   loaded and the impulse responses built from them; `confine`, the
+//!   Landlock confinement of the child that reads a SOFA file;
 //! - `adjustments`, `state_files`: what is remembered per device and the
 //!   files that keep the per-user state;
 //! - `pulse`, `pipewire`, `voice`, `command`: the outputs as Pulse reports
