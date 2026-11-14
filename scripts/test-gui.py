@@ -105,8 +105,8 @@ def stand_in_microphone(work):
 
 
 def accessibles(name, role, showing=True):
-    """The app's elements named `name` with `role`, only those on screen
-    unless `showing` is false."""
+    """The app's elements named `name` (any name when it is None) with
+    `role`, only those on screen unless `showing` is false."""
     desktop = Atspi.get_desktop(0)
     stack = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
     while stack:
@@ -117,7 +117,7 @@ def accessibles(name, role, showing=True):
             if showing and node.get_role() != Atspi.Role.APPLICATION \
                     and not node.get_state_set().contains(Atspi.StateType.SHOWING):
                 continue
-            if node.get_name() == name and node.get_role_name() == role:
+            if name in (None, node.get_name()) and node.get_role_name() == role:
                 yield node
             stack.extend(node.get_child_at_index(i) for i in range(node.get_child_count()))
         except GLib.Error:
@@ -603,7 +603,10 @@ def depth_controls(gui):
     scroll_to(accessible('Modelo de cabeça (HRTF)', 'combo box'))
     captures.append(shot('advanced-angles'))
     view('processing-view')
-    press('Restaurar', 'button')
+    restore = wait_for(lambda: next((node for node in accessibles(None, 'button')
+                                     if node.get_name().startswith('Restaurar os ajustes de ')), None),
+                       'Restaurar named after the optimization')
+    assert restore.get_action_iface().do_action(0), 'Restaurar'
     wait_for(lambda: [control(name) for name in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation')]
              == [1, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Restaurar')
     wait_for(lambda: accessible('Ajustado por você', 'label') is None, 'the profile as it is')
