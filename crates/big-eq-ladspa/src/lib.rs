@@ -1,8 +1,5 @@
 //! LADSPA wrapper for BigEq: stereo plugin (2 in / 2 out), six gains.
 
-#![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
-
 use big_eq::{EqProcessor, BANDS, MAX_GAIN_DB};
 use ladspa_wrapper::{
     c_char, c_ulong, c_void, CCharPtrArray, Descriptor, Plugin, PortRangeHint, Ports,

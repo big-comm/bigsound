@@ -31,9 +31,6 @@
 //! the underlying `&[u8]` byte literals alive for the lifetime of the
 //! library, which `static` storage already guarantees.
 
-#![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
-
 pub use std::ffi::c_ulong;
 pub use std::os::raw::{c_char, c_void};
 

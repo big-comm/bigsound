@@ -1,8 +1,5 @@
 //! LADSPA wrapper for BigClarity: mono plugin (one instance per channel).
 
-#![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
-
 use big_clarity::{ClarityParams, ClarityProcessor};
 use ladspa_wrapper::{
     c_char, c_ulong, c_void, CCharPtrArray, Descriptor, Plugin, PortRangeHint, Ports,

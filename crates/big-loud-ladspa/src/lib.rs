@@ -5,9 +5,6 @@
 //! `release_ms` sets the limiter release; `limiter` off leaves the peaks
 //! as they are.
 
-#![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
-
 use big_loud::{LoudnessParams, LoudnessProcessor};
 use ladspa_wrapper::{
     c_char, c_ulong, c_void, CCharPtrArray, Descriptor, Plugin, PortRangeHint, Ports,
