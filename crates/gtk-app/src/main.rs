@@ -1,9 +1,27 @@
-//! BigSound GTK4 + libadwaita frontend.
+//! `bigsound-app`, BigSound's GTK 4 + libadwaita window.
 //!
 //! A sidebar of pages, each with its state as the subtitle, beside the page
 //! chosen; a status page until the daemon answers. The window opens at
-//! once; D-Bus calls are async on the main context, writes are serialized
-//! and slider bursts coalesced.
+//! once.
+//!
+//! Two sources feed it. Audio processing goes through the BigSound daemon
+//! over D-Bus: D-Bus calls are async on the main context, writes are
+//! serialized and slider bursts coalesced. The mixer pages read and change
+//! PipeWire directly through `bigsound-audio`, without the daemon.
+//!
+//! Modules:
+//!
+//! - `daemon`, `client`: the daemon's D-Bus API and the connection that
+//!   follows its state, queues writes and shows the status page;
+//! - `processing`, `advanced`, `controls`, `targets`, `presets`: the
+//!   Processamento de áudio page, its advanced settings and equalizer, the
+//!   sliders and switches of the chain, the optimizations offered, and
+//!   saving, importing and exporting presets;
+//! - `audio`, `mixer`, `naming`, `choices`: the PipeWire graph on the main
+//!   loop, the mixer strip every volume is drawn with, how devices read,
+//!   and dropdowns whose choices can be unavailable;
+//! - `programs`, `mpris`: Programas and what media players say they play;
+//! - `devices`, `cards`: Saída and Entrada, and Placas e perfis.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -250,7 +268,6 @@ fn about_dialog() -> adw::AboutDialog {
             "Benjamin Bauer (1961) — stereo crossfeed (BigCross)",
             "Robert Bristow-Johnson — RBJ biquad cookbook (all filters)",
             "SADIE II, University of York — KU100 and KEMAR HRTF measurements (Apache-2.0)",
-            "Linkwitz-Riley — crossover phase coherence",
         ],
     );
     about.add_credit_section(
