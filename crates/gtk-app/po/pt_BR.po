@@ -125,6 +125,27 @@ msgstr "Medições usadas em Natural e Intensa. Ao trocar, o som pausa por um in
 msgid "Neumann KU100 (default)"
 msgstr "Neumann KU100 (padrão)"
 
+msgid "Speaker angle"
+msgstr "Abertura"
+
+msgid "How far to each side of the front the virtual speakers stand: wider opens the stage. Changing it pauses the sound for a moment."
+msgstr "Quanto as caixas virtuais se abrem para cada lado da frente: mais abertas, o palco fica mais largo. Ao mudar, o som pausa por um instante."
+
+msgid "Speaker height"
+msgstr "Altura"
+
+msgid "How far above or below your ears the virtual speakers stand. Changing it pauses the sound for a moment."
+msgstr "Quanto acima ou abaixo dos seus ouvidos ficam as caixas virtuais. Ao mudar, o som pausa por um instante."
+
+msgid "Speaker angle and height apply with Natural or Intense depth"
+msgstr "Abertura e altura valem com a profundidade Natural ou Intensa"
+
+msgid "Loading the sound at the new angle"
+msgstr "Carregando o som no novo ângulo"
+
+msgid "Could not move the virtual speakers"
+msgstr "Não foi possível mover as caixas virtuais"
+
 msgid "Equalizer"
 msgstr "Equalizador"
 
@@ -903,6 +924,15 @@ msgstr "Meus presets"
 
 msgid "Sound with depth"
 msgstr "Som com profundidade"
+
+msgid "Amount"
+msgstr "Quantidade"
+
+msgid "How far the sound moves out of your head: the direct sound mixed with the virtual speakers"
+msgstr "Quanto o som sai da cabeça: o som direto misturado às caixas virtuais"
+
+msgid "Amount of depth"
+msgstr "Quantidade de profundidade"
 
 msgid "Quick adjustments"
 msgstr "Ajustes rápidos"
