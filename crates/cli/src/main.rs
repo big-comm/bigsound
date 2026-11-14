@@ -141,7 +141,8 @@ enum ProfileCmd {
     Apply { name: String },
     /// Play what Automático picks on the device in use
     Auto,
-    /// Snapshot the current parameter cache into a user preset
+    /// Save the settings in use as a preset, without choosing it for the
+    /// device in use (`profile apply` does)
     Save { name: String },
     /// Rename a user preset
     Rename { old: String, new: String },
@@ -470,7 +471,10 @@ async fn profile(cmd: ProfileCmd) -> Result<()> {
         }
         ProfileCmd::Save { name } => {
             call::<_, ()>("SaveProfile", &(&name,)).await?;
-            println!("saved current params as profile '{name}'");
+            println!(
+                "saved preset '{name}' from the settings in use; not applied: \
+                 run bigsound profile apply '{name}' to choose it for this device"
+            );
         }
         ProfileCmd::Delete { name } => {
             call::<_, ()>("DeleteProfile", &(&name,)).await?;
