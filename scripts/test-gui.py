@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Capture the real GTK pages with a private PipeWire session and daemon.
 
-Runs inside a hidden Wayland session at least 1200x1000 logical pixels
-(`gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py`), which
-brings a private compositor, session bus and accessibility bus. The
-harness adds private XDG directories, PipeWire, WirePlumber, pipewire-pulse
-and the BigSound daemon, so nothing reaches the person's display or audio.
+Runs inside a hidden Wayland session at least 1200x1000 logical pixels, with
+a private compositor, session bus and accessibility bus; docs/VALIDATION.md
+(Native high-resolution GUI captures) says how to start one. The harness
+adds test-routing.py's private audio session, XDG directories and the
+BigSound daemon, so nothing reaches the person's display or audio.
 """
 import argparse
+import functools
 import hashlib
 import importlib.util
 import json
@@ -25,24 +26,20 @@ import gi
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi, GLib
 
+spec = importlib.util.spec_from_file_location('test_routing', Path(__file__).with_name('test-routing.py'))
+routing = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(routing)
+
 APP_ID = 'com.bigcommunity.BigSound'
 SINK = 'alsa_output.fake_internal.analog-stereo'
 SOURCE = 'alsa_input.fake_internal.analog-stereo'
 HDMI = 'alsa_output.fake_hdmi.hdmi-stereo'
 BLUETOOTH = 'bluez_output.fake_bluetooth.1'
 
-
-def wait_for(predicate, description):
-    deadline = time.monotonic() + 20
-    while time.monotonic() < deadline:
-        try:
-            result = predicate()
-            if result:
-                return result
-        except (OSError, ValueError, KeyError, AssertionError, RuntimeError, StopIteration, AttributeError):
-            pass
-        time.sleep(.1)
-    raise RuntimeError('Timed out: ' + description)
+# An accessible or a graph object the page has not made yet raises one of
+# these; the wait goes on.
+wait_for = functools.partial(routing.wait_for, seconds=20, transient=(
+    OSError, ValueError, KeyError, AssertionError, RuntimeError, StopIteration, AttributeError))
 
 
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
@@ -94,7 +91,7 @@ loop.run()
 '''
 
 
-def stand_in_microphone(routing, work):
+def stand_in_microphone(work):
     """The microphone app's command line, as the routing test fakes it: its
     output filter is a null sink, and nothing reaches the person's own."""
     bin_dir = work / 'bin'
@@ -175,19 +172,6 @@ def mixer_pages(run, view, shot):
         routes = card(description)['info']['params'].get('Route', [])
         return next(r['props'] for r in routes if r['name'] == socket)
 
-    def node_props(name):
-        node = next(o for o in objects() if o['type'].endswith('Node')
-                    and o['info']['props'].get('node.name') == name)
-        return node['info']['params']['Props'][0]
-
-    def metadata(name, key):
-        for o in objects():
-            if o['type'].endswith('Metadata') and o['props'].get('metadata.name') == name:
-                for entry in o.get('metadata') or []:
-                    if entry['key'] == key:
-                        return entry['value']
-        return None
-
     def tone():
         found = objects()
         names = {o['id']: o['info']['props'].get('node.name') for o in found if o['type'].endswith('Node')}
@@ -204,7 +188,9 @@ def mixer_pages(run, view, shot):
     captures.append(shot('output'))
     # The radio follows the device in use. GTK gives a radio no accessible
     # action, so choosing one is checked with the pointer, by hand.
-    checked = lambda name: accessible(name, 'radio button').get_state_set().contains(Atspi.StateType.CHECKED)
+    def checked(name):
+        return accessible(name, 'radio button').get_state_set().contains(Atspi.StateType.CHECKED)
+
     run(['pactl', 'set-default-sink', HDMI])
     wait_for(lambda: checked('Usar TV ou monitor') and not checked('Usar Alto-falantes'), 'TV in use')
     run(['pactl', 'set-default-sink', SINK])
@@ -247,23 +233,34 @@ def mixer_pages(run, view, shot):
     wait_for(lambda: tone() == {('RL', HDMI_SURROUND)}, 'tone on the rear left only')
     captures.append(shot('output-test'))
     wait_for(lambda: not tone(), 'tone over')
+    return captures
 
-    # Settings for every device, through WirePlumber's own.
+
+def settings_and_input(run, view, shot):
+    """Placas e perfis' settings for every device, written to WirePlumber's
+    own, and the Entrada page."""
+    def setting(key):
+        for o in json.loads(run(['pw-dump'])):
+            if o['type'].endswith('Metadata') and o['props'].get('metadata.name') == 'sm-settings':
+                for entry in o.get('metadata') or []:
+                    if entry['key'] == key:
+                        return entry['value']
+        return None
+
     view('cards-view')
     for key, name in [('node.features.audio.mono', 'Todas as saídas em mono'),
                       ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do Bluetooth sozinho')]:
-        before = metadata('sm-settings', key)
+        before = setting(key)
         press(name, 'switch')
-        wait_for(lambda: metadata('sm-settings', key) is (not before), name)
+        wait_for(lambda: setting(key) is (not before), name)
         press(name, 'switch')
-        wait_for(lambda: metadata('sm-settings', key) is before, name + ' back')
+        wait_for(lambda: setting(key) is before, name + ' back')
 
     # Entrada. What each output plays sits in a collapsed expander, which
     # offers a screen reader no action; its strips are checked by hand.
     view('input-view')
     wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'microphone strip')
-    captures.append(shot('input'))
-    return captures
+    return [shot('input')]
 
 
 def programs_page(run, view, shot, start, work):
@@ -380,8 +377,19 @@ def programs_page(run, view, shot, start, work):
     # MPRIS: pausing the player from its strip.
     press('Pausar Rádio', 'button')
     wait_for(lambda: accessible('Tocar Rádio', 'button'), 'the player paused')
+    return captures
 
-    # Voz: the game through the voice filter, the filter's settings, and Undo.
+
+def voice_on_program(run, shot, work):
+    """Voz on Programas: the game through the voice filter, the filter's
+    settings, and Undo."""
+    def linked_to(stream, sink):
+        found = json.loads(run(['pw-dump']))
+        names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
+        return any(o['type'].endswith('Link')
+                   and names.get(o['info']['output-node-id'], {}).get('application.name') == stream
+                   and names.get(o['info']['input-node-id'], {}).get('node.name') == sink for o in found)
+
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: linked_to('Jogo', 'output-biglinux'), 'the game in the voice filter')
     wait_for(lambda: accessible('Sempre no Jogo', 'check box'), 'the mark that remembers Voz')
@@ -392,7 +400,7 @@ def programs_page(run, view, shot, start, work):
     # What the microphone app reports comes back to the page.
     wait_for(lambda: accessible('Máxima', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
              'Máxima shown')
-    captures.append(shot('programs-voice'))
+    captures = [shot('programs-voice')]
     press('Destacar a voz em Jogo', 'toggle button')
     press('Desfazer', 'button')
     wait_for(lambda: pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz back on')
@@ -401,163 +409,169 @@ def programs_page(run, view, shot, start, work):
     return captures
 
 
+class Gui:
+    """The app in the private session: commands, page views and captures."""
+
+    def __init__(self, session, capture, theme):
+        self.session, self.capture, self.theme = session, capture, theme
+
+    def run(self, argv):
+        return self.session.run(*argv).strip()
+
+    def cli(self, *arguments):
+        return self.run([str(self.session.target / 'bigsound'), *arguments])
+
+    def view(self, action):
+        self.run(['gapplication', 'action', APP_ID, action])
+        time.sleep(.8)
+
+    def shot(self, name):
+        path = self.capture / f'{name}-{self.theme}.png'
+        self.run(['big-shot', '--fullscreen', '--no-pointer', '-o', str(path)])
+        unnamed = unnamed_controls()
+        assert not unnamed, (name, unnamed)
+        return path
+
+
+def prepare(source, target, work, theme):
+    """The private session for the app: audio, XDG directories, the stand-in
+    microphone app, BigSound's profiles, its catalog and its icons."""
+    for d in ('config', 'data', 'cache', 'state'):
+        (work / d).mkdir(mode=0o700)
+    # The compositor's socket lives in the session's own runtime directory.
+    wayland = Path(os.environ['WAYLAND_DISPLAY'])
+    if not wayland.is_absolute():
+        wayland = Path(os.environ['XDG_RUNTIME_DIR']) / wayland
+    session = routing.AudioSession(target, source, work, XDG_CACHE_HOME=str(work / 'cache'),
+                                   LC_ALL='pt_BR.UTF-8', LANGUAGE='pt_BR', ADW_DEBUG_COLOR_SCHEME='prefer-' + theme,
+                                   GSETTINGS_BACKEND='memory', GTK_USE_PORTAL='0', GIO_USE_VFS='local',
+                                   WAYLAND_DISPLAY=str(wayland))
+    session.env['PATH'] = f"{stand_in_microphone(work)}:{session.env['PATH']}"
+    profiles = work / 'config/bigsound/profiles'
+    profiles.mkdir(parents=True)
+    for f in (source / 'crates/daemon/data/profiles').glob('*.json'):
+        shutil.copyfile(f, profiles / f.name)
+    catalog = work / 'data/locale/pt_BR/LC_MESSAGES/bigsound.mo'
+    catalog.parent.mkdir(parents=True)
+    subprocess.run(['msgfmt', '--check', '-o', str(catalog), str(source / 'crates/gtk-app/po/pt_BR.po')], check=True)
+    for kind, file in [('scalable', 'com.bigcommunity.BigSound.svg'), ('symbolic', 'com.bigcommunity.BigSound-symbolic.svg')]:
+        dest = work / 'data/icons/hicolor' / kind / 'apps' / file
+        dest.parent.mkdir(parents=True)
+        shutil.copyfile(source / 'crates/gtk-app/data/icons' / file, dest)
+    (work / 'data/icons/hicolor/index.theme').write_text('[Icon Theme]\nName=BigSound test\nDirectories=scalable/apps,symbolic/apps\n[scalable/apps]\nSize=128\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Applications\n[symbolic/apps]\nSize=16\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Applications\n')
+    return session
+
+
+def start_app(gui, source, work):
+    """Audio with three fake sound cards, the daemon and the window; returns the daemon and the app."""
+    session, run = gui.session, gui.run
+    session.start_audio()
+    # Sound cards with profiles and sockets: an internal card, a
+    # graphics card's HDMI and a Bluetooth headphone.
+    fake_card = work / 'fake-card'
+    subprocess.run(['cc', '-std=gnu11', '-O1', '-o', str(fake_card), str(source / 'scripts/fake-card.c')]
+                   + run(['pkg-config', '--cflags', '--libs', 'libpipewire-0.3']).split(), check=True)
+    for kind in ('internal', 'hdmi', 'bluetooth'):
+        session.start([str(fake_card), kind], 'card-' + kind)
+    wait_for(lambda: all(name in run(['pactl', 'list', 'short', 'sinks']) for name in (SINK, HDMI, BLUETOOTH)), 'output devices')
+    # WirePlumber takes the default only once its metadata exists.
+    wait_for(lambda: run(['pactl', 'set-default-sink', SINK]) == '', 'default output')
+    wait_for(lambda: run(['pactl', 'set-default-source', SOURCE]) == '', 'default input')
+    daemon = session.start([str(session.target / 'bigsound-daemon')], 'daemon')
+    wait_for(lambda: session.call(str(session.target / 'bigsound'), 'list').returncode == 0, 'audio daemon')
+    gui.cli('profile', 'apply', 'BigSound')
+    app = session.start([str(session.target / 'bigsound-app')], 'app')
+    wait_for(lambda: run(['gapplication', 'action', APP_ID, 'processing-view']) == '', 'GTK window')
+    time.sleep(2)
+    return daemon, app
+
+
+def processing_pages(gui, work):
+    """Processamento de áudio, Ajustes avançados with its head models,
+    Equalizador and a chosen profile; returns the captures."""
+    cli, view, shot = gui.cli, gui.view, gui.shot
+    captures = [shot('processing')]
+    view('advanced-view')
+    captures.append(shot('advanced'))
+    # Modelo de cabeça shows the model the daemon plays.
+    assert accessible('Modelo de cabeça (HRTF)', 'combo box')
+    cli('head-model', 'KEMAR')
+    wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
+    cli('head-model', 'Neumann KU100')
+    wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown')
+    # A SOFA file loaded is a model of its own, here SADIE II D2 when
+    # BIGSOUND_SADIE_DIR holds it (36 MB, not in the repository).
+    d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
+    if d2.is_file():
+        mine = work / 'minha-cabeca.sofa'
+        shutil.copyfile(d2, mine)
+        gui.run(['gdbus', 'call', '--session', '--dest', 'com.bigcommunity.BigSound1',
+                 '--object-path', '/com/bigcommunity/BigSound1',
+                 '--method', 'com.bigcommunity.BigSound1.LoadHeadModel', str(mine)])
+        wait_for(lambda: accessible('Arquivo próprio: minha-cabeca.sofa', 'label'), 'SOFA model shown')
+        assert '(adjusted)' in cli('status')
+        cli('head-model', 'Neumann KU100')
+        wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
+    else:
+        print('SOFA model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa',
+              flush=True)
+    view('equalizer-view')
+    captures.append(shot('equalizer'))
+    view('processing-view')
+    cli('profile', 'apply', 'Laptop Speaker')
+    time.sleep(3)
+    captures.append(shot('profile'))
+    # Names are text, not Pango markup.
+    cli('profile', 'save', 'Rock & Roll')
+    cli('profile', 'apply', 'Rock & Roll')
+    wait_for(lambda: any(accessibles('Rock & Roll', 'label')), 'a preset name with an ampersand')
+    cli('profile', 'apply', 'BigSound')
+    cli('profile', 'delete', 'Rock & Roll')
+    time.sleep(1)
+    return captures
+
+
+def check_captures(gui, captures, daemon, app, work):
+    """Every capture a distinct PNG of the size asked for, the app and the
+    daemon alive, and nothing critical in the app's log."""
+    print(json.dumps({'captures': str(gui.capture), 'active': gui.cli('profile', 'active')}), flush=True)
+    digests = []
+    for path in captures:
+        data = path.read_bytes()
+        assert data[:8] == b'\x89PNG\r\n\x1a\n', path
+        width, height = struct.unpack('>II', data[16:24])
+        assert width >= 1200 and height >= 1000, (path, width, height)
+        digests.append(hashlib.sha256(data).hexdigest())
+    assert len(set(digests)) == len(digests), 'Pages and profiles must look different'
+    assert gui.cli('profile', 'active') == 'BigSound'
+    assert app.poll() is None and daemon.poll() is None
+    text = (work / 'app.log').read_text(errors='replace')
+    # GDK's frame clock warns when a compositor's presentation
+    # feedback is late, whatever the app does.
+    assert not any(level in text for level in ('CRITICAL', 'ERROR', 'Gtk-WARNING', 'Adwaita-WARNING')), text[-1000:]
+    print('GTK/Wayland capture and page/profile synchronization completed.', flush=True)
+
+
 def main(args):
     if not os.environ.get('WAYLAND_DISPLAY') or not os.environ.get('GUI_SESSION_RUNTIME'):
-        raise SystemExit('Run inside a hidden session: gui-run -- python3 scripts/test-gui.py')
+        raise SystemExit('Run inside a hidden Wayland session; see docs/VALIDATION.md, '
+                         'Native high-resolution GUI captures')
     source = Path(args.source).resolve()
     target = Path(args.target).resolve()
     capture = Path(args.capture).resolve()
     capture.mkdir(parents=True, exist_ok=True)
-    children = []
-    logs = []
     with tempfile.TemporaryDirectory(prefix='bigsound-gui-') as temporary:
         work = Path(temporary)
-        for d in ('runtime', 'runtime/pulse', 'config', 'data', 'cache', 'state'):
-            (work / d).mkdir(mode=0o700)
-        env = dict(os.environ, XDG_RUNTIME_DIR=str(work / 'runtime'), PIPEWIRE_RUNTIME_DIR=str(work / 'runtime'),
-                   XDG_CONFIG_HOME=str(work / 'config'), XDG_DATA_HOME=str(work / 'data'), XDG_CACHE_HOME=str(work / 'cache'),
-                   # WirePlumber keeps defaults and levels here: never the person's own.
-                   XDG_STATE_HOME=str(work / 'state'),
-                   DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(work / 'unavailable-system'),
-                   LC_ALL='pt_BR.UTF-8', LANGUAGE='pt_BR', ADW_DEBUG_COLOR_SCHEME='prefer-' + args.theme,
-                   GSETTINGS_BACKEND='memory', GTK_USE_PORTAL='0', GIO_USE_VFS='local')
-        # The compositor's socket lives in the session's own runtime directory.
-        wayland = Path(os.environ['WAYLAND_DISPLAY'])
-        if not wayland.is_absolute():
-            wayland = Path(os.environ['XDG_RUNTIME_DIR']) / wayland
-        env['WAYLAND_DISPLAY'] = str(wayland)
-        # The hidden session points audio clients nowhere; these use the private one.
-        env.pop('PULSE_SERVER', None)
-        env.pop('PIPEWIRE_REMOTE', None)
-        spec = importlib.util.spec_from_file_location('test_routing', source / 'scripts/test-routing.py')
-        routing = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(routing)
-        env['PATH'] = f"{stand_in_microphone(routing, work)}:{env['PATH']}"
-        profiles = work /'config/bigsound/profiles'
-        profiles.mkdir(parents=True)
-        for f in (source / 'crates/daemon/data/profiles').glob('*.json'):
-            shutil.copyfile(f, profiles / f.name)
-        routing.write_dropin(work / 'config', work / 'data', target, source)
-        # PipeWire loads the plugins of a converter graph only from its LADSPA search path.
-        env['LADSPA_PATH'] = str(target)
-        catalog = work / 'data/locale/pt_BR/LC_MESSAGES/bigsound.mo'
-        catalog.parent.mkdir(parents=True)
-        subprocess.run(['msgfmt', '--check', '-o', str(catalog), str(source / 'crates/gtk-app/po/pt_BR.po')], check=True)
-        for kind, file in [('scalable', 'com.bigcommunity.BigSound.svg'), ('symbolic', 'com.bigcommunity.BigSound-symbolic.svg')]:
-            dest = work / 'data/icons/hicolor' / kind / 'apps' / file
-            dest.parent.mkdir(parents=True)
-            shutil.copyfile(source / 'crates/gtk-app/data/icons' / file, dest)
-        (work / 'data/icons/hicolor/index.theme').write_text('[Icon Theme]\nName=BigSound test\nDirectories=scalable/apps,symbolic/apps\n[scalable/apps]\nSize=128\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Applications\n[symbolic/apps]\nSize=16\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Applications\n')
-
-        def start(argv, name):
-            log = open(work / (name + '.log'), 'wb')
-            logs.append(log)
-            proc = subprocess.Popen(argv, env=env, stdout=log, stderr=log)
-            children.append(proc)
-            return proc
-
-        def run(argv, check=True):
-            result = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=15)
-            if check and result.returncode:
-                raise RuntimeError(result.stderr[-1000:])
-            return result.stdout.strip()
-
-        def cli(*arguments):
-            return run([str(target / 'bigsound'), *arguments])
-
-        def view(action):
-            run(['gapplication', 'action', APP_ID, action])
-            time.sleep(.8)
-
-        def themed(name):
-            return name + '-' + args.theme + '.png'
-
-        def shot(name):
-            path = capture / themed(name)
-            run(['big-shot', '--fullscreen', '--no-pointer', '-o', str(path)])
-            unnamed = unnamed_controls()
-            assert not unnamed, (name, unnamed)
-            return path
-
+        session = prepare(source, target, work, args.theme)
+        gui = Gui(session, capture, args.theme)
         try:
-            start(['pipewire'], 'pipewire')
-            wait_for(lambda: (work / 'runtime/pipewire-0').exists(), 'private PipeWire')
-            start(['wireplumber'], 'wireplumber')
-            start(['pipewire-pulse'], 'pipewire-pulse')
-            wait_for(lambda: subprocess.run(['pactl', 'info'], env=env, capture_output=True).returncode == 0, 'pipewire-pulse')
-            # Sound cards with profiles and sockets: an internal card, a
-            # graphics card's HDMI and a Bluetooth headphone.
-            fake_card = work / 'fake-card'
-            subprocess.run(['cc', '-std=gnu11', '-O1', '-o', str(fake_card), str(source / 'scripts/fake-card.c')]
-                           + run(['pkg-config', '--cflags', '--libs', 'libpipewire-0.3']).split(), check=True)
-            for kind in ('internal', 'hdmi', 'bluetooth'):
-                start([str(fake_card), kind], 'card-' + kind)
-            wait_for(lambda: all(name in run(['pactl', 'list', 'short', 'sinks']) for name in (SINK, HDMI, BLUETOOTH)), 'output devices')
-            # WirePlumber takes the default only once its metadata exists.
-            wait_for(lambda: run(['pactl', 'set-default-sink', SINK]) == '', 'default output')
-            wait_for(lambda: run(['pactl', 'set-default-source', SOURCE]) == '', 'default input')
-            daemon = start([str(target / 'bigsound-daemon')], 'daemon')
-            wait_for(lambda: subprocess.run([str(target / 'bigsound'), 'list'], env=env, capture_output=True).returncode == 0, 'audio daemon')
-            cli('profile', 'apply', 'BigSound')
-            app = start([str(target / 'bigsound-app')], 'app')
-            wait_for(lambda: run(['gapplication', 'action', APP_ID, 'processing-view']) == '', 'GTK window')
-            time.sleep(2)
-            captures = [shot('processing')]
-            view('advanced-view')
-            captures.append(shot('advanced'))
-            # Modelo de cabeça shows the model the daemon plays.
-            assert accessible('Modelo de cabeça (HRTF)', 'combo box')
-            cli('head-model', 'KEMAR')
-            wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
-            cli('head-model', 'Neumann KU100')
-            wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown')
-            # A SOFA file loaded is a model of its own, here SADIE II D2 when
-            # BIGSOUND_SADIE_DIR holds it (36 MB, not in the repository).
-            d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
-            if d2.is_file():
-                mine = work / 'minha-cabeca.sofa'
-                shutil.copyfile(d2, mine)
-                run(['gdbus', 'call', '--session', '--dest', 'com.bigcommunity.BigSound1',
-                     '--object-path', '/com/bigcommunity/BigSound1',
-                     '--method', 'com.bigcommunity.BigSound1.LoadHeadModel', str(mine)])
-                wait_for(lambda: accessible('Arquivo próprio: minha-cabeca.sofa', 'label'), 'SOFA model shown')
-                assert '(adjusted)' in cli('status')
-                cli('head-model', 'Neumann KU100')
-                wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
-            else:
-                print('SOFA model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa',
-                      flush=True)
-            view('equalizer-view')
-            captures.append(shot('equalizer'))
-            view('processing-view')
-            cli('profile', 'apply', 'Laptop Speaker')
-            time.sleep(3)
-            captures.append(shot('profile'))
-            # Names are text, not Pango markup.
-            cli('profile', 'save', 'Rock & Roll')
-            cli('profile', 'apply', 'Rock & Roll')
-            wait_for(lambda: any(accessibles('Rock & Roll', 'label')), 'a preset name with an ampersand')
-            cli('profile', 'apply', 'BigSound')
-            cli('profile', 'delete', 'Rock & Roll')
-            time.sleep(1)
-            captures += mixer_pages(run, view, shot)
-            captures += programs_page(run, view, shot, start, work)
-            print(json.dumps({'captures': str(capture), 'active': cli('profile', 'active')}), flush=True)
-            digests = []
-            for path in captures:
-                data = path.read_bytes()
-                assert data[:8] == b'\x89PNG\r\n\x1a\n', path
-                width, height = struct.unpack('>II', data[16:24])
-                assert width >= 1200 and height >= 1000, (path, width, height)
-                digests.append(hashlib.sha256(data).hexdigest())
-            assert len(set(digests)) == len(digests), 'Pages and profiles must look different'
-            assert cli('profile', 'active') == 'BigSound'
-            assert app.poll() is None and daemon.poll() is None
-            text = (work / 'app.log').read_text(errors='replace')
-            # GDK's frame clock warns when a compositor's presentation
-            # feedback is late, whatever the app does.
-            assert not any(level in text for level in ('CRITICAL', 'ERROR', 'Gtk-WARNING', 'Adwaita-WARNING')), text[-1000:]
-            print('GTK/Wayland capture and page/profile synchronization completed.', flush=True)
+            daemon, app = start_app(gui, source, work)
+            captures = processing_pages(gui, work)
+            captures += mixer_pages(gui.run, gui.view, gui.shot)
+            captures += settings_and_input(gui.run, gui.view, gui.shot)
+            captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
+            captures += voice_on_program(gui.run, gui.shot, work)
+            check_captures(gui, captures, daemon, app, work)
         except Exception:
             for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log']:
                 file = work / name
@@ -565,16 +579,7 @@ def main(args):
                     print(name + ': ' + file.read_text(errors='replace')[-2000:], flush=True)
             raise
         finally:
-            for child in reversed(children):
-                if child.poll() is None:
-                    child.terminate()
-                    try:
-                        child.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        child.kill()
-                        child.wait()
-            for log in logs:
-                log.close()
+            session.close()
 
 
 if __name__ == '__main__':

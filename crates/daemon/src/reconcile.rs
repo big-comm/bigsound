@@ -195,7 +195,7 @@ pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
         if let Err(e) = inner.reconcile() {
             eprintln!("bigsound-daemon: {e:#}");
         }
-        let hooked = lock(&inner.voice).hooked;
+        let hooked = lock(&inner.voice).hooked == Some(true);
         retry = match retry {
             _ if hooked => None,
             None => Some(RETRY),
@@ -414,7 +414,7 @@ impl ServiceInner {
                 .sinks
                 .iter()
                 .any(|sink| sink.name == voice::FILTER_SINK);
-            voice.hooked = current.is_some();
+            voice.hooked = Some(current.is_some());
             voice::entries(&voice.streams, &voice.choices, &voice.programs)
         };
         if let Some(current) = &current {

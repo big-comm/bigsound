@@ -148,7 +148,8 @@ pub struct Voice {
     /// The filter sink is in the graph.
     pub sink: bool,
     /// WirePlumber created BigSound's metadata: its configuration is loaded.
-    pub hooked: bool,
+    /// `None` until a reconcile has read PipeWire's metadata.
+    pub hooked: Option<bool>,
     /// What the microphone app reported last; `None` when it has none to
     /// offer (see [`status`]).
     pub filter: Option<Filter>,

@@ -29,7 +29,9 @@ pub struct State {
     #[serde(with = "zbus::as_variant")]
     pub pipewire_error: String,
     /// WirePlumber created BigSound's metadata: it runs BigSound's
-    /// configuration, without which no device is processed.
+    /// configuration, without which no device is processed. False too
+    /// until the daemon has read PipeWire; `pipewire_error` says why it
+    /// cannot.
     #[serde(with = "zbus::as_variant")]
     pub configuration_loaded: bool,
     /// Whether the processed device's limiter is on and its ceiling: the
@@ -276,7 +278,7 @@ impl ServiceInner {
         let voice = lock(&self.voice);
         let (state, error) = if voice.checked.is_some() && voice.filter.is_none() {
             ("missing", String::new())
-        } else if !voice.hooked {
+        } else if voice.hooked == Some(false) {
             ("not-loaded", String::new())
         } else if let Some((_, why)) = &voice.failure {
             ("unavailable", printable(why))
@@ -307,7 +309,7 @@ impl ServiceInner {
             filter: voice.filter.clone(),
             streams,
             programs: voice.programs.iter().cloned().collect(),
-            configuration_loaded: voice.hooked,
+            configuration_loaded: voice.hooked == Some(true),
         }
     }
 }
