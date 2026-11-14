@@ -295,15 +295,8 @@ repositories. No AI coauthor trailer is added by these workflows.
 `pkgbuild/PKGBUILD` follows the layout of the other `big-comm` packages. It
 clones `big-comm/bigsound` (build-package points testing builds at the
 `dev-*` branch) and versions the package by build date. To package the
-committed state of the current branch locally, build a copy whose source
-points at this checkout:
-
-```bash
-tmp=$(mktemp -d)
-sed "s|^source=.*|source=(\"bigsound::git+file://$PWD#branch=$(git branch --show-current)\")|" \
-    pkgbuild/PKGBUILD > "$tmp/PKGBUILD"
-(cd "$tmp" && makepkg -f)
-```
+committed state of your own branch instead, use the recipe copy in
+[CONTRIBUTING.md](../CONTRIBUTING.md#compilar-e-instalar-a-partir-do-código).
 
 For a bounded CPU-load soak:
 
@@ -316,17 +309,27 @@ not change system services, scheduler policy or global CPU settings.
 
 ## Native high-resolution GUI captures
 
-Build the workspace first, then run:
+The harness drives the real window, so it runs only inside a hidden Wayland
+session, never on your desktop: a private compositor at least 1200x1000
+logical pixels, with its own session bus and accessibility (AT-SPI) bus. It
+refuses to start unless `WAYLAND_DISPLAY` names that compositor and
+`GUI_SESSION_RUNTIME` names the session's private runtime directory, the
+variable that marks the session as a hidden one.
+
+The maintainers start that session with `gui-run`, a wrapper from their own
+tooling that BigSound does not ship. It starts a headless compositor, a
+private `dbus-daemon` with an AT-SPI bus, and sets both variables. With
+another headless compositor, start the same buses and export
+`GUI_SESSION_RUNTIME` yourself; only the `gui-run` setup is tested. Inside the
+session, at scale 2 and 2400x1600 pixels:
 
 ```bash
 cargo build --release --workspace --locked
-gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target target/release --theme light
-gui-run --scale 2 --size 2400x1600 -- python3 scripts/test-gui.py --target target/release --theme dark
+python3 scripts/test-gui.py --target target/release --theme light
+python3 scripts/test-gui.py --target target/release --theme dark
 ```
 
-Runs inside a hidden Wayland session: `gui-run` starts a private compositor,
-session bus and accessibility bus, and the harness refuses to run without
-one. Requires `big-shot` for the captures, `gapplication`, gettext, a
+Requires `big-shot` for the captures, `gapplication`, gettext, a
 Brazilian Portuguese locale, the private-session tools above, a C compiler
 with the PipeWire headers and PyGObject with AT-SPI (`Atspi-2.0`).
 `--capture DIRECTORY` selects the output directory (default

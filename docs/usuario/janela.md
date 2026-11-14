@@ -1,0 +1,148 @@
+# A janela do BigSound
+
+Este guia percorre a janela página por página: o que cada controle mostra e o
+que muda quando você mexe nele.
+
+A janela tem duas colunas, sempre à vista; a largura mínima é 770 px. À
+esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
+
+| Página | O estado mostra | Exemplo |
+|---|---|---|
+| Processamento de áudio | se está ligado e para que está otimizado | Ligado · Automático |
+| Programas | quantos programas tocam e gravam | 2 tocando · 1 gravando |
+| Saída | o dispositivo em uso e o volume | Notebook · 72% |
+| Entrada | o dispositivo em uso e o volume | Mic. interno · 100% |
+| Placas e perfis | quantas placas de som existem | 3 placas |
+
+O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
+preset…**, **Exportar preset…** e **Sobre o BigSound**. Os atalhos de
+teclado estão no [README](../../README.md#uso).
+
+A janela abre na hora e acompanha o serviço do BigSound sem consultas
+periódicas: uma mudança feita pelo terminal, ou um dispositivo conectado,
+aparece assim que acontece. Se uma alteração falha, a janela mostra o erro e
+os controles voltam ao valor que o serviço confirmou.
+
+## Processamento de áudio
+
+O cartão do topo diz o estado em uma palavra:
+
+- **Ligado**: o dispositivo em uso toca pelo BigSound.
+- **Desligado**: o som toca sem processamento.
+- **Sem processamento**: um módulo falhou e o som passa sem os ajustes. Uma
+  faixa no topo da página oferece **Recarregar**.
+
+Ao lado ficam o nome do dispositivo em uso e o interruptor que liga e
+desliga o processamento; clicar na palavra também o aciona.
+
+**Ajustado por você** aparece quando algum controle difere da otimização,
+com **Restaurar** e **Salvar como preset…**. Num dispositivo Bluetooth, uma
+linha avisa que o volume máximo está limitado. Um Bluetooth que não se
+declara fone pergunta **Parece um fone?**, com **Otimizar para fones de
+ouvido** e um botão para dispensar a pergunta.
+
+**Otimizado para** fica em **Automático**, a escolha para o tipo de
+dispositivo reconhecido, ou em **Escolher**. **Escolher** mostra seis
+ladrilhos (Alto-falantes do notebook, Fones de ouvido, Caixa Bluetooth, TV
+ou monitor, Caixas de som e Neutro) e os seus **Meus presets**.
+
+Cada preset tem um menu ⋮, também aberto pelo clique direito, com
+Renomear…, Exportar… e Excluir. Excluir deixa **Desfazer** no aviso que
+aparece embaixo.
+
+**Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Os
+**Ajustes rápidos** são Grave, Clareza e Volume uniforme. Cada barra marca o
+valor da otimização em uso, e o número ao lado aceita digitação.
+
+Com o processamento desligado, a otimização e a profundidade ficam
+indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
+[Perfis e presets](perfis-e-presets.md).
+
+## Ajustes avançados
+
+Os controles aparecem na ordem em que o som passa por eles:
+
+1. Reforço de grave: frequência e filtrar o grave original.
+2. Clareza.
+3. Estéreo: largura e centro do grave.
+4. Equalizador, que abre a página Equalizador.
+5. Volume e proteção: ganho de entrada, proteção contra estouro, teto de
+   saída e recuperação.
+
+Cada barra marca o valor da otimização em uso, e todo número aceita
+digitação. A mesma página tem o **Modelo de cabeça (HRTF)**, descrito em
+[Perfis e presets](perfis-e-presets.md#modelo-de-cabeça).
+
+## Equalizador
+
+Seis faixas, de 100 Hz a 12 kHz, sobre a curva da soma delas. A curva é
+calculada com os mesmos filtros que tocam o som, a 48 kHz, e a legenda diz
+de quanto a quanto ela vai.
+
+**Plano** zera as faixas, e **Restaurar** volta ao equalizador da
+otimização. Em Ajustes avançados, a linha Equalizador diz "Da otimização",
+"Plano" ou "Personalizado".
+
+## Programas
+
+![Página Programas: Jogo com Voz ligada, Rádio, Sons do sistema, Destacar a voz e um gravador](../../assets/screenshots/programs-light.png)
+
+**Tocando agora** tem uma faixa por programa que toca, na ordem em que
+começaram, e **Sons do sistema** no fim. **Gravando** tem uma faixa por
+programa que grava.
+
+Cada faixa tem o volume com o nível do som, o mudo, a porcentagem que aceita
+digitação e **Canais**:
+
+- A faixa de um programa que toca tem o botão de saída, com o nome curto do
+  dispositivo onde ele toca, e **Voz** (veja
+  [Destacar a voz](destacar-a-voz.md)).
+- A faixa de um programa que grava tem o botão de entrada, com os
+  microfones e "O que toca em …" para cada saída.
+
+O menu do botão de saída ou entrada começa por "Sempre o dispositivo em
+uso", o padrão. Um programa preso a outro dispositivo fica com o botão
+tingido.
+
+Quando um player de mídia (MPRIS) combina com o programa, a faixa mostra o
+título e o artista do que toca, "· Pausado" quando pausado, e o botão de
+tocar e pausar. **Sons do sistema** é o volume com que começa todo som de
+aviso da área de trabalho.
+
+## Saída, Entrada e Placas e perfis
+
+Estas páginas fazem o que o pavucontrol faz. Todo volume é a mesma faixa:
+nome e detalhe do aparelho, "Em uso", as ferramentas e, embaixo, o mudo, a
+barra de 0 a 153 % com uma marca em 100 % e o nível do som dentro dela. O
+número aceita digitação, e a dica dele mostra o valor em dB. Acima de 100 %,
+uma nota leva à **Proteção contra estouro**.
+
+**Saída** lista as saídas na ordem do sistema:
+
+- O botão de rádio, ou o nome, põe uma saída em uso sem tirá-la do lugar.
+- **Canais** mostra um volume por canal do perfil atual. Numa saída, cada
+  canal tem **Testar**: um som de um segundo só naquele canal, que passa
+  pelo processamento.
+- **Mais ajustes** abre o conector, o atraso extra (−500 a 500 ms) e, no
+  HDMI ou S/PDIF, os formatos que o aparelho decodifica.
+- Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
+
+**Entrada** lista as entradas com os mesmos controles:
+
+- **O som que toca, para gravação** tem uma faixa por saída. O volume e o
+  mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
+  agora.
+- **Abrir o app Microfone** aparece quando o aplicativo de microfone do
+  BigLinux está instalado.
+
+**Placas e perfis** tem o perfil de cada placa, o codec do Bluetooth, o
+caminho para os formatos e o teste das caixas de uma TV. Duas configurações
+do WirePlumber valem para todos os dispositivos:
+
+- **Todas as saídas em mono** (`node.features.audio.mono`).
+- **Ligar o microfone do Bluetooth sozinho**
+  (`bluetooth.autoswitch-to-headset-profile`).
+
+O nível do som só é medido nas faixas da página à vista, numa saída que
+toca ou numa entrada que algum programa grava. Com a janela escondida ou
+minimizada, ou em outra página, nada é medido.
