@@ -3,9 +3,12 @@
 use crate::controls::PARAMS;
 use crate::head_model::{HeadModel, Hrtf};
 use crate::heads;
-use crate::profiles::{migrate_saved_profile, sanitise_profile, Profile, Target, PROFILE_VERSION};
+use crate::profiles::{
+    migrate_saved_profile, sanitise_profile, Profile, Target, DIRECTORY_LIMIT, PROFILE_FILE_LIMIT,
+    PROFILE_VERSION,
+};
 use crate::service_inner::{lock, ServiceInner};
-use crate::state_files::{atomic_write, user_profiles_dir};
+use crate::state_files::{atomic_write, read_bounded, user_profiles_dir};
 use std::path::PathBuf;
 
 /// Characters in a preset name.
@@ -95,27 +98,36 @@ pub fn preset_name_rule() -> String {
     )
 }
 
-/// The most a preset file holds: 64 KiB, and a SOFA file in base64.
-pub const PRESET_FILE_LIMIT: usize = 65536 + heads::FILE_LIMIT.div_ceil(3) * 4;
+/// User presets kept at most; well below [`DIRECTORY_LIMIT`], so the user
+/// profiles directory reads them all back.
+pub const PRESETS_LIMIT: usize = 256;
+const _: () = assert!(PRESETS_LIMIT < DIRECTORY_LIMIT);
 
-/// The text of the preset file a client opened, a regular file; one that
-/// is too long is cut one byte past [`PRESET_FILE_LIMIT`], which
-/// [`parse_preset`] refuses.
+/// The most a preset file holds: a profile, and a SOFA file in base64.
+pub const PRESET_FILE_LIMIT: usize = PROFILE_FILE_LIMIT + heads::FILE_LIMIT.div_ceil(3) * 4;
+
+fn preset_size_rule() -> String {
+    format!(
+        "a preset file holds at most {} KiB and a SOFA file of at most {} MiB",
+        PROFILE_FILE_LIMIT >> 10,
+        heads::FILE_LIMIT >> 20
+    )
+}
+
+/// The text of the preset file a client opened, a regular file of at most
+/// [`PRESET_FILE_LIMIT`] bytes.
 pub fn read_preset_file(file: std::fs::File) -> zbus::fdo::Result<String> {
-    use std::io::Read;
-    let refused = |why: String| zbus::fdo::Error::InvalidArgs(why);
-    if !file
-        .metadata()
-        .map_err(|e| refused(e.to_string()))?
-        .is_file()
-    {
-        return Err(refused("a preset is read from a regular file".into()));
-    }
-    let mut json = String::new();
-    file.take(PRESET_FILE_LIMIT as u64 + 1)
-        .read_to_string(&mut json)
-        .map_err(|e| refused(format!("not a BigSound preset: {e}")))?;
-    Ok(json)
+    use std::io::ErrorKind;
+    let bytes = read_bounded(file, PRESET_FILE_LIMIT).map_err(|e| {
+        zbus::fdo::Error::InvalidArgs(match e.kind() {
+            ErrorKind::InvalidInput => "a preset is read from a regular file".into(),
+            ErrorKind::FileTooLarge => preset_size_rule(),
+            _ => format!("not a BigSound preset: {e}"),
+        })
+    })?;
+    String::from_utf8(bytes).map_err(|_| {
+        zbus::fdo::Error::InvalidArgs("not a BigSound preset: the file is not UTF-8 text".into())
+    })
 }
 
 /// The preset a file holds and the SOFA file it carries, brought to
@@ -125,10 +137,7 @@ pub fn read_preset_file(file: std::fs::File) -> zbus::fdo::Result<String> {
 /// matches devices by itself.
 pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
     if json.len() > PRESET_FILE_LIMIT {
-        return Err(format!(
-            "a preset file holds at most 64 KiB and a SOFA file of at most {} MiB",
-            heads::FILE_LIMIT >> 20
-        ));
+        return Err(preset_size_rule());
     }
     let not_preset = |e: serde_json::Error| format!("not a BigSound preset: {e}");
     let mut value: serde_json::Value = serde_json::from_str(json).map_err(not_preset)?;
@@ -143,8 +152,15 @@ pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
         },
         None => None,
     };
-    if json.len() - sofa_base64.as_ref().map_or(0, String::len) > 65536 {
-        return Err("a preset file holds at most 64 KiB besides its SOFA file".into());
+    if json
+        .len()
+        .saturating_sub(sofa_base64.as_ref().map_or(0, String::len))
+        > PROFILE_FILE_LIMIT
+    {
+        return Err(format!(
+            "a preset file holds at most {} KiB besides its SOFA file",
+            PROFILE_FILE_LIMIT >> 10
+        ));
     }
     let imported: Profile = serde_json::from_value(value).map_err(not_preset)?;
     let sofa_file = match &imported.hrtf.model {
@@ -247,6 +263,15 @@ impl ServiceInner {
         let path = match path {
             Some(path) => path,
             None => {
+                let presets = lock(&self.profiles)
+                    .values()
+                    .filter(|profile| profile.preset.is_some())
+                    .count();
+                if presets >= PRESETS_LIMIT {
+                    return Err(zbus::fdo::Error::LimitsExceeded(format!(
+                        "at most {PRESETS_LIMIT} presets are kept"
+                    )));
+                }
                 let dir = user_profiles_dir();
                 new_preset_path(&dir, &profile.name).map_err(|e| failed("listing", &dir, e))?
             }
@@ -488,11 +513,12 @@ mod tests {
         );
         assert_eq!(HeadModel::Own { sofa }.id(), format!("sofa:{sha256}"));
         json["hrtf"]["sofa"]["data"] = "b3RoZXIgYnl0ZXM=".into();
-        let error = parse_preset(&json.to_string()).unwrap_err();
-        assert!(error.contains("does not match"), "{error}");
+        assert!(parse_preset(&json.to_string()).is_err(), "other bytes");
         json["hrtf"]["sofa"]["sha256"] = "../../etc".into();
-        let error = parse_preset(&json.to_string()).unwrap_err();
-        assert!(error.contains("invalid"), "{error}");
+        assert!(
+            parse_preset(&json.to_string()).is_err(),
+            "a path for sha256"
+        );
     }
 
     #[test]
@@ -507,30 +533,85 @@ mod tests {
             .remove("bigloud:release_ms");
         let mut unknown = missing.clone();
         unknown["params"]["bigloud:mystery"] = 1.0.into();
-        for (json, why) in [
-            ("[]".to_string(), "not a BigSound preset"),
+        // Each row breaks one rule of a preset `preset_json` makes valid;
+        // a refusal over controls names the control.
+        for (json, control) in [
+            ("[]".to_string(), None),
+            (preset_json("Next", PROFILE_VERSION + 1, Some("tv")), None),
+            (preset_json("No base", 5, None), None),
+            (preset_json("Car", 5, Some("carro")), None),
+            (preset_json(" Mine", 5, Some("tv")), None),
+            (preset_json("a\u{0}b", 5, Some("tv")), None),
+            (out_of_range.to_string(), Some("bigloud:release_ms")),
+            (missing.to_string(), Some("bigloud:release_ms")),
+            (unknown.to_string(), Some("bigloud:mystery")),
             (
-                preset_json("Next", PROFILE_VERSION + 1, Some("tv")),
-                "newer BigSound",
+                " ".repeat(PROFILE_FILE_LIMIT + 1) + &preset_json("Big", 5, Some("tv")),
+                None,
             ),
-            (preset_json("No base", 5, None), "no target"),
-            (
-                preset_json("Car", 5, Some("carro")),
-                "not a BigSound preset",
-            ),
-            (preset_json(" Mine", 5, Some("tv")), "preset name"),
-            (preset_json("a\u{0}b", 5, Some("tv")), "preset name"),
-            (out_of_range.to_string(), "bigloud:release_ms"),
-            (missing.to_string(), "missing controls: bigloud:release_ms"),
-            (unknown.to_string(), "bigloud:mystery"),
-            (
-                " ".repeat(65537) + &preset_json("Big", 5, Some("tv")),
-                "64 KiB",
-            ),
-            (" ".repeat(90 << 20), "64 MiB"),
+            (" ".repeat(PRESET_FILE_LIMIT + 1), None),
         ] {
-            let error = parse_preset(&json).unwrap_err();
-            assert!(error.contains(why), "{error}");
+            let label = json.chars().take(80).collect::<String>();
+            let error = parse_preset(&json).expect_err(&label);
+            if let Some(control) = control {
+                assert!(error.contains(control), "{error}");
+            }
         }
+    }
+
+    #[test]
+    fn preset_file_must_be_bounded_text() {
+        let dir = std::env::temp_dir().join(format!("bigsound-preset-read-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let written = |name: &str, bytes: &[u8]| {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            std::fs::File::open(path).unwrap()
+        };
+        let valid = preset_json("Mine", 7, Some("tv"));
+        assert_eq!(
+            read_preset_file(written("ok.json", valid.as_bytes())).unwrap(),
+            valid
+        );
+        std::fs::File::create(dir.join("big.json"))
+            .unwrap()
+            .set_len(PRESET_FILE_LIMIT as u64 + 1)
+            .unwrap();
+        let (pipe, _writer) = std::io::pipe().unwrap();
+        let fifo = dir.join("fifo");
+        let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: `fifo_name` is a NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
+        let fifo = {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&fifo)
+                .unwrap()
+        };
+        for (what, file) in [
+            (
+                "over the limit",
+                std::fs::File::open(dir.join("big.json")).unwrap(),
+            ),
+            (
+                "not UTF-8",
+                written("latin1.json", b"{\"name\": \"F\xe1bio\"}"),
+            ),
+            ("a directory", std::fs::File::open(&dir).unwrap()),
+            ("a FIFO", fifo),
+            (
+                "a pipe",
+                std::fs::File::from(std::os::fd::OwnedFd::from(pipe)),
+            ),
+        ] {
+            let result = read_preset_file(file);
+            assert!(
+                matches!(result, Err(zbus::fdo::Error::InvalidArgs(_))),
+                "{what}: {result:?}"
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

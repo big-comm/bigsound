@@ -85,10 +85,13 @@ pub fn save_voice_programs(programs: &BTreeSet<String>) -> Result<()> {
         .with_context(|| format!("writing {}", path.display()))
 }
 
+/// The saved on/off choice; on without a file, or with one that cannot be
+/// read, which is logged.
 pub fn load_enabled() -> bool {
-    read_regular_file(&enabled_state_path(), 16)
-        .map(|bytes| String::from_utf8_lossy(&bytes).trim() != "0")
-        .unwrap_or(true)
+    load_state(&enabled_state_path(), 16, |bytes| {
+        Ok::<_, std::convert::Infallible>(String::from_utf8_lossy(bytes).trim() != "0")
+    })
+    .unwrap_or(true)
 }
 
 pub fn save_enabled(enabled: bool) -> Result<()> {
@@ -120,20 +123,37 @@ pub fn load_state<T, E: std::fmt::Display>(
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.
 pub fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)?;
+    read_bounded(file, limit)
+}
+
+/// The contents of `file`, which every caller opens with its own flags:
+/// `InvalidInput` when it is not a regular file (a directory, FIFO, socket
+/// or device), `FileTooLarge` past `limit` bytes, even when it grows while
+/// read.
+pub fn read_bounded(file: std::fs::File, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind, Read};
     let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() > limit as u64 {
-        return Err(std::io::Error::other("not a bounded regular file"));
+    if !metadata.is_file() {
+        return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));
+    }
+    let too_large = || {
+        Error::new(
+            ErrorKind::FileTooLarge,
+            format!("larger than {limit} bytes"),
+        )
+    };
+    if metadata.len() > limit as u64 {
+        return Err(too_large());
     }
     let mut bytes = Vec::new();
     file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > limit {
-        return Err(std::io::Error::other("file exceeds limit"));
+        return Err(too_large());
     }
     Ok(bytes)
 }

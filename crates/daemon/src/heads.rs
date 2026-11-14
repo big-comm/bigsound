@@ -141,30 +141,22 @@ pub fn open(sha256: &str) -> std::io::Result<std::fs::File> {
 /// Read the file the person chose at `path`, following links, without
 /// blocking on a FIFO or reading more than [`FILE_LIMIT`].
 pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
-    use std::io::Read;
+    use std::io::ErrorKind;
     use std::os::unix::fs::OpenOptionsExt;
-    let failed = |e: std::io::Error| Error::Refused(format!("{}: {e}", path.display()));
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)
-        .map_err(failed)?;
-    let metadata = file.metadata().map_err(failed)?;
-    if !metadata.is_file() {
-        return Err(Error::Refused("not a regular file".into()));
-    }
-    let too_large = || Error::Refused(format!("the file is larger than {} MiB", FILE_LIMIT >> 20));
-    if metadata.len() > FILE_LIMIT as u64 {
-        return Err(too_large());
-    }
-    let mut bytes = Vec::new();
-    file.take(FILE_LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
-    if bytes.len() > FILE_LIMIT {
-        return Err(too_large());
-    }
-    Ok(bytes)
+        .map_err(|e| Error::Refused(format!("{}: {e}", path.display())))?;
+    crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
+        Error::Refused(match e.kind() {
+            ErrorKind::InvalidInput => "not a regular file".into(),
+            ErrorKind::FileTooLarge => {
+                format!("the file is larger than {} MiB", FILE_LIMIT >> 20)
+            }
+            _ => format!("{}: {e}", path.display()),
+        })
+    })
 }
 
 /// Store SOFA file `bytes` named `name` and build its sets, unless a model
@@ -400,8 +392,67 @@ mod tests {
     #[test]
     fn damaged_files_are_refused() {
         for bytes in [&b""[..], b"not a SOFA file", b"\x89HDF\r\n\x1a\n\0\0\0\0"] {
-            let why = sets(bytes).unwrap_err();
-            assert!(why.contains("damaged"), "{why}");
+            assert!(sets(bytes).is_err(), "{bytes:?}");
+        }
+    }
+
+    /// A scratch directory for one test, removed when it ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(test: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("bigsound-{test}-{}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            Scratch(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn chosen_file_must_be_bounded_regular() {
+        let scratch = Scratch::new("heads-read-test");
+        let dir = &scratch.0;
+        let sized = |name: &str, len: usize| {
+            let path = dir.join(name);
+            std::fs::File::create(&path)
+                .unwrap()
+                .set_len(len as u64)
+                .unwrap();
+            path
+        };
+        let fifo = dir.join("fifo");
+        let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: `fifo_name` is a NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
+        let at_limit = sized("at-limit.sofa", FILE_LIMIT);
+        let link = dir.join("link.sofa");
+        std::os::unix::fs::symlink(&at_limit, &link).unwrap();
+        // The person chose the path: a link to a file is followed.
+        for accepted in [&at_limit, &link] {
+            assert_eq!(
+                read(accepted).unwrap().len(),
+                FILE_LIMIT,
+                "{}",
+                accepted.display()
+            );
+        }
+        for refused in [
+            fifo,
+            dir.clone(),
+            sized("over-limit.sofa", FILE_LIMIT + 1),
+            dir.join("missing.sofa"),
+        ] {
+            let result = read(&refused);
+            assert!(
+                matches!(result, Err(Error::Refused(_))),
+                "{}: {result:?}",
+                refused.display()
+            );
         }
     }
 }

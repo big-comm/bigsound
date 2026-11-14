@@ -3,12 +3,12 @@
 //! format versions, and what a device plays.
 use crate::controls::{control_value, FIXED_RELEASE, HRTF_MODE, LIMITER, PARAMS};
 use crate::head_model::Hrtf;
-use crate::state_files::{read_regular_file, user_profiles_dir};
+use crate::state_files::{load_state, user_profiles_dir};
 use crate::{adjustments, pulse};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// What a profile is tuned for: the six choices of "Otimizado para".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +124,13 @@ pub fn changes_from(cache: &HashMap<String, f64>, profile: &Profile) -> BTreeMap
 
 pub const SYSTEM_PROFILES_DIR: &str = "/usr/share/bigsound/profiles";
 
+/// The largest profile file read; a preset file adds its SOFA file to it.
+pub const PROFILE_FILE_LIMIT: usize = 64 * 1024;
+
+/// Profile files read from one directory; the others are left out, which
+/// is logged.
+pub const DIRECTORY_LIMIT: usize = 1024;
+
 pub fn valid_display_name(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
 }
@@ -168,44 +175,64 @@ pub fn load_profiles() -> HashMap<String, Profile> {
     // System profiles first (so user copies override them on conflict).
     let user_dir = user_profiles_dir();
     for source in [PathBuf::from(SYSTEM_PROFILES_DIR), user_dir.clone()] {
-        let Ok(entries) = std::fs::read_dir(&source) else {
-            continue;
-        };
-        let mut paths: Vec<PathBuf> = entries
-            .take(1024)
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
-            .collect();
-        paths.sort();
-        for path in paths {
-            let Ok(bytes) = read_regular_file(&path, 65536) else {
+        for path in profile_files(&source) {
+            let read = load_state(&path, PROFILE_FILE_LIMIT, |bytes| {
+                serde_json::from_slice::<Profile>(bytes)
+            });
+            let Some(mut p) = read else {
                 continue;
             };
-            match serde_json::from_slice::<Profile>(&bytes) {
-                Ok(mut p) => {
-                    if !valid_display_name(&p.name) {
-                        continue;
-                    }
-                    let saved_by_user = source == user_dir
-                        && path
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .is_some_and(|name| name.starts_with("99-user-"));
-                    if saved_by_user {
-                        migrate_saved_profile(&mut p);
-                        p.preset = Some(path.clone());
-                    } else {
-                        p.version = PROFILE_VERSION;
-                    }
-                    sanitise_profile(&mut p, &path);
-                    p.hrtf.model = p.hrtf.model.or_default(&path);
-                    map.insert(p.name.clone(), p);
-                }
-                Err(e) => eprintln!("bigsound-daemon: ignoring {}: {e}", path.display()),
+            if !valid_display_name(&p.name) {
+                eprintln!(
+                    "bigsound-daemon: ignoring {}: its name is empty, longer than 128 bytes \
+                     or has control characters",
+                    path.display()
+                );
+                continue;
             }
+            let saved_by_user = source == user_dir
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("99-user-"));
+            if saved_by_user {
+                migrate_saved_profile(&mut p);
+                p.preset = Some(path.clone());
+            } else {
+                p.version = PROFILE_VERSION;
+            }
+            sanitise_profile(&mut p, &path);
+            p.hrtf.model = p.hrtf.model.or_default(&path);
+            map.insert(p.name.clone(), p);
         }
     }
     map
+}
+
+/// The `*.json` files in `dir`, by name, at most [`DIRECTORY_LIMIT`].
+fn profile_files(dir: &Path) -> Vec<PathBuf> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => {
+            eprintln!("bigsound-daemon: listing {}: {e}", dir.display());
+            return Vec::new();
+        }
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    paths.sort();
+    if paths.len() > DIRECTORY_LIMIT {
+        eprintln!(
+            "bigsound-daemon: {}: reading the first {DIRECTORY_LIMIT} of {} profiles",
+            dir.display(),
+            paths.len()
+        );
+        paths.truncate(DIRECTORY_LIMIT);
+    }
+    paths
 }
 
 pub fn find_matching_profile<'a>(
