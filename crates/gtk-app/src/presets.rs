@@ -3,7 +3,7 @@
 //! as `*.bigsound.json` files.
 use crate::client::Client;
 use crate::daemon::{Command, State};
-use crate::{cause, show_error, targets, tr};
+use crate::{announce, cause, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -163,31 +163,18 @@ fn invalid_file(error: &zbus::Error) -> bool {
     matches!(error, zbus::Error::FDO(error) if matches!(**error, zbus::fdo::Error::InvalidArgs(_)))
 }
 
-/// The dialogs and files of presets, over the window's toasts.
+/// The dialogs and files of presets.
 pub struct Presets {
-    toasts: adw::ToastOverlay,
     state: Rc<RefCell<State>>,
     client: Weak<Client>,
 }
 
 impl Presets {
-    pub fn new(
-        toasts: &adw::ToastOverlay,
-        state: &Rc<RefCell<State>>,
-        client: &Weak<Client>,
-    ) -> Rc<Self> {
+    pub fn new(state: &Rc<RefCell<State>>, client: &Weak<Client>) -> Rc<Self> {
         Rc::new(Presets {
-            toasts: toasts.clone(),
             state: state.clone(),
             client: client.clone(),
         })
-    }
-
-    /// A toast saying `text`, which names presets, devices and files as they
-    /// are: a toast's title is markup.
-    pub fn toast(&self, text: &str) {
-        self.toasts
-            .add_toast(adw::Toast::new(&glib::markup_escape_text(text)));
     }
 
     /// The actions of the tile of preset `name`, whose menu is `menu`.
@@ -325,7 +312,9 @@ impl Presets {
                     match client.call(commands).await {
                         Ok(()) => {
                             let device = presets.state.borrow().device_description.clone();
-                            presets.toast(
+                            // The tile of the preset shows it chosen.
+                            announce(
+                                &widget,
                                 &tr("Preset “{name}” saved and in use on {device}")
                                     .replace("{name}", &name)
                                     .replace("{device}", &device),
@@ -464,9 +453,10 @@ impl Presets {
                 }
             };
             match imported {
-                Ok(name) => {
-                    presets.toast(&tr("“{name}” imported to My presets").replace("{name}", &name))
-                }
+                // Escolher shows its tile, focused, and says it was imported.
+                Ok(name) => opener
+                    .activate_action("win.show-preset", Some(&name.to_variant()))
+                    .expect("the window has the show-preset action"),
                 Err(error) if invalid_file(&error) => presets.refuse(&shown, &opener),
                 Err(error) => show_error(&opener, &tr("Could not import the preset"), &cause(&error)),
             }
@@ -671,9 +661,6 @@ impl Presets {
                     gio::FileCreateFlags::REPLACE_DESTINATION,
                 )
                 .await;
-            let Some(presets) = presets.upgrade() else {
-                return;
-            };
             match written {
                 Ok(_) => {
                     let base = |file: &gio::File| {
@@ -685,7 +672,8 @@ impl Presets {
                         .parent()
                         .map(|parent| base(&parent))
                         .unwrap_or_default();
-                    presets.toast(
+                    announce(
+                        &opener,
                         &tr("“{file}” exported to {folder}")
                             .replace("{file}", &base(&file))
                             .replace("{folder}", &folder),

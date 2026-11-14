@@ -9,7 +9,6 @@ use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
-use crate::presets::Presets;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
@@ -163,7 +162,6 @@ pub struct Devices {
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
     audio: Weak<Audio>,
     client: Weak<Client>,
-    presets: Weak<Presets>,
     /// The output the daemon asks "Parece um fone?" about, by node name.
     asks: RefCell<Option<String>>,
     words: Cell<bool>,
@@ -174,7 +172,6 @@ impl Devices {
         kind: NodeKind,
         audio: &Rc<Audio>,
         client: &Weak<Client>,
-        presets: &Rc<Presets>,
     ) -> Rc<Self> {
         let output = kind == NodeKind::Sink;
         let page = adw::PreferencesPage::new();
@@ -277,7 +274,6 @@ impl Devices {
             monitors,
             audio: Rc::downgrade(audio),
             client: client.clone(),
-            presets: Rc::downgrade(presets),
             asks: RefCell::default(),
             words: Cell::new(true),
         });

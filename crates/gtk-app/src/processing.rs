@@ -267,6 +267,8 @@ pub struct Processing {
     /// The person picked Escolher and has not chosen a tile yet: the
     /// daemon still plays Automático's pick.
     choosing: Cell<bool>,
+    /// A preset just imported, whose tile takes the focus once it shows.
+    revealing: RefCell<Option<String>>,
     /// The device in use as the graph names it, with its product; the
     /// daemon's description until a reading has it.
     device_line: RefCell<Option<String>>,
@@ -665,6 +667,7 @@ impl Processing {
             quick_scales,
             more,
             choosing: Cell::new(false),
+            revealing: RefCell::default(),
             device_line: RefCell::default(),
             state: state.clone(),
             presets_dialogs: presets.clone(),
@@ -749,7 +752,6 @@ impl Processing {
                     let state = page.state.borrow();
                     (state.device.clone(), state.device_description.clone())
                 };
-                let presets = page.presets_dialogs.clone();
                 let client = page.client.clone();
                 let power = page.power.clone();
                 let widget = button.clone();
@@ -759,7 +761,8 @@ impl Processing {
                     };
                     power.grab_focus();
                     match client.call(vec![Command::Headphone(device, true)]).await {
-                        Ok(()) => presets.toast(
+                        Ok(()) => crate::announce(
+                            &power,
                             &tr("{device}: optimized for headphones").replace("{device}", &name),
                         ),
                         Err(error) => crate::show_error(
@@ -1087,6 +1090,37 @@ impl Processing {
                 tile.child.grab_focus();
             }
         }
+        drop(presets);
+        self.focus_revealed();
+    }
+
+    /// Show Escolher with the tile of preset `name`, just imported, focused
+    /// once the daemon's state lists it.
+    pub fn reveal_preset(&self, name: &str) {
+        self.choosing.set(true);
+        let updating = self.updating.replace(true);
+        self.mode.set_active_name(Some("escolher"));
+        self.updating.set(updating);
+        self.targets_stack.set_visible_child_name("escolher");
+        self.revealing.replace(Some(name.to_string()));
+        self.focus_revealed();
+    }
+
+    /// Focus the tile of the preset just imported, and say it came in.
+    fn focus_revealed(&self) {
+        let Some(name) = self.revealing.borrow().clone() else {
+            return;
+        };
+        let presets = self.presets.borrow();
+        let Some(tile) = presets.iter().find(|tile| tile.profile == name) else {
+            return;
+        };
+        self.revealing.replace(None);
+        tile.child.grab_focus();
+        crate::announce(
+            &tile.child,
+            &tr("“{name}” imported to My presets").replace("{name}", &name),
+        );
     }
 }
 

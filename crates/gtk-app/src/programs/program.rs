@@ -283,9 +283,6 @@ impl Program {
                 };
                 let on = voice.is_active();
                 send(&page.client, voice, Command::VoiceStream(serial, on));
-                if !on {
-                    page.voice_off_toast(&program.strip.name(), serial);
-                }
             });
         }
 

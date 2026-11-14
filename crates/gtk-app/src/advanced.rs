@@ -458,7 +458,10 @@ impl HeadModels {
             match (loaded, refused) {
                 (Ok(_), _) => {
                     models.row.set_subtitle(&head_model_subtitle());
-                    models.announce(&tr("Head model “{file}” in use").replace("{file}", &shown));
+                    crate::announce(
+                        &models.row,
+                        &tr("Head model “{file}” in use").replace("{file}", &shown),
+                    );
                 }
                 (Err(_), true) => models.tell(
                     &tr("“{file}” is not a SOFA file of head measurements BigSound can use, or it is damaged. Choose another SOFA file.")
@@ -476,13 +479,7 @@ impl HeadModels {
     /// Say `text` in the subtitle, which is markup, and to a screen reader.
     fn tell(&self, text: &str) {
         self.row.set_subtitle(&glib::markup_escape_text(text));
-        self.announce(text);
-    }
-
-    fn announce(&self, text: &str) {
-        self.row
-            .upcast_ref::<gtk::Widget>()
-            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+        crate::announce(&self.row, text);
     }
 }
 

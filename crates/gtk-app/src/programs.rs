@@ -14,7 +14,7 @@ use crate::naming::{icon, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use program::{device_naming, numbered, program_name, titles, Program};
@@ -163,7 +163,6 @@ pub struct Programs {
     players: Rc<Players>,
     audio: Weak<Audio>,
     client: Weak<Client>,
-    toasts: adw::ToastOverlay,
     words: Cell<bool>,
     updating: Cell<bool>,
 }
@@ -179,7 +178,7 @@ fn mixer_list(name: &str) -> gtk::ListBox {
 }
 
 impl Programs {
-    pub fn new(audio: &Rc<Audio>, client: &Weak<Client>, toasts: &adw::ToastOverlay) -> Rc<Self> {
+    pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
         let banner = adw::Banner::new("");
 
@@ -401,7 +400,6 @@ impl Programs {
             players: Players::new(),
             audio: Rc::downgrade(audio),
             client: client.clone(),
-            toasts: toasts.clone(),
             words: Cell::new(true),
             updating: Cell::new(false),
         });
@@ -616,24 +614,6 @@ impl Programs {
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }
-    }
-
-    /// Voz turned off: say so, with Undo, as the group of its settings may
-    /// go with it.
-    fn voice_off_toast(&self, program: &str, serial: u64) {
-        let toast = adw::Toast::builder()
-            .title(glib::markup_escape_text(
-                &tr("Voice off in {program}").replace("{program}", program),
-            ))
-            .button_label(tr("Undo"))
-            .build();
-        let (client, page) = (self.client.clone(), self.page.downgrade());
-        toast.connect_button_clicked(move |_| {
-            if let Some(page) = page.upgrade() {
-                send(&client, &page, Command::VoiceStream(serial, true));
-            }
-        });
-        self.toasts.add_toast(toast);
     }
 
     /// Follow the media players while the page is in view.

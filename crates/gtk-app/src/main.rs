@@ -143,6 +143,14 @@ fn show_error(widget: &impl IsA<gtk::Widget>, title: &str, detail: &str) {
     alert.present();
 }
 
+/// Say `text` to a screen reader: the outcome of an action that changes
+/// nothing in sight. Orca speaks it only from the widget with the focus.
+fn announce(widget: &impl IsA<gtk::Widget>, text: &str) {
+    widget
+        .upcast_ref::<gtk::Widget>()
+        .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+}
+
 /// A file dialog titled `title` for the files `filter` takes, opening in
 /// Downloads, where a preset or a SOFA file from elsewhere usually lands.
 fn file_dialog(title: &str, filter: &gtk::FileFilter) -> gtk::FileDialog {
@@ -297,8 +305,7 @@ fn build_window(app: &adw::Application) {
 
     // The state shown last, which the dialogs read.
     let shown = Rc::new(RefCell::new(State::default()));
-    let toasts = adw::ToastOverlay::new();
-    let presets = Presets::new(&toasts, &shown, &dispatch);
+    let presets = Presets::new(&shown, &dispatch);
     let controls = Controls::new(dispatch.clone(), updating.clone());
     let processing = processing::Processing::new(&controls, &presets, &shown, &dispatch, &updating);
     let advanced = Rc::new(advanced::Advanced::new(
@@ -337,9 +344,9 @@ fn build_window(app: &adw::Application) {
         }
     });
     let audio = audio::Audio::new();
-    let outputs = devices::Devices::new(NodeKind::Sink, &audio, &dispatch, &presets);
-    let inputs = devices::Devices::new(NodeKind::Source, &audio, &dispatch, &presets);
-    let programs = programs::Programs::new(&audio, &dispatch, &toasts);
+    let outputs = devices::Devices::new(NodeKind::Sink, &audio, &dispatch);
+    let inputs = devices::Devices::new(NodeKind::Source, &audio, &dispatch);
+    let programs = programs::Programs::new(&audio, &dispatch);
     let sidebar = adw::Sidebar::new();
     let cards = {
         let (sidebar, outputs, weak) = (
@@ -656,6 +663,26 @@ fn build_window(app: &adw::Application) {
             view_actions.push(action);
         }
     }
+    // A preset just imported: Escolher, with its tile focused.
+    {
+        let action = gio::SimpleAction::new("show-preset", Some(glib::VariantTy::STRING));
+        let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
+        let processing = Rc::downgrade(&processing);
+        action.connect_activate(move |_, name| {
+            let (Some(sidebar), Some(navigation), Some(processing), Some(name)) = (
+                sidebar.upgrade(),
+                navigation.upgrade(),
+                processing.upgrade(),
+                name.and_then(glib::Variant::str),
+            ) else {
+                return;
+            };
+            sidebar.set_selected(PROCESSING_PAGE);
+            navigation.replace_with_tags(&["processing"]);
+            processing.reveal_preset(name);
+        });
+        window.add_action(&action);
+    }
 
     let status = adw::StatusPage::new();
     status.set_vexpand(true);
@@ -678,8 +705,7 @@ fn build_window(app: &adw::Application) {
     let pages = gtk::Stack::new();
     pages.add_named(&split, Some("controls"));
     pages.add_named(&status_view, Some("status"));
-    toasts.set_child(Some(&pages));
-    window.set_content(Some(&toasts));
+    window.set_content(Some(&pages));
 
     // The values of the profile in use, which the sliders mark and Restaurar
     // returns to, fetched once per profile.

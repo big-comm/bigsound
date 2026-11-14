@@ -447,11 +447,7 @@ impl Device {
                 };
                 let name = device.node_name.borrow().clone();
                 let shown = device.strip.name();
-                let (client, presets, radio) = (
-                    page.client.clone(),
-                    page.presets.clone(),
-                    device.radio.clone(),
-                );
+                let (client, radio) = (page.client.clone(), device.radio.clone());
                 let widget = button.clone();
                 radio.grab_focus();
                 glib::spawn_future_local(async move {
@@ -459,14 +455,10 @@ impl Device {
                         return;
                     };
                     match client.call(vec![Command::Headphone(name, true)]).await {
-                        Ok(()) => {
-                            if let Some(presets) = presets.upgrade() {
-                                presets.toast(
-                                    &tr("{device}: optimized for headphones")
-                                        .replace("{device}", &shown),
-                                );
-                            }
-                        }
+                        Ok(()) => crate::announce(
+                            &radio,
+                            &tr("{device}: optimized for headphones").replace("{device}", &shown),
+                        ),
                         Err(error) => crate::show_error(
                             &widget,
                             &tr("Could not optimize for headphones"),

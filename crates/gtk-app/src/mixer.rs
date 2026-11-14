@@ -876,9 +876,9 @@ impl Strip {
             .iter()
             .find(|line| line.position == position)
         {
-            button.announce(
+            crate::announce(
+                button,
                 &tr("Playing on {channel}").replace("{channel}", &line.name.text()),
-                gtk::AccessibleAnnouncementPriority::Medium,
             );
         }
         // A tone that never starts never shows in the graph; the button
