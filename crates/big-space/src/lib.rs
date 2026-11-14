@@ -32,6 +32,14 @@
 //! before increasing width.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::control::Control;
+
+/// [`SpaceParams::width`].
+pub const WIDTH: Control = Control::new(0.0, 2.0, 1.2);
+/// [`SpaceParams::bass_keep_hz`] in Hz.
+pub const BASS_KEEP_HZ: Control = Control::new(40.0, 400.0, 150.0);
+/// [`SpaceParams::mix`].
+pub const MIX: Control = Control::new(0.0, 1.0, 1.0);
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,7 +48,7 @@ pub struct SpaceParams {
     /// 0.0 = mono · 1.0 = neutral · up to 2.0 = very wide.
     pub width: f32,
     /// The Side is widened above this frequency (Hz) and keeps its
-    /// original width below it. Range 40..=400.
+    /// original width below it.
     pub bass_keep_hz: f32,
     /// Dry/wet: 1.0 = fully widened, 0.0 = unaffected.
     pub mix: f32,
@@ -50,9 +58,9 @@ pub struct SpaceParams {
 
 impl SpaceParams {
     fn sanitised(mut self) -> Self {
-        self.width = finite_clamp(self.width, 1.3, 0.0, 2.0);
-        self.bass_keep_hz = finite_clamp(self.bass_keep_hz, 200.0, 40.0, 400.0);
-        self.mix = finite_clamp(self.mix, 1.0, 0.0, 1.0);
+        self.width = WIDTH.sanitise(self.width);
+        self.bass_keep_hz = BASS_KEEP_HZ.sanitise(self.bass_keep_hz);
+        self.mix = MIX.sanitise(self.mix);
         self
     }
 }
@@ -60,9 +68,9 @@ impl SpaceParams {
 impl Default for SpaceParams {
     fn default() -> Self {
         Self {
-            width: 1.3,
-            bass_keep_hz: 200.0,
-            mix: 1.0,
+            width: WIDTH.default as f32,
+            bass_keep_hz: BASS_KEEP_HZ.default as f32,
+            mix: MIX.default as f32,
             bypass: false,
         }
     }

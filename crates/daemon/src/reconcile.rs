@@ -169,16 +169,57 @@ struct GraphTarget<'a> {
 /// handled by one reconcile.
 pub const COALESCE: Duration = Duration::from_millis(250);
 
+/// Looks again after a reconcile that left something unsettled, which no
+/// event will report: after `first`, then twice as long each time, four
+/// looks at most. A reconcile after that starts it over.
+struct Retry {
+    first: Duration,
+    /// The wait before the next look; `None` when none is due.
+    wait: Option<Duration>,
+    due: Option<Instant>,
+}
+
+impl Retry {
+    fn new(first: Duration) -> Self {
+        Self {
+            first,
+            wait: None,
+            due: None,
+        }
+    }
+
+    /// After a reconcile at `now`: no look while `settled`; else the next
+    /// one, unless this one's look is still ahead.
+    fn after(&mut self, now: Instant, settled: bool) {
+        if settled {
+            (self.wait, self.due) = (None, None);
+            return;
+        }
+        if self.due.is_some_and(|due| now < due) {
+            return;
+        }
+        self.wait = match self.wait {
+            None => Some(self.first),
+            Some(wait) if wait < self.first * 8 => Some(wait * 2),
+            Some(_) => None,
+        };
+        self.due = self.wait.map(|wait| now + wait);
+    }
+}
+
 /// Reconcile after events, once for those that arrive together.
 pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
     // WirePlumber creates BigSound's metadata a moment after it starts, and
     // no Pulse event tells when: a reconcile that misses it looks again
     // after 1, 2, 4 and 8 s.
-    const RETRY: Duration = Duration::from_secs(1);
-    let mut retry = None;
+    let mut hook = Retry::new(Duration::from_secs(1));
+    // A device that starts playing sets its graph up again, which reports
+    // its controls a moment later with no event: a reconcile that misses
+    // them looks again after 0.25, 0.5, 1 and 2 s.
+    let mut graph = Retry::new(Duration::from_millis(250));
     loop {
-        let event = match retry {
-            Some(wait) => events.recv_timeout(wait),
+        let event = match hook.due.into_iter().chain(graph.due).min() {
+            Some(due) => events.recv_timeout(due.saturating_duration_since(Instant::now())),
             None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         if event == Err(RecvTimeoutError::Disconnected) {
@@ -195,13 +236,9 @@ pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
         if let Err(e) = inner.reconcile() {
             eprintln!("bigsound-daemon: {e:#}");
         }
-        let hooked = lock(&inner.voice).hooked == Some(true);
-        retry = match retry {
-            _ if hooked => None,
-            None => Some(RETRY),
-            Some(wait) if wait < RETRY * 8 => Some(wait * 2),
-            Some(_) => None,
-        };
+        let now = Instant::now();
+        hook.after(now, lock(&inner.voice).hooked == Some(true));
+        graph.after(now, !inner.awaits_graph());
     }
 }
 
@@ -244,6 +281,15 @@ impl ServiceInner {
         Ok(())
     }
 
+    /// Processing is on and the default device plays, but its graph has
+    /// not reported its controls yet.
+    pub fn awaits_graph(&self) -> bool {
+        self.enabled.load(Ordering::Acquire)
+            && lock(&self.device)
+                .as_ref()
+                .is_some_and(|device| device.playing && !device.live)
+    }
+
     /// Create or destroy the processing node as `enabled` asks; `nodes`
     /// becomes what PipeWire shows then.
     fn switch_processing(
@@ -282,6 +328,7 @@ impl ServiceInner {
             name: sink.name.clone(),
             description: sink.description().to_string(),
             live: nodes.controls.contains_key(&node),
+            playing: sink.state == "RUNNING",
             bluetooth: sink.is_bluetooth(),
             declares_headphone: pulse::declares_headphone(sink),
             automatic: self
@@ -482,5 +529,43 @@ impl ServiceInner {
         *lock(&self.head_model) = choice.profile.hrtf.model;
         *lock(&self.active_profile) = choice.profile.name;
         self.chosen.store(choice.chosen, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_backs_off_then_stops() {
+        let first = Duration::from_millis(250);
+        let mut retry = Retry::new(first);
+        let mut now = Instant::now();
+        let mut waits = Vec::new();
+        for _ in 0..5 {
+            retry.after(now, false);
+            waits.push(retry.wait);
+            now += retry.wait.unwrap_or_default();
+        }
+        let ms = |ms| Some(Duration::from_millis(ms));
+        assert_eq!(waits, [ms(250), ms(500), ms(1000), ms(2000), None]);
+        // The next reconcile, from an event, starts it over.
+        retry.after(now, false);
+        assert_eq!(retry.wait, Some(first));
+        retry.after(now, true);
+        assert_eq!((retry.wait, retry.due), (None, None));
+    }
+
+    /// A reconcile before a retry's look, for another reason, leaves the
+    /// look where it was.
+    #[test]
+    fn retry_keeps_a_look_ahead() {
+        let mut retry = Retry::new(Duration::from_secs(1));
+        let now = Instant::now();
+        retry.after(now, false);
+        let due = retry.due;
+        retry.after(now + Duration::from_millis(250), false);
+        assert_eq!(retry.due, due);
+        assert_eq!(retry.wait, Some(Duration::from_secs(1)));
     }
 }

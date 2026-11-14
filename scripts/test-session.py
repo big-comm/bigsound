@@ -355,6 +355,14 @@ def check_presets(s, params):
     broken.write_text(exported.read_text().replace('"bigloud:release_ms": 10.0', '"bigloud:release_ms": 900.0'))
     assert broken.read_text() != exported.read_text()
     cli('profile', 'import', str(broken), ok=False)
+    # The settings in use take the name the client gives them.
+    current = s.tmp / 'current.bigsound.json'
+    cli('profile', 'export', '--current', str(current))
+    assert json.loads(current.read_text())['name'] == 'Current settings'
+    cli('profile', 'export', '--current', '--name', 'Meu som', str(current), '--force')
+    assert json.loads(current.read_text())['name'] == 'Meu som'
+    cli('profile', 'export', '--current', '--name', ' Meu som', str(current), '--force', ok=False)
+    assert json.loads(current.read_text())['name'] == 'Meu som'
     cli('profile', 'save', '../private')
     assert (profiles / '99-user-private.json').is_file()
     cli('profile', 'delete', 'BigSound', ok=False)

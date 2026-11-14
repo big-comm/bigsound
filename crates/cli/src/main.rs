@@ -172,6 +172,14 @@ enum ProfileCmd {
         /// Export the settings in use instead of a named profile
         #[arg(long)]
         current: bool,
+        /// The preset's name in the file, with --current
+        #[arg(
+            long = "name",
+            value_name = "NAME",
+            conflicts_with = "name",
+            default_value = CURRENT_SETTINGS
+        )]
+        preset_name: String,
         /// Preset file to create
         file: PathBuf,
         /// Replace FILE when it exists
@@ -512,16 +520,12 @@ async fn profile(cmd: ProfileCmd) -> Result<()> {
             println!("{}", call::<_, String>("ImportProfileFile", &(fd,)).await?);
         }
         ProfileCmd::Export {
-            name, file, force, ..
-        } => {
-            // The group makes `name` None exactly when --current is given.
-            let what = match &name {
-                Some(name) => format!("profile '{name}'"),
-                None => "the settings in use".to_string(),
-            };
-            export_preset_file(&name.unwrap_or_default(), &file, force).await?;
-            println!("exported {what} to {}", file.display());
-        }
+            name,
+            preset_name,
+            file,
+            force,
+            ..
+        } => export(name.as_deref(), &preset_name, &file, force).await?,
         ProfileCmd::Active => print_active_profile().await?,
         ProfileCmd::Save { name } => {
             call::<_, ()>("SaveProfile", &(&name,)).await?;
@@ -566,12 +570,32 @@ fn create_export_file(path: &Path) -> std::io::Result<File> {
         .open(path)
 }
 
-/// Have the daemon write the preset file of profile `name`, or of the
-/// settings in use for "", into `file`, which must not exist unless
-/// `force`. With `force` the daemon writes a new file beside it, which
-/// then replaces `file` in one rename, so a failure keeps the old one
-/// whole. A failure removes the file this created.
-async fn export_preset_file(name: &str, file: &Path, force: bool) -> Result<()> {
+/// `profile export`: profile `name`, or for `None` (--current) the
+/// settings in use named `preset_name`, into `file`.
+async fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Result<()> {
+    let (what, name, preset_name) = match name {
+        Some(name) => (format!("profile '{name}'"), name, ""),
+        None => (
+            format!("the settings in use as '{preset_name}'"),
+            "",
+            preset_name,
+        ),
+    };
+    export_preset_file(name, preset_name, file, force).await?;
+    println!("exported {what} to {}", file.display());
+    Ok(())
+}
+
+/// The preset name `profile export --current` gives the settings in use
+/// without `--name`.
+const CURRENT_SETTINGS: &str = "Current settings";
+
+/// Have the daemon write the preset file of profile `name`, or for "" of
+/// the settings in use named `preset_name`, into `file`, which must not
+/// exist unless `force`. With `force` the daemon writes a new file beside
+/// it, which then replaces `file` in one rename, so a failure keeps the
+/// old one whole. A failure removes the file this created.
+async fn export_preset_file(name: &str, preset_name: &str, file: &Path, force: bool) -> Result<()> {
     let written = if force {
         file.with_added_extension(format!("{}.tmp", std::process::id()))
     } else {
@@ -584,13 +608,16 @@ async fn export_preset_file(name: &str, file: &Path, force: bool) -> Result<()> 
         }
         Err(e) => return Err(e).with_context(|| format!("creating {}", written.display())),
     };
-    let result = write_export(name, &opened).await.and_then(|()| {
-        if force {
-            std::fs::rename(&written, file).with_context(|| format!("replacing {}", file.display()))
-        } else {
-            Ok(())
-        }
-    });
+    let result = write_export(name, preset_name, &opened)
+        .await
+        .and_then(|()| {
+            if force {
+                std::fs::rename(&written, file)
+                    .with_context(|| format!("replacing {}", file.display()))
+            } else {
+                Ok(())
+            }
+        });
     if result.is_err() {
         if let Err(e) = std::fs::remove_file(&written) {
             eprintln!("bigsound: removing {}: {e}", written.display());
@@ -600,9 +627,9 @@ async fn export_preset_file(name: &str, file: &Path, force: bool) -> Result<()> 
 }
 
 /// `ExportProfileFile` into `opened`, on disk before it returns.
-async fn write_export(name: &str, opened: &File) -> Result<()> {
+async fn write_export(name: &str, preset_name: &str, opened: &File) -> Result<()> {
     let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened.try_clone()?));
-    call::<_, ()>("ExportProfileFile", &(name, fd)).await?;
+    call::<_, ()>("ExportProfileFile", &(name, preset_name, fd)).await?;
     opened.sync_all().context("writing the preset file to disk")
 }
 
@@ -647,6 +674,7 @@ mod tests {
                     current,
                     file,
                     force,
+                    ..
                 },
         } = parse(&["Rock", "rock.json"]).unwrap().cmd
         else {
@@ -656,17 +684,37 @@ mod tests {
             (name.as_deref(), current, file, force),
             (Some("Rock"), false, "rock.json".into(), false)
         );
-        let Cmd::Profile {
-            cmd: ProfileCmd::Export { name, current, .. },
-        } = parse(&["--current", "now.json", "--force"]).unwrap().cmd
-        else {
-            panic!("not an export");
+        let current = |args: &[&str]| {
+            let Cmd::Profile {
+                cmd:
+                    ProfileCmd::Export {
+                        name,
+                        current,
+                        preset_name,
+                        ..
+                    },
+            } = parse(args).unwrap().cmd
+            else {
+                panic!("not an export");
+            };
+            (name, current, preset_name)
         };
-        assert_eq!((name, current), (None, true));
+        assert_eq!(
+            current(&["--current", "now.json", "--force"]),
+            (None, true, CURRENT_SETTINGS.to_string())
+        );
+        assert_eq!(
+            current(&["--current", "--name", "Meu som", "now.json"]),
+            (None, true, "Meu som".to_string())
+        );
         assert!(
             parse(&["now.json"]).is_err(),
             "a file alone names no profile"
         );
         assert!(parse(&["--current", "Rock", "rock.json"]).is_err());
+        assert!(
+            parse(&["--name", "Meu som", "Rock", "rock.json"]).is_err(),
+            "a profile keeps its own name"
+        );
     }
 }

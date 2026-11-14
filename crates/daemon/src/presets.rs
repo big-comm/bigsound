@@ -262,9 +262,6 @@ fn check_controls(profile: &mut Profile) -> Result<(), String> {
     Ok(())
 }
 
-/// The name in the preset file of the settings in use.
-pub const CURRENT_SETTINGS: &str = "Current settings";
-
 /// The keys a preset file holds of a profile; the others (device patterns,
 /// priority) stay on the computer that made it.
 const FILE_KEYS: [&str; 6] = ["version", "name", "description", "base", "params", "hrtf"];
@@ -402,17 +399,24 @@ impl ServiceInner {
         })
     }
 
-    /// The preset file of profile `name`, or of the settings in use, named
-    /// [`CURRENT_SETTINGS`], for an empty `name`; it carries the SOFA file
-    /// of its head model.
-    pub fn export_profile(&self, name: &str) -> zbus::fdo::Result<String> {
+    /// The preset file of profile `name`, or for an empty `name` of the
+    /// settings in use, which `preset_name` names (the client's words, in
+    /// its language); a profile keeps its own name. It carries the SOFA
+    /// file of its head model.
+    pub fn export_profile(&self, name: &str, preset_name: &str) -> zbus::fdo::Result<String> {
         let profile = if name.is_empty() {
-            self.snapshot(CURRENT_SETTINGS)?
-        } else {
+            check_preset_name(preset_name)?;
+            self.snapshot(preset_name)?
+        } else if preset_name.is_empty() {
             lock(&self.profiles)
                 .get(name)
                 .cloned()
                 .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no such profile '{name}'")))?
+        } else {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "a profile keeps its own name in the file; a preset name is for the settings in use"
+                    .into(),
+            ));
         };
         let sofa_file = match &profile.hrtf.model {
             HeadModel::Own { sofa } => {

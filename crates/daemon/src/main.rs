@@ -8,7 +8,9 @@
 //! - the controls in memory, as the source of truth;
 //! - the profiles directory of JSON files;
 //! - the events of `pactl -f json subscribe`, coalesced for 250 ms into one
-//!   reconcile.
+//!   reconcile, and a few later looks when a reconcile leaves something
+//!   no event will report: WirePlumber's metadata not there yet, or the
+//!   graph of a device that started playing not reporting its controls.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
 //! Bluetooth sink while the processing node exists (see `pipewire.rs`);
@@ -77,9 +79,11 @@
 //!   GetHeadModelFile(id) → fd    → the SOFA file of a loaded head model
 //!   ImportProfileFile(fd) → name → ImportProfile for a file, which may
 //!                                  carry a SOFA file
-//!   ExportProfileFile(name, fd)  → write the preset file of a profile, or of
-//!                                  the settings in use for "", SOFA file
-//!                                  included, into a regular file
+//!   ExportProfileFile(name, preset_name, fd)
+//!                                → write the preset file of a profile, or
+//!                                  for "" of the settings in use, named
+//!                                  preset_name ("" for a profile), SOFA
+//!                                  file included, into a regular file
 //!   property ActiveProfile
 //! ```
 

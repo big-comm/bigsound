@@ -13,9 +13,11 @@
 //!
 //! This crate also holds the DSP primitives every BigSound module builds on:
 //! [`biquad`] (RBJ filters, the input clamp and denormal flush), [`smooth`]
-//! (control ramps) and [`PeakHold`] (the peak envelope).
+//! (control ramps), [`PeakHold`] (the peak envelope) and [`control`] (the
+//! range and default of a control).
 
 pub mod biquad;
+pub mod control;
 pub mod smooth;
 
 use biquad::{Biquad, BiquadCoeffs};
@@ -56,6 +58,18 @@ const GATE_THRESHOLD: f32 = 1.0e-3;
 const GATE_MS: f32 = 20.0;
 
 use crate::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
+use crate::control::Control;
+
+/// [`BassEnhancerParams::target_freq`] in Hz.
+pub const TARGET_FREQ: Control = Control::new(40.0, 300.0, 90.0);
+/// [`BassEnhancerParams::drive`].
+pub const DRIVE: Control = Control::new(0.0, 1.0, 0.45);
+/// [`BassEnhancerParams::mix`].
+pub const MIX: Control = Control::new(0.0, 1.0, 0.35);
+/// [`BassEnhancerParams::cut_dry_lows`]: off.
+pub const CUT_DRY_LOWS: Control = Control::new(0.0, 1.0, 0.0);
+/// [`BassEnhancerParams::loudness_db`] in dB.
+pub const LOUDNESS_DB: Control = Control::new(-12.0, 12.0, 2.5);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BassEnhancerParams {
@@ -85,11 +99,11 @@ pub struct BassEnhancerParams {
 
 impl BassEnhancerParams {
     fn sanitised(mut self) -> Self {
-        self.target_freq = finite_clamp(self.target_freq, 100.0, 40.0, 300.0);
-        self.drive = finite_clamp(self.drive, 0.6, 0.0, 1.0);
-        self.mix = finite_clamp(self.mix, 0.5, 0.0, 1.0);
-        self.cut_dry_lows = finite_clamp(self.cut_dry_lows, 0.0, 0.0, 1.0);
-        self.loudness_db = finite_clamp(self.loudness_db, 4.0, -12.0, 12.0);
+        self.target_freq = TARGET_FREQ.sanitise(self.target_freq);
+        self.drive = DRIVE.sanitise(self.drive);
+        self.mix = MIX.sanitise(self.mix);
+        self.cut_dry_lows = CUT_DRY_LOWS.sanitise(self.cut_dry_lows);
+        self.loudness_db = LOUDNESS_DB.sanitise(self.loudness_db);
         self
     }
 }
@@ -97,11 +111,11 @@ impl BassEnhancerParams {
 impl Default for BassEnhancerParams {
     fn default() -> Self {
         Self {
-            target_freq: 100.0,
-            drive: 0.6,
-            mix: 0.5,
-            cut_dry_lows: 0.0,
-            loudness_db: 4.0,
+            target_freq: TARGET_FREQ.default as f32,
+            drive: DRIVE.default as f32,
+            mix: MIX.default as f32,
+            cut_dry_lows: CUT_DRY_LOWS.default as f32,
+            loudness_db: LOUDNESS_DB.default as f32,
             bypass: false,
         }
     }

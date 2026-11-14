@@ -92,10 +92,10 @@ pub struct State {
     /// while the graph reports no controls (`live` false).
     #[serde(with = "zbus::as_variant")]
     pub mismatched_controls: Vec<String>,
-    /// Voice cleanup: `missing` (no microphone app with the contract),
-    /// `not-loaded` (BigSound's WirePlumber configuration is not running),
-    /// `unavailable` (a filter request failed: `voice_error`), `off`,
-    /// `starting` or `running`.
+    /// Voice cleanup, the first that holds: `not-loaded` (BigSound's
+    /// WirePlumber configuration is not running), `missing` (no microphone
+    /// app with the contract), `unavailable` (a filter request failed:
+    /// `voice_error`), `running`, `starting` or `off`.
     #[serde(with = "zbus::as_variant")]
     pub voice: String,
     #[serde(with = "zbus::as_variant")]
@@ -276,18 +276,10 @@ impl ServiceInner {
 
     fn voice_state(&self) -> VoiceState {
         let voice = lock(&self.voice);
-        let (state, error) = if voice.checked.is_some() && voice.filter.is_none() {
-            ("missing", String::new())
-        } else if voice.hooked == Some(false) {
-            ("not-loaded", String::new())
-        } else if let Some((_, why)) = &voice.failure {
-            ("unavailable", printable(why))
-        } else if voice.sink {
-            ("running", String::new())
-        } else if voice.wanted() {
-            ("starting", String::new())
-        } else {
-            ("off", String::new())
+        let state = voice.state();
+        let error = match &voice.failure {
+            Some((_, why)) if state == "unavailable" => printable(why),
+            _ => String::new(),
         };
         let streams = voice
             .streams

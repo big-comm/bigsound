@@ -12,8 +12,22 @@
 //! in `limiter`.
 
 use big_bass::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
+use big_bass::control::Control;
 use big_bass::smooth::{one_pole_coef, Smoothed};
 use big_bass::PeakHold;
+
+/// [`LoudnessParams::amount`].
+pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.4);
+/// [`LoudnessParams::ceiling_db`] in dBFS.
+pub const CEILING_DB: Control = Control::new(-12.0, 0.0, -1.0);
+/// [`LoudnessParams::mix`]: fully processed.
+pub const MIX: Control = Control::new(0.0, 1.0, 1.0);
+/// [`LoudnessParams::release_ms`] in ms.
+pub const RELEASE_MS: Control = Control::new(5.0, 200.0, 10.0);
+/// [`LoudnessParams::limiter`]: on above 0.5.
+pub const LIMITER: Control = Control::new(0.0, 1.0, 1.0);
+/// The linear volume of each channel, [`LoudnessProcessor::set_volume`].
+pub const VOLUME: Control = Control::new(0.0, 4.0, 1.0);
 
 mod limiter;
 use limiter::LookaheadLimiter;
@@ -73,15 +87,14 @@ const PEAK_FLOOR: f32 = 1.0e-10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoudnessParams {
-    /// Compression amount 0..=1. Internally maps to threshold + ratio +
+    /// Compression amount. Internally maps to threshold + ratio +
     /// makeup. 0 = no compression (pass through). 1 = aggressive squash.
     pub amount: f32,
     /// Output ceiling in dBFS: the limiter holds the true peak under this.
-    /// Default -1.0 (= 0.891 linear). Range -12..=0.
     pub ceiling_db: f32,
     /// Dry/wet mix. 1.0 = fully processed. 0.0 = pass through.
     pub mix: f32,
-    /// Limiter release time constant in ms, 5..=200. Shorter recovers the
+    /// Limiter release time constant in ms. Shorter recovers the
     /// level sooner after a peak: denser and louder. Longer pumps less.
     pub release_ms: f32,
     /// Off, the limiter only delays the audio: peaks pass unchanged, above
@@ -95,11 +108,11 @@ pub struct LoudnessParams {
 impl Default for LoudnessParams {
     fn default() -> Self {
         Self {
-            amount: 0.6,
-            ceiling_db: -1.0,
-            mix: 1.0,
-            release_ms: 50.0,
-            limiter: true,
+            amount: AMOUNT.default as f32,
+            ceiling_db: CEILING_DB.default as f32,
+            mix: MIX.default as f32,
+            release_ms: RELEASE_MS.default as f32,
+            limiter: LIMITER.default > 0.5,
             bypass: false,
         }
     }
@@ -260,24 +273,23 @@ impl LoudnessProcessor {
     /// Controls ramp to the new values over ~20 ms; the limiter release
     /// changes the recovery rate from the current gain.
     pub fn set_params(&mut self, p: LoudnessParams) {
-        let d = LoudnessParams::default();
-        let amount = finite_clamp(p.amount, d.amount, 0.0, 1.0);
-        let ceiling_db = finite_clamp(p.ceiling_db, d.ceiling_db, -12.0, 0.0);
+        let amount = AMOUNT.sanitise(p.amount);
+        let ceiling_db = CEILING_DB.sanitise(p.ceiling_db);
         self.bypass = p.bypass;
-        self.mix.set(finite_clamp(p.mix, d.mix, 0.0, 1.0));
+        self.mix.set(MIX.sanitise(p.mix));
         self.compressor.set_amount(amount, ceiling_db);
         self.limiter.set_ceiling_db(ceiling_db);
         self.limiter.set_enabled(p.limiter);
         self.limiter
-            .set_release_ms(finite_clamp(p.release_ms, d.release_ms, 5.0, 200.0));
+            .set_release_ms(RELEASE_MS.sanitise(p.release_ms));
     }
 
-    /// Linear per-channel volume, 0..=4, applied after the compressor and
+    /// Linear per-channel volume ([`VOLUME`]), applied after the compressor and
     /// before the limiter, so the ceiling holds at any volume. Ramps like
     /// the other controls.
     pub fn set_volume(&mut self, left: f32, right: f32) {
-        self.volume_l.set(finite_clamp(left, 1.0, 0.0, 4.0));
-        self.volume_r.set(finite_clamp(right, 1.0, 0.0, 4.0));
+        self.volume_l.set(VOLUME.sanitise(left));
+        self.volume_r.set(VOLUME.sanitise(right));
     }
 
     /// Clears the audio state and lands every control on its target.

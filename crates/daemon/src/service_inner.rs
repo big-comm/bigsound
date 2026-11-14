@@ -27,6 +27,8 @@ pub struct Device {
     pub description: String,
     /// Its graph reports BigSound's controls: it has run with processing on.
     pub live: bool,
+    /// A stream plays on it: its sink runs.
+    pub playing: bool,
     /// A BlueZ output, whose limiter [`device_values`] keeps on.
     pub bluetooth: bool,
     /// It declares a headphone or headset form factor.

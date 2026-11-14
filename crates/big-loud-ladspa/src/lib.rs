@@ -5,12 +5,10 @@
 //! `release_ms` sets the limiter release; `limiter` off leaves the peaks
 //! as they are.
 
-use big_loud::{LoudnessParams, LoudnessProcessor};
-use ladspa_wrapper::{
-    c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports, LADSPA_HINT_DEFAULT_1,
-    LADSPA_HINT_DEFAULT_HIGH, LADSPA_HINT_DEFAULT_LOW, LADSPA_HINT_DEFAULT_MAXIMUM,
-    LADSPA_HINT_TOGGLED,
+use big_loud::{
+    LoudnessParams, LoudnessProcessor, AMOUNT, CEILING_DB, LIMITER, MIX, RELEASE_MS, VOLUME,
 };
+use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 
 // Port layout
 
@@ -29,30 +27,30 @@ const PORT_LIMITER: usize = 11;
 const PORT_COUNT: usize = 12;
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
-    // Default high (0.75).
-    Port::control(c"amount", 0.0, 1.0, LADSPA_HINT_DEFAULT_HIGH),
-    // Default high (-3); the graph config sets -1.
-    Port::control(c"ceiling_db", -12.0, 0.0, LADSPA_HINT_DEFAULT_HIGH),
-    // Default 1: fully wet.
-    Port::control(c"mix", 0.0, 1.0, LADSPA_HINT_DEFAULT_MAXIMUM),
+    Port::control(c"amount", AMOUNT.min, AMOUNT.max, AMOUNT.default),
+    Port::control(
+        c"ceiling_db",
+        CEILING_DB.min,
+        CEILING_DB.max,
+        CEILING_DB.default,
+    ),
+    Port::control(c"mix", MIX.min, MIX.max, MIX.default),
     Port::audio_input(c"Input_L"),
     Port::audio_input(c"Input_R"),
     Port::audio_output(c"Output_L"),
     Port::audio_output(c"Output_R"),
     // Samples of delay.
     Port::control_output(c"latency"),
-    // Linear sink volume, default 1.
-    Port::control(c"volume_l", 0.0, 4.0, LADSPA_HINT_DEFAULT_1),
-    Port::control(c"volume_r", 0.0, 4.0, LADSPA_HINT_DEFAULT_1),
-    // Default low (53.75); the graph config sets 50.
-    Port::control(c"release_ms", 5.0, 200.0, LADSPA_HINT_DEFAULT_LOW),
-    // On by default.
+    // Linear sink volume.
+    Port::control(c"volume_l", VOLUME.min, VOLUME.max, VOLUME.default),
+    Port::control(c"volume_r", VOLUME.min, VOLUME.max, VOLUME.default),
     Port::control(
-        c"limiter",
-        0.0,
-        1.0,
-        LADSPA_HINT_TOGGLED | LADSPA_HINT_DEFAULT_1,
+        c"release_ms",
+        RELEASE_MS.min,
+        RELEASE_MS.max,
+        RELEASE_MS.default,
     ),
+    Port::toggle(c"limiter", LIMITER.default),
 ]);
 
 static DESCRIPTOR: Descriptor = ladspa_wrapper::descriptor::<Instance, PORT_COUNT>(
@@ -62,12 +60,12 @@ static DESCRIPTOR: Descriptor = ladspa_wrapper::descriptor::<Instance, PORT_COUN
     &PORTS,
 );
 
-/// Linear sink volume per channel, 0..=4.
+/// Linear sink volume per channel, within [`VOLUME`].
 ///
 /// # Safety
 /// The volume ports are null or live host buffers from `connect_port`.
 unsafe fn volumes(ports: &Ports<PORT_COUNT>) -> (f32, f32) {
-    let volume = |port| unsafe { ports.control(port, 1.0) }.clamp(0.0, 4.0);
+    let volume = |port| VOLUME.sanitise(unsafe { ports.control(port, VOLUME.default as f32) });
     (volume(PORT_VOLUME_L), volume(PORT_VOLUME_R))
 }
 
@@ -101,21 +99,18 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
-        let amount = unsafe { ports.control(PORT_AMOUNT, 0.6) };
-        let ceiling = unsafe { ports.control(PORT_CEILING_DB, -1.0) };
-        let mix = unsafe { ports.control(PORT_MIX, 1.0) };
-        let release_ms = unsafe { ports.control(PORT_RELEASE_MS, 50.0) };
-        let limiter = unsafe { ports.control(PORT_LIMITER, 1.0) } > 0.5;
-        let (volume_l, volume_r) = unsafe { volumes(ports) };
-
-        let params = LoudnessParams {
-            amount: amount.clamp(0.0, 1.0),
-            ceiling_db: ceiling.clamp(-12.0, 0.0),
-            mix: mix.clamp(0.0, 1.0),
-            release_ms: release_ms.clamp(5.0, 200.0),
-            limiter,
-            bypass: false,
+        // The processor clamps the controls to their ranges.
+        let params = unsafe {
+            LoudnessParams {
+                amount: ports.control(PORT_AMOUNT, AMOUNT.default as f32),
+                ceiling_db: ports.control(PORT_CEILING_DB, CEILING_DB.default as f32),
+                mix: ports.control(PORT_MIX, MIX.default as f32),
+                release_ms: ports.control(PORT_RELEASE_MS, RELEASE_MS.default as f32),
+                limiter: ports.control(PORT_LIMITER, LIMITER.default as f32) > 0.5,
+                bypass: false,
+            }
         };
+        let (volume_l, volume_r) = unsafe { volumes(ports) };
 
         if params != self.last_params {
             self.processor.set_params(params);

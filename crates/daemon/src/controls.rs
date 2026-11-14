@@ -2,69 +2,94 @@
 //! internal LADSPA controls each sets, defaults, ranges, the depth alias,
 //! and the values a device's graph takes.
 use anyhow::{bail, Result};
+use big_bass::control::Control;
 use std::collections::HashMap;
 
-/// Public alias → (internal LADSPA control IDs, default value).
+/// Public alias → (internal LADSPA control IDs, range and default).
 ///
-/// Defaults match the **BigSound** profile (balanced/hi-fi friendly);
-/// same values as `crates/daemon/data/profiles/00-default.json` and the
-/// graph in `configs/wireplumber/80-bigsound.conf.in`, which every graph
-/// starts from.
-pub const PARAMS: &[(&str, &[&str], f64)] = &[
+/// Each module crate owns the range and default of its controls; the
+/// defaults are the **BigSound** profile's, the values of
+/// `crates/daemon/data/profiles/00-default.json` and of the graph in
+/// `configs/wireplumber/80-bigsound.conf.in`, which every graph starts from.
+pub const PARAMS: &[(&str, &[&str], Control)] = &[
     (
         "bigbass:target_freq",
         &["bigbass_l:target_freq", "bigbass_r:target_freq"],
-        90.0,
+        big_bass::TARGET_FREQ,
     ),
     (
         "bigbass:drive",
         &["bigbass_l:drive", "bigbass_r:drive"],
-        0.45,
+        big_bass::DRIVE,
     ),
-    ("bigbass:mix", &["bigbass_l:mix", "bigbass_r:mix"], 0.35),
+    (
+        "bigbass:mix",
+        &["bigbass_l:mix", "bigbass_r:mix"],
+        big_bass::MIX,
+    ),
     (
         "bigbass:cut_dry_lows",
         &["bigbass_l:cut_dry_lows", "bigbass_r:cut_dry_lows"],
-        0.0,
+        big_bass::CUT_DRY_LOWS,
     ),
     (
         "bigbass:loudness_db",
         &["bigbass_l:loudness_db", "bigbass_r:loudness_db"],
-        2.5,
+        big_bass::LOUDNESS_DB,
     ),
     (
         "bigclarity:target_freq",
         &["bigclarity_l:target_freq", "bigclarity_r:target_freq"],
-        4000.0,
+        big_clarity::TARGET_FREQ,
     ),
     (
         "bigclarity:drive",
         &["bigclarity_l:drive", "bigclarity_r:drive"],
-        0.3,
+        big_clarity::DRIVE,
     ),
     (
         "bigclarity:mix",
         &["bigclarity_l:mix", "bigclarity_r:mix"],
-        0.2,
+        big_clarity::MIX,
     ),
-    ("bigspace:width", &["bigspace:width"], 1.2),
-    ("bigspace:bass_keep_hz", &["bigspace:bass_keep_hz"], 150.0),
-    ("bigspace:mix", &["bigspace:mix"], 1.0),
-    ("bigcross:amount", &["bigcross:amount"], 0.0),
-    ("bigcross:cutoff_hz", &["bigcross:cutoff_hz"], 700.0),
-    ("bigcross:delay_us", &["bigcross:delay_us"], 53.0),
-    (HRTF_MODE, &HRTF_GAINS, 2.0),
-    ("bigeq:low", &["bigeq:low"], 0.0),
-    ("bigeq:300", &["bigeq:300"], 0.0),
-    ("bigeq:1k", &["bigeq:1k"], 0.0),
-    ("bigeq:3k", &["bigeq:3k"], 0.0),
-    ("bigeq:6k", &["bigeq:6k"], 0.0),
-    ("bigeq:high", &["bigeq:high"], 0.0),
-    ("bigloud:amount", &["bigloud:amount"], 0.4),
-    ("bigloud:ceiling_db", &["bigloud:ceiling_db"], -1.0),
-    ("bigloud:mix", &["bigloud:mix"], 1.0),
-    ("bigloud:release_ms", &["bigloud:release_ms"], 10.0),
-    ("bigloud:limiter", &["bigloud:limiter"], 1.0),
+    ("bigspace:width", &["bigspace:width"], big_space::WIDTH),
+    (
+        "bigspace:bass_keep_hz",
+        &["bigspace:bass_keep_hz"],
+        big_space::BASS_KEEP_HZ,
+    ),
+    ("bigspace:mix", &["bigspace:mix"], big_space::MIX),
+    ("bigcross:amount", &["bigcross:amount"], big_cross::AMOUNT),
+    (
+        "bigcross:cutoff_hz",
+        &["bigcross:cutoff_hz"],
+        big_cross::CUTOFF_HZ,
+    ),
+    (
+        "bigcross:delay_us",
+        &["bigcross:delay_us"],
+        big_cross::DELAY_US,
+    ),
+    (HRTF_MODE, &HRTF_GAINS, HRTF),
+    ("bigeq:low", &["bigeq:low"], big_eq::GAIN_DB),
+    ("bigeq:300", &["bigeq:300"], big_eq::GAIN_DB),
+    ("bigeq:1k", &["bigeq:1k"], big_eq::GAIN_DB),
+    ("bigeq:3k", &["bigeq:3k"], big_eq::GAIN_DB),
+    ("bigeq:6k", &["bigeq:6k"], big_eq::GAIN_DB),
+    ("bigeq:high", &["bigeq:high"], big_eq::GAIN_DB),
+    ("bigloud:amount", &["bigloud:amount"], big_loud::AMOUNT),
+    (
+        "bigloud:ceiling_db",
+        &["bigloud:ceiling_db"],
+        big_loud::CEILING_DB,
+    ),
+    ("bigloud:mix", &["bigloud:mix"], big_loud::MIX),
+    (
+        "bigloud:release_ms",
+        &["bigloud:release_ms"],
+        big_loud::RELEASE_MS,
+    ),
+    (LIMITER, &[LIMITER], big_loud::LIMITER),
 ];
 
 /// The limiter release every graph played before it was a control: state
@@ -74,6 +99,8 @@ pub const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
 /// 0 off, 1 natural, 2 intense: which inputs the `hrtf_l` and `hrtf_r`
 /// mixers pass.
 pub const HRTF_MODE: &str = "bighrtf:mode";
+/// The range of [`HRTF_MODE`]; the BigSound profile plays intense.
+const HRTF: Control = Control::new(0.0, 2.0, 2.0);
 pub const LIMITER: &str = "bigloud:limiter";
 pub const HRTF_GAINS: [&str; 10] = [
     "hrtf_l:Gain 1",
@@ -159,23 +186,12 @@ pub fn depth(controls: &HashMap<String, f64>) -> f64 {
     }
 }
 
-/// Parameter ranges match the LADSPA controls, keeping the cache and DSP consistent.
+/// The range of control `name`, its module's.
 pub fn parameter_range(name: &str) -> Option<(f64, f64)> {
-    Some(match name {
-        "bigbass:target_freq" => (40.0, 300.0),
-        "bigbass:loudness_db" => (-12.0, 12.0),
-        "bigclarity:target_freq" => (1500.0, 8000.0),
-        "bigspace:width" => (0.0, 2.0),
-        "bigspace:bass_keep_hz" => (40.0, 400.0),
-        "bigcross:cutoff_hz" => (400.0, 1500.0),
-        "bigcross:delay_us" => (0.0, 300.0),
-        "bigloud:ceiling_db" => (-12.0, 0.0),
-        "bigloud:release_ms" => (5.0, 200.0),
-        HRTF_MODE => (0.0, 2.0),
-        _ if name.starts_with("bigeq:") && resolve_internal(name).is_some() => (-12.0, 12.0),
-        _ if resolve_internal(name).is_some() => (0.0, 1.0),
-        _ => return None,
-    })
+    PARAMS
+        .iter()
+        .find(|(public, _, _)| *public == name)
+        .map(|(_, _, control)| (control.min, control.max))
 }
 
 /// The value a control takes, or `None` outside its finite range. The HRTF
@@ -274,7 +290,7 @@ pub fn differing_controls(
 pub fn with_defaults(params: &HashMap<String, f64>) -> HashMap<String, f64> {
     let mut controls: HashMap<String, f64> = PARAMS
         .iter()
-        .map(|(name, _, default)| (name.to_string(), *default))
+        .map(|(name, _, control)| (name.to_string(), control.default))
         .collect();
     controls.extend(params.iter().map(|(name, value)| (name.clone(), *value)));
     controls
@@ -367,6 +383,40 @@ mod tests {
         );
         assert!(control_pod(&[("bad\" ] }", 0.2)]).is_err());
         assert!(control_pod(&[("bigbass_l:mix", f64::INFINITY)]).is_err());
+    }
+
+    /// The graph WirePlumber loads starts every control where the daemon
+    /// would set it from the defaults: the values in its `control` blocks
+    /// are the BigSound profile's, as the modules own them.
+    #[test]
+    fn graph_config_starts_at_defaults() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../configs/wireplumber/80-bigsound.conf.in"
+        );
+        let config = std::fs::read_to_string(path).unwrap();
+        let mut graph = Vec::new();
+        let (mut node, mut in_control) = ("", false);
+        for line in config.lines().map(str::trim) {
+            if let Some(name) = line.strip_prefix("name") {
+                node = name.trim_start().trim_start_matches('=').trim();
+            } else if line.starts_with("control") {
+                in_control = true;
+            } else if line == "}" {
+                in_control = false;
+            } else if in_control {
+                let (control, value) = line.split_once('=').unwrap();
+                let control = control.trim().trim_matches('"');
+                graph.push((format!("{node}:{control}"), value.trim().parse().unwrap()));
+            }
+        }
+        graph.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut wanted: Vec<(String, f64)> = all_values(&with_defaults(&HashMap::new()))
+            .into_iter()
+            .map(|(internal, value)| (internal.to_string(), value))
+            .collect();
+        wanted.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(graph, wanted);
     }
 
     #[test]

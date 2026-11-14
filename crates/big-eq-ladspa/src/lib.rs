@@ -5,10 +5,8 @@
 //! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
 //! in `ladspa-wrapper`.
 
-use big_eq::{EqProcessor, BANDS, MAX_GAIN_DB};
-use ladspa_wrapper::{
-    c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports, LADSPA_HINT_DEFAULT_0,
-};
+use big_eq::{EqProcessor, BANDS, GAIN_DB};
+use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 use std::ffi::CStr;
 
 // Ports 0..BANDS are the band gains, low to high.
@@ -18,9 +16,9 @@ const PORT_AUDIO_OUT_L: usize = BANDS + 2;
 const PORT_AUDIO_OUT_R: usize = BANDS + 3;
 const PORT_COUNT: usize = BANDS + 4;
 
-/// A band gain in dB, default 0.
+/// A band gain in dB.
 const fn gain(name: &'static CStr) -> Port {
-    Port::control(name, -MAX_GAIN_DB, MAX_GAIN_DB, LADSPA_HINT_DEFAULT_0)
+    Port::control(name, GAIN_DB.min, GAIN_DB.max, GAIN_DB.default)
 }
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
@@ -51,15 +49,16 @@ struct Instance {
 impl Plugin<PORT_COUNT> for Instance {
     fn new(sample_rate: f32) -> Self {
         Self {
-            processor: EqProcessor::new(sample_rate, [0.0; BANDS]),
-            last_gains: [0.0; BANDS],
+            processor: EqProcessor::new(sample_rate, [GAIN_DB.default as f32; BANDS]),
+            last_gains: [GAIN_DB.default as f32; BANDS],
         }
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
+        // The equalizer clamps the gains to their range.
         let mut gains = [0.0; BANDS];
         for (band, gain) in gains.iter_mut().enumerate() {
-            *gain = unsafe { ports.control(band, 0.0) }.clamp(-MAX_GAIN_DB, MAX_GAIN_DB);
+            *gain = unsafe { ports.control(band, GAIN_DB.default as f32) };
         }
         if gains != self.last_gains {
             self.processor.set_gains(gains);

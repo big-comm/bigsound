@@ -5,11 +5,8 @@
 //! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
 //! in `ladspa-wrapper`.
 
-use big_clarity::{ClarityParams, ClarityProcessor};
-use ladspa_wrapper::{
-    c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports, LADSPA_HINT_DEFAULT_LOW,
-    LADSPA_HINT_DEFAULT_MIDDLE,
-};
+use big_clarity::{ClarityParams, ClarityProcessor, DRIVE, MIX, TARGET_FREQ};
+use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 
 const PORT_TARGET_FREQ: usize = 0;
 const PORT_DRIVE: usize = 1;
@@ -19,9 +16,14 @@ const PORT_AUDIO_OUT: usize = 4;
 const PORT_COUNT: usize = 5;
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
-    Port::control(c"target_freq", 1500.0, 8000.0, LADSPA_HINT_DEFAULT_MIDDLE),
-    Port::control(c"drive", 0.0, 1.0, LADSPA_HINT_DEFAULT_LOW),
-    Port::control(c"mix", 0.0, 1.0, LADSPA_HINT_DEFAULT_LOW),
+    Port::control(
+        c"target_freq",
+        TARGET_FREQ.min,
+        TARGET_FREQ.max,
+        TARGET_FREQ.default,
+    ),
+    Port::control(c"drive", DRIVE.min, DRIVE.max, DRIVE.default),
+    Port::control(c"mix", MIX.min, MIX.max, MIX.default),
     Port::audio_input(c"Input"),
     Port::audio_output(c"Output"),
 ]);
@@ -48,15 +50,14 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
-        let target = unsafe { ports.control(PORT_TARGET_FREQ, 3500.0) };
-        let drive = unsafe { ports.control(PORT_DRIVE, 0.4) };
-        let mix = unsafe { ports.control(PORT_MIX, 0.3) };
-
-        let params = ClarityParams {
-            target_freq: target.clamp(1500.0, 8000.0),
-            drive: drive.clamp(0.0, 1.0),
-            mix: mix.clamp(0.0, 1.0),
-            bypass: false,
+        // The processor clamps the controls to their ranges.
+        let params = unsafe {
+            ClarityParams {
+                target_freq: ports.control(PORT_TARGET_FREQ, TARGET_FREQ.default as f32),
+                drive: ports.control(PORT_DRIVE, DRIVE.default as f32),
+                mix: ports.control(PORT_MIX, MIX.default as f32),
+                bypass: false,
+            }
         };
 
         if params != self.last_params {

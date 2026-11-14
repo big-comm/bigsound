@@ -56,13 +56,46 @@ const LADSPA_PORT_AUDIO: i32 = 0x8;
 
 const LADSPA_HINT_BOUNDED_BELOW: i32 = 0x1;
 const LADSPA_HINT_BOUNDED_ABOVE: i32 = 0x2;
-pub const LADSPA_HINT_TOGGLED: i32 = 0x4;
-pub const LADSPA_HINT_DEFAULT_0: i32 = 0x200;
-pub const LADSPA_HINT_DEFAULT_1: i32 = 0x240;
-pub const LADSPA_HINT_DEFAULT_LOW: i32 = 0x80;
-pub const LADSPA_HINT_DEFAULT_MIDDLE: i32 = 0xC0;
-pub const LADSPA_HINT_DEFAULT_HIGH: i32 = 0x100;
-pub const LADSPA_HINT_DEFAULT_MAXIMUM: i32 = 0x140;
+const LADSPA_HINT_TOGGLED: i32 = 0x4;
+const LADSPA_HINT_DEFAULT_MINIMUM: i32 = 0x40;
+const LADSPA_HINT_DEFAULT_LOW: i32 = 0x80;
+const LADSPA_HINT_DEFAULT_MIDDLE: i32 = 0xC0;
+const LADSPA_HINT_DEFAULT_HIGH: i32 = 0x100;
+const LADSPA_HINT_DEFAULT_MAXIMUM: i32 = 0x140;
+const LADSPA_HINT_DEFAULT_0: i32 = 0x200;
+const LADSPA_HINT_DEFAULT_1: i32 = 0x240;
+const LADSPA_HINT_DEFAULT_100: i32 = 0x280;
+const LADSPA_HINT_DEFAULT_440: i32 = 0x2C0;
+
+/// The `LADSPA_HINT_DEFAULT_*` of a linear control over `lower..=upper`
+/// whose value, as ladspa.h defines it, lies nearest `default`; on a tie
+/// the first in ladspa.h's fixed values, then minimum to maximum. LADSPA
+/// names no other default, so a host may start a control off its module's
+/// default; BigSound's graph sets every control.
+const fn default_hint(lower: f32, upper: f32, default: f32) -> i32 {
+    let candidates = [
+        (LADSPA_HINT_DEFAULT_0, 0.0),
+        (LADSPA_HINT_DEFAULT_1, 1.0),
+        (LADSPA_HINT_DEFAULT_100, 100.0),
+        (LADSPA_HINT_DEFAULT_440, 440.0),
+        (LADSPA_HINT_DEFAULT_MINIMUM, lower),
+        (LADSPA_HINT_DEFAULT_LOW, lower * 0.75 + upper * 0.25),
+        (LADSPA_HINT_DEFAULT_MIDDLE, lower * 0.5 + upper * 0.5),
+        (LADSPA_HINT_DEFAULT_HIGH, lower * 0.25 + upper * 0.75),
+        (LADSPA_HINT_DEFAULT_MAXIMUM, upper),
+    ];
+    let mut best = (LADSPA_HINT_DEFAULT_MINIMUM, f32::INFINITY);
+    let mut i = 0;
+    while i < candidates.len() {
+        let (hint, value) = candidates[i];
+        let distance = (value - default).abs();
+        if lower <= value && value <= upper && distance < best.1 {
+            best = (hint, distance);
+        }
+        i += 1;
+    }
+    best.0
+}
 
 /// Every BigSound plugin carries the same maker and license.
 const MAKER: &CStr = c"BigCommunity / Leonardo Athayde";
@@ -121,10 +154,31 @@ pub struct Port {
 }
 
 impl Port {
-    /// An input control bounded to `lower..=upper`; `hints` names its
-    /// default (`LADSPA_HINT_DEFAULT_*`), with [`LADSPA_HINT_TOGGLED`] for a
-    /// switch.
-    pub const fn control(name: &'static CStr, lower: f32, upper: f32, hints: i32) -> Self {
+    /// An input control over `min..=max` whose default hint is the one
+    /// nearest `default` (LADSPA has a few, see `default_hint`). The values
+    /// are a module's `Control`.
+    pub const fn control(name: &'static CStr, min: f64, max: f64, default: f64) -> Self {
+        let (lower, upper) = (min as f32, max as f32);
+        Self::bounded(
+            name,
+            lower,
+            upper,
+            default_hint(lower, upper, default as f32),
+        )
+    }
+
+    /// A switch, 0 or 1 to the host, on by default when `default` is above
+    /// 0.5.
+    pub const fn toggle(name: &'static CStr, default: f64) -> Self {
+        let hint = if default > 0.5 {
+            LADSPA_HINT_DEFAULT_1
+        } else {
+            LADSPA_HINT_DEFAULT_0
+        };
+        Self::bounded(name, 0.0, 1.0, LADSPA_HINT_TOGGLED | hint)
+    }
+
+    const fn bounded(name: &'static CStr, lower: f32, upper: f32, hints: i32) -> Self {
         Self {
             descriptor: LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
             name,
@@ -604,7 +658,7 @@ mod tests {
     #[test]
     fn port_table_keeps_row_order() {
         static PORTS: PortTable<3> = PortTable::new([
-            Port::control(c"gain", -12.0, 12.0, LADSPA_HINT_DEFAULT_0),
+            Port::control(c"gain", -12.0, 12.0, 0.0),
             Port::audio_input(c"Input"),
             Port::control_output(c"latency"),
         ]);
@@ -619,6 +673,39 @@ mod tests {
             (0x203, -12.0, 12.0)
         );
         assert_eq!(PORTS.hints[1].hint_descriptor, 0);
+    }
+
+    #[test]
+    fn default_hint_nearest_ladspa_value() {
+        // ladspa.h: low and high are the 25% and 75% points of a linear
+        // range, middle its midpoint; 0, 1, 100 and 440 are fixed values.
+        for (lower, upper, default, hint) in [
+            (0.0, 1.0, 0.0, LADSPA_HINT_DEFAULT_0),
+            (0.0, 1.0, 1.0, LADSPA_HINT_DEFAULT_1),
+            (0.0, 1.0, 0.35, LADSPA_HINT_DEFAULT_LOW),
+            (0.0, 1.0, 0.45, LADSPA_HINT_DEFAULT_MIDDLE),
+            (0.0, 1.0, 0.7, LADSPA_HINT_DEFAULT_HIGH),
+            (40.0, 300.0, 90.0, LADSPA_HINT_DEFAULT_100),
+            (1500.0, 8000.0, 4000.0, LADSPA_HINT_DEFAULT_MIDDLE),
+            (5.0, 200.0, 10.0, LADSPA_HINT_DEFAULT_MINIMUM),
+            (400.0, 1500.0, 1450.0, LADSPA_HINT_DEFAULT_MAXIMUM),
+            (200.0, 1000.0, 450.0, LADSPA_HINT_DEFAULT_440),
+            (-12.0, 12.0, 0.0, LADSPA_HINT_DEFAULT_0),
+            (-12.0, 0.0, -1.0, LADSPA_HINT_DEFAULT_0),
+        ] {
+            assert_eq!(
+                default_hint(lower, upper, default),
+                hint,
+                "{default} in {lower}..={upper}"
+            );
+        }
+    }
+
+    #[test]
+    fn toggle_hints_its_default() {
+        // Toggled 0x4 and bounded 0x3, default 1 0x240 or 0 0x200.
+        assert_eq!(Port::toggle(c"on", 1.0).hint.hint_descriptor, 0x247);
+        assert_eq!(Port::toggle(c"off", 0.0).hint.hint_descriptor, 0x207);
     }
 
     #[test]
