@@ -26,9 +26,10 @@
 //! would produce on its own. This is intrinsic to all linear M/S
 //! wideners; pro-audio plugins handle it by capping the slider.
 //!
-//! Built-in wide profiles stay at or below 1.5. The GTK frontend and
-//! DSP expose the full 0–2 range with a warning about values above 1.5;
-//! users should compare hard-panned material before increasing width.
+//! Built-in profiles stay at or below 1.5, and the DSP and the GTK frontend
+//! expose the full 0–2 range; the frontend's description of the control
+//! says to raise it with care, at any value. Compare hard-panned material
+//! before increasing width.
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
 use big_bass::smooth::{Smoothed, SmoothedFreq};

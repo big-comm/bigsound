@@ -1,4 +1,9 @@
-//! LADSPA wrapper for BigClarity: mono plugin (one instance per channel).
+//! LADSPA wrapper for BigClarity: mono plugin, one instance per channel.
+//!
+//! WirePlumber's `processing.lua` loads it into the converter of each output
+//! device as a node of the `bigsound.filter-graph` section of
+//! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
+//! in `ladspa-wrapper`.
 
 use big_clarity::{ClarityParams, ClarityProcessor};
 use ladspa_wrapper::{

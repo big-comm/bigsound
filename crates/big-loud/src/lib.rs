@@ -8,9 +8,8 @@
 //! adding makeup gain; the limiter catches the remaining peaks so the
 //! signal never clips.
 //!
-//! v0.1 is single-band (broadband). A future v0.2 will swap this for a
-//! 2-3 band Linkwitz-Riley split with per-band compression, the canonical
-//! multiband-loudness architecture used by FxSound, MaxxAudio and others.
+//! The compressor is single-band (broadband) and lives here; the limiter is
+//! in `limiter`.
 
 use big_bass::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
 use big_bass::smooth::{one_pole_coef, Smoothed};

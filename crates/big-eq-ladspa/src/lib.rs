@@ -1,4 +1,9 @@
 //! LADSPA wrapper for BigEq: stereo plugin (2 in / 2 out), six gains.
+//!
+//! WirePlumber's `processing.lua` loads it into the converter of each output
+//! device as a node of the `bigsound.filter-graph` section of
+//! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
+//! in `ladspa-wrapper`.
 
 use big_eq::{EqProcessor, BANDS, MAX_GAIN_DB};
 use ladspa_wrapper::{

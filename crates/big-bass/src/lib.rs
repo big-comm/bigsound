@@ -10,6 +10,10 @@
 //! sine `u = cos(θ)` to `T_n(u) = cos(nθ)`: `env * Σ a_n T_n(u)` is a set of
 //! clean 2nd, 3rd and 4th harmonics whose level follows the band level, with
 //! no intermodulation from a saturator and no fundamental of its own.
+//!
+//! This crate also holds the DSP primitives every BigSound module builds on:
+//! [`biquad`] (RBJ filters, the input clamp and denormal flush), [`smooth`]
+//! (control ramps) and [`PeakHold`] (the peak envelope).
 
 pub mod biquad;
 pub mod smooth;
