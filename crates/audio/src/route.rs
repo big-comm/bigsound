@@ -289,9 +289,6 @@ pub struct Route {
     /// [`Route::profiles`] when the card lists them that way and one for all of
     /// them when it lists a single number. Cards do both.
     pub devices: Vec<i32>,
-    /// The level at which the card's own gain is neither cut nor boosted; above
-    /// it a microphone is being amplified. 1.0 when the card does not say.
-    pub base_volume: f32,
     /// Delay this socket adds to what goes through it, in nanoseconds.
     pub latency_offset_ns: i64,
     /// Formats this socket passes to the receiver untouched, for an HDMI or
@@ -395,7 +392,6 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
     let mut name = String::new();
     let mut description = String::new();
     let mut volume = Volume::default();
-    let mut base_volume = 1.0;
     let mut latency_offset_ns = 0;
     let mut codecs = None;
     let mut available = Availability::Unknown;
@@ -437,9 +433,6 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
                     volume = volume_from_props(props);
                     for inner in &props.properties {
                         match (inner.key, &inner.value) {
-                            (spa::sys::SPA_PROP_volumeBase, Value::Float(base)) => {
-                                base_volume = *base;
-                            }
                             (spa::sys::SPA_PROP_latencyOffsetNsec, Value::Long(nanos)) => {
                                 latency_offset_ns = *nanos;
                             }
@@ -472,7 +465,6 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
         priority,
         profiles,
         devices,
-        base_volume,
         latency_offset_ns,
         codecs,
     })
@@ -990,7 +982,6 @@ mod tests {
             priority: 9000,
             profiles: Vec::new(),
             devices: vec![device],
-            base_volume: 1.0,
             latency_offset_ns: 0,
             codecs: None,
         }
