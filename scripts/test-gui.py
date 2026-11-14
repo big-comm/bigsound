@@ -402,7 +402,8 @@ def voice_on_program(run, shot, work):
              'Máxima shown')
     captures = [shot('programs-voice')]
     press('Destacar a voz em Jogo', 'toggle button')
-    press('Desfazer', 'button')
+    wait_for(lambda: not pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz off')
+    press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz back on')
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: not linked_to('Jogo', 'output-biglinux'), 'the game out of the filter')

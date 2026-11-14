@@ -42,86 +42,85 @@ struct Card {
 
 impl Card {
     fn new(page: &Rc<Cards>) -> Rc<Self> {
-        let tile = gtk::Image::builder()
-            .pixel_size(22)
-            .valign(gtk::Align::Center)
-            .css_classes(["icon-tile"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        let title = gtk::Label::builder().xalign(0.0).wrap(true).build();
-        let subtitle = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "dim-label"])
-            .build();
+        let profiles = gtk::StringList::new(&[]);
+        let profile_available: Rc<RefCell<Vec<bool>>> = Rc::default();
+        let codecs = gtk::StringList::new(&[]);
+        let card = Rc::new(Card {
+            id: Cell::new(0),
+            row: gtk::ListBoxRow::builder()
+                .activatable(false)
+                .focusable(false)
+                .build(),
+            title: gtk::Label::builder().xalign(0.0).wrap(true).build(),
+            subtitle: gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+            tile: gtk::Image::builder()
+                .pixel_size(22)
+                .valign(gtk::Align::Center)
+                .css_classes(["icon-tile"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+            profile: dropdown(&profiles, &profile_available),
+            profiles,
+            profile_indices: RefCell::default(),
+            profile_available,
+            line: gtk::Box::builder().css_classes(["card-extra"]).build(),
+            codec_line: gtk::Box::builder().spacing(12).build(),
+            codec: dropdown(&codecs, &Rc::default()),
+            codecs,
+            codec_ids: RefCell::default(),
+            link: gtk::Button::builder()
+                .label(tr("Receiver formats and speaker test, in Output"))
+                .halign(gtk::Align::Start)
+                .css_classes(["link"])
+                .build(),
+            updating: Cell::new(false),
+        });
+        card.assemble();
+        card.connect(page);
+        card
+    }
+
+    /// Put the parts in the row: the head with the profile, then the codec
+    /// or the link under it.
+    fn assemble(&self) {
         let titles = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
             .valign(gtk::Align::Center)
             .hexpand(true)
             .build();
-        titles.append(&title);
-        titles.append(&subtitle);
-        let profiles = gtk::StringList::new(&[]);
-        let profile_available: Rc<RefCell<Vec<bool>>> = Rc::default();
-        let profile = dropdown(&profiles, &profile_available);
+        titles.append(&self.title);
+        titles.append(&self.subtitle);
         let head = gtk::Box::builder().spacing(12).build();
-        head.append(&tile);
+        head.append(&self.tile);
         head.append(&titles);
-        head.append(&profile);
-
-        let codecs = gtk::StringList::new(&[]);
-        let codec = dropdown(&codecs, &Rc::default());
-        let codec_line = gtk::Box::builder().spacing(12).build();
-        codec_line.append(
+        head.append(&self.profile);
+        self.codec_line.append(
             &gtk::Label::builder()
                 .label(tr("Codec"))
                 .css_classes(["caption-heading"])
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
         );
-        codec_line.append(&codec);
-        let link = gtk::Button::builder()
-            .label(tr("Receiver formats and speaker test, in Output"))
-            .halign(gtk::Align::Start)
-            .css_classes(["link"])
-            .build();
-        let line = gtk::Box::builder().css_classes(["card-extra"]).build();
-        line.append(&codec_line);
-        line.append(&link);
+        self.codec_line.append(&self.codec);
+        self.line.append(&self.codec_line);
+        self.line.append(&self.link);
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["card-row"])
             .build();
         body.append(&head);
-        body.append(&line);
-        let row = gtk::ListBoxRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(&body)
-            .build();
+        body.append(&self.line);
+        self.row.set_child(Some(&body));
+    }
 
-        let card = Rc::new(Card {
-            id: Cell::new(0),
-            row,
-            title,
-            subtitle,
-            tile,
-            profile,
-            profiles,
-            profile_indices: RefCell::default(),
-            profile_available,
-            line,
-            codec_line,
-            codec,
-            codecs,
-            codec_ids: RefCell::default(),
-            link,
-            updating: Cell::new(false),
-        });
-
-        let (weak, audio) = (Rc::downgrade(&card), page.audio.clone());
-        card.profile.connect_selected_notify(move |dropdown| {
+    fn connect(self: &Rc<Self>, page: &Rc<Cards>) {
+        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+        self.profile.connect_selected_notify(move |dropdown| {
             let Some(card) = weak.upgrade() else {
                 return;
             };
@@ -140,8 +139,8 @@ impl Card {
                 });
             }
         });
-        let (weak, audio) = (Rc::downgrade(&card), page.audio.clone());
-        card.codec.connect_selected_notify(move |dropdown| {
+        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+        self.codec.connect_selected_notify(move |dropdown| {
             let Some(card) = weak.upgrade() else {
                 return;
             };
@@ -160,13 +159,12 @@ impl Card {
                 });
             }
         });
-        let (weak, page_weak) = (Rc::downgrade(&card), Rc::downgrade(page));
-        card.link.connect_clicked(move |_| {
+        let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
+        self.link.connect_clicked(move |_| {
             if let (Some(card), Some(page)) = (weak.upgrade(), page_weak.upgrade()) {
                 (page.open_output)(card.id.get());
             }
         });
-        card
     }
 
     fn show(&self, graph: &Graph, card: &bigsound_audio::Device) {
@@ -179,7 +177,20 @@ impl Card {
         self.row
             .update_property(&[gtk::accessible::Property::Label(&naming.name)]);
         self.tile.set_from_gicon(&icon(naming.icons));
+        self.show_profiles(graph, card, &naming.name);
+        let codecs = self.show_codecs(graph, card, &naming.name);
+        // The way to a screen's formats and speaker test, while it has an output.
+        let screen = over_a_screen(graph, card.id)
+            && graph
+                .nodes()
+                .any(|node| node.device_id == Some(card.id) && node.kind == NodeKind::Sink);
+        self.link.set_visible(screen);
+        self.line.set_visible(codecs || screen);
+        self.updating.set(false);
+    }
 
+    /// The profiles of `card`, named `name`, the active one chosen.
+    fn show_profiles(&self, graph: &Graph, card: &bigsound_audio::Device, name: &str) {
         let mut profiles: Vec<_> = graph.profiles_of(card.id).collect();
         profiles.sort_by_key(|profile| profile.index);
         let texts: Vec<String> = profiles
@@ -210,9 +221,13 @@ impl Card {
         self.profile.set_visible(!profiles.is_empty());
         name_dropdown(
             &self.profile,
-            &tr("Profile of {card}").replace("{card}", &naming.name),
+            &tr("Profile of {card}").replace("{card}", name),
         );
+    }
 
+    /// The Bluetooth codecs of `card`, named `name`, the one in use chosen;
+    /// whether there is a choice to show.
+    fn show_codecs(&self, graph: &Graph, card: &bigsound_audio::Device, name: &str) -> bool {
         let codecs = graph.bluetooth_codecs(card.id);
         let names: Vec<String> = codecs
             .iter()
@@ -227,19 +242,10 @@ impl Card {
         {
             self.codec.set_selected(position as u32);
         }
-        name_dropdown(
-            &self.codec,
-            &tr("Codec of {card}").replace("{card}", &naming.name),
-        );
-        self.codec_line.set_visible(codecs.len() > 1);
-        // The way to a screen's formats and speaker test, while it has an output.
-        let screen = over_a_screen(graph, card.id)
-            && graph
-                .nodes()
-                .any(|node| node.device_id == Some(card.id) && node.kind == NodeKind::Sink);
-        self.link.set_visible(screen);
-        self.line.set_visible(codecs.len() > 1 || screen);
-        self.updating.set(false);
+        name_dropdown(&self.codec, &tr("Codec of {card}").replace("{card}", name));
+        let choice = codecs.len() > 1;
+        self.codec_line.set_visible(choice);
+        choice
     }
 }
 
@@ -276,43 +282,46 @@ impl Cards {
         group.add(&list);
         page.add(&group);
 
-        let everything = adw::PreferencesGroup::builder()
-            .title(tr("All devices"))
-            .build();
-        let mono = adw::SwitchRow::builder()
-            .title(tr("All outputs in mono"))
-            .tooltip_text(tr(
-                "Mixes both sides on every output, for whoever hears from one side only",
-            ))
-            .build();
-        let bluetooth_microphone = adw::SwitchRow::builder()
-            .title(tr("Turn on the Bluetooth microphone by itself"))
-            .subtitle(tr("Sound quality drops while it records"))
-            .tooltip_text(tr(
-                "When a program records, the headphones switch to the call profile",
-            ))
-            .build();
-        everything.add(&mono);
-        everything.add(&bluetooth_microphone);
-        page.add(&everything);
-
         let cards = Rc::new(Cards {
             page,
             list,
             placeholder,
             cards: RefCell::default(),
-            everything,
-            mono,
-            bluetooth_microphone,
+            everything: adw::PreferencesGroup::builder()
+                .title(tr("All devices"))
+                .build(),
+            mono: adw::SwitchRow::builder()
+                .title(tr("All outputs in mono"))
+                .tooltip_text(tr(
+                    "Mixes both sides on every output, for whoever hears from one side only",
+                ))
+                .build(),
+            bluetooth_microphone: adw::SwitchRow::builder()
+                .title(tr("Turn on the Bluetooth microphone by itself"))
+                .subtitle(tr("Sound quality drops while it records"))
+                .tooltip_text(tr(
+                    "When a program records, the headphones switch to the call profile",
+                ))
+                .build(),
             audio: Rc::downgrade(audio),
             updating: Cell::new(false),
             open_output: Box::new(open_output),
         });
+        cards.everything.add(&cards.mono);
+        cards.everything.add(&cards.bluetooth_microphone);
+        cards.page.add(&cards.everything);
+        cards.connect_settings();
+        cards.show(audio.graph().as_ref());
+        cards
+    }
+
+    /// The switches of All devices write their WirePlumber settings.
+    fn connect_settings(self: &Rc<Self>) {
         for (row, key) in [
-            (&cards.mono, MONO),
-            (&cards.bluetooth_microphone, BLUETOOTH_MICROPHONE),
+            (&self.mono, MONO),
+            (&self.bluetooth_microphone, BLUETOOTH_MICROPHONE),
         ] {
-            let weak = Rc::downgrade(&cards);
+            let weak = Rc::downgrade(self);
             row.connect_active_notify(move |row| {
                 let Some(cards) = weak.upgrade() else {
                     return;
@@ -325,8 +334,6 @@ impl Cards {
                 }
             });
         }
-        cards.show(audio.graph().as_ref());
-        cards
     }
 
     pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {

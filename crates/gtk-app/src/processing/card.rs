@@ -1,0 +1,153 @@
+//! The status card at the top of Processamento de áudio: what processing
+//! does now, the device in use, what keeps it from running, the note while
+//! the settings are the person's own, the Bluetooth limit, and the switch.
+use crate::tr;
+use gtk::prelude::*;
+use libadwaita as adw;
+
+pub(super) struct StatusCard {
+    pub(super) list: gtk::ListBox,
+    pub(super) tile: gtk::Image,
+    /// The state word, which works the switch when clicked.
+    pub(super) word: gtk::Label,
+    pub(super) device: gtk::Label,
+    /// What keeps processing from running, as text to copy: PipeWire's
+    /// error, or the command that restarts WirePlumber.
+    pub(super) detail: gtk::Label,
+    /// "Adjusted by you", with Restore and Save as preset.
+    pub(super) adjusted: adw::WrapBox,
+    pub(super) restore: gtk::Button,
+    pub(super) save: gtk::Button,
+    pub(super) held: gtk::Box,
+    pub(super) power: gtk::Switch,
+}
+
+/// A line of the card: an icon and a short text.
+fn note(icon: &str, text: &str) -> gtk::Box {
+    let line = gtk::Box::builder()
+        .spacing(6)
+        .css_classes(["status-note"])
+        .build();
+    line.append(
+        &gtk::Image::builder()
+            .icon_name(icon)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    line.append(
+        &gtk::Label::builder()
+            .label(text)
+            .wrap(true)
+            .xalign(0.0)
+            .build(),
+    );
+    line
+}
+
+/// A button of `icon` and `label` for the line "Adjusted by you".
+fn action(icon: &str, label: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .child(
+            &adw::ButtonContent::builder()
+                .icon_name(icon)
+                .label(label)
+                .build(),
+        )
+        .build()
+}
+
+impl StatusCard {
+    pub(super) fn new() -> Self {
+        let power = gtk::Switch::builder().valign(gtk::Align::Start).build();
+        power.set_tooltip_text(Some(&tr(
+            "Process the audio: applies the chosen optimization to all the sound of this device",
+        )));
+        power.update_property(&[gtk::accessible::Property::Label(&tr("Process the audio"))]);
+        let held = note(
+            "dialog-information-symbolic",
+            &tr("Maximum volume limited so this Bluetooth device does not distort."),
+        );
+        held.set_visible(false);
+        let card = StatusCard {
+            list: gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .css_classes(["boxed-list", "status-card"])
+                .build(),
+            tile: gtk::Image::builder()
+                .pixel_size(22)
+                .valign(gtk::Align::Start)
+                .css_classes(["icon-tile", "status-tile"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+            word: gtk::Label::builder()
+                .xalign(0.0)
+                .css_classes(["status-word"])
+                .build(),
+            device: gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["dim-label"])
+                .build(),
+            detail: gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .selectable(true)
+                .visible(false)
+                .build(),
+            // A narrow window puts the buttons under the note.
+            adjusted: adw::WrapBox::builder()
+                .child_spacing(6)
+                .line_spacing(4)
+                .visible(false)
+                .build(),
+            restore: action("edit-undo-symbolic", &tr("Restore")),
+            save: action("document-save-symbolic", &tr("Save as preset…")),
+            held,
+            power,
+        };
+        card.assemble();
+        card
+    }
+
+    /// The tile, the lines and the switch in one row.
+    fn assemble(&self) {
+        self.word.set_cursor_from_name(Some("pointer"));
+        let adjusted_note = note("document-edit-symbolic", &tr("Adjusted by you"));
+        adjusted_note.set_valign(gtk::Align::Center);
+        self.adjusted.append(&adjusted_note);
+        let linked = gtk::Box::builder()
+            .css_classes(["linked", "status-actions"])
+            .valign(gtk::Align::Center)
+            .build();
+        linked.append(&self.restore);
+        linked.append(&self.save);
+        self.adjusted.append(&linked);
+        let lines = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .hexpand(true)
+            .build();
+        lines.append(&self.word);
+        lines.append(&self.device);
+        lines.append(&self.detail);
+        lines.append(&self.adjusted);
+        lines.append(&self.held);
+        let body = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["status-body"])
+            .build();
+        body.append(&self.tile);
+        body.append(&lines);
+        body.append(&self.power);
+        self.list
+            .update_property(&[gtk::accessible::Property::Label(&tr("Audio processing"))]);
+        self.list.append(
+            &gtk::ListBoxRow::builder()
+                .activatable(false)
+                .focusable(false)
+                .child(&body)
+                .build(),
+        );
+    }
+}

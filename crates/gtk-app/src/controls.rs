@@ -264,69 +264,9 @@ pub fn typed_number(
     value.set_tooltip_text(Some(&tr("Click to type")));
     value.set_cursor_from_name(Some("pointer"));
     let bounds = (min, max);
-    let (range, _) = range_hint(bounds, unit, None);
-    // The hint describes the number, revealed or not.
-    let message = gtk::Label::builder()
-        .label(&range)
-        .xalign(1.0)
-        .wrap(true)
-        .css_classes(["caption", "dim-label"])
-        .build();
-    big_gtk_kit::accessible::relate(
-        value,
-        gtk::AccessibleRelation::DescribedBy,
-        &[message.upcast_ref()],
-    );
-    hint.set_child(Some(&message));
-    hint.set_transition_type(gtk::RevealerTransitionType::SlideDown);
-    // Once out of sight, the hint describes the range again.
-    {
-        let message = message.clone();
-        hint.connect_child_revealed_notify(move |hint| {
-            if !hint.is_child_revealed() {
-                message.set_text(&range);
-                message.remove_css_class("warning");
-                message.add_css_class("dim-label");
-            }
-        });
-    }
-
-    let decimals = unit.decimals() > 0;
-    let negative = min < 0.0;
+    let message = range_message(value, hint, bounds, unit);
     if let Some(entry) = value.delegate().and_downcast::<gtk::Text>() {
-        entry.set_input_purpose(if decimals || negative {
-            gtk::InputPurpose::Number
-        } else {
-            gtk::InputPurpose::Digits
-        });
-        let inserting = Rc::new(Cell::new(false));
-        let editable = value.downgrade();
-        // Only what the person types is filtered: the shown text has its unit.
-        entry.connect_insert_text(move |entry, text, position| {
-            if inserting.get() || !editable.upgrade().is_some_and(|value| value.is_editing()) {
-                return;
-            }
-            let at_start = *position == 0;
-            let kept: String = text
-                .chars()
-                .enumerate()
-                .filter_map(|(i, c)| match c {
-                    '0'..='9' => Some(c),
-                    ',' | '.' if decimals => Some(c),
-                    '-' | '\u{2212}' if negative && at_start && i == 0 => Some('-'),
-                    _ => None,
-                })
-                .collect();
-            if kept != text {
-                entry.stop_signal_emission_by_name("insert-text");
-                if !kept.is_empty() {
-                    inserting.set(true);
-                    entry.insert_text(&kept, position);
-                    inserting.set(false);
-                }
-            }
-        });
-        let message = message.clone();
+        filter_typing(&entry, value, unit.decimals() > 0, min < 0.0);
         let editable = value.downgrade();
         entry.connect_changed(move |entry| {
             let Some(value) = editable.upgrade().filter(|value| value.is_editing()) else {
@@ -344,7 +284,89 @@ pub fn typed_number(
             }
         });
     }
+    apply_when_typed(value, hint, adjustment, bounds, step, unit);
+}
 
+/// The hint under `value` in `hint`: the range of `bounds`, which describes
+/// the number, revealed or not, and comes back once out of sight.
+fn range_message(
+    value: &gtk::EditableLabel,
+    hint: &gtk::Revealer,
+    bounds: (f64, f64),
+    unit: Unit,
+) -> gtk::Label {
+    let (range, _) = range_hint(bounds, unit, None);
+    let message = gtk::Label::builder()
+        .label(&range)
+        .xalign(1.0)
+        .wrap(true)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    big_gtk_kit::accessible::relate(
+        value,
+        gtk::AccessibleRelation::DescribedBy,
+        &[message.upcast_ref()],
+    );
+    hint.set_child(Some(&message));
+    hint.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    let shown = message.clone();
+    hint.connect_child_revealed_notify(move |hint| {
+        if !hint.is_child_revealed() {
+            shown.set_text(&range);
+            shown.remove_css_class("warning");
+            shown.add_css_class("dim-label");
+        }
+    });
+    message
+}
+
+/// Let `entry`, the text of `value`, take digits only, and a decimal
+/// separator or a leading minus sign where the range has them. Only what
+/// the person types is filtered: the shown text has its unit.
+fn filter_typing(entry: &gtk::Text, value: &gtk::EditableLabel, decimals: bool, negative: bool) {
+    entry.set_input_purpose(if decimals || negative {
+        gtk::InputPurpose::Number
+    } else {
+        gtk::InputPurpose::Digits
+    });
+    let inserting = Rc::new(Cell::new(false));
+    let editable = value.downgrade();
+    entry.connect_insert_text(move |entry, text, position| {
+        if inserting.get() || !editable.upgrade().is_some_and(|value| value.is_editing()) {
+            return;
+        }
+        let at_start = *position == 0;
+        let kept: String = text
+            .chars()
+            .enumerate()
+            .filter_map(|(i, c)| match c {
+                '0'..='9' => Some(c),
+                ',' | '.' if decimals => Some(c),
+                '-' | '\u{2212}' if negative && at_start && i == 0 => Some('-'),
+                _ => None,
+            })
+            .collect();
+        if kept != text {
+            entry.stop_signal_emission_by_name("insert-text");
+            if !kept.is_empty() {
+                inserting.set(true);
+                entry.insert_text(&kept, position);
+                inserting.set(false);
+            }
+        }
+    });
+}
+
+/// Editing `value` shows the bare number and the hint; leaving it sets
+/// `adjustment` to the number typed, snapped to `step` within `bounds`.
+fn apply_when_typed(
+    value: &gtk::EditableLabel,
+    hint: &gtk::Revealer,
+    adjustment: &gtk::Adjustment,
+    (min, max): (f64, f64),
+    step: f64,
+    unit: Unit,
+) {
     let (hint, adjustment) = (hint.clone(), adjustment.clone());
     value.connect_editing_notify(move |value| {
         let entry = value.delegate().and_downcast::<gtk::Text>();
@@ -432,30 +454,6 @@ pub fn slider_row(
 /// A row of a quick adjustment: the title on the left, then "Less", the
 /// slider, "More" and the number.
 pub fn quick_row(slider: &Slider, tooltip: Option<&str>) -> adw::PreferencesRow {
-    let spec = &slider.spec;
-    let titles = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .valign(gtk::Align::Center)
-        .hexpand(true)
-        .build();
-    titles.append(
-        &gtk::Label::builder()
-            .label(&spec.title)
-            .xalign(0.0)
-            .wrap(true)
-            .build(),
-    );
-    if !spec.subtitle.is_empty() {
-        titles.append(
-            &gtk::Label::builder()
-                .label(&spec.subtitle)
-                .xalign(0.0)
-                .wrap(true)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-        );
-    }
     let end = |text: &str| {
         gtk::Label::builder()
             .label(text)
@@ -483,18 +481,46 @@ pub fn quick_row(slider: &Slider, tooltip: Option<&str>) -> adw::PreferencesRow 
         .column_spacing(16)
         .css_classes(["quick-row"])
         .build();
-    grid.attach(&titles, 0, 0, 1, 1);
+    grid.attach(&quick_titles(&slider.spec), 0, 0, 1, 1);
     grid.attach(&line, 1, 0, 1, 1);
     slider.hint.set_halign(gtk::Align::End);
     grid.attach(&slider.hint, 1, 1, 1, 1);
     let row = adw::PreferencesRow::builder()
-        .title(&spec.title)
+        .title(&slider.spec.title)
         .activatable(false)
         .focusable(false)
         .child(&grid)
         .build();
     row.set_tooltip_text(tooltip);
     row
+}
+
+/// The title of a quick adjustment, and its subtitle when it has one.
+fn quick_titles(spec: &Spec) -> gtk::Box {
+    let titles = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    titles.append(
+        &gtk::Label::builder()
+            .label(&spec.title)
+            .xalign(0.0)
+            .wrap(true)
+            .build(),
+    );
+    if !spec.subtitle.is_empty() {
+        titles.append(
+            &gtk::Label::builder()
+                .label(&spec.subtitle)
+                .xalign(0.0)
+                .wrap(true)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+    }
+    titles
 }
 
 /// A row with a switch for an on/off control.

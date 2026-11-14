@@ -169,60 +169,64 @@ impl Band {
         }
         let (scale, weak) = (scale.clone(), Rc::downgrade(&band));
         band.area.set_draw_func(move |area, cr, _, _| {
-            let Some(band) = weak.upgrade() else {
-                return;
-            };
-            let reached = band.shown.get();
-            if reached <= 0.005 {
-                return;
+            if let Some(band) = weak.upgrade() {
+                band.draw(&scale, area, cr);
             }
-            // The trough, not the scale: the scale's allocation includes the
-            // room the handle overhangs.
-            let Some(trough) = node_named(scale.first_child(), "trough") else {
-                return;
-            };
-            let Some(groove) = trough.compute_bounds(area) else {
-                return;
-            };
-            let left = f64::from(groove.x());
-            let filled = node_named(trough.first_child(), "slider")
-                .and_then(|handle| handle.compute_bounds(area))
-                .map_or(left + f64::from(groove.width()), |handle| {
-                    f64::from(handle.x()) + f64::from(handle.width()) / 2.0
-                });
-            let thickness = f64::from(groove.height());
-            let radius = thickness / 2.0;
-            let width = (filled - left) * reached;
-            if width <= thickness {
-                return;
-            }
-            let top = f64::from(groove.y());
-            cr.new_sub_path();
-            cr.arc(
-                left + radius,
-                top + radius,
-                radius,
-                FRAC_PI_2,
-                PI + FRAC_PI_2,
-            );
-            cr.arc(
-                left + width - radius,
-                top + radius,
-                radius,
-                PI + FRAC_PI_2,
-                FRAC_PI_2,
-            );
-            cr.close_path();
-            let colour = area.color();
-            cr.set_source_rgba(
-                f64::from(colour.red()),
-                f64::from(colour.green()),
-                f64::from(colour.blue()),
-                f64::from(colour.alpha()),
-            );
-            let _ = cr.fill();
         });
         band
+    }
+
+    /// Draw the bar over the groove of `scale`, up to the level shown.
+    fn draw(&self, scale: &gtk::Scale, area: &gtk::DrawingArea, cr: &gtk::cairo::Context) {
+        let reached = self.shown.get();
+        if reached <= 0.005 {
+            return;
+        }
+        // The trough, not the scale: the scale's allocation includes the
+        // room the handle overhangs.
+        let Some(trough) = node_named(scale.first_child(), "trough") else {
+            return;
+        };
+        let Some(groove) = trough.compute_bounds(area) else {
+            return;
+        };
+        let left = f64::from(groove.x());
+        let filled = node_named(trough.first_child(), "slider")
+            .and_then(|handle| handle.compute_bounds(area))
+            .map_or(left + f64::from(groove.width()), |handle| {
+                f64::from(handle.x()) + f64::from(handle.width()) / 2.0
+            });
+        let thickness = f64::from(groove.height());
+        let radius = thickness / 2.0;
+        let width = (filled - left) * reached;
+        if width <= thickness {
+            return;
+        }
+        let top = f64::from(groove.y());
+        cr.new_sub_path();
+        cr.arc(
+            left + radius,
+            top + radius,
+            radius,
+            FRAC_PI_2,
+            PI + FRAC_PI_2,
+        );
+        cr.arc(
+            left + width - radius,
+            top + radius,
+            radius,
+            PI + FRAC_PI_2,
+            FRAC_PI_2,
+        );
+        cr.close_path();
+        let colour = area.color();
+        cr.set_source_rgba(
+            f64::from(colour.red()),
+            f64::from(colour.green()),
+            f64::from(colour.blue()),
+            f64::from(colour.alpha()),
+        );
+        let _ = cr.fill();
     }
 
     /// Chase `level` (0 to 1 of the handle's position) from what is drawn.
@@ -395,6 +399,70 @@ pub fn tool(icon: &str, word: &str, word_first: bool) -> (gtk::ToggleButton, gtk
     (button, label)
 }
 
+/// "In use", beside the name of the device in use.
+fn in_use_tag() -> gtk::Label {
+    gtk::Label::builder()
+        .label(tr("In use"))
+        .visible(false)
+        .valign(gtk::Align::Center)
+        .css_classes(["strip-tag"])
+        .build()
+}
+
+fn mute_button() -> gtk::ToggleButton {
+    gtk::ToggleButton::builder()
+        .icon_name("audio-volume-medium-symbolic")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "mute"])
+        .tooltip_text(tr("Mute"))
+        .build()
+}
+
+/// What shows in place of the volume while each channel has its own.
+fn together_note() -> gtk::Label {
+    gtk::Label::builder()
+        .label(tr("One volume for each channel"))
+        .xalign(0.0)
+        .hexpand(true)
+        .visible(false)
+        .css_classes(["dim-label"])
+        .build()
+}
+
+/// One line per channel, shown while each channel has its own volume.
+fn channels_grid() -> gtk::Grid {
+    gtk::Grid::builder()
+        .column_spacing(8)
+        .visible(false)
+        .accessible_role(gtk::AccessibleRole::Group)
+        .css_classes(["channels"])
+        .build()
+}
+
+/// "Above 100% may distort.", with the way to the clipping protection.
+fn over_line() -> gtk::Box {
+    let over = gtk::Box::builder()
+        .spacing(6)
+        .visible(false)
+        .css_classes(["over-note"])
+        .build();
+    over.append(
+        &gtk::Image::builder()
+            .icon_name("dialog-warning-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    over.append(&gtk::Label::new(Some(&tr("Above 100% may distort."))));
+    over.append(
+        &gtk::Button::builder()
+            .label(tr("Clipping protection"))
+            .action_name("app.protection-view")
+            .css_classes(["link"])
+            .build(),
+    );
+    over
+}
+
 /// The strip. Built by a page, which fills `lead`, adds tools, and gives it
 /// a volume to show; what the person changes comes back through `write`.
 pub struct Strip {
@@ -435,131 +503,45 @@ pub struct Strip {
 impl Strip {
     /// A strip; `testable` gives each channel a test tone, for outputs.
     pub fn new(testable: bool, write: impl Fn(Write) + 'static) -> Rc<Self> {
-        let lead = gtk::Box::builder()
-            .spacing(8)
-            // Full height and first in its row, so Tab reaches the radio before
-            // the tools: GTK orders focus by position.
-            .valign(gtk::Align::Fill)
-            .css_classes(["strip-lead"])
-            .build();
-        let name = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        let tag = gtk::Label::builder()
-            .label(tr("In use"))
-            .visible(false)
-            .valign(gtk::Align::Center)
-            .css_classes(["strip-tag"])
-            .build();
-        let tools = gtk::Box::builder()
-            .spacing(2)
-            .halign(gtk::Align::End)
-            .hexpand(true)
-            .build();
         let (split, word) = tool("object-flip-horizontal-symbolic", &tr("Channels"), false);
         split.set_tooltip_text(Some(&tr("Adjust channels separately")));
-        tools.append(&split);
-        let head = gtk::Box::builder().spacing(6).build();
-        head.append(&name);
-        head.append(&tag);
-        head.append(&tools);
-
-        let mute = gtk::ToggleButton::builder()
-            .icon_name("audio-volume-medium-symbolic")
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "mute"])
-            .tooltip_text(tr("Mute"))
-            .build();
-        let main = Fader::new();
-        let together = gtk::Label::builder()
-            .label(tr("One volume for each channel"))
-            .xalign(0.0)
-            .hexpand(true)
-            .visible(false)
-            .css_classes(["dim-label"])
-            .build();
-        let line = gtk::Box::builder().spacing(6).build();
-        line.append(&mute);
-        line.append(&main.overlay);
-        line.append(&together);
-        line.append(&main.value);
-
-        let over = gtk::Box::builder()
-            .spacing(6)
-            .visible(false)
-            .css_classes(["over-note"])
-            .build();
-        over.append(
-            &gtk::Image::builder()
-                .icon_name("dialog-warning-symbolic")
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        over.append(&gtk::Label::new(Some(&tr("Above 100% may distort."))));
-        over.append(
-            &gtk::Button::builder()
-                .label(tr("Clipping protection"))
-                .action_name("app.protection-view")
-                .css_classes(["link"])
-                .build(),
-        );
-        let channels = gtk::Grid::builder()
-            .column_spacing(8)
-            .visible(false)
-            .accessible_role(gtk::AccessibleRole::Group)
-            .css_classes(["channels"])
-            .build();
-        let below = gtk::Box::builder()
-            .spacing(6)
-            .visible(false)
-            .css_classes(["strip-below"])
-            .build();
-
-        let grid = gtk::Grid::builder()
-            .column_spacing(12)
-            .css_classes(["strip-grid"])
-            .build();
-        grid.attach(&lead, 0, 0, 1, 2);
-        grid.attach(&head, 1, 0, 1, 1);
-        grid.attach(&line, 1, 1, 1, 1);
-        grid.attach(&main.hint, 1, 2, 1, 1);
-        grid.attach(&channels, 1, 3, 1, 1);
-        grid.attach(&over, 1, 4, 1, 1);
-        grid.attach(&below, 1, 5, 1, 1);
-        let details = gtk::Revealer::builder()
-            .transition_type(gtk::RevealerTransitionType::SlideDown)
-            .build();
-        let body = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["strip"])
-            .build();
-        body.append(&grid);
-        body.append(&details);
-        let row = gtk::ListBoxRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(&body)
-            .build();
-
         let strip = Rc::new_cyclic(|this| Strip {
-            row,
-            lead,
-            name,
+            row: gtk::ListBoxRow::new(),
+            lead: gtk::Box::builder()
+                .spacing(8)
+                // Full height and first in its row, so Tab reaches the radio
+                // before the tools: GTK orders focus by position.
+                .valign(gtk::Align::Fill)
+                .css_classes(["strip-lead"])
+                .build(),
+            name: gtk::Label::builder()
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build(),
             name_text: RefCell::default(),
-            head,
-            tag,
-            tools,
+            head: gtk::Box::builder().spacing(6).build(),
+            tag: in_use_tag(),
+            tools: gtk::Box::builder()
+                .spacing(2)
+                .halign(gtk::Align::End)
+                .hexpand(true)
+                .build(),
             split,
             words: RefCell::new(vec![word]),
-            mute,
-            main,
-            together,
-            over,
-            channels,
+            mute: mute_button(),
+            main: Fader::new(),
+            together: together_note(),
+            over: over_line(),
+            channels: channels_grid(),
             lines: RefCell::default(),
-            below,
-            details,
+            below: gtk::Box::builder()
+                .spacing(6)
+                .visible(false)
+                .css_classes(["strip-below"])
+                .build(),
+            details: gtk::Revealer::builder()
+                .transition_type(gtk::RevealerTransitionType::SlideDown)
+                .build(),
             label: RefCell::default(),
             volume: RefCell::default(),
             testable,
@@ -570,8 +552,44 @@ impl Strip {
             write: Box::new(write),
             this: this.clone(),
         });
+        strip.assemble();
         strip.connect();
         strip
+    }
+
+    /// Lay the parts out: the lead beside the name line and the volume
+    /// line, then the hint, the channels, the note above 100 %, the page's
+    /// line, and the details under them all.
+    fn assemble(&self) {
+        self.tools.append(&self.split);
+        self.head.append(&self.name);
+        self.head.append(&self.tag);
+        self.head.append(&self.tools);
+        let line = gtk::Box::builder().spacing(6).build();
+        line.append(&self.mute);
+        line.append(&self.main.overlay);
+        line.append(&self.together);
+        line.append(&self.main.value);
+        let grid = gtk::Grid::builder()
+            .column_spacing(12)
+            .css_classes(["strip-grid"])
+            .build();
+        grid.attach(&self.lead, 0, 0, 1, 2);
+        grid.attach(&self.head, 1, 0, 1, 1);
+        grid.attach(&line, 1, 1, 1, 1);
+        grid.attach(&self.main.hint, 1, 2, 1, 1);
+        grid.attach(&self.channels, 1, 3, 1, 1);
+        grid.attach(&self.over, 1, 4, 1, 1);
+        grid.attach(&self.below, 1, 5, 1, 1);
+        let body = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["strip"])
+            .build();
+        body.append(&grid);
+        body.append(&self.details);
+        self.row.set_activatable(false);
+        self.row.set_focusable(false);
+        self.row.set_child(Some(&body));
     }
 
     fn connect(self: &Rc<Self>) {
@@ -876,9 +894,9 @@ impl Strip {
             .iter()
             .find(|line| line.position == position)
         {
-            button.announce(
+            crate::announce(
+                button,
                 &tr("Playing on {channel}").replace("{channel}", &line.name.text()),
-                gtk::AccessibleAnnouncementPriority::Medium,
             );
         }
         // A tone that never starts never shows in the graph; the button

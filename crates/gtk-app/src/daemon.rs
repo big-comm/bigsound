@@ -1,6 +1,8 @@
-//! The daemon's D-Bus API as the app uses it. Every call is async and is
-//! awaited on the GTK main context; zbus's helper thread does the socket
-//! I/O, so GTK never waits for the daemon or for audio writes.
+//! The daemon's D-Bus API as the app uses it, and the one call to systemd:
+//! restarting WirePlumber, which loads BigSound's configuration. Every call
+//! is async and is awaited on the GTK main context; zbus's helper thread
+//! does the socket I/O, so GTK never waits for the daemon or for audio
+//! writes.
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::future::poll_fn;
@@ -60,16 +62,19 @@ pub struct State {
     /// Ask whether the Bluetooth device in use is a headphone.
     #[serde(with = "zbus::as_variant")]
     pub asks_headphones: bool,
-    /// Labels of the plugin instances that failed and pass their audio
-    /// through unprocessed.
+    /// The modules (`bigloud`, `bigeq`...) of the plugin instances that
+    /// failed and pass their audio through unprocessed, in any device's
+    /// graph: the daemon cannot tell which.
     #[serde(with = "zbus::as_variant")]
-    pub faults: Vec<String>,
-    /// Whether the processed device's limiter is on and its ceiling: the
-    /// controls, or what a Bluetooth device holds them to.
+    pub failed_modules: Vec<String>,
+    /// Why the last change did not reach PipeWire; empty once one does.
+    /// `enabled` stays what the person chose.
     #[serde(with = "zbus::as_variant")]
-    pub limiter: bool,
+    pub pipewire_error: String,
+    /// The graph of the device in use has run with BigSound's controls: a
+    /// graph starts with the first sound the device plays.
     #[serde(with = "zbus::as_variant")]
-    pub ceiling_db: f64,
+    pub live: bool,
     /// Voice cleanup: `missing`, `not-loaded`, `unavailable`, `off`,
     /// `starting` or `running`.
     #[serde(with = "zbus::as_variant")]
@@ -196,19 +201,20 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
     }
 }
 
-/// Add the preset a file holds; the daemon answers with the name it took.
-pub async fn import_profile(proxy: &Proxy<'_>, json: &str) -> zbus::Result<String> {
-    proxy.call("ImportProfile", &(json,)).await
-}
-
 /// Make the SOFA file at `path` a head model and play it; its id.
 pub async fn load_head_model(proxy: &Proxy<'_>, path: &str) -> zbus::Result<String> {
     proxy.call("LoadHeadModel", &(path,)).await
 }
 
-/// The SOFA file of head model `id`, open for reading.
-pub async fn head_model_file(proxy: &Proxy<'_>, id: &str) -> zbus::Result<zbus::OwnedFd> {
-    proxy.call("GetHeadModelFile", &(id,)).await
+/// Write the preset file of `name`, or of the settings in use for "", with
+/// the SOFA file its head model names, into the regular file open at
+/// `file`.
+pub async fn export_profile_file(
+    proxy: &Proxy<'_>,
+    name: &str,
+    file: zbus::OwnedFd,
+) -> zbus::Result<()> {
+    proxy.call("ExportProfileFile", &(name, file)).await
 }
 
 /// Add the preset the file open at `file` holds; the name it took.
@@ -220,6 +226,25 @@ pub async fn import_profile_file(proxy: &Proxy<'_>, file: zbus::OwnedFd) -> zbus
 /// returns to.
 pub async fn profile(proxy: &Proxy<'_>, name: &str) -> zbus::Result<String> {
     proxy.call("GetProfile", &(name,)).await
+}
+
+/// The command that restarts WirePlumber, which [`restart_wireplumber`]
+/// runs through systemd.
+pub const RESTART_WIREPLUMBER: &str = "systemctl --user restart wireplumber.service";
+
+/// Restart the person's WirePlumber, which loads BigSound's configuration,
+/// through their systemd user manager: nothing privileged.
+pub async fn restart_wireplumber(connection: &Connection) -> zbus::Result<()> {
+    connection
+        .call_method(
+            Some("org.freedesktop.systemd1"),
+            "/org/freedesktop/systemd1",
+            Some("org.freedesktop.systemd1.Manager"),
+            "RestartUnit",
+            &("wireplumber.service", "replace"),
+        )
+        .await?;
+    Ok(())
 }
 
 pub async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
