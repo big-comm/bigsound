@@ -114,9 +114,50 @@ fn core_survives_pipewire_restart() {
     let daemon_pid = private_pipewire();
 
     let audio = AudioConnection::spawn();
+    let (speakers, hdmi) = fixtures_read(&audio);
+    level_and_mute_land(&audio, speakers);
+    let (_player, player) = player_pinned(&audio, speakers, hdmi);
+    let graph = player_unpinned(&audio, player, hdmi);
+    let (_recorder, recorder, microphone) = recorder_named(&audio, &graph);
+    recorder_moved(&audio, recorder, speakers, microphone);
+    tone_on_one_channel(&audio, hdmi);
+    meters_close(&audio);
+
+    // Scenario J: the server goes away and comes back. The old ids are handed
+    // out again to different objects, so the reading has to be rebuilt and not
+    // merged.
+    let killed = Command::new("kill")
+        .arg(daemon_pid.to_string())
+        .status()
+        .expect("kill runs");
+    assert!(
+        killed.success(),
+        "the private daemon should be ours to stop"
+    );
+
+    wait_for(&audio, "the outage to be reported", |event| {
+        matches!(event, AudioEvent::Unavailable { .. }).then_some(())
+    });
+
+    let _daemon = spawn(&["pipewire"]);
+
+    // The fixtures died with the first daemon, so a graph that still lists them
+    // is a graph that was merged into instead of rebuilt.
+    let rebuilt = wait_for_graph(&audio, "the graph to come back", |graph| {
+        graph.nodes().count() > 0
+    });
+    assert!(
+        named(&rebuilt, "test_speakers").is_none(),
+        "the fixtures went with the daemon; this reading still has {} of them",
+        rebuilt.nodes().count()
+    );
+}
+
+/// The harness's fixtures as the crate reads them; the two sinks' ids.
+fn fixtures_read(audio: &AudioConnection) -> (u32, u32) {
     // Including the default, because the metadata answers a roundtrip after the
     // registry does and the first reading is real but incomplete.
-    let graph = wait_for_graph(&audio, "the fixtures", |graph| {
+    let graph = wait_for_graph(audio, "the fixtures", |graph| {
         named(graph, "test_speakers").is_some()
             && named(graph, "test_mic").is_some()
             && graph.default_sink().is_some()
@@ -171,17 +212,20 @@ fn core_survives_pipewire_restart() {
         NodeState::Unknown,
         "the sink never said what it was doing"
     );
-    let (speakers, hdmi) = (
+    (
         speakers.id,
         named(&graph, "test_hdmi").expect("a second sink").id,
-    );
+    )
+}
 
-    // Writing a level, and asking somebody else whether it landed.
+/// Writing a level, and asking somebody else whether it landed; then silence,
+/// which must not lose the level it comes back to.
+fn level_and_mute_land(audio: &AudioConnection, speakers: u32) {
     audio.send(AudioCommand::SetVolume {
         node: speakers,
         percent: 50.0,
     });
-    let graph = wait_for_graph(&audio, "the new level", |graph| {
+    let graph = wait_for_graph(audio, "the new level", |graph| {
         graph
             .volume_of(speakers)
             .is_some_and(|level| (level.percent() - 50.0).abs() < 1.0)
@@ -193,12 +237,11 @@ fn core_survives_pipewire_restart() {
         graph.volume_of(speakers).expect("a level").percent()
     );
 
-    // Silence, which must not lose the level it comes back to.
     audio.send(AudioCommand::SetMuted {
         node: speakers,
         muted: true,
     });
-    let graph = wait_for_graph(&audio, "the mute", |graph| {
+    let graph = wait_for_graph(audio, "the mute", |graph| {
         graph.volume_of(speakers).is_some_and(|level| level.muted)
     });
     assert_eq!(
@@ -209,10 +252,14 @@ fn core_survives_pipewire_restart() {
         (graph.volume_of(speakers).expect("a level").percent() - 50.0).abs() < 1.0,
         "muting is not turning down"
     );
+}
 
+/// The default output moved to the HDMI sink, and a player that follows it sent
+/// to the speakers instead. The player runs until the handle drops.
+fn player_pinned(audio: &AudioConnection, speakers: u32, hdmi: u32) -> (Daemon, u32) {
     // The default output, which is a write to the metadata and not to a node.
     audio.send(AudioCommand::SetDefaultSink { node: hdmi });
-    wait_for_graph(&audio, "the new default", |graph| {
+    wait_for_graph(audio, "the new default", |graph| {
         graph.default_sink().map(|node| node.id) == Some(hdmi)
     });
     assert_eq!(witness(&["pactl", "get-default-sink"]), "test_hdmi");
@@ -220,11 +267,11 @@ fn core_survives_pipewire_restart() {
     // Sending one program somewhere. A player that follows the default is
     // moved to the other sink, and the proof is the link, not our own record of
     // having asked.
-    let _player = spawn(&[
+    let running = spawn(&[
         "pw-loopback",
         "--playback-props=node.name=test.player media.class=Stream/Output/Audio",
     ]);
-    let graph = wait_for_graph(&audio, "the player to connect", |graph| {
+    let graph = wait_for_graph(audio, "the player to connect", |graph| {
         named(graph, "test.player")
             .is_some_and(|player| graph.links_out_of(player.id).next().is_some())
     });
@@ -240,7 +287,7 @@ fn core_survives_pipewire_restart() {
         stream: player,
         device: Some(speakers),
     });
-    let graph = wait_for_graph(&audio, "the player to move", |graph| {
+    let graph = wait_for_graph(audio, "the player to move", |graph| {
         graph
             .links_out_of(player)
             .next()
@@ -256,12 +303,17 @@ fn core_survives_pipewire_restart() {
     let playing = witness(&["pactl", "list", "short", "sink-inputs"]);
     assert!(!playing.is_empty(), "pactl sees no stream at all");
     assert_eq!(graph.pinned_to(player), Some(speakers));
-    // WirePlumber keeps the choice for the next time the program plays. It
-    // resolves the written target by serial; a name is saved as no target.
+    target_remembered("test_speakers");
+    (running, player)
+}
+
+/// WirePlumber keeps the choice for the next time the program plays. It
+/// resolves the written target by serial; a name is saved as no target.
+fn target_remembered(sink: &str) {
     let remembered = std::env::var("XDG_STATE_HOME").expect("the harness sets it")
         + "/wireplumber/stream-properties";
     let deadline = Instant::now() + PATIENCE;
-    while !std::fs::read_to_string(&remembered).is_ok_and(|saved| saved.contains("test_speakers")) {
+    while !std::fs::read_to_string(&remembered).is_ok_and(|saved| saved.contains(sink)) {
         assert!(
             Instant::now() < deadline,
             "WirePlumber never saved the target: {:?}",
@@ -269,32 +321,40 @@ fn core_survives_pipewire_restart() {
         );
         std::thread::sleep(Duration::from_millis(100));
     }
+}
 
-    // Back to following the default output, which is still the HDMI one.
+/// Back to following the default output, which is still the HDMI one.
+fn player_unpinned(audio: &AudioConnection, player: u32, hdmi: u32) -> Graph {
     audio.send(AudioCommand::PlayOn {
         stream: player,
         device: None,
     });
-    let graph = wait_for_graph(&audio, "the player to follow the default", |graph| {
+    let graph = wait_for_graph(audio, "the player to follow the default", |graph| {
         graph
             .links_out_of(player)
             .next()
             .is_some_and(|link| link.input_node == hdmi)
     });
     assert_eq!(graph.pinned_to(player), None);
+    graph
+}
 
-    // Who is recording. The fixtures are loopbacks, so their own capture
-    // sides carry a `node.link-group` and must not be counted: that is the same
-    // exclusion that stops an echo canceller from claiming to be a recorder.
+/// Who is recording, before and after a recorder starts on the fixture
+/// microphone. The recorder runs until the handle drops; with it, its node and
+/// the microphone's.
+fn recorder_named(audio: &AudioConnection, graph: &Graph) -> (Daemon, u32, u32) {
+    // The fixtures are loopbacks, so their own capture sides carry a
+    // `node.link-group` and must not be counted: that is the same exclusion that
+    // stops an echo canceller from claiming to be a recorder.
     assert!(
         graph.recordings(bigsound_audio::OUR_APP_ID).is_empty(),
         "a loopback's own input is the graph being wired, not somebody recording"
     );
 
-    let _recorder = spawn(&["pw-record", "--target=test_mic", "/dev/null"]);
+    let running = spawn(&["pw-record", "--target=test_mic", "/dev/null"]);
     // Wired, not merely present: a stream appears in the graph a moment before
     // its links do, and in that moment the right answer about it is `Nothing`.
-    let graph = wait_for_graph(&audio, "the recorder to be wired", |graph| {
+    let graph = wait_for_graph(audio, "the recorder to be wired", |graph| {
         graph
             .recordings(bigsound_audio::OUR_APP_ID)
             .iter()
@@ -317,16 +377,19 @@ fn core_survives_pipewire_restart() {
         recordings[0].chain.first().map(String::as_str),
         Some("Test Microphone")
     );
-
-    // The recorder hears what the speakers play instead: their monitor, which
-    // is the sink itself as a capture target.
-    let recorder = recordings[0].id;
     let microphone = named(&graph, "test_mic").expect("the fixture source").id;
+    (running, recordings[0].id, microphone)
+}
+
+/// The recorder hears what the speakers play instead: their monitor, which is
+/// the sink itself as a capture target. And back to the default input, the only
+/// source there is.
+fn recorder_moved(audio: &AudioConnection, recorder: u32, speakers: u32, microphone: u32) {
     audio.send(AudioCommand::RecordFrom {
         stream: recorder,
         device: Some(speakers),
     });
-    let graph = wait_for_graph(&audio, "the recorder to hear the speakers", |graph| {
+    let graph = wait_for_graph(audio, "the recorder to hear the speakers", |graph| {
         graph
             .links_into(recorder)
             .next()
@@ -336,23 +399,24 @@ fn core_survives_pipewire_restart() {
     assert!(graph.has_monitor(speakers));
     assert_eq!(graph.pinned_to(recorder), Some(speakers));
 
-    // And back to the default input, the only source there is.
     audio.send(AudioCommand::RecordFrom {
         stream: recorder,
         device: None,
     });
-    let graph = wait_for_graph(&audio, "the recorder to follow the default", |graph| {
+    let graph = wait_for_graph(audio, "the recorder to follow the default", |graph| {
         graph
             .links_into(recorder)
             .next()
             .is_some_and(|link| link.output_node == microphone)
     });
     assert_eq!(graph.pinned_to(recorder), None);
+}
 
-    // A tone on the right channel of the default output, heard by its meter:
-    // one link, into the FR port and no other, and gone again by itself.
-    // WirePlumber rewrites a stream aimed at the default output into one
-    // following the default, which is the case to hold both to.
+/// A tone on the right channel of the default output, heard by its meter: one
+/// link, into the FR port and no other, and gone again by itself. WirePlumber
+/// rewrites a stream aimed at the default output into one following the
+/// default, which is the case to hold both to.
+fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
     audio.send(AudioCommand::WatchLevels {
         nodes: vec![(hdmi, true)],
     });
@@ -360,7 +424,7 @@ fn core_survives_pipewire_restart() {
         device: hdmi,
         position: pipewire::spa::sys::SPA_AUDIO_CHANNEL_FR,
     });
-    let graph = wait_for_graph(&audio, "the tone to be linked", |graph| {
+    let graph = wait_for_graph(audio, "the tone to be linked", |graph| {
         named(graph, bigsound_audio::TEST_TONE_NODE)
             .is_some_and(|tone| graph.links_out_of(tone.id).next().is_some())
     });
@@ -376,35 +440,37 @@ fn core_survives_pipewire_restart() {
         .collect();
     assert_eq!(channels, vec![Some("FR")]);
     assert!(tone.is_ours(bigsound_audio::OUR_APP_ID));
-    wait_for(&audio, "the tone on the default output's meter", |event| {
+    wait_for(audio, "the tone on the default output's meter", |event| {
         matches!(event, AudioEvent::Level { node, peak } if node == hdmi && peak > 0.1)
             .then_some(())
     });
-    wait_for_graph(&audio, "the tone to stop by itself", |graph| {
+    wait_for_graph(audio, "the tone to stop by itself", |graph| {
         named(graph, bigsound_audio::TEST_TONE_NODE).is_none()
     });
+}
 
-    // An empty list closes every tap.
+/// An empty list closes every tap, and a meter whose output is unplugged goes
+/// with it. Moved to the default output instead, it would report that output's
+/// level under the old node.
+fn meters_close(audio: &AudioConnection) {
     audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
-    wait_for_graph(&audio, "the meter to close", |graph| {
+    wait_for_graph(audio, "the meter to close", |graph| {
         named(graph, "bigsound.meter").is_none()
     });
 
-    // A meter whose output is unplugged goes with it. Moved to the default
-    // output instead, it would report that output's level under the old node.
     let unplugged = spawn(&[
         "pw-loopback",
         "--capture-props=media.class=Audio/Sink node.name=test_unplugged",
         "--playback-props=node.passive=true node.autoconnect=false",
     ]);
-    let graph = wait_for_graph(&audio, "the output to unplug", |graph| {
+    let graph = wait_for_graph(audio, "the output to unplug", |graph| {
         named(graph, "test_unplugged").is_some()
     });
     let output = named(&graph, "test_unplugged").expect("waited for it").id;
     audio.send(AudioCommand::WatchLevels {
         nodes: vec![(output, true)],
     });
-    wait_for_graph(&audio, "its meter to be linked", |graph| {
+    wait_for_graph(audio, "its meter to be linked", |graph| {
         named(graph, "bigsound.meter").is_some_and(|meter| {
             graph
                 .links_into(meter.id)
@@ -412,39 +478,10 @@ fn core_survives_pipewire_restart() {
         })
     });
     drop(unplugged);
-    wait_for_graph(&audio, "the meter to go with its output", |graph| {
+    wait_for_graph(audio, "the meter to go with its output", |graph| {
         named(graph, "test_unplugged").is_none() && named(graph, "bigsound.meter").is_none()
     });
     audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
-
-    // Scenario J: the server goes away and comes back. The old ids are handed
-    // out again to different objects, so the reading has to be rebuilt and not
-    // merged.
-    let killed = Command::new("kill")
-        .arg(daemon_pid.to_string())
-        .status()
-        .expect("kill runs");
-    assert!(
-        killed.success(),
-        "the private daemon should be ours to stop"
-    );
-
-    wait_for(&audio, "the outage to be reported", |event| {
-        matches!(event, AudioEvent::Unavailable { .. }).then_some(())
-    });
-
-    let _daemon = spawn(&["pipewire"]);
-
-    // The fixtures died with the first daemon, so a graph that still lists them
-    // is a graph that was merged into instead of rebuilt.
-    let rebuilt = wait_for_graph(&audio, "the graph to come back", |graph| {
-        graph.nodes().count() > 0
-    });
-    assert!(
-        named(&rebuilt, "test_speakers").is_none(),
-        "the fixtures went with the daemon; this reading still has {} of them",
-        rebuilt.nodes().count()
-    );
 }
 
 #[test]
