@@ -10,6 +10,13 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# The modules own the range and default of each control.
+big-bass = { path = "../big-bass" }
+big-clarity = { path = "../big-clarity" }
+big-cross = { path = "../big-cross" }
+big-eq = { path = "../big-eq" }
+big-loud = { path = "../big-loud" }
+big-space = { path = "../big-space" }
 glib = "0.22"
 libc = "0.2"
 zbus.workspace = true

@@ -201,8 +201,12 @@ name = "bigsound-app"
 version = "0.7.3"
 dependencies = [
  "anyhow",
+ "big-bass",
+ "big-clarity",
  "big-eq",
  "big-gtk-kit",
+ "big-loud",
+ "big-space",
  "bigsound-audio",
  "gettext-rs",
  "gtk4",
@@ -240,6 +244,12 @@ name = "bigsound-daemon"
 version = "0.7.3"
 dependencies = [
  "anyhow",
+ "big-bass",
+ "big-clarity",
+ "big-cross",
+ "big-eq",
+ "big-loud",
+ "big-space",
  "glib",
  "libc",
  "regex",

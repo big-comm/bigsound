@@ -5,6 +5,7 @@ use crate::controls::{self, slider_row, switch_row, Controls, Slider, Spec, Unit
 use crate::daemon::{Command, State};
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
+use big_bass::control::Control;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -35,15 +36,14 @@ const AXIS_HZ: (f32, f32) = (30.0, 20000.0);
 /// The rate big-eq runs at in the device graphs.
 const RATE: f32 = 48000.0;
 
-/// The detailed controls: parameter, title, subtitle, the range shown and
-/// its step, the factor from the parameter's value, and the unit. The
-/// ranges are the daemon's.
+/// The detailed controls: parameter, title, subtitle, the module's range,
+/// the step shown, the factor from the parameter's value to the number
+/// shown, and the unit.
 type Detail = (
     &'static str,
     &'static str,
     &'static str,
-    f64,
-    f64,
+    Control,
     f64,
     f64,
     Unit,
@@ -53,8 +53,7 @@ const DETAILED: [Detail; 7] = [
         "bigbass:target_freq",
         n("Bass frequency"),
         n("Where the speaker stops playing bass; below it the bass is recreated from harmonics"),
-        40.0,
-        300.0,
+        big_bass::TARGET_FREQ,
         1.0,
         1.0,
         Unit::Hz,
@@ -63,8 +62,7 @@ const DETAILED: [Detail; 7] = [
         "bigclarity:target_freq",
         n("Clarity frequency"),
         n("From here up, treble harmonics add brightness"),
-        1.5,
-        8.0,
+        big_clarity::TARGET_FREQ,
         0.1,
         0.001,
         Unit::KHz,
@@ -73,8 +71,7 @@ const DETAILED: [Detail; 7] = [
         "bigspace:width",
         n("Stereo width"),
         n("Opens the sides; 1.0 leaves it as it is. Raise it with care."),
-        0.0,
-        2.0,
+        big_space::WIDTH,
         0.01,
         1.0,
         Unit::Times,
@@ -83,8 +80,7 @@ const DETAILED: [Detail; 7] = [
         "bigspace:bass_keep_hz",
         n("Bass centre"),
         n("Below this frequency the bass stays in the centre, without widening"),
-        40.0,
-        400.0,
+        big_space::BASS_KEEP_HZ,
         1.0,
         1.0,
         Unit::Hz,
@@ -93,8 +89,7 @@ const DETAILED: [Detail; 7] = [
         "bigbass:loudness_db",
         n("Input gain"),
         n("Volume before the protection; careful with distortion"),
-        -12.0,
-        12.0,
+        big_bass::LOUDNESS_DB,
         0.5,
         1.0,
         Unit::Db,
@@ -103,8 +98,7 @@ const DETAILED: [Detail; 7] = [
         "bigloud:ceiling_db",
         n("Output ceiling"),
         n("The highest level that reaches the output"),
-        -12.0,
-        0.0,
+        big_loud::CEILING_DB,
         0.1,
         1.0,
         Unit::Db,
@@ -113,8 +107,7 @@ const DETAILED: [Detail; 7] = [
         "bigloud:release_ms",
         n("Protection release"),
         n("Shorter sounds denser and louder, longer sounds cleaner"),
-        5.0,
-        200.0,
+        big_loud::RELEASE_MS,
         1.0,
         1.0,
         Unit::Ms,
@@ -122,10 +115,11 @@ const DETAILED: [Detail; 7] = [
 ];
 
 fn detail(param: &str) -> Spec {
-    let (param, title, subtitle, min, max, step, factor, unit) = *DETAILED
+    let (param, title, subtitle, control, step, factor, unit) = *DETAILED
         .iter()
         .find(|detail| detail.0 == param)
         .expect("a detailed control");
+    let (min, max) = (control.min * factor, control.max * factor);
     Spec::new(param, title, subtitle, min, max, step, factor, unit)
 }
 
@@ -649,9 +643,9 @@ fn curve(
     anchors.extend(big_eq::BAND_HZ.into_iter().zip(columns));
     anchors.push((AXIS_HZ.1, f64::from(area.width())));
     let height = f64::from(area.height());
-    let max = f64::from(big_eq::MAX_GAIN_DB);
+    let (min, max) = (big_eq::GAIN_DB.min, big_eq::GAIN_DB.max);
     let y = |db: f64| {
-        (track.0 + (track.1 - track.0) * (max - db) / (2.0 * max)).clamp(1.0, height - 1.0)
+        (track.0 + (track.1 - track.0) * (max - db) / (max - min)).clamp(1.0, height - 1.0)
     };
     let response = big_eq::Response::new(RATE, gains);
     let mut points = Vec::new();
@@ -680,8 +674,8 @@ fn band_grid(controls: &Controls) -> (gtk::Grid, Vec<Rc<Slider>>) {
     let mut sliders = Vec::new();
     for (column, (param, name, edge)) in BANDS.iter().enumerate() {
         let column = column as i32;
-        let max = f64::from(big_eq::MAX_GAIN_DB);
-        let mut spec = Spec::new(param, "", edge, -max, max, 0.5, 1.0, Unit::Db);
+        let gain = big_eq::GAIN_DB;
+        let mut spec = Spec::new(param, "", edge, gain.min, gain.max, 0.5, 1.0, Unit::Db);
         spec.title = tr("Equalizer, {band}").replace("{band}", name);
         let slider = controls.slider(spec, gtk::Orientation::Vertical, false);
         slider.scale.set_inverted(true);
@@ -949,7 +943,8 @@ mod tests {
             let name = profile["name"].as_str().unwrap();
             let target = targets::of_profile(name).unwrap();
             found.push(target.profile);
-            for (param, _, _, min, max, step, factor, _) in DETAILED {
+            for (param, _, _, control, step, factor, _) in DETAILED {
+                let (min, max) = (control.min * factor, control.max * factor);
                 let shown = profile["params"][param].as_f64().unwrap() * factor;
                 let steps = (shown - min) / step;
                 assert!((min..=max).contains(&shown), "{name} {param}");

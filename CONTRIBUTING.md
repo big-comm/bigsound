@@ -139,7 +139,7 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 
 | Crate | Pasta | O que é dele |
 |---|---|---|
-| `big-bass` | `crates/big-bass` | BigBass, o grave sintético, e as peças de DSP que os outros módulos usam: filtros biquad, rampas de controle e detector de pico |
+| `big-bass` | `crates/big-bass` | BigBass, o grave sintético, e as peças de DSP que os outros módulos usam: filtros biquad, rampas de controle, detector de pico e o tipo `Control` (faixa e padrão de um controle) |
 | `big-clarity` | `crates/big-clarity` | BigClarity, o realce de agudos pelo 2º harmônico |
 | `big-space` | `crates/big-space` | BigSpace, a largura estéreo Mid/Side |
 | `big-cross` | `crates/big-cross` | BigCross, o crossfeed para fones |
@@ -152,6 +152,12 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução |
 | `bigsound-audio` | `crates/audio` | A leitura do grafo do PipeWire para as páginas de mixer, e as escritas de volume, mudo e destino |
 | `bigsound-qa` | `crates/qa` | A cadeia inteira dos módulos em Rust, sem PipeWire, para os testes e a medida de desempenho |
+
+Cada módulo define a faixa e o padrão dos seus controles em constantes
+`Control` (`big_bass::TARGET_FREQ`, `big_loud::RELEASE_MS`...). O padrão é o
+do perfil BigSound. O módulo, o seu plugin LADSPA, o serviço e a janela leem
+essas constantes; o grafo em `80-bigsound.conf.in` repete os padrões, e um
+teste do serviço confere a cópia.
 
 A configuração e os scripts do WirePlumber ficam em `configs/wireplumber/`,
 as respostas ao impulso da HRTF em `data/hrir/` e a receita do pacote em

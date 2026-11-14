@@ -101,9 +101,12 @@ pub fn migrate_crossfeed_delay(profile: &mut Profile) {
 /// equalizer, as they did.
 pub fn migrate_spatial_defaults(profile: &mut Profile) {
     profile.params.entry(HRTF_MODE.to_string()).or_insert(0.0);
-    for (name, _, default) in PARAMS {
+    for (name, _, control) in PARAMS {
         if name.starts_with("bigeq:") {
-            profile.params.entry(name.to_string()).or_insert(*default);
+            profile
+                .params
+                .entry(name.to_string())
+                .or_insert(control.default);
         }
     }
 }
@@ -337,8 +340,12 @@ mod tests {
 
     #[test]
     fn bundled_profiles_and_defaults_obey_control_ranges() {
-        for (name, _, default) in PARAMS {
-            assert_eq!(control_value(name, *default), Some(*default), "{name}");
+        for (name, _, control) in PARAMS {
+            assert_eq!(
+                control_value(name, control.default),
+                Some(control.default),
+                "{name}"
+            );
         }
         for profile in bundled_profiles().into_values() {
             assert!(valid_display_name(&profile.name));
@@ -355,8 +362,8 @@ mod tests {
                 assert!(Regex::new(pattern).is_ok());
             }
             if profile.name == "BigSound" {
-                for (name, _, default) in PARAMS {
-                    assert_eq!(profile.params[*name], *default);
+                for (name, _, control) in PARAMS {
+                    assert_eq!(profile.params[*name], control.default, "{name}");
                 }
             }
         }
