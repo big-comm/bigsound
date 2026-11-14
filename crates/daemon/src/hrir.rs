@@ -200,6 +200,33 @@ impl Drop for Transform {
 }
 
 /// `n` values from `start` to `stop`, both included.
+/// The window of the Intense rounds: 1 up to [`INTENSE_KEEP_MS`] after the
+/// peak of `direct`, then a squared-cosine fade of [`INTENSE_FADE_MS`].
+fn intense_window(direct: &[f64]) -> Vec<f64> {
+    let peak = direct
+        .iter()
+        .enumerate()
+        .fold((0, -1.0), |best, (k, x)| {
+            if x.abs() > best.1 {
+                (k, x.abs())
+            } else {
+                best
+            }
+        })
+        .0;
+    let ms = |ms: f64| (ms * f64::from(RATE) / 1000.0).round() as usize;
+    let start = peak + ms(INTENSE_KEEP_MS);
+    let fade = ms(INTENSE_FADE_MS);
+    let mut window = vec![0.0; FFT];
+    window[..start.min(FFT)].fill(1.0);
+    for (k, angle) in (start..).zip(linspace(0.0, FRAC_PI_2, fade)) {
+        if k < FFT {
+            window[k] = angle.cos().powi(2);
+        }
+    }
+    window
+}
+
 fn linspace(start: f64, stop: f64, n: usize) -> Vec<f64> {
     let step = (stop - start) / (n - 1) as f64;
     let mut values: Vec<f64> = (0..n).map(|i| i as f64 * step + start).collect();
@@ -415,27 +442,7 @@ impl Builder {
         };
         let mut direct = self.fft.inverse(&half(&ll, &rr));
         let mut cross = self.fft.inverse(&half(&rl, &lr));
-        let peak = direct
-            .iter()
-            .enumerate()
-            .fold((0, -1.0), |best, (k, x)| {
-                if x.abs() > best.1 {
-                    (k, x.abs())
-                } else {
-                    best
-                }
-            })
-            .0;
-        let ms = |ms: f64| (ms * f64::from(RATE) / 1000.0).round() as usize;
-        let start = peak + ms(INTENSE_KEEP_MS);
-        let fade = ms(INTENSE_FADE_MS);
-        let mut window = vec![0.0; FFT];
-        window[..start.min(FFT)].fill(1.0);
-        for (k, angle) in (start..).zip(linspace(0.0, FRAC_PI_2, fade)) {
-            if k < FFT {
-                window[k] = angle.cos().powi(2);
-            }
-        }
+        let window = intense_window(&direct);
         let (mono_target, side_target) = (self.target_power(&MONO_DB), self.target_power(&SIDE_DB));
         for _ in 0..INTENSE_ROUNDS {
             let mut eigen = Vec::with_capacity(2);

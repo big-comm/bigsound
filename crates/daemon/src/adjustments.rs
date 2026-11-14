@@ -26,7 +26,7 @@ pub struct Adjustment {
     pub changes: BTreeMap<String, f64>,
     /// The head model the person chose, when it is not the profile's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub head_model: Option<super::HeadModel>,
+    pub head_model: Option<crate::head_model::HeadModel>,
     /// The person chose `profile`; `false` when Automático picked it. `None`
     /// in entries written before version 2: chosen when `profile` is not
     /// what Automático picks.
@@ -85,7 +85,10 @@ impl Adjustments {
     }
 
     /// Replace each head model with what `stored` makes of it.
-    pub fn map_head_models(&mut self, stored: impl Fn(super::HeadModel) -> super::HeadModel) {
+    pub fn map_head_models(
+        &mut self,
+        stored: impl Fn(crate::head_model::HeadModel) -> crate::head_model::HeadModel,
+    ) {
         for entry in &mut self.devices {
             entry.head_model = entry.head_model.take().map(&stored);
         }
@@ -136,7 +139,7 @@ impl Adjustments {
         adjustments.devices.truncate(LIMIT);
         adjustments.outputs.truncate(OUTPUTS_LIMIT);
         if adjustments.version < 1 {
-            let (name, release) = super::FIXED_RELEASE;
+            let (name, release) = crate::controls::FIXED_RELEASE;
             for entry in &mut adjustments.devices {
                 entry.changes.entry(name.to_string()).or_insert(release);
             }

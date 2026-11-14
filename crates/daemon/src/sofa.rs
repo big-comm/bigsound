@@ -286,3 +286,108 @@ fn check_layout(hrtf: &Hrtf) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The arrays and counts of a `MYSOFA_HRTF` that `check_layout` reads.
+    struct Layout {
+        r: u32,
+        m: u32,
+        n: u32,
+        rates: Vec<f32>,
+        ir: Vec<f32>,
+        delays: Vec<f32>,
+        positions: Vec<f32>,
+    }
+
+    /// Two ears, one measurement of four samples at 48 kHz.
+    fn valid() -> Layout {
+        Layout {
+            r: 2,
+            m: 1,
+            n: 4,
+            rates: vec![48000.0],
+            ir: vec![0.5; 8],
+            delays: vec![0.0, 3.0],
+            positions: vec![30.0, 0.0, 1.2],
+        }
+    }
+
+    /// A row: what it tries, and the change it makes to a valid layout.
+    type Change = (&'static str, fn(&mut Layout));
+
+    fn check_layout_of(layout: &mut Layout) -> Result<(), String> {
+        let array = |values: &mut Vec<f32>| Array {
+            values: values.as_mut_ptr(),
+            elements: values.len() as c_uint,
+            attributes: std::ptr::null_mut(),
+        };
+        let empty = || Array {
+            values: std::ptr::null_mut(),
+            elements: 0,
+            attributes: std::ptr::null_mut(),
+        };
+        let hrtf = Hrtf {
+            i: 1,
+            c: 3,
+            r: layout.r,
+            e: 1,
+            n: layout.n,
+            m: layout.m,
+            listener_position: empty(),
+            receiver_position: empty(),
+            source_position: array(&mut layout.positions),
+            emitter_position: empty(),
+            listener_up: empty(),
+            listener_view: empty(),
+            data_ir: array(&mut layout.ir),
+            data_sampling_rate: array(&mut layout.rates),
+            data_delay: array(&mut layout.delays),
+            attributes: std::ptr::null_mut(),
+            variables: std::ptr::null_mut(),
+        };
+        check_layout(&hrtf)
+    }
+
+    #[test]
+    fn layout_check_refuses_hostile_files() {
+        let accepted: [Change; 3] = [
+            ("as made", |_| {}),
+            ("a delay per measurement", |l| l.delays = vec![0.0, 1.0]),
+            ("the longest delay, 50 ms", |l| l.delays = vec![2400.0, 0.0]),
+        ];
+        for (what, change) in accepted {
+            let mut layout = valid();
+            change(&mut layout);
+            assert_eq!(check_layout_of(&mut layout), Ok(()), "{what}");
+        }
+        let refused: [Change; 17] = [
+            ("rate 0", |l| l.rates = vec![0.0]),
+            ("rate NaN", |l| l.rates = vec![f32::NAN]),
+            ("rate 1 GHz", |l| l.rates = vec![1e9]),
+            ("two rates", |l| l.rates = vec![48000.0, 44100.0]),
+            ("no rate", |l| l.rates = vec![]),
+            ("no samples", |l| l.n = 0),
+            ("measurements too long", |l| l.n = TAPS_LIMIT + 1),
+            ("too many measurements", |l| l.m = MEASUREMENTS_LIMIT + 1),
+            ("too many samples resampled", |l| {
+                (l.rates, l.n, l.m) = (vec![8000.0], TAPS_LIMIT, 100);
+            }),
+            ("IR shorter than r*m*n", |l| l.ir = vec![0.5; 7]),
+            ("IR longer than r*m*n", |l| l.ir = vec![0.5; 9]),
+            ("three delays", |l| l.delays = vec![0.0; 3]),
+            ("positions of two sources", |l| l.positions = vec![0.0; 6]),
+            ("NaN in the IR", |l| l.ir[3] = f32::NAN),
+            ("infinite position", |l| l.positions[2] = f32::INFINITY),
+            ("negative delay", |l| l.delays[1] = -1.0),
+            ("delay past 50 ms", |l| l.delays[0] = 2401.0),
+        ];
+        for (what, change) in refused {
+            let mut layout = valid();
+            change(&mut layout);
+            assert!(check_layout_of(&mut layout).is_err(), "{what}");
+        }
+    }
+}
