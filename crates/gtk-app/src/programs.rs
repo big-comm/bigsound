@@ -14,7 +14,7 @@ use crate::naming::{icon, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use gtk::prelude::*;
-use gtk::gio;
+use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use program::{device_naming, numbered, program_name, titles, Program};
@@ -147,6 +147,9 @@ pub struct Programs {
     pub page: adw::PreferencesPage,
     /// Why Voz cannot act, when it cannot.
     pub banner: adw::Banner,
+    /// Why the voice filter failed, as it said it.
+    voice_error: gtk::Label,
+    voice_error_group: adw::PreferencesGroup,
     playing: gtk::ListBox,
     nothing_playing: gtk::ListBoxRow,
     recording: gtk::ListBox,
@@ -181,6 +184,20 @@ impl Programs {
     pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
         let banner = adw::Banner::new("");
+
+        // What the voice filter said when it failed, to copy.
+        let voice_error = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .selectable(true)
+            .build();
+        let voice_error_group = adw::PreferencesGroup::builder()
+            .title(tr("Voice filter error"))
+            .visible(false)
+            .build();
+        voice_error_group.add(&voice_error);
+        page.add(&voice_error_group);
 
         let playing_group = adw::PreferencesGroup::builder()
             .title(tr("Playing now"))
@@ -385,6 +402,8 @@ impl Programs {
         let programs = Rc::new(Programs {
             page,
             banner,
+            voice_error,
+            voice_error_group,
             playing,
             nothing_playing,
             recording,
@@ -450,7 +469,15 @@ impl Programs {
                 );
             }
         });
-        self.banner.connect_button_clicked(|banner| {
+        let weak = Rc::downgrade(self);
+        self.banner.connect_button_clicked(move |banner| {
+            let Some(page) = weak.upgrade() else {
+                return;
+            };
+            if page.state.borrow().voice == "not-loaded" {
+                crate::client::restart_wireplumber(&page.client, banner);
+                return;
+            }
             let context = WidgetExt::display(banner).app_launch_context();
             if let Err(error) =
                 gio::AppInfo::launch_default_for_uri(MICROPHONE_STORE, Some(&context))
@@ -556,28 +583,30 @@ impl Programs {
         }
         self.state.replace(state.clone());
         self.updating.set(true);
-        let (message, store) = match state.voice.as_str() {
+        let (message, action) = match state.voice.as_str() {
             "missing" => (
                 tr("Highlighting the voice needs the BigLinux Microphone app."),
-                gio::AppInfo::default_for_uri_scheme("appstream").is_some(),
+                gio::AppInfo::default_for_uri_scheme("appstream")
+                    .is_some()
+                    .then(|| tr("Install")),
             ),
             "not-loaded" => (
-                tr("Highlighting the voice starts at the next login."),
-                false,
+                tr("WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."),
+                Some(tr("Restart WirePlumber")),
             ),
             "unavailable" => (
                 tr("The voice filter failed. Turn Voice off and on to try again."),
-                false,
+                None,
             ),
-            _ => (String::new(), false),
+            _ => (String::new(), None),
         };
-        self.banner.set_title(&message);
-        self.banner.set_tooltip_text(
-            (!state.voice_error.is_empty()).then_some(state.voice_error.as_str()),
-        );
-        self.banner
-            .set_button_label(store.then(|| tr("Install")).as_deref());
+        // A banner's title is markup.
+        self.banner.set_title(&glib::markup_escape_text(&message));
+        self.banner.set_button_label(action.as_deref());
         self.banner.set_revealed(!message.is_empty());
+        self.voice_error.set_text(&state.voice_error);
+        self.voice_error_group
+            .set_visible(state.voice == "unavailable" && !state.voice_error.is_empty());
 
         let usable = voice_usable(state);
         let mut cleaned: Vec<String> = Vec::new();
