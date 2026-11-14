@@ -31,7 +31,7 @@ mod route;
 mod runtime;
 mod tone;
 
-pub use classify::{Finding, Journey, Origin, Recording};
+pub use classify::{Origin, Recording};
 pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
