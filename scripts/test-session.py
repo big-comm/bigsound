@@ -84,15 +84,15 @@ def main(target):
         # in between makes the server fail with EEXIST.
         (runtime / 'pulse').mkdir(mode=0o700)
         config = tmp / 'config'
+        # Nothing pointing at the user's audio servers.
+        outer = {key: value for key, value in os.environ.items() if not key.startswith(('PULSE', 'PIPEWIRE'))}
         # PipeWire loads the plugins of a converter graph only from its
         # LADSPA search path.
-        env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
+        env = dict(outer, XDG_RUNTIME_DIR=str(runtime), PIPEWIRE_RUNTIME_DIR=str(runtime),
                    XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(tmp / 'data'), XDG_STATE_HOME=str(tmp / 'state'),
                    LADSPA_PATH=str(target),
                    LC_ALL='C', GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
                    GIO_USE_VFS='local', DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(runtime / 'unavailable-system-bus'))
-        # The private pipewire-pulse listens in the private runtime directory.
-        env.pop('PULSE_SERVER', None)
         profiles = config / 'bigsound/profiles'
         profiles.mkdir(parents=True)
         for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):

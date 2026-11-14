@@ -1,12 +1,22 @@
 # WirePlumber loads its scripts and configuration when it starts.
 post_install() {
+    systemctl --global preset bigsound-daemon.service
     echo '==> BigSound processes the output device in use from the next login.'
     echo '==> To start now, run: systemctl --user restart wireplumber.service'
 }
 
 post_upgrade() {
+    # Packages before 26.11.15 enabled the unit with a link in /usr/lib that
+    # this one no longer ships; enable it for every user in its place.
+    if (( $(vercmp "$2" 26.11.15) < 0 )); then
+        systemctl --global preset bigsound-daemon.service
+    fi
     echo '==> BigSound runs inside the output device in use. If the'
     echo '==> "BigSound (DSP)" output is still listed, log out and back in, or run:'
     echo '==>   systemctl --user stop bigsound-filter-chain.service'
     echo '==>   systemctl --user restart wireplumber.service bigsound-daemon.service'
+}
+
+pre_remove() {
+    systemctl --global disable bigsound-daemon.service
 }

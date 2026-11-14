@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev-xathay]
+    branches: [main, "dev-*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,7 +22,8 @@ jobs:
     name: Build, DSP, ABI and session validation
     runs-on: ubuntu-24.04
     # BigSound needs PipeWire 1.6.10 and WirePlumber 0.5.18, which Arch ships.
-    container: archlinux:latest
+    # The image is pinned; the first step upgrades it to the current packages.
+    container: archlinux@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
     timeout-minutes: 25
     steps:
       - name: Install system dependencies
@@ -35,6 +36,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
@@ -51,6 +53,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
       - run: cargo install cargo-audit --locked --version 0.22.2
