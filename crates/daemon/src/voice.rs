@@ -174,6 +174,26 @@ impl Voice {
                 .iter()
                 .any(|stream| cleaned(stream, &self.choices, &self.programs))
     }
+
+    /// The state GetState reports as `voice`. What keeps voice cleanup from
+    /// working comes first, the most fundamental first: WirePlumber without
+    /// BigSound's configuration (once known), then no microphone app, then
+    /// a failed filter request.
+    pub fn state(&self) -> &'static str {
+        if self.hooked == Some(false) {
+            "not-loaded"
+        } else if self.checked.is_some() && self.filter.is_none() {
+            "missing"
+        } else if self.failure.is_some() {
+            "unavailable"
+        } else if self.sink {
+            "running"
+        } else if self.wanted() {
+            "starting"
+        } else {
+            "off"
+        }
+    }
 }
 
 /// Turn the voice filter on while it is wanted, and off once it has not been
@@ -274,6 +294,22 @@ mod tests {
             ]"#,
         )
         .unwrap()
+    }
+
+    /// WirePlumber without BigSound's configuration is reported over a
+    /// missing microphone app, and only once a reconcile has read it.
+    #[test]
+    fn voice_state_reports_fundamental_first() {
+        let missing = |hooked| Voice {
+            hooked,
+            checked: Some(None),
+            failure: Some((true, "failed".into())),
+            ..Voice::default()
+        };
+        assert_eq!(missing(Some(false)).state(), "not-loaded");
+        assert_eq!(missing(None).state(), "missing");
+        assert_eq!(missing(Some(true)).state(), "missing");
+        assert_eq!(Voice::default().state(), "off");
     }
 
     #[test]
