@@ -43,6 +43,10 @@
 //! D-Bus interface (com.bigcommunity.BigSound1):
 //! ```text
 //!   GetState() → a{sv}           → everything a client shows, in one reply
+//!                                  (keys in `get_state.rs`); whether the
+//!                                  system plays what it shows:
+//!                                  configuration_loaded b, pipewire_error s,
+//!                                  failed_modules as, mismatched_controls as
 //!   signal StateChanged          → GetState would answer differently now
 //!   Set(name, value)             → controls + push to PipeWire
 //!   Get(name) → value            → control read
@@ -144,9 +148,6 @@ fn main() -> Result<()> {
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         match builder.recursive(true).create(&dir) {
             Ok(()) => {
-                for file in faults::read(&dir).1 {
-                    let _ = std::fs::remove_file(file);
-                }
                 let inner = Arc::clone(&inner);
                 spawn("bigsound-faults", move || {
                     if let Err(e) = faults::follow(&dir, || inner.changed()) {

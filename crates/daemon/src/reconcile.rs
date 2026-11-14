@@ -2,7 +2,8 @@
 //! the graphs' head models and controls, and the thread that runs one
 //! reconcile for each burst of events.
 use crate::controls::{
-    all_values, control_pod, device_values, internal_values, needs_push, with_defaults, HRTF_MODE,
+    all_values, control_pod, device_values, differing_controls, internal_values, needs_push,
+    with_defaults, HRTF_MODE,
 };
 use crate::head_model::HeadModel;
 use crate::profiles::{automatic_profile, restore, Profile};
@@ -151,6 +152,16 @@ pub fn captured_device<'a>(
         .or_else(|| graph.default_device())
 }
 
+/// The head model and controls one graph takes.
+struct GraphTarget<'a> {
+    node: u32,
+    serial: Option<u64>,
+    /// The device whose controls it plays.
+    sink: &'a pulse::Sink,
+    values: Vec<(&'static str, f64)>,
+    model: HeadModel,
+}
+
 /// Events that arrive together (a device appearing brings several) are
 /// handled by one reconcile.
 pub const COALESCE: Duration = Duration::from_millis(250);
@@ -195,15 +206,53 @@ impl ServiceInner {
     /// Bring PipeWire in line with the daemon after events: the processing
     /// node with the on/off choice, the controls with the profile of the
     /// default device, and every device's graph with its controls.
+    /// Its failure stays in `pipewire_error` until one succeeds.
     pub fn reconcile(&self) -> Result<()> {
+        let result = self.bring_in_line();
+        *lock(&self.pipewire_error) = match &result {
+            Ok(()) => String::new(),
+            Err(e) => format!("{e:#}"),
+        };
+        self.changed();
+        result
+    }
+
+    fn bring_in_line(&self) -> Result<()> {
         let _update = lock(&self.updates);
         let graph = pulse::read().context("reading the outputs")?;
         let mut nodes = pipewire::read()?;
         let enabled = self.enabled.load(Ordering::Acquire);
+        self.switch_processing(enabled, &graph, &mut nodes)?;
+        let default = graph.default_device();
+        match default {
+            Some(sink) => self.follow_listening_device(sink),
+            // Controls changed now belong to no device; the next device
+            // listened on takes its own.
+            None => *lock(&self.listening_device) = None,
+        }
+        let mismatched = if enabled {
+            self.push_graphs(&graph, &mut nodes)
+        } else {
+            Vec::new()
+        };
+        let device = default.and_then(|sink| self.device_in_use(sink, &graph, &nodes, mismatched));
+        *lock(&self.device) = device;
+        self.follow_voice(&graph, &nodes);
+        Ok(())
+    }
+
+    /// Create or destroy the processing node as `enabled` asks; `nodes`
+    /// becomes what PipeWire shows then.
+    fn switch_processing(
+        &self,
+        enabled: bool,
+        graph: &pulse::Graph,
+        nodes: &mut pipewire::Nodes,
+    ) -> Result<()> {
         if enabled && nodes.processing == 0 {
             pipewire::start_processing().context("turning processing on")?;
             eprintln!("bigsound-daemon: processing on");
-            nodes = wait_for_graphs(&graph)?;
+            *nodes = wait_for_graphs(graph)?;
         } else if !enabled && nodes.processing > 0 {
             for _ in 0..nodes.processing {
                 pipewire::stop_processing().context("turning processing off")?;
@@ -212,44 +261,40 @@ impl ServiceInner {
             nodes.processing = 0;
             nodes.controls.clear();
         }
-        let default = graph.default_device();
-        match default {
-            Some(sink) => self.follow_listening_device(sink),
-            // Controls changed now belong to no device; the next device
-            // listened on takes its own.
-            None => *lock(&self.listening_device) = None,
-        }
-        if enabled {
-            self.push_graphs(&graph, &mut nodes);
-        }
-        let device = default.and_then(|sink| {
-            let node = sink.node_id()?;
-            Some(Device {
-                node,
-                name: sink.name.clone(),
-                description: sink.description().to_string(),
-                live: nodes.controls.contains_key(&node),
-                bluetooth: sink.is_bluetooth(),
-                declares_headphone: pulse::declares_headphone(sink),
-                automatic: self
-                    .choice_for(sink)
-                    .map(|choice| choice.automatic)
-                    .unwrap_or_default(),
-                references: nodes
-                    .references
-                    .iter()
-                    .filter(|reference| {
-                        captured_device(&graph, reference).and_then(pulse::Sink::node_id)
-                            == Some(node)
-                    })
-                    .map(|reference| reference.node)
-                    .collect(),
-            })
-        });
-        *lock(&self.device) = device;
-        self.follow_voice(&graph, &nodes);
-        self.changed();
         Ok(())
+    }
+
+    /// The default device `sink` as GetState shows it; `mismatched` are the
+    /// public controls its graph holds otherwise after this reconcile.
+    fn device_in_use(
+        &self,
+        sink: &pulse::Sink,
+        graph: &pulse::Graph,
+        nodes: &pipewire::Nodes,
+        mismatched: Vec<&'static str>,
+    ) -> Option<Device> {
+        let node = sink.node_id()?;
+        Some(Device {
+            node,
+            name: sink.name.clone(),
+            description: sink.description().to_string(),
+            live: nodes.controls.contains_key(&node),
+            bluetooth: sink.is_bluetooth(),
+            declares_headphone: pulse::declares_headphone(sink),
+            automatic: self
+                .choice_for(sink)
+                .map(|choice| choice.automatic)
+                .unwrap_or_default(),
+            references: nodes
+                .references
+                .iter()
+                .filter(|reference| {
+                    captured_device(graph, reference).and_then(pulse::Sink::node_id) == Some(node)
+                })
+                .map(|reference| reference.node)
+                .collect(),
+            mismatched_controls: mismatched.into_iter().map(String::from).collect(),
+        })
     }
 
     /// Give each graph its head model and its controls where it holds
@@ -258,10 +303,57 @@ impl ServiceInner {
     /// directly hears that device's tuning. An echo canceller reference
     /// takes those of the device it captures. `nodes` becomes what
     /// `pw-dump` shows once the graphs loaded with another model are back.
-    pub fn push_graphs(&self, graph: &pulse::Graph, nodes: &mut pipewire::Nodes) {
+    /// Returns the public controls the default device's graph still holds
+    /// otherwise: those of a push that failed.
+    pub fn push_graphs(
+        &self,
+        graph: &pulse::Graph,
+        nodes: &mut pipewire::Nodes,
+    ) -> Vec<&'static str> {
+        let default = graph.default_device().and_then(pulse::Sink::node_id);
+        let targets = self.graph_targets(graph, nodes, default);
+        let models: Vec<(u64, HeadModel)> = targets
+            .iter()
+            .filter_map(|target| Some((target.serial?, target.model.clone())))
+            .collect();
+        let reloaded = load_head_models(nodes, &models).unwrap_or_else(|e| {
+            eprintln!("bigsound-daemon: loading head models: {e:#}");
+            Vec::new()
+        });
+        let mut mismatched = Vec::new();
+        for target in targets {
+            let live = nodes.controls.get(&target.node);
+            let reloaded = target
+                .serial
+                .is_some_and(|serial| reloaded.contains(&serial));
+            if !reloaded && !needs_push(live, &target.values) {
+                continue;
+            }
+            if let Err(e) = push(target.node, &target.values) {
+                eprintln!(
+                    "bigsound-daemon: setting the controls of node {} ('{}'): {e:#}",
+                    target.node, target.sink.name
+                );
+                if Some(target.node) == default {
+                    mismatched = live
+                        .map(|live| differing_controls(live, &target.values))
+                        .unwrap_or_default();
+                }
+            }
+        }
+        mismatched
+    }
+
+    /// What each graph takes: every device's, and every echo canceller
+    /// reference's for the device it captures.
+    fn graph_targets<'a>(
+        &self,
+        graph: &'a pulse::Graph,
+        nodes: &pipewire::Nodes,
+        default: Option<u32>,
+    ) -> Vec<GraphTarget<'a>> {
         let cache = lock(&self.cache).clone();
         let live_model = lock(&self.head_model).clone();
-        let default = graph.default_device().and_then(pulse::Sink::node_id);
         let devices = graph
             .devices()
             .filter_map(|sink| Some((sink.node_id()?, sink.serial(), sink)));
@@ -272,7 +364,7 @@ impl ServiceInner {
                 captured_device(graph, reference)?,
             ))
         });
-        let mut graphs = Vec::new();
+        let mut targets = Vec::new();
         for (node, serial, sink) in devices.chain(references) {
             let (values, model) = if sink.node_id() == default {
                 (all_values(&cache), live_model.clone())
@@ -285,33 +377,15 @@ impl ServiceInner {
                     None => continue,
                 }
             };
-            graphs.push((
+            targets.push(GraphTarget {
                 node,
                 serial,
                 sink,
-                device_values(values, sink.is_bluetooth()),
+                values: device_values(values, sink.is_bluetooth()),
                 model,
-            ));
+            });
         }
-        let models: Vec<(u64, HeadModel)> = graphs
-            .iter()
-            .filter_map(|(_, serial, _, _, model)| Some(((*serial)?, model.clone())))
-            .collect();
-        let reloaded = load_head_models(nodes, &models).unwrap_or_else(|e| {
-            eprintln!("bigsound-daemon: loading head models: {e:#}");
-            Vec::new()
-        });
-        for (node, serial, sink, values, _) in graphs {
-            let reloaded = serial.is_some_and(|serial| reloaded.contains(&serial));
-            if reloaded || needs_push(nodes.controls.get(&node), &values) {
-                if let Err(e) = push(node, &values) {
-                    eprintln!(
-                        "bigsound-daemon: setting the controls of node {node} ('{}'): {e:#}",
-                        sink.name
-                    );
-                }
-            }
-        }
+        targets
     }
 
     /// Carry the voice cleanup choices to WirePlumber and wake the thread

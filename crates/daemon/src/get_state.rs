@@ -18,6 +18,20 @@ pub struct State {
     /// through unprocessed until their graph reloads.
     #[serde(with = "zbus::as_variant")]
     pub faults: Vec<String>,
+    /// The modules of the instances in `faults` (`bigloud`, `bigeq`...),
+    /// sorted, once each. A fault file does not say which device's graph
+    /// failed, so these are of every graph, not only the device in use's.
+    #[serde(with = "zbus::as_variant")]
+    pub failed_modules: Vec<String>,
+    /// Why the last reconcile could not bring PipeWire in line with
+    /// `enabled` and the controls, which the next one tries again; empty
+    /// once one succeeds. `enabled` stays what the person chose.
+    #[serde(with = "zbus::as_variant")]
+    pub pipewire_error: String,
+    /// WirePlumber created BigSound's metadata: it runs BigSound's
+    /// configuration, without which no device is processed.
+    #[serde(with = "zbus::as_variant")]
+    pub configuration_loaded: bool,
     /// Whether the processed device's limiter is on and its ceiling: the
     /// controls, or what a Bluetooth device holds them to.
     #[serde(with = "zbus::as_variant")]
@@ -70,6 +84,12 @@ pub struct State {
     /// processing on.
     #[serde(with = "zbus::as_variant")]
     pub live: bool,
+    /// The public controls the device's graph holds otherwise than
+    /// `parameters` (or what a Bluetooth device holds the limiter to),
+    /// sorted: those of a push that failed in the last reconcile. Empty
+    /// while the graph reports no controls (`live` false).
+    #[serde(with = "zbus::as_variant")]
+    pub mismatched_controls: Vec<String>,
     /// Voice cleanup: `missing` (no microphone app with the contract),
     /// `not-loaded` (BigSound's WirePlumber configuration is not running),
     /// `unavailable` (a filter request failed: `voice_error`), `off`,
@@ -108,26 +128,36 @@ pub struct VoiceStream {
     pub cleaned: bool,
 }
 
+/// `text` without C0 and C1 control characters. Names and titles other
+/// programs set reach terminals through `bigsound`, where an escape
+/// sequence could retitle the window or rewrite what it shows.
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// The profile lists of [`State`].
+struct ProfileLists {
+    profiles: Vec<String>,
+    user_profiles: Vec<String>,
+    modified: bool,
+}
+
+/// The voice cleanup part of [`State`].
+struct VoiceState {
+    state: &'static str,
+    error: String,
+    filter: Option<voice::Filter>,
+    streams: Vec<VoiceStream>,
+    programs: Vec<String>,
+    configuration_loaded: bool,
+}
+
 impl ServiceInner {
     pub fn state(&self) -> State {
         let profile = lock(&self.active_profile).clone();
         let mut parameters = lock(&self.cache).clone();
         let head_model = lock(&self.head_model).clone();
-        let (profiles, user_profiles, profile_modified) = {
-            let profiles = lock(&self.profiles);
-            let mut names: Vec<String> = profiles.keys().cloned().collect();
-            names.sort();
-            let mut presets: Vec<String> = profiles
-                .values()
-                .filter(|profile| profile.preset.is_some())
-                .map(|profile| profile.name.clone())
-                .collect();
-            presets.sort();
-            let modified = profiles.get(&profile).is_some_and(|base| {
-                !changes_from(&parameters, base).is_empty() || head_model != base.hrtf.model
-            });
-            (names, presets, modified)
-        };
+        let lists = self.profile_lists(&profile, &parameters, &head_model);
         parameters.insert(DEPTH.to_string(), depth(&parameters));
         let device = lock(&self.device).clone().unwrap_or_default();
         let output = lock(&self.adjustments).output(&device.name);
@@ -144,46 +174,24 @@ impl ServiceInner {
             enabled && device.bluetooth,
         );
         let faults = faults::dir()
-            .map(|dir| faults::read(&dir).0)
+            .map(|dir| faults::read(&dir))
             .unwrap_or_default();
-        let voice = lock(&self.voice);
-        let (voice_state, voice_error) = if voice.checked.is_some() && voice.filter.is_none() {
-            ("missing", String::new())
-        } else if !voice.hooked {
-            ("not-loaded", String::new())
-        } else if let Some((_, why)) = &voice.failure {
-            ("unavailable", why.clone())
-        } else if voice.sink {
-            ("running", String::new())
-        } else if voice.wanted() {
-            ("starting", String::new())
-        } else {
-            ("off", String::new())
-        };
-        let filter = voice.filter.clone();
-        let voice_streams = voice
-            .streams
-            .iter()
-            .filter_map(|stream| {
-                Some(VoiceStream {
-                    serial: stream.serial()?,
-                    program: stream.program().to_string(),
-                    application: stream.application().to_string(),
-                    icon: stream.icon().to_string(),
-                    title: stream.title().to_string(),
-                    cleaned: voice::cleaned(stream, &voice.choices, &voice.programs),
-                })
-            })
-            .collect();
-        let voice_programs = voice.programs.iter().cloned().collect();
-        drop(voice);
+        let mut failed_modules: Vec<String> =
+            faults.iter().map(|label| faults::module(label)).collect();
+        failed_modules.sort();
+        failed_modules.dedup();
+        let voice = self.voice_state();
+        let filter = voice.filter;
         State {
             enabled,
             faults,
+            failed_modules,
+            pipewire_error: printable(&lock(&self.pipewire_error)),
+            configuration_loaded: voice.configuration_loaded,
             limiter: held[0].1 > 0.5,
             ceiling_db: held[1].1,
             profile,
-            profile_modified,
+            profile_modified: lists.modified,
             mode: if self.chosen.load(Ordering::Acquire) {
                 "escolher"
             } else {
@@ -191,32 +199,123 @@ impl ServiceInner {
             }
             .to_string(),
             auto_profile: device.automatic,
-            profiles,
-            user_profiles,
+            profiles: lists.profiles,
+            user_profiles: lists.user_profiles,
             parameters,
             head_model: head_model.id(),
-            head_models: Bundled::ALL
-                .iter()
-                .map(|model| (model.name().to_string(), model.name().to_string()))
-                .chain(lock(&self.own_models).iter().map(|sofa| {
-                    (
-                        HeadModel::Own { sofa: sofa.clone() }.id(),
-                        sofa.name.clone(),
-                    )
-                }))
-                .collect(),
+            head_models: self.head_model_list(),
             device: device.name,
-            device_description: device.description,
+            device_description: printable(&device.description),
             device_bluetooth: device.bluetooth,
             asks_headphones,
             live: device.live,
-            voice: voice_state.to_string(),
-            voice_error,
-            voice_model: filter.as_ref().map(|f| f.model.clone()).unwrap_or_default(),
+            mismatched_controls: device.mismatched_controls,
+            voice: voice.state.to_string(),
+            voice_error: voice.error,
+            voice_model: filter
+                .as_ref()
+                .map(|f| printable(&f.model))
+                .unwrap_or_default(),
             voice_intensity: filter.as_ref().map_or(0, |f| f.intensity),
-            voice_channels: filter.map(|f| f.channels).unwrap_or_default(),
-            voice_streams,
-            voice_programs,
+            voice_channels: filter.map(|f| printable(&f.channels)).unwrap_or_default(),
+            voice_streams: voice.streams,
+            voice_programs: voice.programs,
         }
+    }
+
+    /// Every profile, the user presets, and whether `parameters` or
+    /// `head_model` differ from `profile`.
+    fn profile_lists(
+        &self,
+        profile: &str,
+        parameters: &HashMap<String, f64>,
+        head_model: &HeadModel,
+    ) -> ProfileLists {
+        let profiles = lock(&self.profiles);
+        let mut names: Vec<String> = profiles.keys().cloned().collect();
+        names.sort();
+        let mut presets: Vec<String> = profiles
+            .values()
+            .filter(|profile| profile.preset.is_some())
+            .map(|profile| profile.name.clone())
+            .collect();
+        presets.sort();
+        let modified = profiles.get(profile).is_some_and(|base| {
+            !changes_from(parameters, base).is_empty() || *head_model != base.hrtf.model
+        });
+        ProfileLists {
+            profiles: names,
+            user_profiles: presets,
+            modified,
+        }
+    }
+
+    /// Every head model SetHeadModel takes, with its name.
+    fn head_model_list(&self) -> Vec<(String, String)> {
+        Bundled::ALL
+            .iter()
+            .map(|model| (model.name().to_string(), model.name().to_string()))
+            .chain(lock(&self.own_models).iter().map(|sofa| {
+                (
+                    HeadModel::Own { sofa: sofa.clone() }.id(),
+                    sofa.name.clone(),
+                )
+            }))
+            .collect()
+    }
+
+    fn voice_state(&self) -> VoiceState {
+        let voice = lock(&self.voice);
+        let (state, error) = if voice.checked.is_some() && voice.filter.is_none() {
+            ("missing", String::new())
+        } else if !voice.hooked {
+            ("not-loaded", String::new())
+        } else if let Some((_, why)) = &voice.failure {
+            ("unavailable", printable(why))
+        } else if voice.sink {
+            ("running", String::new())
+        } else if voice.wanted() {
+            ("starting", String::new())
+        } else {
+            ("off", String::new())
+        };
+        let streams = voice
+            .streams
+            .iter()
+            .filter_map(|stream| {
+                Some(VoiceStream {
+                    serial: stream.serial()?,
+                    program: printable(stream.program()),
+                    application: printable(stream.application()),
+                    icon: printable(stream.icon()),
+                    title: printable(stream.title()),
+                    cleaned: voice::cleaned(stream, &voice.choices, &voice.programs),
+                })
+            })
+            .collect();
+        VoiceState {
+            state,
+            error,
+            filter: voice.filter.clone(),
+            streams,
+            programs: voice.programs.iter().cloned().collect(),
+            configuration_loaded: voice.hooked,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn control_characters_never_reach_clients() {
+        // ESC ] 0 ; retitles a terminal window, CSI (U+009B) starts a C1
+        // sequence, DEL and BEL are C0 controls.
+        assert_eq!(
+            printable("Tab\u{1b}]0;owned\u{7}\u{9b}2J\u{7f}\nName é ✓"),
+            "Tab]0;owned2JName é ✓"
+        );
+        assert_eq!(printable("plain"), "plain");
     }
 }

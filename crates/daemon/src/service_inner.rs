@@ -33,6 +33,9 @@ pub struct Device {
     /// Echo canceller references capturing this device, or capturing
     /// nothing yet: they play its controls.
     pub references: Vec<u32>,
+    /// The public controls its graph holds otherwise than wanted after
+    /// the last reconcile, whose push of them failed.
+    pub mismatched_controls: Vec<String>,
 }
 
 /// Locks `mutex`, recovering the guard of a poisoned lock.
@@ -81,6 +84,8 @@ pub struct ServiceInner {
     /// Wakes the thread that turns the voice filter on and off; holds at
     /// most one wake-up.
     pub voice_wake: SyncSender<()>,
+    /// Why the last reconcile failed; empty once one succeeds.
+    pub pipewire_error: Mutex<String>,
 }
 
 impl ServiceInner {
@@ -112,6 +117,7 @@ impl ServiceInner {
                 ..Voice::default()
             }),
             voice_wake,
+            pipewire_error: Mutex::new(String::new()),
         }
     }
 
@@ -171,10 +177,15 @@ impl ServiceInner {
         let _ = self.save_adjustments.try_send(());
     }
 
+    /// Turn processing on or off. The choice is kept, and saved, even when
+    /// PipeWire cannot follow it now: the next reconcile tries again, and
+    /// `pipewire_error` says why it has not. The error is the first of
+    /// saving and applying that failed.
     pub fn set_enabled(&self, enabled: bool) -> Result<()> {
         self.enabled.store(enabled, Ordering::Release);
-        save_enabled(enabled)?;
-        self.reconcile()
+        let saved = save_enabled(enabled);
+        let applied = self.reconcile();
+        saved.and(applied)
     }
 
     /// Set `params` over the controls of the processed graphs, crossfading

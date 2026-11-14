@@ -240,13 +240,34 @@ pub fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
 }
 
 /// Whether a graph reporting `live` controls needs `wanted`: it reports
-/// none yet, or one differs beyond the f32 the plugins store.
+/// none yet, or one differs (see [`differing_controls`]).
 pub fn needs_push(live: Option<&HashMap<String, f64>>, wanted: &[(&str, f64)]) -> bool {
-    let Some(live) = live else { return true };
-    wanted.iter().any(|&(name, value)| {
-        live.get(name)
-            .is_none_or(|live| (live - value).abs() > 1e-5 * value.abs().max(1.0))
-    })
+    live.is_none_or(|live| !differing_controls(live, wanted).is_empty())
+}
+
+/// The public controls whose internal values in `wanted` a graph reporting
+/// `live` lacks or holds otherwise, beyond the f32 the plugins store;
+/// sorted.
+pub fn differing_controls(
+    live: &HashMap<String, f64>,
+    wanted: &[(&str, f64)],
+) -> Vec<&'static str> {
+    let mut differing: Vec<&'static str> = wanted
+        .iter()
+        .filter(|&&(name, value)| {
+            live.get(name)
+                .is_none_or(|live| (live - value).abs() > 1e-5 * value.abs().max(1.0))
+        })
+        .filter_map(|&(name, _)| {
+            PARAMS
+                .iter()
+                .find(|(_, internals, _)| internals.contains(&name))
+                .map(|&(public, _, _)| public)
+        })
+        .collect();
+    differing.sort_unstable();
+    differing.dedup();
+    differing
 }
 
 /// The controls every graph starts from, with `params` over them.
@@ -358,9 +379,15 @@ mod tests {
             .map(|(name, value)| (name.to_string(), f64::from(*value as f32)))
             .collect();
         assert!(!needs_push(Some(&live), &wanted));
+        assert!(differing_controls(&live, &wanted).is_empty());
+        // One channel of a stereo control, one gain of the HRTF mode.
         live.insert("bigbass_r:mix".into(), 0.4);
+        live.insert("hrtf_l:Gain 3".into(), 1.0);
         assert!(needs_push(Some(&live), &wanted));
+        let differing = ["bigbass:mix", "bighrtf:mode"];
+        assert_eq!(differing_controls(&live, &wanted), differing);
         live.remove("bigbass_r:mix");
         assert!(needs_push(Some(&live), &wanted));
+        assert_eq!(differing_controls(&live, &wanted), differing);
     }
 }

@@ -11,8 +11,30 @@ pub fn dir() -> Option<PathBuf> {
 }
 
 /// The labels of the failed plugin instances in `dir` whose process still
-/// runs, sorted, and the files of processes that are gone.
-pub fn read(dir: &Path) -> (Vec<String>, Vec<PathBuf>) {
+/// runs, sorted. The files of processes that are gone are removed, before
+/// another process can take their id.
+pub fn read(dir: &Path) -> Vec<String> {
+    let (faults, stale) = scan(dir);
+    for file in stale {
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                eprintln!("bigsound-daemon: removing {}: {e}", file.display());
+            }
+            _ => {}
+        }
+    }
+    faults
+}
+
+/// The module a plugin label names, as control names start with it:
+/// `big_loud` is `bigloud`.
+pub fn module(label: &str) -> String {
+    label.replace('_', "")
+}
+
+/// The labels of the faults of running processes, and the files of
+/// processes that are gone.
+fn scan(dir: &Path) -> (Vec<String>, Vec<PathBuf>) {
     let (mut faults, mut stale) = (Vec::new(), Vec::new());
     let Ok(entries) = std::fs::read_dir(dir) else {
         return (faults, stale);
@@ -83,9 +105,14 @@ mod tests {
         // Process ids stop below 2^22.
         std::fs::write(dir.join("4294967295-1"), b"big_eq").unwrap();
         std::fs::write(dir.join("notes"), b"big_bass").unwrap();
-        let (faults, stale) = read(&dir);
-        assert_eq!(faults, ["big_loud", "unknown"]);
-        assert_eq!(stale, [dir.join("4294967295-1")]);
+        assert_eq!(read(&dir), ["big_loud", "unknown"]);
+        assert!(!dir.join("4294967295-1").exists(), "stale fault file kept");
+        assert!(
+            dir.join("notes").exists(),
+            "a file that is no fault removed"
+        );
+        assert_eq!(read(&dir), ["big_loud", "unknown"]);
+        assert_eq!(module("big_loud"), "bigloud");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
