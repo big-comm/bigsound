@@ -250,7 +250,11 @@ impl Devices {
                 };
                 let context = WidgetExt::display(row).app_launch_context();
                 if let Err(error) = app.launch(&[], Some(&context)) {
-                    crate::show_bus_error(row, &error.to_string());
+                    crate::show_error(
+                        row,
+                        &tr("Could not open the Microphone app"),
+                        error.message(),
+                    );
                 }
             });
             let holder = gtk::ListBox::builder()

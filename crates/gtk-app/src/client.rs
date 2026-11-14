@@ -2,7 +2,7 @@
 //! queues writes from the controls, and shows a status page in place of the
 //! controls until the daemon answers.
 use crate::daemon::{self, Command, State};
-use crate::{show_bus_error, tr};
+use crate::{cause, show_error, tr};
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -127,7 +127,11 @@ impl Client {
 
     fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) {
         if self.queue.borrow().len() >= QUEUE_LIMIT {
-            show_bus_error(widget, &tr("Audio controls are busy. Please try again."));
+            show_error(
+                widget,
+                &tr("Could not apply the change"),
+                &tr("The BigSound service has not finished the earlier changes. Try again once it does."),
+            );
             return;
         }
         self.queue.borrow_mut().push_back(command);
@@ -154,13 +158,13 @@ impl Client {
                     Some(proxy) => {
                         for command in job {
                             if let Err(failure) = daemon::run(proxy, command).await {
-                                error.get_or_insert_with(|| failure.to_string());
+                                error.get_or_insert_with(|| cause(&failure));
                             }
                         }
                         match daemon::state(proxy).await {
                             Ok(confirmed) => state = Some(confirmed),
                             Err(failure) => {
-                                error.get_or_insert_with(|| failure.to_string());
+                                error.get_or_insert_with(|| cause(&failure));
                             }
                         }
                     }
@@ -178,7 +182,7 @@ impl Client {
         if let Some(error) = error {
             ui.closing.set(false);
             ui.window.set_cursor_from_name(None);
-            show_bus_error(&ui.window, &error);
+            show_error(&ui.window, &tr("Could not apply the change"), &error);
         }
         if let Some(state) = state {
             *self.confirmed.borrow_mut() = Some(state);
@@ -283,7 +287,7 @@ impl Client {
                 }
                 *self.confirmed.borrow_mut() = Some(state);
             }
-            Err(error) => self.ui().show(Some(Notice::Unreachable(error.to_string()))),
+            Err(error) => self.ui().show(Some(Notice::Unreachable(cause(&error)))),
         }
     }
 
@@ -293,7 +297,7 @@ impl Client {
         let proxy = match daemon::connect().await {
             Ok(proxy) => proxy,
             Err(error) => {
-                self.ui().show(Some(Notice::Unreachable(error.to_string())));
+                self.ui().show(Some(Notice::Unreachable(cause(&error))));
                 return;
             }
         };
@@ -306,7 +310,7 @@ impl Client {
         let (mut changes, mut owners) = match streams.await {
             Ok(streams) => streams,
             Err(error) => {
-                self.ui().show(Some(Notice::Unreachable(error.to_string())));
+                self.ui().show(Some(Notice::Unreachable(cause(&error))));
                 return;
             }
         };

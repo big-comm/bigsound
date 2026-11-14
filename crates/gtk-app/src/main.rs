@@ -98,10 +98,46 @@ const fn n(s: &'static str) -> &'static str {
     s
 }
 
-/// Show failed writes in the UI instead of presenting them as successful.
-fn show_bus_error(widget: &impl IsA<gtk::Widget>, error: &str) {
-    let alert =
-        big_gtk_kit::alert::Alert::new(Some(widget), Some(&tr("Audio update failed")), Some(error));
+/// What a D-Bus error says without the error's name: for a refusal, the
+/// daemon's own sentence.
+fn cause(error: &zbus::Error) -> String {
+    use zbus::DBusError;
+    match error {
+        zbus::Error::FDO(error) => match error.as_ref() {
+            zbus::fdo::Error::ZBus(error) => cause(error),
+            error => error
+                .description()
+                .filter(|text| !text.is_empty())
+                .map_or_else(|| error.to_string(), str::to_owned),
+        },
+        zbus::Error::MethodError(_, Some(detail), _) => detail.clone(),
+        error => error.to_string(),
+    }
+}
+
+/// An alert over `widget` titled `title`: `body`, then `detail` as text the
+/// person can select and copy into a report. The caller adds the responses.
+fn error_alert(
+    widget: &impl IsA<gtk::Widget>,
+    title: &str,
+    body: Option<&str>,
+    detail: &str,
+) -> big_gtk_kit::alert::Alert {
+    let alert = big_gtk_kit::alert::Alert::new(Some(widget), Some(title), body);
+    let label = gtk::Label::builder()
+        .label(detail)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .justify(gtk::Justification::Center)
+        .selectable(true)
+        .build();
+    alert.set_extra_child(Some(&label));
+    alert
+}
+
+/// Say that the action `title` names failed, and why: `detail`.
+fn show_error(widget: &impl IsA<gtk::Widget>, title: &str, detail: &str) {
+    let alert = error_alert(widget, title, None, detail);
     alert.add_response("close", &tr("Close"));
     alert.set_close_response("close");
     alert.present();
@@ -749,4 +785,24 @@ fn main() -> glib::ExitCode {
         }
     });
     app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cause_is_the_message_without_the_error_name() {
+        let refused = zbus::Error::FDO(Box::new(zbus::fdo::Error::InvalidArgs(
+            "not a BigSound preset: the file is not UTF-8 text".into(),
+        )));
+        assert_eq!(
+            cause(&refused),
+            "not a BigSound preset: the file is not UTF-8 text"
+        );
+        let failed = zbus::Error::FDO(Box::new(zbus::fdo::Error::ZBus(zbus::Error::Failure(
+            "no reply".into(),
+        ))));
+        assert_eq!(cause(&failed), "no reply");
+    }
 }

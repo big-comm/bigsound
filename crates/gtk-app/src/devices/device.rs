@@ -467,7 +467,11 @@ impl Device {
                                 );
                             }
                         }
-                        Err(error) => crate::show_bus_error(&widget, &error.to_string()),
+                        Err(error) => crate::show_error(
+                            &widget,
+                            &tr("Could not optimize for headphones"),
+                            &crate::cause(&error),
+                        ),
                     }
                 });
             });

@@ -3,7 +3,7 @@
 //! `*.bigsound.json` files.
 use crate::client::Client;
 use crate::daemon::{Command, State};
-use crate::{show_bus_error, targets, tr};
+use crate::{cause, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -331,7 +331,9 @@ impl Presets {
                                     .replace("{device}", &device),
                             );
                         }
-                        Err(error) => show_bus_error(&widget, &error.to_string()),
+                        Err(error) => {
+                            show_error(&widget, &tr("Could not save the preset"), &cause(&error));
+                        }
                     }
                 });
             },
@@ -360,7 +362,7 @@ impl Presets {
                         .call(vec![Command::RenameProfile(previous, name)])
                         .await
                     {
-                        show_bus_error(&widget, &error.to_string());
+                        show_error(&widget, &tr("Could not rename the preset"), &cause(&error));
                     }
                 });
             },
@@ -381,7 +383,9 @@ impl Presets {
         glib::spawn_future_local(async move {
             let json = match client.profile(&name).await {
                 Ok(json) => json,
-                Err(error) => return show_bus_error(&widget, &error.to_string()),
+                Err(error) => {
+                    return show_error(&widget, &tr("Could not delete the preset"), &cause(&error));
+                }
             };
             let Some(presets) = presets.upgrade() else {
                 return;
@@ -397,7 +401,7 @@ impl Presets {
                 }));
             }
             if let Err(error) = client.call(commands).await {
-                return show_bus_error(&widget, &error.to_string());
+                return show_error(&widget, &tr("Could not delete the preset"), &cause(&error));
             }
             let toast = adw::Toast::builder()
                 .title(glib::markup_escape_text(
@@ -413,7 +417,7 @@ impl Presets {
                 let json = json.clone();
                 glib::spawn_future_local(async move {
                     if let Err(error) = client.import(&json).await {
-                        show_bus_error(&widget, &error.to_string());
+                        show_error(&widget, &tr("Could not restore the preset"), &cause(&error));
                     }
                 });
             });
@@ -495,7 +499,7 @@ impl Presets {
                     presets.toast(&tr("“{name}” imported to My presets").replace("{name}", &name))
                 }
                 Err(error) if invalid_file(&error) => presets.refuse(&shown, &opener),
-                Err(error) => show_bus_error(&opener, &error.to_string()),
+                Err(error) => show_error(&opener, &tr("Could not import the preset"), &cause(&error)),
             }
         });
     }
@@ -677,7 +681,9 @@ impl Presets {
             };
             let (shown, json) = match this.content(&client, name).await {
                 Ok(content) => content,
-                Err(error) => return show_bus_error(&opener, &error.to_string()),
+                Err(error) => {
+                    return show_error(&opener, &tr("Could not export the preset"), &cause(&error));
+                }
             };
             drop(this);
             let dialog = Self::file_dialog(&tr("Export preset"));
@@ -716,7 +722,9 @@ impl Presets {
                             .replace("{folder}", &folder),
                     );
                 }
-                Err((_, error)) => show_bus_error(&opener, &error.to_string()),
+                Err((_, error)) => {
+                    show_error(&opener, &tr("Could not export the preset"), error.message());
+                }
             }
         });
     }

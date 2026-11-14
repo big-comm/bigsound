@@ -457,7 +457,11 @@ impl Programs {
             if let Err(error) =
                 gio::AppInfo::launch_default_for_uri(MICROPHONE_STORE, Some(&context))
             {
-                crate::show_bus_error(banner, &error.to_string());
+                crate::show_error(
+                    banner,
+                    &tr("Could not open the software store"),
+                    error.message(),
+                );
             }
         });
         let weak = Rc::downgrade(self);
