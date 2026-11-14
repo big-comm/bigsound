@@ -196,22 +196,47 @@ from automated validation and must be recorded honestly.
 ## HRTF impulse responses
 
 `data/hrir/` holds the impulse responses of the spatialisation stage, one
-natural and one intense set per head model, generated from the SADIE II D1
-(Neumann KU100) and D2 (KEMAR) HRIRs; `data/hrir/NOTICE` lists the source,
-licence and modifications. To regenerate them, download `D1_HRIR_SOFA.zip`
-and `D2_HRIR_SOFA.zip` from Zenodo record 12092466, extract them into an
-empty directory and run, with numpy and h5py installed:
+natural and one intense set per head model and speaker angle (azimuth 15 to
+90° in steps of 5 and 47°, elevation -15, 0, 15 and 30°: 272 files, 2.8 MB,
+about 1.4 MB compressed), generated from the SADIE II D1 (Neumann KU100) and
+D2 (KEMAR) HRIRs; `data/hrir/NOTICE` lists the source, licence and
+modifications. SADIE II measures no elevation of -20, -10, 10, 20 or 40°, so
+the grid takes the measured ones in that range rather than interpolating. To
+regenerate them, download `D1_HRIR_SOFA.zip` and `D2_HRIR_SOFA.zip` from
+Zenodo record 12092466, extract them into an empty directory and run, with
+numpy and h5py installed (about ten minutes):
 
 ```bash
-python3 -I scripts/make-hrir.py D1_HRIR_SOFA/D1_48K_24bit_256tap_FIR_SOFA.sofa
-python3 -I scripts/make-hrir.py D2_HRIR_SOFA/D2_48K_24bit_256tap_FIR_SOFA.sofa
+python3 -I scripts/make-hrir.py D1_HRIR_SOFA/D1_48K_24bit_256tap_FIR_SOFA.sofa \
+    D2_HRIR_SOFA/D2_48K_24bit_256tap_FIR_SOFA.sofa
 ```
 
-The script checks the file's sha256, prints the mono and side responses
+The script checks each file's sha256, prints the mono and side responses
 (1/3-octave; the source relative to its mono response at 1 kHz, both sets in
-dB re input) and the interaural delay of the source and of both sets, the
-worst deviation of the intense set from its mono and side targets, and writes
-byte-identical files for the same input. Above 250 Hz the intense set ends
+dB re input) and the interaural delay of the source and of the sets at 30°
+and 47° on the horizon, how far it moved the sets to the dry delay, the
+range of the natural sets' mono response and the worst deviation of the
+intense sets from their mono and side targets, and writes byte-identical
+files for the same input: `--check` builds them again and fails unless the
+files in `data/hrir/` are the same, byte for byte.
+
+Every set is moved, its four paths together, so that the graph's dry path,
+delayed by 99 samples, cancels least against it when the two are mixed
+(`bighrtf:amount`; see [processamento.md](processamento.md#espacialização-hrtf)).
+The KU100's intense set at 47° on the horizon already sat there and is
+byte-identical to the set shipped before the grid. The others moved: the
+KU100's natural set at 30° by -3 samples, the KEMAR's intense set at 47° by
+-4 and its natural set at 30° by -8, each losing that many samples of its
+faded tail and keeping its 1/3-octave mono response within 0.01 dB (KU100
+natural), 0.02 dB and 0.11 dB, its side response within 0.06, 0.79 and
+0.53 dB, the larger differences below 100 Hz, where the side response is
+17 dB and more below the mono one. `crates/qa/tests/hrtf_blend.rs`
+measures the blend on every shipped set at 25, 50 and 75 %: its pink-noise
+level stays between the dry path's and the set's, within 0.3 dB, and it
+cancels at most 3.3 dB (natural) and 2.8 dB (intense) with mono input, never
+deeper than the set's own direct and cross paths do.
+
+Above 250 Hz the intense set ends
 5 ms after its direct peak: the reference preset's paths keep under -43 dB of
 their energy past that point, and a longer tail is heard as an echo. Below
 250 Hz a separate side correction brings the bass to the preset's mono
@@ -220,25 +245,33 @@ is within about 0.8 dB RMS (mono) and 1.0 dB RMS (side) of the reference
 preset's measured responses per 1/3 octave. Only 48 kHz files ship: PipeWire's convolver resamples an impulse
 response to the graph rate when it loads it.
 
-The same method gives the KEMAR sets. Its intense set comes within 4.4 dB of
-the targets from 30 Hz to 16 kHz (KU100: 4.1 dB), with a 530 µs interaural
-delay. Its natural set is flat from 100 Hz to 12 kHz within -3.1 to +0.3 dB
-(KU100: -1.0 to +0.3 dB): the two speakers at ±30° cancel 8.5 dB deep around
-1.7 kHz at the KEMAR's ears (KU100: 4.9 dB), and the centre equaliser lifts at
-most 6 dB.
+The same method gives the KEMAR sets. Its intense set at 47° comes within
+4.4 dB of the targets from 30 Hz to 16 kHz (KU100: 4.1 dB), with a 530 µs
+interaural delay. Its natural set at 30° is flat from 100 Hz to 12 kHz
+within -3.1 to +0.3 dB (KU100: -1.0 to +0.3 dB): the two speakers at ±30°
+cancel 8.5 dB deep around 1.7 kHz at the KEMAR's ears (KU100: 4.9 dB), and
+the centre equaliser lifts at most 6 dB. Over the whole grid the natural
+sets stay within -6.5 to +2.8 dB (KU100) and -7.9 to +5.1 dB (KEMAR), and
+the intense sets within 5.2 dB (KU100) and 8.2 dB (KEMAR) of the targets,
+the extremes at the widest angles and the lowest and highest elevations.
 
 The private session test sends an impulse through each channel of a device
 graph with the other modules neutral and requires the captured responses of
 every mode to match the files of the head model in use within -40 dB, and
-those of the other head to miss by more than -20 dB; off, natural and intense
+those of the other head to miss by more than -20 dB, at 47° on the horizon
+and at 60° and 15° up, after setting `bighrtf:azimuth` and
+`bighrtf:elevation` loads that angle's files. At an amount of 0.5 it
+requires the capture to be the set plus the dry impulse 99 samples in, with
+the gains the graph reports, within -40 dB, and to miss with the impulse a
+sample earlier or later; off, natural and intense
 came within -96 dB with the KU100 and -107 dB with the KEMAR, and the other
 head's files missed by +3 to +5 dB. The natural set has a 304 µs interaural delay below
 1.5 kHz, the intense set 525 µs.
 
 ## Head models from SOFA files
 
-The daemon builds the natural and intense sets of a SOFA file the person
-loads with the processing of `make-hrir.py`, ported to Rust on FFTW's double
+The daemon builds the natural and intense sets of every angle of the grid
+from a SOFA file the person loads with the processing of `make-hrir.py`, ported to Rust on FFTW's double
 precision transforms (`crates/daemon/src/hrir.rs`), with libmysofa reading
 the file (`sofa.rs`). libmysofa checks the file, resamples it to 48 kHz and
 interpolates between measured directions; the daemon also refuses sampling
@@ -251,11 +284,11 @@ file is read in a child process limited to 2 GiB of address space and 60 s
 of CPU; a crash, an exhausted limit or a 120 s wall time refuses the file
 over D-Bus and leaves the daemon running.
 
-On the SADIE II files `make-hrir.py` reads, the port reproduces the shipped
-sets: the largest sample difference is -152.6 dB (D1 natural), -149.2 dB (D1
-intense), -154.1 dB (D2 natural) and -152.7 dB (D2 intense) re each file's
-peak, the 32-bit float rounding of the files; their 1/3-octave mono and side
-responses agree within 0.0001 dB from 30 Hz to 16 kHz. The test that measures
+On the SADIE II files `make-hrir.py` reads, the port reproduces all 272
+shipped sets: the largest sample difference is -144.7 dB (D1) and -145.4 dB
+(D2) re each file's peak, the 32-bit float rounding of the files; their
+1/3-octave mono and side responses agree within 0.0002 dB from 30 Hz to
+16 kHz. The test that measures
 this runs when the files are at hand:
 
 ```bash
@@ -263,8 +296,11 @@ BIGSOUND_SADIE_DIR=<folder with D1_48K_24bit_256tap_FIR_SOFA.sofa and D2_…> \
     cargo test -p bigsound-daemon --locked -- --include-ignored sadie_sets_match_bundled
 ```
 
-Without them it is reported as ignored. Building a set from the 36 MB D2 file
-takes about a second, reading it included. `scripts/test-session.py` and
+Without them it is reported as ignored. Building the 136 sets of the grid
+from the 36 MB D2 file takes 2.3 s in the confined child of a release build,
+reading it included. A model stored before the grid holds one natural and
+one intense set; the daemon builds its grid from the stored file the first
+time a graph plays it. `scripts/test-session.py` and
 `scripts/test-gui.py` take the same variable: the session test loads the D2
 file through `LoadHeadModel`, captures the device graph playing the built
 files (within -107 dB in every mode, the KU100's files missing by +3 to

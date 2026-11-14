@@ -10,7 +10,7 @@ documento diz o que se ouve e quais números importam ao ajustar.
 | BigClarity | Realce de agudos pelo 2º harmônico, com a banda limitada para não gerar aliasing | [big-clarity](../crates/big-clarity/src/lib.rs) |
 | BigSpace | Largura estéreo Mid/Side acima de uma frequência de corte, com o grave no centro | [big-space](../crates/big-space/src/lib.rs) |
 | BigCross | Crossfeed de 1ª ordem para fones, com a soma mono plana | [big-cross](../crates/big-cross/src/lib.rs) |
-| HRTF | Duas caixas à frente ouvidas pelos fones, com as respostas da SADIE II (KU100 ou KEMAR) ou de um arquivo SOFA | convolver do PipeWire, [VALIDATION.md](VALIDATION.md#hrtf-impulse-responses) |
+| HRTF | Duas caixas à frente ouvidas pelos fones, com as respostas da SADIE II (KU100 ou KEMAR) ou de um arquivo SOFA, misturadas ao som direto | convolver, delay e mixer do PipeWire, [VALIDATION.md](VALIDATION.md#hrtf-impulse-responses) |
 | BigEq | Equalizador de seis faixas, ±12 dB | [big-eq](../crates/big-eq/src/lib.rs) |
 | BigLoud | Compressor estéreo e limitador de true peak | [big-loud](../crates/big-loud/src/lib.rs) |
 
@@ -23,9 +23,12 @@ Os controles dos seis módulos mudam em rampas de 20 ms, sem cliques. A
 recuperação do limitador muda só a velocidade com que o ganho volta, a
 partir do ganho atual, então o ganho nunca salta.
 
-O mixer embutido do PipeWire, que escolhe o modo da HRTF, troca os ganhos de
-uma vez. Por isso o serviço passa de um modo de profundidade a outro em 16
-passos.
+O mixer embutido do PipeWire, que escolhe o modo e a quantidade da HRTF,
+troca os ganhos de uma vez. Por isso o serviço passa de um modo de
+profundidade a outro em 16 passos, e muda a quantidade em um passo para cada
+1/16 de ganho que ela move: arrastar a quantidade muda os ganhos aos poucos,
+e um salto de 0 a 1 leva os 16 passos. Mudar o ângulo ou a altura das caixas
+carrega o grafo de novo, com outros arquivos, e o som pausa por um instante.
 
 ## Grave e agudos
 
@@ -51,16 +54,60 @@ A espacialização simula duas caixas à frente com as respostas medidas numa
 cabeça artificial do banco SADIE II: a Neumann KU100 ou a KEMAR
 (Universidade de York, Apache-2.0; veja [data/hrir/NOTICE](../data/hrir/NOTICE)).
 
-- **Natural** usa caixas a ±30°, com o centro equalizado para soar neutro.
-- **Intensa** usa caixas a ±47° e equaliza o centro (L=R) e o lateral (L−R)
-  para o timbre de referência para fones: grave mono e encorpado, médios
-  recuados em 700 Hz a 1 kHz, presença e brilho realçados.
+O modo (`bighrtf:mode`) escolhe a voz das caixas:
+
+- **Natural** equaliza o centro para soar neutro.
+- **Intensa** equaliza o centro (L=R) e o lateral (L−R) para o timbre de
+  referência para fones: grave mono e encorpado, médios recuados em 700 Hz a
+  1 kHz, presença e brilho realçados.
+
+O ângulo das caixas (`bighrtf:azimuth`) vai de 15° a 90° para cada lado da
+frente, de 5 em 5 graus e mais 47°, o ângulo em que a Intensa foi afinada. A
+altura (`bighrtf:elevation`) é −15°, 0°, 15° ou 30°: são as alturas que a
+SADIE II mediu entre −20° e 40°, então nenhuma resposta é interpolada. Um
+valor fora da grade vai para o ponto mais próximo. Não há caixas atrás da
+cabeça. Cada cabeça tem as duas vozes em cada um dos 68 ângulos, gerados por
+`scripts/make-hrir.py`; para um arquivo SOFA, o serviço gera a mesma grade
+ao carregá-lo. As vozes corrigem o timbre de cada ângulo: a Intensa leva
+centro e lateral às mesmas curvas em todos, então mudar o ângulo mexe mais na
+largura do que no timbre, e boa parte da pista de altura, que mora no
+timbre, some nas duas vozes.
+
+A quantidade (`bighrtf:amount`, 0 a 1) mistura o som direto com o das caixas
+virtuais: 0 é só o som direto, 1 só a HRTF, como era antes da quantidade
+existir. Somar duas versões do mesmo som com atrasos diferentes cria um
+filtro pente, com vales fundos. Por isso o som direto passa por um atraso de
+99 amostras a 48 kHz (2,07 ms), e cada conjunto de respostas foi deslocado
+para que esse atraso seja o que menos cancela na mistura: com o centro, a
+25 %, 50 % e 75 % de HRTF, o que a mistura perde para a soma das potências
+das duas partes, em 1/3 de oitava de 100 Hz a 10 kHz. Os ganhos da mistura
+seguem a quantidade (1 − q para o direto, q para a HRTF) e são escalados
+para que a loudness, medida com ruído rosa, vá em linha reta, em dB, da do
+som direto à da HRTF; uma mistura simples ficaria até 1,7 dB abaixo das
+duas pontas. A escala usa a potência média dos conjuntos de cada voz.
+
+Medido nos 272 conjuntos que vêm com o BigSound, a 25 %, 50 % e 75 %: a
+loudness fica entre a das pontas, com folga de 0,3 dB na Natural (a escala é
+a média, e cada conjunto difere um pouco dela) e nenhuma na Intensa; o pior
+cancelamento da mistura, com o centro, é de 3,3 dB, e nunca passa o que o
+próprio conjunto já cancela entre a caixa do mesmo lado e a do outro. Sem o
+atraso, a mistura cancelaria até 11 dB além disso. Numa placa a 44,1 kHz o
+atraso cai, pela conta, em 91 amostras, 0,04 amostra longe de onde o
+convolver põe o conjunto reamostrado.
+
+Os botões de profundidade são atalhos: Natural põe a voz Natural a 30°,
+Intensa põe a voz Intensa a 47°; os dois mantêm a altura e, se a quantidade
+estava em 0, a põem em 1. Desligado e Suave desligam a HRTF sem mexer no
+ângulo nem na quantidade.
 
 O perfil Headphones usa o modo Intensa com o equalizador na curva de
 referência, e desliga o grave sintético, o realce de agudos, o crossfeed e a
 compressão. O limitador continua como proteção, com teto de 0 dBTP e
 recuperação de 10 ms. Os outros perfis de dispositivo também usam Intensa,
 com o equalizador plano; Studio Reference deixa a espacialização desligada.
+Todos os perfis incluídos usam a HRTF inteira (quantidade 1), a 47° e na
+altura 0°. Um preset salvo antes desses controles toca como tocava: Natural
+a 30°, Intensa a 47°, na altura 0° e com a HRTF inteira.
 
 Como as respostas foram geradas, e quanto elas se aproximam das medidas de
 referência, está em [VALIDATION.md](VALIDATION.md#hrtf-impulse-responses).
