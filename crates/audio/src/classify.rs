@@ -182,31 +182,8 @@ impl Graph {
         // asks the whole group for its inputs and treats them as this one's.
         let family = self.link_family(at);
         visited.extend(family.iter().copied());
-        let mut feeding: Vec<&crate::graph::Link> = family
-            .iter()
-            .flat_map(|node| self.links_into(*node))
-            .collect();
-        // **A monitor leg is a reference, not the subject.** An echo
-        // canceller has two inputs: the microphone it is cleaning, and the
-        // monitor of an output so it can subtract what the room is hearing.
-        // Node ids say nothing about which is which: the monitor can have the
-        // lower id, so a walk ordered by id alone would take it and answer "OBS
-        // is recording your speakers" about somebody's microphone, leaving the
-        // microphone indicator dark on the default install of this desktop.
-        //
-        // So the real inputs come first and a monitor only when there is
-        // nothing else: a filter fed by both is cleaning a microphone, and
-        // an indicator that has to be wrong should be wrong towards saying
-        // somebody is being recorded.
-        //
-        // Then by id, so that two readings of a machine with more than one
-        // path of the same kind answer the same way.
-        feeding.sort_by_key(|link| {
-            let reference = self.port(link.output_port).is_some_and(|port| port.monitor);
-            (reference, link.output_node, link.id)
-        });
         let mut first = None;
-        for link in feeding {
+        for link in self.feeding(&family) {
             if visited.contains(&link.output_node) {
                 continue;
             }
@@ -254,6 +231,34 @@ impl Graph {
             first.get_or_insert(found);
         }
         first
+    }
+
+    /// The links into any node of `family`, in the order the walk tries them.
+    ///
+    /// **A monitor leg is a reference, not the subject.** An echo canceller has
+    /// two inputs: the microphone it is cleaning, and the monitor of an output so
+    /// it can subtract what the room is hearing. Node ids say nothing about which
+    /// is which: the monitor can have the lower id, so a walk ordered by id alone
+    /// would take it and answer "OBS is recording your speakers" about somebody's
+    /// microphone, leaving the microphone indicator dark on the default install
+    /// of this desktop.
+    ///
+    /// So the real inputs come first and a monitor only when there is nothing
+    /// else: a filter fed by both is cleaning a microphone, and an indicator that
+    /// has to be wrong should be wrong towards saying somebody is being recorded.
+    ///
+    /// Then by id, so that two readings of a machine with more than one path of
+    /// the same kind answer the same way.
+    fn feeding(&self, family: &[GlobalId]) -> Vec<&crate::graph::Link> {
+        let mut feeding: Vec<&crate::graph::Link> = family
+            .iter()
+            .flat_map(|node| self.links_into(*node))
+            .collect();
+        feeding.sort_by_key(|link| {
+            let reference = self.port(link.output_port).is_some_and(|port| port.monitor);
+            (reference, link.output_node, link.id)
+        });
+        feeding
     }
 }
 

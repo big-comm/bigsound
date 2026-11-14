@@ -53,26 +53,8 @@ impl Tone {
         tone: u64,
         done: pw::channel::Sender<u64>,
     ) -> Result<Self, pw::Error> {
-        let props = pw::properties::properties! {
-            *pw::keys::MEDIA_TYPE => "Audio",
-            *pw::keys::MEDIA_CATEGORY => "Playback",
-            *pw::keys::APP_ID => crate::OUR_APP_ID,
-            *pw::keys::APP_NAME => "BigSound",
-            *pw::keys::NODE_NAME => TEST_TONE_NODE,
-            *pw::keys::TARGET_OBJECT => target,
-            // On that output or nowhere: falling back to the default would play
-            // the test on a speaker the person is not testing. Reconnecting
-            // is off too, or WirePlumber turns a tone aimed at the default
-            // output into one following the default, which `dont-fallback`
-            // then destroys.
-            "node.dont-fallback" => "true",
-            "node.dont-reconnect" => "true",
-            "stream.dont-remix" => "true",
-            // A volume WirePlumber saved for this stream would make one test
-            // quieter than the next.
-            "state.restore-props" => "false",
-        };
-        let stream = pw::stream::StreamRc::new(core.clone(), TEST_TONE_NODE, props)?;
+        let stream =
+            pw::stream::StreamRc::new(core.clone(), TEST_TONE_NODE, tone_properties(target))?;
         let pitch = if position == spa::sys::SPA_AUDIO_CHANNEL_LFE {
             LOW_PITCH
         } else {
@@ -86,43 +68,7 @@ impl Tone {
                 tone,
                 done,
             })
-            .process(|stream, playing| {
-                if playing.frame >= LENGTH {
-                    if !playing.flushed {
-                        playing.flushed = true;
-                        let _ = stream.flush(true);
-                    }
-                    return;
-                }
-                let Some(mut buffer) = stream.dequeue_buffer() else {
-                    return;
-                };
-                let requested = usize::try_from(buffer.requested()).unwrap_or(usize::MAX);
-                let Some(data) = buffer.datas_mut().first_mut() else {
-                    return;
-                };
-                let mut written = 0_u32;
-                if let Some(bytes) = data.data() {
-                    let room = bytes.len() / 4;
-                    let room = if requested > 0 {
-                        room.min(requested)
-                    } else {
-                        room
-                    };
-                    for sample in bytes.as_chunks_mut::<4>().0.iter_mut().take(room) {
-                        if playing.frame >= LENGTH {
-                            break;
-                        }
-                        *sample = level(playing.frame, playing.pitch).to_le_bytes();
-                        playing.frame += 1;
-                        written += 1;
-                    }
-                }
-                let chunk = data.chunk_mut();
-                *chunk.offset_mut() = 0;
-                *chunk.stride_mut() = 4;
-                *chunk.size_mut() = written * 4;
-            })
+            .process(|stream, playing| playing.fill(stream))
             .drained(|_, playing| {
                 let _ = playing.done.send(playing.tone);
             })
@@ -138,24 +84,7 @@ impl Tone {
             })
             .register()?;
 
-        let mut audio = spa::param::audio::AudioInfoRaw::new();
-        audio.set_format(spa::param::audio::AudioFormat::F32LE);
-        audio.set_rate(RATE);
-        audio.set_channels(1);
-        let mut map = [0; spa::sys::SPA_AUDIO_MAX_CHANNELS as usize];
-        map[0] = position;
-        audio.set_position(map);
-        let bytes = spa::pod::serialize::PodSerializer::serialize(
-            std::io::Cursor::new(Vec::new()),
-            &spa::pod::Value::Object(spa::pod::Object {
-                type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
-                id: spa::param::ParamType::EnumFormat.as_raw(),
-                properties: audio.into(),
-            }),
-        )
-        .map_err(|_| pw::Error::CreationFailed)?
-        .0
-        .into_inner();
+        let bytes = mono_format(position)?;
         let Some(pod) = spa::pod::Pod::from_bytes(&bytes) else {
             return Err(pw::Error::CreationFailed);
         };
@@ -170,6 +99,93 @@ impl Tone {
             _stream: stream,
         })
     }
+}
+
+impl Playing {
+    /// One quantum, on the realtime thread: the next samples of the tone, and a
+    /// flush once all of it is written.
+    fn fill(&mut self, stream: &pw::stream::Stream) {
+        if self.frame >= LENGTH {
+            if !self.flushed {
+                self.flushed = true;
+                let _ = stream.flush(true);
+            }
+            return;
+        }
+        let Some(mut buffer) = stream.dequeue_buffer() else {
+            return;
+        };
+        let requested = usize::try_from(buffer.requested()).unwrap_or(usize::MAX);
+        let Some(data) = buffer.datas_mut().first_mut() else {
+            return;
+        };
+        let mut written = 0_u32;
+        if let Some(bytes) = data.data() {
+            let room = bytes.len() / 4;
+            let room = if requested > 0 {
+                room.min(requested)
+            } else {
+                room
+            };
+            for sample in bytes.as_chunks_mut::<4>().0.iter_mut().take(room) {
+                if self.frame >= LENGTH {
+                    break;
+                }
+                *sample = level(self.frame, self.pitch).to_le_bytes();
+                self.frame += 1;
+                written += 1;
+            }
+        }
+        let chunk = data.chunk_mut();
+        *chunk.offset_mut() = 0;
+        *chunk.stride_mut() = 4;
+        *chunk.size_mut() = written * 4;
+    }
+}
+
+/// What the tone's stream says about itself, aimed at `target`.
+fn tone_properties(target: &str) -> pw::properties::PropertiesBox {
+    pw::properties::properties! {
+        *pw::keys::MEDIA_TYPE => "Audio",
+        *pw::keys::MEDIA_CATEGORY => "Playback",
+        *pw::keys::APP_ID => crate::OUR_APP_ID,
+        *pw::keys::APP_NAME => "BigSound",
+        *pw::keys::NODE_NAME => TEST_TONE_NODE,
+        *pw::keys::TARGET_OBJECT => target,
+        // On that output or nowhere: falling back to the default would play the
+        // test on a speaker the person is not testing. Reconnecting is off too,
+        // or WirePlumber turns a tone aimed at the default output into one
+        // following the default, which `dont-fallback` then destroys.
+        "node.dont-fallback" => "true",
+        "node.dont-reconnect" => "true",
+        "stream.dont-remix" => "true",
+        // A volume WirePlumber saved for this stream would make one test
+        // quieter than the next.
+        "state.restore-props" => "false",
+    }
+}
+
+/// The tone's format: one channel of 32-bit float at [`RATE`], in `position`.
+fn mono_format(position: u32) -> Result<Vec<u8>, pw::Error> {
+    let mut audio = spa::param::audio::AudioInfoRaw::new();
+    audio.set_format(spa::param::audio::AudioFormat::F32LE);
+    audio.set_rate(RATE);
+    audio.set_channels(1);
+    let mut map = [0; spa::sys::SPA_AUDIO_MAX_CHANNELS as usize];
+    map[0] = position;
+    audio.set_position(map);
+    let bytes = spa::pod::serialize::PodSerializer::serialize(
+        std::io::Cursor::new(Vec::new()),
+        &spa::pod::Value::Object(spa::pod::Object {
+            type_: spa::utils::SpaTypes::ObjectParamFormat.as_raw(),
+            id: spa::param::ParamType::EnumFormat.as_raw(),
+            properties: audio.into(),
+        }),
+    )
+    .map_err(|_| pw::Error::CreationFailed)?
+    .0
+    .into_inner();
+    Ok(bytes)
 }
 
 /// The tone's sample at `frame`: a sine with a raised-cosine ramp at each end.
