@@ -422,8 +422,14 @@ def programs_page(run, view, shot, start, work):
     wait_for(lambda: target('Gravador') == serial_of(SINK) and records_from('Gravador', SINK),
              'recording what the speakers play')
 
-    # MPRIS: the next track, whose cover is on the web and is not fetched,
-    # and back; then pausing the player from its strip.
+    media_player_controls(calls)
+    return captures
+
+
+def media_player_controls(calls):
+    """MPRIS on the Rádio strip: the next track, whose cover is on the web
+    and is not fetched, and back; then pausing the player. `calls` is the
+    fake player's log of the methods called."""
     assert not accessible('Faixa anterior em Rádio', 'button').get_state_set().contains(Atspi.StateType.SENSITIVE)
     press('Próxima faixa em Rádio', 'button')
     wait_for(lambda: accessible('Segunda faixa — Banda · Ao vivo', 'label'), 'the next track')
@@ -436,7 +442,6 @@ def programs_page(run, view, shot, start, work):
     wait_for(lambda: accessible('Tocar Rádio', 'button'), 'the player paused')
     wait_for(lambda: accessible('Faixa de teste — Banda · Álbum de teste · Pausado', 'label'), 'paused on the media line')
     assert calls.read_text(encoding='utf-8').split() == ['Next', 'Previous', 'PlayPause']
-    return captures
 
 
 def voice_on_program(run, shot, work):

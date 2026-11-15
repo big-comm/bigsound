@@ -93,8 +93,27 @@ pub(super) fn program_name(node: &Node, player: Option<&Player>) -> String {
         .map_or_else(|| tr("Unknown program"), str::to_owned)
 }
 
+/// The icons a program may have, best first: its media player's when the
+/// player names it, then those its stream gives.
+fn program_icons<'a>(node: &'a Node, player: Option<&'a Player>) -> Vec<&'a str> {
+    let player_icon = player
+        .filter(|player| player_names(node, Some(player)))
+        .map(|player| player.icon.as_str());
+    [
+        player_icon,
+        node.app_icon.as_deref(),
+        node.app_id.as_deref(),
+        node.app_binary.as_deref(),
+        Some("application-x-executable"),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|name| !name.is_empty())
+    .collect()
+}
+
 /// A stream's name and media line: the matching media player's track
-/// (title — artist · album, the parts it gives), else the stream's own
+/// (title, artist and album, the parts it gives), else the stream's own
 /// title when it says something.
 pub(super) fn titles(node: &Node, player: Option<&Player>) -> (String, String) {
     let name = program_name(node, player);
@@ -324,42 +343,47 @@ fn voice_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Label) {
     (button, word)
 }
 
+/// The program's icon and, hidden until it is read, the cover of what it
+/// plays, both in `strip`'s lead.
+fn lead_images(strip: &Strip) -> (gtk::Image, gtk::Image) {
+    let icon = gtk::Image::builder()
+        .pixel_size(LEAD_SIZE)
+        .valign(gtk::Align::Center)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    strip.lead.append(&icon);
+    let cover = gtk::Image::builder()
+        .pixel_size(LEAD_SIZE)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["cover"])
+        .accessible_role(gtk::AccessibleRole::Img)
+        .build();
+    strip.lead.append(&cover);
+    (icon, cover)
+}
+
 impl Program {
     pub(super) fn new(page: &Rc<Programs>, recording: bool) -> Rc<Self> {
         let node = Rc::new(Cell::new(0));
         let strip = program_strip(&page.audio, &node);
-        let lead = gtk::Image::builder()
-            .pixel_size(LEAD_SIZE)
-            .valign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        strip.lead.append(&lead);
-        let cover = gtk::Image::builder()
-            .pixel_size(LEAD_SIZE)
-            .valign(gtk::Align::Center)
-            .visible(false)
-            .overflow(gtk::Overflow::Hidden)
-            .css_classes(["cover"])
-            .accessible_role(gtk::AccessibleRole::Img)
-            .build();
-        strip.lead.append(&cover);
+        let (lead, cover) = lead_images(&strip);
 
         let previous = transport_button("media-skip-backward-symbolic");
         let play = transport_button("media-playback-start-symbolic");
         let next = transport_button("media-skip-forward-symbolic");
         let (route, route_icon, route_word, popover, items) = route_button();
         let voice = (!recording).then(|| voice_tool(&strip));
-        // Previous, play/pause, next, the route and Voz before Canais, in
-        // that order.
-        if let Some((button, _)) = &voice {
-            strip.tools.insert_child_after(button, None::<&gtk::Widget>);
-        }
-        for tool in [
-            route.upcast_ref::<gtk::Widget>(),
-            next.upcast_ref(),
-            play.upcast_ref(),
-            previous.upcast_ref(),
-        ] {
+        // Previous, play/pause, next, the route and Voz before Canais.
+        let tools = [&previous, &play, &next].map(|button| button.upcast_ref::<gtk::Widget>());
+        let voice_button = voice.as_ref().map(|(button, _)| button.upcast_ref());
+        for tool in tools
+            .into_iter()
+            .chain([route.upcast_ref()])
+            .chain(voice_button)
+            .rev()
+        {
             strip.tools.insert_child_after(tool, None::<&gtk::Widget>);
         }
         strip.set_words(page.words.get());
@@ -487,22 +511,7 @@ impl Program {
         self.strip.titles(name, "", &label);
         self.strip.media(detail);
         self.strip.show(graph.volume_of(node.id));
-        let player_icon = player
-            .as_ref()
-            .filter(|player| player_names(node, Some(player)))
-            .map(|player| player.icon.as_str());
-        let names: Vec<&str> = [
-            player_icon,
-            node.app_icon.as_deref(),
-            node.app_id.as_deref(),
-            node.app_binary.as_deref(),
-            Some("application-x-executable"),
-        ]
-        .into_iter()
-        .flatten()
-        .filter(|name| !name.is_empty())
-        .collect();
-        show_icon(&self.icon, &names);
+        show_icon(&self.icon, &program_icons(node, player.as_ref()));
         self.show_track(player.as_ref());
         self.show_player(player, name);
         self.show_route(graph, node, name);

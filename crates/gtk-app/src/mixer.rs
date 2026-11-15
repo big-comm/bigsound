@@ -258,6 +258,16 @@ pub fn tool(icon: &str, word: &str, word_first: bool) -> (gtk::ToggleButton, gtk
     (button, label)
 }
 
+/// What a strip plays, under its name: hidden until the page gives it.
+fn media_line() -> gtk::Label {
+    gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .visible(false)
+        .css_classes(["dim-label", "strip-media"])
+        .build()
+}
+
 /// "In use", beside the name of the device in use.
 fn in_use_tag() -> gtk::Label {
     gtk::Label::builder()
@@ -381,12 +391,7 @@ impl Strip {
                 .build(),
             name_text: RefCell::default(),
             head: gtk::Box::builder().spacing(6).build(),
-            media: gtk::Label::builder()
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .visible(false)
-                .css_classes(["dim-label", "strip-media"])
-                .build(),
+            media: media_line(),
             tag: in_use_tag(),
             tools: gtk::Box::builder()
                 .spacing(2)
