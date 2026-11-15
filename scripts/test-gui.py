@@ -718,6 +718,8 @@ def som_original(gui):
     for name in ('Grave', 'Clareza', 'Volume uniforme'):
         assert not sensitive(name, 'slider'), name
     assert not sensitive('Ajustes avançados', 'list item'), 'Ajustes avançados'
+    # A preset keeps the adjustments, and Som original has none.
+    assert not menu_offers('Salvar como preset…'), 'Salvar como preset… under Som original'
     # The tile is chosen, with the words of a device that is not Bluetooth.
     tile = next(node for role in ('list item', 'grid cell', 'table cell')
                 for node in accessibles('Som original (sem ajustes)', role, showing=False))
@@ -730,7 +732,19 @@ def som_original(gui):
     cli('profile', 'apply', 'BigSound')
     wait_for(lambda: sensitive('Grave', 'slider') and accessible('Este aparelho toca o som original.', 'label') is None,
              'the sliders back with BigSound')
+    assert menu_offers('Salvar como preset…'), 'Salvar como preset… back with BigSound'
     return captures
+
+
+def menu_offers(item):
+    """Whether the main menu's `item` can be chosen; the menu opens to
+    look and closes again."""
+    press('Menu principal', 'toggle button')
+    wait_for(lambda: accessible(item, 'button'), 'the main menu')
+    offered = sensitive(item, 'button')
+    press('Menu principal', 'toggle button')
+    wait_for(lambda: accessible(item, 'button') is None, 'the main menu closed')
+    return offered
 
 
 def no_sound_causes(gui):

@@ -2,6 +2,7 @@
 //! queues writes from the controls, and shows a status page in place of the
 //! controls until the daemon answers.
 use crate::daemon::{self, Command, State};
+use crate::targets::ORIGINAL;
 use crate::{cause, show_error, tr};
 use gtk::glib;
 use gtk::prelude::*;
@@ -77,7 +78,8 @@ impl Ui {
         self.enable_views(false);
     }
 
-    /// The shortcuts to the pages act on the controls only.
+    /// The shortcuts to the pages and the preset actions act on the
+    /// controls only.
     fn enable_views(&self, enabled: bool) {
         for action in &self.view_actions {
             action.set_enabled(enabled);
@@ -301,6 +303,14 @@ impl Client {
         let ui = self.ui();
         (ui.sync)(state);
         ui.show(None);
+        // A preset keeps the adjustments, and Som original has none.
+        let save = ui
+            .view_actions
+            .iter()
+            .find(|action| action.name() == "save-preset");
+        if let Some(save) = save {
+            save.set_enabled(state.profile != ORIGINAL);
+        }
     }
 
     async fn refresh(self: Rc<Self>) {
