@@ -49,7 +49,7 @@ em **Gravar de**, embaixo das entradas, como "Microfone do …" com a linha
 "Desligado para a música tocar melhor" e o botão **Usar este microfone**,
 que põe o fone no perfil de conversa.
 
-A troca é a mesma do seletor de Placas e perfis: vale na hora e volta por
+A troca é a mesma do seletor de Placas de som: vale na hora e volta por
 lá. A linha some só quando o PipeWire mostra o perfil novo. Uma placa
 desligada que não tem perfil disponível com som, como a de vídeo sem tela
 ligada, não aparece: não há o que oferecer.
@@ -86,7 +86,7 @@ mostra uma linha `fault:` com o módulo, e a janela mostra **Sem
 processamento** com **Recarregar**.
 
 Com a janela fechada, o serviço avisa por uma notificação da área de
-trabalho, **Processamento de áudio**: "Um módulo falhou em um dispositivo: o
+trabalho, **Qualidade do som**: "Um módulo falhou em um dispositivo: o
 som dele toca sem parte do processamento." Ela vem uma vez por módulo que
 falha, só com o processamento ligado, e não se repete enquanto a falha
 continua. Some sozinha quando nenhum módulo falha mais, e um clique nela abre

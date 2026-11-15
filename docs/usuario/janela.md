@@ -8,11 +8,11 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 
 | Página | O estado mostra | Exemplo |
 |---|---|---|
-| Processamento de áudio | se está ligado e para que está otimizado | Ligado · Automático |
+| Qualidade do som | se está ligado e para que está otimizado | Ligado · Caixas de som |
 | Programas | quantos programas tocam, usam o microfone e gravam o som | 2 tocando · 1 usando o microfone |
 | Saída | o dispositivo em uso e o volume | Notebook · 72% |
 | Entrada | o dispositivo em uso e o volume | Mic. interno · 100% |
-| Placas e perfis | quantas placas de som existem | 3 placas |
+| Placas de som | quantas placas de som existem | 3 placas |
 
 O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
 preset…**, **Exportar preset…**, **Relatório de diagnóstico…** e **Sobre o
@@ -31,9 +31,9 @@ periódicas: uma mudança feita pelo terminal, ou um dispositivo conectado,
 aparece assim que acontece. Se uma alteração falha, a janela mostra o erro e
 os controles voltam ao valor que o serviço confirmou.
 
-## Processamento de áudio
+## Qualidade do som
 
-![Página Processamento de áudio: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
+![Página Qualidade do som: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
 
 O cartão do topo diz o estado em uma palavra:
 
@@ -165,7 +165,7 @@ Sem player, a linha mostra o título que o próprio programa dá ao som, quando
 ele dá um. **Sons do sistema** é o volume com que começa todo som de aviso
 da área de trabalho.
 
-## Saída, Entrada e Placas e perfis
+## Saída, Entrada e Placas de som
 
 Estas páginas fazem o que o pavucontrol faz. Todo volume é a mesma faixa:
 nome e detalhe do aparelho, "Em uso", as ferramentas e, embaixo, o mudo, a
@@ -208,11 +208,11 @@ estouro**.
 o perfil de uma placa é o motivo de ela não dar som ali, ou de dar som pior
 do que poderia; com a lista vazia também. Cada linha diz a placa e a causa,
 e **Ligar** ou **Usar** troca a placa para o perfil que resolve. A troca
-vale na hora e pode ser desfeita em Placas e perfis; a linha some quando o
+vale na hora e pode ser desfeita em Placas de som; a linha some quando o
 PipeWire mostra o perfil novo. As causas e a escolha do perfil estão em
 [Diagnóstico](diagnostico.md#sem-som-numa-saída-ou-entrada).
 
-**Placas e perfis** tem o perfil de cada placa, o codec do Bluetooth, o
+**Placas de som** tem o perfil de cada placa, o codec do Bluetooth, o
 caminho para os formatos e o teste das caixas de uma TV. Os perfis mais
 comuns aparecem pelo uso, com o nome técnico embaixo na lista: num
 Bluetooth, **Música (melhor som, sem microfone)** e **Conversa (com

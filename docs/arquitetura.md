@@ -42,7 +42,7 @@ passa pela cadeia.
   mixer embutidos do PipeWire.
 - **bigsound-app** e **bigsound** são clientes D-Bus do serviço
   (`com.bigcommunity.BigSound1`). As páginas Programas, Saída, Entrada e
-  Placas e perfis leem e escrevem os volumes e destinos direto no PipeWire,
+  Placas de som leem e escrevem os volumes e destinos direto no PipeWire,
   pelo crate `bigsound-audio`, sem passar pelo serviço; só **Voz** passa por
   ele.
 

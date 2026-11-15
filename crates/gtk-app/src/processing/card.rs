@@ -1,4 +1,4 @@
-//! The status card at the top of Processamento de áudio: what processing
+//! The status card at the top of Qualidade do som: what processing
 //! does now, the device in use, what keeps it from running, the note while
 //! the settings are the person's own, the Bluetooth limit, and the switch.
 use crate::tr;
@@ -148,7 +148,7 @@ impl StatusCard {
         body.append(&lines);
         body.append(&self.power);
         self.list
-            .update_property(&[gtk::accessible::Property::Label(&tr("Audio processing"))]);
+            .update_property(&[gtk::accessible::Property::Label(&tr("Sound quality"))]);
         self.row.set_child(Some(&body));
         self.row
             .update_property(&[gtk::accessible::Property::Label(&tr("Processing status"))]);

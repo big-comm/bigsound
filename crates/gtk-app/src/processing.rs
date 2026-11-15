@@ -1,4 +1,4 @@
-//! The Processamento de áudio page: whether BigSound processes the device
+//! The Qualidade do som page: whether BigSound processes the device
 //! in use and what it is optimized for, the depth and the quick
 //! adjustments, and the way into the advanced settings.
 mod card;

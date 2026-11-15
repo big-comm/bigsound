@@ -27,15 +27,11 @@ use std::rc::{Rc, Weak};
 /// icon. The processing icon is the first of `targets::EQUALIZER_ICONS` the
 /// theme has.
 const PAGES: [(&str, &str, Option<&str>); 5] = [
-    ("processing", n("Audio processing"), None),
+    ("processing", n("Sound quality"), None),
     ("programs", n("Programs"), Some("view-app-grid-symbolic")),
     ("output", n("Output"), Some("audio-speakers-symbolic")),
     ("input", n("Input"), Some("audio-input-microphone-symbolic")),
-    (
-        "cards",
-        n("Cards and profiles"),
-        Some("audio-card-symbolic"),
-    ),
+    ("cards", n("Sound cards"), Some("audio-card-symbolic")),
 ];
 const PROCESSING_PAGE: u32 = 0;
 const PROGRAMS_PAGE: u32 = 1;
@@ -126,14 +122,14 @@ impl Pages {
         }
     }
 
-    /// Processamento and its subpages; entering a subpage puts the focus
+    /// Qualidade do som and its subpages; entering a subpage puts the focus
     /// on the way back.
     fn navigation(&self) -> adw::NavigationView {
         let navigation = adw::NavigationView::new();
         for (tag, title, view) in [
             (
                 "processing",
-                tr("Audio processing"),
+                tr("Sound quality"),
                 content_view(&self.processing.page, Some(&self.processing.banner)),
             ),
             (
@@ -160,7 +156,7 @@ impl Pages {
         navigation
     }
 
-    /// Placas e perfis, whose link to a screen's formats opens the card's
+    /// Placas de som, whose link to a screen's formats opens the card's
     /// output in Saída.
     fn cards(&self, sidebar: &adw::Sidebar) -> Rc<Cards> {
         let (sidebar, outputs, audio) = (
@@ -372,7 +368,7 @@ fn new_window(app: &adw::Application, client: &Weak<Client>) -> adw::Application
 }
 
 /// The sidebar's items, in the order of [`PAGES`], and the icon of
-/// Processamento de áudio, the first equalizer icon the theme has. A
+/// Qualidade do som, the first equalizer icon the theme has. A
 /// sidebar item takes an icon by name only. A fault shows in place of the
 /// icon: a suffix would take the room of the title.
 fn sidebar_items(
@@ -675,7 +671,7 @@ fn split_view(
 }
 
 /// What a state from the daemon reaches: the pages, the sidebar's item of
-/// Processamento de áudio, and the values of the profile in use, which the
+/// Qualidade do som, and the values of the profile in use, which the
 /// sliders mark and Restaurar returns to, fetched once per profile.
 struct Followers {
     updating: Rc<Cell<bool>>,
@@ -696,7 +692,7 @@ struct Followers {
 
 impl Followers {
     /// What the state reaches: the `pages`, the sidebar's `item` of
-    /// Processamento de áudio with its icon, and `shown`, the state the
+    /// Qualidade do som with its icon, and `shown`, the state the
     /// dialogs read.
     fn new(
         pages: Pages,
@@ -756,7 +752,7 @@ impl Followers {
         self.fetch_reference(state);
     }
 
-    /// The sidebar's Processamento de áudio: what processing does, and an
+    /// The sidebar's Qualidade do som: what processing does, and an
     /// error icon while something keeps it from running or a module failed.
     fn show_processing_item(&self, state: &State) {
         let running = Running::of(state);
@@ -766,8 +762,9 @@ impl Followers {
         } else {
             self.equalizer_icon
         }));
+        // What it is optimized for, chosen or automatic: "Ligado · Caixas
+        // de som".
         self.processing_item.set_subtitle(Some(&match running {
-            Running::Live if state.mode == "auto" => tr("On · Automatic"),
             Running::Live => {
                 tr("On · {target}").replace("{target}", &targets::title(&state.profile))
             }

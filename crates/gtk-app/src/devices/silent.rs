@@ -262,9 +262,9 @@ impl Notice {
                 self.fix.reset_property(gtk::AccessibleProperty::Label);
             }
             let what = if silent.cause == Cause::CallQuality {
-                tr("Puts {card} on {profile}, without the microphone. Change it back in Cards and profiles at any time.")
+                tr("Puts {card} on {profile}, without the microphone. Change it back in Sound cards at any time.")
             } else {
-                tr("Puts {card} on {profile}. Change it back in Cards and profiles at any time.")
+                tr("Puts {card} on {profile}. Change it back in Sound cards at any time.")
             };
             let what = what
                 .replace("{card}", &naming.name)
@@ -279,7 +279,7 @@ impl Notice {
 }
 
 /// "Placas a conferir": a row per card that needs another profile in this
-/// direction, and the way to Placas e perfis.
+/// direction, and the way to Placas de som.
 pub(super) struct Notices {
     pub(super) group: adw::PreferencesGroup,
     list: gtk::ListBox,
@@ -300,7 +300,7 @@ impl Notices {
         list.update_property(&[gtk::accessible::Property::Label(&tr("Cards to check"))]);
         group.add(&list);
         let link = gtk::Button::builder()
-            .label(tr("Every profile of each card, in Cards and profiles"))
+            .label(tr("Every profile of each card, in Sound cards"))
             .halign(gtk::Align::Start)
             .action_name("app.cards-view")
             .css_classes(["link", "notice-link"])

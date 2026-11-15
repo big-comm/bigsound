@@ -200,7 +200,7 @@ def pressed(name, role):
 
 
 def mixer_pages(run, view, shot):
-    """Saída, Entrada and Placas e perfis: each action the person takes, and
+    """Saída, Entrada and Placas de som: each action the person takes, and
     what it did to the private graph."""
     def objects():
         return json.loads(run(['pw-dump']))
@@ -267,7 +267,7 @@ def mixer_pages(run, view, shot):
     captures.append(shot('output-more'))
     press('Mais ajustes de TV ou monitor', 'toggle button')
 
-    # Another program puts the receiver in 5.1; its link in Placas e perfis
+    # Another program puts the receiver in 5.1; its link in Placas de som
     # opens Mais ajustes and the six channels, and each channel plays a tone.
     tv_card = card(tv)['id']
     run(['pw-cli', 'set-param', str(tv_card), 'Profile', '{ index: 2 }'])
@@ -408,7 +408,7 @@ def no_sound_fix(run, view, shot):
 
 
 def settings_and_input(run, view, shot):
-    """Placas e perfis' settings for every device, written to WirePlumber's
+    """Placas de som' settings for every device, written to WirePlumber's
     own, and the Entrada page."""
     def setting(key):
         for o in json.loads(run(['pw-dump'])):
@@ -756,14 +756,16 @@ def start_app(gui, source, work):
 
 
 def processing_pages(gui, work):
-    """Processamento de áudio, Ajustes avançados with its head models,
+    """Qualidade do som, Ajustes avançados with its head models,
     Equalizador and a chosen profile; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
     # Each sidebar row is named after its page, with the page's state as
     # its description, for Tab into the sidebar.
-    for page in ('Processamento de áudio', 'Programas', 'Saída', 'Entrada', 'Placas e perfis'):
+    for page in ('Qualidade do som', 'Programas', 'Saída', 'Entrada', 'Placas de som'):
         assert accessible(page, 'list item'), page
-    wait_for(lambda: accessible('Placas e perfis', 'list item').get_description() == '3 placas', 'the cards row described')
+    wait_for(lambda: accessible('Placas de som', 'list item').get_description() == '3 placas', 'the cards row described')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Nada tocando agora',
+             'the first row says nothing plays')
     # The status card is read with its state word and the device, as shown.
     wait_for(lambda: accessible('Estado do processamento', 'list item').get_description()
              == 'Nada tocando agora: Alto-falantes · Realtek ALC257', 'the status card described')

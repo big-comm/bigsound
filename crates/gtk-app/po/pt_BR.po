@@ -562,8 +562,8 @@ msgstr "Sem entrada"
 msgid "{device} · muted"
 msgstr "{device} · sem som"
 
-msgid "Audio processing"
-msgstr "Processamento de áudio"
+msgid "Sound quality"
+msgstr "Qualidade do som"
 
 msgid "Processing status"
 msgstr "Estado do processamento"
@@ -582,8 +582,8 @@ msgstr "Saída"
 msgid "Input"
 msgstr "Entrada"
 
-msgid "Cards and profiles"
-msgstr "Placas e perfis"
+msgid "Sound cards"
+msgstr "Placas de som"
 
 # === Error messages ===
 msgid "Close"
@@ -677,9 +677,6 @@ msgstr "Sem servidor de som"
 msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"
-
-msgid "On · Automatic"
-msgstr "Ligado · Automático"
 
 msgid "On · {target}"
 msgstr "Ligado · {target}"
@@ -1192,17 +1189,17 @@ msgstr "Volume desta gravação: quanto o {program} ouve de você"
 msgid "Cards to check"
 msgstr "Placas a conferir"
 
-msgid "Every profile of each card, in Cards and profiles"
-msgstr "Todos os perfis de cada placa, em Placas e perfis"
+msgid "Every profile of each card, in Sound cards"
+msgstr "Todos os perfis de cada placa, em Placas de som"
 
 msgid "Use {profile}"
 msgstr "Usar {profile}"
 
-msgid "Puts {card} on {profile}. Change it back in Cards and profiles at any time."
-msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas e perfis quando quiser."
+msgid "Puts {card} on {profile}. Change it back in Sound cards at any time."
+msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas de som quando quiser."
 
-msgid "Puts {card} on {profile}, without the microphone. Change it back in Cards and profiles at any time."
-msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas e perfis quando quiser."
+msgid "Puts {card} on {profile}, without the microphone. Change it back in Sound cards at any time."
+msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas de som quando quiser."
 
 msgid "This sound output is off."
 msgstr "Esta saída de som está desligada."

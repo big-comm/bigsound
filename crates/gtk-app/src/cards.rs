@@ -1,4 +1,4 @@
-//! The Placas e perfis page: each sound card with the profile that decides
+//! The Placas de som page: each sound card with the profile that decides
 //! which outputs and inputs it offers, a Bluetooth card's codec, and the two
 //! WirePlumber settings that apply to every device.
 use crate::audio::Audio;
