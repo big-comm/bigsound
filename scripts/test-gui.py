@@ -669,10 +669,23 @@ def device_format(run, view):
 
 
 def diagnostic_report(shot):
-    """Relatório de diagnóstico in the main menu: bigsound doctor's report
-    in a dialog, its summary counting the problem lines, and Copiar."""
+    """Relatório de diagnóstico in the main menu: bigsound doctor --json said
+    in plain words, its summary counting the problems, a row per point to
+    check, and the doctor's text report behind Ver detalhes técnicos, which
+    Copiar copies."""
     press('Menu principal', 'toggle button')
     press('Relatório de diagnóstico…', 'button')
+
+    def summary():
+        for label in accessibles(None, 'label'):
+            name = label.get_name()
+            if name == 'Tudo certo com o som' or name.endswith((' ponto para conferir', ' pontos para conferir')):
+                return name
+        return None
+
+    def details():
+        return next((node for role in ('button', 'toggle button')
+                     for node in accessibles('Ver detalhes técnicos', role)), None)
 
     def report_text():
         text = accessible('Relatório de diagnóstico', 'text').get_text_iface()
@@ -680,16 +693,24 @@ def diagnostic_report(shot):
         return shown if shown.startswith('version') else None
 
     # The doctor takes a few seconds, up to about eleven.
-    text = routing.wait_for(report_text, 'the report', seconds=30, transient=(AttributeError, GLib.Error))
-    problems = sum(line.startswith('problem  ') for line in text.splitlines())
-    summary = ('Nenhum problema encontrado' if problems == 0 else
-               f"{problems} {'problema encontrado' if problems == 1 else 'problemas encontrados'}")
-    assert accessible(summary, 'label'), summary
+    said = routing.wait_for(summary, 'the summary', seconds=30, transient=(AttributeError, GLib.Error))
+    # The text report waits behind its expander.
+    assert accessible('Relatório de diagnóstico', 'text') is None, 'the details open at first'
+    assert wait_for(details, 'Ver detalhes técnicos').get_action_iface().do_action(0), 'Ver detalhes técnicos'
+    text = wait_for(report_text, 'the details open')
+    lines = text.splitlines()
+    assert lines[1].startswith('system   ') and all(line.startswith(('ok       ', 'problem  ')) for line in lines[2:])
+    problems = sum(line.startswith('problem  ') for line in lines)
+    expected = ('Tudo certo com o som' if problems == 0 else
+                f"{problems} {'ponto para conferir' if problems == 1 else 'pontos para conferir'}")
+    assert said == expected, (said, text)
+    rows = accessible('Pontos para conferir', 'list')
+    assert (rows.get_child_count() if rows and problems else 0) == problems, (problems, text)
     captures = [shot('report')]
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')
-    wait_for(lambda: accessible('Relatório de diagnóstico', 'text') is None, 'the report closed')
+    wait_for(lambda: accessible('Relatório de diagnóstico', 'text', showing=False) is None, 'the report closed')
     return captures
 
 
@@ -779,11 +800,14 @@ def processing_pages(gui, work):
     for page in ('Qualidade do som', 'Programas', 'Saída', 'Entrada', 'Placas de som'):
         assert accessible(page, 'list item'), page
     wait_for(lambda: accessible('Placas de som', 'list item').get_description() == '3 placas', 'the cards row described')
-    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Nada tocando agora',
-             'the first row says nothing plays')
+    # Nothing plays, and nothing in the graph explains a silence.
+    idle = 'Tudo certo · nada tocando agora'
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == idle,
+             'the first row says all is good and nothing plays')
     # The status card is read with its state word and the device, as shown.
     wait_for(lambda: accessible('Estado do processamento', 'list item').get_description()
-             == 'Nada tocando agora: Alto-falantes · Realtek ALC257', 'the status card described')
+             == f'{idle}: Alto-falantes · Realtek ALC257', 'the status card described')
+    assert accessible('Testar o som', 'button') is None, 'the sound test on the card with no problem'
     # Volume uniforme says what it does; "compressor" only in its tooltip.
     assert accessible('Deixa falas baixas e cenas altas num volume parecido', 'label', showing=False)
     captures = [shot('processing')]
@@ -828,6 +852,141 @@ def processing_pages(gui, work):
     cli('profile', 'apply', 'BigSound')
     cli('profile', 'delete', 'Rock & Roll')
     time.sleep(1)
+    return captures
+
+
+def sensitive(name, role):
+    node = accessible(name, role)
+    return node is not None and node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+
+def som_original(gui):
+    """Som original chosen for the speakers: its tile, the status card,
+    the sidebar and the Saída tag say it, and the depth, the quick sliders
+    and the advanced settings wait; then back to BigSound."""
+    cli, view, shot = gui.cli, gui.view, gui.shot
+    view('processing-view')
+    cli('profile', 'apply', 'original')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Som original',
+             'the sidebar says Som original')
+    wait_for(lambda: accessible('Sem ajustes neste aparelho, por sua escolha.', 'label'), 'the card says it')
+    assert accessible('Estado do processamento', 'list item').get_description().startswith('Som original: ')
+    wait_for(lambda: accessible('Este aparelho toca o som original.', 'label'), 'why the settings wait')
+    for name in ('Grave', 'Clareza', 'Volume uniforme'):
+        assert not sensitive(name, 'slider'), name
+    assert not sensitive('Ajustes avançados', 'list item'), 'Ajustes avançados'
+    # The tile is chosen, with the words of a device that is not Bluetooth.
+    tile = next(node for role in ('list item', 'grid cell', 'table cell')
+                for node in accessibles('Som original (sem ajustes)', role, showing=False))
+    assert tile.get_description() == 'O BigSound não mexe no som deste aparelho; sem atraso', tile.get_description()
+    assert tile.get_state_set().contains(Atspi.StateType.SELECTED), 'the tile chosen'
+    captures = [shot('processing-original')]
+    view('output-view')
+    wait_for(lambda: accessible('Em uso · Som original', 'label'), 'the Saída tag')
+    view('processing-view')
+    cli('profile', 'apply', 'BigSound')
+    wait_for(lambda: sensitive('Grave', 'slider') and accessible('Este aparelho toca o som original.', 'label') is None,
+             'the sliders back with BigSound')
+    return captures
+
+
+def no_sound_causes(gui):
+    """The speakers muted and at 0 % from outside: the status card says
+    why there is no sound with its action, Tirar do mudo unmutes them, and
+    Abrir Saída gives the focus to their volume."""
+    run, view, shot = gui.run, gui.view, gui.shot
+
+    def muted():
+        return run(['pactl', 'get-sink-mute', SINK]).endswith('yes')
+
+    view('processing-view')
+    run(['pactl', 'set-sink-mute', SINK, '1'])
+    wait_for(lambda: accessible('Sem som: Alto-falantes está no mudo', 'label'), 'the speakers muted, said')
+    assert accessible('Estado do processamento', 'list item').get_description().endswith(
+        '. Sem som: Alto-falantes está no mudo')
+    assert accessible('Testar o som', 'button'), 'the sound test on the card'
+    captures = [shot('processing-muted')]
+    press('Tirar Alto-falantes do mudo', 'button')
+    wait_for(lambda: not muted() and accessible('Sem som: Alto-falantes está no mudo', 'label') is None,
+             'Tirar do mudo unmuted the speakers')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Tudo certo · nada tocando agora',
+             'all good again')
+    before = run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip()
+    run(['pactl', 'set-sink-volume', SINK, '0%'])
+    wait_for(lambda: accessible('Sem som: o volume está em 0 %', 'label'), 'the volume at 0 %, said')
+    press('Abrir Saída', 'button')
+    wait_for(lambda: accessible('Volume de Alto-falantes', 'slider').get_state_set()
+             .contains(Atspi.StateType.FOCUSED), 'Abrir Saída focused the volume')
+    run(['pactl', 'set-sink-volume', SINK, before])
+    view('processing-view')
+    wait_for(lambda: accessible('Sem som: o volume está em 0 %', 'label') is None, 'the volume back')
+    return captures
+
+
+def sound_test(gui):
+    """Testar o som on the speakers in Saída: a tone stream plays on them,
+    then "Você ouviu o som?". Sim puts the test back at rest; Não, with
+    nothing in the graph to explain it, says what the computer does, and
+    Tentar outro aparelho gives the focus to another device."""
+    run, view, shot = gui.run, gui.view, gui.shot
+
+    def tone():
+        found = json.loads(run(['pw-dump']))
+        names = {o['id']: o['info']['props'].get('node.name') for o in found if o['type'].endswith('Node')}
+        return any(o['type'].endswith('Link') and names.get(o['info']['output-node-id']) == 'bigsound.test-tone'
+                   and names.get(o['info']['input-node-id']) == SINK for o in found)
+
+    view('output-view')
+    test = 'Testar o som em Alto-falantes'
+    button = accessible(test, 'button')
+    assert 'Toca um som curto, em volume moderado' in (button.get_description(), button.get_help_text()), test
+    press(test, 'button')
+    wait_for(tone, 'the tone plays on the speakers')
+    wait_for(lambda: accessible('Você ouviu o som?', 'label'), 'the question after the tone')
+    press('Sim, ouvi o som', 'button')
+    wait_for(lambda: accessible('Você ouviu o som?', 'label') is None, 'Sim puts the test at rest')
+    press(test, 'button')
+    wait_for(lambda: accessible('Não, não ouvi o som', 'button'), 'the question again')
+    press('Não, não ouvi o som', 'button')
+    honest = 'Veja se a TV, a caixa ou o fone está ligado e com o volume aberto.'
+    reply = wait_for(lambda: next((node for node in accessibles(None, 'label')
+                                   if node.get_name().startswith('O computador está tocando em Alto-falantes a ')
+                                   and node.get_name().endswith(honest)), None), 'the honest reply')
+    assert reply
+    captures = [shot('output-test-sound')]
+    press('Tentar outro aparelho', 'button')
+    wait_for(lambda: any(node.get_state_set().contains(Atspi.StateType.FOCUSED)
+                         for node in accessibles(None, 'radio button')
+                         if node.get_name() != 'Usar Alto-falantes'), 'the focus on another device')
+    return captures
+
+
+def recording_question(gui):
+    """A USB output that declares nothing, in use: the status card asks
+    whether it records, and Usar som original plays Som original on it."""
+    run, view, shot, cli = gui.run, gui.view, gui.shot, gui.cli
+    usb = routing.USB_MICROPHONE
+    props = 'device.api = alsa device.bus = usb priority.session = 1109 priority.driver = 1109'
+    spec = (f'{{ factory.name = support.null-audio-sink node.name = {usb} node.description = "Microfone USB" '
+            f'media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true {props} }}')
+    run(['pw-cli', 'create-node', 'adapter', spec])
+    wait_for(lambda: usb in run(['pactl', 'list', 'short', 'sinks']), 'the USB output')
+    run(['pactl', 'set-default-sink', usb])
+    view('processing-view')
+    question = 'Você usa este aparelho para gravar ou transmitir?'
+    wait_for(lambda: accessible(question, 'label'), 'the recording question')
+    captures = [shot('processing-recording')]
+    press('Usar som original em Microfone USB', 'button')
+    wait_for(lambda: 'profile: original' in cli('status') and accessible(question, 'label') is None,
+             'the answer plays Som original')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Som original',
+             'the sidebar says Som original')
+    cli('device', 'unset', usb)
+    run(['pactl', 'set-default-sink', SINK])
+    node = next(o['id'] for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Node')
+                and o['info']['props'].get('node.name') == usb)
+    run(['pw-cli', 'destroy', str(node)])
+    wait_for(lambda: usb not in run(['pactl', 'list', 'short', 'sinks']), 'the USB output gone')
     return captures
 
 
@@ -959,10 +1118,14 @@ def main(args):
         try:
             daemon, app = start_app(gui, source, work)
             captures = processing_pages(gui, work)
+            captures += som_original(gui)
+            captures += no_sound_causes(gui)
             captures += depth_controls(gui)
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             wheel_over_slider()
             captures += no_sound_fix(gui.run, gui.view, gui.shot)
+            captures += sound_test(gui)
+            captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui.run, gui.shot, work)
