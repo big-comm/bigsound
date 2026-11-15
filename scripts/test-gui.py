@@ -8,9 +8,7 @@ adds test-routing.py's private audio session, XDG directories and the
 BigSound daemon, so nothing reaches the person's display or audio.
 """
 import argparse
-import functools
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -26,10 +24,18 @@ import gi
 
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi, GLib
-
-spec = importlib.util.spec_from_file_location('test_routing', Path(__file__).with_name('test-routing.py'))
-routing = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(routing)
+from gui_atspi import (
+    accessible,
+    accessibles,
+    click,
+    eis_input,
+    press,
+    pressed,
+    routing,
+    sensitive,
+    unnamed_controls,
+    wait_for,
+)
 
 APP_ID = 'com.bigcommunity.BigSound'
 SINK = 'alsa_output.fake_internal.analog-stereo'
@@ -37,83 +43,8 @@ SOURCE = 'alsa_input.fake_internal.analog-stereo'
 HDMI = 'alsa_output.fake_hdmi.hdmi-stereo'
 BLUETOOTH = 'bluez_output.fake_bluetooth.1'
 
-# An accessible or a graph object the page has not made yet raises one of
-# these; the wait goes on.
-wait_for = functools.partial(routing.wait_for, seconds=20, transient=(
-    OSError, ValueError, KeyError, AssertionError, RuntimeError, StopIteration, AttributeError))
-
 
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
-
-# A media player on the session bus, as MPRIS describes one, that plays a
-# stream from a child process, as a browser does. Its first track's cover is
-# a local file, its second's a web address; PlayPause flips its status,
-# Previous and Next move between the tracks, and each says so and writes its
-# name to a log. Arguments: the cover, the log, then the child's command.
-MEDIA_PLAYER = r'''
-import subprocess, sys
-from pathlib import Path
-from gi.repository import Gio, GLib
-
-XML = """<node>
-<interface name="org.mpris.MediaPlayer2">
-<property name="Identity" type="s" access="read"/>
-<property name="DesktopEntry" type="s" access="read"/>
-</interface>
-<interface name="org.mpris.MediaPlayer2.Player">
-<method name="PlayPause"/>
-<method name="Previous"/>
-<method name="Next"/>
-<property name="PlaybackStatus" type="s" access="read"/>
-<property name="Metadata" type="a{sv}" access="read"/>
-<property name="CanGoPrevious" type="b" access="read"/>
-<property name="CanGoNext" type="b" access="read"/>
-</interface></node>"""
-cover, log = Path(sys.argv[1]), Path(sys.argv[2])
-tracks = [('Faixa de teste', 'Álbum de teste', cover.as_uri()),
-          ('Segunda faixa', 'Ao vivo', 'https://example.com/capa.png')]
-state = {'status': 'Playing', 'track': 0}
-child = subprocess.Popen(sys.argv[3:])
-
-
-def player():
-    title, album, art = tracks[state['track']]
-    return {'PlaybackStatus': GLib.Variant('s', state['status']),
-            'Metadata': GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', title),
-                                               'xesam:artist': GLib.Variant('as', ['Banda']),
-                                               'xesam:album': GLib.Variant('s', album),
-                                               'mpris:artUrl': GLib.Variant('s', art)}),
-            'CanGoPrevious': GLib.Variant('b', state['track'] > 0),
-            'CanGoNext': GLib.Variant('b', state['track'] < len(tracks) - 1)}
-
-
-def get(connection, sender, path, interface, name):
-    if interface == 'org.mpris.MediaPlayer2':
-        return GLib.Variant('s', 'Rádio' if name == 'Identity' else 'radio-player')
-    return player()[name]
-
-
-def call(connection, sender, path, interface, method, parameters, invocation):
-    with log.open('a', encoding='utf-8') as calls:
-        calls.write(method + '\n')
-    if method == 'PlayPause':
-        state['status'] = 'Paused' if state['status'] == 'Playing' else 'Playing'
-    else:
-        state['track'] = max(0, min(len(tracks) - 1, state['track'] + (1 if method == 'Next' else -1)))
-    invocation.return_value(None)
-    connection.emit_signal(None, path, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
-                           GLib.Variant('(sa{sv}as)', ('org.mpris.MediaPlayer2.Player', player(), [])))
-
-
-bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-for interface in Gio.DBusNodeInfo.new_for_xml(XML).interfaces:
-    bus.register_object('/org/mpris/MediaPlayer2', interface, call, get, None)
-Gio.bus_own_name_on_connection(bus, 'org.mpris.MediaPlayer2.radio', Gio.BusNameOwnerFlags.NONE, None, None)
-loop = GLib.MainLoop()
-GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, lambda *_: loop.quit())
-GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: child.terminate() or False)
-loop.run()
-'''
 
 
 def write_cover(path):
@@ -140,63 +71,6 @@ def stand_in_microphone(work):
                                                  log=str(work / 'microphone/calls.log'), real=None))
     cli.chmod(0o755)
     return bin_dir
-
-
-def accessibles(name, role, showing=True):
-    """The app's elements named `name` (any name when it is None) with
-    `role`, only those on screen unless `showing` is false."""
-    desktop = Atspi.get_desktop(0)
-    stack = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
-    while stack:
-        node = stack.pop()
-        if node is None:
-            continue
-        try:
-            if showing and node.get_role() != Atspi.Role.APPLICATION \
-                    and not node.get_state_set().contains(Atspi.StateType.SHOWING):
-                continue
-            if name in (None, node.get_name()) and node.get_role_name() == role:
-                yield node
-            stack.extend(node.get_child_at_index(i) for i in range(node.get_child_count()))
-        except GLib.Error:
-            continue
-
-
-# A list item is read as its name: GTK names no row after its content.
-CONTROL_ROLES = {'button', 'toggle button', 'check box', 'radio button', 'switch', 'slider', 'spin button',
-                 'combo box', 'text', 'entry', 'link', 'menu item', 'list item'}
-
-
-def unnamed_controls():
-    """The controls and list items on screen that a screen reader would
-    announce without a name, each under its nearest named ancestor."""
-    found = []
-    for role in CONTROL_ROLES:
-        for node in accessibles('', role):
-            ancestor = node.get_parent()
-            while ancestor is not None and not ancestor.get_name():
-                ancestor = ancestor.get_parent()
-            found.append(f'{role} under {ancestor.get_role_name()} {ancestor.get_name()!r}' if ancestor else role)
-    return found
-
-
-def accessible(name, role, showing=True):
-    return next(accessibles(name, role, showing), None)
-
-
-def press(name, role, showing=True):
-    """Act on the element as a screen reader does. An AdwSwitchRow and its
-    switch share a name; the switch is the one with the action."""
-    def actionable():
-        return next((node for node in accessibles(name, role, showing)
-                     if node.get_action_iface() and node.get_action_iface().get_n_actions()), None)
-    node = wait_for(actionable, name)
-    assert node.get_action_iface().do_action(0), name
-
-
-def pressed(name, role):
-    node = accessible(name, role)
-    return node is not None and node.get_state_set().contains(Atspi.StateType.PRESSED)
 
 
 def mixer_pages(run, view, shot):
@@ -285,31 +159,6 @@ def mixer_pages(run, view, shot):
     captures.append(shot('output-test'))
     wait_for(lambda: not tone(), 'tone over')
     return captures
-
-
-def eis_input():
-    """Real keyboard and pointer input into the hidden session through its
-    compositor's EIS: the libei client of the tooling gui-run comes from."""
-    path = (Path(os.environ.get('BIGAGENTS_TOOLS', Path.home() / '.agents'))
-            / 'skills/linux-ui-a11y/scripts/eis_input.py')
-    if not path.is_file():
-        raise SystemExit(f'{path} is missing: the wheel check sends real input through it')
-    found = importlib.util.spec_from_file_location('eis_input', path)
-    module = importlib.util.module_from_spec(found)
-    found.loader.exec_module(module)
-    return module
-
-
-def click(node):
-    """Click the middle of `node` with the real pointer, for a control
-    that offers a screen reader no action. The compositor centres the
-    window."""
-    frame = next(accessibles(None, 'frame')).get_extents(Atspi.CoordType.WINDOW)
-    box = node.get_extents(Atspi.CoordType.WINDOW)
-    with eis_input().Keyboard() as keys:
-        width, height = keys.screen()
-        keys.click((width - frame.width) // 2 + box.x + box.width // 2,
-                   (height - frame.height) // 2 + box.y + box.height // 2)
 
 
 def wheel_over_slider():
@@ -530,8 +379,7 @@ def programs_page(run, view, shot, start, work):
     # A player whose stream plays from its child, a game with no player and
     # a program recording the microphone. The stream names itself after its
     # binary, so the strip takes the player's own name, Rádio.
-    player = work / 'media-player.py'
-    player.write_text(MEDIA_PLAYER)
+    player = Path(__file__).with_name('fake-media-player.py')
     cover, calls = work / 'capa.png', work / 'player-calls.log'
     write_cover(cover)
     zero = ['--raw', '--rate', '48000', '--channels', '2', '/dev/zero']
@@ -853,11 +701,6 @@ def processing_pages(gui, work):
     cli('profile', 'delete', 'Rock & Roll')
     time.sleep(1)
     return captures
-
-
-def sensitive(name, role):
-    node = accessible(name, role)
-    return node is not None and node.get_state_set().contains(Atspi.StateType.SENSITIVE)
 
 
 def som_original(gui):
