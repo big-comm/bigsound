@@ -2,9 +2,11 @@
 //! in use and what it is optimized for, the depth and the quick
 //! adjustments, and the way into the advanced settings.
 mod card;
+mod kind_prompt;
 mod target_tiles;
 
 use card::StatusCard;
+use kind_prompt::{KindPrompt, Question};
 use target_tiles::{tile, Targets, Tile};
 
 use crate::client::{send, Client};
@@ -41,9 +43,12 @@ fn depths() -> [(String, String); 4] {
     ]
 }
 
-/// The icon of the device in use: the kind Automático takes it for.
+/// The icon of the device in use: the kind Automático takes it for. Som
+/// original says nothing of the kind.
 pub fn device_icon(state: &State) -> gio::ThemedIcon {
-    match targets::of_profile(&state.auto_profile) {
+    match targets::of_profile(&state.auto_profile)
+        .filter(|target| target.profile != targets::ORIGINAL)
+    {
         Some(target) => target.icon(),
         None if state.device_bluetooth => {
             gio::ThemedIcon::from_names(&["bluetooth-symbolic", "bluetooth-active-symbolic"])
@@ -61,9 +66,9 @@ pub struct Processing {
     /// Whether the settings differ from the optimization's, which the
     /// card's "You changed these settings." shows.
     modified: Cell<bool>,
-    prompt: adw::PreferencesGroup,
-    prompt_optimize: gtk::Button,
-    prompt_dismiss: gtk::Button,
+    /// "Parece um fone?" and "Você usa este aparelho para gravar ou
+    /// transmitir?".
+    prompts: [KindPrompt; 2],
     off_note: adw::PreferencesGroup,
     /// Why the depth, the quick adjustments and the advanced settings are
     /// unavailable while the device plays Som original.
@@ -90,33 +95,6 @@ pub struct Processing {
     presets_dialogs: Rc<Presets>,
     client: Weak<Client>,
     updating: Rc<Cell<bool>>,
-}
-
-/// "Parece um fone?" while the Bluetooth device in use may be one: the
-/// group, Optimize for headphones and Dismiss.
-fn headphone_prompt() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
-    let row = adw::ActionRow::builder()
-        .title(tr("Looks like headphones?"))
-        .subtitle(tr("Recognized as a Bluetooth speaker"))
-        .build();
-    row.add_prefix(&icon_tile(&gio::ThemedIcon::new(
-        "audio-headphones-symbolic",
-    )));
-    let optimize = gtk::Button::builder()
-        .label(tr("Optimize for headphones"))
-        .valign(gtk::Align::Center)
-        .css_classes(["suggested-action"])
-        .build();
-    let dismiss = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular"])
-        .build();
-    row.add_suffix(&optimize);
-    row.add_suffix(&dismiss);
-    let group = adw::PreferencesGroup::builder().visible(false).build();
-    group.add(&row);
-    (group, optimize, dismiss)
 }
 
 /// A note of `text` over settings that wait for something.
@@ -311,8 +289,12 @@ impl Processing {
         let status_group = adw::PreferencesGroup::new();
         status_group.add(&status.list);
         page.add(&status_group);
-        let (prompt, prompt_optimize, prompt_dismiss) = headphone_prompt();
-        page.add(&prompt);
+        // An answer gives the focus to the switch, as the question goes.
+        let prompts = [Question::Headphones, Question::Recording]
+            .map(|question| KindPrompt::new(question, client, state, status.power.upcast_ref()));
+        for prompt in &prompts {
+            page.add(&prompt.group);
+        }
         let off_note = off_note();
         page.add(&off_note);
         let targets = Targets::new();
@@ -332,9 +314,7 @@ impl Processing {
             status,
             running: Cell::new(Running::Off),
             modified: Cell::new(false),
-            prompt,
-            prompt_optimize,
-            prompt_dismiss,
+            prompts,
             off_note,
             original_note,
             settings,
@@ -368,7 +348,6 @@ impl Processing {
         }
         self.connect_status();
         self.connect_banner();
-        self.connect_prompt();
         self.connect_choices();
     }
 
@@ -431,47 +410,6 @@ impl Processing {
             send(&page.client, banner, Command::Enabled(false));
             if enabled {
                 send(&page.client, banner, Command::Enabled(true));
-            }
-        });
-    }
-
-    /// Optimize for headphones and Dismiss answer "Parece um fone?".
-    fn connect_prompt(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.prompt_optimize.connect_clicked(move |button| {
-            if let Some(page) = weak.upgrade() {
-                let (device, name) = {
-                    let state = page.state.borrow();
-                    (state.device.clone(), state.device_description.clone())
-                };
-                let client = page.client.clone();
-                let power = page.status.power.clone();
-                let widget = button.clone();
-                glib::spawn_future_local(async move {
-                    let Some(client) = client.upgrade() else {
-                        return;
-                    };
-                    power.grab_focus();
-                    match client.call(vec![Command::Headphone(device, true)]).await {
-                        Ok(()) => crate::announce(
-                            &power,
-                            &tr("{device}: optimized for headphones").replace("{device}", &name),
-                        ),
-                        Err(error) => crate::show_error(
-                            &widget,
-                            &tr("Could not optimize for headphones"),
-                            &crate::cause(&error),
-                        ),
-                    }
-                });
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.prompt_dismiss.connect_clicked(move |button| {
-            if let Some(page) = weak.upgrade() {
-                let device = page.state.borrow().device.clone();
-                send(&page.client, button, Command::DismissKindPrompt(device));
-                page.status.power.grab_focus();
             }
         });
     }
@@ -648,18 +586,9 @@ impl Processing {
         let device_known = !state.device.is_empty();
         self.device_line.replace(device_line);
         self.show_card(state);
-        self.prompt
-            .set_visible(state.asks_headphones && device_known);
-        self.prompt_optimize
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Optimize {device} for headphones")
-                    .replace("{device}", &state.device_description),
-            )]);
-        let dismiss = tr("Dismiss: {device} is not headphones")
-            .replace("{device}", &state.device_description);
-        self.prompt_dismiss.set_tooltip_text(Some(&dismiss));
-        self.prompt_dismiss
-            .update_property(&[gtk::accessible::Property::Label(&dismiss)]);
+        for prompt in &self.prompts {
+            prompt.show(state);
+        }
         self.off_note.set_visible(!state.enabled);
         self.settings.set_sensitive(state.enabled && device_known);
         self.quick.set_visible(state.enabled);

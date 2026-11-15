@@ -5,7 +5,7 @@ use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
 use crate::controls::{self, number_label, typed_number, Unit};
-use crate::daemon::{Command, State};
+use crate::daemon::{Command, State, HEADPHONE};
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon, Naming};
 use crate::targets::ORIGINAL;
@@ -562,7 +562,10 @@ impl Device {
                 let Some(client) = client.upgrade() else {
                     return;
                 };
-                match client.call(vec![Command::Headphone(name, true)]).await {
+                match client
+                    .call(vec![Command::DeviceKind(name, HEADPHONE)])
+                    .await
+                {
                     Ok(()) => crate::announce(
                         &radio,
                         &tr("{device}: optimized for headphones").replace("{device}", &shown),

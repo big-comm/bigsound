@@ -1372,3 +1372,24 @@ msgstr "Juntar os dois lados"
 
 msgid "With the voice highlighted, it plays on the device in use"
 msgstr "Com a voz destacada, toca no aparelho em uso"
+
+msgid "Do you record or stream with this device?"
+msgstr "Você usa este aparelho para gravar ou transmitir?"
+
+msgid "Recognized as a USB device"
+msgstr "Reconhecido como aparelho USB"
+
+msgid "Use the original sound"
+msgstr "Usar som original"
+
+msgid "Use the original sound on {device}"
+msgstr "Usar som original em {device}"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "Dispensar: {device} não é para gravar nem transmitir"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}: toca o som original"
+
+msgid "Could not use the original sound"
+msgstr "Não deu para usar o som original"
