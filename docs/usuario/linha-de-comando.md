@@ -12,7 +12,7 @@ mostram a ajuda em inglês.
 | `bigsound status` | Mostra se o processamento está ligado, o dispositivo processado, se o grafo dele já rodou, o limitador, o perfil e a escolha (automática ou sua). |
 | `bigsound enable` | Liga o processamento: o dispositivo em uso toca pelo BigSound. |
 | `bigsound disable` | Desliga o processamento: o dispositivo toca sem o BigSound. |
-| `bigsound doctor` | Confere a instalação, os plugins e o dispositivo processado, sem mudar nada. Veja [Diagnóstico](diagnostico.md). |
+| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
 
 ## Controles
 

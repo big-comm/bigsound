@@ -326,7 +326,38 @@ fn player_pinned(audio: &AudioConnection, speakers: u32, hdmi: u32) -> (Daemon, 
     assert!(!playing.is_empty(), "pactl sees no stream at all");
     assert_eq!(graph.pinned_to(player), Some(speakers));
     target_remembered("test_speakers");
+    format_read(audio, speakers);
     (running, player)
+}
+
+/// A sink that plays has a format, and it is the one `pw-dump` reads from the
+/// same server.
+fn format_read(audio: &AudioConnection, speakers: u32) {
+    let graph = wait_for_graph(audio, "the speakers' format", |graph| {
+        graph
+            .node(speakers)
+            .is_some_and(|node| node.format.is_some())
+    });
+    let format = graph
+        .node(speakers)
+        .and_then(|node| node.format.clone())
+        .expect("waited for it");
+    let dump: serde_json::Value =
+        serde_json::from_str(&witness(&["pw-dump", &speakers.to_string()])).expect("pw-dump JSON");
+    let dumped = &dump[0]["info"]["params"]["Format"][0];
+    assert_eq!(
+        (
+            Some(format.sample_format.as_str()),
+            Some(u64::from(format.channels)),
+            format.rate.map(u64::from)
+        ),
+        (
+            dumped["format"].as_str(),
+            dumped["channels"].as_u64(),
+            dumped["rate"].as_u64()
+        ),
+        "our format and pw-dump's"
+    );
 }
 
 /// WirePlumber keeps the choice for the next time the program plays. It

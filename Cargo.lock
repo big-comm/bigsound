@@ -251,6 +251,8 @@ dependencies = [
  "big-eq",
  "big-loud",
  "big-space",
+ "futures-core",
+ "gettext-rs",
  "glib",
  "libc",
  "regex",

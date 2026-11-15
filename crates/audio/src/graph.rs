@@ -18,6 +18,7 @@
 use std::collections::HashMap;
 
 use crate::bluetooth_codec::BluetoothCodec;
+use crate::format::AudioFormat;
 use crate::profile::Profile;
 use crate::route::{Route, Volume};
 
@@ -171,6 +172,11 @@ pub struct Node {
     /// `node.virtual=true`: a node with no hardware behind it: a loopback, a
     /// filter's endpoint. Shown apart from real devices.
     pub virtual_node: bool,
+    /// What the node runs at, from its `Format` param: for a sound card, the
+    /// sample format, channels and rate it was opened with. `None` while the
+    /// node is stopped (a suspended device has no format the server lets
+    /// anyone read), before the param arrives, and for anything but raw audio.
+    pub format: Option<AudioFormat>,
 }
 
 impl Node {
@@ -365,6 +371,19 @@ impl Graph {
     pub fn set_state(&mut self, node: GlobalId, state: NodeState) {
         if let Some(node) = self.nodes.get_mut(&node) {
             node.state = state;
+        }
+    }
+
+    /// Record the format a node runs at, apart from its properties for the
+    /// same reason as [`Graph::set_state`]. Whether it differs from the one
+    /// kept.
+    pub fn set_format(&mut self, node: GlobalId, format: Option<AudioFormat>) -> bool {
+        match self.nodes.get_mut(&node) {
+            Some(node) if node.format != format => {
+                node.format = format;
+                true
+            }
+            _ => false,
         }
     }
 

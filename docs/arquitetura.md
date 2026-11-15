@@ -120,7 +120,10 @@ Um plugin captura os próprios erros internos: a instância que falha passa o
 som sem processar, e o dispositivo continua tocando. Enquanto a instância
 existe, um arquivo em `$XDG_RUNTIME_DIR/bigsound/faults/` guarda o nome do
 plugin. O serviço observa essa pasta e informa as falhas cujo processo ainda
-roda; a janela e `bigsound status` mostram o aviso.
+roda; a janela e `bigsound status` mostram o aviso. Com a janela fechada (o
+nome `com.bigcommunity.BigSound` sem dono no barramento), o serviço manda uma
+notificação da área de trabalho por módulo que falha, uma vez enquanto a falha
+durar, e a retira quando ela acaba; clicar nela abre a janela.
 
 ## Onde ficam os dados
 

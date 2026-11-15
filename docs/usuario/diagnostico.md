@@ -78,6 +78,14 @@ som passar sem processamento até o grafo carregar de novo. `bigsound status`
 mostra uma linha `fault:` com o módulo, e a janela mostra **Sem
 processamento** com **Recarregar**.
 
+Com a janela fechada, o serviço avisa por uma notificação da área de
+trabalho, **Processamento de áudio**: "Um módulo falhou em um dispositivo: o
+som dele toca sem parte do processamento." Ela vem uma vez por módulo que
+falha, só com o processamento ligado, e não se repete enquanto a falha
+continua. Some sozinha quando nenhum módulo falha mais, e um clique nela abre
+a janela. Com a janela aberta não há notificação: a própria janela mostra a
+falha.
+
 Para carregar o grafo de novo, use **Recarregar**, ou desligue e ligue o
 processamento:
 
@@ -101,18 +109,54 @@ Se a falha volta, relate o problema com a saída de `bigsound doctor`.
 - se o WirePlumber carregou a configuração do BigSound; sem ela nenhum
   dispositivo é processado, e o doutor sugere
   `systemctl --user restart wireplumber.service`;
+- se o PipeWire e o WirePlumber carregam plugins LADSPA num grafo: sem o
+  arquivo `filter-graph/libspa-filter-graph-plugin-ladspa.so` na pasta de
+  plugins SPA que cada um usa (`/usr/lib/spa-0.2` no BigLinux e no Arch),
+  nenhum dispositivo é processado, e o doutor pede para instalar o pacote
+  `pipewire-audio`;
 - se o grafo do dispositivo em uso rodou com os controles do perfil, ou
   quais controles ficaram diferentes, e se o dispositivo toca sem o grafo;
-- se algum módulo falhou, e de quais controles.
+- se algum módulo falhou, e de quais controles;
+- com o processamento ligado, cada dispositivo processado (as saídas ALSA e
+  Bluetooth), numa linha.
 
-Cada linha começa com `ok` ou `problem`. O comando termina com código 1
-quando encontra um problema; a [referência da linha de
-comando](linha-de-comando.md#código-de-saída) lista os códigos.
+A linha de um dispositivo que toca diz o formato em que ele foi aberto, as
+falhas de som (*dropouts*: ciclos que o PipeWire não completou a tempo,
+ouvidos como cortes) desde que ele começou a tocar e a carga do processamento
+de áudio (*DSP load*: quanto do tempo de cada ciclo o grafo usou):
+
+```text
+ok       device Áudio interno Estéreo analógico [alsa_output.pci-0000_00_1f.3.analog-stereo]: S32LE, 2 channels, 48000 Hz; 24 dropouts since it started, none during the check; DSP load 3 %
+```
+
+Para medir, o doutor roda `pw-top --batch-mode --iterations 5`, que leva
+uns 2 segundos, e só quando algum dispositivo processado toca. Falhas antigas
+não são um problema: começar a tocar, trocar a taxa de amostragem ou um
+momento de máquina ocupada já passado deixam algumas. A linha vira `problem`
+quando a contagem cresce durante a medida, porque cada falha a mais é um
+corte no som agora. Um dispositivo parado aparece como `asleep, nothing to
+measure`.
+
+As duas primeiras linhas não são conferências: dizem as versões e o
+sistema, para quem for ajudar.
+
+```text
+version  BigSound 0.7.3, PipeWire 1.6.10, WirePlumber 0.5.18
+system   BigLinux, Linux 7.2.15-2-big, desktop KDE
+```
+
+`system` traz o `PRETTY_NAME` de `/etc/os-release`, a versão do kernel e
+a variável `XDG_CURRENT_DESKTOP`. Depois delas, cada linha começa com `ok`
+ou `problem`. O comando termina com código 1 quando encontra um problema; a
+[referência da linha de comando](linha-de-comando.md#código-de-saída)
+lista os códigos.
 
 ## Relatar um problema
 
 Abra uma issue em <https://github.com/big-comm/bigsound/issues> com o modelo
-do dispositivo de som e a saída destes dois comandos:
+do dispositivo de som e a saída destes dois comandos. A de `bigsound doctor`
+já traz as versões, o sistema e os nomes dos seus dispositivos de som, e
+nada mais da sua máquina.
 
 ```sh
 bigsound doctor

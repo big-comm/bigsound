@@ -1,7 +1,11 @@
 //! `bigsound doctor`: read-only checks of what makes BigSound process the
-//! sound, one line each, `ok` or `problem`.
+//! sound, one line each, `ok` or `problem`, under two lines naming the
+//! versions and the system, so the output is a support report as it is.
 
 // allow-noisy-log: the report of `bigsound doctor` is its output.
+
+mod devices;
+mod measurement;
 
 use crate::State;
 use std::ffi::{CStr, CString};
@@ -205,42 +209,61 @@ fn process_env(pid: u64, name: &str) -> Option<String> {
 
 /// How long `pw-dump` may take: a stalled PipeWire must not hang the doctor.
 const PW_DUMP_TIMEOUT: Duration = Duration::from_secs(5);
-/// What `pw-dump` may print, the bound the daemon gives the same tool.
-const PW_DUMP_LIMIT: usize = 4 * 1024 * 1024;
-const PW_DUMP_ERROR_LIMIT: usize = 64 * 1024;
+/// What a tool may print on stdout, the bound the daemon gives `pw-dump`.
+const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
+const ERROR_LIMIT: usize = 64 * 1024;
 
-/// The objects `pw-dump` reports, or a problem saying why not.
-fn pw_dump() -> Result<Vec<serde_json::Value>, String> {
-    let mut child = Command::new("pw-dump")
-        .arg("-N")
+/// What `program` prints on stdout, run with `args`, untranslated, within
+/// `timeout` and [`OUTPUT_LIMIT`]; an error, prefixed with the program, when
+/// it does not start, fails, or passes either bound. Every program the doctor
+/// starts goes through here.
+fn tool_output(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the owner of every program the doctor starts"
+    )]
+    let mut command = Command::new(program);
+    let mut child = command
+        .args(args)
         .env("LC_ALL", "C")
+        .env_remove("LANGUAGE")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("pw-dump: {e}"))?;
-    let stdout = capture_pipe(child.stdout.take().expect("piped stdout"), PW_DUMP_LIMIT);
-    let stderr = capture_pipe(
-        child.stderr.take().expect("piped stderr"),
-        PW_DUMP_ERROR_LIMIT,
-    );
-    let deadline = Instant::now() + PW_DUMP_TIMEOUT;
-    let received =
-        captured_by(&stdout, deadline).and_then(|out| Ok((out, captured_by(&stderr, deadline)?)));
+        .map_err(|e| format!("{program}: {e}"))?;
+    let stdout = capture_pipe(child.stdout.take().expect("piped stdout"), OUTPUT_LIMIT);
+    let stderr = capture_pipe(child.stderr.take().expect("piped stderr"), ERROR_LIMIT);
+    let deadline = Instant::now() + timeout;
+    let received = captured_by(&stdout, deadline, timeout)
+        .and_then(|out| Ok((out, captured_by(&stderr, deadline, timeout)?)));
     if received.is_err() {
         // It may still run, blocked on a full pipe or a silent server. An
         // error here means it already exited, which `wait` collects.
         let _ = child.kill();
     }
-    let status = child.wait().map_err(|e| format!("pw-dump: {e}"))?;
-    let (stdout, stderr) = received.map_err(|e| format!("pw-dump: {e}"))?;
+    let status = child.wait().map_err(|e| format!("{program}: {e}"))?;
+    let (stdout, stderr) = received.map_err(|e| format!("{program}: {e}"))?;
     if !status.success() {
         return Err(format!(
-            "pw-dump: {}",
-            String::from_utf8_lossy(&stderr).trim()
+            "{program}: {}",
+            printable(String::from_utf8_lossy(&stderr).trim())
         ));
     }
+    Ok(stdout)
+}
+
+/// The objects `pw-dump` reports, or a problem saying why not.
+fn pw_dump() -> Result<Vec<serde_json::Value>, String> {
+    let stdout = tool_output("pw-dump", &["-N"], PW_DUMP_TIMEOUT)?;
     serde_json::from_slice(&stdout).map_err(|e| format!("pw-dump: {e}"))
+}
+
+/// `text` from another program without C0 and C1 control characters, as the
+/// daemon sends its own: an escape sequence printed to a terminal can rewrite
+/// earlier lines or set the clipboard.
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// What `pipe` delivers until it closes, read on a thread of its own so
@@ -263,12 +286,14 @@ fn capture_pipe(
     rx
 }
 
+/// What `rx` delivers before `deadline`, which is `timeout` after the start.
 fn captured_by(
     rx: &Receiver<Result<Vec<u8>, String>>,
     deadline: Instant,
+    timeout: Duration,
 ) -> Result<Vec<u8>, String> {
     rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| format!("no answer within {} s", PW_DUMP_TIMEOUT.as_secs()))?
+        .map_err(|_| format!("no answer within {} s", timeout.as_secs()))?
 }
 
 /// The process ids of PipeWire and WirePlumber, which host the graphs of
@@ -348,6 +373,64 @@ fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json:
             report.problem(&format!(
                 "{host}'s LADSPA path ({search}) leaves out {}",
                 outside.join(", ")
+            ));
+        }
+    }
+}
+
+/// What lets a filter graph load LADSPA plugins, under the SPA plugin
+/// directory. BigSound's graph is one; Arch and BigLinux ship it in
+/// `pipewire-audio`.
+const LADSPA_SUPPORT: &str = "filter-graph/libspa-filter-graph-plugin-ladspa.so";
+/// Every PipeWire process loads it, so its folder is the SPA plugin
+/// directory the process uses: `SPA_PLUGIN_DIR`, or the one it was built for.
+const SPA_SUPPORT: &str = "/support/libspa-support.so";
+/// What `/proc/<pid>/maps` may hold; a process maps a few thousand files.
+const MAPS_LIMIT: u64 = 4 * 1024 * 1024;
+
+/// The SPA plugin directory in a process's `/proc/<pid>/maps`.
+fn spa_plugin_dir(maps: &str) -> Option<PathBuf> {
+    maps.lines().find_map(|line| {
+        let (_, path) = line.split_at(line.find('/')?);
+        // A library replaced on disk since the process loaded it.
+        let path = path.strip_suffix(" (deleted)").unwrap_or(path);
+        path.strip_suffix(SPA_SUPPORT).map(PathBuf::from)
+    })
+}
+
+/// Whether PipeWire and WirePlumber can load a LADSPA plugin into a filter
+/// graph, looked up where each process loads its SPA plugins from.
+fn check_ladspa_support(report: &mut Report, dump: &[serde_json::Value]) {
+    for (host, pid) in hosts(dump) {
+        let mut maps = String::new();
+        let read = std::fs::File::open(format!("/proc/{pid}/maps"))
+            .and_then(|file| file.take(MAPS_LIMIT).read_to_string(&mut maps));
+        let plugin_dir = match read {
+            Ok(_) => spa_plugin_dir(&maps),
+            Err(e) => {
+                report.problem(&format!(
+                    "{host}: where it loads its plugins from is unknown: {e}"
+                ));
+                continue;
+            }
+        };
+        let Some(plugin_dir) = plugin_dir else {
+            report.problem(&format!(
+                "{host}: where it loads its plugins from is unknown: no {SPA_SUPPORT} loaded"
+            ));
+            continue;
+        };
+        let support = plugin_dir.join(LADSPA_SUPPORT);
+        if support.is_file() {
+            report.ok(&format!(
+                "{host} can load LADSPA plugins: {}",
+                support.display()
+            ));
+        } else {
+            report.problem(&format!(
+                "{host} cannot load LADSPA plugins, so no device is processed: {} is missing; \
+                 install pipewire-audio (sudo pacman -S pipewire-audio)",
+                support.display()
             ));
         }
     }
@@ -477,11 +560,74 @@ fn check_files(report: &mut Report) -> Option<PathBuf> {
     drop_in
 }
 
+/// What `PRETTY_NAME` says in an os-release file, without its quotes.
+fn pretty_name(os_release: &str) -> Option<String> {
+    let value = os_release
+        .lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))?
+        .trim();
+    let unquoted = ['"', '\'']
+        .iter()
+        .find_map(|quote| value.strip_prefix(*quote)?.strip_suffix(*quote))
+        .unwrap_or(value);
+    Some(printable(unquoted)).filter(|name| !name.is_empty())
+}
+
+/// The versions of PipeWire and WirePlumber in `dump`: the server's core
+/// and WirePlumber's client.
+fn versions(dump: &[serde_json::Value]) -> (Option<String>, Option<String>) {
+    let mut pipewire = None;
+    let mut wireplumber = None;
+    for object in dump {
+        let props = &object["info"]["props"];
+        match object["type"].as_str() {
+            Some("PipeWire:Interface:Core") => {
+                pipewire = object["info"]["version"].as_str().map(printable);
+            }
+            Some("PipeWire:Interface:Client")
+                if props["application.process.binary"] == "wireplumber" =>
+            {
+                wireplumber = props["application.version"].as_str().map(printable);
+            }
+            _ => {}
+        }
+    }
+    (pipewire, wireplumber)
+}
+
+/// What a support request needs before any check: the versions of BigSound,
+/// PipeWire and WirePlumber, the system and the desktop.
+fn print_header(report: &mut Report, dump: Option<&[serde_json::Value]>) {
+    let unknown = || String::from("unknown");
+    let (pipewire, wireplumber) = dump.map(versions).unwrap_or_default();
+    report.print(format!(
+        "version  BigSound {}, PipeWire {}, WirePlumber {}",
+        env!("CARGO_PKG_VERSION"),
+        pipewire.unwrap_or_else(unknown),
+        wireplumber.unwrap_or_else(unknown)
+    ));
+    let read = |path: &str| std::fs::read_to_string(path).ok();
+    let system = read("/etc/os-release")
+        .or_else(|| read("/usr/lib/os-release"))
+        .and_then(|text| pretty_name(&text))
+        .unwrap_or_else(unknown);
+    let kernel = read("/proc/sys/kernel/osrelease")
+        .map(|release| printable(release.trim()))
+        .unwrap_or_else(unknown);
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .map(|desktop| printable(&desktop))
+        .unwrap_or_else(|_| unknown());
+    report.print(format!(
+        "system   {system}, Linux {kernel}, desktop {desktop}"
+    ));
+}
+
 /// Runs every check; fails once one found a problem.
 pub async fn run() -> ExitCode {
     let mut report = Report::default();
-    let drop_in = check_files(&mut report);
     let dump = pw_dump();
+    print_header(&mut report, dump.as_deref().ok());
+    let drop_in = check_files(&mut report);
     if let Err(e) = &dump {
         report.problem(e);
     }
@@ -489,8 +635,16 @@ pub async fn run() -> ExitCode {
     if let Some(drop_in) = &drop_in {
         check_plugins(&mut report, drop_in, dump.as_deref());
     }
+    if let Some(dump) = &dump {
+        check_ladspa_support(&mut report, dump);
+    }
     match crate::state().await {
-        Ok(state) => check_state(&mut report, &state, dump.as_deref()),
+        Ok(state) => {
+            check_state(&mut report, &state, dump.as_deref());
+            if let (true, Some(dump)) = (state.enabled, &dump) {
+                devices::check_devices(&mut report, dump);
+            }
+        }
         Err(e) => report.problem(&format!("daemon: {e:#}")),
     }
     report.exit_code()
@@ -577,9 +731,12 @@ mod tests {
     fn pipe_capture_stops_past_limit() {
         let deadline = Instant::now() + Duration::from_secs(1);
         let at_limit = capture_pipe(std::io::Cursor::new(vec![b'x'; 4]), 4);
-        assert_eq!(captured_by(&at_limit, deadline), Ok(vec![b'x'; 4]));
+        assert_eq!(
+            captured_by(&at_limit, deadline, Duration::from_secs(1)),
+            Ok(vec![b'x'; 4])
+        );
         let past_limit = capture_pipe(std::io::Cursor::new(vec![b'x'; 5]), 4);
-        assert!(captured_by(&past_limit, deadline).is_err());
+        assert!(captured_by(&past_limit, deadline, Duration::from_secs(1)).is_err());
     }
 
     #[test]
@@ -635,6 +792,57 @@ mod tests {
                 "{case}: no line names {fact:?} in {:?}",
                 report.lines
             );
+        }
+    }
+
+    /// Lines in the shape of `/proc/<pid>/maps` (proc(5)): the path is the
+    /// last field, after five that hold no `/`.
+    #[test]
+    fn plugin_dir_from_maps() {
+        let support = "7f00-7f10 r-xp 00000000 00:1f 4242   ";
+        let cases = [
+            (
+                format!("{support}/usr/lib/spa-0.2/support/libspa-support.so"),
+                Some("/usr/lib/spa-0.2"),
+            ),
+            (
+                format!(
+                    "7f00-7f10 r--p 00000000 00:1f 1 /usr/lib/libc.so.6\n\
+                     {support}/opt/my spa/support/libspa-support.so (deleted)"
+                ),
+                Some("/opt/my spa"),
+            ),
+            (
+                format!("{support}/usr/lib/spa-0.2/support/libspa-journal.so"),
+                None,
+            ),
+            (
+                String::from("7f00-7f10 rw-p 00000000 00:00 0   [heap]"),
+                None,
+            ),
+            (String::new(), None),
+        ];
+        for (maps, expected) in cases {
+            assert_eq!(spa_plugin_dir(&maps), expected.map(PathBuf::from), "{maps}");
+        }
+    }
+
+    /// Oracle: os-release(5), whose values may be quoted either way.
+    #[test]
+    fn system_name_from_os_release() {
+        let cases = [
+            (
+                "NAME=\"BigLinux\"\nPRETTY_NAME=\"BigLinux 2026\"\n",
+                Some("BigLinux 2026"),
+            ),
+            ("PRETTY_NAME='Arch Linux'", Some("Arch Linux")),
+            ("PRETTY_NAME=Arch", Some("Arch")),
+            ("PRETTY_NAME=\"\"", None),
+            ("PRETTY_NAME=\"a\u{1b}]52;c;bad\u{7}\"", Some("a]52;c;bad")),
+            ("NAME=Arch", None),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(pretty_name(text).as_deref(), expected, "{text:?}");
         }
     }
 }

@@ -28,6 +28,7 @@
 //!   commands;
 //! - `classify`: who is recording, and what;
 //! - `route`: volumes and the card routes that keep them;
+//! - `format`: the sample format, channels and rate a node runs at;
 //! - `profile`: the jobs a card can do;
 //! - `bluetooth_codec`: the codec a Bluetooth card sends its sound in;
 //! - `pod`: the SPA pod shapes every param is written in and read from;
@@ -38,6 +39,7 @@
 
 mod bluetooth_codec;
 mod classify;
+mod format;
 mod graph;
 mod meter;
 mod pod;
@@ -50,6 +52,7 @@ mod xorshift;
 
 pub use bluetooth_codec::BluetoothCodec;
 pub use classify::{Origin, Recording};
+pub use format::AudioFormat;
 pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
