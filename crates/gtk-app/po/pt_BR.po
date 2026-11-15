@@ -1357,3 +1357,6 @@ msgstr "Juntar os dois lados"
 
 msgid "With the voice highlighted, it plays on the device in use"
 msgstr "Com a voz destacada, toca no aparelho em uso"
+
+msgid "Audio processing"
+msgstr "Processamento de áudio"
