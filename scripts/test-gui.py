@@ -340,6 +340,8 @@ def wheel_over_slider():
             box = node.get_extents(Atspi.CoordType.WINDOW)
             return left + box.x + box.width // 2, top + box.y + box.height // 2
 
+        # A device's volume near the top: the TV's channels can fill the view.
+        scroll_to(next(node for node in accessibles(None, 'slider') if node.get_name().startswith('Volume de')))
         name = wait_for(volume_in_view, 'a volume in view').get_name()
         volume, scrolled = value(name), page.get_current_value()
         keys.move(*centre(accessible(name, 'slider')))
