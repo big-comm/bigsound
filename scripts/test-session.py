@@ -394,7 +394,10 @@ def check_faults_and_doctor(s):
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',
                  'ok       WirePlumber can load LADSPA plugins: ',
-                 f'[{NULL}]: graph live with the controls of'):
+                 f'[{NULL}]: graph live with the controls of',
+                 # The null device plays silence, and pw-top measures it.
+                 (f'[{NULL}]: F32P, 2 channels, 48000 Hz; 0 dropouts since it started, none during the check; '
+                  'DSP load ')):
         assert line in doctor.stdout, doctor.stdout
     assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
     print('Doctor:\n' + doctor.stdout.rstrip())

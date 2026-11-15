@@ -3,6 +3,9 @@
 
 // allow-noisy-log: the report of `bigsound doctor` is its output.
 
+mod devices;
+mod measurement;
+
 use crate::State;
 use std::ffi::{CStr, CString};
 use std::io::Read;
@@ -572,7 +575,12 @@ pub async fn run() -> ExitCode {
         check_ladspa_support(&mut report, dump);
     }
     match crate::state().await {
-        Ok(state) => check_state(&mut report, &state, dump.as_deref()),
+        Ok(state) => {
+            check_state(&mut report, &state, dump.as_deref());
+            if let (true, Some(dump)) = (state.enabled, &dump) {
+                devices::check_devices(&mut report, dump);
+            }
+        }
         Err(e) => report.problem(&format!("daemon: {e:#}")),
     }
     report.exit_code()
