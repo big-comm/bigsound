@@ -418,13 +418,12 @@ fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
 /// Intensidade: the slider and the typed percentage, and their value.
 fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
     let intensity = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 0.0);
-    let scale = gtk::Scale::builder()
-        .adjustment(&intensity)
-        .draw_value(false)
-        .hexpand(true)
-        .width_request(120)
-        .valign(gtk::Align::Center)
-        .build();
+    let scale = crate::scale::page_scale(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
+    scale.set_adjustment(&intensity);
+    scale.set_draw_value(false);
+    scale.set_hexpand(true);
+    scale.set_width_request(120);
+    scale.set_valign(gtk::Align::Center);
     let name = tr("Intensity of the voice highlighting of the programs");
     scale.update_property(&[gtk::accessible::Property::Label(&name)]);
     let value = number_label();

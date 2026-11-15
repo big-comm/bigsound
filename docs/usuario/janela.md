@@ -18,6 +18,12 @@ O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
 preset…**, **Exportar preset…** e **Sobre o BigSound**. Os atalhos de
 teclado estão no [README](../../README.md#uso).
 
+A roda do mouse sobre uma barra rola a página, para que descer por uma
+página de volumes não mude o que passa embaixo do ponteiro. A barra só
+responde à roda quando tem o foco do teclado, depois de um clique nela ou de
+chegar a ela com `Tab`. As setas do teclado e os leitores de tela mudam a
+barra como sempre.
+
 A janela abre na hora e acompanha o serviço do BigSound sem consultas
 periódicas: uma mudança feita pelo terminal, ou um dispositivo conectado,
 aparece assim que acontece. Se uma alteração falha, a janela mostra o erro e

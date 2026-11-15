@@ -30,6 +30,8 @@
 //! - `audio`, `mixer`, `naming`, `choices`: the PipeWire graph on the main
 //!   loop, the mixer strip every volume is drawn with, how devices read,
 //!   and dropdowns whose choices can be unavailable;
+//! - `scale`: every slider, which leaves the mouse wheel to the page
+//!   unless it has the focus;
 //! - `programs`, `mpris`: Programas and what media players say they play;
 //! - `devices`, `cards`: Saída and Entrada, and Placas e perfis.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
@@ -55,6 +57,7 @@ mod presets;
 mod processing;
 mod programs;
 mod running;
+mod scale;
 mod targets;
 mod window;
 
