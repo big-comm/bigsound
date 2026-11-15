@@ -21,6 +21,22 @@ systemctl --user status bigsound-daemon.service
 journalctl --user -u bigsound-daemon -n 50
 ```
 
+## Não sai som
+
+O cartão do topo de **Qualidade do som** diz por que não há som quando o
+computador vê o motivo: nenhum aparelho de som, uma placa desligada, nada
+conectado onde a saída toca, a saída no mudo ou em 0 %, ou o único
+programa que toca no mudo. Cada motivo vem com o botão que resolve, e a
+[janela](janela.md#qualidade-do-som) lista todos. Sem nenhum desses
+motivos, com nada tocando, o cartão diz **Tudo certo · nada tocando agora**.
+
+Para saber se o som chega até você, use **Testar o som**, na faixa da saída
+em uso em Saída, ou no cartão quando ele mostra um motivo: ele toca um som
+curto, em volume moderado, e pergunta **Você ouviu o som?**. Se você
+responde **Não** e o computador não vê motivo nenhum, ele está mesmo
+tocando: confira a TV, a caixa ou o fone, se estão ligados e com o volume
+aberto, ou use **Tentar outro aparelho**.
+
 ## Sem som numa saída ou entrada
 
 Uma placa faz um trabalho de cada vez, o perfil, e o perfil decide quais
@@ -171,9 +187,28 @@ journalctl --user -u bigsound-daemon -n 50
 ```
 
 Sem terminal, **Relatório de diagnóstico…** no menu principal da janela
-roda o mesmo `bigsound doctor`. Enquanto ele confere, uns 2 segundos e até
-uns 11, a janela continua respondendo. O relatório aparece num diálogo com o
-resumo em cima ("Nenhum problema encontrado" ou quantos problemas o doutor
-achou) e o texto inteiro, que **Copiar** leva para a área de transferência.
-Se o doutor não roda, ou termina de outro jeito, o diálogo diz por quê.
-Fechar o diálogo antes do fim interrompe a conferência.
+roda `bigsound doctor --json`, as mesmas conferências num objeto que a
+janela lê (veja [O relatório em
+JSON](linha-de-comando.md#o-relatório-em-json)). Enquanto ele confere, uns 2
+segundos e até uns 11, a janela continua respondendo. O diálogo mostra em
+cima **Tudo certo com o som** ou quantos pontos há para conferir ("2
+pontos para conferir") e, embaixo, cada ponto numa frase em português.
+Quando a janela tem como resolver, a frase vem com um botão:
+
+| Conferência | O botão |
+|---|---|
+| `daemon.pipewire-error`, `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
+| `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o WirePlumber** |
+
+Depois do botão a janela confere de novo; **Conferir de novo** também roda
+a conferência outra vez. O WirePlumber leva um instante para voltar
+depois de reiniciado, e uma conferência feita antes disso ainda mostra o
+problema. Uma conferência que a janela não conhece aparece com a linha do
+doutor, em inglês.
+
+O relatório em texto, igual ao de `bigsound doctor`, fica em **Ver detalhes
+técnicos**, e **Copiar** o leva para a área de transferência. Os dois
+mostram a sua pasta pessoal como `~`, então o texto pode ser colado numa
+issue sem o seu nome de usuário. Se o doutor não roda, ou termina de outro
+jeito, o diálogo diz por quê e abre os detalhes. Fechar o diálogo antes do
+fim interrompe a conferência.

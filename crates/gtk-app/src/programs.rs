@@ -46,10 +46,14 @@ fn voice_usable(state: &State) -> bool {
 /// One section of a route menu: its heading and its choices.
 type Section = (Option<String>, Vec<Choice>);
 
-/// The choices of a route menu for `nodes`, each named by the label of
-/// `what` with `{device}`, or by its name alone. Two devices of one kind
+/// The choices of a route menu for `nodes`, each named by the label `what`
+/// gives it, with `{device}`, or by its name alone. Two devices of one kind
 /// read apart by their product.
-fn device_choices(graph: &Graph, nodes: &[&Node], what: Option<&str>) -> Vec<Choice> {
+fn device_choices(
+    graph: &Graph,
+    nodes: &[&Node],
+    what: impl Fn(&Node) -> Option<String>,
+) -> Vec<Choice> {
     let namings: Vec<_> = nodes.iter().map(|node| naming(graph, node)).collect();
     nodes
         .iter()
@@ -66,7 +70,8 @@ fn device_choices(graph: &Graph, nodes: &[&Node], what: Option<&str>) -> Vec<Cho
                 naming.name.clone()
             };
             Choice {
-                label: what.map_or_else(|| name.clone(), |what| what.replace("{device}", &name)),
+                label: what(node)
+                    .map_or_else(|| name.clone(), |what| what.replace("{device}", &name)),
                 icons: naming.icons,
                 node: node.name.clone(),
             }
@@ -93,24 +98,26 @@ fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section>
         let inputs = crate::devices::devices(graph, NodeKind::Source);
         sections.push((
             Some(tr("Microphones")),
-            device_choices(graph, &inputs, None),
+            device_choices(graph, &inputs, |_| None),
         ));
         let outputs: Vec<&Node> = crate::devices::devices(graph, NodeKind::Sink)
             .into_iter()
             .filter(|sink| graph.has_monitor(sink.id))
             .collect();
-        let what = if running::recorded_unprocessed(state) {
-            tr("What plays on {device} (without BigSound's adjustments)")
-        } else {
-            tr("What plays on {device}")
+        let what = |output: &Node| {
+            Some(if running::recorded_unprocessed(state, &output.name) {
+                tr("What plays on {device} (without BigSound's adjustments)")
+            } else {
+                tr("What plays on {device}")
+            })
         };
         sections.push((
             Some(tr("What plays")),
-            device_choices(graph, &outputs, Some(&what)),
+            device_choices(graph, &outputs, what),
         ));
     } else {
         let outputs = crate::devices::devices(graph, NodeKind::Sink);
-        sections.push((None, device_choices(graph, &outputs, None)));
+        sections.push((None, device_choices(graph, &outputs, |_| None)));
     }
     sections
 }
@@ -131,7 +138,7 @@ fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
 /// The programs playing: their own streams, without the filters and
 /// loopbacks that play what others played, BigSound's own nodes, or
 /// notification sounds, which Sons do sistema stands for. Oldest first.
-fn playing(graph: &Graph) -> Vec<&Node> {
+pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
     let mut found: Vec<&Node> = graph
         .nodes()
         .filter(|node| {
@@ -770,6 +777,11 @@ impl Programs {
         let pid = node.process_id?;
         self.players
             .of_process(pid, node.media_name.as_deref().unwrap_or_default())
+    }
+
+    /// What the program playing `node` is called, as its strip names it.
+    pub fn name_of(&self, node: &Node) -> String {
+        program_name(node, self.player_of(node).as_ref())
     }
 
     /// Follow the media players while the page is in view, and forget

@@ -49,8 +49,10 @@ Para compilar e instalar a partir do código, veja
 
 1. Use o som normalmente. Com o processamento ligado, o padrão, o dispositivo
    em uso já toca pelo BigSound.
-2. Abra **BigSound** no menu de aplicativos. A página **Processamento de
-   áudio** mostra o dispositivo processado e para que ele está otimizado.
+2. Abra **BigSound** no menu de aplicativos. A página **Qualidade do som**
+   mostra o dispositivo processado e para que ele está otimizado. Quando
+   não há som por um motivo que o computador vê, como o aparelho no mudo
+   ou o volume em 0 %, ela diz o motivo e oferece o botão que resolve.
 3. Troque de alto-falante ou fone no menu de som do sistema, como sempre. O
    BigSound aplica o perfil do novo dispositivo na hora.
 4. Ajuste o resultado em **Ajustes rápidos**, **Ajustes avançados** e
@@ -58,7 +60,12 @@ Para compilar e instalar a partir do código, veja
 5. Em **Programas**, mude o volume e o dispositivo de cada programa, e ligue
    **Voz** para limpar a voz de um programa ou aba.
 6. Em **Saída**, **Entrada** e **Placas de som**, ajuste volumes por
-   canal, conector, atraso, formatos, perfis e codecs.
+   canal, conector, atraso, formatos, perfis e codecs. **Testar o som**, na
+   saída em uso, toca um som curto e pergunta se você ouviu.
+
+Para gravar ou transmitir com um aparelho, escolha **Som original (sem
+ajustes)** em **Otimizado para**: o BigSound deixa o som daquele aparelho
+como está, sem atraso.
 
 Para ouvir sem processamento, desligue o interruptor no topo de
 **Qualidade do som**. A cadeia sai de todos os dispositivos na hora,

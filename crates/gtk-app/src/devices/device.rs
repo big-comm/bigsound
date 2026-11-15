@@ -5,13 +5,14 @@ use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
 use crate::controls::{self, number_label, typed_number, Unit};
-use crate::daemon::Command;
+use crate::daemon::{Command, State, HEADPHONE};
+use crate::hearing::{tone_on, Hearing};
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon, Naming};
+use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{
     AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
-    TEST_TONE_NODE,
 };
 use gtk::glib;
 use gtk::prelude::*;
@@ -125,6 +126,14 @@ pub(super) struct Device {
     sound_format: gtk::Label,
     /// "Parece um fone?", on outputs.
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
+    /// "Testar o som", on outputs, shown on the one in use.
+    hearing: Option<Rc<Hearing>>,
+    /// "Alto demais", latched while the page's mark of this device is set.
+    clip: gtk::Button,
+    /// Whether the device takes the mark: an input, or the output in use
+    /// playing Som original. After BigSound's limiter nothing reaches full
+    /// scale, so a processed output never would.
+    clips: Cell<bool>,
     updating: Cell<bool>,
 }
 
@@ -247,6 +256,53 @@ fn more_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Image) {
     strip.tools.append(&more);
     strip.add_word(&word);
     (more, icon)
+}
+
+/// Whether `node` is the output in use playing Som original, as the
+/// daemon's `state` says: it does only of the device in use.
+fn plays_original(node: &Node, in_use: bool, state: &State) -> bool {
+    in_use && state.profile == ORIGINAL && state.device == node.name
+}
+
+/// Whether `node` takes the "Alto demais" mark: an input, or the output in
+/// use playing Som original. A processed output never reaches full scale:
+/// BigSound's limiter holds it under its ceiling.
+fn takes_clip_mark(node: &Node, in_use: bool, state: &State) -> bool {
+    node.kind == NodeKind::Source || plays_original(node, in_use, state)
+}
+
+/// "Alto demais", hidden until the sound reaches full scale, and its word.
+fn clip_mark() -> (gtk::Button, gtk::Label) {
+    let word = gtk::Label::new(Some(&tr("Too loud")));
+    let content = gtk::Box::builder().spacing(4).build();
+    content.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+    content.append(&word);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .tooltip_text(tr("The sound is distorting; turn the volume down"))
+        .css_classes(["flat", "tool", "clip-mark"])
+        .build();
+    (button, word)
+}
+
+/// The tools before ⌄ on the strip of a device of `page`: "Alto demais",
+/// and on an output "Testar o som", shown on the one in use, with its
+/// question and reply under the strip.
+fn mark_and_test(strip: &Strip, page: &Devices) -> (gtk::Button, Option<Rc<Hearing>>) {
+    let (clip, clip_word) = clip_mark();
+    strip.tools.append(&clip);
+    strip.add_word(&clip_word);
+    let hearing = (page.kind == NodeKind::Sink).then(|| {
+        let hearing = Hearing::new(&page.audio, &page.program_name);
+        hearing.test.set_visible(false);
+        strip.tools.append(&hearing.test);
+        strip.add_word(&hearing.word);
+        strip.after.append(&hearing.answer);
+        hearing
+    });
+    (clip, hearing)
 }
 
 /// What the formats are, over their checks.
@@ -375,6 +431,7 @@ impl Device {
         let node = Rc::new(Cell::new(0));
         let strip = device_strip(&page.audio, &node, output);
         let (radio, tile) = lead(&strip, &page.radios);
+        let (clip, hearing) = mark_and_test(&strip, page);
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
 
@@ -419,6 +476,9 @@ impl Device {
             formats_group,
             sound_format,
             prompt,
+            hearing,
+            clip,
+            clips: Cell::new(false),
             updating: Cell::new(false),
         });
         device.connect(page);
@@ -457,6 +517,17 @@ impl Device {
                 }));
                 more.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
             }
+        });
+        // A click clears "Alto demais" until the sound reaches full scale
+        // again.
+        let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
+        self.clip.connect_clicked(move |_| {
+            let (Some(device), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
+                return;
+            };
+            page.reset_clip(device.node.get());
+            device.show_clip(false);
+            device.radio.grab_focus();
         });
         self.connect_details(&page.audio);
         self.connect_prompt(page);
@@ -561,7 +632,10 @@ impl Device {
                 let Some(client) = client.upgrade() else {
                     return;
                 };
-                match client.call(vec![Command::Headphone(name, true)]).await {
+                match client
+                    .call(vec![Command::DeviceKind(name, HEADPHONE)])
+                    .await
+                {
                     Ok(()) => crate::announce(
                         &radio,
                         &tr("{device}: optimized for headphones").replace("{device}", &shown),
@@ -605,8 +679,25 @@ impl Device {
         self.radio.grab_focus();
     }
 
-    /// Show `node` as `graph` has it; `in_use` marks the default device.
-    pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, asks: bool) {
+    /// Whether this is the device in use, as its radio shows.
+    pub(super) fn in_use(&self) -> bool {
+        self.radio.is_active()
+    }
+
+    /// Whether the device takes the "Alto demais" mark.
+    pub(super) fn clips(&self) -> bool {
+        self.clips.get()
+    }
+
+    /// Show "Alto demais" while the page's mark is set.
+    pub(super) fn show_clip(&self, marked: bool) {
+        self.clip.set_visible(marked);
+    }
+
+    /// Show `node` as `graph` has it; `in_use` marks the default device,
+    /// which the daemon's `state` describes.
+    pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, state: &State) {
+        let asks = state.asks_headphones && state.device == node.name;
         self.updating.set(true);
         self.node.set(node.id);
         node.name.clone_into(&mut self.node_name.borrow_mut());
@@ -622,14 +713,28 @@ impl Device {
             self.radio.set_active(in_use);
         }
         self.strip.tag.set_visible(in_use);
-        self.strip.show(graph.volume_of(node.id));
-        let tone = graph.nodes().any(|other| {
-            other.name == TEST_TONE_NODE
-                && node.serial.is_some_and(|serial| {
-                    other.target.as_deref() == Some(serial.to_string().as_str())
-                })
+        // The daemon says which profile only of the device in use.
+        let original = plays_original(node, in_use, state);
+        self.strip.tag.set_text(&if original {
+            tr("In use · Original sound")
+        } else {
+            tr("In use")
         });
-        self.strip.tone(tone);
+        self.strip.show(graph.volume_of(node.id));
+        self.strip.tone(tone_on(graph, node));
+        self.clips.set(takes_clip_mark(node, in_use, state));
+        let mark = tr("Too loud on {device}").replace("{device}", &naming.name);
+        self.clip
+            .update_property(&[gtk::accessible::Property::Label(&mark)]);
+        if let Some(hearing) = &self.hearing {
+            hearing.test.set_visible(in_use);
+            hearing
+                .test
+                .update_property(&[gtk::accessible::Property::Label(
+                    &tr("Test the sound on {device}").replace("{device}", &naming.name),
+                )]);
+            hearing.show(graph, in_use.then_some(node));
+        }
         let has = self.show_details(graph, node, &naming.name);
         self.show_format(node, &naming.name);
         self.show_more(has, &naming.name);
@@ -776,5 +881,40 @@ mod tests {
             assert_eq!(format_text(Some(&format)), expected);
         }
         assert_eq!(format_text(None), "none, nothing playing");
+    }
+
+    /// Which strips take "Alto demais". Oracle: plan v2, inputs and Som
+    /// original outputs only, the daemon's profile being that of the device
+    /// in use.
+    #[test]
+    fn clip_mark_on_inputs_and_original() {
+        let device = |kind, name: &str| Node {
+            kind,
+            name: name.into(),
+            ..Node::default()
+        };
+        let speakers = device(NodeKind::Sink, "alsa_output.speakers");
+        let tv = device(NodeKind::Sink, "alsa_output.tv");
+        let microphone = device(NodeKind::Source, "alsa_input.microphone");
+        let state = |profile: &str| State {
+            profile: profile.into(),
+            device: "alsa_output.speakers".into(),
+            ..State::default()
+        };
+        let cases = [
+            (&microphone, false, "BigSound", true),
+            (&speakers, true, "BigSound", false),
+            (&speakers, true, ORIGINAL, true),
+            (&speakers, false, ORIGINAL, false),
+            (&tv, true, ORIGINAL, false),
+        ];
+        for (node, in_use, profile, marked) in cases {
+            assert_eq!(
+                takes_clip_mark(node, in_use, &state(profile)),
+                marked,
+                "{} in use {in_use} with {profile}",
+                node.name
+            );
+        }
     }
 }

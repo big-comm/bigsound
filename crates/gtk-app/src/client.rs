@@ -291,6 +291,12 @@ impl Client {
         daemon::import_profile_file(&self.connected()?, file).await
     }
 
+    /// Restart WirePlumber through systemd, on the daemon's connection.
+    /// systemd queues the restart: WirePlumber runs again a moment later.
+    pub async fn restart_wireplumber(&self) -> zbus::Result<()> {
+        daemon::restart_wireplumber(self.connected()?.connection()).await
+    }
+
     fn present(&self, state: &State) {
         let ui = self.ui();
         (ui.sync)(state);
@@ -376,11 +382,7 @@ pub fn restart_wireplumber(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>
     };
     let widget = widget.clone().upcast::<gtk::Widget>();
     glib::spawn_future_local(async move {
-        let restarted = match client.connected() {
-            Ok(proxy) => daemon::restart_wireplumber(proxy.connection()).await,
-            Err(error) => Err(error),
-        };
-        if let Err(error) = restarted {
+        if let Err(error) = client.restart_wireplumber().await {
             show_error(
                 &widget,
                 &tr("Could not restart WirePlumber"),

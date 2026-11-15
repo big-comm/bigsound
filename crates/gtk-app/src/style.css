@@ -16,7 +16,9 @@
 .status-word { font-size: 1.3rem; font-weight: 800; }
 .status-note { font-size: 0.91em; font-weight: 700; }
 .status-actions { margin-top: 4px; }
-.status-actions button { padding: 2px 10px; min-height: 26px; font-size: 0.91em; font-weight: 700; }
+.status-actions button, button.status-fix { padding: 2px 10px; min-height: 26px; font-size: 0.91em; font-weight: 700; }
+/* Why there is no sound: the one warm colour of the card. */
+.problem-note image { color: @warning_color; }
 
 banner.error { --banner-color: var(--error-bg-color); }
 
@@ -130,3 +132,8 @@ list.mixer > label.placeholder, list.mixer > row > label.placeholder { padding: 
 /* Placas a conferir: the card, why it gives no sound, and Usar under it. */
 .notice-row { padding: 12px; }
 .notice-link { margin-top: 6px; padding: 0; }
+/* "Você ouviu o som?" under the test, its answers large pills. */
+.hearing { margin: 6px 0 4px; }
+.hearing-question > label { margin-right: 6px; }
+/* "Alto demais": the sound reached full scale, until clicked. */
+button.tool.clip-mark { color: @error_color; }

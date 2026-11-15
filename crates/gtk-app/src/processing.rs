@@ -2,19 +2,26 @@
 //! in use and what it is optimized for, the depth and the quick
 //! adjustments, and the way into the advanced settings.
 mod card;
+mod kind_prompt;
 mod target_tiles;
 
 use card::StatusCard;
+use kind_prompt::KindPrompt;
 use target_tiles::{tile, Targets, Tile};
 
+use crate::audio::Audio;
 use crate::client::{send, Client};
 use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
+use crate::devices;
+use crate::hearing::Hearing;
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
+use crate::silence::{self, ProgramName, Said};
 use crate::targets;
 use crate::{icon_tile, n, tr};
+use bigsound_audio::{Graph, NodeKind};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -41,9 +48,12 @@ fn depths() -> [(String, String); 4] {
     ]
 }
 
-/// The icon of the device in use: the kind Automático takes it for.
+/// The icon of the device in use: the kind Automático takes it for. Som
+/// original says nothing of the kind.
 pub fn device_icon(state: &State) -> gio::ThemedIcon {
-    match targets::of_profile(&state.auto_profile) {
+    match targets::of_profile(&state.auto_profile)
+        .filter(|target| target.profile != targets::ORIGINAL)
+    {
         Some(target) => target.icon(),
         None if state.device_bluetooth => {
             gio::ThemedIcon::from_names(&["bluetooth-symbolic", "bluetooth-active-symbolic"])
@@ -61,10 +71,13 @@ pub struct Processing {
     /// Whether the settings differ from the optimization's, which the
     /// card's "You changed these settings." shows.
     modified: Cell<bool>,
-    prompt: adw::PreferencesGroup,
-    prompt_optimize: gtk::Button,
-    prompt_dismiss: gtk::Button,
+    /// "Parece um fone?" and "Você usa este aparelho para gravar ou
+    /// transmitir?".
+    prompts: [KindPrompt; 2],
     off_note: adw::PreferencesGroup,
+    /// Why the depth, the quick adjustments and the advanced settings are
+    /// unavailable while the device plays Som original.
+    original_note: gtk::Box,
     settings: gtk::Box,
     targets: Targets,
     presets: RefCell<Vec<Tile>>,
@@ -75,6 +88,8 @@ pub struct Processing {
     /// to be let go.
     scales: Vec<gtk::Scale>,
     more: adw::PreferencesGroup,
+    /// The row into Ajustes avançados, unavailable while Som original plays.
+    advanced: adw::ActionRow,
     /// The person picked Escolher and has not chosen a tile yet: the
     /// daemon still plays Automático's pick.
     choosing: Cell<bool>,
@@ -83,41 +98,21 @@ pub struct Processing {
     /// The device in use as the graph names it, with its product; the
     /// daemon's description until a reading has it.
     device_line: RefCell<Option<String>>,
+    /// Why there is no sound, as the last reading of the graph said it.
+    said: RefCell<Option<Said>>,
+    /// Whether a reading of the graph was checked for a silence: before
+    /// one, and while PipeWire is away, nothing is all good.
+    checked: Cell<bool>,
+    audio: Weak<Audio>,
+    program_name: ProgramName,
     state: Rc<RefCell<State>>,
     presets_dialogs: Rc<Presets>,
     client: Weak<Client>,
     updating: Rc<Cell<bool>>,
 }
 
-/// "Parece um fone?" while the Bluetooth device in use may be one: the
-/// group, Optimize for headphones and Dismiss.
-fn headphone_prompt() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
-    let row = adw::ActionRow::builder()
-        .title(tr("Looks like headphones?"))
-        .subtitle(tr("Recognized as a Bluetooth speaker"))
-        .build();
-    row.add_prefix(&icon_tile(&gio::ThemedIcon::new(
-        "audio-headphones-symbolic",
-    )));
-    let optimize = gtk::Button::builder()
-        .label(tr("Optimize for headphones"))
-        .valign(gtk::Align::Center)
-        .css_classes(["suggested-action"])
-        .build();
-    let dismiss = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular"])
-        .build();
-    row.add_suffix(&optimize);
-    row.add_suffix(&dismiss);
-    let group = adw::PreferencesGroup::builder().visible(false).build();
-    group.add(&row);
-    (group, optimize, dismiss)
-}
-
-/// The note that the settings wait for processing to be on.
-fn off_note() -> adw::PreferencesGroup {
+/// A note of `text` over settings that wait for something.
+pub fn info_note(text: &str) -> gtk::Box {
     let note = gtk::Box::builder()
         .spacing(8)
         .css_classes(["off-note"])
@@ -131,17 +126,31 @@ fn off_note() -> adw::PreferencesGroup {
     );
     note.append(
         &gtk::Label::builder()
-            .label(tr(
-                "Turn processing on to choose the optimization and the other settings.",
-            ))
+            .label(text)
             .wrap(true)
             .xalign(0.0)
             .build(),
     );
+    note
+}
+
+/// The note that the settings wait for processing to be on.
+fn off_note() -> adw::PreferencesGroup {
+    let note = info_note(&tr(
+        "Turn processing on to choose the optimization and the other settings.",
+    ));
     // A hidden group keeps no room between its neighbours.
     let group = adw::PreferencesGroup::builder().visible(false).build();
     group.add(&note);
     group
+}
+
+/// Why the settings of a device playing Som original are unavailable: the
+/// daemon refuses to change them.
+pub fn original_note() -> gtk::Box {
+    let note = info_note(&tr("This device plays the original sound."));
+    note.set_visible(false);
+    note
 }
 
 /// The four depth values, named `title` for a screen reader.
@@ -238,25 +247,36 @@ fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) 
     (quick, scales)
 }
 
-/// Otimizado para and the depth in one group, and the box that holds them.
-/// Off, they stay in sight, insensitive, so the choice still shows.
+/// Otimizado para and the depth in one group, with the note between them
+/// while Som original holds the depth: the group, the box that holds them
+/// and the note. Off, they stay in sight, insensitive, so the choice still
+/// shows.
 fn settings_group(
     targets: &adw::PreferencesGroup,
     depth: &adw::PreferencesGroup,
-) -> (adw::PreferencesGroup, gtk::Box) {
+) -> (adw::PreferencesGroup, gtk::Box, gtk::Box) {
     let settings = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
         .build();
+    let original = original_note();
     settings.append(targets);
+    settings.append(&original);
     settings.append(depth);
     let group = adw::PreferencesGroup::new();
     group.add(&settings);
-    (group, settings)
+    (group, settings, original)
 }
 
-/// The way into Ajustes avançados.
-fn more_group() -> adw::PreferencesGroup {
+/// The banner of what keeps processing from running, with its fix.
+fn fault_banner() -> adw::Banner {
+    let banner = adw::Banner::builder().css_classes(["error"]).build();
+    banner.set_button_style(adw::BannerButtonStyle::Suggested);
+    banner
+}
+
+/// The way into Ajustes avançados, and its row.
+fn more_group() -> (adw::PreferencesGroup, adw::ActionRow) {
     let advanced = adw::ActionRow::builder()
         .title(tr("Advanced settings"))
         .activatable(true)
@@ -273,47 +293,42 @@ fn more_group() -> adw::PreferencesGroup {
     );
     let more = adw::PreferencesGroup::new();
     more.add(&advanced);
-    more
+    (more, advanced)
 }
 
 impl Processing {
     pub fn new(
         controls: &Controls,
         presets: &Rc<Presets>,
-        state: &Rc<RefCell<State>>,
+        (state, audio, program_name): (&Rc<RefCell<State>>, &Rc<Audio>, &ProgramName),
         client: &Weak<Client>,
         updating: &Rc<Cell<bool>>,
     ) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
-        let banner = adw::Banner::builder().css_classes(["error"]).build();
-        banner.set_button_style(adw::BannerButtonStyle::Suggested);
-        let status = StatusCard::new();
-        let status_group = adw::PreferencesGroup::new();
-        status_group.add(&status.list);
-        page.add(&status_group);
-        let (prompt, prompt_optimize, prompt_dismiss) = headphone_prompt();
-        page.add(&prompt);
+        let status = StatusCard::new(Hearing::new(&Rc::downgrade(audio), program_name));
+        page.add(&status.group);
+        // An answer gives the focus to the switch, as the question goes.
+        let prompts = KindPrompt::both(&page, client, state, status.power.upcast_ref());
         let off_note = off_note();
         page.add(&off_note);
         let targets = Targets::new();
         let (depth_group, depth, depth_hint) = depth_group();
-        let (settings_group, settings) = settings_group(&targets.group, &depth_group);
+        let (settings_group, settings, original_note) =
+            settings_group(&targets.group, &depth_group);
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
         page.add(&quick);
-        let more = more_group();
+        let (more, advanced) = more_group();
         page.add(&more);
-
         let processing = Rc::new(Processing {
             page,
-            banner,
+            banner: fault_banner(),
             status,
             running: Cell::new(Running::Off),
             modified: Cell::new(false),
-            prompt,
-            prompt_optimize,
-            prompt_dismiss,
+            prompts,
             off_note,
+            original_note,
             settings,
             targets,
             presets: RefCell::new(Vec::new()),
@@ -322,9 +337,14 @@ impl Processing {
             quick,
             scales: quick_scales,
             more,
+            advanced,
             choosing: Cell::new(false),
             revealing: RefCell::default(),
             device_line: RefCell::default(),
+            said: RefCell::default(),
+            checked: Cell::new(false),
+            audio: Rc::downgrade(audio),
+            program_name: program_name.clone(),
             state: state.clone(),
             presets_dialogs: presets.clone(),
             client: client.clone(),
@@ -345,7 +365,6 @@ impl Processing {
         }
         self.connect_status();
         self.connect_banner();
-        self.connect_prompt();
         self.connect_choices();
     }
 
@@ -390,6 +409,18 @@ impl Processing {
                 page.presets_dialogs.save(button.upcast_ref());
             }
         });
+        let weak = Rc::downgrade(self);
+        self.status.problem_fix.connect_clicked(move |button| {
+            let Some(page) = weak.upgrade() else {
+                return;
+            };
+            let fix = page.said.borrow().as_ref().map(|said| said.fix.clone());
+            if let Some(fix) = fix {
+                // An unmute takes the line away: the focus stays on the card.
+                page.status.power.grab_focus();
+                silence::apply(&fix, &page.audio, button);
+            }
+        });
     }
 
     /// The banner's button: restart WirePlumber, or turn processing off and
@@ -408,47 +439,6 @@ impl Processing {
             send(&page.client, banner, Command::Enabled(false));
             if enabled {
                 send(&page.client, banner, Command::Enabled(true));
-            }
-        });
-    }
-
-    /// Optimize for headphones and Dismiss answer "Parece um fone?".
-    fn connect_prompt(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.prompt_optimize.connect_clicked(move |button| {
-            if let Some(page) = weak.upgrade() {
-                let (device, name) = {
-                    let state = page.state.borrow();
-                    (state.device.clone(), state.device_description.clone())
-                };
-                let client = page.client.clone();
-                let power = page.status.power.clone();
-                let widget = button.clone();
-                glib::spawn_future_local(async move {
-                    let Some(client) = client.upgrade() else {
-                        return;
-                    };
-                    power.grab_focus();
-                    match client.call(vec![Command::Headphone(device, true)]).await {
-                        Ok(()) => crate::announce(
-                            &power,
-                            &tr("{device}: optimized for headphones").replace("{device}", &name),
-                        ),
-                        Err(error) => crate::show_error(
-                            &widget,
-                            &tr("Could not optimize for headphones"),
-                            &crate::cause(&error),
-                        ),
-                    }
-                });
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.prompt_dismiss.connect_clicked(move |button| {
-            if let Some(page) = weak.upgrade() {
-                let device = page.state.borrow().device.clone();
-                send(&page.client, button, Command::DismissKindPrompt(device));
-                page.status.power.grab_focus();
             }
         });
     }
@@ -552,13 +542,14 @@ impl Processing {
                 .tooltip_text(&options)
                 .build();
             menu.update_property(&[gtk::accessible::Property::Label(&options)]);
-            let (child, caption) = tile(
+            let tile = tile(
+                name,
                 &gio::ThemedIcon::new(targets::PRESET_ICON),
                 name,
                 &tr("Preset saved by you"),
                 Some(menu.upcast_ref()),
             );
-            child.insert_action_group(
+            tile.child.insert_action_group(
                 "tile",
                 Some(&self.presets_dialogs.tile_actions(name, &menu)),
             );
@@ -570,13 +561,9 @@ impl Processing {
                     menu.popup();
                 }
             });
-            child.add_controller(click);
-            self.targets.presets_box.append(&child);
-            presets.push(Tile {
-                profile: name.clone(),
-                child,
-                caption,
-            });
+            tile.child.add_controller(click);
+            self.targets.presets_box.append(&tile.child);
+            presets.push(tile);
         }
         focused
     }
@@ -628,22 +615,25 @@ impl Processing {
         let device_known = !state.device.is_empty();
         self.device_line.replace(device_line);
         self.show_card(state);
-        self.prompt
-            .set_visible(state.asks_headphones && device_known);
-        self.prompt_optimize
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Optimize {device} for headphones")
-                    .replace("{device}", &state.device_description),
-            )]);
-        let dismiss = tr("Dismiss: {device} is not headphones")
-            .replace("{device}", &state.device_description);
-        self.prompt_dismiss.set_tooltip_text(Some(&dismiss));
-        self.prompt_dismiss
-            .update_property(&[gtk::accessible::Property::Label(&dismiss)]);
+        for prompt in &self.prompts {
+            prompt.show(state);
+        }
         self.off_note.set_visible(!state.enabled);
         self.settings.set_sensitive(state.enabled && device_known);
         self.quick.set_visible(state.enabled);
         self.more.set_visible(state.enabled);
+        // The daemon refuses every write but the choice of optimization
+        // while the device plays Som original.
+        let original = state.profile == targets::ORIGINAL;
+        self.original_note
+            .set_visible(original && state.enabled && device_known);
+        self.depth.set_sensitive(!original);
+        // A screen reader hears a slider disabled only when the slider
+        // itself is insensitive.
+        for scale in &self.scales {
+            scale.set_sensitive(!original);
+        }
+        self.advanced.set_sensitive(!original);
 
         self.show_targets(state);
         self.show_tiles(state);
@@ -677,13 +667,58 @@ impl Processing {
         }
     }
 
+    /// Check a reading of the graph, or that there is none, for why there
+    /// is no sound, and show it; the sound test follows the output in use.
+    pub fn show_graph(&self, graph: Option<&Graph>) {
+        if let Some(graph) = graph {
+            let in_use = graph.default_sink().filter(|sink| {
+                devices::devices(graph, NodeKind::Sink)
+                    .iter()
+                    .any(|output| output.id == sink.id)
+            });
+            self.status.hearing.show(graph, in_use);
+        } else {
+            self.status.hearing.reset();
+        }
+        let graph = graph.filter(|graph| silence::described(graph));
+        let said = graph.and_then(|graph| {
+            silence::silence(graph).map(|silence| silence.say(graph, &*self.program_name))
+        });
+        if *self.said.borrow() == said && self.checked.get() == graph.is_some() {
+            return;
+        }
+        self.said.replace(said);
+        self.checked.set(graph.is_some());
+        let running = self.running.get();
+        self.status.word.set_text(&running.word(self.all_clear()));
+        self.show_problem();
+        self.status.describe();
+    }
+
+    /// Whether a reading of the graph was checked and nothing in it
+    /// explains a silence.
+    pub fn all_clear(&self) -> bool {
+        self.checked.get() && self.said.borrow().is_none()
+    }
+
+    /// Why there is no sound, with its fix, on the card.
+    fn show_problem(&self) {
+        let said = self.said.borrow();
+        self.status.problem.set_visible(said.is_some());
+        if let Some(said) = said.as_ref() {
+            self.status.problem_text.set_text(&said.sentence);
+            silence::label_fix(&self.status.problem_fix, said);
+        }
+    }
+
     /// The status card: what processing does now, the device, and whether
     /// the settings are the optimization's.
     fn show_card(&self, state: &State) {
         let running = Running::of(state);
         self.running.set(running);
         self.show_banner(state, running);
-        self.status.word.set_text(&running.word());
+        self.status.word.set_text(&running.word(self.all_clear()));
+        self.show_problem();
         if running.blocked() {
             self.status
                 .tile
@@ -720,8 +755,14 @@ impl Processing {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Back to the default of {target}").replace("{target}", &target),
             )]);
+        self.status
+            .original
+            .set_visible(running == Running::Original);
         self.status.held.set_visible(
-            matches!(running, Running::Live | Running::Waiting) && state.device_bluetooth,
+            matches!(
+                running,
+                Running::Live | Running::Waiting | Running::Original
+            ) && state.device_bluetooth,
         );
     }
 
@@ -743,7 +784,7 @@ impl Processing {
                 self.targets.auto_row.set_title(&automatic.title());
                 self.targets
                     .auto_row
-                    .set_tooltip_text(Some(&automatic.subtitle()));
+                    .set_tooltip_text(Some(&automatic.subtitle(state.device_bluetooth)));
             }
             None => {
                 self.targets.auto_icon.set_from_gicon(&device_icon(state));
@@ -765,6 +806,9 @@ impl Processing {
         self.targets
             .presets_box
             .set_visible(!state.user_profiles.is_empty());
+        for (tile, target) in self.targets.tiles.iter().zip(&targets::TARGETS) {
+            tile.describe(&target.subtitle(state.device_bluetooth));
+        }
         let presets = self.presets.borrow();
         for tile in self.targets.tiles.iter().chain(presets.iter()) {
             tile.caption.set_visible(tile.profile == state.auto_profile);

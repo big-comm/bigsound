@@ -900,8 +900,8 @@ msgstr "Processar o áudio"
 msgid "You changed these settings."
 msgstr "Você mudou estes ajustes."
 
-msgid "Maximum volume limited so this Bluetooth device does not distort."
-msgstr "Volume máximo limitado para este aparelho Bluetooth não distorcer."
+msgid "Bluetooth: the maximum volume is limited and the sound arrives a little late. To play or record live, use a cable."
+msgstr "Bluetooth: o volume máximo é limitado e o som chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo."
 
 msgid "Recognized as a Bluetooth speaker"
 msgstr "Reconhecido como caixa Bluetooth"
@@ -991,11 +991,26 @@ msgstr "Realce leve, sem atrapalhar soundbar ou receiver"
 msgid "Balanced enhancement for desktop, USB and other speakers"
 msgstr "Realce equilibrado para caixas de mesa, USB e outras"
 
-msgid "Neutral"
-msgstr "Neutro"
+msgid "Original sound (no adjustments)"
+msgstr "Som original (sem ajustes)"
 
-msgid "No enhancement; depth and adjustments start off"
-msgstr "Sem realce; profundidade e ajustes começam desligados"
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "O BigSound não mexe no som deste aparelho; sem atraso"
+
+msgid "No adjustments; only Bluetooth's protection against distortion stays"
+msgstr "Sem ajustes; fica só a proteção do Bluetooth contra distorção"
+
+msgid "Original sound"
+msgstr "Som original"
+
+msgid "No adjustments on this device, by your choice."
+msgstr "Sem ajustes neste aparelho, por sua escolha."
+
+msgid "This device plays the original sound."
+msgstr "Este aparelho toca o som original."
+
+msgid "In use · Original sound"
+msgstr "Em uso · Som original"
 
 msgid "Playing now"
 msgstr "Tocando agora"
@@ -1231,13 +1246,88 @@ msgstr "Copiado"
 msgid "Checking the sound installation…"
 msgstr "Conferindo a instalação do som…"
 
-msgid "No problem found"
-msgstr "Nenhum problema encontrado"
+msgid "All good with the sound"
+msgstr "Tudo certo com o som"
 
-msgid "{count} problem found"
-msgid_plural "{count} problems found"
-msgstr[0] "{count} problema encontrado"
-msgstr[1] "{count} problemas encontrados"
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "{count} ponto para conferir"
+msgstr[1] "{count} pontos para conferir"
+
+msgid "Points to check"
+msgstr "Pontos para conferir"
+
+msgid "See technical details"
+msgstr "Ver detalhes técnicos"
+
+msgid "Copies the technical details"
+msgstr "Copia os detalhes técnicos"
+
+msgid "Check again"
+msgstr "Conferir de novo"
+
+msgid "Your home folder is not set, so your own copies of the configuration were not checked."
+msgstr "A sua pasta pessoal não está definida, então as suas cópias da configuração não foram conferidas."
+
+msgid "BigSound's configuration is not installed."
+msgstr "A configuração do BigSound não está instalada."
+
+msgid "BigSound's processing script is not installed."
+msgstr "O script de processamento do BigSound não está instalado."
+
+msgid "An old copy of BigSound's processing script hides the current one."
+msgstr "Uma cópia antiga do script de processamento do BigSound esconde o atual."
+
+msgid "The script that highlights the voice is not installed."
+msgstr "O script que destaca a voz não está instalado."
+
+msgid "An old copy of the script that highlights the voice hides the current one."
+msgstr "Uma cópia antiga do script que destaca a voz esconde o atual."
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "Uma cópia antiga da configuração do BigSound esconde a atual."
+
+msgid "The sound server did not answer."
+msgstr "O servidor de som não respondeu."
+
+msgid "Part of BigSound's processing does not load."
+msgstr "Uma parte do processamento do BigSound não carrega."
+
+msgid "The sound server does not find part of BigSound's processing."
+msgstr "O servidor de som não encontra uma parte do processamento do BigSound."
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr "Falta o pacote pipewire-audio, então nenhum aparelho é processado."
+
+msgid "The BigSound service did not answer."
+msgstr "O serviço do BigSound não respondeu."
+
+msgid "The BigSound service running is out of date."
+msgstr "O serviço do BigSound em execução está desatualizado."
+
+msgid "The sound server did not take BigSound's last change."
+msgstr "O servidor de som não aceitou a última mudança do BigSound."
+
+msgid "Part of the processing failed, and the sound plays without it."
+msgstr "Uma parte do processamento falhou, e o som toca sem ela."
+
+msgid "The device in use plays without BigSound's adjustments."
+msgstr "O aparelho em uso toca sem os ajustes do BigSound."
+
+msgid "Some settings did not reach the device in use."
+msgstr "Alguns ajustes não chegaram ao aparelho em uso."
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr "Não deu para conferir se o aparelho em uso toca pelo BigSound."
+
+msgid "The device in use plays the original sound, yet BigSound's processing still runs on it."
+msgstr "O aparelho em uso toca o som original, mas o processamento do BigSound ainda roda nele."
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "Não deu para medir se o som está falhando."
+
+msgid "The sound of a device breaks up now."
+msgstr "O som de um aparelho está falhando agora."
 
 msgid "The diagnostic did not run: {cause}"
 msgstr "O diagnóstico não rodou: {cause}"
@@ -1357,3 +1447,111 @@ msgstr "Juntar os dois lados"
 
 msgid "With the voice highlighted, it plays on the device in use"
 msgstr "Com a voz destacada, toca no aparelho em uso"
+
+msgid "Do you record or stream with this device?"
+msgstr "Você usa este aparelho para gravar ou transmitir?"
+
+msgid "Recognized as a USB device"
+msgstr "Reconhecido como aparelho USB"
+
+msgid "Use the original sound"
+msgstr "Usar som original"
+
+msgid "Use the original sound on {device}"
+msgstr "Usar som original em {device}"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "Dispensar: {device} não é para gravar nem transmitir"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}: toca o som original"
+
+msgid "Could not use the original sound"
+msgstr "Não deu para usar o som original"
+
+msgid "All good · nothing playing now"
+msgstr "Tudo certo · nada tocando agora"
+
+msgid "Open Output"
+msgstr "Abrir Saída"
+
+msgid "Unmute"
+msgstr "Tirar do mudo"
+
+msgid "Unmute {name}"
+msgstr "Tirar {name} do mudo"
+
+msgid "No sound device found"
+msgstr "Nenhum aparelho de som encontrado"
+
+msgid "See sound cards"
+msgstr "Ver placas de som"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "Sem som: a placa de som {card} está desligada"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "Sem som: a placa de som {card} agora só grava"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr "Sem som: nada está conectado onde {device} toca"
+
+msgid "No sound: {device} is muted"
+msgstr "Sem som: {device} está no mudo"
+
+msgid "No sound: the volume is at 0%"
+msgstr "Sem som: o volume está em 0 %"
+
+msgid "{program} is muted"
+msgstr "{program} está no mudo"
+
+msgid "{state}: {device}. {problem}"
+msgstr "{state}: {device}. {problem}"
+
+msgid "Test the sound"
+msgstr "Testar o som"
+
+msgid "Test the sound on {device}"
+msgstr "Testar o som em {device}"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "Toca um som curto, em volume moderado"
+
+msgid "Did you hear the sound?"
+msgstr "Você ouviu o som?"
+
+msgid "Yes"
+msgstr "Sim"
+
+msgid "No"
+msgstr "Não"
+
+msgid "Yes, I heard the sound"
+msgstr "Sim, ouvi o som"
+
+msgid "No, I did not hear the sound"
+msgstr "Não, não ouvi o som"
+
+msgid "Playing a short sound on {device}"
+msgstr "Tocando um som curto em {device}"
+
+msgid "The computer is playing on {device} at {percent}%. Check that the TV, the speaker or the headphones are on and their volume is up."
+msgstr "O computador está tocando em {device} a {percent} %. Veja se a TV, a caixa ou o fone está ligado e com o volume aberto."
+
+msgid "Try another device"
+msgstr "Tentar outro aparelho"
+
+msgid "The test sound did not play on {device}."
+msgstr "O som de teste não tocou em {device}."
+
+msgid "Peak: {level} dBFS"
+msgstr "Pico: {level} dBFS"
+
+msgid "Too loud"
+msgstr "Alto demais"
+
+msgid "Too loud on {device}"
+msgstr "Alto demais em {device}"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "O som está distorcendo; abaixe o volume"

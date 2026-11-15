@@ -1,6 +1,7 @@
 //! What processing does now, as the status card and the sidebar say it
 //! from the daemon's keys, and what a failed module leaves undone.
 use crate::daemon::State;
+use crate::targets::ORIGINAL;
 use crate::tr;
 
 /// What processing does now, as the status card and the sidebar say it.
@@ -14,6 +15,9 @@ pub enum Running {
     Waiting,
     /// On, and the system output is not a sound card or Bluetooth device.
     NoDevice,
+    /// On, and the person chose Som original for the device in use: it
+    /// plays without BigSound's graph, a Bluetooth one with the limiter.
+    Original,
     /// On, and WirePlumber does not run BigSound's configuration, so no
     /// device is processed. Known from the voice state, which says so only
     /// once the daemon has read PipeWire and found the configuration
@@ -33,6 +37,9 @@ impl Running {
             Running::NotLoaded
         } else if state.device.is_empty() {
             Running::NoDevice
+        } else if state.profile == ORIGINAL {
+            // Before `live`: on Bluetooth the limiter's graph runs.
+            Running::Original
         } else if state.live {
             Running::Live
         } else {
@@ -40,13 +47,17 @@ impl Running {
         }
     }
 
-    /// The word of the status card.
-    pub fn word(self) -> String {
+    /// The word of the status card. Nothing playing is "all good" only
+    /// once the graph was read and nothing in it explains a silence:
+    /// `all_clear`.
+    pub fn word(self, all_clear: bool) -> String {
         match self {
             Running::Off => gettextrs::pgettext("processing", "Off"),
             Running::Live => tr("On"),
+            Running::Waiting if all_clear => tr("All good · nothing playing now"),
             Running::Waiting => tr("Nothing playing now"),
             Running::NoDevice => tr("No device processed"),
+            Running::Original => tr("Original sound"),
             Running::NotLoaded => tr("Stopped"),
             Running::Failed => tr("Failed"),
         }
@@ -58,12 +69,15 @@ impl Running {
     }
 }
 
-/// Whether a program recording what an output plays hears it without
-/// BigSound's adjustments: the one place that decides it for every output.
-/// The sound reaches a recorder before the output's graph processes it, so
-/// it holds for every output while processing is on.
-pub fn recorded_unprocessed(state: &State) -> bool {
-    state.enabled
+/// Whether a program recording what the output `device` (its `node.name`)
+/// plays hears it without BigSound's adjustments: the one place that
+/// decides it for every output. The sound reaches a recorder before the
+/// output's graph processes it, so it holds for every output while
+/// processing is on, except one that plays Som original: its recorders
+/// hear what it plays. The daemon says which profile only of the device
+/// in use.
+pub fn recorded_unprocessed(state: &State, device: &str) -> bool {
+    state.enabled && !(state.profile == ORIGINAL && state.device == device)
 }
 
 /// What the failure of `modules` (`bigloud`, `bigeq`...) leaves undone. The
@@ -142,6 +156,23 @@ mod tests {
                 },
                 Running::NoDevice,
             ),
+            // Som original runs no graph, or on Bluetooth the limiter's.
+            (
+                State {
+                    profile: ORIGINAL.into(),
+                    live: false,
+                    ..live()
+                },
+                Running::Original,
+            ),
+            (
+                State {
+                    profile: ORIGINAL.into(),
+                    device_bluetooth: true,
+                    ..live()
+                },
+                Running::Original,
+            ),
         ];
         for (state, running) in cases {
             assert_eq!(Running::of(&state), running, "{state:?}");
@@ -189,6 +220,40 @@ mod tests {
         ];
         for (state, running) in cases {
             assert_eq!(Running::of(&state), running, "{state:?}");
+        }
+    }
+
+    /// A recorder hears an output before its graph: unprocessed while
+    /// processing is on, except on the device in use playing Som original.
+    #[test]
+    fn recorders_hear_before_the_graph() {
+        let speakers = live();
+        let device = speakers.device.clone();
+        let original = State {
+            profile: ORIGINAL.into(),
+            ..live()
+        };
+        let off = State {
+            enabled: false,
+            ..live()
+        };
+        let cases = [
+            (&speakers, device.as_str(), true),
+            (&original, device.as_str(), false),
+            (
+                &original,
+                "alsa_output.usb-Interface-00.analog-stereo",
+                true,
+            ),
+            (&off, device.as_str(), false),
+        ];
+        for (state, output, unprocessed) in cases {
+            assert_eq!(
+                recorded_unprocessed(state, output),
+                unprocessed,
+                "{output} with {}",
+                state.profile
+            );
         }
     }
 

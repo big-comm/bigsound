@@ -62,6 +62,10 @@ pub struct State {
     /// Ask whether the Bluetooth device in use is a headphone.
     #[serde(with = "zbus::as_variant")]
     pub asks_headphones: bool,
+    /// Ask whether the person records or streams with the USB device in
+    /// use, which then plays Som original.
+    #[serde(with = "zbus::as_variant")]
+    pub asks_recording: bool,
     /// The modules (`bigloud`, `bigeq`...) of the plugin instances that
     /// failed and pass their audio through unprocessed, in any device's
     /// graph: the daemon cannot tell which.
@@ -109,6 +113,12 @@ pub struct VoiceStream {
     pub cleaned: bool,
 }
 
+/// The kinds `SetDeviceKind` takes: an output Automático treats as a
+/// headphone, or as one the person records or streams with, which plays
+/// Som original.
+pub const HEADPHONE: &str = "headphone";
+pub const RECORDING: &str = "recording";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Set(&'static str, f64),
@@ -118,9 +128,9 @@ pub enum Command {
     SaveProfile(String),
     RenameProfile(String, String),
     DeleteProfile(String),
-    /// An output's `node.name`, and whether Automático takes it for a
-    /// headphone.
-    Headphone(String, bool),
+    /// An output's `node.name`, and what Automático takes it for:
+    /// [`HEADPHONE`] or [`RECORDING`].
+    DeviceKind(String, &'static str),
     DismissKindPrompt(String),
     Enabled(bool),
     VoiceStream(u64, bool),
@@ -192,10 +202,7 @@ pub async fn run(proxy: &Proxy<'_>, command: Command) -> zbus::Result<()> {
         Command::SaveProfile(name) => proxy.call("SaveProfile", &(name,)).await,
         Command::RenameProfile(old, new) => proxy.call("RenameProfile", &(old, new)).await,
         Command::DeleteProfile(name) => proxy.call("DeleteProfile", &(name,)).await,
-        Command::Headphone(device, headphone) => {
-            let kind = if headphone { "headphone" } else { "" };
-            proxy.call("SetDeviceKind", &(device, kind)).await
-        }
+        Command::DeviceKind(device, kind) => proxy.call("SetDeviceKind", &(device, kind)).await,
         Command::DismissKindPrompt(device) => proxy.call("DismissKindPrompt", &(device,)).await,
         Command::Enabled(enabled) => proxy.call("SetEnabled", &(enabled,)).await,
         Command::VoiceStream(serial, on) => proxy.call("SetVoiceCleanup", &(serial, on)).await,

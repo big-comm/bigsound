@@ -8,9 +8,7 @@ adds test-routing.py's private audio session, XDG directories and the
 BigSound daemon, so nothing reaches the person's display or audio.
 """
 import argparse
-import functools
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -26,10 +24,18 @@ import gi
 
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi, GLib
-
-spec = importlib.util.spec_from_file_location('test_routing', Path(__file__).with_name('test-routing.py'))
-routing = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(routing)
+from gui_atspi import (
+    accessible,
+    accessibles,
+    click,
+    eis_input,
+    press,
+    pressed,
+    routing,
+    sensitive,
+    unnamed_controls,
+    wait_for,
+)
 
 APP_ID = 'com.bigcommunity.BigSound'
 SINK = 'alsa_output.fake_internal.analog-stereo'
@@ -37,83 +43,8 @@ SOURCE = 'alsa_input.fake_internal.analog-stereo'
 HDMI = 'alsa_output.fake_hdmi.hdmi-stereo'
 BLUETOOTH = 'bluez_output.fake_bluetooth.1'
 
-# An accessible or a graph object the page has not made yet raises one of
-# these; the wait goes on.
-wait_for = functools.partial(routing.wait_for, seconds=20, transient=(
-    OSError, ValueError, KeyError, AssertionError, RuntimeError, StopIteration, AttributeError))
-
 
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
-
-# A media player on the session bus, as MPRIS describes one, that plays a
-# stream from a child process, as a browser does. Its first track's cover is
-# a local file, its second's a web address; PlayPause flips its status,
-# Previous and Next move between the tracks, and each says so and writes its
-# name to a log. Arguments: the cover, the log, then the child's command.
-MEDIA_PLAYER = r'''
-import subprocess, sys
-from pathlib import Path
-from gi.repository import Gio, GLib
-
-XML = """<node>
-<interface name="org.mpris.MediaPlayer2">
-<property name="Identity" type="s" access="read"/>
-<property name="DesktopEntry" type="s" access="read"/>
-</interface>
-<interface name="org.mpris.MediaPlayer2.Player">
-<method name="PlayPause"/>
-<method name="Previous"/>
-<method name="Next"/>
-<property name="PlaybackStatus" type="s" access="read"/>
-<property name="Metadata" type="a{sv}" access="read"/>
-<property name="CanGoPrevious" type="b" access="read"/>
-<property name="CanGoNext" type="b" access="read"/>
-</interface></node>"""
-cover, log = Path(sys.argv[1]), Path(sys.argv[2])
-tracks = [('Faixa de teste', 'Álbum de teste', cover.as_uri()),
-          ('Segunda faixa', 'Ao vivo', 'https://example.com/capa.png')]
-state = {'status': 'Playing', 'track': 0}
-child = subprocess.Popen(sys.argv[3:])
-
-
-def player():
-    title, album, art = tracks[state['track']]
-    return {'PlaybackStatus': GLib.Variant('s', state['status']),
-            'Metadata': GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', title),
-                                               'xesam:artist': GLib.Variant('as', ['Banda']),
-                                               'xesam:album': GLib.Variant('s', album),
-                                               'mpris:artUrl': GLib.Variant('s', art)}),
-            'CanGoPrevious': GLib.Variant('b', state['track'] > 0),
-            'CanGoNext': GLib.Variant('b', state['track'] < len(tracks) - 1)}
-
-
-def get(connection, sender, path, interface, name):
-    if interface == 'org.mpris.MediaPlayer2':
-        return GLib.Variant('s', 'Rádio' if name == 'Identity' else 'radio-player')
-    return player()[name]
-
-
-def call(connection, sender, path, interface, method, parameters, invocation):
-    with log.open('a', encoding='utf-8') as calls:
-        calls.write(method + '\n')
-    if method == 'PlayPause':
-        state['status'] = 'Paused' if state['status'] == 'Playing' else 'Playing'
-    else:
-        state['track'] = max(0, min(len(tracks) - 1, state['track'] + (1 if method == 'Next' else -1)))
-    invocation.return_value(None)
-    connection.emit_signal(None, path, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
-                           GLib.Variant('(sa{sv}as)', ('org.mpris.MediaPlayer2.Player', player(), [])))
-
-
-bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-for interface in Gio.DBusNodeInfo.new_for_xml(XML).interfaces:
-    bus.register_object('/org/mpris/MediaPlayer2', interface, call, get, None)
-Gio.bus_own_name_on_connection(bus, 'org.mpris.MediaPlayer2.radio', Gio.BusNameOwnerFlags.NONE, None, None)
-loop = GLib.MainLoop()
-GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, lambda *_: loop.quit())
-GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: child.terminate() or False)
-loop.run()
-'''
 
 
 def write_cover(path):
@@ -140,63 +71,6 @@ def stand_in_microphone(work):
                                                  log=str(work / 'microphone/calls.log'), real=None))
     cli.chmod(0o755)
     return bin_dir
-
-
-def accessibles(name, role, showing=True):
-    """The app's elements named `name` (any name when it is None) with
-    `role`, only those on screen unless `showing` is false."""
-    desktop = Atspi.get_desktop(0)
-    stack = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
-    while stack:
-        node = stack.pop()
-        if node is None:
-            continue
-        try:
-            if showing and node.get_role() != Atspi.Role.APPLICATION \
-                    and not node.get_state_set().contains(Atspi.StateType.SHOWING):
-                continue
-            if name in (None, node.get_name()) and node.get_role_name() == role:
-                yield node
-            stack.extend(node.get_child_at_index(i) for i in range(node.get_child_count()))
-        except GLib.Error:
-            continue
-
-
-# A list item is read as its name: GTK names no row after its content.
-CONTROL_ROLES = {'button', 'toggle button', 'check box', 'radio button', 'switch', 'slider', 'spin button',
-                 'combo box', 'text', 'entry', 'link', 'menu item', 'list item'}
-
-
-def unnamed_controls():
-    """The controls and list items on screen that a screen reader would
-    announce without a name, each under its nearest named ancestor."""
-    found = []
-    for role in CONTROL_ROLES:
-        for node in accessibles('', role):
-            ancestor = node.get_parent()
-            while ancestor is not None and not ancestor.get_name():
-                ancestor = ancestor.get_parent()
-            found.append(f'{role} under {ancestor.get_role_name()} {ancestor.get_name()!r}' if ancestor else role)
-    return found
-
-
-def accessible(name, role, showing=True):
-    return next(accessibles(name, role, showing), None)
-
-
-def press(name, role, showing=True):
-    """Act on the element as a screen reader does. An AdwSwitchRow and its
-    switch share a name; the switch is the one with the action."""
-    def actionable():
-        return next((node for node in accessibles(name, role, showing)
-                     if node.get_action_iface() and node.get_action_iface().get_n_actions()), None)
-    node = wait_for(actionable, name)
-    assert node.get_action_iface().do_action(0), name
-
-
-def pressed(name, role):
-    node = accessible(name, role)
-    return node is not None and node.get_state_set().contains(Atspi.StateType.PRESSED)
 
 
 def mixer_pages(run, view, shot):
@@ -285,31 +159,6 @@ def mixer_pages(run, view, shot):
     captures.append(shot('output-test'))
     wait_for(lambda: not tone(), 'tone over')
     return captures
-
-
-def eis_input():
-    """Real keyboard and pointer input into the hidden session through its
-    compositor's EIS: the libei client of the tooling gui-run comes from."""
-    path = (Path(os.environ.get('BIGAGENTS_TOOLS', Path.home() / '.agents'))
-            / 'skills/linux-ui-a11y/scripts/eis_input.py')
-    if not path.is_file():
-        raise SystemExit(f'{path} is missing: the wheel check sends real input through it')
-    found = importlib.util.spec_from_file_location('eis_input', path)
-    module = importlib.util.module_from_spec(found)
-    found.loader.exec_module(module)
-    return module
-
-
-def click(node):
-    """Click the middle of `node` with the real pointer, for a control
-    that offers a screen reader no action. The compositor centres the
-    window."""
-    frame = next(accessibles(None, 'frame')).get_extents(Atspi.CoordType.WINDOW)
-    box = node.get_extents(Atspi.CoordType.WINDOW)
-    with eis_input().Keyboard() as keys:
-        width, height = keys.screen()
-        keys.click((width - frame.width) // 2 + box.x + box.width // 2,
-                   (height - frame.height) // 2 + box.y + box.height // 2)
 
 
 def wheel_over_slider():
@@ -530,8 +379,7 @@ def programs_page(run, view, shot, start, work):
     # A player whose stream plays from its child, a game with no player and
     # a program recording the microphone. The stream names itself after its
     # binary, so the strip takes the player's own name, Rádio.
-    player = work / 'media-player.py'
-    player.write_text(MEDIA_PLAYER)
+    player = Path(__file__).with_name('fake-media-player.py')
     cover, calls = work / 'capa.png', work / 'player-calls.log'
     write_cover(cover)
     zero = ['--raw', '--rate', '48000', '--channels', '2', '/dev/zero']
@@ -669,10 +517,23 @@ def device_format(run, view):
 
 
 def diagnostic_report(shot):
-    """Relatório de diagnóstico in the main menu: bigsound doctor's report
-    in a dialog, its summary counting the problem lines, and Copiar."""
+    """Relatório de diagnóstico in the main menu: bigsound doctor --json said
+    in plain words, its summary counting the problems, a row per point to
+    check, and the doctor's text report behind Ver detalhes técnicos, which
+    Copiar copies."""
     press('Menu principal', 'toggle button')
     press('Relatório de diagnóstico…', 'button')
+
+    def summary():
+        for label in accessibles(None, 'label'):
+            name = label.get_name()
+            if name == 'Tudo certo com o som' or name.endswith((' ponto para conferir', ' pontos para conferir')):
+                return name
+        return None
+
+    def details():
+        return next((node for role in ('button', 'toggle button')
+                     for node in accessibles('Ver detalhes técnicos', role)), None)
 
     def report_text():
         text = accessible('Relatório de diagnóstico', 'text').get_text_iface()
@@ -680,16 +541,24 @@ def diagnostic_report(shot):
         return shown if shown.startswith('version') else None
 
     # The doctor takes a few seconds, up to about eleven.
-    text = routing.wait_for(report_text, 'the report', seconds=30, transient=(AttributeError, GLib.Error))
-    problems = sum(line.startswith('problem  ') for line in text.splitlines())
-    summary = ('Nenhum problema encontrado' if problems == 0 else
-               f"{problems} {'problema encontrado' if problems == 1 else 'problemas encontrados'}")
-    assert accessible(summary, 'label'), summary
+    said = routing.wait_for(summary, 'the summary', seconds=30, transient=(AttributeError, GLib.Error))
+    # The text report waits behind its expander.
+    assert accessible('Relatório de diagnóstico', 'text') is None, 'the details open at first'
+    assert wait_for(details, 'Ver detalhes técnicos').get_action_iface().do_action(0), 'Ver detalhes técnicos'
+    text = wait_for(report_text, 'the details open')
+    lines = text.splitlines()
+    assert lines[1].startswith('system   ') and all(line.startswith(('ok       ', 'problem  ')) for line in lines[2:])
+    problems = sum(line.startswith('problem  ') for line in lines)
+    expected = ('Tudo certo com o som' if problems == 0 else
+                f"{problems} {'ponto para conferir' if problems == 1 else 'pontos para conferir'}")
+    assert said == expected, (said, text)
+    rows = accessible('Pontos para conferir', 'list')
+    assert (rows.get_child_count() if rows and problems else 0) == problems, (problems, text)
     captures = [shot('report')]
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')
-    wait_for(lambda: accessible('Relatório de diagnóstico', 'text') is None, 'the report closed')
+    wait_for(lambda: accessible('Relatório de diagnóstico', 'text', showing=False) is None, 'the report closed')
     return captures
 
 
@@ -779,11 +648,14 @@ def processing_pages(gui, work):
     for page in ('Qualidade do som', 'Programas', 'Saída', 'Entrada', 'Placas de som'):
         assert accessible(page, 'list item'), page
     wait_for(lambda: accessible('Placas de som', 'list item').get_description() == '3 placas', 'the cards row described')
-    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Nada tocando agora',
-             'the first row says nothing plays')
+    # Nothing plays, and nothing in the graph explains a silence.
+    idle = 'Tudo certo · nada tocando agora'
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == idle,
+             'the first row says all is good and nothing plays')
     # The status card is read with its state word and the device, as shown.
     wait_for(lambda: accessible('Estado do processamento', 'list item').get_description()
-             == 'Nada tocando agora: Alto-falantes · Realtek ALC257', 'the status card described')
+             == f'{idle}: Alto-falantes · Realtek ALC257', 'the status card described')
+    assert accessible('Testar o som', 'button') is None, 'the sound test on the card with no problem'
     # Volume uniforme says what it does; "compressor" only in its tooltip.
     assert accessible('Deixa falas baixas e cenas altas num volume parecido', 'label', showing=False)
     captures = [shot('processing')]
@@ -828,6 +700,138 @@ def processing_pages(gui, work):
     cli('profile', 'apply', 'BigSound')
     cli('profile', 'delete', 'Rock & Roll')
     time.sleep(1)
+    return captures
+
+
+def som_original(gui):
+    """Som original chosen for the speakers: its tile, the status card,
+    the sidebar and the Saída tag say it, and the depth, the quick sliders
+    and the advanced settings wait; then back to BigSound."""
+    cli, view, shot = gui.cli, gui.view, gui.shot
+    view('processing-view')
+    cli('profile', 'apply', 'original')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Som original',
+             'the sidebar says Som original')
+    wait_for(lambda: accessible('Sem ajustes neste aparelho, por sua escolha.', 'label'), 'the card says it')
+    assert accessible('Estado do processamento', 'list item').get_description().startswith('Som original: ')
+    wait_for(lambda: accessible('Este aparelho toca o som original.', 'label'), 'why the settings wait')
+    for name in ('Grave', 'Clareza', 'Volume uniforme'):
+        assert not sensitive(name, 'slider'), name
+    assert not sensitive('Ajustes avançados', 'list item'), 'Ajustes avançados'
+    # The tile is chosen, with the words of a device that is not Bluetooth.
+    tile = next(node for role in ('list item', 'grid cell', 'table cell')
+                for node in accessibles('Som original (sem ajustes)', role, showing=False))
+    assert tile.get_description() == 'O BigSound não mexe no som deste aparelho; sem atraso', tile.get_description()
+    assert tile.get_state_set().contains(Atspi.StateType.SELECTED), 'the tile chosen'
+    captures = [shot('processing-original')]
+    view('output-view')
+    wait_for(lambda: accessible('Em uso · Som original', 'label'), 'the Saída tag')
+    view('processing-view')
+    cli('profile', 'apply', 'BigSound')
+    wait_for(lambda: sensitive('Grave', 'slider') and accessible('Este aparelho toca o som original.', 'label') is None,
+             'the sliders back with BigSound')
+    return captures
+
+
+def no_sound_causes(gui):
+    """The speakers muted and at 0 % from outside: the status card says
+    why there is no sound with its action, Tirar do mudo unmutes them, and
+    Abrir Saída gives the focus to their volume."""
+    run, view, shot = gui.run, gui.view, gui.shot
+
+    def muted():
+        return run(['pactl', 'get-sink-mute', SINK]).endswith('yes')
+
+    view('processing-view')
+    run(['pactl', 'set-sink-mute', SINK, '1'])
+    wait_for(lambda: accessible('Sem som: Alto-falantes está no mudo', 'label'), 'the speakers muted, said')
+    assert accessible('Estado do processamento', 'list item').get_description().endswith(
+        '. Sem som: Alto-falantes está no mudo')
+    assert accessible('Testar o som', 'button'), 'the sound test on the card'
+    captures = [shot('processing-muted')]
+    press('Tirar Alto-falantes do mudo', 'button')
+    wait_for(lambda: not muted() and accessible('Sem som: Alto-falantes está no mudo', 'label') is None,
+             'Tirar do mudo unmuted the speakers')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Tudo certo · nada tocando agora',
+             'all good again')
+    before = run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip()
+    run(['pactl', 'set-sink-volume', SINK, '0%'])
+    # The number and its unit stay on one line.
+    zero = 'Sem som: o volume está em 0\N{NO-BREAK SPACE}%'
+    wait_for(lambda: accessible(zero, 'label'), 'the volume at 0 %, said')
+    press('Abrir Saída', 'button')
+    wait_for(lambda: accessible('Volume de Alto-falantes', 'slider').get_state_set()
+             .contains(Atspi.StateType.FOCUSED), 'Abrir Saída focused the volume')
+    run(['pactl', 'set-sink-volume', SINK, before])
+    view('processing-view')
+    wait_for(lambda: accessible(zero, 'label') is None, 'the volume back')
+    return captures
+
+
+def sound_test(gui):
+    """Testar o som on the speakers in Saída: a tone stream plays on them,
+    then "Você ouviu o som?". Sim puts the test back at rest; Não, with
+    nothing in the graph to explain it, says what the computer does, and
+    Tentar outro aparelho gives the focus to another device."""
+    run, view, shot = gui.run, gui.view, gui.shot
+
+    def tone():
+        found = json.loads(run(['pw-dump']))
+        names = {o['id']: o['info']['props'].get('node.name') for o in found if o['type'].endswith('Node')}
+        return any(o['type'].endswith('Link') and names.get(o['info']['output-node-id']) == 'bigsound.test-tone'
+                   and names.get(o['info']['input-node-id']) == SINK for o in found)
+
+    view('output-view')
+    test = 'Testar o som em Alto-falantes'
+    button = accessible(test, 'button')
+    assert 'Toca um som curto, em volume moderado' in (button.get_description(), button.get_help_text()), test
+    press(test, 'button')
+    wait_for(tone, 'the tone plays on the speakers')
+    wait_for(lambda: accessible('Você ouviu o som?', 'label'), 'the question after the tone')
+    press('Sim, ouvi o som', 'button')
+    wait_for(lambda: accessible('Você ouviu o som?', 'label') is None, 'Sim puts the test at rest')
+    press(test, 'button')
+    wait_for(lambda: accessible('Não, não ouvi o som', 'button'), 'the question again')
+    press('Não, não ouvi o som', 'button')
+    honest = 'Veja se a TV, a caixa ou o fone está ligado e com o volume aberto.'
+    reply = wait_for(lambda: next((node for node in accessibles(None, 'label')
+                                   if node.get_name().startswith('O computador está tocando em Alto-falantes a ')
+                                   and node.get_name().endswith(honest)), None), 'the honest reply')
+    assert reply
+    captures = [shot('output-test-sound')]
+    press('Tentar outro aparelho', 'button')
+    wait_for(lambda: any(node.get_state_set().contains(Atspi.StateType.FOCUSED)
+                         for node in accessibles(None, 'radio button')
+                         if node.get_name() != 'Usar Alto-falantes'), 'the focus on another device')
+    return captures
+
+
+def recording_question(gui):
+    """A USB output that declares nothing, in use: the status card asks
+    whether it records, and Usar som original plays Som original on it."""
+    run, view, shot, cli = gui.run, gui.view, gui.shot, gui.cli
+    usb = routing.USB_MICROPHONE
+    props = 'device.api = alsa device.bus = usb priority.session = 1109 priority.driver = 1109'
+    spec = (f'{{ factory.name = support.null-audio-sink node.name = {usb} node.description = "Microfone USB" '
+            f'media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true {props} }}')
+    run(['pw-cli', 'create-node', 'adapter', spec])
+    wait_for(lambda: usb in run(['pactl', 'list', 'short', 'sinks']), 'the USB output')
+    run(['pactl', 'set-default-sink', usb])
+    view('processing-view')
+    question = 'Você usa este aparelho para gravar ou transmitir?'
+    wait_for(lambda: accessible(question, 'label'), 'the recording question')
+    captures = [shot('processing-recording')]
+    press('Usar som original em Microfone USB', 'button')
+    wait_for(lambda: 'profile: original' in cli('status') and accessible(question, 'label') is None,
+             'the answer plays Som original')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Som original',
+             'the sidebar says Som original')
+    cli('device', 'unset', usb)
+    run(['pactl', 'set-default-sink', SINK])
+    node = next(o['id'] for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Node')
+                and o['info']['props'].get('node.name') == usb)
+    run(['pw-cli', 'destroy', str(node)])
+    wait_for(lambda: usb not in run(['pactl', 'list', 'short', 'sinks']), 'the USB output gone')
     return captures
 
 
@@ -959,10 +963,14 @@ def main(args):
         try:
             daemon, app = start_app(gui, source, work)
             captures = processing_pages(gui, work)
+            captures += som_original(gui)
+            captures += no_sound_causes(gui)
             captures += depth_controls(gui)
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             wheel_over_slider()
             captures += no_sound_fix(gui.run, gui.view, gui.shot)
+            captures += sound_test(gui)
+            captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui.run, gui.shot, work)

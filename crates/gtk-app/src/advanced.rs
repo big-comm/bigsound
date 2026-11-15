@@ -159,8 +159,11 @@ fn detail_row(controls: &Controls, param: &str) -> adw::PreferencesRow {
 }
 
 /// The page's head: which device the settings apply to, which the label it
-/// returns says, and Save as preset.
-fn intro_group(presets: &Rc<Presets>) -> (adw::PreferencesGroup, gtk::Label) {
+/// returns says, Save as preset, and the note of Som original, which it
+/// returns too.
+fn intro_group(
+    presets: &Rc<Presets>,
+) -> (adw::PreferencesGroup, gtk::Label, gtk::Button, gtk::Box) {
     let intro = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
@@ -187,7 +190,9 @@ fn intro_group(presets: &Rc<Presets>) -> (adw::PreferencesGroup, gtk::Label) {
     head.append(&save);
     let top = adw::PreferencesGroup::new();
     top.add(&head);
-    (top, intro)
+    let original = crate::processing::original_note();
+    top.add(&original);
+    (top, intro, save, original)
 }
 
 /// The way to the Equalizador page, with the label that says what the
@@ -317,6 +322,11 @@ pub struct Advanced {
     /// Clipping protection, where the note above 100 % leads.
     pub limiter: gtk::Switch,
     intro: gtk::Label,
+    save: gtk::Button,
+    /// Why the settings are unavailable while the device plays Som original.
+    original_note: gtk::Box,
+    /// The groups of settings under the head, unavailable then.
+    groups: Vec<adw::PreferencesGroup>,
     equalizer: gtk::Label,
     /// Ceiling and release, which apply with the protection on: each row
     /// and its slider.
@@ -338,7 +348,7 @@ impl Advanced {
         updating: &Rc<Cell<bool>>,
     ) -> Self {
         let page = adw::PreferencesPage::new();
-        let (top, intro) = intro_group(presets);
+        let (top, intro, save, original_note) = intro_group(presets);
         page.add(&top);
         let group = |title: &str| adw::PreferencesGroup::builder().title(title).build();
 
@@ -373,6 +383,16 @@ impl Advanced {
             page,
             limiter,
             intro,
+            save,
+            original_note,
+            groups: vec![
+                bass,
+                clarity,
+                stereo,
+                depth.clone(),
+                equalizer_group,
+                protection.clone(),
+            ],
             equalizer,
             limited,
             protection,
@@ -395,6 +415,13 @@ impl Advanced {
     /// Show `state`, whose optimization sets `reference`; called with the
     /// shared `updating` flag set.
     pub fn sync(&self, state: &State, reference: Option<&HashMap<String, f64>>) {
+        // The daemon refuses every write while the device plays Som original.
+        let original = state.profile == targets::ORIGINAL;
+        self.original_note.set_visible(original);
+        self.save.set_sensitive(!original);
+        for group in &self.groups {
+            group.set_sensitive(!original);
+        }
         self.equalizer.set_text(&equalizer_summary(
             bands(state),
             reference.and_then(reference_bands),
@@ -464,6 +491,10 @@ pub struct Equalizer {
     flat: gtk::Button,
     restore: gtk::Button,
     sliders: Vec<Rc<Slider>>,
+    /// Why the bands are unavailable while the device plays Som original.
+    original_note: adw::PreferencesGroup,
+    /// The bands, the curve and the buttons, unavailable then.
+    bands: adw::PreferencesGroup,
 }
 
 /// The curve's points in `area` for `gains`: each band's frequency at the
@@ -652,6 +683,15 @@ impl Equalizer {
                 )
                 .build(),
             sliders,
+            original_note: {
+                // A hidden group keeps no room above the bands.
+                let group = adw::PreferencesGroup::builder().visible(false).build();
+                let note = crate::processing::original_note();
+                note.set_visible(true);
+                group.add(&note);
+                group
+            },
+            bands: adw::PreferencesGroup::new(),
         });
         equalizer.assemble(&grid);
         let scales: Vec<glib::WeakRef<gtk::Scale>> = equalizer
@@ -693,9 +733,10 @@ impl Equalizer {
         column.append(&card);
         column.append(&self.legend);
         column.append(&actions);
-        let group = adw::PreferencesGroup::new();
-        group.add(&column);
-        self.page.add(&group);
+        self.bands.add(&column);
+        // Out of the bands, which go insensitive under it.
+        self.page.add(&self.original_note);
+        self.page.add(&self.bands);
     }
 
     fn connect(self: &Rc<Self>, client: &Weak<Client>) {
@@ -770,6 +811,9 @@ impl Equalizer {
 
     /// Show the optimization's equalizer; called once its values are known.
     pub fn sync(&self, state: &State) {
+        let original = state.profile == targets::ORIGINAL;
+        self.original_note.set_visible(original);
+        self.bands.set_sensitive(!original);
         let target = targets::title(&state.profile);
         self.restore.set_tooltip_text(Some(
             &tr("Back to the equalizer of {target}").replace("{target}", &target),
@@ -782,8 +826,10 @@ impl Equalizer {
 mod tests {
     use super::*;
 
-    /// Every bundled profile is a target's, and its values sit on the
-    /// detailed sliders.
+    /// Every bundled profile's values sit on the detailed sliders, and the
+    /// bundled profiles are the targets' but Som original, which the daemon
+    /// plays without a graph, and Studio Reference, a profile of the
+    /// command line and a base of presets without a tile.
     #[test]
     fn bundled_profiles_fit_the_controls() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
@@ -792,8 +838,7 @@ mod tests {
             let profile: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
             let name = profile["name"].as_str().unwrap();
-            let target = targets::of_profile(name).unwrap();
-            found.push(target.profile);
+            found.push(name.to_owned());
             for (param, _, _, control, step, factor, _) in DETAILED {
                 let (min, max) = (control.min * factor, control.max * factor);
                 let shown = profile["params"][param].as_f64().unwrap() * factor;
@@ -803,8 +848,13 @@ mod tests {
             }
         }
         found.sort_unstable();
-        let mut profiles = targets::TARGETS.map(|target| target.profile);
-        profiles.sort_unstable();
-        assert_eq!(found, profiles);
+        let mut expected: Vec<&str> = targets::TARGETS
+            .iter()
+            .map(|target| target.profile)
+            .filter(|profile| *profile != targets::ORIGINAL)
+            .chain(["Studio Reference"])
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(found, expected);
     }
 }

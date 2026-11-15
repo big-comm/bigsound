@@ -19,7 +19,7 @@ use std::rc::{Rc, Weak};
 
 /// Why a card gives no sound, or poor sound, in one direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Cause {
+pub(crate) enum Cause {
     /// Its profile gives neither an output nor an input.
     Off,
     /// Its profile gives only the other direction: an output-only profile
@@ -39,9 +39,9 @@ pub(super) enum Cause {
 
 /// One card that needs another profile in this direction.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Silent {
-    pub(super) card: GlobalId,
-    pub(super) cause: Cause,
+pub(crate) struct Silent {
+    pub(crate) card: GlobalId,
+    pub(crate) cause: Cause,
     /// The profile that gives this direction: its index and what it is for,
     /// as [`profile_naming`] says it. `None` only for [`Cause::Unplugged`]
     /// when no other profile can help.
@@ -86,7 +86,7 @@ pub(super) fn best_profile(
 ///   [`Cause::MicrophoneOff`] for a Bluetooth card seen from the input,
 ///   else [`Cause::OtherDirection`]. With no profile to offer, the card
 ///   does what it can and no row is shown.
-pub(super) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
+pub(crate) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
     let mut cards: Vec<_> = graph.cards().collect();
     cards.sort_by_key(|card| card.id);
     let mut found = Vec::new();
@@ -362,6 +362,15 @@ impl Notices {
             .iter()
             .find(|notice| notice.fix.has_focus())
             .map(|notice| notice.card.get())
+    }
+
+    /// Put the focus on the first fix shown; whether there was one.
+    pub(super) fn focus_fix(&self) -> bool {
+        self.rows
+            .borrow()
+            .iter()
+            .find(|notice| notice.fix.is_visible())
+            .is_some_and(|notice| notice.fix.grab_focus())
     }
 
     /// Whether a row for `card` is shown.

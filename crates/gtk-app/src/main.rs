@@ -19,6 +19,8 @@
 //!   the daemon's state and PipeWire's graph reach them;
 //! - `daemon`, `client`: the daemon's D-Bus API and the connection that
 //!   follows its state, queues writes and shows the status page;
+//! - `silence`, `hearing`: why there is no sound, read from the graph, and
+//!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
 //!   `presets`: the Qualidade do som page, what processing does now,
 //!   its advanced settings and equalizer, the sliders and switches of the
@@ -35,7 +37,8 @@
 //! - `programs`, `mpris`: Programas and what media players say they play;
 //! - `devices`, `cards`: Saída and Entrada, and Placas de som;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
-//!   in a dialog whose text can be copied.
+//!   said in plain words with its fixes, its text behind an expander to
+//!   copy.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -52,6 +55,7 @@ mod controls;
 mod daemon;
 mod devices;
 mod head_models;
+mod hearing;
 mod mixer;
 mod mpris;
 mod naming;
@@ -61,6 +65,7 @@ mod programs;
 mod report;
 mod running;
 mod scale;
+mod silence;
 mod targets;
 mod window;
 

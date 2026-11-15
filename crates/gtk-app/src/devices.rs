@@ -14,8 +14,10 @@ use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
 use crate::running;
+use crate::silence::{self, ProgramName};
+use crate::targets::ORIGINAL;
 use crate::tr;
-use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -23,6 +25,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use microphone_off::MicrophonesOff;
 use silent::Notices;
+pub(crate) use silent::{silent_cards, Cause};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -251,17 +254,24 @@ pub struct Devices {
     /// Entrada's headphone microphones kept off, under the inputs.
     microphones: Option<MicrophonesOff>,
     audio: Weak<Audio>,
+    /// Names a program in the reply of "Testar o som".
+    pub(super) program_name: ProgramName,
     client: Weak<Client>,
-    /// The output the daemon asks "Parece um fone?" about, by node name.
-    asks: RefCell<Option<String>>,
-    /// Whether a recorder hears what the outputs play without BigSound's
-    /// adjustments, which Entrada's outputs say.
-    unprocessed: Cell<bool>,
+    /// The daemon's state as the page last showed it: the output asked
+    /// "Parece um fone?" about, and what recorders of each output hear.
+    state: RefCell<State>,
+    /// The devices whose sound reached full scale, until the person clears
+    /// the mark: inputs, and the output in use playing Som original.
+    marks: RefCell<ClipMarks>,
     words: Cell<bool>,
 }
 
 impl Devices {
-    pub fn new(kind: NodeKind, audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
+    pub fn new(
+        kind: NodeKind,
+        (audio, program_name): (&Rc<Audio>, &ProgramName),
+        client: &Weak<Client>,
+    ) -> Rc<Self> {
         let output = kind == NodeKind::Sink;
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::builder()
@@ -305,9 +315,10 @@ impl Devices {
             monitors,
             microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
             audio: Rc::downgrade(audio),
+            program_name: program_name.clone(),
             client: client.clone(),
-            asks: RefCell::default(),
-            unprocessed: Cell::new(false),
+            state: RefCell::default(),
+            marks: RefCell::default(),
             words: Cell::new(true),
         });
         devices.show(audio.graph().as_ref());
@@ -349,11 +360,18 @@ impl Devices {
             graph.default_source()
         }
         .map(|node| node.id);
-        let asks = self.asks.borrow().clone();
+        let state = self.state.borrow();
+        let mut marks = self.marks.borrow_mut();
+        // A node id is reused once its node goes: no mark outlives it.
+        marks.keep_only(&ids);
         for (device, node) in self.devices.borrow().iter().zip(&nodes) {
-            let asking = asks.as_deref() == Some(node.name.as_str());
-            device.show(graph, node, in_use == Some(node.id), asking);
+            device.show(graph, node, in_use == Some(node.id), &state);
+            if !device.clips() {
+                marks.reset(node.id);
+            }
+            device.show_clip(marks.is_marked(node.id));
         }
+        drop((state, marks));
         self.show_notices(graph);
         self.show_monitors(graph);
     }
@@ -375,8 +393,10 @@ impl Devices {
                     monitors.push(monitor);
                 }
             }
+            let state = self.state.borrow();
             for (monitor, node) in monitors.iter().zip(&outputs) {
-                monitor.show(graph, node, self.unprocessed.get());
+                let unprocessed = running::recorded_unprocessed(&state, &node.name);
+                monitor.show(graph, node, unprocessed);
             }
             expander.set_visible(!outputs.is_empty());
         }
@@ -438,16 +458,21 @@ impl Devices {
         }
     }
 
-    /// The daemon's state: which output it asks "Parece um fone?" about.
+    /// The daemon's state: which output it asks "Parece um fone?" about,
+    /// which plays Som original, and what recorders hear.
     pub fn sync(self: &Rc<Self>, state: &State) {
-        let asks =
-            (state.asks_headphones && !state.device.is_empty()).then(|| state.device.clone());
-        let unprocessed = running::recorded_unprocessed(state);
-        if *self.asks.borrow() == asks && self.unprocessed.get() == unprocessed {
+        let shown = |state: &State| {
+            (
+                state.asks_headphones,
+                state.enabled,
+                state.profile == ORIGINAL,
+                state.device.clone(),
+            )
+        };
+        if shown(&self.state.borrow()) == shown(state) {
             return;
         }
-        self.asks.replace(asks);
-        self.unprocessed.set(unprocessed);
+        self.state.replace(state.clone());
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }
@@ -485,11 +510,15 @@ impl Devices {
         nodes
     }
 
-    /// A reading of the sound arriving at `node`.
+    /// A reading of the sound arriving at `node`, and its "Alto demais"
+    /// mark when the device takes one.
     pub fn level(&self, node: GlobalId, peak: f32) {
         for device in self.devices.borrow().iter() {
             if device.node.get() == node {
                 device.strip.level(peak);
+                if device.clips() {
+                    device.show_clip(self.marks.borrow_mut().observe(node, peak));
+                }
             }
         }
         if let Some((_, monitors)) = &self.monitors {
@@ -499,6 +528,12 @@ impl Devices {
                 }
             }
         }
+    }
+
+    /// Clear the "Alto demais" mark of `node`, as the person clicking it
+    /// does.
+    pub(super) fn reset_clip(&self, node: GlobalId) {
+        self.marks.borrow_mut().reset(node);
     }
 
     /// Clear the levels of the strips not in `metered`.
@@ -550,6 +585,34 @@ impl Devices {
             }
             device.more.grab_focus();
             return;
+        }
+    }
+
+    /// Put the focus where an action that opened the page leads: `focus` is
+    /// one of the `silence::FOCUS_*` places. The volume of the device in
+    /// use; another device than the one in use, to try it; or the first
+    /// card to check, with its fix. A place the page does not show leaves
+    /// the focus on the device in use.
+    pub fn focus(&self, focus: &str) {
+        if focus == silence::FOCUS_CARDS && self.notices.focus_fix() {
+            return;
+        }
+        let devices = self.devices.borrow();
+        let in_use = devices.iter().find(|device| device.in_use());
+        if focus == silence::FOCUS_VOLUME {
+            if let Some(device) = in_use {
+                device.strip.focus_volume();
+                return;
+            }
+        }
+        let other = devices.iter().find(|device| !device.in_use());
+        let chosen = if focus == silence::FOCUS_DEVICES {
+            other.or(in_use)
+        } else {
+            in_use.or(other)
+        };
+        if let Some(device) = chosen {
+            device.focus();
         }
     }
 

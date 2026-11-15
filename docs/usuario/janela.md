@@ -16,8 +16,9 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 
 O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
 preset…**, **Exportar preset…**, **Relatório de diagnóstico…** e **Sobre o
-BigSound**. O relatório é o de `bigsound doctor`, num diálogo com
-**Copiar**; está em [Diagnóstico](diagnostico.md#relatar-um-problema). Os
+BigSound**. O relatório confere a instalação com `bigsound doctor` e diz
+em palavras simples o que achar; está em
+[Diagnóstico](diagnostico.md#relatar-um-problema). Os
 atalhos de teclado estão no [README](../../README.md#uso).
 
 A roda do mouse sobre uma barra rola a página, para que descer por uma
@@ -33,13 +34,18 @@ os controles voltam ao valor que o serviço confirmou.
 
 ## Qualidade do som
 
-![Página Qualidade do som: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
+![Página Qualidade do som: o processamento ligado, tudo certo e nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
 
 O cartão do topo diz o estado em uma palavra:
 
 - **Ligado**: o dispositivo em uso toca pelo BigSound.
-- **Nada tocando agora**: ligado, e nenhum som passou ainda pelo
-  dispositivo em uso; o processamento começa com o primeiro som.
+- **Tudo certo · nada tocando agora**: ligado, nenhum som passou ainda pelo
+  dispositivo em uso, e nada do que a janela confere explica um silêncio
+  (veja abaixo); o processamento começa com o primeiro som. Enquanto a
+  janela ainda não leu o servidor de som, ou quando ele não responde, o
+  cartão diz só **Nada tocando agora**.
+- **Som original**: você escolheu Som original para o dispositivo em uso;
+  uma linha diz "Sem ajustes neste aparelho, por sua escolha.".
 - **Desligado**: o som toca sem processamento.
 - **Sem processamento**: um módulo falhou e o som passa sem os ajustes. Uma
   faixa no topo da página oferece **Recarregar**.
@@ -47,16 +53,50 @@ O cartão do topo diz o estado em uma palavra:
 Ao lado ficam o nome do dispositivo em uso e o interruptor que liga e
 desliga o processamento; clicar na palavra também o aciona.
 
+Quando o computador vê por que não há som, o cartão diz o motivo numa
+linha, com um botão que resolve e **Testar o som** (veja
+[Saída](#saída-entrada-e-placas-de-som)). A janela confere, nesta ordem, o
+que ela já lê do servidor de som:
+
+| O cartão diz | Quando | O botão |
+|---|---|---|
+| Nenhum aparelho de som encontrado | não há placa de som nem Bluetooth que toque, e nenhuma placa daria som em outro perfil | **Ver placas de som** abre Placas de som |
+| Sem som: a placa de som … está desligada / agora só grava | não há saída, e o perfil da placa é o motivo | **Abrir Saída** leva ao botão que resolve em Placas a conferir |
+| Sem som: nada está conectado onde … toca | a placa diz que nada está ligado para o perfil da saída em uso, como um HDMI sem tela | **Abrir Saída** |
+| Sem som: … está no mudo | a saída em uso está no mudo | **Tirar do mudo** |
+| Sem som: o volume está em 0 % | o volume da saída em uso é 0 % | **Abrir Saída** põe o foco no volume |
+| … está no mudo | o único programa que toca está no mudo | **Tirar do mudo** tira o programa do mudo |
+
+Uma saída padrão que não é placa de som nem Bluetooth, como um filtro, não
+é conferida. O cartão some com a linha assim que o motivo deixa de valer.
+
 **Você mudou estes ajustes.** aparece quando algum controle difere da otimização,
-com **Voltar ao padrão** e **Salvar como preset…**. Num dispositivo Bluetooth, uma
-linha avisa que o volume máximo está limitado. Um Bluetooth que não se
-declara fone pergunta **Parece um fone?**, com **Otimizar para fones de
-ouvido** e um botão para dispensar a pergunta.
+com **Voltar ao padrão** e **Salvar como preset…**. Num dispositivo
+Bluetooth, uma linha diz: "Bluetooth: o volume máximo é limitado e o som
+chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo." Um
+Bluetooth que não se declara fone pergunta **Parece um fone?**, com
+**Otimizar para fones de ouvido** e um botão para dispensar a pergunta. Uma
+saída USB que não se declara fone nem caixa pergunta **Você usa este
+aparelho para gravar ou transmitir?**, com **Usar som original** e um
+botão para dispensar a pergunta; as duas respostas ficam lembradas para o
+aparelho.
 
 **Otimizado para** fica em **Automático**, a escolha para o tipo de
 dispositivo reconhecido, ou em **Escolher**. **Escolher** mostra seis
 ladrilhos (Alto-falantes do notebook, Fones de ouvido, Caixa Bluetooth, TV
-ou monitor, Caixas de som e Neutro) e os seus **Meus presets**.
+ou monitor, Caixas de som e **Som original (sem ajustes)**) e os seus
+**Meus presets**. O Automático também pode escolher Som original, como numa
+interface de áudio; a linha dele diz então "Som original (sem ajustes)".
+
+Em **Som original (sem ajustes)**, "O BigSound não mexe no som deste
+aparelho; sem atraso". Num Bluetooth o ladrilho diz "Sem ajustes; fica só
+a proteção do Bluetooth contra distorção". Enquanto o dispositivo em uso
+toca o som original, a barra lateral diz **Som original**, Saída marca a
+faixa dele com **Em uso · Som original**, e Som envolvente, Ajustes
+rápidos, Ajustes avançados e o Equalizador ficam indisponíveis com a nota
+"Este aparelho toca o som original.": o serviço recusa mudá-los. Escolha
+outro ladrilho para voltar a ajustar o som. O que o Som original faz está
+em [Perfis e presets](perfis-e-presets.md#som-original).
 
 Cada preset tem um menu ⋮, também aberto pelo clique direito, com
 Renomear…, Exportar… e Excluir. Excluir pergunta antes, porque os ajustes do
@@ -140,7 +180,8 @@ aceita digitação e, num som de dois lados ou mais, **Cada lado** (ou
 - A faixa de um programa que grava tem o botão de entrada, com os
   microfones e "O que toca em …" para cada saída; com o processamento
   ligado, essa escolha diz "(sem os ajustes do BigSound)", porque a
-  gravação recebe o som antes do processamento.
+  gravação recebe o som antes do processamento. A saída em uso que toca o
+  Som original não tem essa nota: quem a grava ouve o que ela toca.
 
 O menu do botão de saída ou entrada começa por "Sempre o dispositivo em
 uso", o padrão. Um programa preso a outro dispositivo fica com o botão
@@ -170,13 +211,29 @@ da área de trabalho.
 Estas páginas fazem o que o pavucontrol faz. Todo volume é a mesma faixa:
 nome e detalhe do aparelho, "Em uso", as ferramentas e, embaixo, o mudo, a
 barra de 0 a 153 % com uma marca em 100 % e o nível do som dentro dela. O
-número aceita digitação, e a dica dele mostra o valor em dB. Acima de 100 %,
-a nota "Acima de 100%, o som pode distorcer." leva à **Proteção contra
-estouro**.
+número aceita digitação, e a dica dele mostra o valor em dB; a dica da
+barra mostra o pico do som que chega, em dBFS ("Pico: −12,3 dBFS"). Acima
+de 100 %, a nota "Acima de 100%, o som pode distorcer." leva à **Proteção
+contra estouro**.
+
+Numa entrada, e na saída em uso quando ela toca o Som original, a faixa
+mostra **Alto demais** assim que o som chega ao máximo (0 dBFS), que é
+quando ele distorce: "O som está distorcendo; abaixe o volume". A marca
+fica até você clicar nela. Numa saída processada ela não aparece: o
+limitador do BigSound segura o som abaixo do máximo.
 
 **Saída** lista as saídas na ordem do sistema:
 
 - O botão de rádio, ou o nome, põe uma saída em uso sem tirá-la do lugar.
+- **Testar o som**, na faixa da saída em uso, "Toca um som curto, em
+  volume moderado": um segundo de 440 Hz a −20 dBFS, que passa pelo
+  processamento e pelo volume da saída. Depois a faixa pergunta **Você
+  ouviu o som?**, com **Sim** e **Não**. **Não** diz o motivo que a janela
+  vê, com o botão que resolve (a mesma lista do cartão de Qualidade do
+  som); se ela não vê nenhum, diz que o computador está tocando naquela
+  saída e em que volume, e pede para conferir se a TV, a caixa ou o fone
+  está ligado e com o volume aberto, com **Tentar outro aparelho**, que
+  põe o foco em outra saída da lista.
 - **Mais ajustes** abre, primeiro, **Volume de cada lado** (num aparelho
   de dois canais) ou **Volume de cada caixa** (num de mais canais, como um
   5.1); um aparelho de um canal só não tem essa parte. Ligada, ela dá um
@@ -200,7 +257,8 @@ estouro**.
 - **O som que toca, para gravação** tem uma faixa por saída. O volume e o
   mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
   agora. Quem grava uma saída recebe o som antes do BigSound: com o
-  processamento ligado, a faixa diz "sem os ajustes do BigSound".
+  processamento ligado, a faixa diz "sem os ajustes do BigSound", menos na
+  saída em uso que toca o Som original.
 - **Abrir o app Microfone** aparece quando o aplicativo de microfone do
   BigLinux está instalado.
 

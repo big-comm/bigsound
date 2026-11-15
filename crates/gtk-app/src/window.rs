@@ -13,6 +13,7 @@ use crate::presets::{self, Presets};
 use crate::processing::Processing;
 use crate::programs::Programs;
 use crate::running::Running;
+use crate::silence::ProgramName;
 use crate::{about_dialog, n, naming, targets, tr, APP_ID};
 use bigsound_audio::NodeKind;
 use gtk::prelude::*;
@@ -109,13 +110,30 @@ impl Pages {
         let presets = Presets::new(shown, client);
         let controls = Controls::new(client.clone(), updating.clone());
         let audio = Audio::new();
+        let programs = Programs::new(&audio, client);
+        // A program in a sentence of the other pages reads as its strip.
+        let program_name: ProgramName = {
+            let programs = Rc::downgrade(&programs);
+            Rc::new(move |node| {
+                programs
+                    .upgrade()
+                    .map(|programs| programs.name_of(node))
+                    .unwrap_or_default()
+            })
+        };
         Pages {
-            processing: Processing::new(&controls, &presets, shown, client, updating),
+            processing: Processing::new(
+                &controls,
+                &presets,
+                (shown, &audio, &program_name),
+                client,
+                updating,
+            ),
             advanced: Rc::new(Advanced::new(&controls, &presets, client, updating)),
             equalizer: Equalizer::new(&controls, client),
-            outputs: Devices::new(NodeKind::Sink, &audio, client),
-            inputs: Devices::new(NodeKind::Source, &audio, client),
-            programs: Programs::new(&audio, client),
+            outputs: Devices::new(NodeKind::Sink, (&audio, &program_name), client),
+            inputs: Devices::new(NodeKind::Source, (&audio, &program_name), client),
+            programs,
             presets,
             controls,
             audio,
@@ -279,7 +297,7 @@ impl Pages {
             shown.clone(),
             meters.clone(),
         );
-        let [_, programs_item, output_item, input_item, cards_item] = items.clone();
+        let [processing_item, programs_item, output_item, input_item, cards_item] = items.clone();
         self.audio.connect_graph(move |graph| {
             outputs.show(graph);
             inputs.show(graph);
@@ -301,6 +319,11 @@ impl Pages {
                     processing.set_device_line(None);
                 }
             }
+            processing.show_graph(graph);
+            processing_item.set_subtitle(Some(&processing_subtitle(
+                &shown.borrow(),
+                processing.all_clear(),
+            )));
             advanced.show_device(&processing.device_name(&shown.borrow()));
             meters();
         });
@@ -546,9 +569,43 @@ fn protection_action(
     action
 }
 
+/// Saída with the focus where an action that opens it leads: the
+/// parameter is one of the `silence::FOCUS_*` places.
+fn output_focus_action(
+    app: &adw::Application,
+    sidebar: &adw::Sidebar,
+    outputs: &Rc<Devices>,
+) -> gio::SimpleAction {
+    let action = gio::SimpleAction::new("output-focus", Some(glib::VariantTy::STRING));
+    let (sidebar, outputs) = (sidebar.downgrade(), Rc::downgrade(outputs));
+    action.connect_activate(move |_, focus| {
+        let (Some(sidebar), Some(focus)) = (
+            sidebar.upgrade(),
+            focus.and_then(glib::Variant::str).map(str::to_owned),
+        ) else {
+            return;
+        };
+        sidebar.set_selected(OUTPUT_PAGE);
+        // Once the page is laid out, so the focus scrolls it into view.
+        let outputs = outputs.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(outputs) = outputs.upgrade() {
+                outputs.focus(&focus);
+            }
+        });
+    });
+    app.add_action(&action);
+    action
+}
+
 /// The primary menu's actions; a dialog gives the focus back to where it
-/// was when the menu closed. The About dialog is built once per window.
-fn menu_actions(window: &adw::ApplicationWindow, presets: &Rc<Presets>) -> Vec<gio::SimpleAction> {
+/// was when the menu closed. The About dialog is built once per window; the
+/// report fixes what it finds through `client`, with the state `shown`.
+fn menu_actions(
+    window: &adw::ApplicationWindow,
+    presets: &Rc<Presets>,
+    (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
+) -> Vec<gio::SimpleAction> {
     let opener = |window: &adw::ApplicationWindow| {
         GtkWindowExt::focus(window).unwrap_or_else(|| window.clone().upcast())
     };
@@ -580,10 +637,10 @@ fn menu_actions(window: &adw::ApplicationWindow, presets: &Rc<Presets>) -> Vec<g
     window.add_action(&about);
     // Open while the daemon is away too, when a diagnosis matters most.
     let report = gio::SimpleAction::new("diagnostic-report", None);
-    let window_ref = window.downgrade();
+    let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
     report.connect_activate(move |_, _| {
         if let Some(window) = window_ref.upgrade() {
-            crate::report::open_report(&window);
+            crate::report::open_report(&window, &client, &shown);
         }
     });
     window.add_action(&report);
@@ -668,6 +725,17 @@ fn split_view(
         .min_sidebar_width(264.0)
         .max_sidebar_width(264.0)
         .build()
+}
+
+/// The sidebar's Qualidade do som subtitle for `state`, the word of its
+/// status card: what it is optimized for while on, chosen or automatic
+/// ("Ligado · Caixas de som"); "all good" only once the graph is
+/// `all_clear`.
+fn processing_subtitle(state: &State, all_clear: bool) -> String {
+    match Running::of(state) {
+        Running::Live => tr("On · {target}").replace("{target}", &targets::title(&state.profile)),
+        running => running.word(all_clear),
+    }
 }
 
 /// What a state from the daemon reaches: the pages, the sidebar's item of
@@ -762,14 +830,10 @@ impl Followers {
         } else {
             self.equalizer_icon
         }));
-        // What it is optimized for, chosen or automatic: "Ligado · Caixas
-        // de som".
-        self.processing_item.set_subtitle(Some(&match running {
-            Running::Live => {
-                tr("On · {target}").replace("{target}", &targets::title(&state.profile))
-            }
-            _ => running.word(),
-        }));
+        self.processing_item.set_subtitle(Some(&processing_subtitle(
+            state,
+            self.processing.all_clear(),
+        )));
     }
 
     /// Fetch the values of the profile of `state` once it changes.
@@ -816,10 +880,12 @@ fn actions(
     sidebar: &adw::Sidebar,
     navigation: &adw::NavigationView,
     pages: &Pages,
+    daemon: (&Weak<Client>, &Rc<RefCell<State>>),
 ) -> Vec<gio::SimpleAction> {
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
-    actions.extend(menu_actions(window, &pages.presets));
+    actions.push(output_focus_action(app, sidebar, &pages.outputs));
+    actions.extend(menu_actions(window, &pages.presets, daemon));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
 }
@@ -847,7 +913,8 @@ pub fn build_window(app: &adw::Application) {
     window.connect_destroy(move |_| {
         let _ = &audio;
     });
-    let view_actions = actions(app, &window, &sidebar, &navigation, &pages);
+    let daemon = (&dispatch, &shown);
+    let view_actions = actions(app, &window, &sidebar, &navigation, &pages, daemon);
     let (status_view, status, spinner, detail, start) = status_page();
     let stack = gtk::Stack::new();
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));
