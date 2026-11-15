@@ -25,6 +25,19 @@ pub fn tone_on(graph: &Graph, node: &Node) -> bool {
     })
 }
 
+/// Give `widget`, just shown, the focus once it is laid out, so the page
+/// scrolls it into view, and say `text` from it: Orca speaks an
+/// announcement only from the widget with the focus.
+fn focus_and_say(widget: &gtk::Button, text: &str) {
+    let (widget, text) = (widget.downgrade(), text.to_owned());
+    glib::idle_add_local_once(move || {
+        if let Some(widget) = widget.upgrade() {
+            widget.grab_focus();
+            crate::announce(&widget, &text);
+        }
+    });
+}
+
 /// The tone lasts a second; past this it did not start, or did not end in
 /// the graph read.
 const PATIENCE: Duration = Duration::from_secs(3);
@@ -273,8 +286,7 @@ impl Hearing {
         self.reply.set_visible(false);
         self.question.set_visible(true);
         self.answer.set_visible(true);
-        self.yes.grab_focus();
-        crate::announce(&self.yes, &tr("Did you hear the sound?"));
+        focus_and_say(&self.yes, &tr("Did you hear the sound?"));
     }
 
     /// Não: why there is no sound, or what the computer does and what to
@@ -341,8 +353,7 @@ impl Hearing {
         self.reply_fix
             .update_property(&[gtk::accessible::Property::Label(&said.action_name)]);
         self.fix.replace(Some(said.fix));
-        self.reply_fix.grab_focus();
-        crate::announce(&self.reply_fix, &said.sentence);
+        focus_and_say(&self.reply_fix, &said.sentence);
     }
 
     /// Back at rest: the question and the reply gone.
