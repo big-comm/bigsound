@@ -367,7 +367,10 @@ python3 scripts/test-gui.py --target target/release --theme dark
 
 Requires `big-shot` for the captures, `gapplication`, gettext, a
 Brazilian Portuguese locale, the private-session tools above, a C compiler
-with the PipeWire headers and PyGObject with AT-SPI (`Atspi-2.0`).
+with the PipeWire headers and PyGObject with AT-SPI (`Atspi-2.0`). The wheel
+check sends real pointer input through the compositor's EIS with libei and
+`eis_input.py` from the same tooling as `gui-run`
+(`$BIGAGENTS_TOOLS/skills/linux-ui-a11y/scripts`, `~/.agents` by default).
 `--capture DIRECTORY` selects the output directory (default
 `validation-output/gui`, ignored by Git).
 
@@ -385,11 +388,11 @@ microphone app's command line is the stand-in of the routing test, first on
 `PATH`, so the daemon never runs the installed one; its output filter is a
 null sink.
 
-It captures twelve GTK views per theme at 2× scale through the application's
+It captures thirteen GTK views per theme at 2× scale through the application's
 actions: Processamento de áudio, Ajustes avançados, Equalizador,
 Processamento de áudio again after a profile is chosen, Saída, Saída with the
 HDMI device's Mais ajustes open, Placas e perfis, Saída with the 5.1 channels
-and a test tone playing, Entrada, and Programas with two programs playing and
+and a test tone playing, Saída with the internal card off, Entrada, and Programas with two programs playing and
 one recording, with a program sent to the TV, and with Voz on. On the mixer
 pages it acts through
 AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the
@@ -398,7 +401,12 @@ delay in 10 ms steps, the device-in-use radio following an outside default
 change, the formats read back, a profile changed outside reaching the
 dropdown, the HDMI link opening Mais ajustes and Canais, a test tone linked
 to the rear left channel alone, and both WirePlumber settings written and
-restored. On Programas, with a media player on the session bus that plays
+restored. With the 5.1 channels open, the mouse wheel over a volume scrolls
+the page and leaves the volume, and after a click on the slider moves the
+volume and not the page. With the internal card set to its Off profile from
+outside, Saída names the cause and Usar restores the duplex profile, the
+best one, until its sink is back and the cause gone; Entrada says why the
+Bluetooth headphones in A2DP record nothing and offers the call profile. On Programas, with a media player on the session bus that plays
 from a child process, `pw-cat` streams for a game and a recorder: a
 program's volume and mute on its stream, Sons do sistema in WirePlumber's
 `route-settings`, the game sent to the TV and back to the device in use and

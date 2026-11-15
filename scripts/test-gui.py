@@ -274,6 +274,92 @@ def mixer_pages(run, view, shot):
     return captures
 
 
+def eis_input():
+    """Real keyboard and pointer input into the hidden session through its
+    compositor's EIS: the libei client of the tooling gui-run comes from."""
+    path = (Path(os.environ.get('BIGAGENTS_TOOLS', Path.home() / '.agents'))
+            / 'skills/linux-ui-a11y/scripts/eis_input.py')
+    if not path.is_file():
+        raise SystemExit(f'{path} is missing: the wheel check sends real input through it')
+    found = importlib.util.spec_from_file_location('eis_input', path)
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+def wheel_over_slider():
+    """The mouse wheel over a volume in Saída, tall with the TV's channels
+    open: it scrolls the page and leaves the volume, until a click gives the
+    slider the focus; then it moves the volume and not the page."""
+    page = next(node for node in accessibles('', 'scroll bar')
+                if node.get_value_iface().get_maximum_value() > 0).get_value_iface()
+    frame = next(accessibles(None, 'frame')).get_extents(Atspi.CoordType.WINDOW)
+
+    def volume_in_view():
+        for node in accessibles(None, 'slider'):
+            box = node.get_extents(Atspi.CoordType.WINDOW)
+            if node.get_name().startswith('Volume de') and box.y > 80 and box.y + box.height < frame.height - 20:
+                return node
+        return None
+
+    def value(name):
+        return accessible(name, 'slider').get_value_iface().get_current_value()
+
+    with eis_input().Keyboard() as keys:
+        # The compositor centres the window; the click below lands on the
+        # slider only if it does, which the focus it takes proves.
+        width, height = keys.screen()
+        left, top = (width - frame.width) // 2, (height - frame.height) // 2
+
+        def centre(node):
+            box = node.get_extents(Atspi.CoordType.WINDOW)
+            return left + box.x + box.width // 2, top + box.y + box.height // 2
+
+        name = wait_for(volume_in_view, 'a volume in view').get_name()
+        volume, scrolled = value(name), page.get_current_value()
+        keys.move(*centre(accessible(name, 'slider')))
+        keys.scroll(1 if scrolled < page.get_maximum_value() else -1)
+        wait_for(lambda: page.get_current_value() != scrolled, 'the page scrolled by the wheel')
+        assert value(name) == volume, (name, volume, value(name))
+
+        name = wait_for(volume_in_view, 'a volume in view').get_name()
+        volume = value(name)
+        keys.click(*centre(accessible(name, 'slider')))
+        wait_for(lambda: accessible(name, 'slider').get_state_set().contains(Atspi.StateType.FOCUSED),
+                 'the slider focused by the click')
+        clicked, scrolled = value(name), page.get_current_value()
+        keys.scroll(-1 if clicked < 100 else 1)
+        wait_for(lambda: value(name) != clicked, 'the focused volume moved by the wheel')
+        assert page.get_current_value() == scrolled, ('the page scrolled', scrolled, page.get_current_value())
+        accessible(name, 'slider').get_value_iface().set_current_value(volume)
+
+
+def no_sound_fix(run, view, shot):
+    """The internal card turned off from outside: Saída says why and offers
+    the card's best profile, and Usar brings its output back. Entrada says
+    why the Bluetooth headphones, in high fidelity, record nothing."""
+    def sinks():
+        return run(['pactl', 'list', 'short', 'sinks'])
+
+    internal = next(o['id'] for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Device')
+                    and o['info']['props'].get('device.description') == 'Áudio interno')
+    run(['pw-cli', 'set-param', str(internal), 'Profile', '{ index: 0 }'])
+    view('output-view')
+    cause = 'A placa está desligada, no perfil Desligado'
+    wait_for(lambda: SINK not in sinks() and accessible(cause, 'label'), 'why the speakers are gone')
+    captures = [shot('output-no-sound')]
+    # The duplex profile ranks above the output-only one.
+    press('Usar Estéreo analógico duplex', 'button')
+    wait_for(lambda: SINK in sinks(), 'the speakers back')
+    wait_for(lambda: accessible(cause, 'label') is None, 'the cause gone')
+    run(['pactl', 'set-default-sink', SINK])
+    run(['pactl', 'set-default-source', SOURCE])
+    view('input-view')
+    wait_for(lambda: accessible('Toca em alta qualidade sem o microfone, no perfil Alta fidelidade (A2DP)', 'label')
+             and accessible('Usar Chamada com microfone (HFP)', 'button'), 'why the headphones record nothing')
+    return captures
+
+
 def settings_and_input(run, view, shot):
     """Placas e perfis' settings for every device, written to WirePlumber's
     own, and the Entrada page."""
@@ -555,6 +641,11 @@ def processing_pages(gui, work):
     """Processamento de áudio, Ajustes avançados with its head models,
     Equalizador and a chosen profile; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
+    # Each sidebar row is named after its page, with the page's state as
+    # its description, for Tab into the sidebar.
+    for page in ('Processamento de áudio', 'Programas', 'Saída', 'Entrada', 'Placas e perfis'):
+        assert accessible(page, 'list item'), page
+    wait_for(lambda: accessible('Placas e perfis', 'list item').get_description() == '3 placas', 'the cards row described')
     captures = [shot('processing')]
     view('advanced-view')
     captures.append(shot('advanced'))
@@ -715,6 +806,8 @@ def main(args):
             captures = processing_pages(gui, work)
             captures += depth_controls(gui)
             captures += mixer_pages(gui.run, gui.view, gui.shot)
+            wheel_over_slider()
+            captures += no_sound_fix(gui.run, gui.view, gui.shot)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui.run, gui.shot, work)
