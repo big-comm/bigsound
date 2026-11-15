@@ -167,29 +167,29 @@ mod tests {
     /// folder name ends; a HOME of `/` or a relative one shows nothing.
     #[test]
     fn home_becomes_tilde() {
-        let report = Report::new(true, Some("/home/ana/".as_ref()));
+        let report = Report::new(true, Some("/srv/ana/".as_ref()));
         for (text, expected) in [
             (
-                "/home/ana/.config/wireplumber/x.conf",
+                "/srv/ana/.config/wireplumber/x.conf",
                 "~/.config/wireplumber/x.conf",
             ),
-            ("/home/ana", "~"),
+            ("/srv/ana", "~"),
             (
-                "path (/home/ana/.local/lib/ladspa:/usr/lib/ladspa) leaves out /home/ana/a.so",
+                "path (/srv/ana/.local/lib/ladspa:/usr/lib/ladspa) leaves out /srv/ana/a.so",
                 "path (~/.local/lib/ladspa:/usr/lib/ladspa) leaves out ~/a.so",
             ),
-            ("/home/anabela/x", "/home/anabela/x"),
-            ("/srv/home/ana/x", "/srv/home/ana/x"),
-            ("LADSPA_PATH=/home/ana/lib", "LADSPA_PATH=~/lib"),
+            ("/srv/anabela/x", "/srv/anabela/x"),
+            ("/data/srv/ana/x", "/data/srv/ana/x"),
+            ("LADSPA_PATH=/srv/ana/lib", "LADSPA_PATH=~/lib"),
             ("nothing here", "nothing here"),
         ] {
             assert_eq!(report.redact(text), expected, "{text}");
         }
         for home in ["/", "relative/ana", ""] {
             let report = Report::new(false, Some(home.as_ref()));
-            assert_eq!(report.redact("/home/ana/x"), "/home/ana/x", "{home:?}");
+            assert_eq!(report.redact("/srv/ana/x"), "/srv/ana/x", "{home:?}");
         }
-        assert_eq!(Report::new(false, None).redact("/home/ana"), "/home/ana");
+        assert_eq!(Report::new(false, None).redact("/srv/ana"), "/srv/ana");
     }
 
     /// The shape a program reads: the header's fields, the count of
@@ -197,13 +197,13 @@ mod tests {
     /// with HOME as `~` in all of them.
     #[test]
     fn json_report_shape() {
-        let mut report = Report::new(true, Some("/home/ana".as_ref()));
+        let mut report = Report::new(true, Some("/srv/ana".as_ref()));
         let fields = [("bigsound", Some("0.7.3".into())), ("pipewire", None)];
         report.header("version", "BigSound 0.7.3", fields);
         report.ok(
             "files.drop-in",
-            "WirePlumber drop-in: /home/ana/.config/x.conf",
-            json!({"path": "/home/ana/.config/x.conf", "shadowed": []}),
+            "WirePlumber drop-in: /srv/ana/.config/x.conf",
+            json!({"path": "/srv/ana/.config/x.conf", "shadowed": []}),
         );
         report.problem(
             "daemon.fault",
