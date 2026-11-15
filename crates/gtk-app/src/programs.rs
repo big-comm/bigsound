@@ -143,8 +143,14 @@ fn recording(graph: &Graph) -> Vec<&Node> {
     found
 }
 
+/// How wide the sections grow with the window, in logical pixels: a
+/// strip's media line needs more room than a settings page's 600.
+const PAGE_WIDTH: i32 = 1000;
+/// Below this width the sections take all of it.
+const PAGE_TIGHTENING: i32 = 700;
+
 pub struct Programs {
-    pub page: adw::PreferencesPage,
+    pub page: gtk::ScrolledWindow,
     /// Why Voz cannot act, when it cannot.
     pub banner: adw::Banner,
     /// Why the voice filter failed, as it said it.
@@ -168,6 +174,29 @@ pub struct Programs {
     client: Weak<Client>,
     words: Cell<bool>,
     updating: Cell<bool>,
+}
+
+/// The scrolled page and the column its sections go in, centered and
+/// widening with the window up to [`PAGE_WIDTH`].
+fn page_column() -> (gtk::ScrolledWindow, gtk::Box) {
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(24)
+        .margin_top(24)
+        .margin_bottom(24)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let clamp = adw::Clamp::builder()
+        .maximum_size(PAGE_WIDTH)
+        .tightening_threshold(PAGE_TIGHTENING)
+        .child(&column)
+        .build();
+    let page = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&clamp)
+        .build();
+    (page, column)
 }
 
 /// A mixer list with an accessible name.
@@ -435,16 +464,16 @@ fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
 
 impl Programs {
     pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
-        let page = adw::PreferencesPage::new();
+        let (page, column) = page_column();
         let (voice_error_group, voice_error) = voice_error_group();
-        page.add(&voice_error_group);
+        column.append(&voice_error_group);
         let system = system_strip(audio);
         let (group, playing, nothing_playing) = playing_group(&system);
-        page.add(&group);
+        column.append(&group);
         let voice = voice_settings();
-        page.add(&voice.group);
+        column.append(&voice.group);
         let (group, recording) = recording_group();
-        page.add(&group);
+        column.append(&group);
 
         let programs = Rc::new(Programs {
             page,

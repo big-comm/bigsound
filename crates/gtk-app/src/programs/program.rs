@@ -389,7 +389,8 @@ impl Program {
         } else {
             name.clone()
         };
-        self.strip.titles(name, detail, &label);
+        self.strip.titles(name, "", &label);
+        self.strip.media(detail);
         self.strip.show(graph.volume_of(node.id));
         let names: Vec<&str> = [
             node.app_icon.as_deref(),

@@ -87,10 +87,12 @@ editablelabel.numeric:hover > stack > label { background-color: alpha(currentCol
 .eq-curve { color: @accent_bg_color; }
 .eq-legend { margin: 0 2px; }
 
-/* The mixer strip: the lead (radio, icon) over both lines, the name and the
-   tools on the first, mute, volume and number on the second. */
+/* The mixer strip: the lead (radio, icon) beside its lines, the name and
+   the tools on the first, what it plays under it when the page says, then
+   mute, volume and number. */
 .strip-grid { padding: 4px 12px 6px; }
 .strip-lead .icon-tile { min-width: 32px; min-height: 32px; border-radius: 8px; }
+.strip-media { margin-bottom: 2px; }
 .strip-tag { font-size: 0.82em; font-weight: 700; color: @accent_color; }
 button.tool { min-height: 30px; padding: 0 8px; font-weight: 700; }
 button.tool:checked, button.tool.playing { background-color: alpha(@accent_bg_color, 0.15); color: @accent_color; }

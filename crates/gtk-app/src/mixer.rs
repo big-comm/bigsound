@@ -1,9 +1,10 @@
 //! The mixer strip: the one row every volume of the app is drawn with.
 //!
-//! Line 1 names what it is, its state and its tools; line 2 is mute, the
-//! volume with the sound arriving drawn inside it, and the typed percentage.
-//! Under them, when they apply: the note above 100 %, one line per channel,
-//! and what the page adds (a prompt, the device's further settings).
+//! Line 1 names what it is, its state and its tools; under it, when the page
+//! gives one, what it plays; then mute, the volume with the sound arriving
+//! drawn inside it, and the typed percentage. Under them, when they apply:
+//! the note above 100 %, one line per channel, and what the page adds (a
+//! prompt, the device's further settings).
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::tr;
 use bigsound_audio::{channel_abbreviation, Volume};
@@ -467,6 +468,8 @@ pub struct Strip {
     /// The name without the detail, as `name` holds both.
     name_text: RefCell<String>,
     head: gtk::Box,
+    /// What it plays, on a line of its own under the name.
+    media: gtk::Label,
     pub tag: gtk::Label,
     pub tools: gtk::Box,
     pub split: gtk::ToggleButton,
@@ -515,6 +518,12 @@ impl Strip {
                 .build(),
             name_text: RefCell::default(),
             head: gtk::Box::builder().spacing(6).build(),
+            media: gtk::Label::builder()
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .visible(false)
+                .css_classes(["dim-label", "strip-media"])
+                .build(),
             tag: in_use_tag(),
             tools: gtk::Box::builder()
                 .spacing(2)
@@ -552,8 +561,8 @@ impl Strip {
         strip
     }
 
-    /// Lay the parts out: the lead beside the name line and the volume
-    /// line, then the hint, the channels, the note above 100 %, the page's
+    /// Lay the parts out: the lead beside the name line, the media line and
+    /// the volume line, then the hint, the channels, the note above 100 %, the page's
     /// line, and the details under them all.
     fn assemble(&self) {
         self.tools.append(&self.split);
@@ -569,13 +578,14 @@ impl Strip {
             .column_spacing(12)
             .css_classes(["strip-grid"])
             .build();
-        grid.attach(&self.lead, 0, 0, 1, 2);
+        grid.attach(&self.lead, 0, 0, 1, 3);
         grid.attach(&self.head, 1, 0, 1, 1);
-        grid.attach(&line, 1, 1, 1, 1);
-        grid.attach(&self.main.hint, 1, 2, 1, 1);
-        grid.attach(&self.channels, 1, 3, 1, 1);
-        grid.attach(&self.over, 1, 4, 1, 1);
-        grid.attach(&self.below, 1, 5, 1, 1);
+        grid.attach(&self.media, 1, 1, 1, 1);
+        grid.attach(&line, 1, 2, 1, 1);
+        grid.attach(&self.main.hint, 1, 3, 1, 1);
+        grid.attach(&self.channels, 1, 4, 1, 1);
+        grid.attach(&self.over, 1, 5, 1, 1);
+        grid.attach(&self.below, 1, 6, 1, 1);
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["strip"])
@@ -663,6 +673,26 @@ impl Strip {
         self.main
             .name(&tr("Volume of {name}").replace("{name}", label));
         self.name_lines();
+    }
+
+    /// What the strip plays, `text`, on its own line under the name, cut at
+    /// the end with the whole of it in its tooltip and in the row's
+    /// accessible description; no line for the empty text.
+    pub fn media(&self, text: &str) {
+        if self.media.text() == text {
+            return;
+        }
+        self.media.set_text(text);
+        self.media.set_visible(!text.is_empty());
+        if text.is_empty() {
+            self.media.set_tooltip_text(None);
+            self.row
+                .reset_property(gtk::AccessibleProperty::Description);
+        } else {
+            self.media.set_tooltip_text(Some(text));
+            self.row
+                .update_property(&[gtk::accessible::Property::Description(text)]);
+        }
     }
 
     pub fn name(&self) -> String {
