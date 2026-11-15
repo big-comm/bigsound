@@ -17,7 +17,7 @@ use crate::running;
 use crate::silence::{self, ProgramName};
 use crate::targets::ORIGINAL;
 use crate::tr;
-use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -260,6 +260,9 @@ pub struct Devices {
     /// The daemon's state as the page last showed it: the output asked
     /// "Parece um fone?" about, and what recorders of each output hear.
     state: RefCell<State>,
+    /// The devices whose sound reached full scale, until the person clears
+    /// the mark: inputs, and the output in use playing Som original.
+    marks: RefCell<ClipMarks>,
     words: Cell<bool>,
 }
 
@@ -315,6 +318,7 @@ impl Devices {
             program_name: program_name.clone(),
             client: client.clone(),
             state: RefCell::default(),
+            marks: RefCell::default(),
             words: Cell::new(true),
         });
         devices.show(audio.graph().as_ref());
@@ -357,10 +361,17 @@ impl Devices {
         }
         .map(|node| node.id);
         let state = self.state.borrow();
+        let mut marks = self.marks.borrow_mut();
+        // A node id is reused once its node goes: no mark outlives it.
+        marks.keep_only(&ids);
         for (device, node) in self.devices.borrow().iter().zip(&nodes) {
             device.show(graph, node, in_use == Some(node.id), &state);
+            if !device.clips() {
+                marks.reset(node.id);
+            }
+            device.show_clip(marks.is_marked(node.id));
         }
-        drop(state);
+        drop((state, marks));
         self.show_notices(graph);
         self.show_monitors(graph);
     }
@@ -499,11 +510,15 @@ impl Devices {
         nodes
     }
 
-    /// A reading of the sound arriving at `node`.
+    /// A reading of the sound arriving at `node`, and its "Alto demais"
+    /// mark when the device takes one.
     pub fn level(&self, node: GlobalId, peak: f32) {
         for device in self.devices.borrow().iter() {
             if device.node.get() == node {
                 device.strip.level(peak);
+                if device.clips() {
+                    device.show_clip(self.marks.borrow_mut().observe(node, peak));
+                }
             }
         }
         if let Some((_, monitors)) = &self.monitors {
@@ -513,6 +528,12 @@ impl Devices {
                 }
             }
         }
+    }
+
+    /// Clear the "Alto demais" mark of `node`, as the person clicking it
+    /// does.
+    pub(super) fn reset_clip(&self, node: GlobalId) {
+        self.marks.borrow_mut().reset(node);
     }
 
     /// Clear the levels of the strips not in `metered`.

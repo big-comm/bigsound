@@ -26,6 +26,14 @@ pub fn decibels(percent: f64) -> String {
     controls::text(60.0 * (percent / 100.0).log10(), Unit::Db)
 }
 
+/// A linear peak in dBFS, one decimal: "−12,3", "0,0", "−∞" for silence.
+fn peak_text(peak: f32) -> String {
+    if peak <= 0.0 {
+        return "\u{2212}∞".to_owned();
+    }
+    controls::number(f64::from(bigsound_audio::peak_dbfs(peak)), Unit::Db)
+}
+
 /// A percentage as the volume number shows it.
 pub fn percent_text(percent: f64) -> String {
     controls::text(percent.round(), Unit::Percent)
@@ -952,21 +960,25 @@ impl Strip {
         }
     }
 
-    /// A reading of the sound arriving, as a linear peak.
+    /// A reading of the sound arriving, as a linear peak, drawn in the
+    /// volume and said in dBFS in its tooltip.
     pub fn level(&self, peak: f32) {
-        let level = if self.mute.is_active() {
-            0.0
-        } else {
-            f64::from(peak.clamp(0.0, 1.0)).cbrt()
-        };
+        let peak = if self.mute.is_active() { 0.0 } else { peak };
+        let level = f64::from(peak.clamp(0.0, 1.0)).cbrt();
         self.main.band.set(level);
         for line in self.lines.borrow().iter() {
             line.fader.band.set(level);
         }
+        let text = tr("Peak: {level} dBFS").replace("{level}", &peak_text(peak));
+        if self.main.overlay.tooltip_text().as_deref() != Some(text.as_str()) {
+            self.main.overlay.set_tooltip_text(Some(&text));
+        }
     }
 
+    /// No reading: nothing drawn, and no peak to say.
     pub fn silence(&self) {
         self.level(0.0);
+        self.main.overlay.set_tooltip_text(None);
     }
 }
 
@@ -980,6 +992,14 @@ mod tests {
         assert_eq!(decibels(153.0), "+11.1 dB");
         assert_eq!(decibels(50.0), "\u{2212}18.1 dB");
         assert_eq!(decibels(0.0), "\u{2212}∞ dB");
+    }
+
+    /// A peak in dBFS. Oracle: 20·log10 by hand, 0.5 being −6.02 dB.
+    #[test]
+    fn peak_reads_in_dbfs() {
+        assert_eq!(peak_text(1.0), "0.0");
+        assert_eq!(peak_text(0.5), "\u{2212}6.0");
+        assert_eq!(peak_text(0.0), "\u{2212}∞");
     }
 
     #[test]

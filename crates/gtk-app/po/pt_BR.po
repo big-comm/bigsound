@@ -1468,3 +1468,15 @@ msgstr "Tentar outro aparelho"
 
 msgid "The test sound did not play on {device}."
 msgstr "O som de teste não tocou em {device}."
+
+msgid "Peak: {level} dBFS"
+msgstr "Pico: {level} dBFS"
+
+msgid "Too loud"
+msgstr "Alto demais"
+
+msgid "Too loud on {device}"
+msgstr "Alto demais em {device}"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "O som está distorcendo; abaixe o volume"

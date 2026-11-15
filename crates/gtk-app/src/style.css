@@ -135,3 +135,5 @@ list.mixer > label.placeholder, list.mixer > row > label.placeholder { padding: 
 /* "Você ouviu o som?" under the test, its answers large pills. */
 .hearing { margin: 6px 0 4px; }
 .hearing-question > label { margin-right: 6px; }
+/* "Alto demais": the sound reached full scale, until clicked. */
+button.tool.clip-mark { color: @error_color; }

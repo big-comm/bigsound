@@ -128,6 +128,12 @@ pub(super) struct Device {
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
     /// "Testar o som", on outputs, shown on the one in use.
     hearing: Option<Rc<Hearing>>,
+    /// "Alto demais", latched while the page's mark of this device is set.
+    clip: gtk::Button,
+    /// Whether the device takes the mark: an input, or the output in use
+    /// playing Som original. After BigSound's limiter nothing reaches full
+    /// scale, so a processed output never would.
+    clips: Cell<bool>,
     updating: Cell<bool>,
 }
 
@@ -250,6 +256,22 @@ fn more_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Image) {
     strip.tools.append(&more);
     strip.add_word(&word);
     (more, icon)
+}
+
+/// "Alto demais", hidden until the sound reaches full scale, and its word.
+fn clip_mark() -> (gtk::Button, gtk::Label) {
+    let word = gtk::Label::new(Some(&tr("Too loud")));
+    let content = gtk::Box::builder().spacing(4).build();
+    content.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+    content.append(&word);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .tooltip_text(tr("The sound is distorting; turn the volume down"))
+        .css_classes(["flat", "tool", "clip-mark"])
+        .build();
+    (button, word)
 }
 
 /// What the formats are, over their checks.
@@ -378,6 +400,9 @@ impl Device {
         let node = Rc::new(Cell::new(0));
         let strip = device_strip(&page.audio, &node, output);
         let (radio, tile) = lead(&strip, &page.radios);
+        let (clip, clip_word) = clip_mark();
+        strip.tools.append(&clip);
+        strip.add_word(&clip_word);
         // "Testar o som" on the output in use, before ⌄.
         let hearing = output.then(|| {
             let hearing = Hearing::new(&page.audio, &page.program_name);
@@ -432,6 +457,8 @@ impl Device {
             sound_format,
             prompt,
             hearing,
+            clip,
+            clips: Cell::new(false),
             updating: Cell::new(false),
         });
         device.connect(page);
@@ -470,6 +497,17 @@ impl Device {
                 }));
                 more.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
             }
+        });
+        // A click clears "Alto demais" until the sound reaches full scale
+        // again.
+        let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
+        self.clip.connect_clicked(move |_| {
+            let (Some(device), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
+                return;
+            };
+            page.reset_clip(device.node.get());
+            device.show_clip(false);
+            device.radio.grab_focus();
         });
         self.connect_details(&page.audio);
         self.connect_prompt(page);
@@ -626,6 +664,16 @@ impl Device {
         self.radio.is_active()
     }
 
+    /// Whether the device takes the "Alto demais" mark.
+    pub(super) fn clips(&self) -> bool {
+        self.clips.get()
+    }
+
+    /// Show "Alto demais" while the page's mark is set.
+    pub(super) fn show_clip(&self, marked: bool) {
+        self.clip.set_visible(marked);
+    }
+
     /// Show `node` as `graph` has it; `in_use` marks the default device,
     /// which the daemon's `state` describes.
     pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, state: &State) {
@@ -654,6 +702,10 @@ impl Device {
         });
         self.strip.show(graph.volume_of(node.id));
         self.strip.tone(tone_on(graph, node));
+        self.clips.set(node.kind == NodeKind::Source || original);
+        let mark = tr("Too loud on {device}").replace("{device}", &naming.name);
+        self.clip
+            .update_property(&[gtk::accessible::Property::Label(&mark)]);
         if let Some(hearing) = &self.hearing {
             hearing.test.set_visible(in_use);
             hearing
