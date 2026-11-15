@@ -403,10 +403,12 @@ from a child process, `pw-cat` streams for a game and a recorder: a
 program's volume and mute on its stream, Sons do sistema in WirePlumber's
 `route-settings`, the game sent to the TV and back to the device in use and
 the recorder to what the speakers play (the target in the metadata and the
-link), the player matched to its stream and paused from its strip, and Voz:
-the game linked to the filter sink, the remember mark, the filter's quality
-written and shown back, Desfazer after turning it off, and the game out of
-the filter. It also checks window/daemon survival, distinct views, profile
+link), the player matched to its stream and named after its MPRIS identity, its
+media line (title, artist and album), the local cover shown and an http one
+refused, previous, play/pause and next reaching the player, the strip wider
+than the old 600 px page, and Voz: the game linked to the filter sink, the
+remember mark, the filter's quality written and shown back, Voz turned off
+and on again with its button, and the game out of the filter. It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 

@@ -2,6 +2,7 @@
 //! order they started, with Sons do sistema at the end of Tocando agora.
 //! Voz sends a playing program through the BigLinux microphone app's noise
 //! filter, whose settings Destacar a voz shows while a program uses it.
+mod cover;
 mod program;
 
 use crate::audio::Audio;
@@ -9,10 +10,11 @@ use crate::client::{send, Client};
 use crate::controls::{number_label, text, typed_number, Unit};
 use crate::daemon::{Command, State};
 use crate::mixer::{Strip, Write};
-use crate::mpris::Players;
+use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use cover::Covers;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -143,8 +145,14 @@ fn recording(graph: &Graph) -> Vec<&Node> {
     found
 }
 
+/// How wide the sections grow with the window, in logical pixels: a
+/// strip's media line needs more room than a settings page's 600.
+const PAGE_WIDTH: i32 = 1000;
+/// Below this width the sections take all of it.
+const PAGE_TIGHTENING: i32 = 700;
+
 pub struct Programs {
-    pub page: adw::PreferencesPage,
+    pub page: gtk::ScrolledWindow,
     /// Why Voz cannot act, when it cannot.
     pub banner: adw::Banner,
     /// Why the voice filter failed, as it said it.
@@ -164,10 +172,34 @@ pub struct Programs {
     /// The daemon's state as last shown.
     state: RefCell<State>,
     players: Rc<Players>,
+    covers: Rc<Covers>,
     audio: Weak<Audio>,
     client: Weak<Client>,
     words: Cell<bool>,
     updating: Cell<bool>,
+}
+
+/// The scrolled page and the column its sections go in, centered and
+/// widening with the window up to [`PAGE_WIDTH`].
+fn page_column() -> (gtk::ScrolledWindow, gtk::Box) {
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(24)
+        .margin_top(24)
+        .margin_bottom(24)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let clamp = adw::Clamp::builder()
+        .maximum_size(PAGE_WIDTH)
+        .tightening_threshold(PAGE_TIGHTENING)
+        .child(&column)
+        .build();
+    let page = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&clamp)
+        .build();
+    (page, column)
 }
 
 /// A mixer list with an accessible name.
@@ -216,7 +248,7 @@ fn system_strip(audio: &Rc<Audio>) -> Rc<Strip> {
             .gicon(&icon(&["preferences-system-notifications-symbolic"]))
             .pixel_size(20)
             .valign(gtk::Align::Center)
-            .css_classes(["icon-tile"])
+            .css_classes(["icon-tile", "large"])
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );
@@ -435,16 +467,16 @@ fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
 
 impl Programs {
     pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
-        let page = adw::PreferencesPage::new();
+        let (page, column) = page_column();
         let (voice_error_group, voice_error) = voice_error_group();
-        page.add(&voice_error_group);
+        column.append(&voice_error_group);
         let system = system_strip(audio);
         let (group, playing, nothing_playing) = playing_group(&system);
-        page.add(&group);
+        column.append(&group);
         let voice = voice_settings();
-        page.add(&voice.group);
+        column.append(&voice.group);
         let (group, recording) = recording_group();
-        page.add(&group);
+        column.append(&group);
 
         let programs = Rc::new(Programs {
             page,
@@ -464,6 +496,7 @@ impl Programs {
             intensity: voice.intensity,
             state: RefCell::default(),
             players: Players::new(),
+            covers: Covers::new(),
             audio: Rc::downgrade(audio),
             client: client.clone(),
             words: Cell::new(true),
@@ -571,15 +604,7 @@ impl Programs {
             (&self.playing_strips, &playing, &sections[0]),
             (&self.recording_strips, &recording, &sections[1]),
         ] {
-            let players: Vec<_> = nodes
-                .iter()
-                .map(|node| {
-                    node.process_id.and_then(|pid| {
-                        self.players
-                            .of_process(pid, node.media_name.as_deref().unwrap_or_default())
-                    })
-                })
-                .collect();
+            let players: Vec<_> = nodes.iter().map(|node| self.player_of(node)).collect();
             let titles = numbered(
                 nodes
                     .iter()
@@ -699,8 +724,11 @@ impl Programs {
                         .voice_streams
                         .iter()
                         .any(|stream| Some(stream.serial) == node.serial && stream.cleaned);
-                    let name = program_name(node);
-                    if voiced && !cleaned.contains(&name) {
+                    if !voiced {
+                        continue;
+                    }
+                    let name = program_name(node, self.player_of(node).as_ref());
+                    if !cleaned.contains(&name) {
                         cleaned.push(name);
                     }
                 }
@@ -709,9 +737,20 @@ impl Programs {
         cleaned
     }
 
-    /// Follow the media players while the page is in view.
+    /// The media player of the program playing `node`, if one matches.
+    fn player_of(&self, node: &Node) -> Option<Player> {
+        let pid = node.process_id?;
+        self.players
+            .of_process(pid, node.media_name.as_deref().unwrap_or_default())
+    }
+
+    /// Follow the media players while the page is in view, and forget
+    /// their covers when it hides.
     pub fn follow_players(&self, on: bool) {
         self.players.follow(on);
+        if !on {
+            self.covers.clear();
+        }
     }
 
     /// The nodes worth metering while this page shows: the programs playing

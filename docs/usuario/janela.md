@@ -49,8 +49,8 @@ ladrilhos (Alto-falantes do notebook, Fones de ouvido, Caixa Bluetooth, TV
 ou monitor, Caixas de som e Neutro) e os seus **Meus presets**.
 
 Cada preset tem um menu ⋮, também aberto pelo clique direito, com
-Renomear…, Exportar… e Excluir. Excluir deixa **Desfazer** no aviso que
-aparece embaixo.
+Renomear…, Exportar… e Excluir. Excluir pergunta antes, porque os ajustes do
+preset se perdem e não há como desfazer.
 
 **Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Com
 Natural ou Intensa aparece embaixo a **Quantidade**, de 0 a 100 % (50 % por
@@ -104,14 +104,15 @@ otimização. Em Ajustes avançados, a linha Equalizador diz "Da otimização",
 
 ## Programas
 
-![Página Programas: Jogo com Voz ligada, Rádio, Sons do sistema, Destacar a voz e um gravador](../../assets/screenshots/programs-light.png)
+![Página Programas: Jogo, Rádio com a capa e a faixa que toca, Sons do sistema e um gravador](../../assets/screenshots/programs-light.png)
 
 **Tocando agora** tem uma faixa por programa que toca, na ordem em que
 começaram, e **Sons do sistema** no fim. **Gravando** tem uma faixa por
-programa que grava.
+programa que grava. A página se alarga com a janela até cerca de 1000 pixels.
 
-Cada faixa tem o volume com o nível do som, o mudo, a porcentagem que aceita
-digitação e **Canais**:
+Cada faixa tem o ícone e o nome do programa, a linha do que ele toca logo
+abaixo do nome, o volume com o nível do som, o mudo, a porcentagem que
+aceita digitação e **Canais**:
 
 - A faixa de um programa que toca tem o botão de saída, com o nome curto do
   dispositivo onde ele toca, e **Voz** (veja
@@ -123,10 +124,24 @@ O menu do botão de saída ou entrada começa por "Sempre o dispositivo em
 uso", o padrão. Um programa preso a outro dispositivo fica com o botão
 tingido.
 
-Quando um player de mídia (MPRIS) combina com o programa, a faixa mostra o
-título e o artista do que toca, "· Pausado" quando pausado, e o botão de
-tocar e pausar. **Sons do sistema** é o volume com que começa todo som de
-aviso da área de trabalho.
+Quando um player de mídia (MPRIS) combina com o programa, a faixa usa o que
+o player diz:
+
+- A linha embaixo do nome mostra título — artista · álbum, as partes que o
+  player informa, e "· Pausado" quando pausado. Uma linha longa termina em
+  "…"; parar o ponteiro sobre ela mostra o texto inteiro.
+- No lugar do ícone aparece a capa do álbum, quando o player aponta um
+  arquivo do computador. Uma capa na internet não é baixada: a faixa fica
+  com o ícone do programa.
+- Quando o programa se apresenta só com o nome do executável, a faixa usa o
+  nome e o ícone que o player dá a si mesmo.
+- Os botões de faixa anterior, tocar ou pausar e próxima faixa ficam antes
+  do botão de saída. Anterior e próxima aparecem quando o player tem uma
+  lista para percorrer, e ficam apagados quando não há faixa para onde ir.
+
+Sem player, a linha mostra o título que o próprio programa dá ao som, quando
+ele dá um. **Sons do sistema** é o volume com que começa todo som de aviso
+da área de trabalho.
 
 ## Saída, Entrada e Placas e perfis
 

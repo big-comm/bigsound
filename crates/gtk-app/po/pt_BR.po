@@ -1103,6 +1103,15 @@ msgstr "gravação do {program}"
 msgid "Pause {program}"
 msgstr "Pausar {program}"
 
+msgid "Previous track in {program}"
+msgstr "Faixa anterior em {program}"
+
+msgid "Next track in {program}"
+msgstr "Próxima faixa em {program}"
+
+msgid "Cover of {media}"
+msgstr "Capa de {media}"
+
 msgid "Play {program}"
 msgstr "Tocar {program}"
 
