@@ -7,6 +7,9 @@ use libadwaita as adw;
 
 pub(super) struct StatusCard {
     pub(super) list: gtk::ListBox,
+    /// The card's one row, which a screen reader reads with the state word
+    /// and the device as its description.
+    pub(super) row: gtk::ListBoxRow,
     pub(super) tile: gtk::Image,
     /// The state word, which works the switch when clicked.
     pub(super) word: gtk::Label,
@@ -72,6 +75,10 @@ impl StatusCard {
             list: gtk::ListBox::builder()
                 .selection_mode(gtk::SelectionMode::None)
                 .css_classes(["boxed-list", "status-card"])
+                .build(),
+            row: gtk::ListBoxRow::builder()
+                .activatable(false)
+                .focusable(false)
                 .build(),
             tile: gtk::Image::builder()
                 .pixel_size(22)
@@ -142,12 +149,18 @@ impl StatusCard {
         body.append(&self.power);
         self.list
             .update_property(&[gtk::accessible::Property::Label(&tr("Audio processing"))]);
-        self.list.append(
-            &gtk::ListBoxRow::builder()
-                .activatable(false)
-                .focusable(false)
-                .child(&body)
-                .build(),
-        );
+        self.row.set_child(Some(&body));
+        self.row
+            .update_property(&[gtk::accessible::Property::Label(&tr("Processing status"))]);
+        self.list.append(&self.row);
+    }
+
+    /// The row's description: the state word and the device, as shown.
+    pub(super) fn describe(&self) {
+        let description = tr("{state}: {device}")
+            .replace("{state}", &self.word.text())
+            .replace("{device}", &self.device.text());
+        self.row
+            .update_property(&[gtk::accessible::Property::Description(&description)]);
     }
 }

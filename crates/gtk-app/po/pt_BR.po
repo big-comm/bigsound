@@ -565,6 +565,14 @@ msgstr "{device} · sem som"
 msgid "Audio processing"
 msgstr "Processamento de áudio"
 
+msgid "Processing status"
+msgstr "Estado do processamento"
+
+#. The state of processing ("On", "Waiting for sound"), then the device
+#. it processes.
+msgid "{state}: {device}"
+msgstr "{state}: {device}"
+
 msgid "Programs"
 msgstr "Programas"
 
