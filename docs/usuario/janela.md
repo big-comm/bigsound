@@ -34,7 +34,7 @@ os controles voltam ao valor que o serviço confirmou.
 
 ## Qualidade do som
 
-![Página Qualidade do som: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
+![Página Qualidade do som: o processamento ligado, tudo certo e nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
 
 O cartão do topo diz o estado em uma palavra:
 
