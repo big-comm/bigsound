@@ -61,11 +61,7 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             test_tone(building, *device, Reach::Channel(*position));
         }
         AudioCommand::TestDevice { device } => test_tone(building, *device, Reach::Device),
-        AudioCommand::End { node } => {
-            if let Some(registry) = building.registry.borrow().as_ref() {
-                let _ = registry.destroy_global(*node);
-            }
-        }
+        AudioCommand::End { node } => end(building, *node),
         // Changed above, by `level_change`.
         AudioCommand::SetVolume { .. }
         | AudioCommand::SetMuted { .. }
@@ -254,6 +250,13 @@ fn set_setting(building: &Building, key: &str, value: bool) {
             Some(if value { "true" } else { "false" }),
         );
     });
+}
+
+/// Take stream `node` off the server.
+fn end(building: &Building, node: GlobalId) {
+    if let Some(registry) = building.registry.borrow().as_ref() {
+        let _ = registry.destroy_global(node);
+    }
 }
 
 /// Start a tone on `reach` of one output, in place of any still playing.

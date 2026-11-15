@@ -816,15 +816,8 @@ def check_bigeq(s):
 def silent_runs(samples, rate=48000):
     """The runs of exact zeros in `samples` longer than 1 ms, in ms: where a
     tone that never sits on zero for that long stopped."""
-    runs, length = [], 0
-    for x in list(samples) + [1.0]:
-        if x == 0.0:
-            length += 1
-            continue
-        if length > rate // 1000:
-            runs.append(1000 * length / rate)
-        length = 0
-    return runs
+    runs = ''.join('0' if x == 0.0 else '1' for x in samples).split('1')
+    return [1000 * len(run) / rate for run in runs if len(run) > rate // 1000]
 
 
 def original_loaded(s, name):
@@ -836,14 +829,19 @@ def original_loaded(s, name):
 
 
 def check_original(s):
-    """Som original on the pipe device: no BigSound node in its converter, an
-    impulse comes out bit-exact, nothing to adjust; it stays without a graph
-    while another device's angle changes, a Bluetooth output keeps the
-    limiter alone, and the whole graph comes back with BigSound."""
-    cli = s.cli
+    """Som original on the pipe device: the switches in and out, then the
+    sound and the refusals with no graph, then Bluetooth's limiter."""
     s.run('pactl', 'set-default-sink', PIPE)
-    wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device in use')
-    # A tone through both switches: each takes the graph in or out once.
+    wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device in use')
+    check_original_switches(s)
+    check_original_sound(s)
+    check_original_bluetooth(s)
+
+
+def check_original_switches(s):
+    """A tone through the switch to Som original and back: each takes the
+    graph out of the converter or puts it back once."""
+    cli = s.cli
     tone = array.array('h', (int(16000 * math.sin(2 * math.pi * 441 * (i // 2) / 48000))
                              for i in range(48000 * 2 * 30)))
     mark = s.pipe.mark()
@@ -867,6 +865,13 @@ def check_original(s):
     print(f'Som original: the switch out of the graph answered in {unloaded:.2f} s and back in {loaded:.2f} s; '
           f'silences in the tone across both: {", ".join(f"{gap:.0f} ms" for gap in gaps) or "none"}')
 
+
+
+def check_original_sound(s):
+    """No BigSound node in the pipe device's converter: an impulse comes out
+    bit-exact, nothing is there to adjust, and no graph comes back while
+    another device's angle changes."""
+    cli = s.cli
     cli('profile', 'apply', ORIGINAL)
     wait_for(lambda: original_loaded(s, PIPE), 'graph out of the pipe device again')
     status = cli('status')
@@ -892,7 +897,11 @@ def check_original(s):
     cli('set', 'bighrtf:azimuth', '47')
     assert original_loaded(s, PIPE), s.metadata()
 
-    # Bluetooth: the limiter alone, held at -1.5 dB, set by the configuration.
+
+def check_original_bluetooth(s):
+    """A Bluetooth output in Som original keeps the limiter alone, held at
+    -1.5 dB by the configuration; then the pipe device gets BigSound back."""
+    cli = s.cli
     s.run('pw-cli', 'create-node', 'adapter',
           '{ factory.name = support.null-audio-sink node.name = ' + BLUETOOTH + ' media.class = Audio/Sink '
           'audio.position = [ FL FR ] object.linger = true device.api = bluez5 }')

@@ -2,7 +2,7 @@
 use crate::controls::{depth, device_values, DEPTH, LIMITER};
 use crate::head_model::{Bundled, HeadModel};
 use crate::profiles::changes_from;
-use crate::service_inner::{lock, ServiceInner};
+use crate::service_inner::{lock, Device, ServiceInner};
 use crate::{faults, voice};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -186,10 +186,7 @@ impl ServiceInner {
         let lists = self.profile_lists(&profile, &parameters, &head_model);
         parameters.insert(DEPTH.to_string(), depth(&parameters));
         let device = lock(&self.device).clone().unwrap_or_default();
-        let said = lock(&self.adjustments).output(&device.name);
-        let unanswered = !said.headphone && !said.recording && !said.dismissed;
-        let asks_headphones = device.bluetooth && !device.declares_headphone && unanswered;
-        let asks_recording = device.undeclared_usb && unanswered;
+        let (asks_headphones, asks_recording) = self.kind_questions(&device);
         let enabled = self.enabled.load(Ordering::Acquire);
         let (limiter, ceiling_db) = held_limiter(&parameters, enabled && device.bluetooth);
         let faults = faults::dir()
@@ -197,6 +194,7 @@ impl ServiceInner {
             .unwrap_or_default();
         let voice = self.voice_state();
         let filter = voice.filter;
+        let chosen = self.chosen.load(Ordering::Acquire);
         State {
             enabled,
             failed_modules: faults::modules(&faults),
@@ -207,12 +205,7 @@ impl ServiceInner {
             ceiling_db,
             profile,
             profile_modified: lists.modified,
-            mode: if self.chosen.load(Ordering::Acquire) {
-                "escolher"
-            } else {
-                "auto"
-            }
-            .to_string(),
+            mode: if chosen { "escolher" } else { "auto" }.to_string(),
             auto_profile: device.automatic,
             profiles: lists.profiles,
             user_profiles: lists.user_profiles,
@@ -237,6 +230,19 @@ impl ServiceInner {
             voice_streams: voice.streams,
             voice_programs: voice.programs,
         }
+    }
+
+    /// Whether to ask if `device` is a headphone (a Bluetooth output that
+    /// does not declare one) and whether it records or streams (see
+    /// [`Device::undeclared_usb`]), until the person answers either or
+    /// dismisses the question.
+    fn kind_questions(&self, device: &Device) -> (bool, bool) {
+        let said = lock(&self.adjustments).output(&device.name);
+        let unanswered = !said.headphone && !said.recording && !said.dismissed;
+        (
+            device.bluetooth && !device.declares_headphone && unanswered,
+            device.undeclared_usb && unanswered,
+        )
     }
 
     /// Every profile, the user presets, and whether `parameters` or
