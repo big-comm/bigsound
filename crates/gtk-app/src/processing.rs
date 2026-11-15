@@ -162,9 +162,10 @@ fn depth_group(
                 .build(),
         );
     }
+    let title = tr("Sound with depth");
     depth
         .upcast_ref::<gtk::Widget>()
-        .update_property(&[gtk::accessible::Property::Label(&tr("Sound with depth"))]);
+        .update_property(&[gtk::accessible::Property::Label(&title)]);
     let hint = gtk::Label::builder()
         .wrap(true)
         .justify(gtk::Justification::Center)
@@ -181,18 +182,23 @@ fn depth_group(
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
-    list.append(
-        &gtk::ListBoxRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(&column)
-            .build(),
-    );
+    let row = gtk::ListBoxRow::builder()
+        .activatable(false)
+        .focusable(false)
+        .child(&column)
+        .build();
+    // The row is read with the line that describes the value chosen.
+    row.update_property(&[gtk::accessible::Property::Label(&title)]);
+    let described = row.downgrade();
+    hint.connect_label_notify(move |hint| {
+        if let Some(row) = described.upgrade() {
+            row.update_property(&[gtk::accessible::Property::Description(&hint.label())]);
+        }
+    });
+    list.append(&row);
     let (amount, amount_scale) = amount_row(controls, &depth);
     list.append(&amount);
-    let group = adw::PreferencesGroup::builder()
-        .title(tr("Sound with depth"))
-        .build();
+    let group = adw::PreferencesGroup::builder().title(&title).build();
     group.add(&list);
     (group, depth, hint, amount_scale)
 }
@@ -635,6 +641,7 @@ impl Processing {
                 .clone()
                 .unwrap_or_else(|| state.device_description.clone())
         });
+        self.status.describe();
     }
 
     /// Show `state`, naming its device by `device_line`; called with the

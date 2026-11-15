@@ -443,12 +443,22 @@ pub fn slider_row(
     if let Some(below) = below {
         body.append(below);
     }
-    adw::PreferencesRow::builder()
+    titled_row(title, &body)
+}
+
+/// A row of `child` that a screen reader reads as `title`. AdwPreferencesRow
+/// (libadwaita 1.10) keeps its title for search and names nothing after it,
+/// so the row would be read as an empty list item.
+fn titled_row(title: &str, child: &impl IsA<gtk::Widget>) -> adw::PreferencesRow {
+    let row = adw::PreferencesRow::builder()
         .title(title)
         .activatable(false)
         .focusable(false)
-        .child(&body)
-        .build()
+        .child(child)
+        .build();
+    row.upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(title)]);
+    row
 }
 
 /// A row of a quick adjustment: the title on the left, then "Less", the
@@ -485,12 +495,7 @@ pub fn quick_row(slider: &Slider, tooltip: Option<&str>) -> adw::PreferencesRow 
     grid.attach(&line, 1, 0, 1, 1);
     slider.hint.set_halign(gtk::Align::End);
     grid.attach(&slider.hint, 1, 1, 1, 1);
-    let row = adw::PreferencesRow::builder()
-        .title(&slider.spec.title)
-        .activatable(false)
-        .focusable(false)
-        .child(&grid)
-        .build();
+    let row = titled_row(&slider.spec.title, &grid);
     row.set_tooltip_text(tooltip);
     row
 }

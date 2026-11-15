@@ -264,17 +264,19 @@ fn playing_group(system: &Strip) -> (adw::PreferencesGroup, gtk::ListBox, gtk::L
         .title(tr("Playing now"))
         .build();
     let playing = mixer_list(&tr("Playing now"));
+    let nothing = tr("No program playing sound");
     let nothing_playing = gtk::ListBoxRow::builder()
         .activatable(false)
         .focusable(false)
         .child(
             &gtk::Label::builder()
-                .label(tr("No program playing sound"))
+                .label(&nothing)
                 .wrap(true)
                 .css_classes(["dim-label", "placeholder"])
                 .build(),
         )
         .build();
+    nothing_playing.update_property(&[gtk::accessible::Property::Label(&nothing)]);
     playing.append(&nothing_playing);
     playing.append(&system.row);
     group.add(&playing);
@@ -332,13 +334,13 @@ fn voice_settings() -> VoiceSettings {
     line.append(&intensity_box);
     let filter = mixer_list(&tr("Settings of the voice highlighting of the programs"));
     filter.remove_css_class("mixer");
-    filter.append(
-        &gtk::ListBoxRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(&line)
-            .build(),
-    );
+    let row = gtk::ListBoxRow::builder()
+        .activatable(false)
+        .focusable(false)
+        .child(&line)
+        .build();
+    row.update_property(&[gtk::accessible::Property::Label(&tr("Highlight the voice"))]);
+    filter.append(&row);
     group.add(&filter);
     VoiceSettings {
         group,
