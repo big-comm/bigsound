@@ -3,6 +3,7 @@
 
 use super::measurement::{measure, Measurement};
 use super::{printable, tool_output, Report};
+use serde_json::json;
 use std::time::Duration;
 
 /// How long `pw-top` may take: its five tables come within about two
@@ -70,25 +71,47 @@ fn format_words(format: &str) -> String {
 /// its count of dropouts grew while pw-top ran: each one is a gap in the
 /// sound now, while the count since the device started also holds those a
 /// start, a rate change or a busy moment long gone left behind.
-fn device_verdict(report: &mut Report, name: &str, measurement: &Measurement) {
+/// Check `device.dropouts`, of output `device` (its `node.name`).
+fn device_verdict(report: &mut Report, name: &str, device: &str, measurement: &Measurement) {
     let format = format_words(&printable(&measurement.format));
     let load = measurement.load_percent.map_or_else(
         || String::from("DSP load unknown"),
         |load| format!("DSP load {load} %"),
     );
     let since_start = measurement.last_errors;
-    match measurement.new_errors() {
-        0 => report.ok(&format!(
-            "{name}: {format}; {} since it started, none during the check; {load}",
-            counted(since_start, "dropout")
-        )),
-        new => report.problem(&format!(
-            "{name}: {} during the check, {since_start} since it started: the sound breaks up \
-             now; {load}; {format}",
-            counted(new, "dropout")
-        )),
+    let new = measurement.new_errors();
+    let values = json!({
+        "device": printable(device),
+        "awake": true,
+        "format": printable(&measurement.format),
+        "dropouts": since_start,
+        "dropouts_during_check": new,
+        "load_percent": measurement.load_percent,
+    });
+    if new == 0 {
+        report.ok(
+            ID,
+            &format!(
+                "{name}: {format}; {} since it started, none during the check; {load}",
+                counted(since_start, "dropout")
+            ),
+            values,
+        );
+    } else {
+        report.problem(
+            ID,
+            &format!(
+                "{name}: {} during the check, {since_start} since it started: the sound breaks \
+                 up now; {load}; {format}",
+                counted(new, "dropout")
+            ),
+            values,
+        );
     }
 }
+
+/// The check of each processed device's dropouts and load.
+const ID: &str = "device.dropouts";
 
 /// Dropouts, load and format of every processed device, measured by pw-top
 /// only when one of them is awake: a sleeping device has none of them.
@@ -99,7 +122,11 @@ pub(super) fn check_devices(report: &mut Report, dump: &[serde_json::Value]) {
         match tool_output("pw-top", &args, PW_TOP_TIMEOUT) {
             Ok(output) => Some(String::from_utf8_lossy(&output).into_owned()),
             Err(e) => {
-                report.problem(&format!("dropouts and DSP load not measured: {e}"));
+                report.problem(
+                    "device.measurement",
+                    &format!("dropouts and DSP load not measured: {e}"),
+                    json!({"error": e}),
+                );
                 None
             }
         }
@@ -115,12 +142,26 @@ pub(super) fn check_devices(report: &mut Report, dump: &[serde_json::Value]) {
         let measurement = output
             .as_deref()
             .and_then(|output| measure(output, &device.name));
+        let unmeasured = json!({
+            "device": printable(&device.name),
+            "awake": device.awake,
+            "format": null,
+            "dropouts": null,
+            "dropouts_during_check": null,
+            "load_percent": null,
+        });
         match (measurement, device.awake) {
-            (Some(measurement), _) => device_verdict(report, &name, &measurement),
-            (None, true) => report.ok(&format!(
-                "{name}: playing; pw-top measured nothing, run bigsound doctor again"
-            )),
-            (None, false) => report.ok(&format!("{name}: asleep, nothing to measure")),
+            (Some(measurement), _) => device_verdict(report, &name, &device.name, &measurement),
+            (None, true) => report.ok(
+                ID,
+                &format!("{name}: playing; pw-top measured nothing, run bigsound doctor again"),
+                unmeasured,
+            ),
+            (None, false) => report.ok(
+                ID,
+                &format!("{name}: asleep, nothing to measure"),
+                unmeasured,
+            ),
         }
     }
 }
@@ -198,7 +239,12 @@ mod tests {
                 load_percent: Some(3),
                 format: String::from("S32LE 2 48000"),
             };
-            device_verdict(&mut report, "device Card [alsa_output.card]", &measurement);
+            device_verdict(
+                &mut report,
+                "device Card [alsa_output.card]",
+                "alsa_output.card",
+                &measurement,
+            );
             let line = &report.lines[0];
             assert_eq!(report.exit_code(), expected, "{line}");
             assert!(line.contains(fact), "{line}");

@@ -165,27 +165,33 @@ impl BigSoundService {
     }
 
     /// `headphone`: Automático takes output `device` (a `node.name`) for a
-    /// headphone; "": for what it declares.
+    /// headphone; `recording`: for one the person records or streams with,
+    /// which plays Som original; "": for what it declares.
     async fn set_device_kind(&self, device: String, kind: String) -> zbus::fdo::Result<()> {
-        let headphone = match kind.as_str() {
-            "headphone" => true,
-            "" => false,
+        let (headphone, recording) = match kind.as_str() {
+            "headphone" => (true, false),
+            "recording" => (false, true),
+            "" => (false, false),
             _ => {
                 return Err(zbus::fdo::Error::InvalidArgs(format!(
-                    "a device kind is \"headphone\" or \"\", not '{kind}'"
+                    "a device kind is \"headphone\", \"recording\" or \"\", not '{kind}'"
                 )))
             }
         };
         check_output_name(&device)?;
         offload(&self.inner, move |inner| {
-            inner.answer(&device, |output| output.headphone = headphone);
+            inner.answer(&device, |output| {
+                output.headphone = headphone;
+                output.recording = recording;
+            });
             inner.reconcile().map_err(failed)?;
             inner.follow_automatic()
         })
         .await
     }
 
-    /// Stop asking whether output `device` is a headphone.
+    /// Stop asking what output `device` is: whether a Bluetooth output is a
+    /// headphone, whether a USB one records or streams.
     async fn dismiss_kind_prompt(&self, device: String) -> zbus::fdo::Result<()> {
         check_output_name(&device)?;
         offload(&self.inner, move |inner| {

@@ -384,6 +384,13 @@ impl ServiceInner {
         let base = self.target_in_use().ok_or_else(|| {
             zbus::fdo::Error::Failed("the profile in use names no target to save".into())
         })?;
+        if self.plays_original() {
+            return Err(zbus::fdo::Error::Failed(
+                "the device in use plays the original sound (Som original), which has no \
+                 settings to save"
+                    .into(),
+            ));
+        }
         Ok(Profile {
             name: name.to_string(),
             description: "User-saved profile".to_string(),

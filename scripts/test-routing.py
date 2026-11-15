@@ -51,13 +51,19 @@ import wave
 LAPTOP = 'alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__Speaker__sink'
 SPEAKER = 'bluez_output.00_1A_7D_DA_71_13.1'
 USB_MICROPHONE = 'alsa_output.usb-Generic_USB_Microphone-00.analog-stereo'
-PRIORITY = {LAPTOP: 1009, SPEAKER: 1010, USB_MICROPHONE: 1109}
-API = {LAPTOP: 'alsa', SPEAKER: 'bluez5', USB_MICROPHONE: 'alsa'}
+# An audio interface in its card's pro-audio profile, as PipeWire 1.6 names it.
+INTERFACE = 'alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.pro-output-0'
+PRIORITY = {LAPTOP: 1009, SPEAKER: 1010, USB_MICROPHONE: 1109, INTERFACE: 1110}
+API = {LAPTOP: 'alsa', SPEAKER: 'bluez5', USB_MICROPHONE: 'alsa', INTERFACE: 'alsa'}
 # BlueZ always declares one; the ALSA devices here declare none.
 FORM_FACTOR = {SPEAKER: 'speaker'}
+# What udev and the ALSA plugin say of the USB cards.
+CARD = {USB_MICROPHONE: {'device.bus': 'usb'},
+        INTERFACE: {'device.bus': 'usb', 'device.profile.name': 'pro-output-0', 'device.profile.pro': 'true'}}
 # Profiles auto-applied for these names (crates/daemon/data/profiles). The USB
-# name carries no port, so it falls back to the BigSound profile.
-PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound'}
+# name carries no port, so it falls back to the BigSound profile; the
+# pro-audio interface plays Som original, without a graph.
+PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound', INTERFACE: 'original'}
 RATE = 48000
 TONE_DB = -23
 FILTER_SINK = 'output-biglinux'
@@ -487,6 +493,7 @@ class Machine(AudioSession):
                  'priority.driver': PRIORITY[device]}
         if device in FORM_FACTOR:
             props['device.form-factor'] = FORM_FACTOR[device]
+        props.update(CARD.get(device, {}))
         if device == LAPTOP:
             fifo = self.tmp / 'laptop.fifo'
             self.run('pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={device}',
@@ -741,6 +748,39 @@ def check_adjusted_controls(m):
     assert len(m.switch_nodes()) == 1, 'the restarted daemon adopts the processing node'
 
 
+def check_recording_devices(m):
+    """An interface in a pro-audio profile plays Som original in Automático,
+    without a graph; the USB microphone with a jack asks once whether it
+    records or streams, and the answer gives it Som original."""
+    def plays_original(device):
+        return (m.targets('test-app') == {device} and m.cli('profile', 'active').strip() == 'original'
+                and m.graph_controls(device) is None and m.node_state(device) == 'running')
+    m.connect(INTERFACE)
+    m.sound_menu(INTERFACE)
+    if not holds_for(lambda: plays_original(INTERFACE), 1, seconds=25):
+        raise AssertionError(f'pro-audio interface\n  {m.describe([INTERFACE])}')
+    status = m.cli('status')
+    assert 'choice: automatic' in status and 'graph: none' in status and 'kind:' not in status, status
+    print('ok - an interface in its pro-audio profile plays Som original in Automático: no graph while it plays')
+
+    m.sound_menu(USB_MICROPHONE)
+    m.expect(USB_MICROPHONE, 'the USB microphone with a jack plays the BigSound profile', others=[SPEAKER])
+    assert 'kind: if you record or stream with it' in m.cli('status'), m.cli('status')
+    m.cli('device', 'recording', USB_MICROPHONE)
+    if not holds_for(lambda: plays_original(USB_MICROPHONE), 1, seconds=25):
+        raise AssertionError(f'recording answer\n  {m.describe([USB_MICROPHONE])}')
+    assert 'kind:' not in m.cli('status')
+    m.cli('device', 'unset', USB_MICROPHONE)
+    m.expect(USB_MICROPHONE, 'unset: the BigSound profile and its graph again', others=[SPEAKER, USB_MICROPHONE])
+    assert 'kind: if you record or stream with it' in m.cli('status')
+    m.cli('device', 'dismiss', USB_MICROPHONE)
+    assert 'kind:' not in m.cli('status')
+    print('ok - a USB output that declares nothing is asked once whether it records; the answer plays Som original')
+    m.disconnect(INTERFACE)
+    m.sound_menu(LAPTOP)
+    m.expect(LAPTOP, 'the laptop again, with its profile', others=[SPEAKER, USB_MICROPHONE])
+
+
 def check_off_and_on(m, processed):
     """Processing off and on again while the tone plays, across a daemon
     restart, and a device that comes back."""
@@ -779,6 +819,7 @@ def scenario(m):
     processed = check_default_device(m)
     check_bluetooth(m)
     check_adjusted_controls(m)
+    check_recording_devices(m)
     check_off_and_on(m, processed)
 
 

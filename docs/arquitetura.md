@@ -62,6 +62,24 @@ próprio perfil, para o caso de um aplicativo tocar direto nelas.
 O volume do sistema é aplicado pelo próprio dispositivo, no mixer de
 hardware quando ele existe, uma vez só. O grafo não aplica o volume de novo.
 
+## Som original
+
+Um dispositivo em Som original (o perfil `original`) não carrega a cadeia.
+O serviço diz isso ao script nos metadados `bigsound`, do mesmo jeito que
+nomeia o modelo de cabeça de cada grafo: `hrtf.model.<object.serial>`
+vale `original`, e o script tira o grafo do conversor, ou nem o põe; num
+dispositivo Bluetooth vale `limiter`, e o script carrega a seção
+`bigsound.limiter-graph` da configuração, só o BigLoud com o limitador em
+−1,5 dB. O script responde em `hrtf.loaded.<object.serial>`, como para um
+modelo de cabeça. Antes de ligar o processamento, o serviço já escreve
+esses nomes, para que um dispositivo em Som original não receba a cadeia
+nem por um instante.
+
+O serviço não envia controles a um dispositivo em Som original, e recusa
+mudá-los enquanto ele é o dispositivo em uso. O Automático escolhe Som
+original para uma placa no perfil pro-audio (`device.profile.pro` no nó) e
+para uma saída que a pessoa disse usar para gravar ou transmitir.
+
 ## A referência do cancelamento de eco
 
 O cancelamento de eco do aplicativo de microfone usa como referência o que o
@@ -112,6 +130,14 @@ Os medidores das páginas de mixer só existem para as faixas da página à
 vista, numa saída que toca ou numa entrada que algum programa grava. Com a
 janela minimizada ou em outra página, nenhum medidor existe e nada é
 medido.
+
+Cada leitura traz a maior amostra desde a anterior, então nenhum pico se
+perde entre duas. A marca de "alto demais" (`ClipMarks`, em
+`bigsound-audio`) acende quando uma leitura chega a 0,999 do fundo de
+escala e fica acesa até a janela apagá-la. Ela é calculada na janela, a
+partir das leituras: nada muda na thread de áudio, e nenhum temporizador
+roda por ela. O monitor de uma saída fica antes da cadeia, por isso a marca
+só diz algo de uma entrada ou de uma saída em Som original.
 Os números estão em [VALIDATION.md](VALIDATION.md#cost-at-rest).
 
 ## Falhas dos plugins
@@ -131,7 +157,7 @@ durar, e a retira quando ela acaba; clicar nela abre a janela.
 |---|---|
 | `~/.config/bigsound/enabled` | `0` quando a pessoa desligou o processamento |
 | `~/.config/bigsound/profiles/` | presets e perfis próprios |
-| `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes |
+| `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |

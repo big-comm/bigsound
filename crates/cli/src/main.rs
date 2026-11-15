@@ -85,7 +85,12 @@ enum Cmd {
     /// Check the installation, the plugins and the processed devices, with
     /// their dropouts and DSP load, without changing anything; exits with 1
     /// when a check finds a problem
-    Doctor,
+    Doctor {
+        /// Print one JSON object, each check with a stable id, its status
+        /// and its values, instead of the lines
+        #[arg(long)]
+        json: bool,
+    },
     /// Voice cleanup: chosen programs and tabs play through the BigLinux
     /// microphone app's noise filter
     Voice {
@@ -204,12 +209,18 @@ enum DeviceCmd {
         /// The output's node.name, as `bigsound status` prints it in brackets
         device: String,
     },
+    /// Automático takes the output for one you record or stream with, and
+    /// plays the original sound on it, without BigSound
+    Recording {
+        /// The output's node.name, as `bigsound status` prints it in brackets
+        device: String,
+    },
     /// Automático takes the output for what it declares
     Unset {
         /// The output's node.name, as `bigsound status` prints it in brackets
         device: String,
     },
-    /// Stop asking whether the output is a headphone
+    /// Stop asking what the output is (a headphone, or used to record)
     Dismiss {
         /// The output's node.name, as `bigsound status` prints it in brackets
         device: String,
@@ -236,7 +247,11 @@ struct State {
     #[serde(default, with = "zbus::as_variant")]
     device_description: String,
     #[serde(default, with = "zbus::as_variant")]
+    device_bluetooth: bool,
+    #[serde(default, with = "zbus::as_variant")]
     asks_headphones: bool,
+    #[serde(default, with = "zbus::as_variant")]
+    asks_recording: bool,
     #[serde(default, with = "zbus::as_variant")]
     live: bool,
     #[serde(default, with = "zbus::as_variant")]
@@ -333,7 +348,7 @@ fn main() -> Result<ExitCode> {
 
 async fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
-        Cmd::Doctor => return Ok(doctor::run().await),
+        Cmd::Doctor { json } => return Ok(doctor::run(json).await),
         Cmd::Status => print_status(&state().await?),
         Cmd::Enable => set_enabled(true).await?,
         Cmd::Disable => set_enabled(false).await?,
@@ -424,17 +439,35 @@ fn print_status(state: &State) {
             state.device
         );
     }
+    if state.asks_recording {
+        println!(
+            "kind: if you record or stream with it, run bigsound device recording {} \
+             to play its original sound",
+            state.device
+        );
+    }
 }
+
+/// The daemon's Som original profile: the device plays without BigSound's
+/// graph, or on Bluetooth with its limiter alone.
+const ORIGINAL: &str = "original";
 
 /// Whether the processed device's graph has run, and its limiter.
 fn print_graph(state: &State) {
     // A graph reports its controls once it has run.
-    let graph = if state.live {
+    let graph = if state.profile == ORIGINAL && state.device_bluetooth {
+        "the limiter alone (Som original keeps it on Bluetooth)"
+    } else if state.profile == ORIGINAL {
+        "none (Som original: the sound plays as it comes)"
+    } else if state.live {
         "live"
     } else {
         "not seen running yet"
     };
     println!("graph: {graph}");
+    if state.profile == ORIGINAL && !state.device_bluetooth {
+        return;
+    }
     let held = state.parameters.get("bigloud:ceiling_db") != Some(&state.ceiling_db)
         || state
             .parameters
@@ -486,6 +519,7 @@ async fn voice(cmd: VoiceCmd) -> Result<()> {
 async fn device(cmd: DeviceCmd) -> Result<()> {
     match cmd {
         DeviceCmd::Headphone { device } => call("SetDeviceKind", &(device, "headphone")).await,
+        DeviceCmd::Recording { device } => call("SetDeviceKind", &(device, "recording")).await,
         DeviceCmd::Unset { device } => call("SetDeviceKind", &(device, "")).await,
         DeviceCmd::Dismiss { device } => call("DismissKindPrompt", &(device,)).await,
     }

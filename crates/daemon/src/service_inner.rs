@@ -7,8 +7,8 @@ use crate::controls::{
     all_values, control_value, depth_controls, device_values, internal_values, with_defaults,
     DEPTH, LIMITER,
 };
-use crate::head_model::{graph_id, Angle, HeadModel};
-use crate::profiles::{changes_from, load_profiles, Profile};
+use crate::head_model::{graph_id, Angle, HeadModel, ORIGINAL_GRAPH};
+use crate::profiles::{changes_from, load_profiles, Profile, ORIGINAL};
 use crate::reconcile::{crossfade_hrtf, push};
 use crate::state_files::{load_adjustments, load_enabled, load_voice_programs, save_enabled};
 use crate::voice::Voice;
@@ -33,6 +33,10 @@ pub struct Device {
     pub bluetooth: bool,
     /// It declares a headphone or headset form factor.
     pub declares_headphone: bool,
+    /// A USB output outside a pro-audio profile that declares no
+    /// headphone, headset or speaker form factor, and no profile's pattern
+    /// recognizes: an audio interface, or a microphone with a jack.
+    pub undeclared_usb: bool,
     /// The profile Automático picks for it.
     pub automatic: String,
     /// Echo canceller references capturing this device, or capturing
@@ -133,9 +137,10 @@ impl ServiceInner {
 
     /// The nodes whose graphs play the controls, and whether they play on
     /// a Bluetooth output: the default device and the echo canceller
-    /// references capturing it, while processing is on.
+    /// references capturing it, while processing is on and the device does
+    /// not play Som original, which has no graph for the controls.
     pub fn processed_nodes(&self) -> Option<(Vec<u32>, bool)> {
-        if !self.enabled.load(Ordering::Acquire) {
+        if !self.enabled.load(Ordering::Acquire) || self.plays_original() {
             return None;
         }
         lock(&self.device).as_ref().map(|device| {
@@ -220,13 +225,38 @@ impl ServiceInner {
         Ok(())
     }
 
+    /// The device in use plays Som original: its converter holds no graph
+    /// for the controls (see [`ORIGINAL`]).
+    pub fn plays_original(&self) -> bool {
+        *lock(&self.active_profile) == ORIGINAL
+    }
+
+    /// Refuse a change of the controls or head model while the device in
+    /// use plays Som original, where nothing plays them.
+    fn check_tunable(&self) -> zbus::fdo::Result<()> {
+        if self.plays_original() {
+            return Err(zbus::fdo::Error::Failed(
+                "the device in use plays the original sound (Som original), which has nothing to \
+                 adjust; choose another optimization first"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Play `profile`; `chosen` when the person chose it rather than
-    /// Automático.
+    /// Automático. Into or out of Som original the controls only change
+    /// here: the graph is loaded or taken out after, and a graph loaded
+    /// takes its controls then.
     pub fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
         let before = self.graph();
         {
             let _update = lock(&self.updates);
-            self.apply_controls(&profile.params)?;
+            if self.plays_original() || profile.name == ORIGINAL {
+                lock(&self.cache).extend(profile.params.clone());
+            } else {
+                self.apply_controls(&profile.params)?;
+            }
             *lock(&self.active_profile) = profile.name.clone();
             self.chosen.store(chosen, Ordering::Release);
             *lock(&self.head_model) = profile.hrtf.model.clone();
@@ -234,9 +264,12 @@ impl ServiceInner {
         self.reload_after(&before)
     }
 
-    /// The impulse responses the listening device's graph plays (see
-    /// [`graph_id`]).
+    /// The graph the listening device plays (see [`graph_id`]), or
+    /// [`ORIGINAL_GRAPH`] for none.
     fn graph(&self) -> String {
+        if self.plays_original() {
+            return ORIGINAL_GRAPH.to_string();
+        }
         let model = lock(&self.head_model).clone();
         graph_id(&model, Angle::of(&lock(&self.cache)))
     }
@@ -254,6 +287,7 @@ impl ServiceInner {
     /// Play `model` on the listening device. Its graphs load again with
     /// the model's impulse responses, then take their controls back.
     pub fn set_head_model(&self, model: HeadModel) -> Result<()> {
+        self.check_tunable()?;
         let mut current = lock(&self.head_model);
         if *current == model {
             return Ok(());
@@ -266,6 +300,7 @@ impl ServiceInner {
     /// Store the SOFA file at `path`, build its impulse responses and play
     /// them on the listening device; the model's id.
     pub fn load_head_model(&self, path: &std::path::Path) -> zbus::fdo::Result<String> {
+        self.check_tunable()?;
         if !path.is_absolute() {
             return Err(zbus::fdo::Error::InvalidArgs(
                 "the SOFA file's path must be absolute".into(),
@@ -301,6 +336,7 @@ impl ServiceInner {
     /// Set control `name` (or the depth alias) to `value`; an angle loads
     /// the graphs again.
     pub fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
+        self.check_tunable()?;
         let before = self.graph();
         self.set_graph_control(name, value)?;
         self.reload_after(&before).map_err(failed)

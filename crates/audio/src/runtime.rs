@@ -255,6 +255,16 @@ pub enum AudioCommand {
         /// [`crate::Volume::positions`].
         position: u32,
     },
+    /// Play a one-second tone at −20 dBFS on every channel of an output, to
+    /// hear whether it plays: through what the output runs (BigSound's
+    /// graph included) and at the output's own volume, so it is as loud as
+    /// the person set the output. It stops by itself; a new tone replaces
+    /// any still playing. While it plays the graph has a node named
+    /// [`crate::TEST_TONE_NODE`].
+    TestDevice {
+        /// The output, as the last [`Graph`] numbered it.
+        device: GlobalId,
+    },
     /// Take a stream off the server. Not a mute: the program loses the stream
     /// and decides for itself what to do next.
     End {

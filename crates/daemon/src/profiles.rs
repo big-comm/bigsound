@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-/// What a profile is tuned for: the six choices of "Otimizado para".
+/// What a profile is tuned for. `Neutro` is Studio Reference, every module
+/// neutral inside the graph; `Original` is Som original, no graph at all
+/// (see [`ORIGINAL`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Target {
@@ -26,6 +28,7 @@ pub enum Target {
     Tv,
     Caixas,
     Neutro,
+    Original,
 }
 
 impl Target {
@@ -38,7 +41,39 @@ impl Target {
             Target::Tv => "HDMI / TV",
             Target::Caixas => "BigSound",
             Target::Neutro => "Studio Reference",
+            Target::Original => ORIGINAL,
         }
+    }
+}
+
+/// Som original: the profile of a device whose converter carries no
+/// BigSound graph, so it plays the sound as it comes, bit for bit. A
+/// Bluetooth output keeps a graph of the limiter alone (see
+/// [`crate::head_model::LIMITER_GRAPH`]). Built into the daemon rather than
+/// read from a file: it holds nothing to tune, and no file may stand for it.
+pub const ORIGINAL: &str = "original";
+
+/// Studio Reference as the package installs it: its controls, every module
+/// neutral and the limiter off, are the ones Som original reports.
+const STUDIO_REFERENCE: &str = include_str!("../data/profiles/50-studio-reference.json");
+
+/// The Som original profile (see [`ORIGINAL`]).
+pub fn original_profile() -> Profile {
+    let neutral: Profile =
+        serde_json::from_str(STUDIO_REFERENCE).expect("the bundled Studio Reference parses");
+    Profile {
+        name: ORIGINAL.to_string(),
+        description: "The original sound: no BigSound graph on the device, so nothing is added \
+                      and nothing is delayed. A Bluetooth output keeps only the limiter its \
+                      codecs need."
+            .to_string(),
+        base: Some(Target::Original),
+        match_patterns: Vec::new(),
+        priority: 0,
+        params: neutral.params,
+        hrtf: Hrtf::default(),
+        version: PROFILE_VERSION,
+        preset: None,
     }
 }
 
@@ -255,6 +290,8 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             map.insert(p.name.clone(), p);
         }
     }
+    // Last, so no file takes the name of the device without a graph.
+    map.insert(ORIGINAL.to_string(), original_profile());
     map
 }
 
@@ -303,14 +340,19 @@ pub fn find_matching_profile<'a>(
         })
 }
 
-/// What Automático plays on `sink`: the profile matching it, taken for a
-/// headphone when the person said it is one, else BigSound.
+/// What Automático plays on `sink`: Som original on an output the person
+/// said they record or stream with, or in a card's pro-audio profile
+/// unless they said it is a headphone; else the profile matching it, taken
+/// for a headphone when the person said it is one; else BigSound.
 pub fn automatic_profile<'a>(
     profiles: &'a HashMap<String, Profile>,
     sink: &pulse::Sink,
-    headphone: bool,
+    said: &adjustments::Output,
 ) -> Option<&'a Profile> {
-    find_matching_profile(profiles, &pulse::match_text(sink, headphone))
+    if said.recording || (sink.is_pro_audio() && !said.headphone) {
+        return profiles.get(ORIGINAL);
+    }
+    find_matching_profile(profiles, &pulse::match_text(sink, said.headphone))
         .or_else(|| profiles.get("BigSound"))
 }
 
@@ -348,7 +390,8 @@ pub fn restore(
     (profile, chosen)
 }
 
-/// The profiles in `data/profiles`, as the package installs them.
+/// The profiles in `data/profiles`, as the package installs them, and Som
+/// original.
 #[cfg(test)]
 pub fn bundled_profiles() -> HashMap<String, Profile> {
     std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
@@ -358,6 +401,7 @@ pub fn bundled_profiles() -> HashMap<String, Profile> {
                 serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
             (profile.name.clone(), profile)
         })
+        .chain([(ORIGINAL.to_string(), original_profile())])
         .collect()
 }
 
@@ -415,10 +459,11 @@ mod tests {
                 (Some(Target::Fones), "Headphones"),
                 (Some(Target::Notebook), "Laptop Speaker"),
                 (Some(Target::Neutro), "Studio Reference"),
+                (Some(Target::Original), "original"),
             ]
         );
         for profile in profiles.values() {
-            let wanted = if profile.base == Some(Target::Neutro) {
+            let wanted = if matches!(profile.base, Some(Target::Neutro | Target::Original)) {
                 0.0
             } else {
                 3.0
@@ -447,8 +492,20 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
+    /// What the person said of an output: nothing, a headphone, or a device
+    /// they record or stream with.
+    fn answered(headphone: bool, recording: bool) -> adjustments::Output {
+        adjustments::Output {
+            headphone,
+            recording,
+            ..adjustments::Output::default()
+        }
+    }
+
+    /// Automático takes the person's word over what an output declares,
+    /// and a card's pro-audio profile for an interface set up to record.
     #[test]
-    fn headphone_answer_makes_automatic_pick_headphones() {
+    fn automatic_follows_answers_and_pro_audio() {
         let profiles = bundled_profiles();
         let speaker = sink(
             r#"{"name": "bluez_output.AA_BB.1", "properties": {"device.api": "bluez5",
@@ -456,18 +513,87 @@ mod tests {
         );
         let bare =
             sink(r#"{"name": "bluez_output.CC_DD.1", "properties": {"device.api": "bluez5"}}"#);
-        let usb = sink(r#"{"name": "alsa_output.usb-Generic-00.analog-stereo"}"#);
-        for (sink, headphone, expected) in [
-            (&speaker, false, "Bluetooth"),
-            (&speaker, true, "Headphones"),
-            (&bare, false, "Bluetooth"),
-            (&bare, true, "Headphones"),
-            (&usb, false, "BigSound"),
-            (&usb, true, "Headphones"),
+        let usb = sink(
+            r#"{"name": "alsa_output.usb-Generic-00.analog-stereo", "properties":
+                {"device.api": "alsa", "device.bus": "usb"}}"#,
+        );
+        // As PipeWire 1.6 names an interface's output in the pro-audio
+        // profile: the mapping, and the flag on the node.
+        let pro = sink(
+            r#"{"name": "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.pro-output-0",
+                "properties": {"device.api": "alsa", "device.bus": "usb",
+                "device.profile.name": "pro-output-0", "device.profile.pro": "true"}}"#,
+        );
+        let mapping_only = sink(
+            r#"{"name": "alsa_output.usb-Interface-00.pro-output-0", "properties":
+                {"device.api": "alsa", "device.profile.name": "pro-output-0"}}"#,
+        );
+        let analog_profile = sink(
+            r#"{"name": "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo",
+                "properties": {"device.api": "alsa", "device.bus": "usb",
+                "device.profile.name": "analog-stereo", "device.profile.pro": "false"}}"#,
+        );
+        for (sink, (headphone, recording), expected) in [
+            (&speaker, (false, false), "Bluetooth"),
+            (&speaker, (true, false), "Headphones"),
+            (&speaker, (false, true), ORIGINAL),
+            (&bare, (false, false), "Bluetooth"),
+            (&bare, (true, false), "Headphones"),
+            (&usb, (false, false), "BigSound"),
+            (&usb, (true, false), "Headphones"),
+            (&usb, (false, true), ORIGINAL),
+            (&pro, (false, false), ORIGINAL),
+            (&pro, (true, false), "Headphones"),
+            (&mapping_only, (false, false), ORIGINAL),
+            (&analog_profile, (false, false), "BigSound"),
+            (&analog_profile, (false, true), ORIGINAL),
         ] {
-            let picked = automatic_profile(&profiles, sink, headphone).unwrap();
-            assert_eq!(picked.name, expected, "{} {headphone}", sink.name);
+            let picked =
+                automatic_profile(&profiles, sink, &answered(headphone, recording)).unwrap();
+            assert_eq!(
+                picked.name, expected,
+                "{} headphone {headphone} recording {recording}",
+                sink.name
+            );
         }
+    }
+
+    /// Choices saved before Som original keep meaning what they meant: a
+    /// device the person set to Studio Reference plays Studio Reference, in
+    /// the graph; Som original is a choice of its own.
+    #[test]
+    fn saved_neutral_choice_stays_studio_reference() {
+        let profiles = bundled_profiles();
+        let automatic = &profiles["BigSound"];
+        let saved = br#"{"version": 3, "devices": [
+            {"device": "alsa_output.usb-Interface-00.analog-stereo",
+             "profile": "Studio Reference", "changes": {}, "chosen": true},
+            {"device": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+             "profile": "Studio Reference", "changes": {"bigeq:1k": 2.0}},
+            {"device": "bluez_output.AA_BB.1", "profile": "original", "changes": {},
+             "chosen": true}]}"#;
+        let saved = adjustments::Adjustments::parse(saved).unwrap();
+        for (device, expected) in [
+            (
+                "alsa_output.usb-Interface-00.analog-stereo",
+                "Studio Reference",
+            ),
+            (
+                "alsa_output.pci-0000_00_1f.3.analog-stereo",
+                "Studio Reference",
+            ),
+            ("bluez_output.AA_BB.1", ORIGINAL),
+        ] {
+            let (profile, chosen) = restore(&profiles, saved.get(device), automatic);
+            assert_eq!(
+                (profile.name.as_str(), chosen),
+                (expected, true),
+                "{device}"
+            );
+        }
+        let neutral = &profiles["Studio Reference"].params;
+        assert_eq!(&profiles[ORIGINAL].params, neutral);
+        assert_eq!(profiles[ORIGINAL].params[LIMITER], 0.0);
     }
 
     #[test]

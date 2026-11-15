@@ -500,19 +500,17 @@ mod tests {
         assert!(control_pod(&[("bigbass_l:mix", f64::INFINITY)]).is_err());
     }
 
-    /// The graph WirePlumber loads starts every control where the daemon
-    /// would set it from the defaults: the values in its `control` blocks
-    /// are the BigSound profile's, as the modules own them.
-    #[test]
-    fn graph_config_starts_at_defaults() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../configs/wireplumber/80-bigsound.conf.in"
-        );
-        let config = std::fs::read_to_string(path).unwrap();
+    /// The `<node>:<control>` values of the `control` blocks in section
+    /// `section` of the WirePlumber configuration, sorted.
+    fn configured_controls(config: &str, section: &str) -> Vec<(String, f64)> {
+        let start = config
+            .find(&format!("\n{section} = {{"))
+            .unwrap_or_else(|| panic!("no section {section}"));
+        let body = &config[start + 1..];
+        let body = &body[..body.find("\n}").unwrap()];
         let mut graph = Vec::new();
         let (mut node, mut in_control) = ("", false);
-        for line in config.lines().map(str::trim) {
+        for line in body.lines().map(str::trim) {
             if let Some(name) = line.strip_prefix("name") {
                 node = name.trim_start().trim_start_matches('=').trim();
             } else if line.starts_with("control") {
@@ -526,6 +524,43 @@ mod tests {
             }
         }
         graph.sort_by(|a, b| a.0.cmp(&b.0));
+        graph
+    }
+
+    /// The limiter graph of Som original on Bluetooth holds what BigLoud
+    /// holds on a Bluetooth output with the compressor off: the limiter on
+    /// at [`BLUETOOTH_CEILING_DB`], the rest at the defaults.
+    #[test]
+    fn limiter_graph_holds_bluetooth_ceiling() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../configs/wireplumber/80-bigsound.conf.in"
+        );
+        let config = std::fs::read_to_string(path).unwrap();
+        let compressor_off = with_defaults(&HashMap::from([("bigloud:amount".into(), 0.0)]));
+        let mut wanted: Vec<(String, f64)> = device_values(all_values(&compressor_off), true)
+            .into_iter()
+            .filter(|(internal, _)| internal.starts_with("bigloud:"))
+            .map(|(internal, value)| (internal.to_string(), value))
+            .collect();
+        wanted.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            configured_controls(&config, "bigsound.limiter-graph"),
+            wanted
+        );
+    }
+
+    /// The graph WirePlumber loads starts every control where the daemon
+    /// would set it from the defaults: the values in its `control` blocks
+    /// are the BigSound profile's, as the modules own them.
+    #[test]
+    fn graph_config_starts_at_defaults() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../configs/wireplumber/80-bigsound.conf.in"
+        );
+        let config = std::fs::read_to_string(path).unwrap();
+        let graph = configured_controls(&config, "bigsound.filter-graph");
         let mut wanted: Vec<(String, f64)> = all_values(&with_defaults(&HashMap::new()))
             .into_iter()
             .map(|(internal, value)| (internal.to_string(), value))
