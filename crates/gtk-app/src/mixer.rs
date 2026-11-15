@@ -406,6 +406,9 @@ pub struct Strip {
     lines: RefCell<Vec<Line>>,
     /// A line the page adds under the strip, such as "Parece um fone?".
     pub below: gtk::Box,
+    /// Lines the page adds under the strip's own, such as the answer to
+    /// "Testar o som".
+    pub after: gtk::Box,
     /// The device's further settings, which the page fills.
     pub details: gtk::Revealer,
     /// Whose volume this is, in accessible names.
@@ -464,6 +467,10 @@ impl Strip {
                 .visible(false)
                 .css_classes(["strip-below"])
                 .build(),
+            after: gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .css_classes(["strip-after"])
+                .build(),
             details: gtk::Revealer::builder()
                 .transition_type(gtk::RevealerTransitionType::SlideDown)
                 .build(),
@@ -507,6 +514,7 @@ impl Strip {
         grid.attach(&self.channels, 1, 4, 1, 1);
         grid.attach(&self.over, 1, 5, 1, 1);
         grid.attach(&self.below, 1, 6, 1, 1);
+        grid.attach(&self.after, 1, 7, 1, 1);
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["strip"])

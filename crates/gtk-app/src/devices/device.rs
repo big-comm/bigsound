@@ -6,13 +6,13 @@ use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::daemon::{Command, State, HEADPHONE};
+use crate::hearing::{tone_on, Hearing};
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon, Naming};
 use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{
     AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
-    TEST_TONE_NODE,
 };
 use gtk::glib;
 use gtk::prelude::*;
@@ -126,6 +126,8 @@ pub(super) struct Device {
     sound_format: gtk::Label,
     /// "Parece um fone?", on outputs.
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
+    /// "Testar o som", on outputs, shown on the one in use.
+    hearing: Option<Rc<Hearing>>,
     updating: Cell<bool>,
 }
 
@@ -376,6 +378,15 @@ impl Device {
         let node = Rc::new(Cell::new(0));
         let strip = device_strip(&page.audio, &node, output);
         let (radio, tile) = lead(&strip, &page.radios);
+        // "Testar o som" on the output in use, before ⌄.
+        let hearing = output.then(|| {
+            let hearing = Hearing::new(&page.audio, &page.program_name);
+            hearing.test.set_visible(false);
+            strip.tools.append(&hearing.test);
+            strip.add_word(&hearing.word);
+            strip.after.append(&hearing.answer);
+            hearing
+        });
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
 
@@ -420,6 +431,7 @@ impl Device {
             formats_group,
             sound_format,
             prompt,
+            hearing,
             updating: Cell::new(false),
         });
         device.connect(page);
@@ -641,13 +653,16 @@ impl Device {
             tr("In use")
         });
         self.strip.show(graph.volume_of(node.id));
-        let tone = graph.nodes().any(|other| {
-            other.name == TEST_TONE_NODE
-                && node.serial.is_some_and(|serial| {
-                    other.target.as_deref() == Some(serial.to_string().as_str())
-                })
-        });
-        self.strip.tone(tone);
+        self.strip.tone(tone_on(graph, node));
+        if let Some(hearing) = &self.hearing {
+            hearing.test.set_visible(in_use);
+            hearing
+                .test
+                .update_property(&[gtk::accessible::Property::Label(
+                    &tr("Test the sound on {device}").replace("{device}", &naming.name),
+                )]);
+            hearing.show(graph, in_use.then_some(node));
+        }
         let has = self.show_details(graph, node, &naming.name);
         self.show_format(node, &naming.name);
         self.show_more(has, &naming.name);

@@ -13,13 +13,15 @@ use crate::audio::Audio;
 use crate::client::{send, Client};
 use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
+use crate::devices;
+use crate::hearing::Hearing;
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
-use crate::silence::{self, Said};
+use crate::silence::{self, ProgramName, Said};
 use crate::targets;
 use crate::{icon_tile, n, tr};
-use bigsound_audio::{Graph, Node};
+use bigsound_audio::{Graph, NodeKind};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -100,6 +102,9 @@ pub struct Processing {
     /// one, and while PipeWire is away, nothing is all good.
     checked: Cell<bool>,
     audio: Weak<Audio>,
+    program_name: ProgramName,
+    /// "Testar o som" on the card while it says why there is no sound.
+    hearing: Rc<Hearing>,
     state: Rc<RefCell<State>>,
     presets_dialogs: Rc<Presets>,
     client: Weak<Client>,
@@ -287,14 +292,15 @@ impl Processing {
     pub fn new(
         controls: &Controls,
         presets: &Rc<Presets>,
-        (state, audio): (&Rc<RefCell<State>>, &Rc<Audio>),
+        (state, audio, program_name): (&Rc<RefCell<State>>, &Rc<Audio>, &ProgramName),
         client: &Weak<Client>,
         updating: &Rc<Cell<bool>>,
     ) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
         let banner = adw::Banner::builder().css_classes(["error"]).build();
         banner.set_button_style(adw::BannerButtonStyle::Suggested);
-        let status = StatusCard::new();
+        let hearing = Hearing::new(&Rc::downgrade(audio), program_name);
+        let status = StatusCard::new(&hearing);
         let status_group = adw::PreferencesGroup::new();
         status_group.add(&status.list);
         page.add(&status_group);
@@ -340,6 +346,8 @@ impl Processing {
             said: RefCell::default(),
             checked: Cell::new(false),
             audio: Rc::downgrade(audio),
+            program_name: program_name.clone(),
+            hearing,
             state: state.clone(),
             presets_dialogs: presets.clone(),
             client: client.clone(),
@@ -663,10 +671,20 @@ impl Processing {
     }
 
     /// Check a reading of the graph, or that there is none, for why there
-    /// is no sound, naming a program as `program_name` does, and show it.
-    pub fn show_graph(&self, graph: Option<&Graph>, program_name: &dyn Fn(&Node) -> String) {
+    /// is no sound, and show it; the sound test follows the output in use.
+    pub fn show_graph(&self, graph: Option<&Graph>) {
+        if let Some(graph) = graph {
+            let in_use = graph.default_sink().filter(|sink| {
+                devices::devices(graph, NodeKind::Sink)
+                    .iter()
+                    .any(|output| output.id == sink.id)
+            });
+            self.hearing.show(graph, in_use);
+        } else {
+            self.hearing.reset();
+        }
         let said = graph.and_then(|graph| {
-            silence::silence(graph).map(|silence| silence.say(graph, program_name))
+            silence::silence(graph).map(|silence| silence.say(graph, &*self.program_name))
         });
         if *self.said.borrow() == said && self.checked.get() == graph.is_some() {
             return;

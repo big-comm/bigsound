@@ -13,6 +13,7 @@ use crate::presets::{self, Presets};
 use crate::processing::Processing;
 use crate::programs::Programs;
 use crate::running::Running;
+use crate::silence::ProgramName;
 use crate::{about_dialog, n, naming, targets, tr, APP_ID};
 use bigsound_audio::NodeKind;
 use gtk::prelude::*;
@@ -109,13 +110,30 @@ impl Pages {
         let presets = Presets::new(shown, client);
         let controls = Controls::new(client.clone(), updating.clone());
         let audio = Audio::new();
+        let programs = Programs::new(&audio, client);
+        // A program in a sentence of the other pages reads as its strip.
+        let program_name: ProgramName = {
+            let programs = Rc::downgrade(&programs);
+            Rc::new(move |node| {
+                programs
+                    .upgrade()
+                    .map(|programs| programs.name_of(node))
+                    .unwrap_or_default()
+            })
+        };
         Pages {
-            processing: Processing::new(&controls, &presets, (shown, &audio), client, updating),
+            processing: Processing::new(
+                &controls,
+                &presets,
+                (shown, &audio, &program_name),
+                client,
+                updating,
+            ),
             advanced: Rc::new(Advanced::new(&controls, &presets, client, updating)),
             equalizer: Equalizer::new(&controls, client),
-            outputs: Devices::new(NodeKind::Sink, &audio, client),
-            inputs: Devices::new(NodeKind::Source, &audio, client),
-            programs: Programs::new(&audio, client),
+            outputs: Devices::new(NodeKind::Sink, (&audio, &program_name), client),
+            inputs: Devices::new(NodeKind::Source, (&audio, &program_name), client),
+            programs,
             presets,
             controls,
             audio,
@@ -301,7 +319,7 @@ impl Pages {
                     processing.set_device_line(None);
                 }
             }
-            processing.show_graph(graph, &|node| programs.name_of(node));
+            processing.show_graph(graph);
             processing_item.set_subtitle(Some(&processing_subtitle(
                 &shown.borrow(),
                 processing.all_clear(),

@@ -53,6 +53,7 @@ mod controls;
 mod daemon;
 mod devices;
 mod head_models;
+mod hearing;
 mod mixer;
 mod mpris;
 mod naming;

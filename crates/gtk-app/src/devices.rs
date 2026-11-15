@@ -13,9 +13,10 @@ use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
+use crate::running;
+use crate::silence::{self, ProgramName};
 use crate::targets::ORIGINAL;
 use crate::tr;
-use crate::{running, silence};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
 use gtk::prelude::*;
@@ -253,6 +254,8 @@ pub struct Devices {
     /// Entrada's headphone microphones kept off, under the inputs.
     microphones: Option<MicrophonesOff>,
     audio: Weak<Audio>,
+    /// Names a program in the reply of "Testar o som".
+    pub(super) program_name: ProgramName,
     client: Weak<Client>,
     /// The daemon's state as the page last showed it: the output asked
     /// "Parece um fone?" about, and what recorders of each output hear.
@@ -261,7 +264,11 @@ pub struct Devices {
 }
 
 impl Devices {
-    pub fn new(kind: NodeKind, audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
+    pub fn new(
+        kind: NodeKind,
+        (audio, program_name): (&Rc<Audio>, &ProgramName),
+        client: &Weak<Client>,
+    ) -> Rc<Self> {
         let output = kind == NodeKind::Sink;
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::builder()
@@ -305,6 +312,7 @@ impl Devices {
             monitors,
             microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
             audio: Rc::downgrade(audio),
+            program_name: program_name.clone(),
             client: client.clone(),
             state: RefCell::default(),
             words: Cell::new(true),

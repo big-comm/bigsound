@@ -2,6 +2,7 @@
 //! does now, the device in use, why there is no sound with its fix, what
 //! keeps processing from running, the note while the settings are the
 //! person's own, Som original, what Bluetooth does, and the switch.
+use crate::hearing::Hearing;
 use crate::tr;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -68,7 +69,7 @@ fn action(icon: &str, label: &str) -> gtk::Button {
 }
 
 impl StatusCard {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(hearing: &Hearing) -> Self {
         let power = gtk::Switch::builder().valign(gtk::Align::Start).build();
         power.set_tooltip_text(Some(&tr(
             "Process the audio: applies the chosen optimization to all the sound of this device",
@@ -137,12 +138,12 @@ impl StatusCard {
             held,
             power,
         };
-        card.assemble();
+        card.assemble(hearing);
         card
     }
 
     /// The tile, the lines and the switch in one row.
-    fn assemble(&self) {
+    fn assemble(&self, hearing: &Hearing) {
         self.word.set_cursor_from_name(Some("pointer"));
         let adjusted_note = note("document-edit-symbolic", &tr("You changed these settings."));
         adjusted_note.set_valign(gtk::Align::Center);
@@ -168,6 +169,7 @@ impl StatusCard {
         warning.append(&self.problem_text);
         self.problem.append(&warning);
         self.problem.append(&self.problem_fix);
+        self.problem.append(&hearing.test);
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
@@ -176,6 +178,7 @@ impl StatusCard {
         lines.append(&self.word);
         lines.append(&self.device);
         lines.append(&self.problem);
+        lines.append(&hearing.answer);
         lines.append(&self.detail);
         lines.append(&self.original);
         lines.append(&self.adjusted);

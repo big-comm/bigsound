@@ -1432,3 +1432,39 @@ msgstr "{program} está no mudo"
 
 msgid "{state}: {device}. {problem}"
 msgstr "{state}: {device}. {problem}"
+
+msgid "Test the sound"
+msgstr "Testar o som"
+
+msgid "Test the sound on {device}"
+msgstr "Testar o som em {device}"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "Toca um som curto, em volume moderado"
+
+msgid "Did you hear the sound?"
+msgstr "Você ouviu o som?"
+
+msgid "Yes"
+msgstr "Sim"
+
+msgid "No"
+msgstr "Não"
+
+msgid "Yes, I heard the sound"
+msgstr "Sim, ouvi o som"
+
+msgid "No, I did not hear the sound"
+msgstr "Não, não ouvi o som"
+
+msgid "Playing a short sound on {device}"
+msgstr "Tocando um som curto em {device}"
+
+msgid "The computer is playing on {device} at {percent}%. Check that the TV, the speaker or the headphones are on and their volume is up."
+msgstr "O computador está tocando em {device} a {percent} %. Veja se a TV, a caixa ou o fone está ligado e com o volume aberto."
+
+msgid "Try another device"
+msgstr "Tentar outro aparelho"
+
+msgid "The test sound did not play on {device}."
+msgstr "O som de teste não tocou em {device}."

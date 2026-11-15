@@ -9,7 +9,10 @@ use crate::naming::{card_naming, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::prelude::*;
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
+
+/// What a program playing is called, as its strip in Programas names it.
+pub type ProgramName = Rc<dyn Fn(&Node) -> String>;
 
 /// Why there is no sound, the first of these that holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,12 +265,15 @@ mod tests {
         graph.set_volume(id, volume(100.0, muted));
     }
 
+    /// A case of the table: its name, how its graph is made, and the cause.
+    type Case = (&'static str, fn(&mut Graph), Option<Silence>);
+
     /// Each cause over a graph made for it, and the first that holds when
     /// several do. Oracle: the order in the docs of [`silence`], applied by
     /// hand to each graph.
     #[test]
     fn silence_causes_in_order() {
-        let cases: [(&str, fn(&mut Graph), Option<Silence>); 10] = [
+        let cases: [Case; 10] = [
             ("no card at all", |_| {}, Some(Silence::NoOutput)),
             (
                 "card off",
