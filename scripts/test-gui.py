@@ -756,13 +756,15 @@ def no_sound_causes(gui):
              'all good again')
     before = run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip()
     run(['pactl', 'set-sink-volume', SINK, '0%'])
-    wait_for(lambda: accessible('Sem som: o volume está em 0 %', 'label'), 'the volume at 0 %, said')
+    # The number and its unit stay on one line.
+    zero = 'Sem som: o volume está em 0\N{NO-BREAK SPACE}%'
+    wait_for(lambda: accessible(zero, 'label'), 'the volume at 0 %, said')
     press('Abrir Saída', 'button')
     wait_for(lambda: accessible('Volume de Alto-falantes', 'slider').get_state_set()
              .contains(Atspi.StateType.FOCUSED), 'Abrir Saída focused the volume')
     run(['pactl', 'set-sink-volume', SINK, before])
     view('processing-view')
-    wait_for(lambda: accessible('Sem som: o volume está em 0 %', 'label') is None, 'the volume back')
+    wait_for(lambda: accessible(zero, 'label') is None, 'the volume back')
     return captures
 
 

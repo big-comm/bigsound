@@ -1500,7 +1500,7 @@ msgid "No sound: {device} is muted"
 msgstr "Sem som: {device} está no mudo"
 
 msgid "No sound: the volume is at 0%"
-msgstr "Sem som: o volume está em 0 %"
+msgstr "Sem som: o volume está em 0 %"
 
 msgid "{program} is muted"
 msgstr "{program} está no mudo"
@@ -1536,7 +1536,7 @@ msgid "Playing a short sound on {device}"
 msgstr "Tocando um som curto em {device}"
 
 msgid "The computer is playing on {device} at {percent}%. Check that the TV, the speaker or the headphones are on and their volume is up."
-msgstr "O computador está tocando em {device} a {percent} %. Veja se a TV, a caixa ou o fone está ligado e com o volume aberto."
+msgstr "O computador está tocando em {device} a {percent} %. Veja se a TV, a caixa ou o fone está ligado e com o volume aberto."
 
 msgid "Try another device"
 msgstr "Tentar outro aparelho"
