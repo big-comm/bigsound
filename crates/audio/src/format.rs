@@ -94,67 +94,72 @@ mod tests {
         .expect("a format serialises")
     }
 
+    const RAW: u32 = spa::sys::SPA_MEDIA_SUBTYPE_raw;
+
+    fn parsed(bytes: &[u8]) -> Option<AudioFormat> {
+        format_from_pod(Pod::from_bytes(bytes).expect("valid pod"))
+    }
+
     /// Oracle for the names: `pw-top` prints the same SPA short names for
     /// these formats (`S32LE 2 48000` on an HDA card, `F32P 1 48000` on a
     /// filter's capture stream).
     #[test]
-    fn formats_read_from_params() {
-        let raw = spa::sys::SPA_MEDIA_SUBTYPE_raw;
+    fn raw_formats_read() {
         let cases = [
-            (
-                "HDA card",
-                format_pod(raw, Some(SpaAudioFormat::S32LE), Some(2), Some(48_000)),
-                Some(("S32LE", 2, Some(48_000))),
-            ),
+            ("HDA card", SpaAudioFormat::S32LE, 2, Some(48_000), "S32LE"),
             (
                 "planar float",
-                format_pod(raw, Some(SpaAudioFormat::F32P), Some(1), Some(44_100)),
-                Some(("F32P", 1, Some(44_100))),
+                SpaAudioFormat::F32P,
+                1,
+                Some(44_100),
+                "F32P",
             ),
-            (
-                "surround",
-                format_pod(raw, Some(SpaAudioFormat::S16LE), Some(6), Some(48_000)),
-                Some(("S16LE", 6, Some(48_000))),
-            ),
-            (
-                "passthrough",
-                format_pod(
-                    spa::sys::SPA_MEDIA_SUBTYPE_iec958,
-                    None,
-                    Some(2),
-                    Some(48_000),
-                ),
-                None,
-            ),
+            ("surround", SpaAudioFormat::S16LE, 6, Some(48_000), "S16LE"),
             (
                 "rate left to the graph",
-                format_pod(raw, Some(SpaAudioFormat::S16LE), Some(2), None),
-                Some(("S16LE", 2, None)),
-            ),
-            (
-                "no channels",
-                format_pod(raw, Some(SpaAudioFormat::S16LE), Some(0), Some(48_000)),
+                SpaAudioFormat::S16LE,
+                2,
                 None,
+                "S16LE",
             ),
+        ];
+        for (case, sample_format, channels, rate, name) in cases {
+            let bytes = format_pod(
+                RAW,
+                Some(sample_format),
+                Some(channels),
+                rate.map(|r| r as i32),
+            );
+            let expected = AudioFormat {
+                sample_format: name.to_owned(),
+                channels: channels as u32,
+                rate,
+            };
+            assert_eq!(parsed(&bytes), Some(expected), "{case}");
+        }
+    }
+
+    #[test]
+    fn other_formats_refused() {
+        let iec958 = spa::sys::SPA_MEDIA_SUBTYPE_iec958;
+        let s16 = Some(SpaAudioFormat::S16LE);
+        let cases = [
+            (
+                "passthrough",
+                format_pod(iec958, None, Some(2), Some(48_000)),
+            ),
+            ("no channels", format_pod(RAW, s16, Some(0), Some(48_000))),
             (
                 "no sample format",
-                format_pod(raw, None, Some(2), Some(48_000)),
-                None,
+                format_pod(RAW, None, Some(2), Some(48_000)),
             ),
             (
                 "unknown sample format",
-                format_pod(raw, Some(SpaAudioFormat(0x7fff)), Some(2), Some(48_000)),
-                None,
+                format_pod(RAW, Some(SpaAudioFormat(0x7fff)), Some(2), Some(48_000)),
             ),
         ];
-        for (case, bytes, expected) in cases {
-            let read = format_from_pod(Pod::from_bytes(&bytes).expect("valid pod"));
-            let expected = expected.map(|(sample_format, channels, rate)| AudioFormat {
-                sample_format: sample_format.to_owned(),
-                channels,
-                rate,
-            });
-            assert_eq!(read, expected, "{case}");
+        for (case, bytes) in cases {
+            assert_eq!(parsed(&bytes), None, "{case}");
         }
     }
 }
