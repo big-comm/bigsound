@@ -35,6 +35,9 @@ wait_for = routing.wait_for
 
 NULL = 'alsa_output.qa-null'
 PIPE = 'alsa_output.qa-pipe'
+BLUETOOTH = 'bluez_output.qa-bluetooth'
+# The daemon's Som original: no BigSound graph on the device.
+ORIGINAL = 'original'
 BANDS = ('low', '300', '1k', '3k', '6k', 'high')
 
 
@@ -428,8 +431,11 @@ def check_automatic(s):
 
 
 def check_profiles(s):
-    """Every listed profile live in the graph; returns the controls of the last one."""
+    """Every listed profile live in the graph but Som original, which has
+    none (check_original); returns the controls of the last one."""
     for name in s.cli('profile', 'list').splitlines():
+        if name == ORIGINAL:
+            continue
         s.cli('profile', 'apply', name)
         params = json.loads(s.cli('profile', 'show', name))['params']
         s.expected = params
@@ -807,6 +813,113 @@ def check_bigeq(s):
     print('BigEq: live impulse response matches the cookbook bands within 0.1 dB from 50 Hz to 16 kHz')
 
 
+def silent_runs(samples, rate=48000):
+    """The runs of exact zeros in `samples` longer than 1 ms, in ms: where a
+    tone that never sits on zero for that long stopped."""
+    runs, length = [], 0
+    for x in list(samples) + [1.0]:
+        if x == 0.0:
+            length += 1
+            continue
+        if length > rate // 1000:
+            runs.append(1000 * length / rate)
+        length = 0
+    return runs
+
+
+def original_loaded(s, name):
+    """`name`'s converter answered for Som original and reports no graph controls."""
+    key = s.serial(name)
+    entries = s.metadata()
+    return (entries.get(f'hrtf.model.{key}') == ORIGINAL and entries.get(f'hrtf.loaded.{key}') == ORIGINAL
+            and not s.live_controls(name))
+
+
+def check_original(s):
+    """Som original on the pipe device: no BigSound node in its converter, an
+    impulse comes out bit-exact, nothing to adjust; it stays without a graph
+    while another device's angle changes, a Bluetooth output keeps the
+    limiter alone, and the whole graph comes back with BigSound."""
+    cli = s.cli
+    s.run('pactl', 'set-default-sink', PIPE)
+    wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device in use')
+    # A tone through both switches: each takes the graph in or out once.
+    tone = array.array('h', (int(16000 * math.sin(2 * math.pi * 441 * (i // 2) / 48000))
+                             for i in range(48000 * 2 * 30)))
+    mark = s.pipe.mark()
+    player = s.start(['pw-cat', '--playback', '--target', PIPE, str(write_wav(s.tmp / 'tone.wav', tone.tobytes()))],
+                     'original-tone')
+    time.sleep(1)
+    started = time.monotonic()
+    cli('profile', 'apply', ORIGINAL)
+    wait_for(lambda: original_loaded(s, PIPE), 'graph out of the pipe device')
+    unloaded = time.monotonic() - started
+    time.sleep(1)
+    started = time.monotonic()
+    cli('profile', 'apply', 'BigSound')
+    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(PIPE), 'graph back in the pipe device')
+    loaded = time.monotonic() - started
+    time.sleep(1)
+    player.terminate()
+    player.wait(timeout=5)
+    gaps = silent_runs(s.pipe.since(mark)[0::2])
+    assert len(gaps) <= 3 and all(gap < 300 for gap in gaps), gaps
+    print(f'Som original: the switch out of the graph answered in {unloaded:.2f} s and back in {loaded:.2f} s; '
+          f'silences in the tone across both: {", ".join(f"{gap:.0f} ms" for gap in gaps) or "none"}')
+
+    cli('profile', 'apply', ORIGINAL)
+    wait_for(lambda: original_loaded(s, PIPE), 'graph out of the pipe device again')
+    status = cli('status')
+    assert 'profile: original' in status and 'graph: none' in status, status
+    # An impulse of the 16-bit file is 8192/32768: it comes out exactly so,
+    # the right one 24000 frames after the left, every other sample zero.
+    left, right = s.capture_impulses('original')
+    hits = [(i, x) for i, x in enumerate(left) if x != 0.0], [(i, x) for i, x in enumerate(right) if x != 0.0]
+    assert [x for _, x in hits[0]] == [.25] and [x for _, x in hits[1]] == [.25], hits
+    assert hits[1][0][0] - hits[0][0][0] == 24000, hits
+    print(f'Som original: impulses come out bit-exact ({len(left)} frames captured, two samples of 0.25, '
+          'every other one 0) with no BigSound node in the converter')
+    for args in (('set', 'bigbass:mix', '0.1'), ('set', 'depth', '0'), ('head-model', 'KEMAR'),
+                 ('profile', 'save', 'QA original')):
+        cli(*args, ok=False)
+
+    # The pipe device keeps Som original while the null device in use
+    # loads another angle: no graph comes back on it.
+    s.run('pactl', 'set-default-sink', NULL)
+    wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
+    cli('set', 'bighrtf:azimuth', '60')
+    assert original_loaded(s, PIPE), s.metadata()
+    cli('set', 'bighrtf:azimuth', '47')
+    assert original_loaded(s, PIPE), s.metadata()
+
+    # Bluetooth: the limiter alone, held at -1.5 dB, set by the configuration.
+    s.run('pw-cli', 'create-node', 'adapter',
+          '{ factory.name = support.null-audio-sink node.name = ' + BLUETOOTH + ' media.class = Audio/Sink '
+          'audio.position = [ FL FR ] object.linger = true device.api = bluez5 }')
+    wait_for(lambda: s.node(BLUETOOTH), 'Bluetooth device')
+    s.run('pactl', 'set-default-sink', BLUETOOTH)
+    wait_for(lambda: f'[{BLUETOOTH}]' in cli('status'), 'Bluetooth device in use')
+    cli('profile', 'apply', ORIGINAL)
+    player = s.start(['pw-cat', '--playback', '--target', BLUETOOTH, str(s.silence(5))], 'bluetooth-player')
+    held = {'bigloud:amount': 0, 'bigloud:ceiling_db': -1.5, 'bigloud:limiter': 1, 'bigloud:mix': 1,
+            'bigloud:release_ms': 10}
+    wait_for(lambda: {k: v for k, v in s.live_controls(BLUETOOTH).items() if k in held} == held
+             and all(k.startswith('bigloud:') for k in s.live_controls(BLUETOOTH)),
+             'the limiter graph alone on the Bluetooth device')
+    status = cli('status')
+    assert 'graph: the limiter alone' in status and 'limiter: on, ceiling -1.5 dB' in status, status
+    player.terminate()
+    player.wait(timeout=5)
+    print('Som original on Bluetooth: BigLoud alone, the limiter on at -1.5 dB; another device\'s angle '
+          'change leaves a device in Som original without a graph')
+    cli('profile', 'auto')
+    s.run('pw-cli', 'destroy', str(s.node(BLUETOOTH)))
+    s.run('pactl', 'set-default-sink', PIPE)
+    wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device in use again')
+    cli('profile', 'apply', 'BigSound')
+    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(PIPE), 'graph back in the pipe device')
+
+
 def check_gtk_smoke(s):
     if not shutil.which('gtk4-broadwayd'):
         print('GTK smoke test skipped: gtk4-broadwayd missing')
@@ -846,6 +959,7 @@ def scenario(s):
     else:
         print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
     check_bigeq(s)
+    check_original(s)
     check_gtk_smoke(s)
     assert s.daemon.poll() is None
     wireplumber = (s.tmp / 'wireplumber.log').read_text(errors='replace')
