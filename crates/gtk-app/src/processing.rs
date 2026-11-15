@@ -6,7 +6,7 @@ mod kind_prompt;
 mod target_tiles;
 
 use card::StatusCard;
-use kind_prompt::{KindPrompt, Question};
+use kind_prompt::KindPrompt;
 use target_tiles::{tile, Targets, Tile};
 
 use crate::audio::Audio;
@@ -105,8 +105,6 @@ pub struct Processing {
     checked: Cell<bool>,
     audio: Weak<Audio>,
     program_name: ProgramName,
-    /// "Testar o som" on the card while it says why there is no sound.
-    hearing: Rc<Hearing>,
     state: Rc<RefCell<State>>,
     presets_dialogs: Rc<Presets>,
     client: Weak<Client>,
@@ -250,23 +248,31 @@ fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) 
 }
 
 /// Otimizado para and the depth in one group, with the note between them
-/// while Som original holds the depth, and the box that holds them. Off,
-/// they stay in sight, insensitive, so the choice still shows.
+/// while Som original holds the depth: the group, the box that holds them
+/// and the note. Off, they stay in sight, insensitive, so the choice still
+/// shows.
 fn settings_group(
     targets: &adw::PreferencesGroup,
-    original: &gtk::Box,
     depth: &adw::PreferencesGroup,
-) -> (adw::PreferencesGroup, gtk::Box) {
+) -> (adw::PreferencesGroup, gtk::Box, gtk::Box) {
     let settings = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
         .build();
+    let original = original_note();
     settings.append(targets);
-    settings.append(original);
+    settings.append(&original);
     settings.append(depth);
     let group = adw::PreferencesGroup::new();
     group.add(&settings);
-    (group, settings)
+    (group, settings, original)
+}
+
+/// The banner of what keeps processing from running, with its fix.
+fn fault_banner() -> adw::Banner {
+    let banner = adw::Banner::builder().css_classes(["error"]).build();
+    banner.set_button_style(adw::BannerButtonStyle::Suggested);
+    banner
 }
 
 /// The way into Ajustes avançados, and its row.
@@ -299,35 +305,24 @@ impl Processing {
         updating: &Rc<Cell<bool>>,
     ) -> Rc<Self> {
         let page = adw::PreferencesPage::new();
-        let banner = adw::Banner::builder().css_classes(["error"]).build();
-        banner.set_button_style(adw::BannerButtonStyle::Suggested);
-        let hearing = Hearing::new(&Rc::downgrade(audio), program_name);
-        let status = StatusCard::new(&hearing);
-        let status_group = adw::PreferencesGroup::new();
-        status_group.add(&status.list);
-        page.add(&status_group);
+        let status = StatusCard::new(Hearing::new(&Rc::downgrade(audio), program_name));
+        page.add(&status.group);
         // An answer gives the focus to the switch, as the question goes.
-        let prompts = [Question::Headphones, Question::Recording]
-            .map(|question| KindPrompt::new(question, client, state, status.power.upcast_ref()));
-        for prompt in &prompts {
-            page.add(&prompt.group);
-        }
+        let prompts = KindPrompt::both(&page, client, state, status.power.upcast_ref());
         let off_note = off_note();
         page.add(&off_note);
         let targets = Targets::new();
         let (depth_group, depth, depth_hint) = depth_group();
-        let original_note = original_note();
-        let (settings_group, settings) =
-            settings_group(&targets.group, &original_note, &depth_group);
+        let (settings_group, settings, original_note) =
+            settings_group(&targets.group, &depth_group);
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
         page.add(&quick);
         let (more, advanced) = more_group();
         page.add(&more);
-
         let processing = Rc::new(Processing {
             page,
-            banner,
+            banner: fault_banner(),
             status,
             running: Cell::new(Running::Off),
             modified: Cell::new(false),
@@ -350,7 +345,6 @@ impl Processing {
             checked: Cell::new(false),
             audio: Rc::downgrade(audio),
             program_name: program_name.clone(),
-            hearing,
             state: state.clone(),
             presets_dialogs: presets.clone(),
             client: client.clone(),
@@ -682,9 +676,9 @@ impl Processing {
                     .iter()
                     .any(|output| output.id == sink.id)
             });
-            self.hearing.show(graph, in_use);
+            self.status.hearing.show(graph, in_use);
         } else {
-            self.hearing.reset();
+            self.status.hearing.reset();
         }
         let said = graph.and_then(|graph| {
             silence::silence(graph).map(|silence| silence.say(graph, &*self.program_name))
@@ -712,15 +706,7 @@ impl Processing {
         self.status.problem.set_visible(said.is_some());
         if let Some(said) = said.as_ref() {
             self.status.problem_text.set_text(&said.sentence);
-            self.status.problem_fix.set_label(&said.action);
-            // A button names itself after its label by a relation, which
-            // outranks a label, so that goes first.
-            self.status
-                .problem_fix
-                .reset_relation(gtk::AccessibleRelation::LabelledBy);
-            self.status
-                .problem_fix
-                .update_property(&[gtk::accessible::Property::Label(&said.action_name)]);
+            silence::label_fix(&self.status.problem_fix, said);
         }
     }
 

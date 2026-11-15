@@ -159,8 +159,11 @@ fn detail_row(controls: &Controls, param: &str) -> adw::PreferencesRow {
 }
 
 /// The page's head: which device the settings apply to, which the label it
-/// returns says, and Save as preset, which it returns too.
-fn intro_group(presets: &Rc<Presets>) -> (adw::PreferencesGroup, gtk::Label, gtk::Button) {
+/// returns says, Save as preset, and the note of Som original, which it
+/// returns too.
+fn intro_group(
+    presets: &Rc<Presets>,
+) -> (adw::PreferencesGroup, gtk::Label, gtk::Button, gtk::Box) {
     let intro = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
@@ -187,7 +190,9 @@ fn intro_group(presets: &Rc<Presets>) -> (adw::PreferencesGroup, gtk::Label, gtk
     head.append(&save);
     let top = adw::PreferencesGroup::new();
     top.add(&head);
-    (top, intro, save)
+    let original = crate::processing::original_note();
+    top.add(&original);
+    (top, intro, save, original)
 }
 
 /// The way to the Equalizador page, with the label that says what the
@@ -343,9 +348,7 @@ impl Advanced {
         updating: &Rc<Cell<bool>>,
     ) -> Self {
         let page = adw::PreferencesPage::new();
-        let (top, intro, save) = intro_group(presets);
-        let original_note = crate::processing::original_note();
-        top.add(&original_note);
+        let (top, intro, save, original_note) = intro_group(presets);
         page.add(&top);
         let group = |title: &str| adw::PreferencesGroup::builder().title(title).build();
 

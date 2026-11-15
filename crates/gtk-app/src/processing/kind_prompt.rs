@@ -14,7 +14,7 @@ use std::rc::{Rc, Weak};
 
 /// What the daemon asks.
 #[derive(Clone, Copy)]
-pub(super) enum Question {
+enum Question {
     /// A Bluetooth device that may be a headphone: Automático takes it for
     /// one.
     Headphones,
@@ -104,9 +104,24 @@ pub(super) struct KindPrompt {
 }
 
 impl KindPrompt {
+    /// Both questions on `page`, as [`KindPrompt::new`] makes each.
+    pub(super) fn both(
+        page: &adw::PreferencesPage,
+        client: &Weak<Client>,
+        state: &Rc<RefCell<State>>,
+        focus: &gtk::Widget,
+    ) -> [Self; 2] {
+        let prompts = [Question::Headphones, Question::Recording]
+            .map(|question| KindPrompt::new(question, client, state, focus));
+        for prompt in &prompts {
+            page.add(&prompt.group);
+        }
+        prompts
+    }
+
     /// The group of `question`, whose buttons answer about the device in
     /// use of `state` through `client` and then give the focus to `focus`.
-    pub(super) fn new(
+    fn new(
         question: Question,
         client: &Weak<Client>,
         state: &Rc<RefCell<State>>,

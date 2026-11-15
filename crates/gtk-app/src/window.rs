@@ -913,14 +913,8 @@ pub fn build_window(app: &adw::Application) {
     window.connect_destroy(move |_| {
         let _ = &audio;
     });
-    let view_actions = actions(
-        app,
-        &window,
-        &sidebar,
-        &navigation,
-        &pages,
-        (&dispatch, &shown),
-    );
+    let daemon = (&dispatch, &shown);
+    let view_actions = actions(app, &window, &sidebar, &navigation, &pages, daemon);
     let (status_view, status, spinner, detail, start) = status_page();
     let stack = gtk::Stack::new();
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));

@@ -134,41 +134,61 @@ enum Fix {
     RestartWirePlumber,
 }
 
-/// A problem in plain words, and its fix where the window has one. An id
-/// this build does not know reads as the doctor's English line.
-fn point(check: &Check) -> (String, Option<Fix>) {
-    let value = |key: &str| check.values.get(key).and_then(serde_json::Value::as_str);
-    // The three files of WirePlumber: missing, or shadowed by an old copy.
+/// A problem with WirePlumber's files, `files.*`, in plain words: one of
+/// the three missing, or shadowed by an old copy, or HOME unset.
+fn file_point(check: &Check) -> String {
     let missing = check
         .values
         .get("path")
         .is_some_and(serde_json::Value::is_null);
+    match check.id.as_str() {
+        "files.home" => tr("Your home folder is not set, so your own copies of the configuration were not checked."),
+        "files.drop-in" if missing => tr("BigSound's configuration is not installed."),
+        "files.drop-in" => tr("An old copy of BigSound's configuration hides the current one."),
+        "files.script" if missing => tr("BigSound's processing script is not installed."),
+        "files.script" => {
+            tr("An old copy of BigSound's processing script hides the current one.")
+        }
+        "files.voice-script" if missing => {
+            tr("The script that highlights the voice is not installed.")
+        }
+        "files.voice-script" => {
+            tr("An old copy of the script that highlights the voice hides the current one.")
+        }
+        _ => check.text.clone(),
+    }
+}
+
+/// A problem with the graph of the device in use, `device.graph`, by its
+/// `graph` value, and its fix.
+fn graph_point(check: &Check) -> (String, Option<Fix>) {
+    match check.values.get("graph").and_then(serde_json::Value::as_str) {
+        Some("missing") => (
+            tr("The device in use plays without BigSound's adjustments."),
+            Some(Fix::Reload),
+        ),
+        Some("mismatched") => (
+            tr("Some settings did not reach the device in use."),
+            Some(Fix::Reload),
+        ),
+        Some("unknown") => (
+            tr("Whether the device in use plays through BigSound could not be checked."),
+            None,
+        ),
+        Some("unexpected") => (
+            tr("The device in use plays the original sound, yet BigSound's processing still runs on it."),
+            Some(Fix::RestartWirePlumber),
+        ),
+        _ => (check.text.clone(), None),
+    }
+}
+
+/// A problem in plain words, and its fix where the window has one. An id
+/// this build does not know reads as the doctor's English line.
+fn point(check: &Check) -> (String, Option<Fix>) {
     let (sentence, fix) = match check.id.as_str() {
-        "files.home" => (
-            tr("Your home folder is not set, so your own copies of the configuration were not checked."),
-            None,
-        ),
-        "files.drop-in" if missing => (tr("BigSound's configuration is not installed."), None),
-        "files.drop-in" => (
-            tr("An old copy of BigSound's configuration hides the current one."),
-            None,
-        ),
-        "files.script" if missing => (
-            tr("BigSound's processing script is not installed."),
-            None,
-        ),
-        "files.script" => (
-            tr("An old copy of BigSound's processing script hides the current one."),
-            None,
-        ),
-        "files.voice-script" if missing => (
-            tr("The script that highlights the voice is not installed."),
-            None,
-        ),
-        "files.voice-script" => (
-            tr("An old copy of the script that highlights the voice hides the current one."),
-            None,
-        ),
+        id if id.starts_with("files.") => (file_point(check), None),
+        "device.graph" => graph_point(check),
         "pipewire.dump" => (tr("The sound server did not answer."), None),
         "plugins.load" => (tr("Part of BigSound's processing does not load."), None),
         "plugins.search-path" => (
@@ -180,10 +200,7 @@ fn point(check: &Check) -> (String, Option<Fix>) {
             None,
         ),
         "daemon.connection" => (tr("The BigSound service did not answer."), None),
-        "daemon.version" => (
-            tr("The BigSound service running is out of date."),
-            None,
-        ),
+        "daemon.version" => (tr("The BigSound service running is out of date."), None),
         "daemon.pipewire-error" => (
             tr("The sound server did not take BigSound's last change."),
             Some(Fix::Reload),
@@ -196,25 +213,6 @@ fn point(check: &Check) -> (String, Option<Fix>) {
             tr("WirePlumber has not loaded BigSound's configuration, so no device is processed."),
             Some(Fix::RestartWirePlumber),
         ),
-        "device.graph" => match value("graph") {
-            Some("missing") => (
-                tr("The device in use plays without BigSound's adjustments."),
-                Some(Fix::Reload),
-            ),
-            Some("mismatched") => (
-                tr("Some settings did not reach the device in use."),
-                Some(Fix::Reload),
-            ),
-            Some("unknown") => (
-                tr("Whether the device in use plays through BigSound could not be checked."),
-                None,
-            ),
-            Some("unexpected") => (
-                tr("The device in use plays the original sound, yet BigSound's processing still runs on it."),
-                Some(Fix::RestartWirePlumber),
-            ),
-            _ => (check.text.clone(), None),
-        },
         "device.measurement" => (
             tr("Whether the sound breaks up could not be measured."),
             None,
@@ -315,20 +313,27 @@ struct View {
     again: gtk::Button,
 }
 
+/// The dialog's header bar with Copy and Check again, both waiting for a
+/// report.
+fn header() -> (adw::HeaderBar, gtk::Button, gtk::Button) {
+    let copy = gtk::Button::builder()
+        .label(tr("Copy"))
+        .tooltip_text(tr("Copies the technical details"))
+        .sensitive(false)
+        .build();
+    let again = gtk::Button::builder()
+        .label(tr("Check again"))
+        .sensitive(false)
+        .build();
+    let header = adw::HeaderBar::new();
+    header.pack_start(&copy);
+    header.pack_start(&again);
+    (header, copy, again)
+}
+
 impl View {
     fn new() -> Self {
-        let copy = gtk::Button::builder()
-            .label(tr("Copy"))
-            .tooltip_text(tr("Copies the technical details"))
-            .sensitive(false)
-            .build();
-        let again = gtk::Button::builder()
-            .label(tr("Check again"))
-            .sensitive(false)
-            .build();
-        let header = adw::HeaderBar::new();
-        header.pack_start(&copy);
-        header.pack_start(&again);
+        let (header, copy, again) = header();
         let summary = gtk::Label::builder()
             .xalign(0.0)
             .wrap(true)

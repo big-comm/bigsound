@@ -164,10 +164,7 @@ impl Hearing {
                 .selectable(true)
                 .focusable(false)
                 .build(),
-            reply_fix: gtk::Button::builder()
-                .valign(gtk::Align::Center)
-                .css_classes(["status-fix", "suggested-action"])
-                .build(),
+            reply_fix: silence::fix_button(),
             fix: RefCell::default(),
             stage: Cell::new(Stage::Idle),
             target: Cell::new(None),
@@ -345,13 +342,7 @@ impl Hearing {
             return;
         };
         self.reply_text.set_text(&said.sentence);
-        self.reply_fix.set_label(&said.action);
-        // A button names itself after its label by a relation, which
-        // outranks a label, so that goes first.
-        self.reply_fix
-            .reset_relation(gtk::AccessibleRelation::LabelledBy);
-        self.reply_fix
-            .update_property(&[gtk::accessible::Property::Label(&said.action_name)]);
+        silence::label_fix(&self.reply_fix, &said);
         self.fix.replace(Some(said.fix));
         focus_and_say(&self.reply_fix, &said.sentence);
     }

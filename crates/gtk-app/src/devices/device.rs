@@ -287,6 +287,24 @@ fn clip_mark() -> (gtk::Button, gtk::Label) {
     (button, word)
 }
 
+/// The tools before ⌄ on the strip of a device of `page`: "Alto demais",
+/// and on an output "Testar o som", shown on the one in use, with its
+/// question and reply under the strip.
+fn mark_and_test(strip: &Strip, page: &Devices) -> (gtk::Button, Option<Rc<Hearing>>) {
+    let (clip, clip_word) = clip_mark();
+    strip.tools.append(&clip);
+    strip.add_word(&clip_word);
+    let hearing = (page.kind == NodeKind::Sink).then(|| {
+        let hearing = Hearing::new(&page.audio, &page.program_name);
+        hearing.test.set_visible(false);
+        strip.tools.append(&hearing.test);
+        strip.add_word(&hearing.word);
+        strip.after.append(&hearing.answer);
+        hearing
+    });
+    (clip, hearing)
+}
+
 /// What the formats are, over their checks.
 fn formats_titles() -> gtk::Box {
     let titles = gtk::Box::builder()
@@ -413,18 +431,7 @@ impl Device {
         let node = Rc::new(Cell::new(0));
         let strip = device_strip(&page.audio, &node, output);
         let (radio, tile) = lead(&strip, &page.radios);
-        let (clip, clip_word) = clip_mark();
-        strip.tools.append(&clip);
-        strip.add_word(&clip_word);
-        // "Testar o som" on the output in use, before ⌄.
-        let hearing = output.then(|| {
-            let hearing = Hearing::new(&page.audio, &page.program_name);
-            hearing.test.set_visible(false);
-            strip.tools.append(&hearing.test);
-            strip.add_word(&hearing.word);
-            strip.after.append(&hearing.answer);
-            hearing
-        });
+        let (clip, hearing) = mark_and_test(&strip, page);
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
 

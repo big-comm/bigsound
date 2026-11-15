@@ -102,6 +102,28 @@ pub struct Said {
     pub fix: Fix,
 }
 
+impl Said {
+    /// `sentence`, fixed in Saída with the focus on `focus`.
+    fn open_output(sentence: String, focus: &'static str) -> Self {
+        Said {
+            sentence,
+            action: tr("Open Output"),
+            action_name: tr("Open Output"),
+            fix: Fix::Output(focus),
+        }
+    }
+
+    /// `sentence`, fixed by unmuting `node`, named `name`.
+    fn unmute(sentence: String, name: &str, node: GlobalId) -> Self {
+        Said {
+            sentence,
+            action: tr("Unmute"),
+            action_name: tr("Unmute {name}").replace("{name}", name),
+            fix: Fix::Unmute(node),
+        }
+    }
+}
+
 impl Silence {
     /// Say the silence of `graph`, naming a program as `program_name` does.
     pub fn say(self, graph: &Graph, program_name: &dyn Fn(&Node) -> String) -> Said {
@@ -110,18 +132,7 @@ impl Silence {
                 .node(node)
                 .map_or_else(String::new, |node| naming(graph, node).name)
         };
-        let open_output = |sentence: String, focus| Said {
-            sentence,
-            action: tr("Open Output"),
-            action_name: tr("Open Output"),
-            fix: Fix::Output(focus),
-        };
-        let unmute = |sentence: String, name: &str, node| Said {
-            sentence,
-            action: tr("Unmute"),
-            action_name: tr("Unmute {name}").replace("{name}", name),
-            fix: Fix::Unmute(node),
-        };
+        let (open_output, unmute) = (Said::open_output, Said::unmute);
         match self {
             Silence::NoOutput => Said {
                 sentence: tr("No sound device found"),
@@ -164,6 +175,24 @@ impl Silence {
             }
         }
     }
+}
+
+/// The button of a fix, which its owner labels from [`Said`].
+pub fn fix_button() -> gtk::Button {
+    gtk::Button::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["status-fix", "suggested-action"])
+        .build()
+}
+
+/// Label the fix `button` with the action of `said`, named for a screen
+/// reader.
+pub fn label_fix(button: &gtk::Button, said: &Said) {
+    button.set_label(&said.action);
+    // A button names itself after its label by a relation, which outranks
+    // a label, so that goes first.
+    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk::accessible::Property::Label(&said.action_name)]);
 }
 
 /// Carry out `fix` from `widget`, through `audio` for an unmute.
@@ -265,95 +294,81 @@ mod tests {
         graph.set_volume(id, volume(100.0, muted));
     }
 
-    /// A case of the table: its name, how its graph is made, and the cause.
-    type Case = (&'static str, fn(&mut Graph), Option<Silence>);
+    /// A graph of the table: the card's profile, the speakers in use at a
+    /// volume and muted or not, and the programs playing, each muted or not.
+    type Setup = (
+        Option<i32>,
+        Option<(f64, bool)>,
+        &'static [(GlobalId, bool)],
+    );
+
+    fn graph_of((profile, in_use, programs): Setup) -> Graph {
+        let mut graph = Graph::default();
+        if let Some(profile) = profile {
+            card(&mut graph, profile);
+        }
+        if let Some((percent, muted)) = in_use {
+            speakers(&mut graph, percent, muted);
+        }
+        for &(id, muted) in programs {
+            program(&mut graph, id, muted);
+        }
+        graph
+    }
 
     /// Each cause over a graph made for it, and the first that holds when
     /// several do. Oracle: the order in the docs of [`silence`], applied by
     /// hand to each graph.
     #[test]
     fn silence_causes_in_order() {
-        let cases: [Case; 10] = [
-            ("no card at all", |_| {}, Some(Silence::NoOutput)),
+        use Silence::{CardOff, Muted, NoOutput, ProgramMuted, Unplugged, Zero};
+        let playing = Some((72.0, false));
+        let cases: [(&str, Setup, Option<Silence>); 9] = [
+            ("no card at all", (None, None, &[]), Some(NoOutput)),
             (
                 "card off",
-                |g| card(g, 0),
-                Some(Silence::CardOff(CARD, Cause::Off)),
+                (Some(0), None, &[]),
+                Some(CardOff(CARD, Cause::Off)),
             ),
             (
                 "nothing plugged in",
-                |g| {
-                    card(g, 2);
-                    speakers(g, 50.0, false);
-                },
-                Some(Silence::Unplugged(SINK)),
+                (Some(2), Some((50.0, false)), &[]),
+                Some(Unplugged(SINK)),
             ),
             (
                 "muted",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 50.0, true);
-                },
-                Some(Silence::Muted(SINK)),
+                (Some(1), Some((50.0, true)), &[]),
+                Some(Muted(SINK)),
             ),
             (
                 "muted at 0 %",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 0.0, true);
-                },
-                Some(Silence::Muted(SINK)),
+                (Some(1), Some((0.0, true)), &[]),
+                Some(Muted(SINK)),
             ),
             (
                 "at 0 %",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 0.4, false);
-                },
-                Some(Silence::Zero(SINK)),
+                (Some(1), Some((0.4, false)), &[]),
+                Some(Zero(SINK)),
             ),
-            (
-                "all clear",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 1.0, false);
-                },
-                None,
-            ),
+            ("all clear", (Some(1), Some((1.0, false)), &[]), None),
             (
                 "the one program muted",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 72.0, false);
-                    program(g, GAME, true);
-                },
-                Some(Silence::ProgramMuted(GAME)),
+                (Some(1), playing, &[(GAME, true)]),
+                Some(ProgramMuted(GAME)),
             ),
             (
                 "another program plays",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 72.0, false);
-                    program(g, GAME, true);
-                    program(g, RADIO, false);
-                },
-                None,
-            ),
-            (
-                "the default output not a device",
-                |g| {
-                    card(g, 1);
-                    speakers(g, 0.0, true);
-                    g.set_default_sink(Some("filter-chain".into()));
-                },
+                (Some(1), playing, &[(GAME, true), (RADIO, false)]),
                 None,
             ),
         ];
-        for (case, build, expected) in cases {
-            let mut graph = Graph::default();
-            build(&mut graph);
-            assert_eq!(silence(&graph), expected, "{case}");
+        for (case, setup, expected) in cases {
+            assert_eq!(silence(&graph_of(setup)), expected, "{case}");
         }
+        // A default output that is not a device is not judged.
+        let mut filtered = graph_of((Some(1), Some((0.0, true)), &[]));
+        filtered.set_default_sink(Some("filter-chain".into()));
+        assert_eq!(silence(&filtered), None, "the default output not a device");
     }
 
     /// Each cause's action. Oracle: plan v2's actions per cause.
