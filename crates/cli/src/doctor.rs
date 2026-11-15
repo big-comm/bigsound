@@ -374,6 +374,64 @@ fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json:
     }
 }
 
+/// What lets a filter graph load LADSPA plugins, under the SPA plugin
+/// directory. BigSound's graph is one; Arch and BigLinux ship it in
+/// `pipewire-audio`.
+const LADSPA_SUPPORT: &str = "filter-graph/libspa-filter-graph-plugin-ladspa.so";
+/// Every PipeWire process loads it, so its folder is the SPA plugin
+/// directory the process uses: `SPA_PLUGIN_DIR`, or the one it was built for.
+const SPA_SUPPORT: &str = "/support/libspa-support.so";
+/// What `/proc/<pid>/maps` may hold; a process maps a few thousand files.
+const MAPS_LIMIT: u64 = 4 * 1024 * 1024;
+
+/// The SPA plugin directory in a process's `/proc/<pid>/maps`.
+fn spa_plugin_dir(maps: &str) -> Option<PathBuf> {
+    maps.lines().find_map(|line| {
+        let (_, path) = line.split_at(line.find('/')?);
+        // A library replaced on disk since the process loaded it.
+        let path = path.strip_suffix(" (deleted)").unwrap_or(path);
+        path.strip_suffix(SPA_SUPPORT).map(PathBuf::from)
+    })
+}
+
+/// Whether PipeWire and WirePlumber can load a LADSPA plugin into a filter
+/// graph, looked up where each process loads its SPA plugins from.
+fn check_ladspa_support(report: &mut Report, dump: &[serde_json::Value]) {
+    for (host, pid) in hosts(dump) {
+        let mut maps = String::new();
+        let read = std::fs::File::open(format!("/proc/{pid}/maps"))
+            .and_then(|file| file.take(MAPS_LIMIT).read_to_string(&mut maps));
+        let plugin_dir = match read {
+            Ok(_) => spa_plugin_dir(&maps),
+            Err(e) => {
+                report.problem(&format!(
+                    "{host}: where it loads its plugins from is unknown: {e}"
+                ));
+                continue;
+            }
+        };
+        let Some(plugin_dir) = plugin_dir else {
+            report.problem(&format!(
+                "{host}: where it loads its plugins from is unknown: no {SPA_SUPPORT} loaded"
+            ));
+            continue;
+        };
+        let support = plugin_dir.join(LADSPA_SUPPORT);
+        if support.is_file() {
+            report.ok(&format!(
+                "{host} can load LADSPA plugins: {}",
+                support.display()
+            ));
+        } else {
+            report.problem(&format!(
+                "{host} cannot load LADSPA plugins, so no device is processed: {} is missing; \
+                 install pipewire-audio (sudo pacman -S pipewire-audio)",
+                support.display()
+            ));
+        }
+    }
+}
+
 /// Whether output `node_name` is playing, as `pw-dump` shows its node.
 fn node_running(dump: &[serde_json::Value], node_name: &str) -> bool {
     dump.iter().any(|object| {
@@ -509,6 +567,9 @@ pub async fn run() -> ExitCode {
     let dump = dump.ok();
     if let Some(drop_in) = &drop_in {
         check_plugins(&mut report, drop_in, dump.as_deref());
+    }
+    if let Some(dump) = &dump {
+        check_ladspa_support(&mut report, dump);
     }
     match crate::state().await {
         Ok(state) => check_state(&mut report, &state, dump.as_deref()),
@@ -659,6 +720,38 @@ mod tests {
                 "{case}: no line names {fact:?} in {:?}",
                 report.lines
             );
+        }
+    }
+
+    /// Lines in the shape of `/proc/<pid>/maps` (proc(5)): the path is the
+    /// last field, after five that hold no `/`.
+    #[test]
+    fn plugin_dir_from_maps() {
+        let support = "7f00-7f10 r-xp 00000000 00:1f 4242   ";
+        let cases = [
+            (
+                format!("{support}/usr/lib/spa-0.2/support/libspa-support.so"),
+                Some("/usr/lib/spa-0.2"),
+            ),
+            (
+                format!(
+                    "7f00-7f10 r--p 00000000 00:1f 1 /usr/lib/libc.so.6\n\
+                     {support}/opt/my spa/support/libspa-support.so (deleted)"
+                ),
+                Some("/opt/my spa"),
+            ),
+            (
+                format!("{support}/usr/lib/spa-0.2/support/libspa-journal.so"),
+                None,
+            ),
+            (
+                String::from("7f00-7f10 rw-p 00000000 00:00 0   [heap]"),
+                None,
+            ),
+            (String::new(), None),
+        ];
+        for (maps, expected) in cases {
+            assert_eq!(spa_plugin_dir(&maps), expected.map(PathBuf::from), "{maps}");
         }
     }
 }

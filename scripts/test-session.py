@@ -392,6 +392,8 @@ def check_faults_and_doctor(s):
     for line in ('ok       plugins: 6 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
+                 'ok       PipeWire can load LADSPA plugins: ',
+                 'ok       WirePlumber can load LADSPA plugins: ',
                  f'[{NULL}]: graph live with the controls of'):
         assert line in doctor.stdout, doctor.stdout
     assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
