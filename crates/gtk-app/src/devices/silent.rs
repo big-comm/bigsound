@@ -175,10 +175,16 @@ impl Notice {
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
             title: gtk::Label::builder().xalign(0.0).wrap(true).build(),
+            // Selectable for copying with the pointer, and out of the focus
+            // chain: a page shown with the focus inside the one it replaces
+            // focuses its first focusable widget, and a focused selectable
+            // label selects all of its text. The row's description carries
+            // the cause to a screen reader.
             cause: gtk::Label::builder()
                 .xalign(0.0)
                 .wrap(true)
                 .selectable(true)
+                .focusable(false)
                 .build(),
             fix: gtk::Button::builder().halign(gtk::Align::Start).build(),
         });

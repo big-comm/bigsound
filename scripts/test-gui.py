@@ -350,6 +350,11 @@ def no_sound_fix(run, view, shot):
     view('output-view')
     cause = 'A placa está desligada, no perfil Desligado'
     wait_for(lambda: SINK not in sinks() and accessible(cause, 'label'), 'why the speakers are gone')
+    # A page shown with the focus in the one it replaces gives the focus to
+    # its first focusable widget, and a focused selectable label shows its
+    # whole text selected: the cause stays out of the focus chain.
+    focusable = accessible(cause, 'label').get_state_set().contains(Atspi.StateType.FOCUSABLE)
+    assert not focusable, 'the cause can take the focus'
     captures = [shot('output-no-sound')]
     # The duplex profile ranks above the output-only one.
     press('Usar Estéreo analógico duplex', 'button')
