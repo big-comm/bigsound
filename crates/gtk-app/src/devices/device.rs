@@ -258,6 +258,19 @@ fn more_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Image) {
     (more, icon)
 }
 
+/// Whether `node` is the output in use playing Som original, as the
+/// daemon's `state` says: it does only of the device in use.
+fn plays_original(node: &Node, in_use: bool, state: &State) -> bool {
+    in_use && state.profile == ORIGINAL && state.device == node.name
+}
+
+/// Whether `node` takes the "Alto demais" mark: an input, or the output in
+/// use playing Som original. A processed output never reaches full scale:
+/// BigSound's limiter holds it under its ceiling.
+fn takes_clip_mark(node: &Node, in_use: bool, state: &State) -> bool {
+    node.kind == NodeKind::Source || plays_original(node, in_use, state)
+}
+
 /// "Alto demais", hidden until the sound reaches full scale, and its word.
 fn clip_mark() -> (gtk::Button, gtk::Label) {
     let word = gtk::Label::new(Some(&tr("Too loud")));
@@ -694,7 +707,7 @@ impl Device {
         }
         self.strip.tag.set_visible(in_use);
         // The daemon says which profile only of the device in use.
-        let original = in_use && state.profile == ORIGINAL && state.device == node.name;
+        let original = plays_original(node, in_use, state);
         self.strip.tag.set_text(&if original {
             tr("In use · Original sound")
         } else {
@@ -702,7 +715,7 @@ impl Device {
         });
         self.strip.show(graph.volume_of(node.id));
         self.strip.tone(tone_on(graph, node));
-        self.clips.set(node.kind == NodeKind::Source || original);
+        self.clips.set(takes_clip_mark(node, in_use, state));
         let mark = tr("Too loud on {device}").replace("{device}", &naming.name);
         self.clip
             .update_property(&[gtk::accessible::Property::Label(&mark)]);
@@ -861,5 +874,40 @@ mod tests {
             assert_eq!(format_text(Some(&format)), expected);
         }
         assert_eq!(format_text(None), "none, nothing playing");
+    }
+
+    /// Which strips take "Alto demais". Oracle: plan v2, inputs and Som
+    /// original outputs only, the daemon's profile being that of the device
+    /// in use.
+    #[test]
+    fn clip_mark_on_inputs_and_original() {
+        let device = |kind, name: &str| Node {
+            kind,
+            name: name.into(),
+            ..Node::default()
+        };
+        let speakers = device(NodeKind::Sink, "alsa_output.speakers");
+        let tv = device(NodeKind::Sink, "alsa_output.tv");
+        let microphone = device(NodeKind::Source, "alsa_input.microphone");
+        let state = |profile: &str| State {
+            profile: profile.into(),
+            device: "alsa_output.speakers".into(),
+            ..State::default()
+        };
+        let cases = [
+            (&microphone, false, "BigSound", true),
+            (&speakers, true, "BigSound", false),
+            (&speakers, true, ORIGINAL, true),
+            (&speakers, false, ORIGINAL, false),
+            (&tv, true, ORIGINAL, false),
+        ];
+        for (node, in_use, profile, marked) in cases {
+            assert_eq!(
+                takes_clip_mark(node, in_use, &state(profile)),
+                marked,
+                "{} in use {in_use} with {profile}",
+                node.name
+            );
+        }
     }
 }
