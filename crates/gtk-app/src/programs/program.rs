@@ -509,27 +509,40 @@ impl Program {
             name.clone()
         };
         self.strip.titles(name, "", &label);
-        self.strip.media(detail);
         self.strip.show(graph.volume_of(node.id));
         show_icon(&self.icon, &program_icons(node, player.as_ref()));
         self.show_track(player.as_ref());
         self.show_player(player, name);
         self.show_route(graph, node, name);
         if self.recording {
-            let monitor = self
-                .source
-                .get()
-                .and_then(|source| graph.node(source))
-                .is_some_and(|source| source.kind == NodeKind::Sink);
-            let about = if monitor {
-                tr("Volume of this recording: how much {program} hears of what plays")
-            } else {
-                tr("Volume of this recording: how much {program} hears of you")
-            };
-            self.strip.about(&about.replace("{program}", name));
+            self.show_listening(graph, name);
+        } else {
+            self.strip.media(detail);
         }
         self.show_voice(voice, state, name);
         self.updating.set(false);
+    }
+
+    /// What a recording by the program `name` listens to, on the line under
+    /// its name: the microphone, or what an output plays.
+    fn show_listening(&self, graph: &Graph, name: &str) {
+        let source = self.source.get().and_then(|source| graph.node(source));
+        let monitor = source.is_some_and(|source| source.kind == NodeKind::Sink);
+        let line = source.map_or_else(String::new, |source| {
+            let device = naming(graph, source).name;
+            if monitor {
+                tr("Recording what plays on {device}").replace("{device}", &device)
+            } else {
+                tr("Listening to {microphone}").replace("{microphone}", &device)
+            }
+        });
+        self.strip.media(&line);
+        let about = if monitor {
+            tr("Volume of this recording: how much {program} hears of what plays")
+        } else {
+            tr("Volume of this recording: how much {program} hears of you")
+        };
+        self.strip.about(&about.replace("{program}", name));
     }
 
     /// The cover of what `player` plays in place of the icon, once read;

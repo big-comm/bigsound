@@ -11,6 +11,7 @@ use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
+use crate::running;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
@@ -126,21 +127,24 @@ impl Monitor {
             .build();
         strip.lead.append(&tile);
         strip.set_words(page.words.get());
-        strip.about(&tr(
-            "Choose it as the input of a program in Programs › Recording",
-        ));
+        strip.about(&tr("Choose it as the input of a program in Programs"));
         Monitor { strip, tile, node }
     }
 
-    fn show(&self, graph: &Graph, node: &Node) {
+    /// Show the output `node`, whose recorders hear it `unprocessed`, that
+    /// is without BigSound's adjustments.
+    fn show(&self, graph: &Graph, node: &Node, unprocessed: bool) {
         self.node.set(node.id);
         let naming = naming(graph, node);
         let who = recorded_by(graph, node.id);
-        let detail = if who.is_empty() {
-            String::new()
-        } else {
-            tr("Recorded now by {programs}").replace("{programs}", &who.join(", "))
-        };
+        let mut details = Vec::new();
+        if unprocessed {
+            details.push(tr("without BigSound's adjustments"));
+        }
+        if !who.is_empty() {
+            details.push(tr("Recorded now by {programs}").replace("{programs}", &who.join(", ")));
+        }
+        let detail = details.join(" · ");
         self.strip.titles(
             &naming.name,
             &detail,
@@ -245,6 +249,9 @@ pub struct Devices {
     client: Weak<Client>,
     /// The output the daemon asks "Parece um fone?" about, by node name.
     asks: RefCell<Option<String>>,
+    /// Whether a recorder hears what the outputs play without BigSound's
+    /// adjustments, which Entrada's outputs say.
+    unprocessed: Cell<bool>,
     words: Cell<bool>,
 }
 
@@ -294,6 +301,7 @@ impl Devices {
             audio: Rc::downgrade(audio),
             client: client.clone(),
             asks: RefCell::default(),
+            unprocessed: Cell::new(false),
             words: Cell::new(true),
         });
         devices.show(audio.graph().as_ref());
@@ -351,7 +359,7 @@ impl Devices {
                 }
             }
             for (monitor, node) in monitors.iter().zip(&outputs) {
-                monitor.show(graph, node);
+                monitor.show(graph, node, self.unprocessed.get());
             }
             expander.set_visible(!outputs.is_empty());
         }
@@ -409,10 +417,12 @@ impl Devices {
     pub fn sync(self: &Rc<Self>, state: &State) {
         let asks =
             (state.asks_headphones && !state.device.is_empty()).then(|| state.device.clone());
-        if *self.asks.borrow() == asks {
+        let unprocessed = running::recorded_unprocessed(state);
+        if *self.asks.borrow() == asks && self.unprocessed.get() == unprocessed {
             return;
         }
         self.asks.replace(asks);
+        self.unprocessed.set(unprocessed);
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }

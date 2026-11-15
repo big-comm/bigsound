@@ -682,6 +682,7 @@ struct Followers {
     controls: Rc<Controls>,
     processing: Rc<Processing>,
     outputs: Rc<Devices>,
+    inputs: Rc<Devices>,
     advanced: Rc<Advanced>,
     equalizer: Rc<Equalizer>,
     programs: Rc<Programs>,
@@ -709,6 +710,7 @@ impl Followers {
             controls: pages.controls,
             processing: pages.processing,
             outputs: pages.outputs,
+            inputs: pages.inputs,
             advanced: pages.advanced,
             equalizer: pages.equalizer,
             programs: pages.programs,
@@ -731,6 +733,7 @@ impl Followers {
         });
         self.processing.sync(state, device_line);
         self.outputs.sync(state);
+        self.inputs.sync(state);
         {
             let reference = self.reference.borrow();
             self.advanced.sync(

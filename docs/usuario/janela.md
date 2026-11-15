@@ -9,7 +9,7 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 | Página | O estado mostra | Exemplo |
 |---|---|---|
 | Processamento de áudio | se está ligado e para que está otimizado | Ligado · Automático |
-| Programas | quantos programas tocam e gravam | 2 tocando · 1 gravando |
+| Programas | quantos programas tocam, usam o microfone e gravam o som | 2 tocando · 1 usando o microfone |
 | Saída | o dispositivo em uso e o volume | Notebook · 72% |
 | Entrada | o dispositivo em uso e o volume | Mic. interno · 100% |
 | Placas e perfis | quantas placas de som existem | 3 placas |
@@ -117,8 +117,11 @@ otimização. Em Ajustes avançados, a linha Equalizador diz "Da otimização",
 ![Página Programas: Jogo, Rádio com a capa e a faixa que toca, Sons do sistema e um gravador](../../assets/screenshots/programs-light.png)
 
 **Tocando agora** tem uma faixa por programa que toca, na ordem em que
-começaram, e **Sons do sistema** no fim. **Gravando** tem uma faixa por
-programa que grava. A página se alarga com a janela até cerca de 1000 pixels.
+começaram, e **Sons do sistema** no fim. **Programas ouvindo o microfone
+ou gravando o som** tem uma faixa por programa que grava, e a linha embaixo
+do nome diz o que ele ouve: "Ouvindo o Microfone interno" ou "Gravando o
+que toca em Alto-falantes". A página se alarga com a janela até cerca de
+1000 pixels.
 
 Cada faixa tem o ícone e o nome do programa, a linha do que ele toca logo
 abaixo do nome, o volume com o nível do som, o mudo, a porcentagem que
@@ -128,7 +131,9 @@ aceita digitação e **Canais**:
   dispositivo onde ele toca, e **Voz** (veja
   [Destacar a voz](destacar-a-voz.md)).
 - A faixa de um programa que grava tem o botão de entrada, com os
-  microfones e "O que toca em …" para cada saída.
+  microfones e "O que toca em …" para cada saída; com o processamento
+  ligado, essa escolha diz "(sem os ajustes do BigSound)", porque a
+  gravação recebe o som antes do processamento.
 
 O menu do botão de saída ou entrada começa por "Sempre o dispositivo em
 uso", o padrão. Um programa preso a outro dispositivo fica com o botão
@@ -178,7 +183,8 @@ uma nota leva à **Proteção contra estouro**.
 
 - **O som que toca, para gravação** tem uma faixa por saída. O volume e o
   mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
-  agora.
+  agora. Quem grava uma saída recebe o som antes do BigSound: com o
+  processamento ligado, a faixa diz "sem os ajustes do BigSound".
 - **Abrir o app Microfone** aparece quando o aplicativo de microfone do
   BigLinux está instalado.
 

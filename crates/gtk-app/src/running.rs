@@ -58,6 +58,14 @@ impl Running {
     }
 }
 
+/// Whether a program recording what an output plays hears it without
+/// BigSound's adjustments: the one place that decides it for every output.
+/// The sound reaches a recorder before the output's graph processes it, so
+/// it holds for every output while processing is on.
+pub fn recorded_unprocessed(state: &State) -> bool {
+    state.enabled
+}
+
 /// What the failure of `modules` (`bigloud`, `bigeq`...) leaves undone. The
 /// daemon cannot tell which device's graph failed, so it is "a device".
 pub fn modules_failure(modules: &[String]) -> String {

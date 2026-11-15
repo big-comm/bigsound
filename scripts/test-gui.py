@@ -392,6 +392,9 @@ def settings_and_input(run, view, shot):
     # offers a screen reader no action; its strips are checked by hand.
     view('input-view')
     wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'microphone strip')
+    # A recorder of the speakers hears them before BigSound processes them.
+    wait_for(lambda: accessible('Alto-falantes · sem os ajustes do BigSound', 'label', showing=False),
+             'the speakers recorded without the adjustments')
     return [shot('input')]
 
 
@@ -490,6 +493,11 @@ def programs_page(run, view, shot, start, work):
     # The page widens with the window past the 600 px of a settings page.
     strip = accessible('Rádio', 'list item').get_extents(Atspi.CoordType.WINDOW)
     assert strip.width > 640, ('strip width', strip.width)
+    # A recording says what it listens to, never the file it writes.
+    wait_for(lambda: accessible('Ouvindo o Microfone interno', 'label'), 'what the recorder listens to')
+    assert not any('/dev/null' in (label.get_name() or '') for label in accessibles(None, 'label'))
+    wait_for(lambda: accessible('Programas', 'list item').get_description() == '2 tocando · 1 usando o microfone',
+             'the programs row counts the microphone')
     captures = [shot('programs')]
 
     # A program's volume and mute land on its stream.
@@ -512,9 +520,12 @@ def programs_page(run, view, shot, start, work):
     captures.append(shot('programs-route'))
     choose('Saída de Jogo: TV ou monitor, escolhido para o Jogo', 'Sempre o dispositivo em uso (agora Alto-falantes)')
     wait_for(lambda: target('Jogo') == '-1' and linked_to('Jogo', SINK), 'game following the device in use')
-    choose(named_like('Entrada de Gravador', 'toggle button'), 'O que toca em Alto-falantes')
+    choose(named_like('Entrada de Gravador', 'toggle button'), 'O que toca em Alto-falantes (sem os ajustes do BigSound)')
     wait_for(lambda: target('Gravador') == serial_of(SINK) and records_from('Gravador', SINK),
              'recording what the speakers play')
+    wait_for(lambda: accessible('Gravando o que toca em Alto-falantes', 'label'), 'the recording line follows')
+    wait_for(lambda: accessible('Programas', 'list item').get_description() == '2 tocando · 1 gravando o som',
+             'the programs row counts the sound recorded')
 
     media_player_controls(calls)
     return captures
