@@ -7,8 +7,9 @@
 //! Modules:
 //!
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
-//!   files, the LADSPA plugins and what the daemon reports; the only part
-//!   that looks past the daemon (files, `pw-dump`, `dlopen`).
+//!   files, the LADSPA plugins, what the daemon reports and the processed
+//!   devices' dropouts; the only part that looks past the daemon (files,
+//!   `/proc`, `pw-dump`, `pw-top`, `dlopen`).
 
 // allow-noisy-log: printing is the interface of the command.
 
@@ -81,8 +82,9 @@ enum Cmd {
     Enable,
     /// Turn processing off: the device plays without BigSound
     Disable,
-    /// Check the installation, the plugins and the processed device
-    /// without changing anything; exits with 1 when a check finds a problem
+    /// Check the installation, the plugins and the processed devices, with
+    /// their dropouts and DSP load, without changing anything; exits with 1
+    /// when a check finds a problem
     Doctor,
     /// Voice cleanup: chosen programs and tabs play through the BigLinux
     /// microphone app's noise filter

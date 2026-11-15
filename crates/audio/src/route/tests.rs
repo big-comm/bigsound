@@ -355,14 +355,53 @@ fn drawn_volume(random: &mut Xorshift, quietest: f64) -> Volume {
     }
 }
 
-/// Any finite float: the pods carry the bits, so the reader owes back the very
-/// value whatever it is.
-fn drawn_float(random: &mut Xorshift) -> f32 {
+/// Any gain, a finite float at or above silence: the pods carry the bits, so
+/// the reader owes back the very value whatever it is.
+fn drawn_gain(random: &mut Xorshift) -> f32 {
     loop {
-        let value = f32::from_bits(random.next_u32());
+        let value = f32::from_bits(random.next_u32()).abs();
         if value.is_finite() {
             return value;
         }
+    }
+}
+
+/// Levels that are no gain are not read as a level: not on a node, not on
+/// its monitor ports, not on a card's route. Oracle: a gain is a finite linear
+/// factor at or above silence; the writers send what they are given.
+#[test]
+fn non_gain_levels_refused() {
+    let cases: [(&[f32], bool); 6] = [
+        (&[0.5, 0.25], true),
+        (&[0.0, -0.0, 3.0], true),
+        (&[0.5, f32::NAN], false),
+        (&[f32::INFINITY], false),
+        (&[0.5, -0.1], false),
+        (&[f32::NEG_INFINITY, 0.5], false),
+    ];
+    for (levels, kept) in cases {
+        let volume = Volume {
+            channels: levels.to_vec(),
+            muted: false,
+            positions: Vec::new(),
+        };
+        let read: &[f32] = if kept { levels } else { &[] };
+
+        let node = props_pod(&volume).expect("a level serialises");
+        let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod")).expect("parses");
+        assert_eq!(node.channels, read, "node level {levels:?}");
+
+        let monitor = monitor_props_pod(&volume).expect("a level serialises");
+        let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));
+        assert_eq!(
+            monitor.map(|monitor| monitor.channels),
+            kept.then(|| levels.to_vec()),
+            "monitor level {levels:?}"
+        );
+
+        let bytes = route_pod(&socket(3, 4, "analog-output"), &volume).expect("a route serialises");
+        let route = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
+        assert_eq!(route.volume.channels, read, "route level {levels:?}");
     }
 }
 
@@ -467,7 +506,7 @@ fn any_level_pod_reads_back() {
     for _ in 0..CASES {
         let volume = Volume {
             channels: (0..1 + random.below(8))
-                .map(|_| drawn_float(&mut random))
+                .map(|_| drawn_gain(&mut random))
                 .collect(),
             muted: random.coin(),
             positions: Vec::new(),

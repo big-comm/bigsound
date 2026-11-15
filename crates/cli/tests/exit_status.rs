@@ -6,6 +6,10 @@ use std::process::{Command, Output};
 
 /// `bigsound args` on a session bus and a runtime directory where no
 /// daemon and no PipeWire answer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test runs the command itself, which waits for nothing"
+)]
 fn without_daemon(args: &[&str]) -> Command {
     let scratch = env!("CARGO_TARGET_TMPDIR");
     let mut command = Command::new(env!("CARGO_BIN_EXE_bigsound"));

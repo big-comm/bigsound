@@ -4,20 +4,22 @@
 
 // allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use pipewire as pw;
-use pw::spa::param::ParamType;
+use pw::spa::param::{ParamInfoFlags, ParamType};
 use pw::spa::pod::Pod;
 use pw::spa::utils::dict::DictRef;
 
 use super::{Building, Watched, read_device, read_node, with_metadata};
 use crate::graph::{GlobalId, NodeState};
-use crate::{bluetooth_codec, profile, route};
+use crate::{bluetooth_codec, format, profile, route};
 
-/// Follow a node's own level. Streams and virtual nodes keep it here; a node
-/// that belongs to a card keeps the one that matters on its route instead, and
-/// [`Graph::volume_of`](crate::Graph::volume_of) knows which to believe.
+/// Follow a node's own level and format. Streams and virtual nodes keep their
+/// level here; a node that belongs to a card keeps the one that matters on its
+/// route instead, and [`Graph::volume_of`](crate::Graph::volume_of) knows which
+/// to believe.
 pub(super) fn watch_node(
     building: &Rc<Building>,
     core: &pw::core::CoreRc,
@@ -44,16 +46,23 @@ pub(super) fn watch_node(
         .param({
             let building = building.clone();
             let core = core.clone();
-            move |_seq, kind, _index, _next, param| {
-                if let Some(param) = param.filter(|_| kind == ParamType::Props) {
-                    read_node_props(&building, &core, id, param);
+            move |_seq, kind, _index, _next, param| match (kind, param) {
+                (ParamType::Props, Some(param)) => read_node_props(&building, &core, id, param),
+                (ParamType::Format, Some(param)) => {
+                    let format = format::format_from_pod(param);
+                    if building.graph.borrow_mut().set_format(id, format) {
+                        building.changed(&core);
+                    }
                 }
+                _ => {}
             }
         })
         .register();
-    // Both, and neither is redundant: `subscribe_params` reports later changes,
-    // `enum_params` is what delivers the value the object already has. With only
-    // the subscription a device never sent its routes at all.
+    // The level is asked for at once, so the reading published after this
+    // burst carries it: every node marks `Props` readable. Both calls, and
+    // neither is redundant: `subscribe_params` reports later changes,
+    // `enum_params` is what delivers the value the object already has. The
+    // format waits for the info event, which says whether it may be read.
     node.subscribe_params(&[ParamType::Props]);
     node.enum_params(0, Some(ParamType::Props), 0, u32::MAX);
     building.watched.borrow_mut().insert(
@@ -61,8 +70,45 @@ pub(super) fn watch_node(
         Watched::Node {
             _listener: listener,
             proxy: node,
+            follows_format: Cell::new(false),
         },
     );
+}
+
+/// Follow the node's `Format` while the server lets anyone read it, and
+/// never ask for it otherwise: a suspended device's format is write-only,
+/// and asking anyway earns an error. The server answers a subscription with
+/// the values the node already has (`node_subscribe_params` in PipeWire's
+/// `impl-node.c`), then with every change of a readable one.
+fn follow_format(
+    building: &Building,
+    core: &pw::core::CoreRc,
+    id: GlobalId,
+    info: &pw::node::NodeInfoRef,
+) {
+    let readable = info.params().iter().any(|param| {
+        param.id() == ParamType::Format && param.flags().contains(ParamInfoFlags::READ)
+    });
+    // A format nobody may read is no format: the device stopped.
+    if !readable && building.graph.borrow_mut().set_format(id, None) {
+        building.changed(core);
+    }
+    let watched = building.watched.borrow();
+    let Some(Watched::Node {
+        proxy,
+        follows_format,
+        ..
+    }) = watched.get(&id)
+    else {
+        return;
+    };
+    if follows_format.replace(readable) != readable {
+        if readable {
+            proxy.subscribe_params(&[ParamType::Props, ParamType::Format]);
+        } else {
+            proxy.subscribe_params(&[ParamType::Props]);
+        }
+    }
 }
 
 /// A node's info event: what it is doing, and everything it says about itself.
@@ -89,6 +135,12 @@ fn read_node_info(
             building.changed(core);
         }
     }
+    if info
+        .change_mask()
+        .contains(pw::node::NodeChangeMask::PARAMS)
+    {
+        follow_format(building, core, id, info);
+    }
     // **Only when the mask says so.** An info event fires for a state change
     // too, and then `props()` is empty rather than unchanged: rebuilding the
     // node from it would wipe the name of every device the moment anything was
@@ -101,14 +153,13 @@ fn read_node_info(
     // This is the event the rest of the node comes in; from here on its
     // absences mean something.
     fresh.described = true;
-    // Replacing the node wholesale would put every device back to Unknown
-    // whenever anything about it changed name.
-    fresh.state = building
-        .graph
-        .borrow()
-        .node(id)
-        .map_or(NodeState::Unknown, |node| node.state);
+    // Replacing the node wholesale would put every device back to Unknown,
+    // without a format, whenever anything about it changed name.
     let mut graph = building.graph.borrow_mut();
+    if let Some(known) = graph.node(id) {
+        fresh.state = known.state;
+        fresh.format.clone_from(&known.format);
+    }
     if graph.node(id) == Some(&fresh) {
         return;
     }

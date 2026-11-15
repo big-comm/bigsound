@@ -41,7 +41,8 @@
 //! - `pulse`, `pipewire`, `voice`, `command`: the outputs as Pulse reports
 //!   them, PipeWire's nodes and metadata, the microphone app's voice filter,
 //!   and the bounded runs of these tools;
-//! - `faults`: the plugin fault files.
+//! - `faults`: the plugin fault files; `notify`, the desktop notification
+//!   when a module fails, whose click opens the window.
 //!
 //! D-Bus interface (com.bigcommunity.BigSound1):
 //! ```text
@@ -109,6 +110,7 @@ mod head_model;
 mod heads;
 mod hrir;
 mod interface;
+mod notify;
 mod pipewire;
 mod presets;
 mod profiles;
@@ -124,6 +126,7 @@ use command::{follow_lines, tool};
 use interface::{announce_changes, BigSoundService};
 use service_inner::{lock, ServiceInner};
 use state_files::{save_adjustments_later, user_profiles_dir};
+use std::sync::atomic::AtomicU32;
 use std::sync::{mpsc, Arc};
 use std::thread;
 
@@ -145,6 +148,8 @@ fn main() -> Result<()> {
             std::process::exit(heads::build(sofa.as_ref(), out.as_ref()));
         }
     }
+    // SAFETY: no thread is spawned before this line.
+    unsafe { notify::init_i18n() };
     let (wake, wakes) = mpsc::sync_channel(1);
     let (save, saves) = mpsc::sync_channel(1);
     let (voice_wake, voice_wakes) = mpsc::sync_channel(1);
@@ -231,9 +236,21 @@ fn serve(inner: Arc<ServiceInner>, wakes: mpsc::Receiver<()>) -> Result<()> {
             .object_server()
             .interface::<_, BigSoundService>(OBJECT_PATH)
             .await?;
+        let (failures, failed) = mpsc::channel();
         spawn("bigsound-announce", move || {
-            announce_changes(&inner, &iface, &wakes)
+            announce_changes(&inner, &iface, &wakes, &failures)
         })?;
+        let shown = Arc::new(AtomicU32::new(0));
+        {
+            let conn = conn.clone();
+            let shown = Arc::clone(&shown);
+            spawn("bigsound-notify", move || {
+                notify::notify_failures(&conn, &failed, &shown)
+            })?;
+        }
+        if let Err(e) = notify::open_window_on_click(&conn, &shown).await {
+            eprintln!("bigsound-daemon: a click on a notification opens nothing: {e}");
+        }
         std::future::pending::<Result<()>>().await
     })
 }

@@ -85,6 +85,66 @@ def write_wav(path, frames):
     return path
 
 
+NOTIFICATIONS = 'org.freedesktop.Notifications'
+NOTIFICATIONS_PATH = '/org/freedesktop/Notifications'
+APP_ID = 'com.bigcommunity.BigSound'
+
+
+class Notifications:
+    """A desktop's notification server on the private bus: it keeps what it is
+    sent and answers as the specification says. Needs PyGObject."""
+
+    XML = ('<node><interface name="org.freedesktop.Notifications">'
+           '<method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/>'
+           '<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>'
+           '<arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="i" direction="in"/>'
+           '<arg type="u" direction="out"/></method>'
+           '<method name="CloseNotification"><arg type="u" direction="in"/></method>'
+           '</interface></node>')
+
+    def __init__(self, gio, glib):
+        self.gio, self.glib = gio, glib
+        self.sent, self.closed, self.lock = [], [], threading.Lock()
+        ready = threading.Event()
+        threading.Thread(target=self.serve, args=(ready,), daemon=True).start()
+        assert ready.wait(5), 'notification server'
+
+    def serve(self, ready):
+        context = self.glib.MainContext.new()
+        context.push_thread_default()
+        self.bus = self.gio.bus_get_sync(self.gio.BusType.SESSION)
+        interface = self.gio.DBusNodeInfo.new_for_xml(self.XML).interfaces[0]
+        self.bus.register_object(NOTIFICATIONS_PATH, interface, self.called, None, None)
+        self.own(NOTIFICATIONS)
+        ready.set()
+        self.glib.MainLoop.new(context, False).run()
+
+    def own(self, name, release=False):
+        """Own `name` on the bus, or with `release` let it go."""
+        method, args = ('ReleaseName', ('(s)', (name,))) if release else ('RequestName', ('(su)', (name, 4)))
+        self.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method,
+                           self.glib.Variant(*args), None, self.gio.DBusCallFlags.NONE, 2000, None)
+
+    def called(self, _bus, _sender, _path, _interface, method, params, invocation):
+        with self.lock:
+            if method == 'Notify':
+                self.sent.append(params.unpack())
+                reply = self.glib.Variant('(u)', (len(self.sent),))
+            else:
+                self.closed.append(params.unpack()[0])
+                reply = None
+        invocation.return_value(reply)
+
+    def click(self, notification, token):
+        """What a desktop sends when the person clicks the notification."""
+        for signal, args in (('ActivationToken', (notification, token)), ('ActionInvoked', (notification, 'default'))):
+            self.bus.emit_signal(None, NOTIFICATIONS_PATH, NOTIFICATIONS, signal, self.glib.Variant('(us)', args))
+
+    def counts(self):
+        with self.lock:
+            return len(self.sent), list(self.closed)
+
+
 class Session(routing.AudioSession):
     """The session test's devices, daemon and the readings it checks."""
 
@@ -113,6 +173,13 @@ class Session(routing.AudioSession):
             "    flag.unlink()\n    sys.stderr.write('Error: injected write failure\\n')\n    sys.exit(1)\n" +
             'os.execv(' + repr(real_pw_cli) + ',[' + repr(real_pw_cli) + ']+sys.argv[1:])\n')
         wrapper.chmod(0o755)
+        # The user manager the daemon asks to open the window: it writes down
+        # what it was asked, one argument per line.
+        self.launched = tmp / 'systemd-run.args'
+        launcher = tools / 'systemd-run'
+        launcher.write_text('#!' + sys.executable + '\nimport sys\nfrom pathlib import Path\n' +
+                            'Path(' + repr(str(self.launched)) + ").write_text('\\n'.join(sys.argv[1:]))\n")
+        launcher.chmod(0o755)
         self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
 
     def cli(self, *args, ok=True):
@@ -389,13 +456,66 @@ def check_faults_and_doctor(s):
     packaged = any(Path('/usr/share', name).exists() for name in (
         'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua',
         'wireplumber/scripts/bigsound/voice-cleanup.lua'))
-    for line in ('ok       plugins: 6 load and describe their labels',
+    # The private server's version, as the header names it.
+    pipewire = s.run('pipewire', '--version').split()[-1]
+    assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
+    for line in (f', PipeWire {pipewire}, WirePlumber ',
+                 '\nsystem   ',
+                 'ok       plugins: 6 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
-                 f'[{NULL}]: graph live with the controls of'):
+                 'ok       PipeWire can load LADSPA plugins: ',
+                 'ok       WirePlumber can load LADSPA plugins: ',
+                 f'[{NULL}]: graph live with the controls of',
+                 # The null device plays silence, and pw-top measures it.
+                 (f'[{NULL}]: F32P, 2 channels, 48000 Hz; 0 dropouts since it started, none during the check; '
+                  'DSP load ')):
         assert line in doctor.stdout, doctor.stdout
     assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
     print('Doctor:\n' + doctor.stdout.rstrip())
+
+
+def check_fault_notification(s):
+    """One notification per module that fails, withdrawn once the fault ends,
+    none while the window is open; a click opens the window."""
+    try:
+        import gi
+        gi.require_version('Gio', '2.0')
+        from gi.repository import Gio, GLib
+    except (ImportError, ValueError):
+        print('Fault notification skipped: install python-gobject to serve notifications on the private bus')
+        return
+    server = Notifications(Gio, GLib)
+    faults = s.runtime / 'bigsound/faults'
+    loud = faults / f'{s.pipewire.pid}-7f00bb'
+    loud.write_bytes(b'big_loud')
+    wait_for(lambda: server.counts()[0] == 1, 'failure notification')
+    app_name, replaces, icon, _summary, body, actions, hints, _timeout = server.sent[0]
+    assert (app_name, replaces, icon, actions[0]) == ('BigSound', 0, APP_ID, 'default'), server.sent
+    assert hints == {'desktop-entry': APP_ID} and body, server.sent
+    # The same module failing in another graph, which changes the state,
+    # while the fault stands: no second notification.
+    other = faults / f'{s.pipewire.pid}-7f00cc'
+    other.write_bytes(b'big_loud')
+    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
+    server.click(1, 'token-for-the-window')
+    wait_for(lambda: s.launched.exists(), 'window opened')
+    launched = s.launched.read_text().splitlines()
+    assert launched == ['--user', '--collect', '--quiet', '--setenv=XDG_ACTIVATION_TOKEN=token-for-the-window',
+                        '--', str(s.target / 'bigsound-app')], launched
+    loud.unlink()
+    other.unlink()
+    wait_for(lambda: server.counts()[1] == [1], 'notification withdrawn')
+    # With the window open, it shows the failure itself.
+    server.own(APP_ID)
+    loud.write_bytes(b'big_loud')
+    wait_for(lambda: 'fault: big_loud failed' in s.cli('status'), 'fault reported')
+    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
+    loud.unlink()
+    server.own(APP_ID, release=True)
+    wait_for(lambda: 'fault:' not in s.cli('status'), 'fault cleared')
+    print('Fault notification: one per failing module, withdrawn when it ends, none with the window open; '
+          'a click opens the window')
 
 
 def check_presets(s, params):
@@ -713,6 +833,7 @@ def scenario(s):
     check_automatic(s)
     params = check_profiles(s)
     check_faults_and_doctor(s)
+    check_fault_notification(s)
     check_presets(s, params)
     check_reconnects(s, check_write_rollback(s, params))
     check_processed_audio(s)

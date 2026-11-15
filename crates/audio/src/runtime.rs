@@ -343,6 +343,9 @@ enum Watched {
     Node {
         _listener: pw::node::NodeListener,
         proxy: pw::node::Node,
+        /// The proxy is subscribed to the node's `Format`: its last info event
+        /// marked it readable.
+        follows_format: Cell<bool>,
     },
     Device {
         _listener: pw::device::DeviceListener,
@@ -828,6 +831,8 @@ fn read_node(id: u32, props: &DictRef) -> Node {
         target: props.get(*pw::keys::TARGET_OBJECT).map(str::to_owned),
         capture_sink: props.get("stream.capture.sink") == Some("true"),
         virtual_node: props.get("node.virtual") == Some("true"),
+        // Filled by the `Format` param; see `watch_node`.
+        format: None,
     }
 }
 
