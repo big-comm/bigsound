@@ -599,8 +599,13 @@ fn output_focus_action(
 }
 
 /// The primary menu's actions; a dialog gives the focus back to where it
-/// was when the menu closed. The About dialog is built once per window.
-fn menu_actions(window: &adw::ApplicationWindow, presets: &Rc<Presets>) -> Vec<gio::SimpleAction> {
+/// was when the menu closed. The About dialog is built once per window; the
+/// report fixes what it finds through `client`, with the state `shown`.
+fn menu_actions(
+    window: &adw::ApplicationWindow,
+    presets: &Rc<Presets>,
+    (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
+) -> Vec<gio::SimpleAction> {
     let opener = |window: &adw::ApplicationWindow| {
         GtkWindowExt::focus(window).unwrap_or_else(|| window.clone().upcast())
     };
@@ -632,10 +637,10 @@ fn menu_actions(window: &adw::ApplicationWindow, presets: &Rc<Presets>) -> Vec<g
     window.add_action(&about);
     // Open while the daemon is away too, when a diagnosis matters most.
     let report = gio::SimpleAction::new("diagnostic-report", None);
-    let window_ref = window.downgrade();
+    let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
     report.connect_activate(move |_, _| {
         if let Some(window) = window_ref.upgrade() {
-            crate::report::open_report(&window);
+            crate::report::open_report(&window, &client, &shown);
         }
     });
     window.add_action(&report);
@@ -875,11 +880,12 @@ fn actions(
     sidebar: &adw::Sidebar,
     navigation: &adw::NavigationView,
     pages: &Pages,
+    daemon: (&Weak<Client>, &Rc<RefCell<State>>),
 ) -> Vec<gio::SimpleAction> {
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
     actions.push(output_focus_action(app, sidebar, &pages.outputs));
-    actions.extend(menu_actions(window, &pages.presets));
+    actions.extend(menu_actions(window, &pages.presets, daemon));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
 }
@@ -907,7 +913,14 @@ pub fn build_window(app: &adw::Application) {
     window.connect_destroy(move |_| {
         let _ = &audio;
     });
-    let view_actions = actions(app, &window, &sidebar, &navigation, &pages);
+    let view_actions = actions(
+        app,
+        &window,
+        &sidebar,
+        &navigation,
+        &pages,
+        (&dispatch, &shown),
+    );
     let (status_view, status, spinner, detail, start) = status_page();
     let stack = gtk::Stack::new();
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));
