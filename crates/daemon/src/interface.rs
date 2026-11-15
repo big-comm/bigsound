@@ -10,7 +10,7 @@ use crate::presets::{read_preset_file, write_preset_file};
 use crate::service_inner::{failed, lock, ServiceInner};
 use crate::state_files::save_voice_programs;
 use crate::{heads, voice};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use zbus::interface;
 use zbus::object_server::{InterfaceRef, SignalEmitter};
@@ -349,17 +349,31 @@ impl BigSoundService {
     }
 }
 
-/// Announce `StateChanged` whenever `GetState` would answer differently.
+/// Announce `StateChanged` whenever `GetState` would answer differently, and
+/// send `failures` the modules that fail while processing is on when they
+/// change.
 pub fn announce_changes(
     inner: &ServiceInner,
     iface: &InterfaceRef<BigSoundService>,
     wakes: &Receiver<()>,
+    failures: &Sender<Vec<String>>,
 ) {
     let mut last: Option<State> = None;
     while wakes.recv().is_ok() {
         let state = inner.state();
         if last.as_ref() == Some(&state) {
             continue;
+        }
+        let failed = |state: &State| {
+            if state.enabled {
+                state.failed_modules.clone()
+            } else {
+                Vec::new()
+            }
+        };
+        if last.as_ref().map_or(Vec::new(), failed) != failed(&state) {
+            // The notifier runs as long as the daemon does.
+            let _ = failures.send(failed(&state));
         }
         let announced = zbus::block_on(BigSoundService::state_changed(iface.signal_emitter()));
         if let Err(e) = announced {

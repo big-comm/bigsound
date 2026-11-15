@@ -30,6 +30,8 @@ RestartSec=2
 # cleanup it runs biglinux-microphone-cli, which writes
 # ~/.config/biglinux-microphone and asks the user manager over its unix
 # socket to start the filter's unit, which then runs outside this sandbox.
+# A click on its failure notification has systemd-run ask the user manager
+# the same way to start the window, outside this sandbox too.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=

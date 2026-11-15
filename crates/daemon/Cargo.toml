@@ -18,6 +18,10 @@ big-eq = { path = "../big-eq" }
 big-loud = { path = "../big-loud" }
 big-space = { path = "../big-space" }
 glib = "0.22"
+# The two texts of the failure notification, from the window's catalog.
+gettext-rs = { version = "0.8", features = ["gettext-system"] }
+# Reading the notification server's signals off a zbus stream.
+futures-core = "0.3"
 libc = "0.2"
 zbus.workspace = true
 zruntime = { version = "0.2", default-features = false, features = ["unblock"] }
@@ -29,3 +33,8 @@ regex.workspace = true
 [[bin]]
 name = "bigsound-daemon"
 path = "src/main.rs"
+
+# gettext-rs names its library `gettextrs`, which cargo-machete does not map
+# back to the package.
+[package.metadata.cargo-machete]
+ignored = ["gettext-rs"]
