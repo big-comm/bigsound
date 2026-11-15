@@ -40,7 +40,10 @@ pub struct State {
     pub limiter: bool,
     #[serde(with = "zbus::as_variant")]
     pub ceiling_db: f64,
-    /// The profile last applied; BigSound at start.
+    /// The profile last applied; BigSound at start. `original` (Som
+    /// original) when the device in use plays without BigSound's graph:
+    /// `parameters` are then neutral and Set refuses them, and on Bluetooth
+    /// `limiter` and `ceiling_db` say the limiter that stays.
     #[serde(with = "zbus::as_variant")]
     pub profile: String,
     /// Some controls differ from `profile`.
@@ -78,10 +81,17 @@ pub struct State {
     #[serde(with = "zbus::as_variant")]
     pub device_bluetooth: bool,
     /// The device in use is Bluetooth, does not declare itself a headphone
-    /// or headset, and the person neither said it is one nor dismissed the
+    /// or headset, and the person neither said what it is nor dismissed the
     /// question.
     #[serde(with = "zbus::as_variant")]
     pub asks_headphones: bool,
+    /// The device in use is a USB output outside a pro-audio profile that
+    /// declares no headphone, headset or speaker form factor and that no
+    /// profile recognizes, and the person neither said what it is
+    /// (SetDeviceKind) nor dismissed the question (DismissKindPrompt):
+    /// ask whether they record or stream with it.
+    #[serde(with = "zbus::as_variant")]
+    pub asks_recording: bool,
     /// The device's graph reports BigSound's controls: it has run with
     /// processing on.
     #[serde(with = "zbus::as_variant")]
@@ -176,7 +186,7 @@ impl ServiceInner {
         let lists = self.profile_lists(&profile, &parameters, &head_model);
         parameters.insert(DEPTH.to_string(), depth(&parameters));
         let device = lock(&self.device).clone().unwrap_or_default();
-        let asks_headphones = self.asks_headphones(&device);
+        let (asks_headphones, asks_recording) = self.kind_questions(&device);
         let enabled = self.enabled.load(Ordering::Acquire);
         let (limiter, ceiling_db) = held_limiter(&parameters, enabled && device.bluetooth);
         let faults = faults::dir()
@@ -184,6 +194,7 @@ impl ServiceInner {
             .unwrap_or_default();
         let voice = self.voice_state();
         let filter = voice.filter;
+        let chosen = self.chosen.load(Ordering::Acquire);
         State {
             enabled,
             failed_modules: faults::modules(&faults),
@@ -194,12 +205,7 @@ impl ServiceInner {
             ceiling_db,
             profile,
             profile_modified: lists.modified,
-            mode: if self.chosen.load(Ordering::Acquire) {
-                "escolher"
-            } else {
-                "auto"
-            }
-            .to_string(),
+            mode: if chosen { "escolher" } else { "auto" }.to_string(),
             auto_profile: device.automatic,
             profiles: lists.profiles,
             user_profiles: lists.user_profiles,
@@ -210,6 +216,7 @@ impl ServiceInner {
             device_description: printable(&device.description),
             device_bluetooth: device.bluetooth,
             asks_headphones,
+            asks_recording,
             live: device.live,
             mismatched_controls: device.mismatched_controls,
             voice: voice.state.to_string(),
@@ -225,12 +232,17 @@ impl ServiceInner {
         }
     }
 
-    /// Whether to ask if Bluetooth `device` is a headphone: it does not
-    /// declare itself one, and the person neither said it is nor dismissed
-    /// the question.
-    fn asks_headphones(&self, device: &Device) -> bool {
-        let output = lock(&self.adjustments).output(&device.name);
-        device.bluetooth && !device.declares_headphone && !output.headphone && !output.dismissed
+    /// Whether to ask if `device` is a headphone (a Bluetooth output that
+    /// does not declare one) and whether it records or streams (see
+    /// [`Device::undeclared_usb`]), until the person answers either or
+    /// dismisses the question.
+    fn kind_questions(&self, device: &Device) -> (bool, bool) {
+        let said = lock(&self.adjustments).output(&device.name);
+        let unanswered = !said.headphone && !said.recording && !said.dismissed;
+        (
+            device.bluetooth && !device.declares_headphone && unanswered,
+            device.undeclared_usb && unanswered,
+        )
     }
 
     /// Every profile, the user presets, and whether `parameters` or

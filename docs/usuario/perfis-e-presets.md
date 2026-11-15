@@ -28,7 +28,7 @@ limitador desligado, a janela e `bigsound status` mostram o teto mantido.
 
 O processamento não recupera o que o codec do Bluetooth descartou.
 
-## Os seis perfis
+## Os perfis
 
 | Otimizado para | `base` | Perfil |
 |---|---|---|
@@ -37,11 +37,47 @@ O processamento não recupera o que o codec do Bluetooth descartou.
 | Caixa Bluetooth | `bluetooth` | Bluetooth |
 | TV ou monitor | `tv` | HDMI / TV |
 | Caixas de som, e o que nenhum outro reconhece | `caixas` | BigSound |
-| Neutro | `neutro` | Studio Reference |
+| Som original (sem ajustes) | `original` | original |
 
 A coluna Perfil traz os nomes que a linha de comando usa; a janela mostra a
-coluna Otimizado para. Studio Reference deixa todos os módulos neutros, com
-a espacialização e o limitador desligados.
+coluna Otimizado para.
+
+Studio Reference (`base` `neutro`) continua disponível na linha de comando
+(`bigsound profile apply "Studio Reference"`) e como base de presets, mas
+não aparece mais entre as opções da janela. Ele deixa todos os módulos
+neutros, com a espacialização e o limitador desligados, dentro da cadeia:
+o som sai igual, atrasado em 3,7 ms (176 amostras a 48 kHz). Um dispositivo
+que você já tinha deixado em Studio Reference continua nele.
+
+## Som original
+
+**Som original (sem ajustes)**, o perfil `original`, tira a cadeia do
+BigSound do dispositivo: nada é somado ao som e nada o atrasa. O que o
+programa toca chega à placa amostra por amostra, só com o volume do
+sistema. Num dispositivo Bluetooth fica só o limitador, com o teto em
+−1,5 dB, que os codecs pedem (veja [Bluetooth](#bluetooth)); ele atrasa o
+som em 1,6 ms.
+
+```sh
+bigsound profile apply original
+```
+
+Como num dispositivo em Som original não há o que ajustar, os controles, o
+modelo de cabeça e `bigsound profile save` recusam o pedido até você
+escolher outra opção. Entrar ou sair do Som original carrega a cadeia do
+dispositivo de novo, uma vez: o som para por cerca de um décimo de segundo.
+Mudar o ângulo das caixas de outro dispositivo não mexe num dispositivo em
+Som original.
+
+Em **Automático**, uma placa no perfil pro-audio (o perfil das interfaces
+de áudio, em Placas de som) toca em Som original. Uma saída USB que não se
+declara fone nem caixa, e que nenhum perfil reconhece, como uma interface de
+áudio ou um microfone USB com saída de fone, continua processada, e a
+janela pergunta uma vez: **Você usa este aparelho para gravar ou
+transmitir?** A resposta fica lembrada para a saída. Na linha de comando,
+`bigsound device recording <saída>` responde que sim, e o Automático passa
+a escolher Som original para ela; `bigsound device dismiss <saída>` para de
+perguntar.
 
 Em **Automático**, o padrão, cada dispositivo toca o perfil do seu tipo.
 Escolher um perfil, na janela ou com `bigsound profile apply`, vale para

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A short tone on one channel of one output, to find which speaker is which.
+//! A short tone on one output: on one channel, to find which speaker is
+//! which, or on all of them, to hear whether the output plays at all.
 //!
-//! A playback stream of a single channel whose position is the one under test,
-//! with `stream.dont-remix` so it is linked to that one port of the output and
-//! not spread over the others. It plays one second and drains; the thread drops
-//! it when the server says it has drained or that it could not play at all.
+//! A playback stream of a single channel. For one channel its position is the
+//! one under test, with `stream.dont-remix` so it is linked to that one port
+//! of the output and not spread over the others. For the whole output it is
+//! mono, which the server spreads over every channel, at the output's volume
+//! and through what the output runs, BigSound's graph included. It plays one
+//! second and drains; the thread drops it when the server says it has drained
+//! or that it could not play at all.
 
 use pipewire as pw;
 use pw::spa;
@@ -19,13 +23,39 @@ const LENGTH: u32 = RATE;
 const FADE: u32 = RATE / 50;
 /// −12 dBFS: clearly audible, and well away from clipping a filter downstream.
 const AMPLITUDE: f32 = 0.25;
+/// −20 dBFS for the whole output: moderate at any volume the person set,
+/// which applies on top.
+const DEVICE_AMPLITUDE: f32 = 0.1;
 const PITCH: f32 = 440.0;
 /// Inside every subwoofer's band: their crossovers sit at 80 Hz and above.
 const LOW_PITCH: f32 = 60.0;
 
+/// What a tone plays on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Reach {
+    /// One channel, by `SPA_AUDIO_CHANNEL_*` position, at [`AMPLITUDE`].
+    Channel(u32),
+    /// Every channel of the output, at [`DEVICE_AMPLITUDE`].
+    Device,
+}
+
+impl Reach {
+    /// The position of the tone's one channel, its pitch and its peak.
+    fn sound(self) -> (u32, f32, f32) {
+        match self {
+            Reach::Channel(position) if position == spa::sys::SPA_AUDIO_CHANNEL_LFE => {
+                (position, LOW_PITCH, AMPLITUDE)
+            }
+            Reach::Channel(position) => (position, PITCH, AMPLITUDE),
+            Reach::Device => (spa::sys::SPA_AUDIO_CHANNEL_MONO, PITCH, DEVICE_AMPLITUDE),
+        }
+    }
+}
+
 /// What the process callback keeps between quanta.
 struct Playing {
     pitch: f32,
+    amplitude: f32,
     frame: u32,
     flushed: bool,
     /// Which tone this is, so a late report of an older one is ignored.
@@ -41,28 +71,25 @@ pub(crate) struct Tone {
 }
 
 impl Tone {
-    /// Start a tone on `position` (`SPA_AUDIO_CHANNEL_*`) of the output whose
-    /// serial is `target`. `done` receives `tone` once it is over.
+    /// Start a tone on `reach` of the output whose serial is `target`.
+    /// `done` receives `tone` once it is over.
     ///
     /// # Errors
     /// PipeWire's own words if the stream cannot be created or connected.
     pub(crate) fn play(
         core: &pw::core::CoreRc,
         target: &str,
-        position: u32,
+        reach: Reach,
         tone: u64,
         done: pw::channel::Sender<u64>,
     ) -> Result<Self, pw::Error> {
-        let stream =
-            pw::stream::StreamRc::new(core.clone(), TEST_TONE_NODE, tone_properties(target))?;
-        let pitch = if position == spa::sys::SPA_AUDIO_CHANNEL_LFE {
-            LOW_PITCH
-        } else {
-            PITCH
-        };
+        let properties = tone_properties(target, reach == Reach::Device);
+        let stream = pw::stream::StreamRc::new(core.clone(), TEST_TONE_NODE, properties)?;
+        let (position, pitch, amplitude) = reach.sound();
         let listener = stream
             .add_local_listener_with_user_data(Playing {
                 pitch,
+                amplitude,
                 frame: 0,
                 flushed: false,
                 tone,
@@ -131,7 +158,7 @@ impl Playing {
                 if self.frame >= LENGTH {
                     break;
                 }
-                *sample = level(self.frame, self.pitch).to_le_bytes();
+                *sample = level(self.frame, self.pitch, self.amplitude).to_le_bytes();
                 self.frame += 1;
                 written += 1;
             }
@@ -143,9 +170,10 @@ impl Playing {
     }
 }
 
-/// What the tone's stream says about itself, aimed at `target`.
-fn tone_properties(target: &str) -> pw::properties::PropertiesBox {
-    pw::properties::properties! {
+/// What the tone's stream says about itself, aimed at `target`; spread over
+/// every channel when `whole`.
+fn tone_properties(target: &str, whole: bool) -> pw::properties::PropertiesBox {
+    let mut properties = pw::properties::properties! {
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Playback",
         *pw::keys::APP_ID => crate::OUR_APP_ID,
@@ -158,11 +186,14 @@ fn tone_properties(target: &str) -> pw::properties::PropertiesBox {
         // following the default, which `dont-fallback` then destroys.
         "node.dont-fallback" => "true",
         "node.dont-reconnect" => "true",
-        "stream.dont-remix" => "true",
         // A volume WirePlumber saved for this stream would make one test
         // quieter than the next.
         "state.restore-props" => "false",
+    };
+    if !whole {
+        properties.insert("stream.dont-remix", "true");
     }
+    properties
 }
 
 /// The tone's format: one channel of 32-bit float at [`RATE`], in `position`.
@@ -188,8 +219,9 @@ fn mono_format(position: u32) -> Result<Vec<u8>, pw::Error> {
     Ok(bytes)
 }
 
-/// The tone's sample at `frame`: a sine with a raised-cosine ramp at each end.
-fn level(frame: u32, pitch: f32) -> f32 {
+/// The tone's sample at `frame`: a sine of peak `amplitude` with a
+/// raised-cosine ramp at each end.
+fn level(frame: u32, pitch: f32, amplitude: f32) -> f32 {
     let edge = frame.min(LENGTH.saturating_sub(frame + 1));
     let ramp = if edge < FADE {
         0.5 - 0.5 * (std::f32::consts::PI * edge as f32 / FADE as f32).cos()
@@ -197,22 +229,35 @@ fn level(frame: u32, pitch: f32) -> f32 {
         1.0
     };
     let phase = std::f32::consts::TAU * pitch * frame as f32 / RATE as f32;
-    AMPLITUDE * ramp * phase.sin()
+    amplitude * ramp * phase.sin()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Silent at both ends, so neither the start nor the stop clicks, and
-    /// never above its level in between.
+    /// Silent at both ends, so neither the start nor the stop clicks, and at
+    /// its level in between: −12 dBFS on one channel (the subwoofer's low),
+    /// −20 dBFS over the whole output, as 20·log10 of the peak.
     #[test]
     fn tone_ramps_in_and_out() {
-        assert!(level(0, PITCH).abs() < 1e-6);
-        assert!(level(LENGTH - 1, PITCH).abs() < 1e-6);
-        let loudest = (0..LENGTH)
-            .map(|frame| level(frame, PITCH).abs())
-            .fold(0.0_f32, f32::max);
-        assert!((loudest - AMPLITUDE).abs() < 1e-3, "peak {loudest}");
+        let lfe = spa::sys::SPA_AUDIO_CHANNEL_LFE;
+        let front = spa::sys::SPA_AUDIO_CHANNEL_FL;
+        for (reach, pitch, dbfs) in [
+            (Reach::Channel(front), PITCH, -12.04),
+            (Reach::Channel(lfe), LOW_PITCH, -12.04),
+            (Reach::Device, PITCH, -20.0),
+        ] {
+            let (_, played, amplitude) = reach.sound();
+            assert_eq!(played, pitch, "{reach:?}");
+            assert!(level(0, pitch, amplitude).abs() < 1e-6);
+            assert!(level(LENGTH - 1, pitch, amplitude).abs() < 1e-6);
+            let loudest = (0..LENGTH)
+                .map(|frame| level(frame, pitch, amplitude).abs())
+                .fold(0.0_f32, f32::max);
+            let loudest_db = 20.0 * loudest.log10();
+            assert!((loudest_db - dbfs).abs() < 0.01, "{reach:?}: {loudest_db}");
+        }
+        assert_eq!(Reach::Device.sound().0, spa::sys::SPA_AUDIO_CHANNEL_MONO);
     }
 }

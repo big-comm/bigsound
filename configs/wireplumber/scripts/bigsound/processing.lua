@@ -24,6 +24,11 @@
 -- A graph loaded again starts from the controls of the section, which the
 -- daemon sets once it sees the answer.
 --
+-- Two ids name no head model. "original" (Som original) leaves the
+-- converter without a graph, so the node plays its sound as it comes;
+-- "limiter" loads the "bigsound.limiter-graph" section, BigLoud alone,
+-- which a Bluetooth output in Som original keeps for its codecs.
+--
 -- Everything is tracked by object.serial, which PipeWire never reuses; a
 -- removed node no longer knows its id. node.filter-graph.rules is not used:
 -- WirePlumber 0.5.18 keys its rule state by proxy address and keeps it after
@@ -72,6 +77,15 @@ local default_graph = string.format ("%s@%d,%d", models [1].name,
 local template_files = models [1].hrir:gsub ("%p", "%%%0") .. "%-az%-?%d+%-el%-?%d+"
 -- id → graph, filled as graphs are asked for.
 local graphs = { [default_graph] = graph }
+
+-- The ids of Som original: no graph at all, or the limiter alone.
+local ORIGINAL = "original"
+local limiter = Conf.get_section_as_json ("bigsound.limiter-graph")
+if limiter then
+  graphs ["limiter"] = limiter:to_string ()
+else
+  log:warning ("no bigsound.limiter-graph section: Bluetooth outputs in Som original get the whole graph")
+end
 
 -- serials of the nodes named PROCESSING_NODE
 local switches = {}
@@ -141,11 +155,10 @@ local function graph_of (id)
   return graphs [id]
 end
 
--- The impulse responses the daemon names for node `key`, else those of
--- the section's graph.
+-- The graph the daemon names for node `key`, else the section's.
 local function graph_id_of (meta, key)
   local id = meta and meta:find (0, "hrtf.model." .. key)
-  if id == nil or graph_of (id) then
+  if id == nil or id == ORIGINAL or graph_of (id) then
     return id or default_graph
   end
   log:warning ("unknown head model or angle '" .. id .. "': loading the first")
@@ -158,15 +171,22 @@ local function sync (source)
   for key, node in pairs (nodes) do
     local id = graph_id_of (meta, key)
     if on and loaded [key] ~= id then
-      log:info (node, "loading the BigSound graph, head model and angle '" .. id .. "'")
-      set_graph (node, graphs [id])
+      if id ~= ORIGINAL then
+        log:info (node, "loading the BigSound graph '" .. id .. "'")
+        set_graph (node, graphs [id])
+      elseif loaded [key] then
+        log:info (node, "Som original: unloading the BigSound graph")
+        set_graph (node, Pod.None ())
+      end
       loaded [key] = id
       if meta then
         meta:set (0, "hrtf.loaded." .. key, "Spa:String", id)
       end
     elseif not on and loaded [key] then
-      log:info (node, "unloading the BigSound graph")
-      set_graph (node, Pod.None ())
+      if loaded [key] ~= ORIGINAL then
+        log:info (node, "unloading the BigSound graph")
+        set_graph (node, Pod.None ())
+      end
       loaded [key] = nil
       if meta then
         meta:set (0, "hrtf.loaded." .. key, nil, nil)

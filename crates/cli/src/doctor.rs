@@ -1,13 +1,18 @@
 //! `bigsound doctor`: read-only checks of what makes BigSound process the
 //! sound, one line each, `ok` or `problem`, under two lines naming the
 //! versions and the system, so the output is a support report as it is.
+//! With `--json`, one object whose checks carry stable ids and values
+//! (see `report`); `docs/usuario/linha-de-comando.md` lists the ids.
 
 // allow-noisy-log: the report of `bigsound doctor` is its output.
 
+mod daemon_state;
 mod devices;
 mod measurement;
+mod report;
 
-use crate::State;
+use report::Report;
+use serde_json::json;
 use std::ffi::{CStr, CString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -19,38 +24,6 @@ use std::time::{Duration, Instant};
 const DROP_IN: &str = "wireplumber/wireplumber.conf.d/80-bigsound.conf";
 const SCRIPT: &str = "wireplumber/scripts/bigsound/processing.lua";
 const VOICE_SCRIPT: &str = "wireplumber/scripts/bigsound/voice-cleanup.lua";
-
-/// The lines printed so far.
-#[derive(Default)]
-struct Report {
-    lines: Vec<String>,
-    problems: usize,
-}
-
-impl Report {
-    fn ok(&mut self, what: &str) {
-        self.print(format!("ok       {what}"));
-    }
-
-    fn problem(&mut self, what: &str) {
-        self.print(format!("problem  {what}"));
-        self.problems += 1;
-    }
-
-    fn print(&mut self, line: String) {
-        println!("{line}");
-        self.lines.push(line);
-    }
-
-    /// 1 once a check found a problem.
-    fn exit_code(&self) -> ExitCode {
-        if self.problems == 0 {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        }
-    }
-}
 
 /// The user's directories WirePlumber looks in first: the variable, and
 /// the folder under HOME it stands for when unset.
@@ -109,28 +82,35 @@ fn search_order(file: &str) -> Vec<PathBuf> {
     paths
 }
 
-/// The copy WirePlumber loads, when exactly one exists.
-fn installed(report: &mut Report, what: &str, file: &str) -> Option<PathBuf> {
+/// The copy WirePlumber loads, when exactly one exists. Check `id`:
+/// `path` is the copy used or null, `shadowed` the copies it hides.
+fn installed(report: &mut Report, id: &'static str, what: &str, file: &str) -> Option<PathBuf> {
     let found: Vec<PathBuf> = search_order(file)
         .into_iter()
         .filter(|path| path.is_file())
         .collect();
     match found.as_slice() {
         [] => {
-            report.problem(&format!("{what}: not installed"));
+            let values = json!({"path": null, "shadowed": []});
+            report.problem(id, &format!("{what}: not installed"), values);
             None
         }
         [used] => {
-            report.ok(&format!("{what}: {}", used.display()));
+            let values = json!({"path": used.display().to_string(), "shadowed": []});
+            report.ok(id, &format!("{what}: {}", used.display()), values);
             Some(used.clone())
         }
         [used, shadowed @ ..] => {
             let shadowed: Vec<String> = shadowed.iter().map(|p| p.display().to_string()).collect();
-            report.problem(&format!(
-                "{what}: {} shadows {}; remove the copy that is not current",
-                used.display(),
-                shadowed.join(", ")
-            ));
+            report.problem(
+                id,
+                &format!(
+                    "{what}: {} shadows {}; remove the copy that is not current",
+                    used.display(),
+                    shadowed.join(", ")
+                ),
+                json!({"path": used.display().to_string(), "shadowed": shadowed}),
+            );
             Some(used.clone())
         }
     }
@@ -322,13 +302,19 @@ fn hosts(dump: &[serde_json::Value]) -> Vec<(&'static str, u64)> {
 }
 
 fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json::Value]>) {
+    const ID: &str = "plugins.load";
     let Ok(text) = std::fs::read_to_string(drop_in) else {
-        report.problem(&format!("plugins: cannot read {}", drop_in.display()));
+        let values = json!({"drop_in": drop_in.display().to_string(), "error": "unreadable"});
+        report.problem(
+            ID,
+            &format!("plugins: cannot read {}", drop_in.display()),
+            values,
+        );
         return;
     };
     let plugins = plugins(&text);
     if plugins.is_empty() {
-        report.problem("plugins: the drop-in names none");
+        report.problem(ID, "plugins: the drop-in names none", json!({"count": 0}));
         return;
     }
     let mut failed = false;
@@ -337,23 +323,41 @@ fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json:
             Ok(found) if found == *label => {}
             Ok(found) => {
                 failed = true;
-                report.problem(&format!("plugin {path}: describes {found}, not {label}"));
+                report.problem(
+                    ID,
+                    &format!("plugin {path}: describes {found}, not {label}"),
+                    json!({"path": path, "label": label, "error": format!("describes {found}")}),
+                );
             }
             Err(e) => {
                 failed = true;
-                report.problem(&format!("plugin {path}: {e}"));
+                report.problem(
+                    ID,
+                    &format!("plugin {path}: {e}"),
+                    json!({"path": path, "label": label, "error": e}),
+                );
             }
         }
     }
     if !failed {
-        report.ok(&format!(
-            "plugins: {} load and describe their labels",
-            plugins.len()
-        ));
+        report.ok(
+            ID,
+            &format!("plugins: {} load and describe their labels", plugins.len()),
+            json!({"count": plugins.len()}),
+        );
     }
-    // A converter graph loads a plugin only from a directory on its host's
-    // LADSPA search path.
-    let Some(dump) = dump else { return };
+    if let Some(dump) = dump {
+        check_search_path(report, &plugins, dump);
+    }
+}
+
+/// Whether the hosts of the graphs find `plugins` on their LADSPA search
+/// path, the only directories a converter graph loads a plugin from.
+fn check_search_path(
+    report: &mut Report,
+    plugins: &[(String, String)],
+    dump: &[serde_json::Value],
+) {
     for (host, pid) in hosts(dump) {
         let search = process_env(pid, "LADSPA_PATH")
             .unwrap_or_else(|| "/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib".into());
@@ -367,13 +371,22 @@ fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json:
                     .any(|dir| Path::new(path).starts_with(dir))
             })
             .collect();
+        let values = json!({"host": host, "search_path": search, "outside": outside});
         if outside.is_empty() {
-            report.ok(&format!("{host} finds the plugins on its LADSPA path"));
+            report.ok(
+                "plugins.search-path",
+                &format!("{host} finds the plugins on its LADSPA path"),
+                values,
+            );
         } else {
-            report.problem(&format!(
-                "{host}'s LADSPA path ({search}) leaves out {}",
-                outside.join(", ")
-            ));
+            report.problem(
+                "plugins.search-path",
+                &format!(
+                    "{host}'s LADSPA path ({search}) leaves out {}",
+                    outside.join(", ")
+                ),
+                values,
+            );
         }
     }
 }
@@ -405,138 +418,46 @@ fn check_ladspa_support(report: &mut Report, dump: &[serde_json::Value]) {
         let mut maps = String::new();
         let read = std::fs::File::open(format!("/proc/{pid}/maps"))
             .and_then(|file| file.take(MAPS_LIMIT).read_to_string(&mut maps));
+        const ID: &str = "pipewire.ladspa-support";
         let plugin_dir = match read {
             Ok(_) => spa_plugin_dir(&maps),
             Err(e) => {
-                report.problem(&format!(
-                    "{host}: where it loads its plugins from is unknown: {e}"
-                ));
+                report.problem(
+                    ID,
+                    &format!("{host}: where it loads its plugins from is unknown: {e}"),
+                    json!({"host": host, "path": null, "error": e.to_string()}),
+                );
                 continue;
             }
         };
         let Some(plugin_dir) = plugin_dir else {
-            report.problem(&format!(
-                "{host}: where it loads its plugins from is unknown: no {SPA_SUPPORT} loaded"
-            ));
+            let error = format!("no {SPA_SUPPORT} loaded");
+            report.problem(
+                ID,
+                &format!("{host}: where it loads its plugins from is unknown: {error}"),
+                json!({"host": host, "path": null, "error": error}),
+            );
             continue;
         };
         let support = plugin_dir.join(LADSPA_SUPPORT);
+        let values = json!({"host": host, "path": support.display().to_string()});
         if support.is_file() {
-            report.ok(&format!(
-                "{host} can load LADSPA plugins: {}",
-                support.display()
-            ));
+            report.ok(
+                ID,
+                &format!("{host} can load LADSPA plugins: {}", support.display()),
+                values,
+            );
         } else {
-            report.problem(&format!(
-                "{host} cannot load LADSPA plugins, so no device is processed: {} is missing; \
-                 install pipewire-audio (sudo pacman -S pipewire-audio)",
-                support.display()
-            ));
+            report.problem(
+                ID,
+                &format!(
+                    "{host} cannot load LADSPA plugins, so no device is processed: {} is \
+                     missing; install pipewire-audio (sudo pacman -S pipewire-audio)",
+                    support.display()
+                ),
+                values,
+            );
         }
-    }
-}
-
-/// Whether output `node_name` is playing, as `pw-dump` shows its node.
-fn node_running(dump: &[serde_json::Value], node_name: &str) -> bool {
-    dump.iter().any(|object| {
-        object["type"] == "PipeWire:Interface:Node"
-            && object["info"]["props"]["node.name"] == node_name
-            && object["info"]["state"] == "running"
-    })
-}
-
-/// The verdicts on what the daemon reports: whether PipeWire took the last
-/// change and, once it did, whether WirePlumber runs BigSound's
-/// configuration and the processed device's graph; the plugins that
-/// failed. `dump`, when `pw-dump` answered, tells a device that plays
-/// without the graph from one that has not played yet.
-fn check_state(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
-    if state.pipewire_error.is_empty() {
-        check_configuration(report, state, dump);
-    } else {
-        // What the daemon says of WirePlumber and the device comes from
-        // its last reconcile that worked, which may be none, so it goes
-        // unjudged.
-        report.problem(&format!(
-            "PipeWire did not take the last change: {}; BigSound tries again at the next \
-             change, or run bigsound disable and bigsound enable",
-            state.pipewire_error
-        ));
-    }
-    for fault in &state.faults {
-        report.problem(&format!(
-            "fault: {fault} failed and passes its audio through unprocessed; \
-             turn processing off and on to reload it"
-        ));
-    }
-    if !state.failed_modules.is_empty() {
-        report.problem(&format!(
-            "the controls of {} change nothing until their graph reloads",
-            state.failed_modules.join(", ")
-        ));
-    }
-}
-
-/// Whether WirePlumber runs BigSound's configuration and, when it does,
-/// the processed device.
-fn check_configuration(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
-    match state.configuration_loaded {
-        Some(true) => {
-            report.ok("WirePlumber runs BigSound's configuration");
-            check_device(report, state, dump);
-        }
-        Some(false) => report.problem(
-            "WirePlumber has not loaded BigSound's configuration, so no device is processed; \
-             run systemctl --user restart wireplumber.service",
-        ),
-        None => report.problem(
-            "the daemon running is older than this command; \
-             run systemctl --user restart bigsound-daemon.service",
-        ),
-    }
-}
-
-fn check_device(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
-    if !state.enabled {
-        report.ok("processing: off, no graph loaded");
-        return;
-    }
-    if state.device.is_empty() {
-        report.ok("processing: on; the system output is not a sound card or Bluetooth device");
-        return;
-    }
-    let name = format!("{} [{}]", state.device_description, state.device);
-    // A graph reports its controls once it has run.
-    if !state.live {
-        match dump {
-            Some(dump) if node_running(dump, &state.device) => {
-                report.problem(&format!("device {name}: plays without the BigSound graph"));
-            }
-            Some(_) => report.ok(&format!(
-                "device {name}: graph not run yet; it reports its controls once something plays"
-            )),
-            None => report.problem(&format!(
-                "device {name}: graph not seen running, and without pw-dump whether it plays \
-                 is unknown"
-            )),
-        }
-        return;
-    }
-    let profile = if state.profile_modified {
-        format!("{}, adjusted", state.profile)
-    } else {
-        state.profile.clone()
-    };
-    if state.mismatched_controls.is_empty() {
-        report.ok(&format!(
-            "device {name}: graph live with the controls of {profile}"
-        ));
-    } else {
-        report.problem(&format!(
-            "device {name}: graph differs from {profile} in {}; \
-             turn processing off and on to set them again",
-            state.mismatched_controls.join(", ")
-        ));
     }
 }
 
@@ -548,15 +469,24 @@ fn check_files(report: &mut Report) -> Option<PathBuf> {
         .map(|(name, _)| *name)
         .collect();
     if !unknown.is_empty() {
-        report.problem(&format!(
-            "HOME, {}: not an absolute path, so your own copies, which WirePlumber prefers, \
-             are not checked; set HOME",
-            unknown.join(", ")
-        ));
+        report.problem(
+            "files.home",
+            &format!(
+                "HOME, {}: not an absolute path, so your own copies, which WirePlumber \
+                 prefers, are not checked; set HOME",
+                unknown.join(", ")
+            ),
+            json!({"variables": unknown}),
+        );
     }
-    let drop_in = installed(report, "WirePlumber drop-in", DROP_IN);
-    installed(report, "WirePlumber script", SCRIPT);
-    installed(report, "WirePlumber voice cleanup script", VOICE_SCRIPT);
+    let drop_in = installed(report, "files.drop-in", "WirePlumber drop-in", DROP_IN);
+    installed(report, "files.script", "WirePlumber script", SCRIPT);
+    installed(
+        report,
+        "files.voice-script",
+        "WirePlumber voice cleanup script",
+        VOICE_SCRIPT,
+    );
     drop_in
 }
 
@@ -600,36 +530,46 @@ fn versions(dump: &[serde_json::Value]) -> (Option<String>, Option<String>) {
 fn print_header(report: &mut Report, dump: Option<&[serde_json::Value]>) {
     let unknown = || String::from("unknown");
     let (pipewire, wireplumber) = dump.map(versions).unwrap_or_default();
-    report.print(format!(
-        "version  BigSound {}, PipeWire {}, WirePlumber {}",
+    let text = format!(
+        "BigSound {}, PipeWire {}, WirePlumber {}",
         env!("CARGO_PKG_VERSION"),
-        pipewire.unwrap_or_else(unknown),
-        wireplumber.unwrap_or_else(unknown)
-    ));
+        pipewire.clone().unwrap_or_else(unknown),
+        wireplumber.clone().unwrap_or_else(unknown)
+    );
+    let bigsound = Some(env!("CARGO_PKG_VERSION").to_string());
+    let fields = [
+        ("bigsound", bigsound),
+        ("pipewire", pipewire),
+        ("wireplumber", wireplumber),
+    ];
+    report.header("version", &text, fields);
     let read = |path: &str| std::fs::read_to_string(path).ok();
     let system = read("/etc/os-release")
         .or_else(|| read("/usr/lib/os-release"))
-        .and_then(|text| pretty_name(&text))
-        .unwrap_or_else(unknown);
-    let kernel = read("/proc/sys/kernel/osrelease")
-        .map(|release| printable(release.trim()))
-        .unwrap_or_else(unknown);
+        .and_then(|text| pretty_name(&text));
+    let kernel = read("/proc/sys/kernel/osrelease").map(|release| printable(release.trim()));
     let desktop = std::env::var("XDG_CURRENT_DESKTOP")
-        .map(|desktop| printable(&desktop))
-        .unwrap_or_else(|_| unknown());
-    report.print(format!(
-        "system   {system}, Linux {kernel}, desktop {desktop}"
-    ));
+        .ok()
+        .map(|desktop| printable(&desktop));
+    let text = format!(
+        "{}, Linux {}, desktop {}",
+        system.clone().unwrap_or_else(unknown),
+        kernel.clone().unwrap_or_else(unknown),
+        desktop.clone().unwrap_or_else(unknown)
+    );
+    let fields = [("system", system), ("kernel", kernel), ("desktop", desktop)];
+    report.header("system", &text, fields);
 }
 
-/// Runs every check; fails once one found a problem.
-pub async fn run() -> ExitCode {
-    let mut report = Report::default();
+/// Runs every check, printing a line each, or with `json` one object at
+/// the end; fails once one found a problem.
+pub async fn run(json: bool) -> ExitCode {
+    let mut report = Report::new(json, std::env::var_os("HOME").as_deref());
     let dump = pw_dump();
     print_header(&mut report, dump.as_deref().ok());
     let drop_in = check_files(&mut report);
     if let Err(e) = &dump {
-        report.problem(e);
+        report.problem("pipewire.dump", e, json!({"error": e}));
     }
     let dump = dump.ok();
     if let Some(drop_in) = &drop_in {
@@ -640,92 +580,26 @@ pub async fn run() -> ExitCode {
     }
     match crate::state().await {
         Ok(state) => {
-            check_state(&mut report, &state, dump.as_deref());
+            daemon_state::check_state(&mut report, &state, dump.as_deref());
             if let (true, Some(dump)) = (state.enabled, &dump) {
                 devices::check_devices(&mut report, dump);
             }
         }
-        Err(e) => report.problem(&format!("daemon: {e:#}")),
+        Err(e) => {
+            let error = format!("{e:#}");
+            report.problem(
+                "daemon.connection",
+                &format!("daemon: {error}"),
+                json!({"error": error}),
+            );
+        }
     }
-    report.exit_code()
+    report.finish()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A case's name, what differs from [`healthy`], the state of the
-    /// device's node, the exit status the spec gives and a fact the report
-    /// must name.
-    type Case = (
-        &'static str,
-        fn(&mut State),
-        &'static str,
-        ExitCode,
-        &'static str,
-    );
-
-    const VERDICTS: [Case; 8] = [
-        (
-            "all good",
-            |_| {},
-            "running",
-            ExitCode::SUCCESS,
-            "graph live",
-        ),
-        (
-            "configuration not loaded",
-            |s| s.configuration_loaded = Some(false),
-            "idle",
-            ExitCode::FAILURE,
-            "systemctl --user restart wireplumber.service",
-        ),
-        (
-            "daemon older than the client",
-            |s| s.configuration_loaded = None,
-            "idle",
-            ExitCode::FAILURE,
-            "bigsound-daemon.service",
-        ),
-        (
-            "controls differ",
-            |s| s.mismatched_controls = vec!["bigeq:1k".into(), "bigloud:amount".into()],
-            "running",
-            ExitCode::FAILURE,
-            "bigeq:1k, bigloud:amount",
-        ),
-        (
-            "plugin failed",
-            |s| {
-                s.faults = vec!["big_loud".into()];
-                s.failed_modules = vec!["bigloud".into()];
-            },
-            "running",
-            ExitCode::FAILURE,
-            "the controls of bigloud",
-        ),
-        (
-            "PipeWire refused",
-            |s| s.pipewire_error = "pw-cli failed".into(),
-            "running",
-            ExitCode::FAILURE,
-            "pw-cli failed",
-        ),
-        (
-            "plays without the graph",
-            |s| s.live = false,
-            "running",
-            ExitCode::FAILURE,
-            "plays without the BigSound graph",
-        ),
-        (
-            "not played yet",
-            |s| s.live = false,
-            "suspended",
-            ExitCode::SUCCESS,
-            "graph not run yet",
-        ),
-    ];
 
     #[test]
     fn pipe_capture_stops_past_limit() {
@@ -758,41 +632,6 @@ mod tests {
         assert_eq!(found.len(), 6);
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
         assert!(found.iter().all(|(_, label)| label.starts_with("big_")));
-    }
-
-    /// Processing on, a device whose graph has run with the controls
-    /// wanted, WirePlumber running BigSound's configuration.
-    fn healthy() -> State {
-        State {
-            enabled: true,
-            device: "alsa_output.card".into(),
-            device_description: "Card".into(),
-            profile: "BigSound".into(),
-            live: true,
-            configuration_loaded: Some(true),
-            ..State::default()
-        }
-    }
-
-    fn node(state: &str) -> Vec<serde_json::Value> {
-        vec![serde_json::json!({"type": "PipeWire:Interface:Node",
-            "info": {"state": state, "props": {"node.name": "alsa_output.card"}}})]
-    }
-
-    #[test]
-    fn verdicts_on_daemon_state() {
-        for (case, change, node_state, expected, fact) in VERDICTS {
-            let mut state = healthy();
-            change(&mut state);
-            let mut report = Report::default();
-            check_state(&mut report, &state, Some(&node(node_state)));
-            assert_eq!(report.exit_code(), expected, "{case}: {:?}", report.lines);
-            assert!(
-                report.lines.iter().any(|line| line.contains(fact)),
-                "{case}: no line names {fact:?} in {:?}",
-                report.lines
-            );
-        }
     }
 
     /// Lines in the shape of `/proc/<pid>/maps` (proc(5)): the path is the

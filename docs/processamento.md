@@ -104,9 +104,10 @@ referência, e desliga o grave sintético, o realce de agudos, o crossfeed e a
 compressão. O limitador continua como proteção, com teto de 0 dBTP e
 recuperação de 10 ms. Os outros perfis de dispositivo também usam Intensa,
 com o equalizador plano; Studio Reference deixa a espacialização desligada.
-Todos os perfis incluídos usam a HRTF inteira (quantidade 1), a 47° e na
-altura 0°. Um preset salvo antes desses controles toca como tocava: Natural
-a 30°, Intensa a 47°, na altura 0° e com a HRTF inteira.
+Todos os perfis incluídos usam metade de HRTF e metade de som direto
+(quantidade 0,5), a 47° e na altura 0°. Um preset salvo antes desses
+controles toca como tocava: Natural a 30°, Intensa a 47°, na altura 0° e
+com a HRTF inteira.
 
 Como as respostas foram geradas, e quanto elas se aproximam das medidas de
 referência, está em [VALIDATION.md](VALIDATION.md#hrtf-impulse-responses).
@@ -131,3 +132,22 @@ não distorcer o grave.
 
 Com o limitador desligado, como no perfil Studio Reference, o som só é
 atrasado, e passa de 0 dBFS quando a fonte passa.
+
+## Som original
+
+O Som original não passa o som por módulo nenhum: o dispositivo fica sem a
+cadeia, e o que o programa toca chega à placa amostra por amostra, sem
+atraso. Num dispositivo Bluetooth fica só o BigLoud, com o compressor em
+1:1 e o limitador ligado em −1,5 dBTP; ele acrescenta os 1,6 ms do
+limitador e nada mais. Os controles não se aplicam enquanto o dispositivo
+está em Som original.
+
+| Perfil | Atraso que o BigSound acrescenta, a 48 kHz |
+|---|---|
+| Som original | nenhum |
+| Som original no Bluetooth | 77 amostras, 1,6 ms (o limitador) |
+| Studio Reference e os outros perfis | 176 amostras, 3,7 ms (o som direto da HRTF e o limitador) |
+
+Entrar ou sair do Som original tira ou põe a cadeia no conversor do
+dispositivo, e o som para por cerca de um décimo de segundo
+([medida](VALIDATION.md#som-original)).

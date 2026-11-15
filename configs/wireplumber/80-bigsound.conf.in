@@ -4,7 +4,8 @@
 # below into each output's converter, and into an echo canceller's
 # reference stream, while a node named "bigsound-processing" exists. The daemon creates that node to turn
 # processing on and destroys it to turn it off, and sets the controls of
-# each graph through the output's Props.
+# each graph through the output's Props. An output in Som original gets
+# no graph, or on Bluetooth the limiter graph at the end of this file.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
@@ -345,4 +346,30 @@ bigsound.filter-graph = {
 
     # No capture.volumes: the device applies its own volume, in hardware
     # when it has a mixer. Mapping it into BigLoud as well applied it twice.
+}
+
+# Som original on a Bluetooth output: BigLoud alone, the compressor at
+# unity and the limiter on at -1.5 dBTP, below where SBC, aptX and AAC
+# clip. It adds the limiter's 1.6 ms of lookahead and nothing else; the
+# daemon sets none of these controls. Other outputs in Som original get no
+# graph at all.
+bigsound.limiter-graph = {
+    nodes = [
+        {
+            type    = ladspa
+            name    = bigloud
+            plugin  = "__BIG_LOUD_SO_PATH__"
+            label   = big_loud
+            control = {
+                "amount"     = 0.0
+                "ceiling_db" = -1.5
+                "mix"        = 1.0
+                "release_ms" = 10.0
+                "limiter"    = 1.0
+            }
+        }
+    ]
+
+    inputs  = [ "bigloud:Input_L"   "bigloud:Input_R"   ]
+    outputs = [ "bigloud:Output_L"  "bigloud:Output_R"  ]
 }

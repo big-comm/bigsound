@@ -54,6 +54,20 @@ impl Sink {
         self.properties.get("device.api").map(String::as_str) == Some("bluez5")
     }
 
+    /// An output of a card in its pro-audio profile: PipeWire's ALSA
+    /// plugin marks its nodes `device.profile.pro`, and names their mapping
+    /// `pro-output-<n>`. An audio interface there is set up for recording.
+    pub fn is_pro_audio(&self) -> bool {
+        let property = |key: &str| self.properties.get(key).map(String::as_str);
+        property("device.profile.pro") == Some("true")
+            || property("device.profile.name").is_some_and(|name| name.starts_with("pro-output-"))
+    }
+
+    /// An ALSA output on the USB bus, as udev reports the card.
+    pub fn is_usb(&self) -> bool {
+        !self.is_bluetooth() && self.properties.get("device.bus").map(String::as_str) == Some("usb")
+    }
+
     pub fn description(&self) -> &str {
         if self.description.is_empty() {
             &self.name
@@ -193,6 +207,12 @@ pub fn match_text(sink: &Sink, headphone: bool) -> String {
 /// The device declares a headphone or headset form factor.
 pub fn declares_headphone(sink: &Sink) -> bool {
     matches!(sink.form_factor(), Some("headphone" | "headset"))
+}
+
+/// The device declares a headphone, headset or speaker form factor: what it
+/// is for listening.
+pub fn declares_listening_kind(sink: &Sink) -> bool {
+    declares_headphone(sink) || sink.form_factor() == Some("speaker")
 }
 
 /// Whether one `pactl -f json subscribe` line reports a change the daemon

@@ -141,6 +141,26 @@ pub fn graph_id(model: &HeadModel, angle: Angle) -> String {
     format!("{}@{},{}", model.id(), angle.azimuth, angle.elevation)
 }
 
+/// The graph id of an output playing Som original: `processing.lua` gives
+/// its converter no graph. No head model's id has no `@`, so none is this.
+pub const ORIGINAL_GRAPH: &str = "original";
+
+/// The graph id of a Bluetooth output playing Som original: the
+/// configuration's `bigsound.limiter-graph`, BigLoud alone with the
+/// compressor at unity and the limiter on at
+/// [`crate::controls::BLUETOOTH_CEILING_DB`], whose values the daemon never
+/// sets.
+pub const LIMITER_GRAPH: &str = "limiter";
+
+/// The graph id of Som original on an output, Bluetooth or not.
+pub fn original_graph(bluetooth: bool) -> &'static str {
+    if bluetooth {
+        LIMITER_GRAPH
+    } else {
+        ORIGINAL_GRAPH
+    }
+}
+
 /// A profile's HRTF stage: `{"model": "KEMAR"}`, or a SOFA file the person
 /// loaded, `{"sofa": {"name": …, "sha256": …}}`. A preset file also carries
 /// that file, base64-encoded, in `sofa.data`.

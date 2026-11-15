@@ -231,6 +231,62 @@ fn loudest(bytes: &[u8]) -> f32 {
         .fold(0.0_f32, f32::max)
 }
 
+/// A sample at or above this magnitude reached full scale: 0.999, or
+/// −0.009 dBFS. A tap reads 32-bit float converted from whatever the node
+/// runs at, so the format's own maximum does not survive as one number: the
+/// largest 16-bit sample reads 0.99997, the largest 24-bit one 0.9999999,
+/// the most negative of either −1.0, and a float source may pass 1.0. Every
+/// one of them is at or above this level, and no sample 0.01 dB below.
+pub const CLIP_LEVEL: f32 = 0.999;
+
+/// A linear `peak`, as [`crate::AudioEvent::Level`] carries it, in dBFS:
+/// 20·log10 of it, 0 at full scale, negative infinity for silence.
+#[must_use]
+pub fn peak_dbfs(peak: f32) -> f32 {
+    20.0 * peak.abs().log10()
+}
+
+/// The "too loud" marks of metered nodes, which the reader keeps: a node's
+/// mark latches once a [`crate::AudioEvent::Level`] reports a peak at
+/// [`CLIP_LEVEL`] or above, and stays until the reader resets it.
+///
+/// Nothing on the realtime path changes for it: each level carries the
+/// loudest sample since the last one, so no full-scale sample escapes the
+/// mark, and no timer runs for it.
+#[derive(Debug, Default)]
+pub struct ClipMarks {
+    marked: Vec<GlobalId>,
+}
+
+impl ClipMarks {
+    /// Take one level of `node`; whether its mark is set now.
+    pub fn observe(&mut self, node: GlobalId, peak: f32) -> bool {
+        let marked = self.is_marked(node);
+        if !marked && peak >= CLIP_LEVEL {
+            self.marked.push(node);
+            return true;
+        }
+        marked
+    }
+
+    /// Whether `node`'s mark is set.
+    #[must_use]
+    pub fn is_marked(&self, node: GlobalId) -> bool {
+        self.marked.contains(&node)
+    }
+
+    /// Clear `node`'s mark, as the person dismissing it does.
+    pub fn reset(&mut self, node: GlobalId) {
+        self.marked.retain(|marked| *marked != node);
+    }
+
+    /// Forget the marks of nodes not in `metered`: node ids are reused
+    /// once a node goes, so a mark must not outlive its node.
+    pub fn keep_only(&mut self, metered: &[GlobalId]) {
+        self.marked.retain(|marked| metered.contains(marked));
+    }
+}
+
 /// The taps a connection is holding, by the node each one watches.
 #[derive(Default)]
 pub(crate) struct Meters {
@@ -290,7 +346,52 @@ impl Meters {
 
 #[cfg(test)]
 mod tests {
-    use super::loudest;
+    use super::{ClipMarks, loudest, peak_dbfs};
+
+    /// The levels one node reports, and whether its mark is set after each.
+    /// Oracle: the largest 16-bit sample, 32767/32768, and the most
+    /// negative, −1, are full scale; a peak 0.1 dB below is not.
+    #[test]
+    fn clip_mark_latches_until_reset() {
+        let below = 10.0_f32.powf(-0.1 / 20.0);
+        let cases: [(&str, &[f32], &[bool]); 5] = [
+            ("quiet", &[0.1, 0.5, below], &[false, false, false]),
+            (
+                "16-bit maximum",
+                &[0.2, 32767.0 / 32768.0, 0.1],
+                &[false, true, true],
+            ),
+            (
+                "negative full scale read as a peak",
+                &[1.0, 0.0],
+                &[true, true],
+            ),
+            ("float past full scale", &[1.5], &[true]),
+            ("24-bit maximum", &[8_388_607.0 / 8_388_608.0], &[true]),
+        ];
+        for (case, peaks, expected) in cases {
+            let mut marks = ClipMarks::default();
+            let seen: Vec<bool> = peaks.iter().map(|&peak| marks.observe(7, peak)).collect();
+            assert_eq!(seen, expected, "{case}");
+            assert!(!marks.is_marked(8), "{case}: another node");
+        }
+        let mut marks = ClipMarks::default();
+        assert!(marks.observe(7, 1.0));
+        marks.reset(7);
+        assert!(!marks.is_marked(7) && !marks.observe(7, 0.5));
+        assert!(marks.observe(7, 1.0) && marks.observe(9, 1.0));
+        marks.keep_only(&[9]);
+        assert!(!marks.is_marked(7) && marks.is_marked(9));
+    }
+
+    /// 20·log10 of the peak.
+    #[test]
+    fn peak_in_dbfs() {
+        assert_eq!(peak_dbfs(1.0), 0.0);
+        assert!((peak_dbfs(0.5) + 6.0206).abs() < 1e-3);
+        assert!((peak_dbfs(0.1) + 20.0).abs() < 1e-4);
+        assert_eq!(peak_dbfs(0.0), f32::NEG_INFINITY);
+    }
 
     /// The peak is the loudest sample either side of zero, and silence is zero
     /// rather than an absence.
