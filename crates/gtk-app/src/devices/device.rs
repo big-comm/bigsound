@@ -1,6 +1,6 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
-//! it in use, and what ⌄ opens (the socket, the extra delay and, on HDMI,
-//! the formats the receiver decodes).
+//! it in use, and what ⌄ opens (the volume of each channel, the socket,
+//! the extra delay and, on HDMI, the formats the receiver decodes).
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings};
@@ -366,8 +366,8 @@ impl Device {
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
 
-        // ⌄: the socket, the extra delay, on HDMI the formats, and the
-        // format the device runs at.
+        // ⌄: the channels, the socket, the extra delay, on HDMI the formats,
+        // and the format the device runs at.
         let ports = gtk::StringList::new(&[]);
         let port_plugged: Rc<RefCell<Vec<bool>>> = Rc::default();
         let port = adw::ComboRow::builder()
@@ -381,6 +381,7 @@ impl Device {
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["strip-details"])
             .build();
+        list.append(&strip.channels_section());
         list.append(&port);
         list.append(&delay.row);
         list.append(&formats_row);

@@ -129,7 +129,8 @@ que toca em Alto-falantes". A página se alarga com a janela até cerca de
 
 Cada faixa tem o ícone e o nome do programa, a linha do que ele toca logo
 abaixo do nome, o volume com o nível do som, o mudo, a porcentagem que
-aceita digitação e **Canais**:
+aceita digitação e, num som de dois lados ou mais, **Cada lado** (ou
+**Cada canal**), que dá a cada lado o seu volume:
 
 - A faixa de um programa que toca tem o botão de saída, com o nome curto do
   dispositivo onde ele toca, e **Voz** (veja
@@ -174,15 +175,18 @@ estouro**.
 **Saída** lista as saídas na ordem do sistema:
 
 - O botão de rádio, ou o nome, põe uma saída em uso sem tirá-la do lugar.
-- **Canais** mostra um volume por canal do perfil atual. Numa saída, cada
-  canal tem **Testar**: um som de um segundo só naquele canal, que passa
-  pelo processamento.
-- **Mais ajustes** abre o conector, **Sincronizar com a imagem**, que
-  atrasa ou adianta o som de −500 a 500 ms, e, no HDMI ou S/PDIF, os
-  formatos que o aparelho decodifica. Embaixo, só para ler, o **Formato em
-  uso**, em que o PipeWire abriu o aparelho, como "2 canais, 48 kHz,
-  S32LE"; um aparelho que ninguém usa fica suspenso e mostra "nenhum, nada
-  tocando". Entrada tem a mesma linha.
+- **Mais ajustes** abre, primeiro, **Volume de cada lado** (num aparelho
+  de dois canais) ou **Volume de cada caixa** (num de mais canais, como um
+  5.1); um aparelho de um canal só não tem essa parte. Ligada, ela dá um
+  volume a cada canal do perfil atual, e numa saída cada canal tem
+  **Testar**: um som de um segundo só naquele canal, que passa pelo
+  processamento. Numa entrada de mais de dois canais ela se chama
+  **Volume de cada canal**. Depois vêm o conector, **Sincronizar com a
+  imagem**, que atrasa ou adianta o som de −500 a 500 ms, e, no HDMI ou
+  S/PDIF, os formatos que o aparelho decodifica. Embaixo, só para ler, o
+  **Formato em uso**, em que o PipeWire abriu o aparelho, como "2 canais,
+  48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
+  "nenhum, nada tocando". Entrada tem a mesma linha.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
 
 **Entrada** lista as entradas com os mesmos controles:

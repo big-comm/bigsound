@@ -1,6 +1,7 @@
 //! The Saída and Entrada pages: every output or input of the machine as a
-//! mixer strip, in the system's order. The radio puts one in use; ⌄ opens its
-//! socket, its extra delay and, on HDMI, the formats the receiver decodes.
+//! mixer strip, in the system's order. The radio puts one in use; ⌄ opens the
+//! volume of each channel, the socket, the extra delay and, on HDMI, the
+//! formats the receiver decodes.
 //! Above them, a card that gives no sound here and the profile that would.
 //! Entrada adds what each output plays, for recording.
 mod device;

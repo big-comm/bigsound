@@ -290,12 +290,50 @@ fn mute_button() -> gtk::ToggleButton {
 /// What shows in place of the volume while each channel has its own.
 fn together_note() -> gtk::Label {
     gtk::Label::builder()
-        .label(tr("One volume for each channel"))
         .xalign(0.0)
         .hexpand(true)
         .visible(false)
         .css_classes(["dim-label"])
         .build()
+}
+
+/// How the channels' own volumes are named, by their count: each side of a
+/// stereo device, each speaker of a surround output, each channel of
+/// anything else.
+struct PerChannel {
+    title: String,
+    /// The tool's word.
+    word: String,
+    /// The switch's or the tool's accessible name, with `{name}`.
+    of: String,
+    /// What shows in place of the volume.
+    note: String,
+}
+
+/// The names of `count` channels' own volumes; `speakers` for an output.
+fn per_channel(count: usize, speakers: bool) -> PerChannel {
+    if count == 2 {
+        PerChannel {
+            title: tr("Volume of each side"),
+            word: tr("Each side"),
+            of: tr("Volume of each side of {name}"),
+            note: tr("One volume for each side"),
+        }
+    } else if speakers {
+        PerChannel {
+            title: tr("Volume of each speaker"),
+            word: tr("Each speaker"),
+            of: tr("Volume of each speaker of {name}"),
+            note: tr("One volume for each speaker"),
+        }
+    } else {
+        PerChannel {
+            title: tr("Volume of each channel"),
+            word: tr("Each channel"),
+            of: tr("Volume of each channel of {name}"),
+            note: tr("One volume for each channel"),
+        }
+    }
 }
 
 /// One line per channel, shown while each channel has its own volume.
@@ -348,7 +386,14 @@ pub struct Strip {
     media: gtk::Label,
     pub tag: gtk::Label,
     pub tools: gtk::Box,
+    /// Whether each channel has its own volume: a tool of the first line,
+    /// or the switch of [`Strip::channels_section`] in the page's further
+    /// settings.
     pub split: gtk::ToggleButton,
+    split_word: gtk::Label,
+    /// The section of the page's further settings that holds the channels,
+    /// once the page asked for one, and its title.
+    section: RefCell<Option<(gtk::ListBoxRow, gtk::Label, gtk::Switch)>>,
     words: RefCell<Vec<gtk::Label>>,
     mute: gtk::ToggleButton,
     main: Rc<Fader>,
@@ -377,8 +422,7 @@ pub struct Strip {
 impl Strip {
     /// A strip; `testable` gives each channel a test tone, for outputs.
     pub fn new(testable: bool, write: impl Fn(Write) + 'static) -> Rc<Self> {
-        let (split, word) = tool("object-flip-horizontal-symbolic", &tr("Channels"), false);
-        split.set_tooltip_text(Some(&tr("Adjust channels separately")));
+        let (split, word) = tool("object-flip-horizontal-symbolic", &tr("Each side"), false);
         let strip = Rc::new_cyclic(|this| Strip {
             row: gtk::ListBoxRow::new(),
             lead: gtk::Box::builder()
@@ -402,6 +446,8 @@ impl Strip {
                 .hexpand(true)
                 .build(),
             split,
+            split_word: word.clone(),
+            section: RefCell::default(),
             words: RefCell::new(vec![word]),
             mute: mute_button(),
             main: Fader::new(),
@@ -533,10 +579,6 @@ impl Strip {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Mute {name}").replace("{name}", label),
             )]);
-        self.split
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Adjust channels separately: {name}").replace("{name}", label),
-            )]);
         self.channels
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Channels of {name}").replace("{name}", label),
@@ -599,8 +641,12 @@ impl Strip {
         self.updating.set(true);
         self.main.overlay.set_sensitive(volume.is_some());
         self.mute.set_sensitive(volume.is_some());
-        self.split
-            .set_sensitive(volume.is_some_and(|volume| volume.channels.len() > 1));
+        // One channel has nothing to split.
+        let several = volume.is_some_and(|volume| volume.channels.len() > 1);
+        self.split.set_visible(several);
+        if let Some((row, _, _)) = &*self.section.borrow() {
+            row.set_visible(several);
+        }
         if let Some(volume) = volume {
             self.main.show(volume.percent());
             self.mute.set_active(volume.muted);
@@ -714,6 +760,18 @@ impl Strip {
 
     fn name_lines(&self) {
         let label = self.label.borrow();
+        let named = per_channel(self.lines.borrow().len(), self.testable);
+        let whose = named.of.replace("{name}", &label);
+        self.split_word.set_text(&named.word);
+        self.split.set_tooltip_text(Some(&named.title));
+        self.split
+            .update_property(&[gtk::accessible::Property::Label(&whose)]);
+        self.together.set_text(&named.note);
+        if let Some((row, title, switch)) = &*self.section.borrow() {
+            title.set_text(&named.title);
+            row.update_property(&[gtk::accessible::Property::Label(&named.title)]);
+            switch.update_property(&[gtk::accessible::Property::Label(&whose)]);
+        }
         for line in self.lines.borrow().iter() {
             let channel = line.name.text();
             line.fader.name(
@@ -771,6 +829,43 @@ impl Strip {
                 });
             }
         }
+    }
+
+    /// Move the channels out of the first line into a section of the
+    /// page's further settings, the row returned, with a switch in place of
+    /// the tool: a page with further settings keeps one button on the strip.
+    pub fn channels_section(&self) -> gtk::ListBoxRow {
+        self.tools.remove(&self.split);
+        if let Some(grid) = self.channels.parent().and_downcast::<gtk::Grid>() {
+            grid.remove(&self.channels);
+        }
+        let title = gtk::Label::builder().xalign(0.0).hexpand(true).build();
+        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        // The tool, out of sight, keeps the state the strip reads.
+        switch
+            .bind_property("active", &self.split, "active")
+            .bidirectional()
+            .sync_create()
+            .build();
+        let head = gtk::Box::builder().spacing(12).build();
+        head.append(&title);
+        head.append(&switch);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .css_classes(["channels-section"])
+            .build();
+        column.append(&head);
+        column.append(&self.channels);
+        let row = gtk::ListBoxRow::builder()
+            .activatable(false)
+            .focusable(false)
+            .visible(false)
+            .child(&column)
+            .build();
+        self.section.replace(Some((row.clone(), title, switch)));
+        self.name_lines();
+        row
     }
 
     fn weak(&self) -> Weak<Strip> {

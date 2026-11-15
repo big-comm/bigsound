@@ -246,8 +246,14 @@ def mixer_pages(run, view, shot):
     press('Silenciar TV ou monitor', 'toggle button')
     wait_for(lambda: not route(tv, 'hdmi-output-0')['mute'], 'TV unmuted')
     accessible('Volume de TV ou monitor', 'slider').get_value_iface().set_current_value(100)
-    # Mais ajustes: the formats the receiver decodes and the extra delay.
+    # Mais ajustes: the volume of each side, first, the formats the receiver
+    # decodes and the extra delay. The strip keeps one button.
+    each_side = 'Volume de cada lado de TV ou monitor'
+    assert accessible(each_side, 'switch') is None, 'each side shows before Mais ajustes'
     press('Mais ajustes de TV ou monitor', 'toggle button')
+    wait_for(lambda: accessible(each_side, 'switch'), 'each side in Mais ajustes')
+    assert accessible('Volume de cada lado', 'list item'), 'the section named by the channels'
+    assert accessible(each_side, 'toggle button', showing=False) is None, 'a channels tool on the strip'
     # A check box has no accessible action either: the receiver's formats are
     # set from outside and read back.
     run(['pw-cli', 'set-param', str(card(tv)['id']), 'Route',
@@ -271,7 +277,8 @@ def mixer_pages(run, view, shot):
     wait_for(lambda: accessible('Perfil de TV ou monitor: Surround 5.1 digital (HDMI)', 'combo box'), '5.1 profile shown')
     captures.append(shot('cards'))
     press('Formatos do aparelho e teste das caixas, em Saída', 'button')
-    wait_for(lambda: pressed('Ajustar canais separadamente: TV ou monitor', 'toggle button'), 'channels split')
+    wait_for(lambda: accessible('Volume de cada caixa de TV ou monitor', 'switch').get_state_set()
+             .contains(Atspi.StateType.CHECKED), 'channels split')
     assert pressed('Mais ajustes de TV ou monitor', 'toggle button')
     press('Testar Traseiro esquerdo de TV ou monitor', 'button')
     wait_for(lambda: tone() == {('RL', HDMI_SURROUND)}, 'tone on the rear left only')

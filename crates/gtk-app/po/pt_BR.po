@@ -738,11 +738,11 @@ msgstr "Clique para digitar · {decibels}"
 msgid "In use"
 msgstr "Em uso"
 
-msgid "Channels"
-msgstr "Canais"
+msgid "Each side"
+msgstr "Cada lado"
 
-msgid "Adjust channels separately"
-msgstr "Ajustar canais separadamente"
+msgid "Volume of each side"
+msgstr "Volume de cada lado"
 
 msgid "Mute"
 msgstr "Silenciar"
@@ -756,8 +756,8 @@ msgstr "Acima de 100%, o som pode distorcer."
 msgid "Mute {name}"
 msgstr "Silenciar {name}"
 
-msgid "Adjust channels separately: {name}"
-msgstr "Ajustar canais separadamente: {name}"
+msgid "Volume of each side of {name}"
+msgstr "Volume de cada lado de {name}"
 
 msgid "Channels of {name}"
 msgstr "Canais de {name}"
@@ -1297,3 +1297,27 @@ msgstr "Deixa falas baixas e cenas altas num volume parecido"
 
 msgid "none, nothing playing"
 msgstr "nenhum, nada tocando"
+
+msgid "One volume for each side"
+msgstr "Um volume para cada lado"
+
+msgid "Volume of each speaker"
+msgstr "Volume de cada caixa"
+
+msgid "Each speaker"
+msgstr "Cada caixa"
+
+msgid "Volume of each speaker of {name}"
+msgstr "Volume de cada caixa de {name}"
+
+msgid "One volume for each speaker"
+msgstr "Um volume para cada caixa"
+
+msgid "Volume of each channel"
+msgstr "Volume de cada canal"
+
+msgid "Each channel"
+msgstr "Cada canal"
+
+msgid "Volume of each channel of {name}"
+msgstr "Volume de cada canal de {name}"
