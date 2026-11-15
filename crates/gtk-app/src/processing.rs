@@ -88,6 +88,8 @@ pub struct Processing {
     /// to be let go.
     scales: Vec<gtk::Scale>,
     more: adw::PreferencesGroup,
+    /// The row into Ajustes avançados, unavailable while Som original plays.
+    advanced: adw::ActionRow,
     /// The person picked Escolher and has not chosen a tile yet: the
     /// daemon still plays Automático's pick.
     choosing: Cell<bool>,
@@ -267,8 +269,8 @@ fn settings_group(
     (group, settings)
 }
 
-/// The way into Ajustes avançados.
-fn more_group() -> adw::PreferencesGroup {
+/// The way into Ajustes avançados, and its row.
+fn more_group() -> (adw::PreferencesGroup, adw::ActionRow) {
     let advanced = adw::ActionRow::builder()
         .title(tr("Advanced settings"))
         .activatable(true)
@@ -285,7 +287,7 @@ fn more_group() -> adw::PreferencesGroup {
     );
     let more = adw::PreferencesGroup::new();
     more.add(&advanced);
-    more
+    (more, advanced)
 }
 
 impl Processing {
@@ -320,7 +322,7 @@ impl Processing {
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
         page.add(&quick);
-        let more = more_group();
+        let (more, advanced) = more_group();
         page.add(&more);
 
         let processing = Rc::new(Processing {
@@ -340,6 +342,7 @@ impl Processing {
             quick,
             scales: quick_scales,
             more,
+            advanced,
             choosing: Cell::new(false),
             revealing: RefCell::default(),
             device_line: RefCell::default(),
@@ -636,7 +639,7 @@ impl Processing {
         for scale in &self.scales {
             scale.set_sensitive(!original);
         }
-        self.more.set_sensitive(!original);
+        self.advanced.set_sensitive(!original);
 
         self.show_targets(state);
         self.show_tiles(state);
