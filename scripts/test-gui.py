@@ -162,18 +162,21 @@ def accessibles(name, role, showing=True):
             continue
 
 
+# A list item is read as its name: GTK names no row after its content.
 CONTROL_ROLES = {'button', 'toggle button', 'check box', 'radio button', 'switch', 'slider', 'spin button',
-                 'combo box', 'text', 'entry', 'link', 'menu item'}
+                 'combo box', 'text', 'entry', 'link', 'menu item', 'list item'}
 
 
 def unnamed_controls():
-    """The controls on screen that a screen reader would announce without a
-    name."""
+    """The controls and list items on screen that a screen reader would
+    announce without a name, each under its nearest named ancestor."""
     found = []
     for role in CONTROL_ROLES:
         for node in accessibles('', role):
-            parent = node.get_parent()
-            found.append(f'{role} in {parent.get_role_name()} {parent.get_name()!r}' if parent else role)
+            ancestor = node.get_parent()
+            while ancestor is not None and not ancestor.get_name():
+                ancestor = ancestor.get_parent()
+            found.append(f'{role} under {ancestor.get_role_name()} {ancestor.get_name()!r}' if ancestor else role)
     return found
 
 
@@ -697,6 +700,9 @@ def processing_pages(gui, work):
     for page in ('Processamento de áudio', 'Programas', 'Saída', 'Entrada', 'Placas e perfis'):
         assert accessible(page, 'list item'), page
     wait_for(lambda: accessible('Placas e perfis', 'list item').get_description() == '3 placas', 'the cards row described')
+    # The status card is read with its state word and the device, as shown.
+    wait_for(lambda: accessible('Estado do processamento', 'list item').get_description()
+             == 'Esperando som: Alto-falantes · Realtek ALC257', 'the status card described')
     captures = [shot('processing')]
     view('advanced-view')
     captures.append(shot('advanced'))
@@ -792,6 +798,9 @@ def depth_controls(gui):
     # Suave plays no HRTF: Quantidade goes, the angles wait for a voicing.
     cli('set', 'depth', '1')
     wait_for(lambda: accessible('Quantidade de profundidade', 'slider') is None, 'Quantidade hidden with Suave')
+    # The depth row is read with the line that describes Suave.
+    wait_for(lambda: accessible('Som com profundidade', 'list item').get_description()
+             == 'Mistura um pouco cada lado no outro, como em caixas de som', 'the depth row described')
     view('advanced-view')
     why = 'Abertura e altura valem com a profundidade Natural ou Intensa'
     wait_for(lambda: accessible(why, 'label'), 'why the angles wait')
