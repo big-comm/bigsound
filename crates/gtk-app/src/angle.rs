@@ -30,7 +30,7 @@ fn degrees(angle: f64) -> String {
 /// stop and the angle under those of `labeled`.
 fn stops(grid: &[f64], labeled: &[f64]) -> gtk::Scale {
     let last = grid.len().saturating_sub(1) as f64;
-    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, last, 1.0);
+    let scale = crate::scale::page_scale(gtk::Orientation::Horizontal, 0.0, last, 1.0);
     // A drag moves from stop to stop.
     scale.set_round_digits(0);
     scale.set_draw_value(false);

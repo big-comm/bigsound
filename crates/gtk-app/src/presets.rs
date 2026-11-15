@@ -70,7 +70,10 @@ pub fn main_menu() -> gtk::Popover {
             (tr("Import preset…"), "win.import-preset"),
             (tr("Export preset…"), "win.export-preset"),
         ],
-        &[(tr("About BigSound"), "win.about")],
+        &[
+            (tr("Diagnostic report…"), "win.diagnostic-report"),
+            (tr("About BigSound"), "win.about"),
+        ],
     ])
 }
 

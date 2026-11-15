@@ -10,7 +10,7 @@ use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon, Naming};
 use crate::tr;
 use bigsound_audio::{
-    AudioCommand, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
+    AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
     TEST_TONE_NODE,
 };
 use gtk::glib;
@@ -49,6 +49,31 @@ pub(super) fn send(audio: &Weak<Audio>, command: AudioCommand) {
     if let Some(audio) = audio.upgrade() {
         audio.send(command);
     }
+}
+
+/// The format a device runs at, as ⌄ shows it: "2 canais, 48 kHz, S32LE",
+/// the rate left out when the node leaves it to the graph. A device
+/// suspended while nothing uses it has no format: "Parado".
+fn format_text(format: Option<&AudioFormat>) -> String {
+    let Some(format) = format else {
+        return tr("Stopped");
+    };
+    let mut parts =
+        vec![
+            gettextrs::ngettext("{count} channel", "{count} channels", format.channels)
+                .replace("{count}", &format.channels.to_string()),
+        ];
+    if let Some(rate) = format.rate {
+        // 48 kHz, 44,1 kHz, 22,05 kHz: the digits the rate has, no more.
+        let kilohertz = format!("{:.3}", f64::from(rate) / 1000.0);
+        let kilohertz = kilohertz.trim_end_matches('0').trim_end_matches('.');
+        parts.push(format!(
+            "{} kHz",
+            kilohertz.replace('.', &gettextrs::pgettext("decimal separator", "."))
+        ));
+    }
+    parts.push(format.sample_format.clone());
+    parts.join(", ")
 }
 
 /// A row of a device's further settings.
@@ -96,6 +121,8 @@ pub(super) struct Device {
     formats_row: gtk::ListBoxRow,
     formats: Vec<(Iec958Codec, gtk::CheckButton)>,
     formats_group: gtk::Box,
+    /// The format the device runs at, read only.
+    sound_format: gtk::Label,
     /// "Parece um fone?", on outputs.
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
     updating: Cell<bool>,
@@ -319,6 +346,19 @@ fn headphone_prompt(strip: &Strip) -> (gtk::Label, gtk::Button, gtk::Button) {
     (ask, optimize, dismiss)
 }
 
+/// The last row of ⌄, read only: the format the device runs at, and the
+/// label that shows it.
+fn sound_format_row() -> (adw::ActionRow, gtk::Label) {
+    let value = gtk::Label::builder()
+        .valign(gtk::Align::Center)
+        .selectable(true)
+        .css_classes(["dim-label", "numeric"])
+        .build();
+    let row = detail_row(&tr("Sound format"));
+    row.add_suffix(&value);
+    (row, value)
+}
+
 impl Device {
     pub(super) fn new(page: &Rc<Devices>) -> Rc<Self> {
         let output = page.kind == NodeKind::Sink;
@@ -328,7 +368,8 @@ impl Device {
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
 
-        // ⌄: the socket, the extra delay and, on HDMI, the formats.
+        // ⌄: the socket, the extra delay, on HDMI the formats, and the
+        // format the device runs at.
         let ports = gtk::StringList::new(&[]);
         let port_plugged: Rc<RefCell<Vec<bool>>> = Rc::default();
         let port = adw::ComboRow::builder()
@@ -345,6 +386,8 @@ impl Device {
         list.append(&port);
         list.append(&delay.row);
         list.append(&formats_row);
+        let (format_row, sound_format) = sound_format_row();
+        list.append(&format_row);
         strip.details.set_child(Some(&list));
         let prompt = output.then(|| headphone_prompt(&strip));
 
@@ -369,6 +412,7 @@ impl Device {
             formats_row,
             formats,
             formats_group,
+            sound_format,
             prompt,
             updating: Cell::new(false),
         });
@@ -551,6 +595,11 @@ impl Device {
         self.longer.set_sensitive(value < 500.0);
     }
 
+    /// Put the focus on the radio that puts this device in use.
+    pub(super) fn focus(&self) {
+        self.radio.grab_focus();
+    }
+
     /// Show `node` as `graph` has it; `in_use` marks the default device.
     pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, asks: bool) {
         self.updating.set(true);
@@ -577,6 +626,7 @@ impl Device {
         });
         self.strip.tone(tone);
         let has = self.show_details(graph, node, &naming.name);
+        self.show_format(node, &naming.name);
         self.show_more(has, &naming.name);
         self.show_prompt(asks, &naming);
         self.updating.set(false);
@@ -635,27 +685,36 @@ impl Device {
         (routes.len() > 1, route.is_some(), codecs.is_some())
     }
 
-    /// ⌄ itself, named after what it opens: the sockets, the delay and the
-    /// formats `has` says the device has.
+    /// The format `node`, named `name`, runs at, in ⌄.
+    fn show_format(&self, node: &Node, name: &str) {
+        let format = format_text(node.format.as_ref());
+        self.sound_format.set_text(&format);
+        self.sound_format
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Sound format of {device}: {format}")
+                    .replace("{device}", name)
+                    .replace("{format}", &format),
+            )]);
+    }
+
+    /// ⌄ itself, named after the settings it opens: the sockets, the delay
+    /// and the formats `has` says the device has. Every device has its
+    /// sound format there.
     fn show_more(&self, has: (bool, bool, bool), name: &str) {
         // The formats come with a route, and so with the delay.
         let what = match has {
-            (true, false, _) => Some(tr("More settings: connector")),
-            (false, true, false) => Some(tr("More settings: delay")),
-            (true, true, false) => Some(tr("More settings: connector and delay")),
-            (false, true, true) => Some(tr("More settings: delay and formats")),
-            (true, true, true) => Some(tr("More settings: connector, delay and formats")),
-            (false, false, _) => None,
+            (true, false, _) => tr("More settings: connector"),
+            (false, true, false) => tr("More settings: delay"),
+            (true, true, false) => tr("More settings: connector and delay"),
+            (false, true, true) => tr("More settings: delay and formats"),
+            (true, true, true) => tr("More settings: connector, delay and formats"),
+            (false, false, _) => tr("More settings: sound format"),
         };
-        self.more.set_visible(what.is_some());
-        self.more.set_tooltip_text(what.as_deref());
+        self.more.set_tooltip_text(Some(&what));
         self.more
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("More settings of {device}").replace("{device}", name),
             )]);
-        if what.is_none() && self.more.is_active() {
-            self.more.set_active(false);
-        }
     }
 
     /// "Parece um fone?" while the daemon `asks` it about this output.
@@ -674,5 +733,40 @@ impl Device {
         let dismissed = tr("Dismiss: {device} is not headphones").replace("{device}", &naming.name);
         dismiss.set_tooltip_text(Some(&dismissed));
         dismiss.update_property(&[gtk::accessible::Property::Label(&dismissed)]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The format as ⌄ reads it, in the source language: the tests load no
+    /// catalog. Oracle: the rates in kHz worked out by hand.
+    #[test]
+    fn format_reads_as_written() {
+        let format = |channels, rate, sample: &str| AudioFormat {
+            sample_format: sample.to_owned(),
+            channels,
+            rate,
+        };
+        let cases = [
+            (
+                format(2, Some(48_000), "S32LE"),
+                "2 channels, 48 kHz, S32LE",
+            ),
+            (
+                format(1, Some(44_100), "S16LE"),
+                "1 channel, 44.1 kHz, S16LE",
+            ),
+            (
+                format(2, Some(22_050), "S16LE"),
+                "2 channels, 22.05 kHz, S16LE",
+            ),
+            (format(6, None, "F32P"), "6 channels, F32P"),
+        ];
+        for (format, expected) in cases {
+            assert_eq!(format_text(Some(&format)), expected);
+        }
+        assert_eq!(format_text(None), "Stopped");
     }
 }

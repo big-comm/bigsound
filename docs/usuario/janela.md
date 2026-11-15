@@ -15,8 +15,16 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 | Placas e perfis | quantas placas de som existem | 3 placas |
 
 O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
-preset…**, **Exportar preset…** e **Sobre o BigSound**. Os atalhos de
-teclado estão no [README](../../README.md#uso).
+preset…**, **Exportar preset…**, **Relatório de diagnóstico…** e **Sobre o
+BigSound**. O relatório é o de `bigsound doctor`, num diálogo com
+**Copiar**; está em [Diagnóstico](diagnostico.md#relatar-um-problema). Os
+atalhos de teclado estão no [README](../../README.md#uso).
+
+A roda do mouse sobre uma barra rola a página, para que descer por uma
+página de volumes não mude o que passa embaixo do ponteiro. A barra só
+responde à roda quando tem o foco do teclado, depois de um clique nela ou de
+chegar a ela com `Tab`. As setas do teclado e os leitores de tela mudam a
+barra como sempre.
 
 A janela abre na hora e acompanha o serviço do BigSound sem consultas
 periódicas: uma mudança feita pelo terminal, ou um dispositivo conectado,
@@ -158,7 +166,10 @@ uma nota leva à **Proteção contra estouro**.
   canal tem **Testar**: um som de um segundo só naquele canal, que passa
   pelo processamento.
 - **Mais ajustes** abre o conector, o atraso extra (−500 a 500 ms) e, no
-  HDMI ou S/PDIF, os formatos que o aparelho decodifica.
+  HDMI ou S/PDIF, os formatos que o aparelho decodifica. Embaixo, só para
+  ler, o **Formato do som** em que o PipeWire abriu o aparelho, como "2
+  canais, 48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
+  "Parado". Entrada tem a mesma linha.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
 
 **Entrada** lista as entradas com os mesmos controles:
@@ -168,6 +179,14 @@ uma nota leva à **Proteção contra estouro**.
   agora.
 - **Abrir o app Microfone** aparece quando o aplicativo de microfone do
   BigLinux está instalado.
+
+**Placas a conferir** aparece acima da lista, em Saída e em Entrada, quando
+o perfil de uma placa é o motivo de ela não dar som ali, ou de dar som pior
+do que poderia; com a lista vazia também. Cada linha diz a placa e a causa,
+e **Usar** troca a placa para o perfil que resolve. A troca vale na hora e
+pode ser desfeita em Placas e perfis; a linha some quando o PipeWire mostra
+o perfil novo. As causas e a escolha do perfil estão em
+[Diagnóstico](diagnostico.md#sem-som-numa-saída-ou-entrada).
 
 **Placas e perfis** tem o perfil de cada placa, o codec do Bluetooth, o
 caminho para os formatos e o teste das caixas de uma TV. Duas configurações

@@ -126,3 +126,6 @@ menubutton.route.pinned > button { color: @accent_color; }
 list.mixer > label.placeholder, list.mixer > row > label.placeholder { padding: 14px 12px; }
 .voice-header { margin: 0 2px; }
 .voice-filter { padding: 10px 12px; }
+/* Placas a conferir: the card, why it gives no sound, and Usar under it. */
+.notice-row { padding: 12px; }
+.notice-link { margin-top: 6px; padding: 0; }

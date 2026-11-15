@@ -1189,3 +1189,82 @@ msgstr "Volume desta gravação: quanto o {program} ouve do que toca"
 
 msgid "Volume of this recording: how much {program} hears of you"
 msgstr "Volume desta gravação: quanto o {program} ouve de você"
+
+msgid "Cards to check"
+msgstr "Placas a conferir"
+
+msgid "Every profile of each card, in Cards and profiles"
+msgstr "Todos os perfis de cada placa, em Placas e perfis"
+
+msgid "Use {profile}"
+msgstr "Usar {profile}"
+
+msgid "Puts {card} on {profile}. Change it back in Cards and profiles at any time."
+msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas e perfis quando quiser."
+
+msgid "Puts {card} on {profile}, without the microphone. Change it back in Cards and profiles at any time."
+msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas e perfis quando quiser."
+
+msgid "The card is off, on the profile {profile}"
+msgstr "A placa está desligada, no perfil {profile}"
+
+msgid "Its profile {profile} only records: it gives no output"
+msgstr "O perfil {profile} só grava: não dá saída de som"
+
+msgid "It plays in high quality without its microphone, in the profile {profile}"
+msgstr "Toca em alta qualidade sem o microfone, no perfil {profile}"
+
+msgid "Its profile {profile} only plays: it gives no input"
+msgstr "O perfil {profile} só toca: não dá entrada de som"
+
+msgid "Its call profile {profile} plays in low quality"
+msgstr "O perfil de chamada {profile} toca em qualidade baixa"
+
+msgid "Its profile {profile} is unavailable: nothing is plugged in for it"
+msgstr "O perfil {profile} está indisponível: não há nada ligado para ele"
+
+msgid "Diagnostic report…"
+msgstr "Relatório de diagnóstico…"
+
+msgid "Diagnostic report"
+msgstr "Relatório de diagnóstico"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Copied"
+msgstr "Copiado"
+
+msgid "Checking the sound installation…"
+msgstr "Conferindo a instalação do som…"
+
+msgid "No problem found"
+msgstr "Nenhum problema encontrado"
+
+msgid "{count} problem found"
+msgid_plural "{count} problems found"
+msgstr[0] "{count} problema encontrado"
+msgstr[1] "{count} problemas encontrados"
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "O diagnóstico não rodou: {cause}"
+
+msgid "it ended with status {status}"
+msgstr "ele terminou com o código {status}"
+
+msgid "it was stopped before it finished"
+msgstr "ele foi interrompido antes de terminar"
+
+msgid "Sound format"
+msgstr "Formato do som"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} canal"
+msgstr[1] "{count} canais"
+
+msgid "More settings: sound format"
+msgstr "Mais ajustes: formato do som"
+
+msgid "Sound format of {device}: {format}"
+msgstr "Formato do som de {device}: {format}"

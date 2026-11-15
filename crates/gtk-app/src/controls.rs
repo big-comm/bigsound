@@ -560,7 +560,7 @@ impl Controls {
     /// A slider for `spec` that writes its value; `marked` shows the value
     /// of the optimization in use on it.
     pub fn slider(&self, spec: Spec, orientation: gtk::Orientation, marked: bool) -> Rc<Slider> {
-        let scale = gtk::Scale::with_range(orientation, spec.min, spec.max, spec.step);
+        let scale = crate::scale::page_scale(orientation, spec.min, spec.max, spec.step);
         scale.set_digits(spec.unit.decimals() as i32);
         scale.set_draw_value(false);
         if marked {

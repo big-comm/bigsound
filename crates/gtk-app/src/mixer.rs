@@ -134,7 +134,7 @@ struct Fader {
 
 impl Fader {
     fn new() -> Rc<Self> {
-        let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, MAX, 1.0);
+        let scale = crate::scale::page_scale(gtk::Orientation::Horizontal, 0.0, MAX, 1.0);
         scale.set_draw_value(false);
         scale.set_hexpand(true);
         scale.set_valign(gtk::Align::Center);

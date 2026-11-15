@@ -25,6 +25,9 @@ pub struct Profile {
     pub description: String,
     /// Whether the hardware for it is there.
     pub available: Availability,
+    /// The card's own ranking of its jobs, higher first: the one a session
+    /// manager would pick for a card nobody chose for.
+    pub priority: i32,
     /// How many outputs this job gives the card, and how many inputs.
     ///
     /// **The consequence, in numbers.** Switching a card's job is
@@ -56,6 +59,9 @@ pub(crate) fn profile_from_pod(pod: &Pod) -> Option<Profile> {
             spa::sys::SPA_PARAM_PROFILE_index => index = as_int(&property.value),
             spa::sys::SPA_PARAM_PROFILE_available => {
                 profile.available = as_availability(&property.value);
+            }
+            spa::sys::SPA_PARAM_PROFILE_priority => {
+                profile.priority = as_int(&property.value).unwrap_or(0);
             }
             spa::sys::SPA_PARAM_PROFILE_name => {
                 if let Value::String(text) = &property.value {
@@ -178,6 +184,7 @@ mod tests {
                     spa::sys::SPA_PARAM_PROFILE_name,
                     Value::String(String::from("output:analog-stereo+input:analog-stereo")),
                 ),
+                property(spa::sys::SPA_PARAM_PROFILE_priority, Value::Int(6565)),
                 property(spa::sys::SPA_PARAM_PROFILE_classes, classes),
             ],
         }))
@@ -185,6 +192,7 @@ mod tests {
         let read =
             profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses");
         assert_eq!((read.sinks, read.sources), (1, 1));
+        assert_eq!(read.priority, 6565);
 
         // `off` sends the count and no entries, and answers `(0, 0)`.
         let bytes = serialize(&Value::Object(Object {
