@@ -189,6 +189,10 @@ impl KindPrompt {
     pub(super) fn show(&self, state: &State) {
         self.group.set_visible(self.question.asked(state));
         let (answer, dismiss) = self.question.names(&state.device_description);
+        // A button names itself after its label by a relation, which outranks
+        // a label, so that goes first.
+        self.answer
+            .reset_relation(gtk::AccessibleRelation::LabelledBy);
         self.answer
             .update_property(&[gtk::accessible::Property::Label(&answer)]);
         self.dismiss.set_tooltip_text(Some(&dismiss));
