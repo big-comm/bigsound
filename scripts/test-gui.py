@@ -200,7 +200,7 @@ def wheel_over_slider():
 
         def settled():
             """The page has stopped: the wheel scrolls it smoothly, and a
-            slider read while it moves is no longer there when clicked."""
+            slider read while it moves has moved on by the time it is clicked."""
             before = page.get_current_value()
             time.sleep(.3)
             return page.get_current_value() == before
