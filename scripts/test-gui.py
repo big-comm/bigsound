@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 import gi
@@ -45,39 +46,63 @@ wait_for = functools.partial(routing.wait_for, seconds=20, transient=(
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
 
 # A media player on the session bus, as MPRIS describes one, that plays a
-# stream from a child process, as a browser does. PlayPause flips its
-# status and says so.
+# stream from a child process, as a browser does. Its first track's cover is
+# a local file, its second's a web address; PlayPause flips its status,
+# Previous and Next move between the tracks, and each says so and writes its
+# name to a log. Arguments: the cover, the log, then the child's command.
 MEDIA_PLAYER = r'''
 import subprocess, sys
+from pathlib import Path
 from gi.repository import Gio, GLib
 
 XML = """<node>
-<interface name="org.mpris.MediaPlayer2"><property name="Identity" type="s" access="read"/></interface>
+<interface name="org.mpris.MediaPlayer2">
+<property name="Identity" type="s" access="read"/>
+<property name="DesktopEntry" type="s" access="read"/>
+</interface>
 <interface name="org.mpris.MediaPlayer2.Player">
 <method name="PlayPause"/>
+<method name="Previous"/>
+<method name="Next"/>
 <property name="PlaybackStatus" type="s" access="read"/>
 <property name="Metadata" type="a{sv}" access="read"/>
+<property name="CanGoPrevious" type="b" access="read"/>
+<property name="CanGoNext" type="b" access="read"/>
 </interface></node>"""
-state = {'status': 'Playing'}
-metadata = GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', 'Faixa de teste'),
-                                  'xesam:artist': GLib.Variant('as', ['Banda'])})
-child = subprocess.Popen(sys.argv[1:])
+cover, log = Path(sys.argv[1]), Path(sys.argv[2])
+tracks = [('Faixa de teste', 'Álbum de teste', cover.as_uri()),
+          ('Segunda faixa', 'Ao vivo', 'https://example.com/capa.png')]
+state = {'status': 'Playing', 'track': 0}
+child = subprocess.Popen(sys.argv[3:])
+
+
+def player():
+    title, album, art = tracks[state['track']]
+    return {'PlaybackStatus': GLib.Variant('s', state['status']),
+            'Metadata': GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', title),
+                                               'xesam:artist': GLib.Variant('as', ['Banda']),
+                                               'xesam:album': GLib.Variant('s', album),
+                                               'mpris:artUrl': GLib.Variant('s', art)}),
+            'CanGoPrevious': GLib.Variant('b', state['track'] > 0),
+            'CanGoNext': GLib.Variant('b', state['track'] < len(tracks) - 1)}
 
 
 def get(connection, sender, path, interface, name):
-    if name == 'PlaybackStatus':
-        return GLib.Variant('s', state['status'])
-    if name == 'Metadata':
-        return metadata
-    return GLib.Variant('s', 'Rádio')
+    if interface == 'org.mpris.MediaPlayer2':
+        return GLib.Variant('s', 'Rádio' if name == 'Identity' else 'radio-player')
+    return player()[name]
 
 
 def call(connection, sender, path, interface, method, parameters, invocation):
-    state['status'] = 'Paused' if state['status'] == 'Playing' else 'Playing'
+    with log.open('a', encoding='utf-8') as calls:
+        calls.write(method + '\n')
+    if method == 'PlayPause':
+        state['status'] = 'Paused' if state['status'] == 'Playing' else 'Playing'
+    else:
+        state['track'] = max(0, min(len(tracks) - 1, state['track'] + (1 if method == 'Next' else -1)))
     invocation.return_value(None)
     connection.emit_signal(None, path, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
-                           GLib.Variant('(sa{sv}as)', ('org.mpris.MediaPlayer2.Player',
-                                                       {'PlaybackStatus': GLib.Variant('s', state['status'])}, [])))
+                           GLib.Variant('(sa{sv}as)', ('org.mpris.MediaPlayer2.Player', player(), [])))
 
 
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
@@ -89,6 +114,19 @@ GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, lambda *_: loop.quit())
 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: child.terminate() or False)
 loop.run()
 '''
+
+
+def write_cover(path):
+    """A 64x64 PNG, an orange-to-violet diagonal, as an album cover."""
+    side = 64
+    rows = b''.join(b'\x00' + b''.join(bytes((240 - (x + y), 120, 60 + (x + y))) for x in range(side))
+                    for y in range(side))
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+    path.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0))
+                     + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
 def stand_in_microphone(work):
@@ -333,12 +371,15 @@ def programs_page(run, view, shot, start, work):
         press(item, 'radio menu item')
 
     # A player whose stream plays from its child, a game with no player and
-    # a program recording the microphone.
+    # a program recording the microphone. The stream names itself after its
+    # binary, so the strip takes the player's own name, Rádio.
     player = work / 'media-player.py'
     player.write_text(MEDIA_PLAYER)
+    cover, calls = work / 'capa.png', work / 'player-calls.log'
+    write_cover(cover)
     zero = ['--raw', '--rate', '48000', '--channels', '2', '/dev/zero']
-    start([sys.executable, '-I', str(player), 'pw-cat', '--playback', '-P',
-           '{ application.name = "Rádio" application.process.binary = "radio" media.name = "Rádio ao vivo" }'] + zero,
+    start([sys.executable, '-I', str(player), str(cover), str(calls), 'pw-cat', '--playback', '-P',
+           '{ application.name = "radio" application.process.binary = "radio" media.name = "Rádio ao vivo" }'] + zero,
           'player')
     start(['pw-cat', '--playback', '-P',
            '{ application.name = "Jogo" application.process.binary = "jogo" media.name = "Fase 1" }'] + zero, 'game')
@@ -348,6 +389,13 @@ def programs_page(run, view, shot, start, work):
              and accessible('Volume de gravação do Gravador', 'slider'), 'program strips')
     wait_for(lambda: accessible('Pausar Rádio', 'button'), 'the player matched to its stream')
     assert accessible('Volume de Sons do sistema', 'slider')
+    # The track on a line of its own, and the local cover in place of the
+    # icon.
+    wait_for(lambda: accessible('Faixa de teste — Banda · Álbum de teste', 'label'), 'the media line')
+    wait_for(lambda: accessible('Capa de Álbum de teste', 'image'), 'the local cover')
+    # The page widens with the window past the 600 px of a settings page.
+    strip = accessible('Rádio', 'list item').get_extents(Atspi.CoordType.WINDOW)
+    assert strip.width > 640, ('strip width', strip.width)
     captures = [shot('programs')]
 
     # A program's volume and mute land on its stream.
@@ -374,15 +422,26 @@ def programs_page(run, view, shot, start, work):
     wait_for(lambda: target('Gravador') == serial_of(SINK) and records_from('Gravador', SINK),
              'recording what the speakers play')
 
-    # MPRIS: pausing the player from its strip.
+    # MPRIS: the next track, whose cover is on the web and is not fetched,
+    # and back; then pausing the player from its strip.
+    assert not accessible('Faixa anterior em Rádio', 'button').get_state_set().contains(Atspi.StateType.SENSITIVE)
+    press('Próxima faixa em Rádio', 'button')
+    wait_for(lambda: accessible('Segunda faixa — Banda · Ao vivo', 'label'), 'the next track')
+    assert calls.read_text(encoding='utf-8').split() == ['Next']
+    wait_for(lambda: accessible('Capa de Álbum de teste', 'image') is None, 'the icon for a web cover')
+    assert accessible('Capa de Ao vivo', 'image') is None
+    press('Faixa anterior em Rádio', 'button')
+    wait_for(lambda: accessible('Capa de Álbum de teste', 'image'), 'the local cover again')
     press('Pausar Rádio', 'button')
     wait_for(lambda: accessible('Tocar Rádio', 'button'), 'the player paused')
+    wait_for(lambda: accessible('Faixa de teste — Banda · Álbum de teste · Pausado', 'label'), 'paused on the media line')
+    assert calls.read_text(encoding='utf-8').split() == ['Next', 'Previous', 'PlayPause']
     return captures
 
 
 def voice_on_program(run, shot, work):
     """Voz on Programas: the game through the voice filter, the filter's
-    settings, and Undo."""
+    settings, and Voz turned off, on and off again."""
     def linked_to(stream, sink):
         found = json.loads(run(['pw-dump']))
         names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
