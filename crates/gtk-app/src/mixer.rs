@@ -395,6 +395,9 @@ pub struct Strip {
     /// once the page asked for one, and its title.
     section: RefCell<Option<(gtk::ListBoxRow, gtk::Label, gtk::Switch)>>,
     words: RefCell<Vec<gtk::Label>>,
+    /// Whether the window has the room for the tools' words and the
+    /// channels' Testar.
+    words_shown: Cell<bool>,
     mute: gtk::ToggleButton,
     main: Rc<Fader>,
     together: gtk::Label,
@@ -449,6 +452,7 @@ impl Strip {
             split_word: word.clone(),
             section: RefCell::default(),
             words: RefCell::new(vec![word]),
+            words_shown: Cell::new(true),
             mute: mute_button(),
             main: Fader::new(),
             together: together_note(),
@@ -622,8 +626,14 @@ impl Strip {
     }
 
     pub fn set_words(&self, shown: bool) {
+        self.words_shown.set(shown);
         for word in self.words.borrow().iter() {
             word.set_visible(shown);
+        }
+        for line in self.lines.borrow().iter() {
+            if let Some((_, words)) = &line.test {
+                words.set_visible(shown);
+            }
         }
     }
 
@@ -734,6 +744,8 @@ impl Strip {
                 let words = gtk::Stack::new();
                 words.add_named(&gtk::Label::new(Some(&tr("Test"))), Some("idle"));
                 words.add_named(&gtk::Label::new(Some(&tr("Playing…"))), Some("playing"));
+                // A narrow window keeps the icon, so the volume has the room.
+                words.set_visible(self.words_shown.get());
                 let content = gtk::Box::builder().spacing(4).build();
                 content.append(&gtk::Image::from_icon_name("media-playback-start-symbolic"));
                 content.append(&words);
