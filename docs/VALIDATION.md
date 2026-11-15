@@ -399,15 +399,37 @@ microphone app's command line is the stand-in of the routing test, first on
 `PATH`, so the daemon never runs the installed one; its output filter is a
 null sink.
 
-It captures seventeen GTK views per theme at 2× scale through the
-application's actions: Qualidade do som, Ajustes avançados, Equalizador,
-Qualidade do som again after a profile is chosen, Ajustes avançados with
-Quantidade changed and with the angles moved, Saída, Saída with the HDMI
-device's Mais ajustes open, Placas de som, Saída with the 5.1 channels and a
-test tone playing, Saída with the internal card off, Entrada with the
-headphone microphone kept off, Entrada, Programas with two programs playing
-and one recording, with a program sent to the TV, and with Voz on, and the
-diagnostic report. On the mixer
+It captures twenty-one GTK views per theme at 2× scale through the
+application's actions: Qualidade do som, with Som original chosen, with the
+speakers muted, and asking whether a USB output records, Ajustes avançados,
+Equalizador, Qualidade do som again after a profile is chosen, Ajustes
+avançados with Quantidade changed and with the angles moved, Saída, Saída
+with the HDMI device's Mais ajustes open, Placas de som, Saída with the 5.1
+channels and a test tone playing, Saída with the internal card off, Saída
+answering Não to Testar o som, Entrada with the headphone microphone kept
+off, Entrada, Programas with two programs playing and one recording, with a
+program sent to the TV, and with Voz on, and the diagnostic report with its
+technical details open.
+
+On Qualidade do som, with nothing playing, the card and the sidebar say
+"Tudo certo · nada tocando agora" and the card offers no sound test. Som
+original applied from the command line selects its tile, says itself on
+the card, in the sidebar and in the Saída tag, and leaves Grave, Clareza,
+Volume uniforme and the way to Ajustes avançados insensitive, until BigSound
+is applied again. The speakers muted with `pactl` make the card say why,
+with Testar o som, and its Tirar do mudo unmutes them in PipeWire; at 0 %
+its Abrir Saída gives the focus to their volume. In Saída, Testar o som
+links a `bigsound.test-tone` stream to the speakers, then asks "Você ouviu
+o som?": Sim puts it at rest, Não says what the computer plays and at what
+volume, and Tentar outro aparelho focuses another device's radio. A null
+sink with `device.bus = usb` made the default asks whether it records, and
+Usar som original plays Som original on it. The "Alto demais" mark is not
+driven here: the fake cards' sources give silence, and a virtual source fed
+full scale is read as a monitor, which Entrada does not meter; a unit test
+checks which strips take the mark, and `bigsound-audio`'s test checks the
+latch.
+
+On the mixer
 pages it acts through
 AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the
 volume of a socket at 120 % and the note above 100 %, its mute, its extra
@@ -436,9 +458,11 @@ than the old 600 px page, and Voz: the game linked to the filter sink, the
 remember mark, the filter's quality written and shown back, Voz turned off
 and on again with its button, and the game out of the filter. With the
 programs playing, the speakers' Mais ajustes reads the format their node
-runs at in `pw-dump`. The main menu's Relatório de diagnóstico shows `bigsound
-doctor`'s report, starting with its `version` line, under a summary that
-counts its problem lines, and Copiar copies it. It also checks window/daemon survival, distinct views, profile
+runs at in `pw-dump`. The main menu's Relatório de diagnóstico says
+`bigsound doctor --json` in plain words: a summary that counts the problem
+lines of the text report behind Ver detalhes técnicos (closed at first,
+starting with its `version` and `system` lines), a row per problem, and
+Copiar copies the text. It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 
