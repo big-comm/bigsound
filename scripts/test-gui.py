@@ -733,6 +733,9 @@ def processing_pages(gui, work):
     assert accessible('Deixa falas baixas e cenas altas num volume parecido', 'label', showing=False)
     captures = [shot('processing')]
     view('advanced-view')
+    # One name for the device: the status card's, not the card's profile.
+    wait_for(lambda: accessible('Valem para Alto-falantes · Realtek ALC257. Os grupos seguem a ordem em que o som '
+                                'passa por eles.', 'label'), 'the device named as on the status card')
     captures.append(shot('advanced'))
     # Modelo de cabeça shows the model the daemon plays.
     assert accessible('Modelo de cabeça (HRTF)', 'combo box')

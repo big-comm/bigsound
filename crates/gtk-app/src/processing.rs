@@ -634,14 +634,21 @@ impl Processing {
         }
     }
 
+    /// The device in use of `state` as the person calls it, the one name
+    /// every page shows it by: the graph's "Alto-falantes · Realtek
+    /// ALC257", else the daemon's description until a reading has it.
+    pub fn device_name(&self, state: &State) -> String {
+        self.device_line
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| state.device_description.clone())
+    }
+
     fn show_device(&self, state: &State) {
         self.status.device.set_text(&if state.device.is_empty() {
             tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.")
         } else {
-            self.device_line
-                .borrow()
-                .clone()
-                .unwrap_or_else(|| state.device_description.clone())
+            self.device_name(state)
         });
         self.status.describe();
     }

@@ -273,12 +273,13 @@ impl Pages {
         shown: &Rc<RefCell<State>>,
         meters: &Rc<dyn Fn()>,
     ) {
-        let (outputs, inputs, programs, cards, processing, shown, meters) = (
+        let (outputs, inputs, programs, cards, processing, advanced, shown, meters) = (
             self.outputs.clone(),
             self.inputs.clone(),
             self.programs.clone(),
             cards.clone(),
             self.processing.clone(),
+            self.advanced.clone(),
             shown.clone(),
             meters.clone(),
         );
@@ -304,6 +305,7 @@ impl Pages {
                     processing.set_device_line(None);
                 }
             }
+            advanced.show_device(&processing.device_name(&shown.borrow()));
             meters();
         });
     }
@@ -732,6 +734,8 @@ impl Followers {
                 .and_then(|graph| naming::described(graph, &state.device))
         });
         self.processing.sync(state, device_line);
+        self.advanced
+            .show_device(&self.processing.device_name(state));
         self.outputs.sync(state);
         self.inputs.sync(state);
         {

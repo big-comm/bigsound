@@ -351,13 +351,18 @@ impl Advanced {
         }
     }
 
+    /// Name the device the settings apply to, by the name the status card
+    /// gives it.
+    pub fn show_device(&self, name: &str) {
+        self.intro.set_text(
+            &tr("They apply to {device}. The groups follow the order the sound passes through them.")
+                .replace("{device}", name),
+        );
+    }
+
     /// Show `state`, whose optimization sets `reference`; called with the
     /// shared `updating` flag set.
     pub fn sync(&self, state: &State, reference: Option<&HashMap<String, f64>>) {
-        self.intro.set_text(
-            &tr("They apply to {device}. The groups follow the order the sound passes through them.")
-                .replace("{device}", &state.device_description),
-        );
         self.equalizer.set_text(&equalizer_summary(
             bands(state),
             reference.and_then(reference_bands),
