@@ -291,6 +291,7 @@ class Session(routing.AudioSession):
             print(f'HRTF {subject} {angle} mode {mode}: captured left and right impulse responses match the '
                   f'{"built" if built else "shipped"} ones within {errors[subject, angle]:.0f} dB '
                   f'(the others: {missed})')
+        self.cli('set', 'bighrtf:amount', amount)
 
     def check_blend(self, subject, angle):
         """Intensa at half the amount plays the dry impulse 99 samples
