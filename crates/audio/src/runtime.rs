@@ -440,11 +440,12 @@ impl Building {
     /// core stays connected after the thread ends.
     ///
     /// A server that went away takes its numbering with it: the next one hands
-    /// out the same ids for different objects, so the old reading is dropped
-    /// whole rather than merged into.
+    /// out the same ids for different objects, so the old reading and the client
+    /// processes are dropped whole rather than merged into.
     fn forget_the_server(&self) {
         self.graph.replace(Graph::default());
         self.watched.borrow_mut().clear();
+        self.client_pids.borrow_mut().clear();
         self.meters.clear();
         self.tone.replace(None);
         self.core.replace(None);
@@ -881,7 +882,22 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use super::out_of_the_plumbing;
+    use super::{Building, Node, out_of_the_plumbing, pw};
+
+    /// A new server reuses client ids, so a process remembered from the last one
+    /// would be credited with another program's nodes.
+    #[test]
+    fn redial_forgets_client_processes() {
+        let building = Building::new(flume::unbounded().0, pw::channel::channel().0);
+        building.client_pids.borrow_mut().insert(45, 1234);
+        let node = Node {
+            client_id: Some(45),
+            ..Node::default()
+        };
+        assert_eq!(building.with_process(node.clone()).process_id, Some(1234));
+        building.forget_the_server();
+        assert_eq!(building.with_process(node).process_id, None);
+    }
 
     /// The compatibility layer's name comes off; a program whose own name happens to
     /// end in brackets keeps every word of it.
