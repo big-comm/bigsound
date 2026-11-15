@@ -28,7 +28,7 @@ const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 /// The window's gettext domain, whose catalog holds the two texts below.
 const TEXT_DOMAIN: &str = "bigsound";
 /// The notification's summary: the window's page that shows the failure.
-const SUMMARY: &str = "Audio processing";
+const SUMMARY: &str = "Sound quality";
 /// Its body: the window's own sentence for a failure it cannot pin on one
 /// module and one device. A fault file names neither the device nor, once
 /// several modules fail, one module the sentence could start with.
