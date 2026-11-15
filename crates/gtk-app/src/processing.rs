@@ -9,14 +9,17 @@ use card::StatusCard;
 use kind_prompt::{KindPrompt, Question};
 use target_tiles::{tile, Targets, Tile};
 
+use crate::audio::Audio;
 use crate::client::{send, Client};
 use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
+use crate::silence::{self, Said};
 use crate::targets;
 use crate::{icon_tile, n, tr};
+use bigsound_audio::{Graph, Node};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -91,6 +94,12 @@ pub struct Processing {
     /// The device in use as the graph names it, with its product; the
     /// daemon's description until a reading has it.
     device_line: RefCell<Option<String>>,
+    /// Why there is no sound, as the last reading of the graph said it.
+    said: RefCell<Option<Said>>,
+    /// Whether a reading of the graph was checked for a silence: before
+    /// one, and while PipeWire is away, nothing is all good.
+    checked: Cell<bool>,
+    audio: Weak<Audio>,
     state: Rc<RefCell<State>>,
     presets_dialogs: Rc<Presets>,
     client: Weak<Client>,
@@ -278,7 +287,7 @@ impl Processing {
     pub fn new(
         controls: &Controls,
         presets: &Rc<Presets>,
-        state: &Rc<RefCell<State>>,
+        (state, audio): (&Rc<RefCell<State>>, &Rc<Audio>),
         client: &Weak<Client>,
         updating: &Rc<Cell<bool>>,
     ) -> Rc<Self> {
@@ -328,6 +337,9 @@ impl Processing {
             choosing: Cell::new(false),
             revealing: RefCell::default(),
             device_line: RefCell::default(),
+            said: RefCell::default(),
+            checked: Cell::new(false),
+            audio: Rc::downgrade(audio),
             state: state.clone(),
             presets_dialogs: presets.clone(),
             client: client.clone(),
@@ -390,6 +402,18 @@ impl Processing {
         self.status.save.connect_clicked(move |button| {
             if let Some(page) = weak.upgrade() {
                 page.presets_dialogs.save(button.upcast_ref());
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.status.problem_fix.connect_clicked(move |button| {
+            let Some(page) = weak.upgrade() else {
+                return;
+            };
+            let fix = page.said.borrow().as_ref().map(|said| said.fix.clone());
+            if let Some(fix) = fix {
+                // An unmute takes the line away: the focus stays on the card.
+                page.status.power.grab_focus();
+                silence::apply(&fix, &page.audio, button);
             }
         });
     }
@@ -638,13 +662,55 @@ impl Processing {
         }
     }
 
+    /// Check a reading of the graph, or that there is none, for why there
+    /// is no sound, naming a program as `program_name` does, and show it.
+    pub fn show_graph(&self, graph: Option<&Graph>, program_name: &dyn Fn(&Node) -> String) {
+        let said = graph.and_then(|graph| {
+            silence::silence(graph).map(|silence| silence.say(graph, program_name))
+        });
+        if *self.said.borrow() == said && self.checked.get() == graph.is_some() {
+            return;
+        }
+        self.said.replace(said);
+        self.checked.set(graph.is_some());
+        let running = self.running.get();
+        self.status.word.set_text(&running.word(self.all_clear()));
+        self.show_problem();
+        self.status.describe();
+    }
+
+    /// Whether a reading of the graph was checked and nothing in it
+    /// explains a silence.
+    pub fn all_clear(&self) -> bool {
+        self.checked.get() && self.said.borrow().is_none()
+    }
+
+    /// Why there is no sound, with its fix, on the card.
+    fn show_problem(&self) {
+        let said = self.said.borrow();
+        self.status.problem.set_visible(said.is_some());
+        if let Some(said) = said.as_ref() {
+            self.status.problem_text.set_text(&said.sentence);
+            self.status.problem_fix.set_label(&said.action);
+            // A button names itself after its label by a relation, which
+            // outranks a label, so that goes first.
+            self.status
+                .problem_fix
+                .reset_relation(gtk::AccessibleRelation::LabelledBy);
+            self.status
+                .problem_fix
+                .update_property(&[gtk::accessible::Property::Label(&said.action_name)]);
+        }
+    }
+
     /// The status card: what processing does now, the device, and whether
     /// the settings are the optimization's.
     fn show_card(&self, state: &State) {
         let running = Running::of(state);
         self.running.set(running);
         self.show_banner(state, running);
-        self.status.word.set_text(&running.word());
+        self.status.word.set_text(&running.word(self.all_clear()));
+        self.show_problem();
         if running.blocked() {
             self.status
                 .tile

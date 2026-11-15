@@ -609,6 +609,11 @@ impl Device {
         self.radio.grab_focus();
     }
 
+    /// Whether this is the device in use, as its radio shows.
+    pub(super) fn in_use(&self) -> bool {
+        self.radio.is_active()
+    }
+
     /// Show `node` as `graph` has it; `in_use` marks the default device,
     /// which the daemon's `state` describes.
     pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, state: &State) {

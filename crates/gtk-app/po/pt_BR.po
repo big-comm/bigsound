@@ -1393,3 +1393,42 @@ msgstr "{device}: toca o som original"
 
 msgid "Could not use the original sound"
 msgstr "Não deu para usar o som original"
+
+msgid "All good · nothing playing now"
+msgstr "Tudo certo · nada tocando agora"
+
+msgid "Open Output"
+msgstr "Abrir Saída"
+
+msgid "Unmute"
+msgstr "Tirar do mudo"
+
+msgid "Unmute {name}"
+msgstr "Tirar {name} do mudo"
+
+msgid "No sound device found"
+msgstr "Nenhum aparelho de som encontrado"
+
+msgid "See sound cards"
+msgstr "Ver placas de som"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "Sem som: a placa de som {card} está desligada"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "Sem som: a placa de som {card} agora só grava"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr "Sem som: nada está conectado onde {device} toca"
+
+msgid "No sound: {device} is muted"
+msgstr "Sem som: {device} está no mudo"
+
+msgid "No sound: the volume is at 0%"
+msgstr "Sem som: o volume está em 0 %"
+
+msgid "{program} is muted"
+msgstr "{program} está no mudo"
+
+msgid "{state}: {device}. {problem}"
+msgstr "{state}: {device}. {problem}"

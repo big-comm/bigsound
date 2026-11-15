@@ -616,6 +616,11 @@ impl Strip {
         self.name_text.borrow().clone()
     }
 
+    /// Put the focus on the volume.
+    pub fn focus_volume(&self) {
+        self.main.scale.grab_focus();
+    }
+
     pub fn name_label(&self) -> &gtk::Label {
         &self.name
     }

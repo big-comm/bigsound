@@ -13,9 +13,9 @@ use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
-use crate::running;
 use crate::targets::ORIGINAL;
 use crate::tr;
+use crate::{running, silence};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
 use gtk::prelude::*;
@@ -24,6 +24,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use microphone_off::MicrophonesOff;
 use silent::Notices;
+pub(crate) use silent::{silent_cards, Cause};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -555,6 +556,34 @@ impl Devices {
             }
             device.more.grab_focus();
             return;
+        }
+    }
+
+    /// Put the focus where an action that opened the page leads: `focus` is
+    /// one of the `silence::FOCUS_*` places. The volume of the device in
+    /// use; another device than the one in use, to try it; or the first
+    /// card to check, with its fix. A place the page does not show leaves
+    /// the focus on the device in use.
+    pub fn focus(&self, focus: &str) {
+        if focus == silence::FOCUS_CARDS && self.notices.focus_fix() {
+            return;
+        }
+        let devices = self.devices.borrow();
+        let in_use = devices.iter().find(|device| device.in_use());
+        if focus == silence::FOCUS_VOLUME {
+            if let Some(device) = in_use {
+                device.strip.focus_volume();
+                return;
+            }
+        }
+        let other = devices.iter().find(|device| !device.in_use());
+        let chosen = if focus == silence::FOCUS_DEVICES {
+            other.or(in_use)
+        } else {
+            in_use.or(other)
+        };
+        if let Some(device) = chosen {
+            device.focus();
         }
     }
 

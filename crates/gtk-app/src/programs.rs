@@ -138,7 +138,7 @@ fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
 /// The programs playing: their own streams, without the filters and
 /// loopbacks that play what others played, BigSound's own nodes, or
 /// notification sounds, which Sons do sistema stands for. Oldest first.
-fn playing(graph: &Graph) -> Vec<&Node> {
+pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
     let mut found: Vec<&Node> = graph
         .nodes()
         .filter(|node| {
@@ -777,6 +777,11 @@ impl Programs {
         let pid = node.process_id?;
         self.players
             .of_process(pid, node.media_name.as_deref().unwrap_or_default())
+    }
+
+    /// What the program playing `node` is called, as its strip names it.
+    pub fn name_of(&self, node: &Node) -> String {
+        program_name(node, self.player_of(node).as_ref())
     }
 
     /// Follow the media players while the page is in view, and forget

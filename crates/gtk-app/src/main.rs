@@ -19,6 +19,7 @@
 //!   the daemon's state and PipeWire's graph reach them;
 //! - `daemon`, `client`: the daemon's D-Bus API and the connection that
 //!   follows its state, queues writes and shows the status page;
+//! - `silence`: why there is no sound, read from the graph, and its fix;
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
 //!   `presets`: the Qualidade do som page, what processing does now,
 //!   its advanced settings and equalizer, the sliders and switches of the
@@ -61,6 +62,7 @@ mod programs;
 mod report;
 mod running;
 mod scale;
+mod silence;
 mod targets;
 mod window;
 

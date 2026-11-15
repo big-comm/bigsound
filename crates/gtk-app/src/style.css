@@ -16,7 +16,9 @@
 .status-word { font-size: 1.3rem; font-weight: 800; }
 .status-note { font-size: 0.91em; font-weight: 700; }
 .status-actions { margin-top: 4px; }
-.status-actions button { padding: 2px 10px; min-height: 26px; font-size: 0.91em; font-weight: 700; }
+.status-actions button, button.status-fix { padding: 2px 10px; min-height: 26px; font-size: 0.91em; font-weight: 700; }
+/* Why there is no sound: the one warm colour of the card. */
+.problem-note image { color: @warning_color; }
 
 banner.error { --banner-color: var(--error-bg-color); }
 

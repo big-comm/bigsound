@@ -1,6 +1,7 @@
 //! The status card at the top of Qualidade do som: what processing
-//! does now, the device in use, what keeps it from running, the note while
-//! the settings are the person's own, the Bluetooth limit, and the switch.
+//! does now, the device in use, why there is no sound with its fix, what
+//! keeps processing from running, the note while the settings are the
+//! person's own, Som original, what Bluetooth does, and the switch.
 use crate::tr;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -17,6 +18,10 @@ pub(super) struct StatusCard {
     /// What keeps processing from running, as text to copy: PipeWire's
     /// error, or the command that restarts WirePlumber.
     pub(super) detail: gtk::Label,
+    /// Why there is no sound, and the action that fixes it.
+    pub(super) problem: adw::WrapBox,
+    pub(super) problem_text: gtk::Label,
+    pub(super) problem_fix: gtk::Button,
     /// "You changed these settings.", with Back to default and Save as preset.
     pub(super) adjusted: adw::WrapBox,
     pub(super) restore: gtk::Button,
@@ -110,6 +115,16 @@ impl StatusCard {
                 .selectable(true)
                 .visible(false)
                 .build(),
+            problem: adw::WrapBox::builder()
+                .child_spacing(6)
+                .line_spacing(4)
+                .visible(false)
+                .build(),
+            problem_text: gtk::Label::builder().xalign(0.0).wrap(true).build(),
+            problem_fix: gtk::Button::builder()
+                .valign(gtk::Align::Center)
+                .css_classes(["status-fix", "suggested-action"])
+                .build(),
             // A narrow window puts the buttons under the note.
             adjusted: adw::WrapBox::builder()
                 .child_spacing(6)
@@ -139,6 +154,20 @@ impl StatusCard {
         linked.append(&self.restore);
         linked.append(&self.save);
         self.adjusted.append(&linked);
+        let warning = gtk::Box::builder()
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .css_classes(["status-note", "problem-note"])
+            .build();
+        warning.append(
+            &gtk::Image::builder()
+                .icon_name("dialog-warning-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        warning.append(&self.problem_text);
+        self.problem.append(&warning);
+        self.problem.append(&self.problem_fix);
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
@@ -146,6 +175,7 @@ impl StatusCard {
             .build();
         lines.append(&self.word);
         lines.append(&self.device);
+        lines.append(&self.problem);
         lines.append(&self.detail);
         lines.append(&self.original);
         lines.append(&self.adjusted);
@@ -165,9 +195,15 @@ impl StatusCard {
         self.list.append(&self.row);
     }
 
-    /// The row's description: the state word and the device, as shown.
+    /// The row's description: the state word, the device and why there
+    /// is no sound, as shown.
     pub(super) fn describe(&self) {
-        let description = tr("{state}: {device}")
+        let description = if self.problem.is_visible() {
+            tr("{state}: {device}. {problem}").replace("{problem}", &self.problem_text.text())
+        } else {
+            tr("{state}: {device}")
+        };
+        let description = description
             .replace("{state}", &self.word.text())
             .replace("{device}", &self.device.text());
         self.row

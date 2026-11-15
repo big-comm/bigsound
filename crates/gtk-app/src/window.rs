@@ -110,7 +110,7 @@ impl Pages {
         let controls = Controls::new(client.clone(), updating.clone());
         let audio = Audio::new();
         Pages {
-            processing: Processing::new(&controls, &presets, shown, client, updating),
+            processing: Processing::new(&controls, &presets, (shown, &audio), client, updating),
             advanced: Rc::new(Advanced::new(&controls, &presets, client, updating)),
             equalizer: Equalizer::new(&controls, client),
             outputs: Devices::new(NodeKind::Sink, &audio, client),
@@ -279,7 +279,7 @@ impl Pages {
             shown.clone(),
             meters.clone(),
         );
-        let [_, programs_item, output_item, input_item, cards_item] = items.clone();
+        let [processing_item, programs_item, output_item, input_item, cards_item] = items.clone();
         self.audio.connect_graph(move |graph| {
             outputs.show(graph);
             inputs.show(graph);
@@ -301,6 +301,11 @@ impl Pages {
                     processing.set_device_line(None);
                 }
             }
+            processing.show_graph(graph, &|node| programs.name_of(node));
+            processing_item.set_subtitle(Some(&processing_subtitle(
+                &shown.borrow(),
+                processing.all_clear(),
+            )));
             advanced.show_device(&processing.device_name(&shown.borrow()));
             meters();
         });
@@ -546,6 +551,35 @@ fn protection_action(
     action
 }
 
+/// Saída with the focus where an action that opens it leads: the
+/// parameter is one of the `silence::FOCUS_*` places.
+fn output_focus_action(
+    app: &adw::Application,
+    sidebar: &adw::Sidebar,
+    outputs: &Rc<Devices>,
+) -> gio::SimpleAction {
+    let action = gio::SimpleAction::new("output-focus", Some(glib::VariantTy::STRING));
+    let (sidebar, outputs) = (sidebar.downgrade(), Rc::downgrade(outputs));
+    action.connect_activate(move |_, focus| {
+        let (Some(sidebar), Some(focus)) = (
+            sidebar.upgrade(),
+            focus.and_then(glib::Variant::str).map(str::to_owned),
+        ) else {
+            return;
+        };
+        sidebar.set_selected(OUTPUT_PAGE);
+        // Once the page is laid out, so the focus scrolls it into view.
+        let outputs = outputs.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(outputs) = outputs.upgrade() {
+                outputs.focus(&focus);
+            }
+        });
+    });
+    app.add_action(&action);
+    action
+}
+
 /// The primary menu's actions; a dialog gives the focus back to where it
 /// was when the menu closed. The About dialog is built once per window.
 fn menu_actions(window: &adw::ApplicationWindow, presets: &Rc<Presets>) -> Vec<gio::SimpleAction> {
@@ -670,6 +704,17 @@ fn split_view(
         .build()
 }
 
+/// The sidebar's Qualidade do som subtitle for `state`, the word of its
+/// status card: what it is optimized for while on, chosen or automatic
+/// ("Ligado · Caixas de som"); "all good" only once the graph is
+/// `all_clear`.
+fn processing_subtitle(state: &State, all_clear: bool) -> String {
+    match Running::of(state) {
+        Running::Live => tr("On · {target}").replace("{target}", &targets::title(&state.profile)),
+        running => running.word(all_clear),
+    }
+}
+
 /// What a state from the daemon reaches: the pages, the sidebar's item of
 /// Qualidade do som, and the values of the profile in use, which the
 /// sliders mark and Restaurar returns to, fetched once per profile.
@@ -762,14 +807,10 @@ impl Followers {
         } else {
             self.equalizer_icon
         }));
-        // What it is optimized for, chosen or automatic: "Ligado · Caixas
-        // de som".
-        self.processing_item.set_subtitle(Some(&match running {
-            Running::Live => {
-                tr("On · {target}").replace("{target}", &targets::title(&state.profile))
-            }
-            _ => running.word(),
-        }));
+        self.processing_item.set_subtitle(Some(&processing_subtitle(
+            state,
+            self.processing.all_clear(),
+        )));
     }
 
     /// Fetch the values of the profile of `state` once it changes.
@@ -819,6 +860,7 @@ fn actions(
 ) -> Vec<gio::SimpleAction> {
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
+    actions.push(output_focus_action(app, sidebar, &pages.outputs));
     actions.extend(menu_actions(window, &pages.presets));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
