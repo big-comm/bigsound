@@ -1223,6 +1223,38 @@ msgstr "O perfil de chamada {profile} toca em qualidade baixa"
 msgid "Its profile {profile} is unavailable: nothing is plugged in for it"
 msgstr "O perfil {profile} está indisponível: não há nada ligado para ele"
 
+msgid "Diagnostic report…"
+msgstr "Relatório de diagnóstico…"
+
+msgid "Diagnostic report"
+msgstr "Relatório de diagnóstico"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Copied"
+msgstr "Copiado"
+
+msgid "Checking the sound installation…"
+msgstr "Conferindo a instalação do som…"
+
+msgid "No problem found"
+msgstr "Nenhum problema encontrado"
+
+msgid "{count} problem found"
+msgid_plural "{count} problems found"
+msgstr[0] "{count} problema encontrado"
+msgstr[1] "{count} problemas encontrados"
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "O diagnóstico não rodou: {cause}"
+
+msgid "it ended with status {status}"
+msgstr "ele terminou com o código {status}"
+
+msgid "it was stopped before it finished"
+msgstr "ele foi interrompido antes de terminar"
+
 msgid "Sound format"
 msgstr "Formato do som"
 

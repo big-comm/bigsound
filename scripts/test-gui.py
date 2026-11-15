@@ -586,6 +586,31 @@ def device_format(run, view):
     press('Mais ajustes de Alto-falantes', 'toggle button')
 
 
+def diagnostic_report(shot):
+    """Relatório de diagnóstico in the main menu: bigsound doctor's report
+    in a dialog, its summary counting the problem lines, and Copiar."""
+    press('Menu principal', 'toggle button')
+    press('Relatório de diagnóstico…', 'button')
+
+    def report_text():
+        text = accessible('Relatório de diagnóstico', 'text').get_text_iface()
+        shown = Atspi.Text.get_text(text, 0, Atspi.Text.get_character_count(text))
+        return shown if shown.startswith('version') else None
+
+    # The doctor takes a few seconds, up to about eleven.
+    text = routing.wait_for(report_text, 'the report', seconds=30, transient=(AttributeError, GLib.Error))
+    problems = sum(line.startswith('problem  ') for line in text.splitlines())
+    summary = ('Nenhum problema encontrado' if problems == 0 else
+               f"{problems} {'problema encontrado' if problems == 1 else 'problemas encontrados'}")
+    assert accessible(summary, 'label'), summary
+    captures = [shot('report')]
+    press('Copiar', 'button')
+    wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
+    press('Fechar', 'button')
+    wait_for(lambda: accessible('Relatório de diagnóstico', 'text') is None, 'the report closed')
+    return captures
+
+
 class Gui:
     """The app in the private session: commands, page views and captures."""
 
@@ -838,6 +863,7 @@ def main(args):
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui.run, gui.shot, work)
             device_format(gui.run, gui.view)
+            captures += diagnostic_report(gui.shot)
             check_captures(gui, captures, daemon, app, work)
         except Exception:
             for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log']:

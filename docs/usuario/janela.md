@@ -15,8 +15,10 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 | Placas e perfis | quantas placas de som existem | 3 placas |
 
 O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
-preset…**, **Exportar preset…** e **Sobre o BigSound**. Os atalhos de
-teclado estão no [README](../../README.md#uso).
+preset…**, **Exportar preset…**, **Relatório de diagnóstico…** e **Sobre o
+BigSound**. O relatório é o de `bigsound doctor`, num diálogo com
+**Copiar**; está em [Diagnóstico](diagnostico.md#relatar-um-problema). Os
+atalhos de teclado estão no [README](../../README.md#uso).
 
 A roda do mouse sobre uma barra rola a página, para que descer por uma
 página de volumes não mude o que passa embaixo do ponteiro. A barra só

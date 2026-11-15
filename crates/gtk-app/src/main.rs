@@ -33,7 +33,9 @@
 //! - `scale`: every slider, which leaves the mouse wheel to the page
 //!   unless it has the focus;
 //! - `programs`, `mpris`: Programas and what media players say they play;
-//! - `devices`, `cards`: Saída and Entrada, and Placas e perfis.
+//! - `devices`, `cards`: Saída and Entrada, and Placas e perfis;
+//! - `report`: the diagnostic report of the main menu, `bigsound doctor`
+//!   in a dialog whose text can be copied.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -56,6 +58,7 @@ mod naming;
 mod presets;
 mod processing;
 mod programs;
+mod report;
 mod running;
 mod scale;
 mod targets;

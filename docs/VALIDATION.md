@@ -388,12 +388,13 @@ microphone app's command line is the stand-in of the routing test, first on
 `PATH`, so the daemon never runs the installed one; its output filter is a
 null sink.
 
-It captures thirteen GTK views per theme at 2× scale through the application's
+It captures fourteen GTK views per theme at 2× scale through the application's
 actions: Processamento de áudio, Ajustes avançados, Equalizador,
 Processamento de áudio again after a profile is chosen, Saída, Saída with the
 HDMI device's Mais ajustes open, Placas e perfis, Saída with the 5.1 channels
-and a test tone playing, Saída with the internal card off, Entrada, and Programas with two programs playing and
-one recording, with a program sent to the TV, and with Voz on. On the mixer
+and a test tone playing, Saída with the internal card off, Entrada, Programas
+with two programs playing and one recording, with a program sent to the TV,
+and with Voz on, and the diagnostic report. On the mixer
 pages it acts through
 AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the
 volume of a socket at 120 % and the note above 100 %, its mute, its extra
@@ -418,7 +419,9 @@ than the old 600 px page, and Voz: the game linked to the filter sink, the
 remember mark, the filter's quality written and shown back, Voz turned off
 and on again with its button, and the game out of the filter. With the
 programs playing, the speakers' Mais ajustes reads the format their node
-runs at in `pw-dump`. It also checks window/daemon survival, distinct views, profile
+runs at in `pw-dump`. The main menu's Relatório de diagnóstico shows `bigsound
+doctor`'s report, starting with its `version` line, under a summary that
+counts its problem lines, and Copiar copies it. It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 

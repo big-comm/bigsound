@@ -580,6 +580,15 @@ fn menu_actions(window: &adw::ApplicationWindow, presets: &Rc<Presets>) -> Vec<g
         }
     });
     window.add_action(&about);
+    // Open while the daemon is away too, when a diagnosis matters most.
+    let report = gio::SimpleAction::new("diagnostic-report", None);
+    let window_ref = window.downgrade();
+    report.connect_activate(move |_, _| {
+        if let Some(window) = window_ref.upgrade() {
+            crate::report::open_report(&window);
+        }
+    });
+    window.add_action(&report);
     actions
 }
 

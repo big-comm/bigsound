@@ -162,3 +162,11 @@ nada mais da sua máquina.
 bigsound doctor
 journalctl --user -u bigsound-daemon -n 50
 ```
+
+Sem terminal, **Relatório de diagnóstico…** no menu principal da janela
+roda o mesmo `bigsound doctor`. Enquanto ele confere, uns 2 segundos e até
+uns 11, a janela continua respondendo. O relatório aparece num diálogo com o
+resumo em cima ("Nenhum problema encontrado" ou quantos problemas o doutor
+achou) e o texto inteiro, que **Copiar** leva para a área de transferência.
+Se o doutor não roda, ou termina de outro jeito, o diálogo diz por quê.
+Fechar o diálogo antes do fim interrompe a conferência.
