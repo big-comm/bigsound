@@ -680,6 +680,7 @@ impl Processing {
         } else {
             self.status.hearing.reset();
         }
+        let graph = graph.filter(|graph| silence::described(graph));
         let said = graph.and_then(|graph| {
             silence::silence(graph).map(|silence| silence.say(graph, &*self.program_name))
         });

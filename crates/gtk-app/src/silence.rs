@@ -34,6 +34,14 @@ pub enum Silence {
     ProgramMuted(GlobalId),
 }
 
+/// Whether `graph` says enough to judge a silence: the first reading after
+/// connecting lists the nodes before any of them describes itself, and
+/// every server has its driver nodes, so a reading with no node described
+/// is one still arriving, not one without devices.
+pub fn described(graph: &Graph) -> bool {
+    graph.nodes().any(|node| node.described)
+}
+
 /// Why there is no sound in `graph`, or `None` when nothing in it explains
 /// silence. A default output that is not a sound card or Bluetooth device
 /// (a filter, a network sink) is not judged.
@@ -365,6 +373,9 @@ mod tests {
         for (case, setup, expected) in cases {
             assert_eq!(silence(&graph_of(setup)), expected, "{case}");
         }
+        // A reading with no node described yet is still arriving.
+        assert!(!described(&graph_of((Some(1), None, &[]))));
+        assert!(described(&graph_of((Some(1), Some((50.0, false)), &[]))));
         // A default output that is not a device is not judged.
         let mut filtered = graph_of((Some(1), Some((0.0, true)), &[]));
         filtered.set_default_sink(Some("filter-chain".into()));
