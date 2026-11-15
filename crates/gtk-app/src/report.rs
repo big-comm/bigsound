@@ -138,18 +138,35 @@ enum Fix {
 /// this build does not know reads as the doctor's English line.
 fn point(check: &Check) -> (String, Option<Fix>) {
     let value = |key: &str| check.values.get(key).and_then(serde_json::Value::as_str);
+    // The three files of WirePlumber: missing, or shadowed by an old copy.
+    let missing = check
+        .values
+        .get("path")
+        .is_some_and(serde_json::Value::is_null);
     let (sentence, fix) = match check.id.as_str() {
         "files.home" => (
             tr("Your home folder is not set, so your own copies of the configuration were not checked."),
             None,
         ),
-        "files.drop-in" | "files.script" | "files.voice-script"
-            if check.values.get("path").is_some_and(serde_json::Value::is_null) =>
-        {
-            (tr("Part of BigSound's configuration is not installed."), None)
-        }
-        "files.drop-in" | "files.script" | "files.voice-script" => (
+        "files.drop-in" if missing => (tr("BigSound's configuration is not installed."), None),
+        "files.drop-in" => (
             tr("An old copy of BigSound's configuration hides the current one."),
+            None,
+        ),
+        "files.script" if missing => (
+            tr("BigSound's processing script is not installed."),
+            None,
+        ),
+        "files.script" => (
+            tr("An old copy of BigSound's processing script hides the current one."),
+            None,
+        ),
+        "files.voice-script" if missing => (
+            tr("The script that highlights the voice is not installed."),
+            None,
+        ),
+        "files.voice-script" => (
+            tr("An old copy of the script that highlights the voice hides the current one."),
             None,
         ),
         "pipewire.dump" => (tr("The sound server did not answer."), None),
@@ -681,8 +698,9 @@ mod tests {
     #[test]
     fn problems_said_with_their_fix() {
         let cases = [
-            ("files.script", json!({"path": null}), "Part of BigSound's configuration is not installed.", None),
-            ("files.script", json!({"path": "/usr/x", "shadowed": ["~/x"]}), "An old copy of BigSound's configuration hides the current one.", None),
+            ("files.script", json!({"path": null}), "BigSound's processing script is not installed.", None),
+            ("files.drop-in", json!({"path": null}), "BigSound's configuration is not installed.", None),
+            ("files.voice-script", json!({"path": "/usr/x", "shadowed": ["~/x"]}), "An old copy of the script that highlights the voice hides the current one.", None),
             ("daemon.fault", json!({"plugin": "big_loud"}), "Part of the processing failed, and the sound plays without it.", Some(Fix::Reload)),
             ("daemon.pipewire-error", json!({"error": "x"}), "The sound server did not take BigSound's last change.", Some(Fix::Reload)),
             ("wireplumber.configuration", json!({}), "WirePlumber has not loaded BigSound's configuration, so no device is processed.", Some(Fix::RestartWirePlumber)),

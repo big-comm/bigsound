@@ -1269,8 +1269,20 @@ msgstr "Conferir de novo"
 msgid "Your home folder is not set, so your own copies of the configuration were not checked."
 msgstr "A sua pasta pessoal não está definida, então as suas cópias da configuração não foram conferidas."
 
-msgid "Part of BigSound's configuration is not installed."
-msgstr "Uma parte da configuração do BigSound não está instalada."
+msgid "BigSound's configuration is not installed."
+msgstr "A configuração do BigSound não está instalada."
+
+msgid "BigSound's processing script is not installed."
+msgstr "O script de processamento do BigSound não está instalado."
+
+msgid "An old copy of BigSound's processing script hides the current one."
+msgstr "Uma cópia antiga do script de processamento do BigSound esconde o atual."
+
+msgid "The script that highlights the voice is not installed."
+msgstr "O script que destaca a voz não está instalado."
+
+msgid "An old copy of the script that highlights the voice hides the current one."
+msgstr "Uma cópia antiga do script que destaca a voz esconde o atual."
 
 msgid "An old copy of BigSound's configuration hides the current one."
 msgstr "Uma cópia antiga da configuração do BigSound esconde a atual."
