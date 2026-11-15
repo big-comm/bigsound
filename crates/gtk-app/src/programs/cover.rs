@@ -1,0 +1,271 @@
+//! Album covers for the strips of Programas: the picture a media player
+//! names in `mpris:artUrl`, only when it is a file on this machine. Nothing
+//! is fetched from the network: an http(s) cover is refused like any URI
+//! that is not `file://`, and the strip keeps the program's icon.
+//!
+//! Any program on the session bus can name any path, so a cover is opened
+//! only when it is a regular file of at most [`COVER_BYTES_LIMIT`], without
+//! blocking on a FIFO put in its place; its dimensions are read before its
+//! pixels, and it is decoded off the main loop by gdk-pixbuf, whose loaders
+//! run in glycin's sandbox, at [`COVER_SIDE`]. Covers are kept by file and
+//! modification time while the page shows, and dropped when it hides.
+
+// allow-noisy-log: failures go to stderr, which the session sends to the journal.
+
+use gtk::gdk_pixbuf::Pixbuf;
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::fs::{File, OpenOptions};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::SystemTime;
+
+/// The largest cover file opened, in bytes: a cover is a few hundred KiB.
+const COVER_BYTES_LIMIT: u64 = 4 * 1024 * 1024;
+/// The most pixels a cover may have: gdk-pixbuf holds them all in this
+/// process before it scales them down.
+const COVER_PIXELS_LIMIT: i64 = 4096 * 4096;
+/// The side a cover is decoded to, in device pixels: the 40 px lead of a
+/// strip at scale 3.
+const COVER_SIDE: i32 = 120;
+/// How many covers, and how many refusals logged, are kept while the page
+/// shows; past it they start over.
+const KEPT_LIMIT: usize = 32;
+
+/// Why a cover is not shown.
+#[derive(Debug)]
+pub(super) enum Refusal {
+    /// Not a `file://` URI of this machine: http, data, a relative path.
+    NotLocal,
+    Unreadable(io::Error),
+    /// A directory, a FIFO, a device.
+    NotRegular,
+    TooLarge(u64),
+    TooManyPixels(i32, i32),
+    Undecodable(String),
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Refusal::NotLocal => write!(f, "not a local file"),
+            Refusal::Unreadable(error) => write!(f, "unreadable: {error}"),
+            Refusal::NotRegular => write!(f, "not a regular file"),
+            Refusal::TooLarge(bytes) => {
+                write!(f, "{bytes} bytes, over {COVER_BYTES_LIMIT}")
+            }
+            Refusal::TooManyPixels(width, height) => {
+                write!(f, "{width}x{height} pixels, over {COVER_PIXELS_LIMIT}")
+            }
+            Refusal::Undecodable(error) => write!(f, "undecodable: {error}"),
+        }
+    }
+}
+
+/// The path a cover URI names: a `file://` URI of this machine,
+/// percent-decoded.
+fn local_path(url: &str) -> Result<PathBuf, Refusal> {
+    let (path, host) = glib::filename_from_uri(url).map_err(|_| Refusal::NotLocal)?;
+    if host.is_some_and(|host| host != "localhost") || !path.is_absolute() {
+        return Err(Refusal::NotLocal);
+    }
+    Ok(path)
+}
+
+/// Open the cover at `path` and its modification time, when it is a
+/// regular file no larger than [`COVER_BYTES_LIMIT`]. Its kind is looked at
+/// before it is opened, so a device is never opened, and again on the open
+/// file, which `O_NONBLOCK` keeps from waiting on a FIFO put in its place.
+/// Blocking I/O.
+fn open_cover(path: &Path) -> Result<(File, SystemTime), Refusal> {
+    let regular = |metadata: &std::fs::Metadata| {
+        if !metadata.is_file() {
+            return Err(Refusal::NotRegular);
+        }
+        if metadata.len() > COVER_BYTES_LIMIT {
+            return Err(Refusal::TooLarge(metadata.len()));
+        }
+        Ok(())
+    };
+    regular(&std::fs::metadata(path).map_err(Refusal::Unreadable)?)?;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)
+        .map_err(Refusal::Unreadable)?;
+    let metadata = file.metadata().map_err(Refusal::Unreadable)?;
+    regular(&metadata)?;
+    let modified = metadata.modified().map_err(Refusal::Unreadable)?;
+    Ok((file, modified))
+}
+
+/// Decode the cover `file` opened by [`open_cover`] to fit in [`COVER_SIDE`], its dimensions
+/// checked before its pixels are read. Blocking I/O and CPU.
+fn decode(file: &File) -> Result<gdk::Texture, Refusal> {
+    // The descriptor's own path: gdk-pixbuf reads the file checked by
+    // `open_cover`, whatever has taken its name since.
+    let path = format!("/proc/self/fd/{}", file.as_raw_fd());
+    let (_, width, height) = Pixbuf::file_info(&path)
+        .ok_or_else(|| Refusal::Undecodable("unknown format".to_owned()))?;
+    if i64::from(width) * i64::from(height) > COVER_PIXELS_LIMIT {
+        return Err(Refusal::TooManyPixels(width, height));
+    }
+    let pixbuf = Pixbuf::from_file_at_scale(&path, COVER_SIDE, COVER_SIDE, true)
+        .map_err(|error| Refusal::Undecodable(error.message().to_owned()))?;
+    // gdk-pixbuf holds 8-bit RGB or RGBA, not premultiplied.
+    let format = if pixbuf.has_alpha() {
+        gdk::MemoryFormat::R8g8b8a8
+    } else {
+        gdk::MemoryFormat::R8g8b8
+    };
+    let stride = usize::try_from(pixbuf.rowstride())
+        .map_err(|_| Refusal::Undecodable("negative row stride".to_owned()))?;
+    Ok(gdk::MemoryTexture::new(
+        pixbuf.width(),
+        pixbuf.height(),
+        format,
+        &pixbuf.read_pixel_bytes(),
+        stride,
+    )
+    .upcast())
+}
+
+/// The covers of the page while it shows.
+#[derive(Default)]
+pub(super) struct Covers {
+    /// Decoded covers by file and modification time.
+    textures: RefCell<HashMap<(PathBuf, SystemTime), gdk::Texture>>,
+    /// The cover URIs refused, each logged once.
+    refused: RefCell<HashSet<String>>,
+    /// Counts the page's hides: a cover read before one is not kept.
+    hides: Cell<u64>,
+}
+
+impl Covers {
+    pub(super) fn new() -> Rc<Self> {
+        Rc::default()
+    }
+
+    /// The cover `url` names, read and decoded off the main loop; `None`
+    /// when it is refused or fails, logged once per URI.
+    pub(super) async fn load(self: Rc<Self>, url: String) -> Option<gdk::Texture> {
+        let hides = self.hides.get();
+        match self.read_cover(&url, hides).await {
+            Ok(texture) => Some(texture),
+            Err(refusal) => {
+                let mut refused = self.refused.borrow_mut();
+                if hides == self.hides.get() && !refused.contains(&url) {
+                    if refused.len() >= KEPT_LIMIT {
+                        refused.clear();
+                    }
+                    // Debug quotes it: the URI comes from another program.
+                    eprintln!("bigsound-app: cover {url:?} not shown: {refusal}");
+                    refused.insert(url);
+                }
+                None
+            }
+        }
+    }
+
+    async fn read_cover(&self, url: &str, hides: u64) -> Result<gdk::Texture, Refusal> {
+        let path = local_path(url)?;
+        let (path, file, modified) = gio::spawn_blocking(move || {
+            open_cover(&path).map(|(file, modified)| (path, file, modified))
+        })
+        .await
+        .map_err(|_| Refusal::Undecodable("the reader stopped".to_owned()))??;
+        let key = (path, modified);
+        if let Some(texture) = self.textures.borrow().get(&key) {
+            return Ok(texture.clone());
+        }
+        let texture = gio::spawn_blocking(move || decode(&file))
+            .await
+            .map_err(|_| Refusal::Undecodable("the decoder stopped".to_owned()))??;
+        if hides == self.hides.get() {
+            let mut textures = self.textures.borrow_mut();
+            if textures.len() >= KEPT_LIMIT {
+                textures.clear();
+            }
+            textures.insert(key, texture.clone());
+        }
+        Ok(texture)
+    }
+
+    /// Forget every cover, as the page hides.
+    pub(super) fn clear(&self) {
+        self.hides.set(self.hides.get() + 1);
+        self.textures.borrow_mut().clear();
+        self.refused.borrow_mut().clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `open_cover` makes of `url`, as the name of the refusal.
+    fn opened(url: &str) -> &'static str {
+        match local_path(url).and_then(|path| open_cover(&path)) {
+            Ok(_) => "opened",
+            Err(Refusal::NotLocal) => "not local",
+            Err(Refusal::Unreadable(error)) if error.kind() == io::ErrorKind::NotFound => "missing",
+            Err(Refusal::Unreadable(_)) => "unreadable",
+            Err(Refusal::NotRegular) => "not regular",
+            Err(Refusal::TooLarge(_)) => "too large",
+            Err(Refusal::TooManyPixels(..) | Refusal::Undecodable(_)) => "undecodable",
+        }
+    }
+
+    #[test]
+    fn covers_refused() {
+        let dir = std::env::temp_dir().join(format!("bigsound-covers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch folder");
+        let cover = dir.join("capa de teste.png");
+        std::fs::write(&cover, b"not decoded here").expect("a small file");
+        let oversize = dir.join("big.png");
+        let file = File::create(&oversize).expect("a file to grow");
+        file.set_len(COVER_BYTES_LIMIT + 1).expect("a sparse file");
+        let at_cap = dir.join("cap.png");
+        File::create(&at_cap)
+            .and_then(|file| file.set_len(COVER_BYTES_LIMIT))
+            .expect("a sparse file");
+        let fifo = dir.join("fifo.png");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        let uri = |path: &Path| {
+            glib::filename_to_uri(path, None)
+                .expect("an absolute path")
+                .to_string()
+        };
+        for (url, expected) in [
+            (uri(&cover), "opened"),
+            (uri(&at_cap), "opened"),
+            (
+                format!("file://localhost{}", cover.display()).replace(' ', "%20"),
+                "opened",
+            ),
+            ("https://example.com/cover.png".to_owned(), "not local"),
+            ("http://example.com/cover.png".to_owned(), "not local"),
+            ("data:image/png;base64,iVBORw0KGgo=".to_owned(), "not local"),
+            ("capa.png".to_owned(), "not local"),
+            ("file:capa.png".to_owned(), "not local"),
+            ("file://other-host/tmp/capa.png".to_owned(), "not local"),
+            (uri(&dir), "not regular"),
+            (uri(&fifo), "not regular"),
+            (uri(&oversize), "too large"),
+            (uri(&dir.join("missing.png")), "missing"),
+        ] {
+            assert_eq!(opened(&url), expected, "{url}");
+        }
+        std::fs::remove_dir_all(&dir).expect("the scratch folder removed");
+    }
+}

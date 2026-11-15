@@ -1,9 +1,11 @@
 //! One program in Programas: a playing or recording stream as a mixer strip.
-//! Its tools are previous, play/pause and next when a media player matches
-//! it, where it plays
+//! Its lead is the program's icon, or the cover of what its media player
+//! plays when the player names a local file for it. Its tools are previous,
+//! play/pause and next when a media player matches it, where it plays
 //! (or records from), Voz on a playing one and Canais; with Voz on, the mark
 //! under it remembers Voz for the program, and it stays while the program
 //! is remembered.
+use super::cover::Covers;
 use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
 use crate::audio::Audio;
 use crate::client::send;
@@ -14,6 +16,7 @@ use crate::naming::{icon, naming, show_icon, Naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -33,6 +36,19 @@ const BROWSERS: [&str; 12] = [
     "falkon",
     "zen",
 ];
+
+/// The side of a program's icon or cover, in logical pixels.
+const LEAD_SIZE: i32 = 40;
+
+/// The track whose cover a strip shows or waits for: its player, the
+/// cover's URI, its title and album.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Track {
+    bus: String,
+    url: String,
+    title: String,
+    album: String,
+}
 
 /// Chromium's name for every tab's stream, which says nothing.
 const GENERIC_MEDIA: &str = "Playback";
@@ -183,6 +199,11 @@ pub(super) struct Program {
     program: RefCell<String>,
     /// The bus name of the media player matched to it.
     player: RefCell<Option<String>>,
+    /// The cover shown in place of the icon, the covers it comes from, and
+    /// the track it is for or is waited for.
+    cover: gtk::Image,
+    covers: Rc<Covers>,
+    track: RefCell<Track>,
     /// The device a recording reads, for its level.
     pub(super) source: Cell<Option<GlobalId>>,
     updating: Cell<bool>,
@@ -308,11 +329,20 @@ impl Program {
         let node = Rc::new(Cell::new(0));
         let strip = program_strip(&page.audio, &node);
         let lead = gtk::Image::builder()
-            .pixel_size(32)
+            .pixel_size(LEAD_SIZE)
             .valign(gtk::Align::Center)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         strip.lead.append(&lead);
+        let cover = gtk::Image::builder()
+            .pixel_size(LEAD_SIZE)
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .overflow(gtk::Overflow::Hidden)
+            .css_classes(["cover"])
+            .accessible_role(gtk::AccessibleRole::Img)
+            .build();
+        strip.lead.append(&cover);
 
         let previous = transport_button("media-skip-backward-symbolic");
         let play = transport_button("media-playback-start-symbolic");
@@ -361,6 +391,9 @@ impl Program {
             serial: Cell::new(None),
             program: RefCell::default(),
             player: RefCell::default(),
+            cover,
+            covers: page.covers.clone(),
+            track: RefCell::default(),
             source: Cell::new(None),
             updating: Cell::new(false),
         });
@@ -429,7 +462,7 @@ impl Program {
     /// Show the stream `node` of `graph` under `titles`, with Voz as the
     /// daemon's `state` has it.
     pub(super) fn show(
-        &self,
+        self: &Rc<Self>,
         graph: &Graph,
         node: &Node,
         state: &State,
@@ -470,6 +503,7 @@ impl Program {
         .filter(|name| !name.is_empty())
         .collect();
         show_icon(&self.icon, &names);
+        self.show_track(player.as_ref());
         self.show_player(player, name);
         self.show_route(graph, node, name);
         if self.recording {
@@ -487,6 +521,55 @@ impl Program {
         }
         self.show_voice(voice, state, name);
         self.updating.set(false);
+    }
+
+    /// The cover of what `player` plays in place of the icon, once read;
+    /// the icon while there is none or it fails. A new track's cover takes
+    /// the place of the last one when it is read, not before.
+    fn show_track(self: &Rc<Self>, player: Option<&Player>) {
+        let track = player.map_or_else(Track::default, |player| Track {
+            bus: player.bus.clone(),
+            url: player.art_url.clone(),
+            title: player.title.clone(),
+            album: player.album.clone(),
+        });
+        if *self.track.borrow() == track {
+            return;
+        }
+        self.track.replace(track.clone());
+        if track.url.is_empty() {
+            self.show_cover(None, &track);
+            return;
+        }
+        let (weak, covers) = (Rc::downgrade(self), self.covers.clone());
+        glib::spawn_future_local(async move {
+            let texture = covers.load(track.url.clone()).await;
+            let Some(program) = weak.upgrade() else {
+                return;
+            };
+            // Another track since: its own load shows its cover.
+            if *program.track.borrow() == track {
+                program.show_cover(texture.as_ref(), &track);
+            }
+        });
+    }
+
+    /// The cover `texture` of `track`, or the icon without one.
+    fn show_cover(&self, texture: Option<&gdk::Texture>, track: &Track) {
+        self.cover.set_paintable(texture);
+        if texture.is_some() {
+            let what = if track.album.is_empty() {
+                &track.title
+            } else {
+                &track.album
+            };
+            self.cover
+                .update_property(&[gtk::accessible::Property::Label(
+                    &tr("Cover of {media}").replace("{media}", what),
+                )]);
+        }
+        self.cover.set_visible(texture.is_some());
+        self.icon.set_visible(texture.is_none());
     }
 
     /// Play/pause, with a `player`, for the program `name`; previous and

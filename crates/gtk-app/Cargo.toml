@@ -23,6 +23,8 @@ libadwaita = { version = "0.9", features = ["v1_9"] }
 zbus.workspace = true
 anyhow.workspace = true
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
+# O_NONBLOCK and O_NOCTTY for opening the cover a media player names.
+libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true
 

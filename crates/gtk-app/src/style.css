@@ -92,6 +92,10 @@ editablelabel.numeric:hover > stack > label { background-color: alpha(currentCol
    mute, volume and number. */
 .strip-grid { padding: 4px 12px 6px; }
 .strip-lead .icon-tile { min-width: 32px; min-height: 32px; border-radius: 8px; }
+/* Programas: the programs' icons and covers are 40 px, Sons do sistema's
+   tile with them. */
+.strip-lead .icon-tile.large { min-width: 40px; min-height: 40px; border-radius: 10px; }
+.strip-lead image.cover { border-radius: 6px; }
 .strip-media { margin-bottom: 2px; }
 .strip-tag { font-size: 0.82em; font-weight: 700; color: @accent_color; }
 button.tool { min-height: 30px; padding: 0 8px; font-weight: 700; }

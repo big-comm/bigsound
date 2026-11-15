@@ -2,6 +2,7 @@
 //! order they started, with Sons do sistema at the end of Tocando agora.
 //! Voz sends a playing program through the BigLinux microphone app's noise
 //! filter, whose settings Destacar a voz shows while a program uses it.
+mod cover;
 mod program;
 
 use crate::audio::Audio;
@@ -13,6 +14,7 @@ use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use cover::Covers;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -170,6 +172,7 @@ pub struct Programs {
     /// The daemon's state as last shown.
     state: RefCell<State>,
     players: Rc<Players>,
+    covers: Rc<Covers>,
     audio: Weak<Audio>,
     client: Weak<Client>,
     words: Cell<bool>,
@@ -245,7 +248,7 @@ fn system_strip(audio: &Rc<Audio>) -> Rc<Strip> {
             .gicon(&icon(&["preferences-system-notifications-symbolic"]))
             .pixel_size(20)
             .valign(gtk::Align::Center)
-            .css_classes(["icon-tile"])
+            .css_classes(["icon-tile", "large"])
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );
@@ -493,6 +496,7 @@ impl Programs {
             intensity: voice.intensity,
             state: RefCell::default(),
             players: Players::new(),
+            covers: Covers::new(),
             audio: Rc::downgrade(audio),
             client: client.clone(),
             words: Cell::new(true),
@@ -740,9 +744,13 @@ impl Programs {
             .of_process(pid, node.media_name.as_deref().unwrap_or_default())
     }
 
-    /// Follow the media players while the page is in view.
+    /// Follow the media players while the page is in view, and forget
+    /// their covers when it hides.
     pub fn follow_players(&self, on: bool) {
         self.players.follow(on);
+        if !on {
+            self.covers.clear();
+        }
     }
 
     /// The nodes worth metering while this page shows: the programs playing
