@@ -13,6 +13,7 @@ use super::watch::write_system_sounds;
 use super::{AudioCommand, Building, Watched, with_metadata};
 use crate::graph::{GlobalId, NodeKind, PortDirection};
 use crate::route::{Iec958Codec, Volume};
+use crate::tone::Reach;
 use crate::{bluetooth_codec, profile, route};
 
 /// Carry out one intention, or say in the log why it went nowhere.
@@ -56,7 +57,10 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             set_bluetooth_codec(building, *card, *codec);
         }
         AudioCommand::SetSetting { key, value } => set_setting(building, key, *value),
-        AudioCommand::TestTone { device, position } => test_tone(building, *device, *position),
+        AudioCommand::TestTone { device, position } => {
+            test_tone(building, *device, Reach::Channel(*position));
+        }
+        AudioCommand::TestDevice { device } => test_tone(building, *device, Reach::Device),
         AudioCommand::End { node } => {
             if let Some(registry) = building.registry.borrow().as_ref() {
                 let _ = registry.destroy_global(*node);
@@ -140,6 +144,7 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::SetBluetoothCodec { .. }
         | AudioCommand::SetSetting { .. }
         | AudioCommand::TestTone { .. }
+        | AudioCommand::TestDevice { .. }
         | AudioCommand::End { .. }
         | AudioCommand::Shutdown => return None,
     })
@@ -251,16 +256,19 @@ fn set_setting(building: &Building, key: &str, value: bool) {
     });
 }
 
-/// Start a tone on one channel of one output, in place of any still playing.
+/// Start a tone on `reach` of one output, in place of any still playing.
 ///
 /// A channel the output does not have is refused: with no port of that
 /// position to link to, the tone would play nowhere.
-fn test_tone(building: &Building, device: GlobalId, position: u32) {
+fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
     let target = {
         let graph = building.graph.borrow();
-        let has_channel = graph.volume_of(device).is_none_or(|volume| {
-            volume.positions.is_empty() || volume.positions.contains(&position)
-        });
+        let has_channel = match reach {
+            Reach::Channel(position) => graph.volume_of(device).is_none_or(|volume| {
+                volume.positions.is_empty() || volume.positions.contains(&position)
+            }),
+            Reach::Device => true,
+        };
         graph
             .node(device)
             .filter(|node| node.kind == NodeKind::Sink && has_channel)
@@ -268,7 +276,7 @@ fn test_tone(building: &Building, device: GlobalId, position: u32) {
     };
     let core = building.core.borrow().clone();
     let (Some(target), Some(core)) = (target, core) else {
-        log::info!("audio: no channel {position} on output {device} to test");
+        log::info!("audio: no {reach:?} on output {device} to test");
         return;
     };
     building.tone.replace(None);
@@ -277,7 +285,7 @@ fn test_tone(building: &Building, device: GlobalId, position: u32) {
     match crate::tone::Tone::play(
         &core,
         &target.to_string(),
-        position,
+        reach,
         tone,
         building.tone_done.clone(),
     ) {

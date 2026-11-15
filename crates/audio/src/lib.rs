@@ -32,8 +32,10 @@
 //! - `profile`: the jobs a card can do;
 //! - `bluetooth_codec`: the codec a Bluetooth card sends its sound in;
 //! - `pod`: the SPA pod shapes every param is written in and read from;
-//! - `meter`: level taps, only while somebody looks;
-//! - `tone`: the test tone that finds which speaker is which.
+//! - `meter`: level taps, only while somebody looks, and the marks of a
+//!   level that reached full scale;
+//! - `tone`: the test tones that find which speaker is which, and whether
+//!   an output plays at all.
 
 // allow-noisy-log: the crate example prints what it reads.
 
@@ -57,6 +59,7 @@ pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
 };
+pub use meter::{CLIP_LEVEL, ClipMarks, peak_dbfs};
 pub use profile::Profile;
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent};
