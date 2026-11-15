@@ -479,8 +479,25 @@ fn as_direction(value: &Value) -> Option<PortDirection> {
     }
 }
 
+/// Channel levels as another program wrote them, or none at all when one of
+/// them is not a gain: NaN, infinite or below silence. Taken as a level, such
+/// a value draws a slider nowhere and goes back to the server with the next
+/// write.
+fn checked_levels(levels: &[f32]) -> Vec<f32> {
+    if levels
+        .iter()
+        .all(|level| level.is_finite() && *level >= 0.0)
+    {
+        levels.to_vec()
+    } else {
+        log::debug!("audio: ignored channel levels that are not gains: {levels:?}");
+        Vec::new()
+    }
+}
+
 /// The level inside a `Props` object, wherever it came from: a Route's
-/// properties or a node's own.
+/// properties or a node's own. No channels when the levels sent are not gains
+/// (see [`checked_levels`]).
 #[must_use]
 pub(crate) fn volume_from_props(props: &Object) -> Volume {
     let mut volume = Volume::default();
@@ -488,7 +505,7 @@ pub(crate) fn volume_from_props(props: &Object) -> Volume {
         match property.key {
             spa::sys::SPA_PROP_channelVolumes => {
                 if let Value::ValueArray(ValueArray::Float(levels)) = &property.value {
-                    volume.channels = levels.clone();
+                    volume.channels = checked_levels(levels);
                 }
             }
             spa::sys::SPA_PROP_mute => {
@@ -508,7 +525,7 @@ pub(crate) fn volume_from_props(props: &Object) -> Volume {
 }
 
 /// The level of a node's monitor ports in its `Props` param, `None` when the
-/// node has none.
+/// node has none or its levels are not gains.
 #[must_use]
 pub(crate) fn monitor_volume_from_pod(pod: &Pod) -> Option<Volume> {
     let (_, value) =
@@ -520,7 +537,7 @@ pub(crate) fn monitor_volume_from_pod(pod: &Pod) -> Option<Volume> {
     for property in &props.properties {
         match (property.key, &property.value) {
             (spa::sys::SPA_PROP_monitorVolumes, Value::ValueArray(ValueArray::Float(levels))) => {
-                volume.channels.clone_from(levels);
+                volume.channels = checked_levels(levels);
             }
             (spa::sys::SPA_PROP_monitorMute, Value::Bool(muted)) => volume.muted = *muted,
             (spa::sys::SPA_PROP_channelMap, Value::ValueArray(ValueArray::Id(ids))) => {
