@@ -27,8 +27,7 @@ sempre que ele tocar, inclusive depois de reiniciar o computador. Desmarcar
 esquece o programa. Os programas lembrados ficam em
 `~/.config/bigsound/voice-programs.json`.
 
-Desligar **Voz** mostra um aviso com **Desfazer**. Com **Voz** ligada, o
-programa toca pelo filtro no dispositivo em uso, e o botão de saída fica
+Com **Voz** ligada, o programa toca pelo filtro no dispositivo em uso, e o botão de saída fica
 indisponível até você desligá-la.
 
 ## Ajustes do filtro
