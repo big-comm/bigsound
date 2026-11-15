@@ -602,10 +602,15 @@ fn connect(
             let building = building.clone();
             let core = core.clone();
             move |id| {
-                building.graph.borrow_mut().remove(id);
+                // A program that connects and leaves is a client global the
+                // reading never held: publishing for it would wake every reader
+                // with the graph it already has.
+                let held = building.graph.borrow_mut().remove(id);
                 building.client_pids.borrow_mut().remove(&id);
                 building.watched.borrow_mut().remove(&id);
-                building.changed(&core);
+                if held {
+                    building.changed(&core);
+                }
             }
         })
         .register();

@@ -192,6 +192,20 @@ fn removed_node_drops_ports_and_links() {
     assert!(graph.upstream(3).is_empty());
 }
 
+/// A program that connects and leaves (`pw-dump` once a second, say) is a
+/// client global the reading never held: its removal changes nothing. The
+/// `route-settings` metadata is held without a node, and its removal does.
+#[test]
+fn removing_unheld_id_changes_nothing() {
+    let mut graph = playback_and_monitor();
+    assert!(!graph.remove(111));
+    assert!(graph.remove(2));
+    assert!(!graph.remove(2));
+    graph.set_route_settings(Some(30));
+    assert!(graph.remove(30));
+    assert!(graph.system_sounds().is_none());
+}
+
 /// **The metadata decides where a stream was told to play.** A client sets
 /// `target.object` once, in its properties; everything that moves a stream
 /// afterwards writes metadata against the node id and the property stays as
