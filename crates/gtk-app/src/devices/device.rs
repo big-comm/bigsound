@@ -357,6 +357,18 @@ fn sound_format_row() -> (adw::ActionRow, gtk::Label) {
     (row, value)
 }
 
+/// The socket of ⌄: its row, its list and what each socket offers.
+fn port_row() -> (adw::ComboRow, gtk::StringList, Rc<RefCell<Vec<Choice>>>) {
+    let ports = gtk::StringList::new(&[]);
+    let plugged: Rc<RefCell<Vec<Choice>>> = Rc::default();
+    let port = adw::ComboRow::builder()
+        .title(tr("Connector"))
+        .model(&ports)
+        .build();
+    port.set_list_factory(Some(&choices_factory(&plugged)));
+    (port, ports, plugged)
+}
+
 impl Device {
     pub(super) fn new(page: &Rc<Devices>) -> Rc<Self> {
         let output = page.kind == NodeKind::Sink;
@@ -368,13 +380,7 @@ impl Device {
 
         // ⌄: the channels, the socket, the extra delay, on HDMI the formats,
         // and the format the device runs at.
-        let ports = gtk::StringList::new(&[]);
-        let port_plugged: Rc<RefCell<Vec<Choice>>> = Rc::default();
-        let port = adw::ComboRow::builder()
-            .title(tr("Connector"))
-            .model(&ports)
-            .build();
-        port.set_list_factory(Some(&choices_factory(&port_plugged)));
+        let (port, ports, port_plugged) = port_row();
         let delay = delay_controls();
         let (formats_row, formats, formats_group) = formats_row();
         let list = gtk::ListBox::builder()

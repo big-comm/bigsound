@@ -44,6 +44,34 @@ fn voice_usable(state: &State) -> bool {
 /// One section of a route menu: its heading and its choices.
 type Section = (Option<String>, Vec<Choice>);
 
+/// The choices of a route menu for `nodes`, each named by the label of
+/// `what` with `{device}`, or by its name alone. Two devices of one kind
+/// read apart by their product.
+fn device_choices(graph: &Graph, nodes: &[&Node], what: Option<&str>) -> Vec<Choice> {
+    let namings: Vec<_> = nodes.iter().map(|node| naming(graph, node)).collect();
+    nodes
+        .iter()
+        .zip(&namings)
+        .map(|(node, naming)| {
+            let twin = namings
+                .iter()
+                .filter(|other| other.name == naming.name)
+                .count()
+                > 1;
+            let name = if twin && !naming.detail.is_empty() {
+                format!("{} · {}", naming.name, naming.detail)
+            } else {
+                naming.name.clone()
+            };
+            Choice {
+                label: what.map_or_else(|| name.clone(), |what| what.replace("{device}", &name)),
+                icons: naming.icons,
+                node: node.name.clone(),
+            }
+        })
+        .collect()
+}
+
 /// The choices of the route menu of a playing or a recording program, with
 /// the daemon's `state`.
 fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section> {
@@ -58,51 +86,29 @@ fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section>
         icons: &[],
         node: String::new(),
     });
-    // Two devices of one kind read apart by their product.
-    let named = |nodes: &[&Node], monitor: bool| -> Vec<Choice> {
-        let namings: Vec<_> = nodes.iter().map(|node| naming(graph, node)).collect();
-        nodes
-            .iter()
-            .zip(&namings)
-            .map(|(node, naming)| {
-                let twin = namings
-                    .iter()
-                    .filter(|other| other.name == naming.name)
-                    .count()
-                    > 1;
-                let mut label = if twin && !naming.detail.is_empty() {
-                    format!("{} · {}", naming.name, naming.detail)
-                } else {
-                    naming.name.clone()
-                };
-                if monitor {
-                    let what = if running::recorded_unprocessed(state) {
-                        tr("What plays on {device} (without BigSound's adjustments)")
-                    } else {
-                        tr("What plays on {device}")
-                    };
-                    label = what.replace("{device}", &label);
-                }
-                Choice {
-                    label,
-                    icons: naming.icons,
-                    node: node.name.clone(),
-                }
-            })
-            .collect()
-    };
     let mut sections: Vec<Section> = vec![(None, follow.into_iter().collect())];
     if recording {
         let inputs = crate::devices::devices(graph, NodeKind::Source);
-        sections.push((Some(tr("Microphones")), named(&inputs, false)));
+        sections.push((
+            Some(tr("Microphones")),
+            device_choices(graph, &inputs, None),
+        ));
         let outputs: Vec<&Node> = crate::devices::devices(graph, NodeKind::Sink)
             .into_iter()
             .filter(|sink| graph.has_monitor(sink.id))
             .collect();
-        sections.push((Some(tr("What plays")), named(&outputs, true)));
+        let what = if running::recorded_unprocessed(state) {
+            tr("What plays on {device} (without BigSound's adjustments)")
+        } else {
+            tr("What plays on {device}")
+        };
+        sections.push((
+            Some(tr("What plays")),
+            device_choices(graph, &outputs, Some(&what)),
+        ));
     } else {
         let outputs = crate::devices::devices(graph, NodeKind::Sink);
-        sections.push((None, named(&outputs, false)));
+        sections.push((None, device_choices(graph, &outputs, None)));
     }
     sections
 }
