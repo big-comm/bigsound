@@ -4,6 +4,7 @@
 //! filter, whose settings Destacar a voz shows while a program uses it.
 mod cover;
 mod program;
+mod titles;
 
 use crate::audio::Audio;
 use crate::client::{send, Client};
@@ -12,16 +13,18 @@ use crate::daemon::{Command, State};
 use crate::mixer::{Strip, Write};
 use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
+use crate::running;
 use crate::tr;
-use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin, OUR_APP_ID};
 use cover::Covers;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use program::{device_naming, numbered, program_name, titles, Program};
+use program::{device_naming, Program};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use titles::{numbered, program_name, titles};
 
 /// The microphone app's noise filter sink, which Voz plays a program into.
 pub const FILTER_SINK: &str = "output-biglinux";
@@ -43,8 +46,37 @@ fn voice_usable(state: &State) -> bool {
 /// One section of a route menu: its heading and its choices.
 type Section = (Option<String>, Vec<Choice>);
 
-/// The choices of the route menu of a playing or a recording program.
-fn route_sections(graph: &Graph, recording: bool) -> Vec<Section> {
+/// The choices of a route menu for `nodes`, each named by the label of
+/// `what` with `{device}`, or by its name alone. Two devices of one kind
+/// read apart by their product.
+fn device_choices(graph: &Graph, nodes: &[&Node], what: Option<&str>) -> Vec<Choice> {
+    let namings: Vec<_> = nodes.iter().map(|node| naming(graph, node)).collect();
+    nodes
+        .iter()
+        .zip(&namings)
+        .map(|(node, naming)| {
+            let twin = namings
+                .iter()
+                .filter(|other| other.name == naming.name)
+                .count()
+                > 1;
+            let name = if twin && !naming.detail.is_empty() {
+                format!("{} · {}", naming.name, naming.detail)
+            } else {
+                naming.name.clone()
+            };
+            Choice {
+                label: what.map_or_else(|| name.clone(), |what| what.replace("{device}", &name)),
+                icons: naming.icons,
+                node: node.name.clone(),
+            }
+        })
+        .collect()
+}
+
+/// The choices of the route menu of a playing or a recording program, with
+/// the daemon's `state`.
+fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section> {
     let in_use = if recording {
         graph.default_source()
     } else {
@@ -56,46 +88,29 @@ fn route_sections(graph: &Graph, recording: bool) -> Vec<Section> {
         icons: &[],
         node: String::new(),
     });
-    // Two devices of one kind read apart by their product.
-    let named = |nodes: &[&Node], monitor: bool| -> Vec<Choice> {
-        let namings: Vec<_> = nodes.iter().map(|node| naming(graph, node)).collect();
-        nodes
-            .iter()
-            .zip(&namings)
-            .map(|(node, naming)| {
-                let twin = namings
-                    .iter()
-                    .filter(|other| other.name == naming.name)
-                    .count()
-                    > 1;
-                let mut label = if twin && !naming.detail.is_empty() {
-                    format!("{} · {}", naming.name, naming.detail)
-                } else {
-                    naming.name.clone()
-                };
-                if monitor {
-                    label = tr("What plays on {device}").replace("{device}", &label);
-                }
-                Choice {
-                    label,
-                    icons: naming.icons,
-                    node: node.name.clone(),
-                }
-            })
-            .collect()
-    };
     let mut sections: Vec<Section> = vec![(None, follow.into_iter().collect())];
     if recording {
         let inputs = crate::devices::devices(graph, NodeKind::Source);
-        sections.push((Some(tr("Microphones")), named(&inputs, false)));
+        sections.push((
+            Some(tr("Microphones")),
+            device_choices(graph, &inputs, None),
+        ));
         let outputs: Vec<&Node> = crate::devices::devices(graph, NodeKind::Sink)
             .into_iter()
             .filter(|sink| graph.has_monitor(sink.id))
             .collect();
-        sections.push((Some(tr("What plays")), named(&outputs, true)));
+        let what = if running::recorded_unprocessed(state) {
+            tr("What plays on {device} (without BigSound's adjustments)")
+        } else {
+            tr("What plays on {device}")
+        };
+        sections.push((
+            Some(tr("What plays")),
+            device_choices(graph, &outputs, Some(&what)),
+        ));
     } else {
         let outputs = crate::devices::devices(graph, NodeKind::Sink);
-        sections.push((None, named(&outputs, false)));
+        sections.push((None, device_choices(graph, &outputs, None)));
     }
     sections
 }
@@ -283,12 +298,12 @@ fn playing_group(system: &Strip) -> (adw::PreferencesGroup, gtk::ListBox, gtk::L
     (group, playing, nothing_playing)
 }
 
-/// Gravando: its group and its list.
+/// The programs listening to the microphone or recording the sound: their
+/// group and their list.
 fn recording_group() -> (adw::PreferencesGroup, gtk::ListBox) {
-    let group = adw::PreferencesGroup::builder()
-        .title(tr("Recording"))
-        .build();
-    let recording = mixer_list(&tr("Recording"));
+    let title = tr("Programs listening to the microphone or recording the sound");
+    let group = adw::PreferencesGroup::builder().title(&title).build();
+    let recording = mixer_list(&title);
     recording.set_placeholder(Some(
         &gtk::Label::builder()
             .label(tr("No program recording"))
@@ -316,11 +331,11 @@ fn voice_settings() -> VoiceSettings {
     let (header, about) = voice_header();
     group.add(&header);
     let (quality_box, quality) = quality_toggles();
-    let mono = gtk::CheckButton::with_label(&tr("Mono"));
+    let mono = gtk::CheckButton::with_label(&tr("Join both sides"));
     let mono_tip = tr("Joins both sides into one and uses half the processing");
     mono.set_tooltip_text(Some(&mono_tip));
     mono.update_property(&[
-        gtk::accessible::Property::Label(&tr("Mono in the filter")),
+        gtk::accessible::Property::Label(&tr("Join both sides in the filter")),
         gtk::accessible::Property::Description(&mono_tip),
     ]);
     let (intensity_box, intensity) = intensity_line();
@@ -600,17 +615,29 @@ impl Programs {
             self.system.show(None);
             return;
         };
-        let sections = [route_sections(graph, false), route_sections(graph, true)];
+        let sections = [
+            route_sections(graph, &state, false),
+            route_sections(graph, &state, true),
+        ];
         for (strips, nodes, sections) in [
             (&self.playing_strips, &playing, &sections[0]),
             (&self.recording_strips, &recording, &sections[1]),
         ] {
             let players: Vec<_> = nodes.iter().map(|node| self.player_of(node)).collect();
+            let recording = std::ptr::eq(strips, &self.recording_strips);
             let titles = numbered(
                 nodes
                     .iter()
                     .zip(&players)
-                    .map(|(node, player)| titles(node, player.as_ref()))
+                    .map(|(node, player)| {
+                        // A recording's own title is often the file it
+                        // writes; its line says what it listens to instead.
+                        if recording {
+                            (program_name(node, player.as_ref()), String::new())
+                        } else {
+                            titles(node, player.as_ref())
+                        }
+                    })
                     .collect(),
             );
             for (((program, node), player), titles) in
@@ -824,20 +851,48 @@ impl Programs {
         self.system.set_words(shown);
     }
 
-    /// What the sidebar says: "5 playing · 2 recording".
+    /// What the sidebar says: "5 playing · 1 using the microphone", and how
+    /// many record the sound that plays.
     pub fn summary(graph: &Graph) -> String {
-        let (playing, recording) = (playing(graph).len(), recording(graph).len());
-        let playing_text =
-            gettextrs::ngettext("{count} playing", "{count} playing", playing as u32)
-                .replace("{count}", &playing.to_string());
-        let recording_text =
-            gettextrs::ngettext("{count} recording", "{count} recording", recording as u32)
-                .replace("{count}", &recording.to_string());
-        match (playing, recording) {
-            (0, 0) => tr("No program playing"),
-            (_, 0) => playing_text,
-            (0, _) => recording_text,
-            _ => format!("{playing_text} · {recording_text}"),
+        let recordings = graph.recordings(OUR_APP_ID);
+        let listening = recordings
+            .iter()
+            .filter(|recording| matches!(recording.origin, Origin::Microphone(_)))
+            .count();
+        let counted = |count: usize, text: String| text.replace("{count}", &count.to_string());
+        let mut parts = Vec::new();
+        let playing = playing(graph).len();
+        if playing > 0 {
+            parts.push(counted(
+                playing,
+                gettextrs::ngettext("{count} playing", "{count} playing", playing as u32),
+            ));
+        }
+        if listening > 0 {
+            parts.push(counted(
+                listening,
+                gettextrs::ngettext(
+                    "{count} using the microphone",
+                    "{count} using the microphone",
+                    listening as u32,
+                ),
+            ));
+        }
+        let recording = recordings.len() - listening;
+        if recording > 0 {
+            parts.push(counted(
+                recording,
+                gettextrs::ngettext(
+                    "{count} recording the sound",
+                    "{count} recording the sound",
+                    recording as u32,
+                ),
+            ));
+        }
+        if parts.is_empty() {
+            tr("No program playing")
+        } else {
+            parts.join(" · ")
         }
     }
 }

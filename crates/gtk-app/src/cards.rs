@@ -1,9 +1,9 @@
-//! The Placas e perfis page: each sound card with the profile that decides
+//! The Placas de som page: each sound card with the profile that decides
 //! which outputs and inputs it offers, a Bluetooth card's codec, and the two
 //! WirePlumber settings that apply to every device.
 use crate::audio::Audio;
-use crate::choices::{dropdown, name_dropdown, replace_strings};
-use crate::naming::{card_naming, icon, over_a_screen};
+use crate::choices::{dropdown, name_dropdown, replace_strings, Choice};
+use crate::naming::{card_naming, icon, over_a_screen, profile_naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, NodeKind};
 use gtk::prelude::*;
@@ -27,9 +27,10 @@ struct Card {
     tile: gtk::Image,
     profile: gtk::DropDown,
     profiles: gtk::StringList,
-    /// Each listed profile's index and whether it is available.
+    /// Each listed profile's index, whether it is available and its
+    /// technical name.
     profile_indices: RefCell<Vec<i32>>,
-    profile_available: Rc<RefCell<Vec<bool>>>,
+    profile_choices: Rc<RefCell<Vec<Choice>>>,
     /// The codec, or the way to a screen's formats in Saída.
     line: gtk::Box,
     codec_line: gtk::Box,
@@ -43,7 +44,7 @@ struct Card {
 impl Card {
     fn new(page: &Rc<Cards>) -> Rc<Self> {
         let profiles = gtk::StringList::new(&[]);
-        let profile_available: Rc<RefCell<Vec<bool>>> = Rc::default();
+        let profile_choices: Rc<RefCell<Vec<Choice>>> = Rc::default();
         let codecs = gtk::StringList::new(&[]);
         let card = Rc::new(Card {
             id: Cell::new(0),
@@ -63,10 +64,10 @@ impl Card {
                 .css_classes(["icon-tile"])
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
-            profile: dropdown(&profiles, &profile_available),
+            profile: dropdown(&profiles, &profile_choices),
             profiles,
             profile_indices: RefCell::default(),
-            profile_available,
+            profile_choices,
             line: gtk::Box::builder().css_classes(["card-extra"]).build(),
             codec_line: gtk::Box::builder().spacing(12).build(),
             codec: dropdown(&codecs, &Rc::default()),
@@ -193,25 +194,26 @@ impl Card {
     fn show_profiles(&self, graph: &Graph, card: &bigsound_audio::Device, name: &str) {
         let mut profiles: Vec<_> = graph.profiles_of(card.id).collect();
         profiles.sort_by_key(|profile| profile.index);
-        let texts: Vec<String> = profiles
-            .iter()
-            .map(|profile| {
-                if profile.available.worth_offering() {
-                    profile.description.clone()
-                } else {
-                    tr("{profile} (unavailable)").replace("{profile}", &profile.description)
-                }
-            })
-            .collect();
+        let mut texts = Vec::new();
+        let mut choices = Vec::new();
+        for profile in &profiles {
+            let (usage, technical) = profile_naming(card, profile);
+            let available = profile.available.worth_offering();
+            texts.push(if available {
+                usage
+            } else {
+                tr("{profile} (unavailable)").replace("{profile}", &usage)
+            });
+            choices.push(Choice {
+                available,
+                detail: technical,
+            });
+        }
         let indices: Vec<i32> = profiles.iter().map(|profile| profile.index).collect();
+        // The details first: replacing the strings rebinds an open list.
+        self.profile_choices.replace(choices);
         replace_strings(&self.profiles, &texts);
         self.profile_indices.replace(indices.clone());
-        self.profile_available.replace(
-            profiles
-                .iter()
-                .map(|profile| profile.available.worth_offering())
-                .collect(),
-        );
         if let Some(position) = graph
             .active_profile(card.id)
             .and_then(|active| indices.iter().position(|index| *index == active))
@@ -292,8 +294,8 @@ impl Cards {
                 .build(),
             mono: adw::SwitchRow::builder()
                 .title(tr("All outputs in mono"))
-                .tooltip_text(tr(
-                    "Mixes both sides on every output, for whoever hears from one side only",
+                .subtitle(tr(
+                    "Both sides play the same sound; useful for whoever hears with one ear only",
                 ))
                 .build(),
             bluetooth_microphone: adw::SwitchRow::builder()

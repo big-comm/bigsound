@@ -2,10 +2,11 @@
 //! Its lead is the program's icon, or the cover of what its media player
 //! plays when the player names a local file for it. Its tools are previous,
 //! play/pause and next when a media player matches it, where it plays
-//! (or records from), Voz on a playing one and Canais; with Voz on, the mark
-//! under it remembers Voz for the program, and it stays while the program
-//! is remembered.
+//! (or records from), Voz on a playing one and Cada lado; with Voz on, the
+//! mark under it remembers Voz for the program, and it stays while the
+//! program is remembered.
 use super::cover::Covers;
+use super::titles::program_icons;
 use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
 use crate::audio::Audio;
 use crate::client::send;
@@ -18,7 +19,6 @@ use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 /// Programs that play a stream per tab, whose mark names every tab.
@@ -48,125 +48,6 @@ struct Track {
     url: String,
     title: String,
     album: String,
-}
-
-/// Chromium's name for every tab's stream, which says nothing.
-const GENERIC_MEDIA: &str = "Playback";
-
-/// Names a stream gives that say which engine plays it, not which program:
-/// every Electron and CEF program plays as Chromium.
-const ENGINE_NAMES: [&str; 1] = ["Chromium"];
-
-/// Whether the media player `player` names the program better than its
-/// stream `node` does: the stream gives no name of its own, or its binary's
-/// as it is on disk ("spotify", not "Firefox"), or an engine's, and the
-/// player gives one.
-pub(super) fn player_names(node: &Node, player: Option<&Player>) -> bool {
-    if player.is_none_or(|player| player.identity.is_empty()) {
-        return false;
-    }
-    let Some(name) = node
-        .app_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-    else {
-        return true;
-    };
-    ENGINE_NAMES.contains(&name)
-        || node
-            .app_binary
-            .as_deref()
-            .is_some_and(|binary| binary == name)
-}
-
-/// What a program is called: the name it gives itself, else its media
-/// player's when the stream's says nothing of the program, else the node's.
-pub(super) fn program_name(node: &Node, player: Option<&Player>) -> String {
-    if let Some(player) = player.filter(|_| player_names(node, player)) {
-        return player.identity.clone();
-    }
-    [node.app_name.as_deref(), Some(node.label.as_str())]
-        .into_iter()
-        .flatten()
-        .find(|name| !name.trim().is_empty())
-        .map_or_else(|| tr("Unknown program"), str::to_owned)
-}
-
-/// The icons a program may have, best first: its media player's when the
-/// player names it, then those its stream gives.
-fn program_icons<'a>(node: &'a Node, player: Option<&'a Player>) -> Vec<&'a str> {
-    let player_icon = player
-        .filter(|player| player_names(node, Some(player)))
-        .map(|player| player.icon.as_str());
-    [
-        player_icon,
-        node.app_icon.as_deref(),
-        node.app_id.as_deref(),
-        node.app_binary.as_deref(),
-        Some("application-x-executable"),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|name| !name.is_empty())
-    .collect()
-}
-
-/// A stream's name and media line: the matching media player's track
-/// (title, artist and album, the parts it gives), else the stream's own
-/// title when it says something.
-pub(super) fn titles(node: &Node, player: Option<&Player>) -> (String, String) {
-    let name = program_name(node, player);
-    let detail = match player {
-        Some(player) if !player.title.is_empty() => {
-            let mut text = player.title.clone();
-            if !player.artist.is_empty() {
-                text = format!("{text} — {}", player.artist);
-            }
-            if !player.album.is_empty() {
-                text = format!("{text} · {}", player.album);
-            }
-            if !player.playing {
-                text = tr("{media} · Paused").replace("{media}", &text);
-            }
-            text
-        }
-        _ => node
-            .media_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|media| !media.is_empty() && *media != GENERIC_MEDIA && *media != name)
-            .unwrap_or_default()
-            .to_owned(),
-    };
-    (name, detail)
-}
-
-/// Streams that would read the same are told apart by a number counted per
-/// program, in list order.
-pub(super) fn numbered(titles: Vec<(String, String)>) -> Vec<(String, String)> {
-    let mut numbers: HashMap<String, u32> = HashMap::new();
-    titles
-        .iter()
-        .map(|(name, detail)| {
-            if titles
-                .iter()
-                .filter(|other| other.0 == *name && other.1 == *detail)
-                .count()
-                < 2
-            {
-                return (name.clone(), detail.clone());
-            }
-            let number = numbers.entry(name.clone()).or_insert(0);
-            *number += 1;
-            (
-                tr("{program} – audio {number}")
-                    .replace("{program}", name)
-                    .replace("{number}", &number.to_string()),
-                String::new(),
-            )
-        })
-        .collect()
 }
 
 /// Where a stream's sound goes, as its button shows it.
@@ -213,6 +94,8 @@ pub(super) struct Program {
     voice: Option<(gtk::ToggleButton, gtk::Label)>,
     keep: gtk::CheckButton,
     keep_label: gtk::Label,
+    /// Why the output button waits while the voice filter plays the stream.
+    filtered_note: gtk::Label,
     /// The stream's `object.serial` and the daemon's name for its program.
     serial: Cell<Option<u64>>,
     program: RefCell<String>,
@@ -364,6 +247,30 @@ fn lead_images(strip: &Strip) -> (gtk::Image, gtk::Image) {
     (icon, cover)
 }
 
+/// The lines under a playing program's strip while Voz acts on it: the
+/// mark that remembers Voz for the program, with its label, and why the
+/// output button waits while the voice filter plays it.
+fn voice_lines(strip: &Strip) -> (gtk::CheckButton, gtk::Label, gtk::Label) {
+    let keep_label = gtk::Label::new(None);
+    let keep = gtk::CheckButton::builder().child(&keep_label).build();
+    let filtered_note = gtk::Label::builder()
+        .label(tr(
+            "With the voice highlighted, it plays on the device in use",
+        ))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["caption", "dim-label", "voice-route"])
+        .build();
+    let below = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .build();
+    below.append(&keep);
+    below.append(&filtered_note);
+    strip.below.append(&below);
+    (keep, keep_label, filtered_note)
+}
+
 impl Program {
     pub(super) fn new(page: &Rc<Programs>, recording: bool) -> Rc<Self> {
         let node = Rc::new(Cell::new(0));
@@ -388,9 +295,7 @@ impl Program {
         }
         strip.set_words(page.words.get());
 
-        let keep_label = gtk::Label::new(None);
-        let keep = gtk::CheckButton::builder().child(&keep_label).build();
-        strip.below.append(&keep);
+        let (keep, keep_label, filtered_note) = voice_lines(&strip);
 
         let program = Rc::new(Program {
             strip,
@@ -412,6 +317,7 @@ impl Program {
             voice,
             keep,
             keep_label,
+            filtered_note,
             serial: Cell::new(None),
             program: RefCell::default(),
             player: RefCell::default(),
@@ -509,27 +415,40 @@ impl Program {
             name.clone()
         };
         self.strip.titles(name, "", &label);
-        self.strip.media(detail);
         self.strip.show(graph.volume_of(node.id));
         show_icon(&self.icon, &program_icons(node, player.as_ref()));
         self.show_track(player.as_ref());
         self.show_player(player, name);
-        self.show_route(graph, node, name);
+        let filtered = self.show_route(graph, node, name);
         if self.recording {
-            let monitor = self
-                .source
-                .get()
-                .and_then(|source| graph.node(source))
-                .is_some_and(|source| source.kind == NodeKind::Sink);
-            let about = if monitor {
-                tr("Volume of this recording: how much {program} hears of what plays")
-            } else {
-                tr("Volume of this recording: how much {program} hears of you")
-            };
-            self.strip.about(&about.replace("{program}", name));
+            self.show_listening(graph, name);
+        } else {
+            self.strip.media(detail);
         }
-        self.show_voice(voice, state, name);
+        self.show_voice(voice, state, name, filtered);
         self.updating.set(false);
+    }
+
+    /// What a recording by the program `name` listens to, on the line under
+    /// its name: the microphone, or what an output plays.
+    fn show_listening(&self, graph: &Graph, name: &str) {
+        let source = self.source.get().and_then(|source| graph.node(source));
+        let monitor = source.is_some_and(|source| source.kind == NodeKind::Sink);
+        let line = source.map_or_else(String::new, |source| {
+            let device = naming(graph, source).name;
+            if monitor {
+                tr("Recording what plays on {device}").replace("{device}", &device)
+            } else {
+                tr("Listening to {microphone}").replace("{microphone}", &device)
+            }
+        });
+        self.strip.media(&line);
+        let about = if monitor {
+            tr("Volume of this recording: how much {program} hears of what plays")
+        } else {
+            tr("Volume of this recording: how much {program} hears of you")
+        };
+        self.strip.about(&about.replace("{program}", name));
     }
 
     /// The cover of what `player` plays in place of the icon, once read;
@@ -621,9 +540,10 @@ impl Program {
         self.player.replace(player.map(|player| player.bus));
     }
 
-    /// Voz, as the daemon's `state` has the stream's `voice`, and the mark
-    /// that remembers it for the program `name`.
-    fn show_voice(&self, voice: Option<&VoiceStream>, state: &State, name: &str) {
+    /// Voz, as the daemon's `state` has the stream's `voice`, the mark that
+    /// remembers it for the program `name`, and why the output button waits
+    /// while the stream plays `filtered` through the voice filter.
+    fn show_voice(&self, voice: Option<&VoiceStream>, state: &State, name: &str, filtered: bool) {
         let usable = voice_usable(state);
         let remembered = voice.is_some_and(|voice| state.voice_programs.contains(&voice.program));
         let program = voice.map(|voice| voice.program.clone()).unwrap_or_default();
@@ -647,12 +567,12 @@ impl Program {
             let browser = BROWSERS.contains(&program.as_str());
             let (text, tip) = if browser {
                 (
-                    tr("In every tab of {program}"),
+                    tr("Always highlight the voice in every tab of {program}"),
                     tr("Highlights the voice in every tab of {program}, now and next time"),
                 )
             } else {
                 (
-                    tr("Always in {program}"),
+                    tr("Always highlight the voice in {program}"),
                     tr("Highlights the voice in {program} every time it plays"),
                 )
             };
@@ -661,7 +581,9 @@ impl Program {
                 .set_tooltip_text(Some(&tip.replace("{program}", name)));
             self.keep.set_active(remembered);
         }
-        self.strip.below.set_visible(keeps);
+        self.keep.set_visible(keeps);
+        self.filtered_note.set_visible(filtered);
+        self.strip.below.set_visible(keeps || filtered);
         self.program.replace(program);
     }
 
@@ -677,8 +599,8 @@ impl Program {
     }
 
     /// Where it plays or records from now, on its button, and the menu of
-    /// where else it can.
-    fn show_route(&self, graph: &Graph, node: &Node, name: &str) {
+    /// where else it can; whether it plays through the voice filter.
+    fn show_route(&self, graph: &Graph, node: &Node, name: &str) -> bool {
         let in_use = if self.recording {
             graph.default_source()
         } else {
@@ -721,6 +643,7 @@ impl Program {
         self.chosen
             .replace(pinned.map(|device| device.name.clone()).unwrap_or_default());
         self.ticks();
+        filtered
     }
 
     /// The route button for `place`, where the program `name` plays or
@@ -885,86 +808,5 @@ impl Program {
 
     pub(super) fn set_words(&self, shown: bool) {
         self.strip.set_words(shown);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn stream(app: &str, media: &str) -> Node {
-        Node {
-            app_name: Some(app.to_owned()),
-            media_name: Some(media.to_owned()),
-            ..Node::default()
-        }
-    }
-
-    #[test]
-    fn alike_streams_are_numbered() {
-        let streams = [
-            stream("Chromium", "Playback"),
-            stream("Firefox", "Lecture - YouTube"),
-            stream("Chromium", "Playback"),
-            stream("Firefox", "Song"),
-            stream("Firefox", "Song"),
-            stream("", ""),
-            stream("Jogo", ""),
-        ];
-        let titles = numbered(streams.iter().map(|node| titles(node, None)).collect());
-        let titles: Vec<(&str, &str)> = titles
-            .iter()
-            .map(|(name, detail)| (name.as_str(), detail.as_str()))
-            .collect();
-        assert_eq!(
-            titles,
-            [
-                ("Chromium – audio 1", ""),
-                ("Firefox", "Lecture - YouTube"),
-                ("Chromium – audio 2", ""),
-                ("Firefox – audio 1", ""),
-                ("Firefox – audio 2", ""),
-                ("Unknown program", ""),
-                ("Jogo", ""),
-            ]
-        );
-    }
-
-    #[test]
-    fn player_names_generic_streams() {
-        let player = |identity: &str| Player {
-            identity: identity.to_owned(),
-            ..Player::default()
-        };
-        let node = |app: Option<&str>, binary: &str| Node {
-            app_name: app.map(str::to_owned),
-            app_binary: Some(binary.to_owned()),
-            label: "alsa_playback.player".to_owned(),
-            ..Node::default()
-        };
-        for (stream, identity, shown) in [
-            (node(Some("radio"), "radio"), "Rádio", "Rádio"),
-            (node(Some("Chromium"), "spotify"), "Spotify", "Spotify"),
-            (node(None, "mpv"), "mpv Media Player", "mpv Media Player"),
-            (
-                node(Some("  "), "mpv"),
-                "mpv Media Player",
-                "mpv Media Player",
-            ),
-            (
-                node(Some("Firefox"), "firefox"),
-                "Mozilla Firefox",
-                "Firefox",
-            ),
-            (
-                node(Some("Rhythmbox"), "rhythmbox"),
-                "Rhythmbox",
-                "Rhythmbox",
-            ),
-            (node(Some("radio"), "radio"), "", "radio"),
-        ] {
-            assert_eq!(program_name(&stream, Some(&player(identity))), shown);
-        }
-        assert_eq!(program_name(&node(Some("radio"), "radio"), None), "radio");
     }
 }

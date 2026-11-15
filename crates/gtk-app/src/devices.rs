@@ -1,9 +1,11 @@
 //! The Saída and Entrada pages: every output or input of the machine as a
-//! mixer strip, in the system's order. The radio puts one in use; ⌄ opens its
-//! socket, its extra delay and, on HDMI, the formats the receiver decodes.
+//! mixer strip, in the system's order. The radio puts one in use; ⌄ opens the
+//! volume of each channel, the socket, the extra delay and, on HDMI, the
+//! formats the receiver decodes.
 //! Above them, a card that gives no sound here and the profile that would.
 //! Entrada adds what each output plays, for recording.
 mod device;
+mod microphone_off;
 mod silent;
 
 use crate::audio::Audio;
@@ -11,6 +13,7 @@ use crate::client::Client;
 use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
+use crate::running;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
@@ -18,6 +21,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use microphone_off::MicrophonesOff;
 use silent::Notices;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -126,21 +130,24 @@ impl Monitor {
             .build();
         strip.lead.append(&tile);
         strip.set_words(page.words.get());
-        strip.about(&tr(
-            "Choose it as the input of a program in Programs › Recording",
-        ));
+        strip.about(&tr("Choose it as the input of a program in Programs"));
         Monitor { strip, tile, node }
     }
 
-    fn show(&self, graph: &Graph, node: &Node) {
+    /// Show the output `node`, whose recorders hear it `unprocessed`, that
+    /// is without BigSound's adjustments.
+    fn show(&self, graph: &Graph, node: &Node, unprocessed: bool) {
         self.node.set(node.id);
         let naming = naming(graph, node);
         let who = recorded_by(graph, node.id);
-        let detail = if who.is_empty() {
-            String::new()
-        } else {
-            tr("Recorded now by {programs}").replace("{programs}", &who.join(", "))
-        };
+        let mut details = Vec::new();
+        if unprocessed {
+            details.push(tr("without BigSound's adjustments"));
+        }
+        if !who.is_empty() {
+            details.push(tr("Recorded now by {programs}").replace("{programs}", &who.join(", ")));
+        }
+        let detail = details.join(" · ");
         self.strip.titles(
             &naming.name,
             &detail,
@@ -241,10 +248,15 @@ pub struct Devices {
     radios: gtk::CheckButton,
     /// Entrada's "O som que toca, para gravação".
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
+    /// Entrada's headphone microphones kept off, under the inputs.
+    microphones: Option<MicrophonesOff>,
     audio: Weak<Audio>,
     client: Weak<Client>,
     /// The output the daemon asks "Parece um fone?" about, by node name.
     asks: RefCell<Option<String>>,
+    /// Whether a recorder hears what the outputs play without BigSound's
+    /// adjustments, which Entrada's outputs say.
+    unprocessed: Cell<bool>,
     words: Cell<bool>,
 }
 
@@ -291,9 +303,11 @@ impl Devices {
             handoff: Cell::new(None),
             radios: gtk::CheckButton::new(),
             monitors,
+            microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
             audio: Rc::downgrade(audio),
             client: client.clone(),
             asks: RefCell::default(),
+            unprocessed: Cell::new(false),
             words: Cell::new(true),
         });
         devices.show(audio.graph().as_ref());
@@ -309,6 +323,9 @@ impl Devices {
             ));
             self.rebuild(&[]);
             self.notices.show(None);
+            if let Some(microphones) = &self.microphones {
+                microphones.show(&self.list, None, true);
+            }
             return;
         };
         self.placeholder.set_text(&if output {
@@ -319,8 +336,12 @@ impl Devices {
         let nodes = devices(graph, self.kind);
         let ids: Vec<GlobalId> = nodes.iter().map(|node| node.id).collect();
         let shown: Vec<GlobalId> = self.devices.borrow().iter().map(|d| d.node.get()).collect();
-        if shown != ids {
+        let moved = shown != ids;
+        if moved {
             self.rebuild(&ids);
+        }
+        if let Some(microphones) = &self.microphones {
+            microphones.show(&self.list, Some(graph), moved);
         }
         let in_use = if output {
             graph.default_sink()
@@ -334,7 +355,11 @@ impl Devices {
             device.show(graph, node, in_use == Some(node.id), asking);
         }
         self.show_notices(graph);
+        self.show_monitors(graph);
+    }
 
+    /// Entrada's strips of what each output plays, for recording.
+    fn show_monitors(&self, graph: &Graph) {
         if let Some((expander, monitors)) = &self.monitors {
             let outputs = devices(graph, NodeKind::Sink);
             let mut monitors = monitors.borrow_mut();
@@ -351,25 +376,33 @@ impl Devices {
                 }
             }
             for (monitor, node) in monitors.iter().zip(&outputs) {
-                monitor.show(graph, node);
+                monitor.show(graph, node, self.unprocessed.get());
             }
             expander.set_visible(!outputs.is_empty());
         }
     }
 
-    /// The cards that need another profile. When the row whose "Usar" had
-    /// the focus goes, the focus follows the card to its device, which can
-    /// appear a reading later than the profile changes.
+    /// The cards that need another profile. When the row whose button had
+    /// the focus goes, a card to check or a microphone kept off, the focus
+    /// follows the card to its device, which can appear a reading later
+    /// than the profile changes.
     fn show_notices(&self, graph: &Graph) {
-        let leaving = self.notices.focused_card();
+        let microphones = self.microphones.as_ref();
+        let leaving = self
+            .notices
+            .focused_card()
+            .or_else(|| microphones.and_then(MicrophonesOff::focused_card));
         self.notices.show(Some(graph));
-        if let Some(card) = leaving.filter(|card| !self.notices.shows(*card)) {
+        let offered = |card: GlobalId| {
+            self.notices.shows(card) || microphones.is_some_and(|rows| rows.shows(card))
+        };
+        if let Some(card) = leaving.filter(|card| !offered(*card)) {
             self.handoff.set(Some(card));
         }
         let Some(card) = self.handoff.get() else {
             return;
         };
-        if self.notices.shows(card) {
+        if offered(card) {
             self.handoff.set(None);
             return;
         }
@@ -409,10 +442,12 @@ impl Devices {
     pub fn sync(self: &Rc<Self>, state: &State) {
         let asks =
             (state.asks_headphones && !state.device.is_empty()).then(|| state.device.clone());
-        if *self.asks.borrow() == asks {
+        let unprocessed = running::recorded_unprocessed(state);
+        if *self.asks.borrow() == asks && self.unprocessed.get() == unprocessed {
             return;
         }
         self.asks.replace(asks);
+        self.unprocessed.set(unprocessed);
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }

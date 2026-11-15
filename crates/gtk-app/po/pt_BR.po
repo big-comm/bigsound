@@ -137,8 +137,8 @@ msgstr "Altura"
 msgid "How far above or below your ears the virtual speakers stand. Changing it pauses the sound for a moment."
 msgstr "Quanto acima ou abaixo dos seus ouvidos ficam as caixas virtuais. Ao mudar, o som pausa por um instante."
 
-msgid "Speaker angle and height apply with Natural or Intense depth"
-msgstr "Abertura e altura valem com a profundidade Natural ou Intensa"
+msgid "Amount, speaker angle and height apply with Natural or Intense depth"
+msgstr "Quantidade, abertura e altura valem com a profundidade Natural ou Intensa"
 
 msgid "Loading the sound at the new angle"
 msgstr "Carregando o som no novo ângulo"
@@ -173,8 +173,8 @@ msgstr "Equalizador, {band}"
 msgid "Equalizer bands"
 msgstr "Faixas do equalizador"
 
-msgid "Restore"
-msgstr "Restaurar"
+msgid "Back to default"
+msgstr "Voltar ao padrão"
 
 msgid "The line shows how the sound comes out with the six bands together: as it is."
 msgstr "A linha mostra como o som fica com as seis faixas juntas: como está."
@@ -233,8 +233,8 @@ msgstr "Todos os dispositivos"
 msgid "All outputs in mono"
 msgstr "Todas as saídas em mono"
 
-msgid "Mixes both sides on every output, for whoever hears from one side only"
-msgstr "Junta os dois lados em todas as saídas, para quem ouve de um lado só"
+msgid "Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr "Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só"
 
 msgid "Turn on the Bluetooth microphone by itself"
 msgstr "Ligar o microfone do Bluetooth sozinho"
@@ -273,8 +273,8 @@ msgstr "O serviço do BigSound não respondeu. Inicie-o para ajustar o som."
 msgid "Start"
 msgstr "Iniciar"
 
-msgid "Waiting for sound"
-msgstr "Esperando som"
+msgid "Nothing playing now"
+msgstr "Nada tocando agora"
 
 msgid "No device processed"
 msgstr "Nenhum dispositivo processado"
@@ -442,11 +442,11 @@ msgstr "Diminuir o atraso"
 msgid "Increase the delay"
 msgstr "Aumentar o atraso"
 
-msgid "Extra delay"
-msgstr "Atraso extra"
+msgid "Sync with the picture"
+msgstr "Sincronizar com a imagem"
 
-msgid "From −500 to 500 ms; delays or advances the sound to match the picture"
-msgstr "De −500 a 500 ms; atrasa ou adianta o som para acompanhar a imagem"
+msgid "Delays or advances the sound to match the picture"
+msgstr "Atrasa ou adianta o som para acompanhar a imagem"
 
 msgid "PCM always passes"
 msgstr "PCM sempre passa"
@@ -472,8 +472,8 @@ msgstr "Usar {device}"
 msgid "{connector} (nothing plugged in)"
 msgstr "{connector} (nada ligado)"
 
-msgid "Extra delay of {device}, in milliseconds: {value}"
-msgstr "Atraso extra de {device}, em milissegundos: {value}"
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "Sincronizar {device} com a imagem, em milissegundos: {value}"
 
 msgid "Formats {device} decodes"
 msgstr "Formatos que {device} decodifica"
@@ -505,8 +505,8 @@ msgstr "Otimizar {device} para fones de ouvido"
 msgid "Dismiss: {device} is not headphones"
 msgstr "Dispensar: {device} não é um fone"
 
-msgid "Choose it as the input of a program in Programs › Recording"
-msgstr "Escolha como entrada de um programa em Programas › Gravando"
+msgid "Choose it as the input of a program in Programs"
+msgstr "Escolha como entrada de um programa em Programas"
 
 msgid "Recorded now by {programs}"
 msgstr "Gravado agora por {programs}"
@@ -562,13 +562,13 @@ msgstr "Sem entrada"
 msgid "{device} · muted"
 msgstr "{device} · sem som"
 
-msgid "Audio processing"
-msgstr "Processamento de áudio"
+msgid "Sound quality"
+msgstr "Qualidade do som"
 
 msgid "Processing status"
 msgstr "Estado do processamento"
 
-#. The state of processing ("On", "Waiting for sound"), then the device
+#. The state of processing ("On", "Nothing playing now"), then the device
 #. it processes.
 msgid "{state}: {device}"
 msgstr "{state}: {device}"
@@ -582,8 +582,8 @@ msgstr "Saída"
 msgid "Input"
 msgstr "Entrada"
 
-msgid "Cards and profiles"
-msgstr "Placas e perfis"
+msgid "Sound cards"
+msgstr "Placas de som"
 
 # === Error messages ===
 msgid "Close"
@@ -678,9 +678,6 @@ msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"
 
-msgid "On · Automatic"
-msgstr "Ligado · Automático"
-
 msgid "On · {target}"
 msgstr "Ligado · {target}"
 
@@ -738,11 +735,11 @@ msgstr "Clique para digitar · {decibels}"
 msgid "In use"
 msgstr "Em uso"
 
-msgid "Channels"
-msgstr "Canais"
+msgid "Each side"
+msgstr "Cada lado"
 
-msgid "Adjust channels separately"
-msgstr "Ajustar canais separadamente"
+msgid "Volume of each side"
+msgstr "Volume de cada lado"
 
 msgid "Mute"
 msgstr "Silenciar"
@@ -750,14 +747,14 @@ msgstr "Silenciar"
 msgid "One volume for each channel"
 msgstr "Um volume para cada canal"
 
-msgid "Above 100% may distort."
-msgstr "Acima de 100% pode distorcer."
+msgid "Above 100%, the sound may distort."
+msgstr "Acima de 100%, o som pode distorcer."
 
 msgid "Mute {name}"
 msgstr "Silenciar {name}"
 
-msgid "Adjust channels separately: {name}"
-msgstr "Ajustar canais separadamente: {name}"
+msgid "Volume of each side of {name}"
+msgstr "Volume de cada lado de {name}"
 
 msgid "Channels of {name}"
 msgstr "Canais de {name}"
@@ -885,8 +882,8 @@ msgstr "Como duas caixas à sua frente"
 msgid "Intense"
 msgstr "Intensa"
 
-msgid "A wider, more enveloping stage"
-msgstr "Palco mais aberto e envolvente"
+msgid "The sound seems to come from the front, more open"
+msgstr "O som parece vir da frente, mais aberto"
 
 msgid "Automatic choice"
 msgstr "Escolha automática"
@@ -900,8 +897,8 @@ msgstr "Processar o áudio: aplica a otimização escolhida a todo o som deste d
 msgid "Process the audio"
 msgstr "Processar o áudio"
 
-msgid "Adjusted by you"
-msgstr "Ajustado por você"
+msgid "You changed these settings."
+msgstr "Você mudou estes ajustes."
 
 msgid "Maximum volume limited so this Bluetooth device does not distort."
 msgstr "Volume máximo limitado para este aparelho Bluetooth não distorcer."
@@ -930,8 +927,8 @@ msgstr "Otimizado para"
 msgid "My presets"
 msgstr "Meus presets"
 
-msgid "Sound with depth"
-msgstr "Som com profundidade"
+msgid "Enveloping sound"
+msgstr "Som envolvente"
 
 msgid "Amount"
 msgstr "Quantidade"
@@ -944,9 +941,6 @@ msgstr "Quantidade de profundidade"
 
 msgid "Quick adjustments"
 msgstr "Ajustes rápidos"
-
-msgid "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there."
-msgstr "Grave e Clareza recriam o que a caixa não toca; o equalizador só muda o que já existe."
 
 # === Slider titles ===
 msgid "Bass"
@@ -961,8 +955,8 @@ msgstr "Vozes e detalhes mais nítidos"
 msgid "Even volume"
 msgstr "Volume uniforme"
 
-msgid "Keeps ads and loud scenes from shouting"
-msgstr "Evita que anúncios e cenas gritem"
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "Um compressor: evita que anúncios e cenas gritem"
 
 msgid "Equalizer, protection and other detailed controls"
 msgstr "Equalizador, proteção e outros controles detalhados"
@@ -979,8 +973,8 @@ msgstr "Ligado"
 msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
 msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
 
-msgid "Restore the settings of {target}"
-msgstr "Restaurar os ajustes de {target}"
+msgid "Back to the default of {target}"
+msgstr "Voltar ao padrão de {target}"
 
 msgid "Stronger bass and steady volume for small speakers"
 msgstr "Grave reforçado e volume firme para caixas pequenas"
@@ -1054,8 +1048,8 @@ msgstr "Qualidade do destaque de voz dos programas"
 msgid "Joins both sides into one and uses half the processing"
 msgstr "Junta os dois lados num só e usa metade do processamento"
 
-msgid "Mono in the filter"
-msgstr "Mono no filtro"
+msgid "Join both sides in the filter"
+msgstr "Juntar os dois lados no filtro"
 
 msgid "Intensity of the voice highlighting of the programs"
 msgstr "Intensidade do destaque de voz dos programas"
@@ -1063,8 +1057,8 @@ msgstr "Intensidade do destaque de voz dos programas"
 msgid "Settings of the voice highlighting of the programs"
 msgstr "Ajustes do destaque de voz dos programas"
 
-msgid "Recording"
-msgstr "Gravando"
+msgid "Programs listening to the microphone or recording the sound"
+msgstr "Programas ouvindo o microfone ou gravando o som"
 
 msgid "Unknown program"
 msgstr "Programa desconhecido"
@@ -1089,12 +1083,6 @@ msgstr "Iniciando o filtro de voz"
 
 msgid "Reduces noise and background sounds in {programs}"
 msgstr "Reduz ruído e sons de fundo em {programs}"
-
-#, rust-format
-msgid "{count} recording"
-msgid_plural "{count} recording"
-msgstr[0] "{count} gravando"
-msgstr[1] "{count} gravando"
 
 msgid "Voice"
 msgstr "Voz"
@@ -1126,14 +1114,14 @@ msgstr "Tocar {program}"
 msgid "Highlight the voice in {program}"
 msgstr "Destacar a voz em {program}"
 
-msgid "In every tab of {program}"
-msgstr "Em todas as abas do {program}"
+msgid "Always highlight the voice in every tab of {program}"
+msgstr "Sempre destacar a voz em todas as abas do {program}"
 
 msgid "Highlights the voice in every tab of {program}, now and next time"
 msgstr "Destaca a voz em todas as abas do {program}, agora e nas próximas vezes"
 
-msgid "Always in {program}"
-msgstr "Sempre no {program}"
+msgid "Always highlight the voice in {program}"
+msgstr "Sempre destacar a voz no {program}"
 
 msgid "Highlights the voice in {program} every time it plays"
 msgstr "Destaca a voz no {program} sempre que ele tocar"
@@ -1201,35 +1189,32 @@ msgstr "Volume desta gravação: quanto o {program} ouve de você"
 msgid "Cards to check"
 msgstr "Placas a conferir"
 
-msgid "Every profile of each card, in Cards and profiles"
-msgstr "Todos os perfis de cada placa, em Placas e perfis"
+msgid "Every profile of each card, in Sound cards"
+msgstr "Todos os perfis de cada placa, em Placas de som"
 
 msgid "Use {profile}"
 msgstr "Usar {profile}"
 
-msgid "Puts {card} on {profile}. Change it back in Cards and profiles at any time."
-msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas e perfis quando quiser."
+msgid "Puts {card} on {profile}. Change it back in Sound cards at any time."
+msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas de som quando quiser."
 
-msgid "Puts {card} on {profile}, without the microphone. Change it back in Cards and profiles at any time."
-msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas e perfis quando quiser."
+msgid "Puts {card} on {profile}, without the microphone. Change it back in Sound cards at any time."
+msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas de som quando quiser."
 
-msgid "The card is off, on the profile {profile}"
-msgstr "A placa está desligada, no perfil {profile}"
+msgid "This sound output is off."
+msgstr "Esta saída de som está desligada."
 
-msgid "Its profile {profile} only records: it gives no output"
-msgstr "O perfil {profile} só grava: não dá saída de som"
+msgid "It only records now, so it plays no sound."
+msgstr "Agora ela só grava, então não toca som."
 
-msgid "It plays in high quality without its microphone, in the profile {profile}"
-msgstr "Toca em alta qualidade sem o microfone, no perfil {profile}"
+msgid "It only plays now, so it records no sound."
+msgstr "Agora ela só toca, então não grava som."
 
-msgid "Its profile {profile} only plays: it gives no input"
-msgstr "O perfil {profile} só toca: não dá entrada de som"
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "Está no modo de conversa, então o som fica mais simples."
 
-msgid "Its call profile {profile} plays in low quality"
-msgstr "O perfil de chamada {profile} toca em qualidade baixa"
-
-msgid "Its profile {profile} is unavailable: nothing is plugged in for it"
-msgstr "O perfil {profile} está indisponível: não há nada ligado para ele"
+msgid "Nothing is plugged in where it plays now."
+msgstr "Nada está conectado onde ela toca agora."
 
 msgid "Diagnostic report…"
 msgstr "Relatório de diagnóstico…"
@@ -1263,16 +1248,115 @@ msgstr "ele terminou com o código {status}"
 msgid "it was stopped before it finished"
 msgstr "ele foi interrompido antes de terminar"
 
-msgid "Sound format"
-msgstr "Formato do som"
+msgid "Format in use"
+msgstr "Formato em uso"
 
 msgid "{count} channel"
 msgid_plural "{count} channels"
 msgstr[0] "{count} canal"
 msgstr[1] "{count} canais"
 
-msgid "More settings: sound format"
-msgstr "Mais ajustes: formato do som"
+msgid "More settings: format in use"
+msgstr "Mais ajustes: formato em uso"
 
-msgid "Sound format of {device}: {format}"
-msgstr "Formato do som de {device}: {format}"
+msgid "Format in use on {device}: {format}"
+msgstr "Formato em uso em {device}: {format}"
+
+#, rust-format
+msgid "{count} using the microphone"
+msgid_plural "{count} using the microphone"
+msgstr[0] "{count} usando o microfone"
+msgstr[1] "{count} usando o microfone"
+
+#, rust-format
+msgid "{count} recording the sound"
+msgid_plural "{count} recording the sound"
+msgstr[0] "{count} gravando o som"
+msgstr[1] "{count} gravando o som"
+
+msgid "Listening to {microphone}"
+msgstr "Ouvindo o {microphone}"
+
+msgid "Recording what plays on {device}"
+msgstr "Gravando o que toca em {device}"
+
+msgid "What plays on {device} (without BigSound's adjustments)"
+msgstr "O que toca em {device} (sem os ajustes do BigSound)"
+
+msgid "without BigSound's adjustments"
+msgstr "sem os ajustes do BigSound"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "Deixa falas baixas e cenas altas num volume parecido"
+
+msgid "none, nothing playing"
+msgstr "nenhum, nada tocando"
+
+msgid "One volume for each side"
+msgstr "Um volume para cada lado"
+
+msgid "Volume of each speaker"
+msgstr "Volume de cada caixa"
+
+msgid "Each speaker"
+msgstr "Cada caixa"
+
+msgid "Volume of each speaker of {name}"
+msgstr "Volume de cada caixa de {name}"
+
+msgid "One volume for each speaker"
+msgstr "Um volume para cada caixa"
+
+msgid "Volume of each channel"
+msgstr "Volume de cada canal"
+
+msgid "Each channel"
+msgstr "Cada canal"
+
+msgid "Volume of each channel of {name}"
+msgstr "Volume de cada canal de {name}"
+
+msgid "This sound input is off."
+msgstr "Esta entrada de som está desligada."
+
+msgid "Nothing is plugged in where it records now."
+msgstr "Nada está conectado onde ela grava agora."
+
+msgid "Turn on"
+msgstr "Ligar"
+
+msgid "Turn on {card}"
+msgstr "Ligar {card}"
+
+msgid "Off (no sound)"
+msgstr "Desligada (sem som)"
+
+msgid "Conversation (with microphone, simpler sound)"
+msgstr "Conversa (com microfone, som mais simples)"
+
+msgid "Music (best sound, no microphone)"
+msgstr "Música (melhor som, sem microfone)"
+
+msgid "Speakers and microphone"
+msgstr "Alto-falantes e microfone"
+
+msgid "Off so the music plays better"
+msgstr "Desligado para a música tocar melhor"
+
+msgid "Use this microphone"
+msgstr "Usar este microfone"
+
+msgid "Microphone of {device}"
+msgstr "Microfone do {device}"
+
+msgid "Use the microphone of {device}"
+msgstr "Usar o microfone do {device}"
+
+msgid "Join both sides"
+msgstr "Juntar os dois lados"
+
+msgid "With the voice highlighted, it plays on the device in use"
+msgstr "Com a voz destacada, toca no aparelho em uso"
+
+msgid "Audio processing"
+msgstr "Processamento de áudio"

@@ -89,7 +89,7 @@ fone, responda **Parece um fone?** na janela, ou rode
 `bigsound device headphone <saída>`: o Automático passa a escolher
 Headphones para ela.
 
-**Restaurar** reaplica o perfil em uso inteiro, inclusive os controles
+**Voltar ao padrão** reaplica o perfil em uso inteiro, inclusive os controles
 avançados, e mantém o modo (Automático ou a sua escolha). Ele aparece quando
 algum controle difere do perfil.
 
@@ -114,11 +114,11 @@ abertura nem na altura.
 
 Com Natural ou Intensa, três controles ajustam a HRTF:
 
-- **Quantidade** (na página Processamento de áudio, embaixo dos botões de
-  profundidade), de 0 a 100 %: mistura o som direto com o das caixas
-  virtuais. Em 100 % só as caixas tocam e o som sai mais de dentro da
-  cabeça; abaixo disso o som direto volta aos poucos, e o palco fica mais
-  perto dos ouvidos, com menos coloração. Muda na hora, sem pausa.
+- **Quantidade** (em Ajustes avançados, no grupo Profundidade), de 0 a
+  100 %: mistura o som direto com o das caixas virtuais. Em 100 % só as
+  caixas tocam e o som sai mais de dentro da cabeça; abaixo disso o som
+  direto volta aos poucos, e o palco fica mais perto dos ouvidos, com
+  menos coloração. Muda na hora, sem pausa.
 - **Abertura** (em Ajustes avançados, no grupo Profundidade): o ângulo das
   caixas virtuais para cada lado da frente, de 15° a 90°. A barra para só
   nos pontos medidos: 15°, 20°, 25°, 30°, 35°, 40°, 45°, 47° e de 5 em 5
@@ -218,7 +218,7 @@ Um ajuste feito num perfil fica com o dispositivo em que foi feito. Ao
 voltar a ouvir nele (outra saída, reinício do serviço ou da sessão), o
 BigSound reaplica o perfil, escolhido ou automático, com os controles
 alterados. A janela e `bigsound status` indicam quando o perfil está
-ajustado, e **Restaurar** reaplica o perfil sem os ajustes.
+ajustado, e **Voltar ao padrão** reaplica o perfil sem os ajustes.
 
 Se o perfil escolhido deixou de existir, ou o Automático passa a escolher
 outro, o dispositivo toca o perfil do Automático sem os ajustes.

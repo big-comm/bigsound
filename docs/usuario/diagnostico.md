@@ -25,24 +25,31 @@ journalctl --user -u bigsound-daemon -n 50
 
 Uma placa faz um trabalho de cada vez, o perfil, e o perfil decide quais
 saídas e entradas ela oferece. Quando o perfil é o motivo de não haver som,
-Saída e Entrada mostram a placa em **Placas a conferir**, com a causa e o
-botão **Usar** seguido do perfil que resolve:
+Saída e Entrada mostram a placa em **Placas a conferir**, com a causa e um
+botão: **Ligar** numa placa desligada, ou **Usar** seguido do perfil que
+resolve, dito pelo uso ("Usar Alto-falantes e microfone"):
 
 | A janela diz | O que acontece |
 |---|---|
-| A placa está desligada, no perfil … | o perfil não dá saída nem entrada |
-| O perfil … só grava, ou só toca | o perfil dá só a outra direção |
-| Toca em alta qualidade sem o microfone | um Bluetooth em alta fidelidade (A2DP), visto da Entrada |
-| O perfil de chamada … toca em qualidade baixa | um Bluetooth no perfil de chamada (HSP/HFP), visto da Saída |
-| O perfil … está indisponível | a placa diz que nada está ligado para o perfil, como um HDMI sem tela |
+| Esta saída de som está desligada. / Esta entrada de som está desligada. | o perfil não dá saída nem entrada |
+| Agora ela só grava, então não toca som. / Agora ela só toca, então não grava som. | o perfil dá só a outra direção |
+| Está no modo de conversa, então o som fica mais simples. | um Bluetooth no perfil de chamada (HSP/HFP), visto da Saída |
+| Nada está conectado onde ela toca agora. | a placa diz que nada está ligado para o perfil, como um HDMI sem tela |
 
-**Usar** escolhe, entre os outros perfis da placa que estão disponíveis e
-dão som naquela direção, o que a própria placa põe em primeiro (a maior
-prioridade); entre dois com a mesma prioridade, o de menor número. No
-Bluetooth em chamada, a linha aparece só quando a placa põe um perfil acima
-do de chamada, e **Usar** desliga o microfone dos fones.
+**Ligar** e **Usar** escolhem, entre os outros perfis da placa que estão
+disponíveis e dão som naquela direção, o que a própria placa põe em
+primeiro (a maior prioridade); entre dois com a mesma prioridade, o de
+menor número. No Bluetooth em conversa, a linha aparece só quando a placa
+põe um perfil acima do de conversa, e **Usar** desliga o microfone dos
+fones.
 
-A troca é a mesma do seletor de Placas e perfis: vale na hora e volta por
+Um fone Bluetooth que toca música em alta fidelidade (A2DP) fica com o
+microfone desligado. Ele não aparece em Placas a conferir: Entrada o mostra
+em **Gravar de**, embaixo das entradas, como "Microfone do …" com a linha
+"Desligado para a música tocar melhor" e o botão **Usar este microfone**,
+que põe o fone no perfil de conversa.
+
+A troca é a mesma do seletor de Placas de som: vale na hora e volta por
 lá. A linha some só quando o PipeWire mostra o perfil novo. Uma placa
 desligada que não tem perfil disponível com som, como a de vídeo sem tela
 ligada, não aparece: não há o que oferecer.
@@ -79,7 +86,7 @@ mostra uma linha `fault:` com o módulo, e a janela mostra **Sem
 processamento** com **Recarregar**.
 
 Com a janela fechada, o serviço avisa por uma notificação da área de
-trabalho, **Processamento de áudio**: "Um módulo falhou em um dispositivo: o
+trabalho, **Qualidade do som**: "Um módulo falhou em um dispositivo: o
 som dele toca sem parte do processamento." Ela vem uma vez por módulo que
 falha, só com o processamento ligado, e não se repete enquanto a falha
 continua. Some sozinha quando nenhum módulo falha mais, e um clique nela abre

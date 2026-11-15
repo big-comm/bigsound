@@ -219,15 +219,44 @@ fn equalizer_group() -> (adw::PreferencesGroup, gtk::Label) {
     (group, equalizer)
 }
 
-/// Profundidade: the head model, then Abertura and Altura, the angle of
-/// the virtual speakers.
+/// Quantidade: how much of the HRTF plays against the direct sound, its
+/// row and its slider.
+fn amount_row(controls: &Controls) -> (adw::PreferencesRow, gtk::Scale) {
+    let spec = Spec::new(
+        "bighrtf:amount",
+        n("Amount"),
+        n("How far the sound moves out of your head: the direct sound mixed with the virtual speakers"),
+        hrtf::AMOUNT.min * 100.0,
+        hrtf::AMOUNT.max * 100.0,
+        1.0,
+        100.0,
+        Unit::Percent,
+    );
+    let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
+    // Out of its group, "Amount" alone would not say of what.
+    slider
+        .scale
+        .update_property(&[gtk::accessible::Property::Label(&tr("Amount of depth"))]);
+    (value_row(&slider), slider.scale.clone())
+}
+
+/// Profundidade: the head model, Quantidade, then Abertura and Altura, the
+/// angle of the virtual speakers; with the row and slider of Quantidade.
 fn head_and_angles(
+    controls: &Controls,
     client: &Weak<Client>,
     updating: &Rc<Cell<bool>>,
-) -> (adw::PreferencesGroup, Rc<HeadModels>, [Rc<Angle>; 2]) {
+) -> (
+    adw::PreferencesGroup,
+    Rc<HeadModels>,
+    (adw::PreferencesRow, gtk::Scale),
+    [Rc<Angle>; 2],
+) {
     let depth = adw::PreferencesGroup::builder().title(tr("Depth")).build();
     let head_models = HeadModels::new(client, updating);
     depth.add(&head_models.row);
+    let amount = amount_row(controls);
+    depth.add(&amount.0);
     let angles = [
         Angle::new(
             (
@@ -251,7 +280,7 @@ fn head_and_angles(
     for angle in &angles {
         depth.add(&angle.row);
     }
-    (depth, head_models, angles)
+    (depth, head_models, amount, angles)
 }
 
 /// Volume e proteção: the input gain, the clipping protection's switch, and
@@ -285,7 +314,7 @@ fn protection_group(
 
 pub struct Advanced {
     pub page: adw::PreferencesPage,
-    /// Clipping protection, where "Acima de 100% pode distorcer" leads.
+    /// Clipping protection, where the note above 100 % leads.
     pub limiter: gtk::Switch,
     intro: gtk::Label,
     equalizer: gtk::Label,
@@ -295,6 +324,8 @@ pub struct Advanced {
     protection: adw::PreferencesGroup,
     depth: adw::PreferencesGroup,
     head_models: Rc<HeadModels>,
+    /// Quantidade's row and slider.
+    amount: (adw::PreferencesRow, gtk::Scale),
     /// Abertura and Altura.
     angles: [Rc<Angle>; 2],
 }
@@ -329,7 +360,7 @@ impl Advanced {
         stereo.add(&detail_row(controls, "bigspace:bass_keep_hz"));
         page.add(&stereo);
 
-        let (depth, head_models, angles) = head_and_angles(client, updating);
+        let (depth, head_models, amount, angles) = head_and_angles(controls, client, updating);
         page.add(&depth);
 
         let (equalizer_group, equalizer) = equalizer_group();
@@ -347,17 +378,23 @@ impl Advanced {
             protection,
             depth,
             head_models,
+            amount,
             angles,
         }
+    }
+
+    /// Name the device the settings apply to, by the name the status card
+    /// gives it.
+    pub fn show_device(&self, name: &str) {
+        self.intro.set_text(
+            &tr("They apply to {device}. The groups follow the order the sound passes through them.")
+                .replace("{device}", name),
+        );
     }
 
     /// Show `state`, whose optimization sets `reference`; called with the
     /// shared `updating` flag set.
     pub fn sync(&self, state: &State, reference: Option<&HashMap<String, f64>>) {
-        self.intro.set_text(
-            &tr("They apply to {device}. The groups follow the order the sound passes through them.")
-                .replace("{device}", &state.device_description),
-        );
         self.equalizer.set_text(&equalizer_summary(
             bands(state),
             reference.and_then(reference_bands),
@@ -386,9 +423,14 @@ impl Advanced {
         for angle in &self.angles {
             angle.sync(state, voiced);
         }
+        let (row, scale) = &self.amount;
+        row.set_sensitive(voiced);
+        // A screen reader hears a slider disabled only when the slider
+        // itself is insensitive, not its row.
+        scale.set_sensitive(voiced);
         self.depth.set_description(
             (!voiced)
-                .then(|| tr("Speaker angle and height apply with Natural or Intense depth"))
+                .then(|| tr("Amount, speaker angle and height apply with Natural or Intense depth"))
                 .as_deref(),
         );
     }
@@ -605,7 +647,7 @@ impl Equalizer {
                 .child(
                     &adw::ButtonContent::builder()
                         .icon_name("edit-undo-symbolic")
-                        .label(tr("Restore"))
+                        .label(tr("Back to default"))
                         .build(),
                 )
                 .build(),

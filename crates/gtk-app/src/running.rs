@@ -45,7 +45,7 @@ impl Running {
         match self {
             Running::Off => gettextrs::pgettext("processing", "Off"),
             Running::Live => tr("On"),
-            Running::Waiting => tr("Waiting for sound"),
+            Running::Waiting => tr("Nothing playing now"),
             Running::NoDevice => tr("No device processed"),
             Running::NotLoaded => tr("Stopped"),
             Running::Failed => tr("Failed"),
@@ -56,6 +56,14 @@ impl Running {
     pub fn blocked(self) -> bool {
         matches!(self, Running::NotLoaded | Running::Failed)
     }
+}
+
+/// Whether a program recording what an output plays hears it without
+/// BigSound's adjustments: the one place that decides it for every output.
+/// The sound reaches a recorder before the output's graph processes it, so
+/// it holds for every output while processing is on.
+pub fn recorded_unprocessed(state: &State) -> bool {
+    state.enabled
 }
 
 /// What the failure of `modules` (`bigloud`, `bigeq`...) leaves undone. The

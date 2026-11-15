@@ -1,4 +1,4 @@
-//! The Processamento de áudio page: whether BigSound processes the device
+//! The Qualidade do som page: whether BigSound processes the device
 //! in use and what it is optimized for, the depth and the quick
 //! adjustments, and the way into the advanced settings.
 mod card;
@@ -8,14 +8,13 @@ use card::StatusCard;
 use target_tiles::{tile, Targets, Tile};
 
 use crate::client::{send, Client};
-use crate::controls::{quick_row, Controls, Spec, Unit};
+use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
 use crate::targets;
 use crate::{icon_tile, n, tr};
-use big_bass::control::hrtf;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -35,7 +34,10 @@ fn depths() -> [(String, String); 4] {
             tr("Blends a little of each side into the other, as speakers do"),
         ),
         (tr("Natural"), tr("Like two speakers in front of you")),
-        (tr("Intense"), tr("A wider, more enveloping stage")),
+        (
+            tr("Intense"),
+            tr("The sound seems to come from the front, more open"),
+        ),
     ]
 }
 
@@ -57,7 +59,7 @@ pub struct Processing {
     /// The state the card and the banner show.
     running: Cell<Running>,
     /// Whether the settings differ from the optimization's, which the
-    /// card's "Adjusted by you" shows.
+    /// card's "You changed these settings." shows.
     modified: Cell<bool>,
     prompt: adw::PreferencesGroup,
     prompt_optimize: gtk::Button,
@@ -69,7 +71,7 @@ pub struct Processing {
     depth: adw::ToggleGroup,
     depth_hint: gtk::Label,
     quick: adw::PreferencesGroup,
-    /// The sliders of the page: "Adjusted by you" waits for their handle
+    /// The sliders of the page: "You changed these settings." waits for their handle
     /// to be let go.
     scales: Vec<gtk::Scale>,
     more: adw::PreferencesGroup,
@@ -142,16 +144,8 @@ fn off_note() -> adw::PreferencesGroup {
     group
 }
 
-/// Som com profundidade: the group, its four values, the line that
-/// describes the one chosen, and the slider of Quantidade under them.
-fn depth_group(
-    controls: &Controls,
-) -> (
-    adw::PreferencesGroup,
-    adw::ToggleGroup,
-    gtk::Label,
-    gtk::Scale,
-) {
+/// The four depth values, named `title` for a screen reader.
+fn depth_toggles(title: &str) -> adw::ToggleGroup {
     let depth = adw::ToggleGroup::builder().homogeneous(true).build();
     for (index, (name, about)) in depths().iter().enumerate() {
         depth.add(
@@ -162,10 +156,17 @@ fn depth_group(
                 .build(),
         );
     }
-    let title = tr("Sound with depth");
     depth
         .upcast_ref::<gtk::Widget>()
-        .update_property(&[gtk::accessible::Property::Label(&title)]);
+        .update_property(&[gtk::accessible::Property::Label(title)]);
+    depth
+}
+
+/// Som envolvente: the group, its four values and the line that describes
+/// the one chosen. Quantidade is in Ajustes avançados, with the angles.
+fn depth_group() -> (adw::PreferencesGroup, adw::ToggleGroup, gtk::Label) {
+    let title = tr("Enveloping sound");
+    let depth = depth_toggles(&title);
     let hint = gtk::Label::builder()
         .wrap(true)
         .justify(gtk::Justification::Center)
@@ -196,50 +197,15 @@ fn depth_group(
         }
     });
     list.append(&row);
-    let (amount, amount_scale) = amount_row(controls, &depth);
-    list.append(&amount);
     let group = adw::PreferencesGroup::builder().title(&title).build();
     group.add(&list);
-    (group, depth, hint, amount_scale)
-}
-
-/// Quantidade: how much of the HRTF plays against the direct sound, a row
-/// of the depth group shown while `depth` is Natural or Intensa.
-fn amount_row(controls: &Controls, depth: &adw::ToggleGroup) -> (adw::PreferencesRow, gtk::Scale) {
-    let spec = Spec::new(
-        "bighrtf:amount",
-        n("Amount"),
-        n("How far the sound moves out of your head: the direct sound mixed with the virtual speakers"),
-        hrtf::AMOUNT.min * 100.0,
-        hrtf::AMOUNT.max * 100.0,
-        1.0,
-        100.0,
-        Unit::Percent,
-    );
-    let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
-    // Out of its group, "Amount" alone would not say of what.
-    slider
-        .scale
-        .update_property(&[gtk::accessible::Property::Label(&tr("Amount of depth"))]);
-    let row = quick_row(&slider, None);
-    row.set_visible(false);
-    // Natural and Intensa: the HRTF plays, mixed by Quantidade.
-    let shown = row.downgrade();
-    depth.connect_active_name_notify(move |depth| {
-        if let Some(row) = shown.upgrade() {
-            row.set_visible(depth.active() >= 2);
-        }
-    });
-    (row, slider.scale.clone())
+    (group, depth, hint)
 }
 
 /// Ajustes rápidos: Bass, Clarity and Even volume, and their sliders.
 fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) {
     let quick = adw::PreferencesGroup::builder()
         .title(tr("Quick adjustments"))
-        .description(tr(
-            "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there.",
-        ))
         .build();
     let mut scales = Vec::new();
     for (spec, tooltip) in [
@@ -255,9 +221,14 @@ fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) 
             ),
             None,
         ),
+        // The word compressor only in the tooltip, for whoever knows it.
         (
-            Spec::amount("bigloud:amount", n("Even volume"), ""),
-            Some(tr("Keeps ads and loud scenes from shouting")),
+            Spec::amount(
+                "bigloud:amount",
+                n("Even volume"),
+                n("Brings quiet speech and loud scenes to a similar volume"),
+            ),
+            Some(tr("A compressor: keeps ads and loud scenes from shouting")),
         ),
     ] {
         let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
@@ -325,7 +296,7 @@ impl Processing {
         let off_note = off_note();
         page.add(&off_note);
         let targets = Targets::new();
-        let (depth_group, depth, depth_hint, amount_scale) = depth_group(controls);
+        let (depth_group, depth, depth_hint) = depth_group();
         let (settings_group, settings) = settings_group(&targets.group, &depth_group);
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
@@ -349,7 +320,7 @@ impl Processing {
             depth,
             depth_hint,
             quick,
-            scales: [quick_scales, vec![amount_scale]].concat(),
+            scales: quick_scales,
             more,
             choosing: Cell::new(false),
             revealing: RefCell::default(),
@@ -378,7 +349,7 @@ impl Processing {
         self.connect_choices();
     }
 
-    /// The switch, the state word that works it, Restore and Save as preset.
+    /// The switch, the state word that works it, Back to default and Save as preset.
     fn connect_status(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.status.power.connect_active_notify(move |switch| {
@@ -610,7 +581,7 @@ impl Processing {
         focused
     }
 
-    /// "Adjusted by you" while the settings differ from the optimization's.
+    /// "You changed these settings." while the settings differ from the optimization's.
     /// The line is above the sliders: it changes once their handle is let
     /// go, so a dragged slider stays under the pointer.
     fn show_adjusted(&self) {
@@ -632,14 +603,21 @@ impl Processing {
         }
     }
 
+    /// The device in use of `state` as the person calls it, the one name
+    /// every page shows it by: the graph's "Alto-falantes · Realtek
+    /// ALC257", else the daemon's description until a reading has it.
+    pub fn device_name(&self, state: &State) -> String {
+        self.device_line
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| state.device_description.clone())
+    }
+
     fn show_device(&self, state: &State) {
         self.status.device.set_text(&if state.device.is_empty() {
             tr("The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.")
         } else {
-            self.device_line
-                .borrow()
-                .clone()
-                .unwrap_or_else(|| state.device_description.clone())
+            self.device_name(state)
         });
         self.status.describe();
     }
@@ -740,7 +718,7 @@ impl Processing {
         self.status
             .restore
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Restore the settings of {target}").replace("{target}", &target),
+                &tr("Back to the default of {target}").replace("{target}", &target),
             )]);
         self.status.held.set_visible(
             matches!(running, Running::Live | Running::Waiting) && state.device_bluetooth,

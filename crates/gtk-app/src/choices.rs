@@ -1,19 +1,44 @@
-//! Dropdowns whose choices can be unavailable: a profile a card cannot use
-//! now, a socket with nothing plugged in.
+//! Dropdowns whose choices can be unavailable, a profile a card cannot use
+//! now or a socket with nothing plugged in, and can carry a dimmed detail
+//! under their name, such as a profile's technical name.
 use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The list of a dropdown whose choices `available` marks: one that is not
-/// shows dimmed and cannot be picked.
-pub fn choices_factory(available: &Rc<RefCell<Vec<bool>>>) -> gtk::SignalListItemFactory {
+/// What a dropdown's list shows of one choice besides its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    /// Whether it can be picked; one that cannot shows dimmed.
+    pub available: bool,
+    /// The dimmed line under the name; none when empty.
+    pub detail: String,
+}
+
+/// The name of a list item and the detail under it.
+fn choice_lines() -> gtk::Box {
+    let lines = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    lines.append(&gtk::Label::builder().xalign(0.0).build());
+    lines.append(
+        &gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["caption", "dim-label"])
+            .build(),
+    );
+    lines
+}
+
+/// The list of a dropdown whose `choices` say which can be picked and what
+/// detail each shows.
+pub fn choices_factory(choices: &Rc<RefCell<Vec<Choice>>>) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
         if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
-            item.set_child(Some(&gtk::Label::builder().xalign(0.0).build()));
+            item.set_child(Some(&choice_lines()));
         }
     });
-    let available = available.clone();
+    let choices = choices.clone();
     factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
@@ -23,16 +48,23 @@ pub fn choices_factory(available: &Rc<RefCell<Vec<bool>>>) -> gtk::SignalListIte
             .and_downcast::<gtk::StringObject>()
             .map(|text| text.string())
             .unwrap_or_default();
-        let choosable = available
-            .borrow()
-            .get(item.position() as usize)
-            .is_none_or(|choosable| *choosable);
+        let choice = choices.borrow().get(item.position() as usize).cloned();
+        let choosable = choice.as_ref().is_none_or(|choice| choice.available);
+        let detail = choice.map(|choice| choice.detail).unwrap_or_default();
         item.set_selectable(choosable);
         item.set_activatable(choosable);
         item.set_accessible_label(&text);
-        if let Some(label) = item.child().and_downcast::<gtk::Label>() {
-            label.set_text(&text);
-            label.set_sensitive(choosable);
+        item.set_accessible_description(&detail);
+        let Some(lines) = item.child() else {
+            return;
+        };
+        lines.set_sensitive(choosable);
+        if let Some(name) = lines.first_child().and_downcast::<gtk::Label>() {
+            name.set_text(&text);
+        }
+        if let Some(under) = lines.last_child().and_downcast::<gtk::Label>() {
+            under.set_text(&detail);
+            under.set_visible(!detail.is_empty());
         }
     });
     factory
@@ -53,7 +85,7 @@ pub fn replace_strings(list: &gtk::StringList, texts: &[String]) {
 }
 
 /// A dropdown over `model` whose unavailable choices cannot be picked.
-pub fn dropdown(model: &gtk::StringList, choices: &Rc<RefCell<Vec<bool>>>) -> gtk::DropDown {
+pub fn dropdown(model: &gtk::StringList, choices: &Rc<RefCell<Vec<Choice>>>) -> gtk::DropDown {
     let dropdown = gtk::DropDown::builder()
         .model(model)
         .valign(gtk::Align::Center)

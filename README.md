@@ -2,7 +2,7 @@
 
 Som mais cheio e mais claro em qualquer alto-falante ou fone do BigLinux, sem trocar de saída.
 
-![Janela do BigSound na página Programas: um jogo com Voz ligada, um rádio, Sons do sistema e um gravador](assets/screenshots/programs-light.png)
+![Janela do BigSound na página Programas: um jogo, um rádio com a capa e a faixa que toca, Sons do sistema e um gravador ouvindo o microfone](assets/screenshots/programs-light.png)
 
 - Grave presente em alto-falantes pequenos e agudos mais nítidos, ajustados ao
   tipo de dispositivo: notebook, fones, Bluetooth, TV ou caixas de som.
@@ -57,20 +57,20 @@ Para compilar e instalar a partir do código, veja
    **Equalizador**, e guarde-o com **Salvar como preset…** no menu principal.
 5. Em **Programas**, mude o volume e o dispositivo de cada programa, e ligue
    **Voz** para limpar a voz de um programa ou aba.
-6. Em **Saída**, **Entrada** e **Placas e perfis**, ajuste volumes por
+6. Em **Saída**, **Entrada** e **Placas de som**, ajuste volumes por
    canal, conector, atraso, formatos, perfis e codecs.
 
 Para ouvir sem processamento, desligue o interruptor no topo de
-**Processamento de áudio**. A cadeia sai de todos os dispositivos na hora,
+**Qualidade do som**. A cadeia sai de todos os dispositivos na hora,
 com o som tocando; ligue de novo pelo mesmo interruptor.
 
 | Atalho | Abre |
 |---|---|
-| `Ctrl+1` | Processamento de áudio |
+| `Ctrl+1` | Qualidade do som |
 | `Ctrl+2` | Programas |
 | `Ctrl+3` | Saída |
 | `Ctrl+4` | Entrada |
-| `Ctrl+5` | Placas e perfis |
+| `Ctrl+5` | Placas de som |
 | `F10` | o menu principal |
 | `Esc` ou `Alt+←` | volta de uma subpágina |
 

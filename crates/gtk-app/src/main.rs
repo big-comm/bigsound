@@ -20,7 +20,7 @@
 //! - `daemon`, `client`: the daemon's D-Bus API and the connection that
 //!   follows its state, queues writes and shows the status page;
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
-//!   `presets`: the Processamento de áudio page, what processing does now,
+//!   `presets`: the Qualidade do som page, what processing does now,
 //!   its advanced settings and equalizer, the sliders and switches of the
 //!   chain, the optimizations offered, and saving, importing and exporting
 //!   presets;
@@ -33,7 +33,7 @@
 //! - `scale`: every slider, which leaves the mouse wheel to the page
 //!   unless it has the focus;
 //! - `programs`, `mpris`: Programas and what media players say they play;
-//! - `devices`, `cards`: Saída and Entrada, and Placas e perfis;
+//! - `devices`, `cards`: Saída and Entrada, and Placas de som;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   in a dialog whose text can be copied.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};

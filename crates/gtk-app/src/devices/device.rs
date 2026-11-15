@@ -1,9 +1,9 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
-//! it in use, and what ⌄ opens (the socket, the extra delay and, on HDMI,
-//! the formats the receiver decodes).
+//! it in use, and what ⌄ opens (the volume of each channel, the socket,
+//! the extra delay and, on HDMI, the formats the receiver decodes).
 use super::Devices;
 use crate::audio::Audio;
-use crate::choices::{choices_factory, replace_strings};
+use crate::choices::{choices_factory, replace_strings, Choice};
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::daemon::Command;
 use crate::mixer::{self, Strip, Write};
@@ -53,10 +53,10 @@ pub(super) fn send(audio: &Weak<Audio>, command: AudioCommand) {
 
 /// The format a device runs at, as ⌄ shows it: "2 canais, 48 kHz, S32LE",
 /// the rate left out when the node leaves it to the graph. A device
-/// suspended while nothing uses it has no format: "Parado".
+/// suspended while nothing uses it has no format: "nenhum, nada tocando".
 fn format_text(format: Option<&AudioFormat>) -> String {
     let Some(format) = format else {
-        return tr("Stopped");
+        return tr("none, nothing playing");
     };
     let mut parts =
         vec![
@@ -112,7 +112,7 @@ pub(super) struct Device {
     /// Each listed socket's route index.
     port_routes: RefCell<Vec<i32>>,
     /// Whether something is plugged into each listed socket.
-    port_plugged: Rc<RefCell<Vec<bool>>>,
+    port_plugged: Rc<RefCell<Vec<Choice>>>,
     delay_row: adw::ActionRow,
     delay: gtk::Adjustment,
     delay_value: gtk::EditableLabel,
@@ -216,10 +216,8 @@ fn delay_controls() -> Delay {
     spin.append(&shorter);
     spin.append(&number);
     spin.append(&longer);
-    let row = detail_row(&tr("Extra delay"));
-    row.set_tooltip_text(Some(&tr(
-        "From −500 to 500 ms; delays or advances the sound to match the picture",
-    )));
+    let row = detail_row(&tr("Sync with the picture"));
+    row.set_subtitle(&tr("Delays or advances the sound to match the picture"));
     hint.set_halign(gtk::Align::End);
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -354,9 +352,21 @@ fn sound_format_row() -> (adw::ActionRow, gtk::Label) {
         .selectable(true)
         .css_classes(["dim-label", "numeric"])
         .build();
-    let row = detail_row(&tr("Sound format"));
+    let row = detail_row(&tr("Format in use"));
     row.add_suffix(&value);
     (row, value)
+}
+
+/// The socket of ⌄: its row, its list and what each socket offers.
+fn port_row() -> (adw::ComboRow, gtk::StringList, Rc<RefCell<Vec<Choice>>>) {
+    let ports = gtk::StringList::new(&[]);
+    let plugged: Rc<RefCell<Vec<Choice>>> = Rc::default();
+    let port = adw::ComboRow::builder()
+        .title(tr("Connector"))
+        .model(&ports)
+        .build();
+    port.set_list_factory(Some(&choices_factory(&plugged)));
+    (port, ports, plugged)
 }
 
 impl Device {
@@ -368,21 +378,16 @@ impl Device {
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
 
-        // ⌄: the socket, the extra delay, on HDMI the formats, and the
-        // format the device runs at.
-        let ports = gtk::StringList::new(&[]);
-        let port_plugged: Rc<RefCell<Vec<bool>>> = Rc::default();
-        let port = adw::ComboRow::builder()
-            .title(tr("Connector"))
-            .model(&ports)
-            .build();
-        port.set_list_factory(Some(&choices_factory(&port_plugged)));
+        // ⌄: the channels, the socket, the extra delay, on HDMI the formats,
+        // and the format the device runs at.
+        let (port, ports, port_plugged) = port_row();
         let delay = delay_controls();
         let (formats_row, formats, formats_group) = formats_row();
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["strip-details"])
             .build();
+        list.append(&strip.channels_section());
         list.append(&port);
         list.append(&delay.row);
         list.append(&formats_row);
@@ -587,7 +592,7 @@ impl Device {
         }
         self.delay_value
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Extra delay of {device}, in milliseconds: {value}")
+                &tr("Sync {device} with the picture, in milliseconds: {value}")
                     .replace("{device}", &self.strip.name())
                     .replace("{value}", &shown),
             )]);
@@ -653,7 +658,10 @@ impl Device {
         self.port_plugged.replace(
             routes
                 .iter()
-                .map(|route| route.available.worth_offering())
+                .map(|route| Choice {
+                    available: route.available.worth_offering(),
+                    detail: String::new(),
+                })
                 .collect(),
         );
         replace_strings(&self.ports, &texts);
@@ -691,7 +699,7 @@ impl Device {
         self.sound_format.set_text(&format);
         self.sound_format
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Sound format of {device}: {format}")
+                &tr("Format in use on {device}: {format}")
                     .replace("{device}", name)
                     .replace("{format}", &format),
             )]);
@@ -708,7 +716,7 @@ impl Device {
             (true, true, false) => tr("More settings: connector and delay"),
             (false, true, true) => tr("More settings: delay and formats"),
             (true, true, true) => tr("More settings: connector, delay and formats"),
-            (false, false, _) => tr("More settings: sound format"),
+            (false, false, _) => tr("More settings: format in use"),
         };
         self.more.set_tooltip_text(Some(&what));
         self.more
@@ -767,6 +775,6 @@ mod tests {
         for (format, expected) in cases {
             assert_eq!(format_text(Some(&format)), expected);
         }
-        assert_eq!(format_text(None), "Stopped");
+        assert_eq!(format_text(None), "none, nothing playing");
     }
 }

@@ -110,10 +110,11 @@ button.mute { min-width: 30px; min-height: 30px; padding: 0; }
 .channels { margin: 4px 0; }
 .channels .channel-name { min-width: 120px; font-size: 0.91em; }
 .strip-below { margin: 2px 0 4px; font-weight: 700; }
+.strip-below .voice-route { font-weight: normal; }
 /* What ⌄ opens: a shade darker, the rows starting at the name's edge. */
 list.strip-details { background-color: alpha(currentColor, 0.03); border-top: 1px solid alpha(currentColor, 0.08); }
 list.strip-details > row { padding-left: 78px; background: none; }
-list.strip-details .formats { padding: 10px 12px; }
+list.strip-details .formats, list.strip-details .channels-section { padding: 10px 12px; }
 /* A card: its name and profile, and the codec or the way to Saída under it. */
 .card-row { padding: 6px 12px; min-height: 38px; }
 .card-extra { padding: 4px 0 4px 56px; }
