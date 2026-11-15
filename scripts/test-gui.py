@@ -347,6 +347,19 @@ def wheel_over_slider():
         wait_for(lambda: page.get_current_value() != scrolled, 'the page scrolled by the wheel')
         assert value(name) == volume, (name, volume, value(name))
 
+        def settled():
+            """The page has stopped: the wheel scrolls it smoothly, and a
+            slider read while it moves is no longer there when clicked."""
+            before = page.get_current_value()
+            time.sleep(.3)
+            return page.get_current_value() == before
+        wait_for(settled, 'the page at rest')
+
+        # Back where the first volume was in view. GTK 4.24 reports a
+        # channel's slider in Mais ajustes about 100 px left of where it is
+        # drawn, so the pointer goes to a device's volume.
+        page.set_current_value(scrolled)
+        wait_for(settled, 'the page at rest')
         name = wait_for(volume_in_view, 'a volume in view').get_name()
         volume = value(name)
         keys.click(*centre(accessible(name, 'slider')))
