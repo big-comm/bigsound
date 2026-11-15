@@ -16,7 +16,6 @@
 // allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use pipewire as pw;
@@ -36,7 +35,6 @@ const AT_MOST: Duration = Duration::from_millis(40);
 /// What a running tap needs to keep between callbacks.
 struct Tap {
     node: GlobalId,
-    format: spa::param::audio::AudioInfoRaw,
     /// The loudest sample since the last report, so that a peak between two
     /// reports is not lost: a meter that samples instead of tracking misses
     /// exactly the transient it exists to show.
@@ -75,12 +73,10 @@ impl Meter {
         let listener = stream
             .add_local_listener_with_user_data(Tap {
                 node,
-                format: spa::param::audio::AudioInfoRaw::default(),
                 peak: 0.0,
                 sent_at: Instant::now(),
                 levels,
             })
-            .param_changed(|_, tap, id, param| tap.read_format(id, param))
             .process(|stream, tap| tap.take_level(stream))
             .register()?;
 
@@ -105,21 +101,6 @@ impl Meter {
 }
 
 impl Tap {
-    /// The format the stream settled on, which says how to read its buffers.
-    fn read_format(&mut self, id: u32, param: Option<&spa::pod::Pod>) {
-        let Some(param) = param.filter(|_| id == spa::param::ParamType::Format.as_raw()) else {
-            return;
-        };
-        let Ok((media_type, media_subtype)) = spa::param::format_utils::parse_format(param) else {
-            return;
-        };
-        if media_type == spa::param::format::MediaType::Audio
-            && media_subtype == spa::param::format::MediaSubtype::Raw
-        {
-            let _ = self.format.parse(param);
-        }
-    }
-
     /// One quantum, on the realtime thread: track the peak, and send it up at
     /// most every [`AT_MOST`].
     fn take_level(&mut self, stream: &pw::stream::Stream) {
@@ -290,7 +271,7 @@ impl ClipMarks {
 /// The taps a connection is holding, by the node each one watches.
 #[derive(Default)]
 pub(crate) struct Meters {
-    open: RefCell<Vec<(GlobalId, Rc<Meter>)>>,
+    open: RefCell<Vec<(GlobalId, Meter)>>,
 }
 
 impl Meters {
@@ -331,7 +312,7 @@ impl Meters {
                 continue;
             };
             match Meter::open(core, *node, &target, *of_a_sink, levels.clone()) {
-                Ok(meter) => open.push((*node, Rc::new(meter))),
+                Ok(meter) => open.push((*node, meter)),
                 Err(error) => log::info!("audio: no meter for {target}: {error}"),
             }
         }
