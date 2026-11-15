@@ -8,14 +8,13 @@ use card::StatusCard;
 use target_tiles::{tile, Targets, Tile};
 
 use crate::client::{send, Client};
-use crate::controls::{quick_row, Controls, Spec, Unit};
+use crate::controls::{quick_row, Controls, Spec};
 use crate::daemon::{Command, State};
 use crate::mixer;
 use crate::presets::Presets;
 use crate::running::{modules_failure, Running};
 use crate::targets;
 use crate::{icon_tile, n, tr};
-use big_bass::control::hrtf;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -35,7 +34,10 @@ fn depths() -> [(String, String); 4] {
             tr("Blends a little of each side into the other, as speakers do"),
         ),
         (tr("Natural"), tr("Like two speakers in front of you")),
-        (tr("Intense"), tr("A wider, more enveloping stage")),
+        (
+            tr("Intense"),
+            tr("The sound seems to come from the front, more open"),
+        ),
     ]
 }
 
@@ -142,16 +144,8 @@ fn off_note() -> adw::PreferencesGroup {
     group
 }
 
-/// Som com profundidade: the group, its four values, the line that
-/// describes the one chosen, and the slider of Quantidade under them.
-fn depth_group(
-    controls: &Controls,
-) -> (
-    adw::PreferencesGroup,
-    adw::ToggleGroup,
-    gtk::Label,
-    gtk::Scale,
-) {
+/// The four depth values, named `title` for a screen reader.
+fn depth_toggles(title: &str) -> adw::ToggleGroup {
     let depth = adw::ToggleGroup::builder().homogeneous(true).build();
     for (index, (name, about)) in depths().iter().enumerate() {
         depth.add(
@@ -162,10 +156,17 @@ fn depth_group(
                 .build(),
         );
     }
-    let title = tr("Sound with depth");
     depth
         .upcast_ref::<gtk::Widget>()
-        .update_property(&[gtk::accessible::Property::Label(&title)]);
+        .update_property(&[gtk::accessible::Property::Label(title)]);
+    depth
+}
+
+/// Som envolvente: the group, its four values and the line that describes
+/// the one chosen. Quantidade is in Ajustes avançados, with the angles.
+fn depth_group() -> (adw::PreferencesGroup, adw::ToggleGroup, gtk::Label) {
+    let title = tr("Enveloping sound");
+    let depth = depth_toggles(&title);
     let hint = gtk::Label::builder()
         .wrap(true)
         .justify(gtk::Justification::Center)
@@ -196,41 +197,9 @@ fn depth_group(
         }
     });
     list.append(&row);
-    let (amount, amount_scale) = amount_row(controls, &depth);
-    list.append(&amount);
     let group = adw::PreferencesGroup::builder().title(&title).build();
     group.add(&list);
-    (group, depth, hint, amount_scale)
-}
-
-/// Quantidade: how much of the HRTF plays against the direct sound, a row
-/// of the depth group shown while `depth` is Natural or Intensa.
-fn amount_row(controls: &Controls, depth: &adw::ToggleGroup) -> (adw::PreferencesRow, gtk::Scale) {
-    let spec = Spec::new(
-        "bighrtf:amount",
-        n("Amount"),
-        n("How far the sound moves out of your head: the direct sound mixed with the virtual speakers"),
-        hrtf::AMOUNT.min * 100.0,
-        hrtf::AMOUNT.max * 100.0,
-        1.0,
-        100.0,
-        Unit::Percent,
-    );
-    let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);
-    // Out of its group, "Amount" alone would not say of what.
-    slider
-        .scale
-        .update_property(&[gtk::accessible::Property::Label(&tr("Amount of depth"))]);
-    let row = quick_row(&slider, None);
-    row.set_visible(false);
-    // Natural and Intensa: the HRTF plays, mixed by Quantidade.
-    let shown = row.downgrade();
-    depth.connect_active_name_notify(move |depth| {
-        if let Some(row) = shown.upgrade() {
-            row.set_visible(depth.active() >= 2);
-        }
-    });
-    (row, slider.scale.clone())
+    (group, depth, hint)
 }
 
 /// Ajustes rápidos: Bass, Clarity and Even volume, and their sliders.
@@ -327,7 +296,7 @@ impl Processing {
         let off_note = off_note();
         page.add(&off_note);
         let targets = Targets::new();
-        let (depth_group, depth, depth_hint, amount_scale) = depth_group(controls);
+        let (depth_group, depth, depth_hint) = depth_group();
         let (settings_group, settings) = settings_group(&targets.group, &depth_group);
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
@@ -351,7 +320,7 @@ impl Processing {
             depth,
             depth_hint,
             quick,
-            scales: [quick_scales, vec![amount_scale]].concat(),
+            scales: quick_scales,
             more,
             choosing: Cell::new(false),
             revealing: RefCell::default(),

@@ -78,11 +78,11 @@ abertura nem na altura.
 
 Com Natural ou Intensa, três controles ajustam a HRTF:
 
-- **Quantidade** (na página Processamento de áudio, embaixo dos botões de
-  profundidade), de 0 a 100 %: mistura o som direto com o das caixas
-  virtuais. Em 100 % só as caixas tocam e o som sai mais de dentro da
-  cabeça; abaixo disso o som direto volta aos poucos, e o palco fica mais
-  perto dos ouvidos, com menos coloração. Muda na hora, sem pausa.
+- **Quantidade** (em Ajustes avançados, no grupo Profundidade), de 0 a
+  100 %: mistura o som direto com o das caixas virtuais. Em 100 % só as
+  caixas tocam e o som sai mais de dentro da cabeça; abaixo disso o som
+  direto volta aos poucos, e o palco fica mais perto dos ouvidos, com
+  menos coloração. Muda na hora, sem pausa.
 - **Abertura** (em Ajustes avançados, no grupo Profundidade): o ângulo das
   caixas virtuais para cada lado da frente, de 15° a 90°. A barra para só
   nos pontos medidos: 15°, 20°, 25°, 30°, 35°, 40°, 45°, 47° e de 5 em 5

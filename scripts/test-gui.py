@@ -818,10 +818,10 @@ def scroll_to(node):
 
 
 def depth_controls(gui):
-    """Quantidade in the depth card, Abertura and Altura in Ajustes
-    avançados: each writes its control, an angle reloads the device's graph
-    at that angle, the angles wait for Natural or Intensa, and Voltar ao padrão
-    brings all three back; returns the captures."""
+    """Som envolvente on the first page; Quantidade, Abertura and Altura in
+    Ajustes avançados: each writes its control, an angle reloads the
+    device's graph at that angle, the three wait for Natural or Intensa,
+    and Voltar ao padrão brings all three back; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
 
     def control(name):
@@ -837,26 +837,34 @@ def depth_controls(gui):
         shown = f'{angle}°'.replace('-', '\N{MINUS SIGN}')
         wait_for(lambda: Atspi.Value.get_text(slider(name).get_value_iface()) == shown, f'{name} at {shown}')
 
+    def sensitive(name):
+        return slider(name).get_state_set().contains(Atspi.StateType.SENSITIVE)
+
     view('processing-view')
-    # The BigSound profile plays Intensa at half the amount.
+    # The BigSound profile plays Intensa at half the amount; the first page
+    # keeps the four buttons and the line about the one chosen.
+    wait_for(lambda: accessible('Som envolvente', 'list item').get_description()
+             == 'O som parece vir da frente, mais aberto', 'the depth row described')
+    assert accessible('Quantidade de profundidade', 'slider') is None, 'Quantidade on the first page'
+    view('advanced-view')
     slider('Quantidade de profundidade').get_value_iface().set_current_value(75)
     wait_for(lambda: control('bighrtf:amount') == .75, 'Quantidade written')
-    wait_for(lambda: accessible('Você mudou estes ajustes.', 'label'), 'Você mudou estes ajustes.')
-    scroll_to(accessible('Som com profundidade', 'label'))
+    scroll_to(accessible('Modelo de cabeça (HRTF)', 'combo box'))
     captures = [shot('depth-amount')]
-    # Suave plays no HRTF: Quantidade goes, the angles wait for a voicing.
+    view('processing-view')
+    wait_for(lambda: accessible('Você mudou estes ajustes.', 'label'), 'Você mudou estes ajustes.')
+    # Suave plays no HRTF: Quantidade and the angles wait for a voicing.
     cli('set', 'depth', '1')
-    wait_for(lambda: accessible('Quantidade de profundidade', 'slider') is None, 'Quantidade hidden with Suave')
     # The depth row is read with the line that describes Suave.
-    wait_for(lambda: accessible('Som com profundidade', 'list item').get_description()
+    wait_for(lambda: accessible('Som envolvente', 'list item').get_description()
              == 'Mistura um pouco cada lado no outro, como em caixas de som', 'the depth row described')
     view('advanced-view')
-    why = 'Abertura e altura valem com a profundidade Natural ou Intensa'
+    why = 'Quantidade, abertura e altura valem com a profundidade Natural ou Intensa'
     wait_for(lambda: accessible(why, 'label'), 'why the angles wait')
-    for name in ('Abertura', 'Altura'):
-        assert not slider(name).get_state_set().contains(Atspi.StateType.SENSITIVE), name
+    for name in ('Quantidade de profundidade', 'Abertura', 'Altura'):
+        assert not sensitive(name), name
     cli('set', 'depth', '3')
-    wait_for(lambda: slider('Abertura').get_state_set().contains(Atspi.StateType.SENSITIVE), 'Abertura with Intensa')
+    wait_for(lambda: sensitive('Abertura') and sensitive('Quantidade de profundidade'), 'the depth with Intensa')
     assert accessible(why, 'label') is None
     stop('Abertura', AZIMUTHS, 60)
     wait_for(lambda: control('bighrtf:azimuth') == 60 and loaded_graph(gui) == 'Neumann KU100@60,0',

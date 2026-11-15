@@ -33,7 +33,7 @@ os controles voltam ao valor que o serviço confirmou.
 
 ## Processamento de áudio
 
-![Página Processamento de áudio: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som com profundidade e Ajustes rápidos](../../assets/screenshots/main-light.png)
+![Página Processamento de áudio: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som envolvente e Ajustes rápidos](../../assets/screenshots/main-light.png)
 
 O cartão do topo diz o estado em uma palavra:
 
@@ -62,10 +62,9 @@ Cada preset tem um menu ⋮, também aberto pelo clique direito, com
 Renomear…, Exportar… e Excluir. Excluir pergunta antes, porque os ajustes do
 preset se perdem e não há como desfazer.
 
-**Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Com
-Natural ou Intensa aparece embaixo a **Quantidade**, de 0 a 100 % (50 % por
-padrão): quanto o som sai de dentro da cabeça, misturando o som direto com o
-das caixas virtuais.
+**Som envolvente** escolhe Desligado, Suave, Natural ou Intensa, e a linha
+embaixo dos botões diz o que a escolha faz. A **Quantidade** de cada
+escolha fica em Ajustes avançados.
 
 Os **Ajustes rápidos** são Grave, Clareza e **Volume uniforme**, que deixa
 falas baixas e cenas altas num volume parecido (é um compressor). O número
@@ -86,7 +85,7 @@ Os controles aparecem na ordem em que o som passa por eles:
 1. Reforço de grave: frequência e filtrar o grave original.
 2. Clareza.
 3. Estéreo: largura e centro do grave.
-4. Profundidade: modelo de cabeça, abertura e altura.
+4. Profundidade: modelo de cabeça, quantidade, abertura e altura.
 5. Equalizador, que abre a página Equalizador.
 6. Volume e proteção: ganho de entrada, proteção contra estouro, teto de
    saída e recuperação.
@@ -94,13 +93,16 @@ Os controles aparecem na ordem em que o som passa por eles:
 As barras de valor contínuo marcam o valor da otimização em uso, e o número
 delas aceita digitação.
 
-O grupo **Profundidade** tem o **Modelo de cabeça (HRTF)**, a **Abertura** e
-a **Altura** das caixas virtuais. Abertura e Altura param só nos ângulos
-medidos e mostram o ângulo em graus ("47°"). O ângulo vale quando você
-solta a barra, ou meio segundo depois da última seta do teclado; enquanto o
-som carrega no ângulo novo, cerca de um segundo, um indicador gira ao lado
-do número. Com a profundidade em Desligado ou Suave, as duas barras ficam
-indisponíveis e o grupo diz que valem com Natural ou Intensa. O que cada
+O grupo **Profundidade** tem o **Modelo de cabeça (HRTF)**, a
+**Quantidade**, de 0 a 100 % (50 % por padrão), que diz quanto o som sai de
+dentro da cabeça, misturando o som direto com o das caixas virtuais, e a
+**Abertura** e a **Altura** das caixas virtuais. Abertura e Altura param só
+nos ângulos medidos e mostram o ângulo em graus ("47°"). O ângulo vale
+quando você solta a barra, ou meio segundo depois da última seta do
+teclado; enquanto o som carrega no ângulo novo, cerca de um segundo, um
+indicador gira ao lado do número. Com a profundidade em Desligado ou Suave,
+as três barras ficam indisponíveis e o grupo diz que valem com Natural ou
+Intensa. O que cada
 uma faz ao som está em
 [Perfis e presets](perfis-e-presets.md#profundidade).
 
