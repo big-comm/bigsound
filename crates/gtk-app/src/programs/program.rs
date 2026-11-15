@@ -213,6 +213,8 @@ pub(super) struct Program {
     voice: Option<(gtk::ToggleButton, gtk::Label)>,
     keep: gtk::CheckButton,
     keep_label: gtk::Label,
+    /// Why the output button waits while the voice filter plays the stream.
+    filtered_note: gtk::Label,
     /// The stream's `object.serial` and the daemon's name for its program.
     serial: Cell<Option<u64>>,
     program: RefCell<String>,
@@ -364,6 +366,30 @@ fn lead_images(strip: &Strip) -> (gtk::Image, gtk::Image) {
     (icon, cover)
 }
 
+/// The lines under a playing program's strip while Voz acts on it: the
+/// mark that remembers Voz for the program, with its label, and why the
+/// output button waits while the voice filter plays it.
+fn voice_lines(strip: &Strip) -> (gtk::CheckButton, gtk::Label, gtk::Label) {
+    let keep_label = gtk::Label::new(None);
+    let keep = gtk::CheckButton::builder().child(&keep_label).build();
+    let filtered_note = gtk::Label::builder()
+        .label(tr(
+            "With the voice highlighted, it plays on the device in use",
+        ))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["caption", "dim-label", "voice-route"])
+        .build();
+    let below = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .build();
+    below.append(&keep);
+    below.append(&filtered_note);
+    strip.below.append(&below);
+    (keep, keep_label, filtered_note)
+}
+
 impl Program {
     pub(super) fn new(page: &Rc<Programs>, recording: bool) -> Rc<Self> {
         let node = Rc::new(Cell::new(0));
@@ -388,9 +414,7 @@ impl Program {
         }
         strip.set_words(page.words.get());
 
-        let keep_label = gtk::Label::new(None);
-        let keep = gtk::CheckButton::builder().child(&keep_label).build();
-        strip.below.append(&keep);
+        let (keep, keep_label, filtered_note) = voice_lines(&strip);
 
         let program = Rc::new(Program {
             strip,
@@ -412,6 +436,7 @@ impl Program {
             voice,
             keep,
             keep_label,
+            filtered_note,
             serial: Cell::new(None),
             program: RefCell::default(),
             player: RefCell::default(),
@@ -513,13 +538,13 @@ impl Program {
         show_icon(&self.icon, &program_icons(node, player.as_ref()));
         self.show_track(player.as_ref());
         self.show_player(player, name);
-        self.show_route(graph, node, name);
+        let filtered = self.show_route(graph, node, name);
         if self.recording {
             self.show_listening(graph, name);
         } else {
             self.strip.media(detail);
         }
-        self.show_voice(voice, state, name);
+        self.show_voice(voice, state, name, filtered);
         self.updating.set(false);
     }
 
@@ -634,9 +659,10 @@ impl Program {
         self.player.replace(player.map(|player| player.bus));
     }
 
-    /// Voz, as the daemon's `state` has the stream's `voice`, and the mark
-    /// that remembers it for the program `name`.
-    fn show_voice(&self, voice: Option<&VoiceStream>, state: &State, name: &str) {
+    /// Voz, as the daemon's `state` has the stream's `voice`, the mark that
+    /// remembers it for the program `name`, and why the output button waits
+    /// while the stream plays `filtered` through the voice filter.
+    fn show_voice(&self, voice: Option<&VoiceStream>, state: &State, name: &str, filtered: bool) {
         let usable = voice_usable(state);
         let remembered = voice.is_some_and(|voice| state.voice_programs.contains(&voice.program));
         let program = voice.map(|voice| voice.program.clone()).unwrap_or_default();
@@ -660,12 +686,12 @@ impl Program {
             let browser = BROWSERS.contains(&program.as_str());
             let (text, tip) = if browser {
                 (
-                    tr("In every tab of {program}"),
+                    tr("Always highlight the voice in every tab of {program}"),
                     tr("Highlights the voice in every tab of {program}, now and next time"),
                 )
             } else {
                 (
-                    tr("Always in {program}"),
+                    tr("Always highlight the voice in {program}"),
                     tr("Highlights the voice in {program} every time it plays"),
                 )
             };
@@ -674,7 +700,9 @@ impl Program {
                 .set_tooltip_text(Some(&tip.replace("{program}", name)));
             self.keep.set_active(remembered);
         }
-        self.strip.below.set_visible(keeps);
+        self.keep.set_visible(keeps);
+        self.filtered_note.set_visible(filtered);
+        self.strip.below.set_visible(keeps || filtered);
         self.program.replace(program);
     }
 
@@ -690,8 +718,8 @@ impl Program {
     }
 
     /// Where it plays or records from now, on its button, and the menu of
-    /// where else it can.
-    fn show_route(&self, graph: &Graph, node: &Node, name: &str) {
+    /// where else it can; whether it plays through the voice filter.
+    fn show_route(&self, graph: &Graph, node: &Node, name: &str) -> bool {
         let in_use = if self.recording {
             graph.default_source()
         } else {
@@ -734,6 +762,7 @@ impl Program {
         self.chosen
             .replace(pinned.map(|device| device.name.clone()).unwrap_or_default());
         self.ticks();
+        filtered
     }
 
     /// The route button for `place`, where the program `name` plays or

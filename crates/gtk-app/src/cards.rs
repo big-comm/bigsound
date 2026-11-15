@@ -294,8 +294,8 @@ impl Cards {
                 .build(),
             mono: adw::SwitchRow::builder()
                 .title(tr("All outputs in mono"))
-                .tooltip_text(tr(
-                    "Mixes both sides on every output, for whoever hears from one side only",
+                .subtitle(tr(
+                    "Both sides play the same sound; useful for whoever hears with one ear only",
                 ))
                 .build(),
             bluetooth_microphone: adw::SwitchRow::builder()

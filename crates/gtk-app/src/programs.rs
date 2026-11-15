@@ -329,11 +329,11 @@ fn voice_settings() -> VoiceSettings {
     let (header, about) = voice_header();
     group.add(&header);
     let (quality_box, quality) = quality_toggles();
-    let mono = gtk::CheckButton::with_label(&tr("Mono"));
+    let mono = gtk::CheckButton::with_label(&tr("Join both sides"));
     let mono_tip = tr("Joins both sides into one and uses half the processing");
     mono.set_tooltip_text(Some(&mono_tip));
     mono.update_property(&[
-        gtk::accessible::Property::Label(&tr("Mono in the filter")),
+        gtk::accessible::Property::Label(&tr("Join both sides in the filter")),
         gtk::accessible::Property::Description(&mono_tip),
     ]);
     let (intensity_box, intensity) = intensity_line();

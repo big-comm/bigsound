@@ -233,8 +233,8 @@ msgstr "Todos os dispositivos"
 msgid "All outputs in mono"
 msgstr "Todas as saídas em mono"
 
-msgid "Mixes both sides on every output, for whoever hears from one side only"
-msgstr "Junta os dois lados em todas as saídas, para quem ouve de um lado só"
+msgid "Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr "Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só"
 
 msgid "Turn on the Bluetooth microphone by itself"
 msgstr "Ligar o microfone do Bluetooth sozinho"
@@ -1051,8 +1051,8 @@ msgstr "Qualidade do destaque de voz dos programas"
 msgid "Joins both sides into one and uses half the processing"
 msgstr "Junta os dois lados num só e usa metade do processamento"
 
-msgid "Mono in the filter"
-msgstr "Mono no filtro"
+msgid "Join both sides in the filter"
+msgstr "Juntar os dois lados no filtro"
 
 msgid "Intensity of the voice highlighting of the programs"
 msgstr "Intensidade do destaque de voz dos programas"
@@ -1117,14 +1117,14 @@ msgstr "Tocar {program}"
 msgid "Highlight the voice in {program}"
 msgstr "Destacar a voz em {program}"
 
-msgid "In every tab of {program}"
-msgstr "Em todas as abas do {program}"
+msgid "Always highlight the voice in every tab of {program}"
+msgstr "Sempre destacar a voz em todas as abas do {program}"
 
 msgid "Highlights the voice in every tab of {program}, now and next time"
 msgstr "Destaca a voz em todas as abas do {program}, agora e nas próximas vezes"
 
-msgid "Always in {program}"
-msgstr "Sempre no {program}"
+msgid "Always highlight the voice in {program}"
+msgstr "Sempre destacar a voz no {program}"
 
 msgid "Highlights the voice in {program} every time it plays"
 msgstr "Destaca a voz no {program} sempre que ele tocar"
@@ -1354,3 +1354,9 @@ msgstr "Microfone do {device}"
 
 msgid "Use the microphone of {device}"
 msgstr "Usar o microfone do {device}"
+
+msgid "Join both sides"
+msgstr "Juntar os dois lados"
+
+msgid "With the voice highlighted, it plays on the device in use"
+msgstr "Com a voz destacada, toca no aparelho em uso"

@@ -419,6 +419,7 @@ def settings_and_input(run, view, shot):
         return None
 
     view('cards-view')
+    assert accessible('Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só', 'label')
     # Profiles named by what they are for; the technical name stays in the list.
     for profile in ('Perfil de Áudio interno: Alto-falantes e microfone',
                     'Perfil de Dispositivo Bluetooth: Música (melhor som, sem microfone)'):
@@ -605,7 +606,10 @@ def voice_on_program(run, shot, work):
 
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: linked_to('Jogo', 'output-biglinux'), 'the game in the voice filter')
-    wait_for(lambda: accessible('Sempre no Jogo', 'check box'), 'the mark that remembers Voz')
+    wait_for(lambda: accessible('Sempre destacar a voz no Jogo', 'check box'), 'the mark that remembers Voz')
+    # The output button waits while the filter plays the game, and says why.
+    assert accessible('Com a voz destacada, toca no aparelho em uso', 'label'), 'why the output waits'
+    assert accessible('Juntar os dois lados no filtro', 'check box'), 'the filter in mono, in plain words'
     wait_for(lambda: accessible('Ajustes do destaque de voz dos programas', 'list'), 'the filter settings')
     press('Máxima', 'radio button')
     state = work / 'microphone/state.json'

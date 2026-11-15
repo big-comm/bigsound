@@ -220,7 +220,8 @@ microfone, som mais simples)**; numa placa interna, **Alto-falantes e
 microfone**; em qualquer placa, **Desligada (sem som)**. Duas configurações
 do WirePlumber valem para todos os dispositivos:
 
-- **Todas as saídas em mono** (`node.features.audio.mono`).
+- **Todas as saídas em mono** (`node.features.audio.mono`): os dois lados
+  tocam o mesmo som, útil para quem ouve de um ouvido só.
 - **Ligar o microfone do Bluetooth sozinho**
   (`bluetooth.autoswitch-to-headset-profile`).
 

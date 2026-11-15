@@ -21,14 +21,15 @@ aplicativos. Até lá, os botões **Voz** ficam indisponíveis.
 Ligada, **Voz** fica preenchida na cor de destaque e vale para aquele som
 enquanto ele toca. As outras abas do mesmo navegador continuam como estão.
 
-A marca embaixo da faixa ("Sempre no Spotify", "Em todas as abas do
-Chromium") lembra o programa. Todos os sons dele passam pelo filtro, agora e
+A marca embaixo da faixa ("Sempre destacar a voz no Spotify", "Sempre
+destacar a voz em todas as abas do Chromium") lembra o programa. Todos os sons dele passam pelo filtro, agora e
 sempre que ele tocar, inclusive depois de reiniciar o computador. Desmarcar
 esquece o programa. Os programas lembrados ficam em
 `~/.config/bigsound/voice-programs.json`.
 
-Com **Voz** ligada, o programa toca pelo filtro no dispositivo em uso, e o botão de saída fica
-indisponível até você desligá-la.
+Com **Voz** ligada, o programa toca pelo filtro no dispositivo em uso, e o
+botão de saída fica indisponível até você desligá-la; a faixa diz "Com a
+voz destacada, toca no aparelho em uso".
 
 ## Ajustes do filtro
 
@@ -36,7 +37,8 @@ Enquanto algum programa usa o filtro, o grupo **Destacar a voz** mostra os
 ajustes dele, que valem para todos os programas:
 
 - **Qualidade**: Econômica (modelo DFN3) ou Máxima (DPDFNet).
-- **Mono**: o filtro trabalha em mono ou em estéreo.
+- **Juntar os dois lados**: o filtro trabalha em mono, com metade do
+  processamento, ou em estéreo.
 - **Intensidade**: de 0 a 100 %.
 
 O aplicativo de microfone guarda esses ajustes, separados dos ajustes do
