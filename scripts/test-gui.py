@@ -560,6 +560,32 @@ def voice_on_program(run, shot, work):
     return captures
 
 
+def device_format(run, view):
+    """Mais ajustes of the speakers, which the programs play on, reads the
+    format the private session runs them at, as pw-dump has it."""
+    def shown():
+        node = next(o for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Node')
+                    and o['info']['props'].get('node.name') == SINK)
+        found = (node['info']['params'].get('Format') or [None])[0]
+        if not found:
+            return 'Parado'
+        channels = found['channels']
+        parts = [f"{channels} {'canal' if channels == 1 else 'canais'}"]
+        if found.get('rate'):
+            parts.append(f"{found['rate'] / 1000:.3f}".rstrip('0').rstrip('.').replace('.', ',') + ' kHz')
+        return ', '.join([*parts, found['format']])
+
+    def matched():
+        text = shown()
+        return text if accessible(f'Formato do som de Alto-falantes: {text}', 'label') else None
+
+    view('output-view')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    expected = wait_for(matched, "the speakers' format")
+    assert expected != 'Parado', 'the speakers play, so they run at a format'
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+
+
 class Gui:
     """The app in the private session: commands, page views and captures."""
 
@@ -811,6 +837,7 @@ def main(args):
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui.run, gui.shot, work)
+            device_format(gui.run, gui.view)
             check_captures(gui, captures, daemon, app, work)
         except Exception:
             for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log']:

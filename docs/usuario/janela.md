@@ -164,7 +164,10 @@ uma nota leva à **Proteção contra estouro**.
   canal tem **Testar**: um som de um segundo só naquele canal, que passa
   pelo processamento.
 - **Mais ajustes** abre o conector, o atraso extra (−500 a 500 ms) e, no
-  HDMI ou S/PDIF, os formatos que o aparelho decodifica.
+  HDMI ou S/PDIF, os formatos que o aparelho decodifica. Embaixo, só para
+  ler, o **Formato do som** em que o PipeWire abriu o aparelho, como "2
+  canais, 48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
+  "Parado". Entrada tem a mesma linha.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
 
 **Entrada** lista as entradas com os mesmos controles:

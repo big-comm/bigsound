@@ -1222,3 +1222,17 @@ msgstr "O perfil de chamada {profile} toca em qualidade baixa"
 
 msgid "Its profile {profile} is unavailable: nothing is plugged in for it"
 msgstr "O perfil {profile} está indisponível: não há nada ligado para ele"
+
+msgid "Sound format"
+msgstr "Formato do som"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} canal"
+msgstr[1] "{count} canais"
+
+msgid "More settings: sound format"
+msgstr "Mais ajustes: formato do som"
+
+msgid "Sound format of {device}: {format}"
+msgstr "Formato do som de {device}: {format}"

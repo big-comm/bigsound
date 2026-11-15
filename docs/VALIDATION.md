@@ -416,7 +416,9 @@ media line (title, artist and album), the local cover shown and an http one
 refused, previous, play/pause and next reaching the player, the strip wider
 than the old 600 px page, and Voz: the game linked to the filter sink, the
 remember mark, the filter's quality written and shown back, Voz turned off
-and on again with its button, and the game out of the filter. It also checks window/daemon survival, distinct views, profile
+and on again with its button, and the game out of the filter. With the
+programs playing, the speakers' Mais ajustes reads the format their node
+runs at in `pw-dump`. It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 
