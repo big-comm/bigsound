@@ -43,6 +43,9 @@ impl Microphone {
             .label(tr("Use this microphone"))
             .valign(gtk::Align::Center)
             .build();
+        // Named after the headphones in `show`: a button names itself after
+        // its label by a relation, which outranks a label.
+        turn_on.reset_relation(gtk::AccessibleRelation::LabelledBy);
         row.add_suffix(&turn_on);
         let microphone = Rc::new(Microphone {
             card: Cell::new(0),
