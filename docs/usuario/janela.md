@@ -65,9 +65,13 @@ preset se perdem e não há como desfazer.
 **Som com profundidade** escolhe Desligado, Suave, Natural ou Intensa. Com
 Natural ou Intensa aparece embaixo a **Quantidade**, de 0 a 100 % (50 % por
 padrão): quanto o som sai de dentro da cabeça, misturando o som direto com o
-das caixas virtuais. Os **Ajustes rápidos** são Grave, Clareza e Volume uniforme. Cada
-barra marca o valor da otimização em uso, e o número ao lado aceita
-digitação.
+das caixas virtuais.
+
+Os **Ajustes rápidos** são Grave, Clareza e **Volume uniforme**, que deixa
+falas baixas e cenas altas num volume parecido (é um compressor). O número
+de cada um vai de 0 a 100 e diz quanto do efeito entra; não é uma
+porcentagem do volume. Cada barra marca o valor da otimização em uso, e o
+número ao lado aceita digitação.
 
 Com o processamento desligado, a otimização e a profundidade ficam
 indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em

@@ -945,9 +945,6 @@ msgstr "Quantidade de profundidade"
 msgid "Quick adjustments"
 msgstr "Ajustes rápidos"
 
-msgid "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there."
-msgstr "Grave e Clareza recriam o que a caixa não toca; o equalizador só muda o que já existe."
-
 # === Slider titles ===
 msgid "Bass"
 msgstr "Grave"
@@ -961,8 +958,8 @@ msgstr "Vozes e detalhes mais nítidos"
 msgid "Even volume"
 msgstr "Volume uniforme"
 
-msgid "Keeps ads and loud scenes from shouting"
-msgstr "Evita que anúncios e cenas gritem"
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "Um compressor: evita que anúncios e cenas gritem"
 
 msgid "Equalizer, protection and other detailed controls"
 msgstr "Equalizador, proteção e outros controles detalhados"
@@ -1294,3 +1291,6 @@ msgstr "O que toca em {device} (sem os ajustes do BigSound)"
 
 msgid "without BigSound's adjustments"
 msgstr "sem os ajustes do BigSound"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "Deixa falas baixas e cenas altas num volume parecido"

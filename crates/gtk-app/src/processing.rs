@@ -237,9 +237,6 @@ fn amount_row(controls: &Controls, depth: &adw::ToggleGroup) -> (adw::Preference
 fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) {
     let quick = adw::PreferencesGroup::builder()
         .title(tr("Quick adjustments"))
-        .description(tr(
-            "Bass and Clarity recreate what the speaker does not play; the equalizer only changes what is already there.",
-        ))
         .build();
     let mut scales = Vec::new();
     for (spec, tooltip) in [
@@ -255,9 +252,14 @@ fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) 
             ),
             None,
         ),
+        // The word compressor only in the tooltip, for whoever knows it.
         (
-            Spec::amount("bigloud:amount", n("Even volume"), ""),
-            Some(tr("Keeps ads and loud scenes from shouting")),
+            Spec::amount(
+                "bigloud:amount",
+                n("Even volume"),
+                n("Brings quiet speech and loud scenes to a similar volume"),
+            ),
+            Some(tr("A compressor: keeps ads and loud scenes from shouting")),
         ),
     ] {
         let slider = controls.slider(spec, gtk::Orientation::Horizontal, true);

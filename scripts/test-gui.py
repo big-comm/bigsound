@@ -719,6 +719,8 @@ def processing_pages(gui, work):
     # The status card is read with its state word and the device, as shown.
     wait_for(lambda: accessible('Estado do processamento', 'list item').get_description()
              == 'Nada tocando agora: Alto-falantes · Realtek ALC257', 'the status card described')
+    # Volume uniforme says what it does; "compressor" only in its tooltip.
+    assert accessible('Deixa falas baixas e cenas altas num volume parecido', 'label', showing=False)
     captures = [shot('processing')]
     view('advanced-view')
     captures.append(shot('advanced'))
