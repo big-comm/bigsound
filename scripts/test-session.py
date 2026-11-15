@@ -389,7 +389,12 @@ def check_faults_and_doctor(s):
     packaged = any(Path('/usr/share', name).exists() for name in (
         'wireplumber/wireplumber.conf.d/80-bigsound.conf', 'wireplumber/scripts/bigsound/processing.lua',
         'wireplumber/scripts/bigsound/voice-cleanup.lua'))
-    for line in ('ok       plugins: 6 load and describe their labels',
+    # The private server's version, as the header names it.
+    pipewire = s.run('pipewire', '--version').split()[-1]
+    assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
+    for line in (f', PipeWire {pipewire}, WirePlumber ',
+                 '\nsystem   ',
+                 'ok       plugins: 6 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',

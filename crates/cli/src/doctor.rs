@@ -1,5 +1,6 @@
 //! `bigsound doctor`: read-only checks of what makes BigSound process the
-//! sound, one line each, `ok` or `problem`.
+//! sound, one line each, `ok` or `problem`, under two lines naming the
+//! versions and the system, so the output is a support report as it is.
 
 // allow-noisy-log: the report of `bigsound doctor` is its output.
 
@@ -559,11 +560,74 @@ fn check_files(report: &mut Report) -> Option<PathBuf> {
     drop_in
 }
 
+/// What `PRETTY_NAME` says in an os-release file, without its quotes.
+fn pretty_name(os_release: &str) -> Option<String> {
+    let value = os_release
+        .lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))?
+        .trim();
+    let unquoted = ['"', '\'']
+        .iter()
+        .find_map(|quote| value.strip_prefix(*quote)?.strip_suffix(*quote))
+        .unwrap_or(value);
+    Some(printable(unquoted)).filter(|name| !name.is_empty())
+}
+
+/// The versions of PipeWire and WirePlumber in `dump`: the server's core
+/// and WirePlumber's client.
+fn versions(dump: &[serde_json::Value]) -> (Option<String>, Option<String>) {
+    let mut pipewire = None;
+    let mut wireplumber = None;
+    for object in dump {
+        let props = &object["info"]["props"];
+        match object["type"].as_str() {
+            Some("PipeWire:Interface:Core") => {
+                pipewire = object["info"]["version"].as_str().map(printable);
+            }
+            Some("PipeWire:Interface:Client")
+                if props["application.process.binary"] == "wireplumber" =>
+            {
+                wireplumber = props["application.version"].as_str().map(printable);
+            }
+            _ => {}
+        }
+    }
+    (pipewire, wireplumber)
+}
+
+/// What a support request needs before any check: the versions of BigSound,
+/// PipeWire and WirePlumber, the system and the desktop.
+fn print_header(report: &mut Report, dump: Option<&[serde_json::Value]>) {
+    let unknown = || String::from("unknown");
+    let (pipewire, wireplumber) = dump.map(versions).unwrap_or_default();
+    report.print(format!(
+        "version  BigSound {}, PipeWire {}, WirePlumber {}",
+        env!("CARGO_PKG_VERSION"),
+        pipewire.unwrap_or_else(unknown),
+        wireplumber.unwrap_or_else(unknown)
+    ));
+    let read = |path: &str| std::fs::read_to_string(path).ok();
+    let system = read("/etc/os-release")
+        .or_else(|| read("/usr/lib/os-release"))
+        .and_then(|text| pretty_name(&text))
+        .unwrap_or_else(unknown);
+    let kernel = read("/proc/sys/kernel/osrelease")
+        .map(|release| printable(release.trim()))
+        .unwrap_or_else(unknown);
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .map(|desktop| printable(&desktop))
+        .unwrap_or_else(|_| unknown());
+    report.print(format!(
+        "system   {system}, Linux {kernel}, desktop {desktop}"
+    ));
+}
+
 /// Runs every check; fails once one found a problem.
 pub async fn run() -> ExitCode {
     let mut report = Report::default();
-    let drop_in = check_files(&mut report);
     let dump = pw_dump();
+    print_header(&mut report, dump.as_deref().ok());
+    let drop_in = check_files(&mut report);
     if let Err(e) = &dump {
         report.problem(e);
     }
@@ -760,6 +824,25 @@ mod tests {
         ];
         for (maps, expected) in cases {
             assert_eq!(spa_plugin_dir(&maps), expected.map(PathBuf::from), "{maps}");
+        }
+    }
+
+    /// Oracle: os-release(5), whose values may be quoted either way.
+    #[test]
+    fn system_name_from_os_release() {
+        let cases = [
+            (
+                "NAME=\"BigLinux\"\nPRETTY_NAME=\"BigLinux 2026\"\n",
+                Some("BigLinux 2026"),
+            ),
+            ("PRETTY_NAME='Arch Linux'", Some("Arch Linux")),
+            ("PRETTY_NAME=Arch", Some("Arch")),
+            ("PRETTY_NAME=\"\"", None),
+            ("PRETTY_NAME=\"a\u{1b}]52;c;bad\u{7}\"", Some("a]52;c;bad")),
+            ("NAME=Arch", None),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(pretty_name(text).as_deref(), expected, "{text:?}");
         }
     }
 }
