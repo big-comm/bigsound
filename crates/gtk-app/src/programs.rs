@@ -9,7 +9,7 @@ use crate::client::{send, Client};
 use crate::controls::{number_label, text, typed_number, Unit};
 use crate::daemon::{Command, State};
 use crate::mixer::{Strip, Write};
-use crate::mpris::Players;
+use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
@@ -600,15 +600,7 @@ impl Programs {
             (&self.playing_strips, &playing, &sections[0]),
             (&self.recording_strips, &recording, &sections[1]),
         ] {
-            let players: Vec<_> = nodes
-                .iter()
-                .map(|node| {
-                    node.process_id.and_then(|pid| {
-                        self.players
-                            .of_process(pid, node.media_name.as_deref().unwrap_or_default())
-                    })
-                })
-                .collect();
+            let players: Vec<_> = nodes.iter().map(|node| self.player_of(node)).collect();
             let titles = numbered(
                 nodes
                     .iter()
@@ -728,14 +720,24 @@ impl Programs {
                         .voice_streams
                         .iter()
                         .any(|stream| Some(stream.serial) == node.serial && stream.cleaned);
-                    let name = program_name(node);
-                    if voiced && !cleaned.contains(&name) {
+                    if !voiced {
+                        continue;
+                    }
+                    let name = program_name(node, self.player_of(node).as_ref());
+                    if !cleaned.contains(&name) {
                         cleaned.push(name);
                     }
                 }
             }
         }
         cleaned
+    }
+
+    /// The media player of the program playing `node`, if one matches.
+    fn player_of(&self, node: &Node) -> Option<Player> {
+        let pid = node.process_id?;
+        self.players
+            .of_process(pid, node.media_name.as_deref().unwrap_or_default())
     }
 
     /// Follow the media players while the page is in view.

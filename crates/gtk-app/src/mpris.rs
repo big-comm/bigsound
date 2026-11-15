@@ -1,5 +1,6 @@
-//! What media players say they play, over MPRIS: the title and artist,
-//! whether it is paused, and play/pause, for the strips of Programas.
+//! What media players say they play, over MPRIS: the title, artist, album
+//! and cover, whether it is paused, what the player calls itself and its
+//! icon, and play/pause, previous and next, for the strips of Programas.
 //!
 //! Followed only while Programas is in view: [`Players::follow`] subscribes
 //! to players coming and going and to their changes, and drops the
@@ -8,7 +9,8 @@
 
 // allow-noisy-log: failures go to stderr, which the session sends to the journal.
 
-use gtk::glib;
+use gtk::prelude::*;
+use gtk::{gio, glib};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::future::poll_fn;
@@ -21,11 +23,17 @@ use zbus::{MatchRule, MessageStream, OwnedVariant};
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+/// The interface of the player as a program: `Identity`, `DesktopEntry`.
+const ROOT: &str = "org.mpris.MediaPlayer2";
 /// Most players followed; each costs a few calls when it appears.
 const PLAYERS_LIMIT: usize = 64;
 /// How long a title or an artist shown can be: they come from any program
 /// on the session bus.
 const TEXT_LIMIT: usize = 200;
+/// How long an `mpris:artUrl` kept can be: a local path, percent-encoded.
+const ART_URL_LIMIT: usize = 8192;
+/// How long a desktop entry's name looked up can be.
+const DESKTOP_ENTRY_LIMIT: usize = 255;
 /// How many parents up a stream's process is looked for: a browser plays
 /// from a child of the process that publishes its player.
 const ANCESTRY: usize = 6;
@@ -38,7 +46,37 @@ pub struct Player {
     pub pid: u32,
     pub title: String,
     pub artist: String,
+    pub album: String,
+    /// `mpris:artUrl` as sent; empty when it was longer than
+    /// [`ART_URL_LIMIT`] or held a control character.
+    pub art_url: String,
     pub playing: bool,
+    /// Whether Previous and Next act: `CanGoPrevious`, `CanGoNext`.
+    pub can_go_previous: bool,
+    pub can_go_next: bool,
+    /// What the player calls itself: `Identity`.
+    pub identity: String,
+    /// The theme icon of its desktop entry, `DesktopEntry`.
+    pub icon: String,
+}
+
+/// What a strip asks of its player.
+#[derive(Clone, Copy, Debug)]
+pub enum Control {
+    PlayPause,
+    Previous,
+    Next,
+}
+
+impl Control {
+    /// The method of the Player interface that does it.
+    fn member(self) -> &'static str {
+        match self {
+            Control::PlayPause => "PlayPause",
+            Control::Previous => "Previous",
+            Control::Next => "Next",
+        }
+    }
 }
 
 /// One line of text from another program, without control characters.
@@ -51,15 +89,60 @@ fn line(text: &str) -> String {
         .to_owned()
 }
 
+/// The string property `name` of `properties`, if it is one.
+fn string_property<'a>(
+    properties: &'a HashMap<String, OwnedVariant>,
+    name: &str,
+) -> Option<&'a str> {
+    properties
+        .get(name)
+        .and_then(|value| <&str>::try_from(value).ok())
+}
+
+/// A desktop entry's name as a player gives it, if it can be one: a
+/// desktop file id without its `.desktop`.
+fn desktop_entry(name: &str) -> Option<&str> {
+    let valid = !name.is_empty()
+        && name.len() <= DESKTOP_ENTRY_LIMIT
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    valid.then_some(name)
+}
+
+/// The theme icon of the installed desktop entry `entry`. Reads the
+/// desktop files: off the main loop.
+fn desktop_icon(entry: &str) -> Option<String> {
+    let id = format!("{entry}.desktop");
+    let app = gio::AppInfo::all()
+        .into_iter()
+        .find(|app| app.id().is_some_and(|each| each == id))?;
+    let icon = app.icon()?.downcast::<gio::ThemedIcon>().ok()?;
+    icon.names().first().map(|name| line(name))
+}
+
 impl Player {
-    /// Take in what `Metadata` and `PlaybackStatus` say, from `GetAll` or a
-    /// `PropertiesChanged`.
+    /// Take in what the Player interface's `Metadata`, `PlaybackStatus`,
+    /// `CanGoPrevious` and `CanGoNext`, and the root interface's
+    /// `Identity`, say, from `GetAll` or a `PropertiesChanged`.
     fn apply(&mut self, properties: &HashMap<String, OwnedVariant>) {
-        if let Some(status) = properties
-            .get("PlaybackStatus")
-            .and_then(|status| <&str>::try_from(status).ok())
-        {
+        if let Some(status) = string_property(properties, "PlaybackStatus") {
             self.playing = status == "Playing";
+        }
+        for (name, can) in [
+            ("CanGoPrevious", &mut self.can_go_previous),
+            ("CanGoNext", &mut self.can_go_next),
+        ] {
+            if let Some(value) = properties
+                .get(name)
+                .and_then(|value| bool::try_from(value).ok())
+            {
+                *can = value;
+            }
+        }
+        if let Some(identity) = string_property(properties, "Identity") {
+            self.identity = line(identity);
         }
         let Some(metadata) = properties
             .get("Metadata")
@@ -81,6 +164,13 @@ impl Player {
                 .or_else(|| Vec::<String>::try_from(artist.try_clone().ok()?).ok())
         });
         self.artist = line(&artists.unwrap_or_default().join(", "));
+        self.album = string_property(&metadata, "xesam:album")
+            .map(line)
+            .unwrap_or_default();
+        self.art_url = string_property(&metadata, "mpris:artUrl")
+            .filter(|url| url.len() <= ART_URL_LIMIT && !url.chars().any(char::is_control))
+            .unwrap_or_default()
+            .to_owned();
     }
 }
 
@@ -163,24 +253,33 @@ impl Players {
         None
     }
 
-    /// Ask the player on `bus` to play or pause.
-    pub fn play_pause(&self, bus: &str) {
+    /// Ask the player on `bus` to play or pause, or go to the previous or
+    /// the next track.
+    pub fn control(&self, bus: &str, control: Control) {
         let Some(connection) = self.connection.borrow().clone() else {
             return;
         };
         let bus = bus.to_owned();
         glib::spawn_future_local(async move {
             let called = connection
-                .call_method(Some(bus.as_str()), PATH, Some(PLAYER), "PlayPause", &())
+                .call_method(
+                    Some(bus.as_str()),
+                    PATH,
+                    Some(PLAYER),
+                    control.member(),
+                    &(),
+                )
                 .await;
             if let Err(error) = called {
-                eprintln!("bigsound-app: {bus} did not play or pause: {error}");
+                eprintln!("bigsound-app: {bus} did not take {control:?}: {error}");
             }
         });
     }
 }
 
-/// Read one player: who owns `bus`, its process and its state.
+/// Read one player: who owns `bus`, its process, its state, what it calls
+/// itself and its icon. A player without the root interface's properties
+/// is still followed, unnamed.
 async fn read_player(
     connection: &zbus::Connection,
     dbus: &zbus::fdo::DBusProxy<'_>,
@@ -189,11 +288,12 @@ async fn read_player(
     let name = zbus::names::BusName::try_from(bus)?;
     let owner = dbus.get_name_owner(name.clone()).await?;
     let pid = dbus.get_connection_unix_process_id(name).await?;
-    let properties = zbus::fdo::PropertiesProxy::builder(connection)
+    let proxy = zbus::fdo::PropertiesProxy::builder(connection)
         .destination(bus)
         .path(PATH)
         .build()
-        .await?
+        .await?;
+    let properties = proxy
         .get_all(zbus::names::InterfaceName::from_static_str_unchecked(
             PLAYER,
         ))
@@ -204,6 +304,21 @@ async fn read_player(
         ..Player::default()
     };
     player.apply(&properties);
+    match proxy
+        .get_all(zbus::names::InterfaceName::from_static_str_unchecked(ROOT))
+        .await
+    {
+        Ok(root) => {
+            player.apply(&root);
+            if let Some(entry) = string_property(&root, "DesktopEntry").and_then(desktop_entry) {
+                let entry = entry.to_owned();
+                if let Ok(Some(icon)) = gio::spawn_blocking(move || desktop_icon(&entry)).await {
+                    player.icon = icon;
+                }
+            }
+        }
+        Err(error) => eprintln!("bigsound-app: media player {bus} has no name: {error}"),
+    }
     Ok((owner.to_string(), player))
 }
 
@@ -265,7 +380,7 @@ fn apply_change(players: &Players, message: &zbus::Message) -> bool {
     else {
         return false;
     };
-    if interface != PLAYER {
+    if interface != PLAYER && interface != ROOT {
         return false;
     }
     let mut list = players.players.borrow_mut();
@@ -363,6 +478,80 @@ mod tests {
     fn untrusted_text_is_one_line() {
         assert_eq!(line(" Song\n\u{1b}[31mred\t "), "Song  [31mred");
         assert_eq!(line(&"x".repeat(500)).len(), TEXT_LIMIT);
+    }
+
+    fn variant(value: impl Into<zbus::Variant<'static>>) -> OwnedVariant {
+        OwnedVariant::try_from(value.into()).expect("a plain value converts")
+    }
+
+    #[test]
+    fn player_properties_read() {
+        // The fields of the MPRIS 2.2 specification, as a player sends them.
+        let metadata: HashMap<String, OwnedVariant> = [
+            ("xesam:title", variant("Song\n")),
+            ("xesam:artist", variant(vec!["A", "B"])),
+            ("xesam:album", variant("Album\u{1b}")),
+            ("mpris:artUrl", variant("file:///music/cover%20art.png")),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect();
+        let properties: HashMap<String, OwnedVariant> = [
+            ("PlaybackStatus", variant("Paused")),
+            ("CanGoPrevious", variant(false)),
+            ("CanGoNext", variant(true)),
+            ("Identity", variant("Player\tOne")),
+            ("Metadata", variant(metadata)),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect();
+        let mut player = Player {
+            playing: true,
+            can_go_previous: true,
+            ..Player::default()
+        };
+        player.apply(&properties);
+        assert_eq!(
+            player,
+            Player {
+                title: "Song".to_owned(),
+                artist: "A, B".to_owned(),
+                album: "Album".to_owned(),
+                art_url: "file:///music/cover%20art.png".to_owned(),
+                can_go_next: true,
+                identity: "Player One".to_owned(),
+                ..Player::default()
+            }
+        );
+    }
+
+    #[test]
+    fn art_url_refused() {
+        for url in ["x".repeat(ART_URL_LIMIT + 1), "file:///a\nb.png".to_owned()] {
+            let metadata = HashMap::from([("mpris:artUrl".to_owned(), variant(url))]);
+            let properties = HashMap::from([("Metadata".to_owned(), variant(metadata))]);
+            let mut player = Player::default();
+            player.apply(&properties);
+            assert_eq!(player.art_url, "");
+        }
+    }
+
+    #[test]
+    fn desktop_entry_names() {
+        for (name, valid) in [
+            ("org.gnome.Lollypop", true),
+            ("vlc", true),
+            ("my_player-2", true),
+            ("", false),
+            (".hidden", false),
+            ("../evil", false),
+            ("a/b", false),
+            ("spaced name", false),
+        ] {
+            assert_eq!(desktop_entry(name).is_some(), valid, "{name}");
+        }
+        assert!(desktop_entry(&"a".repeat(DESKTOP_ENTRY_LIMIT + 1)).is_none());
     }
 
     #[test]
