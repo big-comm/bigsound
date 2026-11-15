@@ -1,23 +1,22 @@
 //! The mixer strip: the one row every volume of the app is drawn with.
 //!
-//! Line 1 names what it is, its state and its tools; line 2 is mute, the
-//! volume with the sound arriving drawn inside it, and the typed percentage.
-//! Under them, when they apply: the note above 100 %, one line per channel,
-//! and what the page adds (a prompt, the device's further settings).
+//! Line 1 names what it is, its state and its tools; under it, when the page
+//! gives one, what it plays; then mute, the volume with the sound arriving
+//! drawn inside it, and the typed percentage. Under them, when they apply:
+//! the note above 100 %, one line per channel, and what the page adds (a
+//! prompt, the device's further settings).
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::tr;
 use bigsound_audio::{channel_abbreviation, Volume};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use level::Band;
 use std::cell::{Cell, RefCell};
-use std::f64::consts::{FRAC_PI_2, PI};
 use std::rc::{Rc, Weak};
 
-pub const MAX: f64 = Volume::MAX_PERCENT;
+mod level;
 
-/// How fast the drawn level catches up with the reading, per second: the
-/// 150 ms ease of Plasma's volume applet, as an exponential chase.
-const CATCH_UP: f64 = 8.0;
+pub const MAX: f64 = Volume::MAX_PERCENT;
 
 /// A percentage of PipeWire's cubic volume in decibels: 60·log10(v).
 pub fn decibels(percent: f64) -> String {
@@ -118,141 +117,6 @@ pub fn on_release(scale: &gtk::Scale, released: impl Fn() + 'static) {
             {
                 released();
             }
-        });
-    }
-}
-
-/// The sound arriving now, drawn over the volume as one lighter bar.
-///
-/// The shape of BigDesktop's applet: the volume's own rounded groove drawn
-/// again one tint lighter, never past the handle (its width is the level
-/// times the handle's position), chasing each reading over a few frames and
-/// absent at silence. Readings arrive only while a page shows the strip, and
-/// the tick callback that animates them removes itself once the bar reaches
-/// the reading, so nothing runs while nothing plays.
-struct Band {
-    area: gtk::DrawingArea,
-    shown: Cell<f64>,
-    target: Cell<f64>,
-    animating: Cell<bool>,
-    /// The frame time of the last step, in microseconds; 0 before the first.
-    last: Cell<i64>,
-}
-
-impl Band {
-    fn new(scale: &gtk::Scale) -> Rc<Self> {
-        let band = Rc::new(Band {
-            area: gtk::DrawingArea::builder()
-                .css_classes(["level"])
-                // The handle under it takes the drag.
-                .can_target(false)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-            shown: Cell::new(0.0),
-            target: Cell::new(0.0),
-            animating: Cell::new(false),
-            last: Cell::new(0),
-        });
-        {
-            // Weak: the draw function holds the scale.
-            let area = band.area.downgrade();
-            scale.connect_value_changed(move |_| {
-                if let Some(area) = area.upgrade() {
-                    area.queue_draw();
-                }
-            });
-        }
-        let (scale, weak) = (scale.clone(), Rc::downgrade(&band));
-        band.area.set_draw_func(move |area, cr, _, _| {
-            if let Some(band) = weak.upgrade() {
-                band.draw(&scale, area, cr);
-            }
-        });
-        band
-    }
-
-    /// Draw the bar over the groove of `scale`, up to the level shown.
-    fn draw(&self, scale: &gtk::Scale, area: &gtk::DrawingArea, cr: &gtk::cairo::Context) {
-        let reached = self.shown.get();
-        if reached <= 0.005 {
-            return;
-        }
-        // The trough, not the scale: the scale's allocation includes the
-        // room the handle overhangs.
-        let Some(trough) = node_named(scale.first_child(), "trough") else {
-            return;
-        };
-        let Some(groove) = trough.compute_bounds(area) else {
-            return;
-        };
-        let left = f64::from(groove.x());
-        let filled = node_named(trough.first_child(), "slider")
-            .and_then(|handle| handle.compute_bounds(area))
-            .map_or(left + f64::from(groove.width()), |handle| {
-                f64::from(handle.x()) + f64::from(handle.width()) / 2.0
-            });
-        let thickness = f64::from(groove.height());
-        let radius = thickness / 2.0;
-        let width = (filled - left) * reached;
-        if width <= thickness {
-            return;
-        }
-        let top = f64::from(groove.y());
-        cr.new_sub_path();
-        cr.arc(
-            left + radius,
-            top + radius,
-            radius,
-            FRAC_PI_2,
-            PI + FRAC_PI_2,
-        );
-        cr.arc(
-            left + width - radius,
-            top + radius,
-            radius,
-            PI + FRAC_PI_2,
-            FRAC_PI_2,
-        );
-        cr.close_path();
-        let colour = area.color();
-        cr.set_source_rgba(
-            f64::from(colour.red()),
-            f64::from(colour.green()),
-            f64::from(colour.blue()),
-            f64::from(colour.alpha()),
-        );
-        let _ = cr.fill();
-    }
-
-    /// Chase `level` (0 to 1 of the handle's position) from what is drawn.
-    fn set(self: &Rc<Self>, level: f64) {
-        self.target.set(level);
-        if self.animating.get() || (self.shown.get() - level).abs() < 0.005 {
-            return;
-        }
-        self.animating.set(true);
-        self.last.set(0);
-        let weak = Rc::downgrade(self);
-        self.area.add_tick_callback(move |area, clock| {
-            let Some(band) = weak.upgrade() else {
-                return glib::ControlFlow::Break;
-            };
-            let now = clock.frame_time();
-            let elapsed = match band.last.replace(now) {
-                0 => 1.0 / 60.0,
-                last => (now - last) as f64 / 1e6,
-            };
-            let target = band.target.get();
-            let shown = band.shown.get();
-            let next = shown + (target - shown) * (1.0 - (-CATCH_UP * elapsed).exp());
-            area.queue_draw();
-            if (next - target).abs() < 0.005 {
-                band.shown.set(target);
-                band.animating.set(false);
-                return glib::ControlFlow::Break;
-            }
-            band.shown.set(next);
-            glib::ControlFlow::Continue
         });
     }
 }
@@ -394,6 +258,16 @@ pub fn tool(icon: &str, word: &str, word_first: bool) -> (gtk::ToggleButton, gtk
     (button, label)
 }
 
+/// What a strip plays, under its name: hidden until the page gives it.
+fn media_line() -> gtk::Label {
+    gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .visible(false)
+        .css_classes(["dim-label", "strip-media"])
+        .build()
+}
+
 /// "In use", beside the name of the device in use.
 fn in_use_tag() -> gtk::Label {
     gtk::Label::builder()
@@ -467,6 +341,8 @@ pub struct Strip {
     /// The name without the detail, as `name` holds both.
     name_text: RefCell<String>,
     head: gtk::Box,
+    /// What it plays, on a line of its own under the name.
+    media: gtk::Label,
     pub tag: gtk::Label,
     pub tools: gtk::Box,
     pub split: gtk::ToggleButton,
@@ -515,6 +391,7 @@ impl Strip {
                 .build(),
             name_text: RefCell::default(),
             head: gtk::Box::builder().spacing(6).build(),
+            media: media_line(),
             tag: in_use_tag(),
             tools: gtk::Box::builder()
                 .spacing(2)
@@ -552,8 +429,8 @@ impl Strip {
         strip
     }
 
-    /// Lay the parts out: the lead beside the name line and the volume
-    /// line, then the hint, the channels, the note above 100 %, the page's
+    /// Lay the parts out: the lead beside the name line, the media line and
+    /// the volume line, then the hint, the channels, the note above 100 %, the page's
     /// line, and the details under them all.
     fn assemble(&self) {
         self.tools.append(&self.split);
@@ -569,13 +446,14 @@ impl Strip {
             .column_spacing(12)
             .css_classes(["strip-grid"])
             .build();
-        grid.attach(&self.lead, 0, 0, 1, 2);
+        grid.attach(&self.lead, 0, 0, 1, 3);
         grid.attach(&self.head, 1, 0, 1, 1);
-        grid.attach(&line, 1, 1, 1, 1);
-        grid.attach(&self.main.hint, 1, 2, 1, 1);
-        grid.attach(&self.channels, 1, 3, 1, 1);
-        grid.attach(&self.over, 1, 4, 1, 1);
-        grid.attach(&self.below, 1, 5, 1, 1);
+        grid.attach(&self.media, 1, 1, 1, 1);
+        grid.attach(&line, 1, 2, 1, 1);
+        grid.attach(&self.main.hint, 1, 3, 1, 1);
+        grid.attach(&self.channels, 1, 4, 1, 1);
+        grid.attach(&self.over, 1, 5, 1, 1);
+        grid.attach(&self.below, 1, 6, 1, 1);
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["strip"])
@@ -663,6 +541,26 @@ impl Strip {
         self.main
             .name(&tr("Volume of {name}").replace("{name}", label));
         self.name_lines();
+    }
+
+    /// What the strip plays, `text`, on its own line under the name, cut at
+    /// the end with the whole of it in its tooltip and in the row's
+    /// accessible description; no line for the empty text.
+    pub fn media(&self, text: &str) {
+        if self.media.text() == text {
+            return;
+        }
+        self.media.set_text(text);
+        self.media.set_visible(!text.is_empty());
+        if text.is_empty() {
+            self.media.set_tooltip_text(None);
+            self.row
+                .reset_property(gtk::AccessibleProperty::Description);
+        } else {
+            self.media.set_tooltip_text(Some(text));
+            self.row
+                .update_property(&[gtk::accessible::Property::Description(text)]);
+        }
     }
 
     pub fn name(&self) -> String {

@@ -1,18 +1,22 @@
 //! One program in Programas: a playing or recording stream as a mixer strip.
-//! Its tools are play/pause when a media player matches it, where it plays
+//! Its lead is the program's icon, or the cover of what its media player
+//! plays when the player names a local file for it. Its tools are previous,
+//! play/pause and next when a media player matches it, where it plays
 //! (or records from), Voz on a playing one and Canais; with Voz on, the mark
 //! under it remembers Voz for the program, and it stays while the program
 //! is remembered.
+use super::cover::Covers;
 use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
 use crate::audio::Audio;
 use crate::client::send;
 use crate::daemon::{Command, State, VoiceStream};
 use crate::mixer::{self, Strip, Write};
-use crate::mpris::Player;
+use crate::mpris::{Control, Player};
 use crate::naming::{icon, naming, show_icon, Naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -33,11 +37,55 @@ const BROWSERS: [&str; 12] = [
     "zen",
 ];
 
+/// The side of a program's icon or cover, in logical pixels.
+const LEAD_SIZE: i32 = 40;
+
+/// The track whose cover a strip shows or waits for: its player, the
+/// cover's URI, its title and album.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Track {
+    bus: String,
+    url: String,
+    title: String,
+    album: String,
+}
+
 /// Chromium's name for every tab's stream, which says nothing.
 const GENERIC_MEDIA: &str = "Playback";
 
-/// What a program is called: the name it gives itself, else the node's.
-pub(super) fn program_name(node: &Node) -> String {
+/// Names a stream gives that say which engine plays it, not which program:
+/// every Electron and CEF program plays as Chromium.
+const ENGINE_NAMES: [&str; 1] = ["Chromium"];
+
+/// Whether the media player `player` names the program better than its
+/// stream `node` does: the stream gives no name of its own, or its binary's
+/// as it is on disk ("spotify", not "Firefox"), or an engine's, and the
+/// player gives one.
+pub(super) fn player_names(node: &Node, player: Option<&Player>) -> bool {
+    if player.is_none_or(|player| player.identity.is_empty()) {
+        return false;
+    }
+    let Some(name) = node
+        .app_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    else {
+        return true;
+    };
+    ENGINE_NAMES.contains(&name)
+        || node
+            .app_binary
+            .as_deref()
+            .is_some_and(|binary| binary == name)
+}
+
+/// What a program is called: the name it gives itself, else its media
+/// player's when the stream's says nothing of the program, else the node's.
+pub(super) fn program_name(node: &Node, player: Option<&Player>) -> String {
+    if let Some(player) = player.filter(|_| player_names(node, player)) {
+        return player.identity.clone();
+    }
     [node.app_name.as_deref(), Some(node.label.as_str())]
         .into_iter()
         .flatten()
@@ -45,15 +93,38 @@ pub(super) fn program_name(node: &Node) -> String {
         .map_or_else(|| tr("Unknown program"), str::to_owned)
 }
 
-/// A stream's name and detail line: the matching media player's track, else
-/// the stream's own title when it says something.
+/// The icons a program may have, best first: its media player's when the
+/// player names it, then those its stream gives.
+fn program_icons<'a>(node: &'a Node, player: Option<&'a Player>) -> Vec<&'a str> {
+    let player_icon = player
+        .filter(|player| player_names(node, Some(player)))
+        .map(|player| player.icon.as_str());
+    [
+        player_icon,
+        node.app_icon.as_deref(),
+        node.app_id.as_deref(),
+        node.app_binary.as_deref(),
+        Some("application-x-executable"),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|name| !name.is_empty())
+    .collect()
+}
+
+/// A stream's name and media line: the matching media player's track
+/// (title, artist and album, the parts it gives), else the stream's own
+/// title when it says something.
 pub(super) fn titles(node: &Node, player: Option<&Player>) -> (String, String) {
-    let name = program_name(node);
+    let name = program_name(node, player);
     let detail = match player {
         Some(player) if !player.title.is_empty() => {
             let mut text = player.title.clone();
             if !player.artist.is_empty() {
                 text = format!("{text} — {}", player.artist);
+            }
+            if !player.album.is_empty() {
+                text = format!("{text} · {}", player.album);
             }
             if !player.playing {
                 text = tr("{media} · Paused").replace("{media}", &text);
@@ -124,7 +195,10 @@ pub(super) struct Program {
     recording: bool,
     audio: Weak<Audio>,
     icon: gtk::Image,
+    /// The media player's previous, play/pause and next.
+    previous: gtk::Button,
     play: gtk::Button,
+    next: gtk::Button,
     route: gtk::MenuButton,
     route_icon: gtk::Image,
     route_word: gtk::Label,
@@ -144,6 +218,11 @@ pub(super) struct Program {
     program: RefCell<String>,
     /// The bus name of the media player matched to it.
     player: RefCell<Option<String>>,
+    /// The cover shown in place of the icon, the covers it comes from, and
+    /// the track it is for or is waited for.
+    cover: gtk::Image,
+    covers: Rc<Covers>,
+    track: RefCell<Track>,
     /// The device a recording reads, for its level.
     pub(super) source: Cell<Option<GlobalId>>,
     updating: Cell<bool>,
@@ -232,6 +311,16 @@ fn route_button() -> (
     (button, icon, word, popover, items)
 }
 
+/// One of the media player's buttons, hidden until a player matches.
+fn transport_button(icon: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(icon)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .css_classes(["flat", "tool"])
+        .build()
+}
+
 /// Voz, the tool that sends a playing stream through the voice filter, and
 /// its word, which `strip` hides in a narrow window.
 fn voice_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Label) {
@@ -254,30 +343,49 @@ fn voice_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Label) {
     (button, word)
 }
 
+/// The program's icon and, hidden until it is read, the cover of what it
+/// plays, both in `strip`'s lead.
+fn lead_images(strip: &Strip) -> (gtk::Image, gtk::Image) {
+    let icon = gtk::Image::builder()
+        .pixel_size(LEAD_SIZE)
+        .valign(gtk::Align::Center)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    strip.lead.append(&icon);
+    let cover = gtk::Image::builder()
+        .pixel_size(LEAD_SIZE)
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["cover"])
+        .accessible_role(gtk::AccessibleRole::Img)
+        .build();
+    strip.lead.append(&cover);
+    (icon, cover)
+}
+
 impl Program {
     pub(super) fn new(page: &Rc<Programs>, recording: bool) -> Rc<Self> {
         let node = Rc::new(Cell::new(0));
         let strip = program_strip(&page.audio, &node);
-        let lead = gtk::Image::builder()
-            .pixel_size(32)
-            .valign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        strip.lead.append(&lead);
+        let (lead, cover) = lead_images(&strip);
 
-        let play = gtk::Button::builder()
-            .valign(gtk::Align::Center)
-            .visible(false)
-            .css_classes(["flat", "tool"])
-            .build();
+        let previous = transport_button("media-skip-backward-symbolic");
+        let play = transport_button("media-playback-start-symbolic");
+        let next = transport_button("media-skip-forward-symbolic");
         let (route, route_icon, route_word, popover, items) = route_button();
         let voice = (!recording).then(|| voice_tool(&strip));
-        // Play/pause, the route and Voz before Canais, in that order.
-        if let Some((button, _)) = &voice {
-            strip.tools.insert_child_after(button, None::<&gtk::Widget>);
+        // Previous, play/pause, next, the route and Voz before Canais.
+        let tools = [&previous, &play, &next].map(|button| button.upcast_ref::<gtk::Widget>());
+        let voice_button = voice.as_ref().map(|(button, _)| button.upcast_ref());
+        for tool in tools
+            .into_iter()
+            .chain([route.upcast_ref()])
+            .chain(voice_button)
+            .rev()
+        {
+            strip.tools.insert_child_after(tool, None::<&gtk::Widget>);
         }
-        strip.tools.insert_child_after(&route, None::<&gtk::Widget>);
-        strip.tools.insert_child_after(&play, None::<&gtk::Widget>);
         strip.set_words(page.words.get());
 
         let keep_label = gtk::Label::new(None);
@@ -290,7 +398,9 @@ impl Program {
             recording,
             audio: page.audio.clone(),
             icon: lead,
+            previous,
             play,
+            next,
             route,
             route_icon,
             route_word,
@@ -305,6 +415,9 @@ impl Program {
             serial: Cell::new(None),
             program: RefCell::default(),
             player: RefCell::default(),
+            cover,
+            covers: page.covers.clone(),
+            track: RefCell::default(),
             source: Cell::new(None),
             updating: Cell::new(false),
         });
@@ -313,16 +426,22 @@ impl Program {
     }
 
     fn connect(self: &Rc<Self>, page: &Rc<Programs>) {
-        let (weak, players) = (Rc::downgrade(self), Rc::downgrade(&page.players));
-        self.play.connect_clicked(move |_| {
-            let (Some(program), Some(players)) = (weak.upgrade(), players.upgrade()) else {
-                return;
-            };
-            let bus = program.player.borrow().clone();
-            if let Some(bus) = bus {
-                players.play_pause(&bus);
-            }
-        });
+        for (button, control) in [
+            (&self.previous, Control::Previous),
+            (&self.play, Control::PlayPause),
+            (&self.next, Control::Next),
+        ] {
+            let (weak, players) = (Rc::downgrade(self), Rc::downgrade(&page.players));
+            button.connect_clicked(move |_| {
+                let (Some(program), Some(players)) = (weak.upgrade(), players.upgrade()) else {
+                    return;
+                };
+                let bus = program.player.borrow().clone();
+                if let Some(bus) = bus {
+                    players.control(&bus, control);
+                }
+            });
+        }
 
         if let Some((voice, _)) = &self.voice {
             let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
@@ -367,7 +486,7 @@ impl Program {
     /// Show the stream `node` of `graph` under `titles`, with Voz as the
     /// daemon's `state` has it.
     pub(super) fn show(
-        &self,
+        self: &Rc<Self>,
         graph: &Graph,
         node: &Node,
         state: &State,
@@ -389,19 +508,11 @@ impl Program {
         } else {
             name.clone()
         };
-        self.strip.titles(name, detail, &label);
+        self.strip.titles(name, "", &label);
+        self.strip.media(detail);
         self.strip.show(graph.volume_of(node.id));
-        let names: Vec<&str> = [
-            node.app_icon.as_deref(),
-            node.app_id.as_deref(),
-            node.app_binary.as_deref(),
-            Some("application-x-executable"),
-        ]
-        .into_iter()
-        .flatten()
-        .filter(|name| !name.is_empty())
-        .collect();
-        show_icon(&self.icon, &names);
+        show_icon(&self.icon, &program_icons(node, player.as_ref()));
+        self.show_track(player.as_ref());
         self.show_player(player, name);
         self.show_route(graph, node, name);
         if self.recording {
@@ -421,9 +532,80 @@ impl Program {
         self.updating.set(false);
     }
 
-    /// Play/pause, with a `player`, for the program `name`.
+    /// The cover of what `player` plays in place of the icon, once read;
+    /// the icon while there is none or it fails. A new track's cover takes
+    /// the place of the last one when it is read, not before.
+    fn show_track(self: &Rc<Self>, player: Option<&Player>) {
+        let track = player.map_or_else(Track::default, |player| Track {
+            bus: player.bus.clone(),
+            url: player.art_url.clone(),
+            title: player.title.clone(),
+            album: player.album.clone(),
+        });
+        if *self.track.borrow() == track {
+            return;
+        }
+        self.track.replace(track.clone());
+        if track.url.is_empty() {
+            self.show_cover(None, &track);
+            return;
+        }
+        let (weak, covers) = (Rc::downgrade(self), self.covers.clone());
+        glib::spawn_future_local(async move {
+            let texture = covers.load(track.url.clone()).await;
+            let Some(program) = weak.upgrade() else {
+                return;
+            };
+            // Another track since: its own load shows its cover.
+            if *program.track.borrow() == track {
+                program.show_cover(texture.as_ref(), &track);
+            }
+        });
+    }
+
+    /// The cover `texture` of `track`, or the icon without one.
+    fn show_cover(&self, texture: Option<&gdk::Texture>, track: &Track) {
+        self.cover.set_paintable(texture);
+        if texture.is_some() {
+            let what = if track.album.is_empty() {
+                &track.title
+            } else {
+                &track.album
+            };
+            self.cover
+                .update_property(&[gtk::accessible::Property::Label(
+                    &tr("Cover of {media}").replace("{media}", what),
+                )]);
+        }
+        self.cover.set_visible(texture.is_some());
+        self.icon.set_visible(texture.is_none());
+    }
+
+    /// Play/pause, with a `player`, for the program `name`; previous and
+    /// next while it has a list to go through, each usable when it says so.
     fn show_player(&self, player: Option<Player>, name: &str) {
         self.play.set_visible(player.is_some());
+        let listed = player
+            .as_ref()
+            .is_some_and(|player| player.can_go_previous || player.can_go_next);
+        for (button, can, text) in [
+            (
+                &self.previous,
+                player.as_ref().is_some_and(|player| player.can_go_previous),
+                tr("Previous track in {program}"),
+            ),
+            (
+                &self.next,
+                player.as_ref().is_some_and(|player| player.can_go_next),
+                tr("Next track in {program}"),
+            ),
+        ] {
+            button.set_visible(listed);
+            button.set_sensitive(can);
+            let text = text.replace("{program}", name);
+            button.set_tooltip_text(Some(&text));
+            button.update_property(&[gtk::accessible::Property::Label(&text)]);
+        }
         if let Some(player) = &player {
             let (icon, verb) = if player.playing {
                 ("media-playback-pause-symbolic", tr("Pause {program}"))
@@ -746,5 +928,43 @@ mod tests {
                 ("Jogo", ""),
             ]
         );
+    }
+
+    #[test]
+    fn player_names_generic_streams() {
+        let player = |identity: &str| Player {
+            identity: identity.to_owned(),
+            ..Player::default()
+        };
+        let node = |app: Option<&str>, binary: &str| Node {
+            app_name: app.map(str::to_owned),
+            app_binary: Some(binary.to_owned()),
+            label: "alsa_playback.player".to_owned(),
+            ..Node::default()
+        };
+        for (stream, identity, shown) in [
+            (node(Some("radio"), "radio"), "Rádio", "Rádio"),
+            (node(Some("Chromium"), "spotify"), "Spotify", "Spotify"),
+            (node(None, "mpv"), "mpv Media Player", "mpv Media Player"),
+            (
+                node(Some("  "), "mpv"),
+                "mpv Media Player",
+                "mpv Media Player",
+            ),
+            (
+                node(Some("Firefox"), "firefox"),
+                "Mozilla Firefox",
+                "Firefox",
+            ),
+            (
+                node(Some("Rhythmbox"), "rhythmbox"),
+                "Rhythmbox",
+                "Rhythmbox",
+            ),
+            (node(Some("radio"), "radio"), "", "radio"),
+        ] {
+            assert_eq!(program_name(&stream, Some(&player(identity))), shown);
+        }
+        assert_eq!(program_name(&node(Some("radio"), "radio"), None), "radio");
     }
 }
