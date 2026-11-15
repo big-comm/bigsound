@@ -45,7 +45,7 @@ impl Running {
         match self {
             Running::Off => gettextrs::pgettext("processing", "Off"),
             Running::Live => tr("On"),
-            Running::Waiting => tr("Waiting for sound"),
+            Running::Waiting => tr("Nothing playing now"),
             Running::NoDevice => tr("No device processed"),
             Running::NotLoaded => tr("Stopped"),
             Running::Failed => tr("Failed"),

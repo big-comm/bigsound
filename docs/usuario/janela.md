@@ -33,11 +33,13 @@ os controles voltam ao valor que o serviço confirmou.
 
 ## Processamento de áudio
 
-![Página Processamento de áudio: o processamento ligado esperando som nos alto-falantes, Otimizado para em Automático, Som com profundidade e Ajustes rápidos](../../assets/screenshots/main-light.png)
+![Página Processamento de áudio: o processamento ligado, nada tocando agora nos alto-falantes, Otimizado para em Automático, Som com profundidade e Ajustes rápidos](../../assets/screenshots/main-light.png)
 
 O cartão do topo diz o estado em uma palavra:
 
 - **Ligado**: o dispositivo em uso toca pelo BigSound.
+- **Nada tocando agora**: ligado, e nenhum som passou ainda pelo
+  dispositivo em uso; o processamento começa com o primeiro som.
 - **Desligado**: o som toca sem processamento.
 - **Sem processamento**: um módulo falhou e o som passa sem os ajustes. Uma
   faixa no topo da página oferece **Recarregar**.

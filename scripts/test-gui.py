@@ -707,7 +707,7 @@ def processing_pages(gui, work):
     wait_for(lambda: accessible('Placas e perfis', 'list item').get_description() == '3 placas', 'the cards row described')
     # The status card is read with its state word and the device, as shown.
     wait_for(lambda: accessible('Estado do processamento', 'list item').get_description()
-             == 'Esperando som: Alto-falantes · Realtek ALC257', 'the status card described')
+             == 'Nada tocando agora: Alto-falantes · Realtek ALC257', 'the status card described')
     captures = [shot('processing')]
     view('advanced-view')
     captures.append(shot('advanced'))

@@ -273,8 +273,8 @@ msgstr "O serviço do BigSound não respondeu. Inicie-o para ajustar o som."
 msgid "Start"
 msgstr "Iniciar"
 
-msgid "Waiting for sound"
-msgstr "Esperando som"
+msgid "Nothing playing now"
+msgstr "Nada tocando agora"
 
 msgid "No device processed"
 msgstr "Nenhum dispositivo processado"
@@ -568,7 +568,7 @@ msgstr "Processamento de áudio"
 msgid "Processing status"
 msgstr "Estado do processamento"
 
-#. The state of processing ("On", "Waiting for sound"), then the device
+#. The state of processing ("On", "Nothing playing now"), then the device
 #. it processes.
 msgid "{state}: {device}"
 msgstr "{state}: {device}"
