@@ -821,7 +821,13 @@ fn read_node(id: u32, props: &DictRef) -> Node {
     Node {
         id,
         serial: props.get("object.serial").and_then(|it| it.parse().ok()),
-        kind: NodeKind::of(props.get(*pw::keys::MEDIA_CLASS)),
+        // pipewire-pulse loads PulseAudio's `module-always-sink`, which adds this sink
+        // while there is no other: it plays into nothing, so it is no output.
+        kind: if name == "auto_null" {
+            NodeKind::Other
+        } else {
+            NodeKind::of(props.get(*pw::keys::MEDIA_CLASS))
+        },
         // Filled by the info event that carries it; see `watch_node`.
         state: NodeState::Unknown,
         media_class: props.get(*pw::keys::MEDIA_CLASS).map(str::to_owned),
@@ -887,7 +893,7 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Building, Node, out_of_the_plumbing, pw};
+    use super::{Building, Node, NodeKind, out_of_the_plumbing, pw, read_node};
 
     /// A new server reuses client ids, so a process remembered from the last one
     /// would be credited with another program's nodes.
@@ -902,6 +908,21 @@ mod tests {
         assert_eq!(building.with_process(node.clone()).process_id, Some(1234));
         building.forget_the_server();
         assert_eq!(building.with_process(node).process_id, None);
+    }
+
+    /// The sink pipewire-pulse adds while there is no other plays into nothing; a
+    /// null sink somebody made is an output.
+    #[test]
+    fn always_sink_is_no_output() {
+        for (name, kind) in [("auto_null", NodeKind::Other), ("my_sink", NodeKind::Sink)] {
+            let props = pw::properties::properties! {
+                *pw::keys::NODE_NAME => name,
+                *pw::keys::MEDIA_CLASS => "Audio/Sink",
+                *pw::keys::FACTORY_NAME => "support.null-audio-sink",
+                *pw::keys::NODE_DESCRIPTION => "Dummy Output",
+            };
+            assert_eq!(read_node(7, props.dict()).kind, kind, "{name}");
+        }
     }
 
     /// The compatibility layer's name comes off; a program whose own name happens to

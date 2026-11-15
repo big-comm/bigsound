@@ -657,18 +657,24 @@ impl Graph {
         }))
     }
 
-    /// The output everything plays to unless it said otherwise.
+    /// The output everything plays to unless it said otherwise. A name that reaches
+    /// no sink, such as the placeholder of a machine with no output, is none.
     #[must_use]
     pub fn default_sink(&self) -> Option<&Node> {
         let name = self.default_sink.as_deref()?;
-        self.nodes.values().find(|node| node.name == name)
+        self.nodes
+            .values()
+            .find(|node| node.name == name && node.kind == NodeKind::Sink)
     }
 
-    /// The input everything records from unless it said otherwise.
+    /// The input everything records from unless it said otherwise. A name that
+    /// reaches no source is none.
     #[must_use]
     pub fn default_source(&self) -> Option<&Node> {
         let name = self.default_source.as_deref()?;
-        self.nodes.values().find(|node| node.name == name)
+        self.nodes
+            .values()
+            .find(|node| node.name == name && node.kind == NodeKind::Source)
     }
 
     /// The route a node's sound actually goes through, for the nodes that have
