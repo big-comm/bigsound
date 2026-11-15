@@ -17,7 +17,7 @@ pub(super) struct StatusCard {
     /// What keeps processing from running, as text to copy: PipeWire's
     /// error, or the command that restarts WirePlumber.
     pub(super) detail: gtk::Label,
-    /// "Adjusted by you", with Restore and Save as preset.
+    /// "You changed these settings.", with Back to default and Save as preset.
     pub(super) adjusted: adw::WrapBox,
     pub(super) restore: gtk::Button,
     pub(super) save: gtk::Button,
@@ -47,7 +47,7 @@ fn note(icon: &str, text: &str) -> gtk::Box {
     line
 }
 
-/// A button of `icon` and `label` for the line "Adjusted by you".
+/// A button of `icon` and `label` for the line "You changed these settings.".
 fn action(icon: &str, label: &str) -> gtk::Button {
     gtk::Button::builder()
         .child(
@@ -108,7 +108,7 @@ impl StatusCard {
                 .line_spacing(4)
                 .visible(false)
                 .build(),
-            restore: action("edit-undo-symbolic", &tr("Restore")),
+            restore: action("edit-undo-symbolic", &tr("Back to default")),
             save: action("document-save-symbolic", &tr("Save as preset…")),
             held,
             power,
@@ -120,7 +120,7 @@ impl StatusCard {
     /// The tile, the lines and the switch in one row.
     fn assemble(&self) {
         self.word.set_cursor_from_name(Some("pointer"));
-        let adjusted_note = note("document-edit-symbolic", &tr("Adjusted by you"));
+        let adjusted_note = note("document-edit-symbolic", &tr("You changed these settings."));
         adjusted_note.set_valign(gtk::Align::Center);
         self.adjusted.append(&adjusted_note);
         let linked = gtk::Box::builder()

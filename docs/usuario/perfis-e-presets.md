@@ -53,7 +53,7 @@ fone, responda **Parece um fone?** na janela, ou rode
 `bigsound device headphone <saída>`: o Automático passa a escolher
 Headphones para ela.
 
-**Restaurar** reaplica o perfil em uso inteiro, inclusive os controles
+**Voltar ao padrão** reaplica o perfil em uso inteiro, inclusive os controles
 avançados, e mantém o modo (Automático ou a sua escolha). Ele aparece quando
 algum controle difere do perfil.
 
@@ -182,7 +182,7 @@ Um ajuste feito num perfil fica com o dispositivo em que foi feito. Ao
 voltar a ouvir nele (outra saída, reinício do serviço ou da sessão), o
 BigSound reaplica o perfil, escolhido ou automático, com os controles
 alterados. A janela e `bigsound status` indicam quando o perfil está
-ajustado, e **Restaurar** reaplica o perfil sem os ajustes.
+ajustado, e **Voltar ao padrão** reaplica o perfil sem os ajustes.
 
 Se o perfil escolhido deixou de existir, ou o Automático passa a escolher
 outro, o dispositivo toca o perfil do Automático sem os ajustes.

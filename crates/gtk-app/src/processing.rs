@@ -57,7 +57,7 @@ pub struct Processing {
     /// The state the card and the banner show.
     running: Cell<Running>,
     /// Whether the settings differ from the optimization's, which the
-    /// card's "Adjusted by you" shows.
+    /// card's "You changed these settings." shows.
     modified: Cell<bool>,
     prompt: adw::PreferencesGroup,
     prompt_optimize: gtk::Button,
@@ -69,7 +69,7 @@ pub struct Processing {
     depth: adw::ToggleGroup,
     depth_hint: gtk::Label,
     quick: adw::PreferencesGroup,
-    /// The sliders of the page: "Adjusted by you" waits for their handle
+    /// The sliders of the page: "You changed these settings." waits for their handle
     /// to be let go.
     scales: Vec<gtk::Scale>,
     more: adw::PreferencesGroup,
@@ -380,7 +380,7 @@ impl Processing {
         self.connect_choices();
     }
 
-    /// The switch, the state word that works it, Restore and Save as preset.
+    /// The switch, the state word that works it, Back to default and Save as preset.
     fn connect_status(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.status.power.connect_active_notify(move |switch| {
@@ -612,7 +612,7 @@ impl Processing {
         focused
     }
 
-    /// "Adjusted by you" while the settings differ from the optimization's.
+    /// "You changed these settings." while the settings differ from the optimization's.
     /// The line is above the sliders: it changes once their handle is let
     /// go, so a dragged slider stays under the pointer.
     fn show_adjusted(&self) {
@@ -742,7 +742,7 @@ impl Processing {
         self.status
             .restore
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Restore the settings of {target}").replace("{target}", &target),
+                &tr("Back to the default of {target}").replace("{target}", &target),
             )]);
         self.status.held.set_visible(
             matches!(running, Running::Live | Running::Waiting) && state.device_bluetooth,

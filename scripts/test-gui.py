@@ -747,6 +747,7 @@ def processing_pages(gui, work):
         print('SOFA model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa',
               flush=True)
     view('equalizer-view')
+    assert accessible('Voltar ao padrão', 'button'), 'Voltar ao padrão on the equalizer'
     captures.append(shot('equalizer'))
     view('processing-view')
     cli('profile', 'apply', 'Laptop Speaker')
@@ -789,7 +790,7 @@ def scroll_to(node):
 def depth_controls(gui):
     """Quantidade in the depth card, Abertura and Altura in Ajustes
     avançados: each writes its control, an angle reloads the device's graph
-    at that angle, the angles wait for Natural or Intensa, and Restaurar
+    at that angle, the angles wait for Natural or Intensa, and Voltar ao padrão
     brings all three back; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
 
@@ -810,7 +811,7 @@ def depth_controls(gui):
     # The BigSound profile plays Intensa at half the amount.
     slider('Quantidade de profundidade').get_value_iface().set_current_value(75)
     wait_for(lambda: control('bighrtf:amount') == .75, 'Quantidade written')
-    wait_for(lambda: accessible('Ajustado por você', 'label'), 'Ajustado por você')
+    wait_for(lambda: accessible('Você mudou estes ajustes.', 'label'), 'Você mudou estes ajustes.')
     scroll_to(accessible('Som com profundidade', 'label'))
     captures = [shot('depth-amount')]
     # Suave plays no HRTF: Quantidade goes, the angles wait for a voicing.
@@ -837,12 +838,12 @@ def depth_controls(gui):
     captures.append(shot('advanced-angles'))
     view('processing-view')
     restore = wait_for(lambda: next((node for node in accessibles(None, 'button')
-                                     if node.get_name().startswith('Restaurar os ajustes de ')), None),
-                       'Restaurar named after the optimization')
-    assert restore.get_action_iface().do_action(0), 'Restaurar'
+                                     if node.get_name().startswith('Voltar ao padrão de ')), None),
+                       'Voltar ao padrão named after the optimization')
+    assert restore.get_action_iface().do_action(0), 'Voltar ao padrão'
     wait_for(lambda: [control(name) for name in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation')]
-             == [.5, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Restaurar')
-    wait_for(lambda: accessible('Ajustado por você', 'label') is None, 'the profile as it is')
+             == [.5, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Voltar ao padrão')
+    wait_for(lambda: accessible('Você mudou estes ajustes.', 'label') is None, 'the profile as it is')
     return captures
 
 

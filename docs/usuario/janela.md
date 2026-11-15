@@ -47,8 +47,8 @@ O cartão do topo diz o estado em uma palavra:
 Ao lado ficam o nome do dispositivo em uso e o interruptor que liga e
 desliga o processamento; clicar na palavra também o aciona.
 
-**Ajustado por você** aparece quando algum controle difere da otimização,
-com **Restaurar** e **Salvar como preset…**. Num dispositivo Bluetooth, uma
+**Você mudou estes ajustes.** aparece quando algum controle difere da otimização,
+com **Voltar ao padrão** e **Salvar como preset…**. Num dispositivo Bluetooth, uma
 linha avisa que o volume máximo está limitado. Um Bluetooth que não se
 declara fone pergunta **Parece um fone?**, com **Otimizar para fones de
 ouvido** e um botão para dispensar a pergunta.
@@ -106,13 +106,13 @@ uma faz ao som está em
 
 ## Equalizador
 
-![Equalizador: seis faixas de 100 Hz a 12 kHz em 0 dB, com Plano e Restaurar](../../assets/screenshots/equalizer-light.png)
+![Equalizador: seis faixas de 100 Hz a 12 kHz em 0 dB, com Plano e Voltar ao padrão](../../assets/screenshots/equalizer-light.png)
 
 Seis faixas, de 100 Hz a 12 kHz, sobre a curva da soma delas. A curva é
 calculada com os mesmos filtros que tocam o som, a 48 kHz, e a legenda diz
 de quanto a quanto ela vai.
 
-**Plano** zera as faixas, e **Restaurar** volta ao equalizador da
+**Plano** zera as faixas, e **Voltar ao padrão** volta ao equalizador da
 otimização. Em Ajustes avançados, a linha Equalizador diz "Da otimização",
 "Plano" ou "Personalizado".
 

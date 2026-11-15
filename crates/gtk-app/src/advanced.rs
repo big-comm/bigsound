@@ -605,7 +605,7 @@ impl Equalizer {
                 .child(
                     &adw::ButtonContent::builder()
                         .icon_name("edit-undo-symbolic")
-                        .label(tr("Restore"))
+                        .label(tr("Back to default"))
                         .build(),
                 )
                 .build(),

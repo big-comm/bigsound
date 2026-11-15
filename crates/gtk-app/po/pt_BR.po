@@ -173,8 +173,8 @@ msgstr "Equalizador, {band}"
 msgid "Equalizer bands"
 msgstr "Faixas do equalizador"
 
-msgid "Restore"
-msgstr "Restaurar"
+msgid "Back to default"
+msgstr "Voltar ao padrão"
 
 msgid "The line shows how the sound comes out with the six bands together: as it is."
 msgstr "A linha mostra como o som fica com as seis faixas juntas: como está."
@@ -900,8 +900,8 @@ msgstr "Processar o áudio: aplica a otimização escolhida a todo o som deste d
 msgid "Process the audio"
 msgstr "Processar o áudio"
 
-msgid "Adjusted by you"
-msgstr "Ajustado por você"
+msgid "You changed these settings."
+msgstr "Você mudou estes ajustes."
 
 msgid "Maximum volume limited so this Bluetooth device does not distort."
 msgstr "Volume máximo limitado para este aparelho Bluetooth não distorcer."
@@ -976,8 +976,8 @@ msgstr "Ligado"
 msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
 msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
 
-msgid "Restore the settings of {target}"
-msgstr "Restaurar os ajustes de {target}"
+msgid "Back to the default of {target}"
+msgstr "Voltar ao padrão de {target}"
 
 msgid "Stronger bass and steady volume for small speakers"
 msgstr "Grave reforçado e volume firme para caixas pequenas"
