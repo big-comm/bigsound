@@ -392,7 +392,43 @@ fn sidebar_items(
         item
     });
     sidebar.append(section);
+    name_sidebar_rows(sidebar, &items);
     (items, equalizer_icon)
+}
+
+/// The rows of `widget` and its descendants, in the order they are drawn.
+fn list_rows(widget: &gtk::Widget, rows: &mut Vec<gtk::ListBoxRow>) {
+    let mut child = widget.first_child();
+    while let Some(each) = child {
+        match each.downcast_ref::<gtk::ListBoxRow>() {
+            Some(row) => rows.push(row.clone()),
+            None => list_rows(&each, rows),
+        }
+        child = each.next_sibling();
+    }
+}
+
+/// AdwSidebar (libadwaita 1.10) leaves its rows without an accessible name,
+/// so Tab into the sidebar reaches a list item a screen reader reads as
+/// nothing. Each row takes its item's title as its name and its subtitle,
+/// the page's state, as its description, and follows the subtitle.
+fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 5]) {
+    let mut rows = Vec::new();
+    list_rows(sidebar.upcast_ref(), &mut rows);
+    for (row, item) in rows.iter().zip(items) {
+        row.update_property(&[gtk::accessible::Property::Label(
+            &item.title().unwrap_or_default(),
+        )]);
+        // Weak: the row holds its item.
+        let row = row.downgrade();
+        item.connect_subtitle_notify(move |item| {
+            if let Some(row) = row.upgrade() {
+                row.update_property(&[gtk::accessible::Property::Description(
+                    &item.subtitle().unwrap_or_default(),
+                )]);
+            }
+        });
+    }
 }
 
 /// Choosing a sidebar item shows its page, and the meters follow the page
