@@ -900,8 +900,8 @@ msgstr "Processar o áudio"
 msgid "You changed these settings."
 msgstr "Você mudou estes ajustes."
 
-msgid "Maximum volume limited so this Bluetooth device does not distort."
-msgstr "Volume máximo limitado para este aparelho Bluetooth não distorcer."
+msgid "Bluetooth: the maximum volume is limited and the sound arrives a little late. To play or record live, use a cable."
+msgstr "Bluetooth: o volume máximo é limitado e o som chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo."
 
 msgid "Recognized as a Bluetooth speaker"
 msgstr "Reconhecido como caixa Bluetooth"

@@ -71,7 +71,7 @@ impl StatusCard {
         power.update_property(&[gtk::accessible::Property::Label(&tr("Process the audio"))]);
         let held = note(
             "dialog-information-symbolic",
-            &tr("Maximum volume limited so this Bluetooth device does not distort."),
+            &tr("Bluetooth: the maximum volume is limited and the sound arrives a little late. To play or record live, use a cable."),
         );
         held.set_visible(false);
         let original = note(
