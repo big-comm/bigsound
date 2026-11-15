@@ -300,6 +300,18 @@ def eis_input():
     return module
 
 
+def click(node):
+    """Click the middle of `node` with the real pointer, for a control
+    that offers a screen reader no action. The compositor centres the
+    window."""
+    frame = next(accessibles(None, 'frame')).get_extents(Atspi.CoordType.WINDOW)
+    box = node.get_extents(Atspi.CoordType.WINDOW)
+    with eis_input().Keyboard() as keys:
+        width, height = keys.screen()
+        keys.click((width - frame.width) // 2 + box.x + box.width // 2,
+                   (height - frame.height) // 2 + box.y + box.height // 2)
+
+
 def wheel_over_slider():
     """The mouse wheel over a volume in Saída, tall with the TV's channels
     open: it scrolls the page and leaves the volume, until a click gives the
@@ -403,7 +415,8 @@ def settings_and_input(run, view, shot):
     view('input-view')
     wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'microphone strip')
     # A recorder of the speakers hears them before BigSound processes them.
-    wait_for(lambda: accessible('Alto-falantes · sem os ajustes do BigSound', 'label', showing=False),
+    click(wait_for(lambda: accessible('O som que toca, para gravação', 'label'), 'what the outputs play'))
+    wait_for(lambda: accessible('Alto-falantes · sem os ajustes do BigSound', 'label'),
              'the speakers recorded without the adjustments')
     return [shot('input')]
 
