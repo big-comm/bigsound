@@ -657,18 +657,24 @@ impl Graph {
         }))
     }
 
-    /// The output everything plays to unless it said otherwise.
+    /// The output everything plays to unless it said otherwise. A name that reaches
+    /// no sink, such as the placeholder of a machine with no output, is none.
     #[must_use]
     pub fn default_sink(&self) -> Option<&Node> {
         let name = self.default_sink.as_deref()?;
-        self.nodes.values().find(|node| node.name == name)
+        self.nodes
+            .values()
+            .find(|node| node.name == name && node.kind == NodeKind::Sink)
     }
 
-    /// The input everything records from unless it said otherwise.
+    /// The input everything records from unless it said otherwise. A name that
+    /// reaches no source is none.
     #[must_use]
     pub fn default_source(&self) -> Option<&Node> {
         let name = self.default_source.as_deref()?;
-        self.nodes.values().find(|node| node.name == name)
+        self.nodes
+            .values()
+            .find(|node| node.name == name && node.kind == NodeKind::Source)
     }
 
     /// The route a node's sound actually goes through, for the nodes that have
@@ -703,12 +709,31 @@ impl Graph {
         self.volumes.get(&node)
     }
 
-    /// Forget an object of any kind, by the id the registry removed.
+    /// Forget an object of any kind, by the id the registry removed; false
+    /// when the reading held nothing of it, so there is nothing to publish.
     ///
     /// One entry point rather than three, because the registry's `global_remove`
     /// carries an id and nothing else: the caller does not know which of the
     /// three tables it was in, and asking would mean keeping a fourth.
-    pub fn remove(&mut self, id: GlobalId) {
+    pub fn remove(&mut self, id: GlobalId) -> bool {
+        // Every step below only removes, so a changed count is a changed reading.
+        let held = |graph: &Self| {
+            graph.nodes.len()
+                + graph.ports.len()
+                + graph.links.len()
+                + graph.volumes.len()
+                + graph.monitor_volumes.len()
+                + graph.devices.len()
+                + graph.targets.len()
+                + graph.routes.len()
+                + graph.offered.len()
+                + graph.profiles.len()
+                + graph.active_profiles.len()
+                + graph.bluetooth_codecs.len()
+                + graph.bluetooth_codec.len()
+                + usize::from(graph.route_settings.is_some())
+        };
+        let before = held(self);
         self.nodes.remove(&id);
         self.ports.remove(&id);
         self.links.remove(&id);
@@ -735,6 +760,7 @@ impl Graph {
         self.links.retain(|_, link| {
             self.nodes.contains_key(&link.output_node) && self.nodes.contains_key(&link.input_node)
         });
+        held(self) != before
     }
 
     /// Every node, in no particular order.
