@@ -435,9 +435,13 @@ impl Building {
         }
     }
 
-    /// Drop everything learned from a server that went away. It takes its
-    /// numbering with it: the next one hands out the same ids for different
-    /// objects, so the old reading is dropped whole rather than merged into.
+    /// Drop everything that belonged to the last connection. The listeners in
+    /// `watched` hold this `Building`, so without this it never drops and the
+    /// core stays connected after the thread ends.
+    ///
+    /// A server that went away takes its numbering with it: the next one hands
+    /// out the same ids for different objects, so the old reading is dropped
+    /// whole rather than merged into.
     fn forget_the_server(&self) {
         self.graph.replace(Graph::default());
         self.watched.borrow_mut().clear();
@@ -538,11 +542,10 @@ fn stay_connected(
                 }
             }
         }
+        building.forget_the_server();
         if stopping.get() {
             break;
         }
-
-        building.forget_the_server();
 
         let _ = redial.update_timer(Some(retry), None).into_result();
         retry = (retry * 2).min(RETRY_AT_MOST);
