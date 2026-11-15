@@ -137,7 +137,7 @@ def mixer_pages(run, view, shot):
     assert accessible('Atrasa ou adianta o som para acompanhar a imagem', 'label')
     for delay in (10_000_000, 20_000_000):
         press('Aumentar o atraso', 'button')
-        wait_for(lambda: route(tv, 'hdmi-output-0')['latencyOffsetNsec'] == delay, 'delay of 10 ms more')
+        wait_for(lambda delay=delay: route(tv, 'hdmi-output-0')['latencyOffsetNsec'] == delay, 'delay of 10 ms more')
     captures.append(shot('output-more'))
     press('Mais ajustes de TV ou monitor', 'toggle button')
 
@@ -292,9 +292,9 @@ def settings_and_input(run, view, shot):
                       ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do Bluetooth sozinho')]:
         before = setting(key)
         press(name, 'switch')
-        wait_for(lambda: setting(key) is (not before), name)
+        wait_for(lambda key=key, before=before: setting(key) is (not before), name)
         press(name, 'switch')
-        wait_for(lambda: setting(key) is before, name + ' back')
+        wait_for(lambda key=key, before=before: setting(key) is before, name + ' back')
 
     # Entrada. What each output plays sits in a collapsed expander, which
     # offers a screen reader no action; its strips are checked by hand.
