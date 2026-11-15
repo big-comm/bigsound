@@ -58,7 +58,7 @@ pub const TARGETS: [Target; 6] = [
     },
     Target {
         profile: ORIGINAL,
-        icons: ["zoom-original-symbolic", "audio-x-generic-symbolic"],
+        icons: ["media-optical-cd-audio-symbolic", "media-optical-symbolic"],
         title: n("Original sound (no adjustments)"),
         subtitle: n("BigSound leaves the sound of this device alone; no delay"),
         // The daemon keeps the limiter on Bluetooth, which distorts at full
