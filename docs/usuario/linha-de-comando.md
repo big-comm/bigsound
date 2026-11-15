@@ -12,7 +12,8 @@ mostram a ajuda em inglês.
 | `bigsound status` | Mostra se o processamento está ligado, o dispositivo processado, se o grafo dele já rodou, o limitador, o perfil e a escolha (automática ou sua). |
 | `bigsound enable` | Liga o processamento: o dispositivo em uso toca pelo BigSound. |
 | `bigsound disable` | Desliga o processamento: o dispositivo toca sem o BigSound. |
-| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
+| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
+| `bigsound doctor --json` | As mesmas conferências num objeto JSON, para um programa ler (veja [O relatório em JSON](#o-relatório-em-json)). |
 
 ## Controles
 
@@ -65,7 +66,7 @@ bigsound set bighrtf:elevation 15
 |---|---|
 | `bigsound profile list` | Lista o nome de todos os perfis e presets. |
 | `bigsound profile show <nome>` | Mostra o JSON de um perfil. |
-| `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. |
+| `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. `original` é o Som original, sem a cadeia do BigSound (veja [Som original](perfis-e-presets.md#som-original)). |
 | `bigsound profile auto` | Volta o dispositivo em uso ao Automático. |
 | `bigsound profile active` | Mostra o perfil aplicado por último. |
 | `bigsound profile save <nome>` | Guarda os ajustes em uso como preset, sem escolhê-lo para o dispositivo: o perfil escolhido continua o mesmo até `bigsound profile apply <nome>`. Na janela, salvar também aplica. Um preset de mesmo nome é substituído. |
@@ -94,8 +95,9 @@ colchetes.
 | Comando | O que faz |
 |---|---|
 | `bigsound device headphone <saída>` | O Automático passa a tratar a saída como fone. |
+| `bigsound device recording <saída>` | O Automático passa a tratar a saída como um aparelho para gravar ou transmitir, e toca nela o Som original, sem o BigSound. |
 | `bigsound device unset <saída>` | O Automático volta a tratar a saída pelo que ela declara. |
-| `bigsound device dismiss <saída>` | Para de perguntar se a saída é um fone. |
+| `bigsound device dismiss <saída>` | Para de perguntar o que a saída é: se um Bluetooth é fone, se uma saída USB é para gravar. |
 
 ## Destacar a voz
 
@@ -109,6 +111,58 @@ colchetes.
 | `bigsound voice set <ajuste> <valor>` | Muda um ajuste do filtro: `model dfn3\|dpdfnet`, `intensity 0..100` ou `channels stereo\|mono`. |
 
 [Destacar a voz](destacar-a-voz.md) explica o filtro.
+
+## O relatório em JSON
+
+`bigsound doctor --json` faz as mesmas conferências e imprime, no fim, um
+objeto só. Ele serve para um programa, como a janela, dizer cada resultado
+com as próprias palavras; o código de saída é o mesmo do texto.
+
+```json
+{
+  "bigsound": "0.7.3", "pipewire": "1.6.10", "wireplumber": "0.5.18",
+  "system": "BigLinux", "kernel": "7.2.15-2-big", "desktop": "KDE",
+  "problems": 1,
+  "checks": [
+    {"id": "files.drop-in", "status": "ok",
+     "text": "WirePlumber drop-in: ~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf",
+     "values": {"path": "~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf", "shadowed": []}}
+  ]
+}
+```
+
+Uma versão ou um nome do sistema desconhecido vem como `null`. `status` é
+`ok` ou `problem`, `text` é a linha do relatório em texto, sem o começo, e
+`values` traz o que a conferência leu. Uma conferência pode aparecer mais de
+uma vez, uma por programa ou dispositivo. Os identificadores não mudam
+entre versões:
+
+| `id` | O que confere | `values` |
+|---|---|---|
+| `files.home` | `HOME` aponta para uma pasta (só aparece como problema) | `variables`: as variáveis sem caminho absoluto |
+| `files.drop-in`, `files.script`, `files.voice-script` | A configuração, o script e o script de voz do WirePlumber estão instalados uma vez | `path` (ou `null` se falta), `shadowed`: as cópias que ele encobre |
+| `pipewire.dump` | `pw-dump` respondeu (só aparece como problema) | `error` |
+| `plugins.load` | Os plugins carregam e se descrevem | `count`; num problema, `path`, `label` e `error` |
+| `plugins.search-path` | O PipeWire e o WirePlumber acham os plugins no caminho LADSPA | `host`, `search_path`, `outside`: os plugins fora dele |
+| `pipewire.ladspa-support` | O PipeWire e o WirePlumber carregam plugins LADSPA num grafo | `host`, `path` (ou `null`), `error` |
+| `daemon.connection` | O serviço respondeu (só aparece como problema) | `error` |
+| `daemon.version` | O serviço é tão novo quanto o comando (só aparece como problema) | nada |
+| `daemon.pipewire-error` | O PipeWire aceitou a última mudança (só aparece como problema) | `error` |
+| `daemon.fault` | Um módulo falhou (só aparece como problema) | `plugin` |
+| `daemon.failed-modules` | Controles que não valem até o grafo carregar de novo (só aparece como problema) | `modules` |
+| `wireplumber.configuration` | O WirePlumber carregou a configuração do BigSound | nada |
+| `processing.state` | O processamento está desligado, ou ligado sem placa nem Bluetooth em uso | `enabled`, `device` (`null`) |
+| `device.graph` | O grafo do dispositivo em uso | `device`, `description`, `profile`, `adjusted`, `mismatched_controls` e `graph`, veja abaixo |
+| `device.measurement` | O `pw-top` mediu (só aparece como problema) | `error` |
+| `device.dropouts` | As falhas de som e a carga de cada dispositivo processado | `device`, `awake`, `format`, `dropouts`, `dropouts_during_check`, `load_percent` (os quatro últimos `null` sem medida) |
+
+O `graph` de `device.graph` diz o que o dispositivo tem: `live` (o grafo
+rodou com os controles do perfil), `mismatched` (controles diferentes,
+problema), `not-run` (ainda não tocou), `missing` (toca sem o grafo,
+problema), `unknown` (sem `pw-dump`, problema), `original` (Som original,
+sem grafo por escolha), `limiter` (Som original num Bluetooth, só o
+limitador) ou `unexpected` (Som original, mas um grafo informa controles,
+problema).
 
 ## Código de saída
 
