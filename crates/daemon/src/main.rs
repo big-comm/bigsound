@@ -18,7 +18,10 @@
 //! sink, as the system sound menu sets it. Reconciling keeps the processing
 //! node in line with the on/off choice, applies the profile of the default
 //! device, and sets every device's graph to its controls: the live ones on
-//! the default device, its own profile on the others. An echo canceller's
+//! the default device, its own profile on the others. A device in Som
+//! original (`profiles::ORIGINAL`) gets no graph, or on Bluetooth the
+//! limiter alone; the daemon names that in the metadata as it names head
+//! models (`head_model::original_graph`). An echo canceller's
 //! reference stream holds the graph too, with the controls of the device it
 //! captures. Voice cleanup choices go to WirePlumber in the same reconcile
 //! (see `voice.rs`). Nothing runs while nothing changes.
@@ -54,13 +57,15 @@
 //!   signal StateChanged          → GetState would answer differently now
 //!   Set(name, value)             → controls + push to PipeWire; the
 //!                                  angle (bighrtf:azimuth, :elevation)
-//!                                  loads the graphs again
+//!                                  loads the graphs again; refused while
+//!                                  the device plays Som original
 //!   Get(name) → value            → control read
 //!   List() → Vec<name>           → all parameters
 //!   ListProfiles() → Vec<name>   → all profile names
 //!   GetProfile(name) → JSON      → describe a profile
 //!   ApplyProfile(name)           → apply a profile by name: the person's
-//!                                  choice for the device in use
+//!                                  choice for the device in use;
+//!                                  "original" is Som original, no graph
 //!   UseAutomatic()               → the device in use plays what Automático picks
 //!   SaveProfile(name)            → snapshot current controls as a user preset
 //!   RenameProfile(old, new)      → rename a user preset
@@ -68,8 +73,10 @@
 //!   DeleteProfile(name)          → remove a user preset from disk; the device
 //!                                  playing it takes its target's profile
 //!   SetDeviceKind(device, kind)  → "headphone": Automático takes the output
-//!                                  for one; "": for what it declares
-//!   DismissKindPrompt(device)    → stop asking whether it is a headphone
+//!                                  for one; "recording": for one recorded
+//!                                  or streamed with, Som original; "": for
+//!                                  what it declares
+//!   DismissKindPrompt(device)    → stop asking what the output is
 //!   SetEnabled(bool)             → turn processing on/off
 //!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
 //!   SetVoiceProgram(name, bool)  → clean a program's streams from now on

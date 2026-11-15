@@ -2,7 +2,8 @@
 //! what Automático picks, that profile, and the controls and head model the
 //! person changed on it. Only the differences are kept, so a device follows updates of its
 //! profile in every control the person left alone. Per output: whether the
-//! person said it is a headphone, or dismissed that question.
+//! person said it is a headphone or something they record or stream with,
+//! or dismissed the question.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -43,7 +44,13 @@ pub struct Output {
     /// Automático takes it for a headphone.
     #[serde(default)]
     pub headphone: bool,
-    /// "Does it look like headphones?" is not asked again.
+    /// The person records or streams with it: Automático plays Som original
+    /// on it. Absent in files that predate the question: false.
+    #[serde(default)]
+    pub recording: bool,
+    /// The question about its kind ("Does it look like headphones?" on a
+    /// Bluetooth output, "Do you record or stream with it?" on a USB one)
+    /// is not asked again.
     #[serde(default)]
     pub dismissed: bool,
 }
@@ -127,7 +134,7 @@ impl Adjustments {
             return false;
         }
         self.outputs.retain(|entry| entry.name != output.name);
-        if output.headphone || output.dismissed {
+        if output.headphone || output.recording || output.dismissed {
             self.outputs.insert(0, output);
             self.outputs.truncate(OUTPUTS_LIMIT);
         }
@@ -205,7 +212,7 @@ mod tests {
             adjustments.outputs.push(Output {
                 name: format!("sink{i}"),
                 headphone: true,
-                dismissed: false,
+                ..Output::default()
             });
         }
         let parsed = Adjustments::parse(adjustments.to_json().as_bytes()).unwrap();
@@ -270,18 +277,49 @@ mod tests {
         let headphone = Output {
             name: "bluez_output.AA.1".into(),
             headphone: true,
-            dismissed: false,
+            ..Output::default()
         };
-        assert!(adjustments.set_output(headphone.clone()));
-        assert!(!adjustments.set_output(headphone.clone()));
+        let recording = Output {
+            name: "alsa_output.usb-Interface-00.analog-stereo".into(),
+            recording: true,
+            ..Output::default()
+        };
+        for answer in [&headphone, &recording] {
+            assert!(adjustments.set_output(answer.clone()));
+            assert!(!adjustments.set_output(answer.clone()));
+        }
         let parsed = Adjustments::parse(adjustments.to_json().as_bytes()).unwrap();
-        assert_eq!(parsed.output("bluez_output.AA.1"), headphone);
+        assert_eq!(parsed.output(&headphone.name), headphone);
+        assert_eq!(parsed.output(&recording.name), recording);
         assert!(!parsed.output("bluez_output.BB.1").headphone);
         assert!(adjustments.set_output(Output {
             headphone: false,
             ..headphone
         }));
+        assert!(adjustments.set_output(Output {
+            recording: false,
+            ..recording
+        }));
         assert!(adjustments.outputs.is_empty());
+    }
+
+    /// A file written before the recording question reads every output as
+    /// not recording, keeping what else it said.
+    #[test]
+    fn output_without_recording_reads_false() {
+        let old = br#"{"version": 3, "outputs": [
+            {"name": "bluez_output.AA.1", "headphone": true, "dismissed": false},
+            {"name": "alsa_output.usb-Mic-00.analog-stereo", "headphone": false, "dismissed": true}]}"#;
+        let parsed = Adjustments::parse(old).unwrap();
+        let said = |name| {
+            let output = parsed.output(name);
+            (output.headphone, output.recording, output.dismissed)
+        };
+        assert_eq!(said("bluez_output.AA.1"), (true, false, false));
+        assert_eq!(
+            said("alsa_output.usb-Mic-00.analog-stereo"),
+            (false, false, true)
+        );
     }
 
     #[test]

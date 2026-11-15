@@ -8,8 +8,8 @@ use crate::controls::{
     all_values, control_pod, device_values, differing_controls, internal_values, needs_push,
     with_defaults, AZIMUTH, ELEVATION, HRTF_MODE,
 };
-use crate::head_model::{graph_id, Angle, HeadModel};
-use crate::profiles::{automatic_profile, restore, Profile};
+use crate::head_model::{graph_id, original_graph, Angle, HeadModel};
+use crate::profiles::{automatic_profile, find_matching_profile, restore, Profile, ORIGINAL};
 use crate::service_inner::{lock, Device, ServiceInner};
 use crate::{heads, pipewire, pulse, voice};
 use anyhow::{bail, Context, Result};
@@ -108,19 +108,14 @@ fn template_graph() -> String {
     )
 }
 
-/// Name the impulse responses of each graph in `graphs` (by `object.serial`,
-/// see [`graph_id`]) in BigSound's metadata, and wait for `processing.lua`
-/// to load the graphs whose responses changed. Those start from the
-/// template's controls; the serials of those it loaded are returned, and
-/// `nodes` becomes what `pw-dump` shows then. Entries of graphs that are
-/// gone are removed.
-pub fn load_head_models(nodes: &mut pipewire::Nodes, graphs: &[(u64, String)]) -> Result<Vec<u64>> {
-    const LIMIT: Duration = Duration::from_secs(2);
-    // Without the metadata BigSound's configuration is not loaded, and
-    // nothing can carry a model.
-    let Some(entries) = &nodes.metadata else {
-        return Ok(Vec::new());
-    };
+/// Name the graph of each node in `graphs` (by `object.serial`, see
+/// [`graph_id`]) in BigSound's metadata, where `entries` hold others, and
+/// remove the entries of graphs that are gone; the graphs whose name
+/// changed. `processing.lua` reads them when processing turns on, too.
+fn name_graphs(
+    entries: &BTreeMap<String, String>,
+    graphs: &[(u64, String)],
+) -> Result<Vec<(u64, String)>> {
     let template = template_graph();
     let mut changed = Vec::new();
     for (serial, graph) in graphs {
@@ -140,6 +135,22 @@ pub fn load_head_models(nodes: &mut pipewire::Nodes, graphs: &[(u64, String)]) -
             pipewire::set_entry(key, None)?;
         }
     }
+    Ok(changed)
+}
+
+/// Name the graph of each node in `graphs` (see [`name_graphs`]), and wait
+/// for `processing.lua` to load the graphs whose name changed, or to take
+/// the graph out of a converter for Som original. A graph loaded starts
+/// from the template's controls; the serials of those it loaded are
+/// returned, and `nodes` becomes what `pw-dump` shows then.
+pub fn load_head_models(nodes: &mut pipewire::Nodes, graphs: &[(u64, String)]) -> Result<Vec<u64>> {
+    const LIMIT: Duration = Duration::from_secs(2);
+    // Without the metadata BigSound's configuration is not loaded, and
+    // nothing can carry a model.
+    let Some(entries) = &nodes.metadata else {
+        return Ok(Vec::new());
+    };
+    let changed = name_graphs(entries, graphs)?;
     if changed.is_empty() {
         return Ok(Vec::new());
     }
@@ -183,9 +194,37 @@ struct GraphTarget<'a> {
     serial: Option<u64>,
     /// The device whose controls it plays.
     sink: &'a pulse::Sink,
+    /// Empty for Som original, whose converter holds no graph to set, or
+    /// the limiter graph, whose values are the configuration's.
     values: Vec<(&'static str, f64)>,
-    /// See [`graph_id`].
+    /// See [`graph_id`] and [`original_graph`].
     graph: String,
+}
+
+/// The controls an output's graph takes, and the graph (see [`graph_id`]),
+/// when it plays `profile` with `controls` (complete, see [`with_defaults`])
+/// and head model `model`: none and [`original_graph`] for Som original.
+fn profile_graph(
+    profile: &str,
+    model: &HeadModel,
+    controls: &HashMap<String, f64>,
+    bluetooth: bool,
+) -> (Vec<(&'static str, f64)>, String) {
+    if profile == ORIGINAL {
+        return (Vec::new(), original_graph(bluetooth).to_string());
+    }
+    (
+        device_values(all_values(controls), bluetooth),
+        playable_graph(model, Angle::of(controls)),
+    )
+}
+
+/// The graph each target with a serial takes, by serial.
+fn graph_names(targets: &[GraphTarget<'_>]) -> Vec<(u64, String)> {
+    targets
+        .iter()
+        .filter_map(|target| Some((target.serial?, target.graph.clone())))
+        .collect()
 }
 
 /// The graph id of `model` at `angle` (see [`graph_id`]), once its sets
@@ -326,7 +365,6 @@ impl ServiceInner {
         let graph = pulse::read().context("reading the outputs")?;
         let mut nodes = pipewire::read()?;
         let enabled = self.enabled.load(Ordering::Acquire);
-        self.switch_processing(enabled, &graph, &mut nodes)?;
         let default = graph.default_device();
         match default {
             Some(sink) => self.follow_listening_device(sink),
@@ -334,6 +372,7 @@ impl ServiceInner {
             // listened on takes its own.
             None => *lock(&self.listening_device) = None,
         }
+        self.switch_processing(enabled, &graph, &mut nodes)?;
         let mismatched = if enabled {
             self.push_graphs(&graph, &mut nodes)
         } else {
@@ -346,12 +385,14 @@ impl ServiceInner {
     }
 
     /// Processing is on and the default device plays, but its graph has
-    /// not reported its controls yet.
+    /// not reported its controls yet. A device in Som original without the
+    /// Bluetooth limiter has no graph to report any.
     pub fn awaits_graph(&self) -> bool {
+        let original = *lock(&self.active_profile) == ORIGINAL;
         self.enabled.load(Ordering::Acquire)
-            && lock(&self.device)
-                .as_ref()
-                .is_some_and(|device| device.playing && !device.live)
+            && lock(&self.device).as_ref().is_some_and(|device| {
+                device.playing && !device.live && !(original && !device.bluetooth)
+            })
     }
 
     /// Create or destroy the processing node as `enabled` asks; `nodes`
@@ -363,6 +404,16 @@ impl ServiceInner {
         nodes: &mut pipewire::Nodes,
     ) -> Result<()> {
         if enabled && nodes.processing == 0 {
+            // processing.lua reads them as it gives each node its graph, so
+            // a device in Som original never gets one.
+            if let Some(entries) = &nodes.metadata {
+                let default = graph.default_device().and_then(pulse::Sink::node_id);
+                name_graphs(
+                    entries,
+                    &graph_names(&self.graph_targets(graph, nodes, default)),
+                )
+                .context("naming the graphs")?;
+            }
             pipewire::start_processing().context("turning processing on")?;
             eprintln!("bigsound-daemon: processing on");
             *nodes = wait_for_graphs(graph)?;
@@ -387,6 +438,9 @@ impl ServiceInner {
         mismatched: Vec<&'static str>,
     ) -> Option<Device> {
         let node = sink.node_id()?;
+        let unrecognized = || {
+            find_matching_profile(&lock(&self.profiles), &pulse::match_text(sink, false)).is_none()
+        };
         Some(Device {
             node,
             name: sink.name.clone(),
@@ -395,6 +449,10 @@ impl ServiceInner {
             playing: sink.state == "RUNNING",
             bluetooth: sink.is_bluetooth(),
             declares_headphone: pulse::declares_headphone(sink),
+            undeclared_usb: sink.is_usb()
+                && !sink.is_pro_audio()
+                && !pulse::declares_listening_kind(sink)
+                && unrecognized(),
             automatic: self
                 .choice_for(sink)
                 .map(|choice| choice.automatic)
@@ -426,11 +484,7 @@ impl ServiceInner {
     ) -> Vec<&'static str> {
         let default = graph.default_device().and_then(pulse::Sink::node_id);
         let targets = self.graph_targets(graph, nodes, default);
-        let graphs: Vec<(u64, String)> = targets
-            .iter()
-            .filter_map(|target| Some((target.serial?, target.graph.clone())))
-            .collect();
-        let reloaded = load_head_models(nodes, &graphs).unwrap_or_else(|e| {
+        let reloaded = load_head_models(nodes, &graph_names(&targets)).unwrap_or_else(|e| {
             eprintln!("bigsound-daemon: loading head models: {e:#}");
             Vec::new()
         });
@@ -438,7 +492,7 @@ impl ServiceInner {
         // did not load the one asked for.
         let mut mismatched = targets
             .iter()
-            .filter(|target| Some(target.node) == default)
+            .filter(|target| Some(target.node) == default && !target.values.is_empty())
             .filter_map(|target| {
                 let loaded = nodes
                     .metadata
@@ -453,7 +507,7 @@ impl ServiceInner {
             let reloaded = target
                 .serial
                 .is_some_and(|serial| reloaded.contains(&serial));
-            if !reloaded && !needs_push(live, &target.values) {
+            if target.values.is_empty() || !reloaded && !needs_push(live, &target.values) {
                 continue;
             }
             if let Err(e) = push(target.node, &target.values) {
@@ -484,7 +538,7 @@ impl ServiceInner {
     ) -> Vec<GraphTarget<'a>> {
         let cache = lock(&self.cache).clone();
         let live_model = lock(&self.head_model).clone();
-        let live_graph = playable_graph(&live_model, Angle::of(&cache));
+        let live_profile = lock(&self.active_profile).clone();
         let devices = graph
             .devices()
             .filter_map(|sink| Some((sink.node_id()?, sink.serial(), sink)));
@@ -497,25 +551,22 @@ impl ServiceInner {
         });
         let mut targets = Vec::new();
         for (node, serial, sink) in devices.chain(references) {
+            let bluetooth = sink.is_bluetooth();
             let (values, graph) = if sink.node_id() == default {
-                (all_values(&cache), live_graph.clone())
+                profile_graph(&live_profile, &live_model, &cache, bluetooth)
             } else {
-                match self.choice_for(sink) {
-                    Some(choice) => {
-                        let controls = with_defaults(&choice.profile.params);
-                        (
-                            all_values(&controls),
-                            playable_graph(&choice.profile.hrtf.model, Angle::of(&controls)),
-                        )
-                    }
-                    None => continue,
-                }
+                let Some(choice) = self.choice_for(sink) else {
+                    continue;
+                };
+                let controls = with_defaults(&choice.profile.params);
+                let model = &choice.profile.hrtf.model;
+                profile_graph(&choice.profile.name, model, &controls, bluetooth)
             };
             targets.push(GraphTarget {
                 node,
                 serial,
                 sink,
-                values: device_values(values, sink.is_bluetooth()),
+                values,
                 graph,
             });
         }
@@ -570,15 +621,15 @@ impl ServiceInner {
     /// What `sink` plays with: what the person left it with, else what
     /// Automático picks (see [`restore`]).
     pub fn choice_for(&self, sink: &pulse::Sink) -> Option<Choice> {
-        let (entry, headphone) = {
+        let (entry, said) = {
             let adjustments = lock(&self.adjustments);
             (
                 adjustments.get(&pulse::device_id(sink)).cloned(),
-                adjustments.output(&sink.name).headphone,
+                adjustments.output(&sink.name),
             )
         };
         let profiles = lock(&self.profiles);
-        let automatic = automatic_profile(&profiles, sink, headphone)?;
+        let automatic = automatic_profile(&profiles, sink, &said)?;
         let (profile, chosen) = restore(&profiles, entry.as_ref(), automatic);
         Some(Choice {
             profile,
@@ -652,6 +703,36 @@ mod tests {
             ("KEMAR", vec![AZIMUTH, ELEVATION]),
         ] {
             assert_eq!(differing_angle(wanted, loaded), differing, "{loaded}");
+        }
+    }
+
+    /// Som original takes the graph out of a wired output's converter and
+    /// leaves a Bluetooth one the limiter alone, with no control to set;
+    /// every other profile, Studio Reference's neutral one included, keeps
+    /// the whole graph and its controls, the limiter held on Bluetooth.
+    #[test]
+    fn original_has_no_graph_but_bluetooth_limiter() {
+        let profiles = crate::profiles::bundled_profiles();
+        let graph = |name: &str, bluetooth| {
+            let profile = &profiles[name];
+            let controls = with_defaults(&profile.params);
+            profile_graph(name, &profile.hrtf.model, &controls, bluetooth)
+        };
+        let whole = "Neumann KU100@47,0";
+        for (name, bluetooth, expected_graph, limiter) in [
+            (ORIGINAL, false, "original", None),
+            (ORIGINAL, true, "limiter", None),
+            ("Studio Reference", false, whole, Some((0.0, 0.0))),
+            ("Studio Reference", true, whole, Some((1.0, -1.5))),
+            ("BigSound", false, whole, Some((1.0, -1.0))),
+            ("Headphones", true, whole, Some((1.0, -1.5))),
+        ] {
+            let (values, graph) = graph(name, bluetooth);
+            assert_eq!(graph, expected_graph, "{name} bluetooth {bluetooth}");
+            let value = |control| values.iter().find(|(c, _)| *c == control).map(|v| v.1);
+            let held = value(crate::controls::LIMITER).zip(value("bigloud:ceiling_db"));
+            assert_eq!(held, limiter, "{name} bluetooth {bluetooth}");
+            assert_eq!(values.is_empty(), name == ORIGINAL, "{name}");
         }
     }
 
