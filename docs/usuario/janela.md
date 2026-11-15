@@ -201,13 +201,17 @@ estouro**.
 **Placas a conferir** aparece acima da lista, em Saída e em Entrada, quando
 o perfil de uma placa é o motivo de ela não dar som ali, ou de dar som pior
 do que poderia; com a lista vazia também. Cada linha diz a placa e a causa,
-e **Usar** troca a placa para o perfil que resolve. A troca vale na hora e
-pode ser desfeita em Placas e perfis; a linha some quando o PipeWire mostra
-o perfil novo. As causas e a escolha do perfil estão em
+e **Ligar** ou **Usar** troca a placa para o perfil que resolve. A troca
+vale na hora e pode ser desfeita em Placas e perfis; a linha some quando o
+PipeWire mostra o perfil novo. As causas e a escolha do perfil estão em
 [Diagnóstico](diagnostico.md#sem-som-numa-saída-ou-entrada).
 
 **Placas e perfis** tem o perfil de cada placa, o codec do Bluetooth, o
-caminho para os formatos e o teste das caixas de uma TV. Duas configurações
+caminho para os formatos e o teste das caixas de uma TV. Os perfis mais
+comuns aparecem pelo uso, com o nome técnico embaixo na lista: num
+Bluetooth, **Música (melhor som, sem microfone)** e **Conversa (com
+microfone, som mais simples)**; numa placa interna, **Alto-falantes e
+microfone**; em qualquer placa, **Desligada (sem som)**. Duas configurações
 do WirePlumber valem para todos os dispositivos:
 
 - **Todas as saídas em mono** (`node.features.audio.mono`).

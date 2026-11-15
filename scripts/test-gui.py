@@ -370,7 +370,7 @@ def no_sound_fix(run, view, shot):
                     and o['info']['props'].get('device.description') == 'Áudio interno')
     run(['pw-cli', 'set-param', str(internal), 'Profile', '{ index: 0 }'])
     view('output-view')
-    cause = 'A placa está desligada, no perfil Desligado'
+    cause = 'Esta saída de som está desligada.'
     wait_for(lambda: SINK not in sinks() and accessible(cause, 'label'), 'why the speakers are gone')
     # A page shown with the focus in the one it replaces gives the focus to
     # its first focusable widget, and a focused selectable label shows its
@@ -379,14 +379,14 @@ def no_sound_fix(run, view, shot):
     assert not focusable, 'the cause can take the focus'
     captures = [shot('output-no-sound')]
     # The duplex profile ranks above the output-only one.
-    press('Usar Estéreo analógico duplex', 'button')
+    press('Ligar Áudio interno', 'button')
     wait_for(lambda: SINK in sinks(), 'the speakers back')
     wait_for(lambda: accessible(cause, 'label') is None, 'the cause gone')
     run(['pactl', 'set-default-sink', SINK])
     run(['pactl', 'set-default-source', SOURCE])
     view('input-view')
-    wait_for(lambda: accessible('Toca em alta qualidade sem o microfone, no perfil Alta fidelidade (A2DP)', 'label')
-             and accessible('Usar Chamada com microfone (HFP)', 'button'), 'why the headphones record nothing')
+    wait_for(lambda: accessible('Agora ela toca música, com o microfone desligado.', 'label')
+             and accessible('Usar Conversa (com microfone, som mais simples)', 'button'), 'why the headphones record nothing')
     return captures
 
 
@@ -402,6 +402,10 @@ def settings_and_input(run, view, shot):
         return None
 
     view('cards-view')
+    # Profiles named by what they are for; the technical name stays in the list.
+    for profile in ('Perfil de Áudio interno: Alto-falantes e microfone',
+                    'Perfil de Dispositivo Bluetooth: Música (melhor som, sem microfone)'):
+        wait_for(lambda profile=profile: accessible(profile, 'combo box'), profile)
     for key, name in [('node.features.audio.mono', 'Todas as saídas em mono'),
                       ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do Bluetooth sozinho')]:
         before = setting(key)

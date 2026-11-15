@@ -8,7 +8,7 @@
 //! reading of the graph shows the card without the cause.
 use super::device::send;
 use crate::audio::Audio;
-use crate::naming::{card_naming, show_icon};
+use crate::naming::{card_naming, profile_naming, show_icon};
 use crate::tr;
 use bigsound_audio::{AudioCommand, Availability, GlobalId, Graph, NodeKind, Profile};
 use gtk::prelude::*;
@@ -38,10 +38,9 @@ pub(super) enum Cause {
 pub(super) struct Silent {
     pub(super) card: GlobalId,
     pub(super) cause: Cause,
-    /// The active profile's description.
-    pub(super) profile: String,
-    /// The profile that gives this direction: its index and description.
-    /// `None` only for [`Cause::Unplugged`] when no other profile can help.
+    /// The profile that gives this direction: its index and what it is for,
+    /// as [`profile_naming`] says it. `None` only for [`Cause::Unplugged`]
+    /// when no other profile can help.
     pub(super) fix: Option<(i32, String)>,
 }
 
@@ -119,35 +118,32 @@ pub(super) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
             found.push(Silent {
                 card: card.id,
                 cause,
-                profile: active.description.clone(),
-                fix: best.map(|best| (best.index, best.description.clone())),
+                fix: best.map(|best| (best.index, profile_naming(card, best).0)),
             });
         }
     }
     found
 }
 
-/// What the row says about `silent` in Saída (`output`) or Entrada.
+/// What the row says about `silent` in Saída (`output`) or Entrada, in
+/// plain words: the profile's name is the button's.
 fn cause_text(silent: &Silent, output: bool, bluetooth: bool) -> String {
-    let text = match silent.cause {
-        Cause::Off => tr("The card is off, on the profile {profile}"),
-        Cause::OtherDirection if output => {
-            tr("Its profile {profile} only records: it gives no output")
+    match (silent.cause, output) {
+        (Cause::Off, true) => tr("This sound output is off."),
+        (Cause::Off, false) => tr("This sound input is off."),
+        (Cause::OtherDirection, true) => tr("It only records now, so it plays no sound."),
+        (Cause::OtherDirection, false) if bluetooth => {
+            tr("It plays music now, with its microphone off.")
         }
-        Cause::OtherDirection if bluetooth => {
-            tr("It plays in high quality without its microphone, in the profile {profile}")
-        }
-        Cause::OtherDirection => tr("Its profile {profile} only plays: it gives no input"),
-        Cause::CallQuality => tr("Its call profile {profile} plays in low quality"),
-        Cause::Unplugged => {
-            tr("Its profile {profile} is unavailable: nothing is plugged in for it")
-        }
-    };
-    text.replace("{profile}", &silent.profile)
+        (Cause::OtherDirection, false) => tr("It only plays now, so it records no sound."),
+        (Cause::CallQuality, _) => tr("It is set for conversation, so the sound is simpler."),
+        (Cause::Unplugged, true) => tr("Nothing is plugged in where it plays now."),
+        (Cause::Unplugged, false) => tr("Nothing is plugged in where it records now."),
+    }
 }
 
-/// One card's row: its icon and name, the cause, and "Usar" with the
-/// profile that fixes it.
+/// One card's row: its icon and name, the cause, and "Ligar" or "Usar" with
+/// the profile that fixes it.
 struct Notice {
     card: Cell<GlobalId>,
     /// The index of the profile "Usar" switches to.
@@ -250,8 +246,17 @@ impl Notice {
             matches!(silent.cause, Cause::Off | Cause::Unplugged),
         );
         if let Some((_, profile)) = &silent.fix {
-            self.fix
-                .set_label(&tr("Use {profile}").replace("{profile}", profile));
+            // A card off is turned on; any other trade is named.
+            if silent.cause == Cause::Off {
+                self.fix.set_label(&tr("Turn on"));
+                self.fix.update_property(&[gtk::accessible::Property::Label(
+                    &tr("Turn on {card}").replace("{card}", &naming.name),
+                )]);
+            } else {
+                self.fix
+                    .set_label(&tr("Use {profile}").replace("{profile}", profile));
+                self.fix.reset_property(gtk::AccessibleProperty::Label);
+            }
             let what = if silent.cause == Cause::CallQuality {
                 tr("Puts {card} on {profile}, without the microphone. Change it back in Cards and profiles at any time.")
             } else {

@@ -3,7 +3,7 @@
 //! the extra delay and, on HDMI, the formats the receiver decodes).
 use super::Devices;
 use crate::audio::Audio;
-use crate::choices::{choices_factory, replace_strings};
+use crate::choices::{choices_factory, replace_strings, Choice};
 use crate::controls::{self, number_label, typed_number, Unit};
 use crate::daemon::Command;
 use crate::mixer::{self, Strip, Write};
@@ -112,7 +112,7 @@ pub(super) struct Device {
     /// Each listed socket's route index.
     port_routes: RefCell<Vec<i32>>,
     /// Whether something is plugged into each listed socket.
-    port_plugged: Rc<RefCell<Vec<bool>>>,
+    port_plugged: Rc<RefCell<Vec<Choice>>>,
     delay_row: adw::ActionRow,
     delay: gtk::Adjustment,
     delay_value: gtk::EditableLabel,
@@ -369,7 +369,7 @@ impl Device {
         // ⌄: the channels, the socket, the extra delay, on HDMI the formats,
         // and the format the device runs at.
         let ports = gtk::StringList::new(&[]);
-        let port_plugged: Rc<RefCell<Vec<bool>>> = Rc::default();
+        let port_plugged: Rc<RefCell<Vec<Choice>>> = Rc::default();
         let port = adw::ComboRow::builder()
             .title(tr("Connector"))
             .model(&ports)
@@ -652,7 +652,10 @@ impl Device {
         self.port_plugged.replace(
             routes
                 .iter()
-                .map(|route| route.available.worth_offering())
+                .map(|route| Choice {
+                    available: route.available.worth_offering(),
+                    detail: String::new(),
+                })
                 .collect(),
         );
         replace_strings(&self.ports, &texts);

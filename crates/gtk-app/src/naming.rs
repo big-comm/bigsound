@@ -2,7 +2,7 @@
 //! it ("Alto-falantes do notebook · Realtek ALC257"), the short name the
 //! sidebar uses, and its icon, all from the graph.
 use crate::tr;
-use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
+use bigsound_audio::{GlobalId, Graph, Node, NodeKind, Profile};
 use gtk::gio;
 use gtk::prelude::*;
 use std::sync::OnceLock;
@@ -214,6 +214,30 @@ fn usb_naming(card: &bigsound_audio::Device, output: bool) -> Naming {
     }
 }
 
+/// What a card's `profile` is for, in the person's words, and its own
+/// technical name as the detail: a Bluetooth profile by whether it records,
+/// an analogue output and input by what they are, a card off as off. Any
+/// other profile keeps its own name, without a detail. Profile names, which
+/// are not translated, decide.
+pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> (String, String) {
+    let technical = profile.description.clone();
+    if profile.name == "off" {
+        return (tr("Off (no sound)"), String::new());
+    }
+    if card.bus.as_deref() == Some("bluetooth") && profile.sinks > 0 {
+        let usage = if profile.sources > 0 {
+            tr("Conversation (with microphone, simpler sound)")
+        } else {
+            tr("Music (best sound, no microphone)")
+        };
+        return (usage, technical);
+    }
+    if profile.name.starts_with("output:analog") && profile.name.contains("+input:analog") {
+        return (tr("Speakers and microphone"), technical);
+    }
+    (technical, String::new())
+}
+
 /// How a card reads: what it is, then the product or chip behind it.
 pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
     let form = card.form_factor.as_deref().unwrap_or_default();
@@ -260,4 +284,76 @@ pub fn described(graph: &Graph, device: &str) -> Option<String> {
     } else {
         format!("{} · {}", naming.name, naming.detail)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bigsound_audio::{Availability, Device};
+
+    /// A profile by its name, description and how many outputs and inputs it
+    /// gives, as `pactl list cards` shows them.
+    fn profile(name: &str, description: &str, sinks: u32, sources: u32) -> Profile {
+        Profile {
+            index: 0,
+            name: name.to_owned(),
+            description: description.to_owned(),
+            available: Availability::Yes,
+            priority: 0,
+            sinks,
+            sources,
+        }
+    }
+
+    /// Oracle: the uses the window names, from what each profile gives.
+    #[test]
+    fn profiles_named_by_use() {
+        let card = |bus: &str| Device {
+            bus: Some(bus.to_owned()),
+            ..Device::default()
+        };
+        let cases = [
+            (
+                "bluetooth",
+                profile("off", "Off", 0, 0),
+                ("Off (no sound)", ""),
+            ),
+            (
+                "bluetooth",
+                profile("a2dp-sink", "High Fidelity (A2DP)", 1, 0),
+                ("Music (best sound, no microphone)", "High Fidelity (A2DP)"),
+            ),
+            (
+                "bluetooth",
+                profile("headset-head-unit", "Headset (HFP)", 1, 1),
+                (
+                    "Conversation (with microphone, simpler sound)",
+                    "Headset (HFP)",
+                ),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:analog-stereo+input:analog-stereo",
+                    "Analog Stereo Duplex",
+                    1,
+                    1,
+                ),
+                ("Speakers and microphone", "Analog Stereo Duplex"),
+            ),
+            (
+                "pci",
+                profile("output:hdmi-stereo", "Digital Stereo (HDMI)", 1, 0),
+                ("Digital Stereo (HDMI)", ""),
+            ),
+        ];
+        for (bus, profile, (usage, technical)) in cases {
+            assert_eq!(
+                profile_naming(&card(bus), &profile),
+                (usage.to_owned(), technical.to_owned()),
+                "{}",
+                profile.name
+            );
+        }
+    }
 }
