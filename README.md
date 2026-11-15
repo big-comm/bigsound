@@ -2,7 +2,7 @@
 
 Som mais cheio e mais claro em qualquer alto-falante ou fone do BigLinux, sem trocar de saída.
 
-![Janela do BigSound na página Programas: um jogo com Voz ligada, um rádio, Sons do sistema e um gravador](assets/screenshots/programs-light.png)
+![Janela do BigSound na página Programas: um jogo, um rádio com a capa e a faixa que toca, Sons do sistema e um gravador ouvindo o microfone](assets/screenshots/programs-light.png)
 
 - Grave presente em alto-falantes pequenos e agudos mais nítidos, ajustados ao
   tipo de dispositivo: notebook, fones, Bluetooth, TV ou caixas de som.
