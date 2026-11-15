@@ -21,6 +21,32 @@ systemctl --user status bigsound-daemon.service
 journalctl --user -u bigsound-daemon -n 50
 ```
 
+## Sem som numa saída ou entrada
+
+Uma placa faz um trabalho de cada vez, o perfil, e o perfil decide quais
+saídas e entradas ela oferece. Quando o perfil é o motivo de não haver som,
+Saída e Entrada mostram a placa em **Placas a conferir**, com a causa e o
+botão **Usar** seguido do perfil que resolve:
+
+| A janela diz | O que acontece |
+|---|---|
+| A placa está desligada, no perfil … | o perfil não dá saída nem entrada |
+| O perfil … só grava, ou só toca | o perfil dá só a outra direção |
+| Toca em alta qualidade sem o microfone | um Bluetooth em alta fidelidade (A2DP), visto da Entrada |
+| O perfil de chamada … toca em qualidade baixa | um Bluetooth no perfil de chamada (HSP/HFP), visto da Saída |
+| O perfil … está indisponível | a placa diz que nada está ligado para o perfil, como um HDMI sem tela |
+
+**Usar** escolhe, entre os outros perfis da placa que estão disponíveis e
+dão som naquela direção, o que a própria placa põe em primeiro (a maior
+prioridade); entre dois com a mesma prioridade, o de menor número. No
+Bluetooth em chamada, a linha aparece só quando a placa põe um perfil acima
+do de chamada, e **Usar** desliga o microfone dos fones.
+
+A troca é a mesma do seletor de Placas e perfis: vale na hora e volta por
+lá. A linha some só quando o PipeWire mostra o perfil novo. Uma placa
+desligada que não tem perfil disponível com som, como a de vídeo sem tela
+ligada, não aparece: não há o que oferecer.
+
 ## O que está sendo processado
 
 `bigsound status` mostra o estado atual:

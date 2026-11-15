@@ -551,6 +551,11 @@ impl Device {
         self.longer.set_sensitive(value < 500.0);
     }
 
+    /// Put the focus on the radio that puts this device in use.
+    pub(super) fn focus(&self) {
+        self.radio.grab_focus();
+    }
+
     /// Show `node` as `graph` has it; `in_use` marks the default device.
     pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, asks: bool) {
         self.updating.set(true);

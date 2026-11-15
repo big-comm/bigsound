@@ -1,8 +1,10 @@
 //! The Saída and Entrada pages: every output or input of the machine as a
 //! mixer strip, in the system's order. The radio puts one in use; ⌄ opens its
 //! socket, its extra delay and, on HDMI, the formats the receiver decodes.
+//! Above them, a card that gives no sound here and the profile that would.
 //! Entrada adds what each output plays, for recording.
 mod device;
+mod silent;
 
 use crate::audio::Audio;
 use crate::client::Client;
@@ -16,6 +18,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use silent::Notices;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -228,6 +231,11 @@ pub struct Devices {
     list: gtk::ListBox,
     placeholder: gtk::Label,
     devices: RefCell<Vec<Rc<Device>>>,
+    /// The cards that need another profile in this direction.
+    notices: Notices,
+    /// The card whose "Usar" had the focus when its row went: the focus goes
+    /// to its device once the device appears.
+    handoff: Cell<Option<GlobalId>>,
     /// The group every radio joins, never shown: a lone device still draws
     /// a radio rather than a check box.
     radios: gtk::CheckButton,
@@ -253,6 +261,9 @@ impl Devices {
             .build();
         let (list, placeholder) = device_list(output);
         group.add(&list);
+        // Above the devices, where a person missing one looks first.
+        let notices = Notices::new(kind, &Rc::downgrade(audio));
+        page.add(&notices.group);
         page.add(&group);
 
         let monitors = (!output).then(|| {
@@ -276,6 +287,8 @@ impl Devices {
             list,
             placeholder,
             devices: RefCell::default(),
+            notices,
+            handoff: Cell::new(None),
             radios: gtk::CheckButton::new(),
             monitors,
             audio: Rc::downgrade(audio),
@@ -295,6 +308,7 @@ impl Devices {
                 "The sound server is not answering. BigSound tries again on its own.",
             ));
             self.rebuild(&[]);
+            self.notices.show(None);
             return;
         };
         self.placeholder.set_text(&if output {
@@ -319,6 +333,7 @@ impl Devices {
             let asking = asks.as_deref() == Some(node.name.as_str());
             device.show(graph, node, in_use == Some(node.id), asking);
         }
+        self.show_notices(graph);
 
         if let Some((expander, monitors)) = &self.monitors {
             let outputs = devices(graph, NodeKind::Sink);
@@ -339,6 +354,34 @@ impl Devices {
                 monitor.show(graph, node);
             }
             expander.set_visible(!outputs.is_empty());
+        }
+    }
+
+    /// The cards that need another profile. When the row whose "Usar" had
+    /// the focus goes, the focus follows the card to its device, which can
+    /// appear a reading later than the profile changes.
+    fn show_notices(&self, graph: &Graph) {
+        let leaving = self.notices.focused_card();
+        self.notices.show(Some(graph));
+        if let Some(card) = leaving.filter(|card| !self.notices.shows(*card)) {
+            self.handoff.set(Some(card));
+        }
+        let Some(card) = self.handoff.get() else {
+            return;
+        };
+        if self.notices.shows(card) {
+            self.handoff.set(None);
+            return;
+        }
+        let devices = self.devices.borrow();
+        let arrived = devices.iter().find(|device| {
+            graph
+                .node(device.node.get())
+                .is_some_and(|node| node.device_id == Some(card))
+        });
+        if let Some(device) = arrived {
+            self.handoff.set(None);
+            device.focus();
         }
     }
 

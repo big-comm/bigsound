@@ -1189,3 +1189,36 @@ msgstr "Volume desta gravação: quanto o {program} ouve do que toca"
 
 msgid "Volume of this recording: how much {program} hears of you"
 msgstr "Volume desta gravação: quanto o {program} ouve de você"
+
+msgid "Cards to check"
+msgstr "Placas a conferir"
+
+msgid "Every profile of each card, in Cards and profiles"
+msgstr "Todos os perfis de cada placa, em Placas e perfis"
+
+msgid "Use {profile}"
+msgstr "Usar {profile}"
+
+msgid "Puts {card} on {profile}. Change it back in Cards and profiles at any time."
+msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas e perfis quando quiser."
+
+msgid "Puts {card} on {profile}, without the microphone. Change it back in Cards and profiles at any time."
+msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas e perfis quando quiser."
+
+msgid "The card is off, on the profile {profile}"
+msgstr "A placa está desligada, no perfil {profile}"
+
+msgid "Its profile {profile} only records: it gives no output"
+msgstr "O perfil {profile} só grava: não dá saída de som"
+
+msgid "It plays in high quality without its microphone, in the profile {profile}"
+msgstr "Toca em alta qualidade sem o microfone, no perfil {profile}"
+
+msgid "Its profile {profile} only plays: it gives no input"
+msgstr "O perfil {profile} só toca: não dá entrada de som"
+
+msgid "Its call profile {profile} plays in low quality"
+msgstr "O perfil de chamada {profile} toca em qualidade baixa"
+
+msgid "Its profile {profile} is unavailable: nothing is plugged in for it"
+msgstr "O perfil {profile} está indisponível: não há nada ligado para ele"
