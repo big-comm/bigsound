@@ -168,7 +168,8 @@ Estas páginas fazem o que o pavucontrol faz. Todo volume é a mesma faixa:
 nome e detalhe do aparelho, "Em uso", as ferramentas e, embaixo, o mudo, a
 barra de 0 a 153 % com uma marca em 100 % e o nível do som dentro dela. O
 número aceita digitação, e a dica dele mostra o valor em dB. Acima de 100 %,
-uma nota leva à **Proteção contra estouro**.
+a nota "Acima de 100%, o som pode distorcer." leva à **Proteção contra
+estouro**.
 
 **Saída** lista as saídas na ordem do sistema:
 
@@ -176,11 +177,12 @@ uma nota leva à **Proteção contra estouro**.
 - **Canais** mostra um volume por canal do perfil atual. Numa saída, cada
   canal tem **Testar**: um som de um segundo só naquele canal, que passa
   pelo processamento.
-- **Mais ajustes** abre o conector, o atraso extra (−500 a 500 ms) e, no
-  HDMI ou S/PDIF, os formatos que o aparelho decodifica. Embaixo, só para
-  ler, o **Formato do som** em que o PipeWire abriu o aparelho, como "2
-  canais, 48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
-  "Parado". Entrada tem a mesma linha.
+- **Mais ajustes** abre o conector, **Sincronizar com a imagem**, que
+  atrasa ou adianta o som de −500 a 500 ms, e, no HDMI ou S/PDIF, os
+  formatos que o aparelho decodifica. Embaixo, só para ler, o **Formato em
+  uso**, em que o PipeWire abriu o aparelho, como "2 canais, 48 kHz,
+  S32LE"; um aparelho que ninguém usa fica suspenso e mostra "nenhum, nada
+  tocando". Entrada tem a mesma linha.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
 
 **Entrada** lista as entradas com os mesmos controles:

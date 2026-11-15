@@ -308,7 +308,8 @@ fn channels_grid() -> gtk::Grid {
         .build()
 }
 
-/// "Above 100% may distort.", with the way to the clipping protection.
+/// "Above 100%, the sound may distort.", with the way to the clipping
+/// protection.
 fn over_line() -> gtk::Box {
     let over = gtk::Box::builder()
         .spacing(6)
@@ -321,7 +322,9 @@ fn over_line() -> gtk::Box {
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );
-    over.append(&gtk::Label::new(Some(&tr("Above 100% may distort."))));
+    over.append(&gtk::Label::new(Some(&tr(
+        "Above 100%, the sound may distort.",
+    ))));
     over.append(
         &gtk::Button::builder()
             .label(tr("Clipping protection"))
@@ -627,7 +630,7 @@ impl Strip {
         });
     }
 
-    /// "Above 100% may distort" while any volume shown is past 100 %. The
+    /// The note above 100 % while any volume shown is past 100 %. The
     /// note sits under the scales, so showing it moves nothing above it; it
     /// goes once the handle is let go, as hiding it at the end of a scrolled
     /// page would move the page under the pointer.

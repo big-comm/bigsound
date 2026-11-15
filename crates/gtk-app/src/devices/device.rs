@@ -53,10 +53,10 @@ pub(super) fn send(audio: &Weak<Audio>, command: AudioCommand) {
 
 /// The format a device runs at, as ⌄ shows it: "2 canais, 48 kHz, S32LE",
 /// the rate left out when the node leaves it to the graph. A device
-/// suspended while nothing uses it has no format: "Parado".
+/// suspended while nothing uses it has no format: "nenhum, nada tocando".
 fn format_text(format: Option<&AudioFormat>) -> String {
     let Some(format) = format else {
-        return tr("Stopped");
+        return tr("none, nothing playing");
     };
     let mut parts =
         vec![
@@ -216,10 +216,8 @@ fn delay_controls() -> Delay {
     spin.append(&shorter);
     spin.append(&number);
     spin.append(&longer);
-    let row = detail_row(&tr("Extra delay"));
-    row.set_tooltip_text(Some(&tr(
-        "From −500 to 500 ms; delays or advances the sound to match the picture",
-    )));
+    let row = detail_row(&tr("Sync with the picture"));
+    row.set_subtitle(&tr("Delays or advances the sound to match the picture"));
     hint.set_halign(gtk::Align::End);
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -354,7 +352,7 @@ fn sound_format_row() -> (adw::ActionRow, gtk::Label) {
         .selectable(true)
         .css_classes(["dim-label", "numeric"])
         .build();
-    let row = detail_row(&tr("Sound format"));
+    let row = detail_row(&tr("Format in use"));
     row.add_suffix(&value);
     (row, value)
 }
@@ -587,7 +585,7 @@ impl Device {
         }
         self.delay_value
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Extra delay of {device}, in milliseconds: {value}")
+                &tr("Sync {device} with the picture, in milliseconds: {value}")
                     .replace("{device}", &self.strip.name())
                     .replace("{value}", &shown),
             )]);
@@ -691,7 +689,7 @@ impl Device {
         self.sound_format.set_text(&format);
         self.sound_format
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Sound format of {device}: {format}")
+                &tr("Format in use on {device}: {format}")
                     .replace("{device}", name)
                     .replace("{format}", &format),
             )]);
@@ -708,7 +706,7 @@ impl Device {
             (true, true, false) => tr("More settings: connector and delay"),
             (false, true, true) => tr("More settings: delay and formats"),
             (true, true, true) => tr("More settings: connector, delay and formats"),
-            (false, false, _) => tr("More settings: sound format"),
+            (false, false, _) => tr("More settings: format in use"),
         };
         self.more.set_tooltip_text(Some(&what));
         self.more
@@ -767,6 +765,6 @@ mod tests {
         for (format, expected) in cases {
             assert_eq!(format_text(Some(&format)), expected);
         }
-        assert_eq!(format_text(None), "Stopped");
+        assert_eq!(format_text(None), "none, nothing playing");
     }
 }

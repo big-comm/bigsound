@@ -239,7 +239,8 @@ def mixer_pages(run, view, shot):
     # The volume and the mute land on the card's socket.
     accessible('Volume de TV ou monitor', 'slider').get_value_iface().set_current_value(120)
     wait_for(lambda: all(abs(level - 1.2 ** 3) < 0.01 for level in route(tv, 'hdmi-output-0')['channelVolumes']), 'TV at 120%')
-    wait_for(lambda: accessible('Proteção contra estouro', 'button'), 'the note above 100%')
+    wait_for(lambda: accessible('Proteção contra estouro', 'button')
+             and accessible('Acima de 100%, o som pode distorcer.', 'label'), 'the note above 100%')
     press('Silenciar TV ou monitor', 'toggle button')
     wait_for(lambda: route(tv, 'hdmi-output-0')['mute'], 'TV muted')
     press('Silenciar TV ou monitor', 'toggle button')
@@ -252,6 +253,8 @@ def mixer_pages(run, view, shot):
     run(['pw-cli', 'set-param', str(card(tv)['id']), 'Route',
          '{ index: 0, device: 0, props: { iec958Codecs: [ PCM AC3 DTS ] }, save: true }'])
     wait_for(lambda: accessible('DTS', 'check box').get_state_set().contains(Atspi.StateType.CHECKED), 'DTS shown')
+    # The delay says what it is for in words, not in a tooltip.
+    assert accessible('Atrasa ou adianta o som para acompanhar a imagem', 'label')
     for delay in (10_000_000, 20_000_000):
         press('Aumentar o atraso', 'button')
         wait_for(lambda: route(tv, 'hdmi-output-0')['latencyOffsetNsec'] == delay, 'delay of 10 ms more')
@@ -587,7 +590,7 @@ def device_format(run, view):
                     and o['info']['props'].get('node.name') == SINK)
         found = (node['info']['params'].get('Format') or [None])[0]
         if not found:
-            return 'Parado'
+            return 'nenhum, nada tocando'
         channels = found['channels']
         parts = [f"{channels} {'canal' if channels == 1 else 'canais'}"]
         if found.get('rate'):
@@ -596,12 +599,12 @@ def device_format(run, view):
 
     def matched():
         text = shown()
-        return text if accessible(f'Formato do som de Alto-falantes: {text}', 'label') else None
+        return text if accessible(f'Formato em uso em Alto-falantes: {text}', 'label') else None
 
     view('output-view')
     press('Mais ajustes de Alto-falantes', 'toggle button')
     expected = wait_for(matched, "the speakers' format")
-    assert expected != 'Parado', 'the speakers play, so they run at a format'
+    assert expected != 'nenhum, nada tocando', 'the speakers play, so they run at a format'
     press('Mais ajustes de Alto-falantes', 'toggle button')
 
 

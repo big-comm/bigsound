@@ -442,11 +442,11 @@ msgstr "Diminuir o atraso"
 msgid "Increase the delay"
 msgstr "Aumentar o atraso"
 
-msgid "Extra delay"
-msgstr "Atraso extra"
+msgid "Sync with the picture"
+msgstr "Sincronizar com a imagem"
 
-msgid "From −500 to 500 ms; delays or advances the sound to match the picture"
-msgstr "De −500 a 500 ms; atrasa ou adianta o som para acompanhar a imagem"
+msgid "Delays or advances the sound to match the picture"
+msgstr "Atrasa ou adianta o som para acompanhar a imagem"
 
 msgid "PCM always passes"
 msgstr "PCM sempre passa"
@@ -472,8 +472,8 @@ msgstr "Usar {device}"
 msgid "{connector} (nothing plugged in)"
 msgstr "{connector} (nada ligado)"
 
-msgid "Extra delay of {device}, in milliseconds: {value}"
-msgstr "Atraso extra de {device}, em milissegundos: {value}"
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "Sincronizar {device} com a imagem, em milissegundos: {value}"
 
 msgid "Formats {device} decodes"
 msgstr "Formatos que {device} decodifica"
@@ -750,8 +750,8 @@ msgstr "Silenciar"
 msgid "One volume for each channel"
 msgstr "Um volume para cada canal"
 
-msgid "Above 100% may distort."
-msgstr "Acima de 100% pode distorcer."
+msgid "Above 100%, the sound may distort."
+msgstr "Acima de 100%, o som pode distorcer."
 
 msgid "Mute {name}"
 msgstr "Silenciar {name}"
@@ -1254,19 +1254,19 @@ msgstr "ele terminou com o código {status}"
 msgid "it was stopped before it finished"
 msgstr "ele foi interrompido antes de terminar"
 
-msgid "Sound format"
-msgstr "Formato do som"
+msgid "Format in use"
+msgstr "Formato em uso"
 
 msgid "{count} channel"
 msgid_plural "{count} channels"
 msgstr[0] "{count} canal"
 msgstr[1] "{count} canais"
 
-msgid "More settings: sound format"
-msgstr "Mais ajustes: formato do som"
+msgid "More settings: format in use"
+msgstr "Mais ajustes: formato em uso"
 
-msgid "Sound format of {device}: {format}"
-msgstr "Formato do som de {device}: {format}"
+msgid "Format in use on {device}: {format}"
+msgstr "Formato em uso em {device}: {format}"
 
 #, rust-format
 msgid "{count} using the microphone"
@@ -1294,3 +1294,6 @@ msgstr "sem os ajustes do BigSound"
 
 msgid "Brings quiet speech and loud scenes to a similar volume"
 msgstr "Deixa falas baixas e cenas altas num volume parecido"
+
+msgid "none, nothing playing"
+msgstr "nenhum, nada tocando"

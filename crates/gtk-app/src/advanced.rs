@@ -285,7 +285,7 @@ fn protection_group(
 
 pub struct Advanced {
     pub page: adw::PreferencesPage,
-    /// Clipping protection, where "Acima de 100% pode distorcer" leads.
+    /// Clipping protection, where the note above 100 % leads.
     pub limiter: gtk::Switch,
     intro: gtk::Label,
     equalizer: gtk::Label,
