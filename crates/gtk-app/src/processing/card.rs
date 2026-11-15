@@ -21,6 +21,9 @@ pub(super) struct StatusCard {
     pub(super) adjusted: adw::WrapBox,
     pub(super) restore: gtk::Button,
     pub(super) save: gtk::Button,
+    /// "No adjustments on this device, by your choice.", for Som original.
+    pub(super) original: gtk::Box,
+    /// What Bluetooth does to the sound: the volume limit and the delay.
     pub(super) held: gtk::Box,
     pub(super) power: gtk::Switch,
 }
@@ -71,6 +74,11 @@ impl StatusCard {
             &tr("Maximum volume limited so this Bluetooth device does not distort."),
         );
         held.set_visible(false);
+        let original = note(
+            "dialog-information-symbolic",
+            &tr("No adjustments on this device, by your choice."),
+        );
+        original.set_visible(false);
         let card = StatusCard {
             list: gtk::ListBox::builder()
                 .selection_mode(gtk::SelectionMode::None)
@@ -110,6 +118,7 @@ impl StatusCard {
                 .build(),
             restore: action("edit-undo-symbolic", &tr("Back to default")),
             save: action("document-save-symbolic", &tr("Save as preset…")),
+            original,
             held,
             power,
         };
@@ -138,6 +147,7 @@ impl StatusCard {
         lines.append(&self.word);
         lines.append(&self.device);
         lines.append(&self.detail);
+        lines.append(&self.original);
         lines.append(&self.adjusted);
         lines.append(&self.held);
         let body = gtk::Box::builder()

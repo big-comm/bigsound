@@ -5,9 +5,10 @@ use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
 use crate::controls::{self, number_label, typed_number, Unit};
-use crate::daemon::Command;
+use crate::daemon::{Command, State};
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon, Naming};
+use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{
     AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
@@ -605,8 +606,10 @@ impl Device {
         self.radio.grab_focus();
     }
 
-    /// Show `node` as `graph` has it; `in_use` marks the default device.
-    pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, asks: bool) {
+    /// Show `node` as `graph` has it; `in_use` marks the default device,
+    /// which the daemon's `state` describes.
+    pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, state: &State) {
+        let asks = state.asks_headphones && state.device == node.name;
         self.updating.set(true);
         self.node.set(node.id);
         node.name.clone_into(&mut self.node_name.borrow_mut());
@@ -622,6 +625,13 @@ impl Device {
             self.radio.set_active(in_use);
         }
         self.strip.tag.set_visible(in_use);
+        // The daemon says which profile only of the device in use.
+        let original = in_use && state.profile == ORIGINAL && state.device == node.name;
+        self.strip.tag.set_text(&if original {
+            tr("In use · Original sound")
+        } else {
+            tr("In use")
+        });
         self.strip.show(graph.volume_of(node.id));
         let tone = graph.nodes().any(|other| {
             other.name == TEST_TONE_NODE

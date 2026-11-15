@@ -1,5 +1,5 @@
 //! Otimizado para: Automático shows what it applies; Escolher, a tile per
-//! target and the tiles of the saved presets.
+//! target, Som original among them, and the tiles of the saved presets.
 use crate::targets::TARGETS;
 use crate::{icon_tile, tr};
 use gtk::gio;
@@ -13,11 +13,25 @@ pub(super) struct Tile {
     pub(super) child: gtk::FlowBoxChild,
     /// "Automatic choice", on the tile Automático picks.
     pub(super) caption: gtk::Label,
+    /// What the tile does, which for Som original depends on the device.
+    pub(super) subtitle: gtk::Label,
 }
 
-/// The title and the subtitle of a tile, and its "Automatic choice"
-/// caption, hidden.
-fn tile_titles(title: &str, subtitle: &str) -> (gtk::Box, gtk::Label) {
+impl Tile {
+    /// Say what the tile does: `subtitle`, under its title and to a screen
+    /// reader.
+    pub(super) fn describe(&self, subtitle: &str) {
+        if self.subtitle.text() != subtitle {
+            self.subtitle.set_text(subtitle);
+            self.child
+                .update_property(&[gtk::accessible::Property::Description(subtitle)]);
+        }
+    }
+}
+
+/// The title and the subtitle of a tile, and its subtitle and its
+/// "Automatic choice" caption, hidden.
+fn tile_titles(title: &str, subtitle: &str) -> (gtk::Box, gtk::Label, gtk::Label) {
     let titles = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(1)
@@ -32,14 +46,13 @@ fn tile_titles(title: &str, subtitle: &str) -> (gtk::Box, gtk::Label) {
             .css_classes(["heading"])
             .build(),
     );
-    titles.append(
-        &gtk::Label::builder()
-            .label(subtitle)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["caption", "dim-label"])
-            .build(),
-    );
+    let described = gtk::Label::builder()
+        .label(subtitle)
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    titles.append(&described);
     let caption = gtk::Label::builder()
         .label(tr("Automatic choice"))
         .xalign(0.0)
@@ -47,17 +60,18 @@ fn tile_titles(title: &str, subtitle: &str) -> (gtk::Box, gtk::Label) {
         .visible(false)
         .build();
     titles.append(&caption);
-    (titles, caption)
+    (titles, described, caption)
 }
 
 /// A tile with `icon`, `title` and `subtitle`, a check mark while chosen,
-/// and room for `extra` at its end.
+/// and room for `extra` at its end; the profile it applies is `profile`.
 pub(super) fn tile(
+    profile: &str,
     icon: &impl IsA<gio::Icon>,
     title: &str,
     subtitle: &str,
     extra: Option<&gtk::Widget>,
-) -> (gtk::FlowBoxChild, gtk::Label) {
+) -> Tile {
     let image = gtk::Image::builder()
         .gicon(icon)
         .pixel_size(20)
@@ -65,7 +79,7 @@ pub(super) fn tile(
         .css_classes(["icon-tile", "small"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    let (titles, caption) = tile_titles(title, subtitle);
+    let (titles, described, caption) = tile_titles(title, subtitle);
     let mark = gtk::Image::builder()
         .icon_name("object-select-symbolic")
         .pixel_size(12)
@@ -98,7 +112,12 @@ pub(super) fn tile(
         gtk::accessible::Property::Label(title),
         gtk::accessible::Property::Description(subtitle),
     ]);
-    (child, caption)
+    Tile {
+        profile: profile.to_string(),
+        child,
+        caption,
+        subtitle: described,
+    }
 }
 
 pub(super) fn tile_box() -> gtk::FlowBox {
@@ -161,13 +180,15 @@ fn target_tiles() -> (gtk::FlowBox, Vec<Tile>) {
     list.update_property(&[gtk::accessible::Property::Label(&tr("Optimized for"))]);
     let mut tiles = Vec::new();
     for target in &TARGETS {
-        let (child, caption) = tile(&target.icon(), &target.title(), &target.subtitle(), None);
-        list.append(&child);
-        tiles.push(Tile {
-            profile: target.profile.to_string(),
-            child,
-            caption,
-        });
+        let tile = tile(
+            target.profile,
+            &target.icon(),
+            &target.title(),
+            &target.subtitle(false),
+            None,
+        );
+        list.append(&tile.child);
+        tiles.push(tile);
     }
     (list, tiles)
 }

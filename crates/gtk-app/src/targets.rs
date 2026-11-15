@@ -1,15 +1,22 @@
-//! What "Otimizado para" offers: the six device targets, each a bundled
-//! profile of the daemon, and how a profile name reads on screen.
+//! What "Otimizado para" offers: the five device targets, each a bundled
+//! profile of the daemon, and Som original, which the daemon plays without
+//! BigSound's graph; and how a profile name reads on screen.
 use crate::{n, tr};
 use gtk::gio;
 
-/// One target: the bundled profile behind it, its icon (with the Adwaita
-/// fallback for themes without the first) and the words of its tile.
+/// The daemon's profile of Som original: the device plays without
+/// BigSound's graph, a Bluetooth one with the limiter alone.
+pub const ORIGINAL: &str = "original";
+
+/// One target: the profile behind it, its icon (with the Adwaita fallback
+/// for themes without the first) and the words of its tile, which can
+/// differ on a Bluetooth device.
 pub struct Target {
     pub profile: &'static str,
     icons: [&'static str; 2],
     title: &'static str,
     subtitle: &'static str,
+    bluetooth_subtitle: Option<&'static str>,
 }
 
 /// The tiles in the order they show.
@@ -19,36 +26,46 @@ pub const TARGETS: [Target; 6] = [
         icons: ["laptop-symbolic", "computer-symbolic"],
         title: n("Laptop speakers"),
         subtitle: n("Stronger bass and steady volume for small speakers"),
+        bluetooth_subtitle: None,
     },
     Target {
         profile: "Headphones",
         icons: ["audio-headphones-symbolic", "audio-headphones-symbolic"],
         title: n("Headphones"),
         subtitle: n("Sound in front of you, as from speakers"),
+        bluetooth_subtitle: None,
     },
     Target {
         profile: "Bluetooth",
         icons: ["bluetooth-symbolic", "bluetooth-active-symbolic"],
         title: n("Bluetooth speaker"),
         subtitle: n("More bass and treble, without distortion at full volume"),
+        bluetooth_subtitle: None,
     },
     Target {
         profile: "HDMI / TV",
         icons: ["tv-symbolic", "video-display-symbolic"],
         title: n("TV or monitor"),
         subtitle: n("Light enhancement that leaves a soundbar or receiver alone"),
+        bluetooth_subtitle: None,
     },
     Target {
         profile: "BigSound",
         icons: ["audio-speakers-symbolic", "audio-speakers-symbolic"],
         title: n("Speakers"),
         subtitle: n("Balanced enhancement for desktop, USB and other speakers"),
+        bluetooth_subtitle: None,
     },
     Target {
-        profile: "Studio Reference",
-        icons: ["list-remove-symbolic", "list-remove-symbolic"],
-        title: n("Neutral"),
-        subtitle: n("No enhancement; depth and adjustments start off"),
+        profile: ORIGINAL,
+        icons: ["zoom-original-symbolic", "audio-x-generic-symbolic"],
+        title: n("Original sound (no adjustments)"),
+        subtitle: n("BigSound leaves the sound of this device alone; no delay"),
+        // The daemon keeps the limiter on Bluetooth, which distorts at full
+        // volume without it.
+        bluetooth_subtitle: Some(n(
+            "No adjustments; only Bluetooth's protection against distortion stays",
+        )),
     },
 ];
 
@@ -57,8 +74,12 @@ impl Target {
         tr(self.title)
     }
 
-    pub fn subtitle(&self) -> String {
-        tr(self.subtitle)
+    /// What the target does on a `bluetooth` device, or on another.
+    pub fn subtitle(&self, bluetooth: bool) -> String {
+        match self.bluetooth_subtitle {
+            Some(subtitle) if bluetooth => tr(subtitle),
+            _ => tr(self.subtitle),
+        }
     }
 
     pub fn icon(&self) -> gio::ThemedIcon {
@@ -66,7 +87,7 @@ impl Target {
     }
 }
 
-/// The target a bundled profile stands for.
+/// The target a profile stands for.
 pub fn of_profile(profile: &str) -> Option<&'static Target> {
     TARGETS.iter().find(|target| target.profile == profile)
 }

@@ -991,11 +991,26 @@ msgstr "Realce leve, sem atrapalhar soundbar ou receiver"
 msgid "Balanced enhancement for desktop, USB and other speakers"
 msgstr "Realce equilibrado para caixas de mesa, USB e outras"
 
-msgid "Neutral"
-msgstr "Neutro"
+msgid "Original sound (no adjustments)"
+msgstr "Som original (sem ajustes)"
 
-msgid "No enhancement; depth and adjustments start off"
-msgstr "Sem realce; profundidade e ajustes começam desligados"
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "O BigSound não mexe no som deste aparelho; sem atraso"
+
+msgid "No adjustments; only Bluetooth's protection against distortion stays"
+msgstr "Sem ajustes; fica só a proteção do Bluetooth contra distorção"
+
+msgid "Original sound"
+msgstr "Som original"
+
+msgid "No adjustments on this device, by your choice."
+msgstr "Sem ajustes neste aparelho, por sua escolha."
+
+msgid "This device plays the original sound."
+msgstr "Este aparelho toca o som original."
+
+msgid "In use · Original sound"
+msgstr "Em uso · Som original"
 
 msgid "Playing now"
 msgstr "Tocando agora"

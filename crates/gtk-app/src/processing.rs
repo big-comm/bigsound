@@ -65,6 +65,9 @@ pub struct Processing {
     prompt_optimize: gtk::Button,
     prompt_dismiss: gtk::Button,
     off_note: adw::PreferencesGroup,
+    /// Why the depth, the quick adjustments and the advanced settings are
+    /// unavailable while the device plays Som original.
+    original_note: gtk::Box,
     settings: gtk::Box,
     targets: Targets,
     presets: RefCell<Vec<Tile>>,
@@ -116,8 +119,8 @@ fn headphone_prompt() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
     (group, optimize, dismiss)
 }
 
-/// The note that the settings wait for processing to be on.
-fn off_note() -> adw::PreferencesGroup {
+/// A note of `text` over settings that wait for something.
+pub fn info_note(text: &str) -> gtk::Box {
     let note = gtk::Box::builder()
         .spacing(8)
         .css_classes(["off-note"])
@@ -131,17 +134,31 @@ fn off_note() -> adw::PreferencesGroup {
     );
     note.append(
         &gtk::Label::builder()
-            .label(tr(
-                "Turn processing on to choose the optimization and the other settings.",
-            ))
+            .label(text)
             .wrap(true)
             .xalign(0.0)
             .build(),
     );
+    note
+}
+
+/// The note that the settings wait for processing to be on.
+fn off_note() -> adw::PreferencesGroup {
+    let note = info_note(&tr(
+        "Turn processing on to choose the optimization and the other settings.",
+    ));
     // A hidden group keeps no room between its neighbours.
     let group = adw::PreferencesGroup::builder().visible(false).build();
     group.add(&note);
     group
+}
+
+/// Why the settings of a device playing Som original are unavailable: the
+/// daemon refuses to change them.
+pub fn original_note() -> gtk::Box {
+    let note = info_note(&tr("This device plays the original sound."));
+    note.set_visible(false);
+    note
 }
 
 /// The four depth values, named `title` for a screen reader.
@@ -238,10 +255,12 @@ fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) 
     (quick, scales)
 }
 
-/// Otimizado para and the depth in one group, and the box that holds them.
-/// Off, they stay in sight, insensitive, so the choice still shows.
+/// Otimizado para and the depth in one group, with the note between them
+/// while Som original holds the depth, and the box that holds them. Off,
+/// they stay in sight, insensitive, so the choice still shows.
 fn settings_group(
     targets: &adw::PreferencesGroup,
+    original: &gtk::Box,
     depth: &adw::PreferencesGroup,
 ) -> (adw::PreferencesGroup, gtk::Box) {
     let settings = gtk::Box::builder()
@@ -249,6 +268,7 @@ fn settings_group(
         .spacing(18)
         .build();
     settings.append(targets);
+    settings.append(original);
     settings.append(depth);
     let group = adw::PreferencesGroup::new();
     group.add(&settings);
@@ -297,7 +317,9 @@ impl Processing {
         page.add(&off_note);
         let targets = Targets::new();
         let (depth_group, depth, depth_hint) = depth_group();
-        let (settings_group, settings) = settings_group(&targets.group, &depth_group);
+        let original_note = original_note();
+        let (settings_group, settings) =
+            settings_group(&targets.group, &original_note, &depth_group);
         page.add(&settings_group);
         let (quick, quick_scales) = quick_group(controls);
         page.add(&quick);
@@ -314,6 +336,7 @@ impl Processing {
             prompt_optimize,
             prompt_dismiss,
             off_note,
+            original_note,
             settings,
             targets,
             presets: RefCell::new(Vec::new()),
@@ -552,13 +575,14 @@ impl Processing {
                 .tooltip_text(&options)
                 .build();
             menu.update_property(&[gtk::accessible::Property::Label(&options)]);
-            let (child, caption) = tile(
+            let tile = tile(
+                name,
                 &gio::ThemedIcon::new(targets::PRESET_ICON),
                 name,
                 &tr("Preset saved by you"),
                 Some(menu.upcast_ref()),
             );
-            child.insert_action_group(
+            tile.child.insert_action_group(
                 "tile",
                 Some(&self.presets_dialogs.tile_actions(name, &menu)),
             );
@@ -570,13 +594,9 @@ impl Processing {
                     menu.popup();
                 }
             });
-            child.add_controller(click);
-            self.targets.presets_box.append(&child);
-            presets.push(Tile {
-                profile: name.clone(),
-                child,
-                caption,
-            });
+            tile.child.add_controller(click);
+            self.targets.presets_box.append(&tile.child);
+            presets.push(tile);
         }
         focused
     }
@@ -644,6 +664,18 @@ impl Processing {
         self.settings.set_sensitive(state.enabled && device_known);
         self.quick.set_visible(state.enabled);
         self.more.set_visible(state.enabled);
+        // The daemon refuses every write but the choice of optimization
+        // while the device plays Som original.
+        let original = state.profile == targets::ORIGINAL;
+        self.original_note
+            .set_visible(original && state.enabled && device_known);
+        self.depth.set_sensitive(!original);
+        // A screen reader hears a slider disabled only when the slider
+        // itself is insensitive.
+        for scale in &self.scales {
+            scale.set_sensitive(!original);
+        }
+        self.more.set_sensitive(!original);
 
         self.show_targets(state);
         self.show_tiles(state);
@@ -720,8 +752,14 @@ impl Processing {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Back to the default of {target}").replace("{target}", &target),
             )]);
+        self.status
+            .original
+            .set_visible(running == Running::Original);
         self.status.held.set_visible(
-            matches!(running, Running::Live | Running::Waiting) && state.device_bluetooth,
+            matches!(
+                running,
+                Running::Live | Running::Waiting | Running::Original
+            ) && state.device_bluetooth,
         );
     }
 
@@ -743,7 +781,7 @@ impl Processing {
                 self.targets.auto_row.set_title(&automatic.title());
                 self.targets
                     .auto_row
-                    .set_tooltip_text(Some(&automatic.subtitle()));
+                    .set_tooltip_text(Some(&automatic.subtitle(state.device_bluetooth)));
             }
             None => {
                 self.targets.auto_icon.set_from_gicon(&device_icon(state));
@@ -765,6 +803,9 @@ impl Processing {
         self.targets
             .presets_box
             .set_visible(!state.user_profiles.is_empty());
+        for (tile, target) in self.targets.tiles.iter().zip(&targets::TARGETS) {
+            tile.describe(&target.subtitle(state.device_bluetooth));
+        }
         let presets = self.presets.borrow();
         for tile in self.targets.tiles.iter().chain(presets.iter()) {
             tile.caption.set_visible(tile.profile == state.auto_profile);

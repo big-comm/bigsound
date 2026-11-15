@@ -14,6 +14,7 @@ use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
 use crate::running;
+use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
 use device::{send, Device};
@@ -252,11 +253,9 @@ pub struct Devices {
     microphones: Option<MicrophonesOff>,
     audio: Weak<Audio>,
     client: Weak<Client>,
-    /// The output the daemon asks "Parece um fone?" about, by node name.
-    asks: RefCell<Option<String>>,
-    /// Whether a recorder hears what the outputs play without BigSound's
-    /// adjustments, which Entrada's outputs say.
-    unprocessed: Cell<bool>,
+    /// The daemon's state as the page last showed it: the output asked
+    /// "Parece um fone?" about, and what recorders of each output hear.
+    state: RefCell<State>,
     words: Cell<bool>,
 }
 
@@ -306,8 +305,7 @@ impl Devices {
             microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
             audio: Rc::downgrade(audio),
             client: client.clone(),
-            asks: RefCell::default(),
-            unprocessed: Cell::new(false),
+            state: RefCell::default(),
             words: Cell::new(true),
         });
         devices.show(audio.graph().as_ref());
@@ -349,11 +347,11 @@ impl Devices {
             graph.default_source()
         }
         .map(|node| node.id);
-        let asks = self.asks.borrow().clone();
+        let state = self.state.borrow();
         for (device, node) in self.devices.borrow().iter().zip(&nodes) {
-            let asking = asks.as_deref() == Some(node.name.as_str());
-            device.show(graph, node, in_use == Some(node.id), asking);
+            device.show(graph, node, in_use == Some(node.id), &state);
         }
+        drop(state);
         self.show_notices(graph);
         self.show_monitors(graph);
     }
@@ -375,8 +373,10 @@ impl Devices {
                     monitors.push(monitor);
                 }
             }
+            let state = self.state.borrow();
             for (monitor, node) in monitors.iter().zip(&outputs) {
-                monitor.show(graph, node, self.unprocessed.get());
+                let unprocessed = running::recorded_unprocessed(&state, &node.name);
+                monitor.show(graph, node, unprocessed);
             }
             expander.set_visible(!outputs.is_empty());
         }
@@ -438,16 +438,21 @@ impl Devices {
         }
     }
 
-    /// The daemon's state: which output it asks "Parece um fone?" about.
+    /// The daemon's state: which output it asks "Parece um fone?" about,
+    /// which plays Som original, and what recorders hear.
     pub fn sync(self: &Rc<Self>, state: &State) {
-        let asks =
-            (state.asks_headphones && !state.device.is_empty()).then(|| state.device.clone());
-        let unprocessed = running::recorded_unprocessed(state);
-        if *self.asks.borrow() == asks && self.unprocessed.get() == unprocessed {
+        let shown = |state: &State| {
+            (
+                state.asks_headphones,
+                state.enabled,
+                state.profile == ORIGINAL,
+                state.device.clone(),
+            )
+        };
+        if shown(&self.state.borrow()) == shown(state) {
             return;
         }
-        self.asks.replace(asks);
-        self.unprocessed.set(unprocessed);
+        self.state.replace(state.clone());
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }
