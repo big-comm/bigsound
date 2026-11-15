@@ -4,6 +4,7 @@
 //! filter, whose settings Destacar a voz shows while a program uses it.
 mod cover;
 mod program;
+mod titles;
 
 use crate::audio::Audio;
 use crate::client::{send, Client};
@@ -20,9 +21,10 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use program::{device_naming, numbered, program_name, titles, Program};
+use program::{device_naming, Program};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use titles::{numbered, program_name, titles};
 
 /// The microphone app's noise filter sink, which Voz plays a program into.
 pub const FILTER_SINK: &str = "output-biglinux";
