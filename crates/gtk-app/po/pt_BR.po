@@ -1210,9 +1210,6 @@ msgstr "Esta saída de som está desligada."
 msgid "It only records now, so it plays no sound."
 msgstr "Agora ela só grava, então não toca som."
 
-msgid "It plays music now, with its microphone off."
-msgstr "Agora ela toca música, com o microfone desligado."
-
 msgid "It only plays now, so it records no sound."
 msgstr "Agora ela só toca, então não grava som."
 
@@ -1345,3 +1342,15 @@ msgstr "Música (melhor som, sem microfone)"
 
 msgid "Speakers and microphone"
 msgstr "Alto-falantes e microfone"
+
+msgid "Off so the music plays better"
+msgstr "Desligado para a música tocar melhor"
+
+msgid "Use this microphone"
+msgstr "Usar este microfone"
+
+msgid "Microphone of {device}"
+msgstr "Microfone do {device}"
+
+msgid "Use the microphone of {device}"
+msgstr "Usar o microfone do {device}"

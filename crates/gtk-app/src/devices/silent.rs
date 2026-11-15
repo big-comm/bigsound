@@ -28,6 +28,10 @@ pub(super) enum Cause {
     /// A Bluetooth card in its call profile, seen from Saída: it plays in
     /// call quality while a profile the card ranks higher plays better.
     CallQuality,
+    /// A Bluetooth card playing music, seen from Entrada: its microphone is
+    /// off so the music plays better. Entrada offers it among the inputs,
+    /// not among the cards to check.
+    MicrophoneOff,
     /// The card marks its profile unavailable: nothing is plugged in for it,
     /// as an HDMI profile with no screen.
     Unplugged,
@@ -78,9 +82,10 @@ pub(super) fn best_profile(
 /// - A Bluetooth card's active profile plays and records, seen from the
 ///   output, while the best profile is ranked higher: [`Cause::CallQuality`].
 /// - The active profile gives nothing in this direction and another
-///   profile does: [`Cause::Off`] when it gives nothing at all, else
-///   [`Cause::OtherDirection`]. With no profile to offer, the card does
-///   what it can and no row is shown.
+///   profile does: [`Cause::Off`] when it gives nothing at all,
+///   [`Cause::MicrophoneOff`] for a Bluetooth card seen from the input,
+///   else [`Cause::OtherDirection`]. With no profile to offer, the card
+///   does what it can and no row is shown.
 pub(super) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
     let mut cards: Vec<_> = graph.cards().collect();
     cards.sort_by_key(|card| card.id);
@@ -111,6 +116,8 @@ pub(super) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
             None
         } else if active.sinks == 0 && active.sources == 0 {
             Some(Cause::Off)
+        } else if bluetooth && kind == NodeKind::Source {
+            Some(Cause::MicrophoneOff)
         } else {
             Some(Cause::OtherDirection)
         };
@@ -127,15 +134,13 @@ pub(super) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
 
 /// What the row says about `silent` in Saída (`output`) or Entrada, in
 /// plain words: the profile's name is the button's.
-fn cause_text(silent: &Silent, output: bool, bluetooth: bool) -> String {
+pub(super) fn cause_text(silent: &Silent, output: bool) -> String {
     match (silent.cause, output) {
         (Cause::Off, true) => tr("This sound output is off."),
         (Cause::Off, false) => tr("This sound input is off."),
         (Cause::OtherDirection, true) => tr("It only records now, so it plays no sound."),
-        (Cause::OtherDirection, false) if bluetooth => {
-            tr("It plays music now, with its microphone off.")
-        }
         (Cause::OtherDirection, false) => tr("It only plays now, so it records no sound."),
+        (Cause::MicrophoneOff, _) => tr("Off so the music plays better"),
         (Cause::CallQuality, _) => tr("It is set for conversation, so the sound is simpler."),
         (Cause::Unplugged, true) => tr("Nothing is plugged in where it plays now."),
         (Cause::Unplugged, false) => tr("Nothing is plugged in where it records now."),
@@ -226,8 +231,7 @@ impl Notice {
             return;
         };
         let naming = card_naming(graph, card);
-        let bluetooth = card.bus.as_deref() == Some("bluetooth");
-        let cause = cause_text(silent, output, bluetooth);
+        let cause = cause_text(silent, output);
         self.title.set_text(&naming.name);
         self.cause.set_text(&cause);
         show_icon(&self.tile, naming.icons);
@@ -315,7 +319,8 @@ impl Notices {
     /// Show the cards of `graph` that need another profile, or none while
     /// there is no reading.
     pub(super) fn show(&self, graph: Option<&Graph>) {
-        let silent = graph.map_or_else(Vec::new, |graph| silent_cards(graph, self.kind));
+        let mut silent = graph.map_or_else(Vec::new, |graph| silent_cards(graph, self.kind));
+        silent.retain(|each| each.cause != Cause::MicrophoneOff);
         let wanted: Vec<GlobalId> = silent.iter().map(|each| each.card).collect();
         let shown: Vec<GlobalId> = self
             .rows
@@ -370,7 +375,7 @@ mod tests {
     use super::*;
     use bigsound_audio::Device;
     use Availability::{No, Unknown, Yes};
-    use Cause::{CallQuality, Off, OtherDirection, Unplugged};
+    use Cause::{CallQuality, MicrophoneOff, Off, OtherDirection, Unplugged};
     use NodeKind::{Sink, Source};
 
     /// A card's profiles: (index, name, sinks, sources, priority, available),
@@ -492,7 +497,7 @@ mod tests {
         assert_eq!(found("pci", 1, HDMI_PLUGGED, Source), none, "HDMI, input");
         assert_eq!(found("bluetooth", 1, HEADSET, Sink), none, "A2DP, output");
         let a2dp = found("bluetooth", 1, HEADSET, Source);
-        assert_eq!(a2dp, [(OtherDirection, Some(2))], "A2DP, input");
+        assert_eq!(a2dp, [(MicrophoneOff, Some(2))], "A2DP, input");
         let call = found("bluetooth", 2, HEADSET, Sink);
         assert_eq!(call, [(CallQuality, Some(1))], "call profile, output");
         assert_eq!(

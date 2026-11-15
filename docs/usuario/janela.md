@@ -193,6 +193,10 @@ estouro**.
 
 **Entrada** lista as entradas com os mesmos controles:
 
+- Um fone Bluetooth que toca música tem o microfone desligado para a música
+  tocar melhor; ele aparece embaixo das entradas, como "Microfone do …",
+  com **Usar este microfone**, que põe o fone no perfil de conversa.
+
 - **O som que toca, para gravação** tem uma faixa por saída. O volume e o
   mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
   agora. Quem grava uma saída recebe o som antes do BigSound: com o

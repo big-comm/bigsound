@@ -33,7 +33,6 @@ resolve, dito pelo uso ("Usar Alto-falantes e microfone"):
 |---|---|
 | Esta saída de som está desligada. / Esta entrada de som está desligada. | o perfil não dá saída nem entrada |
 | Agora ela só grava, então não toca som. / Agora ela só toca, então não grava som. | o perfil dá só a outra direção |
-| Agora ela toca música, com o microfone desligado. | um Bluetooth em alta fidelidade (A2DP), visto da Entrada |
 | Está no modo de conversa, então o som fica mais simples. | um Bluetooth no perfil de chamada (HSP/HFP), visto da Saída |
 | Nada está conectado onde ela toca agora. | a placa diz que nada está ligado para o perfil, como um HDMI sem tela |
 
@@ -43,6 +42,12 @@ primeiro (a maior prioridade); entre dois com a mesma prioridade, o de
 menor número. No Bluetooth em conversa, a linha aparece só quando a placa
 põe um perfil acima do de conversa, e **Usar** desliga o microfone dos
 fones.
+
+Um fone Bluetooth que toca música em alta fidelidade (A2DP) fica com o
+microfone desligado. Ele não aparece em Placas a conferir: Entrada o mostra
+em **Gravar de**, embaixo das entradas, como "Microfone do …" com a linha
+"Desligado para a música tocar melhor" e o botão **Usar este microfone**,
+que põe o fone no perfil de conversa.
 
 A troca é a mesma do seletor de Placas e perfis: vale na hora e volta por
 lá. A linha some só quando o PipeWire mostra o perfil novo. Uma placa

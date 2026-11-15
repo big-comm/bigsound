@@ -5,6 +5,7 @@
 //! Above them, a card that gives no sound here and the profile that would.
 //! Entrada adds what each output plays, for recording.
 mod device;
+mod microphone_off;
 mod silent;
 
 use crate::audio::Audio;
@@ -20,6 +21,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use microphone_off::MicrophonesOff;
 use silent::Notices;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -246,6 +248,8 @@ pub struct Devices {
     radios: gtk::CheckButton,
     /// Entrada's "O som que toca, para gravação".
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
+    /// Entrada's headphone microphones kept off, under the inputs.
+    microphones: Option<MicrophonesOff>,
     audio: Weak<Audio>,
     client: Weak<Client>,
     /// The output the daemon asks "Parece um fone?" about, by node name.
@@ -299,6 +303,7 @@ impl Devices {
             handoff: Cell::new(None),
             radios: gtk::CheckButton::new(),
             monitors,
+            microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
             audio: Rc::downgrade(audio),
             client: client.clone(),
             asks: RefCell::default(),
@@ -318,6 +323,9 @@ impl Devices {
             ));
             self.rebuild(&[]);
             self.notices.show(None);
+            if let Some(microphones) = &self.microphones {
+                microphones.show(&self.list, None, true);
+            }
             return;
         };
         self.placeholder.set_text(&if output {
@@ -328,8 +336,12 @@ impl Devices {
         let nodes = devices(graph, self.kind);
         let ids: Vec<GlobalId> = nodes.iter().map(|node| node.id).collect();
         let shown: Vec<GlobalId> = self.devices.borrow().iter().map(|d| d.node.get()).collect();
-        if shown != ids {
+        let moved = shown != ids;
+        if moved {
             self.rebuild(&ids);
+        }
+        if let Some(microphones) = &self.microphones {
+            microphones.show(&self.list, Some(graph), moved);
         }
         let in_use = if output {
             graph.default_sink()
@@ -343,7 +355,11 @@ impl Devices {
             device.show(graph, node, in_use == Some(node.id), asking);
         }
         self.show_notices(graph);
+        self.show_monitors(graph);
+    }
 
+    /// Entrada's strips of what each output plays, for recording.
+    fn show_monitors(&self, graph: &Graph) {
         if let Some((expander, monitors)) = &self.monitors {
             let outputs = devices(graph, NodeKind::Sink);
             let mut monitors = monitors.borrow_mut();
@@ -366,19 +382,27 @@ impl Devices {
         }
     }
 
-    /// The cards that need another profile. When the row whose "Usar" had
-    /// the focus goes, the focus follows the card to its device, which can
-    /// appear a reading later than the profile changes.
+    /// The cards that need another profile. When the row whose button had
+    /// the focus goes, a card to check or a microphone kept off, the focus
+    /// follows the card to its device, which can appear a reading later
+    /// than the profile changes.
     fn show_notices(&self, graph: &Graph) {
-        let leaving = self.notices.focused_card();
+        let microphones = self.microphones.as_ref();
+        let leaving = self
+            .notices
+            .focused_card()
+            .or_else(|| microphones.and_then(MicrophonesOff::focused_card));
         self.notices.show(Some(graph));
-        if let Some(card) = leaving.filter(|card| !self.notices.shows(*card)) {
+        let offered = |card: GlobalId| {
+            self.notices.shows(card) || microphones.is_some_and(|rows| rows.shows(card))
+        };
+        if let Some(card) = leaving.filter(|card| !offered(*card)) {
             self.handoff.set(Some(card));
         }
         let Some(card) = self.handoff.get() else {
             return;
         };
-        if self.notices.shows(card) {
+        if offered(card) {
             self.handoff.set(None);
             return;
         }

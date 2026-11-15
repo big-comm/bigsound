@@ -361,8 +361,8 @@ def wheel_over_slider():
 
 def no_sound_fix(run, view, shot):
     """The internal card turned off from outside: Saída says why and offers
-    the card's best profile, and Usar brings its output back. Entrada says
-    why the Bluetooth headphones, in high fidelity, record nothing."""
+    the card's best profile, and Ligar brings its output back. Entrada offers
+    the microphone of the Bluetooth headphones, off while they play music."""
     def sinks():
         return run(['pactl', 'list', 'short', 'sinks'])
 
@@ -385,8 +385,25 @@ def no_sound_fix(run, view, shot):
     run(['pactl', 'set-default-sink', SINK])
     run(['pactl', 'set-default-source', SOURCE])
     view('input-view')
-    wait_for(lambda: accessible('Agora ela toca música, com o microfone desligado.', 'label')
-             and accessible('Usar Conversa (com microfone, som mais simples)', 'button'), 'why the headphones record nothing')
+    # The Bluetooth headphones play music with their microphone off:
+    # Entrada offers it among the inputs, not as a card to check.
+    headphones = next(o['id'] for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Device')
+                      and o['info']['props'].get('device.description') == 'WH-1000XM4')
+
+    def profile():
+        found = next(o for o in json.loads(run(['pw-dump'])) if o['id'] == headphones)
+        return found['info']['params']['Profile'][0]['index']
+
+    offered = 'Usar o microfone do WH-1000XM4'
+    wait_for(lambda: accessible('Microfone do WH-1000XM4', 'list item') and accessible(offered, 'button'),
+             'the headphone microphone offered')
+    assert accessible('Desligado para a música tocar melhor', 'label'), 'why it is off'
+    assert accessible('Placas a conferir', 'label') is None, 'the headphones as a card to check'
+    captures.append(shot('input-microphone-off'))
+    press(offered, 'button')
+    wait_for(lambda: profile() == 2 and accessible(offered, 'button') is None, 'the microphone on')
+    run(['pw-cli', 'set-param', str(headphones), 'Profile', '{ index: 1 }'])
+    wait_for(lambda: profile() == 1 and accessible(offered, 'button'), 'the headphones back on music')
     return captures
 
 
