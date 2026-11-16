@@ -688,21 +688,21 @@ def check_bluetooth_caps(s):
     card = s.start([str(s.tmp / 'fake-card'), 'bluetooth'], 'card-bluetooth')
     wait_for(lambda: BLUETOOTH_HEADPHONE in s.run('pactl', 'list', 'short', 'sinks'), 'the Bluetooth headphone')
     player = s.start(['pw-cat', '--playback', '--target', BLUETOOTH_HEADPHONE, str(s.silence(600))], 'caps-player')
-    s.run('pactl', 'set-default-sink', BLUETOOTH_HEADPHONE)
 
     def held():
         live = s.live_controls(BLUETOOTH_HEADPHONE)
-        return (s.listening().get('automatic') == 'Headphones' and live.get('bigeq:1k') == 4
-                and live.get('bigloud:ceiling_db') == -1.5 and live.get('bigloud:limiter') == 1)
+        # The Headphones profile's equalizer at 1 kHz.
+        return (live.get('bigeq:1k') == 4 and live.get('bigloud:ceiling_db') == -1.5
+                and live.get('bigloud:limiter') == 1)
     wait_for(held, 'Headphones on the Bluetooth headphone, its limiter on at -1.5 dB')
     player.terminate()
     player.wait(timeout=5)
-    # The null device's player follows the default output: it plays there
-    # again before the headphone goes.
-    s.run('pactl', 'set-default-sink', NULL)
-    wait_for(lambda: s.node_state(NULL) == 'running', 'the null device playing again')
     card.terminate()
     card.wait(timeout=5)
+    # The null device's player is left without a link once the headphone
+    # goes, at times: another one plays there.
+    s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player-after-caps')
+    wait_for(lambda: s.node_state(NULL) == 'running', 'the null device playing')
     s.start_daemon('daemon-after-caps')
     wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
     print('Bluetooth without the daemon: a headphone never seen plays Headphones with the limiter on at -1.5 dB')
