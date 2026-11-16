@@ -628,7 +628,7 @@ def check_automatic(s):
     s.stop_daemon()
     # The card with two sockets plays through its ALSA headphone socket
     # since check_ports_without_daemon.
-    for name, _, expected in (*AUTOMATIC, (PORTS, '', 'Headphones')):
+    for name, props, expected in (*AUTOMATIC, (PORTS, '', 'Headphones')):
         s.run('pactl', 'set-default-sink', name)
         wait_for(lambda name=name, expected=expected: s.listening().get('key', '').split('::')[0] == name
                  and s.listening().get('automatic') == expected, f'Automático picks {expected} for {name}')
@@ -638,6 +638,11 @@ def check_automatic(s):
             assert s.listening().get('graph') == ORIGINAL, s.listening()
         elif name != PORTS:
             params = json.loads(bundled[expected].read_text())['params']
+            if 'bluez5' in props:
+                # Bluetooth codecs clip above -1.5 dBTP (AAC): the limiter
+                # stays on, its ceiling at most there.
+                params = dict(params, **{'bigloud:ceiling_db': min(params['bigloud:ceiling_db'], -1.5),
+                                         'bigloud:limiter': 1})
             wait_for(lambda name=name, params=params: all(
                 abs(s.live_controls(name).get(internal, math.nan) - value) <= 1e-5 * max(1, abs(value))
                 for internal, value in routing.internal_controls(params).items()), f'{expected} on {name}')
@@ -669,6 +674,35 @@ def check_automatic(s):
     for name, _, _ in AUTOMATIC:
         s.run('pw-cli', 'destroy', str(s.node(name)))
     print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
+
+
+# The fake card's Bluetooth headphone, as BlueZ names its output.
+BLUETOOTH_HEADPHONE = 'bluez_output.fake_bluetooth.1'
+
+
+def check_bluetooth_caps(s):
+    """A Bluetooth headphone never seen before, with the daemon stopped,
+    plays Headphones, whose limiter ceiling is 0 dB, with the limiter on
+    and its ceiling at -1.5 dB, below where AAC clips."""
+    s.stop_daemon()
+    card = s.start([str(s.tmp / 'fake-card'), 'bluetooth'], 'card-bluetooth')
+    wait_for(lambda: BLUETOOTH_HEADPHONE in s.run('pactl', 'list', 'short', 'sinks'), 'the Bluetooth headphone')
+    player = s.start(['pw-cat', '--playback', '--target', BLUETOOTH_HEADPHONE, str(s.silence(600))], 'caps-player')
+    s.run('pactl', 'set-default-sink', BLUETOOTH_HEADPHONE)
+
+    def held():
+        live = s.live_controls(BLUETOOTH_HEADPHONE)
+        return (s.listening().get('automatic') == 'Headphones' and live.get('bigeq:1k') == 4
+                and live.get('bigloud:ceiling_db') == -1.5 and live.get('bigloud:limiter') == 1)
+    wait_for(held, 'Headphones on the Bluetooth headphone, its limiter on at -1.5 dB')
+    player.terminate()
+    player.wait(timeout=5)
+    card.terminate()
+    card.wait(timeout=5)
+    s.run('pactl', 'set-default-sink', NULL)
+    s.start_daemon('daemon-after-caps')
+    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
+    print('Bluetooth without the daemon: a headphone never seen plays Headphones with the limiter on at -1.5 dB')
 
 
 def check_switch(s):
@@ -1318,6 +1352,7 @@ def scenario(s):
     check_device_key(s)
     check_controls_and_depth(s)
     check_automatic(s)
+    check_bluetooth_caps(s)
     check_switch(s)
     check_restart_while_off(s)
     params = check_profiles(s)

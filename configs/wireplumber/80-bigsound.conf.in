@@ -375,6 +375,20 @@ bigsound.limiter-graph = {
     outputs = [ "bigloud:Output_L"  "bigloud:Output_R"  ]
 }
 
+# What an output's graph holds whatever its entry or profile asks, by the
+# output's device.api: each control in "max" at most its value, each in
+# "min" at least, and in Som original the "original" graph. Bluetooth
+# codecs clip a full-scale signal, SBC and aptX above 0 and -0.5 dBTP, AAC
+# above -1.5 dBTP: a Bluetooth output keeps its limiter on, its ceiling at
+# most -1.5 dB, and in Som original the limiter graph above.
+bigsound.device-caps = {
+    "bluez5": {
+        "max": { "bigloud:ceiling_db": -1.5 },
+        "min": { "bigloud:limiter": 1.0 },
+        "original": "limiter"
+    }
+}
+
 # What Automático plays on an output: the profile of the last rule that
 # matches it. A rule matches the output node's properties, and two of
 # processing.lua: "route.name", the Route its card plays it through (the

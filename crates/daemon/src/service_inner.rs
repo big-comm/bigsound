@@ -25,8 +25,10 @@ pub struct Device {
     /// handles it, a stream plays on it, and it is not a wired output in
     /// Som original, which holds no graph.
     pub live: bool,
-    /// A BlueZ output, whose limiter `controls::device_values` keeps on.
+    /// A BlueZ output.
     pub bluetooth: bool,
+    /// What its graph holds whatever its entry asks.
+    pub caps: pipewire::Caps,
     /// It declares a headphone or headset form factor.
     pub declares_headphone: bool,
     /// A USB output outside a pro-audio profile that declares no
@@ -189,10 +191,7 @@ impl ServiceInner {
         let Some(key) = lock(&self.listening_device).clone() else {
             return Ok(());
         };
-        let bluetooth = lock(&self.device)
-            .as_ref()
-            .is_some_and(|device| device.bluetooth);
-        let entry = choice_entry(profile, chosen, model, controls, bluetooth);
+        let entry = choice_entry(profile, chosen, model, controls);
         pipewire::set_entry(
             pipewire::DEVICES,
             &pipewire::entry_key(&key),

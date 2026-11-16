@@ -45,9 +45,16 @@
 -- and the gains of the HRTF mixers move in steps (see CROSSFADE): a mixer
 -- whose gains jump clicks. "original" (Som original) leaves the converter
 -- without a graph and sends nothing to it; "limiter" loads the
--- "bigsound.limiter-graph" section, BigLoud alone, which a Bluetooth output
--- in Som original keeps for its codecs, with the controls of its text. An
--- output without an entry gets the section's graph as it is.
+-- "bigsound.limiter-graph" section, BigLoud alone, with the controls of
+-- its text. An output without an entry or profile gets the section's
+-- graph as it is.
+--
+-- The "bigsound.device-caps" section bounds what the graph of an output
+-- holds, by its device.api, whatever its entry or profile says: the
+-- controls sent stay within its "max" and "min", and Som original loads
+-- its "original" graph; a Bluetooth output keeps its limiter on, at most at
+-- -1.5 dB, and in Som original the limiter graph. The script publishes the
+-- section in the "bigsound" metadata as "device-caps".
 --
 -- An echo canceller's reference stream gets the graph as well: it captures
 -- an output's monitor, which carries the sound before the output's graph,
@@ -142,13 +149,17 @@ end
 -- profile name → what an entry holds for it
 local bundled = Conf.get_section_as_json ("bigsound.profiles")
 bundled = bundled and bundled:parse () or {}
+-- device.api → the bounds of an output's graph (see the top)
+local caps = Conf.get_section_as_json ("bigsound.device-caps")
+caps = caps and caps:parse () or {}
+local CAPS = "device-caps"
 
 -- What the daemon wrote; nil until it is loaded.
 local devices = nil
 -- serial → each output and canceller reference: its proxy, its node id,
 -- and for an output (`output` true) its node.name, node.description, the
--- bound id of its card, its card.profile.device, the name of the Route it
--- plays through and its key.
+-- bound id of its card, its card.profile.device, its device.api, the name
+-- of the Route it plays through and its key.
 local nodes = {}
 -- serial → what a converter holds while it holds a graph of this script:
 -- the graph's id, the controls sent (`params`) and the entry's controls
@@ -258,6 +269,34 @@ local function graph_id (entry)
 end
 
 -- The controls of `entry`, name → number.
+-- `value`, a table of tables, numbers and strings by name, as Json.
+local function json_of (value)
+  if type (value) ~= "table" then
+    return value
+  end
+  local object = {}
+  for name, item in pairs (value) do
+    object [name] = json_of (item)
+  end
+  return Json.Object (object)
+end
+
+-- `params` with each control `bounds` names held within its "max" and
+-- "min".
+local function held_within (params, bounds)
+  for name, most in pairs (bounds.max or {}) do
+    if params [name] ~= nil and params [name] > most then
+      params [name] = most
+    end
+  end
+  for name, least in pairs (bounds.min or {}) do
+    if params [name] ~= nil and params [name] < least then
+      params [name] = least
+    end
+  end
+  return params
+end
+
 local function params_of (entry)
   local params = {}
   if entry and type (entry.params) == "table" then
@@ -441,11 +480,17 @@ end
 local function apply (source, key, on)
   local node = nodes [key]
   local entry = nil
+  local bounds = {}
   if on then
     local output = output_of (source, node)
     entry = output and entry_of (output)
+    bounds = output and caps [output.api] or {}
   end
   local id = on and graph_id (entry) or nil
+  if id == ORIGINAL and graphs [bounds.original] then
+    id = bounds.original
+  end
+  local params = held_within (params_of (entry), bounds)
   if unseen [key] then
     unseen [key] = nil
     if id == nil or id == ORIGINAL then
@@ -464,7 +509,6 @@ local function apply (source, key, on)
     log:info (node.proxy, "loading the BigSound graph '" .. id .. "'")
     stop_fade (key)
     set_graph (node.proxy, graphs [id])
-    local params = params_of (entry)
     if next (params) then
       set_controls (node.proxy, params)
     end
@@ -474,15 +518,19 @@ local function apply (source, key, on)
     end
     held [key] = { graph = id, params = sent, target = params }
   else
-    change (key, params_of (entry))
+    change (key, params)
   end
 end
 
--- Write `listening` when what it says changed.
+-- Write `listening` when what it says changed, and the caps of the
+-- outputs while the metadata does not hold them.
 local function publish_listening (source)
   local meta = metadata (source, METADATA)
   if meta == nil then
     return
+  end
+  if meta:find (0, CAPS) == nil then
+    meta:set (0, CAPS, "Spa:String:JSON", json_of (caps):to_string ())
   end
   local wanted = {}
   local output = default_output (source)
@@ -625,6 +673,7 @@ changed ("node-added", { output ("node-added"), reference ("node-added") }, func
     node.output = true
     node.name = properties ["node.name"]
     node.description = properties ["node.description"] or node.name
+    node.api = properties ["device.api"]
     node.device = properties ["device.id"]
     node.profile_device = tonumber (properties ["card.profile.device"])
     follow_route (event:get_source (), node)

@@ -34,14 +34,17 @@ impl Sink {
     /// An ALSA or Bluetooth output: the sinks BigSound's WirePlumber script
     /// gives the filter graph.
     pub fn is_device(&self) -> bool {
-        matches!(
-            self.properties.get("device.api").map(String::as_str),
-            Some("alsa" | "bluez5")
-        )
+        matches!(self.api(), "alsa" | "bluez5")
     }
 
     pub fn is_bluetooth(&self) -> bool {
-        self.properties.get("device.api").map(String::as_str) == Some("bluez5")
+        self.api() == "bluez5"
+    }
+
+    /// The `device.api` of its card, `alsa` or `bluez5` on a device; empty
+    /// without one.
+    pub fn api(&self) -> &str {
+        self.properties.get("device.api").map_or("", String::as_str)
     }
 
     /// An output of a card in its pro-audio profile: PipeWire's ALSA

@@ -105,14 +105,24 @@ com os arquivos de resposta ao impulso do novo modelo e ângulo.
 O volume do sistema é aplicado pelo próprio dispositivo, no mixer de
 hardware quando ele existe, uma vez só. O grafo não aplica o volume de novo.
 
+A seção `bigsound.device-caps` limita, pelo `device.api` da saída, o que o
+grafo recebe, seja qual for a entrada ou o perfil: cada controle de `max`
+fica no máximo no seu valor, cada um de `min` no mínimo, e `original` é o
+grafo que o Som original carrega. Os codecs Bluetooth saturam um sinal em
+fundo de escala (SBC e aptX acima de 0 e −0,5 dBTP, AAC acima de
+−1,5 dBTP), por isso uma saída Bluetooth mantém o limitador ligado, com o
+teto em no máximo −1,5 dB, e no Som original o grafo do limitador. O script
+publica a seção nos metadados `bigsound`, em `device-caps`, e o serviço e
+`bigsound doctor` a usam para dizer o que o grafo de fato tem.
+
 ## Som original
 
 Um dispositivo em Som original (o perfil `original`) não carrega a cadeia.
 A sua entrada em `bigsound-devices` nomeia o grafo `original`, e o script
 tira o grafo do conversor, ou nem o põe, e não manda controle nenhum; num
-dispositivo Bluetooth a entrada nomeia `limiter`, e o script carrega a
-seção `bigsound.limiter-graph` da configuração, só o BigLoud com o
-limitador em −1,5 dB. Antes de ligar o processamento, o serviço já
+dispositivo Bluetooth o script carrega no lugar a seção
+`bigsound.limiter-graph` da configuração, só o BigLoud com o limitador em
+−1,5 dB. Antes de ligar o processamento, o serviço já
 escreveu as entradas, e o WirePlumber as guarda quando reinicia, para que
 um dispositivo em Som original não receba a cadeia nem por um instante,
 nem quando volta com o serviço parado.

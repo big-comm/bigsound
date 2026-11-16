@@ -236,11 +236,44 @@ pub struct Listening {
     pub automatic: Option<String>,
 }
 
+/// The [`METADATA`] entry where `processing.lua` publishes the
+/// configuration's `bigsound.device-caps`: by `device.api`, the [`Caps`]
+/// of the outputs.
+const CAPS: &str = "device-caps";
+
+/// What the graph of an output holds whatever its entry asks: each control
+/// in `max` at most its value, each in `min` at least.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Caps {
+    #[serde(default)]
+    pub max: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub min: BTreeMap<String, f64>,
+}
+
+impl Caps {
+    /// The value control `name` holds when it is sent `value`.
+    pub fn hold(&self, name: &str, value: f64) -> f64 {
+        let value = self.max.get(name).map_or(value, |most| value.min(*most));
+        self.min.get(name).map_or(value, |least| value.max(*least))
+    }
+}
+
 impl Nodes {
     /// What `processing.lua` tells of the default sink (see [`LISTENING`]).
     pub fn listening(&self) -> Option<Listening> {
         let value = self.metadata.as_ref()?.get(LISTENING)?;
         serde_json::from_str(value).ok()
+    }
+
+    /// The [`Caps`] of the outputs of `device.api` `api`; none while
+    /// `processing.lua` has not published them.
+    pub fn caps(&self, api: &str) -> Caps {
+        let published = self.metadata.as_ref().and_then(|entries| entries.get(CAPS));
+        published
+            .and_then(|value| serde_json::from_str::<HashMap<String, Caps>>(value).ok())
+            .and_then(|mut caps| caps.remove(api))
+            .unwrap_or_default()
     }
 }
 
@@ -261,6 +294,9 @@ mod tests {
                    {"subject":0,"key":"listening","type":"Spa:String:JSON","value":
                      {"key":"alsa_output.a::[Out] Headphones","description":"A","graph":"off",
                       "automatic":"Headphones"}},
+                   {"subject":0,"key":"device-caps","type":"Spa:String:JSON","value":
+                     {"bluez5":{"max":{"bigloud:ceiling_db":-1.5},"min":{"bigloud:limiter":1.0},
+                      "original":"limiter"}}},
                    {"subject":0,"key":"voice.program.Web Content","type":null,"value":"x y"},
                    {"subject":5,"key":"other","type":null,"value":1}]},
       {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
@@ -281,6 +317,18 @@ mod tests {
                 automatic: Some("Headphones".into()),
             })
         );
+        // Within the bounds published for Bluetooth; nothing bounds ALSA.
+        let bluetooth = nodes.caps("bluez5");
+        let held = |name: &str, value| {
+            (
+                bluetooth.hold(name, value),
+                nodes.caps("alsa").hold(name, value),
+            )
+        };
+        assert_eq!(held("bigloud:ceiling_db", 0.0), (-1.5, 0.0));
+        assert_eq!(held("bigloud:ceiling_db", -3.0), (-3.0, -3.0));
+        assert_eq!(held("bigloud:limiter", 0.0), (1.0, 0.0));
+        assert_eq!(held("bigloud:amount", 0.5), (0.5, 0.5));
         let devices = nodes.devices.unwrap();
         assert_eq!(devices.len(), 2);
         assert_eq!(devices[ENABLED], "true");
@@ -289,7 +337,7 @@ mod tests {
             r#"{"graph":"original"}"#
         );
         let voice = nodes.metadata.unwrap();
-        assert_eq!(voice.len(), 3);
+        assert_eq!(voice.len(), 4);
         assert_eq!(voice["voice.stream.123"], "1");
         assert_eq!(voice["voice.program.Web Content"], "x y");
     }

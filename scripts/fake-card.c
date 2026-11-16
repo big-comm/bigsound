@@ -72,7 +72,7 @@ static const struct kind KINDS[] = {
 	  3, 1,
 	  { { "hdmi-output-0", "HDMI / DisplayPort", SPA_DIRECTION_OUTPUT, 0, {1, 2}, 2, true, true } },
 	  1 },
-	{ "bluetooth", "WH-1000XM4", "bluez5", "bluetooth", NULL, NULL, NULL,
+	{ "bluetooth", "WH-1000XM4", "bluez5", "bluetooth", "headphone", NULL, NULL,
 	  { { "off", "Desligado", 0, 0, 0, NULL, {0}, 0 },
 	    { "a2dp-sink", "Alta fidelidade (A2DP)", 1, 0, 2, "1",
 	      { SPA_BLUETOOTH_AUDIO_CODEC_SBC, SPA_BLUETOOTH_AUDIO_CODEC_AAC, SPA_BLUETOOTH_AUDIO_CODEC_LDAC }, 3 },
@@ -366,6 +366,8 @@ static void make_nodes(struct card *card)
 		pw_properties_setf(props, SPA_KEY_AUDIO_POSITION, "[ %s ]", position);
 		if (k->nick && sink)
 			pw_properties_set(props, PW_KEY_NODE_NICK, k->nick);
+		if (k->form_factor)
+			pw_properties_set(props, PW_KEY_DEVICE_FORM_FACTOR, k->form_factor);
 		card->nodes[device] = pw_core_create_object(card->core, "adapter", PW_TYPE_INTERFACE_Node,
 			PW_VERSION_NODE, &props->dict, 0);
 		pw_properties_free(props);

@@ -4,8 +4,8 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::controls::{all_values, device_values, with_defaults};
-use crate::head_model::{original_graph, Angle, HeadModel, CHAIN_GRAPH, ORIGINAL_GRAPH};
+use crate::controls::{all_values, with_defaults};
+use crate::head_model::{Angle, HeadModel, CHAIN_GRAPH, ORIGINAL_GRAPH};
 use crate::pipewire::Listening;
 use crate::profiles::{restore, Profile, Target, ORIGINAL};
 use crate::service_inner::{lock, Device, ServiceInner};
@@ -26,23 +26,20 @@ pub struct Choice {
 /// The entry `processing.lua` applies to the converter of a device (see
 /// [`pipewire::entry_key`]) that plays `profile` with `controls` (complete,
 /// see [`with_defaults`]) and head model `model`: for Som original only the
-/// graph, [`original_graph`]; for every other profile [`CHAIN_GRAPH`], the
+/// graph, [`ORIGINAL_GRAPH`]; for every other profile [`CHAIN_GRAPH`], the
 /// head model and angle whose impulse responses it loads, and the values of
-/// its internal controls, the limiter held on Bluetooth (see
-/// [`device_values`]).
+/// its internal controls. The script holds them within the bounds of the
+/// device's kind (see [`pipewire::Caps`]).
 pub fn device_entry(
     profile: &str,
     model: &HeadModel,
     controls: &HashMap<String, f64>,
-    bluetooth: bool,
 ) -> serde_json::Value {
     if profile == ORIGINAL {
-        return serde_json::json!({ "graph": original_graph(bluetooth) });
+        return serde_json::json!({ "graph": ORIGINAL_GRAPH });
     }
     let angle = Angle::of(controls);
-    let params: BTreeMap<&str, f64> = device_values(all_values(controls), bluetooth)
-        .into_iter()
-        .collect();
+    let params: BTreeMap<&str, f64> = all_values(controls).into_iter().collect();
     serde_json::json!({
         "graph": CHAIN_GRAPH,
         "model": playable_model(model).id(),
@@ -60,9 +57,8 @@ pub fn choice_entry(
     chosen: bool,
     model: &HeadModel,
     controls: &HashMap<String, f64>,
-    bluetooth: bool,
 ) -> serde_json::Value {
-    let mut entry = device_entry(profile, model, controls, bluetooth);
+    let mut entry = device_entry(profile, model, controls);
     if chosen {
         entry["chosen"] = true.into();
     } else {
@@ -169,7 +165,7 @@ impl ServiceInner {
         // gets the chain.
         self.write_entries(&graph, listening.as_ref(), &nodes)?;
         self.switch_processing(&nodes)?;
-        let device = default.map(|sink| self.device_in_use(sink, listening.as_ref()));
+        let device = default.map(|sink| self.device_in_use(sink, &nodes, listening.as_ref()));
         *lock(&self.device) = device;
         self.follow_voice(&graph, &nodes);
         Ok(())
@@ -195,9 +191,9 @@ impl ServiceInner {
         for sink in graph.devices() {
             let key = device_key(sink, listening);
             let entry = if Some(&sink.name) == default {
-                self.live_entry(sink.is_bluetooth())
+                self.live_entry()
             } else {
-                let Some(entry) = self.remembered_entry(&key, sink.is_bluetooth()) else {
+                let Some(entry) = self.remembered_entry(&key) else {
                     continue;
                 };
                 entry
@@ -242,33 +238,26 @@ impl ServiceInner {
         Ok(())
     }
 
-    /// The entry of the device listened on, with the live controls; a
-    /// `bluetooth` one holds its limiter.
-    fn live_entry(&self, bluetooth: bool) -> serde_json::Value {
+    /// The entry of the device listened on, with the live controls.
+    fn live_entry(&self) -> serde_json::Value {
         let profile = lock(&self.active_profile).clone();
         let model = lock(&self.head_model).clone();
         let controls = lock(&self.cache).clone();
         let chosen = self.chosen.load(Ordering::Acquire);
-        choice_entry(&profile, chosen, &model, &controls, bluetooth)
+        choice_entry(&profile, chosen, &model, &controls)
     }
 
     /// The entry of device `key`, not the one listened on, as the person
     /// left it (see [`restore`]); `None` when they left nothing on it, or
     /// its profile is gone, so it plays what Automático picks.
-    fn remembered_entry(&self, key: &str, bluetooth: bool) -> Option<serde_json::Value> {
+    fn remembered_entry(&self, key: &str) -> Option<serde_json::Value> {
         let entry = lock(&self.adjustments).get(key).cloned()?;
         let profiles = lock(&self.profiles);
         let base = profiles.get(&entry.profile)?;
         let (profile, chosen) = restore(&profiles, Some(&entry), base);
         let controls = with_defaults(&profile.params);
         let model = &profile.hrtf.model;
-        Some(choice_entry(
-            &profile.name,
-            chosen,
-            model,
-            &controls,
-            bluetooth,
-        ))
+        Some(choice_entry(&profile.name, chosen, model, &controls))
     }
 
     /// Write `enabled` into [`pipewire::DEVICES`] where it holds another
@@ -297,7 +286,12 @@ impl ServiceInner {
     }
 
     /// The default device `sink` as GetState shows it.
-    fn device_in_use(&self, sink: &pulse::Sink, listening: Option<&Listening>) -> Device {
+    fn device_in_use(
+        &self,
+        sink: &pulse::Sink,
+        nodes: &pipewire::Nodes,
+        listening: Option<&Listening>,
+    ) -> Device {
         // processing.lua tells of the default sink once it handles it.
         let told = told_of(&device_key(sink, listening), listening);
         let automatic = told
@@ -310,6 +304,7 @@ impl ServiceInner {
                 && told.is_some_and(|listening| listening.graph != ORIGINAL_GRAPH)
                 && sink.state == "RUNNING",
             bluetooth: sink.is_bluetooth(),
+            caps: nodes.caps(sink.api()),
             declares_headphone: pulse::declares_headphone(sink),
             // No rule but the first, BigSound's, recognizes it.
             undeclared_usb: sink.is_usb()
@@ -443,33 +438,30 @@ mod tests {
         }
     }
 
-    /// Som original names no graph on a wired output and the limiter alone
-    /// on a Bluetooth one, with no control to set; every other profile,
-    /// Studio Reference's neutral one included, names the chain at the
-    /// default angle with every control, the limiter held on Bluetooth.
+    /// Som original names no graph and no control to set; every other
+    /// profile, Studio Reference's neutral one included, names the chain at
+    /// the default angle with every control as the profile sets it: the
+    /// script, not the entry, holds a Bluetooth output's limiter.
     #[test]
-    fn original_has_no_graph_but_bluetooth_limiter() {
+    fn original_has_no_graph() {
         let profiles = crate::profiles::bundled_profiles();
-        for (name, bluetooth, graph, limiter) in [
-            (ORIGINAL, false, "original", None),
-            (ORIGINAL, true, "limiter", None),
-            ("Studio Reference", false, "chain", Some((0.0, 0.0))),
-            ("Studio Reference", true, "chain", Some((1.0, -1.5))),
-            ("BigSound", false, "chain", Some((1.0, -1.0))),
-            ("Headphones", true, "chain", Some((1.0, -1.5))),
+        for (name, graph, limiter) in [
+            (ORIGINAL, "original", None),
+            ("Studio Reference", "chain", Some((0.0, 0.0))),
+            ("BigSound", "chain", Some((1.0, -1.0))),
+            ("Headphones", "chain", Some((1.0, 0.0))),
         ] {
             let profile = &profiles[name];
             let controls = with_defaults(&profile.params);
-            let entry = device_entry(name, &profile.hrtf.model, &controls, bluetooth);
-            let row = format!("{name} bluetooth {bluetooth}");
-            assert_eq!(entry["graph"], graph, "{row}");
+            let entry = device_entry(name, &profile.hrtf.model, &controls);
+            assert_eq!(entry["graph"], graph, "{name}");
             let value = |control: &str| entry["params"][control].as_f64();
             let held = value(LIMITER).zip(value("bigloud:ceiling_db"));
-            assert_eq!(held, limiter, "{row}");
+            assert_eq!(held, limiter, "{name}");
             if name == ORIGINAL {
-                assert_eq!(entry.as_object().unwrap().len(), 1, "{row}");
+                assert_eq!(entry.as_object().unwrap().len(), 1, "{name}");
             } else {
-                assert_eq!(entry["params"].as_object().unwrap().len(), 43, "{row}");
+                assert_eq!(entry["params"].as_object().unwrap().len(), 43, "{name}");
                 assert_eq!(
                     (&entry["model"], &entry["azimuth"], &entry["elevation"]),
                     (
@@ -477,7 +469,7 @@ mod tests {
                         &serde_json::json!(47.0),
                         &serde_json::json!(0.0)
                     ),
-                    "{row}"
+                    "{name}"
                 );
             }
         }
@@ -499,7 +491,7 @@ mod tests {
                 .into_values()
                 .map(|profile| {
                     let controls = with_defaults(&profile.params);
-                    let entry = device_entry(&profile.name, &profile.hrtf.model, &controls, false);
+                    let entry = device_entry(&profile.name, &profile.hrtf.model, &controls);
                     (profile.name, entry)
                 })
                 .collect();
