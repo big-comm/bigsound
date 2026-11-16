@@ -42,8 +42,8 @@ pub fn adjustments_path() -> PathBuf {
 }
 
 /// The adjustments saved at [`adjustments_path`]; none without a file or
-/// with one that cannot be read, which is logged. A SOFA head model that
-/// is no longer stored plays the default.
+/// with one that cannot be read, which is logged. A SOFA head model
+/// whose files are gone plays the default.
 pub fn load_adjustments() -> adjustments::Adjustments {
     let path = adjustments_path();
     let mut adjustments =

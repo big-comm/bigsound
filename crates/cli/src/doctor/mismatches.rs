@@ -299,7 +299,7 @@ mod tests {
     /// or no graph told) is not judged against its entry, while one that
     /// holds a graph is.
     #[test]
-    fn unloaded_graph_not_judged() {
+    fn graphless_output_skipped() {
         let told = |graph: Option<&str>| {
             let mut listening = serde_json::json!({"key": "alsa_output.card"});
             if let Some(graph) = graph {

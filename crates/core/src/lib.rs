@@ -13,6 +13,9 @@
 //! - [`metadata`]: the entries the writers render into the
 //!   `bigsound-devices` metadata, and what `processing.lua` publishes;
 //! - [`faults`]: the plugins' fault files.
+//! - `sofa`, `hrir`, `confine` (private): reading a SOFA file, building
+//!   the Natural and Intense impulse responses from it, and the Landlock
+//!   confinement of the thread that parses it.
 //!
 //! Nothing here talks to PipeWire, D-Bus or GTK, or starts a program: the
 //! caller does the I/O with the system and writes the metadata entries this
