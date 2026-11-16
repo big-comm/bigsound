@@ -56,7 +56,7 @@ pub enum NodeKind {
 impl NodeKind {
     /// The kind `media.class` names, if any.
     #[must_use]
-    pub fn of(media_class: Option<&str>) -> Self {
+    pub(crate) fn of(media_class: Option<&str>) -> Self {
         match media_class {
             Some("Audio/Sink") => Self::Sink,
             Some("Audio/Source") | Some("Audio/Source/Virtual") => Self::Source,
@@ -390,7 +390,7 @@ impl Graph {
     /// Record what a node is doing. Kept apart from the properties because the
     /// server reports the two separately, and an update of one must not blank
     /// the other.
-    pub fn set_state(&mut self, node: GlobalId, state: NodeState) {
+    pub(crate) fn set_state(&mut self, node: GlobalId, state: NodeState) {
         if let Some(node) = self.nodes.get_mut(&node) {
             node.state = state;
         }
@@ -399,7 +399,7 @@ impl Graph {
     /// Record the format a node runs at, apart from its properties for the
     /// same reason as [`Graph::set_state`]. Whether it differs from the one
     /// kept.
-    pub fn set_format(&mut self, node: GlobalId, format: Option<AudioFormat>) -> bool {
+    pub(crate) fn set_format(&mut self, node: GlobalId, format: Option<AudioFormat>) -> bool {
         match self.nodes.get_mut(&node) {
             Some(node) if node.format != format => {
                 node.format = format;
@@ -462,12 +462,12 @@ impl Graph {
     }
 
     /// Record the codecs a Bluetooth card offers in its current profile.
-    pub fn set_bluetooth_codecs(&mut self, card: GlobalId, codecs: Vec<BluetoothCodec>) {
+    pub(crate) fn set_bluetooth_codecs(&mut self, card: GlobalId, codecs: Vec<BluetoothCodec>) {
         self.bluetooth_codecs.insert(card, codecs);
     }
 
     /// Record the codec a Bluetooth card is using.
-    pub fn set_bluetooth_codec(&mut self, card: GlobalId, codec: u32) {
+    pub(crate) fn set_bluetooth_codec(&mut self, card: GlobalId, codec: u32) {
         self.bluetooth_codec.insert(card, codec);
     }
 
@@ -499,7 +499,7 @@ impl Graph {
     /// with no format and no ports, and stays that way after the device is free;
     /// WirePlumber will not make it the default. A configured node has ports.
     #[must_use]
-    pub fn card_to_reopen(
+    pub(crate) fn card_to_reopen(
         &self,
         card: GlobalId,
         device: i32,
@@ -562,7 +562,7 @@ impl Graph {
 
     /// Record the level of a node's monitor ports, and say whether it differs
     /// from the one kept.
-    pub fn set_monitor_volume(&mut self, node: GlobalId, volume: Volume) -> bool {
+    pub(crate) fn set_monitor_volume(&mut self, node: GlobalId, volume: Volume) -> bool {
         if self.monitor_volumes.get(&node) == Some(&volume) {
             return false;
         }
@@ -583,7 +583,7 @@ impl Graph {
     }
 
     /// Name the default input; `None` forgets it.
-    pub fn set_default_source(&mut self, name: Option<String>) {
+    pub(crate) fn set_default_source(&mut self, name: Option<String>) {
         self.default_source = name;
     }
 
@@ -635,7 +635,7 @@ impl Graph {
     }
 
     /// Note one of WirePlumber's settings, or its removal.
-    pub fn set_setting(&mut self, key: &str, value: Option<String>) {
+    pub(crate) fn set_setting(&mut self, key: &str, value: Option<String>) {
         match value {
             Some(value) => self.settings.insert(key.to_owned(), value),
             None => self.settings.remove(key),
@@ -651,7 +651,7 @@ impl Graph {
 
     /// Note the metadata that keeps the level of notification sounds, or that
     /// there is none.
-    pub fn set_route_settings(&mut self, metadata: Option<GlobalId>) {
+    pub(crate) fn set_route_settings(&mut self, metadata: Option<GlobalId>) {
         self.route_settings = metadata;
         if metadata.is_none() {
             self.system_sounds = None;
@@ -659,7 +659,7 @@ impl Graph {
     }
 
     /// Note the stored level of notification sounds; `None` forgets it.
-    pub fn set_system_sounds(&mut self, volume: Option<Volume>) {
+    pub(crate) fn set_system_sounds(&mut self, volume: Option<Volume>) {
         self.system_sounds = volume;
     }
 
@@ -737,7 +737,7 @@ impl Graph {
     /// One entry point rather than three, because the registry's `global_remove`
     /// carries an id and nothing else: the caller does not know which of the
     /// three tables it was in, and asking would mean keeping a fourth.
-    pub fn remove(&mut self, id: GlobalId) -> bool {
+    pub(crate) fn remove(&mut self, id: GlobalId) -> bool {
         // Every step below only removes, so a changed count is a changed reading.
         let held = |graph: &Self| {
             graph.nodes.len()
