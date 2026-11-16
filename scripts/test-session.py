@@ -502,6 +502,44 @@ def check_ports_without_daemon(s):
           'the chain with its control on one and no graph in Som original on the other')
 
 
+def check_metadata_after_daemon(s):
+    """WirePlumber starts after the daemon, then restarts, its state gone
+    each time: the daemon writes the on/off choice and every device's entry
+    once BigSound's metadata appears, with no Pulse event to wake it."""
+    # The daemon's own pactl, which reports no event.
+    quiet = s.tmp / 'quiet-pulse'
+    quiet.mkdir()
+    real_pactl = shutil.which('pactl', path=s.env['PATH'])
+    (quiet / 'pactl').write_text('#!' + sys.executable + '\nimport os,sys,time\n' +
+                                 "if 'subscribe' in sys.argv:\n    time.sleep(3600)\n" +
+                                 'os.execv(' + repr(real_pactl) + ',[' + repr(real_pactl) + ']+sys.argv[1:])\n')
+    (quiet / 'pactl').chmod(0o755)
+    state = s.tmp / 'state/wireplumber' / DEVICES
+
+    def written():
+        return s.metadata(DEVICES).get('enabled') is True and s.entry(NULL) and s.entry(PIPE)
+
+    s.stop_daemon()
+    s.stop_wireplumber()
+    state.unlink(missing_ok=True)
+    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon-before-wireplumber',
+                       env=dict(s.env, PATH=str(quiet) + os.pathsep + s.env['PATH']))
+    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'list').returncode == 0, 'daemon answers')
+    # Past the daemon's first reconcile, which finds no metadata.
+    time.sleep(1)
+    s.start_wireplumber()
+    wait_for(written, 'entries written once WirePlumber is up')
+    s.stop_wireplumber()
+    state.unlink(missing_ok=True)
+    s.start_wireplumber()
+    wait_for(written, 'entries written again once WirePlumber restarts')
+    s.stop_daemon()
+    s.start_daemon('daemon-after-metadata')
+    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
+    print('Metadata after the daemon: the daemon writes enabled and the entries once WirePlumber creates '
+          'bigsound-devices, a second after the daemon starts and after a restart, with no Pulse event')
+
+
 def check_controls_and_depth(s):
     cli = s.cli
     # 29 controls and the depth alias.
@@ -1212,6 +1250,7 @@ def check_gtk_smoke(s):
 
 def scenario(s):
     boot(s)
+    check_metadata_after_daemon(s)
     check_device_key(s)
     check_controls_and_depth(s)
     check_automatic(s)

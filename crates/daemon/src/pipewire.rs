@@ -14,6 +14,8 @@ use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// The node releases before [`ENABLED`] created to turn processing on; the
 /// daemon destroys one left over from them.
@@ -145,6 +147,55 @@ pub fn set_entry(name: &str, key: &str, value: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// The name of the metadata object a line of `pw-metadata -l` reports:
+/// `Found "bigsound-devices" metadata 47`.
+pub fn found_metadata(line: &str) -> Option<&str> {
+    let (name, _) = line.strip_prefix("Found \"")?.split_once("\" metadata ")?;
+    Some(name)
+}
+
+/// The metadata objects BigSound's WirePlumber configuration creates, which
+/// the daemon writes.
+pub const OWN_METADATA: [&str; 2] = [DEVICES, METADATA];
+
+/// Wait until PipeWire has a metadata object of each of `names`, at most
+/// `limit`: WirePlumber creates BigSound's a moment after it starts, which
+/// may be after the daemon. Looks every 100 ms.
+///
+/// # Errors
+///
+/// When `limit` passes first, naming those missing and the last failure of
+/// `pw-metadata`.
+pub fn wait_for_metadata(names: &[&str], limit: Duration) -> Result<()> {
+    let deadline = Instant::now() + limit;
+    loop {
+        let listed = checked_output(tool("pw-metadata").arg("-l"), TIMEOUT);
+        let missing: Vec<&str> = match &listed {
+            Ok(output) => {
+                let text = String::from_utf8_lossy(&output.stdout);
+                let found: Vec<&str> = text.lines().filter_map(found_metadata).collect();
+                names
+                    .iter()
+                    .filter(|name| !found.contains(name))
+                    .copied()
+                    .collect()
+            }
+            Err(_) => names.to_vec(),
+        };
+        if missing.is_empty() {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            let why = listed.err().map(|e| format!(": {e:#}")).unwrap_or_default();
+            bail!(
+                "no {} metadata after {limit:?}; is BigSound's WirePlumber configuration loaded?{why}",
+                missing.join(", ")
+            );
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// The entry that keeps [`METADATA`] in `pw-dump`, which leaves out a
 /// metadata object without entries.
 pub const MARKER: &str = "daemon";
@@ -222,6 +273,28 @@ mod tests {
         assert_eq!(voice.len(), 3);
         assert_eq!(voice["voice.stream.123"], "1");
         assert_eq!(voice["voice.program.Web Content"], "x y");
+    }
+
+    /// Lines of `pw-metadata -l` (PipeWire 1.6.10): the name between the
+    /// quotes, spaces included; nothing from other lines.
+    #[test]
+    fn found_line_names_metadata() {
+        for (line, name) in [
+            (
+                "Found \"bigsound-devices\" metadata 47\n",
+                Some("bigsound-devices"),
+            ),
+            ("Found \"bigsound\" metadata 43", Some("bigsound")),
+            (
+                "Found \"route settings\" metadata 3",
+                Some("route settings"),
+            ),
+            ("update: id:0 key:'enabled' value:'true' type:''", None),
+            ("Found \"default\"", None),
+            ("", None),
+        ] {
+            assert_eq!(found_metadata(line), name, "{line:?}");
+        }
     }
 
     #[test]

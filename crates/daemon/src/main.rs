@@ -7,8 +7,9 @@
 //!
 //! - the controls in memory, as the source of truth;
 //! - the profiles directory of JSON files;
-//! - the events of `pactl -f json subscribe`, coalesced for 250 ms into one
-//!   reconcile.
+//! - the events of `pactl -f json subscribe`, and BigSound's metadata
+//!   appearing as `pw-metadata -l -m` reports it, coalesced for 250 ms into
+//!   one reconcile.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
 //! Bluetooth sink while processing is on, which the daemon writes into the
@@ -134,9 +135,14 @@ use state_files::{save_adjustments_later, user_profiles_dir};
 use std::sync::atomic::AtomicU32;
 use std::sync::{mpsc, Arc};
 use std::thread;
+use std::time::Duration;
 
 const SERVICE_NAME: &str = "com.bigcommunity.BigSound1";
 const OBJECT_PATH: &str = "/com/bigcommunity/BigSound1";
+
+/// How long the first reconcile waits for WirePlumber to create BigSound's
+/// metadata; later appearances wake a reconcile of their own.
+const METADATA_WAIT: Duration = Duration::from_secs(10);
 
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
     thread::Builder::new()
@@ -166,6 +172,25 @@ fn main() -> Result<()> {
     );
     follow_faults(&inner)?;
     let (events, received) = mpsc::channel();
+    // BigSound's metadata appearing, when WirePlumber starts after the
+    // daemon or again, is no Pulse event: the daemon writes it then.
+    let appeared = events.clone();
+    spawn("bigsound-metadata", move || {
+        follow_lines(
+            || {
+                let mut command = tool("pw-metadata");
+                command.args(["-l", "-m"]);
+                command
+            },
+            |line| {
+                if pipewire::found_metadata(line)
+                    .is_some_and(|name| pipewire::OWN_METADATA.contains(&name))
+                {
+                    let _ = appeared.send(());
+                }
+            },
+        )
+    })?;
     spawn("bigsound-pulse", move || {
         follow_lines(
             || {
@@ -183,6 +208,11 @@ fn main() -> Result<()> {
     {
         let inner = Arc::clone(&inner);
         spawn("bigsound-events", move || {
+            // At login the daemon may start before WirePlumber: its first
+            // reconcile waits for the metadata it writes.
+            if let Err(e) = pipewire::wait_for_metadata(&pipewire::OWN_METADATA, METADATA_WAIT) {
+                eprintln!("bigsound-daemon: {e:#}");
+            }
             reconcile::follow_events(&inner, &received)
         })?;
     }

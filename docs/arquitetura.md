@@ -138,8 +138,11 @@ BigSound faz o roteamento com os seus próprios metadados.
 
 ## Nada roda enquanto nada muda
 
-O serviço reage aos eventos de `pactl -f json subscribe`, agrupados por
-250 ms numa única reconciliação, e não tem temporizador. Cada
+O serviço reage aos eventos de `pactl -f json subscribe` e ao surgimento
+dos metadados do BigSound, que `pw-metadata -l -m` informa quando o
+WirePlumber inicia depois do serviço ou reinicia, agrupados por 250 ms numa
+única reconciliação, e não tem temporizador. Ao iniciar, a primeira
+reconciliação espera até 10 s que o WirePlumber crie esses metadados. Cada
 reconciliação aplica o perfil do dispositivo padrão e confere, em
 `bigsound-devices`, a entrada de cada dispositivo e `enabled`; só escreve
 o que mudou. O script do WirePlumber reage às mudanças desses metadados,

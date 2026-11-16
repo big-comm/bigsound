@@ -325,11 +325,12 @@ class AudioSession:
         self.env.update(env)
         write_dropin(self.config, tmp / 'data', target, root)
 
-    def start(self, args, name):
-        """Start `args` in the session, its output appended to `name`.log."""
+    def start(self, args, name, env=None):
+        """Start `args` in the session, its output appended to `name`.log;
+        `env` in place of the session's environment."""
         log = open(self.tmp / (name + '.log'), 'ab')
         self.logs.append(log)
-        proc = subprocess.Popen(args, env=self.env, stdout=log, stderr=log)
+        proc = subprocess.Popen(args, env=env or self.env, stdout=log, stderr=log)
         self.children.append(proc)
         return proc
 

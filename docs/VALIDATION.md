@@ -85,7 +85,8 @@ the app's chain, and choosing the filter sink in the sound menu leaves the
 speakers the default.
 
 The daemon does nothing while nothing changes: it reacts to
-`pactl -f json subscribe` events and has no timer. To check, run the
+`pactl -f json subscribe` events and to BigSound's metadata appearing in
+`pw-metadata -l -m`, and has no timer. To check, run the
 daemon under `strace -f -e trace=execve,clone,clone3` in a private session
 and leave it idle for 60 s: no process is spawned. With the voice cleanup
 stand-in installed and nothing playing, the daemon's threads made no
