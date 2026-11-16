@@ -80,8 +80,10 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         | AudioCommand::SetMonitorChannels { .. }
         | AudioCommand::SetSystemSoundsVolume { .. }
         | AudioCommand::SetSystemSoundsMuted { .. }
-        | AudioCommand::SetSystemSoundsChannels { .. }
-        | AudioCommand::Shutdown => {}
+        | AudioCommand::SetSystemSoundsChannels { .. } => {}
+        // Taken by the loop before they reach here: they need the command
+        // by value, or the loop itself.
+        AudioCommand::Extension(_) | AudioCommand::Shutdown => {}
     }
 }
 
@@ -151,6 +153,7 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::TestTone { .. }
         | AudioCommand::TestDevice { .. }
         | AudioCommand::End { .. }
+        | AudioCommand::Extension(_)
         | AudioCommand::Shutdown => return None,
     })
 }
@@ -544,7 +547,7 @@ pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
 /// pointed at a sink by name falls back to the default input, and it saves a
 /// target only when it can resolve it as a serial: a name was saved as no target
 /// and the choice was forgotten when the program played again.
-fn write_target(
+pub(super) fn write_target(
     building: &Building,
     stream: GlobalId,
     device: Option<GlobalId>,

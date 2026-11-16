@@ -30,7 +30,8 @@
 //! Where things live:
 //! - `graph`: the reading itself, and the outputs a card can reach;
 //! - `runtime`: the PipeWire thread that fills the graph and carries out
-//!   commands;
+//!   commands, and the room it keeps for a caller's own objects on the same
+//!   connection ([`GraphExtension`]);
 //! - `classify`: who is recording, and what;
 //! - `route`: volumes and the card routes that keep them;
 //! - `format`: the sample format, channels and rate a node runs at;
@@ -67,7 +68,7 @@ pub use graph::{
 pub use meter::{CLIP_LEVEL, ClipMarks, peak_dbfs};
 pub use profile::Profile;
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
-pub use runtime::{AudioCommand, AudioEvent};
+pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
 pub use tone::TEST_TONE_NODE;
 
 use std::thread::JoinHandle;
@@ -109,19 +110,41 @@ pub struct AudioConnection {
 }
 
 impl AudioConnection {
-    /// Connect on a worker thread and start reading.
+    /// Connect on a worker thread as `identity` and start reading.
     ///
     /// Never fails synchronously: a server that is not there arrives as
     /// [`AudioEvent::Unavailable`] and is retried, because PipeWire restarting
     /// is a normal event on a desktop and not an error the caller can act on.
     #[must_use]
     pub fn spawn(identity: Identity) -> Self {
+        Self::start(identity, None)
+    }
+
+    /// As [`AudioConnection::spawn`], with the caller's own work on the
+    /// PipeWire thread: `make` runs there once, before the first connection,
+    /// and what it builds lives there until the connection is dropped. See
+    /// [`GraphExtension`]; its commands go through
+    /// [`AudioCommand::Extension`].
+    #[must_use]
+    pub fn spawn_extended<E: GraphExtension + 'static>(
+        identity: Identity,
+        make: impl FnOnce() -> E + Send + 'static,
+    ) -> Self {
+        Self::start(
+            identity,
+            Some(Box::new(move || {
+                Box::new(make()) as Box<dyn GraphExtension>
+            })),
+        )
+    }
+
+    fn start(identity: Identity, make_extension: Option<runtime::MakeExtension>) -> Self {
         let (events_tx, events_rx) = flume::unbounded();
         let (commands_tx, commands_rx) = pipewire::channel::channel();
         let worker_events = events_tx.clone();
         let worker = match std::thread::Builder::new()
             .name("audio-pipewire".into())
-            .spawn(move || runtime::run(identity, worker_events, commands_rx))
+            .spawn(move || runtime::run(identity, make_extension, worker_events, commands_rx))
         {
             Ok(worker) => Some(worker),
             Err(error) => {

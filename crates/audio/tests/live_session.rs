@@ -20,8 +20,11 @@
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use std::sync::mpsc;
+
 use bigsound_audio::{
-    AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeKind, NodeState,
+    AudioCommand, AudioConnection, AudioEvent, Connected, Graph, GraphExtension, Identity,
+    NodeKind, NodeState, PortDirection,
 };
 
 /// Not BigSound's words, so a check that passes only for BigSound's own
@@ -147,12 +150,17 @@ fn witnessed_percent(sink: &str) -> f64 {
 fn core_survives_pipewire_restart() {
     let daemon_pid = private_pipewire();
 
-    let audio = AudioConnection::spawn(TESTED);
+    let (seen_tx, seen) = mpsc::channel();
+    let audio = AudioConnection::spawn_extended(TESTED, move || Probe {
+        seen: seen_tx,
+        links: Vec::new(),
+    });
     let (graph, speakers, hdmi) = fixtures_read(&audio);
     settings_and_monitor_writes_land(&audio, &graph, speakers);
     level_and_mute_land(&audio, speakers);
     let (_player, player) = player_pinned(&audio, speakers, hdmi);
     let graph = player_unpinned(&audio, player, hdmi);
+    extension_wires_and_points(&audio, &seen, player, speakers, hdmi);
     let (_recorder, recorder, microphone) = recorder_named(&audio, &graph);
     recorder_moved(&audio, recorder, speakers, microphone);
     tone_on_one_channel(&audio, hdmi);
@@ -186,6 +194,149 @@ fn core_survives_pipewire_restart() {
         "the fixtures went with the daemon; this reading still has {} of them",
         rebuilt.nodes().count()
     );
+
+    // The extension heard the outage, and hears its owner leave while the new
+    // server still answers: undo first, then the connection goes.
+    drop(audio);
+    let seen: Vec<Seen> = seen
+        .try_iter()
+        .filter(|seen| !matches!(seen, Seen::Settled { .. }))
+        .collect();
+    assert_eq!(
+        seen,
+        [Seen::Disconnected, Seen::ShuttingDown, Seen::Disconnected]
+    );
+}
+
+/// What the probe extension saw, sent from the PipeWire thread.
+#[derive(Debug, PartialEq)]
+enum Seen {
+    /// A burst ended; whether its reading had the fixtures.
+    Settled {
+        fixtures: bool,
+    },
+    Disconnected,
+    ShuttingDown,
+}
+
+/// What the test asks the probe extension to do.
+enum Ask {
+    /// Link each output port of one node to the input port of the same
+    /// channel of another, on the probe's own proxies.
+    Wire { from: u32, to: u32 },
+    /// Drop those links.
+    Unwire,
+    /// Point a stream at a node by name, or back at the default.
+    Point {
+        stream: u32,
+        at: Option<&'static str>,
+    },
+}
+
+/// An extension that does what BigDesktop's screen share does with the
+/// connection (links of its own, a target by name) and reports every call.
+struct Probe {
+    seen: mpsc::Sender<Seen>,
+    links: Vec<pipewire::link::Link>,
+}
+
+impl GraphExtension for Probe {
+    fn settle(&mut self, connected: &Connected<'_>) {
+        let fixtures = named(connected.graph(), "test_speakers").is_some();
+        let _ = self.seen.send(Seen::Settled { fixtures });
+    }
+
+    fn command(&mut self, connected: &Connected<'_>, command: Box<dyn std::any::Any + Send>) {
+        let ask = command
+            .downcast::<Ask>()
+            .expect("only the test sends commands");
+        match *ask {
+            Ask::Wire { from, to } => {
+                let graph = connected.graph();
+                for out in graph
+                    .ports_of(from)
+                    .filter(|port| port.direction == PortDirection::Output)
+                {
+                    let Some(into) = graph.ports_of(to).find(|port| {
+                        port.direction == PortDirection::Input && port.channel == out.channel
+                    }) else {
+                        continue;
+                    };
+                    let mut props = pipewire::properties::PropertiesBox::new();
+                    props.insert("link.output.node", from.to_string());
+                    props.insert("link.output.port", out.id.to_string());
+                    props.insert("link.input.node", to.to_string());
+                    props.insert("link.input.port", into.id.to_string());
+                    let link = connected
+                        .core()
+                        .create_object::<pipewire::link::Link>("link-factory", &props)
+                        .expect("the server makes a link");
+                    self.links.push(link);
+                }
+            }
+            Ask::Unwire => self.links.clear(),
+            Ask::Point { stream, at } => connected.set_target(stream, at),
+        }
+    }
+
+    fn disconnected(&mut self) {
+        self.links.clear();
+        let _ = self.seen.send(Seen::Disconnected);
+    }
+
+    fn shutting_down(&mut self, _connected: &Connected<'_>) {
+        let _ = self.seen.send(Seen::ShuttingDown);
+    }
+}
+
+/// The extension saw the fixtures' reading before it was sent, links a
+/// player into a second sink on its own proxies and lets go of them, and
+/// points the player at a sink by name and back at the default.
+fn extension_wires_and_points(
+    audio: &AudioConnection,
+    seen: &mpsc::Receiver<Seen>,
+    player: u32,
+    speakers: u32,
+    hdmi: u32,
+) {
+    assert!(
+        seen.try_iter()
+            .any(|seen| seen == Seen::Settled { fixtures: true }),
+        "settle runs on each reading before it is sent"
+    );
+    let ask = |ask: Ask| audio.send(AudioCommand::Extension(Box::new(ask)));
+    let into = |graph: &Graph, sink: u32| {
+        graph
+            .links_out_of(player)
+            .any(|link| link.input_node == sink)
+    };
+
+    ask(Ask::Wire {
+        from: player,
+        to: speakers,
+    });
+    wait_for_graph(audio, "the extension's links", |graph| {
+        into(graph, speakers) && into(graph, hdmi)
+    });
+    ask(Ask::Unwire);
+    wait_for_graph(audio, "the extension's links gone", |graph| {
+        !into(graph, speakers) && into(graph, hdmi)
+    });
+
+    ask(Ask::Point {
+        stream: player,
+        at: Some("test_speakers"),
+    });
+    wait_for_graph(audio, "the player on the named sink", |graph| {
+        into(graph, speakers) && !into(graph, hdmi)
+    });
+    ask(Ask::Point {
+        stream: player,
+        at: None,
+    });
+    wait_for_graph(audio, "the player back on the default", |graph| {
+        !into(graph, speakers) && into(graph, hdmi)
+    });
 }
 
 /// A daemon in place of the one just stopped.

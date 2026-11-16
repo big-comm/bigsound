@@ -20,7 +20,10 @@ use pw::types::ObjectType;
 use crate::graph::{Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Port, PortDirection};
 
 mod command;
+mod extension;
 mod watch;
+
+pub use extension::{Connected, GraphExtension};
 
 use watch::{
     hold_metadata, watch_defaults, watch_device, watch_node, watch_route_settings, watch_settings,
@@ -72,7 +75,7 @@ pub enum AudioEvent {
 /// is worked out here, from the same reading, because the caller getting that
 /// wrong is silent: a `Props` volume on an ALSA sink is accepted and does the
 /// wrong thing.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum AudioCommand {
     /// Put this node at this percentage, keeping whatever balance it has.
     SetVolume {
@@ -284,6 +287,11 @@ pub enum AudioCommand {
         /// The stream node.
         node: GlobalId,
     },
+    /// A command for the connection's [`GraphExtension`], handed to
+    /// [`GraphExtension::command`] as it is; the extension knows its own
+    /// type. Logged and dropped when the connection has no extension, or
+    /// while there is no server.
+    Extension(Box<dyn std::any::Any + Send>),
     /// Stop the thread. Sent for you when the connection is dropped.
     Shutdown,
 }
@@ -353,6 +361,8 @@ struct Building {
     /// asked to make the default output, and when, until the sink that carries
     /// it is there to be named: see [`Building::name_chosen_socket`].
     choosing: Cell<Option<(GlobalId, i32, Instant)>>,
+    /// The caller's own work on this thread, if it brought any.
+    extension: RefCell<Option<Box<dyn GraphExtension>>>,
 }
 
 impl Building {
@@ -421,6 +431,7 @@ impl Building {
         if !self.dirty.replace(false) {
             return;
         }
+        self.extend(|extension, connected| extension.settle(connected));
         self.name_chosen_socket();
         if self
             .events
@@ -477,6 +488,7 @@ impl Building {
         identity: crate::Identity,
         events: flume::Sender<AudioEvent>,
         tone_done: pw::channel::Sender<u64>,
+        extension: Option<Box<dyn GraphExtension>>,
     ) -> Self {
         Self {
             graph: RefCell::new(Graph::default()),
@@ -492,6 +504,7 @@ impl Building {
             identity,
             tone_done,
             choosing: Cell::new(None),
+            extension: RefCell::new(extension),
         }
     }
 
@@ -503,6 +516,11 @@ impl Building {
     /// out the same ids for different objects, so the old reading and the client
     /// processes are dropped whole rather than merged into.
     fn forget_the_server(&self) {
+        if self.core.borrow().is_some()
+            && let Some(extension) = self.extension.borrow_mut().as_mut()
+        {
+            extension.disconnected();
+        }
         self.graph.replace(Graph::default());
         self.watched.borrow_mut().clear();
         self.client_pids.borrow_mut().clear();
@@ -524,8 +542,13 @@ fn open_loop() -> Result<(pw::main_loop::MainLoopRc, pw::context::ContextRc), St
     Ok((mainloop, context))
 }
 
+/// Builds a caller's [`GraphExtension`] on the PipeWire thread, where it
+/// lives: what it holds there need not be `Send`.
+pub(crate) type MakeExtension = Box<dyn FnOnce() -> Box<dyn GraphExtension> + Send>;
+
 pub(crate) fn run(
     identity: crate::Identity,
+    make_extension: Option<MakeExtension>,
     events: flume::Sender<AudioEvent>,
     commands: pw::channel::Receiver<AudioCommand>,
 ) {
@@ -544,7 +567,8 @@ pub(crate) fn run(
     let stopping = Rc::new(Cell::new(false));
 
     let (tone_done, tone_over) = pw::channel::channel::<u64>();
-    let building = Rc::new(Building::new(identity, events, tone_done));
+    let extension = make_extension.map(|make| make());
+    let building = Rc::new(Building::new(identity, events, tone_done, extension));
     let _tones = tone_over.attach(mainloop.loop_(), {
         let building = building.clone();
         move |over| {
@@ -559,13 +583,16 @@ pub(crate) fn run(
         let mainloop = mainloop.clone();
         let stopping = stopping.clone();
         let building = building.clone();
-        move |command| {
-            if matches!(command, AudioCommand::Shutdown) {
+        move |command| match command {
+            AudioCommand::Shutdown => {
+                // While the server still answers, so what the extension
+                // changed on it can be undone.
+                building.extend(|extension, connected| extension.shutting_down(connected));
                 stopping.set(true);
                 mainloop.quit();
-                return;
             }
-            command::apply(&building, &command);
+            AudioCommand::Extension(own) => building.extension_command(own),
+            command => command::apply(&building, &command),
         }
     });
     stay_connected(&context, &mainloop, &building, &stopping);
@@ -977,6 +1004,7 @@ mod tests {
             crate::TEST_PROGRAM,
             flume::unbounded().0,
             pw::channel::channel().0,
+            None,
         )
     }
 
