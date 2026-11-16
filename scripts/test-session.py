@@ -697,9 +697,12 @@ def check_bluetooth_caps(s):
     wait_for(held, 'Headphones on the Bluetooth headphone, its limiter on at -1.5 dB')
     player.terminate()
     player.wait(timeout=5)
+    # The null device's player follows the default output: it plays there
+    # again before the headphone goes.
+    s.run('pactl', 'set-default-sink', NULL)
+    wait_for(lambda: s.node_state(NULL) == 'running', 'the null device playing again')
     card.terminate()
     card.wait(timeout=5)
-    s.run('pactl', 'set-default-sink', NULL)
     s.start_daemon('daemon-after-caps')
     wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
     print('Bluetooth without the daemon: a headphone never seen plays Headphones with the limiter on at -1.5 dB')
