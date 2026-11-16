@@ -1,0 +1,278 @@
+//! What BigSound keeps in PipeWire's metadata. BigSound's WirePlumber script
+//! (`configs/wireplumber/scripts/bigsound/processing.lua`) gives every ALSA
+//! and Bluetooth sink, and every echo canceller's reference stream,
+//! BigSound's filter graph and its controls while the [`ENABLED`] entry of
+//! the [`DEVICES`] metadata is `true`, and applies the entry of each device
+//! (see [`entry_key`]) that this module renders. WirePlumber keeps
+//! [`DEVICES`] across its restarts; its writer writes the entries this
+//! module returns.
+//!
+//! In the [`METADATA`] metadata object `processing.lua` tells of the default
+//! sink ([`Listening`]) and publishes the bounds of each kind of output
+//! ([`Caps`]).
+
+use crate::adjustments::Adjustments;
+use crate::controls::all_values;
+use crate::head_model::{Angle, HeadModel};
+use crate::profiles::ORIGINAL;
+use serde::Deserialize;
+use std::collections::{BTreeMap, HashMap};
+
+/// The metadata object BigSound's WirePlumber configuration creates.
+pub const METADATA: &str = "bigsound";
+
+/// The metadata object `processing.lua` creates and WirePlumber keeps in its
+/// state directory; only BigSound's writer writes it.
+pub const DEVICES: &str = "bigsound-devices";
+
+/// The [`DEVICES`] entry that turns processing on (`true`) or off.
+pub const ENABLED: &str = "enabled";
+
+/// The [`DEVICES`] entry of the device whose key is `key`, the sink's
+/// `node.name`, then `::` and the card's active Route: a JSON object naming
+/// its graph and the values of its controls (see [`device_entry`]), which
+/// `processing.lua` applies to the device's converter.
+pub fn entry_key(key: &str) -> String {
+    format!("{ENTRY_PREFIX}{key}")
+}
+
+/// What starts the [`DEVICES`] entries of devices (see [`entry_key`]).
+pub const ENTRY_PREFIX: &str = "device.";
+
+/// The [`DEVICES`] entry of what the person said of the output whose
+/// `node.name` follows: `{"headphone": <bool>, "recording": <bool>}`, which
+/// `processing.lua` reads when it picks the output's profile in Automático.
+pub const ANSWER_PREFIX: &str = "output.";
+
+/// The graph of a device's entry (see [`device_entry`]) for every profile
+/// but Som original: the configuration's `bigsound.filter-graph` with the
+/// impulse responses of the entry's head model at its angle.
+pub const CHAIN_GRAPH: &str = "chain";
+
+/// The graph of an output playing Som original: `processing.lua` gives its
+/// converter no graph, or the one `bigsound.device-caps` names for its
+/// kind of device.
+pub const ORIGINAL_GRAPH: &str = "original";
+
+/// The entry `processing.lua` applies to the converter of a device (see
+/// [`entry_key`]) that plays `profile` with `controls` (complete, see
+/// [`crate::controls::with_defaults`]) and head model `model`: for Som
+/// original only the graph, [`ORIGINAL_GRAPH`]; for every other profile
+/// [`CHAIN_GRAPH`], the head model and angle whose impulse responses it
+/// loads, and the values of its internal controls. The script holds them
+/// within the bounds of the device's kind (see [`Caps`]).
+///
+/// # Panics
+///
+/// When `controls` lacks a control, the angle's among them.
+pub fn device_entry(
+    profile: &str,
+    model: &HeadModel,
+    controls: &HashMap<String, f64>,
+) -> serde_json::Value {
+    if profile == ORIGINAL {
+        return serde_json::json!({ "graph": ORIGINAL_GRAPH });
+    }
+    let angle = Angle::of(controls);
+    let params: BTreeMap<&str, f64> = all_values(controls).into_iter().collect();
+    serde_json::json!({
+        "graph": CHAIN_GRAPH,
+        "model": model.id(),
+        "azimuth": angle.azimuth,
+        "elevation": angle.elevation,
+        "params": params,
+    })
+}
+
+/// The [`device_entry`] of a device that plays `profile`, marked for
+/// `processing.lua`: `chosen` when the person chose it, else `automatic`,
+/// the profile, which the script plays only while Automático picks it.
+///
+/// # Panics
+///
+/// As [`device_entry`].
+pub fn choice_entry(
+    profile: &str,
+    chosen: bool,
+    model: &HeadModel,
+    controls: &HashMap<String, f64>,
+) -> serde_json::Value {
+    let mut entry = device_entry(profile, model, controls);
+    if chosen {
+        entry["chosen"] = true.into();
+    } else {
+        entry["automatic"] = profile.into();
+    }
+    entry
+}
+
+/// The writes that bring `written`, the subject-0 entries of [`DEVICES`],
+/// in line with `devices`, the entry of each device by its [`entry_key`],
+/// and with what the person said of each output in `adjustments`: each
+/// entry `written` holds otherwise, as `(name, Some(value))`, then each
+/// entry to remove, as `(name, None)`. Removed are the entries of devices
+/// neither in `devices` nor remembered in `adjustments` (see
+/// [`crate::adjustments::LIMIT`]), and the answers of outputs the person no
+/// longer said anything of.
+pub fn entry_writes(
+    written: &BTreeMap<String, String>,
+    mut devices: BTreeMap<String, serde_json::Value>,
+    adjustments: &Adjustments,
+) -> Vec<(String, Option<String>)> {
+    for output in adjustments.outputs() {
+        if output.headphone || output.recording {
+            let said = serde_json::json!({
+                "headphone": output.headphone,
+                "recording": output.recording,
+            });
+            devices.insert(format!("{ANSWER_PREFIX}{}", output.name), said);
+        }
+    }
+    let mut writes = Vec::new();
+    for (name, value) in &devices {
+        let current = written
+            .get(name)
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok());
+        if current.as_ref() != Some(value) {
+            writes.push((name.clone(), Some(value.to_string())));
+        }
+    }
+    for name in written.keys() {
+        let stale = !devices.contains_key(name)
+            && match name.strip_prefix(ENTRY_PREFIX) {
+                Some(key) => adjustments.get(key).is_none(),
+                None => name.starts_with(ANSWER_PREFIX),
+            };
+        if stale {
+            writes.push((name.clone(), None));
+        }
+    }
+    writes
+}
+
+/// The [`METADATA`] entry where `processing.lua` tells of the default sink
+/// once its graph is applied (see [`Listening`]); absent while the default
+/// sink is no device.
+pub const LISTENING: &str = "listening";
+
+/// What `processing.lua` tells of the default sink in [`LISTENING`].
+#[derive(Debug, Default, Deserialize, PartialEq)]
+pub struct Listening {
+    /// The sink's `node.name`, then `::` and the card's active Route, the
+    /// one pipewire-pulse reports as its active port.
+    pub key: String,
+    /// The graph its converter holds: `original` for none, `off` while
+    /// processing is off.
+    #[serde(default)]
+    pub graph: String,
+    /// The profile Automático picks for it; absent when no rule names one.
+    #[serde(default)]
+    pub automatic: Option<String>,
+}
+
+impl Listening {
+    /// Whether the sink's converter holds a graph: not while `graph` tells
+    /// Som original's none, processing off, or nothing.
+    pub fn holds_graph(&self) -> bool {
+        !matches!(self.graph.as_str(), "" | ORIGINAL_GRAPH | "off")
+    }
+}
+
+/// The [`METADATA`] entry where `processing.lua` publishes the
+/// configuration's `bigsound.device-caps`: by `device.api`, the [`Caps`]
+/// of the outputs.
+pub const CAPS: &str = "device-caps";
+
+/// What the graph of an output holds whatever its entry asks: each control
+/// in `max` at most its value, each in `min` at least. [`Caps::hold`] is the
+/// one place that bound is applied.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Caps {
+    #[serde(default)]
+    max: BTreeMap<String, f64>,
+    #[serde(default)]
+    min: BTreeMap<String, f64>,
+}
+
+impl Caps {
+    /// The value control `name` holds when it is sent `value`.
+    pub fn hold(&self, name: &str, value: f64) -> f64 {
+        let value = self.max.get(name).map_or(value, |most| value.min(*most));
+        self.min.get(name).map_or(value, |least| value.max(*least))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controls::{with_defaults, LIMITER};
+
+    /// Som original names no graph and no control to set; every other
+    /// profile, Studio Reference's neutral one included, names the chain at
+    /// the default angle with every control as the profile sets it: the
+    /// script, not the entry, holds a Bluetooth output's limiter.
+    #[test]
+    fn original_has_no_graph() {
+        let profiles = crate::profiles::bundled_profiles();
+        for (name, graph, limiter) in [
+            (ORIGINAL, "original", None),
+            ("Studio Reference", "chain", Some((0.0, 0.0))),
+            ("BigSound", "chain", Some((1.0, -1.0))),
+            ("Headphones", "chain", Some((1.0, 0.0))),
+        ] {
+            let profile = &profiles[name];
+            let controls = with_defaults(&profile.params);
+            let entry = device_entry(name, &profile.hrtf.model, &controls);
+            assert_eq!(entry["graph"], graph, "{name}");
+            let value = |control: &str| entry["params"][control].as_f64();
+            let held = value(LIMITER).zip(value("bigloud:ceiling_db"));
+            assert_eq!(held, limiter, "{name}");
+            if name == ORIGINAL {
+                assert_eq!(entry.as_object().unwrap().len(), 1, "{name}");
+            } else {
+                assert_eq!(entry["params"].as_object().unwrap().len(), 43, "{name}");
+                assert_eq!(
+                    (&entry["model"], &entry["azimuth"], &entry["elevation"]),
+                    (
+                        &serde_json::json!("Neumann KU100"),
+                        &serde_json::json!(47.0),
+                        &serde_json::json!(0.0)
+                    ),
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    /// processing.lua plays a profile Automático picks from the section
+    /// `bigsound.profiles` of the WirePlumber configuration while no entry
+    /// says otherwise: it holds every bundled profile as [`device_entry`]
+    /// renders it.
+    #[test]
+    fn configuration_holds_rendered_profiles() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../configs/wireplumber/80-bigsound.conf.in"
+        );
+        let config = std::fs::read_to_string(path).unwrap();
+        let rendered: serde_json::Map<String, serde_json::Value> =
+            crate::profiles::bundled_profiles()
+                .into_values()
+                .map(|profile| {
+                    let controls = with_defaults(&profile.params);
+                    let entry = device_entry(&profile.name, &profile.hrtf.model, &controls);
+                    (profile.name, entry)
+                })
+                .collect();
+        let wanted = serde_json::Value::Object(rendered);
+        let section = config
+            .split_once("\nbigsound.profiles = ")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .and_then(|(body, _)| serde_json::from_str(&format!("{body}\n}}")).ok());
+        assert!(
+            section.as_ref() == Some(&wanted),
+            "bigsound.profiles in {path} must be:\n{}",
+            serde_json::to_string_pretty(&wanted).unwrap()
+        );
+    }
+}

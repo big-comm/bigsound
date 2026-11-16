@@ -125,7 +125,7 @@ pub fn output_bound(params: &HashMap<String, f32>) -> f32 {
 }
 
 pub fn bundled_profiles() -> Vec<(String, HashMap<String, f32>)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/data/profiles");
     let mut paths: Vec<_> = std::fs::read_dir(dir)
         .expect("profile directory")
         .map(|p| p.expect("profile path").path())

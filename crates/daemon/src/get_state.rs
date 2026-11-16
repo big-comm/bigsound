@@ -1,10 +1,11 @@
 //! `GetState`: everything a client shows, in one reply.
-use crate::controls::{depth, DEPTH, LIMITER};
-use crate::head_model::{Bundled, HeadModel};
-use crate::pipewire::Caps;
-use crate::profiles::changes_from;
 use crate::service_inner::{lock, Device, ServiceInner};
-use crate::{faults, voice};
+use crate::voice;
+use bigsound_core::controls::{depth, DEPTH, LIMITER};
+use bigsound_core::faults;
+use bigsound_core::head_model::{Bundled, HeadModel};
+use bigsound_core::metadata::Caps;
+use bigsound_core::profiles::changes_from;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;

@@ -124,7 +124,7 @@ package() {
     done
 
     # Bundled profiles; the daemon merges them with ~/.config/bigsound/profiles/.
-    for f in crates/daemon/data/profiles/*.json; do
+    for f in crates/core/data/profiles/*.json; do
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/profiles/$(basename "$f")"
     done
 

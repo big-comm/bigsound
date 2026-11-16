@@ -20,12 +20,19 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Target {
+    /// A laptop's own speakers.
     Notebook,
+    /// Headphones.
     Fones,
+    /// A Bluetooth output.
     Bluetooth,
+    /// A TV or monitor over HDMI.
     Tv,
+    /// Speakers in general: BigSound's own profile.
     Caixas,
+    /// Studio Reference.
     Neutro,
+    /// Som original.
     Original,
 }
 
@@ -57,7 +64,7 @@ pub const ORIGINAL: &str = "original";
 const STUDIO_REFERENCE: &str = include_str!("../data/profiles/50-studio-reference.json");
 
 /// The Som original profile (see [`ORIGINAL`]).
-pub fn original_profile() -> Profile {
+pub(crate) fn original_profile() -> Profile {
     let neutral: Profile =
         serde_json::from_str(STUDIO_REFERENCE).expect("the bundled Studio Reference parses");
     Profile {
@@ -79,13 +86,16 @@ pub fn original_profile() -> Profile {
 /// `match_patterns` and `priority` of older files are not read.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Profile {
+    /// The name it is listed and chosen by, unique among profiles.
     pub name: String,
+    /// What it is for, in the profile list.
     #[serde(default)]
     pub description: String,
     /// The target the profile is tuned for; a preset's is the one in use
     /// when it was saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<Target>,
+    /// The value of each public control, by name.
     pub params: HashMap<String, f64>,
     /// Absent in profiles that predate it: the KU100.
     #[serde(default)]
@@ -113,7 +123,7 @@ pub const PROFILE_VERSION: u32 = 8;
 
 /// The azimuth HRTF `mode` played at before the angle was a control:
 /// Natural's 30° or Intensa's 47°; `None` while the stage is off.
-pub fn legacy_azimuth(mode: f64) -> Option<f64> {
+pub(crate) fn legacy_azimuth(mode: f64) -> Option<f64> {
     if mode == 1.0 {
         Some(hrtf::NATURAL_AZIMUTH)
     } else if mode == 2.0 {
@@ -125,7 +135,7 @@ pub fn legacy_azimuth(mode: f64) -> Option<f64> {
 
 /// Profiles saved before version 8 play the whole HRTF path with the
 /// speakers where their voicing had them, on the horizon.
-pub fn migrate_hrtf_angle(profile: &mut Profile) {
+pub(crate) fn migrate_hrtf_angle(profile: &mut Profile) {
     let mode = profile.params.get(HRTF_MODE).copied().unwrap_or(0.0);
     let azimuth = legacy_azimuth(mode).unwrap_or(hrtf::AZIMUTH.default);
     for (name, value) in [(AZIMUTH, azimuth), (ELEVATION, 0.0), (HRTF_AMOUNT, 1.0)] {
@@ -135,7 +145,7 @@ pub fn migrate_hrtf_angle(profile: &mut Profile) {
 
 /// Read a total crossfeed delay as the delay the filter does not already
 /// give: the one-pole low-pass at `cutoff_hz` delays by 1/(2π·fc).
-pub fn migrate_crossfeed_delay(profile: &mut Profile) {
+pub(crate) fn migrate_crossfeed_delay(profile: &mut Profile) {
     let cutoff = profile
         .params
         .get("bigcross:cutoff_hz")
@@ -149,7 +159,7 @@ pub fn migrate_crossfeed_delay(profile: &mut Profile) {
 
 /// Profiles saved before version 2 play without HRTF and with a flat
 /// equalizer, as they did.
-pub fn migrate_spatial_defaults(profile: &mut Profile) {
+pub(crate) fn migrate_spatial_defaults(profile: &mut Profile) {
     profile.params.entry(HRTF_MODE.to_string()).or_insert(0.0);
     for (name, _, control) in PARAMS {
         if name.starts_with("bigeq:") {
@@ -162,7 +172,7 @@ pub fn migrate_spatial_defaults(profile: &mut Profile) {
 }
 
 /// Bring a profile SaveProfile wrote to [`PROFILE_VERSION`].
-pub fn migrate_saved_profile(profile: &mut Profile) {
+pub(crate) fn migrate_saved_profile(profile: &mut Profile) {
     if profile.version < 1 {
         migrate_crossfeed_delay(profile);
     }
@@ -195,16 +205,16 @@ pub fn changes_from(cache: &HashMap<String, f64>, profile: &Profile) -> BTreeMap
         .collect()
 }
 
-pub const SYSTEM_PROFILES_DIR: &str = "/usr/share/bigsound/profiles";
+pub(crate) const SYSTEM_PROFILES_DIR: &str = "/usr/share/bigsound/profiles";
 
 /// The largest profile file read; a preset file adds its SOFA file to it.
-pub const PROFILE_FILE_LIMIT: usize = 64 * 1024;
+pub(crate) const PROFILE_FILE_LIMIT: usize = 64 * 1024;
 
 /// Profile files read from one directory; the others are left out, which
 /// is logged.
-pub const DIRECTORY_LIMIT: usize = 1024;
+pub(crate) const DIRECTORY_LIMIT: usize = 1024;
 
-pub fn valid_display_name(name: &str) -> bool {
+pub(crate) fn valid_display_name(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
 }
 
@@ -215,7 +225,7 @@ pub fn valid_display_name(name: &str) -> bool {
 /// becomes a no-op instead of triggering odd behaviour later in the
 /// chain. Drops are logged so the user sees why a key was ignored, and
 /// returned.
-pub fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) -> Vec<String> {
+pub(crate) fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) -> Vec<String> {
     let mut dropped = Vec::new();
     profile.params.retain(|k, v| {
         let value = (!k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_graphic()))
@@ -347,7 +357,7 @@ pub fn restore(
 /// The profiles in `data/profiles`, as the package installs them, and Som
 /// original.
 #[cfg(test)]
-pub fn bundled_profiles() -> HashMap<String, Profile> {
+pub(crate) fn bundled_profiles() -> HashMap<String, Profile> {
     std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
         .unwrap()
         .map(|entry| {

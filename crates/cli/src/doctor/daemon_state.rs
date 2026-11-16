@@ -2,7 +2,7 @@
 //! the last change, whether WirePlumber runs BigSound's configuration, the
 //! graph of the device in use and the plugins that failed.
 
-use super::mismatches::mismatches;
+use super::mismatches::{mismatches, Judgment};
 use super::{printable, Report};
 use crate::State;
 use serde_json::json;
@@ -135,7 +135,8 @@ fn original_verdict(report: &mut Report, state: &State, name: &str) {
 }
 
 /// The verdict on the device in use's graph, check [`ID`], whose `graph`
-/// value says which: `live`, `mismatched`, `not-run`, `unknown`, `missing`
+/// value says which: `live`, `mismatched`, `unjudged` (see
+/// [`Judgment::Unjudged`]), `not-run`, `unknown`, `missing`
 /// (it plays without the graph), or one of [`original_verdict`]'s:
 /// `original` (Som original, no graph by choice), `limiter` (Som original
 /// on Bluetooth) or `unexpected` (Som original, yet a graph reports
@@ -227,8 +228,44 @@ fn graph_verdict(
             &format!("device {name}: graph live with the controls of {profile}"),
             values("live"),
         ),
-        Some(controls) => mismatched_verdict(report, name, controls, values("mismatched")),
+        Some(judgment) => judged_verdict(report, name, judgment, values("mismatched")),
     }
+}
+
+/// The verdict of device `name`, whose graph holds controls otherwise than
+/// its entry, as `judgment` says; `values` with the kind of verdict in
+/// `graph`.
+fn judged_verdict(
+    report: &mut Report,
+    name: &str,
+    judgment: &Judgment,
+    mut values: serde_json::Value,
+) {
+    let (controls, automatic, picked) = match judgment {
+        Judgment::Mismatched(controls) => {
+            values["graph"] = json!("mismatched");
+            return mismatched_verdict(report, name, controls, values);
+        }
+        Judgment::Unjudged {
+            controls,
+            automatic,
+            picked,
+        } => (controls, automatic, picked),
+    };
+    let automatic = printable(automatic);
+    let picked = picked.as_deref().map(printable);
+    let playing = match &picked {
+        Some(picked) => format!("Automático picks {picked} now, which WirePlumber plays instead"),
+        None => "WirePlumber plays it only while Automático still picks it".to_owned(),
+    };
+    let text = format!(
+        "device {name}: graph not judged: its entry was written for {automatic}, and {playing}"
+    );
+    values["graph"] = json!("unjudged");
+    values["controls"] = json!(controls);
+    values["automatic"] = json!(automatic);
+    values["picked"] = json!(picked);
+    report.ok(ID, &text, values);
 }
 
 /// The problem of device `name`, whose graph holds `controls` otherwise
@@ -257,11 +294,11 @@ fn check_other_devices(report: &mut Report, state: &State, dump: Option<&[serde_
     let Some(dump) = dump else {
         return;
     };
-    for (device, controls) in mismatches(dump) {
+    for (device, judgment) in mismatches(dump) {
         if device != state.device {
             let name = format!("[{}]", printable(&device));
-            let values = json!({"device": printable(&device), "graph": "mismatched"});
-            mismatched_verdict(report, &name, &controls, values);
+            let values = json!({"device": printable(&device)});
+            judged_verdict(report, &name, &judgment, values);
         }
     }
 }
@@ -491,6 +528,50 @@ mod tests {
         assert_eq!(
             graph_checks(&entries_dump(0.25, 0.5)),
             (ExitCode::FAILURE, vec![mismatched("alsa_output.usb"), live])
+        );
+    }
+
+    /// `processing.lua` plays an entry written for Automático's pick only
+    /// while Automático still picks that profile: a graph that differs from
+    /// such an entry is `unjudged`, not a problem, on the device in use when
+    /// `listening` tells another pick, and on an output whose pick it does
+    /// not tell. On the device in use whose pick is the entry's, a
+    /// difference is a mismatch.
+    #[test]
+    fn stale_automatic_entry_unjudged() {
+        let dump = |in_use, other, picked: &str| {
+            let mut dump = entries_dump(in_use, other);
+            for entry in dump[2]["metadata"].as_array_mut().unwrap() {
+                entry["value"] = serde_json::json!({"graph": "chain", "automatic": "Headphones",
+                    "params": {"bigbass_l:mix": 0.25, "bigeq:1k": 0.0}});
+            }
+            dump.push(serde_json::json!({"type": "PipeWire:Interface:Metadata",
+                "props": {"metadata.name": "bigsound"},
+                "metadata": [{"subject": 0, "key": "listening", "type": "Spa:String:JSON",
+                    "value": {"key": "alsa_output.card", "graph": "Neumann KU100@47,0",
+                              "automatic": picked}}]}));
+            dump
+        };
+        let check = |device: &str, graph: &str| {
+            let controls = serde_json::json!(["bigbass_l:mix"]);
+            (device.to_owned(), graph.to_owned(), controls)
+        };
+        assert_eq!(
+            graph_checks(&dump(0.5, 0.5, "BigSound")),
+            (
+                ExitCode::SUCCESS,
+                vec![
+                    check("alsa_output.usb", "unjudged"),
+                    check("alsa_output.card", "unjudged")
+                ]
+            )
+        );
+        assert_eq!(
+            graph_checks(&dump(0.5, 0.25, "Headphones")),
+            (
+                ExitCode::FAILURE,
+                vec![check("alsa_output.card", "mismatched")]
+            )
         );
     }
 

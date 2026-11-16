@@ -10,13 +10,7 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-# The modules own the range and default of each control.
-big-bass = { path = "../big-bass" }
-big-clarity = { path = "../big-clarity" }
-big-cross = { path = "../big-cross" }
-big-eq = { path = "../big-eq" }
-big-loud = { path = "../big-loud" }
-big-space = { path = "../big-space" }
+bigsound-core = { path = "../core" }
 glib = "0.22"
 # The two texts of the failure notification, from the window's catalog.
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
@@ -26,8 +20,7 @@ libc = "0.2"
 zbus.workspace = true
 zruntime = { version = "0.2", default-features = false, features = ["unblock"] }
 serde.workspace = true
-# Exact float parsing: a preset exported and imported keeps every value.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+serde_json.workspace = true
 
 [[bin]]
 name = "bigsound-daemon"

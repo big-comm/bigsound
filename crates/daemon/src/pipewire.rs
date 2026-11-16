@@ -1,11 +1,8 @@
-//! The PipeWire side of processing. BigSound's WirePlumber script
-//! (`configs/wireplumber/scripts/bigsound/processing.lua`) gives every ALSA
-//! and Bluetooth sink, and every echo canceller's reference stream,
-//! BigSound's filter graph and its controls while the [`ENABLED`] entry of
-//! the [`DEVICES`] metadata is `true`; the daemon writes that entry to turn
-//! processing on and off, and the entry of each device (see [`entry_key`]),
-//! which the script applies. WirePlumber keeps [`DEVICES`] across its
-//! restarts.
+//! The PipeWire side of processing: reading BigSound's metadata and nodes
+//! with `pw-dump` and writing the entries [`bigsound_core::metadata`]
+//! renders with `pw-metadata`. The daemon writes the `enabled` entry of
+//! [`DEVICES`] to turn processing on and off, and the entry of each device,
+//! which `processing.lua` applies.
 //!
 //! Voice cleanup choices go to WirePlumber in the [`METADATA`] metadata
 //! object, which `voice-cleanup.lua` reads when it links a stream;
@@ -13,24 +10,15 @@
 //! Automático picks for it (see [`Nodes::listening`]).
 use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
+use bigsound_core::metadata::{Caps, Listening, CAPS, DEVICES, LISTENING, METADATA};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The node releases before [`ENABLED`] created to turn processing on; the
-/// daemon destroys one left over from them.
+/// The node releases before [`bigsound_core::metadata::ENABLED`] created
+/// to turn processing on; the daemon destroys one left over from them.
 const SWITCH_NODE: &str = "bigsound-processing";
-
-/// The metadata object BigSound's WirePlumber configuration creates.
-pub const METADATA: &str = "bigsound";
-
-/// The metadata object `processing.lua` creates and WirePlumber keeps in its
-/// state directory; only the daemon writes it.
-pub const DEVICES: &str = "bigsound-devices";
-
-/// The [`DEVICES`] entry that turns processing on (`true`) or off.
-pub const ENABLED: &str = "enabled";
 
 /// What `pw-dump` shows of BigSound's nodes and metadata.
 #[derive(Debug, Default, PartialEq)]
@@ -201,64 +189,6 @@ pub fn wait_for_metadata(names: &[&str], limit: Duration) -> Result<()> {
 /// metadata object without entries.
 pub const MARKER: &str = "daemon";
 
-/// The [`DEVICES`] entry of the device whose key is `key` (see
-/// `reconcile::device_key`): a JSON object naming its graph and the values
-/// of its controls (see `reconcile::device_entry`), which `processing.lua`
-/// applies to the device's converter.
-pub fn entry_key(key: &str) -> String {
-    format!("{ENTRY_PREFIX}{key}")
-}
-
-pub const ENTRY_PREFIX: &str = "device.";
-
-/// The [`DEVICES`] entry of what the person said of the output whose
-/// `node.name` follows: `{"headphone": <bool>, "recording": <bool>}`, which
-/// `processing.lua` reads when it picks the output's profile in Automático.
-pub const ANSWER_PREFIX: &str = "output.";
-
-/// The [`METADATA`] entry where `processing.lua` tells of the default sink
-/// once its graph is applied (see [`Listening`]); absent while the default
-/// sink is no device.
-pub const LISTENING: &str = "listening";
-
-/// What `processing.lua` tells of the default sink in [`LISTENING`].
-#[derive(Debug, Default, Deserialize, PartialEq)]
-pub struct Listening {
-    /// The sink's `node.name`, then `::` and the card's active Route, the
-    /// one pipewire-pulse reports as its active port.
-    pub key: String,
-    /// The graph its converter holds: `original` for none, `off` while
-    /// processing is off.
-    #[serde(default)]
-    pub graph: String,
-    /// The profile Automático picks for it; absent when no rule names one.
-    #[serde(default)]
-    pub automatic: Option<String>,
-}
-
-/// The [`METADATA`] entry where `processing.lua` publishes the
-/// configuration's `bigsound.device-caps`: by `device.api`, the [`Caps`]
-/// of the outputs.
-const CAPS: &str = "device-caps";
-
-/// What the graph of an output holds whatever its entry asks: each control
-/// in `max` at most its value, each in `min` at least.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-pub struct Caps {
-    #[serde(default)]
-    pub max: BTreeMap<String, f64>,
-    #[serde(default)]
-    pub min: BTreeMap<String, f64>,
-}
-
-impl Caps {
-    /// The value control `name` holds when it is sent `value`.
-    pub fn hold(&self, name: &str, value: f64) -> f64 {
-        let value = self.max.get(name).map_or(value, |most| value.min(*most));
-        self.min.get(name).map_or(value, |least| value.max(*least))
-    }
-}
-
 impl Nodes {
     /// What `processing.lua` tells of the default sink (see [`LISTENING`]).
     pub fn listening(&self) -> Option<Listening> {
@@ -280,6 +210,7 @@ impl Nodes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bigsound_core::metadata::{entry_key, ENABLED};
 
     // Trimmed from `pw-dump -N` (PipeWire 1.6.10): a sink, a switch node of
     // an earlier release, a node without info, BigSound's two metadata

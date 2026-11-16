@@ -147,7 +147,8 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `big-loud` | `crates/big-loud` | BigLoud, o compressor e o limitador de true peak |
 | `ladspa-wrapper` | `crates/ladspa-wrapper` | A ABI LADSPA comum aos plugins: descritor, portas e pontos de entrada que capturam falhas |
 | `big-*-ladspa` | `crates/big-*-ladspa` | Um plugin LADSPA por módulo (`libbig_*.so`), que o grafo do dispositivo carrega |
-| `bigsound-daemon` | `crates/daemon` | O serviço D-Bus: controles, perfis, presets, ajustes por dispositivo, modelos de cabeça e Voz |
+| `bigsound-core` | `crates/core` | O estado do BigSound sem serviço: os arquivos em `~/.config/bigsound`, os perfis e presets (com os perfis incluídos em `data/profiles`), os ajustes por dispositivo, os controles e seus valores, as entradas que vão para os metadados `bigsound-devices`, os modelos de cabeça e a leitura dos arquivos SOFA, e os arquivos de falha dos plugins. Não fala com o PipeWire, o D-Bus ou o GTK nem inicia programas |
+| `bigsound-daemon` | `crates/daemon` | O serviço D-Bus: guarda em memória o estado que o `bigsound-core` lê, escreve nos metadados as entradas que ele monta, monta os modelos de cabeça num processo filho confinado, avisa das falhas e liga o Voz |
 | `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor` |
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução |
 | `bigsound-audio` | `crates/audio` | A leitura do grafo do PipeWire para as páginas de mixer, e as escritas de volume, mudo e destino |
@@ -155,9 +156,9 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 
 Cada módulo define a faixa e o padrão dos seus controles em constantes
 `Control` (`big_bass::TARGET_FREQ`, `big_loud::RELEASE_MS`...). O padrão é o
-do perfil BigSound. O módulo, o seu plugin LADSPA, o serviço e a janela leem
-essas constantes; o grafo em `80-bigsound.conf.in` repete os padrões, e um
-teste do serviço confere a cópia.
+do perfil BigSound. O módulo, o seu plugin LADSPA, o `bigsound-core` e a
+janela leem essas constantes; o grafo em `80-bigsound.conf.in` repete os
+padrões, e um teste do `bigsound-core` confere a cópia.
 
 A configuração e os scripts do WirePlumber ficam em `configs/wireplumber/`,
 as respostas ao impulso da HRTF em `data/hrir/` e a receita do pacote em

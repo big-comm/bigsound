@@ -16,6 +16,7 @@
 mod doctor;
 
 use anyhow::{Context, Result};
+use bigsound_core::profiles::ORIGINAL;
 use clap::{ArgGroup, Parser, Subcommand};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions};
@@ -445,10 +446,6 @@ fn print_status(state: &State) {
         );
     }
 }
-
-/// The daemon's Som original profile: the device plays without BigSound's
-/// graph, or on Bluetooth with its limiter alone.
-const ORIGINAL: &str = "original";
 
 /// Whether the processed device's graph has run, and its limiter.
 fn print_graph(state: &State) {

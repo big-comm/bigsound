@@ -162,7 +162,7 @@ class Session(routing.AudioSession):
                          GIO_USE_VFS='local')
         self.profiles = self.config / 'bigsound/profiles'
         self.profiles.mkdir(parents=True)
-        for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
+        for profile in (root / 'crates/core/data/profiles').glob('*.json'):
             shutil.copy(profile, self.profiles)
         self.adjusted = self.config / 'bigsound/device-controls.json'
         # Set by boot and check_profiles.
@@ -548,7 +548,7 @@ def check_controls_and_depth(s):
     assert len(cli('list').splitlines()) == 30
     # Profiles installed on the host (/usr/share/bigsound/profiles)
     # are listed too.
-    bundle = {json.loads(p.read_text())['name'] for p in (s.root / 'crates/daemon/data/profiles').glob('*.json')}
+    bundle = {json.loads(p.read_text())['name'] for p in (s.root / 'crates/core/data/profiles').glob('*.json')}
     assert len(bundle) == 6 and bundle <= set(cli('profile', 'list').splitlines())
 
     cli('set', 'bigbass:mix', '0.25')
@@ -614,7 +614,7 @@ def check_automatic(s):
     socket in use included, and plays it from the profiles the configuration
     holds; with the daemon, an answer changes what it plays."""
     cli = s.cli
-    bundled = {json.loads(p.read_text())['name']: p for p in (s.root / 'crates/daemon/data/profiles').glob('*.json')}
+    bundled = {json.loads(p.read_text())['name']: p for p in (s.root / 'crates/core/data/profiles').glob('*.json')}
     players = []
     for name, props, _ in AUTOMATIC:
         s.run('pw-cli', 'create-node', 'adapter',

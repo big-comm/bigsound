@@ -832,7 +832,7 @@ mod tests {
     /// command line and a base of presets without a tile.
     #[test]
     fn bundled_profiles_fit_the_controls() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../daemon/data/profiles");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/data/profiles");
         let mut found = Vec::new();
         for entry in std::fs::read_dir(dir).unwrap() {
             let profile: serde_json::Value =

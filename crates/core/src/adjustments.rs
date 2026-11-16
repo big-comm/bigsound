@@ -21,10 +21,14 @@ const OUTPUTS_LIMIT: usize = 32;
 /// changed the HRTF voicing holds the angle that voicing played at.
 const VERSION: u32 = 3;
 
+/// What one device plays and what the person changed on it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Adjustment {
+    /// The device's key, its `node.name`, `::` and its active Route.
     pub device: String,
+    /// The profile it plays: the one chosen, or Automático's pick.
     pub profile: String,
+    /// The controls that differ from `profile`, by name.
     #[serde(default)]
     pub changes: BTreeMap<String, f64>,
     /// The head model the person chose, when it is not the profile's.
@@ -40,6 +44,7 @@ pub struct Adjustment {
 /// What the person said about an output, by `node.name`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Output {
+    /// The output's `node.name`.
     pub name: String,
     /// Automático takes it for a headphone.
     #[serde(default)]
@@ -55,6 +60,8 @@ pub struct Output {
     pub dismissed: bool,
 }
 
+/// The contents of `device-controls.json`: the devices and outputs
+/// remembered, most recent first, at most [`LIMIT`] devices.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Adjustments {
     /// Absent in files written before version 1.
@@ -77,6 +84,7 @@ impl Default for Adjustments {
 }
 
 impl Adjustments {
+    /// What is remembered of device `device`, by its key.
     pub fn get(&self, device: &str) -> Option<&Adjustment> {
         self.devices.iter().find(|entry| entry.device == device)
     }
@@ -94,7 +102,7 @@ impl Adjustments {
     }
 
     /// Replace each head model with what `stored` makes of it.
-    pub fn map_head_models(
+    pub(crate) fn map_head_models(
         &mut self,
         stored: impl Fn(crate::head_model::HeadModel) -> crate::head_model::HeadModel,
     ) {
@@ -147,7 +155,11 @@ impl Adjustments {
     }
 
     /// Parse the saved file, keeping at most [`LIMIT`] devices and
-    /// [`OUTPUTS_LIMIT`] outputs.
+    /// 32 outputs, and bring it to the current version.
+    ///
+    /// # Errors
+    ///
+    /// When the bytes are not the file's JSON.
     pub fn parse(bytes: &[u8]) -> serde_json::Result<Self> {
         let mut adjustments: Self = serde_json::from_slice(bytes)?;
         adjustments.devices.truncate(LIMIT);
@@ -174,6 +186,11 @@ impl Adjustments {
         Ok(adjustments)
     }
 
+    /// The text of the file, which [`Adjustments::parse`] reads.
+    ///
+    /// # Panics
+    ///
+    /// Never: it holds plain strings and finite numbers.
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain strings and finite numbers")
     }

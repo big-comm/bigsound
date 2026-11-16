@@ -28,10 +28,6 @@ const CONTRACT: u64 = 1;
 /// `output-filter on` waits for the sink and the chain behind it to start.
 const SWITCH_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Most programs remembered; each one is a metadata entry and a line in
-/// GetState.
-pub const PROGRAMS_LIMIT: usize = 64;
-
 /// The output filter's state, as `output-filter status` prints it.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Filter {
@@ -98,12 +94,6 @@ pub fn setting(name: &str, value: &str) -> Option<[String; 2]> {
 /// chain behind the sink, which keeps its streams.
 pub fn set([key, value]: &[String; 2]) -> Result<()> {
     cli(&["set", key, value], SWITCH_TIMEOUT).map(drop)
-}
-
-/// A program name that fits in the state file, a metadata key and a line
-/// of text.
-pub fn valid_program(program: &str) -> bool {
-    !program.trim().is_empty() && program.len() <= 256 && !program.chars().any(char::is_control)
 }
 
 /// Whether `stream` plays through the filter: the choice made for it this

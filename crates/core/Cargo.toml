@@ -1,0 +1,28 @@
+[package]
+name = "bigsound-core"
+description = "BigSound's state without a service: the files under ~/.config/bigsound, profiles and presets, controls, device entries and head models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# The modules own the range and default of each control.
+big-bass = { path = "../big-bass" }
+big-clarity = { path = "../big-clarity" }
+big-cross = { path = "../big-cross" }
+big-eq = { path = "../big-eq" }
+big-loud = { path = "../big-loud" }
+big-space = { path = "../big-space" }
+# SHA-256 and base64 of the SOFA files.
+glib = "0.22"
+libc = "0.2"
+serde.workspace = true
+# Exact float parsing: a preset exported and imported keeps every value.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints.rust]
+missing_docs = "warn"

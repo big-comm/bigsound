@@ -602,7 +602,7 @@ def prepare(source, target, work, theme):
     session.env['PATH'] = f"{stand_in_microphone(work)}:{session.env['PATH']}"
     profiles = work / 'config/bigsound/profiles'
     profiles.mkdir(parents=True)
-    for f in (source / 'crates/daemon/data/profiles').glob('*.json'):
+    for f in (source / 'crates/core/data/profiles').glob('*.json'):
         shutil.copyfile(f, profiles / f.name)
     catalog = work / 'data/locale/pt_BR/LC_MESSAGES/bigsound.mo'
     catalog.parent.mkdir(parents=True)
