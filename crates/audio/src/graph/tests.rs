@@ -192,6 +192,20 @@ fn removed_node_drops_ports_and_links() {
     assert!(graph.upstream(3).is_empty());
 }
 
+/// A program that connects and leaves (`pw-dump` once a second, say) is a
+/// client global the reading never held: its removal changes nothing. The
+/// `route-settings` metadata is held without a node, and its removal does.
+#[test]
+fn removing_unheld_id_changes_nothing() {
+    let mut graph = playback_and_monitor();
+    assert!(!graph.remove(111));
+    assert!(graph.remove(2));
+    assert!(!graph.remove(2));
+    graph.set_route_settings(Some(30));
+    assert!(graph.remove(30));
+    assert!(graph.system_sounds().is_none());
+}
+
 /// **The metadata decides where a stream was told to play.** A client sets
 /// `target.object` once, in its properties; everything that moves a stream
 /// afterwards writes metadata against the node id and the property stays as
@@ -684,4 +698,20 @@ fn monitor_ports_make_a_recording_source() {
     assert!(!graph.has_monitor(1));
     graph.upsert_port(port(11, 1, PortDirection::Output, true));
     assert!(graph.has_monitor(1));
+}
+
+/// The default output is a sink and the default input a source: a name that
+/// reaches something else is none.
+#[test]
+fn default_names_only_devices() {
+    let mut graph = Graph::default();
+    graph.upsert_node(node(1, NodeKind::Other, "auto_null"));
+    graph.upsert_node(node(2, NodeKind::Other, "echo-cancel-source"));
+    graph.set_default_sink(Some(String::from("auto_null")));
+    graph.set_default_source(Some(String::from("echo-cancel-source")));
+    assert_eq!(graph.default_sink(), None);
+    assert_eq!(graph.default_source(), None);
+    graph.upsert_node(node(3, NodeKind::Sink, "speakers"));
+    graph.set_default_sink(Some(String::from("speakers")));
+    assert_eq!(graph.default_sink().map(|sink| sink.id), Some(3));
 }

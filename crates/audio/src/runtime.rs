@@ -435,12 +435,17 @@ impl Building {
         }
     }
 
-    /// Drop everything learned from a server that went away. It takes its
-    /// numbering with it: the next one hands out the same ids for different
-    /// objects, so the old reading is dropped whole rather than merged into.
+    /// Drop everything that belonged to the last connection. The listeners in
+    /// `watched` hold this `Building`, so without this it never drops and the
+    /// core stays connected after the thread ends.
+    ///
+    /// A server that went away takes its numbering with it: the next one hands
+    /// out the same ids for different objects, so the old reading and the client
+    /// processes are dropped whole rather than merged into.
     fn forget_the_server(&self) {
         self.graph.replace(Graph::default());
         self.watched.borrow_mut().clear();
+        self.client_pids.borrow_mut().clear();
         self.meters.clear();
         self.tone.replace(None);
         self.core.replace(None);
@@ -538,11 +543,10 @@ fn stay_connected(
                 }
             }
         }
+        building.forget_the_server();
         if stopping.get() {
             break;
         }
-
-        building.forget_the_server();
 
         let _ = redial.update_timer(Some(retry), None).into_result();
         retry = (retry * 2).min(RETRY_AT_MOST);
@@ -598,10 +602,15 @@ fn connect(
             let building = building.clone();
             let core = core.clone();
             move |id| {
-                building.graph.borrow_mut().remove(id);
+                // A program that connects and leaves is a client global the
+                // reading never held: publishing for it would wake every reader
+                // with the graph it already has.
+                let held = building.graph.borrow_mut().remove(id);
                 building.client_pids.borrow_mut().remove(&id);
                 building.watched.borrow_mut().remove(&id);
-                building.changed(&core);
+                if held {
+                    building.changed(&core);
+                }
             }
         })
         .register();
@@ -812,7 +821,13 @@ fn read_node(id: u32, props: &DictRef) -> Node {
     Node {
         id,
         serial: props.get("object.serial").and_then(|it| it.parse().ok()),
-        kind: NodeKind::of(props.get(*pw::keys::MEDIA_CLASS)),
+        // pipewire-pulse loads PulseAudio's `module-always-sink`, which adds this sink
+        // while there is no other: it plays into nothing, so it is no output.
+        kind: if name == "auto_null" {
+            NodeKind::Other
+        } else {
+            NodeKind::of(props.get(*pw::keys::MEDIA_CLASS))
+        },
         // Filled by the info event that carries it; see `watch_node`.
         state: NodeState::Unknown,
         media_class: props.get(*pw::keys::MEDIA_CLASS).map(str::to_owned),
@@ -878,7 +893,37 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use super::out_of_the_plumbing;
+    use super::{Building, Node, NodeKind, out_of_the_plumbing, pw, read_node};
+
+    /// A new server reuses client ids, so a process remembered from the last one
+    /// would be credited with another program's nodes.
+    #[test]
+    fn redial_forgets_client_processes() {
+        let building = Building::new(flume::unbounded().0, pw::channel::channel().0);
+        building.client_pids.borrow_mut().insert(45, 1234);
+        let node = Node {
+            client_id: Some(45),
+            ..Node::default()
+        };
+        assert_eq!(building.with_process(node.clone()).process_id, Some(1234));
+        building.forget_the_server();
+        assert_eq!(building.with_process(node).process_id, None);
+    }
+
+    /// The sink pipewire-pulse adds while there is no other plays into nothing; a
+    /// null sink somebody made is an output.
+    #[test]
+    fn always_sink_is_no_output() {
+        for (name, kind) in [("auto_null", NodeKind::Other), ("my_sink", NodeKind::Sink)] {
+            let props = pw::properties::properties! {
+                *pw::keys::NODE_NAME => name,
+                *pw::keys::MEDIA_CLASS => "Audio/Sink",
+                *pw::keys::FACTORY_NAME => "support.null-audio-sink",
+                *pw::keys::NODE_DESCRIPTION => "Dummy Output",
+            };
+            assert_eq!(read_node(7, props.dict()).kind, kind, "{name}");
+        }
+    }
 
     /// The compatibility layer's name comes off; a program whose own name happens to
     /// end in brackets keeps every word of it.
