@@ -549,7 +549,13 @@ impl Device {
                 .get(port.selected() as usize)
                 .copied();
             if let (Some((card, _)), Some(route)) = (device.socket.get(), route) {
-                send(&audio_port, AudioCommand::ChooseOutput { card, route });
+                // The jack of this device; which device plays is not changed.
+                let choice = AudioCommand::ChooseOutput {
+                    card,
+                    route,
+                    make_default: false,
+                };
+                send(&audio_port, choice);
             }
         });
         let (weak, audio_delay) = (Rc::downgrade(self), audio.clone());

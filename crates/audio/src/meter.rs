@@ -62,13 +62,14 @@ impl Meter {
     /// PipeWire's own words if the stream cannot be created or connected.
     pub(crate) fn open(
         core: &pw::core::CoreRc,
+        identity: crate::Identity,
         node: GlobalId,
         target: &str,
         of_a_sink: bool,
         levels: flume::Sender<crate::AudioEvent>,
     ) -> Result<Self, pw::Error> {
-        let props = tap_properties(target, of_a_sink);
-        let stream = pw::stream::StreamRc::new(core.clone(), "bigsound.meter", props)?;
+        let props = tap_properties(identity, target, of_a_sink);
+        let stream = pw::stream::StreamRc::new(core.clone(), identity.meter_name, props)?;
 
         let listener = stream
             .add_local_listener_with_user_data(Tap {
@@ -127,7 +128,11 @@ impl Tap {
 
 /// What a tap says about itself, on `target`, from its sink's monitor when
 /// `of_a_sink`.
-fn tap_properties(target: &str, of_a_sink: bool) -> pw::properties::PropertiesBox {
+fn tap_properties(
+    identity: crate::Identity,
+    target: &str,
+    of_a_sink: bool,
+) -> pw::properties::PropertiesBox {
     let mut props = pw::properties::properties! {
         *pw::keys::MEDIA_TYPE => "Audio",
         // **Every mark upstream documents for "this is monitoring", because
@@ -153,9 +158,9 @@ fn tap_properties(target: &str, of_a_sink: bool) -> pw::properties::PropertiesBo
         // No hardware behind it, which is what the lists that separate
         // devices from plumbing read.
         "node.virtual" => "true",
-        *pw::keys::APP_ID => crate::OUR_APP_ID,
-        *pw::keys::APP_NAME => "BigSound",
-        *pw::keys::NODE_NAME => "bigsound.meter",
+        *pw::keys::APP_ID => identity.app_id,
+        *pw::keys::APP_NAME => identity.app_name,
+        *pw::keys::NODE_NAME => identity.meter_name,
         // Never the reason a device stays awake or a graph keeps running.
         "node.passive" => "true",
         "stream.dont-remix" => "true",
@@ -285,6 +290,7 @@ impl Meters {
     pub(crate) fn keep(
         &self,
         core: &pw::core::CoreRc,
+        identity: crate::Identity,
         graph: &crate::Graph,
         wanted: &[(GlobalId, bool)],
         levels: &flume::Sender<crate::AudioEvent>,
@@ -311,7 +317,7 @@ impl Meters {
             }) else {
                 continue;
             };
-            match Meter::open(core, *node, &target, *of_a_sink, levels.clone()) {
+            match Meter::open(core, identity, *node, &target, *of_a_sink, levels.clone()) {
                 Ok(meter) => open.push((*node, meter)),
                 Err(error) => log::info!("audio: no meter for {target}: {error}"),
             }

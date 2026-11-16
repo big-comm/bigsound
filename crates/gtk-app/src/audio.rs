@@ -7,10 +7,18 @@
 
 // allow-noisy-log: failures go to stderr, which the session sends to the journal.
 
-use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, GlobalId, Graph};
+use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, GlobalId, Graph, Identity};
 use gtk::glib;
 use std::cell::{Ref, RefCell};
 use std::rc::Rc;
+
+/// How BigSound names itself in the graph. The recording lists use it to tell
+/// its own meters from somebody else's recorder.
+pub const BIGSOUND: Identity = Identity {
+    app_id: crate::APP_ID,
+    app_name: "BigSound",
+    meter_name: "bigsound.meter",
+};
 
 type GraphListener = Box<dyn Fn(Option<&Graph>)>;
 type LevelListener = Box<dyn Fn(GlobalId, f32)>;
@@ -28,7 +36,7 @@ pub struct Audio {
 impl Audio {
     pub fn new() -> Rc<Self> {
         let audio = Rc::new(Audio {
-            connection: AudioConnection::spawn(),
+            connection: AudioConnection::spawn(BIGSOUND),
             graph: RefCell::default(),
             on_graph: RefCell::default(),
             on_level: RefCell::default(),
@@ -57,6 +65,8 @@ impl Audio {
                             level(node, peak);
                         }
                     }
+                    // A kind of event this window does not follow.
+                    _ => {}
                 }
             }
         });

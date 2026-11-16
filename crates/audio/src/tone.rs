@@ -78,12 +78,13 @@ impl Tone {
     /// PipeWire's own words if the stream cannot be created or connected.
     pub(crate) fn play(
         core: &pw::core::CoreRc,
+        identity: crate::Identity,
         target: &str,
         reach: Reach,
         tone: u64,
         done: pw::channel::Sender<u64>,
     ) -> Result<Self, pw::Error> {
-        let properties = tone_properties(target, reach == Reach::Device);
+        let properties = tone_properties(identity, target, reach == Reach::Device);
         let stream = pw::stream::StreamRc::new(core.clone(), TEST_TONE_NODE, properties)?;
         let (position, pitch, amplitude) = reach.sound();
         let listener = stream
@@ -172,12 +173,16 @@ impl Playing {
 
 /// What the tone's stream says about itself, aimed at `target`; spread over
 /// every channel when `whole`.
-fn tone_properties(target: &str, whole: bool) -> pw::properties::PropertiesBox {
+fn tone_properties(
+    identity: crate::Identity,
+    target: &str,
+    whole: bool,
+) -> pw::properties::PropertiesBox {
     let mut properties = pw::properties::properties! {
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Playback",
-        *pw::keys::APP_ID => crate::OUR_APP_ID,
-        *pw::keys::APP_NAME => "BigSound",
+        *pw::keys::APP_ID => identity.app_id,
+        *pw::keys::APP_NAME => identity.app_name,
         *pw::keys::NODE_NAME => TEST_TONE_NODE,
         *pw::keys::TARGET_OBJECT => target,
         // On that output or nowhere: falling back to the default would play the

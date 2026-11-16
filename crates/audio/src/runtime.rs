@@ -11,7 +11,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pipewire as pw;
 use pw::spa::utils::dict::DictRef;
@@ -20,7 +20,10 @@ use pw::types::ObjectType;
 use crate::graph::{Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Port, PortDirection};
 
 mod command;
+mod extension;
 mod watch;
+
+pub use extension::{Connected, GraphExtension};
 
 use watch::{
     hold_metadata, watch_defaults, watch_device, watch_node, watch_route_settings, watch_settings,
@@ -29,7 +32,12 @@ use watch::{
 /// What the thread sends up. The graph arrives whole: it is tens of objects, and
 /// a delta protocol would mean the reader reimplementing the mutation rules that
 /// [`Graph`] already owns and tests.
+///
+/// Non-exhaustive: more than one program reads these, and a kind of event
+/// added for one of them must not stop the others from building. A reader
+/// ignores an event it does not know.
 #[derive(Debug)]
+#[non_exhaustive]
 // The graph is the point of the enum and the other variant is an outage. Boxing
 // it would buy back 264 bytes in a channel that carries a handful of messages a
 // second, at the cost of an allocation on the path that matters.
@@ -67,7 +75,7 @@ pub enum AudioEvent {
 /// is worked out here, from the same reading, because the caller getting that
 /// wrong is silent: a `Props` volume on an ALSA sink is accepted and does the
 /// wrong thing.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum AudioCommand {
     /// Put this node at this percentage, keeping whatever balance it has.
     SetVolume {
@@ -140,6 +148,14 @@ pub enum AudioCommand {
         card: GlobalId,
         /// The route's own index, from [`crate::Output::route`].
         route: i32,
+        /// Also make the sink that carries this socket the default output, as
+        /// `default.configured.audio.sink`, once the card is on the socket:
+        /// right away when its sink is there, or when it appears, for up to
+        /// ten seconds. A later [`Self::SetDefaultSink`], or another choice,
+        /// replaces it. For a list of every output on the machine, where
+        /// pressing a row means "play here"; `false` for choosing a socket of
+        /// one device without changing which device plays.
+        make_default: bool,
     },
     /// Put a sound card into one of its profiles, including `off`.
     ///
@@ -271,6 +287,11 @@ pub enum AudioCommand {
         /// The stream node.
         node: GlobalId,
     },
+    /// A command for the connection's [`GraphExtension`], handed to
+    /// [`GraphExtension::command`] as it is; the extension knows its own
+    /// type. Logged and dropped when the connection has no extension, or
+    /// while there is no server.
+    Extension(Box<dyn std::any::Any + Send>),
     /// Stop the thread. Sent for you when the connection is dropped.
     Shutdown,
 }
@@ -291,6 +312,16 @@ const NO_SUCH_OBJECT: i32 = 2;
 /// it is still immediate.
 const RETRY: Duration = Duration::from_secs(1);
 const RETRY_AT_MOST: Duration = Duration::from_secs(60);
+
+/// How long a chosen socket waits for its sink: a card switches profile in
+/// well under a second, and a sink that appears much later was not this
+/// choice.
+const SOCKET_SWITCHES_IN: Duration = Duration::from_secs(10);
+
+/// How long a shutdown waits for the server to confirm the last writes: a
+/// roundtrip takes milliseconds, and a server that has not answered in this
+/// long is not going to.
+const LEAVING_AT_MOST: Duration = Duration::from_secs(1);
 
 /// One `pw_init` per process. `libpipewire` counts its initialisations, so the
 /// preview's copy of this and ours can both run.
@@ -325,10 +356,20 @@ struct Building {
     tone: RefCell<Option<(u64, crate::tone::Tone)>>,
     /// The number of the last tone started.
     tones: Cell<u64>,
+    /// How this program names itself on the connection and on what it makes.
+    identity: crate::Identity,
     /// Where a tone reports that it is over. The tone cannot drop its own
     /// stream from inside the stream's callback, so the report comes back
     /// through the loop and the tone is dropped there.
     tone_done: pw::channel::Sender<u64>,
+    /// The socket a person last chose with [`AudioCommand::ChooseOutput`] and
+    /// asked to make the default output, and when, until the sink that carries
+    /// it is there to be named: see [`Building::name_chosen_socket`].
+    choosing: Cell<Option<(GlobalId, i32, Instant)>>,
+    /// The caller's own work on this thread, if it brought any.
+    extension: RefCell<Option<Box<dyn GraphExtension>>>,
+    /// The sequence number of the roundtrip a shutdown waits for.
+    leaving: Cell<Option<i32>>,
 }
 
 impl Building {
@@ -397,12 +438,43 @@ impl Building {
         if !self.dirty.replace(false) {
             return;
         }
+        self.extend(|extension, connected| extension.settle(connected));
+        self.name_chosen_socket();
         if self
             .events
             .send(AudioEvent::Graph(self.graph.borrow().clone()))
             .is_err()
         {
             log::debug!("audio: nobody is reading the graph any more");
+        }
+    }
+
+    /// Name the sink of the socket a person chose the default output, once
+    /// the card is on it.
+    ///
+    /// A socket in another profile has no sink until the card has switched,
+    /// and WirePlumber keeps playing on the chosen output while that one is
+    /// there; when the switch takes it away, WirePlumber picks an output of
+    /// its own, and the next boot restores the old choice. So the write waits
+    /// for the sink, and gives up after [`SOCKET_SWITCHES_IN`].
+    fn name_chosen_socket(&self) {
+        let Some((card, route, asked)) = self.choosing.get() else {
+            return;
+        };
+        if asked.elapsed() > SOCKET_SWITCHES_IN {
+            self.choosing.set(None);
+            return;
+        }
+        let reached = self
+            .graph
+            .borrow()
+            .outputs()
+            .into_iter()
+            .find(|output| output.card == card && output.route == route)
+            .and_then(|output| output.node);
+        if let Some(sink) = reached {
+            self.choosing.set(None);
+            command::write_default(self, sink, "sink");
         }
     }
 }
@@ -419,7 +491,12 @@ struct Live {
 }
 
 impl Building {
-    fn new(events: flume::Sender<AudioEvent>, tone_done: pw::channel::Sender<u64>) -> Self {
+    fn new(
+        identity: crate::Identity,
+        events: flume::Sender<AudioEvent>,
+        tone_done: pw::channel::Sender<u64>,
+        extension: Option<Box<dyn GraphExtension>>,
+    ) -> Self {
         Self {
             graph: RefCell::new(Graph::default()),
             dirty: Cell::new(false),
@@ -431,7 +508,11 @@ impl Building {
             client_pids: RefCell::new(HashMap::new()),
             tone: RefCell::new(None),
             tones: Cell::new(0),
+            identity,
             tone_done,
+            choosing: Cell::new(None),
+            extension: RefCell::new(extension),
+            leaving: Cell::new(None),
         }
     }
 
@@ -443,6 +524,11 @@ impl Building {
     /// out the same ids for different objects, so the old reading and the client
     /// processes are dropped whole rather than merged into.
     fn forget_the_server(&self) {
+        if self.core.borrow().is_some()
+            && let Some(extension) = self.extension.borrow_mut().as_mut()
+        {
+            extension.disconnected();
+        }
         self.graph.replace(Graph::default());
         self.watched.borrow_mut().clear();
         self.client_pids.borrow_mut().clear();
@@ -451,6 +537,8 @@ impl Building {
         self.core.replace(None);
         self.registry.replace(None);
         self.dirty.set(false);
+        self.choosing.set(None);
+        self.leaving.set(None);
     }
 }
 
@@ -463,7 +551,13 @@ fn open_loop() -> Result<(pw::main_loop::MainLoopRc, pw::context::ContextRc), St
     Ok((mainloop, context))
 }
 
+/// Builds a caller's [`GraphExtension`] on the PipeWire thread, where it
+/// lives: what it holds there need not be `Send`.
+pub(crate) type MakeExtension = Box<dyn FnOnce() -> Box<dyn GraphExtension> + Send>;
+
 pub(crate) fn run(
+    identity: crate::Identity,
+    make_extension: Option<MakeExtension>,
     events: flume::Sender<AudioEvent>,
     commands: pw::channel::Receiver<AudioCommand>,
 ) {
@@ -482,7 +576,8 @@ pub(crate) fn run(
     let stopping = Rc::new(Cell::new(false));
 
     let (tone_done, tone_over) = pw::channel::channel::<u64>();
-    let building = Rc::new(Building::new(events, tone_done));
+    let extension = make_extension.map(|make| make());
+    let building = Rc::new(Building::new(identity, events, tone_done, extension));
     let _tones = tone_over.attach(mainloop.loop_(), {
         let building = building.clone();
         move |over| {
@@ -497,13 +592,16 @@ pub(crate) fn run(
         let mainloop = mainloop.clone();
         let stopping = stopping.clone();
         let building = building.clone();
-        move |command| {
-            if matches!(command, AudioCommand::Shutdown) {
+        move |command| match command {
+            AudioCommand::Shutdown => {
+                // While the server still answers, so what the extension
+                // changed on it can be undone.
+                building.extend(|extension, connected| extension.shutting_down(connected));
                 stopping.set(true);
                 mainloop.quit();
-                return;
             }
-            command::apply(&building, &command);
+            AudioCommand::Extension(own) => building.extension_command(own),
+            command => command::apply(&building, &command),
         }
     });
     stay_connected(&context, &mainloop, &building, &stopping);
@@ -532,6 +630,24 @@ fn stay_connected(
                 announced_unavailable = false;
                 retry = RETRY;
                 mainloop.run();
+                if stopping.get() {
+                    // A roundtrip before hanging up. The last writes (one
+                    // sent just before the drop, the extension undoing its
+                    // changes on the way out) are still queued in the
+                    // connection when the loop is left, and closing it lost
+                    // them: measured with an extension's last write, which
+                    // one more pass of the loop delivered only sometimes.
+                    // Bounded, for a server that stopped answering.
+                    let core = building.core.borrow().clone();
+                    if let Some(Ok(seq)) = core.map(|core| core.sync(0)) {
+                        building.leaving.set(Some(seq.seq()));
+                        let _ = redial
+                            .update_timer(Some(LEAVING_AT_MOST), None)
+                            .into_result();
+                        mainloop.run();
+                        let _ = redial.update_timer(None, None).into_result();
+                    }
+                }
                 drop(live);
             }
             Err(error) => {
@@ -566,8 +682,8 @@ fn connect(
     building: &Rc<Building>,
 ) -> Result<Live, pw::Error> {
     let core = context.connect_rc(Some(pw::properties::properties! {
-        *pw::keys::APP_NAME => "BigSound",
-        *pw::keys::APP_ID => crate::OUR_APP_ID,
+        *pw::keys::APP_NAME => building.identity.app_name,
+        *pw::keys::APP_ID => building.identity.app_id,
     }))?;
     let registry = core.get_registry_rc()?;
     building.core.replace(Some(core.clone()));
@@ -575,9 +691,31 @@ fn connect(
 
     let core_listener = core
         .add_listener_local()
+        .info({
+            let building = building.clone();
+            let core = core.clone();
+            move |info| {
+                let changed = building
+                    .graph
+                    .borrow_mut()
+                    .set_server_version(info.version());
+                if changed {
+                    building.changed(&core);
+                }
+            }
+        })
         .done({
             let building = building.clone();
-            move |_id, _seq| building.publish()
+            let mainloop = mainloop.clone();
+            move |_id, seq| {
+                // The roundtrip a shutdown waits for: everything before it
+                // has reached the server.
+                if building.leaving.get() == Some(seq.seq()) {
+                    mainloop.quit();
+                    return;
+                }
+                building.publish();
+            }
         })
         .error({
             let mainloop = mainloop.clone();
@@ -895,11 +1033,22 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 mod tests {
     use super::{Building, Node, NodeKind, out_of_the_plumbing, pw, read_node};
 
+    /// A `Building` with no loop and no server, for what it decides from the
+    /// graph alone.
+    fn offline() -> Building {
+        Building::new(
+            crate::TEST_PROGRAM,
+            flume::unbounded().0,
+            pw::channel::channel().0,
+            None,
+        )
+    }
+
     /// A new server reuses client ids, so a process remembered from the last one
     /// would be credited with another program's nodes.
     #[test]
     fn redial_forgets_client_processes() {
-        let building = Building::new(flume::unbounded().0, pw::channel::channel().0);
+        let building = offline();
         building.client_pids.borrow_mut().insert(45, 1234);
         let node = Node {
             client_id: Some(45),
@@ -908,6 +1057,102 @@ mod tests {
         assert_eq!(building.with_process(node.clone()).process_id, Some(1234));
         building.forget_the_server();
         assert_eq!(building.with_process(node).process_id, None);
+    }
+
+    /// This machine's graphics card, card 51, on `off`, with its HDMI socket
+    /// (route 0) behind profile 1. The socket.
+    fn card_off_with_hdmi(graph: &mut crate::Graph) -> crate::Route {
+        use crate::route::{Availability, Volume};
+
+        let hdmi = crate::Route {
+            index: 0,
+            device: 4,
+            direction: crate::PortDirection::Output,
+            name: String::from("hdmi-output-0"),
+            description: String::from("HDMI / DisplayPort"),
+            volume: Volume::default(),
+            available: Availability::Yes,
+            priority: 900,
+            profiles: vec![1],
+            devices: vec![4],
+            base_volume: 1.0,
+            latency_offset_ns: 0,
+            codecs: None,
+        };
+        graph.upsert_device(crate::Device {
+            id: 51,
+            ..crate::Device::default()
+        });
+        for (index, name) in [(0, "off"), (1, "output:hdmi-stereo")] {
+            graph.upsert_profile(
+                51,
+                crate::Profile {
+                    index,
+                    name: name.to_owned(),
+                    available: Availability::Yes,
+                    ..crate::Profile::default()
+                },
+            );
+        }
+        graph.set_active_profile(51, 0);
+        graph.upsert_offered_route(51, hdmi.clone());
+        hdmi
+    }
+
+    /// The same card switched to HDMI: the socket is active and its sink,
+    /// node 60, is there.
+    fn card_on_hdmi(graph: &mut crate::Graph, hdmi: crate::Route) {
+        graph.set_active_profile(51, 1);
+        graph.upsert_route(51, hdmi);
+        graph.upsert_node(Node {
+            id: 60,
+            kind: NodeKind::Sink,
+            name: String::from("alsa_output.pci-0000_01_00.1.hdmi-stereo"),
+            device_id: Some(51),
+            card_profile_device: Some(4),
+            ..Node::default()
+        });
+    }
+
+    /// A socket in a profile the card is not on waits for its sink before it
+    /// is named the default, and a choice long past is dropped. The card is
+    /// this machine's graphics card: `off`, and HDMI behind a profile change.
+    #[test]
+    fn chosen_socket_waits_for_its_sink() {
+        use std::time::Instant;
+
+        let building = offline();
+        let hdmi = card_off_with_hdmi(&mut building.graph.borrow_mut());
+        building.choosing.set(Some((51, 0, Instant::now())));
+        building.name_chosen_socket();
+        assert!(
+            building.choosing.get().is_some(),
+            "the card is still off, so there is nothing to name yet"
+        );
+        let long_ago = Instant::now()
+            .checked_sub(super::SOCKET_SWITCHES_IN * 2)
+            .expect("the clock reaches back 20 s");
+        building.choosing.set(Some((51, 0, long_ago)));
+        building.name_chosen_socket();
+        assert!(
+            building.choosing.get().is_none(),
+            "a choice long past is not waited on"
+        );
+
+        building.choosing.set(Some((51, 0, Instant::now())));
+        card_on_hdmi(&mut building.graph.borrow_mut(), hdmi);
+        building.name_chosen_socket();
+        assert!(
+            building.choosing.get().is_none(),
+            "the sink is there, so the choice has been named"
+        );
+
+        // A default named by hand afterwards is not overwritten when the
+        // socket's sink turns up.
+        let building = std::rc::Rc::new(building);
+        building.choosing.set(Some((51, 0, Instant::now())));
+        super::command::apply(&building, &super::AudioCommand::SetDefaultSink { node: 60 });
+        assert!(building.choosing.get().is_none());
     }
 
     /// The sink pipewire-pulse adds while there is no other plays into nothing; a
