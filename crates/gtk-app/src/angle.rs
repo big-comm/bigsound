@@ -3,7 +3,7 @@
 //! the impulse responses the device's graph loads, so a change reloads the
 //! graph and the sound pauses for about a second. The slider applies its
 //! angle once let go, or once keys or a screen reader stop moving it, and
-//! shows it loading until the graph plays the new angle.
+//! shows it loading while the daemon takes the new angle.
 use crate::client::Client;
 use crate::controls::{number, slider_row, Unit};
 use crate::daemon::{Command, State};
@@ -54,12 +54,8 @@ pub struct Angle {
     spinner: adw::Spinner,
     /// The angle the daemon holds.
     applied: Cell<f64>,
-    /// A write of this angle is on its way to the daemon, which answers
-    /// once the graph has loaded it.
+    /// A write of this angle is on its way to the daemon.
     writing: Cell<bool>,
-    /// The graph of the device in use holds another angle
-    /// (`mismatched_controls` names this one).
-    loading: Cell<bool>,
     /// The wait after a key or a screen reader moved the slider.
     settle: RefCell<Option<glib::SourceId>>,
     client: Weak<Client>,
@@ -107,7 +103,6 @@ impl Angle {
             spinner,
             applied: Cell::new(f64::NAN),
             writing: Cell::new(false),
-            loading: Cell::new(false),
             settle: RefCell::new(None),
             client: client.clone(),
             updating: updating.clone(),
@@ -218,7 +213,7 @@ impl Angle {
     }
 
     fn show_busy(&self) {
-        let busy = self.writing.get() || self.loading.get();
+        let busy = self.writing.get();
         self.spinner.set_visible(busy);
         self.scale
             .update_state(&[gtk::accessible::State::Busy(busy)]);
@@ -226,12 +221,6 @@ impl Angle {
 
     /// Show `state`; `available` while a voicing of the HRTF plays.
     pub fn sync(&self, state: &State, available: bool) {
-        self.loading.set(
-            state
-                .mismatched_controls
-                .iter()
-                .any(|name| name == self.param),
-        );
         if let Some(&value) = state.parameters.get(self.param) {
             self.applied.set(value);
             // The angle the person is choosing stays where they put it.

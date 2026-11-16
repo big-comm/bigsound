@@ -52,7 +52,7 @@
 //!                                  (keys in `get_state.rs`); whether the
 //!                                  system plays what it shows:
 //!                                  configuration_loaded b, pipewire_error s,
-//!                                  failed_modules as, mismatched_controls as
+//!                                  failed_modules as
 //!   signal StateChanged          → GetState would answer differently now
 //!   Set(name, value)             → controls, into the device's entry; the
 //!                                  angle (bighrtf:azimuth, :elevation)

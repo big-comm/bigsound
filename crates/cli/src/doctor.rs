@@ -9,6 +9,7 @@
 mod daemon_state;
 mod devices;
 mod measurement;
+mod mismatches;
 mod report;
 
 use report::Report;

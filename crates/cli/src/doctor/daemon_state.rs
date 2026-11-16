@@ -2,7 +2,8 @@
 //! the last change, whether WirePlumber runs BigSound's configuration, the
 //! graph of the device in use and the plugins that failed.
 
-use super::Report;
+use super::mismatches::mismatches;
+use super::{printable, Report};
 use crate::State;
 use serde_json::json;
 
@@ -95,7 +96,6 @@ fn graph_values(state: &State, graph: &str) -> serde_json::Value {
         "profile": state.profile,
         "adjusted": state.profile_modified,
         "graph": graph,
-        "mismatched_controls": state.mismatched_controls,
     })
 }
 
@@ -150,6 +150,7 @@ fn check_device(report: &mut Report, state: &State, dump: Option<&[serde_json::V
         );
         return;
     }
+    check_other_devices(report, state, dump);
     if state.device.is_empty() {
         report.ok(
             "processing.state",
@@ -220,22 +221,48 @@ fn graph_verdict(
         ""
     };
     let profile = format!("{}{adjusted}", state.profile);
-    if state.mismatched_controls.is_empty() {
-        report.ok(
+    match dump.map(mismatches).unwrap_or_default().get(&state.device) {
+        None => report.ok(
             ID,
             &format!("device {name}: graph live with the controls of {profile}"),
             values("live"),
-        );
-    } else {
-        report.problem(
-            ID,
-            &format!(
-                "device {name}: graph differs from {profile} in {}; \
-                 turn processing off and on to set them again",
-                state.mismatched_controls.join(", ")
-            ),
-            values("mismatched"),
-        );
+        ),
+        Some(controls) => mismatched_verdict(report, name, controls, values("mismatched")),
+    }
+}
+
+/// The problem of device `name`, whose graph holds `controls` otherwise
+/// than its entry; `values` with the controls added.
+fn mismatched_verdict(
+    report: &mut Report,
+    name: &str,
+    controls: &[String],
+    mut values: serde_json::Value,
+) {
+    values["controls"] = json!(controls);
+    report.problem(
+        ID,
+        &format!(
+            "device {name}: graph differs from its entry in {}; \
+             turn processing off and on to set them again",
+            controls.join(", ")
+        ),
+        values,
+    );
+}
+
+/// The problems of the processed outputs other than the device in use whose
+/// graph holds controls otherwise than their entry.
+fn check_other_devices(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
+    let Some(dump) = dump else {
+        return;
+    };
+    for (device, controls) in mismatches(dump) {
+        if device != state.device {
+            let name = format!("[{}]", printable(&device));
+            let values = json!({"device": printable(&device), "graph": "mismatched"});
+            mismatched_verdict(report, &name, &controls, values);
+        }
     }
 }
 
@@ -255,7 +282,7 @@ mod tests {
         &'static str,
     );
 
-    const VERDICTS: [Case; 11] = [
+    const VERDICTS: [Case; 10] = [
         (
             "all good",
             |_| {},
@@ -276,13 +303,6 @@ mod tests {
             "idle",
             ExitCode::FAILURE,
             "bigsound-daemon.service",
-        ),
-        (
-            "controls differ",
-            |s| s.mismatched_controls = vec!["bigeq:1k".into(), "bigloud:amount".into()],
-            "running",
-            ExitCode::FAILURE,
-            "bigeq:1k, bigloud:amount",
         ),
         (
             "plugin failed",
@@ -394,6 +414,77 @@ mod tests {
             assert_eq!(device["values"]["graph"], graph, "{device}");
             assert_eq!(device["values"]["device"], "alsa_output.card");
         }
+    }
+
+    /// A graph holding controls other than its device's entry is a
+    /// `device.graph` problem naming them, for the device in use and for
+    /// another processed output alike; a graph holding its entry is live.
+    #[test]
+    fn graph_differing_from_entry_is_mismatched() {
+        let output = |name: &str, mix: f64| {
+            serde_json::json!({"type": "PipeWire:Interface:Node", "info": {"state": "running",
+                "props": {"node.name": name, "media.class": "Audio/Sink", "device.api": "alsa"},
+                "params": {"Props": [{"params": ["bigbass_l:mix", mix, "bigeq:1k", 0.0]}]}}})
+        };
+        let entry = |name: &str| {
+            serde_json::json!({"subject": 0, "key": format!("device.{name}"), "type": null,
+                "value": "{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.25,\"bigeq:1k\":0.0}}"})
+        };
+        let devices = |entries: Vec<serde_json::Value>| {
+            serde_json::json!({"type": "PipeWire:Interface:Metadata",
+                "props": {"metadata.name": "bigsound-devices"}, "metadata": entries})
+        };
+        let dump = |in_use: f64, other: f64| {
+            vec![
+                output("alsa_output.card", in_use),
+                output("alsa_output.usb", other),
+                devices(vec![entry("alsa_output.card"), entry("alsa_output.usb")]),
+            ]
+        };
+        let held = |dump: Vec<serde_json::Value>| {
+            let mut report = Report::new(true, None);
+            check_state(&mut report, &healthy(), Some(&dump));
+            let json = report.to_json();
+            let graphs: Vec<(String, String, serde_json::Value)> = json["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|check| check["id"] == ID)
+                .map(|check| {
+                    let values = &check["values"];
+                    (
+                        values["device"].as_str().unwrap().to_owned(),
+                        values["graph"].as_str().unwrap().to_owned(),
+                        values["controls"].clone(),
+                    )
+                })
+                .collect();
+            (report.exit_code(), graphs)
+        };
+        let mismatched = |device: &str| {
+            (
+                device.to_owned(),
+                "mismatched".to_owned(),
+                serde_json::json!(["bigbass_l:mix"]),
+            )
+        };
+        let live = (
+            "alsa_output.card".to_owned(),
+            "live".to_owned(),
+            serde_json::Value::Null,
+        );
+        assert_eq!(
+            held(dump(0.25, 0.25)),
+            (ExitCode::SUCCESS, vec![live.clone()])
+        );
+        assert_eq!(
+            held(dump(0.5, 0.25)),
+            (ExitCode::FAILURE, vec![mismatched("alsa_output.card")])
+        );
+        assert_eq!(
+            held(dump(0.25, 0.5)),
+            (ExitCode::FAILURE, vec![mismatched("alsa_output.usb"), live])
+        );
     }
 
     #[test]

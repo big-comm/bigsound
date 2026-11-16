@@ -97,11 +97,6 @@ pub struct State {
     /// is not a wired output in Som original.
     #[serde(with = "zbus::as_variant")]
     pub live: bool,
-    /// The public controls the device's graph holds otherwise than
-    /// `parameters`. Always empty: BigSound's WirePlumber script sets the
-    /// controls from the device's entry, and the daemon sets none itself.
-    #[serde(with = "zbus::as_variant")]
-    pub mismatched_controls: Vec<String>,
     /// Voice cleanup, the first that holds: `not-loaded` (BigSound's
     /// WirePlumber configuration is not running), `missing` (no microphone
     /// app with the contract), `unavailable` (a filter request failed:
@@ -218,7 +213,6 @@ impl ServiceInner {
             asks_headphones,
             asks_recording,
             live: device.live,
-            mismatched_controls: Vec::new(),
             voice: voice.state.to_string(),
             voice_error: voice.error,
             voice_model: filter
