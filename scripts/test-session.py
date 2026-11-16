@@ -708,6 +708,53 @@ def check_bluetooth_caps(s):
     print('Bluetooth without the daemon: a headphone never seen plays Headphones with the limiter on at -1.5 dB')
 
 
+# The fake card's built-in output.
+INTERNAL = 'alsa_output.fake_internal.analog-stereo'
+
+
+def check_reopen_chosen(s):
+    """The chosen output's node comes without ports, as a card the login
+    screen's PipeWire held makes it: once WirePlumber starts, it switches
+    the card off and back to its profile, once, and stores neither; at the
+    next start the output, healthy, is left alone."""
+    log = s.tmp / 'card-portless.log'
+
+    def input_ports():
+        node = str(s.node(INTERNAL))
+        return [o for o in json.loads(s.run('pw-dump', timeout=3))
+                if o.get('type') == 'PipeWire:Interface:Port' and o.get('info')
+                and str(o['info']['props'].get('node.id')) == node and o['info'].get('direction') == 'input']
+
+    def profiles_set():
+        return [line.split()[-1] for line in log.read_text().splitlines() if ': profile ' in line]
+
+    card = s.start([str(s.tmp / 'fake-card'), 'internal', 'portless'], 'card-portless')
+    wait_for(lambda: s.node(INTERNAL), 'the output without ports')
+    assert not input_ports()
+    s.run('pw-metadata', '-n', 'default', '0', 'default.configured.audio.sink', json.dumps({'name': INTERNAL}),
+          'Spa:String:JSON')
+    chosen = s.tmp / 'state/wireplumber/default-nodes'
+    wait_for(lambda: chosen.is_file() and INTERNAL in chosen.read_text(), 'the choice kept by WirePlumber')
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    wait_for(input_ports, 'the chosen output with its ports again')
+    # Off, then the profile it was on: the card's first, of index 1.
+    assert profiles_set() == ['0', '1'], profiles_set()
+    stored = s.tmp / 'state/wireplumber/default-profile'
+    assert not stored.is_file() or 'fake_card.internal=off' not in stored.read_text(), stored.read_text()
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    assert not routing.holds_for(lambda: len(profiles_set()) > 2, 0, 4), profiles_set()
+    card.terminate()
+    card.wait(timeout=5)
+    s.run('pw-metadata', '-n', 'default', '0', 'default.configured.audio.sink', json.dumps({'name': NULL}),
+          'Spa:String:JSON')
+    s.run('pactl', 'set-default-sink', NULL)
+    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
+    print('Chosen output without ports: WirePlumber reopens its card once at start, off and back to its '
+          'profile, storing neither, and leaves it alone at the next start once it has ports')
+
+
 def check_switch(s):
     """Processing off and on: the daemon writes the choice into the
     bigsound-devices metadata, and every output's graph follows it. The
@@ -1374,6 +1421,9 @@ def scenario(s):
         print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
     check_bigeq(s)
     check_original(s)
+    # Last: WirePlumber starts again with another output chosen, and the
+    # players that follow the default output go there.
+    check_reopen_chosen(s)
     check_gtk_smoke(s)
     assert s.daemon.poll() is None
     wireplumber = (s.tmp / 'wireplumber.log').read_text(errors='replace')

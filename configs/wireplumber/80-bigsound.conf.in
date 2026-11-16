@@ -53,11 +53,19 @@ wireplumber.components = [
         provides = hooks.bigsound.voice-cleanup
         requires = [ metadata.bigsound ]
     }
+    # The card of the output or input the person chose, when it comes
+    # without ports (a login screen's PipeWire held it), switched off and
+    # back once at start.
+    {
+        name = bigsound/reopen-chosen.lua, type = script/lua
+        provides = hooks.bigsound.reopen-chosen
+    }
     # Wanted, not required: a script that fails to load costs BigSound
     # only, not every sound on the system.
     {
         type = virtual, provides = bigsound.processing
-        wants = [ hooks.bigsound.processing, hooks.bigsound.voice-cleanup ]
+        wants = [ hooks.bigsound.processing, hooks.bigsound.voice-cleanup,
+                  hooks.bigsound.reopen-chosen ]
     }
 ]
 

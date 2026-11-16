@@ -148,6 +148,20 @@ ligado a nenhuma saída (o filtro de outro aplicativo, ou nada ainda). Sem
 cancelamento de eco esse fluxo não existe, e nada muda. A medida do eco removido em cada caso está em
 [VALIDATION.md](VALIDATION.md#echo-canceller-reference).
 
+## O dispositivo escolhido sem portas
+
+No início da sessão, o PipeWire da tela de login pode ainda segurar uma
+placa enquanto o da pessoa começa, e o nó que essa placa cria vem sem
+portas: o WirePlumber passa a tocar em outro lugar a sessão inteira, com a
+escolha da pessoa ainda de pé. O script `bigsound/reopen-chosen.lua`, em
+qualquer área de trabalho, olha uma vez por início do WirePlumber a saída e
+a entrada que `default.configured.audio.sink` e
+`default.configured.audio.source` nomeiam: 2 s depois de o nó aparecer, se
+ele ainda está lá sem portas, o script põe a placa no perfil `off` e a
+devolve ao perfil em que estava. Nenhum dos dois é salvo, então o
+WirePlumber nunca guarda a placa desligada. Uma placa com portas não é
+tocada.
+
 ## Destacar a voz
 
 O serviço grava as escolhas de **Voz** nos metadados `bigsound` do PipeWire.
