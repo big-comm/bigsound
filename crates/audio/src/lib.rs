@@ -10,7 +10,12 @@
 //! screen-share mixes.
 //!
 //! ```no_run
-//! let audio = bigsound_audio::AudioConnection::spawn();
+//! const OURS: bigsound_audio::Identity = bigsound_audio::Identity {
+//!     app_id: "org.example.Mixer",
+//!     app_name: "Mixer",
+//!     meter_name: "mixer.meter",
+//! };
+//! let audio = bigsound_audio::AudioConnection::spawn(OURS);
 //! while let Ok(event) = audio.events.recv() {
 //!     if let bigsound_audio::AudioEvent::Graph(graph) = event {
 //!         println!("{} nodes", graph.nodes().count());
@@ -25,7 +30,8 @@
 //! Where things live:
 //! - `graph`: the reading itself, and the outputs a card can reach;
 //! - `runtime`: the PipeWire thread that fills the graph and carries out
-//!   commands;
+//!   commands, and the room it keeps for a caller's own objects on the same
+//!   connection ([`GraphExtension`]);
 //! - `classify`: who is recording, and what;
 //! - `route`: volumes and the card routes that keep them;
 //! - `format`: the sample format, channels and rate a node runs at;
@@ -62,15 +68,38 @@ pub use graph::{
 pub use meter::{CLIP_LEVEL, ClipMarks, peak_dbfs};
 pub use profile::Profile;
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
-pub use runtime::{AudioCommand, AudioEvent};
+pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
 pub use tone::TEST_TONE_NODE;
 
 use std::thread::JoinHandle;
 
-/// How BigSound names itself in the graph. The recording lists use it to tell
-/// our own meters from somebody else's recorder, so it has to be the same
-/// string everywhere.
-pub const OUR_APP_ID: &str = "com.bigcommunity.BigSound";
+/// How one program using this crate names itself in the graph.
+///
+/// Its connection, level taps and test tones carry these words, and
+/// [`Node::is_ours`] and [`Graph::recordings`] tell its own nodes from
+/// somebody else's recorder by them. Two programs on the same machine (the
+/// mixer and the desktop's shell) each pass their own, so neither hides the
+/// other's taps as its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// `application.id` on the connection and on every node it makes.
+    pub app_id: &'static str,
+    /// `application.name` on the connection and on every node it makes.
+    pub app_name: &'static str,
+    /// `node.name` of every level tap. A node whose name starts with it is
+    /// taken for one of this program's taps before its properties arrive, so
+    /// it has to be a name nobody else's nodes start with.
+    pub meter_name: &'static str,
+}
+
+/// The program the unit tests stand for: not BigSound, so a test that passes
+/// only for BigSound's own names fails.
+#[cfg(test)]
+pub(crate) const TEST_PROGRAM: Identity = Identity {
+    app_id: "org.example.Tested",
+    app_name: "Tested",
+    meter_name: "tested.meter",
+};
 
 /// A live reading of the graph. Dropping it stops the thread.
 pub struct AudioConnection {
@@ -81,19 +110,41 @@ pub struct AudioConnection {
 }
 
 impl AudioConnection {
-    /// Connect on a worker thread and start reading.
+    /// Connect on a worker thread as `identity` and start reading.
     ///
     /// Never fails synchronously: a server that is not there arrives as
     /// [`AudioEvent::Unavailable`] and is retried, because PipeWire restarting
     /// is a normal event on a desktop and not an error the caller can act on.
     #[must_use]
-    pub fn spawn() -> Self {
+    pub fn spawn(identity: Identity) -> Self {
+        Self::start(identity, None)
+    }
+
+    /// As [`AudioConnection::spawn`], with the caller's own work on the
+    /// PipeWire thread: `make` runs there once, before the first connection,
+    /// and what it builds lives there until the connection is dropped. See
+    /// [`GraphExtension`]; its commands go through
+    /// [`AudioCommand::Extension`].
+    #[must_use]
+    pub fn spawn_extended<E: GraphExtension + 'static>(
+        identity: Identity,
+        make: impl FnOnce() -> E + Send + 'static,
+    ) -> Self {
+        Self::start(
+            identity,
+            Some(Box::new(move || {
+                Box::new(make()) as Box<dyn GraphExtension>
+            })),
+        )
+    }
+
+    fn start(identity: Identity, make_extension: Option<runtime::MakeExtension>) -> Self {
         let (events_tx, events_rx) = flume::unbounded();
         let (commands_tx, commands_rx) = pipewire::channel::channel();
         let worker_events = events_tx.clone();
         let worker = match std::thread::Builder::new()
             .name("audio-pipewire".into())
-            .spawn(move || runtime::run(worker_events, commands_rx))
+            .spawn(move || runtime::run(identity, make_extension, worker_events, commands_rx))
         {
             Ok(worker) => Some(worker),
             Err(error) => {
@@ -136,12 +187,12 @@ impl AudioConnection {
 ///
 /// # Errors
 /// The server's own words when it is not there or never answers.
-pub fn read_once(patience: std::time::Duration) -> Result<Graph, String> {
+pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Graph, String> {
     /// Long enough to cover a roundtrip on a loaded machine, short enough that
     /// nobody waits for it.
     const SETTLED: std::time::Duration = std::time::Duration::from_millis(100);
 
-    let audio = AudioConnection::spawn();
+    let audio = AudioConnection::spawn(identity);
     let deadline = std::time::Instant::now() + patience;
     let mut latest: Option<Graph> = None;
     while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {

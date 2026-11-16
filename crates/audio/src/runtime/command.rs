@@ -5,6 +5,7 @@
 // allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use pipewire as pw;
 use pw::spa::param::ParamType;
@@ -27,7 +28,11 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         return;
     }
     match command {
-        AudioCommand::SetDefaultSink { node } => write_default(building, *node, "sink"),
+        AudioCommand::SetDefaultSink { node } => {
+            // The person named another output since choosing a socket.
+            building.choosing.set(None);
+            write_default(building, *node, "sink");
+        }
         AudioCommand::SetDefaultSource { node } => write_default(building, *node, "source"),
         AudioCommand::PlayOn { stream, device } => {
             write_target(building, *stream, *device, &[NodeKind::Sink]);
@@ -41,7 +46,11 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             );
         }
         AudioCommand::WatchLevels { nodes } => watch_levels(building, nodes),
-        AudioCommand::ChooseOutput { card, route } => choose_route(building, *card, *route),
+        AudioCommand::ChooseOutput {
+            card,
+            route,
+            make_default,
+        } => choose_route(building, *card, *route, *make_default),
         AudioCommand::ChooseProfile { card, profile } => {
             choose_profile(building, *card, *profile);
         }
@@ -71,8 +80,10 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         | AudioCommand::SetMonitorChannels { .. }
         | AudioCommand::SetSystemSoundsVolume { .. }
         | AudioCommand::SetSystemSoundsMuted { .. }
-        | AudioCommand::SetSystemSoundsChannels { .. }
-        | AudioCommand::Shutdown => {}
+        | AudioCommand::SetSystemSoundsChannels { .. } => {}
+        // Taken by the loop before they reach here: they need the command
+        // by value, or the loop itself.
+        AudioCommand::Extension(_) | AudioCommand::Shutdown => {}
     }
 }
 
@@ -142,6 +153,7 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::TestTone { .. }
         | AudioCommand::TestDevice { .. }
         | AudioCommand::End { .. }
+        | AudioCommand::Extension(_)
         | AudioCommand::Shutdown => return None,
     })
 }
@@ -180,11 +192,13 @@ fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
 fn watch_levels(building: &Building, nodes: &[(GlobalId, bool)]) {
     let core = building.core.borrow().clone();
     match core {
-        Some(core) => {
-            building
-                .meters
-                .keep(&core, &building.graph.borrow(), nodes, &building.events)
-        }
+        Some(core) => building.meters.keep(
+            &core,
+            building.identity,
+            &building.graph.borrow(),
+            nodes,
+            &building.events,
+        ),
         None => building.meters.clear(),
     }
 }
@@ -287,6 +301,7 @@ fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
     building.tones.set(tone);
     match crate::tone::Tone::play(
         &core,
+        building.identity,
         &target.to_string(),
         reach,
         tone,
@@ -362,15 +377,6 @@ fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
     }
 }
 
-/// Send the sound out of one socket, changing the card's job first if that is
-/// what reaching it takes.
-///
-/// **The profile before the route, and both in the same command.** A profile
-/// selected on its own leaves the card on whichever socket it prefers, which is
-/// how pressing "HDMI 3" would land the sound on HDMI 2; and a route written for
-/// a profile that is not selected is refused by the card with no error anybody
-/// sees. The route write is sent immediately after: the card rebuilds its nodes
-/// asynchronously, but a `Route` param does not wait for them.
 /// Write one card's profile, and nothing else.
 ///
 /// No route write follows, which is the difference from [`choose_route`]: the card
@@ -394,7 +400,20 @@ fn choose_profile(building: &Rc<Building>, card: GlobalId, profile: i32) {
     write_param(proxy, ParamType::Profile, profile::profile_pod(profile));
 }
 
-fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
+/// Send the sound out of one socket, changing the card's job first if that is
+/// what reaching it takes.
+///
+/// **The profile before the route, and both in the same command.** A profile
+/// selected on its own leaves the card on whichever socket it prefers, which is
+/// how pressing "HDMI 3" would land the sound on HDMI 2; and a route written for
+/// a profile that is not selected is refused by the card with no error anybody
+/// sees. The route write is sent immediately after: the card rebuilds its nodes
+/// asynchronously, but a `Route` param does not wait for them.
+///
+/// With `make_default`, the socket's sink is named the default output once
+/// it is there: see [`Building::name_chosen_socket`]. Without it, a choice
+/// still waiting for its sink is dropped: the person has chosen again.
+fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_default: bool) {
     let (wanted, socket, selected) = {
         let graph = building.graph.borrow();
         let wanted = graph
@@ -414,6 +433,8 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
         log::info!("audio: card {card} is not one we follow");
         return;
     };
+    // An input socket has no sink to name.
+    let naming = make_default && wanted.is_some();
     // Inputs are not in `outputs()`, and a socket of the selected profile needs
     // no switch either way.
     let profile = match wanted.and_then(|wanted| wanted.needs) {
@@ -428,17 +449,7 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
         // Already in the selected profile, so the route is the whole change,
         // unless the card never made the node that carries it.
         None => {
-            let kind = match socket.direction {
-                PortDirection::Output => NodeKind::Sink,
-                PortDirection::Input => NodeKind::Source,
-            };
-            let reopen = building
-                .graph
-                .borrow()
-                .card_to_reopen(card, socket.device, kind);
-            if let Some(profiles) = reopen {
-                reopen_card(building, card, profiles);
-            }
+            reopen_without_node(building, card, &socket);
             selected.unwrap_or_default()
         }
     };
@@ -447,6 +458,27 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32) {
         ParamType::Route,
         route::route_choice_pod(&socket, profile),
     );
+    drop(watched);
+    building
+        .choosing
+        .set(naming.then(|| (card, route, Instant::now())));
+    building.name_chosen_socket();
+}
+
+/// Reopen `card` when it never made the node that carries `socket`: see
+/// [`Graph::card_to_reopen`].
+fn reopen_without_node(building: &Building, card: GlobalId, socket: &crate::Route) {
+    let kind = match socket.direction {
+        PortDirection::Output => NodeKind::Sink,
+        PortDirection::Input => NodeKind::Source,
+    };
+    let reopen = building
+        .graph
+        .borrow()
+        .card_to_reopen(card, socket.device, kind);
+    if let Some(profiles) = reopen {
+        reopen_card(building, card, profiles);
+    }
 }
 
 /// Select a card's `off` profile and then its selected one, so it publishes its
@@ -480,7 +512,7 @@ fn write_param(device: &pw::device::Device, kind: ParamType, built: Result<Vec<u
 ///
 /// A node its card has to publish again is reopened first; the configured name
 /// then applies to the node that replaces it.
-fn write_default(building: &Rc<Building>, node: GlobalId, kind: &str) {
+pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
     let (name, card) = {
         let graph = building.graph.borrow();
         let found = graph.node(node);
@@ -521,7 +553,7 @@ fn write_default(building: &Rc<Building>, node: GlobalId, kind: &str) {
 /// pointed at a sink by name falls back to the default input, and it saves a
 /// target only when it can resolve it as a serial: a name was saved as no target
 /// and the choice was forgotten when the program played again.
-fn write_target(
+pub(super) fn write_target(
     building: &Building,
     stream: GlobalId,
     device: Option<GlobalId>,

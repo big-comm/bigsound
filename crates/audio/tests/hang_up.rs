@@ -9,9 +9,15 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use bigsound_audio::{AudioConnection, AudioEvent};
+use bigsound_audio::{AudioConnection, AudioEvent, Identity};
 
 const PATIENCE: Duration = Duration::from_secs(10);
+
+const TESTED: Identity = Identity {
+    app_id: "org.example.HangUp",
+    app_name: "HangUp",
+    meter_name: "hang-up.meter",
+};
 
 /// Whether the server still lists a client opened by this process, as
 /// `pw-dump` reads it from the server.
@@ -32,7 +38,7 @@ fn dropped_connection_leaves_server() {
         "not inside scripts/audio-session.sh --fixtures"
     );
 
-    let audio = AudioConnection::spawn();
+    let audio = AudioConnection::spawn(TESTED);
     let deadline = Instant::now() + PATIENCE;
     loop {
         let left = deadline

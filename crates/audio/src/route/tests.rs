@@ -16,6 +16,7 @@ fn socket(index: i32, device: i32, name: &str) -> Route {
         priority: 9000,
         profiles: Vec::new(),
         devices: vec![device],
+        base_volume: 1.0,
         latency_offset_ns: 0,
         codecs: None,
     }
@@ -254,55 +255,73 @@ fn coming_up_from_silence_sets_every_channel() {
     assert_eq!(audible.channels.len(), 2);
 }
 
-/// An active HDMI route as `alsa-acp-device.c` builds it: the codec list
-/// sits in the route's props, and only on sockets that can pass formats.
+/// An active route as `alsa-acp-device.c` builds it, read back: a stereo level
+/// at full, and `more` in its props.
+fn active_route(more: Vec<spa::pod::Property>) -> Route {
+    let mut props = vec![
+        property(spa::sys::SPA_PROP_mute, Value::Bool(false)),
+        property(
+            spa::sys::SPA_PROP_channelVolumes,
+            Value::ValueArray(ValueArray::Float(vec![1.0, 1.0])),
+        ),
+    ];
+    props.extend(more);
+    let route = Value::Object(Object {
+        type_: spa::sys::SPA_TYPE_OBJECT_ParamRoute,
+        id: spa::sys::SPA_PARAM_Route,
+        properties: vec![
+            property(spa::sys::SPA_PARAM_ROUTE_index, Value::Int(2)),
+            property(spa::sys::SPA_PARAM_ROUTE_device, Value::Int(5)),
+            property(
+                spa::sys::SPA_PARAM_ROUTE_direction,
+                Value::Id(spa::utils::Id(spa::sys::SPA_DIRECTION_OUTPUT)),
+            ),
+            property(
+                spa::sys::SPA_PARAM_ROUTE_props,
+                Value::Object(Object {
+                    type_: spa::sys::SPA_TYPE_OBJECT_Props,
+                    id: spa::sys::SPA_PARAM_Route,
+                    properties: props,
+                }),
+            ),
+        ],
+    });
+    let bytes = serialize(&route).expect("serialises");
+    route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses")
+}
+
+/// The codec list sits in the route's props, and only on sockets that can
+/// pass formats.
 #[test]
 fn hdmi_route_lists_its_formats() {
-    let hdmi = |codecs: Option<Vec<u32>>| {
-        let mut props = vec![
-            property(spa::sys::SPA_PROP_mute, Value::Bool(false)),
-            property(
-                spa::sys::SPA_PROP_channelVolumes,
-                Value::ValueArray(ValueArray::Float(vec![1.0, 1.0])),
-            ),
-        ];
-        if let Some(codecs) = codecs {
-            props.push(property(
-                spa::sys::SPA_PROP_iec958Codecs,
-                Value::ValueArray(ValueArray::Id(
-                    codecs.into_iter().map(spa::utils::Id).collect(),
-                )),
-            ));
-        }
-        let route = Value::Object(Object {
-            type_: spa::sys::SPA_TYPE_OBJECT_ParamRoute,
-            id: spa::sys::SPA_PARAM_Route,
-            properties: vec![
-                property(spa::sys::SPA_PARAM_ROUTE_index, Value::Int(2)),
-                property(spa::sys::SPA_PARAM_ROUTE_device, Value::Int(5)),
-                property(
-                    spa::sys::SPA_PARAM_ROUTE_direction,
-                    Value::Id(spa::utils::Id(spa::sys::SPA_DIRECTION_OUTPUT)),
-                ),
-                property(
-                    spa::sys::SPA_PARAM_ROUTE_props,
-                    Value::Object(Object {
-                        type_: spa::sys::SPA_TYPE_OBJECT_Props,
-                        id: spa::sys::SPA_PARAM_Route,
-                        properties: props,
-                    }),
-                ),
-            ],
-        });
-        let bytes = serialize(&route).expect("serialises");
-        route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses")
+    let codecs = |ids: Vec<u32>| {
+        vec![property(
+            spa::sys::SPA_PROP_iec958Codecs,
+            Value::ValueArray(ValueArray::Id(
+                ids.into_iter().map(spa::utils::Id).collect(),
+            )),
+        )]
     };
     // 99 is a codec this crate does not know; it is not offered.
     assert_eq!(
-        hdmi(Some(vec![1, 3, 8, 99])).codecs,
+        active_route(codecs(vec![1, 3, 8, 99])).codecs,
         Some(vec![Iec958Codec::Pcm, Iec958Codec::Ac3, Iec958Codec::DtsHd])
     );
-    assert_eq!(hdmi(None).codecs, None, "an analogue socket has no formats");
+    assert_eq!(
+        active_route(Vec::new()).codecs,
+        None,
+        "an analogue socket has no formats"
+    );
+}
+
+/// `volumeBase` is the level at which the card's own gain neither cuts nor
+/// boosts, as `alsa-acp-device.c` puts it in a route's props; a card that
+/// says nothing has a base of 1.0, as SPA's own default.
+#[test]
+fn route_reads_its_base_volume() {
+    let base = property(spa::sys::SPA_PROP_volumeBase, Value::Float(0.42));
+    assert!((active_route(vec![base]).base_volume - 0.42).abs() < f32::EPSILON);
+    assert!((active_route(Vec::new()).base_volume - 1.0).abs() < f32::EPSILON);
 }
 
 /// The write carries the formats and no level, and PCM stays on whatever
