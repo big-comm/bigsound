@@ -152,16 +152,20 @@ entre versões:
 | `daemon.failed-modules` | Controles que não valem até o grafo carregar de novo (só aparece como problema) | `modules` |
 | `wireplumber.configuration` | O WirePlumber carregou a configuração do BigSound | nada |
 | `processing.state` | O processamento está desligado, ou ligado sem placa nem Bluetooth em uso | `enabled`, `device` (`null`) |
-| `device.graph` | O grafo do dispositivo em uso, e o de outro dispositivo processado quando difere da sua entrada | `device`, `description`, `profile`, `adjusted` e `graph`, veja abaixo; com `mismatched`, também `controls` |
+| `device.graph` | O grafo do dispositivo em uso, e o de outro dispositivo processado quando difere da sua entrada | `device`, `description`, `profile`, `adjusted` e `graph`, veja abaixo; com `mismatched` e `unjudged`, também `controls`; com `unjudged`, também `automatic` e `picked` |
 | `device.measurement` | O `pw-top` mediu (só aparece como problema) | `error` |
 | `device.dropouts` | As falhas de som e a carga de cada dispositivo processado | `device`, `awake`, `format`, `dropouts`, `dropouts_during_check`, `load_percent` (os quatro últimos `null` sem medida) |
 
 O `graph` de `device.graph` diz o que o dispositivo tem: `live` (o grafo
 rodou com os controles do perfil), `mismatched` (o grafo tem controles
 diferentes dos da entrada do dispositivo nos metadados `bigsound-devices`,
-listados em `controls`, problema), `not-run` (ainda não tocou), `missing` (toca sem o grafo,
-problema), `unknown` (sem `pw-dump`, problema), `original` (Som original,
-sem grafo por escolha), `limiter` (Som original num Bluetooth, só o
+listados em `controls`, problema), `unjudged` (o grafo difere de uma
+entrada escrita para o perfil `automatic`, que o Automático escolhia; o
+WirePlumber só toca essa entrada enquanto o Automático escolhe o mesmo
+perfil, e `picked` diz o que ele escolhe agora no dispositivo em uso, ou
+vem `null` num outro dispositivo, então o grafo não é julgado), `not-run`
+(ainda não tocou), `missing` (toca sem o grafo, problema), `unknown` (sem
+`pw-dump`, problema), `original` (Som original, sem grafo por escolha), `limiter` (Som original num Bluetooth, só o
 limitador) ou `unexpected` (Som original, mas um grafo informa controles,
 problema).
 

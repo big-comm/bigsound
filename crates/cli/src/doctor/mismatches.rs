@@ -64,9 +64,34 @@ fn graph_controls(node: &Value) -> HashMap<String, f64> {
     controls
 }
 
-/// The controls of the entries in `bigsound-devices`, by device key. A
-/// value `pw-dump` shows as text is the entry's JSON.
-fn entry_params(dump: &[Value]) -> HashMap<String, serde_json::Map<String, Value>> {
+/// What an entry in `bigsound-devices` asks of a graph.
+struct Entry {
+    params: serde_json::Map<String, Value>,
+    /// The profile Automático picked when it was written; `None` when the
+    /// person chose it.
+    automatic: Option<String>,
+}
+
+/// How a processed output's graph compares with its entry.
+#[derive(Debug, PartialEq)]
+pub(super) enum Judgment {
+    /// The controls that differ from the entry or are missing, sorted.
+    Mismatched(Vec<String>),
+    /// The controls differ from an entry written for Automático's pick
+    /// `automatic`, which `processing.lua` plays only while Automático
+    /// still picks it, and it tells no such pick: `picked`, Automático's
+    /// pick now, on the default sink; `None` on another output, whose pick
+    /// it does not tell.
+    Unjudged {
+        controls: Vec<String>,
+        automatic: String,
+        picked: Option<String>,
+    },
+}
+
+/// The entries in `bigsound-devices` that ask for controls, by device key.
+/// A value `pw-dump` shows as text is the entry's JSON.
+fn entries(dump: &[Value]) -> HashMap<String, Entry> {
     let mut entries = HashMap::new();
     let devices = dump
         .iter()
@@ -84,7 +109,9 @@ fn entry_params(dump: &[Value]) -> HashMap<String, serde_json::Map<String, Value
             value => value.clone(),
         };
         if let Some(params) = value["params"].as_object() {
-            entries.insert(key.to_owned(), params.clone());
+            let automatic = value["automatic"].as_str().map(str::to_owned);
+            let params = params.clone();
+            entries.insert(key.to_owned(), Entry { params, automatic });
         }
     }
     entries
@@ -119,13 +146,14 @@ fn device_caps(dump: &[Value]) -> HashMap<String, Caps> {
 /// The processed outputs whose graph reports controls that differ from
 /// their entry's, held within the bounds of their kind (see
 /// [`device_caps`]), beyond the f32 the plugins store, or lacks some, by
-/// `node.name`: the controls, sorted. An output whose graph reports no
-/// controls, which it does once it has run, or that has no entry with
-/// controls, is not judged; nor is the default sink while `processing.lua`
-/// tells its graph is taken out, since PipeWire 1.6.10 keeps the controls
-/// of that graph in Props until the next real change.
-pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
-    let entries = entry_params(dump);
+/// `node.name`, and whether `processing.lua` plays that entry (see
+/// [`Judgment`]). An output whose graph reports no controls, which it does
+/// once it has run, or that has no entry with controls, is not judged; nor
+/// is the default sink while `processing.lua` tells its graph is taken
+/// out, since PipeWire 1.6.10 keeps the controls of that graph in Props
+/// until the next real change.
+pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Judgment> {
+    let entries = entries(dump);
     let caps = device_caps(dump);
     let listening: Option<Listening> =
         published(dump, LISTENING).and_then(|listening| serde_json::from_value(listening).ok());
@@ -140,7 +168,7 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
         };
         let live = graph_controls(node);
         let key = route_key(dump, node, name);
-        let Some(params) = entries.get(&key) else {
+        let Some(entry) = entries.get(&key) else {
             continue;
         };
         let told = listening.as_ref().filter(|listening| listening.key == key);
@@ -149,7 +177,8 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
         }
         let api = props["device.api"].as_str().unwrap_or_default();
         let bounds = caps.get(api).cloned().unwrap_or_default();
-        let mut differing: Vec<String> = params
+        let mut differing: Vec<String> = entry
+            .params
             .iter()
             .filter(|(control, wanted)| {
                 let wanted = bounds.hold(control, wanted.as_f64().unwrap_or(f64::NAN));
@@ -158,10 +187,23 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
             })
             .map(|(control, _)| control.clone())
             .collect();
-        differing.sort();
-        if !differing.is_empty() {
-            mismatched.insert(name.to_owned(), differing);
+        if differing.is_empty() {
+            continue;
         }
+        differing.sort();
+        // processing.lua plays an entry written for Automático's pick only
+        // while it still picks that profile, which it tells for the default
+        // sink alone.
+        let picked = told.and_then(|listening| listening.automatic.clone());
+        let judgment = match &entry.automatic {
+            Some(automatic) if picked.as_ref() != Some(automatic) => Judgment::Unjudged {
+                controls: differing,
+                automatic: automatic.clone(),
+                picked,
+            },
+            _ => Judgment::Mismatched(differing),
+        };
+        mismatched.insert(name.to_owned(), judgment);
     }
     mismatched
 }
@@ -224,7 +266,10 @@ mod tests {
         let dump: Vec<Value> = serde_json::from_str(DUMP).unwrap();
         let wanted = BTreeMap::from([(
             "alsa_output.usb".to_string(),
-            vec!["bigbass_l:mix".to_string(), "bigloud:amount".to_string()],
+            Judgment::Mismatched(vec![
+                "bigbass_l:mix".to_string(),
+                "bigloud:amount".to_string(),
+            ]),
         )]);
         assert_eq!(mismatches(&dump), wanted);
     }
@@ -266,6 +311,7 @@ mod tests {
             assert_eq!(told(graph), BTreeMap::new(), "{graph:?}");
         }
         let held = told(Some("Neumann KU100@47,0"));
-        assert_eq!(held["alsa_output.card"], ["bigbass_l:mix"]);
+        let differing = Judgment::Mismatched(vec!["bigbass_l:mix".to_string()]);
+        assert_eq!(held["alsa_output.card"], differing);
     }
 }
