@@ -286,7 +286,7 @@ def settings_and_input(run, view, shot):
     assert accessible('Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só', 'label')
     # Profiles named by what they are for; the technical name stays in the list.
     for profile in ('Perfil de Áudio interno: Alto-falantes e microfone',
-                    'Perfil de Dispositivo Bluetooth: Música (melhor som, sem microfone)'):
+                    'Perfil de Fone Bluetooth: Música (melhor som, sem microfone)'):
         wait_for(lambda profile=profile: accessible(profile, 'combo box'), profile)
     for key, name in [('node.features.audio.mono', 'Todas as saídas em mono'),
                       ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do Bluetooth sozinho')]:
