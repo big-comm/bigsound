@@ -1314,8 +1314,8 @@ msgstr "Uma parte do processamento falhou, e o som toca sem ela."
 msgid "The device in use plays without BigSound's adjustments."
 msgstr "O aparelho em uso toca sem os ajustes do BigSound."
 
-msgid "Some settings did not reach the device in use."
-msgstr "Alguns ajustes não chegaram ao aparelho em uso."
+msgid "Some settings did not reach a sound device."
+msgstr "Alguns ajustes não chegaram a um aparelho de som."
 
 msgid "Whether the device in use plays through BigSound could not be checked."
 msgstr "Não deu para conferir se o aparelho em uso toca pelo BigSound."

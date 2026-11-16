@@ -168,7 +168,7 @@ fn graph_point(check: &Check) -> (String, Option<Fix>) {
             Some(Fix::Reload),
         ),
         Some("mismatched") => (
-            tr("Some settings did not reach the device in use."),
+            tr("Some settings did not reach a sound device."),
             Some(Fix::Reload),
         ),
         Some("unknown") => (
