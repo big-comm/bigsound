@@ -13,11 +13,12 @@
 //!   graph of a device that started playing not reporting its controls.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
-//! Bluetooth sink while the processing node exists (see `pipewire.rs`);
-//! processing on creates it, off destroys it. The device processed for listening is the default
-//! sink, as the system sound menu sets it. Reconciling keeps the processing
-//! node in line with the on/off choice, applies the profile of the default
-//! device, and sets every device's graph to its controls: the live ones on
+//! Bluetooth sink while processing is on, which the daemon writes into the
+//! `bigsound-devices` metadata (see `pipewire.rs`). The device processed for
+//! listening is the default sink, as the system sound menu sets it.
+//! Reconciling keeps that entry in line with the on/off choice, applies the
+//! profile of the default device, and sets every device's graph to its
+//! controls: the live ones on
 //! the default device, its own profile on the others. A device in Som
 //! original (`profiles::ORIGINAL`) gets no graph, or on Bluetooth the
 //! limiter alone; the daemon names that in the metadata as it names head

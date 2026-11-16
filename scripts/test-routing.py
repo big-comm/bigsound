@@ -355,6 +355,17 @@ class AudioSession:
         return next(o['info']['props']['object.serial'] for o in self.node_objects()
                     if o['info']['props'].get('node.name') == name)
 
+    def node_state(self, name):
+        return next((o['info'].get('state') for o in self.node_objects()
+                     if o['info']['props'].get('node.name') == name), None)
+
+    def metadata(self, name='bigsound'):
+        """The subject-0 entries of metadata object `name`, each value as pw-dump shows it."""
+        dump = json.loads(self.run('pw-dump', timeout=3))
+        return next(({e['key']: e['value'] for e in o.get('metadata', []) if e['subject'] == 0} for o in dump
+                     if o.get('type') == 'PipeWire:Interface:Metadata'
+                     and o.get('props', {}).get('metadata.name') == name), {})
+
     def start_audio(self):
         """PipeWire, WirePlumber and pipewire-pulse, once pactl reaches them; returns PipeWire."""
         pipewire = self.start(['pipewire'], 'pipewire')
@@ -443,8 +454,9 @@ class Machine(AudioSession):
     def nodes(self):
         return {o['info']['props'].get('node.name'): o['id'] for o in self.node_objects()}
 
-    def switch_nodes(self):
-        return [o['id'] for o in self.node_objects() if o['info']['props'].get('node.name') == 'bigsound-processing']
+    def processing_entry(self):
+        """The on/off choice the daemon wrote for processing.lua: True, False or None."""
+        return self.metadata('bigsound-devices').get('enabled')
 
     def boot(self, devices):
         self.start_audio()
@@ -467,10 +479,6 @@ class Machine(AudioSession):
         self.app.terminate()
         self.app.wait(timeout=5)
         wait_for(lambda: 'test-app' not in self.nodes(), 'application stream gone')
-
-    def node_state(self, name):
-        return next((o['info'].get('state') for o in self.node_objects()
-                     if o['info']['props'].get('node.name') == name), None)
 
     def start_daemon(self):
         self.daemon = self.start([str(self.target / 'bigsound-daemon')], 'daemon')
@@ -650,7 +658,7 @@ def check_default_device(m):
     m.expect_level(True, 'the laptop plays processed again after a suspend')
     wait_for(lambda: 'graph: live' in m.cli('status'), 'status shows the playing graph live', seconds=5)
     print('ok - the graph shows live once it plays again, with no later event')
-    assert len(m.switch_nodes()) == 1
+    assert m.processing_entry() is True
     assert 'needs the BigLinux microphone app' in m.cli('voice', 'status'), m.cli('voice', 'status')
     print('ok - without a microphone app that offers voice cleanup, voice status says what to install')
 
@@ -745,7 +753,7 @@ def check_adjusted_controls(m):
     m.start_daemon()
     m.expect(LAPTOP, 'the adjusted control survives a daemon restart', others=[SPEAKER])
     assert float(m.cli('get', 'bigbass:mix')) == 0.12
-    assert len(m.switch_nodes()) == 1, 'the restarted daemon adopts the processing node'
+    assert m.processing_entry() is True, 'the restarted daemon keeps processing on'
 
 
 def check_recording_devices(m):
@@ -785,7 +793,7 @@ def check_off_and_on(m, processed):
     """Processing off and on again while the tone plays, across a daemon
     restart, and a device that comes back."""
     m.cli('disable')
-    wait_for(lambda: not m.switch_nodes(), 'processing node removed')
+    assert m.processing_entry() is False, 'off written for processing.lua'
     m.expect_level(False, 'processing off with the tone playing: the laptop plays it dry')
     wait_for(lambda: m.graph_controls(SPEAKER) is None and m.graph_controls(REFERENCE) is None,
              'off removes every graph, the reference\'s too', seconds=5)
@@ -793,7 +801,7 @@ def check_off_and_on(m, processed):
     m.stop_daemon()
     m.start_daemon()
     time.sleep(1)
-    assert not m.switch_nodes(), 'off survives a daemon restart'
+    assert m.processing_entry() is False, 'off survives a daemon restart'
     print('ok - off survives a daemon restart')
     m.cli('enable')
     level = m.expect_level(True, 'processing on again with the tone playing')
@@ -812,7 +820,7 @@ def check_off_and_on(m, processed):
     m.connect(SPEAKER)
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'speaker turned off and on: a new graph, with the speaker profile', others=[SPEAKER])
-    assert len(m.switch_nodes()) == 1
+    assert m.processing_entry() is True
 
 
 def scenario(m):

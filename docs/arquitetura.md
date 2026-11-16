@@ -20,23 +20,29 @@ passa pela cadeia.
 ```text
  bigsound-app ──┐                    pactl -f json subscribe
  bigsound (CLI) ┼─ D-Bus ─► bigsound-daemon ◄──────────────── pipewire-pulse
-                │               │  cria e remove o nó bigsound-processing
+                │               │  escreve enabled nos metadados
+                │               │  bigsound-devices (pw-metadata)
                 │               │  escreve os controles (pw-cli, Props)
                 │               ▼
                 │           PipeWire ◄── WirePlumber + bigsound/processing.lua
                 │               ▲         (carrega o grafo em cada saída
-                │               │          enquanto o nó existe)
+                │               │          enquanto enabled vale true)
  páginas de mixer ─ bigsound-audio
 ```
 
 - **WirePlumber** carrega o script `bigsound/processing.lua` e a
-  configuração `80-bigsound.conf`. Enquanto existe um nó chamado
-  `bigsound-processing`, o script põe o grafo de filtros do BigSound no
-  conversor de cada saída ALSA e Bluetooth.
-- **bigsound-daemon** cria esse nó ao ligar o processamento e o remove ao
-  desligar. Ele guarda os controles e os perfis, e envia a cada grafo os
-  controles do seu dispositivo pelos `Props` do nó. O serviço não processa
-  amostras.
+  configuração `80-bigsound.conf`. Enquanto a chave `enabled` dos metadados
+  `bigsound-devices` vale `true`, o script põe o grafo de filtros do
+  BigSound no conversor de cada saída ALSA e Bluetooth. O WirePlumber
+  guarda esses metadados no seu diretório de estado, e o script não mexe em
+  nenhum conversor antes de lê-los. Um conversor que o script vê pela
+  primeira vez com o processamento desligado, ou num dispositivo em Som
+  original, perde qualquer grafo que o PipeWire tenha guardado de antes.
+- **bigsound-daemon** escreve `enabled` ao ligar ou desligar o
+  processamento, e ao iniciar escreve o valor guardado em
+  `~/.config/bigsound/enabled`. Só ele escreve em `bigsound-devices`. Ele
+  guarda os controles e os perfis, e envia a cada grafo os controles do
+  seu dispositivo pelos `Props` do nó. O serviço não processa amostras.
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
@@ -65,15 +71,16 @@ hardware quando ele existe, uma vez só. O grafo não aplica o volume de novo.
 ## Som original
 
 Um dispositivo em Som original (o perfil `original`) não carrega a cadeia.
-O serviço diz isso ao script nos metadados `bigsound`, do mesmo jeito que
-nomeia o modelo de cabeça de cada grafo: `hrtf.model.<object.serial>`
-vale `original`, e o script tira o grafo do conversor, ou nem o põe; num
-dispositivo Bluetooth vale `limiter`, e o script carrega a seção
-`bigsound.limiter-graph` da configuração, só o BigLoud com o limitador em
-−1,5 dB. O script responde em `hrtf.loaded.<object.serial>`, como para um
-modelo de cabeça. Antes de ligar o processamento, o serviço já escreve
-esses nomes, para que um dispositivo em Som original não receba a cadeia
-nem por um instante.
+O serviço diz isso ao script nos metadados `bigsound-devices`, do mesmo
+jeito que nomeia o modelo de cabeça de cada grafo:
+`hrtf.model.<object.serial>` vale `original`, e o script tira o grafo do
+conversor, ou nem o põe; num dispositivo Bluetooth vale `limiter`, e o
+script carrega a seção `bigsound.limiter-graph` da configuração, só o
+BigLoud com o limitador em −1,5 dB. O script responde nos metadados
+`bigsound`, em `hrtf.loaded.<object.serial>`, como para um modelo de
+cabeça. Antes de ligar o processamento, o serviço já escreve esses nomes,
+e o WirePlumber os guarda quando reinicia, para que um dispositivo em Som
+original não receba a cadeia nem por um instante.
 
 O serviço não envia controles a um dispositivo em Som original, e recusa
 mudá-los enquanto ele é o dispositivo em uso. O Automático escolhe Som
@@ -110,7 +117,7 @@ BigSound faz o roteamento com os seus próprios metadados.
 
 O serviço reage aos eventos de `pactl -f json subscribe`, agrupados por
 250 ms numa única reconciliação, e não tem temporizador. Cada
-reconciliação liga ou desliga o nó de processamento, aplica o perfil do
+reconciliação confere `enabled` em `bigsound-devices`, aplica o perfil do
 dispositivo padrão e confere os controles de cada grafo.
 
 A janela acompanha o serviço pelo sinal D-Bus `StateChanged`, sem consultas
@@ -160,5 +167,6 @@ durar, e a retira quando ela acaba; clicar nela abre a janela.
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
+| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled` e o grafo de cada nó |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |

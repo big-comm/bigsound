@@ -2,10 +2,11 @@
 # while processing is on: no virtual sink is added, and the output the user
 # chooses stays the output. scripts/bigsound/processing.lua loads the graph
 # below into each output's converter, and into an echo canceller's
-# reference stream, while a node named "bigsound-processing" exists. The daemon creates that node to turn
-# processing on and destroys it to turn it off, and sets the controls of
-# each graph through the output's Props. An output in Som original gets
-# no graph, or on Bluetooth the limiter graph at the end of this file.
+# reference stream, while the "enabled" key of the "bigsound-devices"
+# metadata is true. The daemon writes that key to turn processing on and
+# off, and sets the controls of each graph through the output's Props. An
+# output in Som original gets no graph, or on Bluetooth the limiter graph
+# at the end of this file.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
