@@ -1059,20 +1059,15 @@ mod tests {
         assert_eq!(building.with_process(node).process_id, None);
     }
 
-    /// A socket in a profile the card is not on waits for its sink before it
-    /// is named the default, and a choice long past is dropped. The card is
-    /// this machine's graphics card: `off`, and HDMI behind a profile change.
-    #[test]
-    fn chosen_socket_waits_for_its_sink() {
-        use crate::graph::{Device, PortDirection};
-        use crate::route::{Availability, Route, Volume};
-        use std::time::Instant;
+    /// This machine's graphics card, card 51, on `off`, with its HDMI socket
+    /// (route 0) behind profile 1. The socket.
+    fn card_off_with_hdmi(graph: &mut crate::Graph) -> crate::Route {
+        use crate::route::{Availability, Volume};
 
-        let building = offline();
-        let hdmi = Route {
+        let hdmi = crate::Route {
             index: 0,
             device: 4,
-            direction: PortDirection::Output,
+            direction: crate::PortDirection::Output,
             name: String::from("hdmi-output-0"),
             description: String::from("HDMI / DisplayPort"),
             volume: Volume::default(),
@@ -1084,26 +1079,50 @@ mod tests {
             latency_offset_ns: 0,
             codecs: None,
         };
-        {
-            let mut graph = building.graph.borrow_mut();
-            graph.upsert_device(Device {
-                id: 51,
-                ..Device::default()
-            });
-            for (index, name) in [(0, "off"), (1, "output:hdmi-stereo")] {
-                graph.upsert_profile(
-                    51,
-                    crate::Profile {
-                        index,
-                        name: name.to_owned(),
-                        available: Availability::Yes,
-                        ..crate::Profile::default()
-                    },
-                );
-            }
-            graph.set_active_profile(51, 0);
-            graph.upsert_offered_route(51, hdmi.clone());
+        graph.upsert_device(crate::Device {
+            id: 51,
+            ..crate::Device::default()
+        });
+        for (index, name) in [(0, "off"), (1, "output:hdmi-stereo")] {
+            graph.upsert_profile(
+                51,
+                crate::Profile {
+                    index,
+                    name: name.to_owned(),
+                    available: Availability::Yes,
+                    ..crate::Profile::default()
+                },
+            );
         }
+        graph.set_active_profile(51, 0);
+        graph.upsert_offered_route(51, hdmi.clone());
+        hdmi
+    }
+
+    /// The same card switched to HDMI: the socket is active and its sink,
+    /// node 60, is there.
+    fn card_on_hdmi(graph: &mut crate::Graph, hdmi: crate::Route) {
+        graph.set_active_profile(51, 1);
+        graph.upsert_route(51, hdmi);
+        graph.upsert_node(Node {
+            id: 60,
+            kind: NodeKind::Sink,
+            name: String::from("alsa_output.pci-0000_01_00.1.hdmi-stereo"),
+            device_id: Some(51),
+            card_profile_device: Some(4),
+            ..Node::default()
+        });
+    }
+
+    /// A socket in a profile the card is not on waits for its sink before it
+    /// is named the default, and a choice long past is dropped. The card is
+    /// this machine's graphics card: `off`, and HDMI behind a profile change.
+    #[test]
+    fn chosen_socket_waits_for_its_sink() {
+        use std::time::Instant;
+
+        let building = offline();
+        let hdmi = card_off_with_hdmi(&mut building.graph.borrow_mut());
         building.choosing.set(Some((51, 0, Instant::now())));
         building.name_chosen_socket();
         assert!(
@@ -1121,19 +1140,7 @@ mod tests {
         );
 
         building.choosing.set(Some((51, 0, Instant::now())));
-        {
-            let mut graph = building.graph.borrow_mut();
-            graph.set_active_profile(51, 1);
-            graph.upsert_route(51, hdmi);
-            graph.upsert_node(Node {
-                id: 60,
-                kind: NodeKind::Sink,
-                name: String::from("alsa_output.pci-0000_01_00.1.hdmi-stereo"),
-                device_id: Some(51),
-                card_profile_device: Some(4),
-                ..Node::default()
-            });
-        }
+        card_on_hdmi(&mut building.graph.borrow_mut(), hdmi);
         building.name_chosen_socket();
         assert!(
             building.choosing.get().is_none(),

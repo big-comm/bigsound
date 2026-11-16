@@ -449,17 +449,7 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_defaul
         // Already in the selected profile, so the route is the whole change,
         // unless the card never made the node that carries it.
         None => {
-            let kind = match socket.direction {
-                PortDirection::Output => NodeKind::Sink,
-                PortDirection::Input => NodeKind::Source,
-            };
-            let reopen = building
-                .graph
-                .borrow()
-                .card_to_reopen(card, socket.device, kind);
-            if let Some(profiles) = reopen {
-                reopen_card(building, card, profiles);
-            }
+            reopen_without_node(building, card, &socket);
             selected.unwrap_or_default()
         }
     };
@@ -473,6 +463,22 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_defaul
         .choosing
         .set(naming.then(|| (card, route, Instant::now())));
     building.name_chosen_socket();
+}
+
+/// Reopen `card` when it never made the node that carries `socket`: see
+/// [`Graph::card_to_reopen`].
+fn reopen_without_node(building: &Building, card: GlobalId, socket: &crate::Route) {
+    let kind = match socket.direction {
+        PortDirection::Output => NodeKind::Sink,
+        PortDirection::Input => NodeKind::Source,
+    };
+    let reopen = building
+        .graph
+        .borrow()
+        .card_to_reopen(card, socket.device, kind);
+    if let Some(profiles) = reopen {
+        reopen_card(building, card, profiles);
+    }
 }
 
 /// Select a card's `off` profile and then its selected one, so it publishes its

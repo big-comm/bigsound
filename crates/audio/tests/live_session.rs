@@ -14,8 +14,8 @@
 //! **One test, with the restart last.** Stopping the daemon ends the session
 //! the harness built: WirePlumber, pipewire-pulse and the fixtures go with it,
 //! and the daemon the test starts in its place dies with the test. A second
-//! test run after it in the same session waits for fixtures that no longer
-//! exist, so every scenario that needs them runs before the restart.
+//! test run after it in the same session waits for fixtures that are gone, so
+//! every scenario that needs them runs before the restart.
 
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -156,6 +156,7 @@ fn core_survives_pipewire_restart() {
         links: Vec::new(),
     });
     let (graph, speakers, hdmi) = fixtures_read(&audio);
+    server_version_read(&graph);
     settings_and_monitor_writes_land(&audio, &graph, speakers);
     level_and_mute_land(&audio, speakers);
     let (_player, player) = player_pinned(&audio, speakers, hdmi);
@@ -405,6 +406,15 @@ fn pipewire_again() -> Daemon {
     }
 }
 
+/// The server's version as its core announced it, which `pw-dump` reads from
+/// the same core.
+fn server_version_read(graph: &Graph) {
+    assert_eq!(
+        graph.server_version(),
+        dumped_object(0)["info"]["version"].as_str()
+    );
+}
+
 /// The harness's fixtures as the crate reads them: that reading, and the two
 /// sinks' ids.
 fn fixtures_read(audio: &AudioConnection) -> (Graph, u32, u32) {
@@ -417,12 +427,6 @@ fn fixtures_read(audio: &AudioConnection) -> (Graph, u32, u32) {
             && graph.default_sink().is_some()
             && graph.setting(MONO).is_some()
     });
-
-    assert_eq!(
-        graph.server_version(),
-        dumped_object(0)["info"]["version"].as_str(),
-        "the core's version, as pw-dump reads it"
-    );
 
     let speakers = named(&graph, "test_speakers").expect("waited for it");
     assert_eq!(speakers.kind, NodeKind::Sink);
