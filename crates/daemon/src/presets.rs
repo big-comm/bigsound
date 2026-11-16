@@ -177,8 +177,6 @@ pub fn parse_preset(json: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
         );
     }
     let mut profile = Profile {
-        match_patterns: Vec::new(),
-        priority: 0,
         preset: None,
         ..imported
     };
@@ -262,8 +260,7 @@ fn check_controls(profile: &mut Profile) -> Result<(), String> {
     Ok(())
 }
 
-/// The keys a preset file holds of a profile; the others (device patterns,
-/// priority) stay on the computer that made it.
+/// The keys a preset file holds of a profile.
 const FILE_KEYS: [&str; 6] = ["version", "name", "description", "base", "params", "hrtf"];
 
 /// The text of the preset file of `profile`, which [`parse_preset`] reads:
@@ -395,8 +392,6 @@ impl ServiceInner {
             name: name.to_string(),
             description: "User-saved profile".to_string(),
             base: Some(base),
-            match_patterns: Vec::new(),
-            priority: 0,
             params: lock(&self.cache).clone(),
             hrtf: Hrtf {
                 model: lock(&self.head_model).clone(),
@@ -597,7 +592,6 @@ mod tests {
             .0;
         assert_eq!(preset.name, "Filmes no sofá");
         assert_eq!(preset.base, Some(Target::Fones));
-        assert!(preset.match_patterns.is_empty() && preset.priority == 0);
         // Before version 5 the base was not recorded.
         let old = parse_preset(&preset_json("Old", 4, None)).unwrap().0;
         assert_eq!(
@@ -873,8 +867,6 @@ mod tests {
             name: rng.text(PRESET_NAME_LIMIT),
             description: rng.text(64),
             base: Some(TARGETS[rng.below(TARGETS.len())]),
-            match_patterns: Vec::new(),
-            priority: 0,
             params,
             hrtf: Hrtf { model },
             version: PROFILE_VERSION,
@@ -913,8 +905,6 @@ mod tests {
             name: "Filmes".into(),
             description: "User-saved profile".into(),
             base: Some(Target::Fones),
-            match_patterns: vec!["bluez_output".into()],
-            priority: 100,
             params: [("bigloud:amount".to_string(), 0.5)].into(),
             hrtf: Hrtf {
                 model: HeadModel::Own { sofa: sofa.clone() },

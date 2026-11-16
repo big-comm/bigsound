@@ -4,8 +4,9 @@
 # below into each output's converter, and into an echo canceller's
 # reference stream, while the "enabled" key of the "bigsound-devices"
 # metadata is true, and sets each graph's controls from the output's entry
-# in that metadata, which the daemon writes. An output in Som original
-# gets no graph, or on Bluetooth the limiter graph at the end of this file.
+# in that metadata, which the daemon writes, or from the profile Automático
+# picks for it (bigsound.rules and bigsound.profiles below). An output in
+# Som original gets no graph, or on Bluetooth the limiter graph below.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
@@ -372,4 +373,383 @@ bigsound.limiter-graph = {
 
     inputs  = [ "bigloud:Input_L"   "bigloud:Input_R"   ]
     outputs = [ "bigloud:Output_L"  "bigloud:Output_R"  ]
+}
+
+# What Automático plays on an output: the profile of the last rule that
+# matches it. A rule matches the output node's properties, and two of
+# processing.lua: "route.name", the Route its card plays it through (the
+# port pipewire-pulse reports), and "bigsound.answer", "headphone" or
+# "recording" once the person said it is a headphone or a device they
+# record or stream with. A value that starts with "~" is a POSIX extended
+# regular expression; null matches an absent property. A drop-in's rules
+# come after these, so they win where both match.
+bigsound.rules = [
+    {
+        matches = [ { media.class = "Audio/Sink" } ]
+        actions = { profile = "BigSound" }
+    }
+    {
+        matches = [
+            { node.name = "~^alsa_output\\.pci-", route.name = "analog-output-speaker" }
+            { node.name = "~^alsa_output\\..*\\.HiFi__Speaker[_0-9]*__sink" }
+        ]
+        actions = { profile = "Laptop Speaker" }
+    }
+    {
+        matches = [
+            { node.name = "~^alsa_output\\..*\\.hdmi-" }
+            { node.name = "~^alsa_output\\.", route.name = "~^hdmi-output-" }
+            { node.name = "~^alsa_output\\..*\\.HiFi__HDMI[_0-9]*__sink" }
+        ]
+        actions = { profile = "HDMI / TV" }
+    }
+    {
+        matches = [
+            { node.name = "~^bluez_output\\.", device.form-factor = null }
+            {
+                node.name = "~^bluez_output\\."
+                device.form-factor = "~^(speaker|portable|hifi|car|hands-free|phone|unknown)$"
+            }
+        ]
+        actions = { profile = "Bluetooth" }
+    }
+    {
+        matches = [
+            { device.form-factor = "~^(headphone|headset)$" }
+            { bigsound.answer = "headphone" }
+            { node.name = "~^alsa_output\\.", route.name = "~^analog-output-headphones(-2)?$" }
+            { node.name = "~^alsa_output\\..*\\.HiFi__(Headphones|Headset)[_0-9]*__sink" }
+            {
+                node.name = "~^alsa_output\\.usb-"
+                route.name = "~^(usb-gaming-headset|steelseries-arctis)-output-"
+            }
+        ]
+        actions = { profile = "Headphones" }
+    }
+    # Som original: a card in its pro-audio profile is set up for
+    # recording, unless the person said it is a headphone.
+    {
+        matches = [
+            { device.profile.pro = "true", bigsound.answer = null }
+            { device.profile.name = "~^pro-output-", bigsound.answer = null }
+            { bigsound.answer = "recording" }
+        ]
+        actions = { profile = "original" }
+    }
+]
+
+# Every bundled profile as the daemon renders it into a device's entry,
+# which processing.lua plays on an output whose profile Automático picks
+# while no entry says otherwise. A cargo test holds it equal to the
+# daemon's rendering of crates/daemon/data/profiles.
+bigsound.profiles = {
+    "BigSound": {
+        "azimuth": 47.0,
+        "elevation": 0.0,
+        "graph": "chain",
+        "model": "Neumann KU100",
+        "params": {
+            "bigbass_l:cut_dry_lows": 0.0,
+            "bigbass_l:drive": 0.45,
+            "bigbass_l:loudness_db": 2.5,
+            "bigbass_l:mix": 0.35,
+            "bigbass_l:target_freq": 90.0,
+            "bigbass_r:cut_dry_lows": 0.0,
+            "bigbass_r:drive": 0.45,
+            "bigbass_r:loudness_db": 2.5,
+            "bigbass_r:mix": 0.35,
+            "bigbass_r:target_freq": 90.0,
+            "bigclarity_l:drive": 0.3,
+            "bigclarity_l:mix": 0.2,
+            "bigclarity_l:target_freq": 4000.0,
+            "bigclarity_r:drive": 0.3,
+            "bigclarity_r:mix": 0.2,
+            "bigclarity_r:target_freq": 4000.0,
+            "bigcross:amount": 0.0,
+            "bigcross:cutoff_hz": 700.0,
+            "bigcross:delay_us": 53.0,
+            "bigeq:1k": 0.0,
+            "bigeq:300": 0.0,
+            "bigeq:3k": 0.0,
+            "bigeq:6k": 0.0,
+            "bigeq:high": 0.0,
+            "bigeq:low": 0.0,
+            "bigloud:amount": 0.4,
+            "bigloud:ceiling_db": -1.0,
+            "bigloud:limiter": 1.0,
+            "bigloud:mix": 1.0,
+            "bigloud:release_ms": 10.0,
+            "bigspace:bass_keep_hz": 150.0,
+            "bigspace:mix": 1.0,
+            "bigspace:width": 1.2,
+            "hrtf_l:Gain 1": 0.5617979004125045,
+            "hrtf_l:Gain 2": 0.0,
+            "hrtf_l:Gain 3": 0.0,
+            "hrtf_l:Gain 4": 0.5617979004125045,
+            "hrtf_l:Gain 5": 0.5617979004125045,
+            "hrtf_r:Gain 1": 0.5617979004125045,
+            "hrtf_r:Gain 2": 0.0,
+            "hrtf_r:Gain 3": 0.0,
+            "hrtf_r:Gain 4": 0.5617979004125045,
+            "hrtf_r:Gain 5": 0.5617979004125045
+        }
+    },
+    "Bluetooth": {
+        "azimuth": 47.0,
+        "elevation": 0.0,
+        "graph": "chain",
+        "model": "Neumann KU100",
+        "params": {
+            "bigbass_l:cut_dry_lows": 0.0,
+            "bigbass_l:drive": 0.5,
+            "bigbass_l:loudness_db": 3.5,
+            "bigbass_l:mix": 0.42,
+            "bigbass_l:target_freq": 85.0,
+            "bigbass_r:cut_dry_lows": 0.0,
+            "bigbass_r:drive": 0.5,
+            "bigbass_r:loudness_db": 3.5,
+            "bigbass_r:mix": 0.42,
+            "bigbass_r:target_freq": 85.0,
+            "bigclarity_l:drive": 0.5,
+            "bigclarity_l:mix": 0.2,
+            "bigclarity_l:target_freq": 3500.0,
+            "bigclarity_r:drive": 0.5,
+            "bigclarity_r:mix": 0.2,
+            "bigclarity_r:target_freq": 3500.0,
+            "bigcross:amount": 0.0,
+            "bigcross:cutoff_hz": 700.0,
+            "bigcross:delay_us": 53.0,
+            "bigeq:1k": 0.0,
+            "bigeq:300": 0.0,
+            "bigeq:3k": 0.0,
+            "bigeq:6k": 0.0,
+            "bigeq:high": 0.0,
+            "bigeq:low": 0.0,
+            "bigloud:amount": 0.5,
+            "bigloud:ceiling_db": -1.5,
+            "bigloud:limiter": 1.0,
+            "bigloud:mix": 1.0,
+            "bigloud:release_ms": 10.0,
+            "bigspace:bass_keep_hz": 150.0,
+            "bigspace:mix": 1.0,
+            "bigspace:width": 1.15,
+            "hrtf_l:Gain 1": 0.5617979004125045,
+            "hrtf_l:Gain 2": 0.0,
+            "hrtf_l:Gain 3": 0.0,
+            "hrtf_l:Gain 4": 0.5617979004125045,
+            "hrtf_l:Gain 5": 0.5617979004125045,
+            "hrtf_r:Gain 1": 0.5617979004125045,
+            "hrtf_r:Gain 2": 0.0,
+            "hrtf_r:Gain 3": 0.0,
+            "hrtf_r:Gain 4": 0.5617979004125045,
+            "hrtf_r:Gain 5": 0.5617979004125045
+        }
+    },
+    "HDMI / TV": {
+        "azimuth": 47.0,
+        "elevation": 0.0,
+        "graph": "chain",
+        "model": "Neumann KU100",
+        "params": {
+            "bigbass_l:cut_dry_lows": 0.0,
+            "bigbass_l:drive": 0.5,
+            "bigbass_l:loudness_db": 2.0,
+            "bigbass_l:mix": 0.3,
+            "bigbass_l:target_freq": 90.0,
+            "bigbass_r:cut_dry_lows": 0.0,
+            "bigbass_r:drive": 0.5,
+            "bigbass_r:loudness_db": 2.0,
+            "bigbass_r:mix": 0.3,
+            "bigbass_r:target_freq": 90.0,
+            "bigclarity_l:drive": 0.3,
+            "bigclarity_l:mix": 0.1,
+            "bigclarity_l:target_freq": 3500.0,
+            "bigclarity_r:drive": 0.3,
+            "bigclarity_r:mix": 0.1,
+            "bigclarity_r:target_freq": 3500.0,
+            "bigcross:amount": 0.0,
+            "bigcross:cutoff_hz": 700.0,
+            "bigcross:delay_us": 53.0,
+            "bigeq:1k": 0.0,
+            "bigeq:300": 0.0,
+            "bigeq:3k": 0.0,
+            "bigeq:6k": 0.0,
+            "bigeq:high": 0.0,
+            "bigeq:low": 0.0,
+            "bigloud:amount": 0.4,
+            "bigloud:ceiling_db": -1.5,
+            "bigloud:limiter": 1.0,
+            "bigloud:mix": 1.0,
+            "bigloud:release_ms": 10.0,
+            "bigspace:bass_keep_hz": 150.0,
+            "bigspace:mix": 1.0,
+            "bigspace:width": 1.0,
+            "hrtf_l:Gain 1": 0.5617979004125045,
+            "hrtf_l:Gain 2": 0.0,
+            "hrtf_l:Gain 3": 0.0,
+            "hrtf_l:Gain 4": 0.5617979004125045,
+            "hrtf_l:Gain 5": 0.5617979004125045,
+            "hrtf_r:Gain 1": 0.5617979004125045,
+            "hrtf_r:Gain 2": 0.0,
+            "hrtf_r:Gain 3": 0.0,
+            "hrtf_r:Gain 4": 0.5617979004125045,
+            "hrtf_r:Gain 5": 0.5617979004125045
+        }
+    },
+    "Headphones": {
+        "azimuth": 47.0,
+        "elevation": 0.0,
+        "graph": "chain",
+        "model": "Neumann KU100",
+        "params": {
+            "bigbass_l:cut_dry_lows": 0.0,
+            "bigbass_l:drive": 0.3,
+            "bigbass_l:loudness_db": 0.0,
+            "bigbass_l:mix": 0.0,
+            "bigbass_l:target_freq": 60.0,
+            "bigbass_r:cut_dry_lows": 0.0,
+            "bigbass_r:drive": 0.3,
+            "bigbass_r:loudness_db": 0.0,
+            "bigbass_r:mix": 0.0,
+            "bigbass_r:target_freq": 60.0,
+            "bigclarity_l:drive": 0.25,
+            "bigclarity_l:mix": 0.0,
+            "bigclarity_l:target_freq": 4000.0,
+            "bigclarity_r:drive": 0.25,
+            "bigclarity_r:mix": 0.0,
+            "bigclarity_r:target_freq": 4000.0,
+            "bigcross:amount": 0.0,
+            "bigcross:cutoff_hz": 700.0,
+            "bigcross:delay_us": 53.0,
+            "bigeq:1k": 4.0,
+            "bigeq:300": 2.0,
+            "bigeq:3k": 1.5,
+            "bigeq:6k": 0.0,
+            "bigeq:high": 0.0,
+            "bigeq:low": -3.0,
+            "bigloud:amount": 0.0,
+            "bigloud:ceiling_db": 0.0,
+            "bigloud:limiter": 1.0,
+            "bigloud:mix": 1.0,
+            "bigloud:release_ms": 10.0,
+            "bigspace:bass_keep_hz": 100.0,
+            "bigspace:mix": 1.0,
+            "bigspace:width": 1.0,
+            "hrtf_l:Gain 1": 0.5617979004125045,
+            "hrtf_l:Gain 2": 0.0,
+            "hrtf_l:Gain 3": 0.0,
+            "hrtf_l:Gain 4": 0.5617979004125045,
+            "hrtf_l:Gain 5": 0.5617979004125045,
+            "hrtf_r:Gain 1": 0.5617979004125045,
+            "hrtf_r:Gain 2": 0.0,
+            "hrtf_r:Gain 3": 0.0,
+            "hrtf_r:Gain 4": 0.5617979004125045,
+            "hrtf_r:Gain 5": 0.5617979004125045
+        }
+    },
+    "Laptop Speaker": {
+        "azimuth": 47.0,
+        "elevation": 0.0,
+        "graph": "chain",
+        "model": "Neumann KU100",
+        "params": {
+            "bigbass_l:cut_dry_lows": 1.0,
+            "bigbass_l:drive": 0.7,
+            "bigbass_l:loudness_db": 6.0,
+            "bigbass_l:mix": 0.55,
+            "bigbass_l:target_freq": 150.0,
+            "bigbass_r:cut_dry_lows": 1.0,
+            "bigbass_r:drive": 0.7,
+            "bigbass_r:loudness_db": 6.0,
+            "bigbass_r:mix": 0.55,
+            "bigbass_r:target_freq": 150.0,
+            "bigclarity_l:drive": 0.45,
+            "bigclarity_l:mix": 0.35,
+            "bigclarity_l:target_freq": 3500.0,
+            "bigclarity_r:drive": 0.45,
+            "bigclarity_r:mix": 0.35,
+            "bigclarity_r:target_freq": 3500.0,
+            "bigcross:amount": 0.0,
+            "bigcross:cutoff_hz": 700.0,
+            "bigcross:delay_us": 53.0,
+            "bigeq:1k": 0.0,
+            "bigeq:300": 0.0,
+            "bigeq:3k": 0.0,
+            "bigeq:6k": 0.0,
+            "bigeq:high": 0.0,
+            "bigeq:low": 0.0,
+            "bigloud:amount": 0.8,
+            "bigloud:ceiling_db": -1.0,
+            "bigloud:limiter": 1.0,
+            "bigloud:mix": 1.0,
+            "bigloud:release_ms": 10.0,
+            "bigspace:bass_keep_hz": 200.0,
+            "bigspace:mix": 1.0,
+            "bigspace:width": 1.2,
+            "hrtf_l:Gain 1": 0.5617979004125045,
+            "hrtf_l:Gain 2": 0.0,
+            "hrtf_l:Gain 3": 0.0,
+            "hrtf_l:Gain 4": 0.5617979004125045,
+            "hrtf_l:Gain 5": 0.5617979004125045,
+            "hrtf_r:Gain 1": 0.5617979004125045,
+            "hrtf_r:Gain 2": 0.0,
+            "hrtf_r:Gain 3": 0.0,
+            "hrtf_r:Gain 4": 0.5617979004125045,
+            "hrtf_r:Gain 5": 0.5617979004125045
+        }
+    },
+    "Studio Reference": {
+        "azimuth": 47.0,
+        "elevation": 0.0,
+        "graph": "chain",
+        "model": "Neumann KU100",
+        "params": {
+            "bigbass_l:cut_dry_lows": 0.0,
+            "bigbass_l:drive": 0.0,
+            "bigbass_l:loudness_db": 0.0,
+            "bigbass_l:mix": 0.0,
+            "bigbass_l:target_freq": 100.0,
+            "bigbass_r:cut_dry_lows": 0.0,
+            "bigbass_r:drive": 0.0,
+            "bigbass_r:loudness_db": 0.0,
+            "bigbass_r:mix": 0.0,
+            "bigbass_r:target_freq": 100.0,
+            "bigclarity_l:drive": 0.0,
+            "bigclarity_l:mix": 0.0,
+            "bigclarity_l:target_freq": 3500.0,
+            "bigclarity_r:drive": 0.0,
+            "bigclarity_r:mix": 0.0,
+            "bigclarity_r:target_freq": 3500.0,
+            "bigcross:amount": 0.0,
+            "bigcross:cutoff_hz": 700.0,
+            "bigcross:delay_us": 53.0,
+            "bigeq:1k": 0.0,
+            "bigeq:300": 0.0,
+            "bigeq:3k": 0.0,
+            "bigeq:6k": 0.0,
+            "bigeq:high": 0.0,
+            "bigeq:low": 0.0,
+            "bigloud:amount": 0.0,
+            "bigloud:ceiling_db": 0.0,
+            "bigloud:limiter": 0.0,
+            "bigloud:mix": 1.0,
+            "bigloud:release_ms": 10.0,
+            "bigspace:bass_keep_hz": 200.0,
+            "bigspace:mix": 0.0,
+            "bigspace:width": 1.0,
+            "hrtf_l:Gain 1": 1.0,
+            "hrtf_l:Gain 2": 0.0,
+            "hrtf_l:Gain 3": 0.0,
+            "hrtf_l:Gain 4": 0.0,
+            "hrtf_l:Gain 5": 0.0,
+            "hrtf_r:Gain 1": 1.0,
+            "hrtf_r:Gain 2": 0.0,
+            "hrtf_r:Gain 3": 0.0,
+            "hrtf_r:Gain 4": 0.0,
+            "hrtf_r:Gain 5": 0.0
+        }
+    },
+    "original": {
+        "graph": "original"
+    }
 }

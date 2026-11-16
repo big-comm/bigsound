@@ -8,8 +8,9 @@
 //! restarts.
 //!
 //! Voice cleanup choices go to WirePlumber in the [`METADATA`] metadata
-//! object, which `voice-cleanup.lua` reads when it links a stream; the
-//! script names the default sink there (see [`Nodes::listening_key`]).
+//! object, which `voice-cleanup.lua` reads when it links a stream;
+//! `processing.lua` tells there of the default sink and the profile
+//! Automático picks for it (see [`Nodes::listening`]).
 use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -210,23 +211,36 @@ pub fn entry_key(key: &str) -> String {
 
 pub const ENTRY_PREFIX: &str = "device.";
 
-/// The [`METADATA`] entry where `processing.lua` names the default sink by
-/// its key once its graph is applied: the sink's `node.name`, then `::` and
-/// the card's active Route, the one pipewire-pulse reports as its active
-/// port; absent while the default sink is no device.
-const LISTENING: &str = "listening";
+/// The [`DEVICES`] entry of what the person said of the output whose
+/// `node.name` follows: `{"headphone": <bool>, "recording": <bool>}`, which
+/// `processing.lua` reads when it picks the output's profile in Automático.
+pub const ANSWER_PREFIX: &str = "output.";
+
+/// The [`METADATA`] entry where `processing.lua` tells of the default sink
+/// once its graph is applied (see [`Listening`]); absent while the default
+/// sink is no device.
+pub const LISTENING: &str = "listening";
+
+/// What `processing.lua` tells of the default sink in [`LISTENING`].
+#[derive(Debug, Default, Deserialize, PartialEq)]
+pub struct Listening {
+    /// The sink's `node.name`, then `::` and the card's active Route, the
+    /// one pipewire-pulse reports as its active port.
+    pub key: String,
+    /// The graph its converter holds: `original` for none, `off` while
+    /// processing is off.
+    #[serde(default)]
+    pub graph: String,
+    /// The profile Automático picks for it; absent when no rule names one.
+    #[serde(default)]
+    pub automatic: Option<String>,
+}
 
 impl Nodes {
-    /// The key `processing.lua` gives the default sink (see [`LISTENING`]).
-    pub fn listening_key(&self) -> Option<String> {
-        #[derive(Deserialize)]
-        struct Listening {
-            key: String,
-        }
+    /// What `processing.lua` tells of the default sink (see [`LISTENING`]).
+    pub fn listening(&self) -> Option<Listening> {
         let value = self.metadata.as_ref()?.get(LISTENING)?;
-        serde_json::from_str::<Listening>(value)
-            .ok()
-            .map(|listening| listening.key)
+        serde_json::from_str(value).ok()
     }
 }
 
@@ -245,7 +259,8 @@ mod tests {
       {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
        "metadata":[{"subject":0,"key":"voice.stream.123","type":null,"value":1},
                    {"subject":0,"key":"listening","type":"Spa:String:JSON","value":
-                     {"key":"alsa_output.a::[Out] Headphones","description":"A","graph":"off"}},
+                     {"key":"alsa_output.a::[Out] Headphones","description":"A","graph":"off",
+                      "automatic":"Headphones"}},
                    {"subject":0,"key":"voice.program.Web Content","type":null,"value":"x y"},
                    {"subject":5,"key":"other","type":null,"value":1}]},
       {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
@@ -259,8 +274,12 @@ mod tests {
         let nodes = parse(DUMP.as_bytes()).unwrap();
         assert_eq!(nodes.leftover_switches, 1);
         assert_eq!(
-            nodes.listening_key().as_deref(),
-            Some("alsa_output.a::[Out] Headphones")
+            nodes.listening(),
+            Some(Listening {
+                key: "alsa_output.a::[Out] Headphones".into(),
+                graph: "off".into(),
+                automatic: Some("Headphones".into()),
+            })
         );
         let devices = nodes.devices.unwrap();
         assert_eq!(devices.len(), 2);

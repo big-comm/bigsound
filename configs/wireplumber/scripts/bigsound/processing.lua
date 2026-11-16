@@ -12,10 +12,20 @@
 --   device.<key> = { "graph": "chain" | "original" | "limiter",
 --                    "model": <head model>, "azimuth": <degrees>,
 --                    "elevation": <degrees>,
---                    "params": { "<node>:<control>": <value>, ... } }
+--                    "params": { "<node>:<control>": <value>, ... },
+--                    "chosen": true | "automatic": <profile> }
+--   output.<node.name> = { "headphone": <bool>, "recording": <bool> }
 --
 -- Until that state is loaded no converter is touched; the nodes seen before
 -- are handled once it is. Without the `enabled` entry processing is off.
+--
+-- Automático is decided here: an output plays the profile of the last
+-- rule of the "bigsound.rules" section that matches it, as the section
+-- "bigsound.profiles" renders it, unless its entry was chosen by the
+-- person ("chosen") or was written for the profile the rules pick now
+-- ("automatic"), which it plays instead. The `output.` entry says what the
+-- person told of the output: a headphone, or a device they record or
+-- stream with.
 --
 -- <key> names an output: its node.name, then "::" and the name of the
 -- Route its card plays it through
@@ -53,11 +63,13 @@
 -- "bigsound" metadata which output that is and what it holds:
 --
 --   listening = { "key": <key>, "description": <node.description>,
---                 "graph": <id> }
+--                 "graph": <id>, "automatic": <profile> }
 --
 -- where the id is the graph loaded, "<model>@<azimuth>,<elevation>" or
--- "limiter", "original" for none, or "off" while processing is off. The
--- entry is absent while the default sink is no ALSA or Bluetooth output.
+-- "limiter", "original" for none, or "off" while processing is off, and
+-- the profile is the one Automático picks for that output, whatever it
+-- plays. The entry is absent while the default sink is no ALSA or
+-- Bluetooth output.
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -73,6 +85,7 @@ log = Log.open_topic ("s-bigsound")
 local GRAPH_KEY = "audioconvert.filter-graph.100"
 local METADATA = "bigsound"
 local ENTRY = "device."
+local ANSWER = "output."
 -- The HRTF mixers' gains change in up to `steps` steps `interval` ms
 -- apart, one step per sixteenth of the largest change: a mode change takes
 -- them all, a small move of the amount none.
@@ -122,11 +135,20 @@ else
   log:warning ("no bigsound.limiter-graph section: Bluetooth outputs in Som original get the whole graph")
 end
 
+local rules = Conf.get_section_as_json ("bigsound.rules")
+if rules == nil then
+  log:warning ("no bigsound.rules section: an output without an entry gets the section's graph")
+end
+-- profile name → what an entry holds for it
+local bundled = Conf.get_section_as_json ("bigsound.profiles")
+bundled = bundled and bundled:parse () or {}
+
 -- What the daemon wrote; nil until it is loaded.
 local devices = nil
 -- serial → each output and canceller reference: its proxy, its node id,
 -- and for an output (`output` true) its node.name, node.description, the
--- bound id of its card, its card.profile.device and its key.
+-- bound id of its card, its card.profile.device, the name of the Route it
+-- plays through and its key.
 local nodes = {}
 -- serial → what a converter holds while it holds a graph of this script:
 -- the graph's id, the controls sent (`params`) and the entry's controls
@@ -284,9 +306,48 @@ local function route_of (source, output)
   return nil
 end
 
-local function key_of (source, output)
-  local route = route_of (source, output)
-  return route and (output.name .. "::" .. route) or output.name
+-- Read the Route `output` plays through, which names its key.
+local function follow_route (source, output)
+  output.route = route_of (source, output)
+  output.key = output.route and (output.name .. "::" .. output.route) or output.name
+end
+
+-- The profile Automático picks for `output` (see the top); nil when no
+-- rule names one.
+local function automatic_of (output)
+  if rules == nil then
+    return nil
+  end
+  local properties = output.proxy.properties:parse ()
+  properties ["route.name"] = output.route
+  local value = devices and devices:get (ANSWER .. output.name)
+  local said = value and Json.Raw (value):parse ()
+  if type (said) == "table" and said.recording == true then
+    properties ["bigsound.answer"] = "recording"
+  elseif type (said) == "table" and said.headphone == true then
+    properties ["bigsound.answer"] = "headphone"
+  end
+  local picked = nil
+  JsonUtils.match_rules (rules, properties, function (action, profile)
+    if action == "profile" then
+      picked = profile:parse ()
+    end
+    return true
+  end)
+  return type (picked) == "string" and picked or nil
+end
+
+-- What `output` plays: its entry while it has no `automatic` (the person
+-- chose it) or Automático still picks the profile it names, else
+-- Automático's pick as "bigsound.profiles" holds it.
+local function entry_of (output)
+  local automatic = automatic_of (output)
+  local value = devices:get (ENTRY .. output.key)
+  local entry = value and Json.Raw (value):parse ()
+  if type (entry) == "table" and (entry.automatic == nil or entry.automatic == automatic) then
+    return entry
+  end
+  return automatic and bundled [automatic]
 end
 
 -- The output that is the default sink, as default-nodes chose it; nil
@@ -382,8 +443,7 @@ local function apply (source, key, on)
   local entry = nil
   if on then
     local output = output_of (source, node)
-    local value = output and devices:get (ENTRY .. output.key)
-    entry = value and Json.Raw (value):parse ()
+    entry = output and entry_of (output)
   end
   local id = on and graph_id (entry) or nil
   if unseen [key] then
@@ -437,10 +497,11 @@ local function publish_listening (source)
       end
       graph = held [key] and held [key].graph or ORIGINAL
     end
-    wanted = { key = output.key, description = output.description, graph = graph }
+    wanted = { key = output.key, description = output.description, graph = graph,
+               automatic = automatic_of (output) }
   end
   if wanted.key == listening.key and wanted.description == listening.description
-      and wanted.graph == listening.graph then
+      and wanted.graph == listening.graph and wanted.automatic == listening.automatic then
     return
   end
   listening = wanted
@@ -527,7 +588,7 @@ changed ("route-changed", {
   local device = tostring (event:get_subject () ["bound-id"])
   for _, node in pairs (nodes) do
     if node.output and node.device == device then
-      node.key = key_of (source, node)
+      follow_route (source, node)
     end
   end
   sync (source)
@@ -566,7 +627,7 @@ changed ("node-added", { output ("node-added"), reference ("node-added") }, func
     node.description = properties ["node.description"] or node.name
     node.device = properties ["device.id"]
     node.profile_device = tonumber (properties ["card.profile.device"])
-    node.key = key_of (event:get_source (), node)
+    follow_route (event:get_source (), node)
   end
   nodes [key] = node
   unseen [key] = true

@@ -251,9 +251,10 @@ class Session(routing.AudioSession):
         self.start_daemon(name)
         wait_for(lambda: f'[{PIPE}]' in self.cli('status'), 'pipe device in use')
 
-    def entry(self, key):
-        """The entry of device `key` in bigsound-devices, as a dict; None without one."""
-        value = self.metadata(DEVICES).get('device.' + key)
+    def entry(self, key, prefix='device.'):
+        """The entry of device `key` in bigsound-devices, or with prefix 'output.'
+        what the person said of output `key`, as a dict; None without one."""
+        value = self.metadata(DEVICES).get(prefix + key)
         return json.loads(value) if isinstance(value, str) else value
 
     def listening(self):
@@ -504,8 +505,9 @@ def check_ports_without_daemon(s):
 
 def check_metadata_after_daemon(s):
     """WirePlumber starts after the daemon, then restarts, its state gone
-    each time: the daemon writes the on/off choice and every device's entry
-    once BigSound's metadata appears, with no Pulse event to wake it."""
+    each time: the daemon writes the on/off choice and the entry of the
+    device in use once BigSound's metadata appears, with no Pulse event to
+    wake it."""
     # The daemon's own pactl, which reports no event.
     quiet = s.tmp / 'quiet-pulse'
     quiet.mkdir()
@@ -517,7 +519,7 @@ def check_metadata_after_daemon(s):
     state = s.tmp / 'state/wireplumber' / DEVICES
 
     def written():
-        return s.metadata(DEVICES).get('enabled') is True and s.entry(NULL) and s.entry(PIPE)
+        return s.metadata(DEVICES).get('enabled') is True and s.entry(NULL)
 
     s.stop_daemon()
     s.stop_wireplumber()
@@ -536,7 +538,7 @@ def check_metadata_after_daemon(s):
     s.stop_daemon()
     s.start_daemon('daemon-after-metadata')
     wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
-    print('Metadata after the daemon: the daemon writes enabled and the entries once WirePlumber creates '
+    print('Metadata after the daemon: the daemon writes enabled and the entry in use once WirePlumber creates '
           'bigsound-devices, a second after the daemon starts and after a restart, with no Pulse event')
 
 
@@ -589,8 +591,66 @@ def check_controls_and_depth(s):
           'the angle snaps to the grid')
 
 
+# Outputs as PipeWire 1.6 names them, what else their node says, and the
+# profile Automático plays on them, from the specification of each bundled
+# profile's devices. USB_RECORDING is answered "recording" first.
+USB_RECORDING = 'alsa_output.usb-Generic_USB_Microphone-00.analog-stereo'
+AUTOMATIC = (
+    ('alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic.HiFi__Speaker__sink', 'device.api = alsa',
+     'Laptop Speaker'),
+    ('alsa_output.pci-0000_01_00.1.hdmi-stereo', 'device.api = alsa', 'HDMI / TV'),
+    ('bluez_output.00_1A_7D_DA_71_13.1', 'device.api = bluez5 device.form-factor = speaker', 'Bluetooth'),
+    ('bluez_output.00_1B_66_A1_B2_C3.1', 'device.api = bluez5 device.form-factor = headphone', 'Headphones'),
+    ('alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.pro-output-0',
+     'device.api = alsa device.bus = usb device.profile.name = pro-output-0 device.profile.pro = true', ORIGINAL),
+    (USB_RECORDING, 'device.api = alsa device.bus = usb', ORIGINAL),
+    ('alsa_output.platform-qa.analog-stereo', 'device.api = alsa', 'BigSound'),
+)
+
+
 def check_automatic(s):
+    """With the daemon stopped, processing.lua picks the profile of each
+    output by the rules of its configuration, the person's answer and the
+    socket in use included, and plays it from the profiles the configuration
+    holds; with the daemon, an answer changes what it plays."""
     cli = s.cli
+    bundled = {json.loads(p.read_text())['name']: p for p in (s.root / 'crates/daemon/data/profiles').glob('*.json')}
+    players = []
+    for name, props, _ in AUTOMATIC:
+        s.run('pw-cli', 'create-node', 'adapter',
+              '{ factory.name = support.null-audio-sink node.name = ' + name + ' media.class = Audio/Sink '
+              'audio.position = [ FL FR ] object.linger = true ' + props + ' }')
+        wait_for(lambda name=name: name in s.run('pactl', 'list', 'short', 'sinks'), name)
+        players.append(s.start(['pw-cat', '--playback', '--target', name, str(s.silence(600))], 'automatic-player'))
+    cli('device', 'recording', USB_RECORDING)
+    wait_for(lambda: s.entry(USB_RECORDING, 'output.') == {'headphone': False, 'recording': True},
+             'the answer written for processing.lua')
+    s.stop_daemon()
+    # The card with two sockets plays through its ALSA headphone socket
+    # since check_ports_without_daemon.
+    for name, _, expected in (*AUTOMATIC, (PORTS, '', 'Headphones')):
+        s.run('pactl', 'set-default-sink', name)
+        wait_for(lambda name=name, expected=expected: s.listening().get('key', '').split('::')[0] == name
+                 and s.listening().get('automatic') == expected, f'Automático picks {expected} for {name}')
+        if expected == ORIGINAL:
+            # PipeWire 1.6 reports the controls of a graph taken out of a
+            # converter until its next Props change.
+            assert s.listening().get('graph') == ORIGINAL, s.listening()
+        elif name != PORTS:
+            params = json.loads(bundled[expected].read_text())['params']
+            wait_for(lambda name=name, params=params: all(
+                abs(s.live_controls(name).get(internal, math.nan) - value) <= 1e-5 * max(1, abs(value))
+                for internal, value in routing.internal_controls(params).items()), f'{expected} on {name}')
+    for player in players:
+        player.terminate()
+        player.wait(timeout=5)
+    s.run('pactl', 'set-default-sink', NULL)
+    s.start_daemon('daemon-after-automatic')
+    wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
+    print(f'Automático without the daemon: {len(AUTOMATIC) + 1} outputs (laptop speaker, HDMI, Bluetooth speaker '
+          'and headphone, pro-audio interface, an output answered "recording", an unknown one, a headphone '
+          'socket) play the profile the rules pick')
+
     # Automático and the person's choice; the null device declares no
     # form factor, so Automático plays BigSound on it.
     assert 'choice: automatic' in cli('status')
@@ -599,11 +659,15 @@ def check_automatic(s):
     cli('profile', 'auto')
     assert cli('profile', 'active') == 'BigSound' and 'choice: automatic' in cli('status')
     cli('device', 'headphone', NULL)
-    assert cli('profile', 'active') == 'Headphones' and 'choice: automatic' in cli('status')
+    wait_for(lambda: cli('profile', 'active') == 'Headphones', 'Headphones on the output taken for a headphone')
+    assert 'choice: automatic' in cli('status') and s.listening().get('automatic') == 'Headphones'
     cli('device', 'unset', NULL)
-    assert cli('profile', 'active') == 'BigSound'
+    wait_for(lambda: cli('profile', 'active') == 'BigSound', 'BigSound once the answer is gone')
     for args in (('headphone', 'a\nb'), ('dismiss', '')):
         cli('device', *args, ok=False)
+    cli('device', 'unset', USB_RECORDING)
+    for name, _, _ in AUTOMATIC:
+        s.run('pw-cli', 'destroy', str(s.node(name)))
     print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
 
 

@@ -200,17 +200,37 @@ systemctl --user restart bigsound-daemon.service
 
 Só os arquivos `99-user-*.json` aparecem em **Meus presets**. Um perfil com
 outro nome de arquivo aparece em `bigsound profile list` e se aplica com
-`bigsound profile apply`, ou sozinho, pelos padrões descritos abaixo.
+`bigsound profile apply`.
 
-Um perfil com `match_patterns` é aplicado sozinho aos dispositivos cujo
-texto `<form-factor>@<sink>::<porta>` uma das expressões reconhece. Um
-dispositivo sem form factor usa `<sink>::<porta>`.
+## Regras do Automático
 
-Se mais de um perfil reconhece o dispositivo, vence o de maior `priority`, e
-o nome desempata em ordem alfabética. Os perfis incluídos usam prioridades
-negativas (Headphones −10, Bluetooth −20, HDMI / TV −30, Laptop Speaker
-−40). Assim, um perfil seu sem `priority` vence onde os dois reconhecem o
-dispositivo.
+Quem escolhe o perfil do Automático é o script do BigSound no WirePlumber,
+pelas regras da seção `bigsound.rules` de `80-bigsound.conf`, também com o
+serviço parado. Vale a última regra que reconhece a saída. Uma regra compara
+as propriedades do nó da saída (`node.name`, `device.api`,
+`device.form-factor`, `device.profile.pro`...), o nome do conector em uso
+(`route.name`) e o que você disse da saída (`bigsound.answer`, `headphone`
+ou `recording`). Um valor que começa com `~` é uma expressão regular POSIX
+estendida, e `null` reconhece uma propriedade ausente.
+
+Para mudar a escolha, acrescente regras num arquivo seu em
+`~/.config/wireplumber/wireplumber.conf.d/`, por exemplo
+`90-bigsound-regras.conf`, e reinicie o WirePlumber
+(`systemctl --user restart wireplumber`). As suas regras vêm depois das
+incluídas e vencem onde as duas reconhecem a saída:
+
+```text
+bigsound.rules = [
+    {
+        matches = [ { node.name = "~^alsa_output\\.usb-Minha_Caixa" } ]
+        actions = { profile = "Laptop Speaker" }
+    }
+]
+```
+
+Sem o serviço, o script toca os perfis incluídos, que a seção
+`bigsound.profiles` guarda. O campo `match_patterns` de perfis antigos é
+ignorado.
 
 ## Ajustes por dispositivo
 

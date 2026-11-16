@@ -45,15 +45,27 @@ passa pela cadeia.
   processamento desligado, ou num dispositivo em Som original, perde
   qualquer grafo que o PipeWire tenha guardado de antes. Depois de aplicar,
   o script diz nos metadados `bigsound`, em `listening`, qual é a saída
-  padrão, pela chave, e o grafo que ela tem.
+  padrão, pela chave, o grafo que ela tem e o perfil que o Automático
+  escolhe para ela.
+- **O Automático** é decidido pelo script, também com o serviço parado.
+  Cada saída toca o perfil da última regra da seção `bigsound.rules` que a
+  reconhece, pelas propriedades do nó, pela rota ativa e pelo que a pessoa
+  disse dela (fone, ou aparelho para gravar ou transmitir: a entrada
+  `output.<node.name>` de `bigsound-devices`). O perfil vem da seção
+  `bigsound.profiles`, que guarda cada perfil incluído como o serviço o
+  escreveria numa entrada; um teste do cargo confere as duas. Uma entrada
+  escolhida pela pessoa (`chosen`) vale sempre; uma escrita para o perfil
+  do Automático (`automatic`) vale enquanto as regras escolhem esse mesmo
+  perfil, e depois o script toca o perfil que as regras escolhem agora.
 - **bigsound-daemon** escreve `enabled` ao ligar ou desligar o
   processamento, e ao iniciar escreve o valor guardado em
   `~/.config/bigsound/enabled`. Só ele escreve em `bigsound-devices`. Ele
-  guarda os controles e os perfis, e escreve a entrada de cada dispositivo
-  presente ou lembrado (no máximo os 16 de `device-controls.json`, além
-  dos presentes): o grafo, o modelo de cabeça, o ângulo e o valor de cada
-  controle. O serviço não processa amostras nem escreve no conversor de
-  nenhum nó.
+  guarda os controles e os perfis, e escreve a entrada da saída padrão e
+  de cada dispositivo em que a pessoa deixou um ajuste ou uma escolha (no
+  máximo os 16 de `device-controls.json`): o grafo, o modelo de cabeça, o
+  ângulo, o valor de cada controle e se a pessoa escolheu o perfil. Para
+  a saída padrão, ele toma o perfil do Automático de `listening`. O
+  serviço não processa amostras nem escreve no conversor de nenhum nó.
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
@@ -77,7 +89,8 @@ perfil. A entrada da saída padrão leva os controles ao vivo; a das
 outras, os do seu próprio perfil, para o caso de um aplicativo tocar
 direto nelas. Sem o serviço, o script continua aplicando o que está nos
 metadados: um dispositivo que volta, ou um conector trocado, recebe a
-entrada que o serviço escreveu antes.
+entrada que o serviço escreveu antes, e um dispositivo nunca visto, o
+perfil que o Automático escolhe para ele.
 
 Um grafo carregado começa com os valores do texto da configuração. Por
 isso o script manda os controles da entrada numa segunda atualização dos
@@ -105,9 +118,10 @@ um dispositivo em Som original não receba a cadeia nem por um instante,
 nem quando volta com o serviço parado.
 
 O serviço recusa mudar os controles enquanto o dispositivo em uso está em
-Som original. O Automático escolhe Som
-original para uma placa no perfil pro-audio (`device.profile.pro` no nó) e
-para uma saída que a pessoa disse usar para gravar ou transmitir.
+Som original. As regras do Automático escolhem Som original para uma placa
+no perfil pro-audio (`device.profile.pro` no nó), a não ser que a pessoa
+tenha dito que é um fone, e para uma saída que a pessoa disse usar para
+gravar ou transmitir.
 
 ## A referência do cancelamento de eco
 
@@ -138,14 +152,17 @@ BigSound faz o roteamento com os seus próprios metadados.
 
 ## Nada roda enquanto nada muda
 
-O serviço reage aos eventos de `pactl -f json subscribe` e ao surgimento
+O serviço reage aos eventos de `pactl -f json subscribe`, ao surgimento
 dos metadados do BigSound, que `pw-metadata -l -m` informa quando o
-WirePlumber inicia depois do serviço ou reinicia, agrupados por 250 ms numa
-única reconciliação, e não tem temporizador. Ao iniciar, a primeira
-reconciliação espera até 10 s que o WirePlumber crie esses metadados. Cada
-reconciliação aplica o perfil do dispositivo padrão e confere, em
-`bigsound-devices`, a entrada de cada dispositivo e `enabled`; só escreve
-o que mudou. O script do WirePlumber reage às mudanças desses metadados,
+WirePlumber inicia depois do serviço ou reinicia, e às mudanças de
+`listening`, que `pw-metadata -n bigsound -m 0 listening` informa,
+agrupados por 250 ms numa única reconciliação, e não tem temporizador.
+Ao iniciar, a primeira reconciliação espera até 10 s que o WirePlumber
+crie esses metadados. Cada reconciliação aplica o perfil do dispositivo
+padrão, e o perfil novo que o Automático escolhe para ele quando a pessoa
+não escolheu um, e confere, em `bigsound-devices`, a entrada de cada
+dispositivo, o que a pessoa disse de cada saída e `enabled`; só escreve o
+que mudou. O script do WirePlumber reage às mudanças desses metadados,
 das rotas das placas e da saída padrão; o único temporizador dele é o dos
 passos dos ganhos da HRTF, que existe só enquanto eles mudam.
 
@@ -196,6 +213,6 @@ durar, e a retira quando ela acaba; clicar nela abre a janela.
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
-| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled` e a entrada de cada dispositivo |
+| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo e o que a pessoa disse de cada saída |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |

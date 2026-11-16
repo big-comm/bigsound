@@ -7,18 +7,22 @@
 //!
 //! - the controls in memory, as the source of truth;
 //! - the profiles directory of JSON files;
-//! - the events of `pactl -f json subscribe`, and BigSound's metadata
-//!   appearing as `pw-metadata -l -m` reports it, coalesced for 250 ms into
+//! - the events of `pactl -f json subscribe`, BigSound's metadata
+//!   appearing as `pw-metadata -l -m` reports it, and what the script tells
+//!   of the default sink (`pipewire::LISTENING`), coalesced for 250 ms into
 //!   one reconcile.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
 //! Bluetooth sink while processing is on, which the daemon writes into the
 //! `bigsound-devices` metadata (see `pipewire.rs`), and is the only writer
 //! of the graphs and their controls. The device processed for listening is
-//! the default sink, as the system sound menu sets it. Reconciling applies
-//! the profile of the default device and writes every device's entry, the
-//! graph and controls the script gives it (`reconcile::device_entry`): the
-//! live ones on the default device, its own profile on the others. A device
+//! the default sink, as the system sound menu sets it. The script picks
+//! the profile Automático plays on each device from its configuration's
+//! rules. Reconciling applies the profile of the default device, the
+//! remembered one or the script's pick, and writes the entry of every device
+//! the person left something on, the graph and controls the script gives it
+//! (`reconcile::choice_entry`): the live ones on the default device, its
+//! own profile on the others, and what the person said of each output. A device
 //! in Som original (`profiles::ORIGINAL`) gets no graph, or on Bluetooth the
 //! limiter alone. An echo canceller's reference stream holds the graph too,
 //! with the entry of the device it captures. Voice cleanup choices go to
@@ -128,7 +132,7 @@ mod state_files;
 mod voice;
 
 use anyhow::{Context, Result};
-use command::{follow_lines, tool};
+use command::{follow_lines, tool, Monitor};
 use interface::{announce_changes, BigSoundService};
 use service_inner::{lock, ServiceInner};
 use state_files::{save_adjustments_later, user_profiles_dir};
@@ -172,27 +176,53 @@ fn main() -> Result<()> {
     );
     follow_faults(&inner)?;
     let (events, received) = mpsc::channel();
+    // What processing.lua tells of the default sink, among it the profile
+    // Automático picks, changes after the daemon's own writes as well as
+    // after Pulse events. Its watch stays on the metadata object it found:
+    // a new one, once WirePlumber restarts, starts it again.
+    let listening = Arc::new(Monitor::default());
+    {
+        let listening = Arc::clone(&listening);
+        let told = events.clone();
+        spawn("bigsound-listening", move || {
+            follow_lines(
+                &listening,
+                || {
+                    let mut command = tool("pw-metadata");
+                    command.args(["-n", pipewire::METADATA, "-m", "0", pipewire::LISTENING]);
+                    command
+                },
+                |_| {
+                    let _ = told.send(());
+                },
+            )
+        })?;
+    }
     // BigSound's metadata appearing, when WirePlumber starts after the
     // daemon or again, is no Pulse event: the daemon writes it then.
     let appeared = events.clone();
     spawn("bigsound-metadata", move || {
         follow_lines(
+            &Monitor::default(),
             || {
                 let mut command = tool("pw-metadata");
                 command.args(["-l", "-m"]);
                 command
             },
             |line| {
-                if pipewire::found_metadata(line)
-                    .is_some_and(|name| pipewire::OWN_METADATA.contains(&name))
-                {
+                let name = pipewire::found_metadata(line);
+                if name.is_some_and(|name| pipewire::OWN_METADATA.contains(&name)) {
                     let _ = appeared.send(());
+                }
+                if name == Some(pipewire::METADATA) {
+                    listening.restart();
                 }
             },
         )
     })?;
     spawn("bigsound-pulse", move || {
         follow_lines(
+            &Monitor::default(),
             || {
                 let mut command = tool("pactl");
                 command.args(["-f", "json", "subscribe"]);
