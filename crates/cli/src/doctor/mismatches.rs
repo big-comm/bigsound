@@ -2,6 +2,7 @@
 //! BigSound's WirePlumber script applies to it from the `bigsound-devices`
 //! metadata, both as `pw-dump` shows them.
 
+use bigsound_core::metadata::{Caps, CAPS, DEVICES, ENTRY_PREFIX, METADATA};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
@@ -69,12 +70,12 @@ fn entry_params(dump: &[Value]) -> HashMap<String, serde_json::Map<String, Value
     let mut entries = HashMap::new();
     let devices = dump
         .iter()
-        .find(|object| object["props"]["metadata.name"] == "bigsound-devices");
+        .find(|object| object["props"]["metadata.name"] == DEVICES);
     let metadata = devices.and_then(|devices| devices["metadata"].as_array());
     for entry in metadata.into_iter().flatten() {
         let Some(key) = entry["key"]
             .as_str()
-            .and_then(|key| key.strip_prefix("device."))
+            .and_then(|key| key.strip_prefix(ENTRY_PREFIX))
         else {
             continue;
         };
@@ -90,22 +91,23 @@ fn entry_params(dump: &[Value]) -> HashMap<String, serde_json::Map<String, Value
 }
 
 /// What `processing.lua` holds the graph of each kind of output within,
-/// whatever its entry asks, by `device.api`: `max` and `min` by control, as
-/// it publishes them in the `bigsound` metadata; null before it does.
-fn device_caps(dump: &[Value]) -> Value {
+/// whatever its entry asks, by `device.api`, as it publishes them in the
+/// `bigsound` metadata; none before it does.
+fn device_caps(dump: &[Value]) -> HashMap<String, Caps> {
     let metadata = dump
         .iter()
-        .find(|object| object["props"]["metadata.name"] == "bigsound");
+        .find(|object| object["props"]["metadata.name"] == METADATA);
     let entries = metadata.and_then(|metadata| metadata["metadata"].as_array());
     let caps = entries
         .into_iter()
         .flatten()
-        .find(|entry| entry["subject"] == 0 && entry["key"] == "device-caps");
-    match caps.map(|caps| &caps["value"]) {
-        Some(Value::String(text)) => serde_json::from_str(text).unwrap_or(Value::Null),
-        Some(value) => value.clone(),
-        None => Value::Null,
-    }
+        .find(|entry| entry["subject"] == 0 && entry["key"] == CAPS);
+    let parsed = match caps.map(|caps| &caps["value"]) {
+        Some(Value::String(text)) => serde_json::from_str(text).ok(),
+        Some(value) => serde_json::from_value(value.clone()).ok(),
+        None => None,
+    };
+    parsed.unwrap_or_default()
 }
 
 /// The processed outputs whose graph reports controls that differ from
@@ -133,17 +135,12 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
         if live.is_empty() {
             continue;
         }
+        let api = props["device.api"].as_str().unwrap_or_default();
+        let bounds = caps.get(api).cloned().unwrap_or_default();
         let mut differing: Vec<String> = params
             .iter()
             .filter(|(control, wanted)| {
-                let bounds = &caps[props["device.api"].as_str().unwrap_or_default()];
-                let wanted = wanted.as_f64().unwrap_or(f64::NAN);
-                let wanted = bounds["max"][control]
-                    .as_f64()
-                    .map_or(wanted, |most| wanted.min(most));
-                let wanted = bounds["min"][control]
-                    .as_f64()
-                    .map_or(wanted, |least| wanted.max(least));
+                let wanted = bounds.hold(control, wanted.as_f64().unwrap_or(f64::NAN));
                 live.get(*control)
                     .is_none_or(|live| (live - wanted).abs() > 1e-5 * wanted.abs().max(1.0))
             })

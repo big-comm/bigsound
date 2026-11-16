@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+bigsound-core = { path = "../core" }
 clap.workspace = true
 ladspa-wrapper = { path = "../ladspa-wrapper" }
 libc = "0.2"
