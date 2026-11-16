@@ -45,8 +45,10 @@ pub trait GraphExtension {
 
     /// The connection is about to be dropped by its owner, while the server
     /// still answers: the last moment to undo what the extension changed on
-    /// it. [`GraphExtension::disconnected`] follows. Not called when there is
-    /// no connection at that moment.
+    /// it. What it writes here reaches the server before the connection
+    /// closes: the shutdown waits for a roundtrip, at most a second.
+    /// [`GraphExtension::disconnected`] follows. Not called when there is no
+    /// connection at that moment.
     fn shutting_down(&mut self, connected: &Connected<'_>);
 }
 

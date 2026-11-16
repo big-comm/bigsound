@@ -318,6 +318,11 @@ const RETRY_AT_MOST: Duration = Duration::from_secs(60);
 /// choice.
 const SOCKET_SWITCHES_IN: Duration = Duration::from_secs(10);
 
+/// How long a shutdown waits for the server to confirm the last writes: a
+/// roundtrip takes milliseconds, and a server that has not answered in this
+/// long is not going to.
+const LEAVING_AT_MOST: Duration = Duration::from_secs(1);
+
 /// One `pw_init` per process. `libpipewire` counts its initialisations, so the
 /// preview's copy of this and ours can both run.
 fn init_once() {
@@ -363,6 +368,8 @@ struct Building {
     choosing: Cell<Option<(GlobalId, i32, Instant)>>,
     /// The caller's own work on this thread, if it brought any.
     extension: RefCell<Option<Box<dyn GraphExtension>>>,
+    /// The sequence number of the roundtrip a shutdown waits for.
+    leaving: Cell<Option<i32>>,
 }
 
 impl Building {
@@ -505,6 +512,7 @@ impl Building {
             tone_done,
             choosing: Cell::new(None),
             extension: RefCell::new(extension),
+            leaving: Cell::new(None),
         }
     }
 
@@ -530,6 +538,7 @@ impl Building {
         self.registry.replace(None);
         self.dirty.set(false);
         self.choosing.set(None);
+        self.leaving.set(None);
     }
 }
 
@@ -621,6 +630,24 @@ fn stay_connected(
                 announced_unavailable = false;
                 retry = RETRY;
                 mainloop.run();
+                if stopping.get() {
+                    // A roundtrip before hanging up. The last writes (one
+                    // sent just before the drop, the extension undoing its
+                    // changes on the way out) are still queued in the
+                    // connection when the loop is left, and closing it lost
+                    // them: measured with an extension's last write, which
+                    // one more pass of the loop delivered only sometimes.
+                    // Bounded, for a server that stopped answering.
+                    let core = building.core.borrow().clone();
+                    if let Some(Ok(seq)) = core.map(|core| core.sync(0)) {
+                        building.leaving.set(Some(seq.seq()));
+                        let _ = redial
+                            .update_timer(Some(LEAVING_AT_MOST), None)
+                            .into_result();
+                        mainloop.run();
+                        let _ = redial.update_timer(None, None).into_result();
+                    }
+                }
                 drop(live);
             }
             Err(error) => {
@@ -679,7 +706,16 @@ fn connect(
         })
         .done({
             let building = building.clone();
-            move |_id, _seq| building.publish()
+            let mainloop = mainloop.clone();
+            move |_id, seq| {
+                // The roundtrip a shutdown waits for: everything before it
+                // has reached the server.
+                if building.leaving.get() == Some(seq.seq()) {
+                    mainloop.quit();
+                    return;
+                }
+                building.publish();
+            }
         })
         .error({
             let mainloop = mainloop.clone();

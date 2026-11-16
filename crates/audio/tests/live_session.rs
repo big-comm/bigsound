@@ -161,6 +161,7 @@ fn core_survives_pipewire_restart() {
     let (_player, player) = player_pinned(&audio, speakers, hdmi);
     let graph = player_unpinned(&audio, player, hdmi);
     extension_wires_and_points(&audio, &seen, player, speakers, hdmi);
+    extension_undoes_on_leaving(&audio, player, speakers, hdmi);
     let (_recorder, recorder, microphone) = recorder_named(&audio, &graph);
     recorder_moved(&audio, recorder, speakers, microphone);
     tone_on_one_channel(&audio, hdmi);
@@ -333,6 +334,49 @@ fn extension_wires_and_points(
     ask(Ask::Point {
         stream: player,
         at: None,
+    });
+    wait_for_graph(audio, "the player back on the default", |graph| {
+        !into(graph, speakers) && into(graph, hdmi)
+    });
+}
+
+/// An extension that moves one player to the speakers as its connection is
+/// dropped, and does nothing else.
+struct Leaving {
+    player: u32,
+}
+
+impl GraphExtension for Leaving {
+    fn settle(&mut self, _connected: &Connected<'_>) {}
+
+    fn command(&mut self, _connected: &Connected<'_>, _command: Box<dyn std::any::Any + Send>) {}
+
+    fn disconnected(&mut self) {}
+
+    fn shutting_down(&mut self, connected: &Connected<'_>) {
+        connected.set_target(self.player, Some("test_speakers"));
+    }
+}
+
+/// What an extension writes while its owner leaves reaches the server: the
+/// connection is not dropped with the write still queued in it.
+fn extension_undoes_on_leaving(audio: &AudioConnection, player: u32, speakers: u32, hdmi: u32) {
+    let leaving = AudioConnection::spawn_extended(TESTED, move || Leaving { player });
+    wait_for_graph(&leaving, "the second connection's reading", |graph| {
+        graph.node(player).is_some()
+    });
+    drop(leaving);
+    let into = |graph: &Graph, sink: u32| {
+        graph
+            .links_out_of(player)
+            .any(|link| link.input_node == sink)
+    };
+    wait_for_graph(audio, "the leaving extension's last write", |graph| {
+        into(graph, speakers) && !into(graph, hdmi)
+    });
+    audio.send(AudioCommand::PlayOn {
+        stream: player,
+        device: None,
     });
     wait_for_graph(audio, "the player back on the default", |graph| {
         !into(graph, speakers) && into(graph, hdmi)
