@@ -551,23 +551,48 @@ pub(super) fn hold_metadata(
 }
 
 /// The metadata carries `{"name":"alsa_output…"}` rather than a bare name.
+///
+/// **SPA JSON, not JSON.** The colon is optional there, and WirePlumber
+/// restores a chosen device as `{ "name""alsa_output…" }`, which a JSON parser
+/// refuses whole. So the key is found by hand and only the string after it is
+/// read as JSON, escapes included.
 fn named_in_json(value: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(value).ok()?;
-    Some(value.get("name")?.as_str()?.to_owned())
+    let (_, rest) = value.split_once("\"name\"")?;
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix(':').unwrap_or(rest);
+    serde_json::Deserializer::from_str(rest)
+        .into_iter::<String>()
+        .next()?
+        .ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::named_in_json;
 
-    /// The `default.audio.sink` metadata value as WirePlumber writes it, and one
-    /// cut short.
+    /// The default keys as WirePlumber writes them, in SPA JSON: the colon is
+    /// optional, as in `pw-metadata`'s print of a choice WirePlumber restored
+    /// at boot, and a name keeps JSON's escapes. One cut short is no name.
     #[test]
     fn default_name_from_metadata() {
-        assert_eq!(
-            named_in_json(r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#).as_deref(),
-            Some("alsa_output.pci-0000_00_1f.3.analog-stereo")
-        );
-        assert_eq!(named_in_json(r#"{"name":"cut"#), None);
+        let cases = [
+            (
+                r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#,
+                Some("alsa_output.pci-0000_00_1f.3.analog-stereo"),
+            ),
+            (
+                r#"{ "name""alsa_input.usb-Sonix.analog-stereo" }"#,
+                Some("alsa_input.usb-Sonix.analog-stereo"),
+            ),
+            (r#"{ "name": "a\"b" }"#, Some("a\"b")),
+            (r#"{"name":"back\\slash"}"#, Some("back\\slash")),
+            (r#"{"name":"tab\there"}"#, Some("tab\there")),
+            (r#"{ "name": "aé😀" }"#, Some("aé😀")),
+            (r#"{"name":"cut"#, None),
+            (r#"{"other":"x"}"#, None),
+        ];
+        for (value, name) in cases {
+            assert_eq!(named_in_json(value).as_deref(), name, "{value}");
+        }
     }
 }
