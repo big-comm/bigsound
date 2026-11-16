@@ -2,7 +2,7 @@
 //! BigSound's WirePlumber script applies to it from the `bigsound-devices`
 //! metadata, both as `pw-dump` shows them.
 
-use bigsound_core::metadata::{Caps, CAPS, DEVICES, ENTRY_PREFIX, METADATA};
+use bigsound_core::metadata::{Caps, Listening, CAPS, DEVICES, ENTRY_PREFIX, LISTENING, METADATA};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
@@ -90,24 +90,30 @@ fn entry_params(dump: &[Value]) -> HashMap<String, serde_json::Map<String, Value
     entries
 }
 
-/// What `processing.lua` holds the graph of each kind of output within,
-/// whatever its entry asks, by `device.api`, as it publishes them in the
-/// `bigsound` metadata; none before it does.
-fn device_caps(dump: &[Value]) -> HashMap<String, Caps> {
+/// The subject-0 entry `key` of the `bigsound` metadata, where
+/// `processing.lua` publishes; a value `pw-dump` shows as text is its JSON.
+fn published(dump: &[Value], key: &str) -> Option<Value> {
     let metadata = dump
         .iter()
         .find(|object| object["props"]["metadata.name"] == METADATA);
     let entries = metadata.and_then(|metadata| metadata["metadata"].as_array());
-    let caps = entries
+    let entry = entries
         .into_iter()
         .flatten()
-        .find(|entry| entry["subject"] == 0 && entry["key"] == CAPS);
-    let parsed = match caps.map(|caps| &caps["value"]) {
-        Some(Value::String(text)) => serde_json::from_str(text).ok(),
-        Some(value) => serde_json::from_value(value.clone()).ok(),
-        None => None,
-    };
-    parsed.unwrap_or_default()
+        .find(|entry| entry["subject"] == 0 && entry["key"] == key)?;
+    match &entry["value"] {
+        Value::String(text) => serde_json::from_str(text).ok(),
+        value => Some(value.clone()),
+    }
+}
+
+/// What `processing.lua` holds the graph of each kind of output within,
+/// whatever its entry asks, by `device.api`, as it publishes them; none
+/// before it does.
+fn device_caps(dump: &[Value]) -> HashMap<String, Caps> {
+    published(dump, CAPS)
+        .and_then(|caps| serde_json::from_value(caps).ok())
+        .unwrap_or_default()
 }
 
 /// The processed outputs whose graph reports controls that differ from
@@ -115,10 +121,14 @@ fn device_caps(dump: &[Value]) -> HashMap<String, Caps> {
 /// [`device_caps`]), beyond the f32 the plugins store, or lacks some, by
 /// `node.name`: the controls, sorted. An output whose graph reports no
 /// controls, which it does once it has run, or that has no entry with
-/// controls, is not judged.
+/// controls, is not judged; nor is the default sink while `processing.lua`
+/// tells its graph is taken out, since PipeWire 1.6.10 keeps the controls
+/// of that graph in Props until the next real change.
 pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
     let entries = entry_params(dump);
     let caps = device_caps(dump);
+    let listening: Option<Listening> =
+        published(dump, LISTENING).and_then(|listening| serde_json::from_value(listening).ok());
     let mut mismatched = BTreeMap::new();
     for node in dump {
         let props = &node["info"]["props"];
@@ -129,10 +139,12 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
             continue;
         };
         let live = graph_controls(node);
-        let Some(params) = entries.get(&route_key(dump, node, name)) else {
+        let key = route_key(dump, node, name);
+        let Some(params) = entries.get(&key) else {
             continue;
         };
-        if live.is_empty() {
+        let told = listening.as_ref().filter(|listening| listening.key == key);
+        if live.is_empty() || told.is_some_and(|listening| !listening.holds_graph()) {
             continue;
         }
         let api = props["device.api"].as_str().unwrap_or_default();
@@ -215,5 +227,45 @@ mod tests {
             vec!["bigbass_l:mix".to_string(), "bigloud:amount".to_string()],
         )]);
         assert_eq!(mismatches(&dump), wanted);
+    }
+
+    /// A pw-dump of output `alsa_output.card`, whose Props hold
+    /// `bigbass_l:mix` at 0.25 while its chosen entry asks for 0.9, and of
+    /// what `processing.lua` tells of it in `listening`.
+    fn told_dump(listening: Value) -> Vec<Value> {
+        serde_json::from_value(serde_json::json!([
+            {"type": "PipeWire:Interface:Node", "info": {"props": {
+                "node.name": "alsa_output.card", "media.class": "Audio/Sink",
+                "device.api": "alsa"},
+             "params": {"Props": [{"params": ["bigbass_l:mix", 0.25]}]}}},
+            {"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "bigsound-devices"},
+             "metadata": [{"subject": 0, "key": "device.alsa_output.card", "type": null,
+                "value": {"graph": "chain", "chosen": true, "params": {"bigbass_l:mix": 0.9}}}]},
+            {"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "bigsound"},
+             "metadata": [{"subject": 0, "key": "listening", "type": "Spa:String:JSON",
+                "value": listening}]}
+        ]))
+        .unwrap()
+    }
+
+    /// PipeWire 1.6.10 keeps the controls of a graph taken out of the
+    /// converter in its Props until the next real change: an output whose
+    /// graph `processing.lua` tells is none (Som original, processing off,
+    /// or no graph told) is not judged against its entry, while one that
+    /// holds a graph is.
+    #[test]
+    fn unloaded_graph_not_judged() {
+        let told = |graph: Option<&str>| {
+            let mut listening = serde_json::json!({"key": "alsa_output.card"});
+            if let Some(graph) = graph {
+                listening["graph"] = graph.into();
+            }
+            mismatches(&told_dump(listening))
+        };
+        for graph in [Some("original"), Some("off"), None] {
+            assert_eq!(told(graph), BTreeMap::new(), "{graph:?}");
+        }
+        let held = told(Some("Neumann KU100@47,0"));
+        assert_eq!(held["alsa_output.card"], ["bigbass_l:mix"]);
     }
 }

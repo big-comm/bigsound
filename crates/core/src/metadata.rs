@@ -170,6 +170,14 @@ pub struct Listening {
     pub automatic: Option<String>,
 }
 
+impl Listening {
+    /// Whether the sink's converter holds a graph: not while `graph` tells
+    /// Som original's none, processing off, or nothing.
+    pub fn holds_graph(&self) -> bool {
+        !matches!(self.graph.as_str(), "" | ORIGINAL_GRAPH | "off")
+    }
+}
+
 /// The [`METADATA`] entry where `processing.lua` publishes the
 /// configuration's `bigsound.device-caps`: by `device.api`, the [`Caps`]
 /// of the outputs.
