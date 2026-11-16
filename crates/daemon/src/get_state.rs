@@ -92,16 +92,11 @@ pub struct State {
     /// ask whether they record or stream with it.
     #[serde(with = "zbus::as_variant")]
     pub asks_recording: bool,
-    /// The device's graph reports BigSound's controls: it has run with
-    /// processing on.
+    /// BigSound's graph runs on the device: processing is on, BigSound's
+    /// WirePlumber script handles the device, a stream plays on it, and it
+    /// is not a wired output in Som original.
     #[serde(with = "zbus::as_variant")]
     pub live: bool,
-    /// The public controls the device's graph holds otherwise than
-    /// `parameters` (or what a Bluetooth device holds the limiter to),
-    /// sorted: those of a push that failed in the last reconcile. Empty
-    /// while the graph reports no controls (`live` false).
-    #[serde(with = "zbus::as_variant")]
-    pub mismatched_controls: Vec<String>,
     /// Voice cleanup, the first that holds: `not-loaded` (BigSound's
     /// WirePlumber configuration is not running), `missing` (no microphone
     /// app with the contract), `unavailable` (a filter request failed:
@@ -218,7 +213,6 @@ impl ServiceInner {
             asks_headphones,
             asks_recording,
             live: device.live,
-            mismatched_controls: device.mismatched_controls,
             voice: voice.state.to_string(),
             voice_error: voice.error,
             voice_model: filter

@@ -254,8 +254,6 @@ struct State {
     asks_recording: bool,
     #[serde(default, with = "zbus::as_variant")]
     live: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    mismatched_controls: Vec<String>,
     /// None from a daemon older than this client, which does not say.
     #[serde(default, with = "zbus::as_variant::optional")]
     configuration_loaded: Option<bool>,

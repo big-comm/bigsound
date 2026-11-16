@@ -2,48 +2,69 @@
 --
 -- Loads BigSound's filter graph (the "bigsound.filter-graph" section of
 -- 80-bigsound.conf) into the converter of every ALSA and Bluetooth output
--- while processing is on, and unloads it while it is off. The BigSound
--- daemon turns processing on and off in the "bigsound-devices" metadata
--- (subject 0), which only it writes and WirePlumber keeps in its state
--- directory across restarts:
+-- while processing is on, sets its controls, and unloads it while
+-- processing is off. No other program writes graphs or controls to these
+-- converters. What each output takes comes from the "bigsound-devices"
+-- metadata (subject 0), which only the BigSound daemon writes and
+-- WirePlumber keeps in its state directory across restarts:
 --
---   enabled = true | false
+--   enabled      = true | false
+--   device.<key> = { "graph": "chain" | "original" | "limiter",
+--                    "model": <head model>, "azimuth": <degrees>,
+--                    "elevation": <degrees>,
+--                    "params": { "<node>:<control>": <value>, ... } }
 --
 -- Until that state is loaded no converter is touched; the nodes seen before
--- are handled once it is. Without the entry processing is off.
+-- are handled once it is. Without the `enabled` entry processing is off.
+--
+-- <key> names an output: its node.name, then "::" and the name of the
+-- Route its card plays it through
+-- ("alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-headphones"),
+-- or the node.name alone when the card has no Route for it. pipewire-pulse
+-- names the same Route the sink's active port, so the key is the
+-- "<sink>::<active port>" a Pulse client builds; a jack switch on one sink
+-- changes it, and the output takes the entry of its new key.
+--
+-- "chain" is the section's graph holding the impulse responses of one head
+-- model (the "bigsound.hrtf-models" section, or "sofa:<sha256>" for a SOFA
+-- file the person loaded) at one speaker angle of "bigsound.hrtf-angles";
+-- another model or angle loads the graph again. A graph loaded starts from
+-- the controls in its text, so the entry's controls follow in a second
+-- update from the same callback: PipeWire drops controls sent in the update
+-- that loads the graph. After that only the controls that changed are sent,
+-- and the gains of the HRTF mixers move in steps (see CROSSFADE): a mixer
+-- whose gains jump clicks. "original" (Som original) leaves the converter
+-- without a graph and sends nothing to it; "limiter" loads the
+-- "bigsound.limiter-graph" section, BigLoud alone, which a Bluetooth output
+-- in Som original keeps for its codecs, with the controls of its text. An
+-- output without an entry gets the section's graph as it is.
 --
 -- An echo canceller's reference stream gets the graph as well: it captures
--- the output's monitor, which carries the sound before the output's graph,
+-- an output's monitor, which carries the sound before the output's graph,
 -- so without it the canceller subtracts an echo the speakers never played.
---
--- Each graph holds the impulse responses of one head model (the
--- "bigsound.hrtf-models" section, or a SOFA file the person loaded) at one
--- speaker angle of the "bigsound.hrtf-angles" section. The daemon names
--- them for a node in "bigsound-devices" as the model's name, "@", the
--- azimuth and the elevation ("KEMAR@30,15"), and this script answers in
--- the "bigsound" metadata once the graph holding them is loaded:
---
---   hrtf.model.<object.serial>  = <id>   in bigsound-devices; absent for
---                                        the graph of the section
---   hrtf.loaded.<object.serial> = <id>   in bigsound, written here
---
--- A graph loaded again starts from the controls of the section, which the
--- daemon sets once it sees the answer.
---
--- Two ids name no head model. "original" (Som original) leaves the
--- converter without a graph, so the node plays its sound as it comes;
--- "limiter" loads the "bigsound.limiter-graph" section, BigLoud alone,
--- which a Bluetooth output in Som original keeps for its codecs.
+-- It takes the entry of the output it is linked to, or of the default sink
+-- while it is linked to none (another filter's sink, or nothing yet).
 --
 -- PipeWire keeps a converter's graph when WirePlumber stops. A node seen
 -- for the first time while processing is off, or in Som original, has its
 -- graph taken out whether or not this script loaded one.
 --
--- Everything is tracked by object.serial, which PipeWire never reuses; a
--- removed node no longer knows its id. node.filter-graph.rules is not used:
--- WirePlumber 0.5.18 keys its rule state by proxy address and keeps it after
--- the node is removed, so a device that comes back at a reused address is
--- taken for one already handled and gets no graph.
+-- Once the default sink's graph is applied, the script tells in the
+-- "bigsound" metadata which output that is and what it holds:
+--
+--   listening = { "key": <key>, "description": <node.description>,
+--                 "graph": <id> }
+--
+-- where the id is the graph loaded, "<model>@<azimuth>,<elevation>" or
+-- "limiter", "original" for none, or "off" while processing is off. The
+-- entry is absent while the default sink is no ALSA or Bluetooth output.
+--
+-- Everything is tracked by object.serial, which PipeWire never reuses, and
+-- the node id is read when the node is added: a removed node no longer
+-- knows its id. node.filter-graph.rules is not used: WirePlumber 0.5.18
+-- keys its rule state by proxy address and keeps it after the node is
+-- removed, so a device that comes back at a reused address is taken for
+-- one already handled and gets no graph.
 
 log = Log.open_topic ("s-bigsound")
 
@@ -51,6 +72,11 @@ log = Log.open_topic ("s-bigsound")
 -- from 0, never replace it.
 local GRAPH_KEY = "audioconvert.filter-graph.100"
 local METADATA = "bigsound"
+local ENTRY = "device."
+-- The HRTF mixers' gains change in up to `steps` steps `interval` ms
+-- apart, one step per sixteenth of the largest change: a mode change takes
+-- them all, a small move of the amount none.
+local CROSSFADE = { controls = "^hrtf_[lr]:Gain %d$", steps = 16, interval = 15 }
 
 local section = Conf.get_section_as_json ("bigsound.filter-graph")
 if section == nil then
@@ -87,39 +113,62 @@ local template_files = models [1].hrir:gsub ("%p", "%%%0") .. "%-az%-?%d+%-el%-?
 -- id → graph, filled as graphs are asked for.
 local graphs = { [default_graph] = graph }
 
--- The ids of Som original: no graph at all, or the limiter alone.
 local ORIGINAL = "original"
+local LIMITER = "limiter"
 local limiter = Conf.get_section_as_json ("bigsound.limiter-graph")
 if limiter then
-  graphs ["limiter"] = limiter:to_string ()
+  graphs [LIMITER] = limiter:to_string ()
 else
   log:warning ("no bigsound.limiter-graph section: Bluetooth outputs in Som original get the whole graph")
 end
 
 -- What the daemon wrote; nil until it is loaded.
 local devices = nil
--- serial → node of each output and canceller reference
+-- serial → each output and canceller reference: its proxy, its node id,
+-- and for an output (`output` true) its node.name, node.description, the
+-- bound id of its card, its card.profile.device and its key.
 local nodes = {}
+-- serial → what a converter holds while it holds a graph of this script:
+-- the graph's id, the controls sent (`params`) and the entry's controls
+-- last asked for (`target`).
+local held = {}
+-- serial → the timeout of a crossfade running on that node
+local fades = {}
 -- serials of the nodes not handled since they were seen
 local unseen = {}
--- serial → id of the impulse responses of the graph each node holds
-local loaded = {}
+-- what `listening` holds, as its fields
+local listening = {}
 
 -- The event carries it after the node is gone; the node itself may not.
 local function serial (event)
   return event:get_properties () ["object.serial"]
 end
 
-local function set_graph (node, value)
-  node:set_params ("Props", Pod.Object {
+local function set_props (proxy, values)
+  proxy:set_params ("Props", Pod.Object {
     "Spa:Pod:Object:Param:Props", "Props",
-    params = Pod.Struct { GRAPH_KEY, value }
+    params = Pod.Struct (values)
   })
 end
 
-local function metadata (source)
+local function set_graph (proxy, value)
+  set_props (proxy, { GRAPH_KEY, value })
+end
+
+-- Send the controls in `params` (name → value) to every graph in the
+-- converter.
+local function set_controls (proxy, params)
+  local values = {}
+  for name, value in pairs (params) do
+    table.insert (values, name)
+    table.insert (values, value)
+  end
+  set_props (proxy, values)
+end
+
+local function metadata (source, name)
   return source:call ("get-object-manager", "metadata"):lookup {
-    Constraint { "metadata.name", "=", METADATA },
+    Constraint { "metadata.name", "=", name },
   }
 end
 
@@ -166,54 +215,250 @@ local function graph_of (id)
   return graphs [id]
 end
 
--- The graph the daemon names for node `key`, else the section's.
-local function graph_id_of (key)
-  local id = devices:get ("hrtf.model." .. key)
-  if id == nil or id == ORIGINAL or graph_of (id) then
-    return id or default_graph
+-- The graph `entry` names: an id of graph_of, ORIGINAL for none, or the
+-- section's for no entry or one naming a model or angle unknown here.
+local function graph_id (entry)
+  if entry == nil then
+    return default_graph
+  elseif entry.graph == ORIGINAL or entry.graph == LIMITER and graphs [LIMITER] then
+    return entry.graph
   end
-  log:warning ("unknown head model or angle '" .. id .. "': loading the first")
+  local azimuth = math.tointeger (entry.azimuth)
+  local elevation = math.tointeger (entry.elevation)
+  if entry.graph == "chain" and type (entry.model) == "string" and azimuth and elevation then
+    local id = entry.model .. "@" .. azimuth .. "," .. elevation
+    if graph_of (id) then
+      return id
+    end
+  end
+  log:warning ("unknown graph, head model or angle in an entry: loading the first")
   return default_graph
 end
 
-local function sync (source)
-  if devices == nil then
+-- The controls of `entry`, name → number.
+local function params_of (entry)
+  local params = {}
+  if entry and type (entry.params) == "table" then
+    for name, value in pairs (entry.params) do
+      if type (name) == "string" and type (value) == "number" then
+        params [name] = value
+      end
+    end
+  end
+  return params
+end
+
+local function same (a, b)
+  for name, value in pairs (a) do
+    if b [name] ~= value then
+      return false
+    end
+  end
+  for name in pairs (b) do
+    if a [name] == nil then
+      return false
+    end
+  end
+  return true
+end
+
+-- The Route of `output`'s card that plays it: the one on its
+-- card.profile.device, as pipewire-pulse picks the active port.
+local function route_of (source, output)
+  if output.device == nil or output.profile_device == nil then
+    return nil
+  end
+  local device = source:call ("get-object-manager", "device"):lookup {
+    Constraint { "bound-id", "=", output.device, type = "gobject" },
+  }
+  if device == nil then
+    return nil
+  end
+  for param in device:iterate_params ("Route") do
+    local route = param:parse ()
+    if route.pod_type == "Object" and route.object_id == "Route"
+        and route.properties.device == output.profile_device then
+      return route.properties.name
+    end
+  end
+  return nil
+end
+
+local function key_of (source, output)
+  local route = route_of (source, output)
+  return route and (output.name .. "::" .. route) or output.name
+end
+
+-- The output that is the default sink, as default-nodes chose it; nil
+-- while it is none of them.
+local function default_output (source)
+  local default = metadata (source, "default")
+  local value = default and default:find (0, "default.audio.sink")
+  local name = value and Json.Raw (value):parse ().name
+  for _, node in pairs (nodes) do
+    if node.output and node.name == name then
+      return node
+    end
+  end
+  return nil
+end
+
+-- The output whose entry the node `node` plays: itself, or for a canceller
+-- reference the output it is linked to, else the default sink.
+local function output_of (source, node)
+  if node.output then
+    return node
+  end
+  local link = source:call ("get-object-manager", "link"):lookup {
+    Constraint { "link.input.node", "=", tostring (node.id), type = "pw-global" },
+  }
+  local peer = link and tonumber (link.properties ["link.output.node"])
+  for _, output in pairs (nodes) do
+    if output.output and output.id == peer then
+      return output
+    end
+  end
+  return default_output (source)
+end
+
+local function stop_fade (key)
+  if fades [key] then
+    fades [key]:destroy ()
+    fades [key] = nil
+  end
+end
+
+-- Send the controls of `params` that the graph `key` holds otherwise:
+-- the HRTF mixers' gains in steps (see CROSSFADE), after the others.
+local function change (key, params)
+  local proxy, now = nodes [key].proxy, held [key]
+  if same (params, now.target) then
     return
   end
-  local on = devices:get ("enabled") == "true"
-  local meta = metadata (source)
-  for key, node in pairs (nodes) do
-    local id = graph_id_of (key)
-    if unseen [key] then
-      unseen [key] = nil
-      if not on or id == ORIGINAL then
-        log:info (node, "taking out any graph left in the converter")
-        set_graph (node, Pod.None ())
-      end
-    end
-    if on and loaded [key] ~= id then
-      if id ~= ORIGINAL then
-        log:info (node, "loading the BigSound graph '" .. id .. "'")
-        set_graph (node, graphs [id])
-      elseif loaded [key] then
-        log:info (node, "Som original: unloading the BigSound graph")
-        set_graph (node, Pod.None ())
-      end
-      loaded [key] = id
-      if meta then
-        meta:set (0, "hrtf.loaded." .. key, "Spa:String", id)
-      end
-    elseif not on and loaded [key] then
-      if loaded [key] ~= ORIGINAL then
-        log:info (node, "unloading the BigSound graph")
-        set_graph (node, Pod.None ())
-      end
-      loaded [key] = nil
-      if meta then
-        meta:set (0, "hrtf.loaded." .. key, nil, nil)
-      end
+  now.target = params
+  stop_fade (key)
+  local at_once, fading, largest = {}, {}, 0
+  for name, value in pairs (params) do
+    local from = now.params [name]
+    if from ~= nil and from ~= value and name:find (CROSSFADE.controls) then
+      fading [name] = { from = from, to = value }
+      largest = math.max (largest, math.abs (value - from))
+    elseif from ~= value then
+      at_once [name] = value
+      now.params [name] = value
     end
   end
+  if next (at_once) then
+    set_controls (proxy, at_once)
+  end
+  local steps = math.min (CROSSFADE.steps, math.ceil (largest * CROSSFADE.steps))
+  local step = 0
+  local function advance ()
+    step = step + 1
+    local values = {}
+    for name, fade in pairs (fading) do
+      values [name] = step == steps and fade.to or fade.from + (fade.to - fade.from) * step / steps
+      now.params [name] = values [name]
+    end
+    set_controls (proxy, values)
+    if step < steps then
+      return true
+    end
+    fades [key] = nil
+    return false
+  end
+  if next (fading) then
+    advance ()
+    if step < steps then
+      fades [key] = Core.timeout_add (CROSSFADE.interval, advance)
+    end
+  end
+end
+
+-- Bring the converter of node `key` in line with its entry while
+-- processing is `on`.
+local function apply (source, key, on)
+  local node = nodes [key]
+  local entry = nil
+  if on then
+    local output = output_of (source, node)
+    local value = output and devices:get (ENTRY .. output.key)
+    entry = value and Json.Raw (value):parse ()
+  end
+  local id = on and graph_id (entry) or nil
+  if unseen [key] then
+    unseen [key] = nil
+    if id == nil or id == ORIGINAL then
+      log:info (node.proxy, "taking out any graph left in the converter")
+      set_graph (node.proxy, Pod.None ())
+    end
+  end
+  if id == nil or id == ORIGINAL then
+    if held [key] then
+      log:info (node.proxy, "unloading the BigSound graph")
+      stop_fade (key)
+      set_graph (node.proxy, Pod.None ())
+      held [key] = nil
+    end
+  elseif held [key] == nil or held [key].graph ~= id then
+    log:info (node.proxy, "loading the BigSound graph '" .. id .. "'")
+    stop_fade (key)
+    set_graph (node.proxy, graphs [id])
+    local params = params_of (entry)
+    if next (params) then
+      set_controls (node.proxy, params)
+    end
+    local sent = {}
+    for name, value in pairs (params) do
+      sent [name] = value
+    end
+    held [key] = { graph = id, params = sent, target = params }
+  else
+    change (key, params_of (entry))
+  end
+end
+
+-- Write `listening` when what it says changed.
+local function publish_listening (source)
+  local meta = metadata (source, METADATA)
+  if meta == nil then
+    return
+  end
+  local wanted = {}
+  local output = default_output (source)
+  if output then
+    local graph = "off"
+    if devices and devices:get ("enabled") == "true" then
+      local key = nil
+      for serial, node in pairs (nodes) do
+        if node == output then
+          key = serial
+        end
+      end
+      graph = held [key] and held [key].graph or ORIGINAL
+    end
+    wanted = { key = output.key, description = output.description, graph = graph }
+  end
+  if wanted.key == listening.key and wanted.description == listening.description
+      and wanted.graph == listening.graph then
+    return
+  end
+  listening = wanted
+  if wanted.key == nil then
+    meta:set (0, "listening", nil, nil)
+  else
+    meta:set (0, "listening", "Spa:String:JSON", Json.Object (wanted):to_string ())
+  end
+end
+
+local function sync (source)
+  if devices ~= nil then
+    local on = devices:get ("enabled") == "true"
+    for key in pairs (nodes) do
+      apply (source, key, on)
+    end
+  end
+  publish_listening (source)
 end
 
 local state = StateMetadata ("bigsound-devices")
@@ -230,18 +475,63 @@ state:activate (Features.ALL, function (_, e)
   end
 end)
 
-SimpleEventHook {
-  name = "bigsound/devices-changed",
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "=", "metadata-changed" },
-      Constraint { "metadata.name", "=", "bigsound-devices" },
-    },
+local function changed (name, interests, execute)
+  SimpleEventHook {
+    name = "bigsound/" .. name,
+    interests = interests,
+    execute = execute or function (event)
+      sync (event:get_source ())
+    end
+  }:register ()
+end
+
+changed ("devices-changed", {
+  EventInterest {
+    Constraint { "event.type", "=", "metadata-changed" },
+    Constraint { "metadata.name", "=", "bigsound-devices" },
   },
-  execute = function (event)
-    sync (event:get_source ())
+})
+
+changed ("default-sink-changed", {
+  EventInterest {
+    Constraint { "event.type", "=", "metadata-changed" },
+    Constraint { "metadata.name", "=", "default" },
+    Constraint { "event.subject.key", "=", "default.audio.sink" },
+  },
+})
+
+-- A link into a canceller reference picks the output whose entry it plays.
+changed ("reference-linked", {
+  EventInterest {
+    Constraint { "event.type", "c", "link-added", "link-removed" },
+  },
+}, function (event)
+  local input = tonumber (event:get_properties () ["link.input.node"])
+  for _, node in pairs (nodes) do
+    if not node.output and node.id == input then
+      sync (event:get_source ())
+      return
+    end
   end
-}:register ()
+end)
+
+-- A Route switched on a card: a jack plugged in, or the person picking
+-- another port, gives the output it plays another key.
+changed ("route-changed", {
+  EventInterest {
+    Constraint { "event.type", "=", "device-params-changed" },
+    Constraint { "event.subject.param-id", "=", "Route" },
+  },
+}, function (event)
+  local source = event:get_source ()
+  local device = tostring (event:get_subject () ["bound-id"])
+  for _, node in pairs (nodes) do
+    if node.output and node.device == device then
+      node.key = key_of (source, node)
+    end
+  end
+  sync (source)
+end)
 
 -- device.api is set by the ALSA and BlueZ device plugins; virtual sinks
 -- (filters, loopbacks, network and pipe sinks) have none.
@@ -265,30 +555,29 @@ local function reference (event_type)
   }
 end
 
-SimpleEventHook {
-  name = "bigsound/node-added",
-  interests = { output ("node-added"), reference ("node-added") },
-  execute = function (event)
-    local key = serial (event)
-    nodes [key] = event:get_subject ()
-    unseen [key] = true
-    sync (event:get_source ())
+changed ("node-added", { output ("node-added"), reference ("node-added") }, function (event)
+  local key = serial (event)
+  local properties = event:get_properties ()
+  local proxy = event:get_subject ()
+  local node = { proxy = proxy, id = proxy ["bound-id"] }
+  if properties ["media.class"] == "Audio/Sink" then
+    node.output = true
+    node.name = properties ["node.name"]
+    node.description = properties ["node.description"] or node.name
+    node.device = properties ["device.id"]
+    node.profile_device = tonumber (properties ["card.profile.device"])
+    node.key = key_of (event:get_source (), node)
   end
-}:register ()
+  nodes [key] = node
+  unseen [key] = true
+  sync (event:get_source ())
+end)
 
-SimpleEventHook {
-  name = "bigsound/node-removed",
-  interests = { output ("node-removed"), reference ("node-removed") },
-  execute = function (event)
-    local key = serial (event)
-    nodes [key] = nil
-    unseen [key] = nil
-    if loaded [key] then
-      loaded [key] = nil
-      local meta = metadata (event:get_source ())
-      if meta then
-        meta:set (0, "hrtf.loaded." .. key, nil, nil)
-      end
-    end
-  end
-}:register ()
+changed ("node-removed", { output ("node-removed"), reference ("node-removed") }, function (event)
+  local key = serial (event)
+  stop_fade (key)
+  nodes [key] = nil
+  unseen [key] = nil
+  held [key] = nil
+  sync (event:get_source ())
+end)

@@ -325,11 +325,12 @@ class AudioSession:
         self.env.update(env)
         write_dropin(self.config, tmp / 'data', target, root)
 
-    def start(self, args, name):
-        """Start `args` in the session, its output appended to `name`.log."""
+    def start(self, args, name, env=None):
+        """Start `args` in the session, its output appended to `name`.log;
+        `env` in place of the session's environment."""
         log = open(self.tmp / (name + '.log'), 'ab')
         self.logs.append(log)
-        proc = subprocess.Popen(args, env=self.env, stdout=log, stderr=log)
+        proc = subprocess.Popen(args, env=env or self.env, stdout=log, stderr=log)
         self.children.append(proc)
         return proc
 
@@ -343,6 +344,15 @@ class AudioSession:
         if ok and result.returncode:
             raise AssertionError(f'{args} failed: {result.stderr[-1500:]}')
         return result.stdout
+
+    def start_daemon(self, name='daemon'):
+        """The daemon, once it answers on D-Bus; its output goes to `name`.log."""
+        self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
+        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
+
+    def stop_daemon(self):
+        self.daemon.terminate()
+        self.daemon.wait(timeout=5)
 
     def node_objects(self):
         try:
@@ -479,14 +489,6 @@ class Machine(AudioSession):
         self.app.terminate()
         self.app.wait(timeout=5)
         wait_for(lambda: 'test-app' not in self.nodes(), 'application stream gone')
-
-    def start_daemon(self):
-        self.daemon = self.start([str(self.target / 'bigsound-daemon')], 'daemon')
-        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
-
-    def stop_daemon(self):
-        self.daemon.terminate()
-        self.daemon.wait(timeout=5)
 
     def close(self):
         if self.microphone_state.exists():

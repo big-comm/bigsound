@@ -3,10 +3,9 @@
 # chooses stays the output. scripts/bigsound/processing.lua loads the graph
 # below into each output's converter, and into an echo canceller's
 # reference stream, while the "enabled" key of the "bigsound-devices"
-# metadata is true. The daemon writes that key to turn processing on and
-# off, and sets the controls of each graph through the output's Props. An
-# output in Som original gets no graph, or on Bluetooth the limiter graph
-# at the end of this file.
+# metadata is true, and sets each graph's controls from the output's entry
+# in that metadata, which the daemon writes. An output in Som original
+# gets no graph, or on Bluetooth the limiter graph at the end of this file.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
@@ -253,8 +252,8 @@ bigsound.filter-graph = {
         }
         # Mixer inputs: 1 dry, 2-3 natural from the left and right
         # speaker, 4-5 intense. Unused inputs have gain 0, which
-        # the mixer skips; the daemon sets the gains of a mode and an
-        # amount. A graph starts in the intense mode at half the amount,
+        # the mixer skips; a device's entry holds the gains of a mode and
+        # an amount. A graph starts in the intense mode at half the amount,
         # the default.
         {
             type    = builtin
@@ -351,8 +350,8 @@ bigsound.filter-graph = {
 
 # Som original on a Bluetooth output: BigLoud alone, the compressor at
 # unity and the limiter on at -1.5 dBTP, below where SBC, aptX and AAC
-# clip. It adds the limiter's 1.6 ms of lookahead and nothing else; the
-# daemon sets none of these controls. Other outputs in Som original get no
+# clip. It adds the limiter's 1.6 ms of lookahead and nothing else; no
+# entry sets these controls. Other outputs in Som original get no
 # graph at all.
 bigsound.limiter-graph = {
     nodes = [

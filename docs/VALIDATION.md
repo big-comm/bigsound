@@ -85,13 +85,14 @@ the app's chain, and choosing the filter sink in the sound menu leaves the
 speakers the default.
 
 The daemon does nothing while nothing changes: it reacts to
-`pactl -f json subscribe` events and has no timer. To check, run the
+`pactl -f json subscribe` events and to BigSound's metadata appearing in
+`pw-metadata -l -m`, and has no timer. To check, run the
 daemon under `strace -f -e trace=execve,clone,clone3` in a private session
 and leave it idle for 60 s: no process is spawned. With the voice cleanup
-stand-in installed and nothing playing, the daemon's seven threads made no
+stand-in installed and nothing playing, the daemon's threads made no
 context switch in 60 s. The voice thread waits only while the filter's
-five-second hold runs, and the reconcile thread retries for at most 15 s
-when it starts before WirePlumber has created BigSound's metadata.
+five-second hold runs. BigSound's WirePlumber script runs a timer only
+while it steps the HRTF gains of a mode change.
 
 ## What each layer establishes
 
@@ -103,7 +104,7 @@ when it starts before WirePlumber has created BigSound's metadata.
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the KEMAR switch (graph loaded again with its controls back, kept across a daemon restart, carried by a preset), a SOFA file loaded, refused when damaged and carried by an exported preset (with `BIGSOUND_SADIE_DIR`), BigEq's live response, Som original (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, the limiter alone on a Bluetooth output, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
+| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with the daemon stopped, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back with the daemon down playing KEMAR, kept across a daemon restart, carried by a preset), a SOFA file loaded, refused when damaged and carried by an exported preset (with `BIGSOUND_SADIE_DIR`), BigEq's live response, Som original (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts with the daemon down, the limiter alone on a Bluetooth output, also when it comes back with the daemon down, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
 | Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Som original with no graph while it plays, a USB microphone asked once whether it records and played in Som original on the answer, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
@@ -131,11 +132,11 @@ steady play.
 
 Measured by `scripts/test-session.py` in a private session (PipeWire
 1.6.10, WirePlumber 0.5.18) on the pipe device, with a 441 Hz tone
-playing: the daemon saw WirePlumber answer for Som original 0.09 s after
-`profile apply original`, and for the whole graph 0.10 s after
-`profile apply BigSound`. Across both switches the output held one run of
-silence of 89 ms and one of 2 ms. A device in Som original adds no delay:
-its converter holds no graph. On Bluetooth the limiter graph adds the
+playing: the converter held no graph 0.06 s after `profile apply
+original`, and the whole graph again 0.06 s after `profile apply
+BigSound`. Across both switches the output held one run of silence of 46
+to 89 ms and one of 2 ms. A device in Som original adds no delay: its
+converter holds no graph. On Bluetooth the limiter graph adds the
 limiter's 77 samples at 48 kHz.
 
 ## Echo canceller reference
@@ -189,8 +190,11 @@ cannot alias. Every control of the six Rust modules ramps over 20 ms, except
 BigLoud's `release_ms`, a time constant: a new release changes how fast the
 gain recovers from where it is, so the gain never steps. BigEq
 recomputes its coefficients every 8 samples while a gain ramps and keeps
-the filter state. PipeWire's mixer takes a new gain at once, so the daemon
-crossfades an HRTF mode change in 16 steps. Crossfeed is first-order
+the filter state. PipeWire's mixer takes a new gain at once, so BigSound's
+WirePlumber script crossfades an HRTF mode change in 16 steps 15 ms apart:
+under a 200 Hz tone at -12 dBFS with every other module neutral, the peak
+second difference of the output across four mode changes is 0.031 to 0.036, and 0.20
+with the gains set at once. Crossfeed is first-order
 stereo filtering plus 0–300 µs of extra delay, without Atmos decoding or
 head tracking.
 
@@ -502,6 +506,8 @@ screen-reader review, hardware testing or complete GUI fault injection.
 
 ## Profile writes
 
-A profile reaches a device graph in one `Props` update. When `pw-cli` reports
-an error, the daemon keeps the confirmed controls and profile; the session
-test injects such a failure for a control and for a profile.
+A profile reaches a device graph in one write of the device's entry in the
+`bigsound-devices` metadata, which BigSound's WirePlumber script applies.
+When `pw-metadata` fails, the daemon keeps the confirmed controls and
+profile; the session test injects such a failure for a control and for a
+profile.

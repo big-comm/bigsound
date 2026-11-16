@@ -41,6 +41,10 @@ ORIGINAL = 'original'
 # What the daemon tells processing.lua, kept by WirePlumber across its restarts.
 DEVICES = 'bigsound-devices'
 BANDS = ('low', '300', '1k', '3k', '6k', 'high')
+# The sharpest bend, in full scale, a mode change may give the tone of
+# check_mode_crossfade: a step of processing.lua's crossfade bends it by
+# less than half of this, gains set at once by more than twice.
+CROSSFADE_BEND = .08
 
 
 class Pipe:
@@ -162,26 +166,27 @@ class Session(routing.AudioSession):
             shutil.copy(profile, self.profiles)
         self.adjusted = self.config / 'bigsound/device-controls.json'
         # Set by boot and check_profiles.
-        self.pipewire = self.pipe = self.daemon = self.expected = None
+        self.pipewire = self.pipe = self.pipe_module = self.daemon = self.expected = None
         # An impulse on the left at 0.5 s, one on the right at 1 s, of
         # 8192/32768 each.
         impulses = array.array('h', bytes(4 * 72000))
         impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
         self.impulses = write_wav(tmp / 'impulses.wav', impulses.tobytes())
-        # Fail the next control write while the flag exists, then delegate
-        # every other command to the real tool.
-        real_pw_cli = shutil.which('pw-cli')
-        assert real_pw_cli
+        # Fail the next write of a device's entry while the flag exists, then
+        # delegate every other command to the real tool.
+        real_pw_metadata = shutil.which('pw-metadata')
+        assert real_pw_metadata
         tools = tmp / 'tools'
         tools.mkdir()
         self.fail_write = tmp / 'fail-next-write'
-        wrapper = tools / 'pw-cli'
+        wrapper = tools / 'pw-metadata'
         wrapper.write_text('#!' + sys.executable + '\n' +
             'import os,sys\nfrom pathlib import Path\n' +
             'flag=Path(' + repr(str(self.fail_write)) + ')\n' +
-            "if len(sys.argv)>4 and sys.argv[1]=='set-param' and sys.argv[3]=='Props' and flag.exists():\n" +
-            "    flag.unlink()\n    sys.stderr.write('Error: injected write failure\\n')\n    sys.exit(1)\n" +
-            'os.execv(' + repr(real_pw_cli) + ',[' + repr(real_pw_cli) + ']+sys.argv[1:])\n')
+            "if (len(sys.argv)>5 and sys.argv[1:4]==['-n','" + DEVICES + "','0']\n" +
+            "        and sys.argv[4].startswith('device.') and flag.exists()):\n" +
+            "    flag.unlink()\n    sys.stderr.write('injected write failure\\n')\n    sys.exit(1)\n" +
+            'os.execv(' + repr(real_pw_metadata) + ',[' + repr(real_pw_metadata) + ']+sys.argv[1:])\n')
         wrapper.chmod(0o755)
         # The user manager the daemon asks to open the window: it writes down
         # what it was asked, one argument per line.
@@ -226,11 +231,42 @@ class Session(routing.AudioSession):
     def silence(self, seconds):
         return write_wav(self.tmp / f'silence-{seconds}.wav', bytes(4 * 48000 * seconds))
 
+    def pipe_device(self):
+        """The pipe device, whose processed output `pipe` reads."""
+        fifo = self.tmp / 'device.fifo'
+        self.pipe_module = self.run('pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={PIPE}',
+                                    'format=float32le', 'rate=48000', 'channels=2',
+                                    'sink_properties=device.api=alsa').strip()
+        self.pipe = Pipe(fifo)
+        wait_for(lambda: self.node(PIPE), 'pipe device')
+
+    def reconnect_pipe(self):
+        """The pipe device goes away and comes back: a new node."""
+        self.run('pactl', 'unload-module', self.pipe_module)
+        wait_for(lambda: not self.node(PIPE), 'pipe device gone')
+        self.pipe_device()
+
     def restart_daemon(self, name):
-        self.daemon.terminate()
-        self.daemon.wait(timeout=5)
-        self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
-        wait_for(lambda: f'[{PIPE}]' in self.call(str(self.target / 'bigsound'), 'status').stdout, 'daemon back')
+        self.stop_daemon()
+        self.start_daemon(name)
+        wait_for(lambda: f'[{PIPE}]' in self.cli('status'), 'pipe device in use')
+
+    def entry(self, key):
+        """The entry of device `key` in bigsound-devices, as a dict; None without one."""
+        value = self.metadata(DEVICES).get('device.' + key)
+        return json.loads(value) if isinstance(value, str) else value
+
+    def listening(self):
+        """What processing.lua says of the default output: its key, description and graph."""
+        return self.metadata().get('listening') or {}
+
+    def holds_entry(self, name, key=None):
+        """`name`'s graph reports the controls of its entry, that of device `key` (by default its own)."""
+        entry = self.entry(key or name) or {}
+        live = self.live_controls(name)
+        return bool(entry.get('params')) and all(
+            abs(live.get(control, math.nan) - value) <= 1e-5 * max(1, abs(value))
+            for control, value in entry['params'].items())
 
     def processed_outputs(self):
         """The ALSA and Bluetooth outputs whose converter reports graph controls."""
@@ -249,12 +285,10 @@ class Session(routing.AudioSession):
         wait_for(lambda: 'Found' in self.run('pw-metadata', '-n', 'bigsound', ok=False), 'WirePlumber back')
 
     def head_model_loaded(self, model, azimuth=47, elevation=0):
-        """The pipe device's graph holds `model`'s sets at the angle, which the
-        daemon names unless they are the configuration's own."""
-        key = self.serial(PIPE)
-        graph = f'{model}@{azimuth},{elevation}'
-        return (self.metadata().get(f'hrtf.loaded.{key}') == graph
-                and self.metadata(DEVICES).get(f'hrtf.model.{key}') == (None if graph == 'Neumann KU100@47,0' else graph))
+        """The pipe device, in use, holds `model`'s sets at the angle and the
+        controls of its entry."""
+        return (self.listening().get('graph') == f'{model}@{azimuth},{elevation}'
+                and self.listening().get('key') == PIPE and self.holds_entry(PIPE))
 
     def neutral_modules(self):
         """Every module but the HRTF passes the sound unchanged."""
@@ -277,36 +311,50 @@ class Session(routing.AudioSession):
         left, right = self.capture_impulses(name)
         return [x for x in left if x != 0.0] == [.25] and [x for x in right if x != 0.0] == [.25]
 
+    def set_on_pipe(self, name, value):
+        """Set control `name` with the pipe device in use, once its graph
+        holds its entry: processing.lua applies it after the daemon answers."""
+        self.cli('set', name, str(value))
+        wait_for(lambda: self.holds_entry(PIPE), f'{name} {value} on the pipe device')
+
+    def impulse_errors(self, log, voicing, sets, built=None):
+        """Capture the impulses through the pipe device: how far, in dB, the
+        capture is from each of `sets`, (subject, angle) pairs, in `voicing`
+        (None for the dry path alone). The first subject's responses come
+        from folder `built` when given. `log` names the player's log."""
+        left, right = self.capture_impulses(log)
+        errors = {}
+        for files, at in sets:
+            path = (built / f'hrir-{at}-{voicing}.wav' if built and files == sets[0][0]
+                    else self.root / f'data/hrir/sadie-{files}-{at}-{voicing}.wav')
+            ll, rl, lr, rr = [[1.0], [0.0], [0.0], [1.0]] if voicing is None else read_float_wav(path)
+            expected_left = [0.0] * (24000 + len(ll))
+            expected_right = list(expected_left)
+            for i in range(len(ll)):
+                expected_left[i] += .25 * ll[i]
+                expected_left[24000 + i] += .25 * rl[i]
+                expected_right[i] += .25 * lr[i]
+                expected_right[24000 + i] += .25 * rr[i]
+            # The capture starts at an arbitrary frame: align the largest peaks.
+            offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
+            assert 0 <= offset and offset + len(expected_left) <= len(left), offset
+            error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
+            energy = sum(x * x for x in expected_left + expected_right)
+            errors[files, at] = 10 * math.log10(max(error, 1e-30) / energy)
+        return errors
+
     def check_impulses(self, subject, built=None, angle='az47-el0'):
         """Every mode plays the responses of SADIE II `subject` at `angle`, or
         those built from its SOFA file into folder `built`, and not the other
         head's, nor its own at the default angle. The whole HRTF path
         plays while it listens; the amount comes back after."""
         amount = self.cli('get', 'bighrtf:amount')
-        self.cli('set', 'bighrtf:amount', '1')
+        self.set_on_pipe('bighrtf:amount', 1)
         others = {'d1': 'd2', 'd2': 'd1'}
         unlike = [(others[subject], angle)] + ([(subject, 'az47-el0')] if angle != 'az47-el0' else [])
         for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
-            self.cli('set', 'bighrtf:mode', str(mode))
-            left, right = self.capture_impulses(f'hrtf-{subject}-{mode}')
-            errors = {}
-            for files, at in [(subject, angle)] + unlike:
-                path = (built / f'hrir-{at}-{name}.wav' if built and files == subject
-                        else self.root / f'data/hrir/sadie-{files}-{at}-{name}.wav')
-                ll, rl, lr, rr = [[1.0], [0.0], [0.0], [1.0]] if name is None else read_float_wav(path)
-                expected_left = [0.0] * (24000 + len(ll))
-                expected_right = list(expected_left)
-                for i in range(len(ll)):
-                    expected_left[i] += .25 * ll[i]
-                    expected_left[24000 + i] += .25 * rl[i]
-                    expected_right[i] += .25 * lr[i]
-                    expected_right[24000 + i] += .25 * rr[i]
-                # The capture starts at an arbitrary frame: align the largest peaks.
-                offset = max(range(len(left)), key=lambda i: abs(left[i])) - max(range(len(expected_left)), key=lambda i: abs(expected_left[i]))
-                assert 0 <= offset and offset + len(expected_left) <= len(left), offset
-                error = sum((left[offset + i] - expected_left[i]) ** 2 + (right[offset + i] - expected_right[i]) ** 2 for i in range(len(expected_left)))
-                energy = sum(x * x for x in expected_left + expected_right)
-                errors[files, at] = 10 * math.log10(max(error, 1e-30) / energy)
+            self.set_on_pipe('bighrtf:mode', mode)
+            errors = self.impulse_errors(f'hrtf-{subject}-{mode}', name, [(subject, angle)] + unlike, built)
             assert errors[subject, angle] < -40, (subject, mode, errors)
             if name is not None:
                 assert all(errors[other] > -20 for other in unlike), (subject, mode, errors)
@@ -314,15 +362,15 @@ class Session(routing.AudioSession):
             print(f'HRTF {subject} {angle} mode {mode}: captured left and right impulse responses match the '
                   f'{"built" if built else "shipped"} ones within {errors[subject, angle]:.0f} dB '
                   f'(the others: {missed})')
-        self.cli('set', 'bighrtf:amount', amount)
+        self.set_on_pipe('bighrtf:amount', amount)
 
     def check_blend(self, subject, angle):
         """Intensa at half the amount plays the dry impulse 99 samples
         (DRY_DELAY) after the start of the set, both with the gains the
         graph reports: the dry path is aligned in the live graph."""
-        self.cli('set', 'bighrtf:mode', '2')
+        self.set_on_pipe('bighrtf:mode', 2)
         amount = self.cli('get', 'bighrtf:amount')
-        self.cli('set', 'bighrtf:amount', '0.5')
+        self.set_on_pipe('bighrtf:amount', 0.5)
         live = self.live_controls(PIPE)
         dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:Gain 4']
         assert dry_gain > 0 and abs(wet_gain / dry_gain - 1) < 1e-6, live
@@ -352,7 +400,7 @@ class Session(routing.AudioSession):
         assert errors[99] < -40 and errors[98] > -30 and errors[100] > -30, errors
         print(f'HRTF blend {subject} {angle} at 50 %: the capture matches the set and a dry impulse '
               f'99 samples in within {errors[99]:.0f} dB (98: {errors[98]:.0f} dB, 100: {errors[100]:.0f} dB)')
-        self.cli('set', 'bighrtf:amount', amount)
+        self.set_on_pipe('bighrtf:amount', amount)
 
     def dump_state(self):
         print(self.run('pactl', 'list', 'short', 'sinks', ok=False), file=sys.stderr)
@@ -369,11 +417,7 @@ def boot(s):
     """Both devices, the daemon answering within a second, and a live graph in the null device."""
     s.pipewire = s.start_audio()
     s.null_sink()
-    fifo = s.tmp / 'device.fifo'
-    s.run('pactl', 'load-module', 'module-pipe-sink', f'file={fifo}', f'sink_name={PIPE}', 'format=float32le',
-          'rate=48000', 'channels=2', 'sink_properties=device.api=alsa')
-    s.pipe = Pipe(fifo)
-    wait_for(lambda: s.node(PIPE), 'pipe device')
+    s.pipe_device()
     s.run('pactl', 'set-default-sink', NULL)
     # The daemon serves D-Bus at once.
     launched = time.monotonic()
@@ -385,6 +429,115 @@ def boot(s):
     s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player')
     wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'BigSound graph in the null device')
     wait_for(lambda: 'graph: live' in s.cli('status'), 'live graph reported')
+
+
+PORTS = 'alsa_output.fake_ports.analog-stereo'
+
+
+def check_device_key(s):
+    """A card whose output has a socket named as ALSA's profiles name ports
+    and one named as UCM does: after each switch, processing.lua names the
+    default output by the key a Pulse client builds, and a control changed
+    there is remembered under it."""
+    fake_card = s.tmp / 'fake-card'
+    s.run('cc', '-std=gnu11', '-O1', '-o', str(fake_card), str(s.root / 'scripts/fake-card.c'),
+          *s.run('pkg-config', '--cflags', '--libs', 'libpipewire-0.3').split(), timeout=60)
+    s.start([str(fake_card), 'ports'], 'card-ports')
+    wait_for(lambda: PORTS in s.run('pactl', 'list', 'short', 'sinks'), 'the card with two sockets')
+    s.run('pactl', 'set-default-sink', PORTS)
+
+    def pulse_key():
+        sink = next(sink for sink in json.loads(s.run('pactl', '-f', 'json', 'list', 'sinks')) if sink['name'] == PORTS)
+        return f'{sink["name"]}::{sink["active_port"]}'
+
+    def listening_key():
+        return (s.metadata().get('listening') or {}).get('key')
+
+    for port in ('[Out] Headphones', 'analog-output-headphones', '[Out] Headphones'):
+        s.run('pactl', 'set-sink-port', PORTS, port)
+        wait_for(lambda port=port: pulse_key() == f'{PORTS}::{port}', f'pipewire-pulse on {port}')
+        wait_for(lambda: listening_key() == pulse_key(), f'listening names {port}')
+    wait_for(lambda: f'[{PORTS}]' in s.cli('status'), 'the card in use')
+    s.cli('set', 'bigbass:mix', '0.2')
+    wait_for(lambda: s.adjusted.exists() and f'{PORTS}::[Out] Headphones' in s.adjusted.read_text(),
+             'the control remembered under the UCM key')
+    print('Device key: listening names the default output <sink>::<active port> across switches between '
+          'an ALSA-profile and a UCM socket, and a control is remembered under it')
+    check_ports_without_daemon(s)
+    s.run('pactl', 'set-default-sink', NULL)
+    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'the null device in use again')
+
+
+def check_ports_without_daemon(s):
+    """Each socket of the card in use has an entry of its own, the chain
+    with a control on one and Som original on the other; with the daemon
+    stopped, a switch between them still gives the output the entry of
+    the socket it plays through."""
+    player = s.start(['pw-cat', '--playback', '--target', PORTS, str(s.silence(600))], 'ports-player')
+
+    def plays(port, mix):
+        """The output's graph holds `mix` on its BigBass, or no graph for None."""
+        live = s.live_controls(PORTS)
+        held = live.get('bigbass_l:mix') == mix if mix is not None else not live
+        return s.listening().get('key') == f'{PORTS}::{port}' and held
+
+    # The daemon takes each socket's controls once it sees the switch: none
+    # changed on the ALSA one, BigBass at 0.2 on the UCM one.
+    s.run('pactl', 'set-sink-port', PORTS, 'analog-output-headphones')
+    wait_for(lambda: '(adjusted)' not in s.cli('status'), 'the daemon on the ALSA socket')
+    s.cli('set', 'bigbass:mix', '0.125')
+    s.run('pactl', 'set-sink-port', PORTS, '[Out] Headphones')
+    wait_for(lambda: float(s.cli('get', 'bigbass:mix')) == .2, 'the daemon on the UCM socket')
+    s.cli('profile', 'apply', ORIGINAL)
+    wait_for(lambda: plays('[Out] Headphones', None), 'Som original on the UCM socket')
+    s.stop_daemon()
+    for port, mix in (('analog-output-headphones', .125), ('[Out] Headphones', None),
+                      ('analog-output-headphones', .125)):
+        s.run('pactl', 'set-sink-port', PORTS, port)
+        wait_for(lambda port=port, mix=mix: plays(port, mix), f'{port} plays its own entry without the daemon')
+    player.terminate()
+    player.wait(timeout=5)
+    s.start_daemon('daemon-after-ports')
+    print('Ports without the daemon: switching sockets on the output in use gives each its own entry, '
+          'the chain with its control on one and no graph in Som original on the other')
+
+
+def check_metadata_after_daemon(s):
+    """WirePlumber starts after the daemon, then restarts, its state gone
+    each time: the daemon writes the on/off choice and every device's entry
+    once BigSound's metadata appears, with no Pulse event to wake it."""
+    # The daemon's own pactl, which reports no event.
+    quiet = s.tmp / 'quiet-pulse'
+    quiet.mkdir()
+    real_pactl = shutil.which('pactl', path=s.env['PATH'])
+    (quiet / 'pactl').write_text('#!' + sys.executable + '\nimport os,sys,time\n' +
+                                 "if 'subscribe' in sys.argv:\n    time.sleep(3600)\n" +
+                                 'os.execv(' + repr(real_pactl) + ',[' + repr(real_pactl) + ']+sys.argv[1:])\n')
+    (quiet / 'pactl').chmod(0o755)
+    state = s.tmp / 'state/wireplumber' / DEVICES
+
+    def written():
+        return s.metadata(DEVICES).get('enabled') is True and s.entry(NULL) and s.entry(PIPE)
+
+    s.stop_daemon()
+    s.stop_wireplumber()
+    state.unlink(missing_ok=True)
+    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon-before-wireplumber',
+                       env=dict(s.env, PATH=str(quiet) + os.pathsep + s.env['PATH']))
+    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'list').returncode == 0, 'daemon answers')
+    # Past the daemon's first reconcile, which finds no metadata.
+    time.sleep(1)
+    s.start_wireplumber()
+    wait_for(written, 'entries written once WirePlumber is up')
+    s.stop_wireplumber()
+    state.unlink(missing_ok=True)
+    s.start_wireplumber()
+    wait_for(written, 'entries written again once WirePlumber restarts')
+    s.stop_daemon()
+    s.start_daemon('daemon-after-metadata')
+    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
+    print('Metadata after the daemon: the daemon writes enabled and the entries once WirePlumber creates '
+          'bigsound-devices, a second after the daemon starts and after a restart, with no Pulse event')
 
 
 def check_controls_and_depth(s):
@@ -697,6 +850,32 @@ def check_processed_audio(s):
     print(f'Device graph audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
 
 
+def check_mode_crossfade(s):
+    """A tone through the pipe device across HRTF mode changes, with every
+    other module neutral: the mixers' gains move in steps, so the sound
+    bends no more sharply than a step moves it."""
+    s.set_on_pipe('bighrtf:amount', 1)
+    tone = array.array('h', (int(8000 * math.sin(2 * math.pi * 200 * (i // 2) / 48000))
+                             for i in range(48000 * 2 * 10)))
+    player = s.start(['pw-cat', '--playback', '--target', PIPE, str(write_wav(s.tmp / 'crossfade.wav', tone.tobytes()))],
+                     'crossfade-tone')
+    time.sleep(1)
+    start = s.pipe.mark()
+    for mode in (1, 2, 0, 2):
+        s.cli('set', 'bighrtf:mode', str(mode))
+        time.sleep(.6)
+    end = s.pipe.mark()
+    player.terminate()
+    player.wait(timeout=5)
+    left = s.pipe.since(start)[0:(end - start) // 4:2]
+    # A 200 Hz tone bends by at most (2π·200/48000)² of its amplitude from
+    # one sample to the next; a gain that jumps adds what it moves.
+    bend = max(abs(left[i] - 2 * left[i - 1] + left[i - 2]) for i in range(2, len(left)))
+    assert len(left) > 48000 and bend < CROSSFADE_BEND, bend
+    print(f'HRTF mode changes under a tone: the sharpest bend of the sound is {bend:.4f} of full scale '
+          f'(a jump of the gains bends it by more than {CROSSFADE_BEND})')
+
+
 def check_head_models(s):
     """Impulses through the device with every other module neutral come out
     as the shipped HRTF responses: LL and LR from the left impulse, RL and
@@ -704,43 +883,58 @@ def check_head_models(s):
     cli = s.cli
     s.neutral_modules()
     s.check_impulses('d1')
+    check_mode_crossfade(s)
     # Another angle: the graph loads the files of that angle, plays them,
     # and takes its controls back.
     before = s.live_controls(PIPE)
     cli('set', 'bighrtf:azimuth', '60')
     cli('set', 'bighrtf:elevation', '15')
-    assert s.head_model_loaded('Neumann KU100', 60, 15), s.metadata()
+    wait_for(lambda: s.head_model_loaded('Neumann KU100', 60, 15), 'KU100 at 60°, 15°')
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
     s.check_impulses('d1', angle='az60-el15')
     s.check_blend('d1', 'az60-el15')
     cli('set', 'bighrtf:azimuth', '47')
     cli('set', 'bighrtf:elevation', '0')
-    assert s.head_model_loaded('Neumann KU100'), s.metadata()
+    wait_for(lambda: s.head_model_loaded('Neumann KU100'), 'KU100 at 47°, 0°')
     # KEMAR: the device's graph loads again with the D2 responses and
-    # takes its controls back.
+    # the controls of its entry, which the graph's text does not hold.
     assert cli('head-model') == 'Neumann KU100'
     before = s.live_controls(PIPE)
     cli('head-model', 'KEMAR')
     assert cli('head-model') == 'KEMAR'
-    assert s.head_model_loaded('KEMAR'), s.metadata()
+    wait_for(lambda: s.head_model_loaded('KEMAR'), 'KEMAR with the controls of its entry')
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
     cli('head-model', 'Mine', ok=False)
     s.check_impulses('d2')
-    # The device remembers it across a daemon restart.
+    # The pipe device comes back while the daemon is down: what WirePlumber
+    # keeps gives the new node KEMAR's whole intense path.
+    s.set_on_pipe('bighrtf:amount', 1)
     wait_for(lambda: s.adjusted.exists() and 'KEMAR' in s.adjusted.read_text(), 'head model remembered')
-    s.restart_daemon('daemon-again')
+    s.stop_daemon()
+    s.reconnect_pipe()
+    wait_for(lambda: s.listening().get('graph') == 'KEMAR@47,0', 'KEMAR on the pipe device back without the daemon')
+    errors = s.impulse_errors('hrtf-kemar-alone', 'intense', [('d2', 'az47-el0'), ('d1', 'az47-el0')])
+    assert errors['d2', 'az47-el0'] < -40 and errors['d1', 'az47-el0'] > -20, errors
+    wait_for(lambda: s.head_model_loaded('KEMAR'), 'the controls of its entry on the new node')
+    print(f'Head model without the daemon: the pipe device comes back playing KEMAR within '
+          f'{errors["d2", "az47-el0"]:.0f} dB (KU100: {errors["d1", "az47-el0"]:.0f} dB)')
+    # The device remembers it across a daemon restart.
+    s.start_daemon('daemon-again')
+    wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device in use')
     assert cli('head-model') == 'KEMAR' and s.head_model_loaded('KEMAR'), s.metadata()
     # A preset keeps it: applying one saved with KEMAR loads KEMAR.
     cli('profile', 'save', 'QA KEMAR')
     saved = s.profiles / '99-user-qa-kemar.json'
     assert json.loads(saved.read_text())['hrtf'] == {'model': 'KEMAR'}
     cli('head-model', 'Neumann KU100')
-    assert s.head_model_loaded('Neumann KU100'), s.metadata()
+    wait_for(lambda: s.head_model_loaded('Neumann KU100'), 'KU100 again')
     cli('profile', 'apply', 'QA KEMAR')
-    assert cli('head-model') == 'KEMAR' and s.head_model_loaded('KEMAR'), s.metadata()
+    assert cli('head-model') == 'KEMAR'
+    wait_for(lambda: s.head_model_loaded('KEMAR'), 'KEMAR from the preset')
     s.check_impulses('d2')
     cli('profile', 'apply', 'BigSound')
-    assert cli('head-model') == 'Neumann KU100' and s.head_model_loaded('Neumann KU100'), s.metadata()
+    assert cli('head-model') == 'Neumann KU100'
+    wait_for(lambda: s.head_model_loaded('Neumann KU100'), 'KU100 from BigSound')
     # Another head model is a change to the profile, like a control.
     assert '(adjusted)' not in cli('status')
     cli('head-model', 'KEMAR')
@@ -786,7 +980,8 @@ def check_sofa_loaded(s, d2):
     built = store / sha
     assert {p.name for p in built.iterdir()} == SOFA_MODEL_FILES
     assert (built / 'name').read_text() == mine.name and (built / 'head.sofa').read_bytes() == sofa
-    assert s.cli('head-model') == model and s.head_model_loaded(model), s.metadata()
+    assert s.cli('head-model') == model
+    wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded')
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
     assert '(adjusted)' in s.cli('status')
     s.check_impulses('d2', built)
@@ -817,7 +1012,8 @@ def check_sofa_kept(s, mine, sofa, model):
     store = s.tmp / 'data/bigsound/hrtf'
     wait_for(lambda: s.adjusted.exists() and sha in s.adjusted.read_text(), 'SOFA head model remembered')
     s.restart_daemon('daemon-sofa')
-    assert cli('head-model') == model and s.head_model_loaded(model), s.metadata()
+    assert cli('head-model') == model
+    wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded')
     # A preset names the stored file; an exported one carries it, and
     # imports where it is not stored.
     cli('profile', 'save', 'QA SOFA')
@@ -836,7 +1032,8 @@ def check_sofa_kept(s, mine, sofa, model):
     assert cli('profile', 'import', str(exported_file)) == 'QA SOFA'
     assert (store / sha / 'head.sofa').read_bytes() == sofa
     cli('profile', 'apply', 'QA SOFA')
-    assert cli('head-model') == model and s.head_model_loaded(model), s.metadata()
+    assert cli('head-model') == model
+    wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded')
     s.check_impulses('d2', store / sha)
     cli('profile', 'delete', 'QA SOFA')
     # A model stored before the grid holds one natural and one intense set:
@@ -848,7 +1045,7 @@ def check_sofa_kept(s, mine, sofa, model):
         (store / sha / former).write_bytes(b'RIFF')
     s.restart_daemon('daemon-former')
     cli('head-model', model)
-    assert s.head_model_loaded(model), s.metadata()
+    wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded with its sets')
     assert {p.name for p in (store / sha).iterdir()} == SOFA_MODEL_FILES
     # The deleted preset's device plays the BigSound profile.
     s.neutral_modules()
@@ -888,10 +1085,11 @@ def silent_runs(samples, rate=48000):
 
 
 def original_loaded(s, name):
-    """`name`'s converter answered for Som original and reports no graph controls."""
-    key = s.serial(name)
-    return (s.metadata(DEVICES).get(f'hrtf.model.{key}') == ORIGINAL
-            and s.metadata().get(f'hrtf.loaded.{key}') == ORIGINAL and not s.live_controls(name))
+    """`name`'s entry names no graph, its converter reports no graph
+    controls, and while it is in use processing.lua says it holds none."""
+    listening = s.listening()
+    return ((s.entry(name) or {}).get('graph') == ORIGINAL and not s.live_controls(name)
+            and (listening.get('key') != name or listening.get('graph') == ORIGINAL))
 
 
 def check_original(s):
@@ -966,42 +1164,62 @@ def check_original_sound(s):
 
 
 def check_original_restart(s):
-    """WirePlumber restarted while the pipe device plays Som original and
-    the daemon is down: from what WirePlumber kept alone, the converter
-    gets no graph, and an impulse played right after comes out bit-exact."""
-    s.daemon.terminate()
-    s.daemon.wait(timeout=5)
+    """With the daemon down, the pipe device in Som original comes back,
+    then WirePlumber restarts: from what WirePlumber kept alone, the
+    converter gets no graph, and an impulse played right after each comes
+    out bit-exact."""
+    s.stop_daemon()
+    s.reconnect_pipe()
+    assert s.plays_unchanged('original-back'), 'the pipe device back in Som original plays through a graph'
     s.stop_wireplumber()
     s.start_wireplumber()
     assert s.plays_unchanged('original-restart'), 'the pipe device in Som original plays through a graph'
-    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon-after-wireplumber')
-    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'status').returncode == 0, 'daemon back')
-    print('Som original across a WirePlumber restart with the daemon down: an impulse comes out bit-exact')
+    s.start_daemon('daemon-after-wireplumber')
+    print('Som original with the daemon down, across the device coming back and a WirePlumber restart: '
+          'an impulse comes out bit-exact')
 
 
 def check_original_bluetooth(s):
     """A Bluetooth output in Som original keeps the limiter alone, held at
     -1.5 dB by the configuration; then the pipe device gets BigSound back."""
     cli = s.cli
-    s.run('pw-cli', 'create-node', 'adapter',
-          '{ factory.name = support.null-audio-sink node.name = ' + BLUETOOTH + ' media.class = Audio/Sink '
-          'audio.position = [ FL FR ] object.linger = true device.api = bluez5 }')
-    wait_for(lambda: s.node(BLUETOOTH), 'Bluetooth device')
+
+    def connect():
+        s.run('pw-cli', 'create-node', 'adapter',
+              '{ factory.name = support.null-audio-sink node.name = ' + BLUETOOTH + ' media.class = Audio/Sink '
+              'audio.position = [ FL FR ] object.linger = true device.api = bluez5 }')
+        wait_for(lambda: s.node(BLUETOOTH), 'Bluetooth device')
+
+    def limiter_alone(why):
+        player = s.start(['pw-cat', '--playback', '--target', BLUETOOTH, str(s.silence(5))], 'bluetooth-player')
+        held = {'bigloud:amount': 0, 'bigloud:ceiling_db': -1.5, 'bigloud:limiter': 1, 'bigloud:mix': 1,
+                'bigloud:release_ms': 10}
+        wait_for(lambda: {k: v for k, v in s.live_controls(BLUETOOTH).items() if k in held} == held
+                 and all(k.startswith('bigloud:') for k in s.live_controls(BLUETOOTH)), why)
+        return player
+
+    connect()
     s.run('pactl', 'set-default-sink', BLUETOOTH)
     wait_for(lambda: f'[{BLUETOOTH}]' in cli('status'), 'Bluetooth device in use')
     cli('profile', 'apply', ORIGINAL)
-    player = s.start(['pw-cat', '--playback', '--target', BLUETOOTH, str(s.silence(5))], 'bluetooth-player')
-    held = {'bigloud:amount': 0, 'bigloud:ceiling_db': -1.5, 'bigloud:limiter': 1, 'bigloud:mix': 1,
-            'bigloud:release_ms': 10}
-    wait_for(lambda: {k: v for k, v in s.live_controls(BLUETOOTH).items() if k in held} == held
-             and all(k.startswith('bigloud:') for k in s.live_controls(BLUETOOTH)),
-             'the limiter graph alone on the Bluetooth device')
+    player = limiter_alone('the limiter graph alone on the Bluetooth device')
     status = cli('status')
     assert 'graph: the limiter alone' in status and 'limiter: on, ceiling -1.5 dB' in status, status
     player.terminate()
     player.wait(timeout=5)
-    print('Som original on Bluetooth: BigLoud alone, the limiter on at -1.5 dB; another device\'s angle '
-          'change leaves a device in Som original without a graph')
+    # It reconnects while the daemon is down: what WirePlumber keeps gives
+    # the new node the limiter alone.
+    s.stop_daemon()
+    s.run('pw-cli', 'destroy', str(s.node(BLUETOOTH)))
+    wait_for(lambda: not s.node(BLUETOOTH), 'Bluetooth device gone')
+    connect()
+    player = limiter_alone('the limiter graph alone on the Bluetooth device back without the daemon')
+    player.terminate()
+    player.wait(timeout=5)
+    s.start_daemon('daemon-after-bluetooth')
+    wait_for(lambda: f'[{BLUETOOTH}]' in cli('status'), 'Bluetooth device in use')
+    print('Som original on Bluetooth: BigLoud alone, the limiter on at -1.5 dB, also when it comes back '
+          'with the daemon down; another device\'s angle change leaves a device in Som original without a graph')
     cli('profile', 'auto')
     s.run('pw-cli', 'destroy', str(s.node(BLUETOOTH)))
     s.run('pactl', 'set-default-sink', PIPE)
@@ -1032,6 +1250,8 @@ def check_gtk_smoke(s):
 
 def scenario(s):
     boot(s)
+    check_metadata_after_daemon(s)
+    check_device_key(s)
     check_controls_and_depth(s)
     check_automatic(s)
     check_switch(s)

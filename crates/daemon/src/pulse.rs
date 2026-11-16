@@ -22,16 +22,6 @@ pub struct Sink {
 }
 
 impl Sink {
-    /// PipeWire runtime id, the one `pw-cli set-param` addresses.
-    pub fn node_id(&self) -> Option<u32> {
-        self.properties.get("object.id")?.parse().ok()
-    }
-
-    /// PipeWire's `object.serial`, never reused within a session.
-    pub fn serial(&self) -> Option<u64> {
-        self.properties.get("object.serial")?.parse().ok()
-    }
-
     /// `headphone`, `headset`, `speaker`, `internal`, ... when the device
     /// declares one (ALSA cards, Bluetooth class of device).
     pub fn form_factor(&self) -> Option<&str> {
@@ -263,10 +253,7 @@ mod tests {
     fn default_device_has_port_and_form_factor() {
         let graph = graph("alsa_output.pci-0000_00_1f.3.analog-stereo");
         let device = graph.default_device().unwrap();
-        assert_eq!(
-            (device.node_id(), device.state.as_str()),
-            (Some(73), "RUNNING")
-        );
+        assert_eq!(device.state, "RUNNING");
         assert_eq!(
             device_id(device),
             "alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-headphones"
@@ -308,18 +295,6 @@ mod tests {
         assert!(graph.default_device().is_none());
         assert_eq!(graph.sinks[1].description(), "effect_input.eq");
         assert_eq!(graph.devices().count(), 2);
-    }
-
-    #[test]
-    fn unusable_node_id_is_absent() {
-        let mut graph = graph("effect_input.eq");
-        let sink = &mut graph.sinks[1];
-        for bad in ["", "x12", "-1", "4294967296"] {
-            sink.properties.insert("object.id".into(), bad.into());
-            assert_eq!(sink.node_id(), None, "{bad:?}");
-        }
-        sink.properties.remove("object.id");
-        assert_eq!(sink.node_id(), None);
     }
 
     #[test]
