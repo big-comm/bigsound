@@ -52,8 +52,8 @@ sink exists, and every other device's graph holds that device's own
 profile. It covers sound-menu switches, a Bluetooth device appearing and
 reconnecting, the Bluetooth speaker taken for a headphone (Automático then
 picks Headphones), the USB microphone not taking the output, controls adjusted
-per device across a daemon restart, the daemon adopting the processing node
-it finds, and turning processing off and on while the tone plays: the
+per device across a daemon restart, the daemon keeping the on/off choice
+WirePlumber holds, and turning processing off and on while the tone plays: the
 laptop output goes dry at the tone's own level and back to the processed
 level, with the laptop's controls rather than the graph's defaults. A stream
 named and shaped as an echo canceller's reference (`echo-cancel-sink`,
@@ -119,10 +119,8 @@ machine-dependent performance numbers into brittle CI assertions.
 
 Measured in a private session (PipeWire 1.6.10, WirePlumber 0.5.18,
 i5-13400): with a null output playing a 200 Hz tone, the main `pipewire`
-process used 3.2 % of one core with the graph and 0.17 % without. With
-nothing playing, the `bigsound-processing` node stays suspended and never
-runs (`pw-top` shows it without a quantum or rate), and `pipewire` made no
-context switch in 60 s with the node present, as with it absent.
+process used 3.2 % of one core with the graph and 0.17 % without.
+Processing on adds no node: the graph lives in the output's converter.
 
 Turning processing on or off swaps the graph at once, which clicks: with a
 200 Hz tone at -23 dBFS, the peak second difference of the output reached

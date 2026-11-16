@@ -2,9 +2,15 @@
 --
 -- Loads BigSound's filter graph (the "bigsound.filter-graph" section of
 -- 80-bigsound.conf) into the converter of every ALSA and Bluetooth output
--- while a node named "bigsound-processing" exists, and unloads it when the
--- last such node goes. The BigSound daemon creates that node to turn
--- processing on and destroys it to turn processing off.
+-- while processing is on, and unloads it while it is off. The BigSound
+-- daemon turns processing on and off in the "bigsound-devices" metadata
+-- (subject 0), which only it writes and WirePlumber keeps in its state
+-- directory across restarts:
+--
+--   enabled = true | false
+--
+-- Until that state is loaded no converter is touched; the nodes seen before
+-- are handled once it is. Without the entry processing is off.
 --
 -- An echo canceller's reference stream gets the graph as well: it captures
 -- the output's monitor, which carries the sound before the output's graph,
@@ -13,13 +19,13 @@
 -- Each graph holds the impulse responses of one head model (the
 -- "bigsound.hrtf-models" section, or a SOFA file the person loaded) at one
 -- speaker angle of the "bigsound.hrtf-angles" section. The daemon names
--- them for a node in the "bigsound" metadata (subject 0), as the model's
--- name, "@", the azimuth and the elevation ("KEMAR@30,15"), and this
--- script answers once the graph holding them is loaded:
+-- them for a node in "bigsound-devices" as the model's name, "@", the
+-- azimuth and the elevation ("KEMAR@30,15"), and this script answers in
+-- the "bigsound" metadata once the graph holding them is loaded:
 --
---   hrtf.model.<object.serial>  = <id>   written by the daemon; absent
---                                        for the graph of the section
---   hrtf.loaded.<object.serial> = <id>   written here
+--   hrtf.model.<object.serial>  = <id>   in bigsound-devices; absent for
+--                                        the graph of the section
+--   hrtf.loaded.<object.serial> = <id>   in bigsound, written here
 --
 -- A graph loaded again starts from the controls of the section, which the
 -- daemon sets once it sees the answer.
@@ -28,6 +34,10 @@
 -- converter without a graph, so the node plays its sound as it comes;
 -- "limiter" loads the "bigsound.limiter-graph" section, BigLoud alone,
 -- which a Bluetooth output in Som original keeps for its codecs.
+--
+-- PipeWire keeps a converter's graph when WirePlumber stops. A node seen
+-- for the first time while processing is off, or in Som original, has its
+-- graph taken out whether or not this script loaded one.
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses; a
 -- removed node no longer knows its id. node.filter-graph.rules is not used:
@@ -40,7 +50,6 @@ log = Log.open_topic ("s-bigsound")
 -- An order of its own, so the graphs of node.filter-graph.rules, numbered
 -- from 0, never replace it.
 local GRAPH_KEY = "audioconvert.filter-graph.100"
-local PROCESSING_NODE = "bigsound-processing"
 local METADATA = "bigsound"
 
 local section = Conf.get_section_as_json ("bigsound.filter-graph")
@@ -87,10 +96,12 @@ else
   log:warning ("no bigsound.limiter-graph section: Bluetooth outputs in Som original get the whole graph")
 end
 
--- serials of the nodes named PROCESSING_NODE
-local switches = {}
+-- What the daemon wrote; nil until it is loaded.
+local devices = nil
 -- serial → node of each output and canceller reference
 local nodes = {}
+-- serials of the nodes not handled since they were seen
+local unseen = {}
 -- serial → id of the impulse responses of the graph each node holds
 local loaded = {}
 
@@ -156,8 +167,8 @@ local function graph_of (id)
 end
 
 -- The graph the daemon names for node `key`, else the section's.
-local function graph_id_of (meta, key)
-  local id = meta and meta:find (0, "hrtf.model." .. key)
+local function graph_id_of (key)
+  local id = devices:get ("hrtf.model." .. key)
   if id == nil or id == ORIGINAL or graph_of (id) then
     return id or default_graph
   end
@@ -166,10 +177,20 @@ local function graph_id_of (meta, key)
 end
 
 local function sync (source)
-  local on = next (switches) ~= nil
+  if devices == nil then
+    return
+  end
+  local on = devices:get ("enabled") == "true"
   local meta = metadata (source)
   for key, node in pairs (nodes) do
-    local id = graph_id_of (meta, key)
+    local id = graph_id_of (key)
+    if unseen [key] then
+      unseen [key] = nil
+      if not on or id == ORIGINAL then
+        log:info (node, "taking out any graph left in the converter")
+        set_graph (node, Pod.None ())
+      end
+    end
     if on and loaded [key] ~= id then
       if id ~= ORIGINAL then
         log:info (node, "loading the BigSound graph '" .. id .. "'")
@@ -195,28 +216,26 @@ local function sync (source)
   end
 end
 
-SimpleEventHook {
-  name = "bigsound/switch",
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "c", "node-added", "node-removed" },
-      Constraint { "node.name", "=", PROCESSING_NODE },
-    },
-  },
-  execute = function (event)
-    local added = event:get_properties () ["event.type"] == "node-added"
-    switches [serial (event)] = added or nil
-    sync (event:get_source ())
+local state = StateMetadata ("bigsound-devices")
+state:activate (Features.ALL, function (_, e)
+  if e then
+    log:warning ("bigsound-devices not loaded, BigSound processes nothing: " .. tostring (e))
+    return
   end
-}:register ()
+  devices = state
+  -- Nodes are seen through the event source: none means it may not have
+  -- started yet, and the nodes it reports then are handled as they come.
+  if next (nodes) ~= nil then
+    sync (Plugin.find ("standard-event-source"))
+  end
+end)
 
 SimpleEventHook {
-  name = "bigsound/head-model-changed",
+  name = "bigsound/devices-changed",
   interests = {
     EventInterest {
       Constraint { "event.type", "=", "metadata-changed" },
-      Constraint { "metadata.name", "=", METADATA },
-      Constraint { "event.subject.key", "#", "hrtf.model.*" },
+      Constraint { "metadata.name", "=", "bigsound-devices" },
     },
   },
   execute = function (event)
@@ -250,7 +269,9 @@ SimpleEventHook {
   name = "bigsound/node-added",
   interests = { output ("node-added"), reference ("node-added") },
   execute = function (event)
-    nodes [serial (event)] = event:get_subject ()
+    local key = serial (event)
+    nodes [key] = event:get_subject ()
+    unseen [key] = true
     sync (event:get_source ())
   end
 }:register ()
@@ -261,6 +282,7 @@ SimpleEventHook {
   execute = function (event)
     local key = serial (event)
     nodes [key] = nil
+    unseen [key] = nil
     if loaded [key] then
       loaded [key] = nil
       local meta = metadata (event:get_source ())

@@ -1,30 +1,40 @@
 //! The PipeWire side of processing. BigSound's WirePlumber script
 //! (`configs/wireplumber/scripts/bigsound/processing.lua`) gives every ALSA
 //! and Bluetooth sink, and every echo canceller's reference stream,
-//! BigSound's filter graph while a node named [`PROCESSING_NODE`] exists; the
-//! daemon creates that node to turn processing on and destroys it to turn it
-//! off, and sets the graph controls through each node's `Props`.
+//! BigSound's filter graph while the [`ENABLED`] entry of the [`DEVICES`]
+//! metadata is `true`; the daemon writes it to turn processing on and off,
+//! and sets the graph controls through each node's `Props`.
 //!
-//! Voice cleanup choices go to WirePlumber in the [`METADATA`]
-//! metadata object, which `voice-cleanup.lua` reads when it links a stream,
-//! and so do the impulse responses of the graphs, which `processing.lua` loads
-//! (see [`model_key`]).
+//! [`DEVICES`] also names the impulse responses of each graph, which
+//! `processing.lua` loads (see [`model_key`]); WirePlumber keeps its entries
+//! across its restarts. Voice cleanup choices go to WirePlumber in the
+//! [`METADATA`] metadata object, which `voice-cleanup.lua` reads when it
+//! links a stream, and so do the script's answers (see [`loaded_key`]).
 use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::process::Output;
 
-pub const PROCESSING_NODE: &str = "bigsound-processing";
+/// The node releases before [`ENABLED`] created to turn processing on; the
+/// daemon destroys one left over from them.
+const SWITCH_NODE: &str = "bigsound-processing";
 
 /// The metadata object BigSound's WirePlumber configuration creates.
 pub const METADATA: &str = "bigsound";
 
+/// The metadata object `processing.lua` creates and WirePlumber keeps in its
+/// state directory; only the daemon writes it.
+pub const DEVICES: &str = "bigsound-devices";
+
+/// The [`DEVICES`] entry that turns processing on (`true`) or off.
+pub const ENABLED: &str = "enabled";
+
 /// What `pw-dump` shows of BigSound's nodes.
 #[derive(Debug, Default, PartialEq)]
 pub struct Nodes {
-    /// How many nodes named [`PROCESSING_NODE`] exist.
-    pub processing: usize,
+    /// How many nodes named [`SWITCH_NODE`] exist.
+    pub leftover_switches: usize,
     /// The graph controls each node reports, by node id. A graph reports
     /// them once it has run; until then it is absent here.
     pub controls: HashMap<u32, HashMap<String, f64>>,
@@ -34,6 +44,8 @@ pub struct Nodes {
     /// does not show it: WirePlumber has not created it (BigSound's
     /// configuration is not loaded), or it has no entries.
     pub metadata: Option<BTreeMap<String, String>>,
+    /// The subject-0 entries of [`DEVICES`]; `None` as for `metadata`.
+    pub devices: Option<BTreeMap<String, String>>,
 }
 
 /// A stream capturing an output's monitor for an echo canceller.
@@ -142,14 +154,16 @@ fn parse(json: &[u8]) -> Result<Nodes> {
     let mut nodes = Nodes::default();
     let mut links = Vec::new();
     for object in objects {
-        if object.kind == "PipeWire:Interface:Metadata"
-            && object
+        if object.kind == "PipeWire:Interface:Metadata" {
+            match object
                 .props
                 .get("metadata.name")
                 .and_then(|name| name.as_str())
-                == Some(METADATA)
-        {
-            nodes.metadata = Some(subject_zero_entries(object.metadata));
+            {
+                Some(METADATA) => nodes.metadata = Some(subject_zero_entries(object.metadata)),
+                Some(DEVICES) => nodes.devices = Some(subject_zero_entries(object.metadata)),
+                _ => {}
+            }
             continue;
         }
         let Some(info) = object.info else { continue };
@@ -162,8 +176,8 @@ fn parse(json: &[u8]) -> Result<Nodes> {
         if object.kind != "PipeWire:Interface:Node" {
             continue;
         }
-        if info.props.get("node.name").and_then(|name| name.as_str()) == Some(PROCESSING_NODE) {
-            nodes.processing += 1;
+        if info.props.get("node.name").and_then(|name| name.as_str()) == Some(SWITCH_NODE) {
+            nodes.leftover_switches += 1;
         }
         if is_reference(&info.props) {
             nodes.references.push(Reference {
@@ -205,24 +219,10 @@ fn pw_cli(args: &[&str]) -> Result<Output> {
     Ok(output)
 }
 
-/// Create the processing node. It lingers after `pw-cli` exits; it has no
-/// ports, and as a driver nothing follows it never runs.
-pub fn start_processing() -> Result<()> {
-    pw_cli(&[
-        "create-node",
-        "spa-node-factory",
-        &format!(
-            "{{ factory.name = support.node.driver node.name = {PROCESSING_NODE} \
-             node.description = \"BigSound processing\" object.linger = true }}"
-        ),
-    ])?;
-    Ok(())
-}
-
-/// Destroy one processing node, by name: an id read earlier may belong to
-/// another object by now.
-pub fn stop_processing() -> Result<()> {
-    pw_cli(&["destroy", PROCESSING_NODE])?;
+/// Destroy one node named [`SWITCH_NODE`], by name: an id read earlier may
+/// belong to another object by now.
+pub fn destroy_leftover_switch() -> Result<()> {
+    pw_cli(&["destroy", SWITCH_NODE])?;
     Ok(())
 }
 
@@ -233,18 +233,19 @@ pub fn set_controls(node: u32, pod: &str) -> Result<()> {
     Ok(())
 }
 
-/// Set a subject-0 entry of [`METADATA`], or delete it with `None`.
-/// `pw-metadata` succeeds without a word when the object does not exist.
-pub fn set_entry(key: &str, value: Option<&str>) -> Result<()> {
+/// Set a subject-0 entry of metadata object `name` ([`METADATA`] or
+/// [`DEVICES`]), or delete it with `None`. `pw-metadata` succeeds without a
+/// word when the object does not exist.
+pub fn set_entry(name: &str, key: &str, value: Option<&str>) -> Result<()> {
     let mut command = tool("pw-metadata");
-    command.args(["-n", METADATA]);
+    command.args(["-n", name]);
     match value {
         Some(value) => command.args(["0", key, value]),
         None => command.args(["-d", "0", key]),
     };
     let output = checked_output(&mut command, TIMEOUT)?;
-    if !String::from_utf8_lossy(&output.stdout).contains(&format!("Found \"{METADATA}\"")) {
-        bail!("no {METADATA} metadata");
+    if !String::from_utf8_lossy(&output.stdout).contains(&format!("Found \"{name}\"")) {
+        bail!("no {name} metadata");
     }
     Ok(())
 }
@@ -253,11 +254,11 @@ pub fn set_entry(key: &str, value: Option<&str>) -> Result<()> {
 /// metadata object without entries.
 pub const MARKER: &str = "daemon";
 
-/// The [`METADATA`] entry naming the impulse responses (a head model at an
+/// The [`DEVICES`] entry naming the impulse responses (a head model at an
 /// angle, see `head_model::graph_id`) the graph of the node with
 /// `object.serial` `serial` holds; absent for those of the configuration's
-/// graph. `processing.lua` answers under [`loaded_key`] once that graph is
-/// loaded.
+/// graph. `processing.lua` answers in [`METADATA`] under [`loaded_key`]
+/// once that graph is loaded.
 pub fn model_key(serial: u64) -> String {
     format!("{MODEL_PREFIX}{serial}")
 }
@@ -273,8 +274,9 @@ mod tests {
     use super::*;
 
     // Trimmed from `pw-dump -N` (PipeWire 1.6.10): a sink whose graph has
-    // run, a sink without one, the processing node, an echo canceller
-    // reference linked to the first sink, BigSound's metadata.
+    // run, a sink without one, a switch node of an earlier release, an echo
+    // canceller reference linked to the first sink, BigSound's two metadata
+    // objects.
     const DUMP: &str = r#"[
       {"id":0,"type":"PipeWire:Interface:Core","info":{"props":{}}},
       {"id":49,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.a"},
@@ -296,13 +298,20 @@ mod tests {
       {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
        "metadata":[{"subject":0,"key":"voice.stream.123","type":null,"value":1},
                    {"subject":0,"key":"voice.program.Web Content","type":null,"value":"x y"},
-                   {"subject":5,"key":"other","type":null,"value":1}]}
+                   {"subject":5,"key":"other","type":null,"value":1}]},
+      {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
+       "metadata":[{"subject":0,"key":"enabled","type":null,"value":true},
+                   {"subject":0,"key":"hrtf.model.4711","type":null,"value":"original"}]}
     ]"#;
 
     #[test]
-    fn reads_graph_controls_and_switch() {
+    fn reads_graph_controls_and_metadata() {
         let nodes = parse(DUMP.as_bytes()).unwrap();
-        assert_eq!(nodes.processing, 1);
+        assert_eq!(nodes.leftover_switches, 1);
+        let devices = nodes.devices.unwrap();
+        assert_eq!(devices.len(), 2);
+        assert_eq!(devices[ENABLED], "true");
+        assert_eq!(devices[&model_key(4711)], "original");
         assert_eq!(nodes.controls.len(), 1);
         let controls = &nodes.controls[&49];
         assert_eq!(controls["bigbass_l:mix"], 0.35);

@@ -75,7 +75,7 @@ pub struct Choice {
 }
 
 /// BigSound's WirePlumber script gives the devices their graphs right after
-/// the processing node appears. A graph reports its controls once it runs, so this waits
+/// processing turns on. A graph reports its controls once it runs, so this waits
 /// for those of the devices playing; the others take their controls before
 /// they first run.
 pub fn wait_for_graphs(graph: &pulse::Graph) -> Result<pipewire::Nodes> {
@@ -109,9 +109,10 @@ fn template_graph() -> String {
 }
 
 /// Name the graph of each node in `graphs` (by `object.serial`, see
-/// [`graph_id`]) in BigSound's metadata, where `entries` hold others, and
+/// [`graph_id`]) in [`pipewire::DEVICES`], where `entries` hold others, and
 /// remove the entries of graphs that are gone; the graphs whose name
-/// changed. `processing.lua` reads them when processing turns on, too.
+/// changed. `processing.lua` reads them when processing turns on, and when
+/// WirePlumber starts again.
 fn name_graphs(
     entries: &BTreeMap<String, String>,
     graphs: &[(u64, String)],
@@ -122,7 +123,7 @@ fn name_graphs(
         let key = pipewire::model_key(*serial);
         let named = (*graph != template).then_some(graph);
         if entries.get(&key) != named {
-            pipewire::set_entry(&key, named.map(String::as_str))?;
+            pipewire::set_entry(pipewire::DEVICES, &key, named.map(String::as_str))?;
             changed.push((*serial, graph.clone()));
         }
     }
@@ -132,7 +133,7 @@ fn name_graphs(
         .collect();
     for key in entries.keys() {
         if key.starts_with(pipewire::MODEL_PREFIX) && !wanted.contains(key) {
-            pipewire::set_entry(key, None)?;
+            pipewire::set_entry(pipewire::DEVICES, key, None)?;
         }
     }
     Ok(changed)
@@ -147,7 +148,7 @@ pub fn load_head_models(nodes: &mut pipewire::Nodes, graphs: &[(u64, String)]) -
     const LIMIT: Duration = Duration::from_secs(2);
     // Without the metadata BigSound's configuration is not loaded, and
     // nothing can carry a model.
-    let Some(entries) = &nodes.metadata else {
+    let Some(entries) = &nodes.devices else {
         return Ok(Vec::new());
     };
     let changed = name_graphs(entries, graphs)?;
@@ -313,8 +314,8 @@ impl Retry {
 /// Reconcile after events, once for those that arrive together.
 pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
     // WirePlumber creates BigSound's metadata a moment after it starts, and
-    // no Pulse event tells when: a reconcile that misses it looks again
-    // after 1, 2, 4 and 8 s.
+    // no Pulse event tells when: a reconcile that misses it, or fails to
+    // write it, looks again after 1, 2, 4 and 8 s.
     let mut hook = Retry::new(Duration::from_secs(1));
     // A device that starts playing sets its graph up again, which reports
     // its controls a moment later with no event: a reconcile that misses
@@ -340,14 +341,15 @@ pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
             eprintln!("bigsound-daemon: {e:#}");
         }
         let now = Instant::now();
-        hook.after(now, lock(&inner.voice).hooked == Some(true));
+        let hooked = lock(&inner.voice).hooked == Some(true);
+        hook.after(now, hooked && lock(&inner.pipewire_error).is_empty());
         graph.after(now, !inner.awaits_graph());
     }
 }
 
 impl ServiceInner {
-    /// Bring PipeWire in line with the daemon after events: the processing
-    /// node with the on/off choice, the controls with the profile of the
+    /// Bring PipeWire in line with the daemon after events: the on/off
+    /// choice in [`pipewire::DEVICES`], the controls with the profile of the
     /// default device, and every device's graph with its controls.
     /// Its failure stays in `pipewire_error` until one succeeds.
     pub fn reconcile(&self) -> Result<()> {
@@ -395,36 +397,46 @@ impl ServiceInner {
             })
     }
 
-    /// Create or destroy the processing node as `enabled` asks; `nodes`
-    /// becomes what PipeWire shows then.
+    /// Write `enabled` into [`pipewire::DEVICES`] where it holds another
+    /// value or none; `nodes` becomes what PipeWire shows then. Once the
+    /// entry is there, a switch node of an earlier release is destroyed.
     fn switch_processing(
         &self,
         enabled: bool,
         graph: &pulse::Graph,
         nodes: &mut pipewire::Nodes,
     ) -> Result<()> {
-        if enabled && nodes.processing == 0 {
-            // processing.lua reads them as it gives each node its graph, so
-            // a device in Som original never gets one.
-            if let Some(entries) = &nodes.metadata {
+        let (value, word) = if enabled {
+            ("true", "on")
+        } else {
+            ("false", "off")
+        };
+        let entries = nodes.devices.clone().unwrap_or_default();
+        if entries.get(pipewire::ENABLED).map(String::as_str) != Some(value) {
+            if enabled {
+                // processing.lua reads them as it gives each node its
+                // graph, so a device in Som original never gets one.
                 let default = graph.default_device().and_then(pulse::Sink::node_id);
                 name_graphs(
-                    entries,
+                    &entries,
                     &graph_names(&self.graph_targets(graph, nodes, default)),
                 )
                 .context("naming the graphs")?;
             }
-            pipewire::start_processing().context("turning processing on")?;
-            eprintln!("bigsound-daemon: processing on");
-            *nodes = wait_for_graphs(graph)?;
-        } else if !enabled && nodes.processing > 0 {
-            for _ in 0..nodes.processing {
-                pipewire::stop_processing().context("turning processing off")?;
+            pipewire::set_entry(pipewire::DEVICES, pipewire::ENABLED, Some(value))
+                .with_context(|| format!("turning processing {word}"))?;
+            eprintln!("bigsound-daemon: processing {word}");
+            if enabled {
+                *nodes = wait_for_graphs(graph)?;
+            } else {
+                nodes.controls.clear();
             }
-            eprintln!("bigsound-daemon: processing off");
-            nodes.processing = 0;
-            nodes.controls.clear();
         }
+        for _ in 0..nodes.leftover_switches {
+            pipewire::destroy_leftover_switch()
+                .context("removing the switch node of an earlier release")?;
+        }
+        nodes.leftover_switches = 0;
         Ok(())
     }
 
@@ -579,7 +591,7 @@ impl ServiceInner {
         // Missing from pw-dump while empty; the marker tells whether
         // WirePlumber created it.
         let current = nodes.metadata.clone().or_else(|| {
-            pipewire::set_entry(pipewire::MARKER, Some("1"))
+            pipewire::set_entry(pipewire::METADATA, pipewire::MARKER, Some("1"))
                 .is_ok()
                 .then(BTreeMap::new)
         });
@@ -609,7 +621,7 @@ impl ServiceInner {
                 .map(|(key, value)| (key, Some(value.as_str())))
                 .chain(stale.map(|key| (key, None)));
             for (key, value) in changes {
-                if let Err(e) = pipewire::set_entry(key, value) {
+                if let Err(e) = pipewire::set_entry(pipewire::METADATA, key, value) {
                     eprintln!("bigsound-daemon: voice cleanup choice '{key}': {e:#}");
                 }
             }

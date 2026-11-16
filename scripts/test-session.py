@@ -38,6 +38,8 @@ PIPE = 'alsa_output.qa-pipe'
 BLUETOOTH = 'bluez_output.qa-bluetooth'
 # The daemon's Som original: no BigSound graph on the device.
 ORIGINAL = 'original'
+# What the daemon tells processing.lua, kept by WirePlumber across its restarts.
+DEVICES = 'bigsound-devices'
 BANDS = ('low', '300', '1k', '3k', '6k', 'high')
 
 
@@ -159,8 +161,13 @@ class Session(routing.AudioSession):
         for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
             shutil.copy(profile, self.profiles)
         self.adjusted = self.config / 'bigsound/device-controls.json'
-        # Set by boot, check_profiles and check_head_models.
-        self.pipewire = self.pipe = self.daemon = self.expected = self.impulses = None
+        # Set by boot and check_profiles.
+        self.pipewire = self.pipe = self.daemon = self.expected = None
+        # An impulse on the left at 0.5 s, one on the right at 1 s, of
+        # 8192/32768 each.
+        impulses = array.array('h', bytes(4 * 72000))
+        impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
+        self.impulses = write_wav(tmp / 'impulses.wav', impulses.tobytes())
         # Fail the next control write while the flag exists, then delegate
         # every other command to the real tool.
         real_pw_cli = shutil.which('pw-cli')
@@ -225,19 +232,29 @@ class Session(routing.AudioSession):
         self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
         wait_for(lambda: f'[{PIPE}]' in self.call(str(self.target / 'bigsound'), 'status').stdout, 'daemon back')
 
-    def metadata(self):
-        dump = json.loads(self.run('pw-dump', timeout=3))
-        return next(({e['key']: e['value'] for e in o.get('metadata', []) if e['subject'] == 0} for o in dump
-                     if o.get('type') == 'PipeWire:Interface:Metadata'
-                     and o.get('props', {}).get('metadata.name') == 'bigsound'), {})
+    def processed_outputs(self):
+        """The ALSA and Bluetooth outputs whose converter reports graph controls."""
+        return [o['info']['props']['node.name'] for o in self.node_objects()
+                if o['info']['props'].get('media.class') == 'Audio/Sink'
+                and o['info']['props'].get('device.api') in ('alsa', 'bluez5') and routing.controls_of(o)]
+
+    def stop_wireplumber(self):
+        """Stop WirePlumber; PipeWire keeps every node and the graphs in their converters."""
+        wireplumber = next(p for p in self.children if p.args == ['wireplumber'] and p.poll() is None)
+        wireplumber.terminate()
+        wireplumber.wait(timeout=5)
+
+    def start_wireplumber(self):
+        self.start(['wireplumber'], 'wireplumber')
+        wait_for(lambda: 'Found' in self.run('pw-metadata', '-n', 'bigsound', ok=False), 'WirePlumber back')
 
     def head_model_loaded(self, model, azimuth=47, elevation=0):
         """The pipe device's graph holds `model`'s sets at the angle, which the
         daemon names unless they are the configuration's own."""
-        entries, key = self.metadata(), self.serial(PIPE)
+        key = self.serial(PIPE)
         graph = f'{model}@{azimuth},{elevation}'
-        return (entries.get(f'hrtf.loaded.{key}') == graph
-                and entries.get(f'hrtf.model.{key}') == (None if graph == 'Neumann KU100@47,0' else graph))
+        return (self.metadata().get(f'hrtf.loaded.{key}') == graph
+                and self.metadata(DEVICES).get(f'hrtf.model.{key}') == (None if graph == 'Neumann KU100@47,0' else graph))
 
     def neutral_modules(self):
         """Every module but the HRTF passes the sound unchanged."""
@@ -253,6 +270,12 @@ class Session(routing.AudioSession):
         time.sleep(.3)
         captured = self.pipe.since(mark)
         return captured[0::2], captured[1::2]
+
+    def plays_unchanged(self, name):
+        """The impulses come out of the pipe device bit-exact: no graph in its
+        converter. `name` names the player's log."""
+        left, right = self.capture_impulses(name)
+        return [x for x in left if x != 0.0] == [.25] and [x for x in right if x != 0.0] == [.25]
 
     def check_impulses(self, subject, built=None, angle='az47-el0'):
         """Every mode plays the responses of SADIE II `subject` at `angle`, or
@@ -429,6 +452,52 @@ def check_automatic(s):
     for args in (('headphone', 'a\nb'), ('dismiss', '')):
         cli('device', *args, ok=False)
     print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
+
+
+def check_switch(s):
+    """Processing off and on: the daemon writes the choice into the
+    bigsound-devices metadata, and every output's graph follows it. The
+    node earlier releases switched processing with goes."""
+    s.run('pw-cli', 'create-node', 'spa-node-factory', '{ factory.name = support.node.driver '
+          'node.name = bigsound-processing object.linger = true }')
+    s.cli('disable')
+    assert not s.node('bigsound-processing'), 'the switch node of an earlier release is destroyed'
+    assert s.metadata(DEVICES).get('enabled') is False, s.metadata(DEVICES)
+    wait_for(lambda: not s.processed_outputs(), 'off takes every graph out')
+    s.cli('enable')
+    assert s.metadata(DEVICES).get('enabled') is True, s.metadata(DEVICES)
+    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'on puts the graph back')
+    print('Switch: off and on go through the enabled key of bigsound-devices, the graphs follow it, and a '
+          'switch node of an earlier release is destroyed')
+
+
+# A graph at half the gain that WirePlumber did not load, as pw-cli takes a
+# Props object.
+STALE_GRAPH = ('{ params = [ "audioconvert.filter-graph.100" "{ nodes = [ { type = builtin name = stale '
+               'label = mixer control = { \\"Gain 1\\" = 0.5 } } ] inputs = [ \\"stale:In 1\\" ] '
+               'outputs = [ \\"stale:Out\\" ] }" ] }')
+
+
+def check_restart_while_off(s):
+    """WirePlumber comes back with processing off: the pipe device keeps no
+    graph PipeWire held on to while it was down, whoever put it there."""
+    assert not s.plays_unchanged('restart-on'), 'the pipe device plays through its graph'
+    s.stop_wireplumber()
+    # WirePlumber's metadata is gone with it: the daemon keeps the choice
+    # and writes it once WirePlumber is back.
+    s.call(str(s.target / 'bigsound'), 'disable')
+    s.start_wireplumber()
+    wait_for(lambda: s.plays_unchanged('restart-off'), 'no graph once WirePlumber is back with processing off')
+    state = s.tmp / 'state/wireplumber' / DEVICES
+    wait_for(lambda: state.is_file() and 'enabled=false' in state.read_text(), 'off kept by WirePlumber')
+    s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', STALE_GRAPH)
+    assert not s.plays_unchanged('restart-stale-in'), 'a graph WirePlumber did not load plays'
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    assert s.plays_unchanged('restart-stale-out'), 'that graph is taken out once WirePlumber is back'
+    s.cli('enable')
+    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'processing on again')
+    print('WirePlumber restart with processing off: the pipe device keeps no graph from before')
 
 
 def check_profiles(s):
@@ -634,9 +703,6 @@ def check_head_models(s):
     RR from the right one half a second later."""
     cli = s.cli
     s.neutral_modules()
-    impulses = array.array('h', bytes(4 * 72000))
-    impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
-    s.impulses = write_wav(s.tmp / 'impulses.wav', impulses.tobytes())
     s.check_impulses('d1')
     # Another angle: the graph loads the files of that angle, plays them,
     # and takes its controls back.
@@ -824,9 +890,8 @@ def silent_runs(samples, rate=48000):
 def original_loaded(s, name):
     """`name`'s converter answered for Som original and reports no graph controls."""
     key = s.serial(name)
-    entries = s.metadata()
-    return (entries.get(f'hrtf.model.{key}') == ORIGINAL and entries.get(f'hrtf.loaded.{key}') == ORIGINAL
-            and not s.live_controls(name))
+    return (s.metadata(DEVICES).get(f'hrtf.model.{key}') == ORIGINAL
+            and s.metadata().get(f'hrtf.loaded.{key}') == ORIGINAL and not s.live_controls(name))
 
 
 def check_original(s):
@@ -836,6 +901,7 @@ def check_original(s):
     wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device in use')
     check_original_switches(s)
     check_original_sound(s)
+    check_original_restart(s)
     check_original_bluetooth(s)
 
 
@@ -899,6 +965,20 @@ def check_original_sound(s):
     assert original_loaded(s, PIPE), s.metadata()
 
 
+def check_original_restart(s):
+    """WirePlumber restarted while the pipe device plays Som original and
+    the daemon is down: from what WirePlumber kept alone, the converter
+    gets no graph, and an impulse played right after comes out bit-exact."""
+    s.daemon.terminate()
+    s.daemon.wait(timeout=5)
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    assert s.plays_unchanged('original-restart'), 'the pipe device in Som original plays through a graph'
+    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon-after-wireplumber')
+    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'status').returncode == 0, 'daemon back')
+    print('Som original across a WirePlumber restart with the daemon down: an impulse comes out bit-exact')
+
+
 def check_original_bluetooth(s):
     """A Bluetooth output in Som original keeps the limiter alone, held at
     -1.5 dB by the configuration; then the pipe device gets BigSound back."""
@@ -954,6 +1034,8 @@ def scenario(s):
     boot(s)
     check_controls_and_depth(s)
     check_automatic(s)
+    check_switch(s)
+    check_restart_while_off(s)
     params = check_profiles(s)
     check_faults_and_doctor(s)
     check_fault_notification(s)
