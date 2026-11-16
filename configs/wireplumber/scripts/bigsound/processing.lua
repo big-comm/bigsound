@@ -12,10 +12,20 @@
 --   device.<key> = { "graph": "chain" | "original" | "limiter",
 --                    "model": <head model>, "azimuth": <degrees>,
 --                    "elevation": <degrees>,
---                    "params": { "<node>:<control>": <value>, ... } }
+--                    "params": { "<node>:<control>": <value>, ... },
+--                    "chosen": true | "automatic": <profile> }
+--   output.<node.name> = { "headphone": <bool>, "recording": <bool> }
 --
 -- Until that state is loaded no converter is touched; the nodes seen before
 -- are handled once it is. Without the `enabled` entry processing is off.
+--
+-- Automático is decided here: an output plays the profile of the last
+-- rule of the "bigsound.rules" section that matches it, as the section
+-- "bigsound.profiles" renders it, unless its entry was chosen by the
+-- person ("chosen") or was written for the profile the rules pick now
+-- ("automatic"), which it plays instead. The `output.` entry says what the
+-- person told of the output: a headphone, or a device they record or
+-- stream with.
 --
 -- <key> names an output: its node.name, then "::" and the name of the
 -- Route its card plays it through
@@ -35,9 +45,16 @@
 -- and the gains of the HRTF mixers move in steps (see CROSSFADE): a mixer
 -- whose gains jump clicks. "original" (Som original) leaves the converter
 -- without a graph and sends nothing to it; "limiter" loads the
--- "bigsound.limiter-graph" section, BigLoud alone, which a Bluetooth output
--- in Som original keeps for its codecs, with the controls of its text. An
--- output without an entry gets the section's graph as it is.
+-- "bigsound.limiter-graph" section, BigLoud alone, with the controls of
+-- its text. An output without an entry or profile gets the section's
+-- graph as it is.
+--
+-- The "bigsound.device-caps" section bounds what the graph of an output
+-- holds, by its device.api, whatever its entry or profile says: the
+-- controls sent stay within its "max" and "min", and Som original loads
+-- its "original" graph; a Bluetooth output keeps its limiter on, at most at
+-- -1.5 dB, and in Som original the limiter graph. The script publishes the
+-- section in the "bigsound" metadata as "device-caps".
 --
 -- An echo canceller's reference stream gets the graph as well: it captures
 -- an output's monitor, which carries the sound before the output's graph,
@@ -53,11 +70,13 @@
 -- "bigsound" metadata which output that is and what it holds:
 --
 --   listening = { "key": <key>, "description": <node.description>,
---                 "graph": <id> }
+--                 "graph": <id>, "automatic": <profile> }
 --
 -- where the id is the graph loaded, "<model>@<azimuth>,<elevation>" or
--- "limiter", "original" for none, or "off" while processing is off. The
--- entry is absent while the default sink is no ALSA or Bluetooth output.
+-- "limiter", "original" for none, or "off" while processing is off, and
+-- the profile is the one Automático picks for that output, whatever it
+-- plays. The entry is absent while the default sink is no ALSA or
+-- Bluetooth output.
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -73,6 +92,7 @@ log = Log.open_topic ("s-bigsound")
 local GRAPH_KEY = "audioconvert.filter-graph.100"
 local METADATA = "bigsound"
 local ENTRY = "device."
+local ANSWER = "output."
 -- The HRTF mixers' gains change in up to `steps` steps `interval` ms
 -- apart, one step per sixteenth of the largest change: a mode change takes
 -- them all, a small move of the amount none.
@@ -122,11 +142,24 @@ else
   log:warning ("no bigsound.limiter-graph section: Bluetooth outputs in Som original get the whole graph")
 end
 
+local rules = Conf.get_section_as_json ("bigsound.rules")
+if rules == nil then
+  log:warning ("no bigsound.rules section: an output without an entry gets the section's graph")
+end
+-- profile name → what an entry holds for it
+local bundled = Conf.get_section_as_json ("bigsound.profiles")
+bundled = bundled and bundled:parse () or {}
+-- device.api → the bounds of an output's graph (see the top)
+local caps = Conf.get_section_as_json ("bigsound.device-caps")
+caps = caps and caps:parse () or {}
+local CAPS = "device-caps"
+
 -- What the daemon wrote; nil until it is loaded.
 local devices = nil
 -- serial → each output and canceller reference: its proxy, its node id,
 -- and for an output (`output` true) its node.name, node.description, the
--- bound id of its card, its card.profile.device and its key.
+-- bound id of its card, its card.profile.device, its device.api, the name
+-- of the Route it plays through and its key.
 local nodes = {}
 -- serial → what a converter holds while it holds a graph of this script:
 -- the graph's id, the controls sent (`params`) and the entry's controls
@@ -236,6 +269,34 @@ local function graph_id (entry)
 end
 
 -- The controls of `entry`, name → number.
+-- `value`, a table of tables, numbers and strings by name, as Json.
+local function json_of (value)
+  if type (value) ~= "table" then
+    return value
+  end
+  local object = {}
+  for name, item in pairs (value) do
+    object [name] = json_of (item)
+  end
+  return Json.Object (object)
+end
+
+-- `params` with each control `bounds` names held within its "max" and
+-- "min".
+local function held_within (params, bounds)
+  for name, most in pairs (bounds.max or {}) do
+    if params [name] ~= nil and params [name] > most then
+      params [name] = most
+    end
+  end
+  for name, least in pairs (bounds.min or {}) do
+    if params [name] ~= nil and params [name] < least then
+      params [name] = least
+    end
+  end
+  return params
+end
+
 local function params_of (entry)
   local params = {}
   if entry and type (entry.params) == "table" then
@@ -284,9 +345,48 @@ local function route_of (source, output)
   return nil
 end
 
-local function key_of (source, output)
-  local route = route_of (source, output)
-  return route and (output.name .. "::" .. route) or output.name
+-- Read the Route `output` plays through, which names its key.
+local function follow_route (source, output)
+  output.route = route_of (source, output)
+  output.key = output.route and (output.name .. "::" .. output.route) or output.name
+end
+
+-- The profile Automático picks for `output` (see the top); nil when no
+-- rule names one.
+local function automatic_of (output)
+  if rules == nil then
+    return nil
+  end
+  local properties = output.proxy.properties:parse ()
+  properties ["route.name"] = output.route
+  local value = devices and devices:get (ANSWER .. output.name)
+  local said = value and Json.Raw (value):parse ()
+  if type (said) == "table" and said.recording == true then
+    properties ["bigsound.answer"] = "recording"
+  elseif type (said) == "table" and said.headphone == true then
+    properties ["bigsound.answer"] = "headphone"
+  end
+  local picked = nil
+  JsonUtils.match_rules (rules, properties, function (action, profile)
+    if action == "profile" then
+      picked = profile:parse ()
+    end
+    return true
+  end)
+  return type (picked) == "string" and picked or nil
+end
+
+-- What `output` plays: its entry while it has no `automatic` (the person
+-- chose it) or Automático still picks the profile it names, else
+-- Automático's pick as "bigsound.profiles" holds it.
+local function entry_of (output)
+  local automatic = automatic_of (output)
+  local value = devices:get (ENTRY .. output.key)
+  local entry = value and Json.Raw (value):parse ()
+  if type (entry) == "table" and (entry.automatic == nil or entry.automatic == automatic) then
+    return entry
+  end
+  return automatic and bundled [automatic]
 end
 
 -- The output that is the default sink, as default-nodes chose it; nil
@@ -380,12 +480,17 @@ end
 local function apply (source, key, on)
   local node = nodes [key]
   local entry = nil
+  local bounds = {}
   if on then
     local output = output_of (source, node)
-    local value = output and devices:get (ENTRY .. output.key)
-    entry = value and Json.Raw (value):parse ()
+    entry = output and entry_of (output)
+    bounds = output and caps [output.api] or {}
   end
   local id = on and graph_id (entry) or nil
+  if id == ORIGINAL and graphs [bounds.original] then
+    id = bounds.original
+  end
+  local params = held_within (params_of (entry), bounds)
   if unseen [key] then
     unseen [key] = nil
     if id == nil or id == ORIGINAL then
@@ -404,7 +509,6 @@ local function apply (source, key, on)
     log:info (node.proxy, "loading the BigSound graph '" .. id .. "'")
     stop_fade (key)
     set_graph (node.proxy, graphs [id])
-    local params = params_of (entry)
     if next (params) then
       set_controls (node.proxy, params)
     end
@@ -414,15 +518,19 @@ local function apply (source, key, on)
     end
     held [key] = { graph = id, params = sent, target = params }
   else
-    change (key, params_of (entry))
+    change (key, params)
   end
 end
 
--- Write `listening` when what it says changed.
+-- Write `listening` when what it says changed, and the caps of the
+-- outputs while the metadata does not hold them.
 local function publish_listening (source)
   local meta = metadata (source, METADATA)
   if meta == nil then
     return
+  end
+  if meta:find (0, CAPS) == nil then
+    meta:set (0, CAPS, "Spa:String:JSON", json_of (caps):to_string ())
   end
   local wanted = {}
   local output = default_output (source)
@@ -437,10 +545,11 @@ local function publish_listening (source)
       end
       graph = held [key] and held [key].graph or ORIGINAL
     end
-    wanted = { key = output.key, description = output.description, graph = graph }
+    wanted = { key = output.key, description = output.description, graph = graph,
+               automatic = automatic_of (output) }
   end
   if wanted.key == listening.key and wanted.description == listening.description
-      and wanted.graph == listening.graph then
+      and wanted.graph == listening.graph and wanted.automatic == listening.automatic then
     return
   end
   listening = wanted
@@ -527,7 +636,7 @@ changed ("route-changed", {
   local device = tostring (event:get_subject () ["bound-id"])
   for _, node in pairs (nodes) do
     if node.output and node.device == device then
-      node.key = key_of (source, node)
+      follow_route (source, node)
     end
   end
   sync (source)
@@ -564,9 +673,10 @@ changed ("node-added", { output ("node-added"), reference ("node-added") }, func
     node.output = true
     node.name = properties ["node.name"]
     node.description = properties ["node.description"] or node.name
+    node.api = properties ["device.api"]
     node.device = properties ["device.id"]
     node.profile_device = tonumber (properties ["card.profile.device"])
-    node.key = key_of (event:get_source (), node)
+    follow_route (event:get_source (), node)
   end
   nodes [key] = node
   unseen [key] = true

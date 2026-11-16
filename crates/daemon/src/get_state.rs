@@ -1,6 +1,7 @@
 //! `GetState`: everything a client shows, in one reply.
-use crate::controls::{depth, device_values, DEPTH, LIMITER};
+use crate::controls::{depth, DEPTH, LIMITER};
 use crate::head_model::{Bundled, HeadModel};
+use crate::pipewire::Caps;
 use crate::profiles::changes_from;
 use crate::service_inner::{lock, Device, ServiceInner};
 use crate::{faults, voice};
@@ -35,7 +36,8 @@ pub struct State {
     #[serde(with = "zbus::as_variant")]
     pub configuration_loaded: bool,
     /// Whether the processed device's limiter is on and its ceiling: the
-    /// controls, or what a Bluetooth device holds them to.
+    /// controls, held within what the device's graph holds (a Bluetooth
+    /// output's limiter stays on, its ceiling at most -1.5 dB).
     #[serde(with = "zbus::as_variant")]
     pub limiter: bool,
     #[serde(with = "zbus::as_variant")]
@@ -143,17 +145,13 @@ fn printable(text: &str) -> String {
 }
 
 /// Whether the processed device's limiter is on, and its ceiling: what
-/// `parameters` set, or on a processed Bluetooth output what it holds
-/// them to.
-fn held_limiter(parameters: &HashMap<String, f64>, bluetooth: bool) -> (bool, f64) {
-    let held = device_values(
-        vec![
-            (LIMITER, parameters[LIMITER]),
-            ("bigloud:ceiling_db", parameters["bigloud:ceiling_db"]),
-        ],
-        bluetooth,
-    );
-    (held[0].1 > 0.5, held[1].1)
+/// `parameters` set, held within `caps`.
+fn held_limiter(parameters: &HashMap<String, f64>, caps: &Caps) -> (bool, f64) {
+    let ceiling = "bigloud:ceiling_db";
+    (
+        caps.hold(LIMITER, parameters[LIMITER]) > 0.5,
+        caps.hold(ceiling, parameters[ceiling]),
+    )
 }
 
 /// The profile lists of [`State`].
@@ -183,7 +181,12 @@ impl ServiceInner {
         let device = lock(&self.device).clone().unwrap_or_default();
         let (asks_headphones, asks_recording) = self.kind_questions(&device);
         let enabled = self.enabled.load(Ordering::Acquire);
-        let (limiter, ceiling_db) = held_limiter(&parameters, enabled && device.bluetooth);
+        let caps = if enabled {
+            device.caps.clone()
+        } else {
+            Caps::default()
+        };
+        let (limiter, ceiling_db) = held_limiter(&parameters, &caps);
         let faults = faults::dir()
             .map(|dir| faults::read(&dir))
             .unwrap_or_default();

@@ -7,8 +7,8 @@
 use anyhow::{bail, Context, Result};
 use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::process::CommandExt;
-use std::process::{Command, Output, Stdio};
-use std::sync::mpsc;
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::{mpsc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -169,10 +169,33 @@ fn run(cmd: &mut Command, timeout: Duration, limit: usize) -> io::Result<Output>
     })
 }
 
+/// The run of a monitor [`follow_lines`] keeps going, which another thread
+/// ends to have it started again.
+#[derive(Default)]
+pub struct Monitor(Mutex<Option<Child>>);
+
+impl Monitor {
+    /// End the monitor's run; [`follow_lines`] starts the next one.
+    pub fn restart(&self) {
+        if let Some(child) = self.running().as_mut() {
+            let _ = child.kill();
+        }
+    }
+
+    fn running(&self) -> MutexGuard<'_, Option<Child>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// Run a long-lived monitor and hand each output line to `on_line`,
-/// starting it again when it exits (PipeWire restarts take it down). The
-/// wait between runs doubles up to 30 s while runs keep ending quickly.
-pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMut(&str)) {
+/// starting it again when it exits (PipeWire restarts take it down) or
+/// `monitor` ends it. The wait between runs doubles up to 30 s while runs
+/// keep ending quickly.
+pub fn follow_lines(
+    monitor: &Monitor,
+    mut command: impl FnMut() -> Command,
+    mut on_line: impl FnMut(&str),
+) {
     const LINE_LIMIT: u64 = 64 * 1024;
     const FIRST_WAIT: Duration = Duration::from_secs(1);
     let mut wait = FIRST_WAIT;
@@ -190,6 +213,7 @@ pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMu
                 // Events may have been missed while it was not running.
                 on_line("");
                 let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
+                *monitor.running() = Some(child);
                 let mut line = Vec::new();
                 loop {
                     line.clear();
@@ -202,8 +226,11 @@ pub fn follow_lines(mut command: impl FnMut() -> Command, mut on_line: impl FnMu
                         Ok(_) => on_line(&String::from_utf8_lossy(&line)),
                     }
                 }
-                let _ = child.kill();
-                let _ = child.wait();
+                let child = monitor.running().take();
+                if let Some(mut child) = child {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
             }
             Err(e) => eprintln!(
                 "bigsound-daemon: cannot run {:?}: {e}",

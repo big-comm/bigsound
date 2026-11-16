@@ -6,7 +6,7 @@
 use crate::controls::{control_value, depth_controls, with_defaults, DEPTH};
 use crate::head_model::HeadModel;
 use crate::profiles::{changes_from, load_profiles, Profile, ORIGINAL};
-use crate::reconcile::device_entry;
+use crate::reconcile::choice_entry;
 use crate::state_files::{load_adjustments, load_enabled, load_voice_programs, save_enabled};
 use crate::voice::Voice;
 use crate::{adjustments, heads, pipewire};
@@ -25,15 +25,19 @@ pub struct Device {
     /// handles it, a stream plays on it, and it is not a wired output in
     /// Som original, which holds no graph.
     pub live: bool,
-    /// A BlueZ output, whose limiter `controls::device_values` keeps on.
+    /// A BlueZ output.
     pub bluetooth: bool,
+    /// What its graph holds whatever its entry asks.
+    pub caps: pipewire::Caps,
     /// It declares a headphone or headset form factor.
     pub declares_headphone: bool,
     /// A USB output outside a pro-audio profile that declares no
-    /// headphone, headset or speaker form factor, and no profile's pattern
-    /// recognizes: an audio interface, or a microphone with a jack.
+    /// headphone, headset or speaker form factor, and that Automático plays
+    /// BigSound on, no other rule recognizing it: an audio interface, or a
+    /// microphone with a jack.
     pub undeclared_usb: bool,
-    /// The profile Automático picks for it.
+    /// The profile Automático picks for it, as `processing.lua` tells it;
+    /// empty until it does.
     pub automatic: String,
 }
 
@@ -172,24 +176,22 @@ impl ServiceInner {
         saved.and(applied)
     }
 
-    /// Write the entry of the device listened on as it plays `profile` with
-    /// `controls` and head model `model` (see [`device_entry`]), which
-    /// `processing.lua` applies to its graphs; nothing while the default
-    /// sink is no device. Callers hold `updates`, and keep the new state
-    /// only once this succeeds.
+    /// Write the entry of the device listened on as it plays `profile`,
+    /// `chosen` by the person or not, with `controls` and head model `model`
+    /// (see [`choice_entry`]), which `processing.lua` applies to its graphs;
+    /// nothing while the default sink is no device. Callers hold `updates`,
+    /// and keep the new state only once this succeeds.
     fn publish_entry(
         &self,
         profile: &str,
+        chosen: bool,
         model: &HeadModel,
         controls: &HashMap<String, f64>,
     ) -> Result<()> {
         let Some(key) = lock(&self.listening_device).clone() else {
             return Ok(());
         };
-        let bluetooth = lock(&self.device)
-            .as_ref()
-            .is_some_and(|device| device.bluetooth);
-        let entry = device_entry(profile, model, controls, bluetooth);
+        let entry = choice_entry(profile, chosen, model, controls);
         pipewire::set_entry(
             pipewire::DEVICES,
             &pipewire::entry_key(&key),
@@ -204,7 +206,8 @@ impl ServiceInner {
         controls.extend(params.iter().map(|(name, value)| (name.clone(), *value)));
         let profile = lock(&self.active_profile).clone();
         let model = lock(&self.head_model).clone();
-        self.publish_entry(&profile, &model, &controls)?;
+        let chosen = self.chosen.load(Ordering::Acquire);
+        self.publish_entry(&profile, chosen, &model, &controls)?;
         *lock(&self.cache) = controls;
         Ok(())
     }
@@ -234,7 +237,7 @@ impl ServiceInner {
         let _update = lock(&self.updates);
         let mut controls = lock(&self.cache).clone();
         controls.extend(profile.params.clone());
-        self.publish_entry(&profile.name, &profile.hrtf.model, &controls)?;
+        self.publish_entry(&profile.name, chosen, &profile.hrtf.model, &controls)?;
         *lock(&self.cache) = controls;
         *lock(&self.active_profile) = profile.name.clone();
         self.chosen.store(chosen, Ordering::Release);
@@ -252,7 +255,8 @@ impl ServiceInner {
         }
         let profile = lock(&self.active_profile).clone();
         let controls = lock(&self.cache).clone();
-        self.publish_entry(&profile, &model, &controls)?;
+        let chosen = self.chosen.load(Ordering::Acquire);
+        self.publish_entry(&profile, chosen, &model, &controls)?;
         *lock(&self.head_model) = model;
         Ok(())
     }
@@ -332,10 +336,17 @@ impl ServiceInner {
     /// The device in use plays what Automático picks, without the controls
     /// changed on it.
     pub fn use_automatic(&self) -> zbus::fdo::Result<()> {
+        if lock(&self.device).is_none() {
+            return Err(zbus::fdo::Error::Failed(
+                "no sound card or Bluetooth device is in use".into(),
+            ));
+        }
         let automatic = self.automatic();
         if automatic.is_empty() {
             return Err(zbus::fdo::Error::Failed(
-                "no sound card or Bluetooth device is in use".into(),
+                "BigSound's WirePlumber script has not picked a profile for the device in use; \
+                 is its configuration loaded?"
+                    .into(),
             ));
         }
         let profile = lock(&self.profiles)
@@ -345,25 +356,13 @@ impl ServiceInner {
         self.apply_profile_inner(&profile, false).map_err(failed)
     }
 
-    /// The profile Automático picks for the device in use; empty without one.
+    /// The profile Automático picks for the device in use, as
+    /// `processing.lua` tells it; empty without a device, or until it does.
     pub fn automatic(&self) -> String {
         lock(&self.device)
             .as_ref()
             .map(|device| device.automatic.clone())
             .unwrap_or_default()
-    }
-
-    /// When Automático picks another profile for the device in use, play it
-    /// there, unless the person chose one.
-    pub fn follow_automatic(&self) -> zbus::fdo::Result<()> {
-        let automatic = self.automatic();
-        let active = lock(&self.active_profile).clone();
-        if self.chosen.load(Ordering::Acquire) || automatic.is_empty() || active == automatic {
-            return Ok(());
-        }
-        self.use_automatic()?;
-        self.remember_adjustment();
-        Ok(())
     }
 
     /// Record what the person said about an output.

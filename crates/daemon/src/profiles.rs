@@ -1,17 +1,15 @@
-//! Profiles: named bundles of control values with the device patterns
-//! Automático matches, loaded from the system and user directories, their
-//! format versions, and what a device plays.
+//! Profiles: named bundles of control values, loaded from the system and
+//! user directories, their format versions, and what a device plays.
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
+use crate::adjustments;
 use crate::controls::{
     control_value, AZIMUTH, ELEVATION, FIXED_RELEASE, HRTF_AMOUNT, HRTF_MODE, LIMITER, PARAMS,
 };
 use crate::head_model::Hrtf;
 use crate::state_files::{load_state, user_profiles_dir};
-use crate::{adjustments, pulse};
 use big_bass::control::hrtf;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -49,8 +47,9 @@ impl Target {
 /// Som original: the profile of a device whose converter carries no
 /// BigSound graph, so it plays the sound as it comes, bit for bit. A
 /// Bluetooth output keeps a graph of the limiter alone (see
-/// [`crate::head_model::LIMITER_GRAPH`]). Built into the daemon rather than
-/// read from a file: it holds nothing to tune, and no file may stand for it.
+/// `bigsound.device-caps` in the WirePlumber configuration). Built into the
+/// daemon rather than read from a file: it holds nothing to tune, and no
+/// file may stand for it.
 pub const ORIGINAL: &str = "original";
 
 /// Studio Reference as the package installs it: its controls, every module
@@ -68,8 +67,6 @@ pub fn original_profile() -> Profile {
                       codecs need."
             .to_string(),
         base: Some(Target::Original),
-        match_patterns: Vec::new(),
-        priority: 0,
         params: neutral.params,
         hrtf: Hrtf::default(),
         version: PROFILE_VERSION,
@@ -77,10 +74,9 @@ pub fn original_profile() -> Profile {
     }
 }
 
-/// Profile = a named bundle of parameter values plus a list of regex
-/// patterns matched against a device's text (see [`pulse::match_text`]).
-/// A device takes the matching profile with the highest `priority`; equal
-/// priorities go by name.
+/// Profile = a named bundle of parameter values. Which one Automático plays
+/// on a device is the WirePlumber configuration's `bigsound.rules`; the
+/// `match_patterns` and `priority` of older files are not read.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Profile {
     pub name: String,
@@ -90,13 +86,6 @@ pub struct Profile {
     /// when it was saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<Target>,
-    /// Empty list = profile is never auto-applied (manual only).
-    #[serde(default)]
-    pub match_patterns: Vec<String>,
-    /// The bundled device profiles rank below 0, so a profile that leaves
-    /// this out wins over them where both match.
-    #[serde(default)]
-    pub priority: i32,
     pub params: HashMap<String, f64>,
     /// Absent in profiles that predate it: the KU100.
     #[serde(default)]
@@ -321,41 +310,6 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-pub fn find_matching_profile<'a>(
-    profiles: &'a HashMap<String, Profile>,
-    text: &str,
-) -> Option<&'a Profile> {
-    profiles
-        .values()
-        .filter(|profile| {
-            profile
-                .match_patterns
-                .iter()
-                .any(|pattern| Regex::new(pattern).is_ok_and(|re| re.is_match(text)))
-        })
-        .min_by(|a, b| {
-            b.priority
-                .cmp(&a.priority)
-                .then_with(|| a.name.cmp(&b.name))
-        })
-}
-
-/// What Automático plays on `sink`: Som original on an output the person
-/// said they record or stream with, or in a card's pro-audio profile
-/// unless they said it is a headphone; else the profile matching it, taken
-/// for a headphone when the person said it is one; else BigSound.
-pub fn automatic_profile<'a>(
-    profiles: &'a HashMap<String, Profile>,
-    sink: &pulse::Sink,
-    said: &adjustments::Output,
-) -> Option<&'a Profile> {
-    if said.recording || (sink.is_pro_audio() && !said.headphone) {
-        return profiles.get(ORIGINAL);
-    }
-    find_matching_profile(profiles, &pulse::match_text(sink, said.headphone))
-        .or_else(|| profiles.get("BigSound"))
-}
-
 /// What a device remembered as `entry` plays, and whether the person chose
 /// it: the profile chosen with the controls they changed, or `automatic`
 /// with the controls changed on it. A chosen profile that is gone, or
@@ -431,9 +385,6 @@ mod tests {
                     profile.name
                 );
             }
-            for pattern in &profile.match_patterns {
-                assert!(Regex::new(pattern).is_ok());
-            }
             if profile.name == "BigSound" {
                 for (name, _, control) in PARAMS {
                     assert_eq!(profile.params[*name], control.default, "{name}");
@@ -479,82 +430,10 @@ mod tests {
             name: name.into(),
             description: String::new(),
             base: None,
-            match_patterns: vec![],
-            priority: 0,
             params: params.iter().map(|&(k, v)| (k.to_string(), v)).collect(),
             hrtf: Hrtf::default(),
             version,
             preset: None,
-        }
-    }
-
-    fn sink(json: &str) -> pulse::Sink {
-        serde_json::from_str(json).unwrap()
-    }
-
-    /// What the person said of an output: nothing, a headphone, or a device
-    /// they record or stream with.
-    fn answered(headphone: bool, recording: bool) -> adjustments::Output {
-        adjustments::Output {
-            headphone,
-            recording,
-            ..adjustments::Output::default()
-        }
-    }
-
-    /// Automático takes the person's word over what an output declares,
-    /// and a card's pro-audio profile for an interface set up to record.
-    #[test]
-    fn automatic_follows_answers_and_pro_audio() {
-        let profiles = bundled_profiles();
-        let speaker = sink(
-            r#"{"name": "bluez_output.AA_BB.1", "properties": {"device.api": "bluez5",
-                "device.form_factor": "speaker"}}"#,
-        );
-        let bare =
-            sink(r#"{"name": "bluez_output.CC_DD.1", "properties": {"device.api": "bluez5"}}"#);
-        let usb = sink(
-            r#"{"name": "alsa_output.usb-Generic-00.analog-stereo", "properties":
-                {"device.api": "alsa", "device.bus": "usb"}}"#,
-        );
-        // As PipeWire 1.6 names an interface's output in the pro-audio
-        // profile: the mapping, and the flag on the node.
-        let pro = sink(
-            r#"{"name": "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.pro-output-0",
-                "properties": {"device.api": "alsa", "device.bus": "usb",
-                "device.profile.name": "pro-output-0", "device.profile.pro": "true"}}"#,
-        );
-        let mapping_only = sink(
-            r#"{"name": "alsa_output.usb-Interface-00.pro-output-0", "properties":
-                {"device.api": "alsa", "device.profile.name": "pro-output-0"}}"#,
-        );
-        let analog_profile = sink(
-            r#"{"name": "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo",
-                "properties": {"device.api": "alsa", "device.bus": "usb",
-                "device.profile.name": "analog-stereo", "device.profile.pro": "false"}}"#,
-        );
-        for (sink, (headphone, recording), expected) in [
-            (&speaker, (false, false), "Bluetooth"),
-            (&speaker, (true, false), "Headphones"),
-            (&speaker, (false, true), ORIGINAL),
-            (&bare, (false, false), "Bluetooth"),
-            (&bare, (true, false), "Headphones"),
-            (&usb, (false, false), "BigSound"),
-            (&usb, (true, false), "Headphones"),
-            (&usb, (false, true), ORIGINAL),
-            (&pro, (false, false), ORIGINAL),
-            (&pro, (true, false), "Headphones"),
-            (&mapping_only, (false, false), ORIGINAL),
-            (&analog_profile, (false, false), "BigSound"),
-            (&analog_profile, (false, true), ORIGINAL),
-        ] {
-            let picked =
-                automatic_profile(&profiles, sink, &answered(headphone, recording)).unwrap();
-            assert_eq!(
-                picked.name, expected,
-                "{} headphone {headphone} recording {recording}",
-                sink.name
-            );
         }
     }
 
@@ -674,98 +553,6 @@ mod tests {
             let label = format!("{entry:?}");
             assert_eq!(restored(entry), (name.to_string(), mix, chosen), "{label}");
         }
-    }
-
-    fn matched(profiles: &HashMap<String, Profile>, text: &str) -> Option<String> {
-        find_matching_profile(profiles, text).map(|profile| profile.name.clone())
-    }
-
-    #[test]
-    fn bluetooth_devices_get_their_kind() {
-        let profiles = bundled_profiles();
-        let device = "bluez_output.00_1B_66_A1_B2_C3.1";
-        for (form_factor, expected) in [
-            ("headphone@", "Headphones"),
-            ("headset@", "Headphones"),
-            ("speaker@", "Bluetooth"),
-            ("portable@", "Bluetooth"),
-            ("hands-free@", "Bluetooth"),
-            ("unknown@", "Bluetooth"),
-            ("", "Bluetooth"),
-        ] {
-            let text = format!("{form_factor}{device}");
-            assert_eq!(
-                matched(&profiles, &text).as_deref(),
-                Some(expected),
-                "{text}"
-            );
-        }
-    }
-
-    #[test]
-    fn wired_devices_get_their_kind() {
-        let profiles = bundled_profiles();
-        let ucm = "alsa_output.pci-0000_00_1f.3-platform-skl_hda_dsp_generic";
-        let pci = "alsa_output.pci-0000_00_1f.3.analog-stereo";
-        let usb = "alsa_output.usb-Generic_USB_Audio-00";
-        let hdmi = "alsa_output.pci-0000_01_00.1.hdmi-stereo::hdmi-output-0";
-        for (text, expected) in [
-            (
-                format!("internal@{pci}::analog-output-speaker"),
-                Some("Laptop Speaker"),
-            ),
-            (
-                format!("internal@{pci}::analog-output-headphones"),
-                Some("Headphones"),
-            ),
-            (format!("{pci}::analog-output-lineout"), None),
-            (pci.to_string(), None),
-            (
-                format!("internal@{ucm}.HiFi__Speaker__sink::[Out] Speaker"),
-                Some("Laptop Speaker"),
-            ),
-            (
-                format!("internal@{ucm}.HiFi__Headphones__sink::[Out] Headphones"),
-                Some("Headphones"),
-            ),
-            (
-                format!("internal@{ucm}.HiFi__HDMI1__sink::[Out] HDMI1"),
-                Some("HDMI / TV"),
-            ),
-            (hdmi.to_string(), Some("HDMI / TV")),
-            (
-                format!("headset@{usb}.analog-stereo::analog-output"),
-                Some("Headphones"),
-            ),
-            (
-                format!("{usb}.analog-stereo::usb-gaming-headset-output-stereo"),
-                Some("Headphones"),
-            ),
-            (format!("speaker@{usb}.analog-stereo::analog-output"), None),
-            (format!("{usb}.iec958-stereo::iec958-stereo-output"), None),
-        ] {
-            assert_eq!(matched(&profiles, &text).as_deref(), expected, "{text}");
-        }
-    }
-
-    #[test]
-    fn higher_priority_profile_wins_a_device() {
-        let mut profiles = bundled_profiles();
-        let mine = |name: &str, priority| Profile {
-            match_patterns: vec!["@bluez_output\\.".into()],
-            priority,
-            ..profile(name, 0, &[])
-        };
-        let matched = |profiles: &HashMap<String, Profile>| {
-            find_matching_profile(profiles, "headphone@bluez_output.AA_BB.1")
-                .map(|p| p.name.clone())
-        };
-        profiles.insert("Zeta".into(), mine("Zeta", -50));
-        assert_eq!(matched(&profiles).as_deref(), Some("Headphones"));
-        profiles.insert("Mine".into(), mine("Mine", 0));
-        assert_eq!(matched(&profiles).as_deref(), Some("Mine"));
-        profiles.insert("Alpha".into(), mine("Alpha", 0));
-        assert_eq!(matched(&profiles).as_deref(), Some("Alpha"));
     }
 
     #[test]

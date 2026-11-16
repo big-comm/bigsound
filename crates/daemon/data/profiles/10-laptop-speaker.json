@@ -2,11 +2,6 @@
   "name": "Laptop Speaker",
   "description": "Aggressive bass synthesis and heavy compression for tiny rolled-off speakers, with intense HRTF depth.",
   "base": "notebook",
-  "match_patterns": [
-    "alsa_output\\.pci-.*::analog-output-speaker$",
-    "alsa_output\\..*\\.HiFi__Speaker[_0-9]*__sink"
-  ],
-  "priority": -40,
   "params": {
     "bigbass:target_freq":  150.0,
     "bigbass:drive":          0.7,

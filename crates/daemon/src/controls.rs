@@ -254,28 +254,6 @@ pub fn control_value(name: &str, value: f64) -> Option<f64> {
     })
 }
 
-/// Bluetooth codecs clip a full-scale signal: SBC and aptX above 0 and
-/// -0.5 dBTP, AAC above -1.5 dBTP.
-pub const BLUETOOTH_CEILING_DB: f64 = -1.5;
-
-/// The internal `values` a device's graph takes: on Bluetooth the limiter
-/// stays on and its ceiling at most at [`BLUETOOTH_CEILING_DB`].
-pub fn device_values(
-    mut values: Vec<(&'static str, f64)>,
-    bluetooth: bool,
-) -> Vec<(&'static str, f64)> {
-    if bluetooth {
-        for (name, value) in &mut values {
-            match *name {
-                "bigloud:ceiling_db" => *value = value.min(BLUETOOTH_CEILING_DB),
-                LIMITER => *value = 1.0,
-                _ => {}
-            }
-        }
-    }
-    values
-}
-
 /// The internal control values of every control in `controls`, which is
 /// complete (see [`with_defaults`]).
 pub fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
@@ -422,26 +400,6 @@ mod tests {
         assert_eq!(control_value("bigeq:6k", 12.5), None);
     }
 
-    #[test]
-    fn bluetooth_keeps_its_limiter_under_the_cap() {
-        let wanted = vec![
-            ("bigloud:ceiling_db", 0.0),
-            ("bigloud:limiter", 0.0),
-            ("bigloud:amount", 0.5),
-        ];
-        assert_eq!(device_values(wanted.clone(), false), wanted);
-        assert_eq!(
-            device_values(wanted, true),
-            [
-                ("bigloud:ceiling_db", -1.5),
-                ("bigloud:limiter", 1.0),
-                ("bigloud:amount", 0.5)
-            ]
-        );
-        let lower = vec![("bigloud:ceiling_db", -3.0)];
-        assert_eq!(device_values(lower.clone(), true), lower);
-    }
-
     /// The `<node>:<control>` values of the `control` blocks in section
     /// `section` of the WirePlumber configuration, sorted.
     fn configured_controls(config: &str, section: &str) -> Vec<(String, f64)> {
@@ -470,8 +428,10 @@ mod tests {
     }
 
     /// The limiter graph of Som original on Bluetooth holds what BigLoud
-    /// holds on a Bluetooth output with the compressor off: the limiter on
-    /// at [`BLUETOOTH_CEILING_DB`], the rest at the defaults.
+    /// holds on a Bluetooth output with the compressor off: the limiter
+    /// within the bounds of `bigsound.device-caps` for `bluez5`, the rest at
+    /// the defaults. The bounds keep the ceiling at most at -1.5 dBTP,
+    /// where AAC stops clipping, and the limiter on.
     #[test]
     fn limiter_graph_holds_bluetooth_ceiling() {
         let path = concat!(
@@ -479,11 +439,19 @@ mod tests {
             "/../../configs/wireplumber/80-bigsound.conf.in"
         );
         let config = std::fs::read_to_string(path).unwrap();
+        let caps: HashMap<String, crate::pipewire::Caps> = config
+            .split_once("\nbigsound.device-caps = ")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map(|(body, _)| serde_json::from_str(&format!("{body}\n}}")).unwrap())
+            .expect("a bigsound.device-caps section");
+        let bluetooth = &caps["bluez5"];
+        assert_eq!(bluetooth.hold("bigloud:ceiling_db", 0.0), -1.5);
+        assert_eq!(bluetooth.hold(LIMITER, 0.0), 1.0);
         let compressor_off = with_defaults(&HashMap::from([("bigloud:amount".into(), 0.0)]));
-        let mut wanted: Vec<(String, f64)> = device_values(all_values(&compressor_off), true)
+        let mut wanted: Vec<(String, f64)> = all_values(&compressor_off)
             .into_iter()
             .filter(|(internal, _)| internal.starts_with("bigloud:"))
-            .map(|(internal, value)| (internal.to_string(), value))
+            .map(|(internal, value)| (internal.to_string(), bluetooth.hold(internal, value)))
             .collect();
         wanted.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(

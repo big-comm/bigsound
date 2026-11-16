@@ -72,7 +72,7 @@ static const struct kind KINDS[] = {
 	  3, 1,
 	  { { "hdmi-output-0", "HDMI / DisplayPort", SPA_DIRECTION_OUTPUT, 0, {1, 2}, 2, true, true } },
 	  1 },
-	{ "bluetooth", "WH-1000XM4", "bluez5", "bluetooth", NULL, NULL, NULL,
+	{ "bluetooth", "WH-1000XM4", "bluez5", "bluetooth", "headphone", NULL, NULL,
 	  { { "off", "Desligado", 0, 0, 0, NULL, {0}, 0 },
 	    { "a2dp-sink", "Alta fidelidade (A2DP)", 1, 0, 2, "1",
 	      { SPA_BLUETOOTH_AUDIO_CODEC_SBC, SPA_BLUETOOTH_AUDIO_CODEC_AAC, SPA_BLUETOOTH_AUDIO_CODEC_LDAC }, 3 },
@@ -130,6 +130,7 @@ struct card {
 	struct level levels[4];
 	uint32_t codec;
 	struct pw_proxy *nodes[2];
+	bool portless;            /* the nodes made next have no ports */
 };
 
 static int channels_of(struct card *card, int device)
@@ -366,7 +367,16 @@ static void make_nodes(struct card *card)
 		pw_properties_setf(props, SPA_KEY_AUDIO_POSITION, "[ %s ]", position);
 		if (k->nick && sink)
 			pw_properties_set(props, PW_KEY_NODE_NICK, k->nick);
-		card->nodes[device] = pw_core_create_object(card->core, "adapter", PW_TYPE_INTERFACE_Node,
+		if (k->form_factor)
+			pw_properties_set(props, PW_KEY_DEVICE_FORM_FACTOR, k->form_factor);
+		/* A driver node has no ports, and without device.api BigSound
+		 * leaves it alone. */
+		if (card->portless) {
+			pw_properties_set(props, "factory.name", "support.node.driver");
+			pw_properties_set(props, PW_KEY_DEVICE_API, NULL);
+		}
+		card->nodes[device] = pw_core_create_object(card->core,
+			card->portless ? "spa-node-factory" : "adapter", PW_TYPE_INTERFACE_Node,
 			PW_VERSION_NODE, &props->dict, 0);
 		pw_properties_free(props);
 	}
@@ -424,6 +434,9 @@ static int card_set_param(void *object, uint32_t id, uint32_t flags SPA_UNUSED, 
 				|| index < 0 || index >= card->kind->n_profiles)
 			return -EINVAL;
 		card->profile = index;
+		card->portless = false;
+		printf("fake-card %s: profile %d\n", card->kind->name, index);
+		fflush(stdout);
 		if (card->kind->profiles[index].n_codecs > 0)
 			card->codec = card->kind->profiles[index].codecs[card->kind->profiles[index].n_codecs - 1];
 		choose_sockets(card);
@@ -507,11 +520,12 @@ static const struct pw_proxy_events PROXY_EVENTS = { PW_VERSION_PROXY_EVENTS, .b
 int main(int argc, char *argv[])
 {
 	static struct card card;
-	for (size_t i = 0; argc == 2 && i < SPA_N_ELEMENTS(KINDS); i++)
+	for (size_t i = 0; (argc == 2 || argc == 3) && i < SPA_N_ELEMENTS(KINDS); i++)
 		if (strcmp(argv[1], KINDS[i].name) == 0)
 			card.kind = &KINDS[i];
-	if (!card.kind) {
-		fprintf(stderr, "usage: fake-card internal|hdmi|bluetooth|ports\n");
+	card.portless = argc == 3 && strcmp(argv[2], "portless") == 0;
+	if (!card.kind || (argc == 3 && !card.portless)) {
+		fprintf(stderr, "usage: fake-card internal|hdmi|bluetooth|ports [portless]\n");
 		return 2;
 	}
 	pw_init(&argc, &argv);

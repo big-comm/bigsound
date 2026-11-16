@@ -2,7 +2,6 @@
   "name": "BigSound",
   "description": "Balanced enhancement for desktop, USB and other speakers, with intense HRTF depth. Lifts the audio noticeably without aggressive coloration. Auto-applied when no device-specific profile matches.",
   "base": "caixas",
-  "match_patterns": [],
   "params": {
     "bigbass:target_freq":   90.0,
     "bigbass:drive":          0.45,

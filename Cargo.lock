@@ -255,7 +255,6 @@ dependencies = [
  "gettext-rs",
  "glib",
  "libc",
- "regex",
  "serde",
  "serde_json",
  "zbus",

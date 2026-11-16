@@ -34,14 +34,17 @@ impl Sink {
     /// An ALSA or Bluetooth output: the sinks BigSound's WirePlumber script
     /// gives the filter graph.
     pub fn is_device(&self) -> bool {
-        matches!(
-            self.properties.get("device.api").map(String::as_str),
-            Some("alsa" | "bluez5")
-        )
+        matches!(self.api(), "alsa" | "bluez5")
     }
 
     pub fn is_bluetooth(&self) -> bool {
-        self.properties.get("device.api").map(String::as_str) == Some("bluez5")
+        self.api() == "bluez5"
+    }
+
+    /// The `device.api` of its card, `alsa` or `bluez5` on a device; empty
+    /// without one.
+    pub fn api(&self) -> &str {
+        self.properties.get("device.api").map_or("", String::as_str)
     }
 
     /// An output of a card in its pro-audio profile: PipeWire's ALSA
@@ -178,22 +181,6 @@ pub fn device_id(sink: &Sink) -> String {
     }
 }
 
-/// The text profile `match_patterns` are matched against: the device id,
-/// prefixed with `<form-factor>@` when the device declares one, e.g.
-/// `headphone@bluez_output.00_1B_66_A1_B2_C3.1`. With `headphone`, the
-/// person said it is one, whatever it declares.
-pub fn match_text(sink: &Sink, headphone: bool) -> String {
-    let form_factor = if headphone {
-        Some("headphone")
-    } else {
-        sink.form_factor()
-    };
-    match form_factor {
-        Some(form_factor) => format!("{form_factor}@{}", device_id(sink)),
-        None => device_id(sink),
-    }
-}
-
 /// The device declares a headphone or headset form factor.
 pub fn declares_headphone(sink: &Sink) -> bool {
     matches!(sink.form_factor(), Some("headphone" | "headset"))
@@ -258,34 +245,8 @@ mod tests {
             device_id(device),
             "alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-headphones"
         );
-        assert_eq!(
-            match_text(device, false),
-            "internal@alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-headphones"
-        );
         assert!(!declares_headphone(device));
-        let headphones = graph.sinks[2].clone();
-        assert_eq!(
-            match_text(&headphones, false),
-            "headphone@bluez_output.00_1B_66_A1_B2_C3.1"
-        );
-        assert!(declares_headphone(&headphones));
-    }
-
-    #[test]
-    fn headphone_answer_overrides_form_factor() {
-        let mut speaker = graph("missing").sinks[2].clone();
-        speaker.properties.remove("device.form_factor");
-        assert_eq!(
-            match_text(&speaker, false),
-            "bluez_output.00_1B_66_A1_B2_C3.1"
-        );
-        speaker
-            .properties
-            .insert("device.form_factor".into(), "speaker".into());
-        assert_eq!(
-            match_text(&speaker, true),
-            "headphone@bluez_output.00_1B_66_A1_B2_C3.1"
-        );
+        assert!(declares_headphone(&graph.sinks[2]));
     }
 
     #[test]

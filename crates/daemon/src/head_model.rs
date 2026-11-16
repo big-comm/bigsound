@@ -140,24 +140,9 @@ impl Angle {
 pub const CHAIN_GRAPH: &str = "chain";
 
 /// The graph of an output playing Som original: `processing.lua` gives its
-/// converter no graph.
+/// converter no graph, or the one `bigsound.device-caps` names for its
+/// kind of device.
 pub const ORIGINAL_GRAPH: &str = "original";
-
-/// The graph of a Bluetooth output playing Som original: the
-/// configuration's `bigsound.limiter-graph`, BigLoud alone with the
-/// compressor at unity and the limiter on at
-/// [`crate::controls::BLUETOOTH_CEILING_DB`], whose values the daemon never
-/// sets.
-pub const LIMITER_GRAPH: &str = "limiter";
-
-/// The graph of Som original on an output, Bluetooth or not.
-pub fn original_graph(bluetooth: bool) -> &'static str {
-    if bluetooth {
-        LIMITER_GRAPH
-    } else {
-        ORIGINAL_GRAPH
-    }
-}
 
 /// A profile's HRTF stage: `{"model": "KEMAR"}`, or a SOFA file the person
 /// loaded, `{"sofa": {"name": …, "sha256": …}}`. A preset file also carries

@@ -89,13 +89,34 @@ fn entry_params(dump: &[Value]) -> HashMap<String, serde_json::Map<String, Value
     entries
 }
 
+/// What `processing.lua` holds the graph of each kind of output within,
+/// whatever its entry asks, by `device.api`: `max` and `min` by control, as
+/// it publishes them in the `bigsound` metadata; null before it does.
+fn device_caps(dump: &[Value]) -> Value {
+    let metadata = dump
+        .iter()
+        .find(|object| object["props"]["metadata.name"] == "bigsound");
+    let entries = metadata.and_then(|metadata| metadata["metadata"].as_array());
+    let caps = entries
+        .into_iter()
+        .flatten()
+        .find(|entry| entry["subject"] == 0 && entry["key"] == "device-caps");
+    match caps.map(|caps| &caps["value"]) {
+        Some(Value::String(text)) => serde_json::from_str(text).unwrap_or(Value::Null),
+        Some(value) => value.clone(),
+        None => Value::Null,
+    }
+}
+
 /// The processed outputs whose graph reports controls that differ from
-/// their entry's, beyond the f32 the plugins store, or lacks some, by
+/// their entry's, held within the bounds of their kind (see
+/// [`device_caps`]), beyond the f32 the plugins store, or lacks some, by
 /// `node.name`: the controls, sorted. An output whose graph reports no
 /// controls, which it does once it has run, or that has no entry with
 /// controls, is not judged.
 pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
     let entries = entry_params(dump);
+    let caps = device_caps(dump);
     let mut mismatched = BTreeMap::new();
     for node in dump {
         let props = &node["info"]["props"];
@@ -115,7 +136,14 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Vec<String>> {
         let mut differing: Vec<String> = params
             .iter()
             .filter(|(control, wanted)| {
+                let bounds = &caps[props["device.api"].as_str().unwrap_or_default()];
                 let wanted = wanted.as_f64().unwrap_or(f64::NAN);
+                let wanted = bounds["max"][control]
+                    .as_f64()
+                    .map_or(wanted, |most| wanted.min(most));
+                let wanted = bounds["min"][control]
+                    .as_f64()
+                    .map_or(wanted, |least| wanted.max(least));
                 live.get(*control)
                     .is_none_or(|live| (live - wanted).abs() > 1e-5 * wanted.abs().max(1.0))
             })
@@ -137,8 +165,9 @@ mod tests {
     // through its UCM headphone socket, its graph holding its entry (a
     // boolean control included) while the speaker socket's entry differs;
     // a USB output whose graph differs from its entry in one control and
-    // lacks another; a Bluetooth output whose graph has not run; a filter
-    // sink BigSound does not process.
+    // lacks another; a Bluetooth output whose graph has not run, and one
+    // whose limiter the script holds on at -1.5 dB as BigSound's metadata
+    // says; a filter sink BigSound does not process.
     const DUMP: &str = r#"[
       {"id":40,"type":"PipeWire:Interface:Device","info":{"props":{"device.api":"alsa"},
        "params":{"Route":[{"index":1,"direction":"Output","device":0,"name":"[Out] Headphones"},
@@ -152,6 +181,9 @@ mod tests {
        "params":{"Props":[{"params":["bigbass_l:mix",0.5]}]}}},
       {"id":52,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"bluez_output.x",
        "media.class":"Audio/Sink","device.api":"bluez5"},"params":{"Props":[{"params":[]}]}}},
+      {"id":54,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"bluez_output.y",
+       "media.class":"Audio/Sink","device.api":"bluez5"},
+       "params":{"Props":[{"params":["bigloud:ceiling_db",-1.5,"bigloud:limiter",true]}]}}},
       {"id":53,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"effect_input.eq",
        "media.class":"Audio/Sink"},"params":{"Props":[{"params":["bigbass_l:mix",0.9]}]}}},
       {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
@@ -165,7 +197,13 @@ mod tests {
         {"subject":0,"key":"device.bluez_output.x","type":null,
          "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.3}}"},
         {"subject":0,"key":"device.effect_input.eq","type":null,
-         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.3}}"}]}
+         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.3}}"},
+        {"subject":0,"key":"device.bluez_output.y","type":null,
+         "value":{"graph":"chain","params":{"bigloud:ceiling_db":0.0,"bigloud:limiter":0.0}}}]},
+      {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
+       "metadata":[{"subject":0,"key":"device-caps","type":"Spa:String:JSON",
+        "value":{"bluez5":{"max":{"bigloud:ceiling_db":-1.5},"min":{"bigloud:limiter":1.0},
+                 "original":"limiter"}}}]}
     ]"#;
 
     /// The card is judged by its active socket's entry, within the f32 the

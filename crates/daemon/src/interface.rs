@@ -184,8 +184,9 @@ impl BigSoundService {
                 output.headphone = headphone;
                 output.recording = recording;
             });
-            inner.reconcile().map_err(failed)?;
-            inner.follow_automatic()
+            // processing.lua picks the output's profile again from the
+            // answer, and the reconcile that follows what it tells plays it.
+            inner.reconcile().map_err(failed)
         })
         .await
     }

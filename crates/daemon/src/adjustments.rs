@@ -128,6 +128,11 @@ impl Adjustments {
             })
     }
 
+    /// The outputs the person said something of, most recently first.
+    pub fn outputs(&self) -> &[Output] {
+        &self.outputs
+    }
+
     /// Record `output` as the newest answer. Returns whether anything changed.
     pub fn set_output(&mut self, output: Output) -> bool {
         if self.output(&output.name) == output {

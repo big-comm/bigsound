@@ -28,7 +28,6 @@ zruntime = { version = "0.2", default-features = false, features = ["unblock"] }
 serde.workspace = true
 # Exact float parsing: a preset exported and imported keeps every value.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
-regex.workspace = true
 
 [[bin]]
 name = "bigsound-daemon"

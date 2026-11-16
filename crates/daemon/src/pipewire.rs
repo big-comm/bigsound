@@ -8,8 +8,9 @@
 //! restarts.
 //!
 //! Voice cleanup choices go to WirePlumber in the [`METADATA`] metadata
-//! object, which `voice-cleanup.lua` reads when it links a stream; the
-//! script names the default sink there (see [`Nodes::listening_key`]).
+//! object, which `voice-cleanup.lua` reads when it links a stream;
+//! `processing.lua` tells there of the default sink and the profile
+//! Automático picks for it (see [`Nodes::listening`]).
 use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -210,23 +211,69 @@ pub fn entry_key(key: &str) -> String {
 
 pub const ENTRY_PREFIX: &str = "device.";
 
-/// The [`METADATA`] entry where `processing.lua` names the default sink by
-/// its key once its graph is applied: the sink's `node.name`, then `::` and
-/// the card's active Route, the one pipewire-pulse reports as its active
-/// port; absent while the default sink is no device.
-const LISTENING: &str = "listening";
+/// The [`DEVICES`] entry of what the person said of the output whose
+/// `node.name` follows: `{"headphone": <bool>, "recording": <bool>}`, which
+/// `processing.lua` reads when it picks the output's profile in Automático.
+pub const ANSWER_PREFIX: &str = "output.";
+
+/// The [`METADATA`] entry where `processing.lua` tells of the default sink
+/// once its graph is applied (see [`Listening`]); absent while the default
+/// sink is no device.
+pub const LISTENING: &str = "listening";
+
+/// What `processing.lua` tells of the default sink in [`LISTENING`].
+#[derive(Debug, Default, Deserialize, PartialEq)]
+pub struct Listening {
+    /// The sink's `node.name`, then `::` and the card's active Route, the
+    /// one pipewire-pulse reports as its active port.
+    pub key: String,
+    /// The graph its converter holds: `original` for none, `off` while
+    /// processing is off.
+    #[serde(default)]
+    pub graph: String,
+    /// The profile Automático picks for it; absent when no rule names one.
+    #[serde(default)]
+    pub automatic: Option<String>,
+}
+
+/// The [`METADATA`] entry where `processing.lua` publishes the
+/// configuration's `bigsound.device-caps`: by `device.api`, the [`Caps`]
+/// of the outputs.
+const CAPS: &str = "device-caps";
+
+/// What the graph of an output holds whatever its entry asks: each control
+/// in `max` at most its value, each in `min` at least.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Caps {
+    #[serde(default)]
+    pub max: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub min: BTreeMap<String, f64>,
+}
+
+impl Caps {
+    /// The value control `name` holds when it is sent `value`.
+    pub fn hold(&self, name: &str, value: f64) -> f64 {
+        let value = self.max.get(name).map_or(value, |most| value.min(*most));
+        self.min.get(name).map_or(value, |least| value.max(*least))
+    }
+}
 
 impl Nodes {
-    /// The key `processing.lua` gives the default sink (see [`LISTENING`]).
-    pub fn listening_key(&self) -> Option<String> {
-        #[derive(Deserialize)]
-        struct Listening {
-            key: String,
-        }
+    /// What `processing.lua` tells of the default sink (see [`LISTENING`]).
+    pub fn listening(&self) -> Option<Listening> {
         let value = self.metadata.as_ref()?.get(LISTENING)?;
-        serde_json::from_str::<Listening>(value)
-            .ok()
-            .map(|listening| listening.key)
+        serde_json::from_str(value).ok()
+    }
+
+    /// The [`Caps`] of the outputs of `device.api` `api`; none while
+    /// `processing.lua` has not published them.
+    pub fn caps(&self, api: &str) -> Caps {
+        let published = self.metadata.as_ref().and_then(|entries| entries.get(CAPS));
+        published
+            .and_then(|value| serde_json::from_str::<HashMap<String, Caps>>(value).ok())
+            .and_then(|mut caps| caps.remove(api))
+            .unwrap_or_default()
     }
 }
 
@@ -245,7 +292,11 @@ mod tests {
       {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
        "metadata":[{"subject":0,"key":"voice.stream.123","type":null,"value":1},
                    {"subject":0,"key":"listening","type":"Spa:String:JSON","value":
-                     {"key":"alsa_output.a::[Out] Headphones","description":"A","graph":"off"}},
+                     {"key":"alsa_output.a::[Out] Headphones","description":"A","graph":"off",
+                      "automatic":"Headphones"}},
+                   {"subject":0,"key":"device-caps","type":"Spa:String:JSON","value":
+                     {"bluez5":{"max":{"bigloud:ceiling_db":-1.5},"min":{"bigloud:limiter":1.0},
+                      "original":"limiter"}}},
                    {"subject":0,"key":"voice.program.Web Content","type":null,"value":"x y"},
                    {"subject":5,"key":"other","type":null,"value":1}]},
       {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
@@ -259,9 +310,25 @@ mod tests {
         let nodes = parse(DUMP.as_bytes()).unwrap();
         assert_eq!(nodes.leftover_switches, 1);
         assert_eq!(
-            nodes.listening_key().as_deref(),
-            Some("alsa_output.a::[Out] Headphones")
+            nodes.listening(),
+            Some(Listening {
+                key: "alsa_output.a::[Out] Headphones".into(),
+                graph: "off".into(),
+                automatic: Some("Headphones".into()),
+            })
         );
+        // Within the bounds published for Bluetooth; nothing bounds ALSA.
+        let bluetooth = nodes.caps("bluez5");
+        let held = |name: &str, value| {
+            (
+                bluetooth.hold(name, value),
+                nodes.caps("alsa").hold(name, value),
+            )
+        };
+        assert_eq!(held("bigloud:ceiling_db", 0.0), (-1.5, 0.0));
+        assert_eq!(held("bigloud:ceiling_db", -3.0), (-3.0, -3.0));
+        assert_eq!(held("bigloud:limiter", 0.0), (1.0, 0.0));
+        assert_eq!(held("bigloud:amount", 0.5), (0.5, 0.5));
         let devices = nodes.devices.unwrap();
         assert_eq!(devices.len(), 2);
         assert_eq!(devices[ENABLED], "true");
@@ -270,7 +337,7 @@ mod tests {
             r#"{"graph":"original"}"#
         );
         let voice = nodes.metadata.unwrap();
-        assert_eq!(voice.len(), 3);
+        assert_eq!(voice.len(), 4);
         assert_eq!(voice["voice.stream.123"], "1");
         assert_eq!(voice["voice.program.Web Content"], "x y");
     }
