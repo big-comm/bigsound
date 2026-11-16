@@ -3,16 +3,13 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::controls::{
-    all_values, control_value, depth_controls, device_values, internal_values, with_defaults,
-    DEPTH, LIMITER,
-};
-use crate::head_model::{graph_id, Angle, HeadModel, ORIGINAL_GRAPH};
+use crate::controls::{control_value, depth_controls, with_defaults, DEPTH};
+use crate::head_model::HeadModel;
 use crate::profiles::{changes_from, load_profiles, Profile, ORIGINAL};
-use crate::reconcile::{crossfade_hrtf, push};
+use crate::reconcile::device_entry;
 use crate::state_files::{load_adjustments, load_enabled, load_voice_programs, save_enabled};
 use crate::voice::Voice;
-use crate::{adjustments, heads};
+use crate::{adjustments, heads, pipewire};
 use anyhow::Result;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,14 +19,13 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 /// The default sink, when it is a device.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Device {
-    pub node: u32,
     pub name: String,
     pub description: String,
-    /// Its graph reports BigSound's controls: it has run with processing on.
+    /// BigSound's graph runs on it: processing is on, `processing.lua`
+    /// handles it, a stream plays on it, and it is not a wired output in
+    /// Som original, which holds no graph.
     pub live: bool,
-    /// A stream plays on it: its sink runs.
-    pub playing: bool,
-    /// A BlueZ output, whose limiter [`device_values`] keeps on.
+    /// A BlueZ output, whose limiter `controls::device_values` keeps on.
     pub bluetooth: bool,
     /// It declares a headphone or headset form factor.
     pub declares_headphone: bool,
@@ -39,12 +35,6 @@ pub struct Device {
     pub undeclared_usb: bool,
     /// The profile Automático picks for it.
     pub automatic: String,
-    /// Echo canceller references capturing this device, or capturing
-    /// nothing yet: they play its controls.
-    pub references: Vec<u32>,
-    /// The public controls its graph holds otherwise than wanted after
-    /// the last reconcile, whose push of them failed.
-    pub mismatched_controls: Vec<String>,
 }
 
 /// Locks `mutex`, recovering the guard of a poisoned lock.
@@ -136,21 +126,6 @@ impl ServiceInner {
         let _ = self.changes.try_send(());
     }
 
-    /// The nodes whose graphs play the controls, and whether they play on
-    /// a Bluetooth output: the default device and the echo canceller
-    /// references capturing it, while processing is on and the device does
-    /// not play Som original, which has no graph for the controls.
-    pub fn processed_nodes(&self) -> Option<(Vec<u32>, bool)> {
-        if !self.enabled.load(Ordering::Acquire) || self.plays_original() {
-            return None;
-        }
-        lock(&self.device).as_ref().map(|device| {
-            let mut nodes = vec![device.node];
-            nodes.extend(&device.references);
-            (nodes, device.bluetooth)
-        })
-    }
-
     /// After a change made by the person: remember for the device listened
     /// on the profile, whether they chose it, and the controls that differ
     /// from it.
@@ -197,32 +172,40 @@ impl ServiceInner {
         saved.and(applied)
     }
 
-    /// Set `params` over the controls of the processed graphs, crossfading
-    /// a change of the HRTF gains, and keep them once PipeWire took them.
-    /// Callers hold `updates`, and reload the graphs when the angle changed
-    /// (see [`Self::graph`]).
-    pub fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
-        let previous = lock(&self.cache).clone();
-        let mut snapshot = previous.clone();
-        for (k, v) in params {
-            snapshot.insert(k.clone(), *v);
-        }
-        // Commit the visible state only after PipeWire accepts the update.
-        if let Some((nodes, bluetooth)) = self.processed_nodes() {
-            // Before the crossfade, whose steps belong to neither profile:
-            // the new profile's ceiling holds over them.
-            if previous[LIMITER] == 0.0 && snapshot[LIMITER] != 0.0 {
-                for &node in &nodes {
-                    push(node, &[(LIMITER, 1.0)])?;
-                }
-            }
-            crossfade_hrtf(&nodes, &previous, &snapshot)?;
-            let values = device_values(all_values(&snapshot), bluetooth);
-            for node in nodes {
-                push(node, &values)?;
-            }
-        }
-        *lock(&self.cache) = snapshot;
+    /// Write the entry of the device listened on as it plays `profile` with
+    /// `controls` and head model `model` (see [`device_entry`]), which
+    /// `processing.lua` applies to its graphs; nothing while the default
+    /// sink is no device. Callers hold `updates`, and keep the new state
+    /// only once this succeeds.
+    fn publish_entry(
+        &self,
+        profile: &str,
+        model: &HeadModel,
+        controls: &HashMap<String, f64>,
+    ) -> Result<()> {
+        let Some(key) = lock(&self.listening_device).clone() else {
+            return Ok(());
+        };
+        let bluetooth = lock(&self.device)
+            .as_ref()
+            .is_some_and(|device| device.bluetooth);
+        let entry = device_entry(profile, model, controls, bluetooth);
+        pipewire::set_entry(
+            pipewire::DEVICES,
+            &pipewire::entry_key(&key),
+            Some(&entry.to_string()),
+        )
+    }
+
+    /// Set `params` over the live controls once the device's entry holds
+    /// them. Callers hold `updates`.
+    fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
+        let mut controls = lock(&self.cache).clone();
+        controls.extend(params.iter().map(|(name, value)| (name.clone(), *value)));
+        let profile = lock(&self.active_profile).clone();
+        let model = lock(&self.head_model).clone();
+        self.publish_entry(&profile, &model, &controls)?;
+        *lock(&self.cache) = controls;
         Ok(())
     }
 
@@ -246,56 +229,32 @@ impl ServiceInner {
     }
 
     /// Play `profile`; `chosen` when the person chose it rather than
-    /// Automático. Into or out of Som original the controls only change
-    /// here: the graph is loaded or taken out after, and a graph loaded
-    /// takes its controls then.
+    /// Automático.
     pub fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
-        let before = self.graph();
-        {
-            let _update = lock(&self.updates);
-            if self.plays_original() || profile.name == ORIGINAL {
-                lock(&self.cache).extend(profile.params.clone());
-            } else {
-                self.apply_controls(&profile.params)?;
-            }
-            *lock(&self.active_profile) = profile.name.clone();
-            self.chosen.store(chosen, Ordering::Release);
-            *lock(&self.head_model) = profile.hrtf.model.clone();
-        }
-        self.reload_after(&before)
+        let _update = lock(&self.updates);
+        let mut controls = lock(&self.cache).clone();
+        controls.extend(profile.params.clone());
+        self.publish_entry(&profile.name, &profile.hrtf.model, &controls)?;
+        *lock(&self.cache) = controls;
+        *lock(&self.active_profile) = profile.name.clone();
+        self.chosen.store(chosen, Ordering::Release);
+        *lock(&self.head_model) = profile.hrtf.model.clone();
+        Ok(())
     }
 
-    /// The graph the listening device plays (see [`graph_id`]), or
-    /// [`ORIGINAL_GRAPH`] for none.
-    fn graph(&self) -> String {
-        if self.plays_original() {
-            return ORIGINAL_GRAPH.to_string();
-        }
-        let model = lock(&self.head_model).clone();
-        graph_id(&model, Angle::of(&lock(&self.cache)))
-    }
-
-    /// Load the graphs again when the impulse responses they play are no
-    /// longer `before`; they take their controls back.
-    fn reload_after(&self, before: &str) -> Result<()> {
-        if self.graph() == before {
-            Ok(())
-        } else {
-            self.reconcile()
-        }
-    }
-
-    /// Play `model` on the listening device. Its graphs load again with
-    /// the model's impulse responses, then take their controls back.
+    /// Play `model` on the listening device: its graphs load again with
+    /// the model's impulse responses.
     pub fn set_head_model(&self, model: HeadModel) -> Result<()> {
         self.check_tunable()?;
-        let mut current = lock(&self.head_model);
-        if *current == model {
+        let _update = lock(&self.updates);
+        if *lock(&self.head_model) == model {
             return Ok(());
         }
-        *current = model;
-        drop(current);
-        self.reconcile()
+        let profile = lock(&self.active_profile).clone();
+        let controls = lock(&self.cache).clone();
+        self.publish_entry(&profile, &model, &controls)?;
+        *lock(&self.head_model) = model;
+        Ok(())
     }
 
     /// Store the SOFA file at `path`, build its impulse responses and play
@@ -338,39 +297,22 @@ impl ServiceInner {
     /// the graphs again.
     pub fn set_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
         self.check_tunable()?;
-        let before = self.graph();
-        self.set_graph_control(name, value)?;
-        self.reload_after(&before).map_err(failed)
-    }
-
-    /// [`Self::set_control`] on the graphs' controls, under `updates`.
-    fn set_graph_control(&self, name: &str, value: f64) -> zbus::fdo::Result<()> {
         let _update = lock(&self.updates);
-        if name == DEPTH {
-            let controls = depth_controls(value, &lock(&self.cache)).ok_or_else(|| {
+        let controls = if name == DEPTH {
+            depth_controls(value, &lock(&self.cache)).ok_or_else(|| {
                 zbus::fdo::Error::InvalidArgs(
                     "depth is 0 (off), 1 (Suave), 2 (Natural) or 3 (Intensa)".into(),
                 )
+            })?
+        } else {
+            let value = control_value(name, value).ok_or_else(|| {
+                zbus::fdo::Error::InvalidArgs(format!(
+                    "unknown parameter or value outside its finite range: '{name}'"
+                ))
             })?;
-            return self.apply_controls(&controls).map_err(failed);
-        }
-        let value = control_value(name, value).ok_or_else(|| {
-            zbus::fdo::Error::InvalidArgs(format!(
-                "unknown parameter or value outside its finite range: '{name}'"
-            ))
-        })?;
-        let previous = lock(&self.cache).clone();
-        let mut snapshot = previous.clone();
-        snapshot.insert(name.to_string(), value);
-        if let Some((nodes, bluetooth)) = self.processed_nodes() {
-            crossfade_hrtf(&nodes, &previous, &snapshot).map_err(failed)?;
-            let values = device_values(internal_values(name, &snapshot), bluetooth);
-            for node in nodes {
-                push(node, &values).map_err(failed)?;
-            }
-        }
-        *lock(&self.cache) = snapshot;
-        Ok(())
+            HashMap::from([(name.to_string(), value)])
+        };
+        self.apply_controls(&controls).map_err(failed)
     }
 
     pub fn apply_profile(&self, name: &str) -> zbus::fdo::Result<()> {

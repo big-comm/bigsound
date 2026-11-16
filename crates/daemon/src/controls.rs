@@ -1,7 +1,6 @@
 //! The controls of BigSound's filter graphs: their public names and the
 //! internal LADSPA controls each sets, defaults, ranges, the depth alias,
 //! and the values a device's graph takes.
-use anyhow::{bail, Result};
 use big_bass::control::{hrtf, Control};
 use std::collections::HashMap;
 
@@ -73,7 +72,7 @@ pub const PARAMS: &[(&str, &[&str], Control)] = &[
     (HRTF_MODE, &HRTF_GAINS, HRTF),
     (HRTF_AMOUNT, &HRTF_GAINS, hrtf::AMOUNT),
     // The angle chooses the impulse responses a graph loads, not a graph
-    // control (see `head_model::graph_id`).
+    // control (see `reconcile::device_entry`).
     (AZIMUTH, &[], hrtf::AZIMUTH),
     (ELEVATION, &[], hrtf::ELEVATION),
     ("bigeq:low", &["bigeq:low"], big_eq::GAIN_DB),
@@ -277,20 +276,6 @@ pub fn device_values(
     values
 }
 
-/// One PipeWire update for the complete control transaction.
-pub fn control_pod(values: &[(&str, f64)]) -> Result<String> {
-    use std::fmt::Write;
-    let mut pod = String::from("{ params = [ ");
-    for &(internal, value) in values {
-        if !value.is_finite() || !PARAMS.iter().any(|(_, names, _)| names.contains(&internal)) {
-            bail!("invalid internal control or non-finite value");
-        }
-        write!(&mut pod, "\"{internal}\" {value} ")?;
-    }
-    pod.push_str("] }");
-    Ok(pod)
-}
-
 /// The internal control values of every control in `controls`, which is
 /// complete (see [`with_defaults`]).
 pub fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
@@ -302,38 +287,6 @@ pub fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
         }
     }
     values
-}
-
-/// Whether a graph reporting `live` controls needs `wanted`: it reports
-/// none yet, or one differs (see [`differing_controls`]).
-pub fn needs_push(live: Option<&HashMap<String, f64>>, wanted: &[(&str, f64)]) -> bool {
-    live.is_none_or(|live| !differing_controls(live, wanted).is_empty())
-}
-
-/// The public controls whose internal values in `wanted` a graph reporting
-/// `live` lacks or holds otherwise, beyond the f32 the plugins store;
-/// sorted. A gain of the HRTF mixers names both the mode and the amount,
-/// which set it together.
-pub fn differing_controls(
-    live: &HashMap<String, f64>,
-    wanted: &[(&str, f64)],
-) -> Vec<&'static str> {
-    let mut differing: Vec<&'static str> = wanted
-        .iter()
-        .filter(|&&(name, value)| {
-            live.get(name)
-                .is_none_or(|live| (live - value).abs() > 1e-5 * value.abs().max(1.0))
-        })
-        .flat_map(|&(name, _)| {
-            PARAMS
-                .iter()
-                .filter(move |(_, internals, _)| internals.contains(&name))
-                .map(|&(public, _, _)| public)
-        })
-        .collect();
-    differing.sort_unstable();
-    differing.dedup();
-    differing
 }
 
 /// The controls every graph starts from, with `params` over them.
@@ -489,17 +442,6 @@ mod tests {
         assert_eq!(device_values(lower.clone(), true), lower);
     }
 
-    #[test]
-    fn control_pod_refuses_injection() {
-        let pod = control_pod(&[("bigbass_l:mix", 0.2), ("bigbass_r:mix", 0.2)]).unwrap();
-        assert_eq!(
-            pod,
-            "{ params = [ \"bigbass_l:mix\" 0.2 \"bigbass_r:mix\" 0.2 ] }"
-        );
-        assert!(control_pod(&[("bad\" ] }", 0.2)]).is_err());
-        assert!(control_pod(&[("bigbass_l:mix", f64::INFINITY)]).is_err());
-    }
-
     /// The `<node>:<control>` values of the `control` blocks in section
     /// `section` of the WirePlumber configuration, sorted.
     fn configured_controls(config: &str, section: &str) -> Vec<(String, f64)> {
@@ -598,27 +540,5 @@ mod tests {
             hrtf::ELEVATION.default
         );
         assert_eq!(config.matches(&template).count(), 8);
-    }
-
-    #[test]
-    fn graph_needs_push_until_it_matches() {
-        let wanted = all_values(&with_defaults(&HashMap::new()));
-        assert_eq!(wanted.len(), 43);
-        assert!(needs_push(None, &wanted));
-        let mut live: HashMap<String, f64> = wanted
-            .iter()
-            .map(|(name, value)| (name.to_string(), f64::from(*value as f32)))
-            .collect();
-        assert!(!needs_push(Some(&live), &wanted));
-        assert!(differing_controls(&live, &wanted).is_empty());
-        // One channel of a stereo control, one gain of the HRTF mode.
-        live.insert("bigbass_r:mix".into(), 0.4);
-        live.insert("hrtf_l:Gain 3".into(), 1.0);
-        assert!(needs_push(Some(&live), &wanted));
-        let differing = ["bigbass:mix", "bighrtf:amount", "bighrtf:mode"];
-        assert_eq!(differing_controls(&live, &wanted), differing);
-        live.remove("bigbass_r:mix");
-        assert!(needs_push(Some(&live), &wanted));
-        assert_eq!(differing_controls(&live, &wanted), differing);
     }
 }

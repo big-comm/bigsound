@@ -854,13 +854,10 @@ ELEVATIONS = [-15, 0, 15, 30]
 
 
 def loaded_graph(gui):
-    """The impulse responses the default device's graph holds, as the daemon
-    names them: `<model>@<azimuth>,<elevation>`."""
-    key = f'hrtf.loaded.{gui.session.serial(SINK)}'
-    for o in json.loads(gui.run(['pw-dump'])):
-        if o.get('type') == 'PipeWire:Interface:Metadata' and o.get('props', {}).get('metadata.name') == 'bigsound':
-            return next((e['value'] for e in o.get('metadata', []) if e['subject'] == 0 and e['key'] == key), None)
-    return None
+    """The impulse responses the default device's graph holds, as
+    processing.lua names them: `<model>@<azimuth>,<elevation>`."""
+    listening = gui.session.metadata().get('listening') or {}
+    return listening.get('graph') if listening.get('key', '').startswith(SINK) else None
 
 
 def scroll_to(node):

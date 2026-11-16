@@ -34,7 +34,7 @@ impl Bundled {
 
 /// The measured head whose impulse responses the HRTF stage plays. Each
 /// graph holds one model's; switching loads the graph again (see
-/// `pipewire::model_key`). Stored as a bundled model's name or as
+/// `pipewire::entry_key`). Stored as a bundled model's name or as
 /// `{"sofa": {"name": …, "sha256": …}}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -102,7 +102,7 @@ impl HeadModel {
 
 /// Where the virtual speakers stand, a point of the grid of
 /// [`big_bass::control::hrtf`]: each graph holds the sets of one head model
-/// at one angle (see [`graph_id`]).
+/// at one angle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Angle {
     pub azimuth: f64,
@@ -134,25 +134,23 @@ impl Angle {
     }
 }
 
-/// The impulse responses a graph holds, as the WirePlumber metadata names
-/// them: the head model's id, `@`, the azimuth and the elevation, as in
-/// `KEMAR@30,15`.
-pub fn graph_id(model: &HeadModel, angle: Angle) -> String {
-    format!("{}@{},{}", model.id(), angle.azimuth, angle.elevation)
-}
+/// The graph of a device's entry (see `reconcile::device_entry`) for every
+/// profile but Som original: the configuration's `bigsound.filter-graph`
+/// with the impulse responses of the entry's head model at its angle.
+pub const CHAIN_GRAPH: &str = "chain";
 
-/// The graph id of an output playing Som original: `processing.lua` gives
-/// its converter no graph. No head model's id has no `@`, so none is this.
+/// The graph of an output playing Som original: `processing.lua` gives its
+/// converter no graph.
 pub const ORIGINAL_GRAPH: &str = "original";
 
-/// The graph id of a Bluetooth output playing Som original: the
+/// The graph of a Bluetooth output playing Som original: the
 /// configuration's `bigsound.limiter-graph`, BigLoud alone with the
 /// compressor at unity and the limiter on at
 /// [`crate::controls::BLUETOOTH_CEILING_DB`], whose values the daemon never
 /// sets.
 pub const LIMITER_GRAPH: &str = "limiter";
 
-/// The graph id of Som original on an output, Bluetooth or not.
+/// The graph of Som original on an output, Bluetooth or not.
 pub fn original_graph(bluetooth: bool) -> &'static str {
     if bluetooth {
         LIMITER_GRAPH

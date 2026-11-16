@@ -344,6 +344,15 @@ class AudioSession:
             raise AssertionError(f'{args} failed: {result.stderr[-1500:]}')
         return result.stdout
 
+    def start_daemon(self, name='daemon'):
+        """The daemon, once it answers on D-Bus; its output goes to `name`.log."""
+        self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
+        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
+
+    def stop_daemon(self):
+        self.daemon.terminate()
+        self.daemon.wait(timeout=5)
+
     def node_objects(self):
         try:
             dump = json.loads(self.call('pw-dump', timeout=3).stdout or '[]')
@@ -479,14 +488,6 @@ class Machine(AudioSession):
         self.app.terminate()
         self.app.wait(timeout=5)
         wait_for(lambda: 'test-app' not in self.nodes(), 'application stream gone')
-
-    def start_daemon(self):
-        self.daemon = self.start([str(self.target / 'bigsound-daemon')], 'daemon')
-        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
-
-    def stop_daemon(self):
-        self.daemon.terminate()
-        self.daemon.wait(timeout=5)
 
     def close(self):
         if self.microphone_state.exists():
