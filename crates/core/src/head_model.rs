@@ -22,8 +22,10 @@ pub enum Bundled {
 }
 
 impl Bundled {
+    /// Every bundled model, in the order the list shows them.
     pub const ALL: [Bundled; 2] = [Bundled::Ku100, Bundled::Kemar];
 
+    /// The name profiles, D-Bus and the WirePlumber configuration use.
     pub fn name(self) -> &'static str {
         match self {
             Bundled::Ku100 => "Neumann KU100",
@@ -34,14 +36,16 @@ impl Bundled {
 
 /// The measured head whose impulse responses the HRTF stage plays. Each
 /// graph holds one model's; switching loads the graph again (see
-/// `pipewire::entry_key`). Stored as a bundled model's name or as
+/// [`crate::metadata::entry_key`]). Stored as a bundled model's name or as
 /// `{"sofa": {"name": …, "sha256": …}}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum HeadModel {
+    /// One that comes with BigSound.
     Bundled(Bundled),
-    /// A SOFA file the person loaded (see `heads.rs`).
+    /// A SOFA file the person loaded (see [`heads`]).
     Own {
+        /// The stored file.
         sofa: heads::Sofa,
     },
 }
@@ -53,9 +57,9 @@ impl Default for HeadModel {
 }
 
 #[cfg(test)]
-pub const KU100: HeadModel = HeadModel::Bundled(Bundled::Ku100);
+pub(crate) const KU100: HeadModel = HeadModel::Bundled(Bundled::Ku100);
 #[cfg(test)]
-pub const KEMAR: HeadModel = HeadModel::Bundled(Bundled::Kemar);
+pub(crate) const KEMAR: HeadModel = HeadModel::Bundled(Bundled::Kemar);
 
 impl HeadModel {
     /// What SetHeadModel takes and the WirePlumber metadata carries: a
@@ -80,7 +84,7 @@ impl HeadModel {
 
     /// `self` as stored, or the default when it names a SOFA file that is
     /// not; `source` says where it was read.
-    pub fn or_default(self, source: &std::path::Path) -> Self {
+    pub(crate) fn or_default(self, source: &std::path::Path) -> Self {
         let HeadModel::Own { sofa } = &self else {
             return self;
         };
@@ -105,7 +109,9 @@ impl HeadModel {
 /// at one angle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Angle {
+    /// Degrees from the front, to either side.
     pub azimuth: f64,
+    /// Degrees above the horizon, below when negative.
     pub elevation: f64,
 }
 
@@ -129,20 +135,10 @@ impl Angle {
 
     /// What the file names of the sets at this angle hold, `az47-el0`, as
     /// `processing.lua` builds them.
-    pub fn stem(self) -> String {
+    pub(crate) fn stem(self) -> String {
         format!("az{}-el{}", self.azimuth, self.elevation)
     }
 }
-
-/// The graph of a device's entry (see `reconcile::device_entry`) for every
-/// profile but Som original: the configuration's `bigsound.filter-graph`
-/// with the impulse responses of the entry's head model at its angle.
-pub const CHAIN_GRAPH: &str = "chain";
-
-/// The graph of an output playing Som original: `processing.lua` gives its
-/// converter no graph, or the one `bigsound.device-caps` names for its
-/// kind of device.
-pub const ORIGINAL_GRAPH: &str = "original";
 
 /// A profile's HRTF stage: `{"model": "KEMAR"}`, or a SOFA file the person
 /// loaded, `{"sofa": {"name": …, "sha256": …}}`. A preset file also carries
@@ -150,12 +146,13 @@ pub const ORIGINAL_GRAPH: &str = "original";
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(from = "HrtfFile", into = "HrtfFile")]
 pub struct Hrtf {
+    /// The head model it plays.
     pub model: HeadModel,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum HrtfFile {
+pub(crate) enum HrtfFile {
     Model { model: Bundled },
     Sofa { sofa: heads::Sofa },
 }

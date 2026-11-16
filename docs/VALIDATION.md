@@ -285,7 +285,7 @@ head's files missed by +3 to +5 dB. The natural set has a 304 µs interaural del
 
 The daemon builds the natural and intense sets of every angle of the grid
 from a SOFA file the person loads with the processing of `make-hrir.py`, ported to Rust on FFTW's double
-precision transforms (`crates/daemon/src/hrir.rs`), with libmysofa reading
+precision transforms (`crates/core/src/hrir.rs`), with libmysofa reading
 the file (`sofa.rs`). libmysofa checks the file, resamples it to 48 kHz and
 interpolates between measured directions; the daemon also refuses sampling
 rates outside 8 to 384 kHz, measurements longer than 65536 samples, more than

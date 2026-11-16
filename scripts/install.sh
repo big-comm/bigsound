@@ -146,7 +146,7 @@ fi
 # (99-user-*.json) are left as they are.
 mkdir -p "$PROFILES_DIR"
 PROFILE_COUNT=0
-for src in "$BIGSOUND_DIR/crates/daemon/data/profiles/"*.json; do
+for src in "$BIGSOUND_DIR/crates/core/data/profiles/"*.json; do
     [[ -f "$src" ]] || continue
     base="$(basename "$src")"
     install -m 644 "$src" "$PROFILES_DIR/$base"

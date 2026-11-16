@@ -9,7 +9,8 @@
 //! - the profiles directory of JSON files;
 //! - the events of `pactl -f json subscribe`, BigSound's metadata
 //!   appearing as `pw-metadata -l -m` reports it, and what the script tells
-//!   of the default sink (`pipewire::LISTENING`), coalesced for 250 ms into
+//!   of the default sink (`bigsound_core::metadata::LISTENING`), coalesced
+//!   for 250 ms into
 //!   one reconcile.
 //!
 //! BigSound's WirePlumber script runs the chain inside every ALSA and
@@ -21,9 +22,10 @@
 //! rules. Reconciling applies the profile of the default device, the
 //! remembered one or the script's pick, and writes the entry of every device
 //! the person left something on, the graph and controls the script gives it
-//! (`reconcile::choice_entry`): the live ones on the default device, its
-//! own profile on the others, and what the person said of each output. A device
-//! in Som original (`profiles::ORIGINAL`) gets no graph, or on Bluetooth the
+//! (`bigsound_core::metadata::choice_entry`): the live ones on the default
+//! device, its own profile on the others, and what the person said of each
+//! output. A device in Som original (`bigsound_core::profiles::ORIGINAL`)
+//! gets no graph, or on Bluetooth the
 //! limiter alone. An echo canceller's reference stream holds the graph too,
 //! with the entry of the device it captures. Voice cleanup choices go to
 //! WirePlumber in the same reconcile (see `voice.rs`). Nothing runs while
@@ -36,19 +38,17 @@
 //! - `service_inner`: the state behind the interface, its locks, and the
 //!   changes a client asks for;
 //! - `reconcile`: PipeWire brought in line after events;
-//! - `controls`: control names, ranges, defaults and the values a graph takes;
-//! - `profiles`: profiles, their format versions and what a device plays;
-//! - `presets`: the user presets and their file format;
-//! - `head_model`, `heads`, `sofa`, `hrir`: the HRTF head models, SOFA files
-//!   loaded and the impulse responses built from them; `confine`, the
-//!   Landlock confinement of the child that reads a SOFA file;
-//! - `adjustments`, `state_files`: what is remembered per device and the
-//!   files that keep the per-user state;
+//! - `presets`: the requests on the user presets;
+//! - `heads`: storing a SOFA file and building its sets in a confined
+//!   child;
 //! - `pulse`, `pipewire`, `voice`, `command`: the outputs as Pulse reports
 //!   them, PipeWire's nodes and metadata, the microphone app's voice filter,
 //!   and the bounded runs of these tools;
-//! - `faults`: the plugin fault files; `notify`, the desktop notification
-//!   when a module fails, whose click opens the window.
+//! - `faults`: the watch on the plugin fault files; `notify`, the desktop
+//!   notification when a module fails, whose click opens the window.
+//!
+//! Controls, profiles, presets, adjustments, head models, the state files
+//! and the entries the daemon writes are `bigsound-core`'s.
 //!
 //! D-Bus interface (com.bigcommunity.BigSound1):
 //! ```text
@@ -110,32 +110,25 @@
 // daemon can reach our methods, so a redundant UID check inside each
 // method would not add real protection.
 
-mod adjustments;
 mod command;
-mod confine;
-mod controls;
 mod faults;
 mod get_state;
-mod head_model;
 mod heads;
-mod hrir;
 mod interface;
 mod notify;
 mod pipewire;
 mod presets;
-mod profiles;
 mod pulse;
 mod reconcile;
 mod service_inner;
-mod sofa;
-mod state_files;
 mod voice;
 
 use anyhow::{Context, Result};
+use bigsound_core::metadata::{LISTENING, METADATA};
+use bigsound_core::state_files::user_profiles_dir;
 use command::{follow_lines, tool, Monitor};
 use interface::{announce_changes, BigSoundService};
 use service_inner::{lock, ServiceInner};
-use state_files::{save_adjustments_later, user_profiles_dir};
 use std::sync::atomic::AtomicU32;
 use std::sync::{mpsc, Arc};
 use std::thread;
@@ -160,7 +153,7 @@ fn main() -> Result<()> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if let [_, flag, sofa, out] = args.as_slice() {
         if flag == heads::BUILD_FLAG {
-            std::process::exit(heads::build(sofa.as_ref(), out.as_ref()));
+            std::process::exit(bigsound_core::heads::build(sofa.as_ref(), out.as_ref()));
         }
     }
     // SAFETY: no thread is spawned before this line.
@@ -189,7 +182,7 @@ fn main() -> Result<()> {
                 &listening,
                 || {
                     let mut command = tool("pw-metadata");
-                    command.args(["-n", pipewire::METADATA, "-m", "0", pipewire::LISTENING]);
+                    command.args(["-n", METADATA, "-m", "0", LISTENING]);
                     command
                 },
                 |_| {
@@ -214,7 +207,7 @@ fn main() -> Result<()> {
                 if name.is_some_and(|name| pipewire::OWN_METADATA.contains(&name)) {
                     let _ = appeared.send(());
                 }
-                if name == Some(pipewire::METADATA) {
+                if name == Some(METADATA) {
                     listening.restart();
                 }
             },
@@ -249,7 +242,7 @@ fn main() -> Result<()> {
     {
         let inner = Arc::clone(&inner);
         spawn("bigsound-save", move || {
-            save_adjustments_later(&inner, &saves)
+            inner.save_adjustments_later(&saves)
         })?;
     }
     {
@@ -264,7 +257,7 @@ fn main() -> Result<()> {
 
 /// Let clients know when a plugin fault file comes or goes.
 fn follow_faults(inner: &Arc<ServiceInner>) -> Result<()> {
-    let Some(dir) = faults::dir() else {
+    let Some(dir) = bigsound_core::faults::dir() else {
         return Ok(());
     };
     let mut builder = std::fs::DirBuilder::new();

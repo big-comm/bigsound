@@ -60,7 +60,7 @@ FORM_FACTOR = {SPEAKER: 'speaker'}
 # What udev and the ALSA plugin say of the USB cards.
 CARD = {USB_MICROPHONE: {'device.bus': 'usb'},
         INTERFACE: {'device.bus': 'usb', 'device.profile.name': 'pro-output-0', 'device.profile.pro': 'true'}}
-# Profiles auto-applied for these names (crates/daemon/data/profiles). The USB
+# Profiles auto-applied for these names (crates/core/data/profiles). The USB
 # name carries no port, so it falls back to the BigSound profile; the
 # pro-audio interface plays Som original, without a graph.
 PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound', INTERFACE: 'original'}
@@ -409,7 +409,7 @@ class Machine(AudioSession):
         profiles = self.config / 'bigsound/profiles'
         profiles.mkdir(parents=True)
         self.profiles = {}
-        for profile in (root / 'crates/daemon/data/profiles').glob('*.json'):
+        for profile in (root / 'crates/core/data/profiles').glob('*.json'):
             shutil.copy(profile, profiles)
             data = json.loads(profile.read_text())
             self.profiles[data['name']] = data['params']

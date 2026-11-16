@@ -3,13 +3,14 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::controls::{depth, resolve_internal, DEPTH, PARAMS};
 use crate::get_state::State;
-use crate::head_model::HeadModel;
-use crate::presets::{read_preset_file, write_preset_file};
-use crate::service_inner::{failed, lock, ServiceInner};
-use crate::state_files::save_voice_programs;
-use crate::{heads, voice};
+use crate::service_inner::{dbus_error, failed, lock, ServiceInner};
+use crate::voice;
+use bigsound_core::controls::{depth, resolve_internal, DEPTH, PARAMS};
+use bigsound_core::head_model::HeadModel;
+use bigsound_core::heads;
+use bigsound_core::presets::{read_preset_file, write_preset_file};
+use bigsound_core::state_files::{save_voice_programs, valid_voice_program, VOICE_PROGRAMS_LIMIT};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use zbus::interface;
@@ -136,7 +137,8 @@ impl BigSoundService {
     /// SOFA file too large for a D-Bus message.
     async fn import_profile_file(&self, file: zbus::OwnedFd) -> zbus::fdo::Result<String> {
         offload(&self.inner, move |inner| {
-            let json = read_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)))?;
+            let json = read_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)))
+                .map_err(dbus_error)?;
             inner.import_profile(&json)
         })
         .await
@@ -156,6 +158,7 @@ impl BigSoundService {
         offload(&self.inner, move |inner| {
             let json = inner.export_profile(&name, &preset_name)?;
             write_preset_file(std::fs::File::from(std::os::fd::OwnedFd::from(file)), &json)
+                .map_err(dbus_error)
         })
         .await
     }
@@ -237,7 +240,7 @@ impl BigSoundService {
 
     /// Clean the streams of `program` from now on, or stop.
     async fn set_voice_program(&self, program: String, remembered: bool) -> zbus::fdo::Result<()> {
-        if !voice::valid_program(&program) {
+        if !valid_voice_program(&program) {
             return Err(zbus::fdo::Error::InvalidArgs(
                 "a program name is 1..=256 bytes without control characters".into(),
             ));
@@ -247,11 +250,10 @@ impl BigSoundService {
                 let mut voice = lock(&inner.voice);
                 if remembered
                     && !voice.programs.contains(&program)
-                    && voice.programs.len() >= voice::PROGRAMS_LIMIT
+                    && voice.programs.len() >= VOICE_PROGRAMS_LIMIT
                 {
                     return Err(zbus::fdo::Error::LimitsExceeded(format!(
-                        "at most {} programs are remembered",
-                        voice::PROGRAMS_LIMIT
+                        "at most {VOICE_PROGRAMS_LIMIT} programs are remembered"
                     )));
                 }
                 if remembered {

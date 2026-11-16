@@ -8,7 +8,7 @@ use std::collections::HashMap;
 ///
 /// Each module crate owns the range and default of its controls; the
 /// defaults are the **BigSound** profile's, the values of
-/// `crates/daemon/data/profiles/00-default.json` and of the graph in
+/// `crates/core/data/profiles/00-default.json` and of the graph in
 /// `configs/wireplumber/80-bigsound.conf.in`, which every graph starts from.
 pub const PARAMS: &[(&str, &[&str], Control)] = &[
     (
@@ -98,21 +98,22 @@ pub const PARAMS: &[(&str, &[&str], Control)] = &[
 
 /// The limiter release every graph played before it was a control: state
 /// saved before then keeps it.
-pub const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
+pub(crate) const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
 
 /// 0 off, 1 natural, 2 intense: which inputs the `hrtf_l` and `hrtf_r`
 /// mixers pass, the voicing of the HRTF path.
-pub const HRTF_MODE: &str = "bighrtf:mode";
+pub(crate) const HRTF_MODE: &str = "bighrtf:mode";
 /// The range of [`HRTF_MODE`]; the BigSound profile plays intense.
 const HRTF: Control = Control::new(0.0, 2.0, 2.0);
 /// How much of the HRTF path plays against the dry one while a voicing
 /// is on (see [`hrtf::blend_gains`]).
-pub const HRTF_AMOUNT: &str = "bighrtf:amount";
+pub(crate) const HRTF_AMOUNT: &str = "bighrtf:amount";
 /// The angle of the virtual speakers, snapped to the grid of [`hrtf`].
-pub const AZIMUTH: &str = "bighrtf:azimuth";
-pub const ELEVATION: &str = "bighrtf:elevation";
+pub(crate) const AZIMUTH: &str = "bighrtf:azimuth";
+pub(crate) const ELEVATION: &str = "bighrtf:elevation";
+/// Whether BigLoud's limiter is on: 1 on, 0 off.
 pub const LIMITER: &str = "bigloud:limiter";
-pub const HRTF_GAINS: [&str; 10] = [
+pub(crate) const HRTF_GAINS: [&str; 10] = [
     "hrtf_l:Gain 1",
     "hrtf_l:Gain 2",
     "hrtf_l:Gain 3",
@@ -127,7 +128,7 @@ pub const HRTF_GAINS: [&str; 10] = [
 /// Gains of each mixer's inputs at HRTF `mode` and `amount`: the dry path
 /// (delayed to the sets' alignment), natural from the left and right
 /// speaker, intense from the left and right speaker.
-pub fn hrtf_gains(mode: f64, amount: f64) -> [f64; 5] {
+pub(crate) fn hrtf_gains(mode: f64, amount: f64) -> [f64; 5] {
     let voicing = if mode == 1.0 {
         &hrtf::NATURAL
     } else {
@@ -146,7 +147,10 @@ pub fn hrtf_gains(mode: f64, amount: f64) -> [f64; 5] {
 /// The internal control values that set `public` to its value in
 /// `controls`, validated and complete: the HRTF gains follow the mode and
 /// the amount together.
-pub fn internal_values(public: &str, controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
+pub(crate) fn internal_values(
+    public: &str,
+    controls: &HashMap<String, f64>,
+) -> Vec<(&'static str, f64)> {
     let internals = resolve_internal(public).unwrap_or_default();
     if public == HRTF_MODE || public == HRTF_AMOUNT {
         let gains = hrtf_gains(controls[HRTF_MODE], controls[HRTF_AMOUNT]);
@@ -163,6 +167,8 @@ pub fn internal_values(public: &str, controls: &HashMap<String, f64>) -> Vec<(&'
     }
 }
 
+/// The internal LADSPA controls public control `name` sets; `None` for a
+/// name that is no control.
 pub fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
     PARAMS
         .iter()
@@ -176,7 +182,7 @@ pub fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
 pub const DEPTH: &str = "depth";
 
 /// Suave's crossfeed amount, cutoff and delay.
-pub const SUAVE: [(&str, f64); 3] = [
+pub(crate) const SUAVE: [(&str, f64); 3] = [
     ("bigcross:amount", 0.4),
     ("bigcross:cutoff_hz", 720.0),
     ("bigcross:delay_us", 69.0),
@@ -225,7 +231,7 @@ pub fn depth(controls: &HashMap<String, f64>) -> f64 {
 }
 
 /// The range of control `name`, its module's.
-pub fn parameter_range(name: &str) -> Option<(f64, f64)> {
+pub(crate) fn parameter_range(name: &str) -> Option<(f64, f64)> {
     PARAMS
         .iter()
         .find(|(public, _, _)| *public == name)
@@ -256,7 +262,7 @@ pub fn control_value(name: &str, value: f64) -> Option<f64> {
 
 /// The internal control values of every control in `controls`, which is
 /// complete (see [`with_defaults`]).
-pub fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
+pub(crate) fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, f64)> {
     let mut values = Vec::new();
     for (public, _, _) in PARAMS {
         // The mode's entry sets the gains both share.
@@ -439,7 +445,7 @@ mod tests {
             "/../../configs/wireplumber/80-bigsound.conf.in"
         );
         let config = std::fs::read_to_string(path).unwrap();
-        let caps: HashMap<String, crate::pipewire::Caps> = config
+        let caps: HashMap<String, crate::metadata::Caps> = config
             .split_once("\nbigsound.device-caps = ")
             .and_then(|(_, rest)| rest.split_once("\n}\n"))
             .map(|(body, _)| serde_json::from_str(&format!("{body}\n}}")).unwrap())

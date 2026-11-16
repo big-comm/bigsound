@@ -4,13 +4,13 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::controls::{all_values, with_defaults};
-use crate::head_model::{Angle, HeadModel, CHAIN_GRAPH, ORIGINAL_GRAPH};
-use crate::pipewire::Listening;
-use crate::profiles::{restore, Profile, Target, ORIGINAL};
 use crate::service_inner::{lock, Device, ServiceInner};
 use crate::{heads, pipewire, pulse, voice};
 use anyhow::{Context, Result};
+use bigsound_core::controls::with_defaults;
+use bigsound_core::head_model::HeadModel;
+use bigsound_core::metadata::{self, Listening, DEVICES, ENABLED, ORIGINAL_GRAPH};
+use bigsound_core::profiles::{restore, Profile, Target, ORIGINAL};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -23,48 +23,20 @@ pub struct Choice {
     pub chosen: bool,
 }
 
-/// The entry `processing.lua` applies to the converter of a device (see
-/// [`pipewire::entry_key`]) that plays `profile` with `controls` (complete,
-/// see [`with_defaults`]) and head model `model`: for Som original only the
-/// graph, [`ORIGINAL_GRAPH`]; for every other profile [`CHAIN_GRAPH`], the
-/// head model and angle whose impulse responses it loads, and the values of
-/// its internal controls. The script holds them within the bounds of the
-/// device's kind (see [`pipewire::Caps`]).
-pub fn device_entry(
-    profile: &str,
-    model: &HeadModel,
-    controls: &HashMap<String, f64>,
-) -> serde_json::Value {
-    if profile == ORIGINAL {
-        return serde_json::json!({ "graph": ORIGINAL_GRAPH });
-    }
-    let angle = Angle::of(controls);
-    let params: BTreeMap<&str, f64> = all_values(controls).into_iter().collect();
-    serde_json::json!({
-        "graph": CHAIN_GRAPH,
-        "model": playable_model(model).id(),
-        "azimuth": angle.azimuth,
-        "elevation": angle.elevation,
-        "params": params,
-    })
-}
-
-/// The [`device_entry`] of a device that plays `profile`, marked for
-/// `processing.lua`: `chosen` when the person chose it, else `automatic`,
-/// the profile, which the script plays only while Automático picks it.
-pub fn choice_entry(
+/// [`metadata::choice_entry`] with `model` once its sets are there (see
+/// [`playable_model`]); Som original names no model.
+pub fn playable_entry(
     profile: &str,
     chosen: bool,
     model: &HeadModel,
     controls: &HashMap<String, f64>,
 ) -> serde_json::Value {
-    let mut entry = device_entry(profile, model, controls);
-    if chosen {
-        entry["chosen"] = true.into();
+    let model = if profile == ORIGINAL {
+        model.clone()
     } else {
-        entry["automatic"] = profile.into();
-    }
-    entry
+        playable_model(model)
+    };
+    metadata::choice_entry(profile, chosen, &model, controls)
 }
 
 /// `model`, once its sets are there: a SOFA model stored before the grid
@@ -72,9 +44,7 @@ pub fn choice_entry(
 /// logged.
 fn playable_model(model: &HeadModel) -> HeadModel {
     if let HeadModel::Own { sofa } = model {
-        if let Err(heads::Error::Refused(why) | heads::Error::Failed(why)) =
-            heads::ensure_sets(&sofa.sha256)
-        {
+        if let Err(why) = heads::ensure_sets(&sofa.sha256) {
             eprintln!(
                 "bigsound-daemon: building the sets of head model '{}': {why}; playing the first",
                 sofa.name
@@ -87,7 +57,7 @@ fn playable_model(model: &HeadModel) -> HeadModel {
 
 /// The key of `sink`'s entry and remembered controls: the one
 /// `processing.lua` gives it while it is the default sink (see
-/// [`pipewire::Listening`]), else `<sink>::<active port>` as pipewire-pulse
+/// [`Listening`]), else `<sink>::<active port>` as pipewire-pulse
 /// reports it, the same string: both name the card's active Route.
 pub fn device_key(sink: &pulse::Sink, listening: Option<&Listening>) -> String {
     match listening {
@@ -132,7 +102,7 @@ pub fn follow_events(inner: &ServiceInner, events: &Receiver<()>) {
 impl ServiceInner {
     /// Bring PipeWire in line with the daemon after events: the profile of
     /// the default device, every device's entry, what the person said of
-    /// each output, and the on/off choice in [`pipewire::DEVICES`]. Its
+    /// each output, and the on/off choice in [`DEVICES`]. Its
     /// failure stays in `pipewire_error` until one succeeds.
     pub fn reconcile(&self) -> Result<()> {
         let result = self.bring_in_line();
@@ -171,14 +141,12 @@ impl ServiceInner {
         Ok(())
     }
 
-    /// Write into [`pipewire::DEVICES`] where it holds another: the entry
-    /// of every device (see [`choice_entry`]) the person left something on,
-    /// with the live controls on the default device, so an application
-    /// playing on one directly hears that device's tuning; and what the
-    /// person said of each output. The entries of devices neither present
-    /// nor remembered (see [`crate::adjustments::LIMIT`]), and of present
-    /// ones the person left nothing on, whose profile `processing.lua`
-    /// picks, are removed.
+    /// Write into [`DEVICES`] where it holds another (see
+    /// [`metadata::entry_writes`]): the entry of every device the person
+    /// left something on (see [`ServiceInner::device_entries`]), and what
+    /// the person said of each output; and remove the entries of devices
+    /// neither present nor remembered (see
+    /// [`bigsound_core::adjustments::LIMIT`]).
     fn write_entries(
         &self,
         graph: &pulse::Graph,
@@ -186,8 +154,32 @@ impl ServiceInner {
         nodes: &pipewire::Nodes,
     ) -> Result<()> {
         let written = nodes.devices.clone().unwrap_or_default();
+        let devices = self.device_entries(graph, listening);
+        let writes = metadata::entry_writes(&written, devices, &lock(&self.adjustments));
+        for (name, value) in writes {
+            let doing = if value.is_some() {
+                "writing"
+            } else {
+                "removing"
+            };
+            pipewire::set_entry(DEVICES, &name, value.as_deref())
+                .with_context(|| format!("{doing} '{name}'"))?;
+        }
+        Ok(())
+    }
+
+    /// The entry of every present device the person left something on (see
+    /// [`playable_entry`]), by its [`metadata::entry_key`], with the live
+    /// controls on the default device, so an application playing on one
+    /// directly hears that device's tuning. The present ones the person
+    /// left nothing on play what `processing.lua` picks, and have none.
+    fn device_entries(
+        &self,
+        graph: &pulse::Graph,
+        listening: Option<&Listening>,
+    ) -> BTreeMap<String, serde_json::Value> {
         let default = graph.default_device().map(|sink| &sink.name);
-        let mut wanted = BTreeMap::new();
+        let mut entries = BTreeMap::new();
         for sink in graph.devices() {
             let key = device_key(sink, listening);
             let entry = if Some(&sink.name) == default {
@@ -198,44 +190,9 @@ impl ServiceInner {
                 };
                 entry
             };
-            wanted.insert(pipewire::entry_key(&key), entry);
+            entries.insert(metadata::entry_key(&key), entry);
         }
-        for output in lock(&self.adjustments).outputs() {
-            if output.headphone || output.recording {
-                let said = serde_json::json!({
-                    "headphone": output.headphone,
-                    "recording": output.recording,
-                });
-                wanted.insert(format!("{}{}", pipewire::ANSWER_PREFIX, output.name), said);
-            }
-        }
-        for (name, value) in &wanted {
-            let current = written
-                .get(name)
-                .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok());
-            if current.as_ref() != Some(value) {
-                pipewire::set_entry(pipewire::DEVICES, name, Some(&value.to_string()))
-                    .with_context(|| format!("writing '{name}'"))?;
-            }
-        }
-        let stale: Vec<&String> = {
-            let adjustments = lock(&self.adjustments);
-            written
-                .keys()
-                .filter(|name| {
-                    !wanted.contains_key(*name)
-                        && match name.strip_prefix(pipewire::ENTRY_PREFIX) {
-                            Some(key) => adjustments.get(key).is_none(),
-                            None => name.starts_with(pipewire::ANSWER_PREFIX),
-                        }
-                })
-                .collect()
-        };
-        for name in stale {
-            pipewire::set_entry(pipewire::DEVICES, name, None)
-                .with_context(|| format!("removing '{name}'"))?;
-        }
-        Ok(())
+        entries
     }
 
     /// The entry of the device listened on, with the live controls.
@@ -244,7 +201,7 @@ impl ServiceInner {
         let model = lock(&self.head_model).clone();
         let controls = lock(&self.cache).clone();
         let chosen = self.chosen.load(Ordering::Acquire);
-        choice_entry(&profile, chosen, &model, &controls)
+        playable_entry(&profile, chosen, &model, &controls)
     }
 
     /// The entry of device `key`, not the one listened on, as the person
@@ -257,10 +214,10 @@ impl ServiceInner {
         let (profile, chosen) = restore(&profiles, Some(&entry), base);
         let controls = with_defaults(&profile.params);
         let model = &profile.hrtf.model;
-        Some(choice_entry(&profile.name, chosen, model, &controls))
+        Some(playable_entry(&profile.name, chosen, model, &controls))
     }
 
-    /// Write `enabled` into [`pipewire::DEVICES`] where it holds another
+    /// Write `enabled` into [`DEVICES`] where it holds another
     /// value or none. Once the entry is there, a switch node of an earlier
     /// release is destroyed.
     fn switch_processing(&self, nodes: &pipewire::Nodes) -> Result<()> {
@@ -272,9 +229,9 @@ impl ServiceInner {
         let written = nodes
             .devices
             .as_ref()
-            .and_then(|entries| entries.get(pipewire::ENABLED));
+            .and_then(|entries| entries.get(ENABLED));
         if written.map(String::as_str) != Some(value) {
-            pipewire::set_entry(pipewire::DEVICES, pipewire::ENABLED, Some(value))
+            pipewire::set_entry(DEVICES, ENABLED, Some(value))
                 .with_context(|| format!("turning processing {word}"))?;
             eprintln!("bigsound-daemon: processing {word}");
         }
@@ -321,7 +278,7 @@ impl ServiceInner {
         // Missing from pw-dump while empty; the marker tells whether
         // WirePlumber created it.
         let current = nodes.metadata.clone().or_else(|| {
-            pipewire::set_entry(pipewire::METADATA, pipewire::MARKER, Some("1"))
+            pipewire::set_entry(metadata::METADATA, pipewire::MARKER, Some("1"))
                 .is_ok()
                 .then(BTreeMap::new)
         });
@@ -351,7 +308,7 @@ impl ServiceInner {
                 .map(|(key, value)| (key, Some(value.as_str())))
                 .chain(stale.map(|key| (key, None)));
             for (key, value) in changes {
-                if let Err(e) = pipewire::set_entry(pipewire::METADATA, key, value) {
+                if let Err(e) = pipewire::set_entry(metadata::METADATA, key, value) {
                     eprintln!("bigsound-daemon: voice cleanup choice '{key}': {e:#}");
                 }
             }
@@ -419,7 +376,6 @@ impl ServiceInner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::controls::LIMITER;
 
     /// A key belongs to the sink it starts with, alone or before `::` and
     /// a port, and to no sink whose name it merely starts with.
@@ -436,74 +392,5 @@ mod tests {
         ] {
             assert_eq!(names_sink(&key, sink), names, "{key}");
         }
-    }
-
-    /// Som original names no graph and no control to set; every other
-    /// profile, Studio Reference's neutral one included, names the chain at
-    /// the default angle with every control as the profile sets it: the
-    /// script, not the entry, holds a Bluetooth output's limiter.
-    #[test]
-    fn original_has_no_graph() {
-        let profiles = crate::profiles::bundled_profiles();
-        for (name, graph, limiter) in [
-            (ORIGINAL, "original", None),
-            ("Studio Reference", "chain", Some((0.0, 0.0))),
-            ("BigSound", "chain", Some((1.0, -1.0))),
-            ("Headphones", "chain", Some((1.0, 0.0))),
-        ] {
-            let profile = &profiles[name];
-            let controls = with_defaults(&profile.params);
-            let entry = device_entry(name, &profile.hrtf.model, &controls);
-            assert_eq!(entry["graph"], graph, "{name}");
-            let value = |control: &str| entry["params"][control].as_f64();
-            let held = value(LIMITER).zip(value("bigloud:ceiling_db"));
-            assert_eq!(held, limiter, "{name}");
-            if name == ORIGINAL {
-                assert_eq!(entry.as_object().unwrap().len(), 1, "{name}");
-            } else {
-                assert_eq!(entry["params"].as_object().unwrap().len(), 43, "{name}");
-                assert_eq!(
-                    (&entry["model"], &entry["azimuth"], &entry["elevation"]),
-                    (
-                        &serde_json::json!("Neumann KU100"),
-                        &serde_json::json!(47.0),
-                        &serde_json::json!(0.0)
-                    ),
-                    "{name}"
-                );
-            }
-        }
-    }
-
-    /// processing.lua plays a profile Automático picks from the section
-    /// `bigsound.profiles` of the WirePlumber configuration while no entry
-    /// says otherwise: it holds every bundled profile as [`device_entry`]
-    /// renders it.
-    #[test]
-    fn configuration_holds_rendered_profiles() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../configs/wireplumber/80-bigsound.conf.in"
-        );
-        let config = std::fs::read_to_string(path).unwrap();
-        let rendered: serde_json::Map<String, serde_json::Value> =
-            crate::profiles::bundled_profiles()
-                .into_values()
-                .map(|profile| {
-                    let controls = with_defaults(&profile.params);
-                    let entry = device_entry(&profile.name, &profile.hrtf.model, &controls);
-                    (profile.name, entry)
-                })
-                .collect();
-        let wanted = serde_json::Value::Object(rendered);
-        let section = config
-            .split_once("\nbigsound.profiles = ")
-            .and_then(|(_, rest)| rest.split_once("\n}\n"))
-            .and_then(|(body, _)| serde_json::from_str(&format!("{body}\n}}")).ok());
-        assert!(
-            section.as_ref() == Some(&wanted),
-            "bigsound.profiles in {path} must be:\n{}",
-            serde_json::to_string_pretty(&wanted).unwrap()
-        );
     }
 }

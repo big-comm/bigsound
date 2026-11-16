@@ -1,20 +1,17 @@
 //! The per-user state files under `$XDG_CONFIG_HOME/bigsound`, and the
-//! bounded read and atomic write every file the daemon keeps goes through.
+//! bounded read and atomic write every file BigSound keeps goes through.
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::service_inner::{lock, ServiceInner};
-use crate::{adjustments, voice};
+use crate::adjustments;
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 /// The XDG base directory in `$var`, else `~/fallback`. The XDG spec has a
 /// relative path in `$var` ignored.
-pub fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
+pub(crate) fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -25,16 +22,17 @@ pub fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
 
 /// `$XDG_CONFIG_HOME`, the root under which all of BigSound's per-user
 /// state lives.
-pub fn config_base() -> PathBuf {
+pub(crate) fn config_base() -> PathBuf {
     xdg_dir("XDG_CONFIG_HOME", ".config")
 }
 
+/// Where the person's presets are kept: `$XDG_CONFIG_HOME/bigsound/profiles`.
 pub fn user_profiles_dir() -> PathBuf {
     config_base().join("bigsound").join("profiles")
 }
 
 /// "0" = processing turned off by the user; absent/anything else = on.
-pub fn enabled_state_path() -> PathBuf {
+pub(crate) fn enabled_state_path() -> PathBuf {
     config_base().join("bigsound").join("enabled")
 }
 
@@ -43,6 +41,9 @@ pub fn adjustments_path() -> PathBuf {
     config_base().join("bigsound").join("device-controls.json")
 }
 
+/// The adjustments saved at [`adjustments_path`]; none without a file or
+/// with one that cannot be read, which is logged. A SOFA head model that
+/// is no longer stored plays the default.
 pub fn load_adjustments() -> adjustments::Adjustments {
     let path = adjustments_path();
     let mut adjustments =
@@ -51,25 +52,24 @@ pub fn load_adjustments() -> adjustments::Adjustments {
     adjustments
 }
 
-/// Write the adjustments once the controls have been still for a second:
-/// a slider drag is one write, not one per step.
-pub fn save_adjustments_later(inner: &ServiceInner, requests: &Receiver<()>) {
-    const STILL: Duration = Duration::from_secs(1);
-    while requests.recv().is_ok() {
-        while let Ok(()) = requests.recv_timeout(STILL) {}
-        let json = lock(&inner.adjustments).to_json();
-        let path = adjustments_path();
-        if let Err(e) = atomic_write(&path, json.as_bytes(), false) {
-            eprintln!("bigsound-daemon: saving {}: {e}", path.display());
-        }
-    }
+/// Most programs remembered; each one is a metadata entry and a line in
+/// GetState.
+pub const VOICE_PROGRAMS_LIMIT: usize = 64;
+
+/// A program name that fits in the state file, a metadata key and a line
+/// of text.
+pub fn valid_voice_program(program: &str) -> bool {
+    !program.trim().is_empty() && program.len() <= 256 && !program.chars().any(char::is_control)
 }
 
 /// The programs whose streams voice cleanup takes, a JSON list.
-pub fn voice_programs_path() -> PathBuf {
+pub(crate) fn voice_programs_path() -> PathBuf {
     config_base().join("bigsound").join("voice-programs.json")
 }
 
+/// The programs saved at `voice-programs.json`, at most
+/// [`VOICE_PROGRAMS_LIMIT`] of those [`valid_voice_program`] takes; none
+/// without a file or with one that cannot be read, which is logged.
 pub fn load_voice_programs() -> BTreeSet<String> {
     let programs: BTreeSet<String> = load_state(&voice_programs_path(), 64 * 1024, |bytes| {
         serde_json::from_slice(bytes)
@@ -77,11 +77,16 @@ pub fn load_voice_programs() -> BTreeSet<String> {
     .unwrap_or_default();
     programs
         .into_iter()
-        .filter(|program| voice::valid_program(program))
-        .take(voice::PROGRAMS_LIMIT)
+        .filter(|program| valid_voice_program(program))
+        .take(VOICE_PROGRAMS_LIMIT)
         .collect()
 }
 
+/// Save `programs`, which [`load_voice_programs`] reads.
+///
+/// # Errors
+///
+/// When the file cannot be written.
 pub fn save_voice_programs(programs: &BTreeSet<String>) -> Result<()> {
     let path = voice_programs_path();
     atomic_write(&path, serde_json::to_string(programs)?.as_bytes(), false)
@@ -97,6 +102,11 @@ pub fn load_enabled() -> bool {
     .unwrap_or(true)
 }
 
+/// Save the on/off choice, which [`load_enabled`] reads.
+///
+/// # Errors
+///
+/// When the file cannot be written.
 pub fn save_enabled(enabled: bool) -> Result<()> {
     atomic_write(
         &enabled_state_path(),
@@ -108,7 +118,7 @@ pub fn save_enabled(enabled: bool) -> Result<()> {
 
 /// The state file at `path` as `parse` reads it. `None` when there is no
 /// file, or when it cannot be read or parsed, which is logged.
-pub fn load_state<T, E: std::fmt::Display>(
+pub(crate) fn load_state<T, E: std::fmt::Display>(
     path: &std::path::Path,
     limit: usize,
     parse: impl FnOnce(&[u8]) -> Result<T, E>,
@@ -125,7 +135,7 @@ pub fn load_state<T, E: std::fmt::Display>(
 }
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.
-pub fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<u8>> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -138,6 +148,10 @@ pub fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io::Resul
 /// `InvalidInput` when it is not a regular file (a directory, FIFO, socket
 /// or device), `FileTooLarge` past `limit` bytes, even when it grows while
 /// read.
+///
+/// # Errors
+///
+/// Those above, and when reading fails.
 pub fn read_bounded(file: std::fs::File, limit: usize) -> std::io::Result<Vec<u8>> {
     use std::io::{Error, ErrorKind, Read};
     let metadata = file.metadata()?;
@@ -162,9 +176,15 @@ pub fn read_bounded(file: std::fs::File, limit: usize) -> std::io::Result<Vec<u8
 }
 
 /// Write beside the destination, creating its directory, and rename:
-/// crashes cannot leave a torn file. `durable` also flushes it to disk before returning, for files the
-/// user saved; program state (choices, history, adjustments) skips that
-/// and may lose its last change in a crash.
+/// crashes cannot leave a torn file. `durable` also flushes it to disk
+/// before returning, for files the user saved; program state (choices,
+/// history, adjustments) skips that and may lose its last change in a
+/// crash. A link at `path` is replaced, never followed.
+///
+/// # Errors
+///
+/// When the directory cannot be created, or writing, flushing or renaming
+/// fails; the temporary file is removed then.
 pub fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;

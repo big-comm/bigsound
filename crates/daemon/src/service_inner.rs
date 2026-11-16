@@ -3,18 +3,24 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::controls::{control_value, depth_controls, with_defaults, DEPTH};
-use crate::head_model::HeadModel;
-use crate::profiles::{changes_from, load_profiles, Profile, ORIGINAL};
-use crate::reconcile::choice_entry;
-use crate::state_files::{load_adjustments, load_enabled, load_voice_programs, save_enabled};
+use crate::reconcile::playable_entry;
 use crate::voice::Voice;
-use crate::{adjustments, heads, pipewire};
+use crate::{heads, pipewire};
 use anyhow::Result;
+use bigsound_core::controls::{control_value, depth_controls, with_defaults, DEPTH};
+use bigsound_core::head_model::HeadModel;
+use bigsound_core::metadata::{entry_key, Caps, DEVICES};
+use bigsound_core::profiles::{changes_from, load_profiles, Profile, ORIGINAL};
+use bigsound_core::state_files::{
+    adjustments_path, atomic_write, load_adjustments, load_enabled, load_voice_programs,
+    save_enabled,
+};
+use bigsound_core::{adjustments, Error};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::{Receiver, SyncSender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 /// The default sink, when it is a device.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -28,7 +34,7 @@ pub struct Device {
     /// A BlueZ output.
     pub bluetooth: bool,
     /// What its graph holds whatever its entry asks.
-    pub caps: pipewire::Caps,
+    pub caps: Caps,
     /// It declares a headphone or headset form factor.
     pub declares_headphone: bool,
     /// A USB output outside a pro-audio profile that declares no
@@ -51,6 +57,15 @@ pub fn failed(e: anyhow::Error) -> zbus::fdo::Error {
     zbus::fdo::Error::Failed(format!("{e:#}"))
 }
 
+/// The D-Bus error of `e`: InvalidArgs for what is refused.
+pub fn dbus_error(e: Error) -> zbus::fdo::Error {
+    match e {
+        Error::Refused(why) => zbus::fdo::Error::InvalidArgs(why),
+        Error::Failed(why) => zbus::fdo::Error::Failed(why),
+        Error::LimitsExceeded(why) => zbus::fdo::Error::LimitsExceeded(why),
+    }
+}
+
 /// Lock order: `updates` before `cache`, `head_model` or `voice`; `presets`
 /// before `updates` and `profiles`. Every other lock is held alone, briefly.
 pub struct ServiceInner {
@@ -60,8 +75,8 @@ pub struct ServiceInner {
     pub cache: Mutex<HashMap<String, f64>>,
     /// The head model of the listening device's graph, beside `cache`.
     pub head_model: Mutex<HeadModel>,
-    /// The SOFA files stored (see `heads.rs`), by name.
-    pub own_models: Mutex<Vec<heads::Sofa>>,
+    /// The SOFA files stored (see [`bigsound_core::heads`]), by name.
+    pub own_models: Mutex<Vec<bigsound_core::heads::Sofa>>,
     pub profiles: Mutex<HashMap<String, Profile>>,
     /// Serializes changes to the user presets' files.
     pub presets: Mutex<()>,
@@ -102,7 +117,7 @@ impl ServiceInner {
             updates: Mutex::new(()),
             cache: Mutex::new(with_defaults(&HashMap::new())),
             head_model: Mutex::new(HeadModel::default()),
-            own_models: Mutex::new(heads::list()),
+            own_models: Mutex::new(bigsound_core::heads::list()),
             profiles: Mutex::new(load_profiles()),
             presets: Mutex::new(()),
             // PARAMS holds the BigSound profile's values.
@@ -165,6 +180,20 @@ impl ServiceInner {
         let _ = self.save_adjustments.try_send(());
     }
 
+    /// Write the adjustments once the controls have been still for a
+    /// second: a slider drag is one write, not one per step.
+    pub fn save_adjustments_later(&self, requests: &Receiver<()>) {
+        const STILL: Duration = Duration::from_secs(1);
+        while requests.recv().is_ok() {
+            while let Ok(()) = requests.recv_timeout(STILL) {}
+            let json = lock(&self.adjustments).to_json();
+            let path = adjustments_path();
+            if let Err(e) = atomic_write(&path, json.as_bytes(), false) {
+                eprintln!("bigsound-daemon: saving {}: {e}", path.display());
+            }
+        }
+    }
+
     /// Turn processing on or off. The choice is kept, and saved, even when
     /// PipeWire cannot follow it now: the next reconcile tries again, and
     /// `pipewire_error` says why it has not. The error is the first of
@@ -178,7 +207,7 @@ impl ServiceInner {
 
     /// Write the entry of the device listened on as it plays `profile`,
     /// `chosen` by the person or not, with `controls` and head model `model`
-    /// (see [`choice_entry`]), which `processing.lua` applies to its graphs;
+    /// (see [`playable_entry`]), which `processing.lua` applies to its graphs;
     /// nothing while the default sink is no device. Callers hold `updates`,
     /// and keep the new state only once this succeeds.
     fn publish_entry(
@@ -191,12 +220,8 @@ impl ServiceInner {
         let Some(key) = lock(&self.listening_device).clone() else {
             return Ok(());
         };
-        let entry = choice_entry(profile, chosen, model, controls);
-        pipewire::set_entry(
-            pipewire::DEVICES,
-            &pipewire::entry_key(&key),
-            Some(&entry.to_string()),
-        )
+        let entry = playable_entry(profile, chosen, model, controls);
+        pipewire::set_entry(DEVICES, &entry_key(&key), Some(&entry.to_string()))
     }
 
     /// Set `params` over the live controls once the device's entry holds
@@ -274,10 +299,10 @@ impl ServiceInner {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let sofa = heads::read(path)
+        let sofa = bigsound_core::heads::read(path)
             .and_then(|bytes| heads::add(&name, &bytes))
             .map_err(|e| {
-                let e = zbus::fdo::Error::from(e);
+                let e = dbus_error(e);
                 eprintln!("bigsound-daemon: loading {}: {e}", path.display());
                 e
             })?;
@@ -289,11 +314,11 @@ impl ServiceInner {
     }
 
     /// List stored model `sofa` among the head models.
-    pub fn store_model(&self, sofa: &heads::Sofa) {
+    pub fn store_model(&self, sofa: &bigsound_core::heads::Sofa) {
         let mut models = lock(&self.own_models);
         if !models.contains(sofa) {
             models.push(sofa.clone());
-            heads::sort(&mut models);
+            bigsound_core::heads::sort(&mut models);
         }
     }
 

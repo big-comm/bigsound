@@ -460,10 +460,10 @@ bigsound.rules = [
     }
 ]
 
-# Every bundled profile as the daemon renders it into a device's entry,
+# Every bundled profile as bigsound-core renders it into a device's entry,
 # which processing.lua plays on an output whose profile Automático picks
 # while no entry says otherwise. A cargo test holds it equal to the
-# daemon's rendering of crates/daemon/data/profiles.
+# rendering (crates/core/src/metadata.rs) of crates/core/data/profiles.
 bigsound.profiles = {
     "BigSound": {
         "azimuth": 47.0,

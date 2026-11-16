@@ -66,6 +66,12 @@ passa pela cadeia.
   ângulo, o valor de cada controle e se a pessoa escolheu o perfil. Para
   a saída padrão, ele toma o perfil do Automático de `listening`. O
   serviço não processa amostras nem escreve no conversor de nenhum nó.
+- **bigsound-core** é a biblioteca com o estado do BigSound que não
+  depende de um serviço: lê e grava os arquivos de `~/.config/bigsound`,
+  valida perfis e presets, dá o valor de cada controle, monta a entrada de
+  cada dispositivo e diz o que escrever ou apagar em `bigsound-devices`,
+  sem escrever nada no PipeWire nem iniciar programas. O serviço guarda
+  esse estado em memória e faz as escritas que ela devolve.
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
