@@ -17,7 +17,7 @@ use crate::running;
 use crate::silence::{self, ProgramName};
 use crate::targets::ORIGINAL;
 use crate::tr;
-use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind, OUR_APP_ID};
+use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use device::{send, Device};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -60,7 +60,7 @@ pub fn devices(graph: &Graph, kind: NodeKind) -> Vec<&Node> {
                 && node.described
                 && !node.virtual_node
                 && node.link_group.is_none()
-                && !node.is_ours(OUR_APP_ID)
+                && !node.is_ours(&crate::audio::BIGSOUND)
         })
         .collect();
     found.sort_by_key(|node| {
@@ -77,7 +77,7 @@ pub fn devices(graph: &Graph, kind: NodeKind) -> Vec<&Node> {
 /// The names programs record under, for the ones recording what `sink` plays.
 fn recorded_by(graph: &Graph, sink: GlobalId) -> Vec<String> {
     let mut who: Vec<String> = Vec::new();
-    for recording in graph.recordings(OUR_APP_ID) {
+    for recording in graph.recordings(&crate::audio::BIGSOUND) {
         let from_here = graph.links_into(recording.id).any(|link| {
             link.output_node == sink
                 && graph
@@ -94,7 +94,7 @@ fn recorded_by(graph: &Graph, sink: GlobalId) -> Vec<String> {
 /// Whether a program records from this input now.
 fn recorded(graph: &Graph, source: GlobalId) -> bool {
     graph
-        .recordings(OUR_APP_ID)
+        .recordings(&crate::audio::BIGSOUND)
         .iter()
         .any(|recording| recording.from == Some(source))
 }

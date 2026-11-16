@@ -10,10 +10,18 @@
 
 // allow-noisy-log: the example prints the graph it reads.
 
-use bigsound_audio::{AudioConnection, AudioEvent, Graph, Node, NodeKind};
+use bigsound_audio::{AudioConnection, AudioEvent, Graph, Identity, Node, NodeKind};
+
+/// BigSound's own words, as the mixer names itself: this prints the graph as
+/// the mixer pages classify it, its own meters included.
+const BIGSOUND: Identity = Identity {
+    app_id: "com.bigcommunity.BigSound",
+    app_name: "BigSound",
+    meter_name: "bigsound.meter",
+};
 
 fn main() {
-    let audio = AudioConnection::spawn();
+    let audio = AudioConnection::spawn(BIGSOUND);
     println!("reading the graph — Ctrl+C to stop");
     // `--meter <name>[,<name>]` watches those nodes' levels, which is how the tap
     // is checked against a signal somebody can hear.
@@ -23,7 +31,7 @@ fn main() {
     // and `keep` skips a node it cannot find without saying so, which read as "the
     // meter is broken" for an afternoon.
     if let Some(list) = std::env::args().skip_while(|arg| arg != "--meter").nth(1) {
-        let graph = bigsound_audio::read_once(std::time::Duration::from_secs(3))
+        let graph = bigsound_audio::read_once(BIGSOUND, std::time::Duration::from_secs(3))
             .expect("a graph to look the names up in");
         let mut nodes: Vec<(u32, bool)> = Vec::new();
         for name in list.split(',').map(str::trim) {
@@ -129,7 +137,7 @@ fn dump_outputs(graph: &Graph) {
 }
 
 fn dump_recordings(graph: &Graph) {
-    for found in graph.recordings(bigsound_audio::OUR_APP_ID) {
+    for found in graph.recordings(&BIGSOUND) {
         println!(
             "   GRAVANDO {:<18} de {:<10} [{}]",
             found.who,
@@ -182,7 +190,7 @@ fn notes_on(graph: &Graph, node: &Node) -> Vec<String> {
     if let Some(target) = &node.target {
         notes.push(format!("alvo {target}"));
     }
-    if node.is_ours(bigsound_audio::OUR_APP_ID) {
+    if node.is_ours(&BIGSOUND) {
         notes.push("nosso".to_owned());
     }
     let upstream: Vec<&str> = graph

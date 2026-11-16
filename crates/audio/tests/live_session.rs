@@ -20,7 +20,17 @@
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, NodeKind, NodeState};
+use bigsound_audio::{
+    AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeKind, NodeState,
+};
+
+/// Not BigSound's words, so a check that passes only for BigSound's own
+/// names fails: the meter and the tone carry these.
+const TESTED: Identity = Identity {
+    app_id: "org.example.LiveSession",
+    app_name: "LiveSession",
+    meter_name: "live-session.meter",
+};
 
 /// A boolean WirePlumber setting every session lists, default included.
 const MONO: &str = "node.features.audio.mono";
@@ -137,7 +147,7 @@ fn witnessed_percent(sink: &str) -> f64 {
 fn core_survives_pipewire_restart() {
     let daemon_pid = private_pipewire();
 
-    let audio = AudioConnection::spawn();
+    let audio = AudioConnection::spawn(TESTED);
     let (graph, speakers, hdmi) = fixtures_read(&audio);
     settings_and_monitor_writes_land(&audio, &graph, speakers);
     level_and_mute_land(&audio, speakers);
@@ -427,7 +437,7 @@ fn recorder_named(audio: &AudioConnection, graph: &Graph) -> (Daemon, u32, u32) 
     // `node.link-group` and must not be counted: that is the same exclusion that
     // stops an echo canceller from claiming to be a recorder.
     assert!(
-        graph.recordings(bigsound_audio::OUR_APP_ID).is_empty(),
+        graph.recordings(&TESTED).is_empty(),
         "a loopback's own input is the graph being wired, not somebody recording"
     );
 
@@ -436,11 +446,11 @@ fn recorder_named(audio: &AudioConnection, graph: &Graph) -> (Daemon, u32, u32) 
     // its links do, and in that moment the right answer about it is `Nothing`.
     let graph = wait_for_graph(audio, "the recorder to be wired", |graph| {
         graph
-            .recordings(bigsound_audio::OUR_APP_ID)
+            .recordings(&TESTED)
             .iter()
             .any(|found| found.origin != bigsound_audio::Origin::Nothing)
     });
-    let recordings = graph.recordings(bigsound_audio::OUR_APP_ID);
+    let recordings = graph.recordings(&TESTED);
     assert_eq!(
         recordings.len(),
         1,
@@ -519,7 +529,7 @@ fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
         })
         .collect();
     assert_eq!(channels, vec![Some("FR")]);
-    assert!(tone.is_ours(bigsound_audio::OUR_APP_ID));
+    assert!(tone.is_ours(&TESTED));
     wait_for(audio, "the tone on the default output's meter", |event| {
         matches!(event, AudioEvent::Level { node, peak } if node == hdmi && peak > 0.1)
             .then_some(())
@@ -535,7 +545,7 @@ fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
 fn meters_close(audio: &AudioConnection) {
     audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
     wait_for_graph(audio, "the meter to close", |graph| {
-        named(graph, "bigsound.meter").is_none()
+        named(graph, TESTED.meter_name).is_none()
     });
 
     let unplugged = spawn(&[
@@ -551,7 +561,7 @@ fn meters_close(audio: &AudioConnection) {
         nodes: vec![(output, true)],
     });
     wait_for_graph(audio, "its meter to be linked", |graph| {
-        named(graph, "bigsound.meter").is_some_and(|meter| {
+        named(graph, TESTED.meter_name).is_some_and(|meter| {
             graph
                 .links_into(meter.id)
                 .any(|link| link.output_node == output)
@@ -559,7 +569,7 @@ fn meters_close(audio: &AudioConnection) {
     });
     drop(unplugged);
     wait_for_graph(audio, "the meter to go with its output", |graph| {
-        named(graph, "test_unplugged").is_none() && named(graph, "bigsound.meter").is_none()
+        named(graph, "test_unplugged").is_none() && named(graph, TESTED.meter_name).is_none()
     });
     audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
 }

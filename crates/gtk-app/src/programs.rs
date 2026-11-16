@@ -15,7 +15,7 @@ use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
 use crate::running;
 use crate::tr;
-use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin, OUR_APP_ID};
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin};
 use cover::Covers;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -146,7 +146,7 @@ pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
                 && node.described
                 && node.client_id.is_some()
                 && node.link_group.is_none()
-                && !node.is_ours(OUR_APP_ID)
+                && !node.is_ours(&crate::audio::BIGSOUND)
                 && !node.media_role.as_deref().is_some_and(|role| {
                     role.eq_ignore_ascii_case("notification") || role.eq_ignore_ascii_case("event")
                 })
@@ -159,7 +159,7 @@ pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
 /// The programs recording, oldest first.
 fn recording(graph: &Graph) -> Vec<&Node> {
     let mut found: Vec<&Node> = graph
-        .recordings(OUR_APP_ID)
+        .recordings(&crate::audio::BIGSOUND)
         .iter()
         .filter_map(|recording| graph.node(recording.id))
         .collect();
@@ -866,7 +866,7 @@ impl Programs {
     /// What the sidebar says: "5 playing · 1 using the microphone", and how
     /// many record the sound that plays.
     pub fn summary(graph: &Graph) -> String {
-        let recordings = graph.recordings(OUR_APP_ID);
+        let recordings = graph.recordings(&crate::audio::BIGSOUND);
         let listening = recordings
             .iter()
             .filter(|recording| matches!(recording.origin, Origin::Microphone(_)))

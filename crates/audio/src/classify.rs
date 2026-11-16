@@ -90,14 +90,14 @@ impl Graph {
     /// Excluded, and each exclusion is a sentence this desktop would otherwise
     /// say wrongly:
     ///
-    /// - **our own meters**, by identity: a level bar somebody opened to look
+    /// - **the meters of `ours`**, by identity: a level bar somebody opened to look
     ///   at the level must not light the indicator that says they are being
     ///   recorded;
     /// - **nodes with no client**, which are the graph being wired rather than
     ///   a program asking: the filter chains on this machine hold the microphone
     ///   open all session, and counting them lit the indicator forever.
     #[must_use]
-    pub fn recordings(&self, our_app_id: &str) -> Vec<Recording> {
+    pub fn recordings(&self, ours: &crate::Identity) -> Vec<Recording> {
         let mut found: Vec<Recording> = self
             .nodes()
             .filter(|node| {
@@ -115,7 +115,7 @@ impl Graph {
                     // `Stream/Input/Audio` with a client, and counting it lit
                     // the indicator for the whole session.
                     && node.link_group.is_none()
-                    && !node.is_ours(our_app_id)
+                    && !node.is_ours(ours)
                     && node.media_role.as_deref() != Some("monitor")
             })
             .map(|node| {
@@ -293,7 +293,7 @@ mod tests {
     use super::*;
     use crate::graph::{Link, Port, PortDirection};
 
-    const OURS: &str = crate::OUR_APP_ID;
+    const OURS: &crate::Identity = &crate::TEST_PROGRAM;
 
     fn node(id: GlobalId, kind: NodeKind, label: &str) -> Node {
         Node {
@@ -563,7 +563,7 @@ mod tests {
         graph.upsert_node(device(1, "Microfone"));
 
         let mut ours = node(2, NodeKind::CaptureStream, "Medidor");
-        ours.app_id = Some(String::from(OURS));
+        ours.app_id = Some(String::from(OURS.app_id));
         graph.upsert_node(ours);
         wire(&mut graph, 1, 2, false);
 

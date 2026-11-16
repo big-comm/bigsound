@@ -325,6 +325,8 @@ struct Building {
     tone: RefCell<Option<(u64, crate::tone::Tone)>>,
     /// The number of the last tone started.
     tones: Cell<u64>,
+    /// How this program names itself on the connection and on what it makes.
+    identity: crate::Identity,
     /// Where a tone reports that it is over. The tone cannot drop its own
     /// stream from inside the stream's callback, so the report comes back
     /// through the loop and the tone is dropped there.
@@ -419,7 +421,11 @@ struct Live {
 }
 
 impl Building {
-    fn new(events: flume::Sender<AudioEvent>, tone_done: pw::channel::Sender<u64>) -> Self {
+    fn new(
+        identity: crate::Identity,
+        events: flume::Sender<AudioEvent>,
+        tone_done: pw::channel::Sender<u64>,
+    ) -> Self {
         Self {
             graph: RefCell::new(Graph::default()),
             dirty: Cell::new(false),
@@ -431,6 +437,7 @@ impl Building {
             client_pids: RefCell::new(HashMap::new()),
             tone: RefCell::new(None),
             tones: Cell::new(0),
+            identity,
             tone_done,
         }
     }
@@ -464,6 +471,7 @@ fn open_loop() -> Result<(pw::main_loop::MainLoopRc, pw::context::ContextRc), St
 }
 
 pub(crate) fn run(
+    identity: crate::Identity,
     events: flume::Sender<AudioEvent>,
     commands: pw::channel::Receiver<AudioCommand>,
 ) {
@@ -482,7 +490,7 @@ pub(crate) fn run(
     let stopping = Rc::new(Cell::new(false));
 
     let (tone_done, tone_over) = pw::channel::channel::<u64>();
-    let building = Rc::new(Building::new(events, tone_done));
+    let building = Rc::new(Building::new(identity, events, tone_done));
     let _tones = tone_over.attach(mainloop.loop_(), {
         let building = building.clone();
         move |over| {
@@ -566,8 +574,8 @@ fn connect(
     building: &Rc<Building>,
 ) -> Result<Live, pw::Error> {
     let core = context.connect_rc(Some(pw::properties::properties! {
-        *pw::keys::APP_NAME => "BigSound",
-        *pw::keys::APP_ID => crate::OUR_APP_ID,
+        *pw::keys::APP_NAME => building.identity.app_name,
+        *pw::keys::APP_ID => building.identity.app_id,
     }))?;
     let registry = core.get_registry_rc()?;
     building.core.replace(Some(core.clone()));
@@ -895,11 +903,21 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 mod tests {
     use super::{Building, Node, NodeKind, out_of_the_plumbing, pw, read_node};
 
+    /// A `Building` with no loop and no server, for what it decides from the
+    /// graph alone.
+    fn offline() -> Building {
+        Building::new(
+            crate::TEST_PROGRAM,
+            flume::unbounded().0,
+            pw::channel::channel().0,
+        )
+    }
+
     /// A new server reuses client ids, so a process remembered from the last one
     /// would be credited with another program's nodes.
     #[test]
     fn redial_forgets_client_processes() {
-        let building = Building::new(flume::unbounded().0, pw::channel::channel().0);
+        let building = offline();
         building.client_pids.borrow_mut().insert(45, 1234);
         let node = Node {
             client_id: Some(45),

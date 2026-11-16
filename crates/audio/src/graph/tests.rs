@@ -270,16 +270,49 @@ fn pinned_device_by_serial_or_name() {
     assert_eq!(graph.pinned_to(1), None, "unplugged plays on the default");
 }
 
-/// The name is the one [`crate::meter`] publishes, not one invented here: an
-/// invented name passes against a guard that no real node could satisfy.
+/// Each program on the crate knows its own taps and tones by the identity it
+/// connected with, and no other program's: the shell must not hide BigSound's
+/// meters from its recording indicator, nor BigSound the shell's. The names
+/// are the ones each program's taps carry, not ones invented here.
 #[test]
 fn only_our_own_nodes_are_ours() {
-    let mut meter = node(1, NodeKind::CaptureStream, "bigsound.meter");
-    assert!(meter.is_ours(crate::OUR_APP_ID));
-    meter.name = "obs".to_owned();
-    assert!(!meter.is_ours(crate::OUR_APP_ID));
-    meter.app_id = Some(crate::OUR_APP_ID.to_owned());
-    assert!(meter.is_ours(crate::OUR_APP_ID));
+    const BIGSOUND: crate::Identity = crate::Identity {
+        app_id: "com.bigcommunity.BigSound",
+        app_name: "BigSound",
+        meter_name: "bigsound.meter",
+    };
+    const SHELL: crate::Identity = crate::Identity {
+        app_id: "br.com.biglinux.bigshell",
+        app_name: "BigShell",
+        meter_name: "bigshell.meter",
+    };
+    let cases = [
+        ("bigsound.meter", None, &BIGSOUND, true),
+        ("bigsound.meter", Some(BIGSOUND.app_id), &BIGSOUND, true),
+        ("obs", Some(BIGSOUND.app_id), &BIGSOUND, true),
+        ("obs", None, &BIGSOUND, false),
+        (crate::TEST_TONE_NODE, None, &BIGSOUND, true),
+        ("bigshell.meter.3", None, &SHELL, true),
+        ("bigsound.meter", None, &SHELL, false),
+        ("bigsound.meter", Some(BIGSOUND.app_id), &SHELL, false),
+        (crate::TEST_TONE_NODE, Some(BIGSOUND.app_id), &SHELL, false),
+        (
+            "bigshell.meter",
+            Some("org.example.Recorder"),
+            &SHELL,
+            false,
+        ),
+    ];
+    for (name, app_id, ours, expected) in cases {
+        let mut found = node(1, NodeKind::CaptureStream, name);
+        found.app_id = app_id.map(str::to_owned);
+        assert_eq!(
+            found.is_ours(ours),
+            expected,
+            "{name} of {app_id:?} for {}",
+            ours.app_name
+        );
+    }
 }
 
 /// The two cards of this machine, as `pw-dump` reports them. Both are the

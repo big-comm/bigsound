@@ -180,11 +180,13 @@ fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
 fn watch_levels(building: &Building, nodes: &[(GlobalId, bool)]) {
     let core = building.core.borrow().clone();
     match core {
-        Some(core) => {
-            building
-                .meters
-                .keep(&core, &building.graph.borrow(), nodes, &building.events)
-        }
+        Some(core) => building.meters.keep(
+            &core,
+            building.identity,
+            &building.graph.borrow(),
+            nodes,
+            &building.events,
+        ),
         None => building.meters.clear(),
     }
 }
@@ -287,6 +289,7 @@ fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
     building.tones.set(tone);
     match crate::tone::Tone::play(
         &core,
+        building.identity,
         &target.to_string(),
         reach,
         tone,
