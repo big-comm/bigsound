@@ -11,7 +11,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pipewire as pw;
 use pw::spa::utils::dict::DictRef;
@@ -145,6 +145,14 @@ pub enum AudioCommand {
         card: GlobalId,
         /// The route's own index, from [`crate::Output::route`].
         route: i32,
+        /// Also make the sink that carries this socket the default output, as
+        /// `default.configured.audio.sink`, once the card is on the socket:
+        /// right away when its sink is there, or when it appears, for up to
+        /// ten seconds. A later [`Self::SetDefaultSink`], or another choice,
+        /// replaces it. For a list of every output on the machine, where
+        /// pressing a row means "play here"; `false` for choosing a socket of
+        /// one device without changing which device plays.
+        make_default: bool,
     },
     /// Put a sound card into one of its profiles, including `off`.
     ///
@@ -297,6 +305,11 @@ const NO_SUCH_OBJECT: i32 = 2;
 const RETRY: Duration = Duration::from_secs(1);
 const RETRY_AT_MOST: Duration = Duration::from_secs(60);
 
+/// How long a chosen socket waits for its sink: a card switches profile in
+/// well under a second, and a sink that appears much later was not this
+/// choice.
+const SOCKET_SWITCHES_IN: Duration = Duration::from_secs(10);
+
 /// One `pw_init` per process. `libpipewire` counts its initialisations, so the
 /// preview's copy of this and ours can both run.
 fn init_once() {
@@ -336,6 +349,10 @@ struct Building {
     /// stream from inside the stream's callback, so the report comes back
     /// through the loop and the tone is dropped there.
     tone_done: pw::channel::Sender<u64>,
+    /// The socket a person last chose with [`AudioCommand::ChooseOutput`] and
+    /// asked to make the default output, and when, until the sink that carries
+    /// it is there to be named: see [`Building::name_chosen_socket`].
+    choosing: Cell<Option<(GlobalId, i32, Instant)>>,
 }
 
 impl Building {
@@ -404,12 +421,42 @@ impl Building {
         if !self.dirty.replace(false) {
             return;
         }
+        self.name_chosen_socket();
         if self
             .events
             .send(AudioEvent::Graph(self.graph.borrow().clone()))
             .is_err()
         {
             log::debug!("audio: nobody is reading the graph any more");
+        }
+    }
+
+    /// Name the sink of the socket a person chose the default output, once
+    /// the card is on it.
+    ///
+    /// A socket in another profile has no sink until the card has switched,
+    /// and WirePlumber keeps playing on the chosen output while that one is
+    /// there; when the switch takes it away, WirePlumber picks an output of
+    /// its own, and the next boot restores the old choice. So the write waits
+    /// for the sink, and gives up after [`SOCKET_SWITCHES_IN`].
+    fn name_chosen_socket(&self) {
+        let Some((card, route, asked)) = self.choosing.get() else {
+            return;
+        };
+        if asked.elapsed() > SOCKET_SWITCHES_IN {
+            self.choosing.set(None);
+            return;
+        }
+        let reached = self
+            .graph
+            .borrow()
+            .outputs()
+            .into_iter()
+            .find(|output| output.card == card && output.route == route)
+            .and_then(|output| output.node);
+        if let Some(sink) = reached {
+            self.choosing.set(None);
+            command::write_default(self, sink, "sink");
         }
     }
 }
@@ -444,6 +491,7 @@ impl Building {
             tones: Cell::new(0),
             identity,
             tone_done,
+            choosing: Cell::new(None),
         }
     }
 
@@ -463,6 +511,7 @@ impl Building {
         self.core.replace(None);
         self.registry.replace(None);
         self.dirty.set(false);
+        self.choosing.set(None);
     }
 }
 
@@ -944,6 +993,95 @@ mod tests {
         assert_eq!(building.with_process(node.clone()).process_id, Some(1234));
         building.forget_the_server();
         assert_eq!(building.with_process(node).process_id, None);
+    }
+
+    /// A socket in a profile the card is not on waits for its sink before it
+    /// is named the default, and a choice long past is dropped. The card is
+    /// this machine's graphics card: `off`, and HDMI behind a profile change.
+    #[test]
+    fn chosen_socket_waits_for_its_sink() {
+        use crate::graph::{Device, PortDirection};
+        use crate::route::{Availability, Route, Volume};
+        use std::time::Instant;
+
+        let building = offline();
+        let hdmi = Route {
+            index: 0,
+            device: 4,
+            direction: PortDirection::Output,
+            name: String::from("hdmi-output-0"),
+            description: String::from("HDMI / DisplayPort"),
+            volume: Volume::default(),
+            available: Availability::Yes,
+            priority: 900,
+            profiles: vec![1],
+            devices: vec![4],
+            base_volume: 1.0,
+            latency_offset_ns: 0,
+            codecs: None,
+        };
+        {
+            let mut graph = building.graph.borrow_mut();
+            graph.upsert_device(Device {
+                id: 51,
+                ..Device::default()
+            });
+            for (index, name) in [(0, "off"), (1, "output:hdmi-stereo")] {
+                graph.upsert_profile(
+                    51,
+                    crate::Profile {
+                        index,
+                        name: name.to_owned(),
+                        available: Availability::Yes,
+                        ..crate::Profile::default()
+                    },
+                );
+            }
+            graph.set_active_profile(51, 0);
+            graph.upsert_offered_route(51, hdmi.clone());
+        }
+        building.choosing.set(Some((51, 0, Instant::now())));
+        building.name_chosen_socket();
+        assert!(
+            building.choosing.get().is_some(),
+            "the card is still off, so there is nothing to name yet"
+        );
+        let long_ago = Instant::now()
+            .checked_sub(super::SOCKET_SWITCHES_IN * 2)
+            .expect("the clock reaches back 20 s");
+        building.choosing.set(Some((51, 0, long_ago)));
+        building.name_chosen_socket();
+        assert!(
+            building.choosing.get().is_none(),
+            "a choice long past is not waited on"
+        );
+
+        building.choosing.set(Some((51, 0, Instant::now())));
+        {
+            let mut graph = building.graph.borrow_mut();
+            graph.set_active_profile(51, 1);
+            graph.upsert_route(51, hdmi);
+            graph.upsert_node(Node {
+                id: 60,
+                kind: NodeKind::Sink,
+                name: String::from("alsa_output.pci-0000_01_00.1.hdmi-stereo"),
+                device_id: Some(51),
+                card_profile_device: Some(4),
+                ..Node::default()
+            });
+        }
+        building.name_chosen_socket();
+        assert!(
+            building.choosing.get().is_none(),
+            "the sink is there, so the choice has been named"
+        );
+
+        // A default named by hand afterwards is not overwritten when the
+        // socket's sink turns up.
+        let building = std::rc::Rc::new(building);
+        building.choosing.set(Some((51, 0, Instant::now())));
+        super::command::apply(&building, &super::AudioCommand::SetDefaultSink { node: 60 });
+        assert!(building.choosing.get().is_none());
     }
 
     /// The sink pipewire-pulse adds while there is no other plays into nothing; a
