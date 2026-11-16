@@ -39,6 +39,22 @@
 -- for the first time while processing is off, or in Som original, has its
 -- graph taken out whether or not this script loaded one.
 --
+-- Each output has a key, which names it to the daemon: its node.name, then
+-- "::" and the name of the Route its card plays it through
+-- ("alsa_output.pci-0000_00_1f.3.analog-stereo::analog-output-headphones"),
+-- or the node.name alone when the card has no Route for it. pipewire-pulse
+-- names the same Route the sink's active port, so the key is the
+-- "<sink>::<active port>" a Pulse client builds; a jack switch on one sink
+-- changes it. Once the default sink's graph is applied, the script tells
+-- in the "bigsound" metadata which output that is and what it holds:
+--
+--   listening = { "key": <key>, "description": <node.description>,
+--                 "graph": <id> }
+--
+-- where the id is the graph loaded ("original" for none), or "off" while
+-- processing is off. The entry is absent while the default sink is no
+-- ALSA or Bluetooth output.
+--
 -- Everything is tracked by object.serial, which PipeWire never reuses; a
 -- removed node no longer knows its id. node.filter-graph.rules is not used:
 -- WirePlumber 0.5.18 keys its rule state by proxy address and keeps it after
@@ -100,6 +116,11 @@ end
 local devices = nil
 -- serial → node of each output and canceller reference
 local nodes = {}
+-- serial → what names an output: node.name, node.description, the card's
+-- bound id and the card.profile.device of the node, and the key
+local outputs = {}
+-- what `listening` holds, as its fields
+local listening = {}
 -- serials of the nodes not handled since they were seen
 local unseen = {}
 -- serial → id of the impulse responses of the graph each node holds
@@ -176,6 +197,71 @@ local function graph_id_of (key)
   return default_graph
 end
 
+-- The Route of `output`'s card that plays it: the one on its
+-- card.profile.device, as pipewire-pulse picks the active port.
+local function route_of (source, output)
+  if output.device == nil or output.profile_device == nil then
+    return nil
+  end
+  local device = source:call ("get-object-manager", "device"):lookup {
+    Constraint { "bound-id", "=", output.device, type = "gobject" },
+  }
+  if device == nil then
+    return nil
+  end
+  for param in device:iterate_params ("Route") do
+    local route = param:parse ()
+    if route.pod_type == "Object" and route.object_id == "Route"
+        and route.properties.device == output.profile_device then
+      return route.properties.name
+    end
+  end
+  return nil
+end
+
+local function key_of (source, output)
+  local route = route_of (source, output)
+  return route and (output.name .. "::" .. route) or output.name
+end
+
+-- node.name of the default sink, as default-nodes chose it; nil without one.
+local function default_sink (source)
+  local default = source:call ("get-object-manager", "metadata"):lookup {
+    Constraint { "metadata.name", "=", "default" },
+  }
+  local value = default and default:find (0, "default.audio.sink")
+  return value and Json.Raw (value):parse ().name
+end
+
+-- Write `listening` when what it says changed.
+local function publish_listening (source)
+  local meta = metadata (source)
+  if meta == nil then
+    return
+  end
+  local name = default_sink (source)
+  local wanted = {}
+  for serial, output in pairs (outputs) do
+    if output.name == name then
+      local graph = loaded [serial]
+      if devices == nil or devices:get ("enabled") ~= "true" then
+        graph = "off"
+      end
+      wanted = { key = output.key, description = output.description, graph = graph }
+    end
+  end
+  if wanted.key == listening.key and wanted.description == listening.description
+      and wanted.graph == listening.graph then
+    return
+  end
+  listening = wanted
+  if wanted.key == nil then
+    meta:set (0, "listening", nil, nil)
+  else
+    meta:set (0, "listening", "Spa:String:JSON", Json.Object (wanted):to_string ())
+  end
+end
+
 local function sync (source)
   if devices == nil then
     return
@@ -214,6 +300,7 @@ local function sync (source)
       end
     end
   end
+  publish_listening (source)
 end
 
 local state = StateMetadata ("bigsound-devices")
@@ -270,9 +357,56 @@ SimpleEventHook {
   interests = { output ("node-added"), reference ("node-added") },
   execute = function (event)
     local key = serial (event)
+    local properties = event:get_properties ()
     nodes [key] = event:get_subject ()
     unseen [key] = true
+    if properties ["media.class"] == "Audio/Sink" then
+      local output = {
+        name = properties ["node.name"],
+        description = properties ["node.description"] or properties ["node.name"],
+        device = properties ["device.id"],
+        profile_device = tonumber (properties ["card.profile.device"]),
+      }
+      output.key = key_of (event:get_source (), output)
+      outputs [key] = output
+    end
     sync (event:get_source ())
+  end
+}:register ()
+
+-- A Route switched on a card: a jack plugged in, or the person picking
+-- another port, changes the key of the output it plays.
+SimpleEventHook {
+  name = "bigsound/route-changed",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "device-params-changed" },
+      Constraint { "event.subject.param-id", "=", "Route" },
+    },
+  },
+  execute = function (event)
+    local source = event:get_source ()
+    local device = tostring (event:get_subject () ["bound-id"])
+    for _, output in pairs (outputs) do
+      if output.device == device then
+        output.key = key_of (source, output)
+      end
+    end
+    publish_listening (source)
+  end
+}:register ()
+
+SimpleEventHook {
+  name = "bigsound/default-sink-changed",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "metadata-changed" },
+      Constraint { "metadata.name", "=", "default" },
+      Constraint { "event.subject.key", "=", "default.audio.sink" },
+    },
+  },
+  execute = function (event)
+    publish_listening (event:get_source ())
   end
 }:register ()
 
@@ -283,6 +417,7 @@ SimpleEventHook {
     local key = serial (event)
     nodes [key] = nil
     unseen [key] = nil
+    outputs [key] = nil
     if loaded [key] then
       loaded [key] = nil
       local meta = metadata (event:get_source ())
@@ -290,5 +425,6 @@ SimpleEventHook {
         meta:set (0, "hrtf.loaded." .. key, nil, nil)
       end
     end
+    publish_listening (event:get_source ())
   end
 }:register ()

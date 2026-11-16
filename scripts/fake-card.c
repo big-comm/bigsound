@@ -7,7 +7,7 @@
  * and read back, so a test sees what the app asked for in pw-dump. No sound
  * reaches any hardware.
  *
- *   fake-card internal|hdmi|bluetooth
+ *   fake-card internal|hdmi|bluetooth|ports
  */
 #include <stdio.h>
 #include <string.h>
@@ -81,6 +81,15 @@ static const struct kind KINDS[] = {
 	  3, 1,
 	  { { "headset-output", "Fone", SPA_DIRECTION_OUTPUT, 0, {1, 2}, 2, true, false },
 	    { "headset-input", "Microfone do fone", SPA_DIRECTION_INPUT, 1, {2}, 1, true, false } },
+	  2 },
+	/* Two sockets on one output, one named as ALSA's card profiles name
+	 * ports, one as a UCM configuration does. */
+	{ "ports", "Áudio com dois conectores", "alsa", "pci", NULL, NULL, NULL,
+	  { { "off", "Desligado", 0, 0, 0, NULL, {0}, 0 },
+	    { "output:analog-stereo", "Saída estéreo analógica", 1, 0, 2, "analog-stereo", {0}, 0 } },
+	  2, 1,
+	  { { "analog-output-headphones", "Fones de ouvido", SPA_DIRECTION_OUTPUT, 0, {1}, 1, true, false },
+	    { "[Out] Headphones", "Fones de ouvido (UCM)", SPA_DIRECTION_OUTPUT, 0, {1}, 1, true, false } },
 	  2 },
 };
 
@@ -502,7 +511,7 @@ int main(int argc, char *argv[])
 		if (strcmp(argv[1], KINDS[i].name) == 0)
 			card.kind = &KINDS[i];
 	if (!card.kind) {
-		fprintf(stderr, "usage: fake-card internal|hdmi|bluetooth\n");
+		fprintf(stderr, "usage: fake-card internal|hdmi|bluetooth|ports\n");
 		return 2;
 	}
 	pw_init(&argc, &argv);

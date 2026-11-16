@@ -254,6 +254,26 @@ pub fn set_entry(name: &str, key: &str, value: Option<&str>) -> Result<()> {
 /// metadata object without entries.
 pub const MARKER: &str = "daemon";
 
+/// The [`METADATA`] entry where `processing.lua` names the default sink by
+/// its key once its graph is applied: the sink's `node.name`, then `::` and
+/// the card's active Route, the one pipewire-pulse reports as its active
+/// port; absent while the default sink is no device.
+const LISTENING: &str = "listening";
+
+impl Nodes {
+    /// The key `processing.lua` gives the default sink (see [`LISTENING`]).
+    pub fn listening_key(&self) -> Option<String> {
+        #[derive(Deserialize)]
+        struct Listening {
+            key: String,
+        }
+        let value = self.metadata.as_ref()?.get(LISTENING)?;
+        serde_json::from_str::<Listening>(value)
+            .ok()
+            .map(|listening| listening.key)
+    }
+}
+
 /// The [`DEVICES`] entry naming the impulse responses (a head model at an
 /// angle, see `head_model::graph_id`) the graph of the node with
 /// `object.serial` `serial` holds; absent for those of the configuration's
@@ -297,6 +317,8 @@ mod tests {
       {"id":70,"type":"PipeWire:Interface:Link","info":{"output-node-id":49,"input-node-id":60}},
       {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
        "metadata":[{"subject":0,"key":"voice.stream.123","type":null,"value":1},
+                   {"subject":0,"key":"listening","type":"Spa:String:JSON","value":
+                     {"key":"alsa_output.a::[Out] Headphones","description":"A","graph":"off"}},
                    {"subject":0,"key":"voice.program.Web Content","type":null,"value":"x y"},
                    {"subject":5,"key":"other","type":null,"value":1}]},
       {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
@@ -308,6 +330,10 @@ mod tests {
     fn reads_graph_controls_and_metadata() {
         let nodes = parse(DUMP.as_bytes()).unwrap();
         assert_eq!(nodes.leftover_switches, 1);
+        assert_eq!(
+            nodes.listening_key().as_deref(),
+            Some("alsa_output.a::[Out] Headphones")
+        );
         let devices = nodes.devices.unwrap();
         assert_eq!(devices.len(), 2);
         assert_eq!(devices[ENABLED], "true");
@@ -327,7 +353,7 @@ mod tests {
             }]
         );
         let voice = nodes.metadata.unwrap();
-        assert_eq!(voice.len(), 2);
+        assert_eq!(voice.len(), 3);
         assert_eq!(voice["voice.stream.123"], "1");
         assert_eq!(voice["voice.program.Web Content"], "x y");
     }

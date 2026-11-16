@@ -387,6 +387,42 @@ def boot(s):
     wait_for(lambda: 'graph: live' in s.cli('status'), 'live graph reported')
 
 
+PORTS = 'alsa_output.fake_ports.analog-stereo'
+
+
+def check_device_key(s):
+    """A card whose output has a socket named as ALSA's profiles name ports
+    and one named as UCM does: after each switch, processing.lua names the
+    default output by the key a Pulse client builds, and a control changed
+    there is remembered under it."""
+    fake_card = s.tmp / 'fake-card'
+    s.run('cc', '-std=gnu11', '-O1', '-o', str(fake_card), str(s.root / 'scripts/fake-card.c'),
+          *s.run('pkg-config', '--cflags', '--libs', 'libpipewire-0.3').split(), timeout=60)
+    s.start([str(fake_card), 'ports'], 'card-ports')
+    wait_for(lambda: PORTS in s.run('pactl', 'list', 'short', 'sinks'), 'the card with two sockets')
+    s.run('pactl', 'set-default-sink', PORTS)
+
+    def pulse_key():
+        sink = next(sink for sink in json.loads(s.run('pactl', '-f', 'json', 'list', 'sinks')) if sink['name'] == PORTS)
+        return f'{sink["name"]}::{sink["active_port"]}'
+
+    def listening_key():
+        return (s.metadata().get('listening') or {}).get('key')
+
+    for port in ('[Out] Headphones', 'analog-output-headphones', '[Out] Headphones'):
+        s.run('pactl', 'set-sink-port', PORTS, port)
+        wait_for(lambda: pulse_key() == f'{PORTS}::{port}', f'pipewire-pulse on {port}')
+        wait_for(lambda: listening_key() == pulse_key(), f'listening names {port}')
+    wait_for(lambda: f'[{PORTS}]' in s.cli('status'), 'the card in use')
+    s.cli('set', 'bigbass:mix', '0.2')
+    wait_for(lambda: s.adjusted.exists() and f'{PORTS}::[Out] Headphones' in s.adjusted.read_text(),
+             'the control remembered under the UCM key')
+    s.run('pactl', 'set-default-sink', NULL)
+    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'the null device in use again')
+    print('Device key: listening names the default output <sink>::<active port> across switches between '
+          'an ALSA-profile and a UCM socket, and a control is remembered under it')
+
+
 def check_controls_and_depth(s):
     cli = s.cli
     # 29 controls and the depth alias.
@@ -1032,6 +1068,7 @@ def check_gtk_smoke(s):
 
 def scenario(s):
     boot(s)
+    check_device_key(s)
     check_controls_and_depth(s)
     check_automatic(s)
     check_switch(s)

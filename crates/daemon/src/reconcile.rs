@@ -269,6 +269,23 @@ fn differing_angle(wanted: &str, loaded: &str) -> Vec<&'static str> {
     }
 }
 
+/// The key of `sink`'s remembered controls: the one `processing.lua` gives
+/// it while it is the default sink (see [`pipewire::Nodes::listening_key`]),
+/// else `<sink>::<active port>` as pipewire-pulse reports it, the same
+/// string: both name the card's active Route.
+pub fn device_key(sink: &pulse::Sink, nodes: &pipewire::Nodes) -> String {
+    match nodes.listening_key() {
+        Some(key) if names_sink(&key, &sink.name) => key,
+        _ => pulse::device_id(sink),
+    }
+}
+
+/// Whether device key `key` belongs to the sink named `name`.
+fn names_sink(key: &str, name: &str) -> bool {
+    key.strip_prefix(name)
+        .is_some_and(|port| port.is_empty() || port.starts_with("::"))
+}
+
 /// Events that arrive together (a device appearing brings several) are
 /// handled by one reconcile.
 pub const COALESCE: Duration = Duration::from_millis(250);
@@ -369,7 +386,7 @@ impl ServiceInner {
         let enabled = self.enabled.load(Ordering::Acquire);
         let default = graph.default_device();
         match default {
-            Some(sink) => self.follow_listening_device(sink),
+            Some(sink) => self.follow_listening_device(sink, &device_key(sink, &nodes)),
             // Controls changed now belong to no device; the next device
             // listened on takes its own.
             None => *lock(&self.listening_device) = None,
@@ -466,7 +483,7 @@ impl ServiceInner {
                 && !pulse::declares_listening_kind(sink)
                 && unrecognized(),
             automatic: self
-                .choice_for(sink)
+                .choice_for(sink, &device_key(sink, nodes))
                 .map(|choice| choice.automatic)
                 .unwrap_or_default(),
             references: nodes
@@ -567,7 +584,7 @@ impl ServiceInner {
             let (values, graph) = if sink.node_id() == default {
                 profile_graph(&live_profile, &live_model, &cache, bluetooth)
             } else {
-                let Some(choice) = self.choice_for(sink) else {
+                let Some(choice) = self.choice_for(sink, &device_key(sink, nodes)) else {
                     continue;
                 };
                 let controls = with_defaults(&choice.profile.params);
@@ -630,13 +647,14 @@ impl ServiceInner {
         let _ = self.voice_wake.try_send(());
     }
 
-    /// What `sink` plays with: what the person left it with, else what
-    /// Automático picks (see [`restore`]).
-    pub fn choice_for(&self, sink: &pulse::Sink) -> Option<Choice> {
+    /// What `sink`, whose key is `key` (see [`device_key`]), plays with:
+    /// what the person left it with, else what Automático picks (see
+    /// [`restore`]).
+    pub fn choice_for(&self, sink: &pulse::Sink, key: &str) -> Option<Choice> {
         let (entry, said) = {
             let adjustments = lock(&self.adjustments);
             (
-                adjustments.get(&pulse::device_id(sink)).cloned(),
+                adjustments.get(key).cloned(),
                 adjustments.output(&sink.name),
             )
         };
@@ -650,10 +668,11 @@ impl ServiceInner {
         })
     }
 
-    /// Take the profile of the default device when it changes. The new
-    /// device's graph already holds that profile, so nothing crossfades.
-    pub fn follow_listening_device(&self, sink: &pulse::Sink) {
-        let device = pulse::device_id(sink);
+    /// Take the profile of the default device `sink`, whose key is `key`,
+    /// when it changes. The new device's graph already holds that profile,
+    /// so nothing crossfades.
+    pub fn follow_listening_device(&self, sink: &pulse::Sink, key: &str) {
+        let device = key.to_string();
         {
             let mut last = lock(&self.listening_device);
             if last.as_deref() == Some(device.as_str()) {
@@ -662,14 +681,13 @@ impl ServiceInner {
             eprintln!("bigsound-daemon: listening device {:?} → '{device}'", *last);
             *last = Some(device);
         }
-        let Some(choice) = self.choice_for(sink) else {
+        let Some(choice) = self.choice_for(sink, key) else {
             eprintln!("bigsound-daemon: no profile matched and no BigSound fallback found");
             return;
         };
         eprintln!(
-            "bigsound-daemon: applying profile '{}' for '{}'{}",
+            "bigsound-daemon: applying profile '{}' for '{key}'{}",
             choice.profile.name,
-            pulse::device_id(sink),
             if choice.chosen { ", as chosen" } else { "" }
         );
         lock(&self.cache).extend(choice.profile.params);
@@ -701,6 +719,23 @@ mod tests {
         assert_eq!(retry.wait, Some(first));
         retry.after(now, true);
         assert_eq!((retry.wait, retry.due), (None, None));
+    }
+
+    /// A key belongs to the sink it starts with, alone or before `::` and
+    /// a port, and to no sink whose name it merely starts with.
+    #[test]
+    fn key_names_its_own_sink() {
+        let sink = "alsa_output.pci-0000_00_1f.3.analog-stereo";
+        for (key, names) in [
+            (sink.to_string(), true),
+            (format!("{sink}::[Out] Headphones"), true),
+            (format!("{sink}::analog-output-headphones"), true),
+            (format!("{sink}.2::analog-output-headphones"), false),
+            (format!("{sink}-x"), false),
+            ("alsa_output.usb".to_string(), false),
+        ] {
+            assert_eq!(names_sink(&key, sink), names, "{key}");
+        }
     }
 
     /// A graph WirePlumber loaded at another angle than the one asked for
