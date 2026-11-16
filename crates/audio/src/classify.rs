@@ -23,7 +23,11 @@ use crate::graph::{GlobalId, Graph, Node, NodeKind};
 const DEEPEST: usize = 10;
 
 /// What a recording is OF, once its chain has been walked to the end.
+///
+/// Non-exhaustive: a kind of source this crate learns to name later is a new
+/// variant, and a reader that does not know it shows the recording plainly.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Origin {
     /// A real input of this machine. **The only one that is about a person**:
     /// the microphone indicator exists for this and for nothing else.

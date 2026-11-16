@@ -50,6 +50,7 @@ fn main() {
             AudioEvent::Graph(graph) => dump(&graph),
             AudioEvent::Unavailable { reason } => println!("\n-- no graph: {reason}"),
             AudioEvent::Level { node, peak } => println!("   nível {node}: {peak:.3}"),
+            other => println!("   {other:?}"),
         }
     }
 }
@@ -147,6 +148,7 @@ fn dump_recordings(graph: &Graph) {
                 bigsound_audio::Origin::Program(name) => format!("programa {name}"),
                 bigsound_audio::Origin::Virtual(name) => format!("virtual {name}"),
                 bigsound_audio::Origin::Nothing => String::from("nada"),
+                other => format!("{other:?}"),
             },
             found.chain.join(" → ")
         );

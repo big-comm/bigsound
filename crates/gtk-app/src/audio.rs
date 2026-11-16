@@ -65,6 +65,8 @@ impl Audio {
                             level(node, peak);
                         }
                     }
+                    // A kind of event this window does not follow.
+                    _ => {}
                 }
             }
         });

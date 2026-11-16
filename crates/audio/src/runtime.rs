@@ -29,7 +29,12 @@ use watch::{
 /// What the thread sends up. The graph arrives whole: it is tens of objects, and
 /// a delta protocol would mean the reader reimplementing the mutation rules that
 /// [`Graph`] already owns and tests.
+///
+/// Non-exhaustive: more than one program reads these, and a kind of event
+/// added for one of them must not stop the others from building. A reader
+/// ignores an event it does not know.
 #[derive(Debug)]
+#[non_exhaustive]
 // The graph is the point of the enum and the other variant is an outage. Boxing
 // it would buy back 264 bytes in a channel that carries a handful of messages a
 // second, at the cost of an allocation on the path that matters.
