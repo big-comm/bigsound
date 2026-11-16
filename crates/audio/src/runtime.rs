@@ -588,6 +588,19 @@ fn connect(
 
     let core_listener = core
         .add_listener_local()
+        .info({
+            let building = building.clone();
+            let core = core.clone();
+            move |info| {
+                let changed = building
+                    .graph
+                    .borrow_mut()
+                    .set_server_version(info.version());
+                if changed {
+                    building.changed(&core);
+                }
+            }
+        })
         .done({
             let building = building.clone();
             move |_id, _seq| building.publish()

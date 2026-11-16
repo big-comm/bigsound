@@ -302,6 +302,9 @@ pub struct Route {
     /// [`Route::profiles`] when the card lists them that way and one for all of
     /// them when it lists a single number. Cards do both.
     pub devices: Vec<i32>,
+    /// The linear level at which the card's own gain neither cuts nor boosts:
+    /// above it an input is being amplified. 1.0 when the card does not say.
+    pub base_volume: f32,
     /// Delay this socket adds to what goes through it, in nanoseconds.
     pub latency_offset_ns: i64,
     /// Formats this socket passes to the receiver untouched, for an HDMI or
@@ -404,9 +407,7 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
     let mut direction = None;
     let mut name = String::new();
     let mut description = String::new();
-    let mut volume = Volume::default();
-    let mut latency_offset_ns = 0;
-    let mut codecs = None;
+    let mut props = None;
     let mut available = Availability::Unknown;
     let mut priority = 0;
     let mut profiles = Vec::new();
@@ -425,40 +426,43 @@ pub(crate) fn route_from_pod(pod: &Pod) -> Option<Route> {
             (spa::sys::SPA_PARAM_ROUTE_description, Value::String(text)) => {
                 description = text.clone();
             }
-            (spa::sys::SPA_PARAM_ROUTE_props, Value::Object(props)) => {
-                (volume, latency_offset_ns, codecs) = route_props(props);
-            }
+            (spa::sys::SPA_PARAM_ROUTE_props, Value::Object(found)) => props = Some(found),
             _ => {}
         }
     }
-    Some(Route {
+    let mut route = Route {
         index: index?,
         device: device.or_else(|| devices.first().copied())?,
         direction: direction?,
         name,
         description,
-        volume,
+        volume: Volume::default(),
         available,
         priority,
         profiles,
         devices,
-        latency_offset_ns,
-        codecs,
-    })
+        base_volume: 1.0,
+        latency_offset_ns: 0,
+        codecs: None,
+    };
+    if let Some(props) = props {
+        read_route_props(&mut route, props);
+    }
+    Some(route)
 }
 
-/// What a route's `props` say: its level, the delay it adds, and the formats it
-/// passes through when it is a socket that can.
-fn route_props(props: &Object) -> (Volume, i64, Option<Vec<Iec958Codec>>) {
-    let mut latency_offset_ns = 0;
-    let mut codecs = None;
+/// What a route's `props` say: its level and base level, the delay it adds,
+/// and the formats it passes through when it is a socket that can.
+fn read_route_props(route: &mut Route, props: &Object) {
+    route.volume = volume_from_props(props);
     for inner in &props.properties {
         match (inner.key, &inner.value) {
+            (spa::sys::SPA_PROP_volumeBase, Value::Float(base)) => route.base_volume = *base,
             (spa::sys::SPA_PROP_latencyOffsetNsec, Value::Long(nanos)) => {
-                latency_offset_ns = *nanos;
+                route.latency_offset_ns = *nanos;
             }
             (spa::sys::SPA_PROP_iec958Codecs, Value::ValueArray(ValueArray::Id(ids))) => {
-                codecs = Some(
+                route.codecs = Some(
                     ids.iter()
                         .filter_map(|id| Iec958Codec::from_spa(id.0))
                         .collect(),
@@ -467,7 +471,6 @@ fn route_props(props: &Object) -> (Volume, i64, Option<Vec<Iec958Codec>>) {
             _ => {}
         }
     }
-    (volume_from_props(props), latency_offset_ns, codecs)
 }
 
 fn as_direction(value: &Value) -> Option<PortDirection> {

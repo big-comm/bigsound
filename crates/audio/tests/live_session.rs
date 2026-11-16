@@ -223,6 +223,12 @@ fn fixtures_read(audio: &AudioConnection) -> (Graph, u32, u32) {
             && graph.setting(MONO).is_some()
     });
 
+    assert_eq!(
+        graph.server_version(),
+        dumped_object(0)["info"]["version"].as_str(),
+        "the core's version, as pw-dump reads it"
+    );
+
     let speakers = named(&graph, "test_speakers").expect("waited for it");
     assert_eq!(speakers.kind, NodeKind::Sink);
     assert_eq!(

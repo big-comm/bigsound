@@ -354,6 +354,8 @@ pub struct Graph {
     route_settings: Option<GlobalId>,
     /// That level, once it has been stored.
     system_sounds: Option<Volume>,
+    /// The sound server's own version, from the core's info.
+    server_version: Option<String>,
 }
 
 /// How far a walk may go before the graph is assumed to be lying.
@@ -363,6 +365,23 @@ pub struct Graph {
 const DEEPEST: usize = 10;
 
 impl Graph {
+    /// The sound server's version ("1.6.10"), as its core announced it on
+    /// connecting; `None` before it has.
+    #[must_use]
+    pub fn server_version(&self) -> Option<&str> {
+        self.server_version.as_deref()
+    }
+
+    /// Record the version the core announced. Whether it differs from the one
+    /// kept.
+    pub(crate) fn set_server_version(&mut self, version: &str) -> bool {
+        if self.server_version.as_deref() == Some(version) {
+            return false;
+        }
+        self.server_version = Some(version.to_owned());
+        true
+    }
+
     /// Add or replace a node.
     pub fn upsert_node(&mut self, node: Node) {
         self.nodes.insert(node.id, node);
@@ -783,8 +802,8 @@ impl Graph {
         self.ports.get(&id)
     }
 
-    /// Every port of one node.
-    pub(crate) fn ports_of(&self, node: GlobalId) -> impl Iterator<Item = &Port> {
+    /// Every port of one node, in no particular order.
+    pub fn ports_of(&self, node: GlobalId) -> impl Iterator<Item = &Port> {
         self.ports.values().filter(move |port| port.node_id == node)
     }
 

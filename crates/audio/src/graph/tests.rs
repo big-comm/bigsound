@@ -359,6 +359,7 @@ mod outputs {
             priority: 9000 - index,
             profiles,
             devices,
+            base_volume: 1.0,
             latency_offset_ns: 0,
             codecs: None,
         }
