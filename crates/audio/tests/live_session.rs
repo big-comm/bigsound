@@ -10,11 +10,20 @@
 //! anything: a test that drives audio has no business running against whatever
 //! the person is listening to, and the session variable is the only proof it is
 //! not.
+//!
+//! **One test, with the restart last.** Stopping the daemon ends the session
+//! the harness built: WirePlumber, pipewire-pulse and the fixtures go with it,
+//! and the daemon the test starts in its place dies with the test. A second
+//! test run after it in the same session waits for fixtures that no longer
+//! exist, so every scenario that needs them runs before the restart.
 
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, NodeKind, NodeState};
+
+/// A boolean WirePlumber setting every session lists, default included.
+const MONO: &str = "node.features.audio.mono";
 
 /// Generous: the point is to fail rather than hang, not to measure latency.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -93,6 +102,21 @@ fn witness(argv: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
+/// `pw-dump`'s description of the object numbered `id`.
+///
+/// **Picked out by id, not taken first.** `pw-dump N` lists every object
+/// whose id or `object.serial` is N (`object_matches` in pw-dump.c), and a
+/// client registered just before a node often has a serial equal to the
+/// node's id: it then comes first and the node second.
+fn dumped_object(id: u32) -> serde_json::Value {
+    let dump: serde_json::Value =
+        serde_json::from_str(&witness(&["pw-dump", &id.to_string()])).expect("pw-dump JSON");
+    dump.as_array()
+        .and_then(|objects| objects.iter().find(|object| object["id"] == id))
+        .cloned()
+        .unwrap_or_else(|| panic!("pw-dump lists no object {id}: {dump}"))
+}
+
 /// The witness's own number for a sink, in percent. `pactl` prints the same
 /// cubic percentage a person sees, which is what the mixer writes in.
 fn witnessed_percent(sink: &str) -> f64 {
@@ -114,7 +138,8 @@ fn core_survives_pipewire_restart() {
     let daemon_pid = private_pipewire();
 
     let audio = AudioConnection::spawn();
-    let (speakers, hdmi) = fixtures_read(&audio);
+    let (graph, speakers, hdmi) = fixtures_read(&audio);
+    settings_and_monitor_writes_land(&audio, &graph, speakers);
     level_and_mute_land(&audio, speakers);
     let (_player, player) = player_pinned(&audio, speakers, hdmi);
     let graph = player_unpinned(&audio, player, hdmi);
@@ -175,14 +200,17 @@ fn pipewire_again() -> Daemon {
     }
 }
 
-/// The harness's fixtures as the crate reads them; the two sinks' ids.
-fn fixtures_read(audio: &AudioConnection) -> (u32, u32) {
-    // Including the default, because the metadata answers a roundtrip after the
-    // registry does and the first reading is real but incomplete.
+/// The harness's fixtures as the crate reads them: that reading, and the two
+/// sinks' ids.
+fn fixtures_read(audio: &AudioConnection) -> (Graph, u32, u32) {
+    // Including the default and the settings, because metadata answers a
+    // roundtrip after the registry does and the first reading is real but
+    // incomplete.
     let graph = wait_for_graph(audio, "the fixtures", |graph| {
         named(graph, "test_speakers").is_some()
             && named(graph, "test_mic").is_some()
             && graph.default_sink().is_some()
+            && graph.setting(MONO).is_some()
     });
 
     let speakers = named(&graph, "test_speakers").expect("waited for it");
@@ -234,10 +262,11 @@ fn fixtures_read(audio: &AudioConnection) -> (u32, u32) {
         NodeState::Unknown,
         "the sink never said what it was doing"
     );
-    (
+    let ids = (
         speakers.id,
         named(&graph, "test_hdmi").expect("a second sink").id,
-    )
+    );
+    (graph, ids.0, ids.1)
 }
 
 /// Writing a level, and asking somebody else whether it landed; then silence,
@@ -342,9 +371,7 @@ fn format_read(audio: &AudioConnection, speakers: u32) {
         .node(speakers)
         .and_then(|node| node.format.clone())
         .expect("waited for it");
-    let dump: serde_json::Value =
-        serde_json::from_str(&witness(&["pw-dump", &speakers.to_string()])).expect("pw-dump JSON");
-    let dumped = &dump[0]["info"]["params"]["Format"][0];
+    let dumped = &dumped_object(speakers)["info"]["params"]["Format"][0];
     assert_eq!(
         (
             Some(format.sample_format.as_str()),
@@ -537,36 +564,26 @@ fn meters_close(audio: &AudioConnection) {
     audio.send(AudioCommand::WatchLevels { nodes: Vec::new() });
 }
 
-#[test]
-#[ignore = "needs scripts/audio-session.sh"]
-fn settings_and_monitor_writes_land() {
-    const MONO: &str = "node.features.audio.mono";
-    private_pipewire();
-    let audio = AudioConnection::spawn();
-    let graph = wait_for_graph(&audio, "the fixtures and the settings", |graph| {
-        named(graph, "test_speakers").is_some() && graph.setting(MONO).is_some()
-    });
-    let speakers = named(&graph, "test_speakers").expect("waited for it").id;
-    let mono = graph.setting(MONO).expect("waited for it");
-
-    // A setting is written where WirePlumber keeps it and read back from where
-    // its scripts read it.
+/// A setting is written where WirePlumber keeps it and read back from where its
+/// scripts read it; silencing what an output plays for recording leaves the
+/// output playing.
+fn settings_and_monitor_writes_land(audio: &AudioConnection, graph: &Graph, speakers: u32) {
+    let mono = graph.setting(MONO).expect("the fixtures' reading has it");
     for value in [!mono, mono] {
         audio.send(AudioCommand::SetSetting {
             key: MONO.to_owned(),
             value,
         });
-        wait_for_graph(&audio, "the setting", |graph| {
+        wait_for_graph(audio, "the setting", |graph| {
             graph.setting(MONO) == Some(value)
         });
     }
 
-    // Silencing what an output plays for recording leaves the output playing.
     audio.send(AudioCommand::SetMonitorMuted {
         node: speakers,
         muted: true,
     });
-    let graph = wait_for_graph(&audio, "the monitor muted", |graph| {
+    let graph = wait_for_graph(audio, "the monitor muted", |graph| {
         graph
             .monitor_volume_of(speakers)
             .is_some_and(|level| level.muted)
@@ -583,7 +600,7 @@ fn settings_and_monitor_writes_land() {
         node: speakers,
         muted: false,
     });
-    wait_for_graph(&audio, "the monitor back", |graph| {
+    wait_for_graph(audio, "the monitor back", |graph| {
         graph
             .monitor_volume_of(speakers)
             .is_some_and(|level| !level.muted)

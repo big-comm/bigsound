@@ -472,10 +472,11 @@ real pointer and keyboard input in a hidden session, by hand.
 
 The audio crate's own test runs against the private session of
 `scripts/audio-session.sh`. It is ignored by default, so a plain `cargo test`
-lists it as ignored rather than passed:
+lists it as ignored rather than passed; `BIGSOUND_TEST_SESSION=1
+scripts/validate.sh` runs it:
 
 ```bash
-scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session -- --ignored
+scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session -- --ignored --test-threads=1
 ```
 
 It follows a PipeWire restart, writes volume and mute against `pactl`, and
