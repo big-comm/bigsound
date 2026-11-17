@@ -12,7 +12,7 @@ mod mismatches;
 mod processing;
 mod report;
 
-use crate::state::printable;
+use bigsound_core::state::printable;
 use report::Report;
 use serde_json::json;
 use std::ffi::{CStr, CString};

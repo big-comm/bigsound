@@ -2,6 +2,10 @@
 //! at once, as the window, the command line and the daemon do: each test
 //! runs this test binary again as separate processes with their own
 //! configuration directory, so the lock is the one between processes.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the tests of the lock call the writer itself"
+)]
 
 use bigsound_core::adjustments::Adjustment;
 use bigsound_core::state_files::{write, Files};
@@ -192,7 +196,7 @@ fn newer_version_refused() {
         std::fs::write(&path, newer).unwrap();
         let output = child("role_writes_once", &dir).output().unwrap();
         let said = String::from_utf8_lossy(&output.stdout);
-        assert!(said.contains("result: Refused("), "{file}: {said}");
+        assert!(said.contains("result: Newer {"), "{file}: {said}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), newer, "{file}");
         if file != "device-controls.json" {
             assert!(!adjustments_file(&dir).exists(), "{file}");

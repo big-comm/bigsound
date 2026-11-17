@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! BigSound's own state through PipeWire, for the command line and the
+//! window: what `processing.lua` tells in BigSound's runtime metadata, the
+//! node of the device in use, and the `bigsound-devices` mirror a change
+//! publishes under the files' lock (see [`bigsound_core::state_files::write`]).
+//!
+//! [`Sound`] holds one connection, for the graph and for the writes into
+//! `bigsound-devices`; each metadata object is read whole on a connection of
+//! its own (see [`crate::read_metadata`]: a long-lived reading may miss a
+//! change made while another program binds it). It blocks: run it off any
+//! main loop.
+
+use crate::{AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeState};
+use bigsound_core::Error;
+use bigsound_core::change::{Profiles, playable};
+use bigsound_core::metadata::{DEVICES, Entries, Listening, METADATA, mirror_writes};
+use bigsound_core::profiles::load_profiles;
+use bigsound_core::state::{Reading, Sink, State};
+use bigsound_core::state_files::{Files, write};
+use std::time::{Duration, Instant};
+
+/// How long [`Sound::connect`] waits for the server's reading, and for
+/// BigSound's metadata objects to appear (WirePlumber may be starting).
+const PATIENCE: Duration = Duration::from_secs(2);
+
+/// How long a reading of a metadata object waits for WirePlumber, which
+/// owns it and answers once the work each change starts there lets it.
+const OWNER_WAIT: Duration = Duration::from_secs(5);
+
+/// The node of the output `listening` names by its key, in `graph`.
+pub fn sink_in_use<'a>(graph: &'a Graph, listening: &Listening) -> Option<Sink<'a>> {
+    let node = graph.nodes().find(|node| listening.is_of(&node.name))?;
+    Some(Sink {
+        name: &node.name,
+        api: node.device_api.as_deref(),
+        form_factor: node.form_factor.as_deref(),
+        bus: node.bus.as_deref(),
+        pro_audio: node.pro_audio,
+        running: node.state == NodeState::Running,
+    })
+}
+
+/// The entries of BigSound's runtime metadata as WirePlumber holds them now,
+/// read on a connection of its own as `identity`; `None` while it does not
+/// run BigSound's configuration.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the server is not there or does not answer.
+pub fn read_runtime(identity: Identity) -> Result<Option<Entries>, Error> {
+    read(identity, METADATA)
+}
+
+/// The entries of metadata object `name` as WirePlumber holds them now;
+/// `None` without it.
+fn read(identity: Identity, name: &str) -> Result<Option<Entries>, Error> {
+    crate::read_metadata(identity, name, OWNER_WAIT)
+        .map_err(|e| Error::Failed(format!("reading the {name} metadata: {e}")))
+}
+
+/// A connection to PipeWire for BigSound's state.
+pub struct Sound {
+    identity: Identity,
+    audio: AudioConnection,
+    graph: Graph,
+    /// The entries of BigSound's runtime metadata when connecting; `None`
+    /// while WirePlumber does not run BigSound's configuration.
+    runtime: Option<Entries>,
+}
+
+impl Sound {
+    /// Connect as `identity`, read the graph and BigSound's runtime
+    /// metadata, waiting at most 2 s for it to appear: once that passes
+    /// without it, the reading says so (see [`Sound::runtime_entries`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] when there is no PipeWire to connect to, or it does
+    /// not answer.
+    pub fn connect(identity: Identity) -> Result<Self, Error> {
+        let audio = AudioConnection::spawn(identity);
+        let deadline = Instant::now() + PATIENCE;
+        let mut sound = Self {
+            identity,
+            audio,
+            graph: Graph::default(),
+            runtime: None,
+        };
+        if !sound.next_graph(deadline)? {
+            return Err(Error::Failed(format!(
+                "PipeWire said nothing for {PATIENCE:?}"
+            )));
+        }
+        sound.roundtrip(deadline)?;
+        while sound.graph.metadata(METADATA).is_none() {
+            if !sound.next_graph(deadline)? {
+                return Ok(sound);
+            }
+        }
+        sound.runtime = read_runtime(identity)?;
+        Ok(sound)
+    }
+
+    /// Take the next reading, waiting until `deadline`. Whether one came.
+    fn next_graph(&mut self, deadline: Instant) -> Result<bool, Error> {
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            match self.audio.events.recv_timeout(left) {
+                Ok(AudioEvent::Graph(graph)) => {
+                    self.graph = graph;
+                    return Ok(true);
+                }
+                Ok(AudioEvent::Unavailable { reason }) => {
+                    return Err(Error::Failed(format!("PipeWire: {reason}")));
+                }
+                Ok(_) => {}
+                Err(flume::RecvTimeoutError::Timeout) => break,
+                Err(flume::RecvTimeoutError::Disconnected) => {
+                    return Err(Error::Failed("the PipeWire thread ended".into()));
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// A roundtrip with the server: afterwards the reading holds everything
+    /// it had said, and it has every write sent before.
+    fn roundtrip(&mut self, deadline: Instant) -> Result<(), Error> {
+        self.audio.send(AudioCommand::Roundtrip);
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            match self.audio.events.recv_timeout(left) {
+                Ok(AudioEvent::Graph(graph)) => self.graph = graph,
+                Ok(AudioEvent::RoundtripDone) => return Ok(()),
+                Ok(AudioEvent::Unavailable { reason }) => {
+                    return Err(Error::Failed(format!("PipeWire: {reason}")));
+                }
+                Ok(_) => {}
+                Err(flume::RecvTimeoutError::Timeout) => break,
+                Err(flume::RecvTimeoutError::Disconnected) => {
+                    return Err(Error::Failed("the PipeWire thread ended".into()));
+                }
+            }
+        }
+        Err(Error::Failed("PipeWire did not answer in time".into()))
+    }
+
+    /// The entries of BigSound's runtime metadata when connecting; `None`
+    /// while WirePlumber does not run BigSound's configuration.
+    pub fn runtime_entries(&self) -> Option<&Entries> {
+        self.runtime.as_ref()
+    }
+
+    /// The state as the files, the runtime metadata and the graph hold it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Reading::read`] and [`State::new`].
+    pub fn state(&self) -> Result<State, Error> {
+        let reading = Reading::read(self.runtime.clone())?;
+        let listening = reading.listening();
+        let sink = listening
+            .as_ref()
+            .and_then(|listening| sink_in_use(&self.graph, listening));
+        State::new(&reading, sink)
+    }
+
+    /// Change the files as `change` does, given the profiles there and the
+    /// runtime metadata, under their lock (see [`write`]), and publish the
+    /// mirror before letting go.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`write`]: the files are as they were after one.
+    pub fn change<T>(
+        &mut self,
+        change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let runtime = self.runtime.clone();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the owner of a change: it publishes the mirror under the lock"
+        )]
+        write(
+            |files| change(files, &load_profiles(), runtime.as_ref()),
+            |files| {
+                let written = self.devices_now()?;
+                // The profiles read again: a preset the change wrote is one.
+                let writes = mirror_writes(&written, files, &load_profiles(), playable);
+                self.publish(&writes)
+            },
+        )
+    }
+
+    /// The `bigsound-devices` entries as WirePlumber holds them now, this
+    /// connection's writes included.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] when the server does not answer, [`Error::NotLoaded`]
+    /// when WirePlumber has no `bigsound-devices`.
+    fn devices_now(&mut self) -> Result<Entries, Error> {
+        self.roundtrip(Instant::now() + OWNER_WAIT)?;
+        read(self.identity, DEVICES)?.ok_or(Error::NotLoaded)
+    }
+
+    /// Write `writes` into `bigsound-devices`, each `(key, value)`, a
+    /// `None` value removing the key, then read it again: every write must
+    /// be there.
+    ///
+    /// # Errors
+    ///
+    /// When one is not, or the server does not answer.
+    fn publish(&mut self, writes: &[(String, Option<String>)]) -> Result<(), Error> {
+        for (key, value) in writes {
+            self.audio.send(AudioCommand::SetMetadata {
+                name: DEVICES.to_owned(),
+                key: key.clone(),
+                value: value.clone(),
+            });
+        }
+        let held = self.devices_now()?;
+        let missing = writes
+            .iter()
+            .find(|(key, value)| held.get(key) != value.as_ref());
+        match missing {
+            Some((key, _)) => Err(Error::Failed(format!(
+                "WirePlumber did not take '{key}' of bigsound-devices"
+            ))),
+            None => Ok(()),
+        }
+    }
+}

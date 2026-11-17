@@ -13,8 +13,6 @@ anyhow.workspace = true
 bigsound-audio = { path = "../audio" }
 bigsound-core = { path = "../core" }
 clap.workspace = true
-# The channel bigsound-audio sends its readings on.
-flume = "0.12"
 ladspa-wrapper = { path = "../ladspa-wrapper" }
 libc = "0.2"
 serde.workspace = true

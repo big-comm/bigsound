@@ -60,6 +60,8 @@ pub fn dbus_error(e: Error) -> zbus::fdo::Error {
         Error::Refused(why) => zbus::fdo::Error::InvalidArgs(why),
         Error::Failed(why) => zbus::fdo::Error::Failed(why),
         Error::LimitsExceeded(why) => zbus::fdo::Error::LimitsExceeded(why),
+        e @ (Error::NoDevice | Error::Newer { .. }) => zbus::fdo::Error::InvalidArgs(e.to_string()),
+        e @ (Error::NotLoaded | Error::Busy { .. }) => zbus::fdo::Error::Failed(e.to_string()),
     }
 }
 
@@ -166,6 +168,10 @@ impl ServiceInner {
     /// publishing the `bigsound-devices` mirror under their lock, and keep
     /// what they hold afterwards.
     pub fn write<T>(&self, change: impl FnOnce(&mut Files) -> Result<T, Error>) -> Result<T> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "legacy: migrate to bigsound_audio::Sound::change"
+        )]
         let done = state_files::write(change, |files| {
             publish(files)?;
             self.take_files(files);

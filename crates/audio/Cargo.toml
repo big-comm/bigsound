@@ -1,6 +1,6 @@
 [package]
 name = "bigsound-audio"
-description = "GTK-free PipeWire graph for the mixer pages: streams, devices, volumes, routes, levels"
+description = "GTK-free PipeWire graph for the mixer pages (streams, devices, volumes, routes, levels) and BigSound's own state through PipeWire"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
@@ -9,6 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+# BigSound's state and the mirror its changes publish (the `sound` module).
+bigsound-core = { path = "../core" }
 pipewire = { version = "0.10", features = ["v1_2_0"] }
 flume = "0.12"
 log = { version = "0.4", features = ["std"] }

@@ -23,6 +23,8 @@ disallowed-methods = [
     { path = "gtk4::Scale::new", reason = "a slider takes the wheel from the page it sits in; use `crate::scale::page_scale` (crates/gtk-app/src/scale.rs)" },
     { path = "gtk4::Scale::builder", reason = "a slider takes the wheel from the page it sits in; use `crate::scale::page_scale` (crates/gtk-app/src/scale.rs)" },
     { path = "gio::Menu::append_section", reason = "GTK 4.22's menu tracker keeps every section it shows; use `big_gtk_kit::menu::append_shared_section`, or `append_refilled_section` for items that vary per build" },
+    # BigSound's own owners.
+    { path = "bigsound_core::state_files::write", reason = "a change publishes the bigsound-devices mirror under the files' lock; use `bigsound_audio::Sound::change` (crates/audio/src/sound.rs)" },
 ]
 disallowed-types = [
     { path = "libadwaita::InlineViewSwitcher", reason = "leaks a widget tree per page (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },
