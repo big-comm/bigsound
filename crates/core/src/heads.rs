@@ -239,6 +239,21 @@ pub fn set_file(angle: Angle, voicing: &str) -> String {
     format!("hrir-{}-{voicing}.wav", angle.stem())
 }
 
+/// The set files of every angle of the grid in both voicings: what a
+/// stored model's directory holds once its sets are built.
+pub fn grid_files() -> Vec<String> {
+    Angle::grid()
+        .flat_map(|angle| VOICINGS.map(|voicing| set_file(angle, voicing)))
+        .collect()
+}
+
+/// Whether stored model `sha256` holds every file of [`grid_files`]; a
+/// model stored before the grid holds none of them.
+pub fn has_sets(sha256: &str) -> bool {
+    let model = dir().join(sha256);
+    valid_sha256(sha256) && grid_files().iter().all(|file| model.join(file).is_file())
+}
+
 /// The Natural and Intense sets of SOFA file `bytes` with the speaker pair
 /// at each of `angles`, in that order.
 ///

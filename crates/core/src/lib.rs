@@ -1,8 +1,9 @@
 //! BigSound's state and its rules, without a service: what the window, the
 //! command line and the daemon share.
 //!
-//! - [`state_files`]: the files under `$XDG_CONFIG_HOME/bigsound` and the
-//!   bounded read and atomic write every file goes through;
+//! - [`state_files`]: the files under `$XDG_CONFIG_HOME/bigsound`, the
+//!   one locked way every program changes them ([`state_files::write`]),
+//!   and the bounded read and atomic write every file goes through;
 //! - [`controls`]: control names, ranges, defaults and the values a graph
 //!   takes;
 //! - [`profiles`], [`presets`]: profiles, their format versions, what a
@@ -19,7 +20,7 @@
 //!
 //! Nothing here talks to PipeWire, D-Bus or GTK, or starts a program: the
 //! caller does the I/O with the system and writes the metadata entries this
-//! crate renders.
+//! crate renders, while [`state_files::write`] holds the lock.
 
 pub mod adjustments;
 mod confine;

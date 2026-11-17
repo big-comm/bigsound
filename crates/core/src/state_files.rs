@@ -1,13 +1,28 @@
-//! The per-user state files under `$XDG_CONFIG_HOME/bigsound`, and the
-//! bounded read and atomic write every file BigSound keeps goes through.
+//! The per-user state files under `$XDG_CONFIG_HOME/bigsound`, the one
+//! way they change, and the bounded read and atomic write every file
+//! BigSound keeps goes through.
+//!
+//! Every program that writes the files (the command line, the daemon, the
+//! window) goes through [`write`]: it takes an exclusive lock on `.lock`
+//! there, reads the files again, applies the change, writes what changed,
+//! and has the caller publish the `bigsound-devices` mirror before it lets
+//! go. A change from another program between the read and the write waits
+//! for the lock, so none undoes another's, and the mirror never lags the
+//! files a writer saw.
+//!
+//! Each JSON file carries a `version`: a file of a newer version than this
+//! build knows is refused, and nothing is written. A file without one is
+//! read as the current version. `enabled` holds one word, `0` or `1`.
 
-// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
-use crate::adjustments;
-use anyhow::{Context, Result};
+use crate::adjustments::Adjustments;
+use crate::Error;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// The XDG base directory in `$var`, else `~/fallback`. The XDG spec has a
 /// relative path in `$var` ignored.
@@ -41,17 +56,6 @@ pub fn adjustments_path() -> PathBuf {
     config_base().join("bigsound").join("device-controls.json")
 }
 
-/// The adjustments saved at [`adjustments_path`]; none without a file or
-/// with one that cannot be read, which is logged. A SOFA head model
-/// whose files are gone plays the default.
-pub fn load_adjustments() -> adjustments::Adjustments {
-    let path = adjustments_path();
-    let mut adjustments =
-        load_state(&path, 256 * 1024, adjustments::Adjustments::parse).unwrap_or_default();
-    adjustments.map_head_models(|model| model.or_default(&path));
-    adjustments
-}
-
 /// Most programs remembered; each one is a metadata entry and a line in
 /// GetState.
 pub const VOICE_PROGRAMS_LIMIT: usize = 64;
@@ -62,58 +66,342 @@ pub fn valid_voice_program(program: &str) -> bool {
     !program.trim().is_empty() && program.len() <= 256 && !program.chars().any(char::is_control)
 }
 
-/// The programs whose streams voice cleanup takes, a JSON list.
+/// The programs whose streams voice cleanup takes.
 pub(crate) fn voice_programs_path() -> PathBuf {
     config_base().join("bigsound").join("voice-programs.json")
 }
 
-/// The programs saved at `voice-programs.json`, at most
-/// [`VOICE_PROGRAMS_LIMIT`] of those [`valid_voice_program`] takes; none
-/// without a file or with one that cannot be read, which is logged.
-pub fn load_voice_programs() -> BTreeSet<String> {
-    let programs: BTreeSet<String> = load_state(&voice_programs_path(), 64 * 1024, |bytes| {
-        serde_json::from_slice(bytes)
-    })
-    .unwrap_or_default();
-    programs
-        .into_iter()
-        .filter(|program| valid_voice_program(program))
-        .take(VOICE_PROGRAMS_LIMIT)
-        .collect()
+/// How long [`write`] waits for another writer to let go of the lock.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// The largest `device-controls.json` read.
+const ADJUSTMENTS_LIMIT: usize = 256 * 1024;
+
+/// The largest `voice-programs.json` read.
+const VOICE_PROGRAMS_FILE_LIMIT: usize = 64 * 1024;
+
+/// Version 1: an object holding the programs; before, a bare list.
+const VOICE_PROGRAMS_VERSION: u32 = 1;
+
+/// The person's state as the files hold it.
+#[derive(Debug)]
+pub struct Files {
+    /// Processing on; `false` only when the person turned it off.
+    pub enabled: bool,
+    /// What each device plays and what was said of each output.
+    pub adjustments: Adjustments,
+    /// The programs whose streams voice cleanup takes.
+    pub voice_programs: BTreeSet<String>,
+    /// Each file as read, `None` when it was absent, to put back when
+    /// publishing fails: the three above first, then the presets written.
+    read: Vec<(PathBuf, Option<Vec<u8>>)>,
+    /// What the three files above take for the state as read, so a change
+    /// is told from none whatever format or default the file had.
+    as_read: [Vec<u8>; 3],
+    /// The files written while the change ran, presets among them.
+    written: Vec<PathBuf>,
 }
 
-/// Save `programs`, which [`load_voice_programs`] reads.
+#[derive(Deserialize)]
+struct Versioned {
+    #[serde(default)]
+    version: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum VoicePrograms {
+    Current {
+        version: u32,
+        #[serde(default)]
+        programs: BTreeSet<String>,
+    },
+    /// Before version 1.
+    List(BTreeSet<String>),
+}
+
+/// The file at `path`, or `None` when there is none.
+fn read_bytes(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, Error> {
+    match read_regular_file(path, limit) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Error::Failed(format!("reading {}: {e}", path.display()))),
+    }
+}
+
+/// Refuse `bytes`, the JSON file at `path`, when its `version` is past
+/// `newest`.
+fn check_version(path: &Path, bytes: &[u8], newest: u32) -> Result<(), Error> {
+    let version = serde_json::from_slice::<Versioned>(bytes).map_or(0, |file| file.version);
+    if version > newest {
+        return Err(Error::Refused(format!(
+            "{} is in version {version} of its format, from a newer BigSound, which this one \
+             (up to version {newest}) does not change",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+impl Files {
+    /// The files as they are now. A malformed file reads as its default,
+    /// which is logged; a SOFA head model whose files are gone plays the
+    /// default.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] when a file is of a newer version than this build
+    /// knows; [`Error::Failed`] when one cannot be read: a link, not a
+    /// regular file, or past its size limit.
+    pub fn read() -> Result<Self, Error> {
+        let enabled_path = enabled_state_path();
+        let enabled_bytes = read_bytes(&enabled_path, 16)?;
+        let enabled = parse_state(&enabled_path, enabled_bytes.as_deref(), |bytes| {
+            Ok::<_, std::convert::Infallible>(String::from_utf8_lossy(bytes).trim() != "0")
+        })
+        .unwrap_or(true);
+
+        let path = adjustments_path();
+        let adjustments_bytes = read_bytes(&path, ADJUSTMENTS_LIMIT)?;
+        if let Some(bytes) = &adjustments_bytes {
+            check_version(&path, bytes, crate::adjustments::VERSION)?;
+        }
+        let mut adjustments = parse_state(&path, adjustments_bytes.as_deref(), Adjustments::parse)
+            .unwrap_or_default();
+        adjustments.map_head_models(|model| model.or_default(&path));
+
+        let programs_path = voice_programs_path();
+        let programs_bytes = read_bytes(&programs_path, VOICE_PROGRAMS_FILE_LIMIT)?;
+        if let Some(bytes) = &programs_bytes {
+            check_version(&programs_path, bytes, VOICE_PROGRAMS_VERSION)?;
+        }
+        let programs = parse_state(&programs_path, programs_bytes.as_deref(), |bytes| {
+            serde_json::from_slice::<VoicePrograms>(bytes)
+        })
+        .map(|file| match file {
+            VoicePrograms::Current { programs, .. } | VoicePrograms::List(programs) => programs,
+        })
+        .unwrap_or_default();
+        let voice_programs = programs
+            .into_iter()
+            .filter(|program| valid_voice_program(program))
+            .take(VOICE_PROGRAMS_LIMIT)
+            .collect();
+
+        let mut files = Self {
+            enabled,
+            adjustments,
+            voice_programs,
+            read: vec![
+                (enabled_path, enabled_bytes),
+                (path, adjustments_bytes),
+                (programs_path, programs_bytes),
+            ],
+            as_read: Default::default(),
+            written: Vec::new(),
+        };
+        files.as_read = files.contents();
+        Ok(files)
+    }
+
+    /// What the three files take for this state, in the order of `read`.
+    fn contents(&self) -> [Vec<u8>; 3] {
+        let programs = VoicePrograms::Current {
+            version: VOICE_PROGRAMS_VERSION,
+            programs: self.voice_programs.clone(),
+        };
+        [
+            if self.enabled { b"1\n" } else { b"0\n" }.to_vec(),
+            self.adjustments.to_json().into_bytes(),
+            serde_json::to_vec(&programs).expect("a set of strings"),
+        ]
+    }
+
+    /// Whether the change wrote a file or changed what one holds.
+    pub fn changed(&self) -> bool {
+        !self.written.is_empty() || self.contents() != self.as_read
+    }
+
+    /// Write preset `json` at `path`, a file in the presets directory, as
+    /// part of this change: undone with it when publishing fails.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] when the preset there is of a newer version than
+    /// this build knows; [`Error::Failed`] when it cannot be written.
+    pub fn save_preset(&mut self, path: &Path, json: &str) -> Result<(), Error> {
+        let before = read_bytes(path, crate::profiles::PROFILE_FILE_LIMIT)?;
+        if let Some(bytes) = &before {
+            check_version(path, bytes, crate::profiles::PROFILE_VERSION)?;
+        }
+        self.read.push((path.to_path_buf(), before));
+        self.written.push(path.to_path_buf());
+        // A preset is a document the person saved: on disk before this
+        // returns.
+        atomic_write(path, json.as_bytes(), true)
+            .map_err(|e| Error::Failed(format!("writing {}: {e}", path.display())))
+    }
+
+    /// Remove preset file `path` as part of this change: put back with it
+    /// when publishing fails.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] when it cannot be read or removed.
+    pub fn remove_preset(&mut self, path: &Path) -> Result<(), Error> {
+        let before = read_bytes(path, crate::profiles::PROFILE_FILE_LIMIT)?;
+        self.read.push((path.to_path_buf(), before));
+        self.written.push(path.to_path_buf());
+        std::fs::remove_file(path)
+            .map_err(|e| Error::Failed(format!("removing {}: {e}", path.display())))
+    }
+
+    /// Write the files whose contents changed, and record them.
+    fn save(&mut self) -> Result<(), Error> {
+        let paths: Vec<PathBuf> = self.read[..3]
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect();
+        let contents = self.contents();
+        for ((path, bytes), before) in paths.into_iter().zip(contents).zip(self.as_read.clone()) {
+            if bytes == before {
+                continue;
+            }
+            self.written.push(path.clone());
+            // Program state: replaced whole, not flushed to disk.
+            atomic_write(&path, &bytes, false)
+                .map_err(|e| Error::Failed(format!("writing {}: {e}", path.display())))?;
+        }
+        Ok(())
+    }
+
+    /// Files read as `before` holds, then changed to `after`, without
+    /// touching the disk.
+    #[cfg(test)]
+    pub(crate) fn changed_to(before: (bool, Adjustments), after: (bool, Adjustments)) -> Self {
+        let mut files = Self {
+            enabled: before.0,
+            adjustments: before.1,
+            voice_programs: BTreeSet::new(),
+            read: Vec::new(),
+            as_read: Default::default(),
+            written: Vec::new(),
+        };
+        files.as_read = files.contents();
+        (files.enabled, files.adjustments) = after;
+        files
+    }
+
+    /// Put every file written back as it was read; what cannot be is
+    /// logged.
+    fn undo(&self) {
+        for path in &self.written {
+            let Some((_, before)) = self.read.iter().rev().find(|(read, _)| read == path) else {
+                continue;
+            };
+            let result = match before {
+                Some(bytes) => atomic_write(path, bytes, false),
+                None => match std::fs::remove_file(path) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    result => result,
+                },
+            };
+            if let Err(e) = result {
+                eprintln!("bigsound: putting {} back: {e}", path.display());
+            }
+        }
+    }
+}
+
+/// The lock every writer of the files takes, held while the returned file
+/// is open.
+fn lock() -> Result<std::fs::File, Error> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let dir = config_base().join("bigsound");
+    let failed = |what: &str, path: &Path, e: std::io::Error| {
+        Error::Failed(format!("{what} {}: {e}", path.display()))
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| failed("creating", &dir, e))?;
+    let path = dir.join(".lock");
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&path)
+        .map_err(|e| failed("opening", &path, e))?;
+    let deadline = Instant::now() + LOCK_WAIT;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(Error::Failed(format!(
+                    "another program has been changing BigSound's settings for {} s ({} is \
+                     locked); try again",
+                    LOCK_WAIT.as_secs(),
+                    path.display()
+                )))
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(failed("locking", &path, e)),
+        }
+    }
+}
+
+/// Remove the temporary files [`atomic_write`] left in `dir` when the
+/// process writing them was killed: those named `<file>.tmp-<pid>-<n>` of a
+/// process that is gone. Called under the lock, which every writer there
+/// holds while its own are in place.
+fn remove_stale_temporaries(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let Some((_, temporary)) = name.to_str().and_then(|name| name.rsplit_once(".tmp-")) else {
+            continue;
+        };
+        let pid = temporary.split_once('-').map(|(pid, _)| pid);
+        let gone = pid
+            .filter(|pid| pid.parse::<u32>().is_ok())
+            .is_some_and(|pid| !Path::new("/proc").join(pid).exists());
+        if gone {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Change the files as `change` does, under the lock: read them again,
+/// run `change`, write the files it changed, then run `publish` with them
+/// before letting go of the lock, so the caller writes the mirror (see
+/// [`crate::metadata::mirror_writes`]) while no other writer can. When
+/// `publish` fails, every file written is put back as it was.
 ///
 /// # Errors
 ///
-/// When the file cannot be written.
-pub fn save_voice_programs(programs: &BTreeSet<String>) -> Result<()> {
-    let path = voice_programs_path();
-    atomic_write(&path, serde_json::to_string(programs)?.as_bytes(), false)
-        .with_context(|| format!("writing {}", path.display()))
-}
-
-/// The saved on/off choice; on without a file, or with one that cannot be
-/// read, which is logged.
-pub fn load_enabled() -> bool {
-    load_state(&enabled_state_path(), 16, |bytes| {
-        Ok::<_, std::convert::Infallible>(String::from_utf8_lossy(bytes).trim() != "0")
-    })
-    .unwrap_or(true)
-}
-
-/// Save the on/off choice, which [`load_enabled`] reads.
-///
-/// # Errors
-///
-/// When the file cannot be written.
-pub fn save_enabled(enabled: bool) -> Result<()> {
-    atomic_write(
-        &enabled_state_path(),
-        if enabled { b"1\n" } else { b"0\n" },
-        false,
-    )
-    .context("persisting on/off state")
+/// The lock not taken within 5 s, a file of a newer version (see
+/// [`Files::read`]), and the first error of `change`, writing or `publish`;
+/// after one, the files are as they were.
+pub fn write<T>(
+    change: impl FnOnce(&mut Files) -> Result<T, Error>,
+    publish: impl FnOnce(&Files) -> Result<(), Error>,
+) -> Result<T, Error> {
+    let _lock = lock()?;
+    let dir = config_base().join("bigsound");
+    for dir in [dir.join("profiles"), dir] {
+        remove_stale_temporaries(&dir);
+    }
+    let mut files = Files::read()?;
+    let done = change(&mut files)
+        .and_then(|done| files.save().map(|()| done))
+        .and_then(|done| publish(&files).map(|()| done));
+    if done.is_err() {
+        files.undo();
+    }
+    done
 }
 
 /// The state file at `path` as `parse` reads it. `None` when there is no
@@ -129,9 +417,21 @@ pub(crate) fn load_state<T, E: std::fmt::Display>(
         Err(e) => Err(e.to_string()),
     };
     if let Err(e) = &result {
-        eprintln!("bigsound-daemon: ignoring {}: {e}", path.display());
+        eprintln!("bigsound: ignoring {}: {e}", path.display());
     }
     result.ok()
+}
+
+/// State file `bytes`, read from `path`, as `parse` reads them. `None`
+/// when there were none, or when they cannot be parsed, which is logged.
+fn parse_state<T, E: std::fmt::Display>(
+    path: &Path,
+    bytes: Option<&[u8]>,
+    parse: impl FnOnce(&[u8]) -> Result<T, E>,
+) -> Option<T> {
+    parse(bytes?)
+        .inspect_err(|e| eprintln!("bigsound: ignoring {}: {e}", path.display()))
+        .ok()
 }
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.

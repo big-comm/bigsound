@@ -9,7 +9,7 @@ use bigsound_core::presets::{
     PRESETS_LIMIT,
 };
 use bigsound_core::profiles::{Profile, Target, PROFILE_VERSION};
-use bigsound_core::state_files::{atomic_write, read_bounded, user_profiles_dir};
+use bigsound_core::state_files::{read_bounded, user_profiles_dir};
 use std::path::PathBuf;
 
 impl ServiceInner {
@@ -68,7 +68,8 @@ impl ServiceInner {
         };
         let json = serde_json::to_string_pretty(&profile)
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
-        atomic_write(&path, json.as_bytes(), true).map_err(|e| failed("writing", &path, e))?;
+        self.write(|files| files.save_preset(&path, &json))
+            .map_err(crate::service_inner::failed)?;
         profile.preset = Some(path);
         lock(&self.profiles).insert(profile.name.clone(), profile);
         Ok(())
@@ -167,12 +168,19 @@ impl ServiceInner {
             )));
         }
         profile.name = new.to_string();
-        self.write_preset(profile, Some(path))?;
-        lock(&self.profiles).remove(old);
-        let renamed = lock(&self.adjustments).rename_profile(old, new);
-        if renamed {
-            self.persist_adjustments();
-        }
+        let json = serde_json::to_string_pretty(&profile)
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        self.write(|files| {
+            files.save_preset(&path, &json)?;
+            files.adjustments.rename_profile(old, new);
+            Ok(())
+        })
+        .map_err(failed)?;
+        profile.preset = Some(path);
+        let mut profiles = lock(&self.profiles);
+        profiles.remove(old);
+        profiles.insert(new.to_string(), profile);
+        drop(profiles);
         let mut active = lock(&self.active_profile);
         if *active == old {
             *active = new.to_string();
@@ -218,10 +226,9 @@ impl ServiceInner {
                 zbus::fdo::Error::Failed("no profile is left to play instead".into())
             })?;
             self.apply_profile_inner(&profile, chosen).map_err(failed)?;
-            self.remember_adjustment();
         }
-        std::fs::remove_file(&path)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("removing {}: {e}", path.display())))?;
+        self.write(|files| files.remove_preset(&path))
+            .map_err(failed)?;
         lock(&self.profiles).remove(name);
         Ok(())
     }

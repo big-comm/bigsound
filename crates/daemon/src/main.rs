@@ -124,7 +124,7 @@ mod service_inner;
 mod voice;
 
 use anyhow::{Context, Result};
-use bigsound_core::metadata::{LISTENING, METADATA};
+use bigsound_core::metadata::{DEVICES, LISTENING, METADATA, REVISION};
 use bigsound_core::state_files::user_profiles_dir;
 use command::{follow_lines, tool, Monitor};
 use interface::{announce_changes, BigSoundService};
@@ -159,9 +159,8 @@ fn main() -> Result<()> {
     // SAFETY: no thread is spawned before this line.
     unsafe { notify::init_i18n() };
     let (wake, wakes) = mpsc::sync_channel(1);
-    let (save, saves) = mpsc::sync_channel(1);
     let (voice_wake, voice_wakes) = mpsc::sync_channel(1);
-    let inner = Arc::new(ServiceInner::new(wake, save, voice_wake));
+    let inner = Arc::new(ServiceInner::new(wake, voice_wake));
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         lock(&inner.profiles).len(),
@@ -191,6 +190,26 @@ fn main() -> Result<()> {
             )
         })?;
     }
+    // Another program changing the files raises the revision it publishes
+    // (see bigsound_core::metadata::REVISION): the daemon holds them again.
+    let revision = Arc::new(Monitor::default());
+    {
+        let revision = Arc::clone(&revision);
+        let told = events.clone();
+        spawn("bigsound-revision", move || {
+            follow_lines(
+                &revision,
+                || {
+                    let mut command = tool("pw-metadata");
+                    command.args(["-n", DEVICES, "-m", "0", REVISION]);
+                    command
+                },
+                |_| {
+                    let _ = told.send(());
+                },
+            )
+        })?;
+    }
     // BigSound's metadata appearing, when WirePlumber starts after the
     // daemon or again, is no Pulse event: the daemon writes it then.
     let appeared = events.clone();
@@ -209,6 +228,9 @@ fn main() -> Result<()> {
                 }
                 if name == Some(METADATA) {
                     listening.restart();
+                }
+                if name == Some(DEVICES) {
+                    revision.restart();
                 }
             },
         )
@@ -237,12 +259,6 @@ fn main() -> Result<()> {
                 eprintln!("bigsound-daemon: {e:#}");
             }
             reconcile::follow_events(&inner, &received)
-        })?;
-    }
-    {
-        let inner = Arc::clone(&inner);
-        spawn("bigsound-save", move || {
-            inner.save_adjustments_later(&saves)
         })?;
     }
     {

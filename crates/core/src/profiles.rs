@@ -1,7 +1,7 @@
 //! Profiles: named bundles of control values, loaded from the system and
 //! user directories, their format versions, and what a device plays.
 
-// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
 use crate::adjustments;
 use crate::controls::{
@@ -235,7 +235,7 @@ pub(crate) fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) 
             Some(value) => *v = value,
             None => {
                 eprintln!(
-                    "bigsound-daemon: dropping unknown/malformed param {:?} from {}",
+                    "bigsound: dropping unknown/malformed param {:?} from {}",
                     k,
                     source.display()
                 );
@@ -267,7 +267,7 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             };
             if !valid_display_name(&p.name) {
                 eprintln!(
-                    "bigsound-daemon: ignoring {}: its name is empty, longer than 128 bytes \
+                    "bigsound: ignoring {}: its name is empty, longer than 128 bytes \
                      or has control characters",
                     path.display()
                 );
@@ -300,7 +300,7 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
         Err(e) => {
-            eprintln!("bigsound-daemon: listing {}: {e}", dir.display());
+            eprintln!("bigsound: listing {}: {e}", dir.display());
             return Vec::new();
         }
     };
@@ -311,7 +311,7 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
     paths.sort();
     if paths.len() > DIRECTORY_LIMIT {
         eprintln!(
-            "bigsound-daemon: {}: reading the first {DIRECTORY_LIMIT} of {} profiles",
+            "bigsound: {}: reading the first {DIRECTORY_LIMIT} of {} profiles",
             dir.display(),
             paths.len()
         );
@@ -352,6 +352,45 @@ pub fn restore(
         profile.hrtf.model = model.clone();
     }
     (profile, chosen)
+}
+
+/// What the device remembered as `entry` plays, and whether the person
+/// chose it (see [`restore`]), with `automatic` the profile Automático
+/// picks for it as `processing.lua` tells it. Until the script names one,
+/// the pick is taken to be the profile Automático played there last, else
+/// BigSound. `None` when not even BigSound is there.
+pub fn playing(
+    profiles: &HashMap<String, Profile>,
+    entry: Option<&adjustments::Adjustment>,
+    automatic: Option<&str>,
+) -> Option<(Profile, bool)> {
+    let last = entry
+        .filter(|entry| entry.chosen != Some(true))
+        .map(|entry| entry.profile.as_str());
+    let automatic = automatic
+        .or(last)
+        .and_then(|name| profiles.get(name))
+        .or_else(|| profiles.get(Target::Caixas.bundled_profile()))?;
+    Some(restore(profiles, entry, automatic))
+}
+
+/// What device `device` remembers when it plays `played`, the profile
+/// `base` with the controls and head model it plays now, `chosen` by the
+/// person or not: only what differs from `base` (see [`changes_from`]).
+pub fn adjustment(
+    device: &str,
+    played: &Profile,
+    base: &Profile,
+    chosen: bool,
+) -> adjustments::Adjustment {
+    let model = &played.hrtf.model;
+    adjustments::Adjustment {
+        device: device.to_string(),
+        profile: base.name.clone(),
+        changes: changes_from(&played.params, base),
+        head_model: (*model != base.hrtf.model).then(|| model.clone()),
+        chosen: Some(chosen),
+    }
 }
 
 /// The profiles in `data/profiles`, as the package installs them, and Som

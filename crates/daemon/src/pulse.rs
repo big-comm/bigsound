@@ -164,10 +164,6 @@ impl Graph {
             .find(|sink| sink.name == name)
             .filter(|sink| sink.is_device())
     }
-
-    pub fn devices(&self) -> impl Iterator<Item = &Sink> {
-        self.sinks.iter().filter(|sink| sink.is_device())
-    }
 }
 
 /// Stable identifier of a listening device for per-device state:
@@ -255,7 +251,6 @@ mod tests {
         let graph = graph("effect_input.eq");
         assert!(graph.default_device().is_none());
         assert_eq!(graph.sinks[1].description(), "effect_input.eq");
-        assert_eq!(graph.devices().count(), 2);
     }
 
     #[test]

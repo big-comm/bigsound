@@ -12,9 +12,10 @@
 //! ([`Caps`]).
 
 use crate::adjustments::Adjustments;
-use crate::controls::all_values;
+use crate::controls::{all_values, with_defaults};
 use crate::head_model::{Angle, HeadModel};
-use crate::profiles::ORIGINAL;
+use crate::profiles::{restore, Profile, ORIGINAL};
+use crate::state_files::Files;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -27,6 +28,11 @@ pub const DEVICES: &str = "bigsound-devices";
 
 /// The [`DEVICES`] entry that turns processing on (`true`) or off.
 pub const ENABLED: &str = "enabled";
+
+/// The [`DEVICES`] entry every change of the files under
+/// `~/.config/bigsound` raises by one (see [`mirror_writes`]), written last:
+/// a window that watches it learns that another program changed them.
+pub const REVISION: &str = "revision";
 
 /// The [`DEVICES`] entry of the device whose key is `key`, the sink's
 /// `node.name`, then `::` and the card's active Route: a JSON object naming
@@ -150,6 +156,62 @@ pub fn entry_writes(
     writes
 }
 
+/// The entry of every device `files` remember whose profile is there (see
+/// [`restore`]), by its [`entry_key`], with each SOFA head model as
+/// `playable` makes it (one whose sets are missing cannot load).
+fn remembered_entries(
+    files: &Files,
+    profiles: &HashMap<String, Profile>,
+    playable: &impl Fn(&HeadModel) -> HeadModel,
+) -> BTreeMap<String, serde_json::Value> {
+    let mut entries = BTreeMap::new();
+    for entry in files.adjustments.devices() {
+        let Some(base) = profiles.get(&entry.profile) else {
+            continue;
+        };
+        let (profile, chosen) = restore(profiles, Some(entry), base);
+        let controls = with_defaults(&profile.params);
+        let model = if profile.name == ORIGINAL {
+            profile.hrtf.model.clone()
+        } else {
+            playable(&profile.hrtf.model)
+        };
+        let value = choice_entry(&profile.name, chosen, &model, &controls);
+        entries.insert(entry_key(&entry.device), value);
+    }
+    entries
+}
+
+/// The writes that bring `written`, the subject-0 entries of [`DEVICES`],
+/// in line with `files`, in this order: the entry of every device they
+/// remember and what the person said of each output (see [`entry_writes`]),
+/// then [`ENABLED`], before which a device in Som original never gets the
+/// chain, then, when `files` changed (see [`Files::changed`]), [`REVISION`]
+/// one above what `written` holds. Every writer of the files publishes these
+/// under the lock (see [`crate::state_files::write`]).
+pub fn mirror_writes(
+    written: &BTreeMap<String, String>,
+    files: &Files,
+    profiles: &HashMap<String, Profile>,
+    playable: impl Fn(&HeadModel) -> HeadModel,
+) -> Vec<(String, Option<String>)> {
+    let devices = remembered_entries(files, profiles, &playable);
+    let mut writes = entry_writes(written, devices, &files.adjustments);
+    let enabled = files.enabled.to_string();
+    if written.get(ENABLED) != Some(&enabled) {
+        writes.push((ENABLED.to_string(), Some(enabled)));
+    }
+    if files.changed() {
+        let revision = written
+            .get(REVISION)
+            .and_then(|text| text.parse::<u64>().ok())
+            .unwrap_or(0);
+        let next = revision.saturating_add(1).to_string();
+        writes.push((REVISION.to_string(), Some(next)));
+    }
+    writes
+}
+
 /// The [`METADATA`] entry where `processing.lua` tells of the default sink
 /// once its graph is applied (see [`Listening`]); absent while the default
 /// sink is no device.
@@ -242,6 +304,60 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A change writes the entry of each device remembered, removes those
+    /// of devices no longer remembered, then `enabled`, then the revision
+    /// one up, last; the same files, published again, write nothing.
+    #[test]
+    fn mirror_follows_files_revision_last() {
+        let profiles = crate::profiles::bundled_profiles();
+        let mut adjustments = Adjustments::default();
+        adjustments.remember(crate::adjustments::Adjustment {
+            device: "alsa_output.a::[Out] Speaker".into(),
+            profile: "Headphones".into(),
+            chosen: Some(true),
+            ..Default::default()
+        });
+        let headphones = &profiles["Headphones"];
+        let entry = choice_entry(
+            "Headphones",
+            true,
+            &headphones.hrtf.model,
+            &with_defaults(&headphones.params),
+        );
+        let mut written: BTreeMap<String, String> = [
+            (ENABLED, "true"),
+            (REVISION, "4"),
+            ("device.alsa_output.gone", r#"{"graph":"original"}"#),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+        let files = Files::changed_to((true, Adjustments::default()), (false, adjustments.clone()));
+        let writes = mirror_writes(&written, &files, &profiles, Clone::clone);
+        let wanted = [
+            (
+                "device.alsa_output.a::[Out] Speaker",
+                Some(entry.to_string()),
+            ),
+            ("device.alsa_output.gone", None),
+            (ENABLED, Some("false".to_string())),
+            (REVISION, Some("5".to_string())),
+        ]
+        .map(|(key, value)| (key.to_string(), value));
+        assert_eq!(writes, wanted);
+        for (key, value) in writes {
+            match value {
+                Some(value) => written.insert(key, value),
+                None => written.remove(&key),
+            };
+        }
+        let unchanged = Files::changed_to((false, adjustments.clone()), (false, adjustments));
+        assert_eq!(
+            mirror_writes(&written, &unchanged, &profiles, Clone::clone),
+            []
+        );
     }
 
     /// processing.lua plays a profile Automático picks from the section

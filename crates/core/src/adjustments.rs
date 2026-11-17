@@ -19,7 +19,7 @@ const OUTPUTS_LIMIT: usize = 32;
 /// whether they are headphones.
 /// Version 3: the speakers' angle is a control of its own; an entry that
 /// changed the HRTF voicing holds the angle that voicing played at.
-const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 3;
 
 /// What one device plays and what the person changed on it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -62,7 +62,7 @@ pub struct Output {
 
 /// The contents of `device-controls.json`: the devices and outputs
 /// remembered, most recent first, at most [`LIMIT`] devices.
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Adjustments {
     /// Absent in files written before version 1.
     #[serde(default)]
@@ -134,6 +134,11 @@ impl Adjustments {
                 name: name.to_string(),
                 ..Output::default()
             })
+    }
+
+    /// The devices remembered, most recently adjusted first.
+    pub fn devices(&self) -> &[Adjustment] {
+        &self.devices
     }
 
     /// The outputs the person said something of, most recently first.

@@ -3,24 +3,21 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
-use crate::reconcile::playable_entry;
+use crate::reconcile::playable_model;
 use crate::voice::Voice;
 use crate::{heads, pipewire};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use bigsound_core::controls::{control_value, depth_controls, with_defaults, DEPTH};
 use bigsound_core::head_model::HeadModel;
-use bigsound_core::metadata::{entry_key, Caps, DEVICES};
-use bigsound_core::profiles::{changes_from, load_profiles, Profile, ORIGINAL};
-use bigsound_core::state_files::{
-    adjustments_path, atomic_write, load_adjustments, load_enabled, load_voice_programs,
-    save_enabled,
-};
+use bigsound_core::metadata::{mirror_writes, Caps, DEVICES, REVISION};
+use bigsound_core::profiles::{adjustment, load_profiles, Profile, ORIGINAL};
+use bigsound_core::state_files::{self, Files};
 use bigsound_core::{adjustments, Error};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The default sink, when it is a device.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -66,8 +63,10 @@ pub fn dbus_error(e: Error) -> zbus::fdo::Error {
     }
 }
 
-/// Lock order: `updates` before `cache`, `head_model` or `voice`; `presets`
-/// before `updates` and `profiles`. Every other lock is held alone, briefly.
+/// Lock order: `presets` before `updates`, `updates` before the lock on the
+/// state files (see [`state_files::write`]), and that before `cache`,
+/// `head_model`, `voice`, `profiles` or `adjustments`. Every other lock is
+/// held alone, briefly.
 pub struct ServiceInner {
     /// Serializes everything that changes PipeWire: control writes, the
     /// processing switch and reconciles.
@@ -90,15 +89,15 @@ pub struct ServiceInner {
     pub listening_device: Mutex<Option<String>>,
     /// The default sink when it is a device, from the last reconcile.
     pub device: Mutex<Option<Device>>,
-    /// Whether BigSound processes system audio. Persisted.
+    /// Whether BigSound processes system audio, as the files held when
+    /// last read.
     pub enabled: AtomicBool,
     /// Wakes the thread that announces state changes; holds at most one
     /// pending wake-up.
     pub changes: SyncSender<()>,
-    /// Controls the user adjusted per listening device. Persisted.
+    /// Controls the user adjusted per listening device, as the files held
+    /// when last read.
     pub adjustments: Mutex<adjustments::Adjustments>,
-    /// Asks for the adjustments to be written; holds at most one request.
-    pub save_adjustments: SyncSender<()>,
     pub voice: Mutex<Voice>,
     /// Wakes the thread that turns the voice filter on and off; holds at
     /// most one wake-up.
@@ -108,11 +107,22 @@ pub struct ServiceInner {
 }
 
 impl ServiceInner {
-    pub fn new(
-        changes: SyncSender<()>,
-        save_adjustments: SyncSender<()>,
-        voice_wake: SyncSender<()>,
-    ) -> Self {
+    pub fn new(changes: SyncSender<()>, voice_wake: SyncSender<()>) -> Self {
+        // A file of a newer BigSound is left alone: every write is refused
+        // with the reason, and the defaults show meanwhile.
+        let files = Files::read()
+            .inspect_err(|e| eprintln!("bigsound-daemon: {e}"))
+            .ok();
+        let (enabled, adjustments, programs) = files.map_or_else(
+            || {
+                (
+                    true,
+                    adjustments::Adjustments::default(),
+                    Default::default(),
+                )
+            },
+            |files| (files.enabled, files.adjustments, files.voice_programs),
+        );
         Self {
             updates: Mutex::new(()),
             cache: Mutex::new(with_defaults(&HashMap::new())),
@@ -125,12 +135,11 @@ impl ServiceInner {
             chosen: AtomicBool::new(false),
             listening_device: Mutex::new(None),
             device: Mutex::new(None),
-            enabled: AtomicBool::new(load_enabled()),
+            enabled: AtomicBool::new(enabled),
             changes,
-            adjustments: Mutex::new(load_adjustments()),
-            save_adjustments,
+            adjustments: Mutex::new(adjustments),
             voice: Mutex::new(Voice {
-                programs: load_voice_programs(),
+                programs,
                 ..Voice::default()
             }),
             voice_wake,
@@ -145,96 +154,76 @@ impl ServiceInner {
         let _ = self.changes.try_send(());
     }
 
-    /// After a change made by the person: remember for the device listened
-    /// on the profile, whether they chose it, and the controls that differ
-    /// from it.
-    pub fn remember_adjustment(&self) {
-        let Some(device) = lock(&self.listening_device).clone() else {
-            return;
-        };
-        let profile = lock(&self.active_profile).clone();
-        let cache = lock(&self.cache).clone();
-        let model = lock(&self.head_model).clone();
-        let Some((changes, head_model)) = lock(&self.profiles).get(&profile).map(|base| {
-            (
-                changes_from(&cache, base),
-                (model != base.hrtf.model).then_some(model),
-            )
-        }) else {
-            return;
-        };
-        let changed = lock(&self.adjustments).remember(adjustments::Adjustment {
-            device,
-            profile,
-            changes,
-            head_model,
-            chosen: Some(self.chosen.load(Ordering::Acquire)),
-        });
-        if changed {
-            self.persist_adjustments();
-        }
+    /// Keep what the files hold now: the on/off choice, what each device
+    /// plays and the programs voice cleanup takes.
+    pub fn take_files(&self, files: &Files) {
+        self.enabled.store(files.enabled, Ordering::Release);
+        *lock(&self.adjustments) = files.adjustments.clone();
+        lock(&self.voice).programs = files.voice_programs.clone();
     }
 
-    pub fn persist_adjustments(&self) {
-        // Full: a write is already pending and will include this.
-        let _ = self.save_adjustments.try_send(());
+    /// Change the state files as `change` does (see [`state_files::write`]),
+    /// publishing the `bigsound-devices` mirror under their lock, and keep
+    /// what they hold afterwards.
+    pub fn write<T>(&self, change: impl FnOnce(&mut Files) -> Result<T, Error>) -> Result<T> {
+        let done = state_files::write(change, |files| {
+            publish(files)?;
+            self.take_files(files);
+            Ok(())
+        })?;
+        Ok(done)
     }
 
-    /// Write the adjustments once the controls have been still for a
-    /// second: a slider drag is one write, not one per step.
-    pub fn save_adjustments_later(&self, requests: &Receiver<()>) {
-        const STILL: Duration = Duration::from_secs(1);
-        while requests.recv().is_ok() {
-            while let Ok(()) = requests.recv_timeout(STILL) {}
-            let json = lock(&self.adjustments).to_json();
-            let path = adjustments_path();
-            if let Err(e) = atomic_write(&path, json.as_bytes(), false) {
-                eprintln!("bigsound-daemon: saving {}: {e}", path.display());
-            }
-        }
-    }
-
-    /// Turn processing on or off. The choice is kept, and saved, even when
-    /// PipeWire cannot follow it now: the next reconcile tries again, and
-    /// `pipewire_error` says why it has not. The error is the first of
-    /// saving and applying that failed.
+    /// Turn processing on or off, then bring PipeWire in line. Nothing is
+    /// saved when the mirror cannot be written, as while WirePlumber is
+    /// down; the error says why.
     pub fn set_enabled(&self, enabled: bool) -> Result<()> {
-        self.enabled.store(enabled, Ordering::Release);
-        let saved = save_enabled(enabled);
-        let applied = self.reconcile();
-        saved.and(applied)
+        self.write(|files| {
+            files.enabled = enabled;
+            Ok(())
+        })?;
+        self.reconcile()
     }
 
-    /// Write the entry of the device listened on as it plays `profile`,
-    /// `chosen` by the person or not, with `controls` and head model `model`
-    /// (see [`playable_entry`]), which `processing.lua` applies to its graphs;
-    /// nothing while the default sink is no device. Callers hold `updates`,
-    /// and keep the new state only once this succeeds.
-    fn publish_entry(
-        &self,
-        profile: &str,
-        chosen: bool,
-        model: &HeadModel,
-        controls: &HashMap<String, f64>,
-    ) -> Result<()> {
-        let Some(key) = lock(&self.listening_device).clone() else {
-            return Ok(());
-        };
-        let entry = playable_entry(profile, chosen, model, controls);
-        pipewire::set_entry(DEVICES, &entry_key(&key), Some(&entry.to_string()))
-    }
-
-    /// Set `params` over the live controls once the device's entry holds
-    /// them. Callers hold `updates`.
-    fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
-        let mut controls = lock(&self.cache).clone();
-        controls.extend(params.iter().map(|(name, value)| (name.clone(), *value)));
-        let profile = lock(&self.active_profile).clone();
-        let model = lock(&self.head_model).clone();
-        let chosen = self.chosen.load(Ordering::Acquire);
-        self.publish_entry(&profile, chosen, &model, &controls)?;
-        *lock(&self.cache) = controls;
+    /// Play `played`, a profile with the controls and head model it plays
+    /// now, `chosen` by the person or not: the device listened on remembers
+    /// it under the lock, its entry published, and only then the daemon
+    /// holds it. Without such a device the daemon holds it alone. Callers
+    /// hold `updates`.
+    fn play(&self, played: Profile, chosen: bool) -> Result<()> {
+        if let Some(key) = lock(&self.listening_device).clone() {
+            let base = lock(&self.profiles).get(&played.name).cloned();
+            let base = base.with_context(|| format!("profile '{}' is gone", played.name))?;
+            self.write(|files| {
+                files
+                    .adjustments
+                    .remember(adjustment(&key, &played, &base, chosen));
+                Ok(())
+            })?;
+        }
+        *lock(&self.cache) = played.params;
+        *lock(&self.head_model) = played.hrtf.model;
+        *lock(&self.active_profile) = played.name;
+        self.chosen.store(chosen, Ordering::Release);
         Ok(())
+    }
+
+    /// The profile in use, with the controls and head model it plays now.
+    fn played(&self) -> Result<Profile> {
+        let name = lock(&self.active_profile).clone();
+        let played = lock(&self.profiles).get(&name).cloned();
+        let mut played = played.with_context(|| format!("profile '{name}' is gone"))?;
+        played.params = lock(&self.cache).clone();
+        played.hrtf.model = lock(&self.head_model).clone();
+        Ok(played)
+    }
+
+    /// Set `params` over the live controls. Callers hold `updates`.
+    fn apply_controls(&self, params: &HashMap<String, f64>) -> Result<()> {
+        let mut played = self.played()?;
+        let params = params.iter().map(|(name, value)| (name.clone(), *value));
+        played.params.extend(params);
+        self.play(played, self.chosen.load(Ordering::Acquire))
     }
 
     /// The device in use plays Som original: its converter holds no graph
@@ -260,14 +249,9 @@ impl ServiceInner {
     /// Automático.
     pub fn apply_profile_inner(&self, profile: &Profile, chosen: bool) -> Result<()> {
         let _update = lock(&self.updates);
-        let mut controls = lock(&self.cache).clone();
-        controls.extend(profile.params.clone());
-        self.publish_entry(&profile.name, chosen, &profile.hrtf.model, &controls)?;
-        *lock(&self.cache) = controls;
-        *lock(&self.active_profile) = profile.name.clone();
-        self.chosen.store(chosen, Ordering::Release);
-        *lock(&self.head_model) = profile.hrtf.model.clone();
-        Ok(())
+        let mut played = profile.clone();
+        played.params = with_defaults(&profile.params);
+        self.play(played, chosen)
     }
 
     /// Play `model` on the listening device: its graphs load again with
@@ -278,12 +262,9 @@ impl ServiceInner {
         if *lock(&self.head_model) == model {
             return Ok(());
         }
-        let profile = lock(&self.active_profile).clone();
-        let controls = lock(&self.cache).clone();
-        let chosen = self.chosen.load(Ordering::Acquire);
-        self.publish_entry(&profile, chosen, &model, &controls)?;
-        *lock(&self.head_model) = model;
-        Ok(())
+        let mut played = self.played()?;
+        played.hrtf.model = model;
+        self.play(played, self.chosen.load(Ordering::Acquire))
     }
 
     /// Store the SOFA file at `path`, build its impulse responses and play
@@ -391,15 +372,61 @@ impl ServiceInner {
     }
 
     /// Record what the person said about an output.
-    pub fn answer(&self, device: &str, answer: impl FnOnce(&mut adjustments::Output)) {
-        let changed = {
-            let mut adjustments = lock(&self.adjustments);
-            let mut output = adjustments.output(device);
+    pub fn answer(
+        &self,
+        device: &str,
+        answer: impl FnOnce(&mut adjustments::Output),
+    ) -> Result<()> {
+        self.write(|files| {
+            let mut output = files.adjustments.output(device);
             answer(&mut output);
-            adjustments.set_output(output)
+            files.adjustments.set_output(output);
+            Ok(())
+        })
+    }
+}
+
+/// How long [`publish`] waits for WirePlumber to hold the revision it wrote.
+const ECHO_WAIT: Duration = Duration::from_secs(2);
+
+/// Write the mirror of `files` into `bigsound-devices` (see
+/// [`mirror_writes`]), then wait until WirePlumber holds the revision
+/// written, so the next writer to take the lock reads it.
+fn publish(files: &Files) -> Result<(), Error> {
+    let failed = |e: anyhow::Error| Error::Failed(format!("{e:#}"));
+    // pw-dump leaves out a metadata object without entries; a write to one
+    // that is not there fails.
+    let written = pipewire::read().map_err(failed)?.devices;
+    let written = written.unwrap_or_default();
+    let writes = mirror_writes(&written, files, &load_profiles(), playable_model);
+    let mut revision = None;
+    for (name, value) in &writes {
+        let doing = if value.is_some() {
+            "writing"
+        } else {
+            "removing"
         };
-        if changed {
-            self.persist_adjustments();
+        pipewire::set_entry(DEVICES, name, value.as_deref())
+            .with_context(|| format!("{doing} '{name}'"))
+            .map_err(failed)?;
+        if name == REVISION {
+            revision = value.clone();
         }
+    }
+    let Some(revision) = revision else {
+        return Ok(());
+    };
+    let deadline = Instant::now() + ECHO_WAIT;
+    loop {
+        let held = pipewire::read().map_err(failed)?.devices;
+        if held.as_ref().and_then(|entries| entries.get(REVISION)) == Some(&revision) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(Error::Failed(format!(
+                "WirePlumber did not take revision {revision} of bigsound-devices in {ECHO_WAIT:?}"
+            )));
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
