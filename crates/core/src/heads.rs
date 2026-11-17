@@ -427,14 +427,48 @@ fn rebuild(models: &Path, builder: &Path, timeout: Duration, sha256: &str) -> Re
     result
 }
 
-/// Run [`build`] on `sofa` into `out` in a child: `builder` with
-/// [`BUILD_COMMAND`], in a process group of its own, holding no descriptor
-/// of this process but its standard streams, killed with its group once
-/// `timeout` passes. Only paths this module made reach its arguments.
+/// Run [`build`] on `sofa` into `out` in a child (see [`spawn_builder`]),
+/// killed with its process group once `timeout` passes; what it said of a
+/// refusal or failure becomes the error.
 fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) -> Result<(), Error> {
+    let mut child = spawn_builder(builder, sofa, out)?;
+    let said = read_said(child.stderr.take().expect("stderr is piped"));
+    let Some(status) = wait_within(&mut child, timeout)? else {
+        return Err(Error::Refused("the file takes too long to read".into()));
+    };
+    // Its stderr closes as it exits, unless something it started holds it.
+    let said = said
+        .recv_timeout(Duration::from_secs(1))
+        .unwrap_or_default();
+    // Its last line, without control characters: it reaches a terminal.
+    let said: String = String::from_utf8_lossy(&said)
+        .lines()
+        .last()
+        .unwrap_or_default()
+        .chars()
+        .take(512)
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect();
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(REFUSED) => Err(Error::Refused(said)),
+        Some(_) => Err(Error::Failed(said)),
+        // Killed: a crash in the parser, or past its memory or CPU limit.
+        None => Err(Error::Refused(
+            "the file is damaged or too large to read".into(),
+        )),
+    }
+}
+
+/// Start `builder` with [`BUILD_COMMAND`], `sofa` and `out`: in a process
+/// group of its own, holding no descriptor of this process but its
+/// standard streams, its stderr piped. Only paths this module made reach
+/// its arguments.
+fn spawn_builder(builder: &Path, sofa: &Path, out: &Path) -> Result<std::process::Child, Error> {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the head model builder is the one program bigsound-core starts"
+        reason = "the owner the ban names: the head model builder is the one program \
+                  bigsound-core starts"
     )]
     let mut command = std::process::Command::new(builder);
     command
@@ -461,13 +495,17 @@ fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) ->
             }
         });
     }
-    let mut child = command.spawn().map_err(|e| {
+    command.spawn().map_err(|e| {
         Error::Failed(format!(
             "running the head model builder {}: {e}",
             builder.display()
         ))
-    })?;
-    let mut stderr = child.stderr.take().expect("stderr is piped");
+    })
+}
+
+/// The first [`SAID_LIMIT`] bytes of `stderr` once it closes, read on a
+/// thread that drops the rest, so the builder never blocks on a full pipe.
+fn read_said(mut stderr: std::process::ChildStderr) -> std::sync::mpsc::Receiver<Vec<u8>> {
     let (said_tx, said_rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut said = Vec::new();
@@ -475,12 +513,21 @@ fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) ->
         let _ = said_tx.send(said);
         let _ = std::io::copy(&mut stderr, &mut std::io::sink());
     });
+    said_rx
+}
+
+/// `child`'s exit status, or `None` once `timeout` passes, when it is
+/// killed with its process group and reaped.
+fn wait_within(
+    child: &mut std::process::Child,
+    timeout: Duration,
+) -> Result<Option<std::process::ExitStatus>, Error> {
     let deadline = Instant::now() + timeout;
-    let status = loop {
+    loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(status)) => return Ok(Some(status)),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(BUILD_POLL),
-            Ok(None) => break None,
+            Ok(None) => break,
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -489,40 +536,16 @@ fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) ->
                 )));
             }
         }
-    };
-    let Some(status) = status else {
-        if let Ok(group) = libc::pid_t::try_from(child.id()) {
-            // SAFETY: kill reads no memory. The child leads its own process
-            // group and is not reaped yet (try_wait saw it running), so its
-            // pid still names that group, which this kills with anything
-            // the builder started.
-            unsafe { libc::kill(-group, libc::SIGKILL) };
-        }
-        let _ = child.wait();
-        return Err(Error::Refused("the file takes too long to read".into()));
-    };
-    // Its stderr closes as it exits, unless something it started holds it.
-    let said = said_rx
-        .recv_timeout(Duration::from_secs(1))
-        .unwrap_or_default();
-    // Its last line, without control characters: it reaches a terminal.
-    let said: String = String::from_utf8_lossy(&said)
-        .lines()
-        .last()
-        .unwrap_or_default()
-        .chars()
-        .take(512)
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-        .collect();
-    match status.code() {
-        Some(0) => Ok(()),
-        Some(REFUSED) => Err(Error::Refused(said)),
-        Some(_) => Err(Error::Failed(said)),
-        // Killed: a crash in the parser, or past its memory or CPU limit.
-        None => Err(Error::Refused(
-            "the file is damaged or too large to read".into(),
-        )),
     }
+    if let Ok(group) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: kill reads no memory. The child leads its own process
+        // group and is not reaped yet (try_wait saw it running), so its pid
+        // still names that group, which this kills with anything the
+        // builder started.
+        unsafe { libc::kill(-group, libc::SIGKILL) };
+    }
+    let _ = child.wait();
+    Ok(None)
 }
 
 /// The Natural and Intense sets of SOFA file `bytes` with the speaker pair
@@ -741,18 +764,28 @@ mod tests {
         names
     }
 
-    /// A builder that refuses, fails, crashes or stalls after writing part
-    /// of a set leaves nothing in the models directory, and what happened
-    /// is reported; one that succeeds leaves the model whole, and a model
-    /// stored before the grid gets its sets moved in.
+    const TIMEOUT: Duration = Duration::from_millis(500);
+    const BYTES: &[u8] = b"a SOFA file";
+    /// What a stand-in builder writes before it ends: part of a set.
+    const PARTIAL: &str = r#"printf part > "$3/hrir-az47-el0-natural.wav""#;
+
+    /// Stand-in builders, made one after the other in one test: a script
+    /// written while another thread forks can be busy when it runs.
     #[test]
     fn builder_outcome_reported_and_cleaned() {
         let scratch = Scratch::new("heads-builder-test");
         let models = scratch.0.join("hrtf");
-        let timeout = Duration::from_millis(500);
-        let bytes = b"a SOFA file";
-        let partial = r#"printf part > "$3/hrir-az47-el0-natural.wav""#;
-        let sleep_pid = scratch.0.join("sleep.pid");
+        failed_builds_leave_nothing(&scratch.0, &models);
+        let refuses = scratch.0.join("refuses");
+        built_model_whole_and_rebuilt(&scratch.0, &models, &refuses);
+    }
+
+    /// A builder that refuses, fails, crashes or stalls after writing part
+    /// of a set leaves nothing in `models`, and what happened is reported.
+    /// Leaves the refusing builder at `scripts/refuses`.
+    fn failed_builds_leave_nothing(scripts: &Path, models: &Path) {
+        let partial = PARTIAL;
+        let sleep_pid = scripts.join("sleep.pid");
         let cases = [
             (
                 "refuses",
@@ -779,15 +812,15 @@ mod tests {
             ),
         ];
         for (name, body, expected) in cases {
-            let builder = fake_builder(&scratch.0, name, &body);
+            let builder = fake_builder(scripts, name, &body);
             let started = Instant::now();
-            let result = store(&models, &builder, timeout, "head.sofa", bytes);
+            let result = store(models, &builder, TIMEOUT, "head.sofa", BYTES);
             assert_eq!(
                 format!("{result:?}"),
                 format!("{:?}", Err::<Sofa, _>(expected))
             );
             assert!(started.elapsed() < Duration::from_secs(5), "{name}");
-            assert_eq!(entries(&models), Vec::<String>::new(), "{name} left a part");
+            assert_eq!(entries(models), Vec::<String>::new(), "{name} left a part");
         }
         // What the stalled builder started is killed with it.
         let pid = std::fs::read_to_string(&sleep_pid).unwrap();
@@ -797,27 +830,31 @@ mod tests {
             "sleep {} outlived the builder",
             pid.trim()
         );
+    }
 
-        let builds = fake_builder(&scratch.0, "builds", &format!("{partial}; exit 0"));
-        let sofa = store(&models, &builds, timeout, "minha cabeça.sofa", bytes).unwrap();
+    /// A builder that succeeds leaves the model whole in `models`, stored
+    /// once; a model stored before the grid gets its sets moved in, and
+    /// keeps its former ones while `refuses` refuses to build them.
+    fn built_model_whole_and_rebuilt(scripts: &Path, models: &Path, refuses: &Path) {
+        let builds = fake_builder(scripts, "builds", &format!("{PARTIAL}; exit 0"));
+        let sofa = store(models, &builds, TIMEOUT, "minha cabeça.sofa", BYTES).unwrap();
         assert_eq!(
             sofa,
             Sofa {
                 name: "minha cabeça.sofa".into(),
-                sha256: sha256(bytes),
+                sha256: sha256(BYTES),
             }
         );
-        assert_eq!(entries(&models), std::slice::from_ref(&sofa.sha256));
+        assert_eq!(entries(models), std::slice::from_ref(&sofa.sha256));
         let model = models.join(&sofa.sha256);
         assert_eq!(
             entries(&model),
             ["head.sofa", "hrir-az47-el0-natural.wav", "name"]
         );
-        assert_eq!(std::fs::read(model.join("head.sofa")).unwrap(), bytes);
+        assert_eq!(std::fs::read(model.join("head.sofa")).unwrap(), BYTES);
         // Stored once: the same content again runs no builder.
-        let refuses = scratch.0.join("refuses");
         assert_eq!(
-            store(&models, &refuses, timeout, "again.sofa", bytes).unwrap(),
+            store(models, refuses, TIMEOUT, "again.sofa", BYTES).unwrap(),
             sofa
         );
 
@@ -831,17 +868,17 @@ mod tests {
             .iter()
             .map(|file| format!(r#": > "$3/{file}""#))
             .collect();
-        let grid_builder = fake_builder(&scratch.0, "grid", &grid.join("\n"));
+        let grid_builder = fake_builder(scripts, "grid", &grid.join("\n"));
         assert!(matches!(
-            rebuild(&models, &refuses, timeout, &sofa.sha256),
+            rebuild(models, refuses, TIMEOUT, &sofa.sha256),
             Err(Error::Refused(_))
         ));
-        assert_eq!(entries(&models), std::slice::from_ref(&sofa.sha256));
-        rebuild(&models, &grid_builder, timeout, &sofa.sha256).unwrap();
+        assert_eq!(entries(models), std::slice::from_ref(&sofa.sha256));
+        rebuild(models, &grid_builder, TIMEOUT, &sofa.sha256).unwrap();
         let mut expected: Vec<String> = grid_files();
         expected.extend(["head.sofa".into(), "name".into()]);
         expected.sort();
         assert_eq!(entries(&model), expected);
-        assert_eq!(entries(&models), [sofa.sha256]);
+        assert_eq!(entries(models), [sofa.sha256]);
     }
 }

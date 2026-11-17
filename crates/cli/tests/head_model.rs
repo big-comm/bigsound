@@ -10,18 +10,18 @@ use std::process::{Command, Output};
 /// states it: 64 MiB.
 const FILE_LIMIT: u64 = 64 << 20;
 
-/// `bigsound head-model load path`, its data folder `data`, on a session
+/// `bigsound head-model load path`, its data folder `data_home`, on a session
 /// bus and a runtime directory where no daemon and no PipeWire answer.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test runs the command itself, which waits for nothing"
 )]
-fn load(data: &Path, path: &Path) -> Output {
+fn load(data_home: &Path, path: &Path) -> Output {
     let scratch = env!("CARGO_TARGET_TMPDIR");
     Command::new(env!("CARGO_BIN_EXE_bigsound"))
         .args(["head-model", "load"])
         .arg(path)
-        .env("XDG_DATA_HOME", data)
+        .env("XDG_DATA_HOME", data_home)
         .env(
             "DBUS_SESSION_BUS_ADDRESS",
             format!("unix:path={scratch}/no-such-bus"),
@@ -44,7 +44,7 @@ fn hostile_files_are_refused() {
     let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("head-model-hostile");
     let _ = std::fs::remove_dir_all(&scratch);
     std::fs::create_dir_all(&scratch).unwrap();
-    let data = scratch.join("data");
+    let data_home = scratch.join("data");
     let at = |name: &str| scratch.join(name);
 
     let oversize = at("oversize.sofa");
@@ -81,7 +81,7 @@ fn hostile_files_are_refused() {
         (&folder, "not a regular file"),
     ];
     for (path, said) in cases {
-        let output = load(&data, path);
+        let output = load(&data_home, path);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(
             output.status.code(),
@@ -92,7 +92,7 @@ fn hostile_files_are_refused() {
         assert!(stderr.contains(said), "{}: {stderr}", path.display());
         assert!(!stderr.contains("panicked"), "{}: {stderr}", path.display());
         assert!(output.stdout.is_empty(), "{}: {output:?}", path.display());
-        let models = data.join("bigsound/hrtf");
+        let models = data_home.join("bigsound/hrtf");
         let left: Vec<_> = std::fs::read_dir(&models)
             .map(|entries| entries.map(|entry| entry.unwrap().file_name()).collect())
             .unwrap_or_default();
