@@ -1,40 +1,92 @@
-//! Voz, which only the daemon drives: the window follows the daemon's voice
-//! cleanup over D-Bus once Programas first shows, which starts the daemon
-//! through D-Bus activation, and sends the writes of Voz in order, slider
-//! bursts coalesced. Nothing else in the window talks to the daemon (see
-//! [`crate::daemon`]).
+//! Voz in the window, without a service. Each write runs in order off the
+//! main loop through `bigsound_core::voice_filter`, slider bursts
+//! coalesced, and brings the microphone app's filter in line; the filter's
+//! status comes back from each, and is read again whenever Programas comes
+//! into view. Nothing runs between those.
+//!
+//! The choices per playing stream live in BigSound's runtime metadata only
+//! while the window is open: it removes them when their streams end and
+//! when it closes, then turns the filter off unless a program is
+//! remembered. A window that does not close leaves its choices to
+//! `voice-cleanup.lua`, which drops each one as its stream ends.
+// allow-noisy-log: a removal nobody waits for fails on stderr, which the session keeps.
+use crate::audio::BIGSOUND;
 use crate::client::{coalesce, Failure};
-use crate::daemon::{self, Voice, VoiceCommand};
 use crate::{show_error, tr};
-use gtk::glib;
+use bigsound_audio::Graph;
+use bigsound_core::metadata::{Entries, METADATA};
+use bigsound_core::sound::Sound;
+use bigsound_core::voice::{self, CHOSEN, REFUSED};
+use bigsound_core::voice_filter::{self, Filter, Unusable};
+use bigsound_core::Error;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::rc::{Rc, Weak};
-use zbus::Proxy;
 
-/// Most writes waiting at once; more means the daemon has stopped answering.
+/// Most writes waiting at once; more means they have stopped finishing.
 const QUEUE_LIMIT: usize = 64;
 
-/// What [`Voice::voice`] says while the daemon cannot be reached: its
-/// error is in [`Voice::voice_error`].
-pub const UNREACHABLE: &str = "unreachable";
+/// A write of Voz.
+#[derive(Clone, Debug, PartialEq)]
+pub enum VoiceCommand {
+    /// Clean a playing stream, by `object.serial`, or keep it plain, while
+    /// the window is open.
+    Stream(u64, bool),
+    /// Clean every stream of a program from now on, or stop.
+    Program(String, bool),
+    /// A setting of the filter and its value.
+    Setting(&'static str, String),
+}
 
-type VoiceListener = Box<dyn Fn(&Voice)>;
+impl VoiceCommand {
+    /// What a later write of the same slider replaces.
+    pub fn slider(&self) -> Option<&str> {
+        match self {
+            VoiceCommand::Setting(name, _) => Some(name),
+            _ => None,
+        }
+    }
+}
 
-/// The window's side of the daemon's voice cleanup. Widget closures hold it
-/// weakly.
+/// What runs off the main loop, in order.
+#[derive(Debug, PartialEq)]
+enum Job {
+    Command(VoiceCommand),
+    /// Read the filter and bring it in line.
+    Settle,
+    /// Remove the window's choices for these streams, then settle.
+    Remove(Vec<u64>),
+}
+
+impl Job {
+    fn slider(&self) -> Option<&str> {
+        match self {
+            Job::Command(command) => command.slider(),
+            _ => None,
+        }
+    }
+}
+
+type FilterListener = Box<dyn Fn()>;
+
+/// The window's side of Voz. Widget closures hold it weakly; a write
+/// running holds it strongly until the queue drains.
 #[derive(Default)]
 pub struct VoiceLink {
-    proxy: RefCell<Option<Proxy<'static>>>,
-    /// Following the daemon has started.
-    started: Cell<bool>,
-    /// Writes not handed to the daemon yet, in order.
-    queue: RefCell<VecDeque<VoiceCommand>>,
+    /// The filter as read last; `None` before the first reading.
+    filter: RefCell<Option<Filter>>,
+    /// The choices this window made per playing stream, by
+    /// `object.serial`, which its runtime entries hold or are about to.
+    choices: RefCell<BTreeMap<u64, bool>>,
+    /// Writes not made yet, in order.
+    queue: RefCell<VecDeque<Job>>,
     writing: Cell<bool>,
-    /// Numbers the `GetState` requests; only the newest reply is shown.
-    requests: Cell<u64>,
-    on_voice: RefCell<Option<VoiceListener>>,
+    /// Keeps the application running, its window closed, until the
+    /// window's choices are removed.
+    leaving: RefCell<Option<gio::ApplicationHoldGuard>>,
+    on_filter: RefCell<Option<FilterListener>>,
 }
 
 impl VoiceLink {
@@ -42,129 +94,130 @@ impl VoiceLink {
         Rc::default()
     }
 
-    /// Where each voice state goes.
-    pub fn connect_voice(&self, listener: impl Fn(&Voice) + 'static) {
-        self.on_voice.replace(Some(Box::new(listener)));
+    /// What runs when the filter's status changes.
+    pub fn connect_filter(&self, listener: impl Fn() + 'static) {
+        self.on_filter.replace(Some(Box::new(listener)));
     }
 
-    fn show(&self, voice: &Voice) {
-        if let Some(listener) = self.on_voice.borrow().as_ref() {
-            listener(voice);
+    /// The filter as read last; `None` before the first reading.
+    pub fn filter(&self) -> Option<Filter> {
+        self.filter.borrow().clone()
+    }
+
+    /// The entries of BigSound's runtime metadata in `graph`, with the
+    /// choices this window made that the graph does not show yet; `None`
+    /// while WirePlumber does not run BigSound's configuration.
+    pub fn runtime(&self, graph: &Graph) -> Option<Entries> {
+        let mut entries = graph.metadata(METADATA)?.clone();
+        for (serial, chosen) in self.choices.borrow().iter() {
+            let value = if *chosen { CHOSEN } else { REFUSED };
+            entries.insert(voice::stream_key(*serial), value.to_owned());
         }
+        Some(entries)
     }
 
-    /// The daemon could not be reached: say why.
-    fn unreachable(&self, error: Failure) {
-        self.show(&Voice {
-            voice: UNREACHABLE.into(),
-            voice_error: crate::cause(&error),
-            ..Voice::default()
-        });
+    /// Read the filter again, and bring it in line with the choices.
+    pub fn refresh(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>) {
+        self.queue_job(widget, Job::Settle);
     }
 
-    /// Follow the daemon's voice cleanup, starting the daemon, unless it is
-    /// followed already; again after it could not be reached.
-    pub fn start(self: &Rc<Self>) {
-        if self.started.replace(true) {
+    /// Forget the choices for streams no longer in `graph`, and remove
+    /// their entries: the filter may no longer be wanted.
+    pub fn follow(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, graph: &Graph) {
+        let gone: Vec<u64> = self
+            .choices
+            .borrow()
+            .keys()
+            .copied()
+            .filter(|serial| !graph.nodes().any(|node| node.serial == Some(*serial)))
+            .collect();
+        if gone.is_empty() {
             return;
         }
-        glib::spawn_future_local(Rc::clone(self).follow());
-    }
-
-    /// Connect, show the voice state and follow it: a new state after every
-    /// `StateChanged`, and the daemon going away or coming back.
-    async fn follow(self: Rc<Self>) {
-        let streams = async {
-            let proxy = daemon::daemon().await?;
-            let changes = proxy.receive_signal("StateChanged").await?;
-            let owners = proxy.receive_owner_changed().await?;
-            zbus::Result::Ok((proxy, changes, owners))
-        };
-        let (proxy, mut changes, mut owners) = match streams.await {
-            Ok(streams) => streams,
-            Err(error) => {
-                self.started.set(false);
-                return self.unreachable(error.into());
-            }
-        };
-        self.proxy.replace(Some(proxy));
-        Rc::clone(&self).refresh().await;
-        glib::spawn_future_local({
-            let link = Rc::clone(&self);
-            async move {
-                while let Some(owner) = daemon::next(&mut owners).await {
-                    if owner.is_some() {
-                        Rc::clone(&link).refresh().await;
-                    } else {
-                        link.unreachable(Failure::Bus(zbus::Error::Failure(tr(
-                            "The BigSound service stopped",
-                        ))));
-                    }
-                }
-            }
-        });
-        while daemon::next(&mut changes).await.is_some() {
-            Rc::clone(&self).refresh().await;
+        let mut choices = self.choices.borrow_mut();
+        for serial in &gone {
+            choices.remove(serial);
         }
+        drop(choices);
+        self.queue_job(widget, Job::Remove(gone));
     }
 
-    async fn refresh(self: Rc<Self>) {
-        let Some(proxy) = self.proxy.borrow().clone() else {
-            return;
-        };
-        let request = self.requests.get() + 1;
-        self.requests.set(request);
-        let reply = daemon::voice(&proxy).await;
-        if self.requests.get() != request {
+    /// The window closes: remove its choices and settle the filter,
+    /// holding `app` until done.
+    pub fn leave(self: &Rc<Self>, app: &gio::Application, widget: &impl IsA<gtk::Widget>) {
+        let serials: Vec<u64> = self.choices.take().into_keys().collect();
+        if serials.is_empty() {
             return;
         }
-        match reply {
-            Ok(voice) => self.show(&voice),
-            Err(error) => self.unreachable(error.into()),
-        }
+        self.leaving.replace(Some(app.hold()));
+        self.queue_job(widget, Job::Remove(serials));
     }
 
-    fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: VoiceCommand) {
+    fn queue_job(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, job: Job) {
         if self.queue.borrow().len() >= QUEUE_LIMIT {
             show_error(
                 widget,
                 &tr("Could not apply the change"),
-                &tr("The BigSound service has not finished the earlier changes. Try again once it does."),
+                &tr("BigSound has not finished the earlier changes. Try again once it does."),
             );
             return;
         }
-        self.queue.borrow_mut().push_back(command);
+        if let Job::Command(VoiceCommand::Stream(serial, chosen)) = job {
+            self.choices.borrow_mut().insert(serial, chosen);
+        }
+        self.queue.borrow_mut().push_back(job);
         if !self.writing.replace(true) {
             glib::spawn_future_local(Rc::clone(self).write(widget.clone().upcast()));
         }
     }
 
-    /// Hand the queued writes to the daemon in order, slider bursts
-    /// coalesced; a failure shows over `widget`.
+    /// Make the queued writes in order, slider bursts coalesced, each off
+    /// the main loop; a failure shows over `widget`.
     async fn write(self: Rc<Self>, widget: gtk::Widget) {
         loop {
-            let batch: Vec<VoiceCommand> = self.queue.borrow_mut().drain(..).collect();
+            let batch: Vec<Job> = self.queue.borrow_mut().drain(..).collect();
             if batch.is_empty() {
                 self.writing.set(false);
+                self.leaving.take();
                 return;
             }
-            let held = self.proxy.borrow().clone();
-            let proxy = match held {
-                Some(proxy) => Ok(proxy),
-                None => daemon::daemon().await,
-            };
-            for (job, _) in coalesce(batch, VoiceCommand::slider) {
-                for command in job {
-                    let written = match &proxy {
-                        Ok(proxy) => daemon::run(proxy, command).await,
-                        Err(error) => Err(error.clone()),
+            for (jobs, _) in coalesce(batch, Job::slider) {
+                for job in jobs {
+                    let stream = match &job {
+                        Job::Command(VoiceCommand::Stream(serial, _)) => Some(*serial),
+                        _ => None,
                     };
-                    if let Err(error) = written {
-                        show_error(
-                            &widget,
-                            &tr("Could not apply the change"),
-                            &crate::cause(&error.into()),
-                        );
+                    let (settle, removal) = (job == Job::Settle, matches!(job, Job::Remove(_)));
+                    let done = gio::spawn_blocking(move || run(job))
+                        .await
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                    let filter = match done {
+                        Ok(filter) => filter,
+                        // Reading the filter fails only with PipeWire: say
+                        // it where the filter's state shows.
+                        Err(error) if settle => {
+                            Err(Unusable::Failed(crate::cause(&Failure::State(error))))
+                        }
+                        // Nobody asked for it, and the window may be gone.
+                        Err(error) if removal => {
+                            eprintln!("bigsound-app: removing the Voz choices: {error}");
+                            continue;
+                        }
+                        Err(error) => {
+                            if let Some(serial) = stream {
+                                self.choices.borrow_mut().remove(&serial);
+                            }
+                            show_error(
+                                &widget,
+                                &tr("Could not apply the change"),
+                                &crate::cause(&Failure::State(error)),
+                            );
+                            continue;
+                        }
+                    };
+                    self.filter.replace(Some(filter));
+                    if let Some(listener) = self.on_filter.borrow().as_ref() {
+                        listener();
                     }
                 }
             }
@@ -172,9 +225,30 @@ impl VoiceLink {
     }
 }
 
+/// Make `job`. Blocks, for seconds while the filter starts.
+fn run(job: Job) -> Result<Filter, Error> {
+    match job {
+        Job::Command(VoiceCommand::Stream(serial, chosen)) => {
+            voice_filter::choose(&mut Sound::connect(BIGSOUND)?, &[(serial, Some(chosen))])
+        }
+        Job::Command(VoiceCommand::Program(program, remembered)) => {
+            voice_filter::remember(&mut Sound::connect(BIGSOUND)?, &program, remembered)
+        }
+        Job::Command(VoiceCommand::Setting(name, value)) => {
+            Ok(voice_filter::set(&voice_filter::setting(name, &value)?))
+        }
+        Job::Settle => voice_filter::choose(&mut Sound::connect(BIGSOUND)?, &[]),
+        Job::Remove(serials) => {
+            let removed: Vec<(u64, Option<bool>)> =
+                serials.into_iter().map(|serial| (serial, None)).collect();
+            voice_filter::choose(&mut Sound::connect(BIGSOUND)?, &removed)
+        }
+    }
+}
+
 /// Queue `command` through `link`; a failure shows over `widget`.
 pub fn send(link: &Weak<VoiceLink>, widget: &impl IsA<gtk::Widget>, command: VoiceCommand) {
     if let Some(link) = link.upgrade() {
-        link.send(widget, command);
+        link.queue_job(widget, Job::Command(command));
     }
 }

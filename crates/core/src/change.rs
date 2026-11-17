@@ -17,7 +17,9 @@ use crate::presets::{
     PRESETS_LIMIT,
 };
 use crate::profiles::{adjustment, playing, Profile, ORIGINAL, PROFILE_VERSION};
-use crate::state_files::{read_bounded, user_profiles_dir, Files};
+use crate::state_files::{
+    read_bounded, user_profiles_dir, valid_voice_program, Files, VOICE_PROGRAMS_LIMIT,
+};
 use crate::{heads, Error};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -122,6 +124,38 @@ fn check_tunable(now: &Playing, what: &str) -> Result<(), Error> {
 /// Turn processing on or off.
 pub fn set_enabled(files: &mut Files, enabled: bool) {
     files.enabled = enabled;
+}
+
+/// Remember `program` for Voz, or forget it: every stream of the program
+/// plays through the filter, now and after a login (see [`crate::voice`]).
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a name a program cannot have (see
+/// [`valid_voice_program`]); [`Error::LimitsExceeded`] for a new program
+/// past [`VOICE_PROGRAMS_LIMIT`].
+pub fn remember_voice_program(
+    files: &mut Files,
+    program: &str,
+    remembered: bool,
+) -> Result<(), Error> {
+    if !valid_voice_program(program) {
+        return Err(Error::Refused(
+            "a program name is 1 to 256 bytes without control characters".into(),
+        ));
+    }
+    let programs = &mut files.voice_programs;
+    if !remembered {
+        programs.remove(program);
+        return Ok(());
+    }
+    if !programs.contains(program) && programs.len() >= VOICE_PROGRAMS_LIMIT {
+        return Err(Error::LimitsExceeded(format!(
+            "at most {VOICE_PROGRAMS_LIMIT} programs are remembered"
+        )));
+    }
+    programs.insert(program.to_owned());
+    Ok(())
 }
 
 /// What `now` plays once control `name` (or the depth alias) is `value`.

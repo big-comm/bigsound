@@ -1,6 +1,5 @@
 //! `GetState`: everything a client shows, in one reply.
 use crate::service_inner::{lock, Device, ServiceInner};
-use crate::voice;
 use bigsound_core::controls::{depth, DEPTH};
 use bigsound_core::faults;
 use bigsound_core::head_model::{Bundled, HeadModel};
@@ -30,12 +29,6 @@ pub struct State {
     /// once one succeeds. `enabled` stays what the person chose.
     #[serde(with = "zbus::as_variant")]
     pub pipewire_error: String,
-    /// WirePlumber created BigSound's metadata: it runs BigSound's
-    /// configuration, without which no device is processed. False too
-    /// until the daemon has read PipeWire; `pipewire_error` says why it
-    /// cannot.
-    #[serde(with = "zbus::as_variant")]
-    pub configuration_loaded: bool,
     /// Whether the processed device's limiter is on and its ceiling: the
     /// controls, held within what the device's graph holds (a Bluetooth
     /// output's limiter stays on, its ceiling at most -1.5 dB).
@@ -100,47 +93,11 @@ pub struct State {
     /// is not a wired output in Som original.
     #[serde(with = "zbus::as_variant")]
     pub live: bool,
-    /// Voice cleanup, the first that holds: `not-loaded` (BigSound's
-    /// WirePlumber configuration is not running), `missing` (no microphone
-    /// app with the contract), `unavailable` (a filter request failed:
-    /// `voice_error`), `running`, `starting` or `off`.
-    #[serde(with = "zbus::as_variant")]
-    pub voice: String,
-    #[serde(with = "zbus::as_variant")]
-    pub voice_error: String,
-    /// The output filter's settings, as the microphone app reports them.
-    #[serde(with = "zbus::as_variant")]
-    pub voice_model: String,
-    #[serde(with = "zbus::as_variant")]
-    pub voice_intensity: u32,
-    #[serde(with = "zbus::as_variant")]
-    pub voice_channels: String,
-    /// The programs playing, oldest first.
-    #[serde(with = "zbus::as_variant")]
-    pub voice_streams: Vec<VoiceStream>,
-    /// Programs whose streams are cleaned.
-    #[serde(with = "zbus::as_variant")]
-    pub voice_programs: Vec<String>,
 }
 
-/// A program's playback stream, as GetState lists it.
-#[derive(Clone, Debug, PartialEq, Serialize, zbus::Type)]
-pub struct VoiceStream {
-    /// `object.serial`, which SetVoiceCleanup takes.
-    pub serial: u64,
-    /// What SetVoiceProgram takes for this stream's program; may be empty.
-    pub program: String,
-    pub application: String,
-    pub icon: String,
-    /// `media.name`: a browser tab's title, or "Playback" for every
-    /// Chromium tab.
-    pub title: String,
-    pub cleaned: bool,
-}
-
-/// `text` without C0 and C1 control characters. Names and titles other
-/// programs set reach terminals through `bigsound`, where an escape
-/// sequence could retitle the window or rewrite what it shows.
+/// `text` without C0 and C1 control characters. Names other programs set
+/// reach terminals through clients, where an escape sequence could retitle
+/// the window or rewrite what it shows.
 fn printable(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
@@ -150,16 +107,6 @@ struct ProfileLists {
     profiles: Vec<String>,
     user_profiles: Vec<String>,
     modified: bool,
-}
-
-/// The voice cleanup part of [`State`].
-struct VoiceState {
-    state: &'static str,
-    error: String,
-    filter: Option<voice::Filter>,
-    streams: Vec<VoiceStream>,
-    programs: Vec<String>,
-    configuration_loaded: bool,
 }
 
 impl ServiceInner {
@@ -181,15 +128,12 @@ impl ServiceInner {
         let faults = faults::dir()
             .map(|dir| faults::read(&dir))
             .unwrap_or_default();
-        let voice = self.voice_state();
-        let filter = voice.filter;
         let chosen = self.chosen.load(Ordering::Acquire);
         State {
             enabled,
             failed_modules: faults::modules(&faults),
             faults,
             pipewire_error: printable(&lock(&self.pipewire_error)),
-            configuration_loaded: voice.configuration_loaded,
             limiter,
             ceiling_db,
             profile,
@@ -207,16 +151,6 @@ impl ServiceInner {
             asks_headphones,
             asks_recording,
             live: device.live,
-            voice: voice.state.to_string(),
-            voice_error: voice.error,
-            voice_model: filter
-                .as_ref()
-                .map(|f| printable(&f.model))
-                .unwrap_or_default(),
-            voice_intensity: filter.as_ref().map_or(0, |f| f.intensity),
-            voice_channels: filter.map(|f| printable(&f.channels)).unwrap_or_default(),
-            voice_streams: voice.streams,
-            voice_programs: voice.programs,
         }
     }
 
@@ -272,37 +206,6 @@ impl ServiceInner {
                 )
             }))
             .collect()
-    }
-
-    fn voice_state(&self) -> VoiceState {
-        let voice = lock(&self.voice);
-        let state = voice.state();
-        let error = match &voice.failure {
-            Some((_, why)) if state == "unavailable" => printable(why),
-            _ => String::new(),
-        };
-        let streams = voice
-            .streams
-            .iter()
-            .filter_map(|stream| {
-                Some(VoiceStream {
-                    serial: stream.serial()?,
-                    program: printable(stream.program()),
-                    application: printable(stream.application()),
-                    icon: printable(stream.icon()),
-                    title: printable(stream.title()),
-                    cleaned: voice::cleaned(stream, &voice.choices, &voice.programs),
-                })
-            })
-            .collect();
-        VoiceState {
-            state,
-            error,
-            filter: voice.filter.clone(),
-            streams,
-            programs: voice.programs.iter().cloned().collect(),
-            configuration_loaded: voice.hooked == Some(true),
-        }
     }
 }
 

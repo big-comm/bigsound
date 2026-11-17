@@ -4,14 +4,13 @@
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
 use crate::service_inner::{lock, Device, ServiceInner};
-use crate::{pipewire, pulse, voice};
+use crate::{pipewire, pulse};
 use anyhow::{Context, Result};
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
-use bigsound_core::metadata::{self, Listening, ORIGINAL_GRAPH};
+use bigsound_core::metadata::{Listening, ORIGINAL_GRAPH};
 use bigsound_core::profiles::{load_profiles, playing, Target};
 use bigsound_core::state_files::Files;
-use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -115,7 +114,6 @@ impl ServiceInner {
         }
         let device = default.map(|sink| self.device_in_use(sink, &nodes, listening.as_ref()));
         *lock(&self.device) = device;
-        self.follow_voice(&graph, &nodes);
         Ok(())
     }
 
@@ -147,51 +145,6 @@ impl ServiceInner {
                 && automatic == Target::Caixas.bundled_profile(),
             automatic,
         }
-    }
-
-    /// Carry the voice cleanup choices to WirePlumber and wake the thread
-    /// that turns the filter on and off.
-    pub fn follow_voice(&self, graph: &pulse::Graph, nodes: &pipewire::Nodes) {
-        // Missing from pw-dump while empty; the marker tells whether
-        // WirePlumber created it.
-        let current = nodes.metadata.clone().or_else(|| {
-            pipewire::set_entry(metadata::METADATA, pipewire::MARKER, Some("1"))
-                .is_ok()
-                .then(BTreeMap::new)
-        });
-        let wanted = {
-            let mut voice = lock(&self.voice);
-            let playing: BTreeSet<u64> = graph
-                .streams
-                .iter()
-                .filter_map(pulse::Stream::serial)
-                .collect();
-            voice.choices.retain(|serial, _| playing.contains(serial));
-            voice.streams = graph.streams.clone();
-            voice.sink = graph
-                .sinks
-                .iter()
-                .any(|sink| sink.name == voice::FILTER_SINK);
-            voice.hooked = Some(current.is_some());
-            voice::entries(&voice.streams, &voice.choices, &voice.programs)
-        };
-        if let Some(current) = &current {
-            let stale = current
-                .keys()
-                .filter(|key| key.starts_with("voice.") && !wanted.contains_key(*key));
-            let changes = wanted
-                .iter()
-                .filter(|(key, value)| current.get(*key) != Some(value))
-                .map(|(key, value)| (key, Some(value.as_str())))
-                .chain(stale.map(|key| (key, None)));
-            for (key, value) in changes {
-                if let Err(e) = pipewire::set_entry(metadata::METADATA, key, value) {
-                    eprintln!("bigsound-daemon: voice cleanup choice '{key}': {e:#}");
-                }
-            }
-        }
-        // Full: a wake-up is already pending and will see this too.
-        let _ = self.voice_wake.try_send(());
     }
 
     /// Hold what the default device, whose key is `key`, plays as the files

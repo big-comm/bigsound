@@ -5,7 +5,6 @@
 
 use crate::pipewire;
 use crate::reconcile::playable_model;
-use crate::voice::Voice;
 use anyhow::{Context, Result};
 use bigsound_core::controls::{control_value, depth_controls, with_defaults, DEPTH};
 use bigsound_core::head_model::HeadModel;
@@ -67,7 +66,7 @@ pub fn dbus_error(e: Error) -> zbus::fdo::Error {
 
 /// Lock order: `presets` before `updates`, `updates` before the lock on the
 /// state files (see [`state_files::write`]), and that before `cache`,
-/// `head_model`, `voice`, `profiles` or `adjustments`. Every other lock is
+/// `head_model`, `profiles` or `adjustments`. Every other lock is
 /// held alone, briefly.
 pub struct ServiceInner {
     /// Serializes everything that changes PipeWire: control writes, the
@@ -100,30 +99,20 @@ pub struct ServiceInner {
     /// Controls the user adjusted per listening device, as the files held
     /// when last read.
     pub adjustments: Mutex<adjustments::Adjustments>,
-    pub voice: Mutex<Voice>,
-    /// Wakes the thread that turns the voice filter on and off; holds at
-    /// most one wake-up.
-    pub voice_wake: SyncSender<()>,
     /// Why the last reconcile failed; empty once one succeeds.
     pub pipewire_error: Mutex<String>,
 }
 
 impl ServiceInner {
-    pub fn new(changes: SyncSender<()>, voice_wake: SyncSender<()>) -> Self {
+    pub fn new(changes: SyncSender<()>) -> Self {
         // A file of a newer BigSound is left alone: every write is refused
         // with the reason, and the defaults show meanwhile.
         let files = Files::read()
             .inspect_err(|e| eprintln!("bigsound-daemon: {e}"))
             .ok();
-        let (enabled, adjustments, programs) = files.map_or_else(
-            || {
-                (
-                    true,
-                    adjustments::Adjustments::default(),
-                    Default::default(),
-                )
-            },
-            |files| (files.enabled, files.adjustments, files.voice_programs),
+        let (enabled, adjustments) = files.map_or_else(
+            || (true, adjustments::Adjustments::default()),
+            |files| (files.enabled, files.adjustments),
         );
         Self {
             updates: Mutex::new(()),
@@ -140,11 +129,6 @@ impl ServiceInner {
             enabled: AtomicBool::new(enabled),
             changes,
             adjustments: Mutex::new(adjustments),
-            voice: Mutex::new(Voice {
-                programs,
-                ..Voice::default()
-            }),
-            voice_wake,
             pipewire_error: Mutex::new(String::new()),
         }
     }
@@ -156,12 +140,11 @@ impl ServiceInner {
         let _ = self.changes.try_send(());
     }
 
-    /// Keep what the files hold now: the on/off choice, what each device
-    /// plays and the programs voice cleanup takes.
+    /// Keep what the files hold now: the on/off choice and what each
+    /// device plays.
     pub fn take_files(&self, files: &Files) {
         self.enabled.store(files.enabled, Ordering::Release);
         *lock(&self.adjustments) = files.adjustments.clone();
-        lock(&self.voice).programs = files.voice_programs.clone();
     }
 
     /// Change the state files as `change` does (see [`state_files::write`]),

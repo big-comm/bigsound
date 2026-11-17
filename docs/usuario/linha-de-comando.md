@@ -4,8 +4,8 @@ O comando `bigsound` faz o trabalho sozinho: lê e grava os arquivos em
 `~/.config/bigsound` e escreve, pelo PipeWire, os metadados
 `bigsound-devices` que o script do WirePlumber aplica nas saídas. Ele
 precisa do PipeWire e do WirePlumber com a configuração do BigSound, e não
-de um serviço do BigSound; só os comandos de `bigsound voice` conversam com
-o serviço (`bigsound-daemon`) pelo D-Bus da sessão. Tudo o que ele muda vale
+de um serviço do BigSound; `bigsound voice` chama também o
+`biglinux-microphone-cli` do aplicativo de microfone. Tudo o que ele muda vale
 na hora e aparece também na janela. `bigsound --help` e
 `bigsound <comando> --help` mostram a ajuda em inglês.
 
@@ -114,15 +114,16 @@ colchetes.
 
 ## Destacar a voz
 
-Estes comandos pedem ao serviço do BigSound, que precisa estar rodando.
+Lembrar ou esquecer um programa liga ou desliga, no mesmo comando, o filtro
+do aplicativo de microfone: ele fica ligado enquanto algum programa é
+lembrado ou algum som é escolhido na janela. Um som só, uma aba, se escolhe
+na janela, e vale enquanto ela está aberta.
 
 | Comando | O que faz |
 |---|---|
 | `bigsound voice status` | Mostra o filtro, os sons que tocam, com o número de cada um, e os programas lembrados. |
-| `bigsound voice on <número>` | Limpa a voz de um som enquanto ele toca. |
-| `bigsound voice off <número>` | Para de limpar aquele som. |
-| `bigsound voice remember <programa>` | Limpa todos os sons de um programa daqui em diante. |
-| `bigsound voice forget <programa>` | Esquece o programa. |
+| `bigsound voice remember <programa>` | Limpa todos os sons de um programa daqui em diante e liga o filtro. Sem o aplicativo de microfone, ou se o filtro não liga, o programa fica lembrado, a mensagem diz o motivo e o código de saída é 1. |
+| `bigsound voice forget <programa>` | Esquece o programa, e desliga o filtro se nada mais o quer. |
 | `bigsound voice set <ajuste> <valor>` | Muda um ajuste do filtro: `model dfn3\|dpdfnet`, `intensity 0..100` ou `channels stereo\|mono`. |
 
 [Destacar a voz](destacar-a-voz.md) explica o filtro.
@@ -187,7 +188,7 @@ problema).
 | Código | Quando |
 |---|---|
 | 0 | O comando fez o que pediu, ou `bigsound doctor` não achou problema. |
-| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice`, o serviço sem responder), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
+| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice`, o aplicativo de microfone sem o filtro ou com o filtro falhando, quando `voice remember` grava o programa mesmo assim), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
 | 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |
 
 `bigsound build-head-model <arquivo.sofa> <pasta>` é interno e não aparece

@@ -6,7 +6,7 @@ a private compositor, session bus and accessibility bus; docs/VALIDATION.md
 (Native high-resolution GUI captures) says how to start one. The harness
 adds test-routing.py's private audio session and XDG directories, so nothing
 reaches the person's display or audio. The window runs without the BigSound
-daemon first, then with it beside, for Voz.
+daemon, Voz included, then with it beside until it is gone.
 """
 import argparse
 import fcntl
@@ -459,37 +459,109 @@ def media_player_controls(calls):
     assert calls.read_text(encoding='utf-8').split() == ['Next', 'Previous', 'PlayPause']
 
 
-def voice_on_program(run, shot, work):
-    """Voz on Programas: the game through the voice filter, the filter's
-    settings, and Voz turned off, on and off again."""
-    def linked_to(stream, sink):
-        found = json.loads(run(['pw-dump']))
-        names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
-        return any(o['type'].endswith('Link')
-                   and names.get(o['info']['output-node-id'], {}).get('application.name') == stream
-                   and names.get(o['info']['input-node-id'], {}).get('node.name') == sink for o in found)
+def linked_to(run, stream, sink):
+    """pw-dump shows a link from the stream of application `stream` into node `sink`."""
+    found = json.loads(run(['pw-dump']))
+    names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
+    return any(o['type'].endswith('Link')
+               and names.get(o['info']['output-node-id'], {}).get('application.name') == stream
+               and names.get(o['info']['input-node-id'], {}).get('node.name') == sink for o in found)
 
+
+def microphone(work):
+    """The stand-in microphone app's state and the command lines it ran."""
+    state = work / 'microphone/state.json'
+    calls = work / 'microphone/calls.log'
+    return (json.loads(state.read_text()) if state.exists() else {},
+            calls.read_text().splitlines() if calls.exists() else [])
+
+
+def game_serial(run):
+    return next(str(o['info']['props']['object.serial']) for o in json.loads(run(['pw-dump']))
+                if o['type'].endswith('Node') and o.get('info')
+                and o['info']['props'].get('application.name') == 'Jogo')
+
+
+def voice_on_program(gui, work):
+    """Voz on Programas with the daemon never started: the game through the
+    voice filter, the filter's settings, the program remembered and
+    forgotten, and Voz turned off, on and off again. The oracles are the
+    stand-in microphone app (its state and calls), pw-dump's metadata and
+    links, and the files."""
+    run, shot = gui.run, gui.shot
+    programs = work / 'config/bigsound/voice-programs.json'
     press('Destacar a voz em Jogo', 'toggle button')
-    wait_for(lambda: linked_to('Jogo', 'output-biglinux'), 'the game in the voice filter')
+    wait_for(lambda: linked_to(run, 'Jogo', 'output-biglinux'), 'the game in the voice filter')
+    stream = f'voice.stream.{game_serial(run)}'
+    wait_for(lambda: gui.session.voice_entries('bigsound') == {stream: '1'}, 'the window\'s choice for the game')
+    assert microphone(work)[0]['requested'] and 'output-filter on' in microphone(work)[1], microphone(work)
     wait_for(lambda: accessible('Sempre destacar a voz no Jogo', 'check box'), 'the mark that remembers Voz')
     # The output button waits while the filter plays the game, and says why.
     assert accessible('Com a voz destacada, toca no aparelho em uso', 'label'), 'why the output waits'
     assert accessible('Juntar os dois lados no filtro', 'check box'), 'the filter in mono, in plain words'
     wait_for(lambda: accessible('Ajustes do destaque de voz dos programas', 'list'), 'the filter settings')
     press('Máxima', 'radio button')
-    state = work / 'microphone/state.json'
-    wait_for(lambda: json.loads(state.read_text())['model'] == 'dpdfnet', 'the filter at Máxima')
+    wait_for(lambda: microphone(work)[0]['model'] == 'dpdfnet', 'the filter at Máxima')
     # What the microphone app reports comes back to the page.
     wait_for(lambda: accessible('Máxima', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
              'Máxima shown')
     captures = [shot('programs-voice')]
+
+    # Remembered: saved, in the mirror for voice-cleanup.lua; forgotten: gone
+    # from both, the filter kept for the game's own choice.
+    click(accessible('Sempre destacar a voz no Jogo', 'check box'))
+    wait_for(lambda: json.loads(programs.read_text())['programs'] == ['jogo']
+             and gui.session.voice_entries('bigsound-devices') == {'voice.program.jogo': '1'}, 'the game remembered')
+    click(accessible('Sempre destacar a voz no Jogo', 'check box'))
+    wait_for(lambda: json.loads(programs.read_text())['programs'] == []
+             and gui.session.voice_entries('bigsound-devices') == {}, 'the game forgotten')
+    assert microphone(work)[0]['requested'] and linked_to(run, 'Jogo', 'output-biglinux'), microphone(work)
+
+    # Voz off: nothing wants the filter, and the window releases it.
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: not pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz off')
+    wait_for(lambda: not microphone(work)[0]['requested'] and microphone(work)[1][-1] == 'output-filter off'
+             and gui.session.voice_entries('bigsound') == {stream: '0'}, 'the filter released with Voz off')
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz back on')
+    wait_for(lambda: microphone(work)[0]['requested'] and linked_to(run, 'Jogo', 'output-biglinux'), 'Voz back on')
     press('Destacar a voz em Jogo', 'toggle button')
-    wait_for(lambda: not linked_to('Jogo', 'output-biglinux'), 'the game out of the filter')
+    wait_for(lambda: not linked_to(run, 'Jogo', 'output-biglinux'), 'the game out of the filter')
+    press('Destacar a voz em Jogo', 'toggle button')
+    wait_for(lambda: linked_to(run, 'Jogo', 'output-biglinux'), 'the game in the filter, to close the window with')
     return captures
+
+
+def voice_on_leaving(gui, work, app):
+    """The window closed normally removes its choices and releases the
+    filter; a window killed leaves its choice until the game's stream ends,
+    when voice-cleanup.lua drops it. Runs with the daemon beside, which
+    touches none of it."""
+    run = gui.run
+    press('Fechar', 'button')
+    app.wait(timeout=30)
+    wait_for(lambda: gui.session.voice_entries('bigsound') == {} and not microphone(work)[0]['requested']
+             and not linked_to(run, 'Jogo', 'output-biglinux'), 'the window closed: its choice and the filter gone')
+    print('ok - the window closed removes its choice per stream and turns the filter off', flush=True)
+
+    killed = gui.session.start([str(gui.session.target / 'bigsound-app')], 'app-killed')
+    # The views act once the window has read the state: ask until Programas shows.
+    wait_for(lambda: run(['gapplication', 'action', APP_ID, 'programs-view']) == ''
+             and accessible('Destacar a voz em Jogo', 'toggle button'), 'Programas in the window again')
+    wait_for(lambda: sensitive('Destacar a voz em Jogo', 'toggle button'), 'Voz offered again')
+    press('Destacar a voz em Jogo', 'toggle button')
+    stream = f'voice.stream.{game_serial(run)}'
+    wait_for(lambda: gui.session.voice_entries('bigsound') == {stream: '1'}, 'the new window\'s choice')
+    killed.kill()
+    killed.wait(timeout=5)
+    time.sleep(1)
+    assert gui.session.voice_entries('bigsound') == {stream: '1'}, 'a killed window leaves its choice'
+    game = next(p for p in gui.session.children if 'application.name = "Jogo"' in ' '.join(p.args))
+    game.terminate()
+    game.wait(timeout=5)
+    wait_for(lambda: gui.session.voice_entries('bigsound') == {}, 'the game ended: its choice dropped')
+    print('ok - a killed window leaves its choice until the stream ends, then voice-cleanup.lua drops it',
+          flush=True)
 
 
 def device_format(run, view):
@@ -1188,9 +1260,6 @@ def main(args):
             captures += window_changes(gui, work)
             captures += refusal(gui, work)
             captures += sofa_in_window(gui, work)
-            assert no_daemon(gui), 'the window started the daemon'
-            with_daemon(gui, work)
-            daemon = session.daemon
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             wheel_over_slider()
             captures += no_sound_fix(gui.run, gui.view, gui.shot)
@@ -1198,12 +1267,16 @@ def main(args):
             captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
-            captures += voice_on_program(gui.run, gui.shot, work)
+            captures += voice_on_program(gui, work)
+            assert no_daemon(gui), 'the window started the daemon'
+            with_daemon(gui, work)
+            daemon = session.daemon
             device_format(gui.run, gui.view)
             captures += diagnostic_report(gui.shot)
             check_captures(gui, captures, daemon, app, work)
+            voice_on_leaving(gui, work, app)
         except Exception:
-            for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log']:
+            for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log', 'app-killed.log']:
                 file = work / name
                 if file.exists():
                     print(name + ': ' + file.read_text(errors='replace')[-2000:], flush=True)

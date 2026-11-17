@@ -27,9 +27,9 @@
 //! output. A device in Som original (`bigsound_core::profiles::ORIGINAL`)
 //! gets no graph, or on Bluetooth the
 //! limiter alone. An echo canceller's reference stream holds the graph too,
-//! with the entry of the device it captures. Voice cleanup choices go to
-//! WirePlumber in the same reconcile (see `voice.rs`). Nothing runs while
-//! nothing changes.
+//! with the entry of the device it captures. Nothing runs while nothing
+//! changes. Voz is not the daemon's: the window and `bigsound voice` drive
+//! it through `bigsound_core::voice_filter`.
 //!
 //! Modules:
 //!
@@ -39,9 +39,8 @@
 //!   changes a client asks for;
 //! - `reconcile`: PipeWire brought in line after events;
 //! - `presets`: the requests on the user presets;
-//! - `pulse`, `pipewire`, `voice`, `command`: the outputs as Pulse reports
-//!   them, PipeWire's nodes and metadata, the microphone app's voice filter,
-//!   and the bounded runs of these tools;
+//! - `pulse`, `pipewire`, `command`: the outputs as Pulse reports them,
+//!   PipeWire's nodes and metadata, and the bounded runs of these tools;
 //! - `faults`: the watch on the plugin fault files; `notify`, the desktop
 //!   notification when a module fails, whose click opens the window.
 //!
@@ -53,8 +52,7 @@
 //!   GetState() → a{sv}           → everything a client shows, in one reply
 //!                                  (keys in `get_state.rs`); whether the
 //!                                  system plays what it shows:
-//!                                  configuration_loaded b, pipewire_error s,
-//!                                  failed_modules as
+//!                                  pipewire_error s, failed_modules as
 //!   signal StateChanged          → GetState would answer differently now
 //!   Set(name, value)             → controls, into the device's entry; the
 //!                                  angle (bighrtf:azimuth, :elevation)
@@ -79,9 +77,6 @@
 //!                                  what it declares
 //!   DismissKindPrompt(device)    → stop asking what the output is
 //!   SetEnabled(bool)             → turn processing on/off
-//!   SetVoiceCleanup(serial, bool)→ clean one playing stream, this session
-//!   SetVoiceProgram(name, bool)  → clean a program's streams from now on
-//!   SetVoiceSetting(name, value) → the filter's model, intensity, channels
 //!   SetHeadModel(id)             → the HRTF head model of the device in
 //!                                  use: "Neumann KU100", "KEMAR" or
 //!                                  "sofa:<sha256>" of a SOFA file loaded
@@ -118,7 +113,6 @@ mod presets;
 mod pulse;
 mod reconcile;
 mod service_inner;
-mod voice;
 
 use anyhow::{Context, Result};
 use bigsound_core::metadata::{DEVICES, LISTENING, METADATA, REVISION};
@@ -150,8 +144,7 @@ fn main() -> Result<()> {
     // SAFETY: no thread is spawned before this line.
     unsafe { notify::init_i18n() };
     let (wake, wakes) = mpsc::sync_channel(1);
-    let (voice_wake, voice_wakes) = mpsc::sync_channel(1);
-    let inner = Arc::new(ServiceInner::new(wake, voice_wake));
+    let inner = Arc::new(ServiceInner::new(wake));
     eprintln!(
         "bigsound-daemon: loaded {} profile(s); user directory {}",
         lock(&inner.profiles).len(),
@@ -250,12 +243,6 @@ fn main() -> Result<()> {
                 eprintln!("bigsound-daemon: {e:#}");
             }
             reconcile::follow_events(&inner, &received)
-        })?;
-    }
-    {
-        let inner = Arc::clone(&inner);
-        spawn("bigsound-voice", move || {
-            voice::drive_voice_filter(&inner, &voice_wakes)
         })?;
     }
 

@@ -187,9 +187,9 @@ class Session(routing.AudioSession):
         launcher.chmod(0o755)
         self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
 
-    def start_daemon(self, name='daemon'):
+    def start_daemon(self, name='daemon', env=None):
         if self.with_daemon:
-            super().start_daemon(name)
+            super().start_daemon(name, env)
 
     def stop_daemon(self):
         if self.with_daemon:
@@ -274,16 +274,6 @@ class Session(routing.AudioSession):
         return bool(entry.get('params')) and all(
             abs(live.get(control, math.nan) - value) <= 1e-5 * max(1, abs(value))
             for control, value in entry['params'].items())
-
-    def stop_wireplumber(self):
-        """Stop WirePlumber; PipeWire keeps every node and the graphs in their converters."""
-        wireplumber = next(p for p in self.children if p.args == ['wireplumber'] and p.poll() is None)
-        wireplumber.terminate()
-        wireplumber.wait(timeout=5)
-
-    def start_wireplumber(self):
-        self.start(['wireplumber'], 'wireplumber')
-        wait_for(lambda: 'Found' in self.run('pw-metadata', '-n', 'bigsound', ok=False), 'WirePlumber back')
 
     def head_model_loaded(self, model, azimuth=47, elevation=0):
         """The pipe device, in use, holds `model`'s sets at the angle and the
@@ -532,9 +522,7 @@ def check_metadata_after_daemon(s):
     s.stop_daemon()
     s.stop_wireplumber()
     state.unlink(missing_ok=True)
-    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon-before-wireplumber',
-                       env=dict(s.env, PATH=str(quiet) + os.pathsep + s.env['PATH']))
-    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'voice', 'status').returncode == 0, 'daemon answers')
+    s.start_daemon('daemon-before-wireplumber', env=dict(s.env, PATH=str(quiet) + os.pathsep + s.env['PATH']))
     # Past the daemon's first reconcile, which finds no metadata.
     time.sleep(1)
     s.start_wireplumber()

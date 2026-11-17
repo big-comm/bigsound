@@ -4,14 +4,11 @@
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
 use crate::get_state::State;
-use crate::service_inner::{dbus_error, failed, lock, ServiceInner};
-use crate::voice;
+use crate::service_inner::{dbus_error, failed, ServiceInner};
 use bigsound_core::controls::{depth, resolve_internal, DEPTH, PARAMS};
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
-use bigsound_core::state_files::{valid_voice_program, VOICE_PROGRAMS_LIMIT};
-use bigsound_core::Error;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use zbus::interface;
@@ -209,88 +206,6 @@ impl BigSoundService {
     async fn set_enabled(&self, enabled: bool) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
             inner.set_enabled(enabled).map_err(failed)
-        })
-        .await
-    }
-
-    /// Clean one playing stream, by `object.serial`, or stop cleaning it, for
-    /// as long as it plays.
-    async fn set_voice_cleanup(&self, serial: u64, on: bool) -> zbus::fdo::Result<()> {
-        offload(&self.inner, move |inner| {
-            {
-                let mut voice = lock(&inner.voice);
-                if !voice
-                    .streams
-                    .iter()
-                    .any(|stream| stream.serial() == Some(serial))
-                {
-                    return Err(zbus::fdo::Error::InvalidArgs(format!(
-                        "no playing stream {serial}"
-                    )));
-                }
-                voice.choices.insert(serial, on);
-                voice.failure = None;
-                voice.ask_again = true;
-            }
-            inner.reconcile().map_err(failed)
-        })
-        .await
-    }
-
-    /// Clean the streams of `program` from now on, or stop.
-    async fn set_voice_program(&self, program: String, remembered: bool) -> zbus::fdo::Result<()> {
-        if !valid_voice_program(&program) {
-            return Err(zbus::fdo::Error::InvalidArgs(
-                "a program name is 1..=256 bytes without control characters".into(),
-            ));
-        }
-        offload(&self.inner, move |inner| {
-            inner
-                .write(|files| {
-                    let programs = &mut files.voice_programs;
-                    if remembered
-                        && !programs.contains(&program)
-                        && programs.len() >= VOICE_PROGRAMS_LIMIT
-                    {
-                        return Err(Error::LimitsExceeded(format!(
-                            "at most {VOICE_PROGRAMS_LIMIT} programs are remembered"
-                        )));
-                    }
-                    if remembered {
-                        programs.insert(program);
-                    } else {
-                        programs.remove(&program);
-                    }
-                    Ok(())
-                })
-                .map_err(|e| match e.downcast::<Error>() {
-                    Ok(e) => dbus_error(e),
-                    Err(e) => failed(e),
-                })?;
-            {
-                let mut voice = lock(&inner.voice);
-                voice.failure = None;
-                voice.ask_again = true;
-            }
-            inner.reconcile().map_err(failed)
-        })
-        .await
-    }
-
-    /// Set the output filter's `model` (`dfn3`, `dpdfnet`),
-    /// `intensity` (0..100) or `channels` (`stereo`, `mono`).
-    async fn set_voice_setting(&self, name: String, value: String) -> zbus::fdo::Result<()> {
-        let setting = voice::setting(&name, &value).ok_or_else(|| {
-            zbus::fdo::Error::InvalidArgs(format!("no filter setting {name} = {value}"))
-        })?;
-        offload(&self.inner, move |inner| {
-            let result = voice::set(&setting);
-            let status = voice::status();
-            let mut voice = lock(&inner.voice);
-            voice.filter = status.ok();
-            drop(voice);
-            inner.changed();
-            result.map_err(failed)
         })
         .await
     }

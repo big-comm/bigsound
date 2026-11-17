@@ -117,7 +117,7 @@ pub fn coalesce<C>(commands: Vec<C>, slider: impl Fn(&C) -> Option<&str>) -> Vec
 pub enum Failure {
     /// BigSound's own refusal or failure.
     State(Error),
-    /// The daemon's, for voice cleanup, or the bus's.
+    /// The session bus's, restarting WirePlumber through systemd.
     Bus(zbus::Error),
 }
 
@@ -750,8 +750,30 @@ impl Client {
     /// Restart WirePlumber through systemd. The state that follows comes
     /// as the graph shows BigSound's metadata again.
     pub async fn restart_wireplumber(&self) -> Result<(), Failure> {
-        Ok(crate::daemon::restart_wireplumber().await?)
+        Ok(systemd_restart_wireplumber().await?)
     }
+}
+
+/// The command that restarts WirePlumber, which [`restart_wireplumber`]
+/// runs through systemd.
+pub const RESTART_WIREPLUMBER: &str = "systemctl --user restart wireplumber.service";
+
+/// Restart the person's WirePlumber, which loads BigSound's configuration,
+/// through their systemd user manager on the session bus: nothing
+/// privileged. systemd queues the restart: WirePlumber runs again a moment
+/// later. Awaited on the main context; zbus's helper thread does the I/O.
+async fn systemd_restart_wireplumber() -> zbus::Result<()> {
+    zbus::Connection::session()
+        .await?
+        .call_method(
+            Some("org.freedesktop.systemd1"),
+            "/org/freedesktop/systemd1",
+            Some("org.freedesktop.systemd1.Manager"),
+            "RestartUnit",
+            &("wireplumber.service", "replace"),
+        )
+        .await?;
+    Ok(())
 }
 
 /// The preset file of `name`, or of the settings in use named
@@ -816,7 +838,7 @@ pub fn drag(client: &Weak<Client>, name: &'static str, value: f64) {
 pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {
     let widget = widget.clone().upcast::<gtk::Widget>();
     glib::spawn_future_local(async move {
-        if let Err(error) = crate::daemon::restart_wireplumber().await {
+        if let Err(error) = systemd_restart_wireplumber().await {
             show_error(
                 &widget,
                 &tr("Could not restart WirePlumber"),
@@ -872,7 +894,7 @@ mod tests {
 
     #[test]
     fn filter_intensity_drag_coalesces() {
-        use crate::daemon::VoiceCommand;
+        use crate::voice::VoiceCommand;
         let intensity = |value: &str| VoiceCommand::Setting("intensity", value.into());
         let jobs = coalesce(
             vec![

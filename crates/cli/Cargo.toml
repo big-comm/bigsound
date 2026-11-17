@@ -15,10 +15,7 @@ bigsound-core = { path = "../core" }
 clap.workspace = true
 ladspa-wrapper = { path = "../ladspa-wrapper" }
 libc = "0.2"
-serde.workspace = true
 serde_json.workspace = true
-# `bigsound voice` asks the daemon.
-zbus.workspace = true
 
 [[bin]]
 name = "bigsound"

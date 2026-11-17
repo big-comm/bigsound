@@ -11,8 +11,9 @@
 //! loop, writes in order and slider bursts coalesced. The mixer pages read
 //! and change PipeWire directly through `bigsound-audio`. A SOFA file
 //! loaded is built into a head model by the `bigsound` command beside this
-//! program, run as a confined child (see `bigsound_core::heads`). Only Voz
-//! goes through the BigSound daemon, over D-Bus.
+//! program, run as a confined child (see `bigsound_core::heads`). Voz
+//! changes the same files and metadata, and starts the microphone app's
+//! command line for its filter (see `voice`). No service is asked.
 //!
 //! This file sets up the translations and the application, and holds what
 //! every page uses: the error dialogs, announcements, file dialogs and the
@@ -24,9 +25,9 @@
 //!   BigSound's state and PipeWire's graph reach them;
 //! - `client`: BigSound's state read, followed and changed, the writes
 //!   queued, and the status page;
-//! - `daemon`, `voice`: the calls the window still makes on the session
-//!   bus (the daemon's Voz, systemd's restart of WirePlumber) and the
-//!   following of Voz;
+//! - `voice`: Voz's writes, run in order off the main loop, the
+//!   microphone app's filter they bring in line, and the choices per
+//!   stream the window removes when it closes;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
@@ -60,7 +61,6 @@ mod cards;
 mod choices;
 mod client;
 mod controls;
-mod daemon;
 mod devices;
 mod head_models;
 mod hearing;
@@ -125,7 +125,7 @@ const fn n(s: &'static str) -> &'static str {
 }
 
 /// Why a change did not happen, in the person's words where they can act
-/// on it; else BigSound's own sentence, or the daemon's without the D-Bus
+/// on it; else BigSound's own sentence, or the bus's without the D-Bus
 /// error's name.
 fn cause(error: &client::Failure) -> String {
     use bigsound_core::Error;
@@ -150,7 +150,7 @@ fn cause(error: &client::Failure) -> String {
 }
 
 /// What a D-Bus error says without the error's name: for a refusal, the
-/// daemon's own sentence.
+/// service's own sentence.
 fn bus_cause(error: &zbus::Error) -> String {
     use zbus::DBusError;
     match error {

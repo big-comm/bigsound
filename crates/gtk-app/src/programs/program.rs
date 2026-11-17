@@ -7,15 +7,15 @@
 //! program is remembered.
 use super::cover::Covers;
 use super::titles::program_icons;
-use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
+use super::{send_audio, Choice, Programs, Section, StreamVoice};
 use crate::audio::Audio;
-use crate::daemon::{Voice, VoiceCommand, VoiceStream};
 use crate::mixer::{self, Strip, Write};
 use crate::mpris::{Control, Player};
 use crate::naming::{icon, naming, show_icon, Naming};
 use crate::tr;
-use crate::voice::send;
+use crate::voice::{send, VoiceCommand};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
+use bigsound_core::voice::FILTER_SINK;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
@@ -389,22 +389,15 @@ impl Program {
         });
     }
 
-    /// Show the stream `node` of `graph` under `titles`, with Voz as the
-    /// daemon's Voz `state` has it.
+    /// Show the stream `node` of `graph` under `titles`, with its `voice`.
     pub(super) fn show(
         self: &Rc<Self>,
         graph: &Graph,
         node: &Node,
-        state: &Voice,
+        voice: &StreamVoice,
         player: Option<Player>,
         titles: &(String, String),
     ) {
-        let voice = node.serial.and_then(|serial| {
-            state
-                .voice_streams
-                .iter()
-                .find(|stream| stream.serial == serial)
-        });
         self.updating.set(true);
         self.node.set(node.id);
         self.serial.set(node.serial);
@@ -425,7 +418,7 @@ impl Program {
         } else {
             self.strip.media(detail);
         }
-        self.show_voice(voice, state, name, filtered);
+        self.show_voice(voice, name, filtered);
         self.updating.set(false);
     }
 
@@ -540,16 +533,18 @@ impl Program {
         self.player.replace(player.map(|player| player.bus));
     }
 
-    /// Voz, as the daemon's `state` has the stream's `voice`, the mark that
-    /// remembers it for the program `name`, and why the output button waits
-    /// while the stream plays `filtered` through the voice filter.
-    fn show_voice(&self, voice: Option<&VoiceStream>, state: &Voice, name: &str, filtered: bool) {
-        let usable = voice_usable(state);
-        let remembered = voice.is_some_and(|voice| state.voice_programs.contains(&voice.program));
-        let program = voice.map(|voice| voice.program.clone()).unwrap_or_default();
-        let cleaned = voice.is_some_and(|voice| voice.cleaned);
+    /// Voz of the stream, `voice`, the mark that remembers it for the
+    /// program `name`, and why the output button waits while the stream
+    /// plays `filtered` through the voice filter.
+    fn show_voice(&self, voice: &StreamVoice, name: &str, filtered: bool) {
+        let StreamVoice {
+            usable,
+            program,
+            cleaned,
+            remembered,
+        } = voice.clone();
         if let Some((button, _)) = &self.voice {
-            button.set_sensitive(usable && voice.is_some());
+            button.set_sensitive(usable && !program.is_empty() && self.serial.get().is_some());
             button.set_active(cleaned);
             self.voice_shown();
             let label = tr("Highlight the voice in {program}").replace("{program}", name);

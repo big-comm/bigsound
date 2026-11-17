@@ -5,19 +5,21 @@
 //! the [`DEVICES`] metadata is `true`, and applies the entry of each device
 //! (see [`entry_key`]) that this module renders. WirePlumber keeps
 //! [`DEVICES`] across its restarts; its writer writes the entries this
-//! module returns.
+//! module returns, the programs Voz remembers among them (see
+//! [`crate::voice`]).
 //!
 //! In the [`METADATA`] metadata object `processing.lua` tells of the default
 //! sink ([`Listening`]) and publishes the bounds of each kind of output
-//! ([`Caps`]).
+//! ([`Caps`]); the window writes its Voz choices per stream there.
 
 use crate::adjustments::Adjustments;
 use crate::controls::{all_values, with_defaults};
 use crate::head_model::{Angle, HeadModel};
 use crate::profiles::{restore, Profile, ORIGINAL};
 use crate::state_files::Files;
+use crate::voice;
 use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The metadata object BigSound's WirePlumber configuration creates.
 pub const METADATA: &str = "bigsound";
@@ -182,13 +184,39 @@ fn remembered_entries(
     entries
 }
 
+/// The writes that bring the Voz entries of `written`, the subject-0
+/// entries of [`DEVICES`], in line with `programs`: one per remembered
+/// program, then the removal of each program no longer remembered.
+fn voice_writes(
+    written: &BTreeMap<String, String>,
+    programs: &BTreeSet<String>,
+) -> Vec<(String, Option<String>)> {
+    let mut writes = Vec::new();
+    for program in programs {
+        let key = voice::program_key(program);
+        if written.get(&key).map(String::as_str) != Some(voice::CHOSEN) {
+            writes.push((key, Some(voice::CHOSEN.to_owned())));
+        }
+    }
+    for key in written.keys() {
+        let stale = key
+            .strip_prefix(voice::PROGRAM_PREFIX)
+            .is_some_and(|program| !programs.contains(program));
+        if stale {
+            writes.push((key.clone(), None));
+        }
+    }
+    writes
+}
+
 /// The writes that bring `written`, the subject-0 entries of [`DEVICES`],
 /// in line with `files`, in this order: the entry of every device they
 /// remember and what the person said of each output (see [`entry_writes`]),
-/// then [`ENABLED`], before which a device in Som original never gets the
-/// chain, then, when `files` changed (see [`Files::changed`]), [`REVISION`]
-/// one above what `written` holds. Every writer of the files publishes these
-/// under the lock (see [`crate::state_files::write`]).
+/// the programs Voz remembers (see [`crate::voice`]), then [`ENABLED`],
+/// before which a device in Som original never gets the chain, then, when
+/// `files` changed (see [`Files::changed`]), [`REVISION`] one above what
+/// `written` holds. Every writer of the files publishes these under the
+/// lock (see [`crate::state_files::write`]).
 pub fn mirror_writes(
     written: &BTreeMap<String, String>,
     files: &Files,
@@ -197,6 +225,7 @@ pub fn mirror_writes(
 ) -> Vec<(String, Option<String>)> {
     let devices = remembered_entries(files, profiles, &playable);
     let mut writes = entry_writes(written, devices, &files.adjustments);
+    writes.extend(voice_writes(written, &files.voice_programs));
     let enabled = files.enabled.to_string();
     if written.get(ENABLED) != Some(&enabled) {
         writes.push((ENABLED.to_string(), Some(enabled)));
@@ -423,6 +452,36 @@ mod tests {
             mirror_writes(&written, &unchanged, &profiles, Clone::clone),
             []
         );
+    }
+
+    /// voice-cleanup.lua reads `voice.program.<program>` = `1` in the
+    /// mirror: one per program remembered, written before the revision,
+    /// and a program forgotten loses its entry.
+    #[test]
+    fn mirror_holds_remembered_programs() {
+        let profiles = crate::profiles::bundled_profiles();
+        let written: BTreeMap<String, String> = [
+            (ENABLED, "true"),
+            (REVISION, "2"),
+            ("voice.program.firefox", "1"),
+            ("voice.program.Old Player", "1"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+        let mut files = Files::changed_to(
+            (true, Adjustments::default()),
+            (true, Adjustments::default()),
+        );
+        files.voice_programs = ["firefox", "Web Content"].map(String::from).into();
+        let writes = mirror_writes(&written, &files, &profiles, Clone::clone);
+        let wanted = [
+            ("voice.program.Web Content", Some("1".to_string())),
+            ("voice.program.Old Player", None),
+            (REVISION, Some("3".to_string())),
+        ]
+        .map(|(key, value)| (key.to_string(), value));
+        assert_eq!(writes, wanted);
     }
 
     /// processing.lua plays a profile Automático picks from the section

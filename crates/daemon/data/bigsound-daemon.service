@@ -26,12 +26,9 @@ RestartSec=2
 # over the session's unix sockets, write ~/.config/bigsound and the head
 # models of SOFA files in ~/.local/share/bigsound, read the SOFA files the
 # person picks and the plugins' fault files in $XDG_RUNTIME_DIR/bigsound,
-# and run itself to read a SOFA file under memory and CPU limits. For voice
-# cleanup it runs biglinux-microphone-cli, which writes
-# ~/.config/biglinux-microphone and asks the user manager over its unix
-# socket to start the filter's unit, which then runs outside this sandbox.
-# A click on its failure notification has systemd-run ask the user manager
-# the same way to start the window, outside this sandbox too.
+# and run itself to read a SOFA file under memory and CPU limits.
+# A click on its failure notification has systemd-run ask the user manager,
+# over its unix socket, to start the window, which runs outside this sandbox.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=

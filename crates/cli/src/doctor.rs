@@ -13,15 +13,14 @@ mod processing;
 mod report;
 
 use bigsound_core::state::printable;
+use bigsound_core::tool;
 use report::Report;
 use serde_json::json;
 use std::ffi::{CStr, CString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
-use std::sync::mpsc::{self, Receiver};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::ExitCode;
+use std::time::Duration;
 
 const DROP_IN: &str = "wireplumber/wireplumber.conf.d/80-bigsound.conf";
 const SCRIPT: &str = "wireplumber/scripts/bigsound/processing.lua";
@@ -191,84 +190,11 @@ fn process_env(pid: u64, name: &str) -> Option<String> {
 
 /// How long `pw-dump` may take: a stalled PipeWire must not hang the doctor.
 const PW_DUMP_TIMEOUT: Duration = Duration::from_secs(5);
-/// What a tool may print on stdout, the bound the daemon gives `pw-dump`.
-const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
-const ERROR_LIMIT: usize = 64 * 1024;
-
-/// What `program` prints on stdout, run with `args`, untranslated, within
-/// `timeout` and [`OUTPUT_LIMIT`]; an error, prefixed with the program, when
-/// it does not start, fails, or passes either bound. Every program the doctor
-/// starts goes through here.
-fn tool_output(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the owner of every program the doctor starts"
-    )]
-    let mut command = Command::new(program);
-    let mut child = command
-        .args(args)
-        .env("LC_ALL", "C")
-        .env_remove("LANGUAGE")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("{program}: {e}"))?;
-    let stdout = capture_pipe(child.stdout.take().expect("piped stdout"), OUTPUT_LIMIT);
-    let stderr = capture_pipe(child.stderr.take().expect("piped stderr"), ERROR_LIMIT);
-    let deadline = Instant::now() + timeout;
-    let received = captured_by(&stdout, deadline, timeout)
-        .and_then(|out| Ok((out, captured_by(&stderr, deadline, timeout)?)));
-    if received.is_err() {
-        // It may still run, blocked on a full pipe or a silent server. An
-        // error here means it already exited, which `wait` collects.
-        let _ = child.kill();
-    }
-    let status = child.wait().map_err(|e| format!("{program}: {e}"))?;
-    let (stdout, stderr) = received.map_err(|e| format!("{program}: {e}"))?;
-    if !status.success() {
-        return Err(format!(
-            "{program}: {}",
-            printable(String::from_utf8_lossy(&stderr).trim())
-        ));
-    }
-    Ok(stdout)
-}
-
 /// The objects `pw-dump` reports, or a problem saying why not.
 fn pw_dump() -> Result<Vec<serde_json::Value>, String> {
-    let stdout = tool_output("pw-dump", &["-N"], PW_DUMP_TIMEOUT)?;
+    let stdout =
+        tool::output("pw-dump", &["-N"], PW_DUMP_TIMEOUT).map_err(|e| format!("pw-dump: {e}"))?;
     serde_json::from_slice(&stdout).map_err(|e| format!("pw-dump: {e}"))
-}
-
-/// What `pipe` delivers until it closes, read on a thread of its own so
-/// two pipes drain at once; an error once it passes `limit` bytes.
-fn capture_pipe(
-    pipe: impl Read + Send + 'static,
-    limit: usize,
-) -> Receiver<Result<Vec<u8>, String>> {
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let result = match pipe.take(limit as u64 + 1).read_to_end(&mut bytes) {
-            Ok(_) if bytes.len() > limit => Err(format!("printed more than {limit} bytes")),
-            Ok(_) => Ok(bytes),
-            Err(e) => Err(e.to_string()),
-        };
-        // The receiver is gone only once the doctor gave up on the run.
-        let _ = tx.send(result);
-    });
-    rx
-}
-
-/// What `rx` delivers before `deadline`, which is `timeout` after the start.
-fn captured_by(
-    rx: &Receiver<Result<Vec<u8>, String>>,
-    deadline: Instant,
-    timeout: Duration,
-) -> Result<Vec<u8>, String> {
-    rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| format!("no answer within {} s", timeout.as_secs()))?
 }
 
 /// The process ids of PipeWire and WirePlumber, which host the graphs of
@@ -595,18 +521,6 @@ pub fn run(json: bool) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pipe_capture_stops_past_limit() {
-        let deadline = Instant::now() + Duration::from_secs(1);
-        let at_limit = capture_pipe(std::io::Cursor::new(vec![b'x'; 4]), 4);
-        assert_eq!(
-            captured_by(&at_limit, deadline, Duration::from_secs(1)),
-            Ok(vec![b'x'; 4])
-        );
-        let past_limit = capture_pipe(std::io::Cursor::new(vec![b'x'; 5]), 4);
-        assert!(captured_by(&past_limit, deadline, Duration::from_secs(1)).is_err());
-    }
 
     #[test]
     fn one_host_per_process() {
