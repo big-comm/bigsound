@@ -1,9 +1,21 @@
 # Linha de comando
 
-O comando `bigsound` conversa com o serviço do BigSound
-(`bigsound-daemon`) pelo D-Bus da sessão. Tudo o que ele muda vale na hora e
-aparece também na janela. `bigsound --help` e `bigsound <comando> --help`
-mostram a ajuda em inglês.
+O comando `bigsound` faz o trabalho sozinho: lê e grava os arquivos em
+`~/.config/bigsound` e escreve, pelo PipeWire, os metadados
+`bigsound-devices` que o script do WirePlumber aplica nas saídas. Ele
+precisa do PipeWire e do WirePlumber com a configuração do BigSound, e não
+de um serviço do BigSound; só os comandos de `bigsound voice` conversam com
+o serviço (`bigsound-daemon`) pelo D-Bus da sessão. Tudo o que ele muda vale
+na hora e aparece também na janela. `bigsound --help` e
+`bigsound <comando> --help` mostram a ajuda em inglês.
+
+Um comando que muda algo espera a vez dos outros programas que mudam os
+mesmos arquivos (a janela, outro `bigsound`), no máximo 5 segundos, e só
+termina depois que o WirePlumber recebeu a mudança. Se o WirePlumber não
+roda a configuração do BigSound, o comando recusa e não muda nada. O
+dispositivo em uso é a saída padrão, como o script do WirePlumber a informa;
+sem uma placa ou um Bluetooth em uso, os comandos que mudam os controles ou
+o perfil recusam.
 
 ## Processamento
 
@@ -68,10 +80,10 @@ bigsound set bighrtf:elevation 15
 | `bigsound profile show <nome>` | Mostra o JSON de um perfil. |
 | `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. `original` é o Som original, sem a cadeia do BigSound (veja [Som original](perfis-e-presets.md#som-original)). |
 | `bigsound profile auto` | Volta o dispositivo em uso ao Automático. |
-| `bigsound profile active` | Mostra o perfil aplicado por último. |
+| `bigsound profile active` | Mostra o perfil que o dispositivo em uso toca. |
 | `bigsound profile save <nome>` | Guarda os ajustes em uso como preset, sem escolhê-lo para o dispositivo: o perfil escolhido continua o mesmo até `bigsound profile apply <nome>`. Na janela, salvar também aplica. Um preset de mesmo nome é substituído. |
 | `bigsound profile rename <antigo> <novo>` | Renomeia um preset. |
-| `bigsound profile import <arquivo>` | Adiciona o preset que um arquivo contém e mostra o nome que ele recebeu. |
+| `bigsound profile import <arquivo>` | Adiciona o preset que um arquivo contém e mostra o nome que ele recebeu. Um preset com um arquivo SOFA que ainda não está neste computador se importa pela janela, que carrega o arquivo. |
 | `bigsound profile export <nome> <arquivo>` | Grava um perfil ou preset num arquivo de preset, com o arquivo SOFA do modelo de cabeça, para `profile import` neste ou em outro computador. |
 | `bigsound profile export --current [--name <nome>] <arquivo>` | Grava os ajustes em uso, sem precisar salvá-los antes como preset. No arquivo, o preset se chama `<nome>`, ou `Current settings` sem `--name`; a janela usa "Ajustes atuais". |
 | `bigsound profile delete <nome>` | Apaga um preset. Os perfis incluídos não se apagam. |
@@ -100,6 +112,8 @@ colchetes.
 | `bigsound device dismiss <saída>` | Para de perguntar o que a saída é: se um Bluetooth é fone, se uma saída USB é para gravar. |
 
 ## Destacar a voz
+
+Estes comandos pedem ao serviço do BigSound, que precisa estar rodando.
 
 | Comando | O que faz |
 |---|---|
@@ -145,9 +159,7 @@ entre versões:
 | `plugins.load` | Os plugins carregam e se descrevem | `count`; num problema, `path`, `label` e `error` |
 | `plugins.search-path` | O PipeWire e o WirePlumber acham os plugins no caminho LADSPA | `host`, `search_path`, `outside`: os plugins fora dele |
 | `pipewire.ladspa-support` | O PipeWire e o WirePlumber carregam plugins LADSPA num grafo | `host`, `path` (ou `null`), `error` |
-| `daemon.connection` | O serviço respondeu (só aparece como problema) | `error` |
-| `daemon.version` | O serviço é tão novo quanto o comando (só aparece como problema) | nada |
-| `daemon.pipewire-error` | O PipeWire aceitou a última mudança (só aparece como problema) | `error` |
+| `state.read` | O estado do BigSound foi lido: os arquivos e o PipeWire (só aparece como problema) | `error` |
 | `daemon.fault` | Um módulo falhou (só aparece como problema) | `plugin` |
 | `daemon.failed-modules` | Controles que não valem até o grafo carregar de novo (só aparece como problema) | `modules` |
 | `wireplumber.configuration` | O WirePlumber carregou a configuração do BigSound | nada |
@@ -174,5 +186,5 @@ problema).
 | Código | Quando |
 |---|---|
 | 0 | O comando fez o que pediu, ou `bigsound doctor` não achou problema. |
-| 1 | O serviço não respondeu ou recusou o pedido (a mensagem diz o motivo), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
+| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, ou, em `bigsound voice`, o serviço sem responder), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
 | 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |

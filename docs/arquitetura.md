@@ -18,15 +18,17 @@ passa pela cadeia.
 ## As partes
 
 ```text
- bigsound-app ──┐                    pactl -f json subscribe
- bigsound (CLI) ┼─ D-Bus ─► bigsound-daemon ◄──────────────── pipewire-pulse
-                │               │  escreve enabled e a entrada de cada
-                │               │  dispositivo nos metadados
-                │               │  bigsound-devices (pw-metadata)
-                │               ▼
-                │           PipeWire ◄── WirePlumber + bigsound/processing.lua
-                │               ▲         (põe em cada saída o grafo e os
-                │               │          controles da sua entrada)
+                    ~/.config/bigsound (arquivos, sob .lock)
+                     ▲              ▲
+ bigsound (CLI) ─────┤              ├──── bigsound-daemon ◄─ D-Bus ─ bigsound-app
+   bigsound-core     │              │     bigsound-core             (e bigsound voice)
+   bigsound-audio ───┼──────────────┼──► metadados bigsound-devices
+                     │              │     (enabled, entradas, revision)
+                                              │
+                    PipeWire ◄── WirePlumber + bigsound/processing.lua
+                                  (põe em cada saída o grafo e os
+                                   controles da sua entrada; publica
+                                   listening nos metadados bigsound)
  páginas de mixer ─ bigsound-audio
 ```
 
@@ -52,31 +54,48 @@ passa pela cadeia.
   reconhece, pelas propriedades do nó, pela rota ativa e pelo que a pessoa
   disse dela (fone, ou aparelho para gravar ou transmitir: a entrada
   `output.<node.name>` de `bigsound-devices`). O perfil vem da seção
-  `bigsound.profiles`, que guarda cada perfil incluído como o serviço o
-  escreveria numa entrada; um teste do cargo confere as duas. Uma entrada
+  `bigsound.profiles`, que guarda cada perfil incluído como o `bigsound-core` o
+  monta numa entrada; um teste do cargo confere as duas. Uma entrada
   escolhida pela pessoa (`chosen`) vale sempre; uma escrita para o perfil
   do Automático (`automatic`) vale enquanto as regras escolhem esse mesmo
   perfil, e depois o script toca o perfil que as regras escolhem agora.
-- **bigsound-daemon** escreve `enabled` ao ligar ou desligar o
-  processamento, e ao iniciar escreve o valor guardado em
-  `~/.config/bigsound/enabled`. Só ele escreve em `bigsound-devices`. Ele
-  guarda os controles e os perfis, e escreve a entrada da saída padrão e
-  de cada dispositivo em que a pessoa deixou um ajuste ou uma escolha (no
-  máximo os 16 de `device-controls.json`): o grafo, o modelo de cabeça, o
-  ângulo, o valor de cada controle e se a pessoa escolheu o perfil. Para
-  a saída padrão, ele toma o perfil do Automático de `listening`. O
-  serviço não processa amostras nem escreve no conversor de nenhum nó.
+- **Os arquivos em `~/.config/bigsound`** guardam o estado: o processamento
+  ligado ou não, o que cada dispositivo toca e o que a pessoa disse de cada
+  saída, os presets e os programas de **Voz**. Os metadados
+  `bigsound-devices` são o espelho deles para o script: `enabled`, a
+  entrada de cada dispositivo em que a pessoa deixou um ajuste ou uma
+  escolha (no máximo os 16 de `device-controls.json`: o grafo, o modelo de
+  cabeça, o ângulo, o valor de cada controle e se a pessoa escolheu o
+  perfil), o que ela disse de cada saída e `revision`. Um dispositivo sem
+  entrada toca o que o Automático escolhe.
 - **bigsound-core** é a biblioteca com o estado do BigSound que não
   depende de um serviço: lê e grava os arquivos de `~/.config/bigsound`,
   valida perfis e presets, dá o valor de cada controle, monta a entrada de
   cada dispositivo e diz o que escrever ou apagar em `bigsound-devices`,
-  sem escrever nada no PipeWire nem iniciar programas. O serviço guarda
-  esse estado em memória e faz as escritas que ela devolve.
+  sem escrever nada no PipeWire nem iniciar programas. Todo programa que
+  muda os arquivos passa pela mesma função: ela trava
+  `~/.config/bigsound/.lock`, lê os arquivos de novo, aplica a mudança,
+  grava o que mudou por substituição atômica e devolve ao programa as
+  escritas do espelho, que ele publica antes de destravar. Se a publicação
+  falha, os arquivos voltam ao que eram. Cada mudança soma um a `revision`,
+  escrita por último, para quem acompanha os metadados saber que outro
+  programa mudou o estado. Um arquivo JSON de versão mais nova que a que o
+  programa conhece é recusado, e nada é gravado.
+- **bigsound** (a linha de comando) liga `bigsound-core` e `bigsound-audio`
+  e faz o trabalho sozinho: lê os arquivos e `listening` para mostrar o
+  estado, e muda os arquivos sob a trava, publicando o espelho pela conexão
+  do `bigsound-audio` e esperando o WirePlumber recebê-lo. Só
+  `bigsound voice` pede ao serviço.
+- **bigsound-daemon** serve a janela pelo D-Bus
+  (`com.bigcommunity.BigSound1`). Ele muda os arquivos pela mesma função
+  do `bigsound-core`, escreve o espelho com `pw-metadata`, e lê os arquivos
+  de novo a cada reconciliação, então o que a linha de comando muda aparece
+  na janela. Ele não processa amostras nem escreve no conversor de nenhum
+  nó.
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
-- **bigsound-app** e **bigsound** são clientes D-Bus do serviço
-  (`com.bigcommunity.BigSound1`). As páginas Programas, Saída, Entrada e
+- **bigsound-app** é cliente D-Bus do serviço. As páginas Programas, Saída, Entrada e
   Placas de som leem e escrevem os volumes e destinos direto no PipeWire,
   pelo crate `bigsound-audio`, sem passar pelo serviço; só **Voz** passa por
   ele.
@@ -91,12 +110,11 @@ aplicativos ─► BigBass ─► BigClarity ─► BigSpace ─► BigCross ─
 ```
 
 Cada saída processada tem a sua cópia da cadeia, com os controles do seu
-perfil. A entrada da saída padrão leva os controles ao vivo; a das
-outras, os do seu próprio perfil, para o caso de um aplicativo tocar
-direto nelas. Sem o serviço, o script continua aplicando o que está nos
+perfil, para o caso de um aplicativo tocar direto nelas. Sem nenhum
+programa do BigSound rodando, o script continua aplicando o que está nos
 metadados: um dispositivo que volta, ou um conector trocado, recebe a
-entrada que o serviço escreveu antes, e um dispositivo nunca visto, o
-perfil que o Automático escolhe para ele.
+entrada escrita antes, e um dispositivo nunca visto, o perfil que o
+Automático escolhe para ele.
 
 Um grafo carregado começa com os valores do texto da configuração. Por
 isso o script manda os controles da entrada numa segunda atualização dos
@@ -118,8 +136,8 @@ grafo que o Som original carrega. Os codecs Bluetooth saturam um sinal em
 fundo de escala (SBC e aptX acima de 0 e −0,5 dBTP, AAC acima de
 −1,5 dBTP), por isso uma saída Bluetooth mantém o limitador ligado, com o
 teto em no máximo −1,5 dB, e no Som original o grafo do limitador. O script
-publica a seção nos metadados `bigsound`, em `device-caps`, e o serviço e
-`bigsound doctor` a usam para dizer o que o grafo de fato tem.
+publica a seção nos metadados `bigsound`, em `device-caps`, e `bigsound status`,
+o serviço e `bigsound doctor` a usam para dizer o que o grafo de fato tem.
 
 ## Som original
 
@@ -128,13 +146,13 @@ A sua entrada em `bigsound-devices` nomeia o grafo `original`, e o script
 tira o grafo do conversor, ou nem o põe, e não manda controle nenhum; num
 dispositivo Bluetooth o script carrega no lugar a seção
 `bigsound.limiter-graph` da configuração, só o BigLoud com o limitador em
-−1,5 dB. Antes de ligar o processamento, o serviço já
-escreveu as entradas, e o WirePlumber as guarda quando reinicia, para que
-um dispositivo em Som original não receba a cadeia nem por um instante,
-nem quando volta com o serviço parado.
+−1,5 dB. Cada escrita do espelho põe as entradas antes de `enabled`, e o
+WirePlumber as guarda quando reinicia, para que um dispositivo em Som
+original não receba a cadeia nem por um instante, nem quando volta sem
+nenhum programa do BigSound rodando.
 
-O serviço recusa mudar os controles enquanto o dispositivo em uso está em
-Som original. As regras do Automático escolhem Som original para uma placa
+A linha de comando e o serviço recusam mudar os controles enquanto o
+dispositivo em uso está em Som original. As regras do Automático escolhem Som original para uma placa
 no perfil pro-audio (`device.profile.pro` no nó), a não ser que a pessoa
 tenha dito que é um fone, e para uma saída que a pessoa disse usar para
 gravar ou transmitir.
@@ -182,17 +200,17 @@ BigSound faz o roteamento com os seus próprios metadados.
 
 ## Nada roda enquanto nada muda
 
-O serviço reage aos eventos de `pactl -f json subscribe`, ao surgimento
-dos metadados do BigSound, que `pw-metadata -l -m` informa quando o
-WirePlumber inicia depois do serviço ou reinicia, e às mudanças de
-`listening`, que `pw-metadata -n bigsound -m 0 listening` informa,
-agrupados por 250 ms numa única reconciliação, e não tem temporizador.
-Ao iniciar, a primeira reconciliação espera até 10 s que o WirePlumber
-crie esses metadados. Cada reconciliação aplica o perfil do dispositivo
-padrão, e o perfil novo que o Automático escolhe para ele quando a pessoa
-não escolheu um, e confere, em `bigsound-devices`, a entrada de cada
-dispositivo, o que a pessoa disse de cada saída e `enabled`; só escreve o
-que mudou. O script do WirePlumber reage às mudanças desses metadados,
+A linha de comando roda só enquanto faz o que pediram. O serviço reage aos
+eventos de `pactl -f json subscribe`, ao surgimento dos metadados do
+BigSound, que `pw-metadata -l -m` informa quando o WirePlumber inicia depois
+do serviço ou reinicia, e às mudanças de `listening` e de `revision`, que
+`pw-metadata -m` informa, agrupados por 250 ms numa única reconciliação, e
+não tem temporizador. Ao iniciar, a primeira reconciliação espera até 10 s
+que o WirePlumber crie esses metadados. Cada reconciliação lê os arquivos de
+novo, aplica o perfil do dispositivo padrão, e o perfil novo que o
+Automático escolhe para ele quando a pessoa não escolheu um, e confere, sob
+a trava dos arquivos, em `bigsound-devices`, a entrada de cada dispositivo,
+o que a pessoa disse de cada saída e `enabled`; só escreve o que mudou. O script do WirePlumber reage às mudanças desses metadados,
 das rotas das placas e da saída padrão; o único temporizador dele é o dos
 passos dos ganhos da HRTF, que existe só enquanto eles mudam.
 
@@ -205,7 +223,8 @@ uma barra viram uma escrita só. Se uma escrita falha, os controles voltam ao
 valor que o serviço confirmou.
 
 Um perfil chega ao grafo numa única escrita da entrada do dispositivo. Se
-ela falha, o serviço mantém os controles e o perfil confirmados.
+ela falha, os arquivos voltam ao que eram, e os controles e o perfil
+confirmados continuam.
 
 ## Medidores de nível
 
@@ -238,11 +257,12 @@ durar, e a retira quando ela acaba; clicar nela abre a janela.
 
 | Arquivo | Conteúdo |
 |---|---|
+| `~/.config/bigsound/.lock` | a trava que todo programa que muda os arquivos desta pasta segura enquanto muda |
 | `~/.config/bigsound/enabled` | `0` quando a pessoa desligou o processamento |
 | `~/.config/bigsound/profiles/` | presets e perfis próprios |
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
-| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo e o que a pessoa disse de cada saída |
+| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída e `revision` |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |
