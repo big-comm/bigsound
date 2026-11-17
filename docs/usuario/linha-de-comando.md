@@ -36,7 +36,8 @@ o perfil recusam.
 | `bigsound get <nome>` | Mostra o valor de um controle. |
 | `bigsound set <nome> <valor>` | Muda um controle; o valor é um número. Um valor fora da faixa é recusado. |
 | `bigsound head-model` | Mostra o modelo de cabeça da HRTF em uso. |
-| `bigsound head-model <modelo>` | Toca outro modelo: `"Neumann KU100"`, `KEMAR` ou `sofa:` seguido do SHA-256 de um arquivo SOFA já carregado na janela. O som pausa por um instante. |
+| `bigsound head-model <modelo>` | Toca outro modelo: `"Neumann KU100"`, `KEMAR` ou `sofa:` seguido do SHA-256 de um arquivo SOFA já carregado. Um modelo guardado por uma versão antiga, sem os conjuntos de todos os ângulos, ganha esses conjuntos antes de tocar. O som pausa por um instante. |
+| `bigsound head-model load <arquivo.sofa>` | Guarda um arquivo SOFA (até 64 MiB), monta os conjuntos dele num processo à parte e confinado e o toca no dispositivo em uso; mostra o modelo, `sofa:` seguido do SHA-256. Um arquivo que não serve é recusado e nada dele fica guardado. Veja [Medições da sua cabeça](perfis-e-presets.md#medições-da-sua-cabeça-sofa). |
 
 ```sh
 bigsound set bigloud:amount 0.5
@@ -83,7 +84,7 @@ bigsound set bighrtf:elevation 15
 | `bigsound profile active` | Mostra o perfil que o dispositivo em uso toca. |
 | `bigsound profile save <nome>` | Guarda os ajustes em uso como preset, sem escolhê-lo para o dispositivo: o perfil escolhido continua o mesmo até `bigsound profile apply <nome>`. Na janela, salvar também aplica. Um preset de mesmo nome é substituído. |
 | `bigsound profile rename <antigo> <novo>` | Renomeia um preset. |
-| `bigsound profile import <arquivo>` | Adiciona o preset que um arquivo contém e mostra o nome que ele recebeu. Um preset com um arquivo SOFA que ainda não está neste computador se importa pela janela, que carrega o arquivo. |
+| `bigsound profile import <arquivo>` | Adiciona o preset que um arquivo contém e mostra o nome que ele recebeu. Um preset que leva um arquivo SOFA que ainda não está neste computador guarda o arquivo e monta os conjuntos dele; um que só cita um arquivo SOFA que não está aqui é recusado. |
 | `bigsound profile export <nome> <arquivo>` | Grava um perfil ou preset num arquivo de preset, com o arquivo SOFA do modelo de cabeça, para `profile import` neste ou em outro computador. |
 | `bigsound profile export --current [--name <nome>] <arquivo>` | Grava os ajustes em uso, sem precisar salvá-los antes como preset. No arquivo, o preset se chama `<nome>`, ou `Current settings` sem `--name`; a janela usa "Ajustes atuais". |
 | `bigsound profile delete <nome>` | Apaga um preset. Os perfis incluídos não se apagam. |
@@ -186,5 +187,10 @@ problema).
 | Código | Quando |
 |---|---|
 | 0 | O comando fez o que pediu, ou `bigsound doctor` não achou problema. |
-| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, ou, em `bigsound voice`, o serviço sem responder), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
+| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice`, o serviço sem responder), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
 | 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |
+
+`bigsound build-head-model <arquivo.sofa> <pasta>` é interno e não aparece
+na ajuda: é o processo filho que monta os conjuntos de um modelo de cabeça,
+iniciado pela janela e por `head-model load`. Ele sai com 0, com 2 para um
+arquivo que recusa e com 1 quando não consegue se confinar ou gravar.

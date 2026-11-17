@@ -20,7 +20,7 @@ passa pela cadeia.
 ```text
                     ~/.config/bigsound (arquivos, sob .lock)
                      ▲              ▲
- bigsound (CLI) ─────┤              ├──── bigsound-daemon ◄─ D-Bus ─ Voz e SOFA
+ bigsound (CLI) ─────┤              ├──── bigsound-daemon ◄─ D-Bus ─ Voz
  bigsound-app        │              │     bigsound-core             (janela, bigsound voice)
    bigsound-core     │              │
    bigsound-audio ───┼──────────────┼──► metadados bigsound-devices
@@ -91,10 +91,16 @@ passa pela cadeia.
   dispositivo em uso, a configuração do BigSound não carregada no
   WirePlumber, um arquivo de versão mais nova, a trava presa por outro
   programa) têm cada uma o seu tipo, que a janela diz com as suas palavras.
-  Só **Voz**, `bigsound voice` e carregar um arquivo SOFA, que monta um
-  modelo de cabeça, pedem ao serviço.
+  Só **Voz** e `bigsound voice` pedem ao serviço. Um arquivo SOFA vira
+  modelo de cabeça num processo filho: o próprio `bigsound`, com o
+  subcomando interno `build-head-model`, achado ao lado do programa que o
+  inicia (`/usr/bin`, ou `target/release` nos testes). Ele lê o arquivo,
+  limita a própria memória e o tempo de CPU, se confina com Landlock a
+  escrever só na pasta nova onde monta os conjuntos e é morto depois de dois
+  minutos; os conjuntos entram no lugar com um `rename` só quando estão
+  todos prontos (`bigsound-core::heads`).
 - **bigsound-daemon** atende pelo D-Bus (`com.bigcommunity.BigSound1`) o
-  **Voz** e os arquivos SOFA. Ele muda os arquivos pela mesma trava do
+  **Voz**. Ele muda os arquivos pela mesma trava do
   `bigsound-core`, escreve o espelho com `pw-metadata`, e lê os arquivos de
   novo a cada reconciliação. Ele não processa amostras nem escreve no
   conversor de nenhum nó.
@@ -104,8 +110,9 @@ passa pela cadeia.
 - **bigsound-app** lê e muda o estado como a linha de comando. As páginas
   Programas, Saída, Entrada e Placas de som leem e escrevem os volumes e
   destinos direto no PipeWire, pelo crate `bigsound-audio`; só **Voz**, que
-  liga o serviço da primeira vez que Programas aparece, e carregar um
-  arquivo SOFA passam por ele.
+  liga o serviço da primeira vez que Programas aparece, passa por ele. Um
+  arquivo SOFA é montado fora do laço principal, pelo mesmo processo filho
+  da linha de comando.
 
 O PipeWire só carrega os plugins de um grafo de dispositivo a partir do seu
 caminho LADSPA. Por isso o pacote instala os plugins em `/usr/lib/ladspa`.
