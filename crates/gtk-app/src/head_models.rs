@@ -1,8 +1,8 @@
 //! The Modelo de cabeça row of Ajustes avançados: the bundled head models
 //! and the SOFA files loaded, and loading another one.
-use crate::client::{send, Client};
-use crate::daemon::{Command, State};
+use crate::client::{send, Client, Command};
 use crate::tr;
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -134,7 +134,7 @@ impl HeadModels {
             .basename()
             .map(|name| name.display().to_string())
             .unwrap_or_default();
-        // The daemon takes the file by its path.
+        // The daemon, which builds the head model, takes the file by its path.
         let Some(path) = file
             .path()
             .and_then(|path| path.to_str().map(str::to_string))
@@ -158,11 +158,11 @@ impl HeadModels {
                 &self.row,
                 &tr("Head model “{file}” in use").replace("{file}", &shown),
             ),
-            Err(zbus::Error::FDO(error)) if matches!(*error, zbus::fdo::Error::InvalidArgs(_)) => {
+            Err(error) if error.refused() => {
                 self.refuse(
                     &tr("“{file}” is not a SOFA file of head measurements BigSound can use.")
                         .replace("{file}", &shown),
-                    &crate::cause(&zbus::Error::FDO(error)),
+                    &crate::cause(&error),
                 );
             }
             Err(error) => crate::show_error(

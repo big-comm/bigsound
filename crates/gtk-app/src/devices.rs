@@ -10,7 +10,6 @@ mod silent;
 
 use crate::audio::Audio;
 use crate::client::Client;
-use crate::daemon::State;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
 use crate::running;
@@ -18,6 +17,7 @@ use crate::silence::{self, ProgramName};
 use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
+use bigsound_core::state::State;
 use device::{send, Device};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -257,7 +257,7 @@ pub struct Devices {
     /// Names a program in the reply of "Testar o som".
     pub(super) program_name: ProgramName,
     client: Weak<Client>,
-    /// The daemon's state as the page last showed it: the output asked
+    /// BigSound's state as the page last showed it: the output asked
     /// "Parece um fone?" about, and what recorders of each output hear.
     state: RefCell<State>,
     /// The devices whose sound reached full scale, until the person clears
@@ -458,7 +458,7 @@ impl Devices {
         }
     }
 
-    /// The daemon's state: which output it asks "Parece um fone?" about,
+    /// BigSound's state: which output it asks "Parece um fone?" about,
     /// which plays Som original, and what recorders hear.
     pub fn sync(self: &Rc<Self>, state: &State) {
         let shown = |state: &State| {

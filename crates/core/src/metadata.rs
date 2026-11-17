@@ -212,6 +212,9 @@ pub fn mirror_writes(
     writes
 }
 
+/// The subject-0 entries of a metadata object, by key.
+pub type Entries = BTreeMap<String, String>;
+
 /// The [`METADATA`] entry where `processing.lua` tells of the default sink
 /// once its graph is applied (see [`Listening`]); absent while the default
 /// sink is no device.
@@ -236,6 +239,12 @@ pub struct Listening {
 }
 
 impl Listening {
+    /// What `runtime`, the entries of [`METADATA`], tells in [`LISTENING`];
+    /// `None` while it tells of no device, or what it tells does not parse.
+    pub fn told(runtime: &Entries) -> Option<Self> {
+        serde_json::from_str(runtime.get(LISTENING)?).ok()
+    }
+
     /// Whether the output told of is the sink named `name`: its key is the
     /// name alone, or the name before `::` and a port.
     pub fn is_of(&self, name: &str) -> bool {
@@ -268,6 +277,17 @@ pub struct Caps {
 }
 
 impl Caps {
+    /// What `runtime`, the entries of [`METADATA`], publishes in [`CAPS`]
+    /// for the outputs whose `device.api` is `api`; no bound while it
+    /// publishes none.
+    pub fn told(runtime: &Entries, api: &str) -> Self {
+        runtime
+            .get(CAPS)
+            .and_then(|value| serde_json::from_str::<HashMap<String, Caps>>(value).ok())
+            .and_then(|mut caps| caps.remove(api))
+            .unwrap_or_default()
+    }
+
     /// The value control `name` holds when it is sent `value`.
     pub fn hold(&self, name: &str, value: f64) -> f64 {
         let value = self.max.get(name).map_or(value, |most| value.min(*most));

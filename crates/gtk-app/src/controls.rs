@@ -1,9 +1,9 @@
 //! The controls that set the audio chain: how their numbers read and are
 //! typed, the sliders with the mark of the optimization in use, and the
 //! state reaching every control.
-use crate::client::{send, Client};
-use crate::daemon::{Command, State};
+use crate::client::{drag, send, Client, Command};
 use crate::tr;
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -98,7 +98,7 @@ fn parse(text: &str) -> Option<f64> {
         .filter(|value: &f64| value.is_finite())
 }
 
-/// One control of the chain as a slider: the daemon's parameter and the
+/// One control of the chain as a slider: BigSound's parameter and the
 /// range shown, `factor` times the parameter's value.
 pub struct Spec {
     pub param: &'static str,
@@ -543,8 +543,8 @@ pub fn switch_row(switch: &gtk::Switch, title: &str, subtitle: &str) -> adw::Act
     row
 }
 
-/// Every widget that sets a parameter. A state from the daemon reaches
-/// all of them.
+/// Every widget that sets a parameter. Each state read reaches all of
+/// them.
 pub struct Controls {
     sliders: RefCell<Vec<Rc<Slider>>>,
     switches: RefCell<Vec<(&'static str, gtk::Switch)>>,
@@ -604,7 +604,7 @@ impl Controls {
             slider.describe();
             if !updating.get() {
                 let value = slider.spec.snap(scale.value()) / slider.spec.factor;
-                send(&client, scale, Command::Set(slider.spec.param, value));
+                drag(&client, slider.spec.param, value);
             }
         });
         self.sliders.borrow_mut().push(slider.clone());

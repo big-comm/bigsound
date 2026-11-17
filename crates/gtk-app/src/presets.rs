@@ -1,17 +1,15 @@
 //! Presets: saving the settings in use under a name, renaming, deleting
 //! once the person confirms, and moving presets in and out of the computer
 //! as `*.bigsound.json` files.
-use crate::client::Client;
-use crate::daemon::{Command, State};
-use crate::{announce, cause, open_for_daemon, refuse_file, show_error, targets, tr};
+use crate::client::{Client, Command};
+use crate::{announce, cause, refuse_file, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
-use std::os::fd::OwnedFd;
-use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 const PATTERN: &str = "*.bigsound.json";
@@ -200,61 +198,6 @@ fn next_name(state: &State) -> String {
         .expect("a free number")
 }
 
-/// Have the daemon write the preset file of `name` ("" for the settings in
-/// use, named `preset_name`), SOFA file included, to `path`. It fills a new
-/// file beside `path`, which replaces it once complete and on disk, so a
-/// failure leaves the old file whole. Why it failed, else.
-async fn write_preset(
-    client: &Client,
-    name: &str,
-    preset_name: &str,
-    path: PathBuf,
-) -> Result<(), String> {
-    let partial = path.with_added_extension(format!("{}.part", std::process::id()));
-    let created = {
-        let partial = partial.clone();
-        gio::spawn_blocking(move || {
-            let file = std::fs::File::options()
-                .write(true)
-                .create_new(true)
-                .open(partial)?;
-            let daemon = file.try_clone()?;
-            Ok::<_, std::io::Error>((file, daemon))
-        })
-        .await
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        .map_err(|error| error.to_string())?
-    };
-    let (file, daemon) = created;
-    let written = client
-        .export_file(
-            name,
-            preset_name,
-            zbus::OwnedFd::from(OwnedFd::from(daemon)),
-        )
-        .await
-        .map_err(|error| cause(&error));
-    gio::spawn_blocking(move || {
-        let published = written.and_then(|()| {
-            file.sync_all()
-                .and_then(|()| std::fs::rename(&partial, &path))
-                .map_err(|error| error.to_string())
-        });
-        if published.is_err() {
-            // The export's own failure is the one to report.
-            let _ = std::fs::remove_file(&partial);
-        }
-        published
-    })
-    .await
-    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-}
-
-/// The daemon refused the file's content, as opposed to not answering.
-fn invalid_file(error: &zbus::Error) -> bool {
-    matches!(error, zbus::Error::FDO(error) if matches!(**error, zbus::fdo::Error::InvalidArgs(_)))
-}
-
 /// The dialogs and files of presets.
 pub struct Presets {
     state: Rc<RefCell<State>>,
@@ -418,7 +361,7 @@ impl Presets {
     }
 
     /// Ask over `opener` before deleting preset `name`, which cannot be
-    /// undone, then delete it. The daemon moves a device playing it to the
+    /// undone, then delete it. A device playing it moves to the
     /// target it was saved from.
     fn delete(&self, name: &str, opener: &gtk::Widget) {
         // Errors show on the window: the tile and its menu go with the preset.
@@ -483,21 +426,20 @@ impl Presets {
                 .basename()
                 .map(|name| name.display().to_string())
                 .unwrap_or_default();
-            // The daemon reads the file: a SOFA file in it can be larger than
-            // a D-Bus message. It refuses one too large with the limits.
-            let imported = match open_for_daemon(&file).await {
-                Ok(opened) => client.import_file(opened).await,
-                Err(reason) => {
-                    let body = tr("Could not read “{file}”.").replace("{file}", &shown);
-                    return presets.refuse(&opener, &body, &reason);
-                }
+            let Some(path) = file.path() else {
+                let body = tr("Could not read “{file}”.").replace("{file}", &shown);
+                let reason =
+                    tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri());
+                return presets.refuse(&opener, &body, &reason);
             };
-            match imported {
+            // A preset file is read within its size limit, a SOFA file in it
+            // included.
+            match client.import_file(path).await {
                 // Escolher shows its tile, focused, and says it was imported.
                 Ok(name) => opener
                     .activate_action("win.show-preset", Some(&name.to_variant()))
                     .expect("the window has the show-preset action"),
-                Err(error) if invalid_file(&error) => {
+                Err(error) if error.refused() => {
                     let body =
                         tr("“{file}” is not a preset BigSound can use.").replace("{file}", &shown);
                     presets.refuse(&opener, &body, &cause(&error));
@@ -510,7 +452,7 @@ impl Presets {
     }
 
     /// Say the file chosen was not imported, `body` saying why in words and
-    /// `reason` as the daemon or the system put it, and offer another.
+    /// `reason` as BigSound or the system put it, and offer another.
     fn refuse(self: &Rc<Self>, opener: &gtk::Widget, body: &str, reason: &str) {
         let presets = Rc::downgrade(self);
         let again = opener.downgrade();
@@ -568,7 +510,7 @@ impl Presets {
     }
 
     /// Choose where preset `name` (the settings in use for `None`) goes,
-    /// and have the daemon write it there.
+    /// and write it there.
     fn export(&self, name: Option<String>, opener: &gtk::Widget) {
         let Some(window) = opener.root().and_downcast::<gtk::Window>() else {
             return;
@@ -593,11 +535,7 @@ impl Presets {
             };
             // The settings in use take their name in the file from the window,
             // in the person's language; a preset keeps its own.
-            let (name, preset_name) = match &name {
-                Some(name) => (name.as_str(), ""),
-                None => ("", shown.as_str()),
-            };
-            match write_preset(&client, name, preset_name, path).await {
+            match client.export_file(name, shown, path).await {
                 Ok(()) => {
                     let base = |file: &gio::File| {
                         file.basename()
@@ -615,7 +553,9 @@ impl Presets {
                             .replace("{folder}", &folder),
                     );
                 }
-                Err(reason) => show_error(&opener, &tr("Could not export the preset"), &reason),
+                Err(error) => {
+                    show_error(&opener, &tr("Could not export the preset"), &cause(&error));
+                }
             }
         });
     }

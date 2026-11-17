@@ -7,11 +7,10 @@
 //! --help` lists the commands, `docs/usuario/linha-de-comando.md`
 //! documents them.
 //!
-//! Modules:
+//! The changes and what the commands show belong to `bigsound-core`
+//! (`change`, `state`) and `bigsound-audio` (`Sound`), which the window
+//! shares. Modules:
 //!
-//! - `sound`: the PipeWire connection, `listening` and the mirror writes;
-//! - `state`: what the commands show, from the files and `listening`;
-//! - `change`: the commands that change BigSound, under the files' lock;
 //! - `voice`: `bigsound voice`, a client of the daemon;
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
 //!   files, the LADSPA plugins, the state and the processed devices'
@@ -19,19 +18,18 @@
 
 // allow-noisy-log: printing is the interface of the command.
 
-mod change;
 mod doctor;
-mod sound;
-mod state;
 mod voice;
 
 use anyhow::{Context, Result};
+use bigsound_audio::{Identity, Sound};
+use bigsound_core::change::{self, Imported};
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::{load_profiles, ORIGINAL};
+use bigsound_core::state::State;
+use bigsound_core::state_files::Files;
 use clap::{ArgGroup, Parser, Subcommand};
-use sound::Sound;
-use state::State;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
@@ -252,6 +250,18 @@ fn reset_sigpipe() {
 #[cfg(not(unix))]
 fn reset_sigpipe() {}
 
+/// How the command names its connections; it makes no node of its own.
+const CLI: Identity = Identity {
+    app_id: "com.bigcommunity.BigSound",
+    app_name: "bigsound",
+    meter_name: "bigsound-cli.meter",
+};
+
+/// A connection to BigSound's state through PipeWire.
+fn connect() -> Result<Sound> {
+    Ok(Sound::connect(CLI)?)
+}
+
 fn main() -> Result<ExitCode> {
     reset_sigpipe();
     run(Cli::parse().cmd)
@@ -282,9 +292,14 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         }
         Cmd::HeadModel { name: None } => println!("{}", read_state()?.head_model),
         Cmd::HeadModel { name: Some(name) } => {
-            change::set_head_model(&mut Sound::connect()?, &name)?;
+            let model = change::head_model(&name)?;
+            connect()?.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })?;
         }
-        Cmd::Set { name, value } => change::set_control(&mut Sound::connect()?, &name, value)?,
+        Cmd::Set { name, value } => connect()?.change(|files, profiles, runtime| {
+            change::set_controls(files, profiles, runtime, &[(&name, value)])
+        })?,
         Cmd::Enable => set_enabled(true)?,
         Cmd::Disable => set_enabled(false)?,
         Cmd::Device { cmd } => device(cmd)?,
@@ -294,7 +309,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
 
 /// What the commands show, read now.
 fn read_state() -> Result<State> {
-    State::read(&Sound::connect()?)
+    Ok(connect()?.state()?)
 }
 
 fn print_status(state: &State) {
@@ -382,7 +397,10 @@ fn print_graph(state: &State) {
 }
 
 fn set_enabled(enable: bool) -> Result<()> {
-    change::set_enabled(&mut Sound::connect()?, enable)?;
+    connect()?.change(|files, _, _| {
+        change::set_enabled(files, enable);
+        Ok(())
+    })?;
     println!("processing {}", if enable { "on" } else { "off" });
     Ok(())
 }
@@ -397,24 +415,23 @@ fn print_parameters(parameters: &HashMap<String, f64>) {
 }
 
 fn device(cmd: DeviceCmd) -> Result<()> {
-    let mut sound = Sound::connect()?;
-    match cmd {
-        DeviceCmd::Headphone { device } => change::answer(&mut sound, &device, |output| {
+    let (device, answer): (String, fn(&mut bigsound_core::adjustments::Output)) = match cmd {
+        DeviceCmd::Headphone { device } => (device, |output| {
             output.headphone = true;
             output.recording = false;
         }),
-        DeviceCmd::Recording { device } => change::answer(&mut sound, &device, |output| {
+        DeviceCmd::Recording { device } => (device, |output| {
             output.headphone = false;
             output.recording = true;
         }),
-        DeviceCmd::Unset { device } => change::answer(&mut sound, &device, |output| {
+        DeviceCmd::Unset { device } => (device, |output| {
             output.headphone = false;
             output.recording = false;
         }),
-        DeviceCmd::Dismiss { device } => {
-            change::answer(&mut sound, &device, |output| output.dismissed = true)
-        }
-    }
+        DeviceCmd::Dismiss { device } => (device, |output| output.dismissed = true),
+    };
+    connect()?.change(|files, _, _| change::answer(files, &device, answer))?;
+    Ok(())
 }
 
 fn profile(cmd: ProfileCmd) -> Result<()> {
@@ -434,22 +451,35 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(profile)?);
         }
         ProfileCmd::Apply { name } => {
-            change::apply_profile(&mut Sound::connect()?, &name)?;
+            connect()?.change(|files, profiles, runtime| {
+                change::apply_profile(files, profiles, runtime, &name)
+            })?;
             println!("applied profile '{name}'");
         }
         ProfileCmd::Auto => {
-            change::use_automatic(&mut Sound::connect()?)?;
+            connect()?.change(change::use_automatic)?;
             println!("playing what Automático picks");
         }
         ProfileCmd::Rename { old, new } => {
-            change::rename_profile(&mut Sound::connect()?, &old, &new)?;
+            connect()?
+                .change(|files, profiles, _| change::rename_profile(files, profiles, &old, &new))?;
             println!("renamed user preset '{old}' to '{new}'");
         }
         ProfileCmd::Import { file } => {
             let opened =
                 File::open(&file).with_context(|| format!("opening {}", file.display()))?;
             let json = read_preset_file(opened)?;
-            println!("{}", change::import_profile(&mut Sound::connect()?, &json)?);
+            let profile = match change::imported_profile(&json)? {
+                Imported::Profile(profile) => profile,
+                Imported::Unloaded(sofa) => anyhow::bail!(
+                    "the preset plays the SOFA file '{}', which is not loaded here; import it in \
+                     the BigSound window, which loads it",
+                    sofa.name
+                ),
+            };
+            let name = connect()?
+                .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
+            println!("{name}");
         }
         ProfileCmd::Export {
             name,
@@ -460,14 +490,18 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
         } => export(name.as_deref(), &preset_name, &file, force)?,
         ProfileCmd::Active => println!("{}", read_state()?.profile),
         ProfileCmd::Save { name } => {
-            change::save_profile(&mut Sound::connect()?, &name)?;
+            connect()?.change(|files, profiles, runtime| {
+                change::save_profile(files, profiles, runtime, &name)
+            })?;
             println!(
                 "saved preset '{name}' from the settings in use; not applied: \
                  run bigsound profile apply '{name}' to choose it for this device"
             );
         }
         ProfileCmd::Delete { name } => {
-            change::delete_profile(&mut Sound::connect()?, &name)?;
+            connect()?.change(|files, profiles, runtime| {
+                change::delete_profile(files, profiles, runtime, &name)
+            })?;
             println!("deleted user preset '{name}'");
         }
     }
@@ -546,8 +580,13 @@ fn export_preset_file(
 /// person saved.
 fn write_export(name: Option<&str>, preset_name: &str, opened: &File) -> Result<()> {
     let json = match name {
-        Some(name) => change::export_profile(name)?,
-        None => change::export_current(&Sound::connect()?, preset_name)?,
+        Some(name) => change::export_profile(&load_profiles(), name)?,
+        None => change::export_current(
+            &Files::read()?,
+            &load_profiles(),
+            connect()?.runtime_entries(),
+            preset_name,
+        )?,
     };
     write_preset_file(opened.try_clone()?, &json)?;
     opened.sync_all().context("writing the preset file to disk")

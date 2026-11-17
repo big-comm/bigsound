@@ -42,6 +42,9 @@
 //!   level that reached full scale;
 //! - `named_metadata`: one metadata object read whole, on a connection of
 //!   its own;
+//! - `sound`: BigSound's own state through PipeWire, for the command line
+//!   and the window: its runtime metadata, the node of the device in use,
+//!   and the `bigsound-devices` mirror a change publishes;
 //! - `tone`: the test tones that find which speaker is which, and whether
 //!   an output plays at all.
 
@@ -57,6 +60,7 @@ mod pod;
 mod profile;
 mod route;
 mod runtime;
+mod sound;
 mod tone;
 #[cfg(test)]
 mod xorshift;
@@ -73,6 +77,7 @@ pub use named_metadata::read_metadata;
 pub use profile::Profile;
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
+pub use sound::{Sound, read_runtime, sink_in_use};
 pub use tone::TEST_TONE_NODE;
 
 use std::thread::JoinHandle;

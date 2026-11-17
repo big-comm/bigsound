@@ -134,11 +134,11 @@ fn read_bytes(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, Error> {
 fn check_version(path: &Path, bytes: &[u8], newest: u32) -> Result<(), Error> {
     let version = serde_json::from_slice::<Versioned>(bytes).map_or(0, |file| file.version);
     if version > newest {
-        return Err(Error::Refused(format!(
-            "{} is in version {version} of its format, from a newer BigSound, which this one \
-             (up to version {newest}) does not change",
-            path.display()
-        )));
+        return Err(Error::Newer {
+            path: path.to_path_buf(),
+            version,
+            newest,
+        });
     }
     Ok(())
 }
@@ -150,7 +150,7 @@ impl Files {
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`] when a file is of a newer version than this build
+    /// [`Error::Newer`] when a file is of a newer version than this build
     /// knows; [`Error::Failed`] when one cannot be read: a link, not a
     /// regular file, or past its size limit.
     pub fn read() -> Result<Self, Error> {
@@ -227,7 +227,7 @@ impl Files {
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`] when the preset there is of a newer version than
+    /// [`Error::Newer`] when the preset there is of a newer version than
     /// this build knows; [`Error::Failed`] when it cannot be written.
     pub fn save_preset(&mut self, path: &Path, json: &str) -> Result<(), Error> {
         let before = read_bytes(path, crate::profiles::PROFILE_FILE_LIMIT)?;
@@ -339,12 +339,10 @@ fn lock() -> Result<std::fs::File, Error> {
                 std::thread::sleep(Duration::from_millis(20));
             }
             Err(std::fs::TryLockError::WouldBlock) => {
-                return Err(Error::Failed(format!(
-                    "another program has been changing BigSound's settings for {} s ({} is \
-                     locked); try again",
-                    LOCK_WAIT.as_secs(),
-                    path.display()
-                )))
+                return Err(Error::Busy {
+                    path,
+                    waited: LOCK_WAIT,
+                })
             }
             Err(std::fs::TryLockError::Error(e)) => return Err(failed("locking", &path, e)),
         }
@@ -382,9 +380,9 @@ fn remove_stale_temporaries(dir: &Path) {
 ///
 /// # Errors
 ///
-/// The lock not taken within 5 s, a file of a newer version (see
-/// [`Files::read`]), and the first error of `change`, writing or `publish`;
-/// after one, the files are as they were.
+/// [`Error::Busy`] when the lock is not taken within 5 s, [`Error::Newer`]
+/// for a file of a newer version (see [`Files::read`]), and the first error
+/// of `change`, writing or `publish`; after one, the files are as they were.
 pub fn write<T>(
     change: impl FnOnce(&mut Files) -> Result<T, Error>,
     publish: impl FnOnce(&Files) -> Result<(), Error>,

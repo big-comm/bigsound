@@ -13,6 +13,10 @@
 //!   loaded, with the impulse responses built from them;
 //! - [`metadata`]: the entries the writers render into the
 //!   `bigsound-devices` metadata, and what `processing.lua` publishes;
+//! - [`change`]: every change the command line and the window make, each
+//!   run inside [`state_files::write`];
+//! - [`state`]: what they show, from the files, what `processing.lua`
+//!   tells and the node of the device in use;
 //! - [`faults`]: the plugins' fault files.
 //! - `sofa`, `hrir`, `confine` (private): reading a SOFA file, building
 //!   the Natural and Intense impulse responses from it, and the Landlock
@@ -23,6 +27,7 @@
 //! crate renders, while [`state_files::write`] holds the lock.
 
 pub mod adjustments;
+pub mod change;
 mod confine;
 pub mod controls;
 pub mod faults;
@@ -33,10 +38,12 @@ pub mod metadata;
 pub mod presets;
 pub mod profiles;
 mod sofa;
+pub mod state;
 pub mod state_files;
 
 /// Why a change to BigSound's state, or a file read for one, did not
-/// happen.
+/// happen. The refusals a person can do something about have a variant of
+/// their own, which the window says in its own words.
 #[derive(Debug)]
 pub enum Error {
     /// What was asked for, or the file it names, is not acceptable.
@@ -45,6 +52,29 @@ pub enum Error {
     Failed(String),
     /// As many as are kept are there already.
     LimitsExceeded(String),
+    /// The change needs the device in use, and the system output is no
+    /// sound card or Bluetooth device.
+    NoDevice,
+    /// WirePlumber does not run BigSound's configuration: no metadata of
+    /// BigSound's to read or publish into.
+    NotLoaded,
+    /// The file at `path` is in `version` of its format, past `newest`,
+    /// the last this build knows: it is not changed.
+    Newer {
+        /// The file.
+        path: std::path::PathBuf,
+        /// Its version.
+        version: u32,
+        /// The newest version this build reads.
+        newest: u32,
+    },
+    /// Another program held the lock at `path` for `waited`.
+    Busy {
+        /// The lock file.
+        path: std::path::PathBuf,
+        /// How long the change waited for it.
+        waited: std::time::Duration,
+    },
 }
 
 impl std::fmt::Display for Error {
@@ -53,6 +83,30 @@ impl std::fmt::Display for Error {
             Error::Refused(why) | Error::Failed(why) | Error::LimitsExceeded(why) => {
                 f.write_str(why)
             }
+            Error::NoDevice => f.write_str(
+                "no sound card or Bluetooth device is in use: the system output is something else",
+            ),
+            Error::NotLoaded => f.write_str(
+                "WirePlumber is not running BigSound's configuration, so nothing changed; start \
+                 it or run systemctl --user restart wireplumber.service",
+            ),
+            Error::Newer {
+                path,
+                version,
+                newest,
+            } => write!(
+                f,
+                "{} is in version {version} of its format, from a newer BigSound, which this one \
+                 (up to version {newest}) does not change",
+                path.display()
+            ),
+            Error::Busy { path, waited } => write!(
+                f,
+                "another program has been changing BigSound's settings for {} s ({} is locked); \
+                 try again",
+                waited.as_secs(),
+                path.display()
+            ),
         }
     }
 }

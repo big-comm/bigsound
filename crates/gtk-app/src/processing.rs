@@ -10,9 +10,8 @@ use kind_prompt::KindPrompt;
 use target_tiles::{tile, Targets, Tile};
 
 use crate::audio::Audio;
-use crate::client::{send, Client};
+use crate::client::{send, Client, Command};
 use crate::controls::{quick_row, Controls, Spec};
-use crate::daemon::{Command, State};
 use crate::devices;
 use crate::hearing::Hearing;
 use crate::mixer;
@@ -22,6 +21,7 @@ use crate::silence::{self, ProgramName, Said};
 use crate::targets;
 use crate::{icon_tile, n, tr};
 use bigsound_audio::{Graph, NodeKind};
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -91,12 +91,12 @@ pub struct Processing {
     /// The row into Ajustes avançados, unavailable while Som original plays.
     advanced: adw::ActionRow,
     /// The person picked Escolher and has not chosen a tile yet: the
-    /// daemon still plays Automático's pick.
+    /// device still plays Automático's pick.
     choosing: Cell<bool>,
     /// A preset just imported, whose tile takes the focus once it shows.
     revealing: RefCell<Option<String>>,
     /// The device in use as the graph names it, with its product; the
-    /// daemon's description until a reading has it.
+    /// state's description until a reading has it.
     device_line: RefCell<Option<String>>,
     /// Why there is no sound, as the last reading of the graph said it.
     said: RefCell<Option<Said>>,
@@ -146,7 +146,7 @@ fn off_note() -> adw::PreferencesGroup {
 }
 
 /// Why the settings of a device playing Som original are unavailable: the
-/// daemon refuses to change them.
+/// state refuses to change them.
 pub fn original_note() -> gtk::Box {
     let note = info_note(&tr("This device plays the original sound."));
     note.set_visible(false);
@@ -393,7 +393,7 @@ impl Processing {
         self.status.restore.connect_clicked(move |button| {
             if let Some(page) = weak.upgrade() {
                 let state = page.state.borrow();
-                let command = if state.mode == "auto" {
+                let command = if !state.chosen {
                     Command::Automatic
                 } else {
                     Command::Profile(state.profile.clone())
@@ -432,7 +432,7 @@ impl Processing {
                 return;
             };
             if page.running.get() == Running::NotLoaded {
-                crate::client::restart_wireplumber(&page.client, banner);
+                crate::client::restart_wireplumber(banner);
                 return;
             }
             let enabled = page.state.borrow().enabled;
@@ -458,7 +458,7 @@ impl Processing {
             page.targets
                 .stack
                 .set_visible_child_name(if choose { "escolher" } else { "auto" });
-            if !choose && page.state.borrow().mode != "auto" {
+            if !choose && page.state.borrow().chosen {
                 send(&page.client, mode, Command::Automatic);
             }
         });
@@ -512,7 +512,7 @@ impl Processing {
         };
         let state = self.state.borrow();
         let in_use = tile.profile == state.profile;
-        if in_use && (!activated || state.mode == "escolher") {
+        if in_use && (!activated || state.chosen) {
             return;
         }
         if !in_use && activated {
@@ -592,7 +592,7 @@ impl Processing {
 
     /// The device in use of `state` as the person calls it, the one name
     /// every page shows it by: the graph's "Alto-falantes · Realtek
-    /// ALC257", else the daemon's description until a reading has it.
+    /// ALC257", else the state's description until a reading has it.
     pub fn device_name(&self, state: &State) -> String {
         self.device_line
             .borrow()
@@ -622,7 +622,7 @@ impl Processing {
         self.settings.set_sensitive(state.enabled && device_known);
         self.quick.set_visible(state.enabled);
         self.more.set_visible(state.enabled);
-        // The daemon refuses every write but the choice of optimization
+        // BigSound refuses every write but the choice of optimization
         // while the device plays Som original.
         let original = state.profile == targets::ORIGINAL;
         self.original_note
@@ -646,10 +646,6 @@ impl Processing {
     /// that failed, and the action that fixes it.
     fn show_banner(&self, state: &State, running: Running) {
         let problem = match running {
-            Running::Failed => Some((
-                tr("Processing could not be applied. The sound plays without BigSound's adjustments."),
-                tr("Reload"),
-            )),
             Running::NotLoaded => Some((
                 tr("WirePlumber has not loaded BigSound's configuration, so no device is processed."),
                 tr("Restart WirePlumber"),
@@ -729,11 +725,7 @@ impl Processing {
         set_class(&self.status.list, "idle", running != Running::Live);
         set_class(&self.status.list, "fault", running.blocked());
         self.show_device(state);
-        let detail = match running {
-            Running::Failed => Some(state.pipewire_error.as_str()),
-            Running::NotLoaded => Some(crate::daemon::RESTART_WIREPLUMBER),
-            _ => None,
-        };
+        let detail = (running == Running::NotLoaded).then_some(crate::daemon::RESTART_WIREPLUMBER);
         self.status.detail.set_visible(detail.is_some());
         self.status.detail.set_text(detail.unwrap_or_default());
         set_class(
@@ -771,7 +763,7 @@ impl Processing {
         if self.state.borrow().device != state.device {
             self.choosing.set(false);
         }
-        let choose = state.mode == "escolher" || self.choosing.get();
+        let choose = state.chosen || self.choosing.get();
         self.targets
             .mode
             .set_active_name(Some(if choose { "escolher" } else { "auto" }));
@@ -840,7 +832,7 @@ impl Processing {
     }
 
     /// Show Escolher with the tile of preset `name`, just imported, focused
-    /// once the daemon's state lists it.
+    /// once the state lists it.
     pub fn reveal_preset(&self, name: &str) {
         self.choosing.set(true);
         let updating = self.updating.replace(true);

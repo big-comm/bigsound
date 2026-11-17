@@ -208,6 +208,7 @@ dependencies = [
  "big-loud",
  "big-space",
  "bigsound-audio",
+ "bigsound-core",
  "gettext-rs",
  "gtk4",
  "libadwaita",
@@ -221,6 +222,7 @@ dependencies = [
 name = "bigsound-audio"
 version = "0.7.3"
 dependencies = [
+ "bigsound-core",
  "flume",
  "log",
  "pipewire",
@@ -235,7 +237,6 @@ dependencies = [
  "bigsound-audio",
  "bigsound-core",
  "clap",
- "flume",
  "ladspa-wrapper",
  "libc",
  "serde",

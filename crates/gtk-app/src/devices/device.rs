@@ -4,8 +4,8 @@
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
+use crate::client::{Command, HEADPHONE};
 use crate::controls::{self, number_label, typed_number, Unit};
-use crate::daemon::{Command, State, HEADPHONE};
 use crate::hearing::{tone_on, Hearing};
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon, Naming};
@@ -14,6 +14,7 @@ use crate::tr;
 use bigsound_audio::{
     AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
 };
+use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -104,7 +105,7 @@ pub(super) struct Device {
     pub(super) more: gtk::ToggleButton,
     more_icon: gtk::Image,
     pub(super) node: Rc<Cell<GlobalId>>,
-    /// The node's name, which the daemon's prompt names.
+    /// The node's name, which BigSound's question names.
     node_name: RefCell<String>,
     /// The card and the socket in use, for the writes of ⌄.
     socket: Cell<Option<(GlobalId, i32)>>,
@@ -259,7 +260,7 @@ fn more_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Image) {
 }
 
 /// Whether `node` is the output in use playing Som original, as the
-/// daemon's `state` says: it does only of the device in use.
+/// `state` says: it does only of the device in use.
 fn plays_original(node: &Node, in_use: bool, state: &State) -> bool {
     in_use && state.profile == ORIGINAL && state.device == node.name
 }
@@ -619,7 +620,7 @@ impl Device {
         }
     }
 
-    /// Optimize for headphones and Dismiss answer the daemon's question.
+    /// Optimize for headphones and Dismiss answer BigSound's question.
     fn connect_prompt(self: &Rc<Self>, page: &Rc<Devices>) {
         let Some((_, optimize, dismiss)) = &self.prompt else {
             return;
@@ -701,7 +702,7 @@ impl Device {
     }
 
     /// Show `node` as `graph` has it; `in_use` marks the default device,
-    /// which the daemon's `state` describes.
+    /// which BigSound's `state` describes.
     pub(super) fn show(&self, graph: &Graph, node: &Node, in_use: bool, state: &State) {
         let asks = state.asks_headphones && state.device == node.name;
         self.updating.set(true);
@@ -719,7 +720,7 @@ impl Device {
             self.radio.set_active(in_use);
         }
         self.strip.tag.set_visible(in_use);
-        // The daemon says which profile only of the device in use.
+        // The state says which profile only of the device in use.
         let original = plays_original(node, in_use, state);
         self.strip.tag.set_text(&if original {
             tr("In use · Original sound")
@@ -836,7 +837,7 @@ impl Device {
             )]);
     }
 
-    /// "Parece um fone?" while the daemon `asks` it about this output.
+    /// "Parece um fone?" while BigSound `asks` it about this output.
     fn show_prompt(&self, asks: bool, naming: &Naming) {
         let Some((ask, optimize, dismiss)) = &self.prompt else {
             return;
@@ -890,7 +891,7 @@ mod tests {
     }
 
     /// Which strips take "Alto demais". Oracle: plan v2, inputs and Som
-    /// original outputs only, the daemon's profile being that of the device
+    /// original outputs only, the state's profile being that of the device
     /// in use.
     #[test]
     fn clip_mark_on_inputs_and_original() {

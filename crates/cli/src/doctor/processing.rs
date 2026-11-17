@@ -4,7 +4,7 @@
 
 use super::mismatches::{mismatches, Judgment};
 use super::{printable, Report};
-use crate::state::State;
+use bigsound_core::state::State;
 use serde_json::json;
 
 /// Whether output `node_name` is playing, as `pw-dump` shows its node.

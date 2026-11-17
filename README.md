@@ -108,7 +108,7 @@ Os guias descrevem cada parte em detalhe:
 
 ## Ajuda
 
-Se o som não muda, ou a janela diz que o serviço está indisponível, siga o
+Se o som não muda, ou a janela não lê as configurações do BigSound, siga o
 [guia de diagnóstico](docs/usuario/diagnostico.md).
 
 Para relatar um problema, abra uma issue em

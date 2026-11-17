@@ -1,0 +1,517 @@
+//! Every change the command line and the window make to the person's
+//! state. Each function changes [`Files`] as they were read under the lock,
+//! given the profiles there and `runtime`, the entries of the
+//! [`METADATA`](crate::metadata::METADATA) metadata as read when acting
+//! (`None` while WirePlumber does not run BigSound's configuration): the
+//! caller runs it inside [`crate::state_files::write`] and publishes the
+//! mirror it leaves (see [`crate::metadata::mirror_writes`]).
+
+// allow-noisy-log: a head model that cannot play is said on stderr.
+
+use crate::adjustments::{valid_output_name, Output};
+use crate::controls::{control_value, depth_controls, with_defaults, DEPTH};
+use crate::head_model::{HeadModel, Hrtf};
+use crate::metadata::{Entries, Listening};
+use crate::presets::{
+    after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file, unique_name,
+    PRESETS_LIMIT,
+};
+use crate::profiles::{adjustment, playing, Profile, ORIGINAL, PROFILE_VERSION};
+use crate::state_files::{read_bounded, user_profiles_dir, Files};
+use crate::{heads, Error};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+/// Every profile by name, bundled ones and user presets (see
+/// [`crate::profiles::load_profiles`]).
+pub type Profiles = HashMap<String, Profile>;
+
+/// What the device in use plays.
+#[derive(Clone, Debug)]
+pub struct Playing {
+    /// Its key, as `listening` names it and the files remember it.
+    pub key: String,
+    /// The profile it plays, with every control and the head model as it
+    /// plays them.
+    pub profile: Profile,
+    /// The person chose `profile`; `false` while it plays what Automático
+    /// picks.
+    pub chosen: bool,
+}
+
+/// What the device `listening` tells of plays, as `files` remember it (see
+/// [`playing`]); `None` without one.
+pub fn playing_now(
+    files: &Files,
+    profiles: &Profiles,
+    listening: Option<&Listening>,
+) -> Option<Playing> {
+    let listening = listening?;
+    let entry = files.adjustments.get(&listening.key);
+    let (mut profile, chosen) = playing(profiles, entry, listening.automatic.as_deref())?;
+    profile.params = with_defaults(&profile.params);
+    Some(Playing {
+        key: listening.key.clone(),
+        profile,
+        chosen,
+    })
+}
+
+/// What the device in use plays, or why there is none to change:
+/// [`Error::NotLoaded`] without BigSound's runtime metadata,
+/// [`Error::NoDevice`] while it tells of no device.
+///
+/// # Errors
+///
+/// Those above.
+pub fn in_use(
+    files: &Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+) -> Result<Playing, Error> {
+    let runtime = runtime.ok_or(Error::NotLoaded)?;
+    playing_now(files, profiles, Listening::told(runtime).as_ref()).ok_or(Error::NoDevice)
+}
+
+/// `model`, or the first model when it is a SOFA file whose sets are not
+/// built: only the daemon builds them. What a device's entry plays.
+pub fn playable(model: &HeadModel) -> HeadModel {
+    match model {
+        HeadModel::Own { sofa } if !heads::has_sets(&sofa.sha256) => {
+            eprintln!(
+                "bigsound: head model '{}' has no impulse responses built yet; its device plays \
+                 the first model until its SOFA file is loaded again in the BigSound window",
+                sofa.name
+            );
+            HeadModel::default()
+        }
+        model => model.clone(),
+    }
+}
+
+/// Remember that the device in use plays `played`, chosen or not.
+fn remember(
+    files: &mut Files,
+    profiles: &Profiles,
+    key: &str,
+    played: &Profile,
+    chosen: bool,
+) -> Result<(), Error> {
+    let base = profiles
+        .get(&played.name)
+        .ok_or_else(|| Error::Failed(format!("profile '{}' is gone", played.name)))?;
+    files
+        .adjustments
+        .remember(adjustment(key, played, base, chosen));
+    Ok(())
+}
+
+/// Refuse a change of the controls, head model or a preset of them while
+/// `now` plays Som original, which has nothing to adjust.
+fn check_tunable(now: &Playing, what: &str) -> Result<(), Error> {
+    if now.profile.name == ORIGINAL {
+        return Err(Error::Refused(format!(
+            "the device in use plays the original sound (Som original), which has {what}; \
+             choose another optimization first"
+        )));
+    }
+    Ok(())
+}
+
+/// Turn processing on or off.
+pub fn set_enabled(files: &mut Files, enabled: bool) {
+    files.enabled = enabled;
+}
+
+/// What `now` plays once control `name` (or the depth alias) is `value`.
+///
+/// # Errors
+///
+/// [`Error::Refused`] in Som original, and for an unknown control or a
+/// value outside its range.
+pub fn tuned(now: &Playing, name: &str, value: f64) -> Result<Profile, Error> {
+    check_tunable(now, "nothing to adjust")?;
+    let controls = if name == DEPTH {
+        depth_controls(value, &now.profile.params).ok_or_else(|| {
+            Error::Refused("depth is 0 (off), 1 (Suave), 2 (Natural) or 3 (Intensa)".into())
+        })?
+    } else {
+        let value = control_value(name, value).ok_or_else(|| {
+            Error::Refused(format!(
+                "unknown parameter or value outside its finite range: '{name}'"
+            ))
+        })?;
+        HashMap::from([(name.to_string(), value)])
+    };
+    let mut played = now.profile.clone();
+    played.params.extend(controls);
+    Ok(played)
+}
+
+/// Set each control of `controls` in order (`depth` included) on the
+/// device in use; an angle loads its graph again.
+///
+/// # Errors
+///
+/// Those of [`in_use`] and [`tuned`].
+pub fn set_controls(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    controls: &[(&str, f64)],
+) -> Result<(), Error> {
+    let mut now = in_use(files, profiles, runtime)?;
+    for (name, value) in controls {
+        now.profile = tuned(&now, name, *value)?;
+    }
+    remember(files, profiles, &now.key, &now.profile, now.chosen)
+}
+
+/// Head model `id`, which must have its impulse responses built.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for an id that names no model, or a SOFA file whose
+/// sets are not built.
+pub fn head_model(id: &str) -> Result<HeadModel, Error> {
+    let model = HeadModel::from_id(id).ok_or_else(|| {
+        Error::Refused(format!(
+            "a head model is \"Neumann KU100\", \"KEMAR\" or a SOFA file loaded, not '{id}'"
+        ))
+    })?;
+    if let HeadModel::Own { sofa } = &model {
+        if !heads::has_sets(&sofa.sha256) {
+            return Err(Error::Refused(format!(
+                "head model '{}' has no impulse responses built yet; load its SOFA file again \
+                 in the BigSound window, which builds them",
+                sofa.name
+            )));
+        }
+    }
+    Ok(model)
+}
+
+/// Play head model `model` (see [`head_model`]) on the device in use; its
+/// graph loads again.
+///
+/// # Errors
+///
+/// Those of [`in_use`], and [`Error::Refused`] in Som original.
+pub fn set_head_model(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    model: HeadModel,
+) -> Result<(), Error> {
+    let now = in_use(files, profiles, runtime)?;
+    check_tunable(&now, "nothing to adjust")?;
+    let mut played = now.profile;
+    played.hrtf.model = model;
+    remember(files, profiles, &now.key, &played, now.chosen)
+}
+
+/// Play profile `name` on the device in use, as the person's choice.
+///
+/// # Errors
+///
+/// Those of [`in_use`], and [`Error::Refused`] for a profile that is not
+/// there.
+pub fn apply_profile(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    name: &str,
+) -> Result<(), Error> {
+    let now = in_use(files, profiles, runtime)?;
+    let mut played = profiles
+        .get(name)
+        .cloned()
+        .ok_or_else(|| Error::Refused(format!("no such profile '{name}'")))?;
+    played.params = with_defaults(&played.params);
+    remember(files, profiles, &now.key, &played, true)
+}
+
+/// The device in use plays what Automático picks, without the controls
+/// changed on it.
+///
+/// # Errors
+///
+/// Those of [`in_use`], and [`Error::Failed`] while `processing.lua` names
+/// no pick, or names one that is gone.
+pub fn use_automatic(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+) -> Result<(), Error> {
+    let now = in_use(files, profiles, runtime)?;
+    let listening = runtime.and_then(Listening::told);
+    let automatic = listening.and_then(|told| told.automatic).ok_or_else(|| {
+        Error::Failed(
+            "BigSound's WirePlumber script has not picked a profile for the device in use; \
+             is its configuration loaded?"
+                .into(),
+        )
+    })?;
+    let mut played = profiles
+        .get(&automatic)
+        .cloned()
+        .ok_or_else(|| Error::Failed(format!("profile '{automatic}' is gone")))?;
+    played.params = with_defaults(&played.params);
+    remember(files, profiles, &now.key, &played, false)
+}
+
+/// Record what the person said of output `device`.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a name that is no output's.
+pub fn answer(
+    files: &mut Files,
+    device: &str,
+    answer: impl FnOnce(&mut Output),
+) -> Result<(), Error> {
+    if !valid_output_name(device) {
+        return Err(Error::Refused(
+            "an output name is 1 to 256 bytes without control characters".into(),
+        ));
+    }
+    let mut output = files.adjustments.output(device);
+    answer(&mut output);
+    files.adjustments.set_output(output);
+    Ok(())
+}
+
+/// User preset `name` and its file, or why there is none.
+fn preset(profiles: &Profiles, name: &str) -> Result<(Profile, PathBuf), Error> {
+    match profiles.get(name) {
+        Some(
+            profile @ Profile {
+                preset: Some(path), ..
+            },
+        ) => Ok((profile.clone(), path.clone())),
+        Some(_) => Err(Error::Refused(format!(
+            "'{name}' is a bundled profile, not a user preset"
+        ))),
+        None => Err(Error::Refused(format!("no user preset '{name}'"))),
+    }
+}
+
+/// A file for a new preset `name`, within the number kept.
+fn new_preset(profiles: &Profiles, name: &str) -> Result<PathBuf, Error> {
+    let presets = profiles.values().filter(|profile| profile.preset.is_some());
+    if presets.count() >= PRESETS_LIMIT {
+        return Err(Error::LimitsExceeded(format!(
+            "at most {PRESETS_LIMIT} presets are kept"
+        )));
+    }
+    let dir = user_profiles_dir();
+    new_preset_path(&dir, name)
+        .map_err(|e| Error::Failed(format!("listing {}: {e}", dir.display())))
+}
+
+/// Write `profile` as a user preset at `path`.
+fn save_preset(files: &mut Files, profile: &Profile, path: &Path) -> Result<(), Error> {
+    let json = serde_json::to_string_pretty(profile).map_err(|e| Error::Failed(e.to_string()))?;
+    files.save_preset(path, &json)
+}
+
+/// The controls and head model the device in use plays, as a preset named
+/// `name` whose base is the target of the profile in use, else of
+/// Automático's pick.
+fn snapshot(
+    now: &Playing,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    name: &str,
+) -> Result<Profile, Error> {
+    check_tunable(now, "no settings to save")?;
+    let automatic = runtime
+        .and_then(Listening::told)
+        .and_then(|told| told.automatic);
+    let base = [Some(now.profile.name.as_str()), automatic.as_deref()]
+        .into_iter()
+        .flatten()
+        .find_map(|name| profiles.get(name)?.base)
+        .ok_or_else(|| Error::Failed("the profile in use names no target to save".into()))?;
+    Ok(Profile {
+        name: name.to_string(),
+        description: "User-saved profile".to_string(),
+        base: Some(base),
+        params: now.profile.params.clone(),
+        hrtf: Hrtf {
+            model: now.profile.hrtf.model.clone(),
+        },
+        version: PROFILE_VERSION,
+        preset: None,
+    })
+}
+
+/// Save the settings in use as user preset `name`, over the preset of that
+/// name if there is one.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a name a preset cannot take, a bundled profile's
+/// name and in Som original; those of [`in_use`]; the limit of presets
+/// kept; and writing the file.
+pub fn save_profile(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    name: &str,
+) -> Result<(), Error> {
+    check_preset_name(name)?;
+    let now = in_use(files, profiles, runtime)?;
+    let path = if profiles.contains_key(name) {
+        preset(profiles, name)?.1
+    } else {
+        new_preset(profiles, name)?
+    };
+    let profile = snapshot(&now, profiles, runtime, name)?;
+    save_preset(files, &profile, &path)
+}
+
+/// Rename user preset `old` in its own file; the devices that play it
+/// follow.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a name a preset cannot take, one a profile has,
+/// and an `old` that is no user preset; writing the file.
+pub fn rename_profile(
+    files: &mut Files,
+    profiles: &Profiles,
+    old: &str,
+    new: &str,
+) -> Result<(), Error> {
+    check_preset_name(new)?;
+    let (mut profile, path) = preset(profiles, old)?;
+    if old == new {
+        return Ok(());
+    }
+    if profiles.contains_key(new) {
+        return Err(Error::Refused(format!("a profile named '{new}' exists")));
+    }
+    profile.name = new.to_string();
+    save_preset(files, &profile, &path)?;
+    files.adjustments.rename_profile(old, new);
+    Ok(())
+}
+
+/// What a preset file brings.
+#[derive(Debug)]
+pub enum Imported {
+    /// A profile to add (see [`import_profile`]), its SOFA file the one
+    /// loaded here of the same content.
+    Profile(Profile),
+    /// A profile that plays this SOFA file, not loaded here: only the
+    /// daemon loads one.
+    Unloaded(heads::Sofa),
+}
+
+/// What preset file `json` brings.
+///
+/// # Errors
+///
+/// [`Error::Refused`] when `json` is no preset (see [`parse_preset`]).
+pub fn imported_profile(json: &str) -> Result<Imported, Error> {
+    let (mut profile, _) = parse_preset(json).map_err(Error::Refused)?;
+    if let HeadModel::Own { sofa } = &profile.hrtf.model {
+        let Some(stored) = heads::find(&sofa.sha256) else {
+            return Ok(Imported::Unloaded(sofa.clone()));
+        };
+        profile.hrtf.model = HeadModel::Own { sofa: stored };
+    }
+    Ok(Imported::Profile(profile))
+}
+
+/// Add `profile` (see [`imported_profile`]) as a user preset, under its
+/// name or the first free `name (2)`, `name (3)`...; the name it took.
+///
+/// # Errors
+///
+/// The limit of presets kept, and writing the file.
+pub fn import_profile(
+    files: &mut Files,
+    profiles: &Profiles,
+    mut profile: Profile,
+) -> Result<String, Error> {
+    profile.name = unique_name(&profile.name, |name| profiles.contains_key(name));
+    let path = new_preset(profiles, &profile.name)?;
+    save_preset(files, &profile, &path)?;
+    Ok(profile.name)
+}
+
+/// Remove user preset `name`. When the device in use plays it, the device
+/// first takes what [`after_deleting`] picks, in the same change.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a name that is no user preset; removing the file.
+pub fn delete_profile(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    name: &str,
+) -> Result<(), Error> {
+    let (preset, path) = preset(profiles, name)?;
+    let listening = runtime.and_then(Listening::told);
+    let now = playing_now(files, profiles, listening.as_ref());
+    if let Some(now) = now.filter(|now| now.profile.name == name) {
+        let automatic = listening
+            .as_ref()
+            .and_then(|told| told.automatic.as_deref());
+        let (mut next, chosen) = after_deleting(profiles, &preset, automatic.unwrap_or(""))
+            .ok_or_else(|| Error::Failed("no profile is left to play instead".into()))?;
+        next.params = with_defaults(&next.params);
+        remember(files, profiles, &now.key, &next, chosen)?;
+    }
+    files.remove_preset(&path)
+}
+
+/// The preset file of profile `name`, its SOFA file included.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a profile that is not there; reading its SOFA
+/// file.
+pub fn export_profile(profiles: &Profiles, name: &str) -> Result<String, Error> {
+    let profile = profiles
+        .get(name)
+        .ok_or_else(|| Error::Refused(format!("no such profile '{name}'")))?;
+    preset_text(profile)
+}
+
+/// The preset file of the settings in use, named `preset_name`, its SOFA
+/// file included.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a name a preset cannot take and in Som original;
+/// those of [`in_use`]; reading the SOFA file.
+pub fn export_current(
+    files: &Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    preset_name: &str,
+) -> Result<String, Error> {
+    check_preset_name(preset_name)?;
+    let now = in_use(files, profiles, runtime)?;
+    preset_text(&snapshot(&now, profiles, runtime, preset_name)?)
+}
+
+/// The preset file of `profile`, with the SOFA file of its head model.
+fn preset_text(profile: &Profile) -> Result<String, Error> {
+    let sofa_file =
+        match &profile.hrtf.model {
+            HeadModel::Own { sofa } => {
+                let opened = heads::open(&sofa.sha256);
+                let bytes = opened.and_then(|file| read_bounded(file, heads::FILE_LIMIT));
+                Some(bytes.map_err(|e| {
+                    Error::Failed(format!("reading head model {}: {e}", sofa.sha256))
+                })?)
+            }
+            HeadModel::Bundled(_) => None,
+        };
+    preset_file(profile, sofa_file.as_deref()).map_err(|e| Error::Failed(e.to_string()))
+}

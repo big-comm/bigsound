@@ -11,10 +11,10 @@
 //! check found a problem, 1 when one did. One run gives both: the text
 //! report is the header's two lines and each check's line, rebuilt here as
 //! the doctor prints them.
-use crate::client::Client;
-use crate::daemon::{Command, State};
+use crate::client::{Client, Command};
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -385,7 +385,7 @@ impl View {
 struct Report {
     view: View,
     client: Weak<Client>,
-    /// The daemon's state the window shows, which Recarregar keeps on or off.
+    /// The state the window shows, which Recarregar keeps on or off.
     shown: Weak<RefCell<State>>,
     /// The doctor running and the task that waits for it.
     running: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,

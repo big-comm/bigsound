@@ -1,14 +1,14 @@
 //! Abertura and Altura, the angle of the virtual speakers: sliders that
-//! stop only at the angles of the grid the daemon plays. An angle chooses
+//! stop only at the angles of the grid BigSound plays. An angle chooses
 //! the impulse responses the device's graph loads, so a change reloads the
 //! graph and the sound pauses for about a second. The slider applies its
 //! angle once let go, or once keys or a screen reader stop moving it, and
-//! shows it loading while the daemon takes the new angle.
-use crate::client::Client;
+//! shows it loading while BigSound takes the new angle.
+use crate::client::{Client, Command};
 use crate::controls::{number, slider_row, Unit};
-use crate::daemon::{Command, State};
 use crate::{mixer, tr};
 use big_bass::control::hrtf;
+use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -52,9 +52,9 @@ pub struct Angle {
     scale: gtk::Scale,
     value: gtk::Label,
     spinner: adw::Spinner,
-    /// The angle the daemon holds.
+    /// The angle the files hold.
     applied: Cell<f64>,
-    /// A write of this angle is on its way to the daemon.
+    /// A write of this angle is on its way to the files.
     writing: Cell<bool>,
     /// The wait after a key or a screen reader moved the slider.
     settle: RefCell<Option<glib::SourceId>>,
@@ -180,7 +180,7 @@ impl Angle {
         }
     }
 
-    /// Have the daemon play the angle the slider is at, one write at a
+    /// Play the angle the slider is at, one write at a
     /// time; a move made while one runs follows it.
     fn apply(self: &Rc<Self>) {
         let wanted = self.angle();

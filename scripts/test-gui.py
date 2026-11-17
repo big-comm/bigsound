@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Capture the real GTK pages with a private PipeWire session and daemon.
+"""Capture the real GTK pages with a private PipeWire session.
 
 Runs inside a hidden Wayland session at least 1200x1000 logical pixels, with
 a private compositor, session bus and accessibility bus; docs/VALIDATION.md
 (Native high-resolution GUI captures) says how to start one. The harness
-adds test-routing.py's private audio session, XDG directories and the
-BigSound daemon, so nothing reaches the person's display or audio.
+adds test-routing.py's private audio session and XDG directories, so nothing
+reaches the person's display or audio. The window runs without the BigSound
+daemon first, then with it beside, for Voz and SOFA files.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -616,7 +618,8 @@ def prepare(source, target, work, theme):
 
 
 def start_app(gui, source, work):
-    """Audio with three fake sound cards, the daemon and the window; returns the daemon and the app."""
+    """Audio with three fake sound cards and the window, without the daemon;
+    returns the app."""
     session, run = gui.session, gui.run
     session.start_audio()
     # Sound cards with profiles and sockets: an internal card, a
@@ -630,16 +633,15 @@ def start_app(gui, source, work):
     # WirePlumber takes the default only once its metadata exists.
     wait_for(lambda: run(['pactl', 'set-default-sink', SINK]) == '', 'default output')
     wait_for(lambda: run(['pactl', 'set-default-source', SOURCE]) == '', 'default input')
-    daemon = session.start([str(session.target / 'bigsound-daemon')], 'daemon')
-    wait_for(lambda: session.call(str(session.target / 'bigsound'), 'list').returncode == 0, 'audio daemon')
+    wait_for(lambda: 'listening' in session.metadata(), 'BigSound\'s WirePlumber script')
     gui.cli('profile', 'apply', 'BigSound')
     app = session.start([str(session.target / 'bigsound-app')], 'app')
     wait_for(lambda: run(['gapplication', 'action', APP_ID, 'processing-view']) == '', 'GTK window')
     time.sleep(2)
-    return daemon, app
+    return app
 
 
-def processing_pages(gui, work):
+def processing_pages(gui):
     """Qualidade do som, Ajustes avançados with its head models,
     Equalizador and a chosen profile; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
@@ -670,6 +672,28 @@ def processing_pages(gui, work):
     wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
     cli('head-model', 'Neumann KU100')
     wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown')
+    view('equalizer-view')
+    assert accessible('Voltar ao padrão', 'button'), 'Voltar ao padrão on the equalizer'
+    captures.append(shot('equalizer'))
+    view('processing-view')
+    cli('profile', 'apply', 'Laptop Speaker')
+    time.sleep(3)
+    captures.append(shot('profile'))
+    # Names are text, not Pango markup.
+    cli('profile', 'save', 'Rock & Roll')
+    cli('profile', 'apply', 'Rock & Roll')
+    wait_for(lambda: any(accessibles('Rock & Roll', 'label')), 'a preset name with an ampersand')
+    cli('profile', 'apply', 'BigSound')
+    cli('profile', 'delete', 'Rock & Roll')
+    time.sleep(1)
+    return captures
+
+
+def sofa_model(gui, work):
+    """A SOFA file loaded through the daemon, which builds its impulse
+    responses, is a head model of its own."""
+    cli, view = gui.cli, gui.view
+    view('advanced-view')
     # A SOFA file loaded is a model of its own, here SADIE II D2 when
     # BIGSOUND_SADIE_DIR holds it (36 MB, not in the repository).
     d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
@@ -686,21 +710,6 @@ def processing_pages(gui, work):
     else:
         print('SOFA model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa',
               flush=True)
-    view('equalizer-view')
-    assert accessible('Voltar ao padrão', 'button'), 'Voltar ao padrão on the equalizer'
-    captures.append(shot('equalizer'))
-    view('processing-view')
-    cli('profile', 'apply', 'Laptop Speaker')
-    time.sleep(3)
-    captures.append(shot('profile'))
-    # Names are text, not Pango markup.
-    cli('profile', 'save', 'Rock & Roll')
-    cli('profile', 'apply', 'Rock & Roll')
-    wait_for(lambda: any(accessibles('Rock & Roll', 'label')), 'a preset name with an ampersand')
-    cli('profile', 'apply', 'BigSound')
-    cli('profile', 'delete', 'Rock & Roll')
-    time.sleep(1)
-    return captures
 
 
 def som_original(gui):
@@ -938,6 +947,156 @@ def depth_controls(gui):
     return captures
 
 
+def mirror(gui):
+    """The `bigsound-devices` entries as pw-dump shows them, and the entry of
+    the speakers in use, parsed: its writers give it no JSON type."""
+    entries = gui.session.metadata('bigsound-devices')
+    entry = next((value for key, value in entries.items() if key.startswith(f'device.{SINK}')), None)
+    return entries, json.loads(entry) if isinstance(entry, str) else entry
+
+
+def files(work):
+    """What the files under ~/.config/bigsound hold: on/off, the speakers'
+    adjustment and the presets by name."""
+    config = work / 'config/bigsound'
+    enabled = config / 'enabled'
+    controls = config / 'device-controls.json'
+    adjusted = json.loads(controls.read_text(encoding='utf-8')) if controls.exists() else {}
+    speakers = next((device for device in adjusted.get('devices', [])
+                     if device.get('device', '').startswith(SINK)), {})
+    presets = {json.loads(path.read_text(encoding='utf-8'))['name']: path.name
+               for path in (config / 'profiles').glob('99-user-*.json')}
+    return {
+        'enabled': not enabled.exists() or enabled.read_text(encoding='utf-8').strip() != '0',
+        'speakers': speakers,
+        'presets': presets,
+    }
+
+
+def set_text(name, text):
+    """Type `text` into the field `name` as a screen reader does."""
+    field = wait_for(lambda: accessible(name, 'text'), name)
+    editable = field.get_editable_text_iface()
+    assert editable.set_text_contents(text), name
+
+
+def window_changes(gui, work):
+    """With the daemon never started, the window changes BigSound as the
+    command does: a slider drag reaches the speakers' entry in the mirror
+    at once and the files once it rests, one revision for the whole drag;
+    a preset is saved and played, renamed and deleted; processing turns off
+    and on; a change the command makes shows in the window. The files and
+    pw-dump's bigsound-devices are the oracle. Returns the captures."""
+    cli, view = gui.cli, gui.view
+    view('processing-view')
+    wait_for(lambda: sensitive('Grave', 'slider'), 'the bass slider')
+    start_revision = int(mirror(gui)[0].get('revision', 0))
+    bass = accessible('Grave', 'slider').get_value_iface()
+    for value in range(20, 37):
+        bass.set_current_value(value)
+        time.sleep(.03)
+    started = time.monotonic()
+    bass.set_current_value(37)
+    wait_for(lambda: mirror(gui)[1]['params']['bigbass_l:mix'] == .37, 'the drag in the mirror', seconds=5)
+    in_mirror = time.monotonic() - started
+    wait_for(lambda: all(abs(control - .37) < 1e-6 for name, control in routing.controls_of(next(
+        o for o in gui.session.node_objects() if o['info']['props'].get('node.name') == SINK)).items()
+        if name.startswith('bigbass_') and name.endswith(':mix')), 'the drag in the speakers\' Props', seconds=5)
+    in_props = time.monotonic() - started
+    wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .37, 'the drag in the files')
+    assert int(mirror(gui)[0]['revision']) == start_revision + 1, ('one write for the drag', mirror(gui)[0])
+    assert float(cli('get', 'bigbass:mix')) == .37
+    print(json.dumps({'drag_last_step': {'mirror_s': round(in_mirror, 3), 'props_s': round(in_props, 3)}}),
+          flush=True)
+
+    # A preset of the settings in use, saved and played.
+    press('Salvar como preset…', 'button')
+    set_text('Nome do preset', 'Meu teste')
+    press('Salvar', 'button')
+    wait_for(lambda: 'Meu teste' in files(work)['presets']
+             and files(work)['speakers'].get('profile') == 'Meu teste'
+             and mirror(gui)[1].get('chosen') is True, 'the preset saved and played')
+    assert 'profile: Meu teste' in cli('status')
+    captures = [gui.shot('processing-preset')]
+    press('Opções de Meu teste', 'toggle button')
+    press('Renomear…', 'button')
+    set_text('Nome do preset', 'Meu som')
+    press('Renomear', 'button')
+    wait_for(lambda: list(files(work)['presets']) == ['Meu som']
+             and files(work)['speakers'].get('profile') == 'Meu som', 'the preset renamed')
+    press('Opções de Meu som', 'toggle button')
+    press('Excluir', 'button')
+    wait_for(lambda: accessible('Excluir “Meu som”?', 'label'), 'the question before deleting')
+    revision = int(mirror(gui)[0]['revision'])
+    press('Excluir', 'button')
+    wait_for(lambda: not files(work)['presets'] and int(mirror(gui)[0]['revision']) > revision, 'the preset deleted')
+    assert 'Meu som' not in cli('profile', 'list').splitlines()
+
+    # Another optimization, chosen in the window: the device plays one the
+    # person chose, so Escolher shows.
+    tile = wait_for(lambda: next(node for role in ('list item', 'grid cell', 'table cell')
+                                 for node in accessibles('Fones de ouvido', role)), 'the headphones tile')
+    click(tile)
+    wait_for(lambda: files(work)['speakers'].get('profile') == 'Headphones'
+             and mirror(gui)[1].get('chosen') is True, 'Headphones chosen in the window')
+
+    # Processing off and on.
+    press('Processar o áudio', 'switch')
+    wait_for(lambda: not files(work)['enabled'] and str(mirror(gui)[0]['enabled']).lower() == 'false',
+             'processing off')
+    press('Processar o áudio', 'switch')
+    wait_for(lambda: files(work)['enabled'] and str(mirror(gui)[0]['enabled']).lower() == 'true', 'processing on')
+
+    # The command's change, followed through the revision.
+    cli('profile', 'apply', 'BigSound')
+    cli('set', 'bigbass:mix', '0.62')
+    wait_for(lambda: round(accessible('Grave', 'slider').get_value_iface().get_current_value(), 6) == 62,
+             'the command\'s change in the window')
+    return captures
+
+
+def refusal(gui, work):
+    """Another program holds the files' lock: a change from the window waits
+    for it, then says so in an alert, and nothing changed in the files or the
+    mirror. Returns the capture of the alert."""
+    lock = work / 'config/bigsound/.lock'
+    before = files(work), mirror(gui)[0]
+    with lock.open('a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        press('Processar o áudio', 'switch')
+        said = 'Outro programa está alterando as configurações do BigSound há 5 segundos, então nada mudou. Tente de novo.'
+        wait_for(lambda: accessible(said, 'label'), 'the refusal said')
+        captures = [gui.shot('refusal-locked')]
+        assert (files(work), mirror(gui)[0]) == before, 'nothing changed under another program\'s lock'
+    press('Fechar', 'button')
+    switch = accessible('Processar o áudio', 'switch')
+    wait_for(lambda: switch.get_state_set().contains(Atspi.StateType.CHECKED), 'the switch back on')
+    assert (files(work), mirror(gui)[0]) == before
+    return captures
+
+
+def no_daemon(gui):
+    """Nobody owns the daemon's name on the session bus."""
+    owned = gui.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus',
+                     '--object-path', '/org/freedesktop/DBus', '--method',
+                     'org.freedesktop.DBus.NameHasOwner', 'com.bigcommunity.BigSound1'])
+    return owned == '(false,)'
+
+
+def with_daemon(gui, work):
+    """The daemon started beside the window, as until it goes: a slider moved
+    in the window still reaches the files and the mirror, and the daemon
+    keeps running. A SOFA file loads through it, when one is at hand."""
+    gui.session.start_daemon()
+    gui.view('processing-view')
+    bass = wait_for(lambda: accessible('Grave', 'slider'), 'the bass slider').get_value_iface()
+    bass.set_current_value(44)
+    wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .44
+             and mirror(gui)[1]['params']['bigbass_l:mix'] == .44, 'the window\'s change beside the daemon')
+    assert gui.session.daemon.poll() is None
+    sofa_model(gui, work)
+
+
 def check_captures(gui, captures, daemon, app, work):
     """Every capture a distinct PNG of the size asked for, the app and the
     daemon alive, and nothing critical in the app's log."""
@@ -972,11 +1131,16 @@ def main(args):
         session = prepare(source, target, work, args.theme)
         gui = Gui(session, capture, args.theme)
         try:
-            daemon, app = start_app(gui, source, work)
-            captures = processing_pages(gui, work)
+            app = start_app(gui, source, work)
+            captures = processing_pages(gui)
             captures += som_original(gui)
             captures += no_sound_causes(gui)
             captures += depth_controls(gui)
+            captures += window_changes(gui, work)
+            captures += refusal(gui, work)
+            assert no_daemon(gui), 'the window started the daemon'
+            with_daemon(gui, work)
+            daemon = session.daemon
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             wheel_over_slider()
             captures += no_sound_fix(gui.run, gui.view, gui.shot)
