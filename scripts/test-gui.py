@@ -1050,7 +1050,7 @@ def window_changes(gui, work):
     # The command's change, followed through the revision.
     cli('profile', 'apply', 'BigSound')
     cli('set', 'bigbass:mix', '0.62')
-    wait_for(lambda: accessible('Grave', 'slider').get_value_iface().get_current_value() == 62,
+    wait_for(lambda: round(accessible('Grave', 'slider').get_value_iface().get_current_value(), 6) == 62,
              'the command\'s change in the window')
     return captures
 
