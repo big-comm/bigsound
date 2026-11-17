@@ -18,7 +18,9 @@ use crate::audio::{Audio, BIGSOUND};
 use crate::targets::ORIGINAL;
 use crate::{show_error, tr};
 use bigsound_audio::{read_runtime, sink_in_use, AudioCommand, Graph, Sound};
-use bigsound_core::change::{self, Imported};
+use bigsound_core::change;
+use bigsound_core::head_model::HeadModel;
+use bigsound_core::heads;
 use bigsound_core::metadata::{CAPS, DEVICES, LISTENING, METADATA, REVISION};
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
@@ -54,6 +56,9 @@ pub const RECORDING: &str = "recording";
 pub enum Command {
     Set(&'static str, f64),
     HeadModel(String),
+    /// Store the SOFA file the person chose, build its impulse responses
+    /// and play it, as `bigsound head-model load` does: seconds of work.
+    LoadHeadModel(PathBuf),
     Profile(String),
     Automatic,
     SaveProfile(String),
@@ -111,7 +116,7 @@ pub fn coalesce<C>(commands: Vec<C>, slider: impl Fn(&C) -> Option<&str>) -> Vec
 pub enum Failure {
     /// BigSound's own refusal or failure.
     State(Error),
-    /// The daemon's, for voice cleanup and SOFA files, or the bus's.
+    /// The daemon's, for voice cleanup, or the bus's.
     Bus(zbus::Error),
 }
 
@@ -131,13 +136,7 @@ impl Failure {
     /// What was asked for, or the file it names, was refused, as opposed
     /// to failing.
     pub fn refused(&self) -> bool {
-        match self {
-            Failure::State(error) => matches!(error, Error::Refused(_)),
-            Failure::Bus(zbus::Error::FDO(error)) => {
-                matches!(**error, zbus::fdo::Error::InvalidArgs(_))
-            }
-            Failure::Bus(_) => false,
-        }
+        matches!(self, Failure::State(Error::Refused(_)))
     }
 }
 
@@ -197,6 +196,15 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
         }),
         Command::HeadModel(id) => {
             let model = change::head_model(&id)?;
+            sound.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })
+        }
+        Command::LoadHeadModel(path) => {
+            // Built before the change, which holds the files' lock.
+            let model = HeadModel::Own {
+                sofa: heads::load(&path)?,
+            };
             sound.change(|files, profiles, runtime| {
                 change::set_head_model(files, profiles, runtime, model)
             })
@@ -716,13 +724,6 @@ impl Client {
         Ok(())
     }
 
-    /// Have the daemon make the SOFA file at `path` a head model and play
-    /// it, after the queued writes; its id.
-    pub async fn load_head_model(&self, path: &str) -> Result<String, Failure> {
-        self.settled().await;
-        Ok(crate::daemon::load_head_model(path).await?)
-    }
-
     /// Write the preset file of `name`, or for `None` of the settings in
     /// use named `preset_name`, SOFA file included, to `path`, after the
     /// queued writes. It fills a new file beside `path`, which replaces it
@@ -738,21 +739,11 @@ impl Client {
     }
 
     /// Add the preset the file at `path` holds, after the queued writes;
-    /// the name it took. One whose SOFA file is not loaded here goes to the
-    /// daemon, which loads it.
+    /// the name it took. A SOFA file it carries is stored and built first
+    /// (see [`change::imported_profile`]).
     pub async fn import_file(&self, path: PathBuf) -> Result<String, Failure> {
         self.settled().await;
-        let opened = path.clone();
-        match off_main_loop(move || import(&opened)).await? {
-            Some(name) => Ok(name),
-            None => {
-                let opened = off_main_loop(move || std::fs::File::open(path))
-                    .await
-                    .map_err(|e| Error::Failed(e.to_string()))?;
-                let file = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened));
-                Ok(crate::daemon::import_profile_file(file).await?)
-            }
-        }
+        off_main_loop(move || import(&path)).await
     }
 
     /// Restart WirePlumber through systemd. The state that follows comes
@@ -795,18 +786,14 @@ fn export(name: Option<&str>, preset_name: &str, path: &std::path::Path) -> Resu
     written
 }
 
-/// Add the preset the file at `path` holds; the name it took, or `None`
-/// when it plays a SOFA file not loaded here. Blocks.
-fn import(path: &std::path::Path) -> Result<Option<String>, Failure> {
+/// Add the preset the file at `path` holds; the name it took. Blocks.
+fn import(path: &std::path::Path) -> Result<String, Failure> {
     let opened = std::fs::File::open(path).map_err(|e| Error::Failed(e.to_string()))?;
     let json = read_preset_file(opened)?;
-    let profile = match change::imported_profile(&json)? {
-        Imported::Profile(profile) => profile,
-        Imported::Unloaded(_) => return Ok(None),
-    };
+    let profile = change::imported_profile(&json)?;
     let name = Sound::connect(BIGSOUND)?
         .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
-    Ok(Some(name))
+    Ok(name)
 }
 
 /// Queue `command` through `client`; a failure shows over `widget`.

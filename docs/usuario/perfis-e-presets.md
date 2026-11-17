@@ -151,16 +151,22 @@ nome, e um perfil sem modelo toca a KU100.
 
 Você também pode usar medições da própria cabeça, ou de outra, num arquivo
 SOFA (AES69, `SimpleFreeFieldHRIR`, até 64 MiB). Use **Carregar arquivo
-SOFA…** na lista de modelos de cabeça.
+SOFA…** na lista de modelos de cabeça, ou
+`bigsound head-model load <arquivo.sofa>` no terminal.
 
-O serviço lê o arquivo num processo à parte, com limite de memória e de
+O BigSound lê o arquivo num processo à parte, com limite de memória e de
 tempo, e monta os conjuntos Natural e Intensa como faz com a KU100 e a
-KEMAR. O resultado fica em `~/.local/share/bigsound/hrtf/<sha256>/`. Leva
-cerca de um segundo, e o modelo passa a tocar na hora como "Arquivo próprio:
-<nome>".
+KEMAR; o serviço do BigSound não precisa estar rodando. O resultado fica em
+`~/.local/share/bigsound/hrtf/<sha256>/`. Leva alguns segundos, enquanto a
+linha diz que está montando o modelo, e então o modelo passa a tocar como
+"Arquivo próprio: <nome>".
 
-Um arquivo que não serve (danificado, cortado, sem as duas orelhas) é
-recusado com um aviso na linha, e o motivo fica no log do serviço.
+Um arquivo que não serve (danificado, cortado, sem as duas orelhas, maior
+que 64 MiB ou que leva mais de dois minutos para ler) é recusado com um
+aviso que traz o motivo e oferece escolher outro, e nada dele fica guardado.
+
+Um modelo guardado por uma versão antiga do BigSound, sem os conjuntos de
+todos os ângulos, ganha esses conjuntos quando você o escolhe de novo.
 
 O perfil guarda o modelo como `"hrtf": {"sofa": {"name", "sha256"}}`. Um
 preset exportado leva o próprio arquivo SOFA dentro dele, em base64. Ao

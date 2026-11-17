@@ -6,7 +6,7 @@ a private compositor, session bus and accessibility bus; docs/VALIDATION.md
 (Native high-resolution GUI captures) says how to start one. The harness
 adds test-routing.py's private audio session and XDG directories, so nothing
 reaches the person's display or audio. The window runs without the BigSound
-daemon first, then with it beside, for Voz and SOFA files.
+daemon first, then with it beside, for Voz.
 """
 import argparse
 import fcntl
@@ -590,9 +590,11 @@ class Gui:
 
 def prepare(source, target, work, theme):
     """The private session for the app: audio, XDG directories, the stand-in
-    microphone app, BigSound's profiles, its catalog and its icons."""
-    for d in ('config', 'data', 'cache', 'state'):
+    microphone app, BigSound's profiles, its catalog and its icons. Its
+    file dialogs open in `work/Downloads`."""
+    for d in ('config', 'data', 'cache', 'state', 'Downloads'):
         (work / d).mkdir(mode=0o700)
+    (work / 'config/user-dirs.dirs').write_text(f'XDG_DOWNLOAD_DIR="{work / "Downloads"}"\n', encoding='utf-8')
     # The compositor's socket lives in the session's own runtime directory.
     wayland = Path(os.environ['WAYLAND_DISPLAY'])
     if not wayland.is_absolute():
@@ -689,27 +691,75 @@ def processing_pages(gui):
     return captures
 
 
-def sofa_model(gui, work):
-    """A SOFA file loaded through the daemon, which builds its impulse
-    responses, is a head model of its own."""
-    cli, view = gui.cli, gui.view
-    view('advanced-view')
-    # A SOFA file loaded is a model of its own, here SADIE II D2 when
-    # BIGSOUND_SADIE_DIR holds it (36 MB, not in the repository).
+def choose_in_dialog(title, file):
+    """In the open file dialog `title`, which shows `work/Downloads`, click
+    `file` with the real pointer and press Abrir. The compositor centres
+    the dialog."""
+    dialog = wait_for(lambda: next(accessibles(title, 'dialog')), title)
+    cell = wait_for(lambda: next(accessibles(file, 'table cell')), file)
+    frame = dialog.get_extents(Atspi.CoordType.WINDOW)
+    box = cell.get_extents(Atspi.CoordType.WINDOW)
+    with eis_input().Keyboard() as keys:
+        width, height = keys.screen()
+        keys.click((width - frame.width) // 2 + box.x + box.width // 2,
+                   (height - frame.height) // 2 + box.y + box.height // 2)
+    wait_for(lambda: cell.get_state_set().contains(Atspi.StateType.SELECTED), f'{file} selected')
+    press('Abrir', 'button')
+
+
+def open_sofa_dialog():
+    """Choose Carregar arquivo SOFA… in Modelo de cabeça, which opens the
+    file dialog instead of being chosen."""
+    combo = wait_for(lambda: accessible('Modelo de cabeça (HRTF)', 'combo box'), 'Modelo de cabeça')
+    scroll_to(combo)
+    click(combo)
+    click(wait_for(lambda: next(accessibles('Carregar arquivo SOFA…', 'list item')), 'Carregar arquivo SOFA…'))
+
+
+def sofa_in_window(gui, work):
+    """With the daemon never started, a SOFA file chosen in Modelo de
+    cabeça: a damaged one is refused in an alert that offers another, whose
+    choice the row says it is building while the window keeps answering;
+    then the model is in use, listed and stored whole, by the confined
+    builder beside the app. SADIE II D2 when BIGSOUND_SADIE_DIR holds it
+    (36 MB, not in the repository), else the MIT KEMAR file libmysofa
+    ships. Returns the captures."""
     d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
-    if d2.is_file():
-        mine = work / 'minha-cabeca.sofa'
-        shutil.copyfile(d2, mine)
-        gui.run(['gdbus', 'call', '--session', '--dest', 'com.bigcommunity.BigSound1',
-                 '--object-path', '/com/bigcommunity/BigSound1',
-                 '--method', 'com.bigcommunity.BigSound1.LoadHeadModel', str(mine)])
-        wait_for(lambda: accessible('Arquivo próprio: minha-cabeca.sofa', 'label'), 'SOFA model shown')
-        assert '(adjusted)' in cli('status')
-        cli('head-model', 'Neumann KU100')
-        wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
-    else:
-        print('SOFA model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa',
-              flush=True)
+    source = d2 if d2.is_file() else Path('/usr/share/libmysofa/MIT_KEMAR_normal_pinna.sofa')
+    if not source.is_file():
+        print(f'SOFA in the window skipped: neither {d2} nor {source} is here', flush=True)
+        return []
+    cli, view = gui.cli, gui.view
+    mine = work / 'Downloads/minha-cabeca.sofa'
+    shutil.copyfile(source, mine)
+    sha = hashlib.sha256(mine.read_bytes()).hexdigest()
+    (work / 'Downloads/danificado.sofa').write_bytes(bytes(range(256)) * 64)
+    store = work / 'data/bigsound/hrtf'
+    view('advanced-view')
+    open_sofa_dialog()
+    choose_in_dialog('Carregar arquivo SOFA', 'danificado.sofa')
+    wait_for(lambda: accessible('“danificado.sofa” não é um arquivo SOFA de medições de cabeça que o BigSound '
+                                'consiga usar.', 'label'), 'the damaged file refused')
+    assert accessible('Não deu para carregar o arquivo SOFA', 'label'), 'the alert\'s title'
+    captures = [gui.shot('sofa-refused')]
+    assert not store.exists() or not any(store.iterdir()), sorted(store.iterdir())
+    press('Escolher outro', 'button')
+    choose_in_dialog('Carregar arquivo SOFA', 'minha-cabeca.sofa')
+    building = 'Montando o modelo de cabeça a partir de “minha-cabeca.sofa”…'
+    wait_for(lambda: accessible(building, 'label'), 'the row says it is building')
+    # The window answers while the builder works: the row is read again.
+    started = time.monotonic()
+    assert accessible(building, 'label') and time.monotonic() - started < 1, 'the window answers while building'
+    captures.append(gui.shot('sofa-building'))
+    wait_for(lambda: accessible('Arquivo próprio: minha-cabeca.sofa', 'label'), 'the SOFA model in use', seconds=60)
+    assert cli('head-model') == 'sofa:' + sha
+    assert '(adjusted)' in cli('status')
+    assert [p.name for p in store.iterdir()] == [sha]
+    assert len(list((store / sha).iterdir())) == 2 + 17 * 4 * 2, 'the file, its name and every set of the grid'
+    cli('head-model', 'Neumann KU100')
+    wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
+    print(f'SOFA in the window: {source.name} built and in use without the daemon; a damaged file refused', flush=True)
+    return captures
 
 
 def som_original(gui):
@@ -1086,7 +1136,7 @@ def no_daemon(gui):
 def with_daemon(gui, work):
     """The daemon started beside the window, as until it goes: a slider moved
     in the window still reaches the files and the mirror, and the daemon
-    keeps running. A SOFA file loads through it, when one is at hand."""
+    keeps running."""
     gui.session.start_daemon()
     gui.view('processing-view')
     bass = wait_for(lambda: accessible('Grave', 'slider'), 'the bass slider').get_value_iface()
@@ -1094,7 +1144,6 @@ def with_daemon(gui, work):
     wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .44
              and mirror(gui)[1]['params']['bigbass_l:mix'] == .44, 'the window\'s change beside the daemon')
     assert gui.session.daemon.poll() is None
-    sofa_model(gui, work)
 
 
 def check_captures(gui, captures, daemon, app, work):
@@ -1138,6 +1187,7 @@ def main(args):
             captures += depth_controls(gui)
             captures += window_changes(gui, work)
             captures += refusal(gui, work)
+            captures += sofa_in_window(gui, work)
             assert no_daemon(gui), 'the window started the daemon'
             with_daemon(gui, work)
             daemon = session.daemon

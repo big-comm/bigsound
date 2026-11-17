@@ -5,7 +5,9 @@
 //! mirror). Only `voice` asks `bigsound-daemon`, over D-Bus. This crate
 //! owns the arguments, what it prints and the exit status. `bigsound
 //! --help` lists the commands, `docs/usuario/linha-de-comando.md`
-//! documents them.
+//! documents them. The hidden `build-head-model` is the confined child
+//! that builds a head model from a SOFA file, which `bigsound-core` starts
+//! (see `bigsound_core::heads`) for this command and for the window.
 //!
 //! The changes and what the commands show belong to `bigsound-core`
 //! (`change`, `state`) and `bigsound-audio` (`Sound`), which the window
@@ -23,8 +25,10 @@ mod voice;
 
 use anyhow::{Context, Result};
 use bigsound_audio::{Identity, Sound};
-use bigsound_core::change::{self, Imported};
+use bigsound_core::change;
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
+use bigsound_core::head_model::HeadModel;
+use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::{load_profiles, ORIGINAL};
 use bigsound_core::state::State;
@@ -69,9 +73,12 @@ enum Cmd {
     Show,
     /// Print the HRTF head model, or play another; the graph loads again,
     /// so the sound pauses for a moment
+    #[command(args_conflicts_with_subcommands = true)]
     HeadModel {
+        #[command(subcommand)]
+        cmd: Option<HeadModelCmd>,
         /// "Neumann KU100", "KEMAR", or "sofa:" and the SHA-256 of a SOFA
-        /// file loaded in the app
+        /// file loaded
         name: Option<String>,
     },
     /// Profiles and presets: play, save, rename, import, export, delete
@@ -104,6 +111,25 @@ enum Cmd {
     Voice {
         #[command(subcommand)]
         cmd: VoiceCmd,
+    },
+    /// Internal: the child that builds a head model's impulse responses
+    #[command(name = heads::BUILD_COMMAND, hide = true)]
+    BuildHeadModel {
+        /// The SOFA file, which this reads before it confines itself
+        sofa: PathBuf,
+        /// The new, empty directory the sets go into, the only one it may
+        /// write in
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum HeadModelCmd {
+    /// Store a SOFA file of your head's measurements, build its impulse
+    /// responses and play it on the device in use; prints its id
+    Load {
+        /// SOFA file (AES69, SimpleFreeFieldHRIR), up to 64 MiB
+        file: PathBuf,
     },
 }
 
@@ -290,8 +316,33 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
                 value.with_context(|| format!("'{name}' has no value"))?
             );
         }
-        Cmd::HeadModel { name: None } => println!("{}", read_state()?.head_model),
-        Cmd::HeadModel { name: Some(name) } => {
+        Cmd::BuildHeadModel { sofa, out } => {
+            let status = heads::build(&sofa, &out);
+            return Ok(ExitCode::from(u8::try_from(status).unwrap_or(1)));
+        }
+        Cmd::HeadModel {
+            cmd: Some(HeadModelCmd::Load { file }),
+            ..
+        } => {
+            // Stored and built before the change, which holds the files'
+            // lock: the model stays listed even when it cannot play now.
+            let model = HeadModel::Own {
+                sofa: heads::load(&file)?,
+            };
+            let id = model.id();
+            connect()?.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })?;
+            println!("{id}");
+        }
+        Cmd::HeadModel {
+            cmd: None,
+            name: None,
+        } => println!("{}", read_state()?.head_model),
+        Cmd::HeadModel {
+            cmd: None,
+            name: Some(name),
+        } => {
             let model = change::head_model(&name)?;
             connect()?.change(|files, profiles, runtime| {
                 change::set_head_model(files, profiles, runtime, model)
@@ -469,14 +520,7 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
             let opened =
                 File::open(&file).with_context(|| format!("opening {}", file.display()))?;
             let json = read_preset_file(opened)?;
-            let profile = match change::imported_profile(&json)? {
-                Imported::Profile(profile) => profile,
-                Imported::Unloaded(sofa) => anyhow::bail!(
-                    "the preset plays the SOFA file '{}', which is not loaded here; import it in \
-                     the BigSound window, which loads it",
-                    sofa.name
-                ),
-            };
+            let profile = change::imported_profile(&json)?;
             let name = connect()?
                 .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
             println!("{name}");
@@ -619,6 +663,30 @@ mod tests {
         let mode = std::os::unix::fs::PermissionsExt::mode(&new.metadata().unwrap().permissions());
         assert_eq!(mode & 0o777 & !EXPORT_MODE, 0, "mode {mode:o}");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn head_model_takes_name_or_load() {
+        let parse =
+            |args: &[&str]| Cli::try_parse_from([&["bigsound", "head-model"], args].concat());
+        let Cmd::HeadModel { cmd, name } = parse(&["KEMAR"]).unwrap().cmd else {
+            panic!("not head-model");
+        };
+        assert!(cmd.is_none());
+        assert_eq!(name.as_deref(), Some("KEMAR"));
+        let Cmd::HeadModel {
+            cmd: Some(HeadModelCmd::Load { file }),
+            name: None,
+        } = parse(&["load", "minha cabeça.sofa"]).unwrap().cmd
+        else {
+            panic!("not a load");
+        };
+        assert_eq!(file, PathBuf::from("minha cabeça.sofa"));
+        assert!(parse(&["load"]).is_err(), "load takes a file");
+        assert!(parse(&["KEMAR", "extra"]).is_err());
+        // The builder runs as a child only: the help does not offer it.
+        let help = <Cli as clap::CommandFactory>::command().render_help();
+        assert!(!help.to_string().contains(heads::BUILD_COMMAND), "{help}");
     }
 
     #[test]

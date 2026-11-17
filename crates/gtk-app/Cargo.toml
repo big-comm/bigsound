@@ -22,7 +22,7 @@ big-gtk-kit = { git = "https://github.com/biglinux/big-gtk-kit" }
 # The floor big-gtk-kit requires.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }
 libadwaita = { version = "0.9", features = ["v1_9"] }
-# Media players (MPRIS), the daemon's Voz and SOFA files, systemd.
+# Media players (MPRIS), the daemon's Voz, systemd.
 zbus.workspace = true
 anyhow.workspace = true
 gettext-rs = { version = "0.8", features = ["gettext-system"] }

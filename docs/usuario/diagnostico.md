@@ -12,7 +12,7 @@ voltam sozinhos quando o servidor de som volta.
 
 ## O serviço não responde
 
-**Voz** e os arquivos SOFA precisam do serviço do BigSound
+O **Voz** precisa do serviço do BigSound
 (`bigsound-daemon`). Se ele não responde, Programas diz isso, com o botão
 **Tentar de novo**; para iniciá-lo à mão:
 

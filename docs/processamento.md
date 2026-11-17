@@ -67,7 +67,7 @@ altura (`bighrtf:elevation`) é −15°, 0°, 15° ou 30°: são as alturas que 
 SADIE II mediu entre −20° e 40°, então nenhuma resposta é interpolada. Um
 valor fora da grade vai para o ponto mais próximo. Não há caixas atrás da
 cabeça. Cada cabeça tem as duas vozes em cada um dos 68 ângulos, gerados por
-`scripts/make-hrir.py`; para um arquivo SOFA, o serviço gera a mesma grade
+`scripts/make-hrir.py`; para um arquivo SOFA, o BigSound gera a mesma grade
 ao carregá-lo. As vozes corrigem o timbre de cada ângulo: a Intensa leva
 centro e lateral às mesmas curvas em todos, então mudar o ângulo mexe mais na
 largura do que no timbre, e boa parte da pista de altura, que mora no

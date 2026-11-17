@@ -39,8 +39,6 @@
 //!   changes a client asks for;
 //! - `reconcile`: PipeWire brought in line after events;
 //! - `presets`: the requests on the user presets;
-//! - `heads`: storing a SOFA file and building its sets in a confined
-//!   child;
 //! - `pulse`, `pipewire`, `voice`, `command`: the outputs as Pulse reports
 //!   them, PipeWire's nodes and metadata, the microphone app's voice filter,
 //!   and the bounded runs of these tools;
@@ -113,7 +111,6 @@
 mod command;
 mod faults;
 mod get_state;
-mod heads;
 mod interface;
 mod notify;
 mod pipewire;
@@ -150,12 +147,6 @@ fn spawn(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if let [_, flag, sofa, out] = args.as_slice() {
-        if flag == heads::BUILD_FLAG {
-            std::process::exit(bigsound_core::heads::build(sofa.as_ref(), out.as_ref()));
-        }
-    }
     // SAFETY: no thread is spawned before this line.
     unsafe { notify::init_i18n() };
     let (wake, wakes) = mpsc::sync_channel(1);

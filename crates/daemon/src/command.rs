@@ -24,8 +24,8 @@ pub fn tool(program: &str) -> Command {
     command
 }
 
-/// `program` with nothing set yet; only this module and the head model
-/// builder, which starts the daemon's own executable, make one.
+/// `program` with nothing set yet, for one whose output is not parsed:
+/// [`tool`] makes the others.
 #[expect(
     clippy::disallowed_methods,
     reason = "the owner of every program the daemon starts"

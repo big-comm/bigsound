@@ -1131,9 +1131,10 @@ SOFA_MODEL_FILES = {'head.sofa', 'name'} | {
 
 
 def check_sofa_loaded(s, d2):
-    """SADIE II D2 as a SOFA file the person loads: the daemon builds its
-    impulse responses into the data folder and the device plays them;
-    damaged files are refused. Returns the file's bytes and its model."""
+    """SADIE II D2 as a SOFA file the person loads with `bigsound
+    head-model load`: the confined builder writes its impulse responses
+    into the data folder and the device plays them; damaged files are
+    refused. Returns the file's bytes and its model."""
     mine = s.tmp / 'minha-cabeça.sofa'
     shutil.copyfile(d2, mine)
     sofa = mine.read_bytes()
@@ -1142,9 +1143,8 @@ def check_sofa_loaded(s, d2):
     store = s.tmp / 'data/bigsound/hrtf'
     before = s.live_controls(PIPE)
     started = time.monotonic()
-    code, out, err = bus(s, 'LoadHeadModel', str(mine))
-    assert code == 0 and out == f"('{model}',)", (out, err)
-    print(f'SOFA: {mine.name} built and playing {time.monotonic() - started:.1f} s after LoadHeadModel')
+    assert s.cli('head-model', 'load', str(mine)) == model
+    print(f'SOFA: {mine.name} built and playing {time.monotonic() - started:.1f} s after head-model load')
     built = store / sha
     assert {p.name for p in built.iterdir()} == SOFA_MODEL_FILES
     assert (built / 'name').read_text() == mine.name and (built / 'head.sofa').read_bytes() == sofa
@@ -1153,28 +1153,31 @@ def check_sofa_loaded(s, d2):
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
     assert '(adjusted)' in s.cli('status')
     s.check_impulses('d2', built)
-    # The file goes out as a descriptor: it does not fit a message.
-    code, out, err = bus(s, 'GetHeadModelFile', model)
-    assert code == 0 and out == '(handle 0,)', (out, err)
-    code, out, err = bus(s, 'GetHeadModelFile', 'sofa:' + '0' * 64)
-    assert code and 'org.freedesktop.DBus.Error.Failed' in err, (out, err)
+    if s.with_daemon:
+        # The file goes out as a descriptor: it does not fit a message.
+        code, out, err = bus(s, 'GetHeadModelFile', model)
+        assert code == 0 and out == '(handle 0,)', (out, err)
+        code, out, err = bus(s, 'GetHeadModelFile', 'sofa:' + '0' * 64)
+        assert code and 'org.freedesktop.DBus.Error.Failed' in err, (out, err)
     # Damaged files are refused with the reason, and nothing changes.
     truncated = s.tmp / 'truncated.sofa'
     truncated.write_bytes(sofa[:1 << 20])
     malformed = s.tmp / 'malformed.sofa'
     malformed.write_bytes(bytes(range(256)) * 4096)
-    for path in (truncated, malformed, s.tmp / 'missing.sofa', 'relative.sofa'):
-        code, out, err = bus(s, 'LoadHeadModel', str(path))
-        assert code and 'org.freedesktop.DBus.Error.InvalidArgs' in err, (path, out, err)
-        print(f'SOFA: {Path(path).name} refused: {err.split("InvalidArgs: ")[-1]}')
-    assert s.cli('head-model') == model and s.daemon.poll() is None
+    for path in (truncated, malformed, s.tmp / 'missing.sofa'):
+        result = s.call(str(s.target / 'bigsound'), 'head-model', 'load', str(path))
+        assert result.returncode == 1 and result.stderr.startswith('Error: '), (path, result)
+        print(f'SOFA: {path.name} refused: {result.stderr.strip().removeprefix("Error: ")}')
+    assert s.cli('head-model') == model
+    assert not s.with_daemon or s.daemon.poll() is None
     assert [p.name for p in store.iterdir()] == [sha]
     return mine, sofa, model
 
 
 def check_sofa_kept(s, mine, sofa, model):
-    """The SOFA model survives a daemon restart, and an exported preset
-    carrying the file imports on a clean data folder."""
+    """The SOFA model survives a daemon restart (in the pass with one), an
+    exported preset carrying the file imports on a clean data folder, and
+    `bigsound head-model` builds the grid of a model stored before it."""
     cli = s.cli
     sha = model.removeprefix('sofa:')
     store = s.tmp / 'data/bigsound/hrtf'
@@ -1205,7 +1208,7 @@ def check_sofa_kept(s, mine, sofa, model):
     s.check_impulses('d2', store / sha)
     cli('profile', 'delete', 'QA SOFA')
     # A model stored before the grid holds one natural and one intense set:
-    # the daemon builds its grid from the stored file once a graph plays it.
+    # choosing it builds its grid from the stored file.
     cli('head-model', 'Neumann KU100')
     for path in (store / sha).glob('hrir-az*'):
         path.unlink()
@@ -1220,8 +1223,8 @@ def check_sofa_kept(s, mine, sofa, model):
     s.check_impulses('d2', store / sha)
     cli('head-model', 'Neumann KU100')
     print('SOFA head model: the device plays the responses built from the file, damaged files are refused, '
-          'it survives a daemon restart and an export imported on a clean data folder, and a model stored '
-          'before the grid gets its sets')
+          'it survives a restart and an export imported on a clean data folder, and a model stored '
+          'before the grid gets its sets once chosen')
 
 
 def check_bigeq(s):
@@ -1418,8 +1421,8 @@ def check_gtk_smoke(s):
 
 def scenario(s):
     """Every check of the command; those of the daemon itself (its writes
-    once WirePlumber appears, its notification, SOFA files it loads over
-    D-Bus, the window that asks it) only in the pass that runs it."""
+    once WirePlumber appears, its notification, the SOFA file it hands out
+    over D-Bus, the window beside it) only in the pass that runs it."""
     boot(s)
     if s.with_daemon:
         check_metadata_after_daemon(s)
@@ -1440,9 +1443,7 @@ def scenario(s):
     # SADIE II D2 is the file the bundled KEMAR is built from; it is 36 MB
     # and is not in the repository.
     d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
-    if not s.with_daemon:
-        print('SOFA head model: loaded over D-Bus, checked in the pass with the daemon')
-    elif d2.is_file():
+    if d2.is_file():
         check_sofa_kept(s, *check_sofa_loaded(s, d2))
     else:
         print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')

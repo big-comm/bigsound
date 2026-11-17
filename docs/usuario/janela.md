@@ -30,7 +30,7 @@ barra como sempre.
 A janela abre na hora e acompanha as configurações do BigSound sem
 consultas periódicas: uma mudança feita pelo terminal, ou um dispositivo
 conectado, aparece assim que acontece. Ela não precisa do serviço do
-BigSound, que só **Voz** e os arquivos SOFA usam. Se uma alteração falha, a
+BigSound, que só o **Voz** usa. Se uma alteração falha, a
 janela diz por quê (outro programa alterando as configurações, nenhum
 aparelho de som em uso, o WirePlumber sem a configuração do BigSound) e os
 controles voltam ao que as configurações guardam.

@@ -22,9 +22,10 @@
 //!   the Natural and Intense impulse responses from it, and the Landlock
 //!   confinement of the thread that parses it.
 //!
-//! Nothing here talks to PipeWire, D-Bus or GTK, or starts a program: the
-//! caller does the I/O with the system and writes the metadata entries this
-//! crate renders, while [`state_files::write`] holds the lock.
+//! Nothing here talks to PipeWire, D-Bus or GTK, or starts a program but the
+//! confined child that builds a head model (see [`heads`]): the caller does
+//! the I/O with the system and writes the metadata entries this crate
+//! renders, while [`state_files::write`] holds the lock.
 
 pub mod adjustments;
 pub mod change;
