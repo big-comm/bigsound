@@ -13,12 +13,14 @@ ExecStart=/usr/bin/bigsound notify-faults
 # It reads and removes the fault files in $XDG_RUNTIME_DIR/bigsound, talks
 # to the notification server over the session bus, and has systemd-run ask
 # the user manager, over its unix socket, to start the window, which runs
-# outside this sandbox. The home is read only for the catalog.
+# outside this sandbox. The home is read only for the catalog, and so is
+# the runtime directory but for the fault folder.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=full
 ProtectHome=read-only
+ReadWritePaths=%t/bigsound/faults
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectClock=yes
