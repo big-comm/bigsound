@@ -1,41 +1,278 @@
-//! The app's side of the daemon connection: it follows the daemon's state,
-//! queues writes from the controls, and shows a status page in place of the
-//! controls until the daemon answers.
-use crate::daemon::{self, Command, State};
+//! The window's side of BigSound's state, as the `bigsound` command has
+//! it: the files under `~/.config/bigsound`, what `processing.lua` tells in
+//! BigSound's runtime metadata, and the node of the device in use in the
+//! graph the window already reads (see [`bigsound_core::state`]). The
+//! client follows `revision` in `bigsound-devices` and BigSound's runtime
+//! metadata in that graph, and reads them again whenever they change.
+//!
+//! Changes run in order off the main loop, each under the files' lock with
+//! the runtime metadata read again (see [`Sound::change`]); a failure shows
+//! in an alert and the controls go back to the state read last. A slider
+//! being dragged writes the entry of the device in use into the mirror at
+//! once, so the sound follows it, and the files once it rests. A status
+//! page stands in for the controls until the first reading, and while none
+//! can be had.
+// allow-noisy-log: a watch that cannot start is said on stderr, which the session keeps.
+
+use crate::audio::{Audio, BIGSOUND};
 use crate::targets::ORIGINAL;
-use crate::{cause, show_error, tr};
-use gtk::glib;
+use crate::{show_error, tr};
+use bigsound_audio::{read_runtime, sink_in_use, AudioCommand, Graph, Sound};
+use bigsound_core::change::{self, Imported};
+use bigsound_core::metadata::{CAPS, DEVICES, LISTENING, METADATA, REVISION};
+use bigsound_core::presets::{read_preset_file, write_preset_file};
+use bigsound_core::profiles::load_profiles;
+use bigsound_core::state::{Reading, State};
+use bigsound_core::state_files::Files;
+use bigsound_core::{faults, Error};
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use libadwaita as adw;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::future::poll_fn;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::task::{Poll, Waker};
-use zbus::Proxy;
+use std::time::Duration;
 
-/// Most writes waiting at once; more means the daemon has stopped answering.
+/// Most writes waiting at once; more means the changes have stopped
+/// finishing.
 const QUEUE_LIMIT: usize = 64;
+
+/// How long a slider rests before its value goes into the files.
+const SETTLE: Duration = Duration::from_millis(300);
+
+/// The kinds `DeviceKind` takes: an output Automático treats as a
+/// headphone, or as one the person records or streams with, which plays
+/// Som original.
+pub const HEADPHONE: &str = "headphone";
+pub const RECORDING: &str = "recording";
+
+/// A change of BigSound's state, as `bigsound` makes it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    Set(&'static str, f64),
+    HeadModel(String),
+    Profile(String),
+    Automatic,
+    SaveProfile(String),
+    RenameProfile(String, String),
+    DeleteProfile(String),
+    /// An output's `node.name`, and what Automático takes it for:
+    /// [`HEADPHONE`] or [`RECORDING`].
+    DeviceKind(String, &'static str),
+    DismissKindPrompt(String),
+    Enabled(bool),
+}
+
+impl Command {
+    /// What a later write of the same slider replaces.
+    fn slider(&self) -> Option<&str> {
+        match self {
+            Command::Set(name, _) => Some(name),
+            _ => None,
+        }
+    }
+}
+
+/// Coalesce only consecutive slider writes, by the name `slider` gives
+/// them: each burst is one job holding the last value of each slider, in
+/// the order they first moved. Other writes are ordering barriers, so a
+/// drag cannot migrate across a profile change. Each job comes with the
+/// number of writes it stands for.
+pub fn coalesce<C>(commands: Vec<C>, slider: impl Fn(&C) -> Option<&str>) -> Vec<(Vec<C>, usize)> {
+    let mut jobs = Vec::new();
+    let mut sets: Vec<C> = Vec::new();
+    let mut count = 0;
+    for command in commands {
+        if let Some(name) = slider(&command) {
+            count += 1;
+            match sets.iter().position(|item| slider(item) == Some(name)) {
+                Some(index) => sets[index] = command,
+                None => sets.push(command),
+            }
+        } else {
+            if count != 0 {
+                jobs.push((std::mem::take(&mut sets), count));
+                count = 0;
+            }
+            jobs.push((vec![command], 1));
+        }
+    }
+    if count != 0 {
+        jobs.push((sets, count));
+    }
+    jobs
+}
+
+/// Why a change or a reading did not happen.
+#[derive(Debug)]
+pub enum Failure {
+    /// BigSound's own refusal or failure.
+    State(Error),
+    /// The daemon's, for voice cleanup and SOFA files, or the bus's.
+    Bus(zbus::Error),
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        Failure::State(error)
+    }
+}
+
+impl From<zbus::Error> for Failure {
+    fn from(error: zbus::Error) -> Self {
+        Failure::Bus(error)
+    }
+}
+
+impl Failure {
+    /// What was asked for, or the file it names, was refused, as opposed
+    /// to failing.
+    pub fn refused(&self) -> bool {
+        match self {
+            Failure::State(error) => matches!(error, Error::Refused(_)),
+            Failure::Bus(zbus::Error::FDO(error)) => {
+                matches!(**error, zbus::fdo::Error::InvalidArgs(_))
+            }
+            Failure::Bus(_) => false,
+        }
+    }
+}
+
+/// Run `work` on a thread of GIO's pool and wait for it without blocking
+/// the main loop.
+async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    gio::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// The files and the runtime metadata, read now.
+fn read() -> Result<Reading, Error> {
+    Reading::read(read_runtime(BIGSOUND)?)
+}
+
+/// What a change leaves: whether it was made, and the state read after.
+struct Done {
+    changed: Result<(), Error>,
+    reading: Result<Reading, Error>,
+}
+
+/// Make the change `job` holds, a burst of [`Command::Set`] or one other
+/// command, under the files' lock, then read the state again. Blocks.
+fn change(job: Vec<Command>) -> Done {
+    let changed = Sound::connect(BIGSOUND).and_then(|mut sound| apply(&mut sound, job));
+    Done {
+        changed,
+        reading: read(),
+    }
+}
+
+/// Make `job`: a burst of [`Command::Set`] in one change, else each
+/// command in its own.
+fn apply(sound: &mut Sound, job: Vec<Command>) -> Result<(), Error> {
+    let controls: Option<Vec<(&str, f64)>> = job
+        .iter()
+        .map(|command| match command {
+            Command::Set(name, value) => Some((*name, *value)),
+            _ => None,
+        })
+        .collect();
+    match controls {
+        Some(controls) => sound.change(|files, profiles, runtime| {
+            change::set_controls(files, profiles, runtime, &controls)
+        }),
+        None => job
+            .into_iter()
+            .try_for_each(|command| apply_one(sound, command)),
+    }
+}
+
+fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
+    match command {
+        Command::Set(name, value) => sound.change(|files, profiles, runtime| {
+            change::set_controls(files, profiles, runtime, &[(name, value)])
+        }),
+        Command::HeadModel(id) => {
+            let model = change::head_model(&id)?;
+            sound.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })
+        }
+        Command::Profile(name) => sound.change(|files, profiles, runtime| {
+            change::apply_profile(files, profiles, runtime, &name)
+        }),
+        Command::Automatic => sound.change(change::use_automatic),
+        Command::SaveProfile(name) => sound.change(|files, profiles, runtime| {
+            change::save_profile(files, profiles, runtime, &name)
+        }),
+        Command::RenameProfile(old, new) => {
+            sound.change(|files, profiles, _| change::rename_profile(files, profiles, &old, &new))
+        }
+        Command::DeleteProfile(name) => sound.change(|files, profiles, runtime| {
+            change::delete_profile(files, profiles, runtime, &name)
+        }),
+        Command::DeviceKind(device, kind) => sound.change(|files, _, _| {
+            change::answer(files, &device, |output| {
+                output.headphone = kind == HEADPHONE;
+                output.recording = kind == RECORDING;
+            })
+        }),
+        Command::DismissKindPrompt(device) => sound
+            .change(|files, _, _| change::answer(files, &device, |output| output.dismissed = true)),
+        Command::Enabled(enabled) => sound.change(|files, _, _| {
+            change::set_enabled(files, enabled);
+            Ok(())
+        }),
+    }
+}
+
+/// What the graph says of BigSound's state: the runtime metadata's device
+/// in use and bounds, and the revision of the files. When it changes, the
+/// state is read again.
+#[derive(Debug, Default, PartialEq)]
+struct Followed {
+    runtime: Option<(Option<String>, Option<String>)>,
+    revision: Option<String>,
+}
+
+impl Followed {
+    fn of(graph: &Graph) -> Self {
+        let entry = |name: &str, key: &str| graph.metadata(name)?.get(key).cloned();
+        Followed {
+            runtime: graph
+                .metadata(METADATA)
+                .map(|_| (entry(METADATA, LISTENING), entry(METADATA, CAPS))),
+            revision: entry(DEVICES, REVISION),
+        }
+    }
+}
+
+/// Shows a state on the controls, with the values of its profile.
+pub type StateListener = Box<dyn Fn(&State, Option<&HashMap<String, f64>>)>;
 
 /// What the window shows instead of the controls, and why.
 pub enum Notice {
-    Connecting,
-    Unreachable(String),
+    Reading,
+    Unreadable(String),
 }
 
-/// The parts of the window that follow the daemon.
+/// The parts of the window that follow the state.
 pub struct Ui {
     pub window: adw::ApplicationWindow,
     pub pages: gtk::Stack,
     pub status: adw::StatusPage,
     pub spinner: gtk::Spinner,
-    /// Why the daemon did not answer, as text to copy.
+    /// Why the state could not be read, as text to copy.
     pub detail: gtk::Label,
-    /// Starts the daemon and connects again.
-    pub start: gtk::Button,
-    pub view_actions: Vec<gtk::gio::SimpleAction>,
-    /// Shows a state on the controls.
-    pub sync: Box<dyn Fn(&State)>,
+    /// Reads the state again.
+    pub again: gtk::Button,
+    pub view_actions: Vec<gio::SimpleAction>,
+    /// Shows a state on the controls, with the values of its profile,
+    /// which the sliders mark.
+    pub sync: StateListener,
     /// A close waits for accepted writes.
     pub closing: Cell<bool>,
 }
@@ -49,12 +286,12 @@ impl Ui {
             return;
         };
         let (icon, title, description, error) = match notice {
-            Notice::Connecting => (None, tr("Connecting to BigSound"), None, None),
-            Notice::Unreachable(error) => (
+            Notice::Reading => (None, tr("Reading BigSound's settings"), None, None),
+            Notice::Unreadable(error) => (
                 Some("dialog-warning-symbolic"),
-                tr("BigSound service unavailable"),
+                tr("Could not read BigSound's settings"),
                 Some(tr(
-                    "The BigSound service did not answer. Start it to adjust the sound.",
+                    "BigSound reads its settings and the sound server to adjust the sound.",
                 )),
                 Some(error),
             ),
@@ -73,7 +310,7 @@ impl Ui {
         );
         self.detail.set_visible(error.is_some());
         self.detail.set_text(error.as_deref().unwrap_or_default());
-        self.start.set_visible(error.is_some());
+        self.again.set_visible(error.is_some());
         self.pages.set_visible_child_name("status");
         self.enable_views(false);
     }
@@ -87,63 +324,120 @@ impl Ui {
     }
 }
 
-/// The app's side of the daemon connection. Widget closures hold it weakly.
+/// The window's side of BigSound's state. Widget closures hold it weakly.
 pub struct Client {
-    proxy: RefCell<Option<Proxy<'static>>>,
-    /// Writes not handed to the daemon yet, in order.
+    audio: Weak<Audio>,
+    /// Writes not made yet, in order.
     queue: RefCell<VecDeque<Command>>,
     /// Writes accepted from the controls and not finished.
     pending: Cell<usize>,
     writing: Cell<bool>,
-    /// The state the daemon last confirmed.
+    /// The files and the runtime metadata as read last.
+    reading: RefCell<Option<Reading>>,
+    /// The state shown last.
     confirmed: RefCell<Option<State>>,
-    /// Numbers the `GetState` requests; only the newest reply is shown.
+    /// Numbers the readings; only the newest is taken.
     requests: Cell<u64>,
+    /// What the graph said of BigSound's state at the last reading.
+    followed: RefCell<Option<Followed>>,
+    /// Slider values moved since the last rest, in order, not yet queued.
+    dragged: RefCell<Vec<(&'static str, f64)>>,
+    /// Slider values not yet in a reading, in order: the entry of the
+    /// device in use carries them meanwhile.
+    unwritten: RefCell<Vec<(&'static str, f64)>>,
+    /// Runs once the slider rests.
+    settle: RefCell<Option<glib::SourceId>>,
     /// Tasks waiting for the queued writes to finish.
     settling: RefCell<Vec<Waker>>,
+    /// The watch on the plugins' fault files: a plugin failing or its
+    /// graph going changes the state.
+    faults: OnceCell<gio::FileMonitor>,
     ui: OnceCell<Ui>,
 }
 
+/// Put `(name, value)` last in `values`, in place of an earlier value of
+/// `name`.
+fn set_last(values: &mut Vec<(&'static str, f64)>, name: &'static str, value: f64) {
+    values.retain(|(each, _)| *each != name);
+    values.push((name, value));
+}
+
 impl Client {
-    pub fn new() -> Rc<Self> {
+    pub fn new(audio: &Rc<Audio>) -> Rc<Self> {
         Rc::new(Client {
-            proxy: RefCell::new(None),
-            queue: RefCell::new(VecDeque::new()),
+            audio: Rc::downgrade(audio),
+            queue: RefCell::default(),
             pending: Cell::new(0),
             writing: Cell::new(false),
-            confirmed: RefCell::new(None),
+            reading: RefCell::default(),
+            confirmed: RefCell::default(),
             requests: Cell::new(0),
-            settling: RefCell::new(Vec::new()),
+            followed: RefCell::default(),
+            dragged: RefCell::default(),
+            unwritten: RefCell::default(),
+            settle: RefCell::default(),
+            settling: RefCell::default(),
+            faults: OnceCell::new(),
             ui: OnceCell::new(),
         })
     }
 
-    /// The window parts follow this client from now on.
+    /// The window parts follow this client from now on; the first reading
+    /// starts.
     pub fn attach(self: &Rc<Self>, ui: Ui) {
         let client = Rc::downgrade(self);
-        ui.start.connect_clicked(move |_| {
+        ui.again.connect_clicked(move |_| {
             if let Some(client) = client.upgrade() {
-                client.start();
+                client.ui().show(Some(Notice::Reading));
+                client.refresh();
             }
         });
         if self.ui.set(ui).is_err() {
             unreachable!("one window per client");
         }
+        self.ui().show(Some(Notice::Reading));
+        self.refresh();
+        glib::spawn_future_local(Rc::clone(self).watch_faults());
     }
 
-    /// Ask the daemon for its state, which starts it through D-Bus
-    /// activation, and show the state or why it did not answer.
-    fn start(self: Rc<Self>) {
-        self.ui().show(Some(Notice::Connecting));
-        if self.proxy.borrow().is_some() {
-            glib::spawn_future_local(self.refresh());
-        } else {
-            glib::spawn_future_local(self.follow());
-        }
+    /// Read the state again whenever a fault file comes or goes. The
+    /// folder is made first, as a plugin makes it: a missing one would be
+    /// looked for on a timer.
+    async fn watch_faults(self: Rc<Self>) {
+        let Some(dir) = faults::dir() else {
+            return;
+        };
+        let made = {
+            let dir = dir.clone();
+            off_main_loop(move || {
+                let mut builder = std::fs::DirBuilder::new();
+                std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+                builder.recursive(true).create(dir)
+            })
+            .await
+        };
+        let monitor = made.map_err(|e| e.to_string()).and_then(|()| {
+            gio::File::for_path(&dir)
+                .monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+                .map_err(|e| e.to_string())
+        });
+        let monitor = match monitor {
+            Ok(monitor) => monitor,
+            Err(error) => {
+                return eprintln!("bigsound-app: watching {}: {error}", dir.display());
+            }
+        };
+        let client = Rc::downgrade(&self);
+        monitor.connect_changed(move |_, _, _, _| {
+            if let Some(client) = client.upgrade() {
+                client.refresh();
+            }
+        });
+        let _ = self.faults.set(monitor);
     }
 
     pub fn writes_pending(&self) -> bool {
-        self.pending.get() > 0
+        self.pending.get() > 0 || !self.dragged.borrow().is_empty()
     }
 
     pub fn ui(&self) -> &Ui {
@@ -152,12 +446,129 @@ impl Client {
             .expect("the window is built before the client runs")
     }
 
+    /// A close waits for the writes accepted, a slider still moving
+    /// included, then closes the window.
+    pub fn close_when_written(self: &Rc<Self>) {
+        self.ui().closing.set(true);
+        self.ui().window.set_cursor_from_name(Some("wait"));
+        self.rest();
+    }
+
+    /// The values of profile `name` as its file holds them, which the
+    /// sliders mark and "Back to default" returns to.
+    fn reference(&self, name: &str) -> Option<HashMap<String, f64>> {
+        let reading = self.reading.borrow();
+        Some(reading.as_ref()?.profiles.get(name)?.params.clone())
+    }
+
+    /// Each reading of the graph: a change of what it says of BigSound's
+    /// state reads it again; else the device in use's node may have
+    /// changed, which the state shows.
+    pub fn follow(self: &Rc<Self>, graph: Option<&Graph>) {
+        let Some(graph) = graph else {
+            return;
+        };
+        let followed = Followed::of(graph);
+        if self.followed.borrow().as_ref() != Some(&followed) {
+            self.followed.replace(Some(followed));
+            self.refresh();
+            return;
+        }
+        if self.settled_now() {
+            self.present();
+        }
+    }
+
+    /// Read the state again, off the main loop; only the newest reading
+    /// asked for is taken.
+    fn refresh(self: &Rc<Self>) {
+        let request = self.requests.get() + 1;
+        self.requests.set(request);
+        let client = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let reading = off_main_loop(read).await;
+            if client.requests.get() == request {
+                client.take(reading);
+            }
+        });
+    }
+
+    /// Keep `reading` and show it, unless writes are still to finish.
+    fn take(&self, reading: Result<Reading, Error>) {
+        match reading {
+            Ok(reading) => {
+                self.reading.replace(Some(reading));
+                if self.settled_now() {
+                    self.present();
+                }
+            }
+            Err(error) => {
+                self.reading.replace(None);
+                self.confirmed.replace(None);
+                self.ui()
+                    .show(Some(Notice::Unreadable(crate::cause(&error.into()))));
+            }
+        }
+    }
+
+    /// No write is waiting, running or being dragged.
+    fn settled_now(&self) -> bool {
+        self.pending.get() == 0 && self.dragged.borrow().is_empty()
+    }
+
+    /// The state the last reading and the graph give; `None` before a
+    /// reading.
+    fn assemble(&self) -> Option<Result<State, Error>> {
+        let reading = self.reading.borrow();
+        let reading = reading.as_ref()?;
+        let audio = self.audio.upgrade();
+        let graph = audio.as_ref().map(|audio| audio.graph());
+        let graph = graph.as_ref().and_then(|graph| graph.as_ref());
+        let listening = reading.listening();
+        let sink = graph
+            .zip(listening.as_ref())
+            .and_then(|(graph, listening)| sink_in_use(graph, listening));
+        Some(State::new(reading, sink))
+    }
+
+    /// Show the state the last reading and the graph give, when it differs
+    /// from the one shown.
+    fn present(&self) {
+        let ui = self.ui();
+        let state = match self.assemble() {
+            None => return,
+            Some(Ok(state)) => state,
+            Some(Err(error)) => {
+                self.confirmed.replace(None);
+                return ui.show(Some(Notice::Unreadable(crate::cause(&error.into()))));
+            }
+        };
+        let shown = self.confirmed.borrow().as_ref() == Some(&state)
+            && ui.pages.visible_child_name().as_deref() == Some("controls");
+        if shown {
+            return;
+        }
+        (ui.sync)(&state, self.reference(&state.profile).as_ref());
+        ui.show(None);
+        // A preset keeps the adjustments, and Som original has none.
+        let save = ui
+            .view_actions
+            .iter()
+            .find(|action| action.name() == "save-preset");
+        if let Some(save) = save {
+            save.set_enabled(state.profile != ORIGINAL);
+        }
+        self.confirmed.replace(Some(state));
+    }
+
+    /// Queue `command` after the writes before it; a failure shows over
+    /// the window.
     fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) {
         if self.queue.borrow().len() >= QUEUE_LIMIT {
             show_error(
                 widget,
                 &tr("Could not apply the change"),
-                &tr("The BigSound service has not finished the earlier changes. Try again once it does."),
+                &tr("BigSound has not finished the earlier changes. Try again once it does."),
             );
             return;
         }
@@ -168,8 +579,65 @@ impl Client {
         }
     }
 
-    /// Hand the queued writes to the daemon in order, slider bursts
-    /// coalesced, and show the state it confirms after each.
+    /// Slider `name` moved to `value`: the device in use's entry in the
+    /// mirror takes it now, so the sound follows the drag, and the files
+    /// once the slider rests for [`SETTLE`].
+    fn drag(self: &Rc<Self>, name: &'static str, value: f64) {
+        set_last(&mut self.dragged.borrow_mut(), name, value);
+        set_last(&mut self.unwritten.borrow_mut(), name, value);
+        self.publish_entry();
+        if let Some(source) = self.settle.take() {
+            big_gtk_kit::source::remove(source);
+        }
+        let client = Rc::downgrade(self);
+        let source = glib::timeout_add_local_once(SETTLE, move || {
+            if let Some(client) = client.upgrade() {
+                // The source ran, and is gone.
+                client.settle.take();
+                client.rest();
+            }
+        });
+        self.settle.replace(Some(source));
+    }
+
+    /// The slider rests: the values dragged go into the files.
+    fn rest(self: &Rc<Self>) {
+        if let Some(source) = self.settle.take() {
+            big_gtk_kit::source::remove(source);
+        }
+        let dragged = self.dragged.take();
+        let window = self.ui().window.clone();
+        for (name, value) in dragged {
+            self.send(&window, Command::Set(name, value));
+        }
+        if self.settled_now() && self.ui().closing.get() {
+            window.set_cursor_from_name(None);
+            window.close();
+        }
+    }
+
+    /// Write the device in use's entry, as the files hold it with the
+    /// slider values not written yet, into the mirror. Nothing while the
+    /// state refuses them: the write that follows says why.
+    fn publish_entry(&self) {
+        let reading = self.reading.borrow();
+        let Some(reading) = reading.as_ref() else {
+            return;
+        };
+        let Ok((key, entry)) = reading.tuned_entry(&self.unwritten.borrow()) else {
+            return;
+        };
+        if let Some(audio) = self.audio.upgrade() {
+            audio.send(AudioCommand::SetMetadata {
+                name: DEVICES.to_owned(),
+                key,
+                value: Some(entry),
+            });
+        }
+    }
+
+    /// Make the queued changes in order, slider bursts coalesced, each off
+    /// the main loop, and show the state each leaves.
     async fn write(self: Rc<Self>) {
         loop {
             let batch: Vec<Command> = self.queue.borrow_mut().drain(..).collect();
@@ -177,51 +645,42 @@ impl Client {
                 self.writing.set(false);
                 return;
             }
-            let proxy = self.proxy.borrow().clone();
-            for (job, completed) in daemon::coalesce(batch) {
-                let mut error = None;
-                let mut state = None;
-                match &proxy {
-                    Some(proxy) => {
-                        for command in job {
-                            if let Err(failure) = daemon::run(proxy, command).await {
-                                error.get_or_insert_with(|| cause(&failure));
-                            }
-                        }
-                        match daemon::state(proxy).await {
-                            Ok(confirmed) => state = Some(confirmed),
-                            Err(failure) => {
-                                error.get_or_insert_with(|| cause(&failure));
-                            }
-                        }
-                    }
-                    None => error = Some(tr("BigSound service unavailable")),
-                }
-                self.finish(completed, state, error);
+            for (job, completed) in coalesce(batch, Command::slider) {
+                let tuned = job.iter().any(|command| command.slider().is_some());
+                let done = off_main_loop(move || change(job)).await;
+                self.finish(completed, tuned, done);
             }
         }
     }
 
-    fn finish(&self, completed: usize, state: Option<State>, error: Option<String>) {
+    fn finish(&self, completed: usize, tuned: bool, done: Done) {
         let ui = self.ui();
         self.pending
             .set(self.pending.get().saturating_sub(completed));
-        if let Some(error) = error {
+        // A reading taken after a change is newer than any asked before.
+        // The controls show it even when it equals the state shown: they
+        // may hold a change refused.
+        self.requests.set(self.requests.get() + 1);
+        self.confirmed.replace(None);
+        self.take(done.reading);
+        if let Err(error) = done.changed {
             ui.closing.set(false);
             ui.window.set_cursor_from_name(None);
-            show_error(&ui.window, &tr("Could not apply the change"), &error);
+            show_error(
+                &ui.window,
+                &tr("Could not apply the change"),
+                &crate::cause(&error.into()),
+            );
+            if tuned {
+                // The mirror holds what was dragged: back to the files.
+                self.unwritten.borrow_mut().clear();
+                self.publish_entry();
+            }
         }
-        if let Some(state) = state {
-            *self.confirmed.borrow_mut() = Some(state);
-        }
-        if self.pending.get() == 0 {
+        if self.settled_now() {
+            self.unwritten.borrow_mut().clear();
             for waker in self.settling.take() {
                 waker.wake();
-            }
-            // Without a fresh state, the last confirmed one replaces any
-            // slider value the daemon never accepted.
-            if let Some(state) = self.confirmed.borrow().as_ref() {
-                self.present(state);
             }
             if ui.closing.get() {
                 ui.window.set_cursor_from_name(None);
@@ -233,7 +692,7 @@ impl Client {
     /// Resolves once the writes queued so far have finished.
     async fn settled(&self) {
         poll_fn(|cx| {
-            if self.pending.get() == 0 {
+            if self.settled_now() {
                 Poll::Ready(())
             } else {
                 self.settling.borrow_mut().push(cx.waker().clone());
@@ -243,161 +702,213 @@ impl Client {
         .await;
     }
 
-    fn connected(&self) -> zbus::Result<Proxy<'static>> {
-        self.proxy
-            .borrow()
-            .clone()
-            .ok_or_else(|| zbus::Error::Failure(tr("BigSound service unavailable")))
-    }
-
-    /// Run `commands` in order after the queued writes; the first failure
-    /// stops them. The daemon announces the state they leave.
-    pub async fn call(&self, commands: Vec<Command>) -> zbus::Result<()> {
+    /// Make `commands` in order after the queued writes; the first failure
+    /// stops them. The state they leave shows.
+    pub async fn call(&self, commands: Vec<Command>) -> Result<(), Failure> {
         self.settled().await;
-        let proxy = self.connected()?;
         for command in commands {
-            daemon::run(&proxy, command).await?;
+            let done = off_main_loop(move || change(vec![command])).await;
+            self.requests.set(self.requests.get() + 1);
+            self.confirmed.replace(None);
+            self.take(done.reading);
+            done.changed?;
         }
         Ok(())
     }
 
-    /// The profile `name` as JSON, after the queued writes.
-    pub async fn profile(&self, name: &str) -> zbus::Result<String> {
+    /// Have the daemon make the SOFA file at `path` a head model and play
+    /// it, after the queued writes; its id.
+    pub async fn load_head_model(&self, path: &str) -> Result<String, Failure> {
         self.settled().await;
-        daemon::profile(&self.connected()?, name).await
+        Ok(crate::daemon::load_head_model(path).await?)
     }
 
-    /// Make the SOFA file at `path` a head model and play it, after the
-    /// queued writes; its id.
-    pub async fn load_head_model(&self, path: &str) -> zbus::Result<String> {
-        self.settled().await;
-        daemon::load_head_model(&self.connected()?, path).await
-    }
-
-    /// Write the preset file of `name`, or for "" of the settings in use
-    /// named `preset_name`, into the regular file open at `file`, after
-    /// the queued writes.
+    /// Write the preset file of `name`, or for `None` of the settings in
+    /// use named `preset_name`, SOFA file included, to `path`, after the
+    /// queued writes. It fills a new file beside `path`, which replaces it
+    /// once complete and on disk, so a failure leaves the old file whole.
     pub async fn export_file(
         &self,
-        name: &str,
-        preset_name: &str,
-        file: zbus::OwnedFd,
-    ) -> zbus::Result<()> {
+        name: Option<String>,
+        preset_name: String,
+        path: PathBuf,
+    ) -> Result<(), Failure> {
         self.settled().await;
-        daemon::export_profile_file(&self.connected()?, name, preset_name, file).await
+        off_main_loop(move || export(name.as_deref(), &preset_name, &path)).await
     }
 
-    /// Add the preset the file open at `file` holds; the name it took.
-    pub async fn import_file(&self, file: zbus::OwnedFd) -> zbus::Result<String> {
+    /// Add the preset the file at `path` holds, after the queued writes;
+    /// the name it took. One whose SOFA file is not loaded here goes to the
+    /// daemon, which loads it.
+    pub async fn import_file(&self, path: PathBuf) -> Result<String, Failure> {
         self.settled().await;
-        daemon::import_profile_file(&self.connected()?, file).await
-    }
-
-    /// Restart WirePlumber through systemd, on the daemon's connection.
-    /// systemd queues the restart: WirePlumber runs again a moment later.
-    pub async fn restart_wireplumber(&self) -> zbus::Result<()> {
-        daemon::restart_wireplumber(self.connected()?.connection()).await
-    }
-
-    fn present(&self, state: &State) {
-        let ui = self.ui();
-        (ui.sync)(state);
-        ui.show(None);
-        // A preset keeps the adjustments, and Som original has none.
-        let save = ui
-            .view_actions
-            .iter()
-            .find(|action| action.name() == "save-preset");
-        if let Some(save) = save {
-            save.set_enabled(state.profile != ORIGINAL);
+        let opened = path.clone();
+        match off_main_loop(move || import(&opened)).await? {
+            Some(name) => Ok(name),
+            None => {
+                let opened = off_main_loop(move || std::fs::File::open(path))
+                    .await
+                    .map_err(|e| Error::Failed(e.to_string()))?;
+                let file = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened));
+                Ok(crate::daemon::import_profile_file(file).await?)
+            }
         }
     }
 
-    async fn refresh(self: Rc<Self>) {
-        let Some(proxy) = self.proxy.borrow().clone() else {
-            return;
-        };
-        let request = self.requests.get() + 1;
-        self.requests.set(request);
-        let reply = daemon::state(&proxy).await;
-        if self.requests.get() != request {
-            return;
-        }
-        match reply {
-            Ok(state) => {
-                if self.pending.get() == 0 {
-                    self.present(&state);
-                }
-                *self.confirmed.borrow_mut() = Some(state);
-            }
-            Err(error) => self.ui().show(Some(Notice::Unreachable(cause(&error)))),
-        }
-    }
-
-    /// Connect, show the daemon's state and follow it: a new state after
-    /// every `StateChanged`, and the service going away or coming back.
-    pub async fn follow(self: Rc<Self>) {
-        let proxy = match daemon::connect().await {
-            Ok(proxy) => proxy,
-            Err(error) => {
-                self.ui().show(Some(Notice::Unreachable(cause(&error))));
-                return;
-            }
-        };
-        *self.proxy.borrow_mut() = Some(proxy.clone());
-        let streams = async {
-            let changes = proxy.receive_signal("StateChanged").await?;
-            let owners = proxy.receive_owner_changed().await?;
-            zbus::Result::Ok((changes, owners))
-        };
-        let (mut changes, mut owners) = match streams.await {
-            Ok(streams) => streams,
-            Err(error) => {
-                self.ui().show(Some(Notice::Unreachable(cause(&error))));
-                return;
-            }
-        };
-        Rc::clone(&self).refresh().await;
-        glib::spawn_future_local({
-            let client = Rc::clone(&self);
-            async move {
-                while let Some(owner) = daemon::next(&mut owners).await {
-                    if owner.is_some() {
-                        Rc::clone(&client).refresh().await;
-                    } else {
-                        client.ui().show(Some(Notice::Unreachable(tr(
-                            "The BigSound service stopped",
-                        ))));
-                    }
-                }
-            }
-        });
-        while daemon::next(&mut changes).await.is_some() {
-            Rc::clone(&self).refresh().await;
-        }
+    /// Restart WirePlumber through systemd. The state that follows comes
+    /// as the graph shows BigSound's metadata again.
+    pub async fn restart_wireplumber(&self) -> Result<(), Failure> {
+        Ok(crate::daemon::restart_wireplumber().await?)
     }
 }
 
+/// The preset file of `name`, or of the settings in use named
+/// `preset_name`, into a new file beside `path`, which then replaces it.
+/// Blocks.
+fn export(name: Option<&str>, preset_name: &str, path: &std::path::Path) -> Result<(), Failure> {
+    let json = match name {
+        Some(name) => change::export_profile(&load_profiles(), name)?,
+        None => change::export_current(
+            &Files::read()?,
+            &load_profiles(),
+            read_runtime(BIGSOUND)?.as_ref(),
+            preset_name,
+        )?,
+    };
+    let partial = path.with_added_extension(format!("{}.part", std::process::id()));
+    let failed = |e: std::io::Error| Failure::State(Error::Failed(e.to_string()));
+    let file = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(&partial)
+        .map_err(failed)?;
+    let written = file
+        .try_clone()
+        .map_err(failed)
+        .and_then(|copy| Ok(write_preset_file(copy, &json)?))
+        .and_then(|()| file.sync_all().map_err(failed))
+        .and_then(|()| std::fs::rename(&partial, path).map_err(failed));
+    if written.is_err() {
+        // The export's own failure is the one to report.
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
+}
+
+/// Add the preset the file at `path` holds; the name it took, or `None`
+/// when it plays a SOFA file not loaded here. Blocks.
+fn import(path: &std::path::Path) -> Result<Option<String>, Failure> {
+    let opened = std::fs::File::open(path).map_err(|e| Error::Failed(e.to_string()))?;
+    let json = read_preset_file(opened)?;
+    let profile = match change::imported_profile(&json)? {
+        Imported::Profile(profile) => profile,
+        Imported::Unloaded(_) => return Ok(None),
+    };
+    let name = Sound::connect(BIGSOUND)?
+        .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
+    Ok(Some(name))
+}
+
+/// Queue `command` through `client`; a failure shows over `widget`.
 pub fn send(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>, command: Command) {
     if let Some(client) = client.upgrade() {
         client.send(widget, command);
     }
 }
 
+/// Slider `name` moved to `value` (see [`Client::drag`]).
+pub fn drag(client: &Weak<Client>, name: &'static str, value: f64) {
+    if let Some(client) = client.upgrade() {
+        client.drag(name, value);
+    }
+}
+
 /// Restart WirePlumber, which loads BigSound's configuration; a failure
-/// shows over `widget`. The daemon announces the state that follows.
-pub fn restart_wireplumber(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>) {
-    let Some(client) = client.upgrade() else {
-        return;
-    };
+/// shows over `widget`.
+pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {
     let widget = widget.clone().upcast::<gtk::Widget>();
     glib::spawn_future_local(async move {
-        if let Err(error) = client.restart_wireplumber().await {
+        if let Err(error) = crate::daemon::restart_wireplumber().await {
             show_error(
                 &widget,
                 &tr("Could not restart WirePlumber"),
-                &cause(&error),
+                &crate::cause(&error.into()),
             );
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slider_burst_coalesces_to_latest_values() {
+        let jobs = coalesce(
+            vec![
+                Command::Set("bass", 0.1),
+                Command::Set("clarity", 0.2),
+                Command::Set("bass", 0.9),
+            ],
+            Command::slider,
+        );
+        assert_eq!(
+            jobs,
+            vec![(
+                vec![Command::Set("bass", 0.9), Command::Set("clarity", 0.2)],
+                3
+            )]
+        );
+    }
+
+    #[test]
+    fn profile_and_switch_are_ordering_barriers() {
+        let jobs = coalesce(
+            vec![
+                Command::Set("bass", 0.1),
+                Command::Set("bass", 0.2),
+                Command::Profile("Cinema".into()),
+                Command::Set("bass", 0.8),
+                Command::Enabled(false),
+                Command::Set("bass", 0.9),
+            ],
+            Command::slider,
+        );
+        assert_eq!(jobs.len(), 5);
+        assert_eq!(jobs[0], (vec![Command::Set("bass", 0.2)], 2));
+        assert_eq!(jobs[1], (vec![Command::Profile("Cinema".into())], 1));
+        assert_eq!(jobs[2], (vec![Command::Set("bass", 0.8)], 1));
+        assert_eq!(jobs[3], (vec![Command::Enabled(false)], 1));
+        assert_eq!(jobs[4], (vec![Command::Set("bass", 0.9)], 1));
+    }
+
+    #[test]
+    fn filter_intensity_drag_coalesces() {
+        use crate::daemon::VoiceCommand;
+        let intensity = |value: &str| VoiceCommand::Setting("intensity", value.into());
+        let jobs = coalesce(
+            vec![
+                intensity("40"),
+                VoiceCommand::Setting("model", "dfn3".into()),
+                intensity("55"),
+                VoiceCommand::Stream(7, true),
+                intensity("60"),
+            ],
+            VoiceCommand::slider,
+        );
+        assert_eq!(
+            jobs,
+            vec![
+                (
+                    vec![
+                        intensity("55"),
+                        VoiceCommand::Setting("model", "dfn3".into())
+                    ],
+                    3
+                ),
+                (vec![VoiceCommand::Stream(7, true)], 1),
+                (vec![intensity("60")], 1),
+            ]
+        );
+    }
 }

@@ -208,6 +208,7 @@ dependencies = [
  "big-loud",
  "big-space",
  "bigsound-audio",
+ "bigsound-core",
  "gettext-rs",
  "gtk4",
  "libadwaita",

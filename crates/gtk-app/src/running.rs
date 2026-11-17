@@ -1,8 +1,8 @@
 //! What processing does now, as the status card and the sidebar say it
-//! from the daemon's keys, and what a failed module leaves undone.
-use crate::daemon::State;
+//! from BigSound's state, and what a failed module leaves undone.
 use crate::targets::ORIGINAL;
 use crate::tr;
+use bigsound_core::state::State;
 
 /// What processing does now, as the status card and the sidebar say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,21 +19,15 @@ pub enum Running {
     /// plays without BigSound's graph, a Bluetooth one with the limiter.
     Original,
     /// On, and WirePlumber does not run BigSound's configuration, so no
-    /// device is processed. Known from the voice state, which says so only
-    /// once the daemon has read PipeWire and found the configuration
-    /// missing; before that the configuration is unknown, not missing.
+    /// device is processed.
     NotLoaded,
-    /// The last change did not reach PipeWire.
-    Failed,
 }
 
 impl Running {
     pub fn of(state: &State) -> Self {
-        if !state.pipewire_error.is_empty() {
-            Running::Failed
-        } else if !state.enabled {
+        if !state.enabled {
             Running::Off
-        } else if state.voice == "not-loaded" {
+        } else if !state.configuration_loaded {
             Running::NotLoaded
         } else if state.device.is_empty() {
             Running::NoDevice
@@ -59,13 +53,12 @@ impl Running {
             Running::NoDevice => tr("No device processed"),
             Running::Original => tr("Original sound"),
             Running::NotLoaded => tr("Stopped"),
-            Running::Failed => tr("Failed"),
         }
     }
 
     /// Something keeps processing from running, which the banner explains.
     pub fn blocked(self) -> bool {
-        matches!(self, Running::NotLoaded | Running::Failed)
+        self == Running::NotLoaded
     }
 }
 
@@ -74,14 +67,14 @@ impl Running {
 /// decides it for every output. The sound reaches a recorder before the
 /// output's graph processes it, so it holds for every output while
 /// processing is on, except one that plays Som original: its recorders
-/// hear what it plays. The daemon says which profile only of the device
+/// hear what it plays. The state says which profile only of the device
 /// in use.
 pub fn recorded_unprocessed(state: &State, device: &str) -> bool {
     state.enabled && !(state.profile == ORIGINAL && state.device == device)
 }
 
 /// What the failure of `modules` (`bigloud`, `bigeq`...) leaves undone. The
-/// daemon cannot tell which device's graph failed, so it is "a device".
+/// fault files cannot tell which device's graph failed, so it is "a device".
 pub fn modules_failure(modules: &[String]) -> String {
     let [module] = modules else {
         let names: Vec<String> = modules.iter().map(|module| module_name(module)).collect();
@@ -123,7 +116,7 @@ mod tests {
     fn live() -> State {
         State {
             enabled: true,
-            voice: "off".into(),
+            configuration_loaded: true,
             device: "alsa_output.pci-0000_00_1f.3.analog-stereo".into(),
             live: true,
             ..State::default()
@@ -181,46 +174,17 @@ mod tests {
 
     #[test]
     fn what_stops_processing_comes_first() {
-        let cases = [
-            (
-                State {
-                    voice: "not-loaded".into(),
-                    live: false,
-                    ..live()
-                },
-                Running::NotLoaded,
-            ),
-            // Before the daemon has read PipeWire the configuration is
-            // unknown, not missing.
-            (
-                State {
-                    voice: String::new(),
-                    live: false,
-                    ..live()
-                },
-                Running::Waiting,
-            ),
-            (
-                State {
-                    pipewire_error: "pw-cli: no such node".into(),
-                    voice: "not-loaded".into(),
-                    ..live()
-                },
-                Running::Failed,
-            ),
-            // Turning off failed: the graphs still run.
-            (
-                State {
-                    enabled: false,
-                    pipewire_error: "pw-cli: timed out".into(),
-                    ..live()
-                },
-                Running::Failed,
-            ),
-        ];
-        for (state, running) in cases {
-            assert_eq!(Running::of(&state), running, "{state:?}");
-        }
+        let not_loaded = State {
+            configuration_loaded: false,
+            live: false,
+            ..live()
+        };
+        assert_eq!(Running::of(&not_loaded), Running::NotLoaded);
+        let off = State {
+            enabled: false,
+            ..not_loaded
+        };
+        assert_eq!(Running::of(&off), Running::Off);
     }
 
     /// A recorder hears an output before its graph: unprocessed while

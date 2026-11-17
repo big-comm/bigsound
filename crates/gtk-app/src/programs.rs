@@ -7,15 +7,16 @@ mod program;
 mod titles;
 
 use crate::audio::Audio;
-use crate::client::{send, Client};
 use crate::controls::{number_label, text, typed_number, Unit};
-use crate::daemon::{Command, State};
+use crate::daemon::{Voice, VoiceCommand};
 use crate::mixer::{Strip, Write};
 use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
 use crate::running;
 use crate::tr;
+use crate::voice::{send, VoiceLink, UNREACHABLE};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin};
+use bigsound_core::state::State;
 use cover::Covers;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -39,8 +40,11 @@ pub(crate) struct Choice {
 }
 
 /// Whether Voz can act at all.
-fn voice_usable(state: &State) -> bool {
-    !matches!(state.voice.as_str(), "missing" | "not-loaded" | "")
+fn voice_usable(voice: &Voice) -> bool {
+    !matches!(
+        voice.voice.as_str(),
+        "missing" | "not-loaded" | UNREACHABLE | ""
+    )
 }
 
 /// One section of a route menu: its heading and its choices.
@@ -80,7 +84,7 @@ fn device_choices(
 }
 
 /// The choices of the route menu of a playing or a recording program, with
-/// the daemon's `state`.
+/// BigSound's `state`.
 fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section> {
     let in_use = if recording {
         graph.default_source()
@@ -191,12 +195,14 @@ pub struct Programs {
     quality: adw::ToggleGroup,
     mono: gtk::CheckButton,
     intensity: gtk::Adjustment,
-    /// The daemon's state as last shown.
+    /// BigSound's state as last shown: what recorders of each output hear.
     state: RefCell<State>,
+    /// Voz as the daemon last said it.
+    voice_state: RefCell<Voice>,
     players: Rc<Players>,
     covers: Rc<Covers>,
     audio: Weak<Audio>,
-    client: Weak<Client>,
+    voice: Weak<VoiceLink>,
     words: Cell<bool>,
     updating: Cell<bool>,
 }
@@ -489,7 +495,7 @@ fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
 }
 
 impl Programs {
-    pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
+    pub fn new(audio: &Rc<Audio>, link: &Weak<VoiceLink>) -> Rc<Self> {
         let (page, column) = page_column();
         let (voice_error_group, voice_error) = voice_error_group();
         column.append(&voice_error_group);
@@ -518,10 +524,11 @@ impl Programs {
             mono: voice.mono,
             intensity: voice.intensity,
             state: RefCell::default(),
+            voice_state: RefCell::default(),
             players: Players::new(),
             covers: Covers::new(),
             audio: Rc::downgrade(audio),
-            client: client.clone(),
+            voice: link.clone(),
             words: Cell::new(true),
             updating: Cell::new(false),
         });
@@ -538,9 +545,9 @@ impl Programs {
             };
             if let Some(model) = quality.active_name().filter(|_| !page.updating.get()) {
                 send(
-                    &page.client,
+                    &page.voice,
                     quality,
-                    Command::VoiceSetting("model", model.into()),
+                    VoiceCommand::Setting("model", model.into()),
                 );
             }
         });
@@ -552,9 +559,9 @@ impl Programs {
             if !page.updating.get() {
                 let channels = if mono.is_active() { "mono" } else { "stereo" };
                 send(
-                    &page.client,
+                    &page.voice,
                     mono,
-                    Command::VoiceSetting("channels", channels.into()),
+                    VoiceCommand::Setting("channels", channels.into()),
                 );
             }
         });
@@ -566,9 +573,9 @@ impl Programs {
             if !page.updating.get() {
                 let percent = intensity.value().round().to_string();
                 send(
-                    &page.client,
+                    &page.voice,
                     &page.page,
-                    Command::VoiceSetting("intensity", percent),
+                    VoiceCommand::Setting("intensity", percent),
                 );
             }
         });
@@ -583,16 +590,23 @@ impl Programs {
         });
     }
 
-    /// The banner's button: restart WirePlumber, or install the microphone
-    /// app from the software store.
+    /// The banner's button: reach the daemon again, restart WirePlumber, or
+    /// install the microphone app from the software store.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.banner.connect_button_clicked(move |banner| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            if page.state.borrow().voice == "not-loaded" {
-                crate::client::restart_wireplumber(&page.client, banner);
+            let voice = page.voice_state.borrow().voice.clone();
+            if voice == UNREACHABLE {
+                if let Some(link) = page.voice.upgrade() {
+                    link.start();
+                }
+                return;
+            }
+            if voice == "not-loaded" {
+                crate::client::restart_wireplumber(banner);
                 return;
             }
             let context = WidgetExt::display(banner).app_launch_context();
@@ -611,6 +625,7 @@ impl Programs {
     /// Show a reading of the graph, or that there is none.
     pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
         let state = self.state.borrow().clone();
+        let voice = self.voice_state.borrow().clone();
         let (playing, recording) = match graph {
             Some(graph) => (playing(graph), recording(graph)),
             None => (Vec::new(), Vec::new()),
@@ -650,7 +665,7 @@ impl Programs {
             for (((program, node), player), titles) in
                 strips.borrow().iter().zip(nodes).zip(players).zip(&titles)
             {
-                program.show(graph, node, &state, player, titles);
+                program.show(graph, node, &voice, player, titles);
                 program.show_choices(sections);
             }
         }
@@ -689,12 +704,24 @@ impl Programs {
         }
     }
 
-    /// The daemon's state: Voz, the programs it remembers and the filter.
+    /// BigSound's state: what recorders of each output hear.
     pub fn sync(self: &Rc<Self>, state: &State) {
         if *self.state.borrow() == *state {
             return;
         }
         self.state.replace(state.clone());
+        if let Some(audio) = self.audio.upgrade() {
+            self.show(audio.graph().as_ref());
+        }
+    }
+
+    /// The daemon's Voz: whether it can act, the programs it remembers and
+    /// the filter.
+    pub fn sync_voice(self: &Rc<Self>, state: &Voice) {
+        if *self.voice_state.borrow() == *state {
+            return;
+        }
+        self.voice_state.replace(state.clone());
         self.updating.set(true);
         self.show_voice_banner(state);
         let usable = voice_usable(state);
@@ -722,8 +749,12 @@ impl Programs {
 
     /// Why Voz cannot act, with the action that fixes it, and what the
     /// voice filter said when it failed.
-    fn show_voice_banner(&self, state: &State) {
+    fn show_voice_banner(&self, state: &Voice) {
         let (message, action) = match state.voice.as_str() {
+            UNREACHABLE => (
+                tr("The BigSound service did not answer, so the voice cannot be highlighted."),
+                Some(tr("Try again")),
+            ),
             "missing" => (
                 tr("Highlighting the voice needs the BigLinux Microphone app."),
                 gio::AppInfo::default_for_uri_scheme("appstream")
@@ -745,12 +776,14 @@ impl Programs {
         self.banner.set_button_label(action.as_deref());
         self.banner.set_revealed(!message.is_empty());
         self.voice_error.set_text(&state.voice_error);
-        self.voice_error_group
-            .set_visible(state.voice == "unavailable" && !state.voice_error.is_empty());
+        self.voice_error_group.set_visible(
+            matches!(state.voice.as_str(), "unavailable" | UNREACHABLE)
+                && !state.voice_error.is_empty(),
+        );
     }
 
     /// The programs playing whose voice is highlighted, once each.
-    fn cleaned_programs(&self, state: &State) -> Vec<String> {
+    fn cleaned_programs(&self, state: &Voice) -> Vec<String> {
         let mut cleaned: Vec<String> = Vec::new();
         if let Some(audio) = self.audio.upgrade() {
             if let Some(graph) = audio.graph().as_ref() {
@@ -786,8 +819,12 @@ impl Programs {
 
     /// Follow the media players while the page is in view, and forget
     /// their covers when it hides.
+    /// Voz follows the daemon from the first time the page shows.
     pub fn follow_players(&self, on: bool) {
         self.players.follow(on);
+        if let Some(link) = self.voice.upgrade().filter(|_| on) {
+            link.start();
+        }
         if !on {
             self.covers.clear();
         }

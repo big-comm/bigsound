@@ -1,21 +1,22 @@
 //! The window: a sidebar of pages, each with its state as the subtitle,
-//! beside the page chosen, and a status page in place of both until the
-//! daemon answers. It opens at once; the daemon's state and PipeWire's graph
-//! reach the pages as they come.
+//! beside the page chosen, and a status page in place of both until
+//! BigSound's state is read. It opens at once; that state and PipeWire's
+//! graph reach the pages as they come.
 use crate::advanced::{Advanced, Equalizer};
 use crate::audio::Audio;
 use crate::cards::Cards;
-use crate::client::{Client, Notice, Ui};
+use crate::client::{Client, Ui};
 use crate::controls::Controls;
-use crate::daemon::State;
 use crate::devices::Devices;
 use crate::presets::{self, Presets};
 use crate::processing::Processing;
 use crate::programs::Programs;
 use crate::running::Running;
 use crate::silence::ProgramName;
+use crate::voice::VoiceLink;
 use crate::{about_dialog, n, naming, targets, tr, APP_ID};
 use bigsound_audio::NodeKind;
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -81,15 +82,6 @@ fn back_button(widget: &gtk::Widget) -> Option<gtk::Widget> {
     None
 }
 
-/// A profile's name and its values once fetched.
-type Reference = (String, Option<HashMap<String, f64>>);
-
-/// The parameters of a profile as `GetProfile` gives it.
-fn profile_params(json: &str) -> Option<HashMap<String, f64>> {
-    let profile: serde_json::Value = serde_json::from_str(json).ok()?;
-    serde_json::from_value(profile.get("params")?.clone()).ok()
-}
-
 /// Every page of the window, and what they share.
 struct Pages {
     presets: Rc<Presets>,
@@ -104,13 +96,16 @@ struct Pages {
 }
 
 impl Pages {
-    /// The pages, over the daemon connection `client`; `shown` is the state
-    /// shown last, which the dialogs read.
-    fn new(client: &Weak<Client>, updating: &Rc<Cell<bool>>, shown: &Rc<RefCell<State>>) -> Self {
+    /// The pages, over `audio` and the state's `client`, Voz over `voice`;
+    /// `shown` is the state shown last, which the dialogs read.
+    fn new(
+        (audio, client, voice): (Rc<Audio>, &Weak<Client>, &Weak<VoiceLink>),
+        updating: &Rc<Cell<bool>>,
+        shown: &Rc<RefCell<State>>,
+    ) -> Self {
         let presets = Presets::new(shown, client);
         let controls = Controls::new(client.clone(), updating.clone());
-        let audio = Audio::new();
-        let programs = Programs::new(&audio, client);
+        let programs = Programs::new(&audio, voice);
         // A program in a sentence of the other pages reads as its strip.
         let program_name: ProgramName = {
             let programs = Rc::downgrade(&programs);
@@ -282,11 +277,12 @@ impl Pages {
     /// subtitles, then the meters.
     fn follow_graph(
         &self,
-        cards: &Rc<Cards>,
+        (cards, client): (&Rc<Cards>, &Weak<Client>),
         items: &[adw::SidebarItem; 5],
         shown: &Rc<RefCell<State>>,
         meters: &Rc<dyn Fn()>,
     ) {
+        let client = client.clone();
         let (outputs, inputs, programs, cards, processing, advanced, shown, meters) = (
             self.outputs.clone(),
             self.inputs.clone(),
@@ -299,6 +295,10 @@ impl Pages {
         );
         let [processing_item, programs_item, output_item, input_item, cards_item] = items.clone();
         self.audio.connect_graph(move |graph| {
+            // BigSound's state first: the pages below read it.
+            if let Some(client) = client.upgrade() {
+                client.follow(graph);
+            }
             outputs.show(graph);
             inputs.show(graph);
             programs.show(graph);
@@ -367,7 +367,7 @@ fn minimized(window: &adw::ApplicationWindow) -> bool {
         })
 }
 
-/// The window itself; a close waits for the writes the daemon accepted.
+/// The window itself; a close waits for the writes accepted.
 fn new_window(app: &adw::Application, client: &Weak<Client>) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -379,10 +379,9 @@ fn new_window(app: &adw::Application, client: &Weak<Client>) -> adw::Application
         .height_request(400)
         .build();
     let client = client.clone();
-    window.connect_close_request(move |window| match client.upgrade() {
+    window.connect_close_request(move |_| match client.upgrade() {
         Some(client) if client.writes_pending() => {
-            client.ui().closing.set(true);
-            window.set_cursor_from_name(Some("wait"));
+            client.close_when_written();
             glib::Propagation::Stop
         }
         _ => glib::Propagation::Proceed,
@@ -635,7 +634,7 @@ fn menu_actions(
         }
     });
     window.add_action(&about);
-    // Open while the daemon is away too, when a diagnosis matters most.
+    // Open while the state cannot be read too, when a diagnosis matters most.
     let report = gio::SimpleAction::new("diagnostic-report", None);
     let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
     report.connect_activate(move |_, _| {
@@ -673,8 +672,8 @@ fn show_preset_action(
     window.add_action(&action);
 }
 
-/// The status page shown until the daemon answers: its view, the page, the
-/// spinner, the reason to copy and Start.
+/// The status page shown until BigSound's state is read: its view, the
+/// page, the spinner, the reason to copy and Try again.
 fn status_page() -> (
     adw::ToolbarView,
     adw::StatusPage,
@@ -698,7 +697,7 @@ fn status_page() -> (
         .build();
     column.append(&detail);
     let start = gtk::Button::builder()
-        .label(tr("Start"))
+        .label(tr("Try again"))
         .halign(gtk::Align::Center)
         .css_classes(["pill", "suggested-action"])
         .build();
@@ -738,12 +737,11 @@ fn processing_subtitle(state: &State, all_clear: bool) -> String {
     }
 }
 
-/// What a state from the daemon reaches: the pages, the sidebar's item of
-/// Qualidade do som, and the values of the profile in use, which the
-/// sliders mark and Restaurar returns to, fetched once per profile.
+/// What a state read reaches: the pages, the sidebar's item of Qualidade
+/// do som, and the values of the profile in use, which the sliders mark and
+/// Restaurar returns to.
 struct Followers {
     updating: Rc<Cell<bool>>,
-    client: Weak<Client>,
     audio: Weak<Audio>,
     controls: Rc<Controls>,
     processing: Rc<Processing>,
@@ -755,7 +753,6 @@ struct Followers {
     processing_item: adw::SidebarItem,
     equalizer_icon: &'static str,
     shown: Rc<RefCell<State>>,
-    reference: Rc<RefCell<Reference>>,
 }
 
 impl Followers {
@@ -767,11 +764,9 @@ impl Followers {
         (processing_item, equalizer_icon): (adw::SidebarItem, &'static str),
         shown: Rc<RefCell<State>>,
         updating: Rc<Cell<bool>>,
-        client: Weak<Client>,
     ) -> Self {
         Followers {
             updating,
-            client,
             audio: Rc::downgrade(&pages.audio),
             controls: pages.controls,
             processing: pages.processing,
@@ -783,14 +778,15 @@ impl Followers {
             processing_item,
             equalizer_icon,
             shown,
-            reference: Rc::default(),
         }
     }
 
-    /// Show `state` everywhere, with the shared `updating` flag set.
-    fn sync(&self, state: &State) {
+    /// Show `state` everywhere, the values of its profile `reference`
+    /// marked, with the shared `updating` flag set.
+    fn sync(&self, state: &State, reference: Option<&HashMap<String, f64>>) {
         self.updating.set(true);
         self.controls.sync(state);
+        self.controls.mark(reference);
         let device_line = self.audio.upgrade().and_then(|audio| {
             let graph = audio.graph();
             graph
@@ -802,22 +798,12 @@ impl Followers {
             .show_device(&self.processing.device_name(state));
         self.outputs.sync(state);
         self.inputs.sync(state);
-        {
-            let reference = self.reference.borrow();
-            self.advanced.sync(
-                state,
-                reference
-                    .1
-                    .as_ref()
-                    .filter(|_| reference.0 == state.profile),
-            );
-        }
+        self.advanced.sync(state, reference);
         self.equalizer.sync(state);
         self.programs.sync(state);
         self.show_processing_item(state);
         *self.shown.borrow_mut() = state.clone();
         self.updating.set(false);
-        self.fetch_reference(state);
     }
 
     /// The sidebar's Qualidade do som: what processing does, and an
@@ -835,68 +821,40 @@ impl Followers {
             self.processing.all_clear(),
         )));
     }
-
-    /// Fetch the values of the profile of `state` once it changes.
-    fn fetch_reference(&self, state: &State) {
-        if self.reference.borrow().0 == state.profile || state.profile.is_empty() {
-            return;
-        }
-        *self.reference.borrow_mut() = (state.profile.clone(), None);
-        self.controls.mark(None);
-        let Some(client) = self.client.upgrade() else {
-            return;
-        };
-        let (reference, controls, advanced, equalizer, shown) = (
-            self.reference.clone(),
-            self.controls.clone(),
-            self.advanced.clone(),
-            self.equalizer.clone(),
-            self.shown.clone(),
-        );
-        let profile = state.profile.clone();
-        glib::spawn_future_local(async move {
-            let params = client
-                .profile(&profile)
-                .await
-                .ok()
-                .and_then(|json| profile_params(&json));
-            if reference.borrow().0 != profile {
-                return;
-            }
-            controls.mark(params.as_ref());
-            advanced.sync(&shown.borrow(), params.as_ref());
-            reference.borrow_mut().1 = params;
-            equalizer.sync(&shown.borrow());
-        });
-    }
 }
 
 /// The actions of the window: the views, the primary menu and the preset
 /// just imported. The views and the menu's preset actions act on the
-/// controls only, which the client turns off while the daemon is away.
+/// controls only, which the client turns off while the state is unread.
 fn actions(
     app: &adw::Application,
     window: &adw::ApplicationWindow,
     sidebar: &adw::Sidebar,
     navigation: &adw::NavigationView,
     pages: &Pages,
-    daemon: (&Weak<Client>, &Rc<RefCell<State>>),
+    state: (&Weak<Client>, &Rc<RefCell<State>>),
 ) -> Vec<gio::SimpleAction> {
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
     actions.push(output_focus_action(app, sidebar, &pages.outputs));
-    actions.extend(menu_actions(window, &pages.presets, daemon));
+    actions.extend(menu_actions(window, &pages.presets, state));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
 }
 
 pub fn build_window(app: &adw::Application) {
     let updating = Rc::new(Cell::new(false));
-    let client = Client::new();
+    let audio = Audio::new();
+    let client = Client::new(&audio);
+    let voice = VoiceLink::new();
     let dispatch = Rc::downgrade(&client);
     let window = new_window(app, &dispatch);
     let shown = Rc::new(RefCell::new(State::default()));
-    let pages = Pages::new(&dispatch, &updating, &shown);
+    let pages = Pages::new(
+        (audio, &dispatch, &Rc::downgrade(&voice)),
+        &updating,
+        &shown,
+    );
     let navigation = pages.navigation();
     let sidebar = adw::Sidebar::new();
     let cards = pages.cards(&sidebar);
@@ -906,40 +864,38 @@ pub fn build_window(app: &adw::Application) {
     let meters = pages.meters(&window, &sidebar);
     follow_view(&window, &sidebar, &content, &content_page, &meters);
     pages.follow_levels(&sidebar);
-    pages.follow_graph(&cards, &items, &shown, &meters);
+    pages.follow_graph((&cards, &dispatch), &items, &shown, &meters);
     pages.narrow_breakpoint(&window);
-    // The window owns the PipeWire connection.
-    let audio = pages.audio.clone();
-    window.connect_destroy(move |_| {
-        let _ = &audio;
+    let programs = Rc::downgrade(&pages.programs);
+    voice.connect_voice(move |state| {
+        if let Some(programs) = programs.upgrade() {
+            programs.sync_voice(state);
+        }
     });
-    let daemon = (&dispatch, &shown);
-    let view_actions = actions(app, &window, &sidebar, &navigation, &pages, daemon);
-    let (status_view, status, spinner, detail, start) = status_page();
+    // The window owns the PipeWire connection, BigSound's state and Voz.
+    let owned = (pages.audio.clone(), client.clone(), voice);
+    window.connect_destroy(move |_| {
+        let _ = &owned;
+    });
+    let state = (&dispatch, &shown);
+    let view_actions = actions(app, &window, &sidebar, &navigation, &pages, state);
+    let (status_view, status, spinner, detail, again) = status_page();
     let stack = gtk::Stack::new();
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));
     stack.add_named(&status_view, Some("status"));
     window.set_content(Some(&stack));
     let [processing_item, ..] = items;
-    let followers = Followers::new(
-        pages,
-        (processing_item, equalizer_icon),
-        shown,
-        updating,
-        dispatch,
-    );
+    let followers = Followers::new(pages, (processing_item, equalizer_icon), shown, updating);
     client.attach(Ui {
         window: window.clone(),
         pages: stack,
         status,
         spinner,
         detail,
-        start,
+        again,
         view_actions,
-        sync: Box::new(move |state| followers.sync(state)),
+        sync: Box::new(move |state, reference| followers.sync(state, reference)),
         closing: Cell::new(false),
     });
-    client.ui().show(Some(Notice::Connecting));
     window.present();
-    glib::spawn_future_local(client.follow());
 }

@@ -1,13 +1,13 @@
 //! Ajustes avançados and its Equalizador page: every control of the chain
 //! a person tunes, in the order the sound passes through them.
 use crate::angle::Angle;
-use crate::client::{send, Client};
+use crate::client::{send, Client, Command};
 use crate::controls::{self, slider_row, switch_row, Controls, Slider, Spec, Unit};
-use crate::daemon::{Command, State};
 use crate::head_models::HeadModels;
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
 use big_bass::control::{hrtf, Control};
+use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -415,7 +415,7 @@ impl Advanced {
     /// Show `state`, whose optimization sets `reference`; called with the
     /// shared `updating` flag set.
     pub fn sync(&self, state: &State, reference: Option<&HashMap<String, f64>>) {
-        // The daemon refuses every write while the device plays Som original.
+        // BigSound refuses every write while the device plays Som original.
         let original = state.profile == targets::ORIGINAL;
         self.original_note.set_visible(original);
         self.save.set_sensitive(!original);
@@ -827,7 +827,7 @@ mod tests {
     use super::*;
 
     /// Every bundled profile's values sit on the detailed sliders, and the
-    /// bundled profiles are the targets' but Som original, which the daemon
+    /// bundled profiles are the targets' but Som original, which BigSound
     /// plays without a graph, and Studio Reference, a profile of the
     /// command line and a base of presets without a tile.
     #[test]

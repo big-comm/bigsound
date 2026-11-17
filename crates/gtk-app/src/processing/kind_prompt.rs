@@ -1,10 +1,10 @@
-//! The questions the daemon asks about the device in use, under the status
+//! The questions BigSound asks about the device in use, under the status
 //! card: "Parece um fone?" of a Bluetooth speaker, and "Você usa este
 //! aparelho para gravar ou transmitir?" of a USB device, each with its
 //! answer and Dismiss.
-use crate::client::{send, Client};
-use crate::daemon::{Command, State, HEADPHONE, RECORDING};
+use crate::client::{send, Client, Command, HEADPHONE, RECORDING};
 use crate::{icon_tile, tr};
+use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -12,7 +12,7 @@ use libadwaita::prelude::*;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-/// What the daemon asks.
+/// What BigSound asks.
 #[derive(Clone, Copy)]
 enum Question {
     /// A Bluetooth device that may be a headphone: Automático takes it for
@@ -24,7 +24,7 @@ enum Question {
 }
 
 impl Question {
-    /// Whether the daemon asks it of the device in use of `state`.
+    /// Whether BigSound asks it of the device in use of `state`.
     fn asked(self, state: &State) -> bool {
         let asked = match self {
             Question::Headphones => state.asks_headphones,
@@ -78,7 +78,7 @@ impl Question {
         )
     }
 
-    /// What a screen reader hears once the daemon took the answer for
+    /// What a screen reader hears once BigSound took the answer for
     /// `device`, or the title of the error when it did not.
     fn outcome(self, device: &str) -> (String, String) {
         let (done, failed) = match self {
@@ -95,7 +95,7 @@ impl Question {
     }
 }
 
-/// One question's group, hidden until the daemon asks it, and its buttons.
+/// One question's group, hidden until BigSound asks it, and its buttons.
 pub(super) struct KindPrompt {
     pub(super) group: adw::PreferencesGroup,
     question: Question,
@@ -199,7 +199,7 @@ impl KindPrompt {
         });
     }
 
-    /// Show the question while the daemon asks it of the device in use of
+    /// Show the question while BigSound asks it of the device in use of
     /// `state`, its buttons named after the device.
     pub(super) fn show(&self, state: &State) {
         self.group.set_visible(self.question.asked(state));

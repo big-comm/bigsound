@@ -1,13 +1,16 @@
 //! `bigsound-app`, BigSound's GTK 4 + libadwaita window.
 //!
 //! A sidebar of pages, each with its state as the subtitle, beside the page
-//! chosen; a status page until the daemon answers. The window opens at
+//! chosen; a status page until BigSound's state is read. The window opens at
 //! once.
 //!
-//! Two sources feed it. Audio processing goes through the BigSound daemon
-//! over D-Bus: D-Bus calls are async on the main context, writes are
-//! serialized and slider bursts coalesced. The mixer pages read and change
-//! PipeWire directly through `bigsound-audio`, without the daemon.
+//! It reads and changes BigSound as the `bigsound` command does, through
+//! `bigsound-core` (the files under `~/.config/bigsound`, changed under
+//! their lock) and `bigsound-audio` (the PipeWire graph, what
+//! `processing.lua` tells, and the `bigsound-devices` mirror), off the main
+//! loop, writes in order and slider bursts coalesced. The mixer pages read
+//! and change PipeWire directly through `bigsound-audio`. Only Voz and
+//! loading a SOFA file go through the BigSound daemon, over D-Bus.
 //!
 //! This file sets up the translations and the application, and holds what
 //! every page uses: the error dialogs, announcements, file dialogs and the
@@ -16,9 +19,12 @@
 //! Modules:
 //!
 //! - `window`: the sidebar, the pages beside it and their actions, and how
-//!   the daemon's state and PipeWire's graph reach them;
-//! - `daemon`, `client`: the daemon's D-Bus API and the connection that
-//!   follows its state, queues writes and shows the status page;
+//!   BigSound's state and PipeWire's graph reach them;
+//! - `client`: BigSound's state read, followed and changed, the writes
+//!   queued, and the status page;
+//! - `daemon`, `voice`: the calls the window still makes on the session
+//!   bus (the daemon's Voz and SOFA files, systemd's restart of
+//!   WirePlumber) and the following of Voz;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
@@ -67,6 +73,7 @@ mod running;
 mod scale;
 mod silence;
 mod targets;
+mod voice;
 mod window;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
@@ -115,13 +122,38 @@ const fn n(s: &'static str) -> &'static str {
     s
 }
 
+/// Why a change did not happen, in the person's words where they can act
+/// on it; else BigSound's own sentence, or the daemon's without the D-Bus
+/// error's name.
+fn cause(error: &client::Failure) -> String {
+    use bigsound_core::Error;
+    match error {
+        client::Failure::State(Error::NoDevice) => tr(
+            "No sound card or Bluetooth device is in use: the system output is something else, so nothing changed.",
+        ),
+        client::Failure::State(Error::NotLoaded) => tr(
+            "WirePlumber is not running BigSound's configuration, so nothing changed. Restart WirePlumber to load it.",
+        ),
+        client::Failure::State(Error::Newer { path, .. }) => tr(
+            "{file} was saved by a newer BigSound, which this one does not change, so nothing changed.",
+        )
+        .replace("{file}", &path.display().to_string()),
+        client::Failure::State(Error::Busy { waited, .. }) => tr(
+            "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again.",
+        )
+        .replace("{seconds}", &waited.as_secs().to_string()),
+        client::Failure::State(error) => error.to_string(),
+        client::Failure::Bus(error) => bus_cause(error),
+    }
+}
+
 /// What a D-Bus error says without the error's name: for a refusal, the
 /// daemon's own sentence.
-fn cause(error: &zbus::Error) -> String {
+fn bus_cause(error: &zbus::Error) -> String {
     use zbus::DBusError;
     match error {
         zbus::Error::FDO(error) => match error.as_ref() {
-            zbus::fdo::Error::ZBus(error) => cause(error),
+            zbus::fdo::Error::ZBus(error) => bus_cause(error),
             error => error
                 .description()
                 .filter(|text| !text.is_empty())
@@ -195,19 +227,6 @@ fn refuse_file(
             opener.grab_focus();
         }
     });
-}
-
-/// The local file `file` open for reading, for the daemon to read from; else
-/// why not.
-async fn open_for_daemon(file: &gio::File) -> Result<zbus::OwnedFd, String> {
-    let Some(path) = file.path() else {
-        return Err(tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri()));
-    };
-    let opened = gio::spawn_blocking(move || std::fs::File::open(path))
-        .await
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        .map_err(|error| error.to_string())?;
-    Ok(zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened)))
 }
 
 /// Say `text` to a screen reader: the outcome of an action that changes
@@ -328,12 +347,12 @@ mod tests {
             "not a BigSound preset: the file is not UTF-8 text".into(),
         )));
         assert_eq!(
-            cause(&refused),
+            cause(&refused.into()),
             "not a BigSound preset: the file is not UTF-8 text"
         );
         let failed = zbus::Error::FDO(Box::new(zbus::fdo::Error::ZBus(zbus::Error::Failure(
             "no reply".into(),
         ))));
-        assert_eq!(cause(&failed), "no reply");
+        assert_eq!(cause(&failed.into()), "no reply");
     }
 }

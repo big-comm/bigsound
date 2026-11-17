@@ -1,10 +1,10 @@
 //! What "Otimizado para" offers: the five device targets, each a bundled
-//! profile of the daemon, and Som original, which the daemon plays without
+//! profile of BigSound, and Som original, which plays without
 //! BigSound's graph; and how a profile name reads on screen.
 use crate::{n, tr};
 use gtk::gio;
 
-/// The daemon's profile of Som original: the device plays without
+/// BigSound's profile of Som original: the device plays without
 /// BigSound's graph, a Bluetooth one with the limiter alone.
 pub const ORIGINAL: &str = "original";
 
@@ -61,7 +61,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["media-optical-cd-audio-symbolic", "media-optical-symbolic"],
         title: n("Original sound (no adjustments)"),
         subtitle: n("BigSound leaves the sound of this device alone; no delay"),
-        // The daemon keeps the limiter on Bluetooth, which distorts at full
+        // BigSound's configuration keeps the limiter on Bluetooth, which distorts at full
         // volume without it.
         bluetooth_subtitle: Some(n(
             "No adjustments; only Bluetooth's protection against distortion stays",

@@ -9,12 +9,12 @@ use super::cover::Covers;
 use super::titles::program_icons;
 use super::{send_audio, voice_usable, Choice, Programs, Section, FILTER_SINK};
 use crate::audio::Audio;
-use crate::client::send;
-use crate::daemon::{Command, State, VoiceStream};
+use crate::daemon::{Voice, VoiceCommand, VoiceStream};
 use crate::mixer::{self, Strip, Write};
 use crate::mpris::{Control, Player};
 use crate::naming::{icon, naming, show_icon, Naming};
 use crate::tr;
+use crate::voice::send;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -360,11 +360,11 @@ impl Program {
                     return;
                 };
                 let on = voice.is_active();
-                send(&page.client, voice, Command::VoiceStream(serial, on));
+                send(&page.voice, voice, VoiceCommand::Stream(serial, on));
             });
         }
 
-        let (weak, client) = (Rc::downgrade(self), page.client.clone());
+        let (weak, link) = (Rc::downgrade(self), page.voice.clone());
         self.keep.connect_toggled(move |keep| {
             let Some(program) = weak.upgrade() else {
                 return;
@@ -374,7 +374,7 @@ impl Program {
                 return;
             }
             if keep.is_active() {
-                send(&client, keep, Command::VoiceProgram(name, true));
+                send(&link, keep, VoiceCommand::Program(name, true));
                 return;
             }
             // Forgetting the program keeps Voz as it is for this stream.
@@ -383,19 +383,19 @@ impl Program {
                 .as_ref()
                 .is_some_and(|(voice, _)| voice.is_active());
             if let Some(serial) = program.serial.get().filter(|_| voiced) {
-                send(&client, keep, Command::VoiceStream(serial, true));
+                send(&link, keep, VoiceCommand::Stream(serial, true));
             }
-            send(&client, keep, Command::VoiceProgram(name, false));
+            send(&link, keep, VoiceCommand::Program(name, false));
         });
     }
 
     /// Show the stream `node` of `graph` under `titles`, with Voz as the
-    /// daemon's `state` has it.
+    /// daemon's Voz `state` has it.
     pub(super) fn show(
         self: &Rc<Self>,
         graph: &Graph,
         node: &Node,
-        state: &State,
+        state: &Voice,
         player: Option<Player>,
         titles: &(String, String),
     ) {
@@ -543,7 +543,7 @@ impl Program {
     /// Voz, as the daemon's `state` has the stream's `voice`, the mark that
     /// remembers it for the program `name`, and why the output button waits
     /// while the stream plays `filtered` through the voice filter.
-    fn show_voice(&self, voice: Option<&VoiceStream>, state: &State, name: &str, filtered: bool) {
+    fn show_voice(&self, voice: Option<&VoiceStream>, state: &Voice, name: &str, filtered: bool) {
         let usable = voice_usable(state);
         let remembered = voice.is_some_and(|voice| state.voice_programs.contains(&voice.program));
         let program = voice.map(|voice| voice.program.clone()).unwrap_or_default();

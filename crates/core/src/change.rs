@@ -80,7 +80,7 @@ pub fn playable(model: &HeadModel) -> HeadModel {
         HeadModel::Own { sofa } if !heads::has_sets(&sofa.sha256) => {
             eprintln!(
                 "bigsound: head model '{}' has no impulse responses built yet; its device plays \
-                 the first model until the BigSound window builds them",
+                 the first model until its SOFA file is loaded again in the BigSound window",
                 sofa.name
             );
             HeadModel::default()
@@ -182,8 +182,8 @@ pub fn head_model(id: &str) -> Result<HeadModel, Error> {
     if let HeadModel::Own { sofa } = &model {
         if !heads::has_sets(&sofa.sha256) {
             return Err(Error::Refused(format!(
-                "head model '{}' has no impulse responses built yet; choose it once in the \
-                 BigSound window, which builds them",
+                "head model '{}' has no impulse responses built yet; load its SOFA file again \
+                 in the BigSound window, which builds them",
                 sofa.name
             )));
         }

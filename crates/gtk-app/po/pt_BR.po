@@ -257,21 +257,39 @@ msgid_plural "{count} cards"
 msgstr[0] "{count} placa"
 msgstr[1] "{count} placas"
 
-# === Service state ===
-msgid "Connecting to BigSound"
-msgstr "Conectando ao BigSound"
-
-msgid "BigSound service unavailable"
-msgstr "Serviço do BigSound indisponível"
-
+# === State ===
 msgid "The BigSound service stopped"
 msgstr "O serviço do BigSound parou"
 
-msgid "The BigSound service did not answer. Start it to adjust the sound."
-msgstr "O serviço do BigSound não respondeu. Inicie-o para ajustar o som."
+msgid "Reading BigSound's settings"
+msgstr "Lendo as configurações do BigSound"
 
-msgid "Start"
-msgstr "Iniciar"
+msgid "Could not read BigSound's settings"
+msgstr "Não deu para ler as configurações do BigSound"
+
+msgid "BigSound reads its settings and the sound server to adjust the sound."
+msgstr "O BigSound lê as suas configurações e o servidor de som para ajustar o som."
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr "O BigSound ainda não terminou as alterações anteriores. Tente de novo quando terminar."
+
+msgid "No sound card or Bluetooth device is in use: the system output is something else, so nothing changed."
+msgstr "Nenhuma placa de som ou dispositivo Bluetooth está em uso: a saída do sistema é outra, então nada mudou."
+
+msgid "WirePlumber is not running BigSound's configuration, so nothing changed. Restart WirePlumber to load it."
+msgstr "O WirePlumber não está rodando a configuração do BigSound, então nada mudou. Reinicie o WirePlumber para carregá-la."
+
+msgid "{file} was saved by a newer BigSound, which this one does not change, so nothing changed."
+msgstr "{file} foi salvo por um BigSound mais novo, que este não altera, então nada mudou."
+
+msgid "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again."
+msgstr "Outro programa está alterando as configurações do BigSound há {seconds} segundos, então nada mudou. Tente de novo."
+
+msgid "The BigSound service did not answer, so the voice cannot be highlighted."
+msgstr "O serviço do BigSound não respondeu, então a voz não pode ser destacada."
 
 msgid "Nothing playing now"
 msgstr "Nada tocando agora"
@@ -281,12 +299,6 @@ msgstr "Nenhum dispositivo processado"
 
 msgid "Stopped"
 msgstr "Parado"
-
-msgid "Failed"
-msgstr "Falhou"
-
-msgid "Processing could not be applied. The sound plays without BigSound's adjustments."
-msgstr "Não deu para aplicar o processamento. O som toca sem os ajustes do BigSound."
 
 msgid "WirePlumber has not loaded BigSound's configuration, so no device is processed."
 msgstr "O WirePlumber não carregou a configuração do BigSound, então nenhum dispositivo é processado."
