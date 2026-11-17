@@ -946,7 +946,7 @@ def check_voice_restarts(m):
     m.expect_voice('remembered across a daemon restart',
                    lambda: m.voice_links()['tab-c'] == FILTER_SINK and m.voice_links()['test-app'] == LAPTOP)
     programs = json.loads((m.config / 'bigsound/voice-programs.json').read_text())
-    assert programs == ['browser'], programs
+    assert programs == {'version': 1, 'programs': ['browser']}, programs
     m.cli('voice', 'forget', 'browser')
     m.expect_voice('nothing remembered or chosen: the filter is off',
                    lambda: FILTER_SINK not in m.sinks() and set(m.voice_links().values()) == {LAPTOP}, settle=.5)
