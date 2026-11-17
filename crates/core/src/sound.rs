@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! BigSound's own state through PipeWire, for the command line and the
 //! window: what `processing.lua` tells in BigSound's runtime metadata, the
-//! node of the device in use, and the `bigsound-devices` mirror a change
-//! publishes under the files' lock (see [`crate::state_files::write`]).
+//! node of the device in use, the `bigsound-devices` mirror a change
+//! publishes under the files' lock (see [`crate::state_files::write`]), and
+//! the window's Voz choices in the runtime metadata.
 //!
 //! [`Sound`] holds one connection, for the graph and for the writes into
 //! `bigsound-devices`; each metadata object is read whole on a connection of
@@ -185,37 +186,61 @@ impl Sound {
         write(
             |files| change(files, &load_profiles(), runtime.as_ref()),
             |files| {
-                let written = self.devices_now()?;
+                let written = self.entries_now(DEVICES)?;
                 // The profiles read again: a preset the change wrote is one.
                 let writes = mirror_writes(&written, files, &load_profiles(), playable);
-                self.publish(&writes)
+                self.publish(DEVICES, &writes).map(drop)
             },
         )
     }
 
-    /// Whether the graph shows every one of `writes` in `bigsound-devices`.
-    fn shows(&self, writes: &[(String, Option<String>)]) -> bool {
-        let held = self.graph.metadata(DEVICES);
+    /// The graph as read last: when connecting, or by a change since.
+    pub fn graph(&self) -> &Graph {
+        &self.graph
+    }
+
+    /// Write `writes` into BigSound's runtime metadata, each `(key,
+    /// value)`, a `None` value removing the key, and read it again (see
+    /// [`Sound::runtime_entries`]): every write must be there. Only the
+    /// window's Voz writes there (see [`crate::voice`]); the files are not
+    /// touched, so no lock is taken.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotLoaded`] while WirePlumber does not run BigSound's
+    /// configuration; [`Error::Failed`] when a write is not there, or the
+    /// server does not answer.
+    pub fn set_runtime(&mut self, writes: &[(String, Option<String>)]) -> Result<(), Error> {
+        if self.runtime.is_none() {
+            return Err(Error::NotLoaded);
+        }
+        self.runtime = Some(self.publish(METADATA, writes)?);
+        Ok(())
+    }
+
+    /// Whether the graph shows every one of `writes` in metadata `name`.
+    fn shows(&self, name: &str, writes: &[(String, Option<String>)]) -> bool {
+        let held = self.graph.metadata(name);
         writes
             .iter()
             .all(|(key, value)| held.and_then(|held| held.get(key)) == value.as_ref())
     }
 
-    /// The `bigsound-devices` entries as WirePlumber holds them now, this
-    /// connection's writes included.
+    /// The entries of BigSound's metadata object `name` as WirePlumber
+    /// holds them now, this connection's writes included.
     ///
     /// # Errors
     ///
     /// [`Error::Failed`] when the server does not answer, [`Error::NotLoaded`]
-    /// when WirePlumber has no `bigsound-devices`.
-    fn devices_now(&mut self) -> Result<Entries, Error> {
+    /// when WirePlumber has no such object.
+    fn entries_now(&mut self, name: &str) -> Result<Entries, Error> {
         self.roundtrip(Instant::now() + OWNER_WAIT)?;
-        read(self.identity, DEVICES)?.ok_or(Error::NotLoaded)
+        read(self.identity, name)?.ok_or(Error::NotLoaded)
     }
 
-    /// Write `writes` into `bigsound-devices`, each `(key, value)`, a
+    /// Write `writes` into metadata object `name`, each `(key, value)`, a
     /// `None` value removing the key, then read it again: every write must
-    /// be there.
+    /// be there. The entries read.
     ///
     /// Before that reading binds the object, the graph shows the writes as
     /// WirePlumber passes them on, or [`ECHO_WAIT`] passes: a bind while
@@ -225,25 +250,29 @@ impl Sound {
     /// # Errors
     ///
     /// When one is not, or the server does not answer.
-    fn publish(&mut self, writes: &[(String, Option<String>)]) -> Result<(), Error> {
+    fn publish(
+        &mut self,
+        name: &str,
+        writes: &[(String, Option<String>)],
+    ) -> Result<Entries, Error> {
         for (key, value) in writes {
             self.audio.send(AudioCommand::SetMetadata {
-                name: DEVICES.to_owned(),
+                name: name.to_owned(),
                 key: key.clone(),
                 value: value.clone(),
             });
         }
         let deadline = Instant::now() + ECHO_WAIT;
-        while !self.shows(writes) && self.next_graph(deadline)? {}
-        let held = self.devices_now()?;
+        while !self.shows(name, writes) && self.next_graph(deadline)? {}
+        let held = self.entries_now(name)?;
         let missing = writes
             .iter()
             .find(|(key, value)| held.get(key) != value.as_ref());
         match missing {
             Some((key, _)) => Err(Error::Failed(format!(
-                "WirePlumber did not take '{key}' of bigsound-devices"
+                "WirePlumber did not take '{key}' of {name}"
             ))),
-            None => Ok(()),
+            None => Ok(held),
         }
     }
 }

@@ -56,8 +56,8 @@ pub fn adjustments_path() -> PathBuf {
     config_base().join("bigsound").join("device-controls.json")
 }
 
-/// Most programs remembered; each one is a metadata entry and a line in
-/// GetState.
+/// Most programs remembered; each one is an entry of the mirror and a line
+/// of `bigsound voice status`.
 pub const VOICE_PROGRAMS_LIMIT: usize = 64;
 
 /// A program name that fits in the state file, a metadata key and a line
