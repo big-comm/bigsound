@@ -54,8 +54,8 @@ impl Target {
 /// Som original: the profile of a device whose converter carries no
 /// BigSound graph, so it plays the sound as it comes, bit for bit. A
 /// Bluetooth output keeps a graph of the limiter alone (see
-/// `bigsound.device-caps` in the WirePlumber configuration). Built into the
-/// daemon rather than read from a file: it holds nothing to tune, and no
+/// `bigsound.device-caps` in the WirePlumber configuration). Built in
+/// rather than read from a file: it holds nothing to tune, and no
 /// file may stand for it.
 pub const ORIGINAL: &str = "original";
 

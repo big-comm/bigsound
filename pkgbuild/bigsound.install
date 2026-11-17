@@ -1,22 +1,34 @@
-# WirePlumber loads its scripts and configuration when it starts.
+# WirePlumber loads its scripts and configuration when it starts, and starts
+# bigsound-sync.service each time.
 post_install() {
-    systemctl --global preset bigsound-daemon.service bigsound-sync.service bigsound-faults.path
+    systemctl --global preset bigsound-sync.service bigsound-faults.path
     echo '==> BigSound processes the output device in use from the next login.'
     echo '==> To start now, run: systemctl --user restart wireplumber.service'
 }
 
 post_upgrade() {
-    # Packages before 26.11.15 enabled the unit with a link in /usr/lib that
-    # this one no longer ships; enable it for every user in its place.
-    if (( $(vercmp "$2" 26.11.15) < 0 )); then
-        systemctl --global preset bigsound-daemon.service
+    # Earlier packages ran bigsound-daemon.service, enabled for every user by
+    # a link in /etc (by one in /usr/lib before 26.11.15). Where it was
+    # enabled, its link goes and the units that replace it are enabled; where
+    # an administrator had disabled it, they stay off. A second run finds no
+    # link and changes nothing.
+    if [[ -L /etc/systemd/user/default.target.wants/bigsound-daemon.service ]] ||
+        (($(vercmp "$2" 26.11.15) < 0)); then
+        systemctl --global disable bigsound-daemon.service
+        systemctl --global preset bigsound-sync.service bigsound-faults.path
+        echo '==> BigSound no longer runs a service of its own. In a session'
+        echo '==> open during the upgrade, log out and back in, or run:'
+        echo '==>   systemctl --user stop bigsound-daemon.service'
+        # Up to 26.11.10 the chain ran in a "BigSound (DSP)" output of its own.
+        if (($(vercmp "$2" 26.11.11) < 0)); then
+            echo '==>   systemctl --user stop bigsound-filter-chain.service'
+        fi
+        echo '==>   systemctl --user daemon-reload'
+        echo '==>   systemctl --user start bigsound-faults.path'
+        echo '==>   systemctl --user restart wireplumber.service'
     fi
-    echo '==> BigSound runs inside the output device in use. If the'
-    echo '==> "BigSound (DSP)" output is still listed, log out and back in, or run:'
-    echo '==>   systemctl --user stop bigsound-filter-chain.service'
-    echo '==>   systemctl --user restart wireplumber.service bigsound-daemon.service'
 }
 
 pre_remove() {
-    systemctl --global disable bigsound-daemon.service
+    systemctl --global disable bigsound-sync.service bigsound-faults.path
 }

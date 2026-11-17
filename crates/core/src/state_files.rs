@@ -2,8 +2,8 @@
 //! way they change, and the bounded read and atomic write every file
 //! BigSound keeps goes through.
 //!
-//! Every program that writes the files (the command line, the daemon, the
-//! window) goes through [`write()`]: it takes an exclusive lock on `.lock`
+//! Every program that writes the files (the command line, `bigsound sync`
+//! at each start of WirePlumber, the window) goes through [`write()`]: it takes an exclusive lock on `.lock`
 //! there, reads the files again, applies the change, writes what changed,
 //! and has the caller publish the `bigsound-devices` mirror before it lets
 //! go. A change from another program between the read and the write waits

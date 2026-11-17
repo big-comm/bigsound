@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 const FILE_LIMIT: u64 = 64 << 20;
 
 /// `bigsound head-model load path`, its data folder `data_home`, on a session
-/// bus and a runtime directory where no daemon and no PipeWire answer.
+/// bus and a runtime directory where no PipeWire answers.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test runs the command itself, which waits for nothing"

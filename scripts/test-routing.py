@@ -3,8 +3,9 @@
 
 This test starts PipeWire, WirePlumber (hardware monitors disabled) and
 pipewire-pulse with BigSound's WirePlumber drop-in and script installed in
-the private XDG_CONFIG_HOME and XDG_DATA_HOME, then the daemon, an
-application playing a tone, and fake output devices whose names, APIs and
+the private XDG_CONFIG_HOME and XDG_DATA_HOME, then `bigsound sync` as
+bigsound-sync.service runs it once WirePlumber starts, an application
+playing a tone, and fake output devices whose names, APIs and
 priorities match what WirePlumber gives real hardware:
 
     laptop speakers (UCM)            alsa_output.pci-...HiFi__Speaker__sink   1009
@@ -16,14 +17,13 @@ processed and the dry sound are measured. The other devices are null sinks;
 their graphs are checked through the controls they report in Props.
 
 Every check waits for the whole state and requires it to hold for a second,
-several of the daemon's 250 ms event batches: the application plays on the
+long enough for processing.lua to settle: the application plays on the
 default device, the profile for that kind of device is active, no BigSound
 sink exists, and the devices' graphs hold each device's own controls. A
 stream recording a device's monitor as an echo canceller's reference does
 must hold that device's controls.
 
-A second session checks voice cleanup, the daemon never started until its
-end, against a stand-in for the BigLinux microphone app's command line
+A second session checks voice cleanup against a stand-in for the BigLinux microphone app's command line
 (docs/bigsound-contract.md in that project), first on PATH: its output
 filter is a null sink named output-biglinux. With
 BIGSOUND_MICROPHONE set to a built checkout of that project, the stand-in
@@ -223,7 +223,7 @@ def hrtf_gains(mode, amount):
 
 
 def internal_controls(params):
-    """The graph controls the daemon sets for public parameters.
+    """The graph controls a device entry sets for public parameters.
 
     The HRTF gains follow the mode and the amount, by the blend rule of
     `crates/big-bass/src/control.rs` (`hrtf::blend_gains`) with the
@@ -346,23 +346,6 @@ class AudioSession:
             raise AssertionError(f'{args} failed: {result.stderr[-1500:]}')
         return result.stdout
 
-    def daemon_answers(self):
-        """The daemon owns its name on the session bus. No command asks it."""
-        owned = self.call('gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus',
-                          '--object-path', '/org/freedesktop/DBus', '--method',
-                          'org.freedesktop.DBus.NameHasOwner', 'com.bigcommunity.BigSound1')
-        return owned.stdout.strip() == '(true,)'
-
-    def start_daemon(self, name='daemon', env=None):
-        """The daemon, once it owns its name on D-Bus; its output goes to
-        `name`.log, `env` in place of the session's environment."""
-        self.daemon = self.start([str(self.target / 'bigsound-daemon')], name, env)
-        wait_for(self.daemon_answers, 'D-Bus daemon')
-
-    def stop_daemon(self):
-        self.daemon.terminate()
-        self.daemon.wait(timeout=5)
-
     def stop_wireplumber(self):
         """Stop WirePlumber; PipeWire keeps every node and the graphs in their converters."""
         wireplumber = next(p for p in self.children if p.args == ['wireplumber'] and p.poll() is None)
@@ -444,10 +427,9 @@ class Machine(AudioSession):
             wav.setframerate(RATE)
             wav.writeframes(array.array('h', (int(amplitude * math.sin(2 * math.pi * 1000 * (i // 2) / RATE))
                                               for i in range(RATE * 2 * 600))).tobytes())
-        self.daemon = None
 
     def install_microphone(self, microphone):
-        """The microphone app's command line, first on PATH so the daemon
+        """The microphone app's command line, first on PATH so BigSound
         never finds the host's: the stand-in when `microphone` is
         'contract', else a release from before the contract."""
         tmp = self.tmp
@@ -488,10 +470,10 @@ class Machine(AudioSession):
         return {o['info']['props'].get('node.name'): o['id'] for o in self.node_objects()}
 
     def processing_entry(self):
-        """The on/off choice the daemon wrote for processing.lua: True, False or None."""
+        """The on/off choice BigSound wrote for processing.lua: True, False or None."""
         return self.metadata('bigsound-devices').get('enabled')
 
-    def boot(self, devices, daemon=True):
+    def boot(self, devices, sync=True):
         self.start_audio()
         # pipewire-pulse refuses a default sink until WirePlumber has created
         # the default metadata.
@@ -499,8 +481,10 @@ class Machine(AudioSession):
         for device in devices:
             self.connect(device)
         self.sound_menu(devices[0])
-        if daemon:
-            self.start_daemon()
+        if sync:
+            # What bigsound-sync.service does once WirePlumber starts: a
+            # WirePlumber without state holds no on/off choice until then.
+            self.cli('sync')
         self.play()
 
     def play(self):
@@ -693,7 +677,7 @@ def check_default_device(m):
     processed = m.expect_level(True, 'the laptop speakers play the tone through the BigSound graph')
     # A suspended device that plays again sets its graph up anew, which
     # reports its controls a moment after the events of the start. Nothing
-    # the session does after the start sends an event: the daemon sees the
+    # the session does after the start sends an event: the command sees the
     # graph run by itself.
     m.stop_playing()
     wait_for(lambda: m.node_state(LAPTOP) == 'suspended', 'the laptop suspends with nothing playing')
@@ -799,7 +783,7 @@ def check_bluetooth(m):
 
 def check_adjusted_controls(m):
     """A USB microphone leaves the output alone, and a control adjusted on
-    the laptop stays with it across device switches and a daemon restart."""
+    the laptop stays with it across device switches."""
     m.connect(USB_MICROPHONE)
     m.expect(LAPTOP, 'plugging a USB microphone with a headphone jack does not take the output',
              others=[SPEAKER])
@@ -815,11 +799,7 @@ def check_adjusted_controls(m):
     assert float(m.cli('get', 'bigbass:mix')) == 0.12 and '(adjusted)' in m.cli('status'), m.cli('status')
     wait_for(m.adjustments.is_file, 'adjustments saved')
 
-    m.stop_daemon()
-    m.start_daemon()
-    m.expect(LAPTOP, 'the adjusted control survives a daemon restart', others=[SPEAKER])
-    assert float(m.cli('get', 'bigbass:mix')) == 0.12
-    assert m.processing_entry() is True, 'the restarted daemon keeps processing on'
+    assert m.processing_entry() is True, 'processing stays on'
 
 
 def check_recording_devices(m):
@@ -856,23 +836,18 @@ def check_recording_devices(m):
 
 
 def check_off_and_on(m, processed):
-    """Processing off and on again while the tone plays, across a daemon
-    restart, and a device that comes back."""
+    """Processing off and on again while the tone plays, and a device that
+    comes back."""
     m.cli('disable')
     assert m.processing_entry() is False, 'off written for processing.lua'
     m.expect_level(False, 'processing off with the tone playing: the laptop plays it dry')
     wait_for(lambda: m.graph_controls(SPEAKER) is None and m.graph_controls(REFERENCE) is None,
              'off removes every graph, the reference\'s too', seconds=5)
     assert 'processing: off' in m.cli('status')
-    m.stop_daemon()
-    m.start_daemon()
-    time.sleep(1)
-    assert m.processing_entry() is False, 'off survives a daemon restart'
-    print('ok - off survives a daemon restart')
     m.cli('enable')
     level = m.expect_level(True, 'processing on again with the tone playing')
-    # A new graph starts from the template's controls; the daemon sets the
-    # laptop's own at once.
+    # A new graph starts from the template's controls; processing.lua sets
+    # the laptop's own at once.
     assert abs(level - processed) < .5, (level, processed)
     m.sound_menu(SPEAKER)
     m.expect(SPEAKER, 'on again: the speaker plays with its profile in a new graph', others=[SPEAKER])
@@ -900,10 +875,9 @@ def scenario(m):
 def check_tab_choice(m):
     """A tab chosen in the window moves only that tab into the filter, and a
     tab that ends takes its choice with it; returns the stream numbers of
-    three tabs of one browser. The daemon is never started."""
-    m.boot([LAPTOP], daemon=False)
-    m.expect(LAPTOP, 'voice cleanup session, without the daemon: the app plays on the laptop')
-    assert not m.daemon_answers()
+    three tabs of one browser."""
+    m.boot([LAPTOP], sync=False)
+    m.expect(LAPTOP, 'voice cleanup session: the app plays on the laptop')
     status = m.cli('voice', 'status')
     assert 'filter: off' in status and 'program "pw-cat"' in status, status
     a, b = m.play_tab('tab-a', 'Tab A'), m.play_tab('tab-b', 'Tab B')
@@ -1010,17 +984,18 @@ def check_filter_lost(m, c):
 
 
 def check_voice_restarts(m, c):
-    """The daemon started beside changes nothing of Voz; a WirePlumber
+    """`bigsound sync` changes nothing of Voz while it holds; a WirePlumber
     restart keeps the remembered programs, which its state keeps in the
-    mirror, and drops the choices per tab; forgetting the last program
-    turns the filter off."""
+    mirror, and drops the choices per tab, and the sync after it keeps the
+    filter the remembered program wants; forgetting the last program turns
+    the filter off."""
     calls = m.microphone_calls
     m.choose_tab(c, False)
     m.expect_voice('tab c refused under the remembered browser plays on the laptop',
                    lambda: m.voice_links()['tab-c'] == LAPTOP and m.voice_links()['tab-d'] == FILTER_SINK)
     first = len(calls())
-    m.start_daemon()
-    m.expect_voice('the daemon beside keeps the window\'s choices and the remembered browser as they are',
+    m.cli('sync')
+    m.expect_voice('sync keeps the window\'s choices and the remembered browser as they are',
                    lambda: m.voice_links()['tab-c'] == LAPTOP and m.voice_links()['tab-d'] == FILTER_SINK
                    and m.voice_entries('bigsound').get(f'voice.stream.{c}') == '0', settle=2)
     assert set(calls()[first:]) <= {'output-filter status'} and m.filter_requested(), calls()[first:]
@@ -1030,6 +1005,11 @@ def check_voice_restarts(m, c):
                    lambda: m.voice_links()['tab-c'] == FILTER_SINK and m.voice_links()['test-app'] == LAPTOP
                    and m.voice_entries('bigsound') == {}
                    and m.voice_entries('bigsound-devices') == {'voice.program.browser': '1'})
+    first = len(calls())
+    m.cli('sync')
+    assert set(calls()[first:]) <= {'output-filter status'} and m.filter_requested(), calls()[first:]
+    m.expect_voice('the sync after the restart keeps the filter for the remembered browser',
+                   lambda: m.voice_links()['tab-c'] == FILTER_SINK and m.voice_links()['test-app'] == LAPTOP)
     m.cli('voice', 'forget', 'browser')
     assert calls()[-2:] == ['output-filter status', 'output-filter off'], calls()
     m.expect_voice('nothing remembered or chosen: the command turned the filter off',
@@ -1057,7 +1037,6 @@ def main(target):
             machine = Machine(target, root, Path(temporary), microphone)
             try:
                 run(machine)
-                assert machine.daemon.poll() is None
                 wireplumber = (machine.tmp / 'wireplumber.log').read_text(errors='replace')
                 assert 'wplua' not in wireplumber, wireplumber
             except Exception:
@@ -1066,7 +1045,7 @@ def main(target):
             finally:
                 machine.close()
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
-          'live on/off, per-device profiles and adjusted controls across daemon restarts, the echo '
+          'live on/off, per-device profiles and adjusted controls, the echo '
           'canceller reference, voice cleanup per tab and per program OK')
 
 

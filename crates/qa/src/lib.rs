@@ -30,7 +30,7 @@ impl Chain {
         }
     }
 
-    /// Sets every module to the controls in `p`, by the daemon's public
+    /// Sets every module to the controls in `p`, by their public
     /// names; a control `p` lacks takes its default.
     pub fn apply(&mut self, p: &HashMap<String, f32>) {
         let get =

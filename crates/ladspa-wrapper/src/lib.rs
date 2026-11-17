@@ -21,8 +21,8 @@
 //! PipeWire keeps a graph's output control ports out of its `Props`, so a
 //! failed instance shows itself with a file: `$XDG_RUNTIME_DIR/bigsound/
 //! faults/<pid>-<instance>` holds the plugin label while the instance
-//! exists. The daemon watches the directory and reports the files whose
-//! process still runs.
+//! exists. The window, `bigsound status` and `bigsound notify-faults`
+//! report the files whose process still runs.
 //!
 //! The file is written once, in the audio thread, at the panic. In a
 //! device's audio converter, where BigSound's graph runs, PipeWire's filter

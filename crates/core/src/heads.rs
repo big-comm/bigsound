@@ -281,7 +281,7 @@ pub fn has_sets(sha256: &str) -> bool {
 /// running executable, by absolute path and without a `PATH` lookup. Every
 /// BigSound program is installed in one directory (`/usr/bin`, or
 /// `~/.local/bin` by `install.sh`) and built into one (`target/release`),
-/// so the window, the command, the daemon and the tests all find it there.
+/// so the window, the command and the tests all find it there.
 ///
 /// # Errors
 ///

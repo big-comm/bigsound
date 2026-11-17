@@ -77,7 +77,6 @@ build() {
         -p big-cross-ladspa \
         -p big-eq-ladspa \
         -p big-loud-ladspa \
-        -p bigsound-daemon \
         -p bigsound-cli \
         -p bigsound-app
 }
@@ -96,7 +95,6 @@ package() {
     install -Dm755 "${_release}/libbig_loud.so"    "${pkgdir}/usr/lib/ladspa/big_loud.so"
 
     # Binaries
-    install -Dm755 "${_release}/bigsound-daemon" "${pkgdir}/usr/bin/bigsound-daemon"
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
 
@@ -123,26 +121,20 @@ package() {
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/hrir/$(basename "$f")"
     done
 
-    # Bundled profiles; the daemon merges them with ~/.config/bigsound/profiles/.
+    # Bundled profiles; BigSound merges them with ~/.config/bigsound/profiles/.
     for f in crates/core/data/profiles/*.json; do
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/profiles/$(basename "$f")"
     done
 
     # systemd user units. The preset enables them for every user (post_install
     # applies it), and `systemctl --global disable` can still turn them off.
-    install -Dm644 crates/daemon/data/bigsound-daemon.service \
-        "${pkgdir}/usr/lib/systemd/user/bigsound-daemon.service"
     # bigsound-sync.service publishes the settings at each start of WirePlumber;
     # bigsound-faults.path starts bigsound-faults.service while a plugin fault
     # stands, to tell the desktop.
     install -Dm644 -t "${pkgdir}/usr/lib/systemd/user" crates/cli/data/bigsound-sync.service \
         crates/cli/data/bigsound-faults.path crates/cli/data/bigsound-faults.service
-    printf 'enable %s\n' bigsound-daemon.service bigsound-sync.service bigsound-faults.path |
+    printf 'enable %s\n' bigsound-sync.service bigsound-faults.path |
         install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user-preset/80-bigsound.preset"
-
-    # D-Bus activation: the session bus starts the daemon when the app calls it.
-    install -Dm644 crates/daemon/data/com.bigcommunity.BigSound1.service \
-        "${pkgdir}/usr/share/dbus-1/services/com.bigcommunity.BigSound1.service"
 
     # Desktop entry and icons
     install -Dm644 crates/gtk-app/data/com.bigcommunity.BigSound.desktop \

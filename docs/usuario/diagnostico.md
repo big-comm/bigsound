@@ -119,7 +119,6 @@ Se a falha volta, relate o problema com a saída de `bigsound doctor`.
   `HOME`, ele avisa que não pôde olhar essas pastas);
 - se os plugins carregam do caminho que o grafo usa, e se estão no caminho
   LADSPA do PipeWire e do WirePlumber;
-- se o PipeWire aceitou a última mudança do serviço;
 - se o WirePlumber carregou a configuração do BigSound; sem ela nenhum
   dispositivo é processado, e o doutor sugere
   `systemctl --user restart wireplumber.service`;
@@ -174,7 +173,7 @@ nada mais da sua máquina.
 
 ```sh
 bigsound doctor
-journalctl --user -u bigsound-daemon -n 50
+journalctl --user -u bigsound-sync -u bigsound-faults -n 50
 ```
 
 Sem terminal, **Relatório de diagnóstico…** no menu principal da janela
@@ -188,7 +187,7 @@ Quando a janela tem como resolver, a frase vem com um botão:
 
 | Conferência | O botão |
 |---|---|
-| `daemon.pipewire-error`, `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
+| `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
 | `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o WirePlumber** |
 
 Depois do botão a janela confere de novo; **Conferir de novo** também roda

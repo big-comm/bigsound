@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install BigSound for the current user: builds the LADSPA plugins and
 # installs them with the WirePlumber script and configuration that run the
-# BigSound chain inside the output devices, the daemon and the app. Nothing
+# BigSound chain inside the output devices, the command with its user units
+# and the app. Nothing
 # needs sudo.
 #
 # PipeWire loads the plugins of a converter graph only from its LADSPA
@@ -46,8 +47,15 @@ TARGET_DIR="$(realpath -m "$TARGET_DIR")"
 cargo build --workspace --release --locked --quiet
 ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
 
-# 2. Remove the audio engine of earlier versions
-# It ran the chain in a PipeWire process of its own, as a "BigSound" sink.
+# 2. Remove the audio engine and the service of earlier versions
+# The engine ran the chain in a PipeWire process of its own, as a "BigSound"
+# sink; the service, bigsound-daemon, is replaced by the user units below.
+if [[ -e "$SYSTEMD_DIR/bigsound-daemon.service" ]]; then
+    systemctl --user disable --now bigsound-daemon.service >/dev/null 2>&1 || true
+    rm "$SYSTEMD_DIR/bigsound-daemon.service"
+    ok "serviço antigo removido (bigsound-daemon.service)"
+fi
+rm -f "$BIN_DIR/bigsound-daemon"
 if [[ -e "$SYSTEMD_DIR/bigsound-filter-chain.service" ]]; then
     systemctl --user disable --now bigsound-filter-chain.service >/dev/null 2>&1 || true
     rm "$SYSTEMD_DIR/bigsound-filter-chain.service"
@@ -84,20 +92,17 @@ printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DI
     > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"
 ok "plugins em $LADSPA_DIR/, configuração em $WP_CONF_DIR/80-bigsound.conf"
 
-# 4. Install binaries (daemon, CLI, GTK app)
-# `install` does an atomic unlink+copy so a currently-running daemon
+# 4. Install binaries (CLI, GTK app)
+# `install` does an atomic unlink+copy so a currently-running program
 # doesn't trigger ETXTBSY ("Text file busy") on subsequent runs.
 mkdir -p "$BIN_DIR"
-DAEMON_BUILT="$TARGET_DIR/release/bigsound-daemon"
 CLI_BUILT="$TARGET_DIR/release/bigsound"
 APP_BUILT="$TARGET_DIR/release/bigsound-app"
-[[ -f "$DAEMON_BUILT" ]] || { err "bigsound-daemon não foi gerado"; exit 1; }
 [[ -f "$CLI_BUILT" ]]    || { err "bigsound (CLI) não foi gerado";  exit 1; }
 [[ -f "$APP_BUILT" ]]    || { err "bigsound-app (GTK) não foi gerado"; exit 1; }
-install -m 755 "$DAEMON_BUILT" "$BIN_DIR/bigsound-daemon"
 install -m 755 "$CLI_BUILT"    "$BIN_DIR/bigsound"
 install -m 755 "$APP_BUILT"    "$BIN_DIR/bigsound-app"
-ok "binários instalados em $BIN_DIR/ (bigsound-daemon, bigsound, bigsound-app)"
+ok "binários instalados em $BIN_DIR/ (bigsound, bigsound-app)"
 
 # 4a. Install .desktop entry so GNOME activities lists "BigSound"
 mkdir -p "$APPS_DIR"
@@ -154,35 +159,22 @@ for src in "$BIGSOUND_DIR/crates/core/data/profiles/"*.json; do
 done
 ok "$PROFILE_COUNT profile(s) bundled atualizados em $PROFILES_DIR/ (user 99-user-*.json preservados)"
 
-# 5. Install systemd user unit + (re)start the daemon
-# The canonical unit file ships with ExecStart=/usr/bin/bigsound-daemon
-# (correct for packaged installs). For this user-local install, patch the
-# path to point at $HOME/.local/bin/bigsound-daemon where install -m 755
-# just placed the binary above.
+# 5. Install the systemd user units
+# The unit files ship with ExecStart=/usr/bin/bigsound (correct for
+# packaged installs); for this user-local install they point at the copy in
+# ~/.local/bin. bigsound-sync.service publishes the settings at each start of
+# WirePlumber; bigsound-faults.path tells the desktop while a plugin fault
+# stands.
 mkdir -p "$SYSTEMD_DIR"
-sed 's|^ExecStart=/usr/bin/bigsound-daemon|ExecStart="%h/.local/bin/bigsound-daemon"|' \
-    "$BIGSOUND_DIR/crates/daemon/data/bigsound-daemon.service" \
-    > "$SYSTEMD_DIR/bigsound-daemon.service"
-chmod 644 "$SYSTEMD_DIR/bigsound-daemon.service"
-# bigsound-sync.service publishes the settings at each start of WirePlumber;
-# bigsound-faults.path tells the desktop while a plugin fault stands.
 for unit in bigsound-sync.service bigsound-faults.path bigsound-faults.service; do
     sed 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
         "$BIGSOUND_DIR/crates/cli/data/$unit" > "$SYSTEMD_DIR/$unit"
     chmod 644 "$SYSTEMD_DIR/$unit"
 done
 systemctl --user daemon-reload
-systemctl --user enable bigsound-daemon.service bigsound-sync.service >/dev/null 2>&1
+systemctl --user enable bigsound-sync.service >/dev/null 2>&1
 systemctl --user enable --now bigsound-faults.path >/dev/null 2>&1
-# Restart so the new binary is picked up.
-systemctl --user restart bigsound-daemon.service
-sleep 1
-if systemctl --user is-active bigsound-daemon.service >/dev/null; then
-    ok "bigsound-daemon.service rodando"
-else
-    err "bigsound-daemon.service NÃO subiu — veja: journalctl --user -u bigsound-daemon -n 20"
-    exit 1
-fi
+ok "unidades instaladas em $SYSTEMD_DIR/ (bigsound-sync.service, bigsound-faults.path)"
 
 # 6. Next steps
 echo
@@ -201,11 +193,12 @@ echo -e "  ${C_DIM}bigsound set bigloud:amount 0.5${C_RST}        # exemplo"
 echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # exemplo (sync L+R)"
 echo
 echo -e "Pra desinstalar tudo:"
-echo -e "  ${C_DIM}systemctl --user disable --now bigsound-daemon.service${C_RST}"
+echo -e "  ${C_DIM}systemctl --user disable --now bigsound-sync.service bigsound-faults.path${C_RST}"
 echo -e "  ${C_DIM}rm \"$WP_CONF_DIR/80-bigsound.conf\" \"$ENVIRONMENT_DIR/60-bigsound-ladspa.conf\"${C_RST}"
 echo -e "  ${C_DIM}rm -r \"$WP_SCRIPT_DIR\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$LADSPA_DIR\"/big_{bass,clarity,space,cross,eq,loud}.so${C_RST}"
 echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"
-echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-daemon\" \"$BIN_DIR/bigsound-app\"${C_RST}"
-echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR/bigsound-daemon.service\" \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-app\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR\"/bigsound-{sync.service,faults.path,faults.service}${C_RST}"
+echo -e "  ${C_DIM}rm \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml\"${C_RST}"

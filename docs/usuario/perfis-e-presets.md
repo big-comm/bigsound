@@ -156,7 +156,7 @@ SOFA…** na lista de modelos de cabeça, ou
 
 O BigSound lê o arquivo num processo à parte, com limite de memória e de
 tempo, e monta os conjuntos Natural e Intensa como faz com a KU100 e a
-KEMAR; o serviço do BigSound não precisa estar rodando. O resultado fica em
+KEMAR; nenhum serviço do BigSound precisa estar rodando. O resultado fica em
 `~/.local/share/bigsound/hrtf/<sha256>/`. Leva alguns segundos, enquanto a
 linha diz que está montando o modelo, e então o modelo passa a tocar como
 "Arquivo próprio: <nome>".
@@ -197,11 +197,11 @@ Os perfis ficam em `/usr/share/bigsound/profiles/` e em
 `~/.config/bigsound/profiles/` (ou `$XDG_CONFIG_HOME/bigsound/profiles/`).
 Um perfil seu com o mesmo nome de um incluído toma o lugar dele.
 
-O serviço lê essa pasta quando inicia. Depois de criar ou editar um arquivo
-nela, reinicie o serviço para que ele apareça:
+A janela e o comando leem essa pasta cada vez que leem o estado. Depois de
+editar um arquivo nela, publique o perfil para os dispositivos que o tocam:
 
 ```sh
-systemctl --user restart bigsound-daemon.service
+bigsound sync
 ```
 
 Só os arquivos `99-user-*.json` aparecem em **Meus presets**. Um perfil com
@@ -211,8 +211,8 @@ outro nome de arquivo aparece em `bigsound profile list` e se aplica com
 ## Regras do Automático
 
 Quem escolhe o perfil do Automático é o script do BigSound no WirePlumber,
-pelas regras da seção `bigsound.rules` de `80-bigsound.conf`, também com o
-serviço parado. Vale a última regra que reconhece a saída. Uma regra compara
+pelas regras da seção `bigsound.rules` de `80-bigsound.conf`, também com a
+janela fechada. Vale a última regra que reconhece a saída. Uma regra compara
 as propriedades do nó da saída (`node.name`, `device.api`,
 `device.form-factor`, `device.profile.pro`...), o nome do conector em uso
 (`route.name`) e o que você disse da saída (`bigsound.answer`, `headphone`
@@ -234,14 +234,14 @@ bigsound.rules = [
 ]
 ```
 
-Sem o serviço, o script toca os perfis incluídos, que a seção
+Sem um ajuste seu, o script toca os perfis incluídos, que a seção
 `bigsound.profiles` guarda. O campo `match_patterns` de perfis antigos é
 ignorado.
 
 ## Ajustes por dispositivo
 
 Um ajuste feito num perfil fica com o dispositivo em que foi feito. Ao
-voltar a ouvir nele (outra saída, reinício do serviço ou da sessão), o
+voltar a ouvir nele (outra saída, reinício do WirePlumber ou da sessão), o
 BigSound reaplica o perfil, escolhido ou automático, com os controles
 alterados. A janela e `bigsound status` indicam quando o perfil está
 ajustado, e **Voltar ao padrão** reaplica o perfil sem os ajustes.

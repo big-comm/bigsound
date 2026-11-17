@@ -23,14 +23,20 @@ chamadas passam por ele sem nenhuma configuração.
 sudo pacman -S bigsound
 ```
 
-O pacote liga o serviço do BigSound para todos os usuários, e o som passa a
-ser processado a partir do próximo login. Para começar agora, sem sair da
+O pacote liga as unidades do BigSound para todos os usuários, e o som passa
+a ser processado a partir do próximo login. Para começar agora, sem sair da
 sessão:
 
 ```sh
+systemctl --user daemon-reload
+systemctl --user start bigsound-faults.path
 systemctl --user restart wireplumber.service
-systemctl --user start bigsound-daemon.service
 ```
+
+Versões anteriores rodavam o serviço `bigsound-daemon`. A atualização o
+desliga para todos os usuários, mas numa sessão aberta durante ela o
+serviço antigo continua rodando até o logout; para pará-lo antes, rode
+`systemctl --user stop bigsound-daemon.service` antes dos comandos acima.
 
 Requisitos: PipeWire 1.6.10 ou mais novo, WirePlumber 0.5.18, GTK 4.22,
 libadwaita 1.9, libmysofa e FFTW; o pacote instala o que faltar.
@@ -117,7 +123,7 @@ som e a saída destes dois comandos:
 
 ```sh
 bigsound doctor
-journalctl --user -u bigsound-daemon -n 50
+journalctl --user -u bigsound-sync -u bigsound-faults -n 50
 ```
 
 ## Contribuir

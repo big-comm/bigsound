@@ -24,7 +24,7 @@ recuperação do limitador muda só a velocidade com que o ganho volta, a
 partir do ganho atual, então o ganho nunca salta.
 
 O mixer embutido do PipeWire, que escolhe o modo e a quantidade da HRTF,
-troca os ganhos de uma vez. Por isso o serviço passa de um modo de
+troca os ganhos de uma vez. Por isso o script do WirePlumber passa de um modo de
 profundidade a outro em 16 passos, e muda a quantidade em um passo para cada
 1/16 de ganho que ela move: arrastar a quantidade muda os ganhos aos poucos,
 e um salto de 0 a 1 leva os 16 passos. Mudar o ângulo ou a altura das caixas

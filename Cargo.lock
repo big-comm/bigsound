@@ -265,22 +265,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bigsound-daemon"
-version = "0.7.3"
-dependencies = [
- "anyhow",
- "bigsound-core",
- "futures-core",
- "gettext-rs",
- "glib",
- "libc",
- "serde",
- "serde_json",
- "zbus",
- "zruntime",
-]
-
-[[package]]
 name = "bigsound-qa"
 version = "0.7.3"
 dependencies = [
