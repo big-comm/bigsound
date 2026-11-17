@@ -27,13 +27,17 @@ their controls in Props once they have run, and a pipe sink whose processed
 output the test reads. `LADSPA_PATH` points PipeWire at the plugins under
 test: a device graph loads plugins only from the LADSPA search path.
 
-The session test (`scripts/test-session.py`) requires the daemon to answer
-within one second of starting, then checks every control, the depth alias
-and every profile in the live graph, Automático against a chosen profile and
-an output taken for a headphone, presets (a Unicode name, rename in place,
-import with a name clash and a rejected file, a path-like name kept in the
-profiles directory), invalid input, concurrent writes and a failed write
-that leaves the confirmed controls in place. Profiles installed on the host
+The session test (`scripts/test-session.py`) runs its scenario twice: first
+with the daemon never started, so every `bigsound` command proves it works
+alone, then with the daemon running beside the commands, both writing the
+same files and metadata, where the daemon must answer within one second of
+starting. It checks every control, the depth alias and every profile in the
+live graph, Automático against a chosen profile and an output taken for a
+headphone, presets (a Unicode name, rename in place, import with a name clash
+and a rejected file, a path-like name kept in the profiles directory),
+invalid input, concurrent writes, writes that fail while another program
+holds the lock on the files and leave the confirmed controls in place, and a
+write refused while WirePlumber is down. Profiles installed on the host
 in `/usr/share/bigsound/profiles` load too, so the test requires the bundled
 ones among those listed. It removes and recreates the device 26
 times, as a reconnecting Bluetooth device would, and requires each new
@@ -104,7 +108,7 @@ while it steps the HRTF gains of a mode change.
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real D-Bus CLI/daemon, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with the daemon stopped, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back with the daemon down playing KEMAR, kept across a daemon restart, carried by a preset), a SOFA file loaded, refused when damaged and carried by an exported preset (with `BIGSOUND_SADIE_DIR`), BigEq's live response, Som original (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts with the daemon down, the limiter alone on a Bluetooth output, also when it comes back with the daemon down, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
+| Private session | real CLI (alone, then beside the daemon), WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with the daemon stopped, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back with the daemon down playing KEMAR, kept across a daemon restart, carried by a preset), a SOFA file loaded, refused when damaged and carried by an exported preset (with `BIGSOUND_SADIE_DIR`), BigEq's live response, Som original (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts with the daemon down, the limiter alone on a Bluetooth output, also when it comes back with the daemon down, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
 | Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, state across daemon restarts, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Som original with no graph while it plays, a USB microphone asked once whether it records and played in Som original on the answer, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |

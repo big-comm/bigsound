@@ -26,7 +26,8 @@ mod watch;
 pub use extension::{Connected, GraphExtension};
 
 use watch::{
-    hold_metadata, watch_defaults, watch_device, watch_node, watch_route_settings, watch_settings,
+    hold_metadata, watch_defaults, watch_device, watch_named_metadata, watch_node,
+    watch_route_settings, watch_settings,
 };
 
 /// What the thread sends up. The graph arrives whole: it is tens of objects, and
@@ -58,6 +59,10 @@ pub enum AudioEvent {
         /// same number.
         peak: f32,
     },
+    /// The roundtrip a [`AudioCommand::Roundtrip`] asked for is over: the
+    /// last [`AudioEvent::Graph`] sent holds everything the server had said
+    /// by then.
+    RoundtripDone,
     /// There is no graph right now. A [`AudioEvent::Graph`] follows if the
     /// server comes back; the reader shows what it can and stops offering
     /// actions.
@@ -287,6 +292,27 @@ pub enum AudioCommand {
         /// The stream node.
         node: GlobalId,
     },
+    /// Set entry `key` of the metadata object called `name`, subject 0, to
+    /// `value`, or remove it for `None`. The entry changes in a later
+    /// [`Graph::metadata`](crate::Graph::metadata) once the object's owner
+    /// took it, unless another client was binding the object then (see
+    /// [`crate::read_metadata`]). Logged and dropped while there is no such
+    /// object, and for a key or value holding a NUL byte, which no metadata
+    /// carries.
+    SetMetadata {
+        /// `metadata.name` of the object, as [`crate::Graph::metadata`]
+        /// takes it.
+        name: String,
+        /// The entry.
+        key: String,
+        /// Its new value, written without a type; `None` removes it.
+        value: Option<String>,
+    },
+    /// Ask the server for a roundtrip: [`AudioEvent::RoundtripDone`]
+    /// follows once every event the server sent before answering has been
+    /// read, after the [`AudioEvent::Graph`] that holds them, if any
+    /// changed. Dropped while there is no server.
+    Roundtrip,
     /// A command for the connection's [`GraphExtension`], handed to
     /// [`GraphExtension::command`] as it is; the extension knows its own
     /// type. Logged and dropped when the connection has no extension, or
@@ -325,7 +351,7 @@ const LEAVING_AT_MOST: Duration = Duration::from_secs(1);
 
 /// One `pw_init` per process. `libpipewire` counts its initialisations, so the
 /// preview's copy of this and ours can both run.
-fn init_once() {
+pub(crate) fn init_once() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(pw::init);
 }
@@ -370,6 +396,9 @@ struct Building {
     extension: RefCell<Option<Box<dyn GraphExtension>>>,
     /// The sequence number of the roundtrip a shutdown waits for.
     leaving: Cell<Option<i32>>,
+    /// The sequence numbers of the roundtrips [`AudioCommand::Roundtrip`]
+    /// asked for and the server has not answered yet.
+    roundtrips: RefCell<Vec<i32>>,
 }
 
 impl Building {
@@ -406,7 +435,7 @@ enum Watched {
         _listener: pw::metadata::MetadataListener,
         proxy: pw::metadata::Metadata,
         /// `metadata.name`: which of the server's metadata objects this is.
-        name: &'static str,
+        name: String,
     },
 }
 
@@ -513,6 +542,17 @@ impl Building {
             choosing: Cell::new(None),
             extension: RefCell::new(extension),
             leaving: Cell::new(None),
+            roundtrips: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Ask the server for the roundtrip [`AudioCommand::Roundtrip`] wants.
+    fn roundtrip(&self) {
+        let core = self.core.borrow().clone();
+        match core.map(|core| core.sync(0)) {
+            Some(Ok(seq)) => self.roundtrips.borrow_mut().push(seq.seq()),
+            Some(Err(error)) => log::warn!("audio: roundtrip not asked for: {error}"),
+            None => log::info!("audio: no server to ask for a roundtrip"),
         }
     }
 
@@ -539,6 +579,7 @@ impl Building {
         self.dirty.set(false);
         self.choosing.set(None);
         self.leaving.set(None);
+        self.roundtrips.borrow_mut().clear();
     }
 }
 
@@ -601,6 +642,7 @@ pub(crate) fn run(
                 mainloop.quit();
             }
             AudioCommand::Extension(own) => building.extension_command(own),
+            AudioCommand::Roundtrip => building.roundtrip(),
             command => command::apply(&building, &command),
         }
     });
@@ -715,6 +757,16 @@ fn connect(
                     return;
                 }
                 building.publish();
+                let asked = building.roundtrips.borrow().contains(&seq.seq());
+                if asked {
+                    building
+                        .roundtrips
+                        .borrow_mut()
+                        .retain(|&asked| asked != seq.seq());
+                    if building.events.send(AudioEvent::RoundtripDone).is_err() {
+                        log::debug!("audio: nobody is reading the graph any more");
+                    }
+                }
             }
         })
         .error({
@@ -854,7 +906,7 @@ fn read_global(
 
 /// There is more than one metadata object; the defaults live in the one called
 /// "default", the session manager's settings in two more, and the others are
-/// somebody else's business.
+/// read as they are (see [`Graph::metadata`](crate::Graph::metadata)).
 fn watch_metadata(
     building: &Rc<Building>,
     core: &pw::core::CoreRc,
@@ -869,7 +921,8 @@ fn watch_metadata(
         Some("persistent-sm-settings") => {
             hold_metadata(building, registry, global, "persistent-sm-settings");
         }
-        _ => {}
+        Some(name) => watch_named_metadata(building, core, registry, global, name),
+        None => {}
     }
 }
 
@@ -878,7 +931,7 @@ fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metada
     let metadata = watched.values().find_map(|watched| match watched {
         Watched::Metadata {
             proxy, name: of, ..
-        } if *of == name => Some(proxy),
+        } if of == name => Some(proxy),
         _ => None,
     });
     match metadata {
@@ -996,6 +1049,13 @@ fn read_node(id: u32, props: &DictRef) -> Node {
         virtual_node: props.get("node.virtual") == Some("true"),
         // Filled by the `Format` param; see `watch_node`.
         format: None,
+        device_api: props.get(*pw::keys::DEVICE_API).map(str::to_owned),
+        form_factor: props.get("device.form-factor").map(str::to_owned),
+        bus: props.get(*pw::keys::DEVICE_BUS).map(str::to_owned),
+        pro_audio: props.get("device.profile.pro") == Some("true")
+            || props.get("device.profile.name").is_some_and(|name| {
+                name.starts_with("pro-output-") || name.starts_with("pro-input-")
+            }),
     }
 }
 

@@ -1,7 +1,7 @@
 //! The head model the HRTF stage plays: a bundled one or a SOFA file the
 //! person loaded (see `heads.rs`), and how profiles name it.
 
-// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
 use crate::controls::{AZIMUTH, ELEVATION};
 use crate::heads;
@@ -92,7 +92,7 @@ impl HeadModel {
             Some(sofa) => HeadModel::Own { sofa },
             None => {
                 eprintln!(
-                    "bigsound-daemon: {}: head model file '{}' ({}) is not in {}; playing the default",
+                    "bigsound: {}: head model file '{}' ({}) is not in {}; playing the default",
                     source.display(),
                     sofa.name,
                     sofa.sha256,

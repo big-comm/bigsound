@@ -1,7 +1,7 @@
 //! The plugins' fault files (see `ladspa-wrapper`): a failed instance keeps
 //! one in `$XDG_RUNTIME_DIR/bigsound/faults` until its graph reloads.
 
-// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
+// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
 use crate::state_files::read_regular_file;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ pub fn read(dir: &Path) -> Vec<String> {
     for file in stale {
         match std::fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                eprintln!("bigsound-daemon: removing {}: {e}", file.display());
+                eprintln!("bigsound: removing {}: {e}", file.display());
             }
             _ => {}
         }

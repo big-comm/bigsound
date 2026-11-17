@@ -232,8 +232,10 @@ name = "bigsound-cli"
 version = "0.7.3"
 dependencies = [
  "anyhow",
+ "bigsound-audio",
  "bigsound-core",
  "clap",
+ "flume",
  "ladspa-wrapper",
  "libc",
  "serde",

@@ -148,10 +148,10 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `ladspa-wrapper` | `crates/ladspa-wrapper` | A ABI LADSPA comum aos plugins: descritor, portas e pontos de entrada que capturam falhas |
 | `big-*-ladspa` | `crates/big-*-ladspa` | Um plugin LADSPA por módulo (`libbig_*.so`), que o grafo do dispositivo carrega |
 | `bigsound-core` | `crates/core` | O estado do BigSound sem serviço: os arquivos em `~/.config/bigsound`, os perfis e presets (com os perfis incluídos em `data/profiles`), os ajustes por dispositivo, os controles e seus valores, as entradas que vão para os metadados `bigsound-devices`, os modelos de cabeça e a leitura dos arquivos SOFA, e os arquivos de falha dos plugins. Não fala com o PipeWire, o D-Bus ou o GTK nem inicia programas |
-| `bigsound-daemon` | `crates/daemon` | O serviço D-Bus: guarda em memória o estado que o `bigsound-core` lê, escreve nos metadados as entradas que ele monta, monta os modelos de cabeça num processo filho confinado, avisa das falhas e liga o Voz |
-| `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor` |
+| `bigsound-daemon` | `crates/daemon` | O serviço D-Bus da janela: muda os arquivos pela trava do `bigsound-core` e escreve nos metadados as entradas que ele monta, monta os modelos de cabeça num processo filho confinado, avisa das falhas e liga o Voz |
+| `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor`: mudam o estado sozinhos, pelo `bigsound-core` e pelo `bigsound-audio`; só `bigsound voice` pede ao serviço |
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução |
-| `bigsound-audio` | `crates/audio` | A leitura do grafo do PipeWire para as páginas de mixer, e as escritas de volume, mudo e destino |
+| `bigsound-audio` | `crates/audio` | A conexão com o PipeWire: a leitura do grafo para as páginas de mixer, as escritas de volume, mudo e destino, e a leitura e escrita dos metadados com nome, como `bigsound-devices` |
 | `bigsound-qa` | `crates/qa` | A cadeia inteira dos módulos em Rust, sem PipeWire, para os testes e a medida de desempenho |
 
 Cada módulo define a faixa e o padrão dos seus controles em constantes

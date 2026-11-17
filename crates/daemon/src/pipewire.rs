@@ -244,6 +244,7 @@ mod tests {
             nodes.listening(),
             Some(Listening {
                 key: "alsa_output.a::[Out] Headphones".into(),
+                description: "A".into(),
                 graph: "off".into(),
                 automatic: Some("Headphones".into()),
             })

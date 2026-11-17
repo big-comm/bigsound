@@ -10,7 +10,8 @@ use bigsound_core::controls::{depth, resolve_internal, DEPTH, PARAMS};
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
-use bigsound_core::state_files::{save_voice_programs, valid_voice_program, VOICE_PROGRAMS_LIMIT};
+use bigsound_core::state_files::{valid_voice_program, VOICE_PROGRAMS_LIMIT};
+use bigsound_core::Error;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use zbus::interface;
@@ -18,7 +19,7 @@ use zbus::object_server::{InterfaceRef, SignalEmitter};
 
 /// An output's `node.name`, as SetDeviceKind and DismissKindPrompt take it.
 pub fn check_output_name(name: &str) -> zbus::fdo::Result<()> {
-    if !name.is_empty() && name.len() <= 256 && !name.chars().any(char::is_control) {
+    if bigsound_core::adjustments::valid_output_name(name) {
         Ok(())
     } else {
         Err(zbus::fdo::Error::InvalidArgs(
@@ -53,7 +54,6 @@ impl BigSoundService {
     async fn set(&self, name: String, value: f64) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
             inner.set_control(&name, value)?;
-            inner.remember_adjustment();
             Ok(())
         })
         .await
@@ -62,7 +62,6 @@ impl BigSoundService {
     async fn apply_profile(&self, name: String) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
             inner.apply_profile(&name)?;
-            inner.remember_adjustment();
             Ok(())
         })
         .await
@@ -71,7 +70,6 @@ impl BigSoundService {
     async fn use_automatic(&self) -> zbus::fdo::Result<()> {
         offload(&self.inner, move |inner| {
             inner.use_automatic()?;
-            inner.remember_adjustment();
             Ok(())
         })
         .await
@@ -87,7 +85,6 @@ impl BigSoundService {
         })?;
         offload(&self.inner, move |inner| {
             inner.set_head_model(model).map_err(failed)?;
-            inner.remember_adjustment();
             Ok(())
         })
         .await
@@ -99,7 +96,6 @@ impl BigSoundService {
     async fn load_head_model(&self, path: String) -> zbus::fdo::Result<String> {
         offload(&self.inner, move |inner| {
             let id = inner.load_head_model(std::path::Path::new(&path))?;
-            inner.remember_adjustment();
             Ok(id)
         })
         .await
@@ -183,10 +179,12 @@ impl BigSoundService {
         };
         check_output_name(&device)?;
         offload(&self.inner, move |inner| {
-            inner.answer(&device, |output| {
-                output.headphone = headphone;
-                output.recording = recording;
-            });
+            inner
+                .answer(&device, |output| {
+                    output.headphone = headphone;
+                    output.recording = recording;
+                })
+                .map_err(failed)?;
             // processing.lua picks the output's profile again from the
             // answer, and the reconcile that follows what it tells plays it.
             inner.reconcile().map_err(failed)
@@ -199,8 +197,9 @@ impl BigSoundService {
     async fn dismiss_kind_prompt(&self, device: String) -> zbus::fdo::Result<()> {
         check_output_name(&device)?;
         offload(&self.inner, move |inner| {
-            inner.answer(&device, |output| output.dismissed = true);
-            Ok(())
+            inner
+                .answer(&device, |output| output.dismissed = true)
+                .map_err(failed)
         })
         .await
     }
@@ -246,26 +245,33 @@ impl BigSoundService {
             ));
         }
         offload(&self.inner, move |inner| {
-            let programs = {
+            inner
+                .write(|files| {
+                    let programs = &mut files.voice_programs;
+                    if remembered
+                        && !programs.contains(&program)
+                        && programs.len() >= VOICE_PROGRAMS_LIMIT
+                    {
+                        return Err(Error::LimitsExceeded(format!(
+                            "at most {VOICE_PROGRAMS_LIMIT} programs are remembered"
+                        )));
+                    }
+                    if remembered {
+                        programs.insert(program);
+                    } else {
+                        programs.remove(&program);
+                    }
+                    Ok(())
+                })
+                .map_err(|e| match e.downcast::<Error>() {
+                    Ok(e) => dbus_error(e),
+                    Err(e) => failed(e),
+                })?;
+            {
                 let mut voice = lock(&inner.voice);
-                if remembered
-                    && !voice.programs.contains(&program)
-                    && voice.programs.len() >= VOICE_PROGRAMS_LIMIT
-                {
-                    return Err(zbus::fdo::Error::LimitsExceeded(format!(
-                        "at most {VOICE_PROGRAMS_LIMIT} programs are remembered"
-                    )));
-                }
-                if remembered {
-                    voice.programs.insert(program);
-                } else {
-                    voice.programs.remove(&program);
-                }
                 voice.failure = None;
                 voice.ask_again = true;
-                voice.programs.clone()
-            };
-            save_voice_programs(&programs).map_err(failed)?;
+            }
             inner.reconcile().map_err(failed)
         })
         .await

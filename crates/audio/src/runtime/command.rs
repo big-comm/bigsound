@@ -71,6 +71,9 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         }
         AudioCommand::TestDevice { device } => test_tone(building, *device, Reach::Device),
         AudioCommand::End { node } => end(building, *node),
+        AudioCommand::SetMetadata { name, key, value } => {
+            set_metadata(building, name, key, value.as_deref());
+        }
         // Changed above, by `level_change`.
         AudioCommand::SetVolume { .. }
         | AudioCommand::SetMuted { .. }
@@ -83,8 +86,19 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         | AudioCommand::SetSystemSoundsChannels { .. } => {}
         // Taken by the loop before they reach here: they need the command
         // by value, or the loop itself.
-        AudioCommand::Extension(_) | AudioCommand::Shutdown => {}
+        AudioCommand::Extension(_) | AudioCommand::Roundtrip | AudioCommand::Shutdown => {}
     }
+}
+
+/// Write one subject-0 entry of metadata object `name`, or remove it.
+fn set_metadata(building: &Building, name: &str, key: &str, value: Option<&str>) {
+    if key.contains('\0') || value.is_some_and(|value| value.contains('\0')) {
+        log::warn!("audio: a metadata entry holds no NUL byte; {key:?} not written");
+        return;
+    }
+    with_metadata(building, name, |metadata| {
+        metadata.set_property(0, key, None, value);
+    });
 }
 
 /// A level a command can change.
@@ -153,6 +167,8 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::TestTone { .. }
         | AudioCommand::TestDevice { .. }
         | AudioCommand::End { .. }
+        | AudioCommand::SetMetadata { .. }
+        | AudioCommand::Roundtrip
         | AudioCommand::Extension(_)
         | AudioCommand::Shutdown => return None,
     })

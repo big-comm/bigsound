@@ -346,9 +346,10 @@ class AudioSession:
         return result.stdout
 
     def start_daemon(self, name='daemon'):
-        """The daemon, once it answers on D-Bus; its output goes to `name`.log."""
+        """The daemon, once it answers on D-Bus; its output goes to `name`.log.
+        Of the commands, only `voice` asks it."""
         self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
-        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
+        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'voice', 'status').returncode == 0, 'D-Bus daemon')
 
     def stop_daemon(self):
         self.daemon.terminate()
@@ -945,7 +946,7 @@ def check_voice_restarts(m):
     m.expect_voice('remembered across a daemon restart',
                    lambda: m.voice_links()['tab-c'] == FILTER_SINK and m.voice_links()['test-app'] == LAPTOP)
     programs = json.loads((m.config / 'bigsound/voice-programs.json').read_text())
-    assert programs == ['browser'], programs
+    assert programs == {'version': 1, 'programs': ['browser']}, programs
     m.cli('voice', 'forget', 'browser')
     m.expect_voice('nothing remembered or chosen: the filter is off',
                    lambda: FILTER_SINK not in m.sinks() and set(m.voice_links().values()) == {LAPTOP}, settle=.5)

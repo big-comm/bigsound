@@ -1,7 +1,7 @@
 //! `GetState`: everything a client shows, in one reply.
 use crate::service_inner::{lock, Device, ServiceInner};
 use crate::voice;
-use bigsound_core::controls::{depth, DEPTH, LIMITER};
+use bigsound_core::controls::{depth, DEPTH};
 use bigsound_core::faults;
 use bigsound_core::head_model::{Bundled, HeadModel};
 use bigsound_core::metadata::Caps;
@@ -145,16 +145,6 @@ fn printable(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
-/// Whether the processed device's limiter is on, and its ceiling: what
-/// `parameters` set, held within `caps`.
-fn held_limiter(parameters: &HashMap<String, f64>, caps: &Caps) -> (bool, f64) {
-    let ceiling = "bigloud:ceiling_db";
-    (
-        caps.hold(LIMITER, parameters[LIMITER]) > 0.5,
-        caps.hold(ceiling, parameters[ceiling]),
-    )
-}
-
 /// The profile lists of [`State`].
 struct ProfileLists {
     profiles: Vec<String>,
@@ -187,7 +177,7 @@ impl ServiceInner {
         } else {
             Caps::default()
         };
-        let (limiter, ceiling_db) = held_limiter(&parameters, &caps);
+        let (limiter, ceiling_db) = caps.limiter(&parameters);
         let faults = faults::dir()
             .map(|dir| faults::read(&dir))
             .unwrap_or_default();
