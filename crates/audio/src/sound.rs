@@ -23,6 +23,9 @@ use std::time::{Duration, Instant};
 /// BigSound's metadata objects to appear (WirePlumber may be starting).
 const PATIENCE: Duration = Duration::from_secs(2);
 
+/// How long [`Sound::publish`] waits for the graph to show its writes.
+const ECHO_WAIT: Duration = Duration::from_secs(1);
+
 /// How long a reading of a metadata object waits for WirePlumber, which
 /// owns it and answers once the work each change starts there lets it.
 const OWNER_WAIT: Duration = Duration::from_secs(5);
@@ -190,6 +193,14 @@ impl Sound {
         )
     }
 
+    /// Whether the graph shows every one of `writes` in `bigsound-devices`.
+    fn shows(&self, writes: &[(String, Option<String>)]) -> bool {
+        let held = self.graph.metadata(DEVICES);
+        writes
+            .iter()
+            .all(|(key, value)| held.and_then(|held| held.get(key)) == value.as_ref())
+    }
+
     /// The `bigsound-devices` entries as WirePlumber holds them now, this
     /// connection's writes included.
     ///
@@ -206,6 +217,11 @@ impl Sound {
     /// `None` value removing the key, then read it again: every write must
     /// be there.
     ///
+    /// Before that reading binds the object, the graph shows the writes as
+    /// WirePlumber passes them on, or [`ECHO_WAIT`] passes: a bind while
+    /// it passes them on keeps them from every program that follows the
+    /// object, such as the window watching `revision`.
+    ///
     /// # Errors
     ///
     /// When one is not, or the server does not answer.
@@ -217,6 +233,8 @@ impl Sound {
                 value: value.clone(),
             });
         }
+        let deadline = Instant::now() + ECHO_WAIT;
+        while !self.shows(writes) && self.next_graph(deadline)? {}
         let held = self.devices_now()?;
         let missing = writes
             .iter()
