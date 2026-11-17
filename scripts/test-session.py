@@ -177,12 +177,16 @@ class Session(routing.AudioSession):
         tools = tmp / 'tools'
         tools.mkdir()
         # The user manager `bigsound notify-faults` asks to open the window:
-        # it writes down what it was asked, one argument per line.
-        self.launched = tmp / 'systemd-run.args'
+        # it refuses, saying what it was asked, which notify-faults logs.
+        # Its sandbox leaves no file it could write.
         launcher = tools / 'systemd-run'
-        launcher.write_text('#!' + sys.executable + '\nimport sys\nfrom pathlib import Path\n' +
-                            'Path(' + repr(str(self.launched)) + ").write_text('\\n'.join(sys.argv[1:]))\n")
+        launcher.write_text('#!/bin/sh\necho "asked: $*" >&2\nexit 1\n')
         launcher.chmod(0o755)
+        # No microphone app with voice cleanup: `bigsound sync` asks this
+        # one, not the host's.
+        microphone = tools / 'biglinux-microphone-cli'
+        microphone.write_text(routing.OLD_MICROPHONE_CLI)
+        microphone.chmod(0o755)
         self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
 
     @contextlib.contextmanager
@@ -473,6 +477,219 @@ def check_socket_entries(s):
     player.wait(timeout=5)
     print('Ports: switching sockets on the output in use gives each its own entry, '
           'the chain with its control on one and no graph in Som original on the other')
+
+
+# The units of systemd's own a user manager needs to start BigSound's,
+# without any of the host's.
+MANAGER_UNITS = {
+    'basic.target': '[Unit]\nDescription=Basic System\n',
+    'default.target': '[Unit]\nDescription=Main User Target\n',
+    'shutdown.target': '[Unit]\nDescription=Shutdown\nDefaultDependencies=no\n',
+    'exit.target': ('[Unit]\nDescription=Exit the Session\nDefaultDependencies=no\n'
+                    'Requires=systemd-exit.service\nAfter=systemd-exit.service\n'),
+    # Every unit stops before it: its slice is not one shutdown.target stops.
+    'systemd-exit.service': ('[Unit]\nDescription=Exit the Session\nDefaultDependencies=no\n'
+                             'Requires=shutdown.target\nAfter=shutdown.target\nSuccessAction=exit-force\n'
+                             '[Service]\nType=oneshot\nExecStart=/usr/bin/true\nSlice=-.slice\n'),
+}
+SYSTEMD = Path('/usr/lib/systemd/systemd')
+
+
+class UserManager:
+    """A systemd user manager of the session's own, on its runtime directory
+    and bus, that loads BigSound's units as shipped (ExecStart pointed at
+    the build), a wireplumber.service that runs the session's WirePlumber,
+    and the few of systemd's a manager needs, nothing of the host's. Its
+    output and its units' go to user-manager.log."""
+
+    def __init__(self, s):
+        self.s = s
+        units = s.tmp / 'units'
+        units.mkdir()
+        for name, unit in MANAGER_UNITS.items():
+            (units / name).write_text(unit)
+        (units / 'wireplumber.service').write_text(
+            '[Unit]\nDescription=WirePlumber of the test session\n[Service]\n'
+            f'ExecStart={shutil.which("wireplumber", path=s.env["PATH"])}\n'
+            f'StandardOutput=append:{s.tmp / "wireplumber.log"}\nStandardError=inherit\n')
+        self.shipped = []
+        for unit in sorted((s.root / 'crates/cli/data').iterdir()):
+            copy = units / unit.name
+            copy.write_text(unit.read_text().replace('ExecStart=/usr/bin/bigsound ',
+                                                     f'ExecStart={s.target / "bigsound"} '))
+            self.shipped.append(copy)
+        # `systemctl --user enable` links in the configuration directory,
+        # searched first.
+        self.env = dict(s.env, SYSTEMD_UNIT_PATH=f'{s.config / "systemd/user"}:{units}')
+        # The units' output goes to the manager's, never to the host's
+        # journal; the manager reads this again at each reload.
+        (s.config / 'systemd').mkdir(parents=True, exist_ok=True)
+        (s.config / 'systemd/user.conf').write_text(
+            '[Manager]\nDefaultStandardOutput=inherit\nDefaultStandardError=inherit\n')
+        self.log = s.tmp / 'user-manager.log'
+        self.process = s.start([str(SYSTEMD), '--user', '--unit=basic.target', '--log-target=console'],
+                               'user-manager', self.env)
+        wait_for(lambda: self.call('is-system-running').stdout.strip() in ('running', 'degraded'), 'user manager')
+        # The manager gives its units a PATH of its own.
+        self.run('set-environment', 'PATH=' + s.env['PATH'])
+
+    def call(self, *args):
+        # Callers read the exit status themselves.
+        return subprocess.run(['systemctl', '--user', *args], check=False, env=self.env, capture_output=True,
+                              text=True, timeout=15)
+
+    def run(self, *args):
+        result = self.call(*args)
+        assert result.returncode == 0, (args, result.stderr)
+        return result.stdout.strip()
+
+    def show(self, unit, *names):
+        """Properties of `unit`, by name."""
+        lines = self.run('show', unit, '-p', ','.join(names)).splitlines()
+        return dict(line.split('=', 1) for line in lines)
+
+    def ran(self, unit, after=None):
+        """`unit` ran to its end with success, in an invocation other than `after`."""
+        shown = self.show(unit, 'InvocationID', 'ActiveState', 'Result', 'ExecMainExitTimestampMonotonic')
+        done = shown['ActiveState'] == 'inactive' and shown['ExecMainExitTimestampMonotonic'] != '0'
+        return done and shown['Result'] == 'success' and shown['InvocationID'] not in ('', after)
+
+    def close(self):
+        """Stop every unit, WirePlumber's included, and the manager."""
+        wireplumber = int(self.show('wireplumber.service', 'MainPID')['MainPID'])
+        self.run('exit')
+        self.process.wait(timeout=15)
+        assert wireplumber == 0 or not Path(f'/proc/{wireplumber}').exists(), 'WirePlumber outlived its manager'
+
+
+def check_units(s):
+    """BigSound's units as shipped. bigsound-sync.service runs `bigsound
+    sync` at each start of WirePlumber: it publishes a mirror WirePlumber
+    lost and a bundled profile the package changed. bigsound-faults.path
+    keeps `bigsound notify-faults` running while a plugin fault stands; it
+    notifies once per module, removes the file of a process that is gone,
+    and exits once the faults end. They run in a user manager of the
+    session's own; without systemd, `bigsound sync` runs alone."""
+    cli = s.cli
+    cli('profile', 'apply', 'Headphones')
+    wait_for(lambda: (s.entry(NULL) or {}).get('chosen') is True, 'Headphones chosen for the null device')
+    before = {key: value for key, value in s.metadata(DEVICES).items() if key != 'revision'}
+    s.stop_wireplumber()
+    # WirePlumber starts without its state, as after losing it.
+    (s.tmp / 'state/wireplumber' / DEVICES).unlink(missing_ok=True)
+    if not SYSTEMD.exists() or not shutil.which('systemctl'):
+        s.start_wireplumber()
+        cli('sync')
+        assert {key: value for key, value in s.metadata(DEVICES).items() if key != 'revision'} == before
+        cli('profile', 'auto')
+        print('Units skipped: no systemd user manager here; bigsound sync, run alone, publishes the mirror '
+              'WirePlumber lost')
+        return
+    manager = UserManager(s)
+    verified = subprocess.run(['systemd-analyze', '--user', 'verify', *map(str, manager.shipped)], check=False,
+                              env=manager.env, capture_output=True, text=True, timeout=30)
+    assert verified.returncode == 0 and not verified.stderr.strip(), verified.stderr
+    manager.run('enable', 'bigsound-sync.service', 'bigsound-faults.path')
+    links = s.config / 'systemd/user'
+    assert (links / 'wireplumber.service.wants/bigsound-sync.service').is_symlink()
+    assert (links / 'default.target.wants/bigsound-faults.path').is_symlink()
+    manager.run('daemon-reload')
+    manager.run('start', 'default.target', 'wireplumber.service')
+    wait_for(lambda: manager.ran('bigsound-sync.service'), 'bigsound-sync.service run as WirePlumber starts')
+    published = s.metadata(DEVICES)
+    assert {key: value for key, value in published.items() if key != 'revision'} == before, published
+    print('Units: bigsound-sync.service ran in the user manager once WirePlumber started, and published again '
+          'the mirror WirePlumber lost')
+
+    # The package changes a bundled profile while WirePlumber keeps the
+    # entry it rendered before, once its state holds it.
+    state = s.tmp / 'state/wireplumber' / DEVICES
+    wait_for(lambda: state.is_file() and 'revision=' in state.read_text(), 'the mirror kept by WirePlumber')
+    headphones = next(p for p in s.profiles.glob('*.json') if json.loads(p.read_text())['name'] == 'Headphones')
+    shipped = headphones.read_text()
+    profile = json.loads(shipped)
+    assert profile['params']['bigeq:1k'] == 4, profile['params']
+    profile['params']['bigeq:1k'] = 5
+    headphones.write_text(json.dumps(profile))
+    first = manager.show('bigsound-sync.service', 'InvocationID')['InvocationID']
+    revision = int(s.metadata(DEVICES)['revision'])
+    manager.run('restart', 'wireplumber.service')
+    wait_for(lambda: manager.ran('bigsound-sync.service', after=first), 'bigsound-sync.service run again')
+    entry = s.entry(NULL)
+    assert entry['params']['bigeq:1k'] == 5, entry
+    assert int(s.metadata(DEVICES)['revision']) == revision + 1, (revision, s.metadata(DEVICES))
+    wait_for(lambda: s.live_controls(NULL).get('bigeq:1k') == 5, 'the changed profile in the null device')
+    headphones.write_text(shipped)
+    cli('sync')
+    assert s.entry(NULL)['params']['bigeq:1k'] == 4
+    print('Units: a WirePlumber restart runs bigsound-sync.service again, which publishes a bundled profile '
+          'the package changed, its revision one up, and the graph plays it')
+
+    path = manager.show('bigsound-faults.path', 'ActiveState')
+    faults = s.runtime / 'bigsound/faults'
+    assert path['ActiveState'] == 'active' and faults.is_dir() and faults.stat().st_mode & 0o777 == 0o700, path
+    # A fault of a process that is gone, alone: removed, and nothing told.
+    stale = faults / '4194304-1'
+    stale.write_bytes(b'big_eq')
+    wait_for(lambda: not stale.exists() and manager.ran('bigsound-faults.service'), 'the stale fault removed')
+    try:
+        import gi
+        gi.require_version('Gio', '2.0')
+        from gi.repository import Gio, GLib
+    except (ImportError, ValueError):
+        print('Units: fault notification skipped: install python-gobject to serve notifications on the '
+              'private bus')
+        gi = None
+    if gi:
+        check_fault_notification(s, manager, Notifications(Gio, GLib), faults)
+    assert manager.show('bigsound-faults.path', 'Result')['Result'] == 'success'
+    manager.close()
+    s.start_wireplumber()
+    cli('profile', 'auto')
+    wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
+
+
+def check_fault_notification(s, manager, server, faults):
+    """One notification per module that fails, from the notify-faults the
+    path unit starts; withdrawn once the fault ends, when it exits; none
+    while the window is open; a click opens the window."""
+    first = manager.show('bigsound-faults.service', 'InvocationID')['InvocationID']
+    loud = faults / f'{s.pipewire.pid}-7f00bb'
+    loud.write_bytes(b'big_loud')
+    wait_for(lambda: server.counts()[0] == 1, 'failure notification')
+    assert manager.show('bigsound-faults.service', 'ActiveState')['ActiveState'] == 'active'
+    app_name, replaces, icon, _summary, body, actions, hints, _timeout = server.sent[0]
+    assert (app_name, replaces, icon, actions[0]) == ('BigSound', 0, APP_ID, 'default'), server.sent
+    assert hints == {'desktop-entry': APP_ID} and body, server.sent
+    # The same module failing in another graph while the fault stands, and
+    # the file of a process that is gone: no second notification.
+    other = faults / f'{s.pipewire.pid}-7f00cc'
+    other.write_bytes(b'big_loud')
+    stale = faults / '4194304-2'
+    stale.write_bytes(b'big_eq')
+    wait_for(lambda: not stale.exists(), 'the stale fault removed while one stands')
+    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
+    server.click(1, 'token-for-the-window')
+    asked = ('asked: --user --collect --quiet --setenv=XDG_ACTIVATION_TOKEN=token-for-the-window -- '
+             + str(s.target / 'bigsound-app'))
+    wait_for(lambda: asked in manager.log.read_text(errors='replace'), 'window opened')
+    loud.unlink()
+    other.unlink()
+    wait_for(lambda: server.counts()[1] == [1], 'notification withdrawn')
+    wait_for(lambda: manager.ran('bigsound-faults.service', after=first), 'notify-faults exits')
+    # With the window open, it shows the failure itself.
+    first = manager.show('bigsound-faults.service', 'InvocationID')['InvocationID']
+    server.own(APP_ID)
+    loud.write_bytes(b'big_loud')
+    wait_for(lambda: manager.show('bigsound-faults.service', 'ActiveState')['ActiveState'] == 'active',
+             'notify-faults started with the window open')
+    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
+    loud.unlink()
+    server.own(APP_ID, release=True)
+    wait_for(lambda: manager.ran('bigsound-faults.service', after=first), 'notify-faults exits again')
+    print('Units: bigsound-faults.path starts notify-faults with a fault: one notification per failing module, '
+          'withdrawn when it ends, none with the window open, a click opens the window; the file of a process '
+          'that is gone removed, and notify-faults exits once no fault stands')
 
 
 def check_controls_and_depth(s):
@@ -1271,6 +1488,7 @@ def scenario(s):
     boot(s)
     check_device_key(s)
     check_controls_and_depth(s)
+    check_units(s)
     check_automatic(s)
     check_bluetooth_caps(s)
     check_switch(s)

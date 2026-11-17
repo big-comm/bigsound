@@ -43,6 +43,32 @@ graph to hold the controls again. Through the pipe sink it captures the
 processed audio across all profiles, the impulse responses of every HRTF
 mode and BigEq's response.
 
+The session test also runs BigSound's units as the package ships them
+(`crates/cli/data`, `ExecStart` pointed at the build) in a systemd user
+manager of its own: `/usr/lib/systemd/systemd --user` on the session's
+runtime directory and bus, its unit path holding only those units, a
+`wireplumber.service` that runs the session's WirePlumber and the few
+targets a manager needs, so nothing of the host's loads and the units'
+output goes to `user-manager.log`, not the host's journal. `systemd-analyze
+--user verify` passes on them, and `systemctl --user enable` links
+`bigsound-sync.service` into `wireplumber.service.wants` and
+`bigsound-faults.path` into `default.target.wants`. WirePlumber starts
+without its state: bigsound-sync.service runs and the mirror holds again
+every entry it held. With the Headphones file changed (BigEq at 1 kHz from
+4 to 5 dB, as a package update would change it), `systemctl --user restart
+wireplumber.service` runs the sync again, the device's entry and the live
+graph take 5 dB and `revision` goes one up. bigsound-faults.path creates the
+fault folder with mode 0700; a lone fault file of a process that is gone
+starts notify-faults, which removes it and exits, and the path unit stays
+waiting. With PyGObject, a notification server on the private bus then
+checks one notification per failing module, none for a second graph of the
+same module, a stale file removed while a fault stands, a click asking
+`systemd-run` for the window (a stand-in that refuses and says what it was
+asked, which notify-faults logs), the notification withdrawn and
+notify-faults ended once the faults go, and no notification while the
+window owns its name. Without systemd, the test runs `bigsound sync` alone
+and says so.
+
 The routing test (`scripts/test-routing.py`, also run by
 `BIGSOUND_TEST_SESSION=1`) plays a tone from an application that follows
 the system output, with laptop speakers (ALSA, priority 1009), a Bluetooth
