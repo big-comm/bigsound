@@ -83,7 +83,9 @@ passa pela cadeia.
   escritas do espelho, que ele publica antes de destravar. Se a publicação
   falha, os arquivos voltam ao que eram. Cada mudança soma um a `revision`,
   escrita por último, para quem acompanha os metadados saber que outro
-  programa mudou o estado. Um arquivo JSON de versão mais nova que a que o
+  programa mudou o estado; os mesmos arquivos publicados de novo também
+  somam, quando o espelho muda (perfis incluídos que o pacote mudou, um
+  espelho que o WirePlumber perdeu). Um arquivo JSON de versão mais nova que a que o
   programa conhece é recusado, e nada é gravado.
 - **bigsound** (a linha de comando) e **bigsound-app** (a janela) ligam
   `bigsound-core` e `bigsound-audio` e fazem o trabalho sozinhos, pelas

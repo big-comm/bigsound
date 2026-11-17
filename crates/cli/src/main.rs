@@ -18,6 +18,9 @@
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
 //!   files, the LADSPA plugins, the state and the processed devices'
 //!   dropouts (files, `/proc`, `pw-dump`, `pw-top`, `dlopen`).
+//!
+//! `bigsound sync` is what `bigsound-sync.service` runs at each start of
+//! WirePlumber.
 
 // allow-noisy-log: printing is the interface of the command.
 
@@ -35,12 +38,14 @@ use bigsound_core::profiles::{load_profiles, ORIGINAL};
 use bigsound_core::sound::Sound;
 use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
+use bigsound_core::voice_filter::{self, Unusable};
 use clap::{ArgGroup, Parser, Subcommand};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -108,6 +113,9 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Publish the saved settings to WirePlumber again and bring the voice
+    /// filter in line with them, as each start of WirePlumber does
+    Sync,
     /// Voice cleanup: remembered programs play through the BigLinux
     /// microphone app's noise filter (single tabs are chosen in the window)
     Voice {
@@ -291,6 +299,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
         Cmd::Voice { cmd } => return voice::run(cmd),
+        Cmd::Sync => return sync(),
         Cmd::List => {
             for name in PARAMS.iter().map(|(name, _, _)| *name).chain([DEPTH]) {
                 println!("{name}");
@@ -350,6 +359,38 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Device { cmd } => device(cmd)?,
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// How long `sync` waits for WirePlumber, started a moment before it, to
+/// create BigSound's metadata.
+const SYNC_PATIENCE: Duration = Duration::from_secs(10);
+
+/// `sync`, which `bigsound-sync.service` runs at each start of WirePlumber:
+/// the mirror rendered again from the files under their lock, for a
+/// WirePlumber that lost its state, files changed while it was down, or
+/// bundled profiles a package changed; then the voice filter brought in
+/// line with what Voz wants now (see [`bigsound_core::voice::wanted`]): at
+/// a start of WirePlumber, the programs remembered, the choices per stream
+/// having gone with the WirePlumber before. A filter that cannot run
+/// without the microphone app is said, not failed: the programs stay
+/// remembered.
+fn sync() -> Result<ExitCode> {
+    let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
+    let remembered = sound.change(|files, _, _| Ok(!files.voice_programs.is_empty()))?;
+    let wanted = bigsound_core::voice::wanted(remembered, sound.runtime_entries());
+    match voice_filter::settle(wanted) {
+        Ok(_) => Ok(ExitCode::SUCCESS),
+        Err(Unusable::Missing(why)) => {
+            if wanted {
+                eprintln!("bigsound: voice cleanup {} ({why})", voice::INSTALL);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(Unusable::Failed(why)) => {
+            eprintln!("bigsound: the voice filter did not follow: {why}");
+            Ok(ExitCode::FAILURE)
+        }
+    }
 }
 
 /// What the commands show, read now.

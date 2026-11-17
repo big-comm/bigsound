@@ -128,11 +128,13 @@ package() {
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/profiles/$(basename "$f")"
     done
 
-    # systemd user unit. The preset enables it for every user (post_install
-    # applies it), and `systemctl --global disable` can still turn it off.
+    # systemd user units. The preset enables them for every user (post_install
+    # applies it), and `systemctl --global disable` can still turn them off.
     install -Dm644 crates/daemon/data/bigsound-daemon.service \
         "${pkgdir}/usr/lib/systemd/user/bigsound-daemon.service"
-    printf 'enable bigsound-daemon.service\n' |
+    # bigsound-sync.service publishes the settings at each start of WirePlumber.
+    install -Dm644 -t "${pkgdir}/usr/lib/systemd/user" crates/cli/data/bigsound-sync.service
+    printf 'enable %s\n' bigsound-daemon.service bigsound-sync.service |
         install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user-preset/80-bigsound.preset"
 
     # D-Bus activation: the session bus starts the daemon when the app calls it.

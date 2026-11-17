@@ -82,8 +82,19 @@ impl Sound {
     /// [`Error::Failed`] when there is no PipeWire to connect to, or it does
     /// not answer.
     pub fn connect(identity: Identity) -> Result<Self, Error> {
+        Self::connect_within(identity, PATIENCE)
+    }
+
+    /// [`Sound::connect`], waiting at most `patience` for PipeWire and for
+    /// both of BigSound's metadata objects: a WirePlumber just started
+    /// creates them once it has loaded BigSound's script.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sound::connect`].
+    pub fn connect_within(identity: Identity, patience: Duration) -> Result<Self, Error> {
         let audio = AudioConnection::spawn(identity);
-        let deadline = Instant::now() + PATIENCE;
+        let deadline = Instant::now() + patience;
         let mut sound = Self {
             identity,
             audio,
@@ -92,14 +103,17 @@ impl Sound {
         };
         if !sound.next_graph(deadline)? {
             return Err(Error::Failed(format!(
-                "PipeWire said nothing for {PATIENCE:?}"
+                "PipeWire said nothing for {patience:?}"
             )));
         }
         sound.roundtrip(deadline)?;
-        while sound.graph.metadata(METADATA).is_none() {
+        while sound.graph.metadata(METADATA).is_none() || sound.graph.metadata(DEVICES).is_none() {
             if !sound.next_graph(deadline)? {
-                return Ok(sound);
+                break;
             }
+        }
+        if sound.graph.metadata(METADATA).is_none() {
+            return Ok(sound);
         }
         sound.runtime = read_runtime(identity)?;
         Ok(sound)
