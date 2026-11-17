@@ -132,9 +132,12 @@ package() {
     # applies it), and `systemctl --global disable` can still turn them off.
     install -Dm644 crates/daemon/data/bigsound-daemon.service \
         "${pkgdir}/usr/lib/systemd/user/bigsound-daemon.service"
-    # bigsound-sync.service publishes the settings at each start of WirePlumber.
-    install -Dm644 -t "${pkgdir}/usr/lib/systemd/user" crates/cli/data/bigsound-sync.service
-    printf 'enable %s\n' bigsound-daemon.service bigsound-sync.service |
+    # bigsound-sync.service publishes the settings at each start of WirePlumber;
+    # bigsound-faults.path starts bigsound-faults.service while a plugin fault
+    # stands, to tell the desktop.
+    install -Dm644 -t "${pkgdir}/usr/lib/systemd/user" crates/cli/data/bigsound-sync.service \
+        crates/cli/data/bigsound-faults.path crates/cli/data/bigsound-faults.service
+    printf 'enable %s\n' bigsound-daemon.service bigsound-sync.service bigsound-faults.path |
         install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user-preset/80-bigsound.preset"
 
     # D-Bus activation: the session bus starts the daemon when the app calls it.

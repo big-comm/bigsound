@@ -301,11 +301,16 @@ Os números estão em [VALIDATION.md](VALIDATION.md#cost-at-rest).
 Um plugin captura os próprios erros internos: a instância que falha passa o
 som sem processar, e o dispositivo continua tocando. Enquanto a instância
 existe, um arquivo em `$XDG_RUNTIME_DIR/bigsound/faults/` guarda o nome do
-plugin. O serviço observa essa pasta e informa as falhas cujo processo ainda
-roda; a janela e `bigsound status` mostram o aviso. Com a janela fechada (o
-nome `com.bigcommunity.BigSound` sem dono no barramento), o serviço manda uma
-notificação da área de trabalho por módulo que falha, uma vez enquanto a falha
-durar, e a retira quando ela acaba; clicar nela abre a janela.
+plugin. A janela e `bigsound status` mostram as falhas cujo processo ainda
+roda. A unidade `bigsound-faults.path` do systemd observa a pasta e, enquanto
+ela tem algum arquivo, mantém rodando `bigsound notify-faults`: ele apaga os
+arquivos de processos que já acabaram e, com a janela fechada (o nome
+`com.bigcommunity.BigSound` sem dono no barramento), manda uma notificação da
+área de trabalho por módulo que falha, uma vez enquanto a falha durar. Quando
+nenhuma falha resta, ele retira a notificação e termina; o systemd confere a
+pasta de novo nessa hora, então uma falha que chega enquanto ele termina o
+inicia outra vez. Clicar na notificação abre a janela pelo `systemd-run`, fora
+da unidade.
 
 ## Onde ficam os dados
 

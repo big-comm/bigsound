@@ -164,13 +164,16 @@ sed 's|^ExecStart=/usr/bin/bigsound-daemon|ExecStart="%h/.local/bin/bigsound-dae
     "$BIGSOUND_DIR/crates/daemon/data/bigsound-daemon.service" \
     > "$SYSTEMD_DIR/bigsound-daemon.service"
 chmod 644 "$SYSTEMD_DIR/bigsound-daemon.service"
-# bigsound-sync.service publishes the settings at each start of WirePlumber.
-sed 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
-    "$BIGSOUND_DIR/crates/cli/data/bigsound-sync.service" \
-    > "$SYSTEMD_DIR/bigsound-sync.service"
-chmod 644 "$SYSTEMD_DIR/bigsound-sync.service"
+# bigsound-sync.service publishes the settings at each start of WirePlumber;
+# bigsound-faults.path tells the desktop while a plugin fault stands.
+for unit in bigsound-sync.service bigsound-faults.path bigsound-faults.service; do
+    sed 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
+        "$BIGSOUND_DIR/crates/cli/data/$unit" > "$SYSTEMD_DIR/$unit"
+    chmod 644 "$SYSTEMD_DIR/$unit"
+done
 systemctl --user daemon-reload
 systemctl --user enable bigsound-daemon.service bigsound-sync.service >/dev/null 2>&1
+systemctl --user enable --now bigsound-faults.path >/dev/null 2>&1
 # Restart so the new binary is picked up.
 systemctl --user restart bigsound-daemon.service
 sleep 1

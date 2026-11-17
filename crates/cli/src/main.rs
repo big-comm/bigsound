@@ -17,7 +17,9 @@
 //!   microphone app's filter;
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
 //!   files, the LADSPA plugins, the state and the processed devices'
-//!   dropouts (files, `/proc`, `pw-dump`, `pw-top`, `dlopen`).
+//!   dropouts (files, `/proc`, `pw-dump`, `pw-top`, `dlopen`);
+//! - `notify_faults`: the hidden `notify-faults`, the desktop notification
+//!   of failed plugins that `bigsound-faults.path` starts (`data/`).
 //!
 //! `bigsound sync` is what `bigsound-sync.service` runs at each start of
 //! WirePlumber.
@@ -25,6 +27,7 @@
 // allow-noisy-log: printing is the interface of the command.
 
 mod doctor;
+mod notify_faults;
 mod voice;
 
 use anyhow::{Context, Result};
@@ -122,6 +125,10 @@ enum Cmd {
         #[command(subcommand)]
         cmd: VoiceCmd,
     },
+    /// Internal: the desktop notification of failed plugins, which
+    /// bigsound-faults.path starts; it exits once no fault stands
+    #[command(hide = true)]
+    NotifyFaults,
     /// Internal: the child that builds a head model's impulse responses
     #[command(name = heads::BUILD_COMMAND, hide = true)]
     BuildHeadModel {
@@ -300,6 +307,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
         Cmd::Voice { cmd } => return voice::run(cmd),
         Cmd::Sync => return sync(),
+        Cmd::NotifyFaults => notify_faults::run()?,
         Cmd::List => {
             for name in PARAMS.iter().map(|(name, _, _)| *name).chain([DEPTH]) {
                 println!("{name}");

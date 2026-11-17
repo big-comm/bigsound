@@ -236,9 +236,13 @@ dependencies = [
  "bigsound-audio",
  "bigsound-core",
  "clap",
+ "futures-core",
+ "gettext-rs",
+ "glib",
  "ladspa-wrapper",
  "libc",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]

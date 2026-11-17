@@ -90,13 +90,15 @@ som passar sem processamento até o grafo carregar de novo. `bigsound status`
 mostra uma linha `fault:` com o módulo, e a janela mostra **Sem
 processamento** com **Recarregar**.
 
-Com a janela fechada, o serviço avisa por uma notificação da área de
-trabalho, **Qualidade do som**: "Um módulo falhou em um dispositivo: o
-som dele toca sem parte do processamento." Ela vem uma vez por módulo que
-falha, só com o processamento ligado, e não se repete enquanto a falha
-continua. Some sozinha quando nenhum módulo falha mais, e um clique nela abre
-a janela. Com a janela aberta não há notificação: a própria janela mostra a
-falha.
+Com a janela fechada, a área de trabalho mostra a notificação
+**Qualidade do som**: "Um módulo falhou em um dispositivo: o som dele toca
+sem parte do processamento." Ela vem uma vez por módulo que falha e não se
+repete enquanto a falha continua. Some sozinha quando nenhum módulo falha
+mais, e um clique nela abre a janela. Com a janela aberta não há
+notificação: a própria janela mostra a falha. Quem a manda é
+`bigsound notify-faults`, que a unidade `bigsound-faults.path` inicia quando
+aparece um arquivo de falha e que termina quando a falha acaba;
+`systemctl --user status bigsound-faults.path` mostra se ela está ligada.
 
 Para carregar o grafo de novo, use **Recarregar**, ou desligue e ligue o
 processamento:
