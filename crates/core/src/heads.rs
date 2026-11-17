@@ -12,22 +12,29 @@
 //!
 //! A model's directory is complete or absent: it is built beside and renamed
 //! into place. A model stored before the grid holds `hrir-natural.wav` and
-//! `hrir-intense.wav` instead; the program that plays it builds its grid the
-//! first time a graph needs it. The SOFA file is read by libmysofa in a child
-//! process that runs [`build`] with bounded memory and CPU time, so a file that
-//! makes the parser crash or allocate without end is refused instead of taking
-//! its parent down. The child reads the file before libmysofa sees it, then
-//! confines itself with Landlock (see `confine.rs`) to writing the sets
-//! into the model's directory, which holds nothing else yet: a parser bug
-//! cannot reach the person's files. Without Landlock no imported file is
-//! parsed; the bundled models need no parsing.
+//! `hrir-intense.wav` instead; [`ensure_sets`] builds its grid. The SOFA file
+//! is read by libmysofa in a child process, the `bigsound` command run with
+//! [`BUILD_COMMAND`], which runs [`build`] with bounded memory and CPU time,
+//! so a file that makes the parser crash or allocate without end is refused
+//! instead of taking its parent down; the parent kills it after two
+//! minutes. The child reads the file before libmysofa sees
+//! it, then confines itself with Landlock (see `confine.rs`) to writing the
+//! sets into a new directory beside the models, which holds nothing else
+//! yet: a parser bug cannot reach the person's files. Without Landlock no
+//! imported file is parsed; the bundled models need no parsing. This child
+//! is the one program bigsound-core starts.
 
-// allow-noisy-log: the builder reports its failure on stderr, which the daemon passes on.
+// allow-noisy-log: the builder reports its failure on stderr, which its parent passes on.
 
 use crate::head_model::Angle;
 use crate::{confine, hrir, sofa, Error};
 use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// The largest SOFA file accepted: SADIE II's 48 kHz sets are 36 MB.
 pub const FILE_LIMIT: usize = 64 << 20;
@@ -36,6 +43,17 @@ const CPU_LIMIT_SECONDS: libc::rlim_t = 60;
 const MEMORY_LIMIT_BYTES: libc::rlim_t = 2 << 30;
 /// Exit status of [`build`] for a file it refuses.
 pub const REFUSED: i32 = 2;
+/// The `bigsound` subcommand that runs [`build`]: internal, hidden from
+/// its help. Its arguments are the SOFA file and the output directory.
+pub const BUILD_COMMAND: &str = "build-head-model";
+/// How long the builder may run before it is killed and the file refused;
+/// SADIE II's 36 MB files take about 2.5 s.
+const BUILD_TIMEOUT: Duration = Duration::from_secs(120);
+/// How much of what the builder says on stderr is kept; the rest is read
+/// and dropped, so it never blocks on a full pipe.
+const SAID_LIMIT: u64 = 64 * 1024;
+/// How often the parent looks whether the builder has exited.
+const BUILD_POLL: Duration = Duration::from_millis(20);
 
 /// A loaded SOFA file: its file name and the sha256 that keys it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,10 +97,15 @@ pub fn sha256(bytes: &[u8]) -> String {
 
 /// The stored model `sha256`, when its directory is complete.
 pub fn find(sha256: &str) -> Option<Sofa> {
+    find_in(&dir(), sha256)
+}
+
+/// [`find`] among the models stored in `models`.
+fn find_in(models: &Path, sha256: &str) -> Option<Sofa> {
     if !valid_sha256(sha256) {
         return None;
     }
-    let model = dir().join(sha256);
+    let model = models.join(sha256);
     let stored = model.join("head.sofa").is_file();
     let name = crate::state_files::read_regular_file(&model.join("name"), NAME_LIMIT).ok()?;
     let name = String::from_utf8(name).ok()?;
@@ -252,6 +275,254 @@ pub fn grid_files() -> Vec<String> {
 pub fn has_sets(sha256: &str) -> bool {
     let model = dir().join(sha256);
     valid_sha256(sha256) && grid_files().iter().all(|file| model.join(file).is_file())
+}
+
+/// The `bigsound` executable that builds the sets: the one beside the
+/// running executable, by absolute path and without a `PATH` lookup. Every
+/// BigSound program is installed in one directory (`/usr/bin`, or
+/// `~/.local/bin` by `install.sh`) and built into one (`target/release`),
+/// so the window, the command, the daemon and the tests all find it there.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the running executable cannot be found.
+pub fn builder() -> Result<PathBuf, Error> {
+    let running = std::env::current_exe()
+        .map_err(|e| Error::Failed(format!("finding the running program: {e}")))?;
+    // A program replaced while it runs reads as "bigsound-app (deleted)":
+    // its file name goes either way.
+    Ok(running.with_file_name("bigsound"))
+}
+
+/// Store the SOFA file the person chose at `path` (see [`read`]) under
+/// its file name and build its sets (see [`add`]); the model.
+///
+/// # Errors
+///
+/// Those of [`read`] and [`add`], and [`Error::Refused`] for a path
+/// without a file name.
+pub fn load(path: &Path) -> Result<Sofa, Error> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| Error::Refused(format!("{} names no file", path.display())))?;
+    add(&name, &read(path)?)
+}
+
+/// Store SOFA file `bytes` named `name` and build its sets in a child (see
+/// the module), unless a model of the same content is stored; the model
+/// either way. Blocks while the child builds. A refusal or failure leaves
+/// nothing behind.
+///
+/// # Errors
+///
+/// Those of [`check_addable`]; [`Error::Refused`] for a file the builder
+/// refuses, crashes on or takes past two minutes to read;
+/// [`Error::Failed`] when the builder cannot run or writing fails.
+pub fn add(name: &str, bytes: &[u8]) -> Result<Sofa, Error> {
+    store(&dir(), &builder()?, BUILD_TIMEOUT, name, bytes)
+}
+
+/// Build the sets of stored model `sha256` that its directory lacks: a
+/// model stored before the grid has none of them. They are built beside
+/// and moved in; the sets of the former layout go. Blocks while the child
+/// builds.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a text that is no sha256, and those of [`add`].
+pub fn ensure_sets(sha256: &str) -> Result<(), Error> {
+    if !valid_sha256(sha256) {
+        return Err(Error::Refused(format!("'{sha256}' is no sha256")));
+    }
+    if has_sets(sha256) {
+        return Ok(());
+    }
+    rebuild(&dir(), &builder()?, BUILD_TIMEOUT, sha256)
+}
+
+fn failed(what: &str, path: &Path, e: std::io::Error) -> Error {
+    Error::Failed(format!("{what} {}: {e}", path.display()))
+}
+
+/// A new, empty directory in `models`, for the sets of model `sha256`
+/// while they are built. Its name starts with a dot, which [`list`] skips.
+fn building_dir(models: &Path, sha256: &str) -> Result<PathBuf, Error> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mut builder = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+        .recursive(true)
+        .create(models)
+        .map_err(|e| failed("creating", models, e))?;
+    let building = models.join(format!(
+        ".{sha256}.{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    builder
+        .recursive(false)
+        .create(&building)
+        .map_err(|e| failed("creating", &building, e))?;
+    Ok(building)
+}
+
+/// [`add`] into `models`, the sets built by `builder` within `timeout`.
+fn store(
+    models: &Path,
+    builder: &Path,
+    timeout: Duration,
+    name: &str,
+    bytes: &[u8],
+) -> Result<Sofa, Error> {
+    check_addable(name, bytes)?;
+    let sha256 = sha256(bytes);
+    if let Some(stored) = find_in(models, &sha256) {
+        return Ok(stored);
+    }
+    let building = building_dir(models, &sha256)?;
+    // The builder may write anywhere in `building`, so the SOFA file it
+    // reads waits beside it and moves in once the sets are built.
+    let input = building.with_added_extension("sofa");
+    let result = (|| {
+        std::fs::write(&input, bytes).map_err(|e| failed("writing", &input, e))?;
+        build_in_child(builder, &input, &building, timeout)?;
+        let sofa = building.join("head.sofa");
+        std::fs::rename(&input, &sofa).map_err(|e| failed("storing", &sofa, e))?;
+        let named = building.join("name");
+        std::fs::write(&named, name).map_err(|e| failed("writing", &named, e))?;
+        let model = models.join(&sha256);
+        match std::fs::rename(&building, &model) {
+            Ok(()) => Ok(()),
+            // Loaded at the same time by another program, which won.
+            Err(_) if find_in(models, &sha256).is_some() => Ok(()),
+            Err(e) => Err(failed("storing", &model, e)),
+        }
+    })();
+    // What is left is a part of a model; the failure to report is the
+    // building's own.
+    let _ = std::fs::remove_file(&input);
+    let _ = std::fs::remove_dir_all(&building);
+    result?;
+    find_in(models, &sha256)
+        .ok_or_else(|| Error::Failed(format!("{sha256} is incomplete after building")))
+}
+
+/// [`ensure_sets`] for model `sha256` stored in `models`, which lacks them.
+fn rebuild(models: &Path, builder: &Path, timeout: Duration, sha256: &str) -> Result<(), Error> {
+    let model = models.join(sha256);
+    let building = building_dir(models, sha256)?;
+    let result = (|| {
+        build_in_child(builder, &model.join("head.sofa"), &building, timeout)?;
+        for file in grid_files() {
+            let (from, to) = (building.join(&file), model.join(&file));
+            std::fs::rename(&from, &to).map_err(|e| failed("storing", &to, e))?;
+        }
+        for former in ["hrir-natural.wav", "hrir-intense.wav"] {
+            let _ = std::fs::remove_file(model.join(former));
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&building);
+    result
+}
+
+/// Run [`build`] on `sofa` into `out` in a child: `builder` with
+/// [`BUILD_COMMAND`], in a process group of its own, holding no descriptor
+/// of this process but its standard streams, killed with its group once
+/// `timeout` passes. Only paths this module made reach its arguments.
+fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) -> Result<(), Error> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the head model builder is the one program bigsound-core starts"
+    )]
+    let mut command = std::process::Command::new(builder);
+    command
+        .arg(BUILD_COMMAND)
+        .arg(sofa)
+        .arg(out)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    // SAFETY: the closure runs in the child between fork and exec, where
+    // only async-signal-safe calls are allowed: close_range is a system
+    // call that touches only the child's descriptor table, and
+    // `last_os_error` reads errno without allocating. Marking the
+    // descriptors close-on-exec instead of closing them keeps the pipe on
+    // which the standard library reports a failed exec.
+    unsafe {
+        command.pre_exec(|| {
+            let flags = libc::CLOSE_RANGE_CLOEXEC as libc::c_int;
+            if libc::close_range(3, libc::c_uint::MAX, flags) == 0 {
+                Ok(())
+            } else {
+                Err(std::io::Error::last_os_error())
+            }
+        });
+    }
+    let mut child = command.spawn().map_err(|e| {
+        Error::Failed(format!(
+            "running the head model builder {}: {e}",
+            builder.display()
+        ))
+    })?;
+    let mut stderr = child.stderr.take().expect("stderr is piped");
+    let (said_tx, said_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut said = Vec::new();
+        let _ = stderr.by_ref().take(SAID_LIMIT).read_to_end(&mut said);
+        let _ = said_tx.send(said);
+        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(BUILD_POLL),
+            Ok(None) => break None,
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::Failed(format!(
+                    "waiting for the head model builder: {e}"
+                )));
+            }
+        }
+    };
+    let Some(status) = status else {
+        if let Ok(group) = libc::pid_t::try_from(child.id()) {
+            // SAFETY: kill reads no memory. The child leads its own process
+            // group and is not reaped yet (try_wait saw it running), so its
+            // pid still names that group, which this kills with anything
+            // the builder started.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
+        let _ = child.wait();
+        return Err(Error::Refused("the file takes too long to read".into()));
+    };
+    // Its stderr closes as it exits, unless something it started holds it.
+    let said = said_rx
+        .recv_timeout(Duration::from_secs(1))
+        .unwrap_or_default();
+    // Its last line, without control characters: it reaches a terminal.
+    let said: String = String::from_utf8_lossy(&said)
+        .lines()
+        .last()
+        .unwrap_or_default()
+        .chars()
+        .take(512)
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect();
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(REFUSED) => Err(Error::Refused(said)),
+        Some(_) => Err(Error::Failed(said)),
+        // Killed: a crash in the parser, or past its memory or CPU limit.
+        None => Err(Error::Refused(
+            "the file is damaged or too large to read".into(),
+        )),
+    }
 }
 
 /// The Natural and Intense sets of SOFA file `bytes` with the speaker pair
@@ -437,5 +708,140 @@ mod tests {
                 refused.display()
             );
         }
+    }
+
+    /// A builder that is no `bigsound`: a shell script `name` in `dir`
+    /// running `body` with the arguments [`build_in_child`] gives, `$3`
+    /// the output directory.
+    fn fake_builder(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = dir.join(name);
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o755)
+            .open(&path)
+            .unwrap();
+        file.write_all(format!("#!/bin/sh\n{body}\n").as_bytes())
+            .unwrap();
+        path
+    }
+
+    /// The entries of `dir`, by name; none when it is missing.
+    fn entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    /// A builder that refuses, fails, crashes or stalls after writing part
+    /// of a set leaves nothing in the models directory, and what happened
+    /// is reported; one that succeeds leaves the model whole, and a model
+    /// stored before the grid gets its sets moved in.
+    #[test]
+    fn builder_outcome_reported_and_cleaned() {
+        let scratch = Scratch::new("heads-builder-test");
+        let models = scratch.0.join("hrtf");
+        let timeout = Duration::from_millis(500);
+        let bytes = b"a SOFA file";
+        let partial = r#"printf part > "$3/hrir-az47-el0-natural.wav""#;
+        let sleep_pid = scratch.0.join("sleep.pid");
+        let cases = [
+            (
+                "refuses",
+                format!("{partial}; echo 'not a SOFA file' >&2; exit 2"),
+                Error::Refused("not a SOFA file".into()),
+            ),
+            (
+                "fails",
+                format!("{partial}; echo 'disk full' >&2; exit 1"),
+                Error::Failed("disk full".into()),
+            ),
+            (
+                "crashes",
+                format!("{partial}; kill -SEGV $$"),
+                Error::Refused("the file is damaged or too large to read".into()),
+            ),
+            (
+                "stalls",
+                format!(
+                    "{partial}; sleep 30 & echo $! > '{}'; wait",
+                    sleep_pid.display()
+                ),
+                Error::Refused("the file takes too long to read".into()),
+            ),
+        ];
+        for (name, body, expected) in cases {
+            let builder = fake_builder(&scratch.0, name, &body);
+            let started = Instant::now();
+            let result = store(&models, &builder, timeout, "head.sofa", bytes);
+            assert_eq!(
+                format!("{result:?}"),
+                format!("{:?}", Err::<Sofa, _>(expected))
+            );
+            assert!(started.elapsed() < Duration::from_secs(5), "{name}");
+            assert_eq!(entries(&models), Vec::<String>::new(), "{name} left a part");
+        }
+        // What the stalled builder started is killed with it.
+        let pid = std::fs::read_to_string(&sleep_pid).unwrap();
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
+        assert!(
+            stat.map_or(true, |stat| stat.contains(") Z")),
+            "sleep {} outlived the builder",
+            pid.trim()
+        );
+
+        let builds = fake_builder(&scratch.0, "builds", &format!("{partial}; exit 0"));
+        let sofa = store(&models, &builds, timeout, "minha cabeça.sofa", bytes).unwrap();
+        assert_eq!(
+            sofa,
+            Sofa {
+                name: "minha cabeça.sofa".into(),
+                sha256: sha256(bytes),
+            }
+        );
+        assert_eq!(entries(&models), std::slice::from_ref(&sofa.sha256));
+        let model = models.join(&sofa.sha256);
+        assert_eq!(
+            entries(&model),
+            ["head.sofa", "hrir-az47-el0-natural.wav", "name"]
+        );
+        assert_eq!(std::fs::read(model.join("head.sofa")).unwrap(), bytes);
+        // Stored once: the same content again runs no builder.
+        let refuses = scratch.0.join("refuses");
+        assert_eq!(
+            store(&models, &refuses, timeout, "again.sofa", bytes).unwrap(),
+            sofa
+        );
+
+        // A model stored before the grid: its sets are built beside and
+        // moved in, the former ones go.
+        std::fs::remove_file(model.join("hrir-az47-el0-natural.wav")).unwrap();
+        for former in ["hrir-natural.wav", "hrir-intense.wav"] {
+            std::fs::write(model.join(former), b"RIFF").unwrap();
+        }
+        let grid: Vec<String> = grid_files()
+            .iter()
+            .map(|file| format!(r#": > "$3/{file}""#))
+            .collect();
+        let grid_builder = fake_builder(&scratch.0, "grid", &grid.join("\n"));
+        assert!(matches!(
+            rebuild(&models, &refuses, timeout, &sofa.sha256),
+            Err(Error::Refused(_))
+        ));
+        assert_eq!(entries(&models), std::slice::from_ref(&sofa.sha256));
+        rebuild(&models, &grid_builder, timeout, &sofa.sha256).unwrap();
+        let mut expected: Vec<String> = grid_files();
+        expected.extend(["head.sofa".into(), "name".into()]);
+        expected.sort();
+        assert_eq!(entries(&model), expected);
+        assert_eq!(entries(&models), [sofa.sha256]);
     }
 }

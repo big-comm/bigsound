@@ -1,9 +1,9 @@
 //! The requests on the user presets: saving, renaming, importing,
 //! exporting and deleting them (see [`bigsound_core::presets`]).
 
-use crate::heads;
 use crate::service_inner::{dbus_error, failed, lock, ServiceInner};
 use bigsound_core::head_model::{HeadModel, Hrtf};
+use bigsound_core::heads;
 use bigsound_core::presets::{
     after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file, unique_name,
     PRESETS_LIMIT,

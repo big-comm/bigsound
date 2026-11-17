@@ -5,7 +5,9 @@
 //! mirror). Only `voice` asks `bigsound-daemon`, over D-Bus. This crate
 //! owns the arguments, what it prints and the exit status. `bigsound
 //! --help` lists the commands, `docs/usuario/linha-de-comando.md`
-//! documents them.
+//! documents them. The hidden `build-head-model` is the confined child
+//! that builds a head model from a SOFA file, which `bigsound-core` starts
+//! (see `bigsound_core::heads`) for this command and for the window.
 //!
 //! The changes and what the commands show belong to `bigsound-core`
 //! (`change`, `state`) and `bigsound-audio` (`Sound`), which the window
@@ -25,6 +27,7 @@ use anyhow::{Context, Result};
 use bigsound_audio::{Identity, Sound};
 use bigsound_core::change::{self, Imported};
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
+use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::{load_profiles, ORIGINAL};
 use bigsound_core::state::State;
@@ -104,6 +107,15 @@ enum Cmd {
     Voice {
         #[command(subcommand)]
         cmd: VoiceCmd,
+    },
+    /// Internal: the child that builds a head model's impulse responses
+    #[command(name = heads::BUILD_COMMAND, hide = true)]
+    BuildHeadModel {
+        /// The SOFA file, which this reads before it confines itself
+        sofa: PathBuf,
+        /// The new, empty directory the sets go into, the only one it may
+        /// write in
+        out: PathBuf,
     },
 }
 
@@ -289,6 +301,10 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
                 "{}",
                 value.with_context(|| format!("'{name}' has no value"))?
             );
+        }
+        Cmd::BuildHeadModel { sofa, out } => {
+            let status = heads::build(&sofa, &out);
+            return Ok(ExitCode::from(u8::try_from(status).unwrap_or(1)));
         }
         Cmd::HeadModel { name: None } => println!("{}", read_state()?.head_model),
         Cmd::HeadModel { name: Some(name) } => {

@@ -4,9 +4,10 @@
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
 use crate::service_inner::{lock, Device, ServiceInner};
-use crate::{heads, pipewire, pulse, voice};
+use crate::{pipewire, pulse, voice};
 use anyhow::{Context, Result};
 use bigsound_core::head_model::HeadModel;
+use bigsound_core::heads;
 use bigsound_core::metadata::{self, Listening, ORIGINAL_GRAPH};
 use bigsound_core::profiles::{load_profiles, playing, Target};
 use bigsound_core::state_files::Files;

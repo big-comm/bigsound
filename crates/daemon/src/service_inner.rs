@@ -3,9 +3,9 @@
 
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
+use crate::pipewire;
 use crate::reconcile::playable_model;
 use crate::voice::Voice;
-use crate::{heads, pipewire};
 use anyhow::{Context, Result};
 use bigsound_core::controls::{control_value, depth_controls, with_defaults, DEPTH};
 use bigsound_core::head_model::HeadModel;
@@ -282,17 +282,11 @@ impl ServiceInner {
                 "the SOFA file's path must be absolute".into(),
             ));
         }
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let sofa = bigsound_core::heads::read(path)
-            .and_then(|bytes| heads::add(&name, &bytes))
-            .map_err(|e| {
-                let e = dbus_error(e);
-                eprintln!("bigsound-daemon: loading {}: {e}", path.display());
-                e
-            })?;
+        let sofa = bigsound_core::heads::load(path).map_err(|e| {
+            let e = dbus_error(e);
+            eprintln!("bigsound-daemon: loading {}: {e}", path.display());
+            e
+        })?;
         self.store_model(&sofa);
         let model = HeadModel::Own { sofa };
         let id = model.id();
