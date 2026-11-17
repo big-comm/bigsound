@@ -391,8 +391,11 @@ check sends real pointer input through the compositor's EIS with libei and
 `--capture DIRECTORY` selects the output directory (default
 `validation-output/gui`, ignored by Git).
 
-The harness adds private PipeWire, pipewire-pulse, WirePlumber and daemon
+The harness adds private PipeWire, pipewire-pulse and WirePlumber
 instances, test profiles and XDG directories, WirePlumber's state included.
+The window runs first with the daemon never started, which the test checks
+on the session bus, then with the daemon beside it for Voz and the SOFA
+file.
 It does not attach to the user's display, audio server or physical devices.
 `scripts/fake-card.c`, compiled by the harness, exports three sound cards to
 the private PipeWire the way a session manager exports real ones: an
@@ -405,7 +408,7 @@ microphone app's command line is the stand-in of the routing test, first on
 `PATH`, so the daemon never runs the installed one; its output filter is a
 null sink.
 
-It captures twenty-one GTK views per theme at 2× scale through the
+It captures twenty-three GTK views per theme at 2× scale through the
 application's actions: Qualidade do som, with Som original chosen, with the
 speakers muted, and asking whether a USB output records, Ajustes avançados,
 Equalizador, Qualidade do som again after a profile is chosen, Ajustes
@@ -414,8 +417,10 @@ with the HDMI device's Mais ajustes open, Placas de som, Saída with the 5.1
 channels and a test tone playing, Saída with the internal card off, Saída
 answering Não to Testar o som, Entrada with the headphone microphone kept
 off, Entrada, Programas with two programs playing and one recording, with a
-program sent to the TV, and with Voz on, and the diagnostic report with its
-technical details open.
+program sent to the TV, and with Voz on, the diagnostic report with its
+technical details open, Qualidade do som with a preset saved in the window,
+and the alert of a change refused while another program holds the files'
+lock.
 
 On Qualidade do som, with nothing playing, the card and the sidebar say
 "Tudo certo · nada tocando agora" and the card offers no sound test. Som
@@ -468,7 +473,23 @@ runs at in `pw-dump`. The main menu's Relatório de diagnóstico says
 `bigsound doctor --json` in plain words: a summary that counts the problem
 lines of the text report behind Ver detalhes técnicos (closed at first,
 starting with its `version` and `system` lines), a row per problem, and
-Copiar copies the text. It also checks window/daemon survival, distinct views, profile
+Copiar copies the text.
+
+Without the daemon, the window changes BigSound as the command does, each
+change checked in the files under `~/.config/bigsound` and in
+`bigsound-devices` as `pw-dump` shows it: Grave dragged through 18 values
+reaches the speakers' entry and their `Props` at once and the files once it
+rests, with one `revision` for the whole drag (the run prints the seconds
+to the entry and to `Props`); a preset saved from the card plays, then is
+renamed and deleted from its tile's menu; Fones de ouvido chosen as a tile;
+processing turned off and on; and `bigsound set` from the terminal moves
+the slider. With the files' lock held by the test as another program would
+hold it, turning processing off ends in an alert that names the program
+holding the settings, the files and the mirror unchanged, and the switch
+back on. With the daemon started, a slider moved in the window still
+reaches the files and the mirror.
+
+It also checks window/daemon survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 

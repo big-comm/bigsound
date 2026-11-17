@@ -20,8 +20,9 @@ passa pela cadeia.
 ```text
                     ~/.config/bigsound (arquivos, sob .lock)
                      ▲              ▲
- bigsound (CLI) ─────┤              ├──── bigsound-daemon ◄─ D-Bus ─ bigsound-app
-   bigsound-core     │              │     bigsound-core             (e bigsound voice)
+ bigsound (CLI) ─────┤              ├──── bigsound-daemon ◄─ D-Bus ─ Voz e SOFA
+ bigsound-app        │              │     bigsound-core             (janela, bigsound voice)
+   bigsound-core     │              │
    bigsound-audio ───┼──────────────┼──► metadados bigsound-devices
                      │              │     (enabled, entradas, revision)
                                               │
@@ -81,24 +82,30 @@ passa pela cadeia.
   escrita por último, para quem acompanha os metadados saber que outro
   programa mudou o estado. Um arquivo JSON de versão mais nova que a que o
   programa conhece é recusado, e nada é gravado.
-- **bigsound** (a linha de comando) liga `bigsound-core` e `bigsound-audio`
-  e faz o trabalho sozinho: lê os arquivos e `listening` para mostrar o
-  estado, e muda os arquivos sob a trava, publicando o espelho pela conexão
-  do `bigsound-audio` e esperando o WirePlumber recebê-lo. Só
-  `bigsound voice` pede ao serviço.
-- **bigsound-daemon** serve a janela pelo D-Bus
-  (`com.bigcommunity.BigSound1`). Ele muda os arquivos pela mesma função
-  do `bigsound-core`, escreve o espelho com `pw-metadata`, e lê os arquivos
-  de novo a cada reconciliação, então o que a linha de comando muda aparece
-  na janela. Ele não processa amostras nem escreve no conversor de nenhum
-  nó.
+- **bigsound** (a linha de comando) e **bigsound-app** (a janela) ligam
+  `bigsound-core` e `bigsound-audio` e fazem o trabalho sozinhos, pelas
+  mesmas funções: leem os arquivos e `listening` para mostrar o estado, e
+  mudam os arquivos sob a trava (`bigsound-core::change`), publicando o
+  espelho pela conexão do `bigsound-audio` (`Sound`) e esperando o
+  WirePlumber recebê-lo. As recusas que a pessoa pode resolver (nenhum
+  dispositivo em uso, a configuração do BigSound não carregada no
+  WirePlumber, um arquivo de versão mais nova, a trava presa por outro
+  programa) têm cada uma o seu tipo, que a janela diz com as suas palavras.
+  Só **Voz**, `bigsound voice` e carregar um arquivo SOFA, que monta um
+  modelo de cabeça, pedem ao serviço.
+- **bigsound-daemon** atende pelo D-Bus (`com.bigcommunity.BigSound1`) o
+  **Voz** e os arquivos SOFA. Ele muda os arquivos pela mesma trava do
+  `bigsound-core`, escreve o espelho com `pw-metadata`, e lê os arquivos de
+  novo a cada reconciliação. Ele não processa amostras nem escreve no
+  conversor de nenhum nó.
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
-- **bigsound-app** é cliente D-Bus do serviço. As páginas Programas, Saída, Entrada e
-  Placas de som leem e escrevem os volumes e destinos direto no PipeWire,
-  pelo crate `bigsound-audio`, sem passar pelo serviço; só **Voz** passa por
-  ele.
+- **bigsound-app** lê e muda o estado como a linha de comando. As páginas
+  Programas, Saída, Entrada e Placas de som leem e escrevem os volumes e
+  destinos direto no PipeWire, pelo crate `bigsound-audio`; só **Voz**, que
+  liga o serviço da primeira vez que Programas aparece, e carregar um
+  arquivo SOFA passam por ele.
 
 O PipeWire só carrega os plugins de um grafo de dispositivo a partir do seu
 caminho LADSPA. Por isso o pacote instala os plugins em `/usr/lib/ladspa`.
@@ -214,13 +221,26 @@ o que a pessoa disse de cada saída e `enabled`; só escreve o que mudou. O scri
 das rotas das placas e da saída padrão; o único temporizador dele é o dos
 passos dos ganhos da HRTF, que existe só enquanto eles mudam.
 
-A janela acompanha o serviço pelo sinal D-Bus `StateChanged`, sem consultas
-periódicas, e lê o estado inteiro com uma chamada `GetState`.
+A janela acompanha, no grafo que a sua conexão do `bigsound-audio` já lê,
+`revision` em `bigsound-devices`, `listening` e `device-caps` nos metadados
+`bigsound`, e os arquivos de falha dos plugins por inotify; quando um muda,
+ela lê os arquivos e os metadados `bigsound` de novo, cada objeto numa
+conexão só sua, porque uma leitura que fica aberta pode perder uma mudança
+feita enquanto outro programa liga o objeto. O nó do dispositivo em uso
+(se toca, o tipo de saída) vem a cada leitura do grafo. Nada disso tem
+temporizador.
 
-Nenhuma chamada D-Bus espera na thread do GTK. As escritas vão numa fila,
-uma de cada vez e na ordem em que a pessoa as fez, e movimentos seguidos de
-uma barra viram uma escrita só. Se uma escrita falha, os controles voltam ao
-valor que o serviço confirmou.
+Nenhuma trava, leitura de arquivo ou ida e volta ao PipeWire espera na
+thread do GTK: tudo roda numa thread do GIO e volta pelo laço principal, e
+uma leitura mais antiga que outra já pedida é descartada. As escritas vão
+numa fila, uma de cada vez e na ordem em que a pessoa as fez, cada uma
+lendo de novo os arquivos e `listening` sob a trava, e movimentos seguidos
+de uma barra viram uma escrita só. Enquanto a pessoa arrasta uma barra, a
+janela escreve a entrada do dispositivo em uso direto no espelho, e o som
+acompanha o arraste; os arquivos são gravados, sob a trava, quando a barra
+para por 300 ms. Se uma escrita falha, a janela diz por quê, a entrada do
+espelho volta ao que os arquivos guardam e os controles voltam ao último
+estado lido.
 
 Um perfil chega ao grafo numa única escrita da entrada do dispositivo. Se
 ela falha, os arquivos voltam ao que eram, e os controles e o perfil

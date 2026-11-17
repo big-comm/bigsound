@@ -3,18 +3,24 @@
 Quando o som não parece processado, ou a janela não mostra os controles,
 estes passos dizem onde está o problema.
 
+## A janela não lê as configurações
+
+Se a janela não consegue ler as configurações do BigSound ou o servidor de
+som, ela mostra **Não deu para ler as configurações do BigSound** no lugar
+dos controles, com o motivo e o botão **Tentar de novo**. Os controles
+voltam sozinhos quando o servidor de som volta.
+
 ## O serviço não responde
 
-Se o serviço do BigSound (`bigsound-daemon`) não responde, a janela mostra
-**Serviço do BigSound indisponível** no lugar dos controles, com o comando
-que o inicia:
+**Voz** e os arquivos SOFA precisam do serviço do BigSound
+(`bigsound-daemon`). Se ele não responde, Programas diz isso, com o botão
+**Tentar de novo**; para iniciá-lo à mão:
 
 ```sh
 systemctl --user start bigsound-daemon.service
 ```
 
-Os controles voltam sozinhos assim que o serviço responde. Se ele não sobe,
-o log diz por quê:
+Se ele não sobe, o log diz por quê:
 
 ```sh
 systemctl --user status bigsound-daemon.service
