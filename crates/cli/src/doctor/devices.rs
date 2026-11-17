@@ -2,7 +2,8 @@
 //! with, its dropouts and the load of its graph, as `pw-top` measures them.
 
 use super::measurement::{measure, Measurement};
-use super::{printable, tool_output, Report};
+use super::{printable, Report};
+use bigsound_core::tool;
 use serde_json::json;
 use std::time::Duration;
 
@@ -119,7 +120,7 @@ pub(super) fn check_devices(report: &mut Report, dump: &[serde_json::Value]) {
     let devices = processed_devices(dump);
     let output = if devices.iter().any(|device| device.awake) {
         let args = ["--batch-mode", "--iterations", "5"];
-        match tool_output("pw-top", &args, PW_TOP_TIMEOUT) {
+        match tool::output("pw-top", &args, PW_TOP_TIMEOUT).map_err(|e| format!("pw-top: {e}")) {
             Ok(output) => Some(String::from_utf8_lossy(&output).into_owned()),
             Err(e) => {
                 report.problem(
