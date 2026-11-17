@@ -725,7 +725,7 @@ impl Processing {
         set_class(&self.status.list, "idle", running != Running::Live);
         set_class(&self.status.list, "fault", running.blocked());
         self.show_device(state);
-        let detail = (running == Running::NotLoaded).then_some(crate::daemon::RESTART_WIREPLUMBER);
+        let detail = (running == Running::NotLoaded).then_some(crate::client::RESTART_WIREPLUMBER);
         self.status.detail.set_visible(detail.is_some());
         self.status.detail.set_text(detail.unwrap_or_default());
         set_class(

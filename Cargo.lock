@@ -238,9 +238,7 @@ dependencies = [
  "clap",
  "ladspa-wrapper",
  "libc",
- "serde",
  "serde_json",
- "zbus",
 ]
 
 [[package]]

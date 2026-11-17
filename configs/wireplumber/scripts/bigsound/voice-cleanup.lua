@@ -3,15 +3,19 @@
 -- Voice cleanup: links the playback streams the person chose to
 -- "output-biglinux", the noise filter sink of the BigLinux microphone app.
 --
--- The BigSound daemon writes the choices into the "bigsound" metadata
--- (subject 0), and this hook reads them each time WirePlumber picks a
--- stream's target:
+-- The choices are subject-0 entries, which this hook reads each time
+-- WirePlumber picks a stream's target:
 --
---   voice.stream.<object.serial> = 1 | 0   this stream, chosen or refused
+--   in "bigsound-devices", which BigSound's writers keep in line with
+--   ~/.config/bigsound/voice-programs.json:
 --   voice.program.<program>      = 1       every stream of the program
 --
+--   in "bigsound", which only BigSound's window writes, while it is open:
+--   voice.stream.<object.serial> = 1 | 0   this stream, chosen or refused
+--
 -- <program> is application.process.binary, else application.name. A stream's
--- own entry wins over its program's.
+-- own entry wins over its program's. A stream that ends takes its entry
+-- with it, so a window that did not close leaves none behind.
 --
 -- The target is chosen here, ahead of find-defined-target, instead of
 -- through target.object in the default metadata: state-stream.lua stores
@@ -25,22 +29,27 @@ cutils = require ("common-utils")
 log = Log.open_topic ("s-bigsound")
 
 local FILTER_SINK = "output-biglinux"
-local METADATA = "bigsound"
+local STREAMS = "bigsound"
+local PROGRAMS = "bigsound-devices"
+
+local function metadata (source, name)
+  return source:call ("get-object-manager", "metadata"):lookup {
+    Constraint { "metadata.name", "=", name },
+  }
+end
 
 local function chosen (source, node)
-  local metadata = source:call ("get-object-manager", "metadata"):lookup {
-    Constraint { "metadata.name", "=", METADATA },
-  }
-  if metadata == nil then
-    return false
-  end
   local props = node.properties
-  local stream = metadata:find (0, "voice.stream." .. tostring (props ["object.serial"]))
+  local streams = metadata (source, STREAMS)
+  local stream = streams and
+      streams:find (0, "voice.stream." .. tostring (props ["object.serial"]))
   if stream ~= nil then
     return stream == "1"
   end
+  local programs = metadata (source, PROGRAMS)
   local program = props ["application.process.binary"] or props ["application.name"]
-  return program ~= nil and metadata:find (0, "voice.program." .. program) == "1"
+  return programs ~= nil and program ~= nil and
+      programs:find (0, "voice.program." .. program) == "1"
 end
 
 SimpleEventHook {
@@ -93,11 +102,32 @@ SimpleEventHook {
   interests = {
     EventInterest {
       Constraint { "event.type", "=", "metadata-changed" },
-      Constraint { "metadata.name", "=", METADATA },
+      Constraint { "metadata.name", "c", STREAMS, PROGRAMS },
       Constraint { "event.subject.key", "#", "voice.*" },
     },
   },
   execute = function (event)
     event:get_source ():call ("schedule-rescan", "linking")
+  end
+}:register ()
+
+-- A stream that ends drops its own entry: no process of BigSound's stays
+-- to clear the choices of a window that did not close.
+SimpleEventHook {
+  name = "bigsound/voice-cleanup-stream-removed",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "node-removed" },
+      Constraint { "media.class", "=", "Stream/Output/Audio", type = "pw-global" },
+    },
+  },
+  execute = function (event)
+    -- The node gone has no properties left; the event keeps its global's.
+    local serial = event:get_properties () ["object.serial"]
+    local streams = metadata (event:get_source (), STREAMS)
+    local key = "voice.stream." .. tostring (serial)
+    if serial ~= nil and streams ~= nil and streams:find (0, key) ~= nil then
+      streams:set (0, key, nil, nil)
+    end
   end
 }:register ()

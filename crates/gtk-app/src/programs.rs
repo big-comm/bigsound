@@ -8,15 +8,17 @@ mod titles;
 
 use crate::audio::Audio;
 use crate::controls::{number_label, text, typed_number, Unit};
-use crate::daemon::{Voice, VoiceCommand};
 use crate::mixer::{Strip, Write};
 use crate::mpris::{Player, Players};
 use crate::naming::{icon, naming};
 use crate::running;
 use crate::tr;
-use crate::voice::{send, VoiceLink, UNREACHABLE};
+use crate::voice::{send, VoiceCommand, VoiceLink};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin};
+use bigsound_core::metadata::DEVICES;
 use bigsound_core::state::State;
+use bigsound_core::voice;
+use bigsound_core::voice_filter::{readiness, Readiness, Status};
 use cover::Covers;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -27,9 +29,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use titles::{numbered, program_name, titles};
 
-/// The microphone app's noise filter sink, which Voz plays a program into.
-pub const FILTER_SINK: &str = "output-biglinux";
-
 /// One choice of a route menu: its label, its icons, and the node name it
 /// sends the program to; the empty name follows the device in use.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,13 +38,33 @@ pub(crate) struct Choice {
     node: String,
 }
 
-/// Whether Voz can act at all.
-fn voice_usable(voice: &Voice) -> bool {
-    !matches!(
-        voice.voice.as_str(),
-        "missing" | "not-loaded" | UNREACHABLE | ""
+/// Whether Voz can act at all: not before the filter is read, nor without
+/// BigSound's WirePlumber configuration or the microphone app. A filter
+/// that failed can be asked again.
+fn voice_usable(readiness: Option<&Readiness>) -> bool {
+    matches!(
+        readiness,
+        Some(Readiness::Running | Readiness::Starting | Readiness::Off | Readiness::Failed(_))
     )
 }
+
+/// Voz of one playing stream, as its strip shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct StreamVoice {
+    /// Voz can act (see [`voice_usable`]).
+    usable: bool,
+    /// What identifies its program (see [`voice::program`]); empty for
+    /// none.
+    program: String,
+    /// It plays through the filter while the filter runs.
+    cleaned: bool,
+    /// Its program is remembered.
+    remembered: bool,
+}
+
+/// What Programas shows of Voz beside the strips: what it can do, the
+/// filter's settings, and the programs whose voice is highlighted.
+type VoiceShown = (Option<Readiness>, Option<Status>, Vec<String>);
 
 /// One section of a route menu: its heading and its choices.
 type Section = (Option<String>, Vec<Choice>);
@@ -197,8 +216,10 @@ pub struct Programs {
     intensity: gtk::Adjustment,
     /// BigSound's state as last shown: what recorders of each output hear.
     state: RefCell<State>,
-    /// Voz as the daemon last said it.
-    voice_state: RefCell<Voice>,
+    /// Voz as shown last beside the strips.
+    voice_shown: RefCell<Option<VoiceShown>>,
+    /// The page is in view: Voz is read again each time it comes into view.
+    in_view: Cell<bool>,
     players: Rc<Players>,
     covers: Rc<Covers>,
     audio: Weak<Audio>,
@@ -524,7 +545,8 @@ impl Programs {
             mono: voice.mono,
             intensity: voice.intensity,
             state: RefCell::default(),
-            voice_state: RefCell::default(),
+            voice_shown: RefCell::default(),
+            in_view: Cell::new(false),
             players: Players::new(),
             covers: Covers::new(),
             audio: Rc::downgrade(audio),
@@ -590,7 +612,7 @@ impl Programs {
         });
     }
 
-    /// The banner's button: reach the daemon again, restart WirePlumber, or
+    /// The banner's button: ask the filter again, restart WirePlumber, or
     /// install the microphone app from the software store.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
@@ -598,16 +620,23 @@ impl Programs {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            let voice = page.voice_state.borrow().voice.clone();
-            if voice == UNREACHABLE {
-                if let Some(link) = page.voice.upgrade() {
-                    link.start();
+            let readiness = page
+                .voice_shown
+                .borrow()
+                .as_ref()
+                .and_then(|(r, _, _)| r.clone());
+            match readiness {
+                Some(Readiness::Failed(_)) => {
+                    if let Some(link) = page.voice.upgrade() {
+                        link.refresh(banner);
+                    }
+                    return;
                 }
-                return;
-            }
-            if voice == "not-loaded" {
-                crate::client::restart_wireplumber(banner);
-                return;
+                Some(Readiness::NotLoaded) => {
+                    crate::client::restart_wireplumber(banner);
+                    return;
+                }
+                _ => {}
             }
             let context = WidgetExt::display(banner).app_launch_context();
             if let Err(error) =
@@ -625,7 +654,6 @@ impl Programs {
     /// Show a reading of the graph, or that there is none.
     pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
         let state = self.state.borrow().clone();
-        let voice = self.voice_state.borrow().clone();
         let (playing, recording) = match graph {
             Some(graph) => (playing(graph), recording(graph)),
             None => (Vec::new(), Vec::new()),
@@ -637,6 +665,39 @@ impl Programs {
             self.system.show(None);
             return;
         };
+        let link = self.voice.upgrade();
+        if let Some(link) = &link {
+            link.follow(&self.page, graph);
+        }
+        let filter = link.as_ref().and_then(|link| link.filter());
+        let readiness = filter.as_ref().map(|filter| readiness(filter, graph));
+        let usable = voice_usable(readiness.as_ref());
+        let runtime = link.as_ref().and_then(|link| link.runtime(graph));
+        let devices = graph.metadata(DEVICES);
+        let stream_voice = |node: &Node| {
+            let program = voice::program(node).unwrap_or_default().to_owned();
+            StreamVoice {
+                usable,
+                cleaned: voice::cleaned(node, runtime.as_ref(), devices),
+                remembered: !program.is_empty()
+                    && devices.is_some_and(|devices| {
+                        devices
+                            .get(&voice::program_key(&program))
+                            .map(String::as_str)
+                            == Some(voice::CHOSEN)
+                    }),
+                program,
+            }
+        };
+        let mut cleaned: Vec<String> = Vec::new();
+        for node in &playing {
+            let name = program_name(node, self.player_of(node).as_ref());
+            if voice::cleaned(node, runtime.as_ref(), devices) && !cleaned.contains(&name) {
+                cleaned.push(name);
+            }
+        }
+        let status = filter.and_then(Result::ok);
+        self.show_filter((readiness, status, cleaned));
         let sections = [
             route_sections(graph, &state, false),
             route_sections(graph, &state, true),
@@ -665,7 +726,7 @@ impl Programs {
             for (((program, node), player), titles) in
                 strips.borrow().iter().zip(nodes).zip(players).zip(&titles)
             {
-                program.show(graph, node, &voice, player, titles);
+                program.show(graph, node, &stream_voice(node), player, titles);
                 program.show_choices(sections);
             }
         }
@@ -715,59 +776,63 @@ impl Programs {
         }
     }
 
-    /// The daemon's Voz: whether it can act, the programs it remembers and
-    /// the filter.
-    pub fn sync_voice(self: &Rc<Self>, state: &Voice) {
-        if *self.voice_state.borrow() == *state {
-            return;
-        }
-        self.voice_state.replace(state.clone());
-        self.updating.set(true);
-        self.show_voice_banner(state);
-        let usable = voice_usable(state);
-        let cleaned = self.cleaned_programs(state);
-        self.voice_group
-            .set_visible(usable && !cleaned.is_empty() && !state.voice_model.is_empty());
-        self.voice_about.set_text(&if state.voice == "starting" {
-            tr("Starting the voice filter")
-        } else {
-            tr("Reduces noise and background sounds in {programs}")
-                .replace("{programs}", &cleaned.join(", "))
-        });
-        self.quality.set_active_name(
-            MODELS
-                .contains(&state.voice_model.as_str())
-                .then_some(state.voice_model.as_str()),
-        );
-        self.mono.set_active(state.voice_channels == "mono");
-        self.intensity.set_value(f64::from(state.voice_intensity));
-        self.updating.set(false);
+    /// The filter was read again: show it.
+    pub fn voice_changed(self: &Rc<Self>) {
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }
     }
 
+    /// Voz beside the strips, when it differs from what is shown: why it
+    /// cannot act, and the settings of the filter while a program playing
+    /// has its voice highlighted.
+    fn show_filter(&self, shown: VoiceShown) {
+        if self.voice_shown.borrow().as_ref() == Some(&shown) {
+            return;
+        }
+        let (readiness, status, cleaned) = &shown;
+        self.updating.set(true);
+        self.show_voice_banner(readiness.as_ref());
+        self.voice_group.set_visible(
+            voice_usable(readiness.as_ref()) && !cleaned.is_empty() && status.is_some(),
+        );
+        self.voice_about
+            .set_text(&if *readiness == Some(Readiness::Starting) {
+                tr("Starting the voice filter")
+            } else {
+                tr("Reduces noise and background sounds in {programs}")
+                    .replace("{programs}", &cleaned.join(", "))
+            });
+        if let Some(status) = status {
+            self.quality.set_active_name(
+                MODELS
+                    .contains(&status.model.as_str())
+                    .then_some(status.model.as_str()),
+            );
+            self.mono.set_active(status.channels == "mono");
+            self.intensity.set_value(f64::from(status.intensity));
+        }
+        self.updating.set(false);
+        self.voice_shown.replace(Some(shown));
+    }
+
     /// Why Voz cannot act, with the action that fixes it, and what the
     /// voice filter said when it failed.
-    fn show_voice_banner(&self, state: &Voice) {
-        let (message, action) = match state.voice.as_str() {
-            UNREACHABLE => (
-                tr("The BigSound service did not answer, so the voice cannot be highlighted."),
-                Some(tr("Try again")),
-            ),
-            "missing" => (
+    fn show_voice_banner(&self, readiness: Option<&Readiness>) {
+        let (message, action) = match readiness {
+            Some(Readiness::Missing(_)) => (
                 tr("Highlighting the voice needs the BigLinux Microphone app."),
                 gio::AppInfo::default_for_uri_scheme("appstream")
                     .is_some()
                     .then(|| tr("Install")),
             ),
-            "not-loaded" => (
+            Some(Readiness::NotLoaded) => (
                 tr("WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."),
                 Some(tr("Restart WirePlumber")),
             ),
-            "unavailable" => (
-                tr("The voice filter failed. Turn Voice off and on to try again."),
-                None,
+            Some(Readiness::Failed(_)) => (
+                tr("The voice filter failed, so the voice cannot be highlighted."),
+                Some(tr("Try again")),
             ),
             _ => (String::new(), None),
         };
@@ -775,34 +840,12 @@ impl Programs {
         self.banner.set_title(&glib::markup_escape_text(&message));
         self.banner.set_button_label(action.as_deref());
         self.banner.set_revealed(!message.is_empty());
-        self.voice_error.set_text(&state.voice_error);
-        self.voice_error_group.set_visible(
-            matches!(state.voice.as_str(), "unavailable" | UNREACHABLE)
-                && !state.voice_error.is_empty(),
-        );
-    }
-
-    /// The programs playing whose voice is highlighted, once each.
-    fn cleaned_programs(&self, state: &Voice) -> Vec<String> {
-        let mut cleaned: Vec<String> = Vec::new();
-        if let Some(audio) = self.audio.upgrade() {
-            if let Some(graph) = audio.graph().as_ref() {
-                for node in playing(graph) {
-                    let voiced = state
-                        .voice_streams
-                        .iter()
-                        .any(|stream| Some(stream.serial) == node.serial && stream.cleaned);
-                    if !voiced {
-                        continue;
-                    }
-                    let name = program_name(node, self.player_of(node).as_ref());
-                    if !cleaned.contains(&name) {
-                        cleaned.push(name);
-                    }
-                }
-            }
-        }
-        cleaned
+        let error = match readiness {
+            Some(Readiness::Failed(why)) => why.as_str(),
+            _ => "",
+        };
+        self.voice_error.set_text(error);
+        self.voice_error_group.set_visible(!error.is_empty());
     }
 
     /// The media player of the program playing `node`, if one matches.
@@ -818,14 +861,17 @@ impl Programs {
     }
 
     /// Follow the media players while the page is in view, and forget
-    /// their covers when it hides.
-    /// Voz follows the daemon from the first time the page shows.
+    /// their covers when it hides. Voz reads the filter again each time the
+    /// page comes into view.
     pub fn follow_players(&self, on: bool) {
         self.players.follow(on);
-        if let Some(link) = self.voice.upgrade().filter(|_| on) {
-            link.start();
+        if on && !self.in_view.replace(true) {
+            if let Some(link) = self.voice.upgrade() {
+                link.refresh(&self.page);
+            }
         }
         if !on {
+            self.in_view.set(false);
             self.covers.clear();
         }
     }

@@ -2,18 +2,19 @@
 //! `bigsound-core` (the files under `~/.config/bigsound`, changed under
 //! their lock) and `bigsound-audio` (its PipeWire connection, which reads
 //! what `processing.lua` tells and publishes the `bigsound-devices`
-//! mirror). Only `voice` asks `bigsound-daemon`, over D-Bus. This crate
-//! owns the arguments, what it prints and the exit status. `bigsound
-//! --help` lists the commands, `docs/usuario/linha-de-comando.md`
-//! documents them. The hidden `build-head-model` is the confined child
-//! that builds a head model from a SOFA file, which `bigsound-core` starts
-//! (see `bigsound_core::heads`) for this command and for the window.
+//! mirror). No service is asked. This crate owns the arguments, what it
+//! prints and the exit status. `bigsound --help` lists the commands,
+//! `docs/usuario/linha-de-comando.md` documents them. The hidden
+//! `build-head-model` is the confined child that builds a head model from
+//! a SOFA file, which `bigsound-core` starts (see `bigsound_core::heads`)
+//! for this command and for the window.
 //!
 //! The changes and what the commands show belong to `bigsound-core`
-//! (`change`, `state`) and `bigsound-audio` (`Sound`), which the window
-//! shares. Modules:
+//! (`change`, `state`, `voice`, `voice_filter`) and `bigsound-audio`
+//! (`Sound`), which the window shares. Modules:
 //!
-//! - `voice`: `bigsound voice`, a client of the daemon;
+//! - `voice`: `bigsound voice`, Voz's remembered programs and the
+//!   microphone app's filter;
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
 //!   files, the LADSPA plugins, the state and the processed devices'
 //!   dropouts (files, `/proc`, `pw-dump`, `pw-top`, `dlopen`).
@@ -107,8 +108,8 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Voice cleanup: chosen programs and tabs play through the BigLinux
-    /// microphone app's noise filter
+    /// Voice cleanup: remembered programs play through the BigLinux
+    /// microphone app's noise filter (single tabs are chosen in the window)
     Voice {
         #[command(subcommand)]
         cmd: VoiceCmd,
@@ -138,17 +139,9 @@ enum HeadModelCmd {
 pub enum VoiceCmd {
     /// Show the filter, the programs playing and the remembered programs
     Status,
-    /// Clean one playing stream while it plays
-    On {
-        /// The stream's number, as `voice status` prints it
-        stream: u64,
-    },
-    /// Stop cleaning one playing stream
-    Off {
-        /// The stream's number, as `voice status` prints it
-        stream: u64,
-    },
-    /// Clean every stream of a program from now on
+    /// Clean every stream of a program from now on, and turn the filter on;
+    /// exits with 1 when the filter cannot follow, the program remembered
+    /// all the same
     Remember {
         /// The program, as `voice status` prints it
         program: String,
@@ -297,7 +290,7 @@ fn main() -> Result<ExitCode> {
 fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
-        Cmd::Voice { cmd } => voice::run(cmd)?,
+        Cmd::Voice { cmd } => return voice::run(cmd),
         Cmd::List => {
             for name in PARAMS.iter().map(|(name, _, _)| *name).chain([DEPTH]) {
                 println!("{name}");

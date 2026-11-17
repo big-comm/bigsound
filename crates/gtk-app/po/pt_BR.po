@@ -258,9 +258,6 @@ msgstr[0] "{count} placa"
 msgstr[1] "{count} placas"
 
 # === State ===
-msgid "The BigSound service stopped"
-msgstr "O serviço do BigSound parou"
-
 msgid "Reading BigSound's settings"
 msgstr "Lendo as configurações do BigSound"
 
@@ -287,9 +284,6 @@ msgstr "{file} foi salvo por um BigSound mais novo, que este não altera, então
 
 msgid "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again."
 msgstr "Outro programa está alterando as configurações do BigSound há {seconds} segundos, então nada mudou. Tente de novo."
-
-msgid "The BigSound service did not answer, so the voice cannot be highlighted."
-msgstr "O serviço do BigSound não respondeu, então a voz não pode ser destacada."
 
 msgid "Nothing playing now"
 msgstr "Nada tocando agora"
@@ -603,9 +597,6 @@ msgstr "Fechar"
 
 msgid "Could not apply the change"
 msgstr "Não deu para aplicar a alteração"
-
-msgid "The BigSound service has not finished the earlier changes. Try again once it does."
-msgstr "O serviço do BigSound ainda não terminou as alterações anteriores. Tente de novo quando terminar."
 
 msgid "Could not restart WirePlumber"
 msgstr "Não deu para reiniciar o WirePlumber"
@@ -1099,8 +1090,8 @@ msgstr "Nenhum programa gravando"
 msgid "Highlighting the voice needs the BigLinux Microphone app."
 msgstr "Destacar a voz requer o app Microfone do BigLinux."
 
-msgid "The voice filter failed. Turn Voice off and on to try again."
-msgstr "O filtro de voz falhou. Desligue e ligue a Voz para tentar de novo."
+msgid "The voice filter failed, so the voice cannot be highlighted."
+msgstr "O filtro de voz falhou, então a voz não pode ser destacada."
 
 msgid "Install"
 msgstr "Instalar"

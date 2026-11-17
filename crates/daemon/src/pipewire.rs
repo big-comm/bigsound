@@ -4,10 +4,9 @@
 //! [`DEVICES`] to turn processing on and off, and the entry of each device,
 //! which `processing.lua` applies.
 //!
-//! Voice cleanup choices go to WirePlumber in the [`METADATA`] metadata
-//! object, which `voice-cleanup.lua` reads when it links a stream;
-//! `processing.lua` tells there of the default sink and the profile
-//! Automático picks for it (see [`Nodes::listening`]).
+//! In the [`METADATA`] metadata object `processing.lua` tells of the
+//! default sink and the profile Automático picks for it (see
+//! [`Nodes::listening`]).
 use crate::command::{checked_output, said, tool, TIMEOUT};
 use anyhow::{bail, Context, Result};
 use bigsound_core::metadata::{Caps, Listening, CAPS, DEVICES, LISTENING, METADATA};
@@ -184,10 +183,6 @@ pub fn wait_for_metadata(names: &[&str], limit: Duration) -> Result<()> {
         thread::sleep(Duration::from_millis(100));
     }
 }
-
-/// The entry that keeps [`METADATA`] in `pw-dump`, which leaves out a
-/// metadata object without entries.
-pub const MARKER: &str = "daemon";
 
 impl Nodes {
     /// What `processing.lua` tells of the default sink (see [`LISTENING`]).

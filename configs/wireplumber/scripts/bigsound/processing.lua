@@ -5,8 +5,9 @@
 -- while processing is on, sets its controls, and unloads it while
 -- processing is off. No other program writes graphs or controls to these
 -- converters. What each output takes comes from the "bigsound-devices"
--- metadata (subject 0), which only the BigSound daemon writes and
--- WirePlumber keeps in its state directory across restarts:
+-- metadata (subject 0), which only BigSound's writers write, under the lock
+-- of its files, and WirePlumber keeps in its state directory across
+-- restarts:
 --
 --   enabled      = true | false
 --   device.<key> = { "graph": "chain" | "original" | "limiter",
@@ -15,6 +16,8 @@
 --                    "params": { "<node>:<control>": <value>, ... },
 --                    "chosen": true | "automatic": <profile> }
 --   output.<node.name> = { "headphone": <bool>, "recording": <bool> }
+--
+-- Its voice.program.* entries are voice-cleanup.lua's.
 --
 -- Until that state is loaded no converter is touched; the nodes seen before
 -- are handled once it is. Without the `enabled` entry processing is off.

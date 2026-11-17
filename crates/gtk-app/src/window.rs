@@ -367,8 +367,13 @@ fn minimized(window: &adw::ApplicationWindow) -> bool {
         })
 }
 
-/// The window itself; a close waits for the writes accepted.
-fn new_window(app: &adw::Application, client: &Weak<Client>) -> adw::ApplicationWindow {
+/// The window itself; a close waits for the writes accepted, then the
+/// application stays until Voz's choices per stream are removed.
+fn new_window(
+    app: &adw::Application,
+    client: &Weak<Client>,
+    voice: &Weak<VoiceLink>,
+) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("BigSound")
@@ -378,13 +383,18 @@ fn new_window(app: &adw::Application, client: &Weak<Client>) -> adw::Application
         .width_request(770)
         .height_request(400)
         .build();
-    let client = client.clone();
-    window.connect_close_request(move |_| match client.upgrade() {
+    let (client, voice, app) = (client.clone(), voice.clone(), app.downgrade());
+    window.connect_close_request(move |window| match client.upgrade() {
         Some(client) if client.writes_pending() => {
             client.close_when_written();
             glib::Propagation::Stop
         }
-        _ => glib::Propagation::Proceed,
+        _ => {
+            if let (Some(voice), Some(app)) = (voice.upgrade(), app.upgrade()) {
+                voice.leave(app.upcast_ref(), window);
+            }
+            glib::Propagation::Proceed
+        }
     });
     window
 }
@@ -848,7 +858,7 @@ pub fn build_window(app: &adw::Application) {
     let client = Client::new(&audio);
     let voice = VoiceLink::new();
     let dispatch = Rc::downgrade(&client);
-    let window = new_window(app, &dispatch);
+    let window = new_window(app, &dispatch, &Rc::downgrade(&voice));
     let shown = Rc::new(RefCell::new(State::default()));
     let pages = Pages::new(
         (audio, &dispatch, &Rc::downgrade(&voice)),
@@ -867,9 +877,9 @@ pub fn build_window(app: &adw::Application) {
     pages.follow_graph((&cards, &dispatch), &items, &shown, &meters);
     pages.narrow_breakpoint(&window);
     let programs = Rc::downgrade(&pages.programs);
-    voice.connect_voice(move |state| {
+    voice.connect_filter(move || {
         if let Some(programs) = programs.upgrade() {
-            programs.sync_voice(state);
+            programs.voice_changed();
         }
     });
     // The window owns the PipeWire connection, BigSound's state and Voz.
