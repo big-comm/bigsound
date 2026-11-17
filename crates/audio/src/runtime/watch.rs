@@ -551,9 +551,8 @@ pub(super) fn hold_metadata(
 }
 
 /// Read metadata object `name` as it is: its subject-0 entries in the
-/// graph (see [`crate::Graph::metadata`]), a reading after each change. The
-/// entries the server holds arrive right after the bind, before the
-/// roundtrip [`Building::changed`] asks for.
+/// graph (see [`crate::Graph::metadata`]), a reading after each change that
+/// reaches this proxy (see [`crate::read_metadata`] for those that do not).
 pub(super) fn watch_named_metadata(
     building: &Rc<Building>,
     core: &pw::core::CoreRc,

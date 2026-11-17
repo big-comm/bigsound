@@ -812,7 +812,12 @@ fn named_metadata_written(audio: &AudioConnection, graph: &Graph) {
         });
         let seen = witness(&["pw-metadata", "-n", FILTERS, "0", PROBE]);
         assert_eq!(seen.contains("value:'written'"), value.is_some(), "{seen}");
+        let read = bigsound_audio::read_metadata(TESTED, FILTERS, PATIENCE).unwrap();
+        let read = read.expect("the filters metadata is there");
+        assert_eq!(read.get(PROBE).map(String::as_str), value, "{read:?}");
     }
+    let absent = bigsound_audio::read_metadata(TESTED, "no-such-metadata", PATIENCE);
+    assert_eq!(absent, Ok(None));
     audio.send(AudioCommand::Roundtrip);
     wait_for(audio, "the roundtrip", |event| {
         matches!(event, AudioEvent::RoundtripDone).then_some(())

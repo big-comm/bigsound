@@ -295,8 +295,10 @@ pub enum AudioCommand {
     /// Set entry `key` of the metadata object called `name`, subject 0, to
     /// `value`, or remove it for `None`. The entry changes in a later
     /// [`Graph::metadata`](crate::Graph::metadata) once the object's owner
-    /// took it. Logged and dropped while there is no such object, and for a
-    /// key or value holding a NUL byte, which no metadata carries.
+    /// took it, unless another client was binding the object then (see
+    /// [`crate::read_metadata`]). Logged and dropped while there is no such
+    /// object, and for a key or value holding a NUL byte, which no metadata
+    /// carries.
     SetMetadata {
         /// `metadata.name` of the object, as [`crate::Graph::metadata`]
         /// takes it.
@@ -349,7 +351,7 @@ const LEAVING_AT_MOST: Duration = Duration::from_secs(1);
 
 /// One `pw_init` per process. `libpipewire` counts its initialisations, so the
 /// preview's copy of this and ours can both run.
-fn init_once() {
+pub(crate) fn init_once() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(pw::init);
 }

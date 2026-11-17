@@ -808,7 +808,9 @@ impl Graph {
     /// Every metadata object is read but `default`, `sm-settings`,
     /// `route-settings` and `persistent-sm-settings`, which the reading
     /// answers for in its own words; a reading follows each change of an
-    /// entry, so watching a key is reading it in each new [`Graph`].
+    /// entry, so watching a key is reading it in each new [`Graph`]. A
+    /// change made while another program binds the object never reaches
+    /// this reading (see [`crate::read_metadata`], which reads it whole).
     #[must_use]
     pub fn metadata(&self, name: &str) -> Option<&BTreeMap<String, String>> {
         self.named_metadata

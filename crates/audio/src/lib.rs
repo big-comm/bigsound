@@ -40,6 +40,8 @@
 //! - `pod`: the SPA pod shapes every param is written in and read from;
 //! - `meter`: level taps, only while somebody looks, and the marks of a
 //!   level that reached full scale;
+//! - `named_metadata`: one metadata object read whole, on a connection of
+//!   its own;
 //! - `tone`: the test tones that find which speaker is which, and whether
 //!   an output plays at all.
 
@@ -50,6 +52,7 @@ mod classify;
 mod format;
 mod graph;
 mod meter;
+mod named_metadata;
 mod pod;
 mod profile;
 mod route;
@@ -66,6 +69,7 @@ pub use graph::{
     ProfileSwitch,
 };
 pub use meter::{CLIP_LEVEL, ClipMarks, peak_dbfs};
+pub use named_metadata::read_metadata;
 pub use profile::Profile;
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
