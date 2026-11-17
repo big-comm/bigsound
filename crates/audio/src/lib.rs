@@ -203,6 +203,8 @@ pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Gr
             // level arriving on a shared channel; it says nothing about whether
             // the graph has settled.
             Ok(AudioEvent::Level { .. }) => {}
+            // Nobody asked for one on this connection.
+            Ok(AudioEvent::RoundtripDone) => {}
             // Quiet for `SETTLED` with something in hand: the burst is over.
             Err(_) if latest.is_some() => break,
             Err(flume::RecvTimeoutError::Timeout) => {}

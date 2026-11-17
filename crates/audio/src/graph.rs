@@ -15,7 +15,7 @@
 //! boundary: the runtime translates, so the walking rules can be exercised
 //! without a sound server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::bluetooth_codec::BluetoothCodec;
 use crate::format::AudioFormat;
@@ -177,6 +177,18 @@ pub struct Node {
     /// node is stopped (a suspended device has no format the server lets
     /// anyone read), before the param arrives, and for anything but raw audio.
     pub format: Option<AudioFormat>,
+    /// `device.api` of the card the node belongs to: `alsa`, `bluez5`...;
+    /// `None` on a node no device plugin made (filters, loopbacks, network
+    /// and pipe sinks).
+    pub device_api: Option<String>,
+    /// `device.form-factor` as the node carries it: `headphone`,
+    /// `headset`, `speaker`...
+    pub form_factor: Option<String>,
+    /// `device.bus` as the node carries it: `usb`, `pci`, `bluetooth`...
+    pub bus: Option<String>,
+    /// The card is in its pro-audio profile: `device.profile.pro`, or a
+    /// `pro-output-` or `pro-input-` mapping in `device.profile.name`.
+    pub pro_audio: bool,
 }
 
 impl Node {
@@ -356,6 +368,9 @@ pub struct Graph {
     system_sounds: Option<Volume>,
     /// The sound server's own version, from the core's info.
     server_version: Option<String>,
+    /// The metadata objects without a meaning of their own here, by global:
+    /// the name each was created with and its subject-0 entries.
+    named_metadata: HashMap<GlobalId, (String, BTreeMap<String, String>)>,
 }
 
 /// How far a walk may go before the graph is assumed to be lying.
@@ -753,6 +768,7 @@ impl Graph {
                 + graph.active_profiles.len()
                 + graph.bluetooth_codecs.len()
                 + graph.bluetooth_codec.len()
+                + graph.named_metadata.len()
                 + usize::from(graph.route_settings.is_some())
         };
         let before = held(self);
@@ -762,6 +778,7 @@ impl Graph {
         self.volumes.remove(&id);
         self.monitor_volumes.remove(&id);
         self.devices.remove(&id);
+        self.named_metadata.remove(&id);
         // The override belongs to the stream. Left behind, it would answer for
         // whatever node the server numbers next with this id.
         self.targets.remove(&id);
@@ -783,6 +800,50 @@ impl Graph {
             self.nodes.contains_key(&link.output_node) && self.nodes.contains_key(&link.input_node)
         });
         held(self) != before
+    }
+
+    /// The subject-0 entries of the metadata object called `name`, each value
+    /// as it was written; `None` while the server has none of that name.
+    ///
+    /// Every metadata object is read but `default`, `sm-settings`,
+    /// `route-settings` and `persistent-sm-settings`, which the reading
+    /// answers for in its own words; a reading follows each change of an
+    /// entry, so watching a key is reading it in each new [`Graph`].
+    #[must_use]
+    pub fn metadata(&self, name: &str) -> Option<&BTreeMap<String, String>> {
+        self.named_metadata
+            .values()
+            .find(|(of, _)| of == name)
+            .map(|(_, entries)| entries)
+    }
+
+    /// Start reading metadata object `id`, called `name`, with no entries.
+    pub(crate) fn hold_metadata(&mut self, id: GlobalId, name: String) {
+        self.named_metadata.insert(id, (name, BTreeMap::new()));
+    }
+
+    /// Set entry `key` of metadata object `id` to `value`, or remove it
+    /// for `None`; no `key` removes every entry. Whether anything changed.
+    pub(crate) fn set_metadata_entry(
+        &mut self,
+        id: GlobalId,
+        key: Option<&str>,
+        value: Option<&str>,
+    ) -> bool {
+        let Some((_, entries)) = self.named_metadata.get_mut(&id) else {
+            return false;
+        };
+        match (key, value) {
+            (None, _) => {
+                let had = !entries.is_empty();
+                entries.clear();
+                had
+            }
+            (Some(key), None) => entries.remove(key).is_some(),
+            (Some(key), Some(value)) => {
+                entries.insert(key.to_owned(), value.to_owned()).as_deref() != Some(value)
+            }
+        }
     }
 
     /// Every node, in no particular order.

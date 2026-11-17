@@ -157,6 +157,7 @@ fn core_survives_pipewire_restart() {
     });
     let (graph, speakers, hdmi) = fixtures_read(&audio);
     server_version_read(&graph);
+    named_metadata_written(&audio, &graph);
     settings_and_monitor_writes_land(&audio, &graph, speakers);
     level_and_mute_land(&audio, speakers);
     let (_player, player) = player_pinned(&audio, speakers, hdmi);
@@ -782,6 +783,42 @@ fn meters_close(audio: &AudioConnection) {
 /// A setting is written where WirePlumber keeps it and read back from where its
 /// scripts read it; silencing what an output plays for recording leaves the
 /// output playing.
+/// WirePlumber's `filters` metadata, which holds nothing at subject 0: a
+/// key written there is read by nobody but this test.
+const FILTERS: &str = "filters";
+const PROBE: &str = "live-session.probe";
+
+/// A named metadata object is read, an entry written lands where
+/// `pw-metadata` sees it and comes back in a reading, and a roundtrip ends
+/// after the reading that holds what the server said before it.
+fn named_metadata_written(audio: &AudioConnection, graph: &Graph) {
+    assert!(
+        graph.metadata(FILTERS).is_some(),
+        "WirePlumber's filters metadata is read"
+    );
+    assert!(graph.metadata("no-such-metadata").is_none());
+    for value in [Some("written"), None] {
+        audio.send(AudioCommand::SetMetadata {
+            name: FILTERS.to_owned(),
+            key: PROBE.to_owned(),
+            value: value.map(str::to_owned),
+        });
+        wait_for_graph(audio, "the entry in a reading", |graph| {
+            graph
+                .metadata(FILTERS)
+                .and_then(|entries| entries.get(PROBE))
+                .map(String::as_str)
+                == value
+        });
+        let seen = witness(&["pw-metadata", "-n", FILTERS, "0", PROBE]);
+        assert_eq!(seen.contains("value:'written'"), value.is_some(), "{seen}");
+    }
+    audio.send(AudioCommand::Roundtrip);
+    wait_for(audio, "the roundtrip", |event| {
+        matches!(event, AudioEvent::RoundtripDone).then_some(())
+    });
+}
+
 fn settings_and_monitor_writes_land(audio: &AudioConnection, graph: &Graph, speakers: u32) {
     let mono = graph.setting(MONO).expect("the fixtures' reading has it");
     for value in [!mono, mono] {

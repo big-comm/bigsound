@@ -418,7 +418,7 @@ pub(super) fn watch_defaults(
         Watched::Metadata {
             _listener: listener,
             proxy: metadata,
-            name: "default",
+            name: "default".into(),
         },
     );
 }
@@ -459,7 +459,7 @@ pub(super) fn watch_settings(
         Watched::Metadata {
             _listener: listener,
             proxy: metadata,
-            name: "sm-settings",
+            name: "sm-settings".into(),
         },
     );
 }
@@ -507,7 +507,7 @@ pub(super) fn watch_route_settings(
         Watched::Metadata {
             _listener: listener,
             proxy: metadata,
-            name: "route-settings",
+            name: "route-settings".into(),
         },
     );
 }
@@ -545,7 +545,55 @@ pub(super) fn hold_metadata(
         Watched::Metadata {
             _listener: listener,
             proxy: metadata,
-            name,
+            name: name.into(),
+        },
+    );
+}
+
+/// Read metadata object `name` as it is: its subject-0 entries in the
+/// graph (see [`crate::Graph::metadata`]), a reading after each change. The
+/// entries the server holds arrive right after the bind, before the
+/// roundtrip [`Building::changed`] asks for.
+pub(super) fn watch_named_metadata(
+    building: &Rc<Building>,
+    core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
+    global: &pw::registry::GlobalObject<&DictRef>,
+    name: &str,
+) {
+    let Ok(metadata) = registry.bind::<pw::metadata::Metadata, _>(global) else {
+        return;
+    };
+    let id = global.id;
+    let listener = metadata
+        .add_listener_local()
+        .property({
+            let building = building.clone();
+            let core = core.clone();
+            move |subject, key, _type, value| {
+                if subject == 0
+                    && building
+                        .graph
+                        .borrow_mut()
+                        .set_metadata_entry(id, key, value)
+                {
+                    building.changed(&core);
+                }
+                0
+            }
+        })
+        .register();
+    building
+        .graph
+        .borrow_mut()
+        .hold_metadata(id, name.to_owned());
+    building.changed(core);
+    building.watched.borrow_mut().insert(
+        id,
+        Watched::Metadata {
+            _listener: listener,
+            proxy: metadata,
+            name: name.to_owned(),
         },
     );
 }
