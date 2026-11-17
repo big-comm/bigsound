@@ -1,33 +1,42 @@
-//! The `bigsound` command: a client of `bigsound-daemon` over the D-Bus
-//! session bus (`com.bigcommunity.BigSound1`). The daemon owns the
-//! controls, profiles, presets, devices and voice cleanup; this crate owns
-//! the arguments, what it prints and the exit status. `bigsound --help`
-//! lists the commands, `docs/usuario/linha-de-comando.md` documents them.
+//! The `bigsound` command: it reads and changes BigSound itself, through
+//! `bigsound-core` (the files under `~/.config/bigsound`, changed under
+//! their lock) and `bigsound-audio` (its PipeWire connection, which reads
+//! what `processing.lua` tells and publishes the `bigsound-devices`
+//! mirror). Only `voice` asks `bigsound-daemon`, over D-Bus. This crate
+//! owns the arguments, what it prints and the exit status. `bigsound
+//! --help` lists the commands, `docs/usuario/linha-de-comando.md`
+//! documents them.
 //!
 //! Modules:
 //!
+//! - `sound`: the PipeWire connection, `listening` and the mirror writes;
+//! - `state`: what the commands show, from the files and `listening`;
+//! - `change`: the commands that change BigSound, under the files' lock;
+//! - `voice`: `bigsound voice`, a client of the daemon;
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
-//!   files, the LADSPA plugins, what the daemon reports and the processed
-//!   devices' dropouts; the only part that looks past the daemon (files,
-//!   `/proc`, `pw-dump`, `pw-top`, `dlopen`).
+//!   files, the LADSPA plugins, the state and the processed devices'
+//!   dropouts (files, `/proc`, `pw-dump`, `pw-top`, `dlopen`).
 
 // allow-noisy-log: printing is the interface of the command.
 
+mod change;
 mod doctor;
+mod sound;
+mod state;
+mod voice;
 
 use anyhow::{Context, Result};
-use bigsound_core::profiles::ORIGINAL;
+use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
+use bigsound_core::presets::{read_preset_file, write_preset_file};
+use bigsound_core::profiles::{load_profiles, ORIGINAL};
 use clap::{ArgGroup, Parser, Subcommand};
+use sound::Sound;
+use state::State;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use zbus::{Connection, Proxy};
-
-const SERVICE: &str = "com.bigcommunity.BigSound1";
-const PATH: &str = "/com/bigcommunity/BigSound1";
-const IFACE: &str = "com.bigcommunity.BigSound1";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -43,7 +52,7 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Cmd {
-    /// List every public parameter the daemon exposes
+    /// List every public parameter
     List,
     /// Print one parameter's current value
     Get {
@@ -101,7 +110,7 @@ enum Cmd {
 }
 
 #[derive(Subcommand, Debug)]
-enum VoiceCmd {
+pub enum VoiceCmd {
     /// Show the filter, the programs playing and the remembered programs
     Status,
     /// Clean one playing stream while it plays
@@ -228,103 +237,6 @@ enum DeviceCmd {
     },
 }
 
-/// The part of the daemon's `GetState` reply this client shows.
-#[derive(serde::Deserialize, zbus::Type)]
-#[cfg_attr(test, derive(Default))]
-#[zbus(signature = "dict")]
-struct State {
-    #[serde(default, with = "zbus::as_variant")]
-    enabled: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    profile: String,
-    #[serde(default, with = "zbus::as_variant")]
-    profile_modified: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    mode: String,
-    #[serde(default, with = "zbus::as_variant")]
-    auto_profile: String,
-    #[serde(default, with = "zbus::as_variant")]
-    device: String,
-    #[serde(default, with = "zbus::as_variant")]
-    device_description: String,
-    #[serde(default, with = "zbus::as_variant")]
-    device_bluetooth: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    asks_headphones: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    asks_recording: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    live: bool,
-    /// None from a daemon older than this client, which does not say.
-    #[serde(default, with = "zbus::as_variant::optional")]
-    configuration_loaded: Option<bool>,
-    #[serde(default, with = "zbus::as_variant")]
-    pipewire_error: String,
-    #[serde(default, with = "zbus::as_variant")]
-    faults: Vec<String>,
-    #[serde(default, with = "zbus::as_variant")]
-    failed_modules: Vec<String>,
-    #[serde(default, with = "zbus::as_variant")]
-    limiter: bool,
-    #[serde(default, with = "zbus::as_variant")]
-    ceiling_db: f64,
-    #[serde(default, with = "zbus::as_variant")]
-    parameters: HashMap<String, f64>,
-    #[serde(default, with = "zbus::as_variant")]
-    head_model: String,
-    #[serde(default, with = "zbus::as_variant")]
-    voice: String,
-    #[serde(default, with = "zbus::as_variant")]
-    voice_error: String,
-    #[serde(default, with = "zbus::as_variant")]
-    voice_model: String,
-    #[serde(default, with = "zbus::as_variant")]
-    voice_intensity: u32,
-    #[serde(default, with = "zbus::as_variant")]
-    voice_channels: String,
-    /// serial, program, application, icon, title, cleaned
-    #[serde(default, with = "zbus::as_variant")]
-    voice_streams: Vec<(u64, String, String, String, String, bool)>,
-    #[serde(default, with = "zbus::as_variant")]
-    voice_programs: Vec<String>,
-}
-
-fn print_voice(state: &State) {
-    let filter = match state.voice.as_str() {
-        "missing" => "needs the BigLinux microphone app with voice cleanup: install or update \
-                      biglinux-noise-reduction-pipewire"
-            .to_string(),
-        "not-loaded" => "BigSound's WirePlumber configuration is not loaded: restart WirePlumber \
-                         (systemctl --user restart wireplumber.service)"
-            .to_string(),
-        "unavailable" => format!("unavailable: {}", state.voice_error),
-        "starting" => "starting".to_string(),
-        "running" => "running".to_string(),
-        _ => "off (nothing chosen)".to_string(),
-    };
-    println!("filter: {filter}");
-    if !matches!(state.voice.as_str(), "missing" | "not-loaded") {
-        println!(
-            "settings: model {}, intensity {}, {}",
-            state.voice_model, state.voice_intensity, state.voice_channels
-        );
-    }
-    for (serial, program, application, _, title, cleaned) in &state.voice_streams {
-        let name = if application.is_empty() {
-            program
-        } else {
-            application
-        };
-        println!(
-            "stream {serial}: {} {name} \"{title}\" (program \"{program}\")",
-            if *cleaned { "cleaned" } else { "plain  " }
-        );
-    }
-    for program in &state.voice_programs {
-        println!("remembered: {program}");
-    }
-}
-
 /// Restore the default SIGPIPE disposition so that piping into `head`, `less`,
 /// etc. terminates the process silently with status 141 instead of panicking
 /// inside `println!`. Rust ignores SIGPIPE by default, which turns broken-pipe
@@ -342,62 +254,47 @@ fn reset_sigpipe() {}
 
 fn main() -> Result<ExitCode> {
     reset_sigpipe();
-    zbus::block_on(run(Cli::parse().cmd))
+    run(Cli::parse().cmd)
 }
 
-async fn run(cmd: Cmd) -> Result<ExitCode> {
+fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
-        Cmd::Doctor { json } => return Ok(doctor::run(json).await),
-        Cmd::Status => print_status(&state().await?),
-        Cmd::Enable => set_enabled(true).await?,
-        Cmd::Disable => set_enabled(false).await?,
+        Cmd::Doctor { json } => return Ok(doctor::run(json)),
+        Cmd::Voice { cmd } => voice::run(cmd)?,
         Cmd::List => {
-            for name in call::<_, Vec<String>>("List", &()).await? {
+            for name in PARAMS.iter().map(|(name, _, _)| *name).chain([DEPTH]) {
                 println!("{name}");
             }
         }
-        Cmd::Get { name } => println!("{}", call::<_, f64>("Get", &(name,)).await?),
-        Cmd::Set { name, value } => call("Set", &(name, value)).await?,
-        Cmd::Show => print_parameters(&state().await?.parameters),
-        Cmd::HeadModel { name: None } => println!("{}", state().await?.head_model),
-        Cmd::HeadModel { name: Some(name) } => call("SetHeadModel", &(name,)).await?,
-        Cmd::Profile { cmd } => profile(cmd).await?,
-        Cmd::Device { cmd } => device(cmd).await?,
-        Cmd::Voice { cmd } => voice(cmd).await?,
+        Cmd::Profile { cmd } => profile(cmd)?,
+        Cmd::Status => print_status(&read_state()?),
+        Cmd::Show => print_parameters(&read_state()?.parameters),
+        Cmd::Get { name } => {
+            if name != DEPTH && resolve_internal(&name).is_none() {
+                anyhow::bail!("unknown parameter '{name}'");
+            }
+            let state = read_state()?;
+            let value = state.parameters.get(&name);
+            println!(
+                "{}",
+                value.with_context(|| format!("'{name}' has no value"))?
+            );
+        }
+        Cmd::HeadModel { name: None } => println!("{}", read_state()?.head_model),
+        Cmd::HeadModel { name: Some(name) } => {
+            change::set_head_model(&mut Sound::connect()?, &name)?;
+        }
+        Cmd::Set { name, value } => change::set_control(&mut Sound::connect()?, &name, value)?,
+        Cmd::Enable => set_enabled(true)?,
+        Cmd::Disable => set_enabled(false)?,
+        Cmd::Device { cmd } => device(cmd)?,
     }
     Ok(ExitCode::SUCCESS)
 }
 
-async fn proxy() -> Result<Proxy<'static>> {
-    let conn = Connection::session()
-        .await
-        .context("connecting to D-Bus session bus")?;
-    Proxy::new(&conn, SERVICE, PATH, IFACE)
-        .await
-        .context("creating proxy — is bigsound-daemon running?")
-}
-
-/// The daemon's reply to `method`; an error names the method and carries
-/// the daemon's reason.
-async fn call<B, R>(method: &'static str, body: &B) -> Result<R>
-where
-    B: serde::Serialize + zbus::DynamicType,
-    R: for<'d> zbus::wire::DynamicDeserialize<'d>,
-{
-    proxy()
-        .await?
-        .call(method, body)
-        .await
-        .with_context(|| format!("calling {method}"))
-}
-
-/// The daemon's state, as `GetState` answers.
-async fn state() -> Result<State> {
-    proxy()
-        .await?
-        .call("GetState", &())
-        .await
-        .context("calling GetState — is bigsound-daemon running?")
+/// What the commands show, read now.
+fn read_state() -> Result<State> {
+    State::read(&Sound::connect()?)
 }
 
 fn print_status(state: &State) {
@@ -422,7 +319,7 @@ fn print_status(state: &State) {
         println!("profile: {}", state.profile);
     }
     if !state.auto_profile.is_empty() {
-        if state.mode == "escolher" {
+        if state.chosen {
             println!(
                 "choice: chosen; automatic would play {}",
                 state.auto_profile
@@ -484,8 +381,8 @@ fn print_graph(state: &State) {
     );
 }
 
-async fn set_enabled(enable: bool) -> Result<()> {
-    call::<_, ()>("SetEnabled", &(enable,)).await?;
+fn set_enabled(enable: bool) -> Result<()> {
+    change::set_enabled(&mut Sound::connect()?, enable)?;
     println!("processing {}", if enable { "on" } else { "off" });
     Ok(())
 }
@@ -499,56 +396,60 @@ fn print_parameters(parameters: &HashMap<String, f64>) {
     }
 }
 
-async fn voice(cmd: VoiceCmd) -> Result<()> {
+fn device(cmd: DeviceCmd) -> Result<()> {
+    let mut sound = Sound::connect()?;
     match cmd {
-        VoiceCmd::Status => print_voice(&state().await?),
-        VoiceCmd::On { stream } => call("SetVoiceCleanup", &(stream, true)).await?,
-        VoiceCmd::Off { stream } => call("SetVoiceCleanup", &(stream, false)).await?,
-        VoiceCmd::Remember { program } => call("SetVoiceProgram", &(program, true)).await?,
-        VoiceCmd::Forget { program } => call("SetVoiceProgram", &(program, false)).await?,
-        VoiceCmd::Set { name, value } => call("SetVoiceSetting", &(name, value)).await?,
+        DeviceCmd::Headphone { device } => change::answer(&mut sound, &device, |output| {
+            output.headphone = true;
+            output.recording = false;
+        }),
+        DeviceCmd::Recording { device } => change::answer(&mut sound, &device, |output| {
+            output.headphone = false;
+            output.recording = true;
+        }),
+        DeviceCmd::Unset { device } => change::answer(&mut sound, &device, |output| {
+            output.headphone = false;
+            output.recording = false;
+        }),
+        DeviceCmd::Dismiss { device } => {
+            change::answer(&mut sound, &device, |output| output.dismissed = true)
+        }
     }
-    Ok(())
 }
 
-async fn device(cmd: DeviceCmd) -> Result<()> {
-    match cmd {
-        DeviceCmd::Headphone { device } => call("SetDeviceKind", &(device, "headphone")).await,
-        DeviceCmd::Recording { device } => call("SetDeviceKind", &(device, "recording")).await,
-        DeviceCmd::Unset { device } => call("SetDeviceKind", &(device, "")).await,
-        DeviceCmd::Dismiss { device } => call("DismissKindPrompt", &(device,)).await,
-    }
-}
-
-async fn profile(cmd: ProfileCmd) -> Result<()> {
+fn profile(cmd: ProfileCmd) -> Result<()> {
     match cmd {
         ProfileCmd::List => {
-            for name in call::<_, Vec<String>>("ListProfiles", &()).await? {
+            let mut names: Vec<String> = load_profiles().into_keys().collect();
+            names.sort();
+            for name in names {
                 println!("{name}");
             }
         }
         ProfileCmd::Show { name } => {
-            println!("{}", call::<_, String>("GetProfile", &(name,)).await?);
+            let profiles = load_profiles();
+            let profile = profiles
+                .get(&name)
+                .with_context(|| format!("no such profile '{name}'"))?;
+            println!("{}", serde_json::to_string_pretty(profile)?);
         }
         ProfileCmd::Apply { name } => {
-            call::<_, ()>("ApplyProfile", &(&name,)).await?;
+            change::apply_profile(&mut Sound::connect()?, &name)?;
             println!("applied profile '{name}'");
         }
         ProfileCmd::Auto => {
-            call::<_, ()>("UseAutomatic", &()).await?;
+            change::use_automatic(&mut Sound::connect()?)?;
             println!("playing what Automático picks");
         }
         ProfileCmd::Rename { old, new } => {
-            call::<_, ()>("RenameProfile", &(&old, &new)).await?;
+            change::rename_profile(&mut Sound::connect()?, &old, &new)?;
             println!("renamed user preset '{old}' to '{new}'");
         }
         ProfileCmd::Import { file } => {
-            // The daemon reads the file: a SOFA file in it can be larger
-            // than a D-Bus message.
             let opened =
                 File::open(&file).with_context(|| format!("opening {}", file.display()))?;
-            let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened));
-            println!("{}", call::<_, String>("ImportProfileFile", &(fd,)).await?);
+            let json = read_preset_file(opened)?;
+            println!("{}", change::import_profile(&mut Sound::connect()?, &json)?);
         }
         ProfileCmd::Export {
             name,
@@ -556,33 +457,19 @@ async fn profile(cmd: ProfileCmd) -> Result<()> {
             file,
             force,
             ..
-        } => export(name.as_deref(), &preset_name, &file, force).await?,
-        ProfileCmd::Active => print_active_profile().await?,
+        } => export(name.as_deref(), &preset_name, &file, force)?,
+        ProfileCmd::Active => println!("{}", read_state()?.profile),
         ProfileCmd::Save { name } => {
-            call::<_, ()>("SaveProfile", &(&name,)).await?;
+            change::save_profile(&mut Sound::connect()?, &name)?;
             println!(
                 "saved preset '{name}' from the settings in use; not applied: \
                  run bigsound profile apply '{name}' to choose it for this device"
             );
         }
         ProfileCmd::Delete { name } => {
-            call::<_, ()>("DeleteProfile", &(&name,)).await?;
+            change::delete_profile(&mut Sound::connect()?, &name)?;
             println!("deleted user preset '{name}'");
         }
-    }
-    Ok(())
-}
-
-async fn print_active_profile() -> Result<()> {
-    let active: String = proxy()
-        .await?
-        .get_property("ActiveProfile")
-        .await
-        .context("reading ActiveProfile property")?;
-    if active.is_empty() {
-        println!("(no profile applied yet)");
-    } else {
-        println!("{active}");
     }
     Ok(())
 }
@@ -603,16 +490,12 @@ fn create_export_file(path: &Path) -> std::io::Result<File> {
 
 /// `profile export`: profile `name`, or for `None` (--current) the
 /// settings in use named `preset_name`, into `file`.
-async fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Result<()> {
-    let (what, name, preset_name) = match name {
-        Some(name) => (format!("profile '{name}'"), name, ""),
-        None => (
-            format!("the settings in use as '{preset_name}'"),
-            "",
-            preset_name,
-        ),
+fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Result<()> {
+    let what = match name {
+        Some(name) => format!("profile '{name}'"),
+        None => format!("the settings in use as '{preset_name}'"),
     };
-    export_preset_file(name, preset_name, file, force).await?;
+    export_preset_file(name, preset_name, file, force)?;
     println!("exported {what} to {}", file.display());
     Ok(())
 }
@@ -621,12 +504,17 @@ async fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool)
 /// without `--name`.
 const CURRENT_SETTINGS: &str = "Current settings";
 
-/// Have the daemon write the preset file of profile `name`, or for "" of
-/// the settings in use named `preset_name`, into `file`, which must not
-/// exist unless `force`. With `force` the daemon writes a new file beside
-/// it, which then replaces `file` in one rename, so a failure keeps the
-/// old one whole. A failure removes the file this created.
-async fn export_preset_file(name: &str, preset_name: &str, file: &Path, force: bool) -> Result<()> {
+/// Write the preset file of profile `name`, or for `None` of the settings
+/// in use named `preset_name`, into `file`, which must not exist unless
+/// `force`. With `force` it goes into a new file beside it, which then
+/// replaces `file` in one rename, so a failure keeps the old one whole. A
+/// failure removes the file this created.
+fn export_preset_file(
+    name: Option<&str>,
+    preset_name: &str,
+    file: &Path,
+    force: bool,
+) -> Result<()> {
     let written = if force {
         file.with_added_extension(format!("{}.tmp", std::process::id()))
     } else {
@@ -639,16 +527,13 @@ async fn export_preset_file(name: &str, preset_name: &str, file: &Path, force: b
         }
         Err(e) => return Err(e).with_context(|| format!("creating {}", written.display())),
     };
-    let result = write_export(name, preset_name, &opened)
-        .await
-        .and_then(|()| {
-            if force {
-                std::fs::rename(&written, file)
-                    .with_context(|| format!("replacing {}", file.display()))
-            } else {
-                Ok(())
-            }
-        });
+    let result = write_export(name, preset_name, &opened).and_then(|()| {
+        if force {
+            std::fs::rename(&written, file).with_context(|| format!("replacing {}", file.display()))
+        } else {
+            Ok(())
+        }
+    });
     if result.is_err() {
         if let Err(e) = std::fs::remove_file(&written) {
             eprintln!("bigsound: removing {}: {e}", written.display());
@@ -657,10 +542,14 @@ async fn export_preset_file(name: &str, preset_name: &str, file: &Path, force: b
     result
 }
 
-/// `ExportProfileFile` into `opened`, on disk before it returns.
-async fn write_export(name: &str, preset_name: &str, opened: &File) -> Result<()> {
-    let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(opened.try_clone()?));
-    call::<_, ()>("ExportProfileFile", &(name, preset_name, fd)).await?;
+/// The preset file into `opened`, on disk before it returns: a document the
+/// person saved.
+fn write_export(name: Option<&str>, preset_name: &str, opened: &File) -> Result<()> {
+    let json = match name {
+        Some(name) => change::export_profile(name)?,
+        None => change::export_current(&Sound::connect()?, preset_name)?,
+    };
+    write_preset_file(opened.try_clone()?, &json)?;
     opened.sync_all().context("writing the preset file to disk")
 }
 

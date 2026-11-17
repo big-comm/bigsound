@@ -1,6 +1,6 @@
 //! The exit statuses `docs/usuario/linha-de-comando.md` lists: 0 when the
-//! command did what it asked, 1 when the daemon did not answer or the
-//! doctor found a problem, 2 for a command typed wrong.
+//! command did what it asked, 1 when PipeWire did not answer or the doctor
+//! found a problem, 2 for a command typed wrong.
 
 use std::process::{Command, Output};
 
@@ -10,7 +10,7 @@ use std::process::{Command, Output};
     clippy::disallowed_methods,
     reason = "the test runs the command itself, which waits for nothing"
 )]
-fn without_daemon(args: &[&str]) -> Command {
+fn alone(args: &[&str]) -> Command {
     let scratch = env!("CARGO_TARGET_TMPDIR");
     let mut command = Command::new(env!("CARGO_BIN_EXE_bigsound"));
     command
@@ -49,7 +49,7 @@ fn statuses_follow_the_table() {
         ),
     ];
     for (args, expected) in cases {
-        let output = run(&mut without_daemon(args));
+        let output = run(&mut alone(args));
         assert_eq!(
             output.status.code(),
             Some(expected),
@@ -61,23 +61,18 @@ fn statuses_follow_the_table() {
 }
 
 #[test]
-fn show_without_daemon_prints_nothing() {
-    let output = run(&mut without_daemon(&["show"]));
+fn show_without_pipewire_prints_nothing() {
+    let output = run(&mut alone(&["show"]));
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(!output.stderr.is_empty(), "{output:?}");
 }
 
-/// The refusal comes before the daemon is asked, so it holds without one.
+/// The refusal comes before PipeWire is asked, so it holds without it.
 #[test]
 fn export_keeps_existing_file() {
     let file = concat!(env!("CARGO_TARGET_TMPDIR"), "/existing.bigsound.json");
     std::fs::write(file, "kept").unwrap();
-    let output = run(&mut without_daemon(&[
-        "profile",
-        "export",
-        "--current",
-        file,
-    ]));
+    let output = run(&mut alone(&["profile", "export", "--current", file]));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("--force"), "{stderr}");
@@ -87,7 +82,7 @@ fn export_keeps_existing_file() {
 
 #[test]
 fn doctor_reports_unset_home() {
-    let output = run(without_daemon(&["doctor"])
+    let output = run(alone(&["doctor"])
         .env_remove("HOME")
         .env_remove("XDG_CONFIG_HOME")
         .env_remove("XDG_DATA_HOME"));

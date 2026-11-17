@@ -1,10 +1,10 @@
-//! The doctor's verdicts on what the daemon reports: whether PipeWire took
-//! the last change, whether WirePlumber runs BigSound's configuration, the
-//! graph of the device in use and the plugins that failed.
+//! The doctor's verdicts on what BigSound's state shows: whether WirePlumber
+//! runs BigSound's configuration, the graph of the device in use and the
+//! plugins that failed.
 
 use super::mismatches::{mismatches, Judgment};
 use super::{printable, Report};
-use crate::State;
+use crate::state::State;
 use serde_json::json;
 
 /// Whether output `node_name` is playing, as `pw-dump` shows its node.
@@ -16,28 +16,12 @@ fn node_running(dump: &[serde_json::Value], node_name: &str) -> bool {
     })
 }
 
-/// The verdicts on what the daemon reports: whether PipeWire took the last
-/// change and, once it did, whether WirePlumber runs BigSound's
-/// configuration and the processed device's graph; the plugins that
-/// failed. `dump`, when `pw-dump` answered, tells a device that plays
+/// The verdicts on what the state shows: whether WirePlumber runs
+/// BigSound's configuration and the processed device's graph; the plugins
+/// that failed. `dump`, when `pw-dump` answered, tells a device that plays
 /// without the graph from one that has not played yet.
 pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
-    if state.pipewire_error.is_empty() {
-        check_configuration(report, state, dump);
-    } else {
-        // What the daemon says of WirePlumber and the device comes from
-        // its last reconcile that worked, which may be none, so it goes
-        // unjudged.
-        report.problem(
-            "daemon.pipewire-error",
-            &format!(
-                "PipeWire did not take the last change: {}; BigSound tries again at the next \
-                 change, or run bigsound disable and bigsound enable",
-                state.pipewire_error
-            ),
-            json!({"error": state.pipewire_error}),
-        );
-    }
+    check_configuration(report, state, dump);
     for fault in &state.faults {
         report.problem(
             "daemon.fault",
@@ -64,23 +48,16 @@ pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[ser
 /// the processed device.
 fn check_configuration(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
     const ID: &str = "wireplumber.configuration";
-    match state.configuration_loaded {
-        Some(true) => {
-            report.ok(ID, "WirePlumber runs BigSound's configuration", json!({}));
-            check_device(report, state, dump);
-        }
-        Some(false) => report.problem(
+    if state.configuration_loaded {
+        report.ok(ID, "WirePlumber runs BigSound's configuration", json!({}));
+        check_device(report, state, dump);
+    } else {
+        report.problem(
             ID,
             "WirePlumber has not loaded BigSound's configuration, so no device is processed; \
              run systemctl --user restart wireplumber.service",
             json!({}),
-        ),
-        None => report.problem(
-            "daemon.version",
-            "the daemon running is older than this command; \
-             run systemctl --user restart bigsound-daemon.service",
-            json!({}),
-        ),
+        );
     }
 }
 
@@ -101,7 +78,7 @@ fn graph_values(state: &State, graph: &str) -> serde_json::Value {
 
 /// The verdict on device `name` in Som original: no graph, or on Bluetooth
 /// the limiter alone; a graph reporting controls on another output is a
-/// WirePlumber script older than the daemon.
+/// WirePlumber script older than this command.
 fn original_verdict(report: &mut Report, state: &State, name: &str) {
     if state.device_bluetooth {
         report.ok(
@@ -319,7 +296,7 @@ mod tests {
         &'static str,
     );
 
-    const VERDICTS: [Case; 10] = [
+    const VERDICTS: [Case; 8] = [
         (
             "all good",
             |_| {},
@@ -329,17 +306,10 @@ mod tests {
         ),
         (
             "configuration not loaded",
-            |s| s.configuration_loaded = Some(false),
+            |s| s.configuration_loaded = false,
             "idle",
             ExitCode::FAILURE,
             "systemctl --user restart wireplumber.service",
-        ),
-        (
-            "daemon older than the client",
-            |s| s.configuration_loaded = None,
-            "idle",
-            ExitCode::FAILURE,
-            "bigsound-daemon.service",
         ),
         (
             "plugin failed",
@@ -350,13 +320,6 @@ mod tests {
             "running",
             ExitCode::FAILURE,
             "the controls of bigloud",
-        ),
-        (
-            "PipeWire refused",
-            |s| s.pipewire_error = "pw-cli failed".into(),
-            "running",
-            ExitCode::FAILURE,
-            "pw-cli failed",
         ),
         (
             "plays without the graph",
@@ -411,7 +374,7 @@ mod tests {
             device_description: "Card".into(),
             profile: "BigSound".into(),
             live: true,
-            configuration_loaded: Some(true),
+            configuration_loaded: true,
             ..State::default()
         }
     }
@@ -475,7 +438,7 @@ mod tests {
         ]
     }
 
-    /// The exit code and each `device.graph` check of a healthy daemon's
+    /// The exit code and each `device.graph` check of a healthy state's
     /// report over `dump`, as (device, graph, controls).
     fn graph_checks(
         dump: &[serde_json::Value],
@@ -576,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn verdicts_on_daemon_state() {
+    fn verdicts_on_state() {
         for (case, change, node_state, expected, fact) in VERDICTS {
             let mut state = healthy();
             change(&mut state);

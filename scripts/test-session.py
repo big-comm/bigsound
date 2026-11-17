@@ -12,7 +12,9 @@ session needed).
 """
 import array
 import base64
+import fcntl
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -157,9 +159,11 @@ class Notifications:
 class Session(routing.AudioSession):
     """The session test's devices, daemon and the readings it checks."""
 
-    def __init__(self, target, root, tmp):
+    def __init__(self, target, root, tmp, with_daemon):
         super().__init__(target, root, tmp, GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
                          GIO_USE_VFS='local')
+        # Without it, every command stands alone: the daemon is never started.
+        self.with_daemon = with_daemon
         self.profiles = self.config / 'bigsound/profiles'
         self.profiles.mkdir(parents=True)
         for profile in (root / 'crates/core/data/profiles').glob('*.json'):
@@ -172,22 +176,8 @@ class Session(routing.AudioSession):
         impulses = array.array('h', bytes(4 * 72000))
         impulses[2 * 24000] = impulses[2 * 48000 + 1] = 8192
         self.impulses = write_wav(tmp / 'impulses.wav', impulses.tobytes())
-        # Fail the next write of a device's entry while the flag exists, then
-        # delegate every other command to the real tool.
-        real_pw_metadata = shutil.which('pw-metadata')
-        assert real_pw_metadata
         tools = tmp / 'tools'
         tools.mkdir()
-        self.fail_write = tmp / 'fail-next-write'
-        wrapper = tools / 'pw-metadata'
-        wrapper.write_text('#!' + sys.executable + '\n' +
-            'import os,sys\nfrom pathlib import Path\n' +
-            'flag=Path(' + repr(str(self.fail_write)) + ')\n' +
-            "if (len(sys.argv)>5 and sys.argv[1:4]==['-n','" + DEVICES + "','0']\n" +
-            "        and sys.argv[4].startswith('device.') and flag.exists()):\n" +
-            "    flag.unlink()\n    sys.stderr.write('injected write failure\\n')\n    sys.exit(1)\n" +
-            'os.execv(' + repr(real_pw_metadata) + ',[' + repr(real_pw_metadata) + ']+sys.argv[1:])\n')
-        wrapper.chmod(0o755)
         # The user manager the daemon asks to open the window: it writes down
         # what it was asked, one argument per line.
         self.launched = tmp / 'systemd-run.args'
@@ -196,6 +186,22 @@ class Session(routing.AudioSession):
                             'Path(' + repr(str(self.launched)) + ").write_text('\\n'.join(sys.argv[1:]))\n")
         launcher.chmod(0o755)
         self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
+
+    def start_daemon(self, name='daemon'):
+        if self.with_daemon:
+            super().start_daemon(name)
+
+    def stop_daemon(self):
+        if self.with_daemon:
+            super().stop_daemon()
+
+    @contextlib.contextmanager
+    def hold_lock(self):
+        """Hold the lock every writer of the files under ~/.config/bigsound
+        takes, as another program changing them would."""
+        with open(self.config / 'bigsound/.lock', 'a', encoding='utf-8') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
     def cli(self, *args, ok=True):
         """The output of `bigsound args`; with `ok` false, the check that it refuses them."""
@@ -268,12 +274,6 @@ class Session(routing.AudioSession):
         return bool(entry.get('params')) and all(
             abs(live.get(control, math.nan) - value) <= 1e-5 * max(1, abs(value))
             for control, value in entry['params'].items())
-
-    def processed_outputs(self):
-        """The ALSA and Bluetooth outputs whose converter reports graph controls."""
-        return [o['info']['props']['node.name'] for o in self.node_objects()
-                if o['info']['props'].get('media.class') == 'Audio/Sink'
-                and o['info']['props'].get('device.api') in ('alsa', 'bluez5') and routing.controls_of(o)]
 
     def stop_wireplumber(self):
         """Stop WirePlumber; PipeWire keeps every node and the graphs in their converters."""
@@ -415,17 +415,23 @@ class Session(routing.AudioSession):
 
 
 def boot(s):
-    """Both devices, the daemon answering within a second, and a live graph in the null device."""
+    """Both devices, the daemon (when the pass has it) answering within a
+    second, and a live graph in the null device."""
     s.pipewire = s.start_audio()
     s.null_sink()
     s.pipe_device()
     s.run('pactl', 'set-default-sink', NULL)
-    # The daemon serves D-Bus at once.
-    launched = time.monotonic()
-    s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon')
-    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'status').returncode == 0, 'D-Bus daemon')
-    answered = time.monotonic() - launched
-    assert answered < 1, answered
+    if s.with_daemon:
+        # The daemon serves D-Bus at once.
+        launched = time.monotonic()
+        s.start_daemon()
+        answered = time.monotonic() - launched
+        assert answered < 1, answered
+    else:
+        # A WirePlumber with no state holds no on/off choice, which is off
+        # until a writer publishes the files.
+        wait_for(lambda: 'Found' in s.run('pw-metadata', '-n', DEVICES, ok=False), 'bigsound-devices')
+        s.cli('enable')
     # A graph reports its controls once it has run.
     s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player')
     wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'BigSound graph in the null device')
@@ -521,12 +527,14 @@ def check_metadata_after_daemon(s):
     def written():
         return s.metadata(DEVICES).get('enabled') is True and s.entry(NULL)
 
+    # The device in use remembers a choice, so its entry is in the files.
+    s.cli('profile', 'apply', 'BigSound')
     s.stop_daemon()
     s.stop_wireplumber()
     state.unlink(missing_ok=True)
     s.daemon = s.start([str(s.target / 'bigsound-daemon')], 'daemon-before-wireplumber',
                        env=dict(s.env, PATH=str(quiet) + os.pathsep + s.env['PATH']))
-    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'list').returncode == 0, 'daemon answers')
+    wait_for(lambda: s.call(str(s.target / 'bigsound'), 'voice', 'status').returncode == 0, 'daemon answers')
     # Past the daemon's first reconcile, which finds no metadata.
     time.sleep(1)
     s.start_wireplumber()
@@ -538,6 +546,7 @@ def check_metadata_after_daemon(s):
     s.stop_daemon()
     s.start_daemon('daemon-after-metadata')
     wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
+    s.cli('profile', 'auto')
     print('Metadata after the daemon: the daemon writes enabled and the entry in use once WirePlumber creates '
           'bigsound-devices, a second after the daemon starts and after a restart, with no Pulse event')
 
@@ -756,20 +765,24 @@ def check_reopen_chosen(s):
 
 
 def check_switch(s):
-    """Processing off and on: the daemon writes the choice into the
+    """Processing off and on: the command writes the choice into the
     bigsound-devices metadata, and every output's graph follows it. The
-    node earlier releases switched processing with goes."""
-    s.run('pw-cli', 'create-node', 'spa-node-factory', '{ factory.name = support.node.driver '
-          'node.name = bigsound-processing object.linger = true }')
+    daemon, seeing the revision change, destroys the node earlier releases
+    switched processing with."""
+    if s.with_daemon:
+        s.run('pw-cli', 'create-node', 'spa-node-factory', '{ factory.name = support.node.driver '
+              'node.name = bigsound-processing object.linger = true }')
     s.cli('disable')
-    assert not s.node('bigsound-processing'), 'the switch node of an earlier release is destroyed'
     assert s.metadata(DEVICES).get('enabled') is False, s.metadata(DEVICES)
-    wait_for(lambda: not s.processed_outputs(), 'off takes every graph out')
+    if s.with_daemon:
+        wait_for(lambda: not s.node('bigsound-processing'), 'the switch node of an earlier release destroyed')
+    # PipeWire 1.6.10 keeps reporting the controls of a graph taken out of a
+    # converter until its next Props change: the sound says it is gone.
+    wait_for(lambda: s.plays_unchanged('switch-off'), 'off takes the graph out of the pipe device')
     s.cli('enable')
     assert s.metadata(DEVICES).get('enabled') is True, s.metadata(DEVICES)
     wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'on puts the graph back')
-    print('Switch: off and on go through the enabled key of bigsound-devices, the graphs follow it, and a '
-          'switch node of an earlier release is destroyed')
+    print('Switch: off and on go through the enabled key of bigsound-devices and the graphs follow it')
 
 
 # A graph at half the gain that WirePlumber did not load, as pw-cli takes a
@@ -783,14 +796,20 @@ def check_restart_while_off(s):
     """WirePlumber comes back with processing off: the pipe device keeps no
     graph PipeWire held on to while it was down, whoever put it there."""
     assert not s.plays_unchanged('restart-on'), 'the pipe device plays through its graph'
+    # WirePlumber's metadata is gone with it: nothing could carry the choice
+    # to the graphs, so it is refused and the files keep what they held.
+    enabled = s.config / 'bigsound/enabled'
+    before = enabled.read_text() if enabled.exists() else None
     s.stop_wireplumber()
-    # WirePlumber's metadata is gone with it: the daemon keeps the choice
-    # and writes it once WirePlumber is back.
-    s.call(str(s.target / 'bigsound'), 'disable')
+    s.cli('disable', ok=False)
+    assert (enabled.read_text() if enabled.exists() else None) == before, enabled.read_text()
     s.start_wireplumber()
-    wait_for(lambda: s.plays_unchanged('restart-off'), 'no graph once WirePlumber is back with processing off')
+    s.cli('disable')
     state = s.tmp / 'state/wireplumber' / DEVICES
     wait_for(lambda: state.is_file() and 'enabled=false' in state.read_text(), 'off kept by WirePlumber')
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    wait_for(lambda: s.plays_unchanged('restart-off'), 'no graph once WirePlumber is back with processing off')
     s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', STALE_GRAPH)
     assert not s.plays_unchanged('restart-stale-in'), 'a graph WirePlumber did not load plays'
     s.stop_wireplumber()
@@ -818,6 +837,8 @@ def check_faults_and_doctor(s):
     # A failed plugin instance leaves a file named after its process
     # until its graph reloads; one of a process that is gone counts not.
     faults = s.runtime / 'bigsound/faults'
+    # A failing plugin makes the folder, as the daemon does when it starts.
+    faults.mkdir(mode=0o700, parents=True, exist_ok=True)
     fault = faults / f'{s.pipewire.pid}-7f00aa'
     fault.write_bytes(b'big_loud')
     (faults / '4194304-1').write_bytes(b'big_eq')
@@ -937,8 +958,9 @@ def check_presets(s, params):
 
 
 def check_write_rollback(s, params):
-    """Concurrent writes, then failed writes that leave the confirmed
-    controls; returns the controls live afterwards."""
+    """Concurrent writes, then writes that fail while another program holds
+    the files and leave the confirmed controls; returns the controls live
+    afterwards."""
     cli = s.cli
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(lambda i: cli('set', 'bigbass:mix', str(i / 100)), range(40)))
@@ -946,12 +968,10 @@ def check_write_rollback(s, params):
     assert float(cli('get', 'bigbass:mix')) == .31
     previous = dict(params, **{'bigbass:mix': .31})
     previous_profile = cli('profile', 'active')
-    s.fail_write.write_text('fail once')
-    cli('set', 'bigbass:mix', '0.73', ok=False)
-    assert not s.fail_write.exists(), 'the write must have been attempted'
-    assert float(cli('get', 'bigbass:mix')) == .31
-    s.fail_write.write_text('fail once')
-    cli('profile', 'apply', 'BigSound', ok=False)
+    with s.hold_lock():
+        cli('set', 'bigbass:mix', '0.73', ok=False)
+        assert float(cli('get', 'bigbass:mix')) == .31
+        cli('profile', 'apply', 'BigSound', ok=False)
     assert cli('profile', 'active') == previous_profile
     assert float(cli('get', 'bigbass:mix')) == .31
     wait_for(lambda: s.profile_is_live(previous), 'live controls unchanged after failed writes')
@@ -971,7 +991,7 @@ def check_reconnects(s, previous):
         wait_for(lambda: s.profile_is_live(previous), 'restored live tuning in the new graph')
         player.terminate()
         player.wait(timeout=5)
-    print('D-Bus/PipeWire: 29 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
+    print('Commands and PipeWire: 29 controls and depth, the 6 bundled profiles, invalid input, presets, 40 concurrent writes, '
           'failed-write rollback, plugin faults and a device coming back 26 times OK')
 
 
@@ -1397,8 +1417,12 @@ def check_gtk_smoke(s):
 
 
 def scenario(s):
+    """Every check of the command; those of the daemon itself (its writes
+    once WirePlumber appears, its notification, SOFA files it loads over
+    D-Bus, the window that asks it) only in the pass that runs it."""
     boot(s)
-    check_metadata_after_daemon(s)
+    if s.with_daemon:
+        check_metadata_after_daemon(s)
     check_device_key(s)
     check_controls_and_depth(s)
     check_automatic(s)
@@ -1407,7 +1431,8 @@ def scenario(s):
     check_restart_while_off(s)
     params = check_profiles(s)
     check_faults_and_doctor(s)
-    check_fault_notification(s)
+    if s.with_daemon:
+        check_fault_notification(s)
     check_presets(s, params)
     check_reconnects(s, check_write_rollback(s, params))
     check_processed_audio(s)
@@ -1415,7 +1440,9 @@ def scenario(s):
     # SADIE II D2 is the file the bundled KEMAR is built from; it is 36 MB
     # and is not in the repository.
     d2 = Path(os.environ.get('BIGSOUND_SADIE_DIR', '/nonexistent')) / 'D2_48K_24bit_256tap_FIR_SOFA.sofa'
-    if d2.is_file():
+    if not s.with_daemon:
+        print('SOFA head model: loaded over D-Bus, checked in the pass with the daemon')
+    elif d2.is_file():
         check_sofa_kept(s, *check_sofa_loaded(s, d2))
     else:
         print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
@@ -1424,23 +1451,29 @@ def scenario(s):
     # Last: WirePlumber starts again with another output chosen, and the
     # players that follow the default output go there.
     check_reopen_chosen(s)
-    check_gtk_smoke(s)
-    assert s.daemon.poll() is None
+    if s.with_daemon:
+        check_gtk_smoke(s)
+        assert s.daemon.poll() is None
     wireplumber = (s.tmp / 'wireplumber.log').read_text(errors='replace')
     assert 'wplua' not in wireplumber, wireplumber
 
 
 def main(target):
+    """The scenario with the daemon never started, so every command shows it
+    needs none, then again with it running beside the commands, both writing
+    the same files and metadata."""
     root = Path(__file__).resolve().parents[1]
-    with tempfile.TemporaryDirectory(prefix='bigsound-session-') as temporary:
-        session = Session(target, root, Path(temporary))
-        try:
-            scenario(session)
-        except Exception:
-            session.dump_state()
-            raise
-        finally:
-            session.close()
+    for with_daemon in (False, True):
+        print(f'Session {"with" if with_daemon else "without"} the daemon:')
+        with tempfile.TemporaryDirectory(prefix='bigsound-session-') as temporary:
+            session = Session(target, root, Path(temporary), with_daemon)
+            try:
+                scenario(session)
+            except Exception:
+                session.dump_state()
+                raise
+            finally:
+                session.close()
 
 
 if __name__ == '__main__':

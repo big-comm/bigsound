@@ -41,6 +41,12 @@ pub struct Adjustment {
     pub chosen: Option<bool>,
 }
 
+/// An output's `node.name` as what was said of it is kept: 1 to 256
+/// bytes without control characters.
+pub fn valid_output_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 256 && !name.chars().any(char::is_control)
+}
+
 /// What the person said about an output, by `node.name`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Output {

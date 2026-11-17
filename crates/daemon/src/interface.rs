@@ -19,7 +19,7 @@ use zbus::object_server::{InterfaceRef, SignalEmitter};
 
 /// An output's `node.name`, as SetDeviceKind and DismissKindPrompt take it.
 pub fn check_output_name(name: &str) -> zbus::fdo::Result<()> {
-    if !name.is_empty() && name.len() <= 256 && !name.chars().any(char::is_control) {
+    if bigsound_core::adjustments::valid_output_name(name) {
         Ok(())
     } else {
         Err(zbus::fdo::Error::InvalidArgs(

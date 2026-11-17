@@ -37,15 +37,9 @@ pub fn playable_model(model: &HeadModel) -> HeadModel {
 /// reports it, the same string: both name the card's active Route.
 pub fn device_key(sink: &pulse::Sink, listening: Option<&Listening>) -> String {
     match listening {
-        Some(listening) if names_sink(&listening.key, &sink.name) => listening.key.clone(),
+        Some(listening) if listening.is_of(&sink.name) => listening.key.clone(),
         _ => pulse::device_id(sink),
     }
-}
-
-/// Whether device key `key` belongs to the sink named `name`.
-fn names_sink(key: &str, name: &str) -> bool {
-    key.strip_prefix(name)
-        .is_some_and(|port| port.is_empty() || port.starts_with("::"))
 }
 
 /// What `processing.lua` tells of the device whose key is `key`, once it
@@ -232,27 +226,5 @@ impl ServiceInner {
         *lock(&self.head_model) = profile.hrtf.model;
         *lock(&self.active_profile) = profile.name;
         self.chosen.store(chosen, Ordering::Release);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A key belongs to the sink it starts with, alone or before `::` and
-    /// a port, and to no sink whose name it merely starts with.
-    #[test]
-    fn key_names_its_own_sink() {
-        let sink = "alsa_output.pci-0000_00_1f.3.analog-stereo";
-        for (key, names) in [
-            (sink.to_string(), true),
-            (format!("{sink}::[Out] Headphones"), true),
-            (format!("{sink}::analog-output-headphones"), true),
-            (format!("{sink}.2::analog-output-headphones"), false),
-            (format!("{sink}-x"), false),
-            ("alsa_output.usb".to_string(), false),
-        ] {
-            assert_eq!(names_sink(&key, sink), names, "{key}");
-        }
     }
 }

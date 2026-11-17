@@ -223,6 +223,9 @@ pub struct Listening {
     /// The sink's `node.name`, then `::` and the card's active Route, the
     /// one pipewire-pulse reports as its active port.
     pub key: String,
+    /// The sink's `node.description`, else its `node.name`.
+    #[serde(default)]
+    pub description: String,
     /// The graph its converter holds: `original` for none, `off` while
     /// processing is off.
     #[serde(default)]
@@ -233,6 +236,14 @@ pub struct Listening {
 }
 
 impl Listening {
+    /// Whether the output told of is the sink named `name`: its key is the
+    /// name alone, or the name before `::` and a port.
+    pub fn is_of(&self, name: &str) -> bool {
+        self.key
+            .strip_prefix(name)
+            .is_some_and(|port| port.is_empty() || port.starts_with("::"))
+    }
+
     /// Whether the sink's converter holds a graph: not while `graph` tells
     /// Som original's none, processing off, or nothing.
     pub fn holds_graph(&self) -> bool {
@@ -261,6 +272,19 @@ impl Caps {
     pub fn hold(&self, name: &str, value: f64) -> f64 {
         let value = self.max.get(name).map_or(value, |most| value.min(*most));
         self.min.get(name).map_or(value, |least| value.max(*least))
+    }
+
+    /// Whether the limiter of a graph sent `controls` (complete, see
+    /// [`with_defaults`]) is on, and its ceiling in dB, held within these
+    /// bounds.
+    ///
+    /// # Panics
+    ///
+    /// When `controls` lacks the limiter or its ceiling.
+    pub fn limiter(&self, controls: &HashMap<String, f64>) -> (bool, f64) {
+        let ceiling = "bigloud:ceiling_db";
+        let on = self.hold(crate::controls::LIMITER, controls[crate::controls::LIMITER]);
+        (on > 0.5, self.hold(ceiling, controls[ceiling]))
     }
 }
 
@@ -303,6 +327,27 @@ mod tests {
                     "{name}"
                 );
             }
+        }
+    }
+
+    /// A key belongs to the sink it starts with, alone or before `::` and
+    /// a port, and to no sink whose name it merely starts with.
+    #[test]
+    fn key_names_its_own_sink() {
+        let sink = "alsa_output.pci-0000_00_1f.3.analog-stereo";
+        for (key, names) in [
+            (sink.to_string(), true),
+            (format!("{sink}::[Out] Headphones"), true),
+            (format!("{sink}::analog-output-headphones"), true),
+            (format!("{sink}.2::analog-output-headphones"), false),
+            (format!("{sink}-x"), false),
+            ("alsa_output.usb".to_string(), false),
+        ] {
+            let listening = Listening {
+                key: key.clone(),
+                ..Listening::default()
+            };
+            assert_eq!(listening.is_of(sink), names, "{key}");
         }
     }
 

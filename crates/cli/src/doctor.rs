@@ -6,12 +6,13 @@
 
 // allow-noisy-log: the report of `bigsound doctor` is its output.
 
-mod daemon_state;
 mod devices;
 mod measurement;
 mod mismatches;
+mod processing;
 mod report;
 
+use crate::state::printable;
 use report::Report;
 use serde_json::json;
 use std::ffi::{CStr, CString};
@@ -238,13 +239,6 @@ fn tool_output(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8
 fn pw_dump() -> Result<Vec<serde_json::Value>, String> {
     let stdout = tool_output("pw-dump", &["-N"], PW_DUMP_TIMEOUT)?;
     serde_json::from_slice(&stdout).map_err(|e| format!("pw-dump: {e}"))
-}
-
-/// `text` from another program without C0 and C1 control characters, as the
-/// daemon sends its own: an escape sequence printed to a terminal can rewrite
-/// earlier lines or set the clipboard.
-fn printable(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// What `pipe` delivers until it closes, read on a thread of its own so
@@ -564,7 +558,7 @@ fn print_header(report: &mut Report, dump: Option<&[serde_json::Value]>) {
 
 /// Runs every check, printing a line each, or with `json` one object at
 /// the end; fails once one found a problem.
-pub async fn run(json: bool) -> ExitCode {
+pub fn run(json: bool) -> ExitCode {
     let mut report = Report::new(json, std::env::var_os("HOME").as_deref());
     let dump = pw_dump();
     print_header(&mut report, dump.as_deref().ok());
@@ -579,9 +573,9 @@ pub async fn run(json: bool) -> ExitCode {
     if let Some(dump) = &dump {
         check_ladspa_support(&mut report, dump);
     }
-    match crate::state().await {
+    match crate::read_state() {
         Ok(state) => {
-            daemon_state::check_state(&mut report, &state, dump.as_deref());
+            processing::check_state(&mut report, &state, dump.as_deref());
             if let (true, Some(dump)) = (state.enabled, &dump) {
                 devices::check_devices(&mut report, dump);
             }
@@ -589,8 +583,8 @@ pub async fn run(json: bool) -> ExitCode {
         Err(e) => {
             let error = format!("{e:#}");
             report.problem(
-                "daemon.connection",
-                &format!("daemon: {error}"),
+                "state.read",
+                &format!("state: {error}"),
                 json!({"error": error}),
             );
         }

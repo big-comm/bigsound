@@ -346,9 +346,10 @@ class AudioSession:
         return result.stdout
 
     def start_daemon(self, name='daemon'):
-        """The daemon, once it answers on D-Bus; its output goes to `name`.log."""
+        """The daemon, once it answers on D-Bus; its output goes to `name`.log.
+        Of the commands, only `voice` asks it."""
         self.daemon = self.start([str(self.target / 'bigsound-daemon')], name)
-        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'list').returncode == 0, 'D-Bus daemon')
+        wait_for(lambda: self.call(str(self.target / 'bigsound'), 'voice', 'status').returncode == 0, 'D-Bus daemon')
 
     def stop_daemon(self):
         self.daemon.terminate()
