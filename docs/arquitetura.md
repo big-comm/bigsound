@@ -72,8 +72,10 @@ passa pela cadeia.
 - **bigsound-core** é a biblioteca com o estado do BigSound que não
   depende de um serviço: lê e grava os arquivos de `~/.config/bigsound`,
   valida perfis e presets, dá o valor de cada controle, monta a entrada de
-  cada dispositivo e diz o que escrever ou apagar em `bigsound-devices`,
-  sem escrever nada no PipeWire nem iniciar programas. Todo programa que
+  cada dispositivo e diz o que escrever ou apagar em `bigsound-devices`.
+  Só o módulo `sound` fala com o PipeWire, pela conexão do
+  `bigsound-audio`; o `bigsound-audio` não depende do `bigsound-core`, e
+  por isso outro programa pode ligar só a leitura do grafo. Todo programa que
   muda os arquivos passa pela mesma função: ela trava
   `~/.config/bigsound/.lock`, lê os arquivos de novo, aplica a mudança,
   grava o que mudou por substituição atômica e devolve ao programa as
@@ -86,7 +88,7 @@ passa pela cadeia.
   `bigsound-core` e `bigsound-audio` e fazem o trabalho sozinhos, pelas
   mesmas funções: leem os arquivos e `listening` para mostrar o estado, e
   mudam os arquivos sob a trava (`bigsound-core::change`), publicando o
-  espelho pela conexão do `bigsound-audio` (`Sound`) e esperando o
+  espelho pelo `bigsound-core::sound` (`Sound`) e esperando o
   WirePlumber recebê-lo. As recusas que a pessoa pode resolver (nenhum
   dispositivo em uso, a configuração do BigSound não carregada no
   WirePlumber, um arquivo de versão mais nova, a trava presa por outro

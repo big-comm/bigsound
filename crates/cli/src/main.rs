@@ -24,13 +24,14 @@ mod doctor;
 mod voice;
 
 use anyhow::{Context, Result};
-use bigsound_audio::{Identity, Sound};
+use bigsound_audio::Identity;
 use bigsound_core::change;
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::{load_profiles, ORIGINAL};
+use bigsound_core::sound::Sound;
 use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
 use clap::{ArgGroup, Parser, Subcommand};

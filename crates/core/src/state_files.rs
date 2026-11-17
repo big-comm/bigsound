@@ -3,7 +3,7 @@
 //! BigSound keeps goes through.
 //!
 //! Every program that writes the files (the command line, the daemon, the
-//! window) goes through [`write`]: it takes an exclusive lock on `.lock`
+//! window) goes through [`write()`]: it takes an exclusive lock on `.lock`
 //! there, reads the files again, applies the change, writes what changed,
 //! and has the caller publish the `bigsound-devices` mirror before it lets
 //! go. A change from another program between the read and the write waits
@@ -71,7 +71,7 @@ pub(crate) fn voice_programs_path() -> PathBuf {
     config_base().join("bigsound").join("voice-programs.json")
 }
 
-/// How long [`write`] waits for another writer to let go of the lock.
+/// How long [`write()`] waits for another writer to let go of the lock.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
 /// The largest `device-controls.json` read.

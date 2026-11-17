@@ -27,7 +27,7 @@ disallowed-methods = [
     { path = "gtk4::Scale::builder", reason = "a slider takes the wheel from the page it sits in; use `crate::scale::page_scale` (crates/gtk-app/src/scale.rs)" },
     { path = "gio::Menu::append_section", reason = "GTK 4.22's menu tracker keeps every section it shows; use `big_gtk_kit::menu::append_shared_section`, or `append_refilled_section` for items that vary per build" },
     # bigsound-core's own: it starts no program but the head model builder.
-    { path = "bigsound_core::state_files::write", reason = "a change publishes the bigsound-devices mirror under the files' lock; use `bigsound_audio::Sound::change` (crates/audio/src/sound.rs)" },
+    { path = "bigsound_core::state_files::write", reason = "a change publishes the bigsound-devices mirror under the files' lock; use `bigsound_core::sound::Sound::change` (crates/core/src/sound.rs)" },
     { path = "std::process::Command::new", reason = "bigsound-core starts only the head model builder, in `heads::build_in_child` (crates/core/src/heads.rs); the binaries start every other program" },
 ]
 disallowed-types = [

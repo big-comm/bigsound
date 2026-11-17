@@ -170,7 +170,7 @@ impl ServiceInner {
     pub fn write<T>(&self, change: impl FnOnce(&mut Files) -> Result<T, Error>) -> Result<T> {
         #[expect(
             clippy::disallowed_methods,
-            reason = "legacy: migrate to bigsound_audio::Sound::change"
+            reason = "legacy: migrate to bigsound_core::sound::Sound::change"
         )]
         let done = state_files::write(change, |files| {
             publish(files)?;

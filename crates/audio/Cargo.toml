@@ -9,8 +9,6 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-# BigSound's state and the mirror its changes publish (the `sound` module).
-bigsound-core = { path = "../core" }
 pipewire = { version = "0.10", features = ["v1_2_0"] }
 flume = "0.12"
 log = { version = "0.4", features = ["std"] }

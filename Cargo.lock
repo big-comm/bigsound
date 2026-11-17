@@ -222,7 +222,6 @@ dependencies = [
 name = "bigsound-audio"
 version = "0.7.3"
 dependencies = [
- "bigsound-core",
  "flume",
  "log",
  "pipewire",
@@ -255,6 +254,8 @@ dependencies = [
  "big-eq",
  "big-loud",
  "big-space",
+ "bigsound-audio",
+ "flume",
  "glib",
  "libc",
  "serde",

@@ -17,15 +17,18 @@
 //!   run inside [`state_files::write`];
 //! - [`state`]: what they show, from the files, what `processing.lua`
 //!   tells and the node of the device in use;
-//! - [`faults`]: the plugins' fault files.
+//! - [`faults`]: the plugins' fault files;
+//! - [`sound`]: the one module that talks to PipeWire, through
+//!   bigsound-audio: the runtime metadata, the node of the device in use,
+//!   and the `bigsound-devices` mirror a change publishes under the lock.
 //! - `sofa`, `hrir`, `confine` (private): reading a SOFA file, building
 //!   the Natural and Intense impulse responses from it, and the Landlock
 //!   confinement of the thread that parses it.
 //!
-//! Nothing here talks to PipeWire, D-Bus or GTK, or starts a program but the
-//! confined child that builds a head model (see [`heads`]): the caller does
-//! the I/O with the system and writes the metadata entries this crate
-//! renders, while [`state_files::write`] holds the lock.
+//! Outside [`sound`], nothing here talks to PipeWire, and nothing talks to
+//! D-Bus or GTK or starts a program but the confined child that builds a
+//! head model (see [`heads`]). bigsound-audio, the graph crate other
+//! programs link, never depends on this one.
 
 pub mod adjustments;
 pub mod change;
@@ -39,6 +42,7 @@ pub mod metadata;
 pub mod presets;
 pub mod profiles;
 mod sofa;
+pub mod sound;
 pub mod state;
 pub mod state_files;
 

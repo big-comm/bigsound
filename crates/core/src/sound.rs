@@ -2,21 +2,21 @@
 //! BigSound's own state through PipeWire, for the command line and the
 //! window: what `processing.lua` tells in BigSound's runtime metadata, the
 //! node of the device in use, and the `bigsound-devices` mirror a change
-//! publishes under the files' lock (see [`bigsound_core::state_files::write`]).
+//! publishes under the files' lock (see [`crate::state_files::write`]).
 //!
 //! [`Sound`] holds one connection, for the graph and for the writes into
 //! `bigsound-devices`; each metadata object is read whole on a connection of
-//! its own (see [`crate::read_metadata`]: a long-lived reading may miss a
+//! its own (see [`bigsound_audio::read_metadata`]: a long-lived reading may miss a
 //! change made while another program binds it). It blocks: run it off any
 //! main loop.
 
-use crate::{AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeState};
-use bigsound_core::Error;
-use bigsound_core::change::{Profiles, playable};
-use bigsound_core::metadata::{DEVICES, Entries, Listening, METADATA, mirror_writes};
-use bigsound_core::profiles::load_profiles;
-use bigsound_core::state::{Reading, Sink, State};
-use bigsound_core::state_files::{Files, write};
+use crate::change::{playable, Profiles};
+use crate::metadata::{mirror_writes, Entries, Listening, DEVICES, METADATA};
+use crate::profiles::load_profiles;
+use crate::state::{Reading, Sink, State};
+use crate::state_files::{write, Files};
+use crate::Error;
+use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeState};
 use std::time::{Duration, Instant};
 
 /// How long [`Sound::connect`] waits for the server's reading, and for
@@ -57,7 +57,7 @@ pub fn read_runtime(identity: Identity) -> Result<Option<Entries>, Error> {
 /// The entries of metadata object `name` as WirePlumber holds them now;
 /// `None` without it.
 fn read(identity: Identity, name: &str) -> Result<Option<Entries>, Error> {
-    crate::read_metadata(identity, name, OWNER_WAIT)
+    bigsound_audio::read_metadata(identity, name, OWNER_WAIT)
         .map_err(|e| Error::Failed(format!("reading the {name} metadata: {e}")))
 }
 
@@ -167,12 +167,12 @@ impl Sound {
     }
 
     /// Change the files as `change` does, given the profiles there and the
-    /// runtime metadata, under their lock (see [`write`]), and publish the
+    /// runtime metadata, under their lock (see [`write()`]), and publish the
     /// mirror before letting go.
     ///
     /// # Errors
     ///
-    /// Those of [`write`]: the files are as they were after one.
+    /// Those of [`write()`]: the files are as they were after one.
     pub fn change<T>(
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
