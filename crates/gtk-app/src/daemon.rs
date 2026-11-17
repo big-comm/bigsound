@@ -1,9 +1,8 @@
 //! The window's calls on the session bus: the BigSound daemon's voice
-//! cleanup and its building of head models from SOFA files, the two things
-//! only the daemon does, and systemd's restart of WirePlumber. Every call is
-//! async and awaited on the GTK main context; zbus's helper thread does the
-//! socket I/O. A call to the daemon starts it through D-Bus activation when
-//! it is not running.
+//! cleanup, the one thing only the daemon does, and systemd's restart of
+//! WirePlumber. Every call is async and awaited on the GTK main context;
+//! zbus's helper thread does the socket I/O. A call to the daemon starts it
+//! through D-Bus activation when it is not running.
 use serde::Deserialize;
 use std::future::poll_fn;
 use std::pin::Pin;
@@ -97,19 +96,6 @@ pub async fn run(proxy: &Proxy<'_>, command: VoiceCommand) -> zbus::Result<()> {
         }
         VoiceCommand::Setting(name, value) => proxy.call("SetVoiceSetting", &(name, value)).await,
     }
-}
-
-/// Have the daemon make the SOFA file at `path` a head model, building its
-/// impulse responses, and play it on the device in use; its id.
-pub async fn load_head_model(path: &str) -> zbus::Result<String> {
-    daemon().await?.call("LoadHeadModel", &(path,)).await
-}
-
-/// Have the daemon add the preset the file open at `file` holds, whose SOFA
-/// file is not loaded here: it loads it, building its impulse responses.
-/// The name the preset took.
-pub async fn import_profile_file(file: zbus::OwnedFd) -> zbus::Result<String> {
-    daemon().await?.call("ImportProfileFile", &(file,)).await
 }
 
 /// The command that restarts WirePlumber, which [`restart_wireplumber`]

@@ -2,11 +2,10 @@
 //! exporting and deleting them (see [`bigsound_core::presets`]).
 
 use crate::service_inner::{dbus_error, failed, lock, ServiceInner};
+use bigsound_core::change::imported_profile;
 use bigsound_core::head_model::{HeadModel, Hrtf};
-use bigsound_core::heads;
 use bigsound_core::presets::{
-    after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file, unique_name,
-    PRESETS_LIMIT,
+    after_deleting, check_preset_name, new_preset_path, preset_file, unique_name, PRESETS_LIMIT,
 };
 use bigsound_core::profiles::{Profile, Target, PROFILE_VERSION};
 use bigsound_core::state_files::{read_bounded, user_profiles_dir};
@@ -188,23 +187,13 @@ impl ServiceInner {
         Ok(())
     }
 
-    /// Add the preset a file holds (see [`parse_preset`]), under its name
-    /// or the first free `name (2)`, `name (3)`..., and return the name it
-    /// took.
+    /// Add the preset a file holds (see [`imported_profile`]), under its
+    /// name or the first free `name (2)`, `name (3)`..., and return the name
+    /// it took.
     pub fn import_profile(&self, json: &str) -> zbus::fdo::Result<String> {
-        let (mut profile, sofa_file) = parse_preset(json).map_err(zbus::fdo::Error::InvalidArgs)?;
+        let mut profile = imported_profile(json).map_err(dbus_error)?;
         if let HeadModel::Own { sofa } = &profile.hrtf.model {
-            let stored = match sofa_file {
-                Some(bytes) => heads::add(&sofa.name, &bytes).map_err(dbus_error)?,
-                None => bigsound_core::heads::find(&sofa.sha256).ok_or_else(|| {
-                    zbus::fdo::Error::InvalidArgs(format!(
-                        "the SOFA file '{}' is neither in the preset nor on this computer",
-                        sofa.name
-                    ))
-                })?,
-            };
-            self.store_model(&stored);
-            profile.hrtf.model = HeadModel::Own { sofa: stored };
+            self.store_model(sofa);
         }
         let _presets = lock(&self.presets);
         profile.name = unique_name(&profile.name, |name| self.profile_exists(name));

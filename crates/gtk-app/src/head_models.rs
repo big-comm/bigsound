@@ -127,18 +127,15 @@ impl HeadModels {
         });
     }
 
-    /// Have the daemon make SOFA file `file` the head model, and say how
-    /// it went.
+    /// Make SOFA file `file` the head model, building its impulse responses
+    /// off the main loop, and say how it went.
     async fn load_file(self: &Rc<Self>, file: &gio::File) {
         let shown = file
             .basename()
             .map(|name| name.display().to_string())
             .unwrap_or_default();
-        // The daemon, which builds the head model, takes the file by its path.
-        let Some(path) = file
-            .path()
-            .and_then(|path| path.to_str().map(str::to_string))
-        else {
+        // The builder reads the file by its path.
+        let Some(path) = file.path() else {
             return self.refuse(
                 &tr("“{file}” is not a file on this computer. Choose a SOFA file saved here.")
                     .replace("{file}", &shown),
@@ -150,7 +147,7 @@ impl HeadModels {
         };
         self.loading.set(true);
         self.tell(&tr("Building the head model from “{file}”…").replace("{file}", &shown));
-        let loaded = client.load_head_model(&path).await;
+        let loaded = client.call(vec![Command::LoadHeadModel(path)]).await;
         self.loading.set(false);
         self.row.set_subtitle(&head_model_subtitle());
         match loaded {
@@ -174,7 +171,7 @@ impl HeadModels {
     }
 
     /// Say the SOFA file chosen was not loaded, `body` saying why in words
-    /// and `reason` as the daemon put it, and offer another.
+    /// and `reason` as the builder put it, and offer another.
     fn refuse(self: &Rc<Self>, body: &str, reason: &str) {
         let models = Rc::downgrade(self);
         crate::refuse_file(

@@ -1,8 +1,8 @@
 //! Voz, which only the daemon drives: the window follows the daemon's voice
 //! cleanup over D-Bus once Programas first shows, which starts the daemon
 //! through D-Bus activation, and sends the writes of Voz in order, slider
-//! bursts coalesced. Nothing else in the window talks to the daemon but
-//! loading a SOFA file (see [`crate::daemon`]).
+//! bursts coalesced. Nothing else in the window talks to the daemon (see
+//! [`crate::daemon`]).
 use crate::client::{coalesce, Failure};
 use crate::daemon::{self, Voice, VoiceCommand};
 use crate::{show_error, tr};

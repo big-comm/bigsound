@@ -74,13 +74,14 @@ pub fn in_use(
 }
 
 /// `model`, or the first model when it is a SOFA file whose sets are not
-/// built: only the daemon builds them. What a device's entry plays.
+/// built: choosing it builds them (see [`head_model`]), rendering an entry
+/// does not. What a device's entry plays.
 pub fn playable(model: &HeadModel) -> HeadModel {
     match model {
         HeadModel::Own { sofa } if !heads::has_sets(&sofa.sha256) => {
             eprintln!(
                 "bigsound: head model '{}' has no impulse responses built yet; its device plays \
-                 the first model until its SOFA file is loaded again in the BigSound window",
+                 the first model until it is chosen again, which builds them",
                 sofa.name
             );
             HeadModel::default()
@@ -167,12 +168,14 @@ pub fn set_controls(
     remember(files, profiles, &now.key, &now.profile, now.chosen)
 }
 
-/// Head model `id`, which must have its impulse responses built.
+/// Head model `id`, with its impulse responses built: a SOFA file stored
+/// before the grid has them built now (see [`heads::ensure_sets`]), which
+/// blocks while they build.
 ///
 /// # Errors
 ///
-/// [`Error::Refused`] for an id that names no model, or a SOFA file whose
-/// sets are not built.
+/// [`Error::Refused`] for an id that names no model; those of
+/// [`heads::ensure_sets`].
 pub fn head_model(id: &str) -> Result<HeadModel, Error> {
     let model = HeadModel::from_id(id).ok_or_else(|| {
         Error::Refused(format!(
@@ -180,13 +183,7 @@ pub fn head_model(id: &str) -> Result<HeadModel, Error> {
         ))
     })?;
     if let HeadModel::Own { sofa } = &model {
-        if !heads::has_sets(&sofa.sha256) {
-            return Err(Error::Refused(format!(
-                "head model '{}' has no impulse responses built yet; load its SOFA file again \
-                 in the BigSound window, which builds them",
-                sofa.name
-            )));
-        }
+        heads::ensure_sets(&sofa.sha256)?;
     }
     Ok(model)
 }
@@ -398,31 +395,31 @@ pub fn rename_profile(
     Ok(())
 }
 
-/// What a preset file brings.
-#[derive(Debug)]
-pub enum Imported {
-    /// A profile to add (see [`import_profile`]), its SOFA file the one
-    /// loaded here of the same content.
-    Profile(Profile),
-    /// A profile that plays this SOFA file, not loaded here: only the
-    /// daemon loads one.
-    Unloaded(heads::Sofa),
-}
-
-/// What preset file `json` brings.
+/// The profile preset file `json` brings, for [`import_profile`]. A SOFA
+/// file the preset carries is stored and its sets built (see
+/// [`heads::add`]), which blocks while they build; one it only names must
+/// be stored here.
 ///
 /// # Errors
 ///
-/// [`Error::Refused`] when `json` is no preset (see [`parse_preset`]).
-pub fn imported_profile(json: &str) -> Result<Imported, Error> {
-    let (mut profile, _) = parse_preset(json).map_err(Error::Refused)?;
+/// [`Error::Refused`] when `json` is no preset (see [`parse_preset`]) or
+/// names a SOFA file neither in it nor stored here; those of
+/// [`heads::add`].
+pub fn imported_profile(json: &str) -> Result<Profile, Error> {
+    let (mut profile, sofa_file) = parse_preset(json).map_err(Error::Refused)?;
     if let HeadModel::Own { sofa } = &profile.hrtf.model {
-        let Some(stored) = heads::find(&sofa.sha256) else {
-            return Ok(Imported::Unloaded(sofa.clone()));
+        let stored = match sofa_file {
+            Some(bytes) => heads::add(&sofa.name, &bytes)?,
+            None => heads::find(&sofa.sha256).ok_or_else(|| {
+                Error::Refused(format!(
+                    "the SOFA file '{}' is neither in the preset nor on this computer",
+                    sofa.name
+                ))
+            })?,
         };
         profile.hrtf.model = HeadModel::Own { sofa: stored };
     }
-    Ok(Imported::Profile(profile))
+    Ok(profile)
 }
 
 /// Add `profile` (see [`imported_profile`]) as a user preset, under its

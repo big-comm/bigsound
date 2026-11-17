@@ -9,8 +9,10 @@
 //! their lock) and `bigsound-audio` (the PipeWire graph, what
 //! `processing.lua` tells, and the `bigsound-devices` mirror), off the main
 //! loop, writes in order and slider bursts coalesced. The mixer pages read
-//! and change PipeWire directly through `bigsound-audio`. Only Voz and
-//! loading a SOFA file go through the BigSound daemon, over D-Bus.
+//! and change PipeWire directly through `bigsound-audio`. A SOFA file
+//! loaded is built into a head model by the `bigsound` command beside this
+//! program, run as a confined child (see `bigsound_core::heads`). Only Voz
+//! goes through the BigSound daemon, over D-Bus.
 //!
 //! This file sets up the translations and the application, and holds what
 //! every page uses: the error dialogs, announcements, file dialogs and the
@@ -23,8 +25,8 @@
 //! - `client`: BigSound's state read, followed and changed, the writes
 //!   queued, and the status page;
 //! - `daemon`, `voice`: the calls the window still makes on the session
-//!   bus (the daemon's Voz and SOFA files, systemd's restart of
-//!   WirePlumber) and the following of Voz;
+//!   bus (the daemon's Voz, systemd's restart of WirePlumber) and the
+//!   following of Voz;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
