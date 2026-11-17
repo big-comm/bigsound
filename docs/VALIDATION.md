@@ -67,21 +67,30 @@ host has the BigLinux microphone app installed, its WirePlumber policy picks
 the device the reference captures and links it only while a program
 records, so the test keeps a recording stream open.
 
-A second session covers voice cleanup with a stand-in for
-`biglinux-microphone-cli` that implements its contract version 1, its
-output filter a null sink named `output-biglinux`; a release of that
-command line without the contract makes the first session report the
-missing app. Two tabs of one browser play: choosing one moves only that one
-into the filter, a third tab of the same browser stays on the speakers, and
-WirePlumber stores no target for the browser. Unchoosing returns the tab to
-the speakers, choosing it again within the five-second hold keeps the filter
-running, and the filter turns off once nothing is chosen. A remembered
-browser sends its tabs to the filter, a new tab of it from its first link
+A second session covers voice cleanup, with the daemon never started until
+its end, against a stand-in for `biglinux-microphone-cli` that implements
+its contract version 1, records its calls and keeps its state in a file, its
+output filter a null sink named `output-biglinux`; it is first on PATH,
+where BigSound finds the command line. A release of that command line
+without the contract makes the first session report the missing app, and
+`bigsound voice remember` there keeps the program in
+`voice-programs.json` and the mirror, says the filter needs the app and
+exits 1. Two tabs of one browser play: a tab chosen as the window chooses it
+(its `voice.stream.<serial>` entry in the `bigsound` metadata) moves only
+that one into the filter, a third tab of the same browser stays on the
+speakers, and WirePlumber stores no target for the browser. A tab refused
+returns to the speakers, and a tab that ends takes its entry with it
+(`voice-cleanup.lua`). `bigsound voice remember browser` saves the
+browser, writes `voice.program.browser` into `bigsound-devices` and turns
+the filter on in the same command (the stand-in's calls); the browser's
+tabs then play through the filter, a new tab from its first link
 (WirePlumber's linking log shows no other target), except a tab refused in
-this session. Filter settings go through the command line, invalid ones are
-refused, a filter sink that disappears sends its streams back to the
-speakers, and remembered programs survive a daemon restart while per-tab
-choices do not. The default sink stays the speakers throughout. With
+the window. Filter settings go through the command line, invalid ones are
+refused, and a filter sink that disappears sends its streams back to the
+speakers until the next change asks for it again. The daemon started beside
+changes none of it; a WirePlumber restart keeps the remembered browser and
+drops the choices per tab; forgetting the browser turns the filter off. The
+default sink stays the speakers throughout. With
 `BIGSOUND_MICROPHONE` set to a built checkout of the microphone app, the
 stand-in starts that app's own loader for the sink and the session runs the
 app's WirePlumber scripts: the filtered tabs play on the speakers through
@@ -92,10 +101,9 @@ The daemon does nothing while nothing changes: it reacts to
 `pactl -f json subscribe` events and to BigSound's metadata appearing in
 `pw-metadata -l -m`, and has no timer. To check, run the
 daemon under `strace -f -e trace=execve,clone,clone3` in a private session
-and leave it idle for 60 s: no process is spawned. With the voice cleanup
-stand-in installed and nothing playing, the daemon's threads made no
-context switch in 60 s. The voice thread waits only while the filter's
-five-second hold runs. BigSound's WirePlumber script runs a timer only
+and leave it idle for 60 s: no process is spawned. Voz runs no timer and no
+process of its own: the window reads the filter when Programas comes into
+view and after a change. BigSound's WirePlumber script runs a timer only
 while it steps the HRTF gains of a mode change.
 
 ## What each layer establishes
@@ -412,8 +420,8 @@ check sends real pointer input through the compositor's EIS with libei and
 The harness adds private PipeWire, pipewire-pulse and WirePlumber
 instances, test profiles and XDG directories, WirePlumber's state included.
 The window runs first with the daemon never started, which the test checks
-on the session bus, a SOFA file loaded included, then with the daemon beside
-it for Voz.
+on the session bus, a SOFA file loaded and Voz included, then with the
+daemon beside it.
 It does not attach to the user's display, audio server or physical devices.
 `scripts/fake-card.c`, compiled by the harness, exports three sound cards to
 the private PipeWire the way a session manager exports real ones: an
@@ -483,9 +491,14 @@ link, its line saying what it listens to, never a file, and the sidebar
 counting who uses the microphone), the player matched to its stream and named after its MPRIS identity, its
 media line (title, artist and album), the local cover shown and an http one
 refused, previous, play/pause and next reaching the player, the strip wider
-than the old 600 px page, and Voz: the game linked to the filter sink, the
-remember mark, the filter's quality written and shown back, Voz turned off
-and on again with its button, and the game out of the filter. With the
+than the old 600 px page, and Voz: the game linked to the filter sink with
+the window's entry for it and the stand-in's filter requested, the remember
+mark saving the game in `voice-programs.json` and `bigsound-devices` and
+forgetting it, the filter's quality written and shown back, Voz turned off
+(the filter released) and on again with its button, and the game out of the
+filter. At the end the window closes normally with Voz on: its entry goes
+and the filter is released; a second window killed with Voz on leaves its
+entry until the game's stream ends, when `voice-cleanup.lua` drops it. With the
 programs playing, the speakers' Mais ajustes reads the format their node
 runs at in `pw-dump`. The main menu's Relatório de diagnóstico says
 `bigsound doctor --json` in plain words: a summary that counts the problem

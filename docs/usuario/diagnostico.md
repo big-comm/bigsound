@@ -10,23 +10,6 @@ som, ela mostra **Não deu para ler as configurações do BigSound** no lugar
 dos controles, com o motivo e o botão **Tentar de novo**. Os controles
 voltam sozinhos quando o servidor de som volta.
 
-## O serviço não responde
-
-O **Voz** precisa do serviço do BigSound
-(`bigsound-daemon`). Se ele não responde, Programas diz isso, com o botão
-**Tentar de novo**; para iniciá-lo à mão:
-
-```sh
-systemctl --user start bigsound-daemon.service
-```
-
-Se ele não sobe, o log diz por quê:
-
-```sh
-systemctl --user status bigsound-daemon.service
-journalctl --user -u bigsound-daemon -n 50
-```
-
 ## Não sai som
 
 O cartão do topo de **Qualidade do som** diz por que não há som quando o

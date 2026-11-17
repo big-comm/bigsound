@@ -14,12 +14,17 @@ sudo pacman -S biglinux-noise-reduction-pipewire
 
 Sem ele, ou com uma versão sem o filtro de saída, uma faixa no topo de
 **Programas** diz o que falta, com **Instalar** quando há uma loja de
-aplicativos. Até lá, os botões **Voz** ficam indisponíveis.
+aplicativos. Até lá, os botões **Voz** ficam indisponíveis; um programa
+lembrado continua lembrado e passa pelo filtro quando ele for instalado. Se
+o filtro falha, a faixa diz isso, com o que ele respondeu e o botão
+**Tentar de novo**.
 
 ## Um som ou um programa inteiro
 
 Ligada, **Voz** fica preenchida na cor de destaque e vale para aquele som
-enquanto ele toca. As outras abas do mesmo navegador continuam como estão.
+enquanto ele toca e a janela do BigSound está aberta. As outras abas do
+mesmo navegador continuam como estão. Fechar a janela desfaz as escolhas
+por som.
 
 A marca embaixo da faixa ("Sempre destacar a voz no Spotify", "Sempre
 destacar a voz em todas as abas do Chromium") lembra o programa. Todos os sons dele passam pelo filtro, agora e
@@ -46,8 +51,12 @@ microfone. A voz do microfone se ajusta no próprio aplicativo de microfone.
 
 ## Quando o filtro roda
 
-O filtro só roda enquanto toca um som escolhido ou um programa lembrado, e
-desliga 5 segundos depois do último. Assim, trocar de faixa não o reinicia.
+O filtro fica ligado enquanto algum programa é lembrado, em qualquer
+ambiente gráfico e depois de reiniciar o computador, e enquanto algum som
+escolhido na janela toca. Ele desliga quando você esquece o último programa
+e não há som escolhido, quando o último som escolhido acaba, ou quando você
+fecha a janela sem programa lembrado. Nenhum serviço do BigSound fica
+rodando para isso: quem muda a escolha liga ou desliga o filtro.
 
 Ao ligar, ele leva cerca de um segundo para começar, e o som escolhido toca
 sem limpeza até lá. Se o filtro para, por uma falha ou uma atualização do
@@ -58,8 +67,6 @@ até o filtro voltar.
 
 ```sh
 bigsound voice status
-bigsound voice on 812
-bigsound voice off 812
 bigsound voice remember firefox
 bigsound voice forget firefox
 bigsound voice set intensity 60
@@ -67,9 +74,11 @@ bigsound voice set intensity 60
 
 - `voice status` mostra o filtro, o que está tocando, com o número de cada
   som, e os programas lembrados.
-- `voice on` e `voice off` ligam e desligam a limpeza de um som pelo número.
 - `voice remember` e `voice forget` lembram e esquecem um programa pelo nome
   do executável (`application.process.binary`), como `voice status` o
-  mostra.
+  mostra, e ligam ou desligam o filtro no mesmo comando. Sem o aplicativo de
+  microfone, `voice remember` lembra o programa, diz que o filtro precisa
+  do aplicativo e sai com 1.
+- Um som só, uma aba, se escolhe na janela.
 - `voice set` aceita `model dfn3|dpdfnet`, `intensity 0..100` e
   `channels stereo|mono`.

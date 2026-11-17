@@ -20,8 +20,8 @@ passa pela cadeia.
 ```text
                     ~/.config/bigsound (arquivos, sob .lock)
                      ▲              ▲
- bigsound (CLI) ─────┤              ├──── bigsound-daemon ◄─ D-Bus ─ Voz
- bigsound-app        │              │     bigsound-core             (janela, bigsound voice)
+ bigsound (CLI) ─────┤              ├──── bigsound-daemon (sai no próximo passo)
+ bigsound-app        │              │     bigsound-core
    bigsound-core     │              │
    bigsound-audio ───┼──────────────┼──► metadados bigsound-devices
                      │              │     (enabled, entradas, revision)
@@ -67,7 +67,8 @@ passa pela cadeia.
   entrada de cada dispositivo em que a pessoa deixou um ajuste ou uma
   escolha (no máximo os 16 de `device-controls.json`: o grafo, o modelo de
   cabeça, o ângulo, o valor de cada controle e se a pessoa escolheu o
-  perfil), o que ela disse de cada saída e `revision`. Um dispositivo sem
+  perfil), o que ela disse de cada saída, os programas lembrados em
+  **Voz** (`voice.program.<programa>`) e `revision`. Um dispositivo sem
   entrada toca o que o Automático escolhe.
 - **bigsound-core** é a biblioteca com o estado do BigSound que não
   depende de um serviço: lê e grava os arquivos de `~/.config/bigsound`,
@@ -93,7 +94,7 @@ passa pela cadeia.
   dispositivo em uso, a configuração do BigSound não carregada no
   WirePlumber, um arquivo de versão mais nova, a trava presa por outro
   programa) têm cada uma o seu tipo, que a janela diz com as suas palavras.
-  Só **Voz** e `bigsound voice` pedem ao serviço. Um arquivo SOFA vira
+  Nenhum dos dois pede a um serviço. Um arquivo SOFA vira
   modelo de cabeça num processo filho: o próprio `bigsound`, com o
   subcomando interno `build-head-model`, achado ao lado do programa que o
   inicia (`/usr/bin`, ou `target/release` nos testes). Ele lê o arquivo,
@@ -101,20 +102,19 @@ passa pela cadeia.
   escrever só na pasta nova onde monta os conjuntos e é morto depois de dois
   minutos; os conjuntos entram no lugar com um `rename` só quando estão
   todos prontos (`bigsound-core::heads`).
-- **bigsound-daemon** atende pelo D-Bus (`com.bigcommunity.BigSound1`) o
-  **Voz**. Ele muda os arquivos pela mesma trava do
-  `bigsound-core`, escreve o espelho com `pw-metadata`, e lê os arquivos de
-  novo a cada reconciliação. Ele não processa amostras nem escreve no
-  conversor de nenhum nó.
+- **bigsound-daemon** ainda atende pelo D-Bus (`com.bigcommunity.BigSound1`)
+  até sair, mas a janela e o comando não pedem nada a ele, nem o **Voz**.
+  Ele muda os arquivos pela mesma trava do `bigsound-core`, escreve o
+  espelho com `pw-metadata`, e lê os arquivos de novo a cada reconciliação.
+  Ele não processa amostras nem escreve no conversor de nenhum nó.
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
 - **bigsound-app** lê e muda o estado como a linha de comando. As páginas
   Programas, Saída, Entrada e Placas de som leem e escrevem os volumes e
-  destinos direto no PipeWire, pelo crate `bigsound-audio`; só **Voz**, que
-  liga o serviço da primeira vez que Programas aparece, passa por ele. Um
-  arquivo SOFA é montado fora do laço principal, pelo mesmo processo filho
-  da linha de comando.
+  destinos direto no PipeWire, pelo crate `bigsound-audio`. Um arquivo SOFA
+  é montado fora do laço principal, pelo mesmo processo filho da linha de
+  comando.
 
 O PipeWire só carrega os plugins de um grafo de dispositivo a partir do seu
 caminho LADSPA. Por isso o pacote instala os plugins em `/usr/lib/ladspa`.
@@ -204,11 +204,34 @@ tocada.
 
 ## Destacar a voz
 
-O serviço grava as escolhas de **Voz** nos metadados `bigsound` do PipeWire.
-O script `bigsound/voice-cleanup.lua` lê essas escolhas quando o WirePlumber
-liga um fluxo, e manda os fluxos escolhidos para o filtro `output-biglinux`
-do aplicativo de microfone. O serviço liga e desliga o filtro pelo
-`biglinux-microphone-cli`.
+Nenhum processo do BigSound fica rodando para o **Voz**. As regras moram no
+`bigsound-core` (`voice`, `voice_filter`), que a janela e o comando usam:
+
+- Um programa lembrado (`voice-programs.json`) vira a entrada
+  `voice.program.<programa>` = `1` do espelho `bigsound-devices`, gravada
+  com o arquivo, sob a mesma trava (`Sound::change`). O WirePlumber guarda o
+  espelho entre reinícios.
+- A escolha de um fluxo (uma aba) só existe enquanto a janela está aberta: a
+  janela grava `voice.stream.<object.serial>` = `1` ou `0` nos metadados
+  `bigsound`, que não sobrevivem a um reinício do WirePlumber, e apaga as
+  suas entradas quando o fluxo acaba e quando ela fecha. Uma janela que não
+  fecha direito deixa as entradas para trás; o script apaga a de cada fluxo
+  que acaba.
+
+O script `bigsound/voice-cleanup.lua` lê essas entradas quando o WirePlumber
+liga um fluxo (a do fluxo vale mais que a do programa), e manda os fluxos
+escolhidos para o filtro `output-biglinux` do aplicativo de microfone.
+
+O filtro fica ligado enquanto algum programa é lembrado ou algum fluxo é
+escolhido. Quem faz a escolha liga ou desliga o filtro no mesmo comando,
+pelo `biglinux-microphone-cli` (contrato 1): o primeiro `PATH` que o tem,
+achado uma vez e guardado, e com prazo para responder. A janela lê o estado
+do filtro (`output-filter status`) quando Programas aparece e depois de cada
+mudança, fora do laço principal; nada roda enquanto nada muda. O pedido
+salvo pelo aplicativo de microfone traz o filtro de volta no login. Sem o
+aplicativo, ou com um sem o contrato, a escolha fica gravada e a janela e o
+comando dizem que o **Voz** precisa dele. Esse caminho é provisório: o
+filtro passa a ser do BigSound, carregado pelo WirePlumber.
 
 Mover o fluxo pelos metadados `default` faria o WirePlumber lembrar o
 destino por aplicativo, e todas as abas do navegador iriam junto. Por isso o
