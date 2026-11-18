@@ -171,7 +171,7 @@ fn quantum(graph: &[serde_json::Value], microphone: &str) -> (u32, bool) {
 #[must_use]
 pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
     let graph = graph_snapshot().unwrap_or_default();
-    let microphone = crate::services::echo::selected_source_name(&graph).unwrap_or_default();
+    let microphone = crate::services::microphone::selected_source_name(&graph).unwrap_or_default();
     build_report(
         settings,
         model,

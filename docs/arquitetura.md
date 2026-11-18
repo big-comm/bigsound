@@ -262,15 +262,16 @@ com processos e ajustes próprios:
                         output-filter, contrato 1)
                                   │ ~/.config/biglinux-microphone
                                   │   settings.json, *.args
-                                  ├──► capture e microphone em bigsound-devices
-                                  ▼    (o filtro dentro de cada microfone)
+                                  ├──► capture, microphone e echo-cancel em
+                                  │    bigsound-devices (o filtro dentro de
+                                  ▼    cada microfone e o cancelador de eco)
           systemctl --user start/stop das unidades do filtro
                                   │
-     biglinux-microphone-pwloader (um processo por módulo do PipeWire)
-       -aec: echo-cancel          -output: filter-chain de output-biglinux
-     biglinux-microphone-cli agc (-agc) e watch-route (-route), sob pedido
+     biglinux-microphone-pwloader -output: filter-chain de output-biglinux
+     biglinux-microphone-cli agc (-agc), sob pedido
 
- WirePlumber + biglinux/echo-cancel-routing.lua
+ WirePlumber + bigsound/processing.lua (carrega o cancelador de eco)
+              + biglinux/echo-cancel-routing.lua
               + biglinux/output-filter-not-default.lua
 ```
 
@@ -283,19 +284,31 @@ com processos e ajustes próprios:
   `biglinux-microphone-cli set` se aplica no mesmo comando, que depois
   publica as entradas dos microfones (veja "O filtro dentro dos
   microfones").
-- **Cada cadeia roda num `biglinux-microphone-pwloader`**, um cliente do
-  PipeWire que carrega um módulo (`filter-chain`, `echo-cancel`) com os
-  argumentos que o comando escreveu em
-  `~/.config/biglinux-microphone`. Um plugin que falha derruba só a sua
-  unidade, e o `StartLimitBurst` dela segura um laço de reinícios.
+- **O filtro de saída roda num `biglinux-microphone-pwloader`**, um
+  cliente do PipeWire que carrega o `filter-chain` com os argumentos que o
+  comando escreveu em `~/.config/biglinux-microphone`. Um plugin que falha
+  derruba só a sua unidade, e o `StartLimitBurst` dela segura um laço de
+  reinícios.
+- **O cancelador de eco roda dentro do WirePlumber.** O comando publica a
+  entrada `echo-cancel` (o modo e as opções experimentais do GTCRN), e o
+  `processing.lua` carrega o `libpipewire-module-echo-cancel` como
+  `LocalModule` quando o modo é `on`, ou `auto` com uma saída que o
+  microfone ouve: não com fones ou headset, pelo form factor ou pela porta
+  da saída em uso. Ele captura o microfone padrão como filtro inteligente
+  (`filter.smart.target`) e recarrega quando a saída, a porta ou o
+  microfone mudam, depois de 500 ms sem mudança. Uma falha do GTCRN
+  derruba o WirePlumber, que reinicia pela unidade dele; o canário conta
+  cada carga e marca `fault.spa_aec_gtcrn` depois de duas que não rodaram
+  5 s, e com a marca o cancelador não carrega. O `processing.lua` diz em
+  `canceller`, nos metadados `bigsound`, se o cancelador está carregado e
+  por quê.
 - **A política do WirePlumber** liga a captura do cancelador ao microfone
-  de que o `echo-cancel-source` é o filtro inteligente
-  (`filter.smart.target`, que o comando escreve com o microfone escolhido),
-  prende a referência do cancelador a uma saída física e não deixa o filtro
-  de saída `output-biglinux` virar a saída padrão. Enquanto o cancelador
-  roda, quem grava desse microfone grava do `echo-cancel-source`, e o
-  `processing.lua` põe o grafo do microfone no conversor dele, depois do
-  cancelamento: um grafo por microfone, num nó só.
+  de que o `echo-cancel-source` é o filtro inteligente, prende a referência
+  do cancelador a uma saída física e não deixa o filtro de saída
+  `output-biglinux` virar a saída padrão. Enquanto o cancelador roda, quem
+  grava desse microfone grava do `echo-cancel-source`, e o `processing.lua`
+  põe o grafo do microfone no conversor dele, depois do cancelamento: um
+  grafo por microfone, num nó só.
 - **A janela Filtrar ruídos** é Python com GTK4 e libadwaita, instalada em
   `/usr/lib/biglinux-microphone` fora do `site-packages` da versão do
   Python, e lê e muda tudo pelo `biglinux-microphone-cli`. A janela e o

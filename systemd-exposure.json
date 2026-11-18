@@ -1,9 +1,7 @@
 {
   "bigsound-faults.service": 1.9,
   "bigsound-sync.service": 2.0,
-  "biglinux-microphone-aec.service": 4.7,
   "biglinux-microphone-agc.service": 1.9,
   "biglinux-microphone-output.service": 4.7,
-  "biglinux-microphone-route.service": 1.9,
   "biglinux-microphone.service": 1.9
 }

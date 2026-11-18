@@ -267,12 +267,13 @@ fn default_metadata_change_triggers_rescan() {
 
 #[test]
 fn aec_module_runs_mono_with_stereo_to_mono_downmix() {
-    // The mic is mono and libspa-aec-webrtc expects ref and capture
+    // The mic is mono and the canceller expects ref and capture
     // channel counts to match. Keeping the AEC mono lets PipeWire's
     // audioconvert downmix the stereo physical sink monitor (FL+FR)
     // before it reaches the canceller, so both speaker channels are
     // averaged into the reference instead of one side being dropped.
-    let conf = read_to_string("src/pipeline/echo_cancel.rs").unwrap();
+    let conf = read_to_string("../../configs/wireplumber/80-bigsound.conf.in").unwrap();
+    let conf = conf.split_once("\nbigsound.echo-cancel = {").unwrap().1;
     assert!(conf.contains("audio.channels = 1"));
     assert!(conf.contains("audio.position = [ MONO ]"));
 }

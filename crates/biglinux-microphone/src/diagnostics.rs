@@ -28,8 +28,9 @@ fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
 }
 
 use crate::config::{AppSettings, NoiseModel};
+use bigsound_core::metadata::Canceller;
 use crate::pipeline;
-use crate::services::pipewire::{AEC_UNIT, OUTPUT_UNIT, has_capture_consumer};
+use crate::services::pipewire::{OUTPUT_UNIT, has_capture_consumer};
 
 const SC4_MONO_PLUGIN: &str = "/usr/lib/ladspa/sc4m_1916.so";
 const SWH_GATE_PLUGIN: &str = "/usr/lib/ladspa/gate_1410.so";
@@ -67,7 +68,7 @@ pub fn doctor() -> ExitCode {
     check_graph_nodes(&mut report, &settings);
     check_graph_transport(&mut report, &settings);
     check_live_controls(&mut report, &settings);
-    check_echo_cancel(&mut report, &settings);
+    check_echo_cancel(&mut report);
     check_wireplumber_script(&mut report);
     print_unit_state(&settings);
 
@@ -134,11 +135,6 @@ fn check_runtime_daemons(report: &mut Report) {
 
 fn check_systemd_units(report: &mut Report) {
     report.check(
-        "biglinux-microphone-aec.service unit",
-        unit_known(AEC_UNIT),
-        "systemctl --user cat biglinux-microphone-aec.service",
-    );
-    report.check(
         "biglinux-microphone-output.service unit",
         unit_known(OUTPUT_UNIT),
         "systemctl --user cat biglinux-microphone-output.service",
@@ -154,40 +150,44 @@ fn check_generated_configs(report: &mut Report) {
     );
 }
 
-/// AEC is opt-in: when the user has enabled it, the standalone unit is
-/// expected to be active and `echo-cancel-source` should be visible in
-/// the graph. When disabled, neither check applies — silently skip
-/// instead of failing.
-fn check_echo_cancel(report: &mut Report, settings: &AppSettings) {
-    if !settings.echo_cancel.enabled {
-        println!("[skip] echo-cancel: AEC is disabled in settings");
+/// The canceller is BigSound's WirePlumber script's: whether it is loaded,
+/// and why not, is what the script tells in `canceller`. A canceller left
+/// out by the mode or the output is skipped; one refused by a fault, or
+/// that did not load, fails, and so does a loaded one whose source or
+/// reference is missing.
+fn check_echo_cancel(report: &mut Report) {
+    let told = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
+        .ok()
+        .flatten()
+        .and_then(|runtime| Canceller::told(&runtime));
+    let Some(told) = told else {
+        report.check(
+            "echo canceller told by WirePlumber",
+            false,
+            "pw-metadata -n bigsound 0 canceller",
+        );
         return;
-    }
-    let ec_path = pipeline::echo_cancel_conf_path();
-    report.check(
-        "echo-cancel conf written",
-        ec_path.exists(),
-        &ec_path.display().to_string(),
-    );
-    // A stale conf left behind by an older version (e.g. one that shipped the
-    // removed WebRTC engine) would keep a different canceller active despite the
-    // current setting (review DIAG-02). We ship a single engine, so the conf must
-    // declare exactly it.
-    if let Ok(bytes) = read_bounded(&ec_path, 64 * 1024) {
-        let requested = pipeline::AEC_LIBRARY;
-        match aec_backend_in_conf(&String::from_utf8_lossy(&bytes)) {
-            Some(active) => report.check(
-                "AEC backend matches the requested engine",
-                active == requested,
-                &format!("requested {requested}, conf loads {active}"),
+    };
+    match (told.loaded, told.reason.as_str()) {
+        (false, "fault") => report.check(
+            "echo canceller not refused by a fault",
+            false,
+            &format!(
+                "{} marked failed: bigsound reset-faults",
+                told.fault.as_deref().unwrap_or("a plugin")
             ),
-            None => report.check(
-                "AEC backend declared in conf",
-                false,
-                "no library.name found in the echo-cancel conf",
-            ),
-        }
+        ),
+        (false, "failed") => report.check(
+            "echo canceller loads",
+            false,
+            "WirePlumber could not load libpipewire-module-echo-cancel: journalctl --user -u wireplumber",
+        ),
+        (false, reason) => println!("[skip] echo-cancel: not loaded ({reason})"),
+        (true, _) => check_loaded_canceller(report),
     }
+}
+
+fn check_loaded_canceller(report: &mut Report) {
     let graph_dump = crate::services::pipewire::graph_nodes_dump();
     report.check(
         "echo-cancel-source node visible",
@@ -224,21 +224,6 @@ fn check_echo_cancel(report: &mut Report, settings: &AppSettings) {
             "pw-link -l | grep -A1 echo-cancel-sink",
         ),
     }
-}
-
-/// The `library.name` the written echo-cancel conf will load — i.e. the backend
-/// that is actually active. Differs from the requested backend when a stale conf
-/// was not regenerated after switching engines (review DIAG-02).
-fn aec_backend_in_conf(conf: &str) -> Option<String> {
-    conf.lines()
-        .filter_map(|line| line.split_once("library.name"))
-        .find_map(|(_, rest)| {
-            rest.trim_start()
-                .trim_start_matches('=')
-                .split_whitespace()
-                .next()
-        })
-        .map(str::to_owned)
 }
 
 /// What the graph says about the canceller's reference signal.
@@ -349,7 +334,7 @@ fn check_graph_nodes(report: &mut Report, settings: &AppSettings) {
     if pipeline::capture::filter_wanted(&settings.runtime_settings()) {
         let microphone = crate::services::pipewire::graph_snapshot()
             .ok()
-            .and_then(|graph| crate::services::echo::selected_source_name(&graph));
+            .and_then(|graph| crate::services::microphone::selected_source_name(&graph));
         report.check(
             "microphone in use plays the filters",
             microphone
@@ -449,14 +434,9 @@ fn check_live_controls(report: &mut Report, settings: &AppSettings) {
 
 fn print_unit_state(settings: &AppSettings) {
     println!();
-    let aec_state = unit_active_state(AEC_UNIT);
     let out_state = unit_active_state(OUTPUT_UNIT);
-    println!("biglinux-microphone-aec.service ...... {aec_state}");
     println!("biglinux-microphone-output.service ... {out_state}");
 
-    if settings.echo_cancel.enabled && aec_state != "active" {
-        dump_journal(AEC_UNIT);
-    }
     if settings.output_filter.requested && out_state != "active" {
         dump_journal(OUTPUT_UNIT);
     }
@@ -535,18 +515,7 @@ fn dump_journal(unit: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{AecReference, aec_backend_in_conf, aec_reference_state};
-
-    #[test]
-    fn aec_backend_in_conf_reads_the_loaded_library() {
-        let conf = "aec.args = {\n    library.name = aec/libspa-aec-gtcrn\n    foo = 1\n}\n";
-        assert_eq!(
-            aec_backend_in_conf(conf).as_deref(),
-            Some("aec/libspa-aec-gtcrn")
-        );
-        // No declaration → None, so the doctor reports the conf as incomplete.
-        assert_eq!(aec_backend_in_conf("aec.method = webrtc\n"), None);
-    }
+    use super::{AecReference, aec_reference_state};
 
     const MONITOR_LINKED: &str = "\
 alsa_output.pci-0000_00_1f.3.analog-stereo:monitor_FL

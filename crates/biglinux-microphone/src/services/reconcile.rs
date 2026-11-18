@@ -3,14 +3,14 @@
 //! Call on a worker while holding SettingsLock. Unknown graph state is not
 //! absence. A failed controls-only write must not destroy an existing endpoint;
 //! leave the desired configuration pending and report the failure instead.
-//! The microphones' graphs are BigSound's script's, from the entries
-//! [`super::mirror`] publishes: no unit here runs them.
-use std::collections::{BTreeMap, HashSet};
+//! The microphones' graphs and the echo canceller are BigSound's script's,
+//! from the entries [`super::mirror`] publishes: no unit here runs them.
+use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use bigsound_core::metadata::Capturing;
+use bigsound_core::metadata::{Canceller, Capturing, Entries};
 use serde_json::Value;
 
 use super::pipewire::{self, LiveOutcome, UpdateTargets};
@@ -20,14 +20,12 @@ use crate::pipeline::{self, capture};
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Observed {
     pub output_present: bool,
-    pub aec_present: bool,
 }
 
 impl Observed {
     fn wanted(settings: &AppSettings) -> Self {
         Self {
             output_present: settings.output_filter.requested,
-            aec_present: settings.echo_cancel.enabled,
         }
     }
 }
@@ -39,14 +37,14 @@ pub fn observe() -> io::Result<Observed> {
 /// Configuration and observed endpoints are separate: an idle source is ready
 /// for a client, whereas a saved switch alone says nothing about the graph.
 /// What the microphone in use holds is what BigSound's script tells in
-/// `capturing`, unknown while it cannot be read.
+/// `capturing`, and the echo canceller what it tells in `canceller`; both
+/// unknown while they cannot be read.
 pub fn status(settings: &AppSettings) -> Value {
     let graph = pipewire::graph_snapshot();
-    let capturing = bigsound_core::sound::read_runtime(super::mirror::IDENTITY)
+    let runtime = bigsound_core::sound::read_runtime(super::mirror::IDENTITY)
         .ok()
-        .flatten()
-        .map(|runtime| Capturing::told(&runtime));
-    status_from_graph(settings, graph.as_deref().ok(), capturing.as_ref())
+        .flatten();
+    status_from_graph(settings, graph.as_deref().ok(), runtime.as_ref())
 }
 
 /// The control whose value tells whether the denoiser in a graph attenuates.
@@ -55,8 +53,10 @@ const ATTENUATION: &str = "voice:Attenuation Limit (dB)";
 fn status_from_graph(
     settings: &AppSettings,
     graph: Option<&[Value]>,
-    capturing: Option<&BTreeMap<String, Capturing>>,
+    told: Option<&Entries>,
 ) -> Value {
+    let capturing = told.map(Capturing::told);
+    let canceller = told.and_then(Canceller::told);
     let runtime = settings.runtime_settings();
     let observed = graph.map(from_graph).unwrap_or_default();
     let node = |name: &str| {
@@ -67,12 +67,12 @@ fn status_from_graph(
         let node = nodes.next();
         if nodes.next().is_none() { node } else { None }
     };
-    let microphone = graph.and_then(crate::services::echo::selected_source_name);
+    let microphone = graph.and_then(crate::services::microphone::selected_source_name);
     let source = microphone.as_deref().and_then(node);
     let props = source.map(|node| &node["info"]["props"]);
     let told = microphone
         .as_deref()
-        .zip(capturing)
+        .zip(capturing.as_ref())
         .and_then(|(name, capturing)| super::mirror::capturing_of(capturing, name));
     let filtered = told.is_some_and(|told| told.graph == capture::VOICE_GRAPH);
     // A converter reports its graph's controls while it runs: one that
@@ -97,7 +97,10 @@ fn status_from_graph(
         "audio_available": graph.is_some(),
         "mic_running": filtered,
         "output_running": observed.output_present,
-        "aec_running": observed.aec_present,
+        "aec_running": canceller.as_ref().is_some_and(|told| told.loaded),
+        "canceller": canceller.map(|told| serde_json::json!({
+            "loaded": told.loaded, "reason": told.reason, "fault": told.fault,
+        })),
         "mic_state": source.and_then(|node| node["info"]["state"].as_str()),
         "mic_serial": props.and_then(|props| props["object.serial"].as_u64()
             .map(|serial| serial.to_string())
@@ -163,7 +166,6 @@ fn from_graph(graph: &[Value]) -> Observed {
     Observed {
         output_present: nodes.contains(pipeline::OUTPUT_NODE_NAME)
             && nodes.contains(pipeline::OUTPUT_CAPTURE_NODE_NAME),
-        aec_present: nodes.contains(pipeline::EC_SOURCE_NAME),
     }
 }
 
@@ -201,34 +203,17 @@ fn action(
 struct Changes {
     output: bool,
     output_topology: bool,
-    /// The canceller's arguments changed: its settings, or the microphone
-    /// it captures and is the smart filter of.
-    canceller: bool,
     force: bool,
 }
 
 impl Changes {
-    fn between(
-        previous: Option<&AppSettings>,
-        settings: &AppSettings,
-        canceller_args: bool,
-        force: bool,
-    ) -> Self {
+    fn between(previous: Option<&AppSettings>, settings: &AppSettings, force: bool) -> Self {
         Self {
             // These are graph projections, not window/UI preferences.
             output: previous.is_none_or(|old| {
                 pipeline::build_output_conf_for(old) != pipeline::build_output_conf_for(settings)
             }),
             output_topology: output_topology_changed(previous, settings),
-            canceller: canceller_args
-                || previous.is_some_and(|old| {
-                    old.echo_cancel.gtcrn_async_delay != settings.echo_cancel.gtcrn_async_delay
-                        || old.echo_cancel.gtcrn_track_delay
-                            != settings.echo_cancel.gtcrn_track_delay
-                        || old.echo_cancel.gtcrn_hb_guard != settings.echo_cancel.gtcrn_hb_guard
-                        || old.echo_cancel.gtcrn_reference_bypass
-                            != settings.echo_cancel.gtcrn_reference_bypass
-                }),
             force: force || previous.is_some_and(|old| old.runtime != settings.runtime),
         }
     }
@@ -243,49 +228,26 @@ impl Changes {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Plan {
-    aec: Action,
-    output: Action,
-}
-
-impl Plan {
-    fn new(
-        settings: &AppSettings,
-        previous: Option<&AppSettings>,
-        observed: Observed,
-        changes: Changes,
-        live: LiveOutcome,
-    ) -> Self {
-        Self {
-            aec: action(
-                settings.echo_cancel.enabled,
-                observed.aec_present,
-                previous.is_some_and(|s| s.echo_cancel.enabled),
-                changes.canceller,
-                changes.force,
-                true,
-            ),
-            // Streams moved into the sink stay only while the sink does, so a
-            // running output takes a new graph as a reload, except in a repair.
-            output: match action(
-                settings.output_filter.requested,
-                observed.output_present,
-                previous.is_some_and(|s| s.output_filter.requested),
-                changes.output_topology && changes.output,
-                changes.force,
-                live.output_pushed || !changes.output,
-            ) {
-                Action::Restart if observed.output_present && !changes.force => Action::Reload,
-                output => output,
-            },
-        }
-    }
-
-    fn changed(self) -> bool {
-        [self.aec, self.output]
-            .iter()
-            .any(|step| *step != Action::Keep)
+/// What the output loader needs. Streams moved into the sink stay only
+/// while the sink does, so a running output takes a new graph as a reload,
+/// except in a repair.
+fn plan(
+    settings: &AppSettings,
+    previous: Option<&AppSettings>,
+    observed: Observed,
+    changes: Changes,
+    live: LiveOutcome,
+) -> Action {
+    match action(
+        settings.output_filter.requested,
+        observed.output_present,
+        previous.is_some_and(|s| s.output_filter.requested),
+        changes.output_topology && changes.output,
+        changes.force,
+        live.output_pushed || !changes.output,
+    ) {
+        Action::Restart if observed.output_present && !changes.force => Action::Reload,
+        output => output,
     }
 }
 
@@ -304,13 +266,6 @@ fn live_update_pending(targets: UpdateTargets, observed: Observed, live: LiveOut
     targets.output && observed.output_present && !live.output_pushed
 }
 
-/// The arguments of the loaders, with the canceller the smart filter of the
-/// microphone `graph` selects; whether the canceller's changed.
-fn write_args(settings: &AppSettings, graph: &[Value]) -> io::Result<bool> {
-    let microphone = crate::services::echo::selected_source_name(graph);
-    pipeline::apply(settings, microphone.as_deref())
-}
-
 pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
     let settings = settings.runtime_settings();
     let previous: Option<AppSettings> = std::fs::read(baseline_path())
@@ -318,15 +273,9 @@ pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
     // A failed observation cannot justify stopping a graph that may still be
     // carrying a call. Desired args are persisted, but not marked applied.
-    let graph = match pipewire::graph_snapshot() {
-        Ok(graph) => graph,
-        Err(error) => {
-            pipeline::apply(&settings, None)?;
-            return Err(error);
-        }
-    };
-    let canceller_args = write_args(&settings, &graph)?;
-    let changes = Changes::between(previous.as_ref(), &settings, canceller_args, force);
+    pipeline::apply(&settings)?;
+    let graph = pipewire::graph_snapshot()?;
+    let changes = Changes::between(previous.as_ref(), &settings, force);
     let observed = from_graph(&graph);
     let targets = changes.live_targets(&settings);
     let report = pipewire::apply_live_to_graph(&settings, &graph, targets);
@@ -344,20 +293,20 @@ pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
             format!("Audio settings pending; the output was not restarted: {detail}"),
         ));
     }
-    let plan = Plan::new(
+    let output = plan(
         &settings,
         previous.as_ref(),
         observed,
         changes,
         report.pushed,
     );
-    let result = execute_plan(plan, Observed::wanted(&settings), &mut NativeBackend);
+    let result = execute_plan(output, Observed::wanted(&settings));
     if let Err(error) = result {
         let mut causes = report.failures;
         causes.push(error.to_string());
         return Err(io::Error::other(causes.join("; ")));
     }
-    reconcile_feature_daemons(&settings);
+    reconcile_level_daemon(&settings);
     let bytes = serde_json::to_vec(&settings).map_err(io::Error::other)?;
     let path = baseline_path();
     if !std::fs::read(&path).is_ok_and(|existing| existing == bytes) {
@@ -366,114 +315,44 @@ pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
     Ok(())
 }
 
-/// Run the two feature daemons exactly while their feature is on.
+/// Run the level daemon exactly while it has something to do: it exists
+/// for devices whose owner drew a window by speaking close and far.
 ///
-/// Neither is part of the audio path, so failing to start one is not a reason to
+/// It is not part of the audio path, so failing to start it is not a reason to
 /// report the settings as unapplied — the filters the user asked for are already
 /// running by this point. It is logged and left for the next reconcile.
-///
-/// Route watching is pointless in `Never`: every graph event would be parsed to
-/// reach a decision that is always "do nothing".
-fn reconcile_feature_daemons(settings: &AppSettings) {
-    use crate::config::EchoMode;
-    for (unit, wanted) in [
-        // The level daemon exists for devices whose owner drew a window by
-        // speaking close and far. With no such device there is nothing for it to
-        // stay resident for.
-        (
-            pipewire::AGC_UNIT,
-            settings
-                .mic_calibration
-                .devices
-                .values()
-                .any(|d| d.window().is_some()),
-        ),
-        (
-            pipewire::ROUTE_UNIT,
-            settings.echo_cancel.mode != EchoMode::Never,
-        ),
-    ] {
-        if let Err(error) = pipewire::set_unit_running(unit, wanted) {
-            log::warn!(
-                "{unit} could not be {}: {error}",
-                if wanted { "started" } else { "stopped" }
-            );
-        }
+fn reconcile_level_daemon(settings: &AppSettings) {
+    let unit = pipewire::AGC_UNIT;
+    let wanted = settings
+        .mic_calibration
+        .devices
+        .values()
+        .any(|d| d.window().is_some());
+    if let Err(error) = pipewire::set_unit_running(unit, wanted) {
+        log::warn!(
+            "{unit} could not be {}: {error}",
+            if wanted { "started" } else { "stopped" }
+        );
     }
 }
 
-/// Restart the canceller after a route change, under the same lock as settings
-/// updates, with its arguments written again: the microphone it captures and
-/// is the smart filter of is part of the route.
-pub fn reprime_aec() -> io::Result<()> {
-    let _guard = crate::config::storage::SettingsLock::acquire()?;
-    let settings = AppSettings::load_strict()?.runtime_settings();
-    if !settings.echo_cancel.enabled {
-        return Ok(());
+/// Carry out `action` on the output loader, then wait for the graph to show
+/// `wanted`.
+fn execute_plan(action: Action, wanted: Observed) -> io::Result<()> {
+    let done = match action {
+        Action::Keep => return Ok(()),
+        Action::Restart => pipewire::restart_output_service(),
+        Action::Reload => reload_output_chain(),
+        Action::Stop => pipewire::stop_output_service(),
     }
-    write_args(&settings, &pipewire::graph_snapshot()?)?;
-    execute_plan(
-        Plan {
-            aec: Action::Restart,
-            output: Action::Keep,
-        },
-        Observed::wanted(&settings),
-        &mut NativeBackend,
-    )
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Chain {
-    Aec,
-    Output,
-}
-
-trait Backend {
-    fn service(&mut self, chain: Chain, action: Action) -> io::Result<()>;
-    fn wait_state(&mut self, wanted: Observed) -> io::Result<()>;
-}
-
-struct NativeBackend;
-
-impl Backend for NativeBackend {
-    fn service(&mut self, chain: Chain, action: Action) -> io::Result<()> {
-        match (chain, action) {
-            (_, Action::Keep) => Ok(()),
-            (Chain::Aec, Action::Restart | Action::Reload) => pipewire::restart_aec_service(),
-            (Chain::Aec, Action::Stop) => pipewire::stop_aec_service(),
-            (Chain::Output, Action::Restart) => pipewire::restart_output_service(),
-            (Chain::Output, Action::Reload) => reload_output_chain(),
-            (Chain::Output, Action::Stop) => pipewire::stop_output_service(),
-        }
-    }
-    fn wait_state(&mut self, wanted: Observed) -> io::Result<()> {
-        wait_for(
-            |state| state == wanted,
-            "audio services did not reach the requested state",
-        )
-    }
-}
-
-/// Each chain is independent: the output does not wait for the canceller.
-fn execute_plan(plan: Plan, wanted: Observed, backend: &mut impl Backend) -> io::Result<()> {
-    let mut failures = Vec::new();
-    for (chain, action, label) in [
-        (Chain::Aec, plan.aec, "echo cancellation"),
-        (Chain::Output, plan.output, "output"),
-    ] {
-        if let Err(error) = backend.service(chain, action) {
-            failures.push(format!("{label}: {error}"));
-        }
-    }
-    if plan.changed()
-        && let Err(error) = backend.wait_state(wanted)
-    {
-        failures.push(error.to_string());
-    }
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(io::Error::other(failures.join("; ")))
+    .map_err(|error| io::Error::other(format!("output: {error}")));
+    let waited = wait_for(
+        |state| state == wanted,
+        "audio services did not reach the requested state",
+    );
+    match (done, waited) {
+        (Ok(()), result) | (result, Ok(())) => result,
+        (Err(done), Err(waited)) => Err(io::Error::other(format!("{done}; {waited}"))),
     }
 }
 
@@ -568,21 +447,31 @@ mod tests {
         ]
     }
 
-    fn told(graph: &str, model: Option<&str>) -> BTreeMap<String, Capturing> {
-        BTreeMap::from([(
-            format!("{MICROPHONE}::analog-input-mic"),
-            Capturing {
-                graph: graph.into(),
-                model: model.map(str::to_owned),
-                fault: None,
-            },
-        )])
+    /// What BigSound's script tells: the microphone plays `graph` of
+    /// `model`, and the canceller, when given.
+    fn told(graph: &str, model: Option<&str>, canceller: Option<Value>) -> Entries {
+        let mut capturing = serde_json::json!({ "graph": graph });
+        if let Some(model) = model {
+            capturing["model"] = model.into();
+        }
+        let key = format!("{MICROPHONE}::analog-input-mic");
+        let mut entries = Entries::from([(
+            bigsound_core::metadata::CAPTURING.to_owned(),
+            serde_json::json!({ key: capturing }).to_string(),
+        )]);
+        if let Some(canceller) = canceller {
+            entries.insert(
+                bigsound_core::metadata::CANCELLER.to_owned(),
+                canceller.to_string(),
+            );
+        }
+        entries
     }
 
     #[test]
     fn status_reports_what_the_microphone_holds() {
         let settings = AppSettings::default();
-        let voice = told(capture::VOICE_GRAPH, Some("dfn3"));
+        let voice = told(capture::VOICE_GRAPH, Some("dfn3"), None);
         let ready = status_from_graph(&settings, Some(&graph_with(Some(30.0))), Some(&voice));
         assert_eq!(ready["mic_running"], true);
         assert_eq!(ready["effective_model"], 11);
@@ -600,7 +489,7 @@ mod tests {
         off.gate.enabled = true;
         let quiet = status_from_graph(&off, Some(&graph_with(Some(0.0))), Some(&voice));
         assert_eq!(quiet["denoising"], false);
-        let original = told(bigsound_core::metadata::ORIGINAL_GRAPH, None);
+        let original = told(bigsound_core::metadata::ORIGINAL_GRAPH, None, None);
         let unfiltered = status_from_graph(&settings, Some(&graph_with(None)), Some(&original));
         assert_eq!(unfiltered["mic_running"], false);
         assert!(unfiltered["denoising"].is_null());
@@ -624,13 +513,38 @@ mod tests {
                 "params": {"Props": [{"params": [ATTENUATION, 0.0]}]}
             }}),
         );
-        let voice = told(capture::VOICE_GRAPH, Some("dfn3"));
+        let voice = told(capture::VOICE_GRAPH, Some("dfn3"), None);
         assert!(status_from_graph(&settings, Some(&graph), Some(&voice))["denoising"].is_null());
         graph[2]["info"]["params"]["Props"][0]["params"][1] = 30.0.into();
         assert_eq!(
             status_from_graph(&settings, Some(&graph), Some(&voice))["denoising"],
             true
         );
+    }
+
+    /// Whether the canceller runs, and why, is what BigSound's script tells
+    /// in `canceller`; nothing told is not running.
+    #[test]
+    fn status_reports_what_the_canceller_tells() {
+        let settings = AppSettings::default();
+        let graph = graph_with(None);
+        let status = |canceller| {
+            let told = told(capture::VOICE_GRAPH, Some("dfn3"), canceller);
+            status_from_graph(&settings, Some(&graph), Some(&told))
+        };
+        let loaded = status(Some(serde_json::json!({"loaded": true, "reason": "speakers"})));
+        assert_eq!(loaded["aec_running"], true);
+        assert_eq!(
+            loaded["canceller"],
+            serde_json::json!({"loaded": true, "reason": "speakers", "fault": null})
+        );
+        let refused = serde_json::json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"});
+        let faulted = status(Some(refused.clone()));
+        assert_eq!(faulted["aec_running"], false);
+        assert_eq!(faulted["canceller"], refused);
+        let untold = status(None);
+        assert_eq!(untold["aec_running"], false);
+        assert!(untold["canceller"].is_null());
     }
 
     #[test]
@@ -686,15 +600,15 @@ mod tests {
         for change in changes {
             let mut now = before.clone();
             change(&mut now);
-            let changes = Changes::between(Some(&before), &now, false, false);
-            let plan = Plan::new(
+            let changes = Changes::between(Some(&before), &now, false);
+            let output = plan(
                 &now,
                 Some(&before),
                 Observed::wanted(&before),
                 changes,
                 LiveOutcome::default(),
             );
-            assert!(!plan.changed(), "{now:?}");
+            assert_eq!(output, Action::Keep, "{now:?}");
         }
     }
 
@@ -712,67 +626,36 @@ mod tests {
         for change in changes {
             let mut now = before.clone();
             change(&mut now);
-            let plan = |observed, force| {
-                let changes = Changes::between(Some(&before), &now, false, force);
-                Plan::new(
+            let output = |observed, force| {
+                let changes = Changes::between(Some(&before), &now, force);
+                plan(
                     &now,
                     Some(&before),
                     observed,
                     changes,
                     LiveOutcome::default(),
                 )
-                .output
             };
-            assert_eq!(plan(Observed::wanted(&before), false), Action::Reload);
-            assert_eq!(plan(Observed::wanted(&before), true), Action::Restart);
-            assert_eq!(plan(Observed::default(), false), Action::Restart);
+            assert_eq!(output(Observed::wanted(&before), false), Action::Reload);
+            assert_eq!(output(Observed::wanted(&before), true), Action::Restart);
+            assert_eq!(output(Observed::default(), false), Action::Restart);
         }
-    }
-
-    /// A GTCRN experiment, or another microphone for the canceller to
-    /// capture, restarts the canceller alone.
-    #[test]
-    fn canceller_changes_restart_only_the_canceller() {
-        let before = AppSettings::default();
-        let mut experiment = before.clone();
-        experiment.echo_cancel.gtcrn_track_delay = !before.echo_cancel.gtcrn_track_delay;
-        for (now, args) in [(&experiment, false), (&before, true)] {
-            let changes = Changes::between(Some(&before), now, args, false);
-            let plan = Plan::new(
-                now,
-                Some(&before),
-                Observed::wanted(&before),
-                changes,
-                LiveOutcome::default(),
-            );
-            assert_eq!(plan.aec, Action::Restart);
-            assert_eq!(plan.output, Action::Keep);
-        }
-        let changes = Changes::between(Some(&before), &before, false, false);
-        let plan = Plan::new(
-            &before,
-            Some(&before),
-            Observed::wanted(&before),
-            changes,
-            LiveOutcome::default(),
-        );
-        assert_eq!(plan.aec, Action::Keep);
     }
 
     #[test]
     fn forced_repair_does_not_depend_on_live_updates() {
         let mut settings = AppSettings::default();
-        settings.echo_cancel.enabled = true;
-        let changes = Changes::between(Some(&settings), &settings, false, true);
+        settings.output_filter.requested = true;
+        let changes = Changes::between(Some(&settings), &settings, true);
         assert!(!changes.live_targets(&settings).output);
-        let plan = Plan::new(
+        let output = plan(
             &settings,
             Some(&settings),
             Observed::wanted(&settings),
             changes,
             LiveOutcome::default(),
         );
-        assert_eq!(plan.aec, Action::Restart);
+        assert_eq!(output, Action::Restart);
     }
 
     #[test]
@@ -781,7 +664,7 @@ mod tests {
         before.output_filter.requested = true;
         let mut now = before.clone();
         now.output_filter.noise_reduction.strength = 0.23;
-        let changes = Changes::between(Some(&before), &now, false, false);
+        let changes = Changes::between(Some(&before), &now, false);
         assert!(live_update_pending(
             changes.live_targets(&now),
             Observed::wanted(&now),
@@ -790,14 +673,13 @@ mod tests {
         // A missing sink must still be repairable.
         let observed = Observed {
             output_present: false,
-            ..Observed::wanted(&now)
         };
         assert!(!live_update_pending(
             changes.live_targets(&now),
             observed,
             LiveOutcome::default()
         ));
-        let forced = Changes::between(Some(&before), &now, false, true);
+        let forced = Changes::between(Some(&before), &now, true);
         assert!(!live_update_pending(
             forced.live_targets(&now),
             Observed::wanted(&now),
@@ -818,81 +700,41 @@ mod tests {
         let mut now = before.clone();
         now.window.width += 100;
         now.ui.show_advanced = !now.ui.show_advanced;
-        let changes = Changes::between(Some(&before), &now, false, false);
+        let changes = Changes::between(Some(&before), &now, false);
         assert!(!changes.live_targets(&now).output);
-        let plan = Plan::new(
+        let output = plan(
             &now,
             Some(&before),
             Observed::wanted(&now),
             changes,
             LiveOutcome::default(),
         );
-        assert!(!plan.changed());
+        assert_eq!(output, Action::Keep);
     }
 
     #[test]
     fn a_missing_endpoint_is_recovered_even_without_a_setting_change() {
         let mut settings = AppSettings::default();
-        settings.echo_cancel.enabled = true;
-        let changes = Changes::between(Some(&settings), &settings, false, false);
-        let plan = Plan::new(
+        settings.output_filter.requested = true;
+        let changes = Changes::between(Some(&settings), &settings, false);
+        let output = plan(
             &settings,
             Some(&settings),
             Observed::default(),
             changes,
             LiveOutcome::default(),
         );
-        assert_eq!(plan.aec, Action::Restart);
-    }
-
-    #[derive(Default)]
-    struct FakeBackend {
-        calls: Vec<(Chain, Action)>,
-        fail_aec: bool,
-    }
-    impl Backend for FakeBackend {
-        fn service(&mut self, chain: Chain, action: Action) -> io::Result<()> {
-            self.calls.push((chain, action));
-            if chain == Chain::Aec && self.fail_aec {
-                Err(io::Error::other("injected AEC failure"))
-            } else {
-                Ok(())
-            }
-        }
-        fn wait_state(&mut self, _: Observed) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn aec_failure_does_not_block_the_other_chains() {
-        let mut backend = FakeBackend {
-            fail_aec: true,
-            ..Default::default()
-        };
-        let plan = Plan {
-            aec: Action::Restart,
-            output: Action::Restart,
-        };
-        assert!(execute_plan(plan, Observed::default(), &mut backend).is_err());
-        assert_eq!(
-            backend.calls,
-            [
-                (Chain::Aec, Action::Restart),
-                (Chain::Output, Action::Restart),
-            ]
-        );
+        assert_eq!(output, Action::Restart);
     }
 
     #[test]
     fn suspended_nodes_exist_but_error_nodes_do_not_count_as_ready() {
-        let graph = serde_json::json!([
+        let mut graph = serde_json::json!([
             {"type":"PipeWire:Interface:Node","info":{"state":"suspended","props":{"node.name":"output-biglinux"}}},
-            {"type":"PipeWire:Interface:Node","info":{"state":"suspended","props":{"node.name":"output-biglinux-capture"}}},
-            {"type":"PipeWire:Interface:Node","info":{"state":"error","props":{"node.name":"echo-cancel-source"}}}
+            {"type":"PipeWire:Interface:Node","info":{"state":"suspended","props":{"node.name":"output-biglinux-capture"}}}
         ]);
-        let result = from_graph(graph.as_array().unwrap());
-        assert!(result.output_present);
-        assert!(!result.aec_present);
+        assert!(from_graph(graph.as_array().unwrap()).output_present);
+        graph[1]["info"]["state"] = "error".into();
+        assert!(!from_graph(graph.as_array().unwrap()).output_present);
     }
 }

@@ -19,9 +19,8 @@ pub(crate) use live::{
     output_params, unknown_controls_for,
 };
 pub use module::{
-    AEC_UNIT, AGC_UNIT, OUTPUT_UNIT, ROUTE_UNIT, reload_output_service, restart_aec_service,
-    restart_output_service, set_unit_running, start_aec_service, start_output_service,
-    stop_aec_service, stop_output_service,
+    AGC_UNIT, OUTPUT_UNIT, reload_output_service, restart_output_service, set_unit_running,
+    start_output_service, stop_output_service,
 };
 pub use sources::{
     Source, chain_has_consumer, has_capture_consumer, link_dump, preview_quantum,

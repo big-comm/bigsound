@@ -12,7 +12,7 @@ pub mod loopback;
 pub mod pipewire;
 pub mod system_audio;
 
-pub mod echo;
+pub mod microphone;
 
 /// The microphones' entries published into BigSound's mirror.
 pub mod mirror;

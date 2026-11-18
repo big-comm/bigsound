@@ -63,7 +63,9 @@ checks that other players bypass it, that the sink never becomes the default,
 that live controls and 26 chain reloads keep the player in it and that
 stopping it returns the player to the speakers. It reloads the chain with
 SIGHUP, as the unit's `ExecReload` does, since no systemd runs there. It needs the speech-enhancement-native,
-GTCRN-AEC and SWH plugins installed, so CI does not run it.
+GTCRN-AEC and SWH plugins installed, so CI does not run it. Its echo canceller
+and microphone chain loaders predate the canceller WirePlumber loads and the
+filter inside each microphone; `scripts/test-capture.py` covers both.
 
 ## Release acceptance
 

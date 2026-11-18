@@ -45,7 +45,6 @@ fn help_subcommand_lists_known_commands() {
     for cmd in [
         "settings",
         "output-conf",
-        "aec-conf",
         "apply",
         "remove",
         "live-update",

@@ -15,6 +15,9 @@ retired=(
     pipewire.service.wants/biglinux-microphone-mic.service
     default.target.wants/biglinux-microphone-call-source.service
     pipewire.service.wants/biglinux-microphone-call-source.service
+    pipewire.service.wants/biglinux-microphone-aec.service
+    default.target.wants/biglinux-microphone-aec.service
+    default.target.wants/biglinux-microphone-route.service
 )
 kept=(
     pipewire.service.wants/biglinux-microphone-output.service
@@ -52,7 +55,7 @@ if [[ $(find "$etc" | sort) != "$before" ]]; then
     echo 'a second upgrade changed the links' >&2
     exit 1
 fi
-if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *biglinux-microphone-@(mic|call-source)* ]]; then
+if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *biglinux-microphone-@(mic|call-source|aec|route)* ]]; then
     echo 'systemctl was asked about a unit with no file' >&2
     exit 1
 fi
