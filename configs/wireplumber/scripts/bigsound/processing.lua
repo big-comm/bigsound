@@ -93,7 +93,8 @@
 --   capture       = <entry>
 --   capture.<key> = <entry>
 --   <entry> = { "graph": "voice" | "original", "model": <model>,
---               "params": { "<node>:<control>": <value>, ... } }
+--               "params": { "<node>:<control>": <value>, ... },
+--               "canceller": { "<node>:<control>": <value>, ... } }
 --
 -- The microphone app writes these from its settings, under the lock of
 -- BigSound's files. "voice" loads the section's graph of the model (its
@@ -114,7 +115,8 @@
 -- is the smart filter of the microphone it captures (filter.smart.target
 -- names it): every recorder of that microphone records from the canceller.
 -- That microphone's graph then goes into the canceller's converter, after
--- the echo is taken out, and its own converter holds none; `capturing`
+-- the echo is taken out, with the entry's "canceller" controls over its
+-- "params", and its own converter holds none; `capturing`
 -- tells of it under the microphone's key. Once the canceller goes, the
 -- graph comes back to the microphone. One graph per microphone, on one
 -- node.
@@ -792,7 +794,13 @@ local function apply_microphone (key)
   if refused [key] then
     model, text = nil, nil
   end
-  hold (holder, model, text, params_of (entry))
+  local params = params_of (entry)
+  if holder ~= key and entry then
+    for name, value in pairs (params_of ({ params = entry.canceller })) do
+      params [name] = value
+    end
+  end
+  hold (holder, model, text, params)
   -- A plugin that crashes in the canceller ends the canceller's loader, not
   -- PipeWire: the canary is for the microphone's own converter.
   if holder == key and held [key] and nodes [key].proxy:get_state () ~= "suspended" then

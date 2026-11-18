@@ -194,6 +194,7 @@ fn writes_bring_mirror_in_line() {
         [
             (MICROPHONE_SWITCH, true),
             (EVERY_MICROPHONE, true),
+            (ECHO_CANCEL, true),
             ("capture.alsa_input.usb::analog-input-mic", false),
         ]
     );
@@ -290,17 +291,48 @@ fn controls(text: &str) -> BTreeMap<String, f64> {
     found
 }
 
-/// With the canceller upstream the denoiser's gate is capped at -20 dB,
-/// gentler, so it stops over-suppressing double-talk.
+/// After the canceller the denoiser's gate holds at most -20 dB, gentler,
+/// so it stops over-suppressing double-talk; alone it keeps the quiet-pauses
+/// value, -10 dB with the voice gate on and -4 dB at the deepest silence.
 #[test]
-fn snr_gate_is_gentler_with_the_canceller() {
+fn snr_gate_is_gentler_after_the_canceller() {
+    for (voice_gate, depth, alone) in [(true, 0, -10.0), (false, 100, -4.0)] {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.voice_gate = voice_gate;
+        settings.noise_reduction.silence_depth = depth;
+        let entry = every_microphone(&settings);
+        assert_eq!(param(&entry, MIN_SNR_GATE), alone, "{depth}");
+        assert_eq!(entry["canceller"], json!({ MIN_SNR_GATE: -20.0 }), "{depth}");
+    }
+    let mut dpdfnet = AppSettings::default();
+    dpdfnet.noise_reduction.model = crate::config::NoiseModel::Dpdfnet;
+    assert_eq!(every_microphone(&dpdfnet)["canceller"], json!({}));
+}
+
+/// The canceller is asked the saved mode, `off` while the master switch is
+/// off whatever the mode, and each experimental switch as saved.
+#[test]
+fn echo_request_follows_mode_and_master_switch() {
+    let rows = [
+        (EchoMode::Automatic, false, "auto"),
+        (EchoMode::Always, false, "on"),
+        (EchoMode::Never, false, "off"),
+        (EchoMode::Always, true, "off"),
+    ];
+    for (mode, bypass, word) in rows {
+        let mut settings = AppSettings::default();
+        settings.echo_cancel.mode = mode;
+        settings.mic_bypass = bypass;
+        assert_eq!(echo_request(&settings)["mode"], word, "{mode:?} {bypass}");
+    }
     let mut settings = AppSettings::default();
-    settings.echo_cancel.enabled = false;
-    let standalone = params(&settings)["voice:Min SNR gate (dB)"];
-    assert_eq!(standalone, settings.noise_reduction.min_snr_gate_db());
-    settings.echo_cancel.enabled = true;
-    let with_canceller = params(&settings)["voice:Min SNR gate (dB)"];
-    assert!(with_canceller <= -20.0 && with_canceller <= standalone);
+    settings.echo_cancel.gtcrn_track_delay = true;
+    settings.echo_cancel.gtcrn_reference_bypass = true;
+    assert_eq!(
+        echo_request(&settings),
+        json!({ "mode": "auto", "async_delay": false, "track_delay": true,
+                "hb_guard": false, "reference_bypass": true })
+    );
 }
 
 /// The master switch clears every reason for microphone processing, the
