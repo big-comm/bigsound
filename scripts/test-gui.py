@@ -1100,15 +1100,10 @@ def set_text(name, text):
     assert editable.set_text_contents(text), name
 
 
-def window_changes(gui, work):
-    """The window changes BigSound as the
-    command does: a slider drag reaches the speakers' entry in the mirror
-    at once and the files once it rests, one revision for the whole drag;
-    a preset is saved and played, renamed and deleted; processing turns off
-    and on; a change the command makes shows in the window. The files and
-    pw-dump's bigsound-devices are the oracle. Returns the captures."""
-    cli, view = gui.cli, gui.view
-    view('processing-view')
+def drag_bass(gui, work):
+    """Drag the bass slider, on the processing page, to 37: the mirror and
+    the speakers' Props follow at once, the files once it rests, with one
+    revision for the whole drag. Prints how long the last step took."""
     wait_for(lambda: sensitive('Grave', 'slider'), 'the bass slider')
     start_revision = int(mirror(gui)[0].get('revision', 0))
     bass = accessible('Grave', 'slider').get_value_iface()
@@ -1125,11 +1120,15 @@ def window_changes(gui, work):
     in_props = time.monotonic() - started
     wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .37, 'the drag in the files')
     assert int(mirror(gui)[0]['revision']) == start_revision + 1, ('one write for the drag', mirror(gui)[0])
-    assert float(cli('get', 'bigbass:mix')) == .37
+    assert float(gui.cli('get', 'bigbass:mix')) == .37
     print(json.dumps({'drag_last_step': {'mirror_s': round(in_mirror, 3), 'props_s': round(in_props, 3)}}),
           flush=True)
 
-    # A preset of the settings in use, saved and played.
+
+def preset_journey(gui, work):
+    """A preset of the settings in use, saved and played, renamed, then
+    deleted. Returns the capture of the page with it playing."""
+    cli = gui.cli
     press('Salvar como preset…', 'button')
     set_text('Nome do preset', 'Meu teste')
     press('Salvar', 'button')
@@ -1137,7 +1136,7 @@ def window_changes(gui, work):
              and files(work)['speakers'].get('profile') == 'Meu teste'
              and mirror(gui)[1].get('chosen') is True, 'the preset saved and played')
     assert 'profile: Meu teste' in cli('status')
-    captures = [gui.shot('processing-preset')]
+    capture = gui.shot('processing-preset')
     press('Opções de Meu teste', 'toggle button')
     press('Renomear…', 'button')
     set_text('Nome do preset', 'Meu som')
@@ -1151,6 +1150,20 @@ def window_changes(gui, work):
     press('Excluir', 'button')
     wait_for(lambda: not files(work)['presets'] and int(mirror(gui)[0]['revision']) > revision, 'the preset deleted')
     assert 'Meu som' not in cli('profile', 'list').splitlines()
+    return capture
+
+
+def window_changes(gui, work):
+    """The window changes BigSound as the
+    command does: a slider drag reaches the speakers' entry in the mirror
+    at once and the files once it rests, one revision for the whole drag;
+    a preset is saved and played, renamed and deleted; processing turns off
+    and on; a change the command makes shows in the window. The files and
+    pw-dump's bigsound-devices are the oracle. Returns the captures."""
+    cli = gui.cli
+    gui.view('processing-view')
+    drag_bass(gui, work)
+    captures = [preset_journey(gui, work)]
 
     # Another optimization, chosen in the window: the device plays one the
     # person chose, so Escolher shows.
