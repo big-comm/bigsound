@@ -40,8 +40,7 @@ pub struct NoiseReductionConfig {
     /// How readily the gate's detector hears a voice, 1..=5 (3 = normal).
     pub voice_sensitivity: u8,
     /// How hard the plugin's silence expander ducks the residual floor in pauses,
-    /// in dB (0 = off). The plugin caps it by the attenuation limit. Variable
-    /// because the low-latency model leaves a louder residual than the light one.
+    /// in dB (0 = off). The plugin caps it by the attenuation limit.
     pub silence_depth: u8,
     /// Optional independent LSNR gate calibration. None preserves the legacy
     /// depth mapping; this is an SNR estimate, NOT a speech probability.
@@ -294,7 +293,7 @@ pub const SILENCE_DEPTH_DEFAULT: u8 = 30;
 pub const SILENCE_DEPTH_MAX: u8 = 40;
 
 /// Per-frequency silence-floor curve: number of anchors and their exact DFN plugin
-/// port names (must match `dfn3-ladspa`/`dfn3ll-ladspa` `PN_A0..PN_A9`). A value
+/// port names (must match `dfn3-ladspa` `PN_A0..PN_A9`). A value
 /// at or below the sentinel means "off" for that anchor; `None` sends all sentinel.
 pub const SILENCE_ANCHORS: usize = 10;
 pub const SILENCE_ANCHOR_SENTINEL: f64 = -200.0;
@@ -717,7 +716,6 @@ mod tests {
         // Half strength: -10 * log2(1 - 0.5 * (1 - 2^(-full/10))), to 0.1 dB.
         for (model, full, half) in [
             (NoiseModel::Dfn3, 30.0, 8.3),
-            (NoiseModel::Dfn3Ll, 30.0, 8.3),
             (NoiseModel::Dpdfnet, 48.0, 9.5),
         ] {
             assert_eq!(model.attenuation_db(0.0), 0.0);

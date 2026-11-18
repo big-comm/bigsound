@@ -8,13 +8,16 @@
 //! fault stands, sent through `org.freedesktop.Notifications` on the
 //! session bus, and skipped while the window is open, which shows the
 //! failure itself: the window is a `GApplication` and owns its application
-//! id on the bus while it runs. Its default action opens the window.
+//! id on the bus while it runs. Its default action opens the window; its
+//! Try again action removes every mark, as `bigsound reset-faults` does,
+//! and withdraws it.
 //!
-//! The process lives while a fault of a running process stands: it removes
-//! the files of processes that are gone, withdraws the notification once
-//! no module fails, and exits. The path unit starts it again when the
-//! folder holds a file once more, a check systemd makes again when this
-//! exits, so a fault that comes as it exits is not lost.
+//! The process lives while a fault of a running process stands, or its
+//! notification does, since the marks it made keep the graphs out after
+//! the failed instances are gone: it removes the files of processes that
+//! are gone, and exits once neither stands. The path unit starts it again
+//! when the folder holds a file once more, a check systemd makes again
+//! when this exits, so a fault that comes as it exits is not lost.
 //!
 //! The text comes from the window's catalog (`bigsound.mo`, domain
 //! `bigsound`), by msgids the window already uses, so the command ships no
@@ -42,6 +45,11 @@ const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 const TEXT_DOMAIN: &str = "bigsound";
 /// The notification's summary: the window's page that shows the failure.
 const SUMMARY: &str = "Sound quality";
+/// The label of its action that removes the marks: the window's button
+/// that does the same.
+const TRY_AGAIN: &str = "Try again";
+/// The key of that action.
+const RESET_ACTION: &str = "reset-faults";
 /// Its body: the window's own sentence for a failure it cannot pin on one
 /// module and one device. A fault file names neither the device nor, once
 /// several modules fail, one module the sentence could start with.
@@ -82,6 +90,16 @@ unsafe fn init_i18n() {
     }
 }
 
+/// What wakes the loop of [`run`].
+enum Event {
+    /// A fault file came or went.
+    Folder,
+    /// The person chose Try again on the notification on screen.
+    TryAgain,
+    /// The notification on screen was closed.
+    Closed,
+}
+
 /// The modules told about, kept while their fault stands.
 #[derive(Default)]
 struct Told(Vec<String>);
@@ -102,8 +120,8 @@ impl Told {
 }
 
 /// Mark each failed plugin and tell the desktop about each module that
-/// fails while a fault stands, then withdraw the notification and return.
-/// Its PipeWire connections are made as `identity`.
+/// fails while a fault stands; return once no fault and no notification
+/// stands. Its PipeWire connections are made as `identity`.
 ///
 /// # Errors
 ///
@@ -112,8 +130,9 @@ pub fn run(identity: Identity) -> Result<()> {
     let dir = faults::dir().context("no XDG_RUNTIME_DIR, so no fault files to watch")?;
     // SAFETY: no thread is spawned before this line.
     unsafe { init_i18n() };
+    let (events_to, events) = mpsc::channel();
     // Watched before the first reading, so no change goes unseen.
-    let changes = watch(&dir)?;
+    watch(&dir, events_to.clone())?;
     let conn =
         zbus::block_on(zbus::Connection::session()).context("connecting to the session bus")?;
     // The id of the notification on screen, 0 for none.
@@ -124,7 +143,7 @@ pub fn run(identity: Identity) -> Result<()> {
         std::thread::Builder::new()
             .name("bigsound-clicks".into())
             .spawn(move || {
-                if let Err(e) = zbus::block_on(open_window_on_click(&conn, &shown)) {
+                if let Err(e) = zbus::block_on(follow_notification(&conn, &shown, &events_to)) {
                     eprintln!("bigsound: a click on a notification opens nothing: {e}");
                 }
             })
@@ -134,24 +153,42 @@ pub fn run(identity: Identity) -> Result<()> {
     let mut marked = Vec::new();
     loop {
         let labels = faults::read(&dir);
+        // A plugin whose files are gone is marked again when it fails again.
+        marked.retain(|label| labels.contains(label));
         mark(identity, &labels, &mut marked);
         let failed = faults::modules(&labels);
         let newly = told.newly(&failed);
-        if failed.is_empty() {
-            let id = shown.swap(0, Ordering::AcqRel);
-            if id != 0 {
-                if let Err(e) = zbus::block_on(close(&conn, id)) {
-                    eprintln!("bigsound: withdrawing the failure notification: {e}");
-                }
-            }
+        if failed.is_empty() && shown.load(Ordering::Acquire) == 0 {
             return Ok(());
         }
         if !newly.is_empty() {
             tell(&conn, &shown, &newly);
         }
-        changes
+        let event = events
             .recv()
             .with_context(|| format!("the watch on {} ended", dir.display()))?;
+        if let Event::TryAgain = event {
+            try_again(identity, &conn, &shown);
+            // What still fails is marked and told again.
+            marked.clear();
+            told = Told::default();
+        }
+    }
+}
+
+/// Remove every mark, then withdraw the notification; a reset that fails
+/// is told on stderr and leaves the notification standing.
+fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) {
+    let reset = Sound::connect(identity).and_then(|mut sound| faults::reset(&mut sound));
+    if let Err(e) = reset {
+        eprintln!("bigsound: removing the fault marks: {e}");
+        return;
+    }
+    let id = shown.swap(0, Ordering::AcqRel);
+    if id != 0 {
+        if let Err(e) = zbus::block_on(close(conn, id)) {
+            eprintln!("bigsound: withdrawing the failure notification: {e}");
+        }
     }
 }
 
@@ -189,9 +226,9 @@ fn tell(conn: &zbus::Connection, shown: &AtomicU32, newly: &[String]) {
     }
 }
 
-/// A message on the returned channel whenever a fault file in `dir` comes
+/// Send [`Event::Folder`] to `events` whenever a fault file in `dir` comes
 /// or goes; the thread that sends them runs until the process ends.
-fn watch(dir: &Path) -> Result<mpsc::Receiver<()>> {
+fn watch(dir: &Path, events: mpsc::Sender<Event>) -> Result<()> {
     use std::io::Read;
     use std::os::fd::FromRawFd;
     use std::os::unix::ffi::OsStrExt;
@@ -203,30 +240,29 @@ fn watch(dir: &Path) -> Result<mpsc::Receiver<()>> {
         return Err(std::io::Error::last_os_error()).context("inotify_init1");
     }
     // SAFETY: `fd` is a descriptor this process just opened and owns nowhere else.
-    let mut events = unsafe { std::fs::File::from_raw_fd(fd) };
+    let mut inotify = unsafe { std::fs::File::from_raw_fd(fd) };
     let mask = libc::IN_CLOSE_WRITE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_MOVED_FROM;
     // SAFETY: `fd` is open and `path` a NUL-terminated string.
     if unsafe { libc::inotify_add_watch(fd, path.as_ptr(), mask) } < 0 {
         return Err(std::io::Error::last_os_error())
             .with_context(|| format!("watching {}", dir.display()));
     }
-    let (changed, changes) = mpsc::channel();
     std::thread::Builder::new()
         .name("bigsound-faults".into())
         .spawn(move || {
             let mut buffer = [0_u8; 4096];
             loop {
-                if let Err(e) = events.read(&mut buffer) {
+                if let Err(e) = inotify.read(&mut buffer) {
                     eprintln!("bigsound: reading inotify events: {e}");
                     return;
                 }
-                if changed.send(()).is_err() {
+                if events.send(Event::Folder).is_err() {
                     return;
                 }
             }
         })
         .context("spawning the watch thread")?;
-    Ok(changes)
+    Ok(())
 }
 
 /// Whether the window runs: it owns its application id on the bus.
@@ -243,6 +279,7 @@ fn translated(msgid: &str) -> String {
 /// none); its id.
 async fn notify(conn: &zbus::Connection, replaces: u32) -> zbus::Result<u32> {
     let summary = translated(SUMMARY);
+    let try_again = translated(TRY_AGAIN);
     let hints = HashMap::from([("desktop-entry", Variant::from(APP_ID))]);
     let reply = conn
         .call_method(
@@ -256,7 +293,12 @@ async fn notify(conn: &zbus::Connection, replaces: u32) -> zbus::Result<u32> {
                 APP_ID,
                 summary.as_str(),
                 translated(BODY),
-                vec!["default", summary.as_str()],
+                vec![
+                    "default",
+                    summary.as_str(),
+                    RESET_ACTION,
+                    try_again.as_str(),
+                ],
                 hints,
                 -1_i32,
             ),
@@ -280,17 +322,26 @@ async fn close(conn: &zbus::Connection, id: u32) -> zbus::Result<()> {
 /// The longest activation token passed on; tokens are short ASCII strings.
 const TOKEN_LIMIT: usize = 256;
 
-/// Open the window when the person clicks the notification `shown` names,
-/// for as long as the connection lives. Any program on the session bus can
-/// send these signals, and the most it gets is the window opened.
-async fn open_window_on_click(conn: &zbus::Connection, shown: &AtomicU32) -> zbus::Result<()> {
-    use futures_core::Stream;
+/// The notification server's signals on `conn`.
+async fn server_signals(conn: &zbus::Connection) -> zbus::Result<zbus::MessageStream> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .interface(SERVER)
         .path(SERVER_PATH)
         .build()?;
-    let mut signals = zbus::MessageStream::for_match_rule(rule, conn, None).await?;
+    zbus::MessageStream::for_match_rule(rule, conn, None).await
+}
+
+/// Open the window when the person clicks the notification `shown` names,
+/// and send `events` its Try again and its closing; any program on the bus
+/// can send these signals, which do no more than the person can.
+async fn follow_notification(
+    conn: &zbus::Connection,
+    shown: &AtomicU32,
+    events: &mpsc::Sender<Event>,
+) -> zbus::Result<()> {
+    use futures_core::Stream;
+    let mut signals = server_signals(conn).await?;
     // The server sends it just before `ActionInvoked` (notification spec
     // 1.2), for the window to take the focus.
     let mut token: Option<String> = None;
@@ -312,19 +363,31 @@ async fn open_window_on_click(conn: &zbus::Connection, shown: &AtomicU32) -> zbu
                 }
             }
             "ActionInvoked" => {
-                if let Ok((id, action)) = signal.body().deserialize::<(u32, String)>() {
-                    if id != 0 && id == shown_id && action == "default" {
-                        // This thread only reads clicks: the run blocks it
-                        // for its bounded time.
-                        open_window(token.take());
-                    }
+                let Ok((id, action)) = signal.body().deserialize::<(u32, String)>() else {
+                    continue;
+                };
+                if id == 0 || id != shown_id {
+                    continue;
+                }
+                if action == "default" {
+                    // This thread only reads clicks: the run blocks it for
+                    // its bounded time.
+                    open_window(token.take());
+                } else if action == RESET_ACTION {
+                    // It fails only once `run` returned, as the process ends.
+                    let _ = events.send(Event::TryAgain);
                 }
             }
             "NotificationClosed" => {
                 if let Ok((id, _reason)) = signal.body().deserialize::<(u32, u32)>() {
                     // Dismissed or expired: nothing on screen to replace or
                     // withdraw any more.
-                    let _ = shown.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire);
+                    if shown
+                        .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
+                        .is_ok()
+                    {
+                        let _ = events.send(Event::Closed);
+                    }
                 }
             }
             _ => {}
@@ -391,7 +454,7 @@ mod tests {
     #[test]
     fn texts_in_the_catalog() {
         let catalog = include_str!("../../gtk-app/po/pt_BR.po");
-        for msgid in [SUMMARY, BODY] {
+        for msgid in [SUMMARY, BODY, TRY_AGAIN] {
             let entry = format!("msgid \"{msgid}\"\nmsgstr \"");
             let translated = catalog
                 .split_once(&entry)

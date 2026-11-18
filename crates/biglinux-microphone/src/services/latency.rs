@@ -58,10 +58,6 @@ fn model_delay(model: NoiseModel) -> (f64, &'static str) {
             1919.0,
             "native DFN3 W8A16 plugin, 1919 samples measured at 48 kHz; live build not verified",
         ),
-        NoiseModel::Dfn3Ll => (
-            959.0,
-            "native DFN3-LL W8A16 plugin, 959 samples measured at 48 kHz; live build not verified",
-        ),
         NoiseModel::Dpdfnet => (
             2880.0,
             "native DPDFNet-2 48 kHz HR plugin, 2880 samples declared and measured at 48 kHz; live build not verified",

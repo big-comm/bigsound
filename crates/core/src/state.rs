@@ -8,11 +8,13 @@
 use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
 use crate::controls::{depth, with_defaults, DEPTH};
 use crate::head_model::{Bundled, HeadModel};
-use crate::metadata::{choice_entry, entry_key, Caps, Entries, Listening, ORIGINAL_GRAPH};
+use crate::metadata::{
+    choice_entry, entry_key, Caps, Capturing, Entries, Listening, ORIGINAL_GRAPH,
+};
 use crate::profiles::{changes_from, load_profiles, Target};
 use crate::state_files::Files;
 use crate::{faults, heads, Error};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// What [`State`] is read from besides the graph.
 #[derive(Debug)]
@@ -150,6 +152,12 @@ pub struct State {
     pub faults: Vec<String>,
     /// The modules of `faults`.
     pub failed_modules: Vec<String>,
+    /// The label of the failed plugin that keeps BigSound's graph out of
+    /// the device in use until the person resets the faults.
+    pub device_fault: Option<String>,
+    /// What each ALSA microphone's converter holds, by its key, while the
+    /// `microphone` switch is on.
+    pub microphones: BTreeMap<String, Capturing>,
     /// Whether the device's limiter is on, and its ceiling, held within what
     /// its graph holds (see [`Caps::limiter`]).
     pub limiter: bool,
@@ -223,6 +231,14 @@ impl State {
             failed_modules: faults::modules(&reading.faults),
             faults: reading.faults.clone(),
             configuration_loaded: reading.runtime.is_some(),
+            device_fault: listening
+                .as_ref()
+                .and_then(|listening| listening.fault.clone()),
+            microphones: reading
+                .runtime
+                .as_ref()
+                .map(Capturing::told)
+                .unwrap_or_default(),
             profile: profile.name.clone(),
             profile_modified,
             chosen,

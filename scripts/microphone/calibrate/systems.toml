@@ -31,19 +31,6 @@ version = "deepfilternet-quantized-ladspa @ 0e9da54"
 origin = "BigLinux (ours)"
 
 [[system]]
-id = "dfn3ll_w8a16"
-label = "DFN3-LL W8A16"
-kind = "ladspa"
-so = "/usr/lib/ladspa/libdfn3ll_ladspa.so"
-plugin_label = "deep_filter_net3_ll_rs_mono"
-sample_rate = 48000
-backend = "Native Rust/SIMD"
-quantization = "W8A16"
-external_runtime = "None"
-version = "deepfilternet-quantized-ladspa @ 0e9da54"
-origin = "BigLinux (ours)"
-
-[[system]]
 id = "deepfilternet_upstream"
 label = "DeepFilterNet upstream"
 kind = "ladspa"

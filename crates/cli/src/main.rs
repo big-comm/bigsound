@@ -367,14 +367,8 @@ fn sync() -> Result<ExitCode> {
 /// `reset-faults`: remove every fault mark from the mirror, under the
 /// files' lock, and print the plugin of each.
 fn reset_faults() -> Result<()> {
-    let mut reset = Vec::new();
-    connect()?.change_mirror(|written| {
-        let writes = faults::reset_writes(written);
-        reset.extend(writes.iter().map(|(key, _)| key.clone()));
-        writes
-    })?;
-    for key in reset {
-        println!("{}", key.trim_start_matches(faults::MARK_PREFIX));
+    for label in faults::reset(&mut connect()?)? {
+        println!("{label}");
     }
     Ok(())
 }
@@ -396,6 +390,17 @@ fn print_status(state: &State) {
     }
     for fault in &state.faults {
         println!("{}", faults::describe(fault));
+    }
+    for (key, microphone) in &state.microphones {
+        let held = match (&microphone.fault, &microphone.model) {
+            (Some(label), _) => format!("no filters: {}", faults::describe_mark(label)),
+            (None, Some(model)) => format!("filtered, noise model {model}"),
+            (None, _) => "no filters (original)".to_owned(),
+        };
+        println!(
+            "microphone {}: {held}",
+            bigsound_core::state::printable(key)
+        );
     }
     if state.profile_modified {
         println!("profile: {} (adjusted)", state.profile);
@@ -430,6 +435,10 @@ fn print_status(state: &State) {
 
 /// Whether the processed device's graph has run, and its limiter.
 fn print_graph(state: &State) {
+    if let Some(label) = &state.device_fault {
+        println!("graph: kept out: {}", faults::describe_mark(label));
+        return;
+    }
     // A graph reports its controls once it has run.
     let graph = if state.profile == ORIGINAL && state.device_bluetooth {
         "the limiter alone (Som original keeps it on Bluetooth)"

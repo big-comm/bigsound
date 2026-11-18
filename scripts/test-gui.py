@@ -1208,6 +1208,53 @@ def refusal(gui, work):
     return captures
 
 
+def plugin_faults(gui):
+    """A plugin marked failed, as notify-faults marks it: the banner names
+    the module, for the speakers and for the microphone, and its Tentar de
+    novo removes the mark, after which the chain loads again. pw-dump's
+    bigsound-devices and BigSound's runtime metadata are the oracle.
+    Returns the captures."""
+    session, view, shot = gui.session, gui.view, gui.shot
+    view('processing-view')
+    chain = wait_for(lambda: loaded_graph(gui), 'the speakers\' chain')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'fault.big_loud', '1')
+    wait_for(lambda: session.metadata().get('listening', {}).get('fault') == 'big_loud', 'the chain kept out')
+    said = ('Proteção contra estouro falhou, então o dispositivo em uso toca sem o processamento do BigSound '
+            'até você tentar de novo.')
+    wait_for(lambda: accessible(said, 'label'), 'the banner names the module')
+    wait_for(lambda: accessible('Qualidade do som', 'list item').get_description() == 'Módulo falhou',
+             'the sidebar says a module failed')
+    # The banner slides in after its text is set.
+    time.sleep(1)
+    captures = [shot('fault-output')]
+    press('Tentar de novo', 'button')
+    wait_for(lambda: 'fault.big_loud' not in session.metadata('bigsound-devices'), 'Tentar de novo removed the mark')
+    wait_for(lambda: loaded_graph(gui) == chain and 'fault' not in session.metadata()['listening'],
+             'the chain back in the speakers')
+    wait_for(lambda: accessible(said, 'label') is None, 'the banner gone')
+
+    def microphone():
+        capturing = session.metadata().get('capturing') or {}
+        return next((value for key, value in capturing.items() if key.startswith(SOURCE)), None)
+
+    noise_filter = 'deep_filter_net3_rs_mono'
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', f'fault.{noise_filter}', '1')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    wait_for(lambda: microphone() == {'graph': 'original', 'fault': noise_filter}, 'the microphone kept unfiltered')
+    said = 'Filtro de ruído falhou, então o microfone grava sem os filtros até você tentar de novo.'
+    wait_for(lambda: accessible(said, 'label'), 'the banner names the microphone\'s module')
+    time.sleep(1)
+    captures.append(shot('fault-microphone'))
+    press('Tentar de novo', 'button')
+    wait_for(lambda: f'fault.{noise_filter}' not in session.metadata('bigsound-devices'),
+             'Tentar de novo removed the microphone\'s mark')
+    wait_for(lambda: microphone() == {'graph': 'voice', 'model': 'dfn3'}, 'the noise filter back in the microphone')
+    wait_for(lambda: accessible(said, 'label') is None, 'the microphone\'s banner gone')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
+    return captures
+
+
 def check_captures(gui, captures, app, work):
     """Every capture a distinct PNG of the size asked for, the app alive,
     and nothing critical in the app's log."""
@@ -1249,6 +1296,7 @@ def main(args):
             captures += depth_controls(gui)
             captures += window_changes(gui, work)
             captures += refusal(gui, work)
+            captures += plugin_faults(gui)
             captures += sofa_in_window(gui, work)
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             wheel_over_slider()

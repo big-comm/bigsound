@@ -39,6 +39,43 @@ pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[ser
             json!({"modules": state.failed_modules}),
         );
     }
+    check_microphones(report, state);
+}
+
+/// What each ALSA microphone's converter holds while BigSound's
+/// microphone switch is on: a problem when a failed plugin keeps its
+/// filters out.
+fn check_microphones(report: &mut Report, state: &State) {
+    const ID: &str = "microphone.capturing";
+    for (key, microphone) in &state.microphones {
+        let values = json!({
+            "microphone": key,
+            "graph": microphone.graph,
+            "model": microphone.model,
+            "fault": microphone.fault,
+        });
+        let key = printable(key);
+        match (&microphone.fault, &microphone.model) {
+            (Some(label), _) => report.problem(
+                ID,
+                &format!(
+                    "microphone {key}: records without filters: {}",
+                    bigsound_core::faults::describe_mark(label)
+                ),
+                values,
+            ),
+            (None, Some(model)) => report.ok(
+                ID,
+                &format!("microphone {key}: filtered, noise model {model}"),
+                values,
+            ),
+            (None, None) => report.ok(
+                ID,
+                &format!("microphone {key}: original sound, without filters"),
+                values,
+            ),
+        }
+    }
 }
 
 /// Whether WirePlumber runs BigSound's configuration and, when it does,
@@ -132,7 +169,16 @@ fn check_device(report: &mut Report, state: &State, dump: Option<&[serde_json::V
         return;
     }
     let name = format!("{} [{}]", state.device_description, state.device);
-    if state.profile == crate::ORIGINAL {
+    if let Some(label) = &state.device_fault {
+        report.problem(
+            "device.fault",
+            &format!(
+                "device {name}: plays without BigSound's graph: {}",
+                bigsound_core::faults::describe_mark(label)
+            ),
+            json!({"device": state.device, "plugin": label}),
+        );
+    } else if state.profile == crate::ORIGINAL {
         original_verdict(report, state, &name);
     } else {
         graph_verdict(report, state, &name, dump);
@@ -408,6 +454,60 @@ mod tests {
             assert_eq!(device["values"]["graph"], graph, "{device}");
             assert_eq!(device["values"]["device"], "alsa_output.card");
         }
+    }
+
+    /// A plugin mark that keeps the graph out of the device in use, even
+    /// one that has not played, is `device.fault`; each microphone is a
+    /// `microphone.capturing`, a problem while a mark keeps its filters out.
+    #[test]
+    fn fault_marks_reported() {
+        let mut state = healthy();
+        state.live = false;
+        state.device_fault = Some("big_loud".into());
+        state.microphones = serde_json::from_value(serde_json::json!({
+            "alsa_input.a::analog-input-mic": {"graph": "original", "fault": "deep_filter_net3_rs_mono"},
+            "alsa_input.b": {"graph": "voice", "model": "dfn3"},
+        }))
+        .unwrap();
+        let mut report = Report::new(true, None);
+        check_state(&mut report, &state, Some(&node("suspended")));
+        let json = report.to_json();
+        let checks: Vec<(&str, &str)> = json["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| {
+                (
+                    check["id"].as_str().unwrap(),
+                    check["status"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            checks,
+            [
+                ("wireplumber.configuration", "ok"),
+                ("device.fault", "problem"),
+                ("microphone.capturing", "problem"),
+                ("microphone.capturing", "ok"),
+            ]
+        );
+        assert_eq!(
+            json["checks"][1]["values"],
+            serde_json::json!({"device": "alsa_output.card", "plugin": "big_loud"})
+        );
+        assert_eq!(
+            json["checks"][2]["values"],
+            serde_json::json!({"microphone": "alsa_input.a::analog-input-mic",
+                "graph": "original", "model": null, "fault": "deep_filter_net3_rs_mono"})
+        );
+        assert!(
+            report.lines[2].contains("the noise filter")
+                && report.lines[2].contains("reset-faults"),
+            "{:?}",
+            report.lines
+        );
+        assert_eq!(json["checks"][3]["values"]["model"], "dfn3");
     }
 
     /// A pw-dump with two processed outputs whose `bigbass_l:mix` is

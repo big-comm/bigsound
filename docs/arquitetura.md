@@ -34,7 +34,7 @@ passa pela cadeia.
 
  $XDG_RUNTIME_DIR/bigsound/faults ──► bigsound-faults.path
                                       └► bigsound notify-faults
-                                         (notificação, enquanto há falha)
+                                         (notificação, enquanto há marca)
 ```
 
 - **WirePlumber** carrega o script `bigsound/processing.lua` e a
@@ -344,7 +344,8 @@ metadados `bigsound`, o que cada microfone tem.
 
 A linha de comando roda só enquanto faz o que pediram, e `bigsound sync`
 só a cada início do WirePlumber. `bigsound notify-faults` roda só enquanto
-uma falha de plugin dura, parado na espera do inotify. Fora disso, só o
+uma falha de plugin ou a notificação dela dura, parado na espera do inotify
+e do barramento. Fora disso, só o
 systemd observa a pasta de falhas. O script do WirePlumber reage às mudanças desses metadados,
 das rotas das placas e da saída padrão; o único temporizador dele é o dos
 passos dos ganhos da HRTF, que existe só enquanto eles mudam.
@@ -400,11 +401,12 @@ roda. A unidade `bigsound-faults.path` do systemd observa a pasta e, enquanto
 ela tem algum arquivo, mantém rodando `bigsound notify-faults`: ele apaga os
 arquivos de processos que já acabaram e, com a janela fechada (o nome
 `com.bigcommunity.BigSound` sem dono no barramento), manda uma notificação da
-área de trabalho por módulo que falha, uma vez enquanto a falha durar. Quando
-nenhuma falha resta, ele retira a notificação e termina; o systemd confere a
-pasta de novo nessa hora, então uma falha que chega enquanto ele termina o
-inicia outra vez. Clicar na notificação abre a janela pelo `systemd-run`, fora
-da unidade.
+área de trabalho por módulo que falha, uma vez enquanto a falha durar. A
+notificação fica enquanto a marca fica (veja abaixo): o botão **Tentar de
+novo** dela apaga as marcas e a retira. Quando não resta falha nem
+notificação, ele termina; o systemd confere a pasta de novo nessa hora, então
+uma falha que chega enquanto ele termina o inicia outra vez. Clicar na
+notificação abre a janela pelo `systemd-run`, fora da unidade.
 
 O `bigsound notify-faults` também marca o plugin que falhou em
 `bigsound-devices`, como `fault.<label>` (o label LADSPA do plugin, como
@@ -413,7 +415,8 @@ a marca existe, o `processing.lua` não carrega nenhum grafo com o plugin: uma
 saída toca em Som original (num Bluetooth, o limitador, se ele não for o
 plugin marcado), um microfone fica sem grafo, e `listening` e `capturing`
 dizem o plugin em `fault`. A marca fica até a pessoa rodar
-`bigsound reset-faults`. Um plugin que derruba o PipeWire não deixa arquivo;
+`bigsound reset-faults` ou usar **Tentar de novo**, na janela ou na
+notificação, que fazem a mesma mudança (`bigsound_core::faults::reset`). Um plugin que derruba o PipeWire não deixa arquivo;
 para ele, o script conta no estado `bigsound-canary` do WirePlumber, gravado
 na hora, cada vez que um microfone com o grafo sai de suspenso, e desconta 5
 segundos depois. Duas partidas seguidas que não chegaram aos 5 segundos marcam

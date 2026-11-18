@@ -168,6 +168,8 @@ entre versões:
 | `daemon.failed-modules` | Controles que não valem até o grafo carregar de novo (só aparece como problema) | `modules` |
 | `wireplumber.configuration` | O WirePlumber carregou a configuração do BigSound | nada |
 | `processing.state` | O processamento está desligado, ou ligado sem placa nem Bluetooth em uso | `enabled`, `device` (`null`) |
+| `device.fault` | Um plugin marcado como falho tira o grafo do dispositivo em uso até `bigsound reset-faults` (só aparece como problema, no lugar de `device.graph`) | `device`, `plugin` |
+| `microphone.capturing` | O que cada microfone ALSA grava enquanto o interruptor do microfone está ligado: problema quando um plugin marcado tira os filtros | `microphone` (a chave `<node.name>::<Route>`), `graph` (`voice` ou `original`), `model` (ou `null`), `fault` (o plugin, ou `null`) |
 | `device.graph` | O grafo do dispositivo em uso, e o de outro dispositivo processado quando difere da sua entrada | `device`, `description`, `profile`, `adjusted` e `graph`, veja abaixo; com `mismatched` e `unjudged`, também `controls`; com `unjudged`, também `automatic` e `picked` |
 | `device.measurement` | O `pw-top` mediu (só aparece como problema) | `error` |
 | `device.dropouts` | As falhas de som e a carga de cada dispositivo processado | `device`, `awake`, `format`, `dropouts`, `dropouts_during_check`, `load_percent` (os quatro últimos `null` sem medida) |

@@ -24,7 +24,7 @@
     </p>
     <p>Main features:</p>
     <ul>
-      <li>Neural noise reduction with three models: DFN3, DFN3-LL and DPDFNet.</li>
+      <li>Neural noise reduction with two models: DFN3 and DPDFNet.</li>
       <li>Silence gate and broadcast-style compressor tuned for voice.</li>
       <li>WebRTC acoustic echo cancellation (opt-in) for calls without headphones.</li>
       <li>Output filter that cleans every sound the system plays

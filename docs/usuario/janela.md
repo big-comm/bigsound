@@ -50,8 +50,12 @@ O cartão do topo diz o estado em uma palavra:
 - **Som original**: você escolheu Som original para o dispositivo em uso;
   uma linha diz "Sem ajustes neste aparelho, por sua escolha.".
 - **Desligado**: o som toca sem processamento.
-- **Sem processamento**: um módulo falhou e o som passa sem os ajustes. Uma
-  faixa no topo da página oferece **Recarregar**.
+- **Módulo falhou**: um plugin falhou e ficou marcado, então o dispositivo
+  em uso toca sem o processamento do BigSound. Uma faixa no topo da página
+  diz qual módulo e oferece **Tentar de novo**, que apaga a marca e carrega o
+  processamento de novo; se o plugin falhar outra vez, a marca volta. A
+  mesma faixa aparece quando um plugin marcado deixa um microfone sem os
+  filtros.
 
 Ao lado ficam o nome do dispositivo em uso e o interruptor que liga e
 desliga o processamento; clicar na palavra também o aciona.

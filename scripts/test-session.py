@@ -148,8 +148,14 @@ class Notifications:
 
     def click(self, notification, token):
         """What a desktop sends when the person clicks the notification."""
-        for signal, args in (('ActivationToken', (notification, token)), ('ActionInvoked', (notification, 'default'))):
-            self.bus.emit_signal(None, NOTIFICATIONS_PATH, NOTIFICATIONS, signal, self.glib.Variant('(us)', args))
+        self.emit('ActivationToken', notification, token)
+        self.emit('ActionInvoked', notification, 'default')
+
+    def emit(self, signal, notification, text):
+        """Send `signal` of the server about `notification`, with `text`: an
+        action's key, or a token."""
+        self.bus.emit_signal(None, NOTIFICATIONS_PATH, NOTIFICATIONS, signal,
+                             self.glib.Variant('(us)', (notification, text)))
 
     def counts(self):
         with self.lock:
@@ -675,8 +681,10 @@ def check_faults_path(s, manager):
 
 def check_fault_notification(s, manager, server, faults):
     """One notification per module that fails, from the notify-faults the
-    path unit starts; withdrawn once the fault ends, when it exits; none
-    while the window is open; a click opens the window."""
+    path unit starts; it stands while the mark does, after the failed
+    instances are gone, and its Try again removes the mark, withdraws it,
+    and lets notify-faults exit; none while the window is open; a click
+    opens the window."""
     first = manager.show('bigsound-faults.service', 'InvocationID')['InvocationID']
     loud = faults / f'{s.pipewire.pid}-7f00bb'
     loud.write_bytes(b'big_loud')
@@ -684,6 +692,8 @@ def check_fault_notification(s, manager, server, faults):
     assert manager.show('bigsound-faults.service', 'ActiveState')['ActiveState'] == 'active'
     app_name, replaces, icon, _summary, body, actions, hints, _timeout = server.sent[0]
     assert (app_name, replaces, icon, actions[0]) == ('BigSound', 0, APP_ID, 'default'), server.sent
+    # The test session runs in the C locale: the window's own words.
+    assert actions[2:] == ['reset-faults', 'Try again'], server.sent
     assert hints == {'desktop-entry': APP_ID} and body, server.sent
     # The same module failing in another graph while the fault stands, and
     # the file of a process that is gone: no second notification.
@@ -697,8 +707,15 @@ def check_fault_notification(s, manager, server, faults):
     asked = ('asked: --user --collect --quiet --setenv=XDG_ACTIVATION_TOKEN=token-for-the-window -- '
              + str(s.target / 'bigsound-app'))
     wait_for(lambda: asked in manager.log.read_text(errors='replace'), 'window opened')
+    wait_for(lambda: 'fault.big_loud' in s.metadata(DEVICES), 'the plugin marked')
+    # The failed instances go with their graph; the mark keeps the chain
+    # out, so the notification stands.
     loud.unlink()
     other.unlink()
+    assert not routing.holds_for(lambda: server.counts()[1], 0, 1.5), server.counts()
+    assert manager.show('bigsound-faults.service', 'ActiveState')['ActiveState'] == 'active'
+    server.emit('ActionInvoked', 1, 'reset-faults')
+    wait_for(lambda: 'fault.big_loud' not in s.metadata(DEVICES), 'Try again removed the mark')
     wait_for(lambda: server.counts()[1] == [1], 'notification withdrawn')
     wait_for(lambda: manager.ran('bigsound-faults.service', after=first), 'notify-faults exits')
     # With the window open, it shows the failure itself.
@@ -712,8 +729,9 @@ def check_fault_notification(s, manager, server, faults):
     server.own(APP_ID, release=True)
     wait_for(lambda: manager.ran('bigsound-faults.service', after=first), 'notify-faults exits again')
     print('Units: bigsound-faults.path starts notify-faults with a fault: one notification per failing module, '
-          'withdrawn when it ends, none with the window open, a click opens the window; the file of a process '
-          'that is gone removed, and notify-faults exits once no fault stands')
+          'standing with the mark, whose Try again removes the mark and withdraws it; none with the window open, '
+          'a click opens the window; the file of a process that is gone removed, and notify-faults exits once '
+          'no fault and no notification stands')
 
 
 def check_controls_and_depth(s):

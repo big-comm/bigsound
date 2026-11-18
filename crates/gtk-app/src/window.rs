@@ -817,10 +817,16 @@ impl Followers {
     }
 
     /// The sidebar's Qualidade do som: what processing does, and an
-    /// error icon while something keeps it from running or a module failed.
+    /// error icon while something keeps it from running or a module failed,
+    /// on an output or a microphone, which its page's banner explains.
     fn show_processing_item(&self, state: &State) {
         let running = Running::of(state);
-        let fault = running.blocked() || state.enabled && !state.failed_modules.is_empty();
+        let fault = running.blocked()
+            || state.enabled && !state.failed_modules.is_empty()
+            || state
+                .microphones
+                .values()
+                .any(|microphone| microphone.fault.is_some());
         self.processing_item.set_icon_name(Some(if fault {
             "dialog-error-symbolic"
         } else {

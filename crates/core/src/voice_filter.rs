@@ -43,7 +43,7 @@ pub struct Status {
     /// The sink and its chain are in the graph; `None` when the command
     /// line could not read the graph.
     pub running: Option<bool>,
-    /// `dfn3`, `dfn3-ll` or `dpdfnet`.
+    /// `dfn3` or `dpdfnet`.
     pub model: String,
     /// 0 to 100.
     pub intensity: u32,
@@ -199,8 +199,7 @@ pub fn settle(wanted: bool) -> Filter {
 
 /// The `set` arguments for filter setting `name` at `value`: `model`
 /// (`dfn3`, `dpdfnet`), `intensity` (0 to 100) or `channels` (`stereo`,
-/// `mono`). The contract also takes the `dfn3-ll` model, which BigSound
-/// does not offer.
+/// `mono`).
 ///
 /// # Errors
 ///
@@ -308,7 +307,6 @@ mod tests {
         assert!(setting("channels", "mono").is_ok());
         for (name, value) in [
             ("model", "rnnoise"),
-            ("model", "dfn3-ll"),
             ("intensity", "101"),
             ("intensity", "-1"),
             ("intensity", "50.5"),
