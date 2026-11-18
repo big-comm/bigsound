@@ -13,8 +13,6 @@ depends=(
     'libgcc'
     'glib2'
     'hicolor-icon-theme'
-    # pactl -f json
-    'libpulse>=16'
     # bigsound reads SOFA files and builds head models from them.
     'libmysofa'
     'fftw'
