@@ -535,13 +535,7 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
                 println!("{name}");
             }
         }
-        ProfileCmd::Show { name } => {
-            let profiles = load_profiles();
-            let profile = profiles
-                .get(&name)
-                .with_context(|| format!("no such profile '{name}'"))?;
-            println!("{}", serde_json::to_string_pretty(profile)?);
-        }
+        ProfileCmd::Show { name } => show_profile(&name)?,
         ProfileCmd::Apply { name } => {
             connect()?.change(|files, profiles, runtime| {
                 change::apply_profile(files, profiles, runtime, &name)
@@ -557,15 +551,7 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
                 .change(|files, profiles, _| change::rename_profile(files, profiles, &old, &new))?;
             println!("renamed user preset '{old}' to '{new}'");
         }
-        ProfileCmd::Import { file } => {
-            let opened =
-                File::open(&file).with_context(|| format!("opening {}", file.display()))?;
-            let json = read_preset_file(opened)?;
-            let profile = change::imported_profile(&json)?;
-            let name = connect()?
-                .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
-            println!("{name}");
-        }
+        ProfileCmd::Import { file } => import(&file)?,
         ProfileCmd::Export {
             name,
             preset_name,
@@ -590,6 +576,27 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
             println!("deleted user preset '{name}'");
         }
     }
+    Ok(())
+}
+
+/// Profile `name` as JSON.
+fn show_profile(name: &str) -> Result<()> {
+    let profiles = load_profiles();
+    let profile = profiles
+        .get(name)
+        .with_context(|| format!("no such profile '{name}'"))?;
+    println!("{}", serde_json::to_string_pretty(profile)?);
+    Ok(())
+}
+
+/// Store the preset in `file` as a user preset, and print the name it got.
+fn import(file: &Path) -> Result<()> {
+    let opened = File::open(file).with_context(|| format!("opening {}", file.display()))?;
+    let json = read_preset_file(opened)?;
+    let profile = change::imported_profile(&json)?;
+    let name =
+        connect()?.change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
+    println!("{name}");
     Ok(())
 }
 
