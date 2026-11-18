@@ -69,63 +69,9 @@ pub fn read_metadata(
         .map_err(|error| format!("roundtrip: {error}"))?;
     reading.borrow_mut().waiting_for = Some(first.seq());
 
-    let _registry_listener = registry
-        .add_listener_local()
-        .global({
-            let reading = reading.clone();
-            let registry = registry.clone();
-            let name = name.to_owned();
-            move |global| {
-                let named = global.type_ == pw::types::ObjectType::Metadata
-                    && global
-                        .props
-                        .is_some_and(|props| props.get("metadata.name") == Some(name.as_str()));
-                if named && reading.borrow().bound.is_none() {
-                    bind(&reading, &registry, global);
-                }
-            }
-        })
-        .register();
+    let _registry_listener = bind_when_named(&registry, &reading, name);
+    let _core_listener = end_after_entries(&core, &reading, &mainloop, first.seq());
     let timed_out = Rc::new(Cell::new(false));
-    let _core_listener = core
-        .add_listener_local()
-        .done({
-            let reading = reading.clone();
-            let core = core.clone();
-            let mainloop = mainloop.clone();
-            move |_id, seq| {
-                let mut reading = reading.borrow_mut();
-                if reading.waiting_for != Some(seq.seq()) {
-                    return;
-                }
-                // The registry has named every object: without this one there
-                // is nothing to read, with it one more roundtrip ends after
-                // its entries, the bind having held the client until then.
-                if reading.bound.is_none() || seq.seq() != first.seq() {
-                    reading.done = true;
-                    mainloop.quit();
-                    return;
-                }
-                match core.sync(0) {
-                    Ok(next) => reading.waiting_for = Some(next.seq()),
-                    Err(error) => {
-                        reading.failed = Some(format!("roundtrip: {error}"));
-                        mainloop.quit();
-                    }
-                }
-            }
-        })
-        .error({
-            let reading = reading.clone();
-            let mainloop = mainloop.clone();
-            move |id, _seq, res, message| {
-                if id == pw::sys::PW_ID_CORE {
-                    reading.borrow_mut().failed = Some(format!("{message} ({res})"));
-                    mainloop.quit();
-                }
-            }
-        })
-        .register();
     let timer = mainloop.loop_().add_timer({
         let mainloop = mainloop.clone();
         let timed_out = timed_out.clone();
@@ -150,6 +96,81 @@ pub fn read_metadata(
         ));
     }
     Ok(reading.bound.is_some().then_some(reading.entries))
+}
+
+/// Listen on `registry` for the metadata object called `name`, and bind the
+/// first one named.
+fn bind_when_named(
+    registry: &pw::registry::RegistryRc,
+    reading: &Rc<RefCell<Reading>>,
+    name: &str,
+) -> pw::registry::Listener {
+    registry
+        .add_listener_local()
+        .global({
+            let reading = reading.clone();
+            let registry = registry.clone();
+            let name = name.to_owned();
+            move |global| {
+                let named = global.type_ == pw::types::ObjectType::Metadata
+                    && global
+                        .props
+                        .is_some_and(|props| props.get("metadata.name") == Some(name.as_str()));
+                if named && reading.borrow().bound.is_none() {
+                    bind(&reading, &registry, global);
+                }
+            }
+        })
+        .register()
+}
+
+/// Quit `mainloop` once the roundtrip after the bind ends, or after the
+/// `first` roundtrip when the registry named no such object; a core error
+/// quits it too, recorded in `reading`.
+fn end_after_entries(
+    core: &pw::core::CoreRc,
+    reading: &Rc<RefCell<Reading>>,
+    mainloop: &pw::main_loop::MainLoopRc,
+    first: i32,
+) -> pw::core::Listener {
+    core.add_listener_local()
+        .done({
+            let reading = reading.clone();
+            let core = core.clone();
+            let mainloop = mainloop.clone();
+            move |_id, seq| {
+                let mut reading = reading.borrow_mut();
+                if reading.waiting_for != Some(seq.seq()) {
+                    return;
+                }
+                // The registry has named every object: without this one there
+                // is nothing to read, with it one more roundtrip ends after
+                // its entries, the bind having held the client until then.
+                if reading.bound.is_none() || seq.seq() != first {
+                    reading.done = true;
+                    mainloop.quit();
+                    return;
+                }
+                match core.sync(0) {
+                    Ok(next) => reading.waiting_for = Some(next.seq()),
+                    Err(error) => {
+                        reading.failed = Some(format!("roundtrip: {error}"));
+                        mainloop.quit();
+                    }
+                }
+            }
+        })
+        .error({
+            let reading = reading.clone();
+            let mainloop = mainloop.clone();
+            move |id, _seq, res, message| {
+                if id == pw::sys::PW_ID_CORE {
+                    reading.borrow_mut().failed = Some(format!("{message} ({res})"));
+                    mainloop.quit();
+                }
+            }
+        })
+        .register()
 }
 
 /// Bind `global`, the object to read, and keep its subject-0 entries.
