@@ -12,6 +12,9 @@ repository.workspace = true
 anyhow.workspace = true
 bigsound-audio = { path = "../audio" }
 bigsound-core = { path = "../core" }
+# The microphone app's renderer of the microphones' entries, which `sync`
+# publishes at each start of WirePlumber.
+biglinux-microphone = { path = "../biglinux-microphone" }
 clap.workspace = true
 # Reading the notification server's signals off a zbus stream.
 futures-core = "0.3"

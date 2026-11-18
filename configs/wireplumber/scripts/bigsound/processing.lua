@@ -86,18 +86,23 @@
 -- The microphones have a switch of their own: while the `microphone`
 -- entry is "1", every ALSA microphone gets a graph of the
 -- "bigsound.capture-graphs" section in its converter, then the controls
--- of its entry, keyed like an output's by its node.name and Route:
+-- of its entry, keyed like an output's by its node.name and Route, or of
+-- the `capture` entry every microphone without one of its own plays:
 --
 --   microphone    = "1"
---   capture.<key> = { "graph": "voice" | "original", "model": <model>,
---                     "params": { "<node>:<control>": <value>, ... } }
+--   capture       = <entry>
+--   capture.<key> = <entry>
+--   <entry> = { "graph": "voice" | "original", "model": <model>,
+--               "params": { "<node>:<control>": <value>, ... } }
 --
--- "voice" loads the section's graph of the model (its "default" for none
--- or one unknown here) for the microphone's channels: one, or two mixed
--- down, filtered once and copied back to both. "original", and a
--- microphone of other channels, get no graph. A microphone without an
--- entry plays the graph of the last rule of "bigsound.capture-rules" that
--- matches it, else "voice" with the controls of its text. While the switch
+-- The microphone app writes these from its settings, under the lock of
+-- BigSound's files. "voice" loads the section's graph of the model (its
+-- "default" for none or one unknown here) for the microphone's channels:
+-- one, or two mixed down, filtered once and copied back to both.
+-- "original", and a microphone of other channels, get no graph. A
+-- microphone without an entry of its own plays the graph of the last rule
+-- of "bigsound.capture-rules" that matches it, else the graph of
+-- `capture`, else "voice" with the controls of its text. While the switch
 -- is off no microphone's converter is touched, except to take out a graph
 -- this script loaded. The "bigsound" metadata tells what each holds, and
 -- has no such entry while the switch is off:
@@ -201,6 +206,7 @@ local CAPS = "device-caps"
 
 local SWITCH = "microphone"
 local CAPTURE = "capture."
+local EVERY_MICROPHONE = "capture"
 local CAPTURING = "capturing"
 local VOICE = "voice"
 -- The graph of a microphone of 1 or 2 channels, by the section's names.
@@ -702,15 +708,21 @@ local function ruled_graph (mic)
   return type (picked) == "string" and picked or nil
 end
 
+-- Entry `key` of the devices' mirror as a table; nil for none, or for one
+-- that is no object.
+local function capture_entry (key)
+  local value = devices:get (key)
+  local entry = value and Json.Raw (value):parse ()
+  return type (entry) == "table" and entry or nil
+end
+
 -- What microphone `mic` plays (see the top): its entry, and the model of
 -- its voice graph with the graph's text, or nil for none.
 local function capture_of (mic)
-  local value = devices:get (CAPTURE .. mic.key)
-  local entry = value and Json.Raw (value):parse ()
-  if type (entry) ~= "table" then
-    entry = nil
-  end
-  local graph = entry and entry.graph or ruled_graph (mic) or VOICE
+  local own = capture_entry (CAPTURE .. mic.key)
+  local every = capture_entry (EVERY_MICROPHONE)
+  local entry = own or every
+  local graph = own and own.graph or ruled_graph (mic) or every and every.graph or VOICE
   if graph == ORIGINAL then
     return entry, nil
   elseif graph ~= VOICE then

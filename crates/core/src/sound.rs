@@ -192,21 +192,25 @@ impl Sound {
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.change_with(change, |_| Vec::new())
+        self.change_with(change, |_| Ok(Vec::new()))
     }
 
-    /// Write into the `bigsound-devices` mirror the keys no file renders,
-    /// such as the plugins' fault marks (see [`crate::faults`]): what
-    /// `writes` returns for the mirror's entries now, each `(key, value)`,
-    /// a `None` value removing the key. They go with the files' rendering,
-    /// under their lock, as [`Sound::change`] publishes it.
+    /// Write into the `bigsound-devices` mirror the keys no file of
+    /// BigSound's renders, such as the plugins' fault marks (see
+    /// [`crate::faults`]) and the microphones' entries the microphone app
+    /// renders from its settings: what `writes` returns for the mirror's
+    /// entries now, each `(key, value)`, a `None` value removing the key.
+    /// They go with the files' rendering, under their lock, as
+    /// [`Sound::change`] publishes it; whatever `writes` reads is read
+    /// under that lock too, so the last publisher read the newest file.
     ///
     /// # Errors
     ///
-    /// Those of [`write()`].
+    /// Those of [`write()`], and what `writes` returns: nothing is
+    /// published then.
     pub fn change_mirror(
         &mut self,
-        writes: impl FnOnce(&Entries) -> Vec<(String, Option<String>)>,
+        writes: impl FnOnce(&Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<(), Error> {
         self.change_with(|_, _, _| Ok(()), writes)
     }
@@ -216,7 +220,7 @@ impl Sound {
     fn change_with<T>(
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
-        extra: impl FnOnce(&Entries) -> Vec<(String, Option<String>)>,
+        extra: impl FnOnce(&Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<T, Error> {
         let runtime = self.runtime.clone();
         #[expect(
@@ -227,7 +231,7 @@ impl Sound {
             |files| change(files, &load_profiles(), runtime.as_ref()),
             |files| {
                 let written = self.entries_now(DEVICES)?;
-                let mut writes = extra(&written);
+                let mut writes = extra(&written)?;
                 // The profiles read again: a preset the change wrote is one.
                 writes.extend(mirror_writes(&written, files, &load_profiles(), playable));
                 self.publish(DEVICES, &writes).map(drop)

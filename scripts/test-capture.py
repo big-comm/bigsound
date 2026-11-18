@@ -15,6 +15,7 @@ Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-dump/
 pw-cat/pw-record/pw-metadata, cc and dbus-run-session.
 """
 import array
+import fcntl
 import importlib.util
 import json
 import math
@@ -22,6 +23,7 @@ import os
 import random
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -51,6 +53,7 @@ MAIN_LOOP, CAPTURE_LOOP = 'data-loop.0', 'data-loop.captu'
 
 DEVICES = 'bigsound-devices'
 SWITCH = 'microphone'
+EVERY = 'capture'
 MONO_MIC = 'alsa_input.qa-mono'
 STEREO_MIC = 'alsa_input.qa-stereo'
 PRO_MIC = 'alsa_input.qa-pro'
@@ -328,10 +331,10 @@ def check_graph_per_microphone(s):
     wait_for(lambda: not s.controls(MONO_MIC), 'no graph in the mono microphone')
     stereo = s.controls(STEREO_MIC)
     assert stereo['mixdown:Gain 1'] == stereo['mixdown:Gain 2'] == .5, stereo
-    # No entry: the voice graph as its text holds it, the plugin's defaults.
-    wait_for(lambda: s.controls(TONE_SOURCE).get(ATTENUATION) == 100, 'the tone source with no entry')
+    # No entry: the voice graph as its text holds it, the microphone app's defaults.
+    wait_for(lambda: s.controls(TONE_SOURCE).get(ATTENUATION) == 30, 'the tone source with no entry')
     print('Graph per microphone: each plays its own entry (mono, stereo mixed down, none), one without an '
-          'entry the voice graph with the plugin defaults, a pro-audio one none')
+          'entry the voice graph with the app defaults, a pro-audio one none')
 
 
 def check_route_rekeys(s):
@@ -372,6 +375,83 @@ def check_switch_off(s):
     wait_for(lambda: not any(s.controls(name) for name in names), 'no graph with the switch off')
     wait_for(lambda: s.capturing() is None, 'capturing gone')
     print('Switch off: no microphone holds a graph')
+
+
+def microphone_cli(s, *args):
+    """`biglinux-microphone-cli args` in the session, with its exit status, stdout and stderr."""
+    return s.call(str(s.target / 'biglinux-microphone-cli'), *args, timeout=30)
+
+
+def every_entry(s):
+    """The entry every microphone without one of its own plays, as the mirror holds it: text BigSound writes untyped."""
+    value = s.metadata(DEVICES).get(EVERY)
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def check_settings_publish(s):
+    """A setting the microphone app's command line writes lands in the
+    mirror (oracle: the bigsound-devices entries pw-dump shows), and in the
+    Props of each microphone without an entry of its own; a microphone's own
+    entry goes, as the app is the one writer of these keys."""
+    s.set_entry(SWITCH, 0)
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'params': {ATTENUATION: 30}})
+    result = microphone_cli(s, 'set', 'denoiser', 'off')
+    assert 'do not follow' not in result.stderr, result.stderr
+    devices = s.metadata(DEVICES)
+    assert str(devices.get(SWITCH)) == '1' and every_entry(s) == {'graph': 'original'}, devices
+    assert not any(key.startswith('capture.') for key in devices), devices
+    wait_for(lambda: not s.controls(MONO_MIC) and not s.controls(STEREO_MIC), 'no graph with noise reduction off')
+    for setting in (('denoiser', 'on'), ('mic-intensity', '50')):
+        result = microphone_cli(s, 'set', *setting)
+        assert 'do not follow' not in result.stderr, result.stderr
+    entry = every_entry(s)
+    assert entry['graph'] == 'voice' and entry['model'] == 'dfn3', entry
+    # Half strength takes half the noise's loudness away: 10 log2(1 / 0.5625) dB.
+    assert abs(entry['params'][ATTENUATION] - 8.3) < 1e-9, entry
+    for name in (MONO_MIC, STEREO_MIC, CARD_MIC):
+        wait_for(lambda name=name: abs(s.controls(name).get(ATTENUATION, 0) - 8.3) < 1e-3, f'{name} at half strength')
+    assert not s.controls(PRO_MIC), 'the pro-audio microphone keeps its rule'
+    print('Publish: a setting written by biglinux-microphone-cli reaches the mirror and every microphone')
+
+
+def try_lock(path):
+    """Whether `path` can be locked now, as the settings' writers lock it."""
+    with open(path, 'a+') as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True
+
+
+def check_lock_order(s):
+    """A settings write while another program holds BigSound's lock saves
+    the settings and lets go of their lock before waiting for BigSound's,
+    then is refused by name after the 5 s it waits; nothing is published
+    until the next write."""
+    before = every_entry(s)
+    settings = s.config / 'biglinux-microphone/settings.json'
+    lock = s.config / 'bigsound/.lock'
+    lock.parent.mkdir(exist_ok=True)
+    with open(lock, 'a+') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        start = time.monotonic()
+        writer = subprocess.Popen([str(s.target / 'biglinux-microphone-cli'), 'set', 'gate', 'on'], env=s.env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        wait_for(lambda: json.loads(settings.read_text()).get('gate', {}).get('enabled') is True, 'the gate saved',
+                 transient=(FileNotFoundError, ValueError))
+        wait_for(lambda: try_lock(settings.with_suffix('.lock')), 'the settings lock released while waiting')
+        assert writer.poll() is None, 'the writer no longer waits for BigSound\'s lock'
+        _, err = writer.communicate(timeout=30)
+        elapsed = time.monotonic() - start
+    print(f'Lock order: refused after {elapsed:.1f} s: {err.strip().splitlines()[-1]}')
+    assert writer.returncode != 0 and 'is locked' in err and 'settings are saved' in err, err
+    assert elapsed < 15, elapsed
+    assert every_entry(s) == before, every_entry(s)
+    microphone_cli(s, 'set', 'gate', 'on')
+    wait_for(lambda: every_entry(s)['params']['gate:Open Threshold'] > 0, 'the gate published by the next write')
+    microphone_cli(s, 'set', 'gate', 'off')
+    microphone_cli(s, 'set', 'mic-intensity', '100')
 
 
 def check_fault_blocks_microphones(s):
@@ -492,6 +572,8 @@ def scenario(s):
     check_fault_blocks_microphones(s)
     check_fault_blocks_output(s)
     check_switch_off(s)
+    check_settings_publish(s)
+    check_lock_order(s)
     # Last: it restarts the session.
     check_canary(s)
     s.assert_no_alsa_path()

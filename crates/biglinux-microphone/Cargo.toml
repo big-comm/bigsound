@@ -71,6 +71,12 @@ gio = "0.22"
 # pipewire/system-audio service layer.
 big-os-kit = { path = "../big-os-kit" }
 
+# BigSound's mirror, where the microphones' entries go under the lock of
+# BigSound's files, and what WirePlumber tells of each microphone. Core never
+# depends back: `bigsound sync` reaches the renderer through this crate.
+bigsound-core = { path = "../core" }
+bigsound-audio = { path = "../audio" }
+
 [dev-dependencies]
 tempfile = "3"
 

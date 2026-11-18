@@ -207,8 +207,8 @@ impl Cmd {
             Self::Apply => apply_configs(),
             Self::Remove => remove_configs(),
             Self::ListApps => list_audio_apps(),
-            Self::Calibrate => calibrate(args.next()),
-            Self::LevelRange => level_range(args.next(), args.next()),
+            Self::Calibrate => published(calibrate(args.next())),
+            Self::LevelRange => published(level_range(args.next(), args.next())),
             Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
             Self::RecoverMic => recover_mic(),
@@ -217,9 +217,9 @@ impl Cmd {
             Self::Agc => biglinux_microphone::agc::run(),
             Self::Reload => reload_services(),
             Self::LiveUpdate => live_update(),
-            Self::ToggleMic => toggle_mic(),
+            Self::ToggleMic => published(toggle_mic()),
             Self::OutputFilter => output_filter(args.next()),
-            Self::Set => set_one(args.next(), args.next()),
+            Self::Set => published(set_one(args.next(), args.next())),
             Self::Get => get_one(args.next()),
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
@@ -453,6 +453,19 @@ fn remove_configs() -> ExitCode {
     }
 }
 
+/// After a command that wrote the settings and ended with `code`, with the
+/// settings' lock released, publish the microphones' entries into
+/// BigSound's mirror under BigSound's lock: the two locks never nest. Run
+/// whatever `code` is, as a write that failed further on was still saved.
+fn published(code: ExitCode) -> ExitCode {
+    match biglinux_microphone::services::mirror::publish_mirror() {
+        Ok(()) => code,
+        Err(error) => exit_with_error(&format!(
+            "the microphone settings are saved, but the microphones do not follow them yet: {error}"
+        )),
+    }
+}
+
 fn exit_with_error(message: &str) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::FAILURE
@@ -491,24 +504,24 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
                 Err(error) => exit_with_error(&error.to_string()),
             }
         }
-        ("save", Some(label)) => match profiles::save(&label) {
+        ("save", Some(label)) => published(match profiles::save(&label) {
             Ok(name) => {
                 println!("{name}");
                 ExitCode::SUCCESS
             }
             Err(error) => exit_with_error(&error),
-        },
-        ("apply", Some(name)) => match profiles::apply(&name) {
+        }),
+        ("apply", Some(name)) => published(match profiles::apply(&name) {
             Ok(applied) => {
                 println!("{}", serde_json::to_string(&applied).unwrap_or_default());
                 ExitCode::SUCCESS
             }
             Err(error) => exit_with_error(&error),
-        },
-        ("delete", Some(name)) => match profiles::delete(&name) {
+        }),
+        ("delete", Some(name)) => published(match profiles::delete(&name) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => exit_with_error(&error),
-        },
+        }),
         ("save" | "apply" | "delete", None) => {
             exit_with_error(&format!("profile {verb}: needs a name"))
         }
@@ -746,19 +759,24 @@ fn output_filter(verb: Option<String>) -> ExitCode {
         None => return exit_with_error("output-filter: use on, off or status"),
     };
     let settings = if let Some(requested) = requested {
-        let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
-            Ok(guard) => guard,
-            Err(error) => return exit_with_error(&error.to_string()),
+        let applied = {
+            let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
+                Ok(guard) => guard,
+                Err(error) => return exit_with_error(&error.to_string()),
+            };
+            let mut settings = match AppSettings::load_strict() {
+                Ok(settings) => settings,
+                Err(error) => return exit_with_error(&error.to_string()),
+            };
+            settings.output_filter.requested = requested;
+            apply_settings(&mut settings, false).map(|()| settings)
         };
-        let mut settings = match AppSettings::load_strict() {
+        let code = published(ExitCode::SUCCESS);
+        match applied {
+            Ok(_) if code != ExitCode::SUCCESS => return code,
             Ok(settings) => settings,
-            Err(error) => return exit_with_error(&error.to_string()),
-        };
-        settings.output_filter.requested = requested;
-        if let Err(error) = apply_settings(&mut settings, false) {
-            return exit_with_error(&format!("output-filter: {error}"));
+            Err(error) => return exit_with_error(&format!("output-filter: {error}")),
         }
-        settings
     } else {
         match AppSettings::load_strict() {
             Ok(settings) => settings,
@@ -1417,7 +1435,13 @@ fn apply_settings(settings: &mut AppSettings, force: bool) -> Result<(), String>
         .map_err(|error| error.to_string())
 }
 
+/// Bring the graph in line with the saved settings, then publish the
+/// microphones' entries.
 fn reconcile_saved(force: bool) -> ExitCode {
+    published(reconcile_saved_locked(force))
+}
+
+fn reconcile_saved_locked(force: bool) -> ExitCode {
     let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(guard) => guard,
         Err(error) => return exit_with_error(&error.to_string()),

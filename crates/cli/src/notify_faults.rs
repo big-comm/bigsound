@@ -204,8 +204,9 @@ fn mark(identity: Identity, labels: &[String], marked: &mut Vec<String>) {
     if new.is_empty() {
         return;
     }
-    let done = Sound::connect(identity)
-        .and_then(|mut sound| sound.change_mirror(|written| faults::mark_writes(written, &new)));
+    let done = Sound::connect(identity).and_then(|mut sound| {
+        sound.change_mirror(|written| Ok(faults::mark_writes(written, &new)))
+    });
     match done {
         Ok(()) => marked.extend(new),
         Err(e) => eprintln!("bigsound: marking {} failed: {e}", new.join(", ")),

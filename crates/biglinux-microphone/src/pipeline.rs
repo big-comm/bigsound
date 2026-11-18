@@ -4,6 +4,7 @@
 //! the exported nodes as part of the shared graph; the clients retain their
 //! own processing threads. Generated arguments follow XDG_CONFIG_HOME.
 
+pub mod capture;
 mod echo_cancel;
 mod gain_safety;
 mod graph;

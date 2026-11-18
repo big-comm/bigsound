@@ -271,6 +271,15 @@ pub(crate) fn mic_min_snr_gate_db(settings: &AppSettings) -> f64 {
 /// The selected denoiser. Off, it attenuates by 0 dB and its voice gate is
 /// open, which passes the input through delayed by the model's latency.
 fn denoiser_node(settings: &AppSettings) -> Node {
+    let (plugin, label) = settings.noise_reduction.model.plugin_and_label();
+    let (input, output) = settings.noise_reduction.model.attenuation_ports();
+    Node::ladspa("ai", plugin, label)
+        .with_ports(input, output)
+        .with_controls(denoiser_controls(settings))
+}
+
+/// The selected denoiser's controls.
+pub(super) fn denoiser_controls(settings: &AppSettings) -> Vec<(&'static str, f64)> {
     let nr = &settings.noise_reduction;
     let on = ai_node_in_mic_chain(settings);
     let atten_db = if on {
@@ -278,19 +287,14 @@ fn denoiser_node(settings: &AppSettings) -> Node {
     } else {
         0.0
     };
-    let (plugin, label) = nr.model.plugin_and_label();
-    let (input, output) = nr.model.attenuation_ports();
-    let controls = nr
-        .attenuation_controls(atten_db, mic_min_snr_gate_db(settings))
+    nr.attenuation_controls(atten_db, mic_min_snr_gate_db(settings))
         .into_iter()
         .chain(nr.voice_gate_controls())
         .map(|(control, value)| match control {
             "Voice gate depth (dB)" if !on && value > 0.0 => (control, VOICE_GATE_IDLE_DB),
             _ => (control, value),
-        });
-    Node::ladspa("ai", plugin, label)
-        .with_ports(input, output)
-        .with_controls(controls)
+        })
+        .collect()
 }
 
 /// SWH `gate_1410`; `Output select = 1` is its bypass.

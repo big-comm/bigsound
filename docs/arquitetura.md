@@ -327,17 +327,33 @@ partir do próximo início do PipeWire (sair e entrar na sessão, ou
 
 ## O filtro dentro dos microfones
 
-O filtro de ruído vai rodar dentro do conversor de cada microfone, como a
-cadeia nas saídas. O `processing.lua` já sabe fazer isso, mas só age enquanto
-a chave `microphone` de `bigsound-devices` vale `1`, que nenhum programa do
-BigSound escreve ainda: com ela, cada microfone ALSA recebe o grafo `voice`
-da seção `bigsound.capture-graphs` (o DFN3 num microfone mono; num estéreo,
-os dois canais somados, filtrados uma vez e copiados de volta), e depois os
-controles da sua entrada `capture.<chave>`, com a chave feita como a das
-saídas. Um microfone sem entrada recebe o grafo com os controles do texto,
-e um num perfil pro-audio fica sem grafo (`bigsound.capture-rules`). Com a
-chave desligada, o script não mexe no conversor de nenhum microfone, a não
-ser para tirar um grafo que ele mesmo pôs. Ele diz em `capturing`, nos
+O filtro de ruído roda dentro do conversor de cada microfone, como a cadeia
+nas saídas. O `processing.lua` age enquanto a chave `microphone` de
+`bigsound-devices` vale `1`: cada microfone ALSA recebe o grafo `voice` da
+seção `bigsound.capture-graphs` do modelo de ruído escolhido (num microfone
+mono; num estéreo, os dois canais somados, filtrados uma vez e copiados de
+volta), com a cadeia inteira do app do microfone (passa-altas, modelo de
+ruído, a porta de ruído `noisegate` do próprio PipeWire, equalizador e o
+BigLoud como compressor e limitador), e depois os controles da entrada
+`capture.<chave>` do microfone, com a chave feita como a das saídas, ou da
+entrada `capture`, que vale para todo microfone sem entrada própria. Cada
+configuração do app chega ao grafo como um controle, sem recarregá-lo.
+
+Quem escreve essas chaves é o app do microfone: o `pipeline::capture` do
+`biglinux-microphone` as monta do `settings.json`, e o
+`biglinux-microphone-cli` as publica depois de cada mudança das
+configurações, pelo `Sound::change_mirror` do `bigsound-core`, sob a trava
+dos arquivos do BigSound e depois de soltar a trava das suas configurações:
+as duas nunca ficam presas juntas, e as configurações são lidas de novo sob
+a trava do BigSound, de modo que quem publica por último leu o arquivo mais
+novo. O `bigsound sync` as publica de novo a cada início do WirePlumber. O
+`biglinux-microphone` depende do `bigsound-core`, que nunca depende dele de
+volta; o `bigsound-cli` chega ao renderizador por ele. Por enquanto todo
+microfone recebe as configurações globais, na entrada `capture`.
+
+Um microfone num perfil pro-audio fica sem grafo (`bigsound.capture-rules`).
+Com a chave desligada, o script não mexe no conversor de nenhum microfone, a
+não ser para tirar um grafo que ele mesmo pôs. Ele diz em `capturing`, nos
 metadados `bigsound`, o que cada microfone tem.
 
 ## Nada roda enquanto nada muda
@@ -432,7 +448,7 @@ o plugin na terceira.
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
-| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída, `revision`, e a chave `microphone` com as entradas `capture.<chave>` dos microfones |
+| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída, `revision`, e a chave `microphone` com a entrada `capture` de todos os microfones e as entradas `capture.<chave>` de cada um |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |
 | `~/.config/biglinux-microphone/settings.json` | ajustes do filtro de microfone |
