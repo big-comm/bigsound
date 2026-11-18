@@ -632,7 +632,7 @@ class Machine(AudioSession):
 
     def choose_tab(self, serial, chosen):
         """What the window writes for a tab chosen (True), refused (False)
-        or no longer chosen (None), into BigSound's runtime metadata, and
+        or unchosen (None), into BigSound's runtime metadata, and
         the filter it turns on while a tab is chosen. The window's own
         half is test-gui.py's."""
         key = f'voice.stream.{serial}'

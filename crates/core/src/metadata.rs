@@ -187,7 +187,7 @@ fn remembered_entries(
 
 /// The writes that bring the Voz entries of `written`, the subject-0
 /// entries of [`DEVICES`], in line with `programs`: one per remembered
-/// program, then the removal of each program no longer remembered.
+/// program, then the removal of each program not remembered.
 fn voice_writes(
     written: &BTreeMap<String, String>,
     programs: &BTreeSet<String>,
@@ -404,7 +404,7 @@ mod tests {
     }
 
     /// A change writes the entry of each device remembered, removes those
-    /// of devices no longer remembered, then `enabled`, then the revision
+    /// of devices not remembered, then `enabled`, then the revision
     /// one up, last; the same files, published again, write nothing.
     #[test]
     fn mirror_follows_files_revision_last() {
