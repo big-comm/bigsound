@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# The microphone denoiser bench, a standalone tool with its own lock file.
+exclude = ["scripts/microphone/calibrate/ladspa_bench"]
 
 [workspace.package]
 version = "0.7.3"

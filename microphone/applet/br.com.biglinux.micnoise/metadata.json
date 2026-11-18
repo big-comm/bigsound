@@ -1,0 +1,64 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "bigbruno@gmail.com",
+                "Name": "Bruno Goncalves"
+            },
+            {
+                "Email": "rruscher@gmail.com",
+                "Name": "Rafael Ruscher"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Filters noise from the microphone and from system audio output",
+        "Description[pt_BR]": "Filtra ruídos do microfone e do som do sistema",
+        "EnabledByDefault": true,
+        "Icon": "big-noise-reduction-on",
+        "Id": "br.com.biglinux.micnoise",
+        "License": "GPL-2.0+",
+        "Name": "Noise filter",
+        "Name[bg]": "Филтър на шум",
+        "Name[cs]": "Filtr šumu",
+        "Name[da]": "Støjfilter",
+        "Name[de]": "Rauschfilter",
+        "Name[el]": "Φίλτρο θορύβου",
+        "Name[es]": "Filtro de ruido",
+        "Name[et]": "Mürafilter",
+        "Name[fi]": "Kohinasuodatin",
+        "Name[fr]": "Filtre de bruit",
+        "Name[he]": "מסנן רעש",
+        "Name[hr]": "Filtar buke",
+        "Name[hu]": "Zajszűrő",
+        "Name[is]": "Hávaðasía",
+        "Name[it]": "Filtro del rumore",
+        "Name[ja]": "ノイズフィルター",
+        "Name[ko]": "노이즈 필터",
+        "Name[nl]": "Ruisfilter",
+        "Name[no]": "Støyfilter",
+        "Name[pl]": "Filtr szumów",
+        "Name[pt]": "Filtrar ruídos",
+        "Name[pt_BR]": "Filtrar ruídos",
+        "Name[ro]": "Filtru de zgomot",
+        "Name[ru]": "Фильтр шума",
+        "Name[sk]": "Filter šumu",
+        "Name[sv]": "Brusfilter",
+        "Name[tr]": "Gürültü filtresi",
+        "Name[uk]": "Фільтр шуму",
+        "Name[zh]": "噪音过滤器",
+        "ServiceTypes": [
+            "Plasma/Applet"
+        ],
+        "Version": "1.0",
+        "Website": "https://kde.org/plasma-desktop"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Multimedia",
+    "X-Plasma-Provides": [
+        "br.com.biglinux.micnoise"
+    ],
+    "X-Plasma-OptionalExtensions": "LaunchApp",
+    "X-Plasma-ConfigPluginId": ""
+}

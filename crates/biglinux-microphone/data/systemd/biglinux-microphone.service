@@ -1,0 +1,61 @@
+[Unit]
+Description=Filter noise — reconcile PipeWire filter chain with saved settings
+Documentation=https://github.com/big-comm/bigsound
+ConditionUser=!@system
+After=pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+# No start limit: a failing reconcile is bounded by RestartSec below.
+StartLimitIntervalSec=0
+
+[Service]
+# Reconcile at each start of WirePlumber, then leave. Later changes are applied
+# by the command that saves them (`biglinux-microphone-cli set`, the window and
+# the applet all go through it). The reconciler starts the AGC and the route
+# observer when their features are on; with every filter off, nothing of ours
+# stays resident.
+Type=oneshot
+ExecStart=/usr/bin/biglinux-microphone-cli autostart
+# A reconcile can legitimately fail while the graph is still coming up — PipeWire
+# not yet accepting clients, the AEC source not visible within its deadline. The
+# in-process watcher retried these with a backoff that topped out at 30s; this is
+# the same ceiling without a thread alive to hold the timer. Each attempt is short
+# and stops as soon as one succeeds.
+Restart=on-failure
+RestartSec=30s
+SuccessExitStatus=0
+TimeoutStartSec=30s
+StandardOutput=journal
+StandardError=journal
+
+# ── Hardening ────────────────────────────────────────────────────────
+# Read-only access to /usr and /etc; the tool only writes under
+# $HOME/.config so leaving ProtectHome unset is intentional.
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectProc=invisible
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+LockPersonality=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+# PipeWire talks over a unix socket; we also need AF_NETLINK for some
+# pw-cli error paths that call getifaddrs internally.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+# Every start of WirePlumber pulls it in, and ConditionUser keeps it out of a
+# greeter's. The package's preset enables it.
+WantedBy=wireplumber.service

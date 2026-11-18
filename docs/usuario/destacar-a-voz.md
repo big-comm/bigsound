@@ -6,15 +6,10 @@ podcast. O restante do som toca como está.
 
 ## O que precisa estar instalado
 
-O filtro é o do aplicativo de microfone do BigLinux:
-
-```sh
-sudo pacman -S biglinux-noise-reduction-pipewire
-```
-
-Sem ele, ou com uma versão sem o filtro de saída, uma faixa no topo de
-**Programas** diz o que falta, com **Instalar** quando há uma loja de
-aplicativos. Até lá, os botões **Voz** ficam indisponíveis; um programa
+O filtro é o mesmo que tira o ruído do microfone e vem no pacote `bigsound`.
+Sem o comando dele, `biglinux-microphone-cli`, ou com uma versão sem o filtro
+de saída, uma faixa no topo de **Programas** diz o que falta, com
+**Instalar** quando há uma loja de aplicativos. Até lá, os botões **Voz** ficam indisponíveis; um programa
 lembrado continua lembrado e passa pelo filtro quando ele for instalado. Se
 o filtro falha, a faixa diz isso, com o que ele respondeu e o botão
 **Tentar de novo**.

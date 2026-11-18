@@ -26,7 +26,7 @@ o perfil recusam.
 | `bigsound disable` | Desliga o processamento: o dispositivo toca sem o BigSound. |
 | `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
 | `bigsound doctor --json` | As mesmas conferências num objeto JSON, para um programa ler (veja [O relatório em JSON](#o-relatório-em-json)). |
-| `bigsound sync` | Publica de novo para o WirePlumber os ajustes que os arquivos guardam e liga ou desliga o filtro do **Voz** conforme os programas lembrados. A unidade `bigsound-sync.service` roda este comando a cada início do WirePlumber, no login e depois de um reinício; ele espera até 10 segundos o WirePlumber criar os metadados do BigSound. Sem o aplicativo de microfone, o comando só avisa. |
+| `bigsound sync` | Publica de novo para o WirePlumber os ajustes que os arquivos guardam e liga ou desliga o filtro do **Voz** conforme os programas lembrados. A unidade `bigsound-sync.service` roda este comando a cada início do WirePlumber, no login e depois de um reinício; ele espera até 10 segundos o WirePlumber criar os metadados do BigSound. Sem o comando do filtro de microfone, `biglinux-microphone-cli`, o comando só avisa. |
 
 ## Controles
 

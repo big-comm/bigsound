@@ -187,7 +187,7 @@ gravar ou transmitir.
 
 ## A referência do cancelamento de eco
 
-O cancelamento de eco do aplicativo de microfone usa como referência o que o
+O cancelamento de eco do filtro de microfone usa como referência o que o
 alto-falante toca, lido do monitor do dispositivo. O monitor fica antes do
 grafo do BigSound. Com os módulos não lineares (grave sintético, realce de
 agudos, compressor), essa referência não bate com o som que sai, e parte do
@@ -232,7 +232,7 @@ Nenhum processo do BigSound fica rodando para o **Voz**. As regras moram no
 
 O script `bigsound/voice-cleanup.lua` lê essas entradas quando o WirePlumber
 liga um fluxo (a do fluxo vale mais que a do programa), e manda os fluxos
-escolhidos para o filtro `output-biglinux` do aplicativo de microfone.
+escolhidos para o filtro `output-biglinux` do filtro de microfone.
 
 O filtro fica ligado enquanto algum programa é lembrado ou algum fluxo é
 escolhido. Quem faz a escolha liga ou desliga o filtro no mesmo comando,
@@ -240,14 +240,70 @@ pelo `biglinux-microphone-cli` (contrato 1): o primeiro `PATH` que o tem,
 achado uma vez e guardado, e com prazo para responder. A janela lê o estado
 do filtro (`output-filter status`) quando Programas aparece e depois de cada
 mudança, fora do laço principal; nada roda enquanto nada muda. O pedido
-salvo pelo aplicativo de microfone traz o filtro de volta no login. Sem o
-aplicativo, ou com um sem o contrato, a escolha fica gravada e a janela e o
-comando dizem que o **Voz** precisa dele. Esse caminho é provisório: o
+salvo pelo `biglinux-microphone-cli` traz o filtro de volta no início do
+WirePlumber. Sem esse comando, ou com um sem o contrato, a escolha fica
+gravada e a janela e o comando dizem que o **Voz** precisa dele. Esse caminho é provisório: o
 filtro passa a ser do BigSound, carregado pelo WirePlumber.
 
 Mover o fluxo pelos metadados `default` faria o WirePlumber lembrar o
 destino por aplicativo, e todas as abas do navegador iriam junto. Por isso o
 BigSound faz o roteamento com os seus próprios metadados.
+
+## O filtro de microfone
+
+O filtro de ruído do microfone vive no mesmo repositório e no mesmo pacote,
+com processos e ajustes próprios:
+
+```text
+ Filtrar ruídos (Python)   applet do Plasma   bigsound voice / Voz
+          │                       │                    │
+          └──────────► biglinux-microphone-cli ◄───────┘
+                       (ajustes, reconciliação,
+                        output-filter, contrato 1)
+                                  │ ~/.config/biglinux-microphone
+                                  │   settings.json, *.args
+                                  ▼
+          systemctl --user start/stop das unidades do filtro
+                                  │
+     biglinux-microphone-pwloader (um processo por módulo do PipeWire)
+       -mic: filter-chain do microfone (mic-biglinux)
+       -aec: echo-cancel          -output: filter-chain de output-biglinux
+       -call-source: loopback estável, só quando ligado à mão
+     biglinux-microphone-cli agc (-agc) e watch-route (-route), sob pedido
+
+ WirePlumber + biglinux/echo-cancel-routing.lua
+              + biglinux/output-filter-not-default.lua
+```
+
+- **`biglinux-microphone.service`** roda `biglinux-microphone-cli
+  autostart` a cada início do WirePlumber (`WantedBy=wireplumber.service`),
+  e nunca para uma conta de sistema ou de tela de login
+  (`ConditionUser=!@system`). O comando compara os ajustes salvos com o
+  grafo e inicia ou para as outras unidades; com tudo desligado, nada do
+  filtro fica rodando. Uma mudança feita pela janela, pelo applet ou pelo
+  `biglinux-microphone-cli set` se aplica no mesmo comando.
+- **Cada cadeia roda num `biglinux-microphone-pwloader`**, um cliente do
+  PipeWire que carrega um módulo (`filter-chain`, `echo-cancel`,
+  `loopback`) com os argumentos que o comando escreveu em
+  `~/.config/biglinux-microphone`. Um plugin que falha derruba só a sua
+  unidade, e o `StartLimitBurst` dela segura um laço de reinícios.
+- **A política do WirePlumber** liga a captura da cadeia ao
+  `echo-cancel-source` enquanto ele existe e ao microfone escolhido no resto
+  do tempo, prende a referência do cancelador a uma saída física e não deixa
+  o filtro de saída `output-biglinux` virar a saída padrão.
+- **A janela Filtrar ruídos** é Python com GTK4 e libadwaita, instalada em
+  `/usr/lib/biglinux-microphone` fora do `site-packages` da versão do
+  Python, e lê e muda tudo pelo `biglinux-microphone-cli`. A janela e o
+  applet traduzem pelo domínio `biglinux-microphone`, separado do
+  `bigsound`.
+- **O Voz** usa o filtro de saída pelo contrato 1 do comando
+  ([docs/microphone/bigsound-contract.md](microphone/bigsound-contract.md)).
+
+O filtro chega ao BigSound por etapas. A janela Python fica até a página
+**Entrada** do BigSound cobrir cada tarefa dela, e o
+`biglinux-microphone-cli` fica até a janela sair. Os ajustes ficam em
+`~/.config/biglinux-microphone` em todas as etapas. A
+[documentação do filtro](microphone/README.md) descreve cada parte.
 
 ## Nada roda enquanto nada muda
 
@@ -328,3 +384,6 @@ da unidade.
 | `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída e `revision` |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |
+| `~/.config/biglinux-microphone/settings.json` | ajustes do filtro de microfone |
+| `~/.config/biglinux-microphone/*.args` | argumentos que o `biglinux-microphone-cli` escreve para cada `biglinux-microphone-pwloader` |
+| `/usr/share/biglinux-microphone/` | as ilustrações da janela do microfone e os argumentos do loopback estável |

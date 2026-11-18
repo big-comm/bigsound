@@ -1,10 +1,10 @@
-//! The Voz filter sink while the BigLinux microphone app owns it: its
-//! command line, `biglinux-microphone-cli`, loads
+//! The Voz filter sink while the microphone filter owns it: its command
+//! line, `biglinux-microphone-cli`, loads
 //! [`FILTER_SINK`](crate::voice::FILTER_SINK) on `output-filter on` and
 //! saves the request, so the sink comes back at login, and unloads it on
 //! `off`. This module speaks contract version 1
-//! (`docs/bigsound-contract.md` in biglinux-noise-reduction-pipewire) and
-//! goes once the sink is BigSound's own.
+//! (`docs/microphone/bigsound-contract.md`) and goes once the sink is
+//! BigSound's own.
 //!
 //! No process of BigSound's stays to drive the filter: the command and the
 //! window bring it in line with what Voz wants (see [`settle`]) in the

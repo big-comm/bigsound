@@ -1,12 +1,46 @@
 # WirePlumber loads its scripts and configuration when it starts, and starts
-# bigsound-sync.service each time.
+# bigsound-sync.service and biglinux-microphone.service each time.
 post_install() {
-    systemctl --global preset bigsound-sync.service bigsound-faults.path
+    _retire_microphone_links || :
+    systemctl --global preset bigsound-sync.service bigsound-faults.path biglinux-microphone.service
     echo '==> BigSound processes the output device in use from the next login.'
     echo '==> To start now, run: systemctl --user restart wireplumber.service'
 }
 
+# biglinux-noise-reduction-pipewire, the microphone filter's package before it
+# came into BigSound, enabled its reconcile unit for every account with a link
+# in default.target.wants, and older releases of it did the same for units the
+# reconciler starts and for units no package ships any more. Each such link
+# goes. Succeeds when the reconcile unit had one, so its caller enables it
+# again where it belongs now.
+_retire_microphone_links() {
+    local unit link enabled=1
+    for unit in biglinux-microphone.service biglinux-microphone-mic.service \
+        biglinux-microphone-aec.service biglinux-microphone-output.service \
+        biglinux-microphone-agc.service biglinux-microphone-route.service; do
+        if [[ -L /etc/systemd/user/default.target.wants/$unit ]]; then
+            systemctl --global disable "$unit"
+            [[ $unit != biglinux-microphone.service ]] || enabled=0
+        fi
+    done
+    # No unit file is left to read these links from, so disable cannot.
+    for unit in biglinux-microphone-echocancel.service biglinux-microphone-filters.service \
+        biglinux-microphone.path; do
+        link=/etc/systemd/user/default.target.wants/$unit
+        if [[ -L $link ]]; then
+            rm -f -- "$link"
+        fi
+    done
+    return "$enabled"
+}
+
 post_upgrade() {
+    # The microphone filter came into BigSound in 26.11.18. Where its old
+    # package had enabled it, or this BigSound predates it, the reconcile unit
+    # is enabled; where an administrator had disabled it, it stays off.
+    if _retire_microphone_links || (($(vercmp "$2" 26.11.18) < 0)); then
+        systemctl --global preset biglinux-microphone.service
+    fi
     # Earlier packages ran bigsound-daemon.service, enabled for every user by
     # a link in /etc (by one in /usr/lib before 26.11.15). Where it was
     # enabled, its link goes and the units that replace it are enabled; where
@@ -30,5 +64,5 @@ post_upgrade() {
 }
 
 pre_remove() {
-    systemctl --global disable bigsound-sync.service bigsound-faults.path
+    systemctl --global disable bigsound-sync.service bigsound-faults.path biglinux-microphone.service
 }
