@@ -373,15 +373,10 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
 /// create BigSound's metadata.
 const SYNC_PATIENCE: Duration = Duration::from_secs(10);
 
-/// `sync`, which `bigsound-sync.service` runs at each start of WirePlumber:
-/// the mirror rendered again from the files under their lock, for a
-/// WirePlumber that lost its state, files changed while it was down, or
-/// bundled profiles a package changed; then the voice filter brought in
-/// line with what Voz wants now (see [`bigsound_core::voice::wanted`]): at
-/// a start of WirePlumber, the programs remembered, the choices per stream
-/// having gone with the WirePlumber before. A filter that cannot run
-/// without the microphone app is said, not failed: the programs stay
-/// remembered.
+/// `sync`, run by `bigsound-sync.service` at each start of WirePlumber: render
+/// the mirror again from the files under their lock, then settle the voice
+/// filter on what Voz wants (see [`bigsound_core::voice::wanted`]). A filter
+/// missing the microphone app is reported, not failed; the programs stay.
 fn sync() -> Result<ExitCode> {
     let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
     let remembered = sound.change(|files, _, _| Ok(!files.voice_programs.is_empty()))?;
@@ -625,11 +620,9 @@ fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Re
 /// without `--name`.
 const CURRENT_SETTINGS: &str = "Current settings";
 
-/// Write the preset file of profile `name`, or for `None` of the settings
-/// in use named `preset_name`, into `file`, which must not exist unless
-/// `force`. With `force` it goes into a new file beside it, which then
-/// replaces `file` in one rename, so a failure keeps the old one whole. A
-/// failure removes the file this created.
+/// Write the preset file of profile `name`, or of the settings in use named
+/// `preset_name`, into `file`, which must not exist unless `force`. A forced
+/// write replaces `file` in one rename; a failure removes what this created.
 fn export_preset_file(
     name: Option<&str>,
     preset_name: &str,
