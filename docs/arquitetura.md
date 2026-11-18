@@ -325,6 +325,21 @@ partir do próximo início do PipeWire (sair e entrar na sessão, ou
 `systemctl --user restart pipewire.service`). O `install.sh` o põe em
 `~/.config/pipewire/pipewire.conf.d/`.
 
+## O filtro dentro dos microfones
+
+O filtro de ruído vai rodar dentro do conversor de cada microfone, como a
+cadeia nas saídas. O `processing.lua` já sabe fazer isso, mas só age enquanto
+a chave `microphone` de `bigsound-devices` vale `1`, que nenhum programa do
+BigSound escreve ainda: com ela, cada microfone ALSA recebe o grafo `voice`
+da seção `bigsound.capture-graphs` (o DFN3 num microfone mono; num estéreo,
+os dois canais somados, filtrados uma vez e copiados de volta), e depois os
+controles da sua entrada `capture.<chave>`, com a chave feita como a das
+saídas. Um microfone sem entrada recebe o grafo com os controles do texto,
+e um num perfil pro-audio fica sem grafo (`bigsound.capture-rules`). Com a
+chave desligada, o script não mexe no conversor de nenhum microfone, a não
+ser para tirar um grafo que ele mesmo pôs. Ele diz em `capturing`, nos
+metadados `bigsound`, o que cada microfone tem.
+
 ## Nada roda enquanto nada muda
 
 A linha de comando roda só enquanto faz o que pediram, e `bigsound sync`
@@ -401,7 +416,7 @@ da unidade.
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
-| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída e `revision` |
+| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída, `revision`, e a chave `microphone` com as entradas `capture.<chave>` dos microfones |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |
 | `~/.config/biglinux-microphone/settings.json` | ajustes do filtro de microfone |

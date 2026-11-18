@@ -7,6 +7,8 @@
 # in that metadata, which BigSound's programs write, or from the profile Automático
 # picks for it (bigsound.rules and bigsound.profiles below). An output in
 # Som original gets no graph, or on Bluetooth the limiter graph below.
+# While the "microphone" key is "1", every ALSA microphone gets the noise
+# filter of bigsound.capture-graphs below in its converter.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
@@ -397,6 +399,77 @@ bigsound.device-caps = {
         "original": "limiter"
     }
 }
+
+# The microphones' graphs, which processing.lua loads into the converter of
+# each ALSA microphone while the "microphone" entry of "bigsound-devices"
+# is "1": per noise model, one for a mono microphone and one for a stereo
+# microphone, whose channels are mixed down, filtered once and copied back
+# to both. A microphone's entry names the model, "default" when it names
+# none; the controls in a graph's text are what a microphone without an
+# entry plays. Each plugin is named by its path: the only ones loaded.
+# "Startup mute (ms)" mutes the filter's output that long after every
+# load (a Route switch, a model changed, PipeWire starting): at 0 only the
+# 40 ms the model needs to fill its window are silent.
+bigsound.capture-graphs = {
+    default = dfn3
+    models = {
+        dfn3 = {
+            mono = {
+                nodes = [
+                    {
+                        type    = ladspa
+                        name    = voice
+                        plugin  = "/usr/lib/ladspa/libdfn3_ladspa.so"
+                        label   = deep_filter_net3_rs_mono
+                        control = { "Startup mute (ms)" = 0.0 }
+                    }
+                ]
+                inputs  = [ "voice:Audio In" ]
+                outputs = [ "voice:Audio Out" ]
+            }
+            stereo = {
+                nodes = [
+                    {
+                        type    = builtin
+                        name    = mixdown
+                        label   = mixer
+                        control = { "Gain 1" = 0.5 "Gain 2" = 0.5 }
+                    }
+                    {
+                        type    = ladspa
+                        name    = voice
+                        plugin  = "/usr/lib/ladspa/libdfn3_ladspa.so"
+                        label   = deep_filter_net3_rs_mono
+                        control = { "Startup mute (ms)" = 0.0 }
+                    }
+                    { type = builtin name = left  label = copy }
+                    { type = builtin name = right label = copy }
+                ]
+                links = [
+                    { output = "mixdown:Out"     input = "voice:Audio In" }
+                    { output = "voice:Audio Out" input = "left:In" }
+                    { output = "voice:Audio Out" input = "right:In" }
+                ]
+                inputs  = [ "mixdown:In 1" "mixdown:In 2" ]
+                outputs = [ "left:Out" "right:Out" ]
+            }
+        }
+    }
+}
+
+# What a microphone without an entry plays: the graph of the last rule
+# that matches it, as bigsound.rules matches outputs ("route.name" is the
+# Route its card records it through), else "voice". A card in its
+# pro-audio profile is set up for recording: Som original.
+bigsound.capture-rules = [
+    {
+        matches = [
+            { device.profile.pro = "true" }
+            { device.profile.name = "~^pro-input-" }
+        ]
+        actions = { graph = "original" }
+    }
+]
 
 # What Automático plays on an output: the profile of the last rule that
 # matches it. A rule matches the output node's properties, and two of
