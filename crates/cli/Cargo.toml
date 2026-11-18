@@ -13,10 +13,23 @@ anyhow.workspace = true
 bigsound-audio = { path = "../audio" }
 bigsound-core = { path = "../core" }
 clap.workspace = true
+# Reading the notification server's signals off a zbus stream.
+futures-core = "0.3"
+# The two texts of the failure notification, from the window's catalog,
+# found as the window finds it.
+gettext-rs = { version = "0.8", features = ["gettext-system"] }
+glib = "0.22"
 ladspa-wrapper = { path = "../ladspa-wrapper" }
 libc = "0.2"
 serde_json.workspace = true
+# The failure notification, on the session bus.
+zbus.workspace = true
 
 [[bin]]
 name = "bigsound"
 path = "src/main.rs"
+
+# gettext-rs names its library `gettextrs`, which cargo-machete does not map
+# back to the package.
+[package.metadata.cargo-machete]
+ignored = ["gettext-rs"]

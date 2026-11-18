@@ -97,7 +97,7 @@ a proteção do Bluetooth contra distorção". Enquanto o dispositivo em uso
 toca o som original, a barra lateral diz **Som original**, Saída marca a
 faixa dele com **Em uso · Som original**, e Som envolvente, Ajustes
 rápidos, Ajustes avançados e o Equalizador ficam indisponíveis com a nota
-"Este aparelho toca o som original.": o serviço recusa mudá-los. Escolha
+"Este aparelho toca o som original.": o BigSound recusa mudá-los. Escolha
 outro ladrilho para voltar a ajustar o som. O que o Som original faz está
 em [Perfis e presets](perfis-e-presets.md#som-original).
 

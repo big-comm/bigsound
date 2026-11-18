@@ -17,7 +17,8 @@ use bigsound_core::voice_filter::{self, Filter, Readiness, Unusable};
 use std::process::ExitCode;
 
 /// What to install when the microphone app lacks voice cleanup.
-const INSTALL: &str = "needs the BigLinux microphone app with voice cleanup: install or update \
+pub const INSTALL: &str =
+    "needs the BigLinux microphone app with voice cleanup: install or update \
                        biglinux-noise-reduction-pipewire";
 
 pub fn run(cmd: VoiceCmd) -> Result<ExitCode> {

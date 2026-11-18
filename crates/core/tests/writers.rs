@@ -1,5 +1,5 @@
 //! Several programs writing the files under `$XDG_CONFIG_HOME/bigsound`
-//! at once, as the window, the command line and the daemon do: each test
+//! at once, as the window and the command line do: each test
 //! runs this test binary again as separate processes with their own
 //! configuration directory, so the lock is the one between processes.
 #![expect(

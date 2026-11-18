@@ -96,7 +96,7 @@ pub(super) struct Program {
     keep_label: gtk::Label,
     /// Why the output button waits while the voice filter plays the stream.
     filtered_note: gtk::Label,
-    /// The stream's `object.serial` and the daemon's name for its program.
+    /// The stream's `object.serial` and BigSound's name for its program.
     serial: Cell<Option<u64>>,
     program: RefCell<String>,
     /// The bus name of the media player matched to it.

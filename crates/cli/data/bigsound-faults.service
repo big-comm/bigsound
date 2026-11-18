@@ -1,0 +1,41 @@
+[Unit]
+Description=Tell the desktop when a BigSound audio plugin fails
+Documentation=https://github.com/big-comm/bigsound
+# Started by bigsound-faults.path; it exits once no fault stands.
+ConditionUser=!@system
+
+[Service]
+# Nothing waits on it; exec makes a missing binary a visible failure.
+Type=exec
+# Packaged path; scripts/install.sh rewrites it for ~/.local/bin.
+ExecStart=/usr/bin/bigsound notify-faults
+
+# It reads and removes the fault files in $XDG_RUNTIME_DIR/bigsound, talks
+# to the notification server over the session bus, and has systemd-run ask
+# the user manager, over its unix socket, to start the window, which runs
+# outside this sandbox. The home is read only for the catalog, and so is
+# the runtime directory but for the fault folder.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=%t/bigsound/faults
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

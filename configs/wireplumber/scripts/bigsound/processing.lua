@@ -157,7 +157,7 @@ local caps = Conf.get_section_as_json ("bigsound.device-caps")
 caps = caps and caps:parse () or {}
 local CAPS = "device-caps"
 
--- What the daemon wrote; nil until it is loaded.
+-- What BigSound's programs wrote; nil until it is loaded.
 local devices = nil
 -- serial → each output and canceller reference: its proxy, its node id,
 -- and for an output (`output` true) its node.name, node.description, the
@@ -208,7 +208,7 @@ local function metadata (source, name)
   }
 end
 
--- A SOFA file the person loaded is the model "sofa:<sha256>"; the daemon
+-- A SOFA file the person loaded is the model "sofa:<sha256>"; BigSound
 -- builds its impulse responses in $XDG_DATA_HOME/bigsound/hrtf/<sha256>/.
 local data_home = os.getenv ("XDG_DATA_HOME")
 if data_home == nil or data_home:sub (1, 1) ~= "/" then

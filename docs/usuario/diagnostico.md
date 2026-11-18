@@ -90,13 +90,15 @@ som passar sem processamento até o grafo carregar de novo. `bigsound status`
 mostra uma linha `fault:` com o módulo, e a janela mostra **Sem
 processamento** com **Recarregar**.
 
-Com a janela fechada, o serviço avisa por uma notificação da área de
-trabalho, **Qualidade do som**: "Um módulo falhou em um dispositivo: o
-som dele toca sem parte do processamento." Ela vem uma vez por módulo que
-falha, só com o processamento ligado, e não se repete enquanto a falha
-continua. Some sozinha quando nenhum módulo falha mais, e um clique nela abre
-a janela. Com a janela aberta não há notificação: a própria janela mostra a
-falha.
+Com a janela fechada, a área de trabalho mostra a notificação
+**Qualidade do som**: "Um módulo falhou em um dispositivo: o som dele toca
+sem parte do processamento." Ela vem uma vez por módulo que falha e não se
+repete enquanto a falha continua. Some sozinha quando nenhum módulo falha
+mais, e um clique nela abre a janela. Com a janela aberta não há
+notificação: a própria janela mostra a falha. Quem a manda é
+`bigsound notify-faults`, que a unidade `bigsound-faults.path` inicia quando
+aparece um arquivo de falha e que termina quando a falha acaba;
+`systemctl --user status bigsound-faults.path` mostra se ela está ligada.
 
 Para carregar o grafo de novo, use **Recarregar**, ou desligue e ligue o
 processamento:
@@ -117,7 +119,6 @@ Se a falha volta, relate o problema com a saída de `bigsound doctor`.
   `HOME`, ele avisa que não pôde olhar essas pastas);
 - se os plugins carregam do caminho que o grafo usa, e se estão no caminho
   LADSPA do PipeWire e do WirePlumber;
-- se o PipeWire aceitou a última mudança do serviço;
 - se o WirePlumber carregou a configuração do BigSound; sem ela nenhum
   dispositivo é processado, e o doutor sugere
   `systemctl --user restart wireplumber.service`;
@@ -172,7 +173,7 @@ nada mais da sua máquina.
 
 ```sh
 bigsound doctor
-journalctl --user -u bigsound-daemon -n 50
+journalctl --user -u bigsound-sync -u bigsound-faults -n 50
 ```
 
 Sem terminal, **Relatório de diagnóstico…** no menu principal da janela
@@ -186,7 +187,7 @@ Quando a janela tem como resolver, a frase vem com um botão:
 
 | Conferência | O botão |
 |---|---|
-| `daemon.pipewire-error`, `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
+| `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
 | `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o WirePlumber** |
 
 Depois do botão a janela confere de novo; **Conferir de novo** também roda

@@ -4,7 +4,7 @@
 # below into each output's converter, and into an echo canceller's
 # reference stream, while the "enabled" key of the "bigsound-devices"
 # metadata is true, and sets each graph's controls from the output's entry
-# in that metadata, which the daemon writes, or from the profile Automático
+# in that metadata, which BigSound's programs write, or from the profile Automático
 # picks for it (bigsound.rules and bigsound.profiles below). An output in
 # Som original gets no graph, or on Bluetooth the limiter graph below.
 #
@@ -76,11 +76,11 @@ wireplumber.profiles = {
     }
 }
 
-# Head models of the HRTF stage, by the name the daemon gives each graph:
+# Head models of the HRTF stage, by the name BigSound gives each graph:
 # the prefix of their impulse responses, which go on with the angle and
 # the voicing (sadie-d2-az30-el15-intense.wav). The graph below holds the
 # first one's at the angle below; processing.lua swaps in another's
-# files, or those the daemon built from a SOFA file the person loaded.
+# files, or those BigSound built from a SOFA file the person loaded.
 bigsound.hrtf-models = [
     { name = "Neumann KU100", hrir = "__BIGSOUND_HRIR_DIR__/sadie-d1" }
     { name = "KEMAR",         hrir = "__BIGSOUND_HRIR_DIR__/sadie-d2" }

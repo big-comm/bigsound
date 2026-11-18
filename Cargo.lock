@@ -236,9 +236,13 @@ dependencies = [
  "bigsound-audio",
  "bigsound-core",
  "clap",
+ "futures-core",
+ "gettext-rs",
+ "glib",
  "ladspa-wrapper",
  "libc",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]
@@ -258,22 +262,6 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "bigsound-daemon"
-version = "0.7.3"
-dependencies = [
- "anyhow",
- "bigsound-core",
- "futures-core",
- "gettext-rs",
- "glib",
- "libc",
- "serde",
- "serde_json",
- "zbus",
- "zruntime",
 ]
 
 [[package]]

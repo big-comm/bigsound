@@ -199,12 +199,6 @@ fn point(check: &Check) -> (String, Option<Fix>) {
             tr("The pipewire-audio package is missing, so no device is processed."),
             None,
         ),
-        "daemon.connection" => (tr("The BigSound service did not answer."), None),
-        "daemon.version" => (tr("The BigSound service running is out of date."), None),
-        "daemon.pipewire-error" => (
-            tr("The sound server did not take BigSound's last change."),
-            Some(Fix::Reload),
-        ),
         "daemon.fault" | "daemon.failed-modules" => (
             tr("Part of the processing failed, and the sound plays without it."),
             Some(Fix::Reload),
@@ -224,7 +218,7 @@ fn point(check: &Check) -> (String, Option<Fix>) {
 }
 
 /// Start `bigsound doctor --json`, the command beside the window's own
-/// executable, as the daemon finds the window beside its own. Starting a
+/// executable, as `bigsound notify-faults` finds the window beside its own. Starting a
 /// process does not wait for it.
 fn start_doctor() -> Result<gio::Subprocess, String> {
     let window = std::env::current_exe().map_err(|error| error.to_string())?;
@@ -707,7 +701,6 @@ mod tests {
             ("files.drop-in", json!({"path": null}), "BigSound's configuration is not installed.", None),
             ("files.voice-script", json!({"path": "/usr/x", "shadowed": ["~/x"]}), "An old copy of the script that highlights the voice hides the current one.", None),
             ("daemon.fault", json!({"plugin": "big_loud"}), "Part of the processing failed, and the sound plays without it.", Some(Fix::Reload)),
-            ("daemon.pipewire-error", json!({"error": "x"}), "The sound server did not take BigSound's last change.", Some(Fix::Reload)),
             ("wireplumber.configuration", json!({}), "WirePlumber has not loaded BigSound's configuration, so no device is processed.", Some(Fix::RestartWirePlumber)),
             ("device.graph", json!({"graph": "missing"}), "The device in use plays without BigSound's adjustments.", Some(Fix::Reload)),
             ("device.graph", json!({"graph": "unexpected"}), "The device in use plays the original sound, yet BigSound's processing still runs on it.", Some(Fix::RestartWirePlumber)),

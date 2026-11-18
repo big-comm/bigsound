@@ -1,5 +1,5 @@
-//! BigSound's state and its rules, without a service: what the window, the
-//! command line and the daemon share.
+//! BigSound's state and its rules, without a service: what the window and
+//! the command line share.
 //!
 //! - [`state_files`]: the files under `$XDG_CONFIG_HOME/bigsound`, the
 //!   one locked way every program changes them ([`state_files::write`]),

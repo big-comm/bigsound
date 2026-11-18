@@ -5,8 +5,8 @@ Runs inside a hidden Wayland session at least 1200x1000 logical pixels, with
 a private compositor, session bus and accessibility bus; docs/VALIDATION.md
 (Native high-resolution GUI captures) says how to start one. The harness
 adds test-routing.py's private audio session and XDG directories, so nothing
-reaches the person's display or audio. The window runs without the BigSound
-daemon, Voz included, then with it beside until it is gone.
+reaches the person's display or audio. The window does everything itself,
+Voz included: no BigSound program runs beside it.
 """
 import argparse
 import fcntl
@@ -483,7 +483,7 @@ def game_serial(run):
 
 
 def voice_on_program(gui, work):
-    """Voz on Programas with the daemon never started: the game through the
+    """Voz on Programas: the game through the
     voice filter, the filter's settings, the program remembered and
     forgotten, and Voz turned off, on and off again. The oracles are the
     stand-in microphone app (its state and calls), pw-dump's metadata and
@@ -535,8 +535,7 @@ def voice_on_program(gui, work):
 def voice_on_leaving(gui, work, app):
     """The window closed normally removes its choices and releases the
     filter; a window killed leaves its choice until the game's stream ends,
-    when voice-cleanup.lua drops it. Runs with the daemon beside, which
-    touches none of it."""
+    when voice-cleanup.lua drops it."""
     run = gui.run
     press('Fechar', 'button')
     app.wait(timeout=30)
@@ -692,8 +691,7 @@ def prepare(source, target, work, theme):
 
 
 def start_app(gui, source, work):
-    """Audio with three fake sound cards and the window, without the daemon;
-    returns the app."""
+    """Audio with three fake sound cards and the window; returns the app."""
     session, run = gui.session, gui.run
     session.start_audio()
     # Sound cards with profiles and sockets: an internal card, a
@@ -740,7 +738,7 @@ def processing_pages(gui):
     wait_for(lambda: accessible('Valem para Alto-falantes · Realtek ALC257. Os grupos seguem a ordem em que o som '
                                 'passa por eles.', 'label'), 'the device named as on the status card')
     captures.append(shot('advanced'))
-    # Modelo de cabeça shows the model the daemon plays.
+    # Modelo de cabeça shows the model the device plays.
     assert accessible('Modelo de cabeça (HRTF)', 'combo box')
     cli('head-model', 'KEMAR')
     wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
@@ -789,7 +787,7 @@ def open_sofa_dialog():
 
 
 def sofa_in_window(gui, work):
-    """With the daemon never started, a SOFA file chosen in Modelo de
+    """A SOFA file chosen in Modelo de
     cabeça: a damaged one is refused in an alert that offers another, whose
     choice the row says it is building while the window keeps answering;
     then the model is in use, listed and stored whole, by the confined
@@ -830,7 +828,7 @@ def sofa_in_window(gui, work):
     assert len(list((store / sha).iterdir())) == 2 + 17 * 4 * 2, 'the file, its name and every set of the grid'
     cli('head-model', 'Neumann KU100')
     wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
-    print(f'SOFA in the window: {source.name} built and in use without the daemon; a damaged file refused', flush=True)
+    print(f'SOFA in the window: {source.name} built and in use; a damaged file refused', flush=True)
     return captures
 
 
@@ -1103,7 +1101,7 @@ def set_text(name, text):
 
 
 def window_changes(gui, work):
-    """With the daemon never started, the window changes BigSound as the
+    """The window changes BigSound as the
     command does: a slider drag reaches the speakers' entry in the mirror
     at once and the files once it rests, one revision for the whole drag;
     a preset is saved and played, renamed and deleted; processing turns off
@@ -1197,30 +1195,9 @@ def refusal(gui, work):
     return captures
 
 
-def no_daemon(gui):
-    """Nobody owns the daemon's name on the session bus."""
-    owned = gui.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus',
-                     '--object-path', '/org/freedesktop/DBus', '--method',
-                     'org.freedesktop.DBus.NameHasOwner', 'com.bigcommunity.BigSound1'])
-    return owned == '(false,)'
-
-
-def with_daemon(gui, work):
-    """The daemon started beside the window, as until it goes: a slider moved
-    in the window still reaches the files and the mirror, and the daemon
-    keeps running."""
-    gui.session.start_daemon()
-    gui.view('processing-view')
-    bass = wait_for(lambda: accessible('Grave', 'slider'), 'the bass slider').get_value_iface()
-    bass.set_current_value(44)
-    wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .44
-             and mirror(gui)[1]['params']['bigbass_l:mix'] == .44, 'the window\'s change beside the daemon')
-    assert gui.session.daemon.poll() is None
-
-
-def check_captures(gui, captures, daemon, app, work):
-    """Every capture a distinct PNG of the size asked for, the app and the
-    daemon alive, and nothing critical in the app's log."""
+def check_captures(gui, captures, app, work):
+    """Every capture a distinct PNG of the size asked for, the app alive,
+    and nothing critical in the app's log."""
     print(json.dumps({'captures': str(gui.capture), 'active': gui.cli('profile', 'active')}), flush=True)
     digests = []
     for path in captures:
@@ -1231,7 +1208,7 @@ def check_captures(gui, captures, daemon, app, work):
         digests.append(hashlib.sha256(data).hexdigest())
     assert len(set(digests)) == len(digests), 'Pages and profiles must look different'
     assert gui.cli('profile', 'active') == 'BigSound'
-    assert app.poll() is None and daemon.poll() is None
+    assert app.poll() is None
     text = (work / 'app.log').read_text(errors='replace')
     # GDK's frame clock warns when a compositor's presentation
     # feedback is late, whatever the app does.
@@ -1268,15 +1245,12 @@ def main(args):
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
-            assert no_daemon(gui), 'the window started the daemon'
-            with_daemon(gui, work)
-            daemon = session.daemon
             device_format(gui.run, gui.view)
             captures += diagnostic_report(gui.shot)
-            check_captures(gui, captures, daemon, app, work)
+            check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
         except Exception:
-            for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'daemon.log', 'app.log', 'app-killed.log']:
+            for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'app.log', 'app-killed.log']:
                 file = work / name
                 if file.exists():
                     print(name + ': ' + file.read_text(errors='replace')[-2000:], flush=True)

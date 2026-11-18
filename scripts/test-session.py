@@ -38,9 +38,9 @@ wait_for = routing.wait_for
 NULL = 'alsa_output.qa-null'
 PIPE = 'alsa_output.qa-pipe'
 BLUETOOTH = 'bluez_output.qa-bluetooth'
-# The daemon's Som original: no BigSound graph on the device.
+# Som original: no BigSound graph on the device.
 ORIGINAL = 'original'
-# What the daemon tells processing.lua, kept by WirePlumber across its restarts.
+# What BigSound's programs tell processing.lua, kept by WirePlumber across its restarts.
 DEVICES = 'bigsound-devices'
 BANDS = ('low', '300', '1k', '3k', '6k', 'high')
 # The sharpest bend, in full scale, a mode change may give the tone of
@@ -157,20 +157,18 @@ class Notifications:
 
 
 class Session(routing.AudioSession):
-    """The session test's devices, daemon and the readings it checks."""
+    """The session test's devices and the readings it checks."""
 
-    def __init__(self, target, root, tmp, with_daemon):
+    def __init__(self, target, root, tmp):
         super().__init__(target, root, tmp, GSETTINGS_BACKEND='memory', GTK_A11Y='none', GTK_USE_PORTAL='0',
                          GIO_USE_VFS='local')
-        # Without it, every command stands alone: the daemon is never started.
-        self.with_daemon = with_daemon
         self.profiles = self.config / 'bigsound/profiles'
         self.profiles.mkdir(parents=True)
         for profile in (root / 'crates/core/data/profiles').glob('*.json'):
             shutil.copy(profile, self.profiles)
         self.adjusted = self.config / 'bigsound/device-controls.json'
         # Set by boot and check_profiles.
-        self.pipewire = self.pipe = self.pipe_module = self.daemon = self.expected = None
+        self.pipewire = self.pipe = self.pipe_module = self.expected = None
         # An impulse on the left at 0.5 s, one on the right at 1 s, of
         # 8192/32768 each.
         impulses = array.array('h', bytes(4 * 72000))
@@ -178,22 +176,18 @@ class Session(routing.AudioSession):
         self.impulses = write_wav(tmp / 'impulses.wav', impulses.tobytes())
         tools = tmp / 'tools'
         tools.mkdir()
-        # The user manager the daemon asks to open the window: it writes down
-        # what it was asked, one argument per line.
-        self.launched = tmp / 'systemd-run.args'
+        # The user manager `bigsound notify-faults` asks to open the window:
+        # it refuses, saying what it was asked, which notify-faults logs.
+        # Its sandbox leaves no file it could write.
         launcher = tools / 'systemd-run'
-        launcher.write_text('#!' + sys.executable + '\nimport sys\nfrom pathlib import Path\n' +
-                            'Path(' + repr(str(self.launched)) + ").write_text('\\n'.join(sys.argv[1:]))\n")
+        launcher.write_text('#!/bin/sh\necho "asked: $*" >&2\nexit 1\n')
         launcher.chmod(0o755)
+        # No microphone app with voice cleanup: `bigsound sync` asks this
+        # one, not the host's.
+        microphone = tools / 'biglinux-microphone-cli'
+        microphone.write_text(routing.OLD_MICROPHONE_CLI)
+        microphone.chmod(0o755)
         self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
-
-    def start_daemon(self, name='daemon', env=None):
-        if self.with_daemon:
-            super().start_daemon(name, env)
-
-    def stop_daemon(self):
-        if self.with_daemon:
-            super().stop_daemon()
 
     @contextlib.contextmanager
     def hold_lock(self):
@@ -252,11 +246,6 @@ class Session(routing.AudioSession):
         wait_for(lambda: not self.node(PIPE), 'pipe device gone')
         self.pipe_device()
 
-    def restart_daemon(self, name):
-        self.stop_daemon()
-        self.start_daemon(name)
-        wait_for(lambda: f'[{PIPE}]' in self.cli('status'), 'pipe device in use')
-
     def entry(self, key, prefix='device.'):
         """The entry of device `key` in bigsound-devices, or with prefix 'output.'
         what the person said of output `key`, as a dict; None without one."""
@@ -304,7 +293,7 @@ class Session(routing.AudioSession):
 
     def set_on_pipe(self, name, value):
         """Set control `name` with the pipe device in use, once its graph
-        holds its entry: processing.lua applies it after the daemon answers."""
+        holds its entry: processing.lua applies it after the command answers."""
         self.cli('set', name, str(value))
         wait_for(lambda: self.holds_entry(PIPE), f'{name} {value} on the pipe device')
 
@@ -405,23 +394,16 @@ class Session(routing.AudioSession):
 
 
 def boot(s):
-    """Both devices, the daemon (when the pass has it) answering within a
-    second, and a live graph in the null device."""
+    """Both devices, processing turned on, and a live graph in the null
+    device."""
     s.pipewire = s.start_audio()
     s.null_sink()
     s.pipe_device()
     s.run('pactl', 'set-default-sink', NULL)
-    if s.with_daemon:
-        # The daemon serves D-Bus at once.
-        launched = time.monotonic()
-        s.start_daemon()
-        answered = time.monotonic() - launched
-        assert answered < 1, answered
-    else:
-        # A WirePlumber with no state holds no on/off choice, which is off
-        # until a writer publishes the files.
-        wait_for(lambda: 'Found' in s.run('pw-metadata', '-n', DEVICES, ok=False), 'bigsound-devices')
-        s.cli('enable')
+    # A WirePlumber with no state holds no on/off choice, which is off
+    # until a writer publishes the files.
+    wait_for(lambda: 'Found' in s.run('pw-metadata', '-n', DEVICES, ok=False), 'bigsound-devices')
+    s.cli('enable')
     # A graph reports its controls once it has run.
     s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player')
     wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'BigSound graph in the null device')
@@ -460,16 +442,16 @@ def check_device_key(s):
              'the control remembered under the UCM key')
     print('Device key: listening names the default output <sink>::<active port> across switches between '
           'an ALSA-profile and a UCM socket, and a control is remembered under it')
-    check_ports_without_daemon(s)
+    check_socket_entries(s)
     s.run('pactl', 'set-default-sink', NULL)
     wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'the null device in use again')
 
 
-def check_ports_without_daemon(s):
+def check_socket_entries(s):
     """Each socket of the card in use has an entry of its own, the chain
-    with a control on one and Som original on the other; with the daemon
-    stopped, a switch between them still gives the output the entry of
-    the socket it plays through."""
+    with a control on one and Som original on the other; a switch between
+    them gives the output the entry of the socket it plays through, with
+    no BigSound program running."""
     player = s.start(['pw-cat', '--playback', '--target', PORTS, str(s.silence(600))], 'ports-player')
 
     def plays(port, mix):
@@ -478,65 +460,236 @@ def check_ports_without_daemon(s):
         held = live.get('bigbass_l:mix') == mix if mix is not None else not live
         return s.listening().get('key') == f'{PORTS}::{port}' and held
 
-    # The daemon takes each socket's controls once it sees the switch: none
-    # changed on the ALSA one, BigBass at 0.2 on the UCM one.
+    # The command reads each socket's controls once processing.lua tells
+    # of the switch: none changed on the ALSA one, BigBass at 0.2 on the UCM one.
     s.run('pactl', 'set-sink-port', PORTS, 'analog-output-headphones')
-    wait_for(lambda: '(adjusted)' not in s.cli('status'), 'the daemon on the ALSA socket')
+    wait_for(lambda: '(adjusted)' not in s.cli('status'), 'the command on the ALSA socket')
     s.cli('set', 'bigbass:mix', '0.125')
     s.run('pactl', 'set-sink-port', PORTS, '[Out] Headphones')
-    wait_for(lambda: float(s.cli('get', 'bigbass:mix')) == .2, 'the daemon on the UCM socket')
+    wait_for(lambda: float(s.cli('get', 'bigbass:mix')) == .2, 'the command on the UCM socket')
     s.cli('profile', 'apply', ORIGINAL)
     wait_for(lambda: plays('[Out] Headphones', None), 'Som original on the UCM socket')
-    s.stop_daemon()
     for port, mix in (('analog-output-headphones', .125), ('[Out] Headphones', None),
                       ('analog-output-headphones', .125)):
         s.run('pactl', 'set-sink-port', PORTS, port)
-        wait_for(lambda port=port, mix=mix: plays(port, mix), f'{port} plays its own entry without the daemon')
+        wait_for(lambda port=port, mix=mix: plays(port, mix), f'{port} plays its own entry')
     player.terminate()
     player.wait(timeout=5)
-    s.start_daemon('daemon-after-ports')
-    print('Ports without the daemon: switching sockets on the output in use gives each its own entry, '
+    print('Ports: switching sockets on the output in use gives each its own entry, '
           'the chain with its control on one and no graph in Som original on the other')
 
 
-def check_metadata_after_daemon(s):
-    """WirePlumber starts after the daemon, then restarts, its state gone
-    each time: the daemon writes the on/off choice and the entry of the
-    device in use once BigSound's metadata appears, with no Pulse event to
-    wake it."""
-    # The daemon's own pactl, which reports no event.
-    quiet = s.tmp / 'quiet-pulse'
-    quiet.mkdir()
-    real_pactl = shutil.which('pactl', path=s.env['PATH'])
-    (quiet / 'pactl').write_text('#!' + sys.executable + '\nimport os,sys,time\n' +
-                                 "if 'subscribe' in sys.argv:\n    time.sleep(3600)\n" +
-                                 'os.execv(' + repr(real_pactl) + ',[' + repr(real_pactl) + ']+sys.argv[1:])\n')
-    (quiet / 'pactl').chmod(0o755)
+# The units of systemd's own a user manager needs to start BigSound's,
+# without any of the host's.
+MANAGER_UNITS = {
+    'basic.target': '[Unit]\nDescription=Basic System\n',
+    'default.target': '[Unit]\nDescription=Main User Target\n',
+    'shutdown.target': '[Unit]\nDescription=Shutdown\nDefaultDependencies=no\n',
+    'exit.target': ('[Unit]\nDescription=Exit the Session\nDefaultDependencies=no\n'
+                    'Requires=systemd-exit.service\nAfter=systemd-exit.service\n'),
+    # Every unit stops before it: its slice is not one shutdown.target stops.
+    'systemd-exit.service': ('[Unit]\nDescription=Exit the Session\nDefaultDependencies=no\n'
+                             'Requires=shutdown.target\nAfter=shutdown.target\nSuccessAction=exit-force\n'
+                             '[Service]\nType=oneshot\nExecStart=/usr/bin/true\nSlice=-.slice\n'),
+}
+SYSTEMD = Path('/usr/lib/systemd/systemd')
+
+
+class UserManager:
+    """A systemd user manager of the session's own, on its runtime directory
+    and bus, that loads BigSound's units as shipped (ExecStart pointed at
+    the build), a wireplumber.service that runs the session's WirePlumber,
+    and the few of systemd's a manager needs, nothing of the host's. Its
+    output and its units' go to user-manager.log."""
+
+    def __init__(self, s):
+        self.s = s
+        units = s.tmp / 'units'
+        units.mkdir()
+        for name, unit in MANAGER_UNITS.items():
+            (units / name).write_text(unit)
+        (units / 'wireplumber.service').write_text(
+            '[Unit]\nDescription=WirePlumber of the test session\n[Service]\n'
+            f'ExecStart={shutil.which("wireplumber", path=s.env["PATH"])}\n'
+            f'StandardOutput=append:{s.tmp / "wireplumber.log"}\nStandardError=inherit\n')
+        self.shipped = []
+        for unit in sorted((s.root / 'crates/cli/data').iterdir()):
+            copy = units / unit.name
+            copy.write_text(unit.read_text().replace('ExecStart=/usr/bin/bigsound ',
+                                                     f'ExecStart={s.target / "bigsound"} '))
+            self.shipped.append(copy)
+        # `systemctl --user enable` links in the configuration directory,
+        # searched first.
+        self.env = dict(s.env, SYSTEMD_UNIT_PATH=f'{s.config / "systemd/user"}:{units}')
+        # The units' output goes to the manager's, never to the host's
+        # journal; the manager reads this again at each reload.
+        (s.config / 'systemd').mkdir(parents=True, exist_ok=True)
+        (s.config / 'systemd/user.conf').write_text(
+            '[Manager]\nDefaultStandardOutput=inherit\nDefaultStandardError=inherit\n')
+        self.log = s.tmp / 'user-manager.log'
+        self.process = s.start([str(SYSTEMD), '--user', '--unit=basic.target', '--log-target=console'],
+                               'user-manager', self.env)
+        wait_for(lambda: self.call('is-system-running').stdout.strip() in ('running', 'degraded'), 'user manager')
+        # The manager gives its units a PATH of its own.
+        self.run('set-environment', 'PATH=' + s.env['PATH'])
+
+    def call(self, *args):
+        # Callers read the exit status themselves.
+        return subprocess.run(['systemctl', '--user', *args], check=False, env=self.env, capture_output=True,
+                              text=True, timeout=15)
+
+    def run(self, *args):
+        result = self.call(*args)
+        assert result.returncode == 0, (args, result.stderr)
+        return result.stdout.strip()
+
+    def show(self, unit, *names):
+        """Properties of `unit`, by name."""
+        lines = self.run('show', unit, '-p', ','.join(names)).splitlines()
+        return dict(line.split('=', 1) for line in lines)
+
+    def ran(self, unit, after=None):
+        """`unit` ran to its end with success, in an invocation other than `after`."""
+        shown = self.show(unit, 'InvocationID', 'ActiveState', 'Result', 'ExecMainExitTimestampMonotonic')
+        done = shown['ActiveState'] == 'inactive' and shown['ExecMainExitTimestampMonotonic'] != '0'
+        return done and shown['Result'] == 'success' and shown['InvocationID'] not in ('', after)
+
+    def close(self):
+        """Stop every unit, WirePlumber's included, and the manager."""
+        wireplumber = int(self.show('wireplumber.service', 'MainPID')['MainPID'])
+        self.run('exit')
+        self.process.wait(timeout=15)
+        assert wireplumber == 0 or not Path(f'/proc/{wireplumber}').exists(), 'WirePlumber outlived its manager'
+
+
+def check_units(s):
+    """BigSound's units as shipped. bigsound-sync.service runs `bigsound
+    sync` at each start of WirePlumber: it publishes a mirror WirePlumber
+    lost and a bundled profile the package changed. bigsound-faults.path
+    keeps `bigsound notify-faults` running while a plugin fault stands; it
+    notifies once per module, removes the file of a process that is gone,
+    and exits once the faults end. They run in a user manager of the
+    session's own; without systemd, `bigsound sync` runs alone."""
+    cli = s.cli
+    cli('profile', 'apply', 'Headphones')
+    wait_for(lambda: (s.entry(NULL) or {}).get('chosen') is True, 'Headphones chosen for the null device')
+    before = {key: value for key, value in s.metadata(DEVICES).items() if key != 'revision'}
+    s.stop_wireplumber()
+    # WirePlumber starts without its state, as after losing it.
+    (s.tmp / 'state/wireplumber' / DEVICES).unlink(missing_ok=True)
+    if not SYSTEMD.exists() or not shutil.which('systemctl'):
+        s.start_wireplumber()
+        cli('sync')
+        assert {key: value for key, value in s.metadata(DEVICES).items() if key != 'revision'} == before
+        cli('profile', 'auto')
+        print('Units skipped: no systemd user manager here; bigsound sync, run alone, publishes the mirror '
+              'WirePlumber lost')
+        return
+    manager = UserManager(s)
+    verified = subprocess.run(['systemd-analyze', '--user', 'verify', *map(str, manager.shipped)], check=False,
+                              env=manager.env, capture_output=True, text=True, timeout=30)
+    assert verified.returncode == 0 and not verified.stderr.strip(), verified.stderr
+    manager.run('enable', 'bigsound-sync.service', 'bigsound-faults.path')
+    links = s.config / 'systemd/user'
+    assert (links / 'wireplumber.service.wants/bigsound-sync.service').is_symlink()
+    assert (links / 'default.target.wants/bigsound-faults.path').is_symlink()
+    manager.run('daemon-reload')
+    manager.run('start', 'default.target', 'wireplumber.service')
+    wait_for(lambda: manager.ran('bigsound-sync.service'), 'bigsound-sync.service run as WirePlumber starts')
+    published = s.metadata(DEVICES)
+    assert {key: value for key, value in published.items() if key != 'revision'} == before, published
+    print('Units: bigsound-sync.service ran in the user manager once WirePlumber started, and published again '
+          'the mirror WirePlumber lost')
+
+    # The package changes a bundled profile while WirePlumber keeps the
+    # entry it rendered before, once its state holds it.
     state = s.tmp / 'state/wireplumber' / DEVICES
+    wait_for(lambda: state.is_file() and 'revision=' in state.read_text(), 'the mirror kept by WirePlumber')
+    headphones = next(p for p in s.profiles.glob('*.json') if json.loads(p.read_text())['name'] == 'Headphones')
+    shipped = headphones.read_text()
+    profile = json.loads(shipped)
+    assert profile['params']['bigeq:1k'] == 4, profile['params']
+    profile['params']['bigeq:1k'] = 5
+    headphones.write_text(json.dumps(profile))
+    first = manager.show('bigsound-sync.service', 'InvocationID')['InvocationID']
+    revision = int(s.metadata(DEVICES)['revision'])
+    manager.run('restart', 'wireplumber.service')
+    wait_for(lambda: manager.ran('bigsound-sync.service', after=first), 'bigsound-sync.service run again')
+    entry = s.entry(NULL)
+    assert entry['params']['bigeq:1k'] == 5, entry
+    assert int(s.metadata(DEVICES)['revision']) == revision + 1, (revision, s.metadata(DEVICES))
+    wait_for(lambda: s.live_controls(NULL).get('bigeq:1k') == 5, 'the changed profile in the null device')
+    headphones.write_text(shipped)
+    cli('sync')
+    assert s.entry(NULL)['params']['bigeq:1k'] == 4
+    print('Units: a WirePlumber restart runs bigsound-sync.service again, which publishes a bundled profile '
+          'the package changed, its revision one up, and the graph plays it')
 
-    def written():
-        return s.metadata(DEVICES).get('enabled') is True and s.entry(NULL)
+    path = manager.show('bigsound-faults.path', 'ActiveState')
+    faults = s.runtime / 'bigsound/faults'
+    assert path['ActiveState'] == 'active' and faults.is_dir() and faults.stat().st_mode & 0o777 == 0o700, path
+    # A fault of a process that is gone, alone: removed, and nothing told.
+    stale = faults / '4194304-1'
+    stale.write_bytes(b'big_eq')
+    wait_for(lambda: not stale.exists() and manager.ran('bigsound-faults.service'), 'the stale fault removed')
+    try:
+        import gi
+        gi.require_version('Gio', '2.0')
+        from gi.repository import Gio, GLib
+    except (ImportError, ValueError):
+        print('Units: fault notification skipped: install python-gobject to serve notifications on the '
+              'private bus')
+        gi = None
+    if gi:
+        check_fault_notification(s, manager, Notifications(Gio, GLib), faults)
+    assert manager.show('bigsound-faults.path', 'Result')['Result'] == 'success'
+    manager.close()
+    s.start_wireplumber()
+    cli('profile', 'auto')
+    wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
 
-    # The device in use remembers a choice, so its entry is in the files.
-    s.cli('profile', 'apply', 'BigSound')
-    s.stop_daemon()
-    s.stop_wireplumber()
-    state.unlink(missing_ok=True)
-    s.start_daemon('daemon-before-wireplumber', env=dict(s.env, PATH=str(quiet) + os.pathsep + s.env['PATH']))
-    # Past the daemon's first reconcile, which finds no metadata.
-    time.sleep(1)
-    s.start_wireplumber()
-    wait_for(written, 'entries written once WirePlumber is up')
-    s.stop_wireplumber()
-    state.unlink(missing_ok=True)
-    s.start_wireplumber()
-    wait_for(written, 'entries written again once WirePlumber restarts')
-    s.stop_daemon()
-    s.start_daemon('daemon-after-metadata')
-    wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
-    s.cli('profile', 'auto')
-    print('Metadata after the daemon: the daemon writes enabled and the entry in use once WirePlumber creates '
-          'bigsound-devices, a second after the daemon starts and after a restart, with no Pulse event')
+
+def check_fault_notification(s, manager, server, faults):
+    """One notification per module that fails, from the notify-faults the
+    path unit starts; withdrawn once the fault ends, when it exits; none
+    while the window is open; a click opens the window."""
+    first = manager.show('bigsound-faults.service', 'InvocationID')['InvocationID']
+    loud = faults / f'{s.pipewire.pid}-7f00bb'
+    loud.write_bytes(b'big_loud')
+    wait_for(lambda: server.counts()[0] == 1, 'failure notification')
+    assert manager.show('bigsound-faults.service', 'ActiveState')['ActiveState'] == 'active'
+    app_name, replaces, icon, _summary, body, actions, hints, _timeout = server.sent[0]
+    assert (app_name, replaces, icon, actions[0]) == ('BigSound', 0, APP_ID, 'default'), server.sent
+    assert hints == {'desktop-entry': APP_ID} and body, server.sent
+    # The same module failing in another graph while the fault stands, and
+    # the file of a process that is gone: no second notification.
+    other = faults / f'{s.pipewire.pid}-7f00cc'
+    other.write_bytes(b'big_loud')
+    stale = faults / '4194304-2'
+    stale.write_bytes(b'big_eq')
+    wait_for(lambda: not stale.exists(), 'the stale fault removed while one stands')
+    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
+    server.click(1, 'token-for-the-window')
+    asked = ('asked: --user --collect --quiet --setenv=XDG_ACTIVATION_TOKEN=token-for-the-window -- '
+             + str(s.target / 'bigsound-app'))
+    wait_for(lambda: asked in manager.log.read_text(errors='replace'), 'window opened')
+    loud.unlink()
+    other.unlink()
+    wait_for(lambda: server.counts()[1] == [1], 'notification withdrawn')
+    wait_for(lambda: manager.ran('bigsound-faults.service', after=first), 'notify-faults exits')
+    # With the window open, it shows the failure itself.
+    first = manager.show('bigsound-faults.service', 'InvocationID')['InvocationID']
+    server.own(APP_ID)
+    loud.write_bytes(b'big_loud')
+    wait_for(lambda: manager.show('bigsound-faults.service', 'ActiveState')['ActiveState'] == 'active',
+             'notify-faults started with the window open')
+    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
+    loud.unlink()
+    server.own(APP_ID, release=True)
+    wait_for(lambda: manager.ran('bigsound-faults.service', after=first), 'notify-faults exits again')
+    print('Units: bigsound-faults.path starts notify-faults with a fault: one notification per failing module, '
+          'withdrawn when it ends, none with the window open, a click opens the window; the file of a process '
+          'that is gone removed, and notify-faults exits once no fault stands')
 
 
 def check_controls_and_depth(s):
@@ -606,10 +759,10 @@ AUTOMATIC = (
 
 
 def check_automatic(s):
-    """With the daemon stopped, processing.lua picks the profile of each
-    output by the rules of its configuration, the person's answer and the
-    socket in use included, and plays it from the profiles the configuration
-    holds; with the daemon, an answer changes what it plays."""
+    """processing.lua picks the profile of each output by the rules of its
+    configuration, the person's answer and the socket in use included, and
+    plays it from the profiles the configuration holds; an answer changes
+    what it plays."""
     cli = s.cli
     bundled = {json.loads(p.read_text())['name']: p for p in (s.root / 'crates/core/data/profiles').glob('*.json')}
     players = []
@@ -622,9 +775,8 @@ def check_automatic(s):
     cli('device', 'recording', USB_RECORDING)
     wait_for(lambda: s.entry(USB_RECORDING, 'output.') == {'headphone': False, 'recording': True},
              'the answer written for processing.lua')
-    s.stop_daemon()
     # The card with two sockets plays through its ALSA headphone socket
-    # since check_ports_without_daemon.
+    # since check_socket_entries.
     for name, props, expected in (*AUTOMATIC, (PORTS, '', 'Headphones')):
         s.run('pactl', 'set-default-sink', name)
         wait_for(lambda name=name, expected=expected: s.listening().get('key', '').split('::')[0] == name
@@ -647,9 +799,8 @@ def check_automatic(s):
         player.terminate()
         player.wait(timeout=5)
     s.run('pactl', 'set-default-sink', NULL)
-    s.start_daemon('daemon-after-automatic')
     wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
-    print(f'Automático without the daemon: {len(AUTOMATIC) + 1} outputs (laptop speaker, HDMI, Bluetooth speaker '
+    print(f'Automático: {len(AUTOMATIC) + 1} outputs (laptop speaker, HDMI, Bluetooth speaker '
           'and headphone, pro-audio interface, an output answered "recording", an unknown one, a headphone '
           'socket) play the profile the rules pick')
 
@@ -678,10 +829,8 @@ BLUETOOTH_HEADPHONE = 'bluez_output.fake_bluetooth.1'
 
 
 def check_bluetooth_caps(s):
-    """A Bluetooth headphone never seen before, with the daemon stopped,
-    plays Headphones, whose limiter ceiling is 0 dB, with the limiter on
+    """A Bluetooth headphone never seen before plays Headphones, whose limiter ceiling is 0 dB, with the limiter on
     and its ceiling at -1.5 dB, below where AAC clips."""
-    s.stop_daemon()
     card = s.start([str(s.tmp / 'fake-card'), 'bluetooth'], 'card-bluetooth')
     wait_for(lambda: BLUETOOTH_HEADPHONE in s.run('pactl', 'list', 'short', 'sinks'), 'the Bluetooth headphone')
     player = s.start(['pw-cat', '--playback', '--target', BLUETOOTH_HEADPHONE, str(s.silence(600))], 'caps-player')
@@ -700,9 +849,8 @@ def check_bluetooth_caps(s):
     # goes, at times: another one plays there.
     s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player-after-caps')
     wait_for(lambda: s.node_state(NULL) == 'running', 'the null device playing')
-    s.start_daemon('daemon-after-caps')
     wait_for(lambda: f'[{NULL}]' in s.cli('status'), 'null device in use')
-    print('Bluetooth without the daemon: a headphone never seen plays Headphones with the limiter on at -1.5 dB')
+    print('Bluetooth: a headphone never seen plays Headphones with the limiter on at -1.5 dB')
 
 
 # The fake card's built-in output.
@@ -754,16 +902,9 @@ def check_reopen_chosen(s):
 
 def check_switch(s):
     """Processing off and on: the command writes the choice into the
-    bigsound-devices metadata, and every output's graph follows it. The
-    daemon, seeing the revision change, destroys the node earlier releases
-    switched processing with."""
-    if s.with_daemon:
-        s.run('pw-cli', 'create-node', 'spa-node-factory', '{ factory.name = support.node.driver '
-              'node.name = bigsound-processing object.linger = true }')
+    bigsound-devices metadata, and every output's graph follows it."""
     s.cli('disable')
     assert s.metadata(DEVICES).get('enabled') is False, s.metadata(DEVICES)
-    if s.with_daemon:
-        wait_for(lambda: not s.node('bigsound-processing'), 'the switch node of an earlier release destroyed')
     # PipeWire 1.6.10 keeps reporting the controls of a graph taken out of a
     # converter until its next Props change: the sound says it is gone.
     wait_for(lambda: s.plays_unchanged('switch-off'), 'off takes the graph out of the pipe device')
@@ -825,7 +966,7 @@ def check_faults_and_doctor(s):
     # A failed plugin instance leaves a file named after its process
     # until its graph reloads; one of a process that is gone counts not.
     faults = s.runtime / 'bigsound/faults'
-    # A failing plugin makes the folder, as the daemon does when it starts.
+    # A failing plugin makes the folder, as bigsound-faults.path does.
     faults.mkdir(mode=0o700, parents=True, exist_ok=True)
     fault = faults / f'{s.pipewire.pid}-7f00aa'
     fault.write_bytes(b'big_loud')
@@ -859,49 +1000,6 @@ def check_faults_and_doctor(s):
         assert line in doctor.stdout, doctor.stdout
     assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
     print('Doctor:\n' + doctor.stdout.rstrip())
-
-
-def check_fault_notification(s):
-    """One notification per module that fails, withdrawn once the fault ends,
-    none while the window is open; a click opens the window."""
-    try:
-        import gi
-        gi.require_version('Gio', '2.0')
-        from gi.repository import Gio, GLib
-    except (ImportError, ValueError):
-        print('Fault notification skipped: install python-gobject to serve notifications on the private bus')
-        return
-    server = Notifications(Gio, GLib)
-    faults = s.runtime / 'bigsound/faults'
-    loud = faults / f'{s.pipewire.pid}-7f00bb'
-    loud.write_bytes(b'big_loud')
-    wait_for(lambda: server.counts()[0] == 1, 'failure notification')
-    app_name, replaces, icon, _summary, body, actions, hints, _timeout = server.sent[0]
-    assert (app_name, replaces, icon, actions[0]) == ('BigSound', 0, APP_ID, 'default'), server.sent
-    assert hints == {'desktop-entry': APP_ID} and body, server.sent
-    # The same module failing in another graph, which changes the state,
-    # while the fault stands: no second notification.
-    other = faults / f'{s.pipewire.pid}-7f00cc'
-    other.write_bytes(b'big_loud')
-    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
-    server.click(1, 'token-for-the-window')
-    wait_for(lambda: s.launched.exists(), 'window opened')
-    launched = s.launched.read_text().splitlines()
-    assert launched == ['--user', '--collect', '--quiet', '--setenv=XDG_ACTIVATION_TOKEN=token-for-the-window',
-                        '--', str(s.target / 'bigsound-app')], launched
-    loud.unlink()
-    other.unlink()
-    wait_for(lambda: server.counts()[1] == [1], 'notification withdrawn')
-    # With the window open, it shows the failure itself.
-    server.own(APP_ID)
-    loud.write_bytes(b'big_loud')
-    wait_for(lambda: 'fault: big_loud failed' in s.cli('status'), 'fault reported')
-    assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
-    loud.unlink()
-    server.own(APP_ID, release=True)
-    wait_for(lambda: 'fault:' not in s.cli('status'), 'fault cleared')
-    print('Fault notification: one per failing module, withdrawn when it ends, none with the window open; '
-          'a click opens the window')
 
 
 def check_presets(s, params):
@@ -969,7 +1067,7 @@ def check_write_rollback(s, params):
 def check_reconnects(s, previous):
     # The device goes away and comes back, as a Bluetooth device
     # reconnecting does: each new graph starts from the template, and
-    # the daemon gives it the controls again. WirePlumber reuses
+    # processing.lua gives it the controls of its entry again. WirePlumber reuses
     # proxy addresses and node ids across these recreations.
     for _ in range(26):
         s.run('pw-cli', 'destroy', str(s.node(NULL)))
@@ -1062,20 +1160,17 @@ def check_head_models(s):
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
     cli('head-model', 'Mine', ok=False)
     s.check_impulses('d2')
-    # The pipe device comes back while the daemon is down: what WirePlumber
+    # The pipe device comes back with no BigSound program running: what WirePlumber
     # keeps gives the new node KEMAR's whole intense path.
     s.set_on_pipe('bighrtf:amount', 1)
     wait_for(lambda: s.adjusted.exists() and 'KEMAR' in s.adjusted.read_text(), 'head model remembered')
-    s.stop_daemon()
     s.reconnect_pipe()
-    wait_for(lambda: s.listening().get('graph') == 'KEMAR@47,0', 'KEMAR on the pipe device back without the daemon')
+    wait_for(lambda: s.listening().get('graph') == 'KEMAR@47,0', 'KEMAR on the pipe device back')
     errors = s.impulse_errors('hrtf-kemar-alone', 'intense', [('d2', 'az47-el0'), ('d1', 'az47-el0')])
     assert errors['d2', 'az47-el0'] < -40 and errors['d1', 'az47-el0'] > -20, errors
     wait_for(lambda: s.head_model_loaded('KEMAR'), 'the controls of its entry on the new node')
-    print(f'Head model without the daemon: the pipe device comes back playing KEMAR within '
+    print(f'Head model: the pipe device comes back playing KEMAR within '
           f'{errors["d2", "az47-el0"]:.0f} dB (KU100: {errors["d1", "az47-el0"]:.0f} dB)')
-    # The device remembers it across a daemon restart.
-    s.start_daemon('daemon-again')
     wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device in use')
     assert cli('head-model') == 'KEMAR' and s.head_model_loaded('KEMAR'), s.metadata()
     # A preset keeps it: applying one saved with KEMAR loads KEMAR.
@@ -1098,16 +1193,8 @@ def check_head_models(s):
     cli('head-model', 'Neumann KU100')
     assert '(adjusted)' not in cli('status')
     cli('profile', 'delete', 'QA KEMAR')
-    print('Head model: KEMAR loads the D2 responses, keeps the controls, survives a daemon restart and travels in a preset')
+    print('Head model: KEMAR loads the D2 responses, keeps the controls, comes back with the device and travels in a preset')
     s.neutral_modules()
-
-
-def bus(s, method, *args):
-    """A BigSound D-Bus call through gdbus: its status, output and error."""
-    result = s.call('gdbus', 'call', '--session', '--timeout', '150', '--dest', 'com.bigcommunity.BigSound1',
-                    '--object-path', '/com/bigcommunity/BigSound1', '--method', 'com.bigcommunity.BigSound1.' + method,
-                    *args, timeout=160)
-    return result.returncode, result.stdout.strip(), result.stderr.strip()
 
 
 # What a SOFA model's folder holds: the file, its name, and the sets of
@@ -1141,12 +1228,6 @@ def check_sofa_loaded(s, d2):
     assert s.live_controls(PIPE) == before, (before, s.live_controls(PIPE))
     assert '(adjusted)' in s.cli('status')
     s.check_impulses('d2', built)
-    if s.with_daemon:
-        # The file goes out as a descriptor: it does not fit a message.
-        code, out, err = bus(s, 'GetHeadModelFile', model)
-        assert code == 0 and out == '(handle 0,)', (out, err)
-        code, out, err = bus(s, 'GetHeadModelFile', 'sofa:' + '0' * 64)
-        assert code and 'org.freedesktop.DBus.Error.Failed' in err, (out, err)
     # Damaged files are refused with the reason, and nothing changes.
     truncated = s.tmp / 'truncated.sofa'
     truncated.write_bytes(sofa[:1 << 20])
@@ -1157,20 +1238,18 @@ def check_sofa_loaded(s, d2):
         assert result.returncode == 1 and result.stderr.startswith('Error: '), (path, result)
         print(f'SOFA: {path.name} refused: {result.stderr.strip().removeprefix("Error: ")}')
     assert s.cli('head-model') == model
-    assert not s.with_daemon or s.daemon.poll() is None
     assert [p.name for p in store.iterdir()] == [sha]
     return mine, sofa, model
 
 
 def check_sofa_kept(s, mine, sofa, model):
-    """The SOFA model survives a daemon restart (in the pass with one), an
-    exported preset carrying the file imports on a clean data folder, and
+    """The SOFA model stays remembered, an exported preset carrying the file imports on a clean data folder, and
     `bigsound head-model` builds the grid of a model stored before it."""
     cli = s.cli
     sha = model.removeprefix('sofa:')
     store = s.tmp / 'data/bigsound/hrtf'
     wait_for(lambda: s.adjusted.exists() and sha in s.adjusted.read_text(), 'SOFA head model remembered')
-    s.restart_daemon('daemon-sofa')
+    wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device in use')
     assert cli('head-model') == model
     wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded')
     # A preset names the stored file; an exported one carries it, and
@@ -1185,7 +1264,7 @@ def check_sofa_kept(s, mine, sofa, model):
     cli('profile', 'delete', 'QA SOFA')
     cli('head-model', 'Neumann KU100')
     store.rename(s.tmp / 'hrtf-before-import')
-    s.restart_daemon('daemon-clean')
+    wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device in use')
     assert cli('head-model') == 'Neumann KU100'
     cli('head-model', model, ok=False)
     assert cli('profile', 'import', str(exported_file)) == 'QA SOFA'
@@ -1202,7 +1281,7 @@ def check_sofa_kept(s, mine, sofa, model):
         path.unlink()
     for former in ('hrir-natural.wav', 'hrir-intense.wav'):
         (store / sha / former).write_bytes(b'RIFF')
-    s.restart_daemon('daemon-former')
+    wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device in use')
     cli('head-model', model)
     wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded with its sets')
     assert {p.name for p in (store / sha).iterdir()} == SOFA_MODEL_FILES
@@ -1323,18 +1402,16 @@ def check_original_sound(s):
 
 
 def check_original_restart(s):
-    """With the daemon down, the pipe device in Som original comes back,
+    """With no BigSound program running, the pipe device in Som original comes back,
     then WirePlumber restarts: from what WirePlumber kept alone, the
     converter gets no graph, and an impulse played right after each comes
     out bit-exact."""
-    s.stop_daemon()
     s.reconnect_pipe()
     assert s.plays_unchanged('original-back'), 'the pipe device back in Som original plays through a graph'
     s.stop_wireplumber()
     s.start_wireplumber()
     assert s.plays_unchanged('original-restart'), 'the pipe device in Som original plays through a graph'
-    s.start_daemon('daemon-after-wireplumber')
-    print('Som original with the daemon down, across the device coming back and a WirePlumber restart: '
+    print('Som original across the device coming back and a WirePlumber restart: '
           'an impulse comes out bit-exact')
 
 
@@ -1366,19 +1443,17 @@ def check_original_bluetooth(s):
     assert 'graph: the limiter alone' in status and 'limiter: on, ceiling -1.5 dB' in status, status
     player.terminate()
     player.wait(timeout=5)
-    # It reconnects while the daemon is down: what WirePlumber keeps gives
+    # It reconnects with no BigSound program running: what WirePlumber keeps gives
     # the new node the limiter alone.
-    s.stop_daemon()
     s.run('pw-cli', 'destroy', str(s.node(BLUETOOTH)))
     wait_for(lambda: not s.node(BLUETOOTH), 'Bluetooth device gone')
     connect()
-    player = limiter_alone('the limiter graph alone on the Bluetooth device back without the daemon')
+    player = limiter_alone('the limiter graph alone on the Bluetooth device back')
     player.terminate()
     player.wait(timeout=5)
-    s.start_daemon('daemon-after-bluetooth')
     wait_for(lambda: f'[{BLUETOOTH}]' in cli('status'), 'Bluetooth device in use')
     print('Som original on Bluetooth: BigLoud alone, the limiter on at -1.5 dB, also when it comes back '
-          'with the daemon down; another device\'s angle change leaves a device in Som original without a graph')
+          'with no BigSound program running; another device\'s angle change leaves a device in Som original without a graph')
     cli('profile', 'auto')
     s.run('pw-cli', 'destroy', str(s.node(BLUETOOTH)))
     s.run('pactl', 'set-default-sink', PIPE)
@@ -1408,22 +1483,18 @@ def check_gtk_smoke(s):
 
 
 def scenario(s):
-    """Every check of the command; those of the daemon itself (its writes
-    once WirePlumber appears, its notification, the SOFA file it hands out
-    over D-Bus, the window beside it) only in the pass that runs it."""
+    """Every check of the command and the WirePlumber script, with no
+    BigSound program running in between."""
     boot(s)
-    if s.with_daemon:
-        check_metadata_after_daemon(s)
     check_device_key(s)
     check_controls_and_depth(s)
+    check_units(s)
     check_automatic(s)
     check_bluetooth_caps(s)
     check_switch(s)
     check_restart_while_off(s)
     params = check_profiles(s)
     check_faults_and_doctor(s)
-    if s.with_daemon:
-        check_fault_notification(s)
     check_presets(s, params)
     check_reconnects(s, check_write_rollback(s, params))
     check_processed_audio(s)
@@ -1440,29 +1511,23 @@ def scenario(s):
     # Last: WirePlumber starts again with another output chosen, and the
     # players that follow the default output go there.
     check_reopen_chosen(s)
-    if s.with_daemon:
-        check_gtk_smoke(s)
-        assert s.daemon.poll() is None
+    check_gtk_smoke(s)
     wireplumber = (s.tmp / 'wireplumber.log').read_text(errors='replace')
     assert 'wplua' not in wireplumber, wireplumber
 
 
 def main(target):
-    """The scenario with the daemon never started, so every command shows it
-    needs none, then again with it running beside the commands, both writing
-    the same files and metadata."""
+    """The scenario, every command on its own."""
     root = Path(__file__).resolve().parents[1]
-    for with_daemon in (False, True):
-        print(f'Session {"with" if with_daemon else "without"} the daemon:')
-        with tempfile.TemporaryDirectory(prefix='bigsound-session-') as temporary:
-            session = Session(target, root, Path(temporary), with_daemon)
-            try:
-                scenario(session)
-            except Exception:
-                session.dump_state()
-                raise
-            finally:
-                session.close()
+    with tempfile.TemporaryDirectory(prefix='bigsound-session-') as temporary:
+        session = Session(target, root, Path(temporary))
+        try:
+            scenario(session)
+        except Exception:
+            session.dump_state()
+            raise
+        finally:
+            session.close()
 
 
 if __name__ == '__main__':

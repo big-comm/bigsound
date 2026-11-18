@@ -32,8 +32,9 @@ pub const DEVICES: &str = "bigsound-devices";
 pub const ENABLED: &str = "enabled";
 
 /// The [`DEVICES`] entry every change of the files under
-/// `~/.config/bigsound` raises by one (see [`mirror_writes`]), written last:
-/// a window that watches it learns that another program changed them.
+/// `~/.config/bigsound`, or of what the mirror renders from them, raises by
+/// one (see [`mirror_writes`]), written last: a window that watches it
+/// learns that another program changed them.
 pub const REVISION: &str = "revision";
 
 /// The [`DEVICES`] entry of the device whose key is `key`, the sink's
@@ -214,9 +215,11 @@ fn voice_writes(
 /// remember and what the person said of each output (see [`entry_writes`]),
 /// the programs Voz remembers (see [`crate::voice`]), then [`ENABLED`],
 /// before which a device in Som original never gets the chain, then, when
-/// `files` changed (see [`Files::changed`]), [`REVISION`] one above what
-/// `written` holds. Every writer of the files publishes these under the
-/// lock (see [`crate::state_files::write`]).
+/// `files` changed (see [`Files::changed`]) or any of these writes is due,
+/// [`REVISION`] one above what `written` holds: the same files rendered
+/// again with other profiles, or into a mirror WirePlumber lost, change
+/// what a window shows too. Every writer of the files publishes these under
+/// the lock (see [`crate::state_files::write`]).
 pub fn mirror_writes(
     written: &BTreeMap<String, String>,
     files: &Files,
@@ -230,7 +233,7 @@ pub fn mirror_writes(
     if written.get(ENABLED) != Some(&enabled) {
         writes.push((ENABLED.to_string(), Some(enabled)));
     }
-    if files.changed() {
+    if files.changed() || !writes.is_empty() {
         let revision = written
             .get(REVISION)
             .and_then(|text| text.parse::<u64>().ok())
@@ -451,6 +454,21 @@ mod tests {
         assert_eq!(
             mirror_writes(&written, &unchanged, &profiles, Clone::clone),
             []
+        );
+        // The same files rendered again into a mirror that lost an entry, or
+        // whose profile the package changed: the entry, then the revision.
+        written.remove("device.alsa_output.a::[Out] Speaker");
+        let wanted = [
+            (
+                "device.alsa_output.a::[Out] Speaker",
+                Some(entry.to_string()),
+            ),
+            (REVISION, Some("6".to_string())),
+        ]
+        .map(|(key, value)| (key.to_string(), value));
+        assert_eq!(
+            mirror_writes(&written, &unchanged, &profiles, Clone::clone),
+            wanted
         );
     }
 

@@ -49,7 +49,7 @@ O script roda, nesta ordem:
 As saídas ficam em `validation-output/`, ou na pasta de
 `BIGSOUND_VALIDATION_DIR`.
 
-Acrescente `BIGSOUND_TEST_SESSION=1` quando a alteração mexe no serviço, na
+Acrescente `BIGSOUND_TEST_SESSION=1` quando a alteração mexe nas unidades, na
 linha de comando, nos plugins ou na configuração do WirePlumber:
 
 ```sh
@@ -78,8 +78,10 @@ configuração em `~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf`.
 
 O PipeWire só carrega os plugins de um grafo de dispositivo a partir do seu
 caminho LADSPA. Por isso o instalador acrescenta `~/.local/lib/ladspa` a ele
-em `~/.config/environment.d/60-bigsound-ladspa.conf`. Ele inicia o serviço e
-mostra como reiniciar o PipeWire e o WirePlumber, sem reiniciá-los.
+em `~/.config/environment.d/60-bigsound-ladspa.conf`. Ele instala e liga as
+unidades `bigsound-sync.service` e `bigsound-faults.path` em
+`~/.config/systemd/user` e mostra como reiniciar o PipeWire e o WirePlumber,
+sem reiniciá-los.
 
 A receita `pkgbuild/PKGBUILD` baixa o código de
 `github.com/big-comm/bigsound`, e não da sua cópia: um `makepkg` em
@@ -97,8 +99,9 @@ O pacote só inclui o que está commitado. Depois de instalar, inicie o
 processamento sem sair da sessão:
 
 ```sh
+systemctl --user daemon-reload
+systemctl --user start bigsound-faults.path
 systemctl --user restart wireplumber.service
-systemctl --user start bigsound-daemon.service
 ```
 
 ## Commits
@@ -148,8 +151,7 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `ladspa-wrapper` | `crates/ladspa-wrapper` | A ABI LADSPA comum aos plugins: descritor, portas e pontos de entrada que capturam falhas |
 | `big-*-ladspa` | `crates/big-*-ladspa` | Um plugin LADSPA por módulo (`libbig_*.so`), que o grafo do dispositivo carrega |
 | `bigsound-core` | `crates/core` | O estado do BigSound sem serviço: os arquivos em `~/.config/bigsound`, os perfis e presets (com os perfis incluídos em `data/profiles`), os ajustes por dispositivo, os controles e seus valores, cada mudança que a linha de comando e a janela fazem (`change`) e o estado que mostram (`state`), as entradas que vão para os metadados `bigsound-devices`, os modelos de cabeça e a leitura dos arquivos SOFA, com o processo filho confinado que monta um modelo, os arquivos de falha dos plugins, e o **Voz** (`voice`: que fluxos passam pelo filtro e as entradas que dizem isso; `voice_filter`: o filtro do aplicativo de microfone, pelo `biglinux-microphone-cli`, até o filtro ser do BigSound). Só o módulo `sound` fala com o PipeWire, pelo `bigsound-audio`: lê os metadados do BigSound e o nó do dispositivo em uso, e publica o espelho de cada mudança sob a trava. Não fala com o D-Bus ou o GTK; inicia programas só pelo `tool` (com prazo e limite de saída) e o processo filho que monta um modelo de cabeça |
-| `bigsound-daemon` | `crates/daemon` | O serviço D-Bus, que sai no próximo passo: muda os arquivos pela trava do `bigsound-core` e escreve nos metadados as entradas que ele monta, e avisa das falhas. A janela e o comando não pedem nada a ele |
-| `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor`: mudam o estado sozinhos, pelo `bigsound-core` e pelo `bigsound-audio`, sem serviço, o `bigsound voice` incluído. O subcomando interno `build-head-model` é o processo filho confinado que monta um modelo de cabeça |
+| `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor`: mudam o estado sozinhos, pelo `bigsound-core` e pelo `bigsound-audio`, sem serviço, o `bigsound voice` incluído. `bigsound sync` publica os arquivos de novo a cada início do WirePlumber, pela unidade `bigsound-sync.service`; o subcomando interno `notify-faults` manda a notificação de falha dos plugins, pela `bigsound-faults.path` (as unidades ficam em `data/`); o interno `build-head-model` é o processo filho confinado que monta um modelo de cabeça |
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução: lê e muda o estado pelo `bigsound-core` e pelo `bigsound-audio`, como o comando, o Voz incluído, sem serviço |
 | `bigsound-audio` | `crates/audio` | A conexão com o PipeWire: a leitura do grafo para as páginas de mixer, as escritas de volume, mudo e destino, e a leitura e escrita dos metadados com nome, como `bigsound-devices`. Não depende do `bigsound-core`, para que outro programa ligue só o grafo |
 | `bigsound-qa` | `crates/qa` | A cadeia inteira dos módulos em Rust, sem PipeWire, para os testes e a medida de desempenho |

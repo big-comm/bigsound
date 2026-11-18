@@ -19,18 +19,22 @@ passa pela cadeia.
 
 ```text
                     ~/.config/bigsound (arquivos, sob .lock)
-                     ▲              ▲
- bigsound (CLI) ─────┤              ├──── bigsound-daemon (sai no próximo passo)
- bigsound-app        │              │     bigsound-core
-   bigsound-core     │              │
-   bigsound-audio ───┼──────────────┼──► metadados bigsound-devices
-                     │              │     (enabled, entradas, revision)
+                     ▲
+ bigsound (CLI) ─────┤        bigsound sync (bigsound-sync.service,
+ bigsound-app        │          a cada início do WirePlumber)
+   bigsound-core     │
+   bigsound-audio ───┴──────────► metadados bigsound-devices
+                                  (enabled, entradas, revision)
                                               │
                     PipeWire ◄── WirePlumber + bigsound/processing.lua
                                   (põe em cada saída o grafo e os
                                    controles da sua entrada; publica
                                    listening nos metadados bigsound)
  páginas de mixer ─ bigsound-audio
+
+ $XDG_RUNTIME_DIR/bigsound/faults ──► bigsound-faults.path
+                                      └► bigsound notify-faults
+                                         (notificação, enquanto há falha)
 ```
 
 - **WirePlumber** carrega o script `bigsound/processing.lua` e a
@@ -50,7 +54,7 @@ passa pela cadeia.
   o script diz nos metadados `bigsound`, em `listening`, qual é a saída
   padrão, pela chave, o grafo que ela tem e o perfil que o Automático
   escolhe para ela.
-- **O Automático** é decidido pelo script, também com o serviço parado.
+- **O Automático** é decidido pelo script, também sem nenhum programa do BigSound rodando.
   Cada saída toca o perfil da última regra da seção `bigsound.rules` que a
   reconhece, pelas propriedades do nó, pela rota ativa e pelo que a pessoa
   disse dela (fone, ou aparelho para gravar ou transmitir: a entrada
@@ -83,7 +87,9 @@ passa pela cadeia.
   escritas do espelho, que ele publica antes de destravar. Se a publicação
   falha, os arquivos voltam ao que eram. Cada mudança soma um a `revision`,
   escrita por último, para quem acompanha os metadados saber que outro
-  programa mudou o estado. Um arquivo JSON de versão mais nova que a que o
+  programa mudou o estado; os mesmos arquivos publicados de novo também
+  somam, quando o espelho muda (perfis incluídos que o pacote mudou, um
+  espelho que o WirePlumber perdeu). Um arquivo JSON de versão mais nova que a que o
   programa conhece é recusado, e nada é gravado.
 - **bigsound** (a linha de comando) e **bigsound-app** (a janela) ligam
   `bigsound-core` e `bigsound-audio` e fazem o trabalho sozinhos, pelas
@@ -102,11 +108,17 @@ passa pela cadeia.
   escrever só na pasta nova onde monta os conjuntos e é morto depois de dois
   minutos; os conjuntos entram no lugar com um `rename` só quando estão
   todos prontos (`bigsound-core::heads`).
-- **bigsound-daemon** ainda atende pelo D-Bus (`com.bigcommunity.BigSound1`)
-  até sair, mas a janela e o comando não pedem nada a ele, nem o **Voz**.
-  Ele muda os arquivos pela mesma trava do `bigsound-core`, escreve o
-  espelho com `pw-metadata`, e lê os arquivos de novo a cada reconciliação.
-  Ele não processa amostras nem escreve no conversor de nenhum nó.
+- **Nenhum processo do BigSound fica rodando.** O WirePlumber é o único
+  que fica. Duas unidades do systemd do usuário fazem o resto, e nenhuma
+  roda na tela de login (`ConditionUser=!@system`):
+  `bigsound-sync.service` roda `bigsound sync` a cada início do WirePlumber
+  (`WantedBy=`, `PartOf=` e `After=wireplumber.service`), no login e depois
+  de um reinício. Ele espera até 10 s o WirePlumber criar os metadados do
+  BigSound, publica de novo o espelho dos arquivos sob a trava (um espelho
+  que o WirePlumber perdeu, arquivos mudados enquanto ele estava parado,
+  perfis incluídos que o pacote mudou), liga ou desliga o filtro do **Voz**
+  conforme os programas lembrados e termina. `bigsound-faults.path` é a
+  outra; veja [Falhas dos plugins](#falhas-dos-plugins).
 - **Os plugins LADSPA** (BigBass, BigClarity, BigSpace, BigCross, BigEq e
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
@@ -153,7 +165,7 @@ fundo de escala (SBC e aptX acima de 0 e −0,5 dBTP, AAC acima de
 −1,5 dBTP), por isso uma saída Bluetooth mantém o limitador ligado, com o
 teto em no máximo −1,5 dB, e no Som original o grafo do limitador. O script
 publica a seção nos metadados `bigsound`, em `device-caps`, e `bigsound status`,
-o serviço e `bigsound doctor` a usam para dizer o que o grafo de fato tem.
+a janela e `bigsound doctor` a usam para dizer o que o grafo de fato tem.
 
 ## Som original
 
@@ -167,7 +179,7 @@ WirePlumber as guarda quando reinicia, para que um dispositivo em Som
 original não receba a cadeia nem por um instante, nem quando volta sem
 nenhum programa do BigSound rodando.
 
-A linha de comando e o serviço recusam mudar os controles enquanto o
+A linha de comando e a janela recusam mudar os controles enquanto o
 dispositivo em uso está em Som original. As regras do Automático escolhem Som original para uma placa
 no perfil pro-audio (`device.profile.pro` no nó), a não ser que a pessoa
 tenha dito que é um fone, e para uma saída que a pessoa disse usar para
@@ -239,17 +251,10 @@ BigSound faz o roteamento com os seus próprios metadados.
 
 ## Nada roda enquanto nada muda
 
-A linha de comando roda só enquanto faz o que pediram. O serviço reage aos
-eventos de `pactl -f json subscribe`, ao surgimento dos metadados do
-BigSound, que `pw-metadata -l -m` informa quando o WirePlumber inicia depois
-do serviço ou reinicia, e às mudanças de `listening` e de `revision`, que
-`pw-metadata -m` informa, agrupados por 250 ms numa única reconciliação, e
-não tem temporizador. Ao iniciar, a primeira reconciliação espera até 10 s
-que o WirePlumber crie esses metadados. Cada reconciliação lê os arquivos de
-novo, aplica o perfil do dispositivo padrão, e o perfil novo que o
-Automático escolhe para ele quando a pessoa não escolheu um, e confere, sob
-a trava dos arquivos, em `bigsound-devices`, a entrada de cada dispositivo,
-o que a pessoa disse de cada saída e `enabled`; só escreve o que mudou. O script do WirePlumber reage às mudanças desses metadados,
+A linha de comando roda só enquanto faz o que pediram, e `bigsound sync`
+só a cada início do WirePlumber. `bigsound notify-faults` roda só enquanto
+uma falha de plugin dura, parado na espera do inotify. Fora disso, só o
+systemd observa a pasta de falhas. O script do WirePlumber reage às mudanças desses metadados,
 das rotas das placas e da saída padrão; o único temporizador dele é o dos
 passos dos ganhos da HRTF, que existe só enquanto eles mudam.
 
@@ -299,11 +304,16 @@ Os números estão em [VALIDATION.md](VALIDATION.md#cost-at-rest).
 Um plugin captura os próprios erros internos: a instância que falha passa o
 som sem processar, e o dispositivo continua tocando. Enquanto a instância
 existe, um arquivo em `$XDG_RUNTIME_DIR/bigsound/faults/` guarda o nome do
-plugin. O serviço observa essa pasta e informa as falhas cujo processo ainda
-roda; a janela e `bigsound status` mostram o aviso. Com a janela fechada (o
-nome `com.bigcommunity.BigSound` sem dono no barramento), o serviço manda uma
-notificação da área de trabalho por módulo que falha, uma vez enquanto a falha
-durar, e a retira quando ela acaba; clicar nela abre a janela.
+plugin. A janela e `bigsound status` mostram as falhas cujo processo ainda
+roda. A unidade `bigsound-faults.path` do systemd observa a pasta e, enquanto
+ela tem algum arquivo, mantém rodando `bigsound notify-faults`: ele apaga os
+arquivos de processos que já acabaram e, com a janela fechada (o nome
+`com.bigcommunity.BigSound` sem dono no barramento), manda uma notificação da
+área de trabalho por módulo que falha, uma vez enquanto a falha durar. Quando
+nenhuma falha resta, ele retira a notificação e termina; o systemd confere a
+pasta de novo nessa hora, então uma falha que chega enquanto ele termina o
+inicia outra vez. Clicar na notificação abre a janela pelo `systemd-run`, fora
+da unidade.
 
 ## Onde ficam os dados
 

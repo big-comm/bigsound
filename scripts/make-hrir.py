@@ -20,7 +20,7 @@ responses equalised to MONO_DB and SIDE_DB. Every set is then moved so that
 a dry path delayed by DRY_DELAY samples blends with it without combing (see
 `blend_delay`), which lets one fixed delay serve the whole grid.
 
-The daemon builds the same sets from a SOFA file the person loads
+BigSound builds the same sets from a SOFA file the person loads
 (crates/core/src/hrir.rs); a change here goes there too, and its test
 compares both on the SADIE II files.
 """

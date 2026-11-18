@@ -466,7 +466,7 @@ mod tests {
         );
     }
 
-    /// The graph WirePlumber loads starts every control where the daemon
+    /// The graph WirePlumber loads starts every control where an entry
     /// would set it from the defaults: the values in its `control` blocks
     /// are the BigSound profile's, as the modules own them.
     #[test]
@@ -481,7 +481,7 @@ mod tests {
             .into_iter()
             .map(|(internal, value)| (internal.to_string(), value))
             .collect();
-        // The dry paths' delay, which the daemon never sets: DRY_DELAY
+        // The dry paths' delay, which no entry sets: DRY_DELAY
         // samples at 48 kHz and half a sample, as PipeWire truncates it to
         // whole samples at the graph rate.
         let dry_delay = (hrtf::DRY_DELAY as f64 + 0.5) / 48000.0;
