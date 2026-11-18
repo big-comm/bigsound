@@ -495,7 +495,7 @@ MANAGER_UNITS = {
 SYSTEMD = Path('/usr/lib/systemd/systemd')
 
 
-class UserManager:
+class SessionSystemd:
     """A systemd user manager of the session's own, on its runtime directory
     and bus, that loads BigSound's units as shipped (ExecStart pointed at
     the build), a wireplumber.service that runs the session's WirePlumber,
@@ -585,7 +585,7 @@ def check_units(s):
         print('Units skipped: no systemd user manager here; bigsound sync, run alone, publishes the mirror '
               'WirePlumber lost')
         return
-    manager = UserManager(s)
+    manager = SessionSystemd(s)
     verified = subprocess.run(['systemd-analyze', '--user', 'verify', *map(str, manager.shipped)], check=False,
                               env=manager.env, capture_output=True, text=True, timeout=30)
     assert verified.returncode == 0 and not verified.stderr.strip(), verified.stderr
