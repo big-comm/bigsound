@@ -192,6 +192,32 @@ impl Sound {
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        self.change_with(change, |_| Vec::new())
+    }
+
+    /// Write into the `bigsound-devices` mirror the keys no file renders,
+    /// such as the plugins' fault marks (see [`crate::faults`]): what
+    /// `writes` returns for the mirror's entries now, each `(key, value)`,
+    /// a `None` value removing the key. They go with the files' rendering,
+    /// under their lock, as [`Sound::change`] publishes it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`write()`].
+    pub fn change_mirror(
+        &mut self,
+        writes: impl FnOnce(&Entries) -> Vec<(String, Option<String>)>,
+    ) -> Result<(), Error> {
+        self.change_with(|_, _, _| Ok(()), writes)
+    }
+
+    /// [`Sound::change`], publishing first what `extra` returns for the
+    /// mirror's entries.
+    fn change_with<T>(
+        &mut self,
+        change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
+        extra: impl FnOnce(&Entries) -> Vec<(String, Option<String>)>,
+    ) -> Result<T, Error> {
         let runtime = self.runtime.clone();
         #[expect(
             clippy::disallowed_methods,
@@ -201,8 +227,9 @@ impl Sound {
             |files| change(files, &load_profiles(), runtime.as_ref()),
             |files| {
                 let written = self.entries_now(DEVICES)?;
+                let mut writes = extra(&written);
                 // The profiles read again: a preset the change wrote is one.
-                let writes = mirror_writes(&written, files, &load_profiles(), playable);
+                writes.extend(mirror_writes(&written, files, &load_profiles(), playable));
                 self.publish(DEVICES, &writes).map(drop)
             },
         )

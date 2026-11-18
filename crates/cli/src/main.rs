@@ -34,6 +34,7 @@ use anyhow::{Context, Result};
 use bigsound_audio::Identity;
 use bigsound_core::change;
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
+use bigsound_core::faults;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
@@ -116,6 +117,9 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Load again the plugins that failed: forget the faults marked, so the
+    /// devices get their graphs back; prints each plugin forgotten
+    ResetFaults,
     /// Publish the saved settings to WirePlumber again and bring the voice
     /// filter in line with them, as each start of WirePlumber does
     Sync,
@@ -307,7 +311,8 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
         Cmd::Voice { cmd } => return voice::run(cmd),
         Cmd::Sync => return sync(),
-        Cmd::NotifyFaults => notify_faults::run()?,
+        Cmd::NotifyFaults => notify_faults::run(CLI)?,
+        Cmd::ResetFaults => reset_faults()?,
         Cmd::List => {
             for name in PARAMS.iter().map(|(name, _, _)| *name).chain([DEPTH]) {
                 println!("{name}");
@@ -357,6 +362,21 @@ fn sync() -> Result<ExitCode> {
             Ok(ExitCode::FAILURE)
         }
     }
+}
+
+/// `reset-faults`: remove every fault mark from the mirror, under the
+/// files' lock, and print the plugin of each.
+fn reset_faults() -> Result<()> {
+    let mut reset = Vec::new();
+    connect()?.change_mirror(|written| {
+        let writes = faults::reset_writes(written);
+        reset.extend(writes.iter().map(|(key, _)| key.clone()));
+        writes
+    })?;
+    for key in reset {
+        println!("{}", key.trim_start_matches(faults::MARK_PREFIX));
+    }
+    Ok(())
 }
 
 /// What the commands show, read now.

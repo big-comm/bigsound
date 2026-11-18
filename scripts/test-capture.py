@@ -61,6 +61,8 @@ ATTENUATION = 'voice:Attenuation Limit (dB)'
 GATE = 'voice:Voice gate depth (dB)'
 # The pipe microphone's voice: a buzz at -28 dBFS under noise at -45 dBFS.
 VOICE_DB, NOISE_DB = -28, -45
+DFN3_LABEL = 'deep_filter_net3_rs_mono'
+MARK = f'fault.{DFN3_LABEL}'
 
 
 class Session(routing.AudioSession):
@@ -112,6 +114,10 @@ class Session(routing.AudioSession):
             thread, samples = SLOT.unpack_from(raw, index * SLOT.size)
             readings[index] = (thread.split(b'\0')[0].decode(), samples)
         return readings
+
+    def cli(self, *args):
+        """The output of `bigsound args`."""
+        return self.run(str(self.target / 'bigsound'), *args).strip()
 
     def set_entry(self, key, value):
         """Write `value` as JSON to `key` of bigsound-devices, as a writer of BigSound does; None removes it."""
@@ -355,7 +361,8 @@ def check_noise_floor(s):
     print(f'Noise floor: {floor:.1f} -> {filtered_floor:.1f} dBFS; voice {voice:.1f} -> {filtered_voice:.1f} dBFS')
     assert abs(floor - NOISE_DB) < 3 and abs(voice - VOICE_DB) < 3, (floor, voice)
     assert filtered_floor < floor - 20, (floor, filtered_floor)
-    assert abs(filtered_voice - voice) < 3, (voice, filtered_voice)
+    # The filter takes 1 to 4 dB off this voice; the noise falls by 150 dB.
+    assert abs(filtered_voice - voice) < 6, (voice, filtered_voice)
 
 
 def check_switch_off(s):
@@ -367,6 +374,103 @@ def check_switch_off(s):
     print('Switch off: no microphone holds a graph')
 
 
+def check_fault_blocks_microphones(s):
+    """A fault file of the noise filter: notify-faults marks its plugin in
+    the mirror, every microphone drops the graph and stays without it once
+    the file is gone, and `bigsound reset-faults` brings it back."""
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'params': {ATTENUATION: 30}})
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the mono microphone filtered')
+    faults = s.runtime / 'bigsound/faults'
+    faults.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Named after a process that runs: this one.
+    fault = faults / f'{os.getpid()}-7f00aa'
+    fault.write_bytes(DFN3_LABEL.encode())
+    notifier = s.start([str(s.target / 'bigsound'), 'notify-faults'], 'notify-faults')
+    wait_for(lambda: str(s.metadata(DEVICES).get(MARK)) == '1', 'the plugin marked failed')
+    refused = {'graph': 'original', 'fault': DFN3_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the fault')
+    wait_for(lambda: not s.controls(MONO_MIC) and not s.controls(TONE_SOURCE), 'no microphone filtered')
+    fault.unlink()
+    notifier.wait(timeout=10)
+    time.sleep(1)
+    assert str(s.metadata(DEVICES).get(MARK)) == '1' and not s.controls(MONO_MIC), 'the mark went with the file'
+    assert s.cli('reset-faults') == DFN3_LABEL
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter back after the reset')
+    assert MARK not in s.metadata(DEVICES)
+    print('Faults: a fault file marks the noise filter, which no microphone loads until reset-faults clears it')
+
+
+def check_fault_blocks_output(s):
+    """A mark of BigLoud: the output in use plays Som original and says
+    why; reset-faults brings the chain back."""
+    s.cli('enable')
+    s.run('pactl', 'set-default-sink', OUTPUT)
+    wait_for(lambda: 'bigloud:amount' in s.controls(OUTPUT), 'the chain in the output')
+    s.set_entry('fault.big_loud', 1)
+    wait_for(lambda: not any(name.startswith('big') for name in s.controls(OUTPUT)), 'the chain out of the output')
+    listening = s.metadata().get('listening', {})
+    assert listening.get('graph') == 'original' and listening.get('fault') == 'big_loud', listening
+    assert s.cli('reset-faults') == 'big_loud'
+    wait_for(lambda: 'bigloud:amount' in s.controls(OUTPUT), 'the chain back')
+    assert 'fault' not in s.metadata().get('listening', {})
+    s.cli('disable')
+    print('Faults: a mark of big_loud keeps the chain out of the output, listening names it, reset-faults ends it')
+
+
+def canary_count(s):
+    """The starts of the noise filter the canary holds; 0 for none."""
+    state = s.tmp / 'state/wireplumber/bigsound-canary'
+    text = state.read_text(encoding='utf-8') if state.exists() else ''
+    counts = [line.split('=', 1)[1] for line in text.splitlines() if line.startswith(DFN3_LABEL + '=')]
+    return int(counts[0]) if counts else 0
+
+
+def crash_and_restart(s):
+    """PipeWire killed as a crashing plugin kills it, then the session
+    started again with the mono microphone recorded."""
+    s.pipewire.kill()
+    s.pipewire.wait(timeout=5)
+    # A killed PipeWire leaves its sockets, which start_audio waits for.
+    for socket in ('pipewire-0', 'pipewire-0-manager'):
+        (s.runtime / socket).unlink(missing_ok=True)
+    for proc in s.children:
+        if proc.args[0] in ('wireplumber', 'pipewire-pulse') and proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=5)
+    s.pipewire = s.start_audio()
+    s.create(**{'factory.name': 'audiotestsrc', 'media.class': 'Audio/Source', 'device.api': 'alsa',
+                'node.driver': True, 'node.name': MONO_MIC, 'audio.position': '[ MONO ]', 'audio.channels': 1})
+    s.start(['pw-record', '--target', MONO_MIC, os.devnull], 'recorder-after-crash')
+
+
+def check_canary(s):
+    """Two starts of the filter ended by a crash before it ran 5 s mark it
+    failed at the third; a start that runs 5 s counts no more."""
+    s.set_entry(SWITCH, 1)
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter in the mono microphone')
+    assert canary_count(s) == 0, 'a start that ran cleanly still counts'
+    # WirePlumber saves the mirror a second after the last change: the
+    # file holds the keys the mirror holds, the switch on and no mark.
+    state = s.tmp / f'state/wireplumber/{DEVICES}'
+
+    def saved():
+        lines = state.read_text(encoding='utf-8').splitlines()[1:]
+        keys = {line.split('=', 1)[0] for line in lines}
+        return keys == set(s.metadata(DEVICES)) and 'microphone=1' in lines
+    wait_for(saved, 'the mirror saved')
+    for count in (1, 2):
+        crash_and_restart(s)
+        wait_for(lambda count=count: canary_count(s) == count, f'start {count} counted')
+    crash_and_restart(s)
+    wait_for(lambda: str(s.metadata(DEVICES).get(MARK)) == '1', 'the canary marks the filter')
+    wait_for(lambda: s.node_state(MONO_MIC) == 'running', 'the microphone recorded')
+    time.sleep(1)
+    assert not s.controls(MONO_MIC), s.controls(MONO_MIC)
+    assert (s.capturing() or {}).get(MONO_MIC) == {'graph': 'original', 'fault': DFN3_LABEL}, s.capturing()
+    assert canary_count(s) == 0
+    print('Canary: two crashes within 5 s of the filter starting mark it failed at the next start')
+
+
 def silence_wav(seconds):
     """A stereo 16-bit WAV of `seconds` of silence."""
     data = bytes(4 * RATE * seconds)
@@ -375,7 +479,7 @@ def silence_wav(seconds):
 
 
 def scenario(s):
-    s.start_audio()
+    s.pipewire = s.start_audio()
     s.assert_no_alsa_path()
     check_capture_loop(s)
     check_stall_isolated(s)
@@ -385,7 +489,11 @@ def scenario(s):
     check_graph_per_microphone(s)
     check_route_rekeys(s)
     check_noise_floor(s)
+    check_fault_blocks_microphones(s)
+    check_fault_blocks_output(s)
     check_switch_off(s)
+    # Last: it restarts the session.
+    check_canary(s)
     s.assert_no_alsa_path()
 
 

@@ -6,8 +6,8 @@
 -- processing is off. No other program writes graphs or controls to these
 -- converters. What each output takes comes from the "bigsound-devices"
 -- metadata (subject 0), which only BigSound's writers write, under the lock
--- of its files, and WirePlumber keeps in its state directory across
--- restarts:
+-- of its files (this script writes only its fault marks, see below), and
+-- WirePlumber keeps in its state directory across restarts:
 --
 --   enabled      = true | false
 --   device.<key> = { "graph": "chain" | "original" | "limiter",
@@ -73,13 +73,15 @@
 -- "bigsound" metadata which output that is and what it holds:
 --
 --   listening = { "key": <key>, "description": <node.description>,
---                 "graph": <id>, "automatic": <profile> }
+--                 "graph": <id>, "automatic": <profile>,
+--                 "fault": <label> }
 --
 -- where the id is the graph loaded, "<model>@<azimuth>,<elevation>" or
 -- "limiter", "original" for none, or "off" while processing is off, and
 -- the profile is the one Automático picks for that output, whatever it
--- plays. The entry is absent while the default sink is no ALSA or
--- Bluetooth output.
+-- plays; "fault" names a failed plugin its graph would hold (see below).
+-- The entry is absent while the default sink is no ALSA or Bluetooth
+-- output.
 --
 -- The microphones have a switch of their own: while the `microphone`
 -- entry is "1", every ALSA microphone gets a graph of the
@@ -101,9 +103,25 @@
 -- has no such entry while the switch is off:
 --
 --   capturing = { "<key>": { "graph": "voice" | "original",
---                            "model": <model> }, ... }
+--                            "model": <model>, "fault": <label> }, ... }
 --
 -- Bluetooth microphones are not handled.
+--
+-- A plugin that failed is marked in "bigsound-devices" by its LADSPA
+-- label until the person runs `bigsound reset-faults`:
+--
+--   fault.<label> = "1"
+--
+-- `bigsound notify-faults` marks the plugins that leave a fault file; this
+-- script marks one of a microphone's graph whose starts ended twice in a
+-- row before running cleanly, as a crash of the plugin takes PipeWire
+-- down and leaves no file. Whenever a microphone leaves "suspended" with
+-- such a graph, the first time in a run of WirePlumber, the script counts
+-- a start of each of its plugins in the "bigsound-canary" state, saved at
+-- once, and takes it back CANARY_MS later; a count of two when a graph
+-- loads marks the plugin instead. No graph holding a marked plugin loads:
+-- an output plays Som original instead, a microphone no graph, and
+-- `listening` and `capturing` name the plugin as "fault".
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -197,6 +215,20 @@ if capture.models [capture.default] == nil then
 end
 local capture_rules = Conf.get_section_as_json ("bigsound.capture-rules")
 
+local FAULT = "fault."
+-- How long a microphone's plugins must run before their start counts as
+-- clean (see the top).
+local CANARY_MS = 5000
+local canary = State ("bigsound-canary")
+-- plugin label → the starts of graphs holding it not yet counted clean,
+-- as text, the one of this run included
+local starts = {}
+for label, count in pairs (canary:load ()) do
+  starts [label] = count
+end
+-- labels whose start this run counted
+local armed = {}
+
 -- What BigSound's programs wrote; nil until it is loaded.
 local devices = nil
 -- serial → each output, canceller reference (`reference` true) and
@@ -207,9 +239,13 @@ local devices = nil
 -- its number of channels too.
 local nodes = {}
 -- serial → what a converter holds while it holds a graph of this script:
--- the graph's id, the controls sent (`params`) and the entry's controls
--- last asked for (`target`).
+-- the graph's id and text, the controls sent (`params`) and the entry's
+-- controls last asked for (`target`).
 local held = {}
+-- serial → the label of the failed plugin that keeps a node's graph out
+local refused = {}
+-- graph text → the labels of its LADSPA plugins
+local labels_cache = {}
 -- serial → the timeout of a crossfade running on that node
 local fades = {}
 -- serials of the nodes not handled since they were seen
@@ -523,6 +559,69 @@ local function change (key, params)
   end
 end
 
+-- The labels of the LADSPA plugins in graph `text`.
+local function labels_of (text)
+  if labels_cache [text] == nil then
+    local labels = {}
+    for _, node in ipairs (Json.Raw (text):parse ().nodes or {}) do
+      if node.type == "ladspa" and type (node.label) == "string" then
+        table.insert (labels, node.label)
+      end
+    end
+    labels_cache [text] = labels
+  end
+  return labels_cache [text]
+end
+
+-- The label of a plugin in graph `text` marked failed; nil for none.
+local function fault_in (text)
+  for _, label in ipairs (labels_of (text)) do
+    if devices:get (FAULT .. label) ~= nil then
+      return label
+    end
+  end
+  return nil
+end
+
+local function save_canary ()
+  local saved, e = canary:save (starts)
+  if not saved then
+    log:warning ("bigsound-canary not saved: " .. e)
+  end
+end
+
+-- Mark failed the first plugin of `labels` whose last two starts did not
+-- run cleanly (see the top), unless this run counted one; its label.
+local function canary_fault (labels)
+  for _, label in ipairs (labels) do
+    if not armed [label] and (tonumber (starts [label]) or 0) >= 2 then
+      log:warning ("plugin " .. label .. " stopped twice before running cleanly: marked failed")
+      devices:set (FAULT .. label, "1")
+      starts [label] = nil
+      save_canary ()
+      return label
+    end
+  end
+  return nil
+end
+
+-- Count a start of each of `labels` not counted in this run, and take it
+-- back once it has run for CANARY_MS.
+local function arm (labels)
+  for _, label in ipairs (labels) do
+    if not armed [label] then
+      armed [label] = true
+      starts [label] = tostring ((tonumber (starts [label]) or 0) + 1)
+      save_canary ()
+      Core.timeout_add (CANARY_MS, function ()
+        starts [label] = nil
+        save_canary ()
+        return false
+      end)
+    end
+  end
+end
+
 -- Bring the converter of node `key` to hold graph `id`, whose text is
 -- `text`, with the controls `params`; no graph for a nil `id`. A node not
 -- handled since it was seen loses any graph left in its converter.
@@ -553,7 +652,7 @@ local function hold (key, id, text, params)
     for name, value in pairs (params) do
       sent [name] = value
     end
-    held [key] = { graph = id, params = sent, target = params }
+    held [key] = { graph = id, text = text, params = sent, target = params }
   else
     change (key, params)
   end
@@ -570,9 +669,18 @@ local function apply (source, key, on)
     bounds = output and caps [output.api] or {}
   end
   local id = on and graph_id (entry) or nil
-  if id == ORIGINAL then
-    id = graphs [bounds.original] and bounds.original or nil
+  local fault = nil
+  if id and id ~= ORIGINAL then
+    fault = fault_in (graphs [id])
+    id = fault and ORIGINAL or id
   end
+  if id == ORIGINAL then
+    local original = graphs [bounds.original]
+    local original_fault = original and fault_in (original)
+    fault = fault or original_fault
+    id = original and not original_fault and bounds.original or nil
+  end
+  refused [key] = fault
   hold (key, id, id and graphs [id], held_within (params_of (entry), bounds))
 end
 
@@ -624,6 +732,7 @@ end
 -- the microphone's switch is on; while it is off, take out only a graph
 -- this script loaded.
 local function apply_microphone (key)
+  refused [key] = nil
   if devices:get (SWITCH) ~= "1" then
     if held [key] then
       hold (key, nil)
@@ -631,7 +740,16 @@ local function apply_microphone (key)
     return
   end
   local entry, model, text = capture_of (nodes [key])
+  if text then
+    refused [key] = fault_in (text) or canary_fault (labels_of (text))
+  end
+  if refused [key] then
+    model, text = nil, nil
+  end
   hold (key, model, text, params_of (entry))
+  if held [key] and nodes [key].proxy:get_state () ~= "suspended" then
+    arm (labels_of (text))
+  end
 end
 
 -- Write `listening` when what it says changed, and the caps of the
@@ -648,8 +766,8 @@ local function publish_listening (source)
   local output = default_output (source)
   if output then
     local graph = "off"
+    local key = nil
     if devices and devices:get ("enabled") == "true" then
-      local key = nil
       for serial, node in pairs (nodes) do
         if node == output then
           key = serial
@@ -658,10 +776,11 @@ local function publish_listening (source)
       graph = held [key] and held [key].graph or ORIGINAL
     end
     wanted = { key = output.key, description = output.description, graph = graph,
-               automatic = automatic_of (output) }
+               automatic = automatic_of (output), fault = key and refused [key] }
   end
   if wanted.key == listening.key and wanted.description == listening.description
-      and wanted.graph == listening.graph and wanted.automatic == listening.automatic then
+      and wanted.graph == listening.graph and wanted.automatic == listening.automatic
+      and wanted.fault == listening.fault then
     return
   end
   listening = wanted
@@ -684,7 +803,8 @@ local function publish_capturing (source)
     for serial, node in pairs (nodes) do
       if node.microphone then
         local now = held [serial]
-        microphones [node.key] = now and { graph = VOICE, model = now.graph } or { graph = ORIGINAL }
+        microphones [node.key] = now and { graph = VOICE, model = now.graph }
+            or { graph = ORIGINAL, fault = refused [serial] }
       end
     end
     wanted = json_of (microphones):to_string ()
@@ -848,5 +968,14 @@ changed ("node-removed", { output ("node-removed"), reference ("node-removed"), 
   nodes [key] = nil
   unseen [key] = nil
   held [key] = nil
+  refused [key] = nil
   sync (event:get_source ())
+end)
+
+-- A microphone that leaves "suspended" starts its plugins (see the top).
+changed ("microphone-started", { microphone ("node-state-changed") }, function (event)
+  local now = held [serial (event)]
+  if now and event:get_properties () ["event.subject.new-state"] ~= "suspended" then
+    arm (labels_of (now.text))
+  end
 end)

@@ -1,10 +1,47 @@
 //! The plugins' fault files (see `ladspa-wrapper`): a failed instance keeps
 //! one in `$XDG_RUNTIME_DIR/bigsound/faults` until its graph reloads.
+//!
+//! A fault also marks its plugin in the `bigsound-devices` mirror, by
+//! [`mark_writes`], until the person resets it ([`reset_writes`]):
+//! `processing.lua` loads no graph holding a marked plugin, and marks one
+//! itself when a microphone's graph holding it ended two starts in a row
+//! before running cleanly, as a crash leaves no file.
 
 // allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
+use crate::metadata::Entries;
 use crate::state_files::read_regular_file;
 use std::path::{Path, PathBuf};
+
+/// The mirror key that marks a plugin as failed, the plugin's label after
+/// it: `fault.deep_filter_net3_rs_mono`.
+pub const MARK_PREFIX: &str = "fault.";
+
+/// What a mark holds.
+const MARKED: &str = "1";
+
+/// The writes that mark each of plugin `labels` that `written`, the
+/// mirror's entries, does not mark yet.
+pub fn mark_writes(written: &Entries, labels: &[String]) -> Vec<(String, Option<String>)> {
+    let mut writes: Vec<(String, Option<String>)> = Vec::new();
+    for label in labels {
+        let key = format!("{MARK_PREFIX}{label}");
+        let due = written.get(&key).map(String::as_str) != Some(MARKED);
+        if due && !writes.iter().any(|(written, _)| *written == key) {
+            writes.push((key, Some(MARKED.to_owned())));
+        }
+    }
+    writes
+}
+
+/// The writes that remove every mark `written`, the mirror's entries, holds.
+pub fn reset_writes(written: &Entries) -> Vec<(String, Option<String>)> {
+    written
+        .keys()
+        .filter(|key| key.starts_with(MARK_PREFIX))
+        .map(|key| (key.clone(), None))
+        .collect()
+}
 
 /// One file per failed instance, `<pid>-<instance>`, holding the plugin
 /// label.
@@ -94,5 +131,30 @@ mod tests {
         let labels = ["big_loud", "unknown", "big_eq", "big_loud"].map(String::from);
         assert_eq!(modules(&labels), ["bigeq", "bigloud", "unknown"]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn marks_written_once_and_reset() {
+        let written: Entries = [
+            ("fault.big_loud", "1"),
+            ("fault.deep_filter_net3_rs_mono", "0"),
+            ("enabled", "true"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+        let labels = ["big_loud", "deep_filter_net3_rs_mono", "big_eq", "big_eq"].map(String::from);
+        let mark = |key: &str| (key.to_owned(), Some("1".to_owned()));
+        assert_eq!(
+            mark_writes(&written, &labels),
+            [mark("fault.deep_filter_net3_rs_mono"), mark("fault.big_eq")]
+        );
+        assert_eq!(
+            reset_writes(&written),
+            [
+                ("fault.big_loud".to_owned(), None),
+                ("fault.deep_filter_net3_rs_mono".to_owned(), None)
+            ]
+        );
     }
 }

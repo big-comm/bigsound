@@ -406,6 +406,19 @@ pasta de novo nessa hora, então uma falha que chega enquanto ele termina o
 inicia outra vez. Clicar na notificação abre a janela pelo `systemd-run`, fora
 da unidade.
 
+O `bigsound notify-faults` também marca o plugin que falhou em
+`bigsound-devices`, como `fault.<label>` (o label LADSPA do plugin, como
+`big_loud` ou `deep_filter_net3_rs_mono`), sob a trava dos arquivos. Enquanto
+a marca existe, o `processing.lua` não carrega nenhum grafo com o plugin: uma
+saída toca em Som original (num Bluetooth, o limitador, se ele não for o
+plugin marcado), um microfone fica sem grafo, e `listening` e `capturing`
+dizem o plugin em `fault`. A marca fica até a pessoa rodar
+`bigsound reset-faults`. Um plugin que derruba o PipeWire não deixa arquivo;
+para ele, o script conta no estado `bigsound-canary` do WirePlumber, gravado
+na hora, cada vez que um microfone com o grafo sai de suspenso, e desconta 5
+segundos depois. Duas partidas seguidas que não chegaram aos 5 segundos marcam
+o plugin na terceira.
+
 ## Onde ficam os dados
 
 | Arquivo | Conteúdo |
