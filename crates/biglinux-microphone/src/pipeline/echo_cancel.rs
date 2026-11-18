@@ -60,6 +60,23 @@ const AEC_QUANTUM: u32 = 768;
 /// `monitor.mode = true`, tapping the monitor of the default sink
 /// without exposing an Audio/Sink to clients — apps continue to play
 /// to the real speaker.
+/// The source's properties that make it the smart filter of `microphone`;
+/// empty for none or for a name that would need escaping in the module args.
+fn smart_filter_props(microphone: Option<&str>) -> String {
+    microphone
+        .filter(|name| {
+            !name.is_empty() && !name.contains(['"', '\\']) && !name.contains(char::is_control)
+        })
+        .map(|name| {
+            format!(
+                "\x20       filter.smart = true\n\
+                 \x20       filter.smart.name = \"{SMART_FILTER_NAME}\"\n\
+                 \x20       filter.smart.target = {{ node.name = \"{name}\" }}\n"
+            )
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 fn build_echo_cancel_conf() -> String {
     build_echo_cancel_conf_settings(&crate::config::EchoCancelConfig::default(), None)
@@ -74,18 +91,7 @@ pub fn build_echo_cancel_conf_settings(
     settings: &crate::config::EchoCancelConfig,
     microphone: Option<&str>,
 ) -> String {
-    let smart = microphone
-        .filter(|name| {
-            !name.is_empty() && !name.contains(['"', '\\']) && !name.contains(char::is_control)
-        })
-        .map(|name| {
-            format!(
-                "\x20       filter.smart = true\n\
-                 \x20       filter.smart.name = \"{SMART_FILTER_NAME}\"\n\
-                 \x20       filter.smart.target = {{ node.name = \"{name}\" }}\n"
-            )
-        })
-        .unwrap_or_default();
+    let smart = smart_filter_props(microphone);
     let aec_args = format!(
         "        gtcrn.model = \"{GTCRN_MODEL_PATH}\"\n\
              \x20       gtcrn.async-delay = {}\n\
@@ -212,7 +218,7 @@ mod tests {
 }
 
 #[test]
-fn source_is_the_smart_filter_of_the_microphone_it_captures() {
+fn source_follows_its_microphone() {
     let settings = crate::config::EchoCancelConfig::default();
     let conf = build_echo_cancel_conf_settings(&settings, Some("alsa_input.usb-mic.mono"));
     assert!(conf.contains("filter.smart = true"));

@@ -165,7 +165,7 @@ fn retire_user_units(config: &Path) {
             .build()
             .run();
         if let Err(e) = stopped {
-            debug!("pipeline: systemctl invocation failed for {unit}: {e}");
+            log::warn!("pipeline: the retired {unit} keeps running until logout: {e}");
         }
     }
     unlink_retired_units(config);
