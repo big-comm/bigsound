@@ -342,6 +342,15 @@ msgstr "Cancelador de eco"
 msgid "Unknown module"
 msgstr "Módulo desconhecido"
 
+msgid "{module} failed, so the device in use plays without BigSound's processing until you try again."
+msgstr "{module} falhou, então o dispositivo em uso toca sem o processamento do BigSound até você tentar de novo."
+
+msgid "{module} failed, so the microphone records without its filters until you try again."
+msgstr "{module} falhou, então o microfone grava sem os filtros até você tentar de novo."
+
+msgid "Module failed"
+msgstr "Módulo falhou"
+
 msgid "hertz"
 msgstr "hertz"
 

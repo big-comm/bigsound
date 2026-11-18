@@ -1,7 +1,8 @@
 [Unit]
 Description=Tell the desktop when a BigSound audio plugin fails
 Documentation=https://github.com/big-comm/bigsound
-# Started by bigsound-faults.path; it exits once no fault stands.
+# Started by bigsound-faults.path; it exits once no fault and no
+# notification of one stands.
 ConditionUser=!@system
 
 [Service]
@@ -11,7 +12,8 @@ Type=exec
 ExecStart=/usr/bin/bigsound notify-faults
 
 # It reads and removes the fault files in $XDG_RUNTIME_DIR/bigsound, marks
-# the failed plugins in WirePlumber's bigsound-devices metadata over the
+# the failed plugins, and on the notification's Try again removes every
+# mark, in WirePlumber's bigsound-devices metadata over the
 # PipeWire socket, holding the lock in ~/.config/bigsound that every writer
 # of that metadata holds, talks to the notification server over the session
 # bus, and has systemd-run ask the user manager, over its unix socket, to

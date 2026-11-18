@@ -16,7 +16,8 @@ use crate::devices;
 use crate::hearing::Hearing;
 use crate::mixer;
 use crate::presets::Presets;
-use crate::running::{modules_failure, Running};
+use crate::report::Fix;
+use crate::running::{device_fault, microphone_fault, modules_failure, Running};
 use crate::silence::{self, ProgramName, Said};
 use crate::targets;
 use crate::{icon_tile, n, tr};
@@ -65,6 +66,8 @@ pub fn device_icon(state: &State) -> gio::ThemedIcon {
 pub struct Processing {
     pub page: adw::PreferencesPage,
     pub banner: adw::Banner,
+    /// What the banner's button does, for the problem it shows.
+    banner_fix: Cell<Option<Fix>>,
     status: StatusCard,
     /// The state the card and the banner show.
     running: Cell<Running>,
@@ -323,6 +326,7 @@ impl Processing {
         let processing = Rc::new(Processing {
             page,
             banner: fault_banner(),
+            banner_fix: Cell::new(None),
             status,
             running: Cell::new(Running::Off),
             modified: Cell::new(false),
@@ -423,22 +427,26 @@ impl Processing {
         });
     }
 
-    /// The banner's button: restart WirePlumber, or turn processing off and
-    /// on again, which loads every graph anew.
+    /// The banner's button: restart WirePlumber, reset the plugins' fault
+    /// marks, or turn processing off and on again, which loads every graph
+    /// anew.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.banner.connect_button_clicked(move |banner| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            if page.running.get() == Running::NotLoaded {
-                crate::client::restart_wireplumber(banner);
-                return;
-            }
-            let enabled = page.state.borrow().enabled;
-            send(&page.client, banner, Command::Enabled(false));
-            if enabled {
-                send(&page.client, banner, Command::Enabled(true));
+            match page.banner_fix.get() {
+                Some(Fix::RestartWirePlumber) => crate::client::restart_wireplumber(banner),
+                Some(Fix::TryAgain) => send(&page.client, banner, Command::ResetFaults),
+                Some(Fix::Reload) => {
+                    let enabled = page.state.borrow().enabled;
+                    send(&page.client, banner, Command::Enabled(false));
+                    if enabled {
+                        send(&page.client, banner, Command::Enabled(true));
+                    }
+                }
+                None => {}
             }
         });
     }
@@ -642,24 +650,33 @@ impl Processing {
             .set_active_name(Some(&(depth.round().clamp(0.0, 3.0) as u32).to_string()));
     }
 
-    /// The banner: what keeps processing from running, else the modules
-    /// that failed, and the action that fixes it.
+    /// The banner: what keeps processing from running, else a failed
+    /// plugin that keeps BigSound's graph out of the device in use or a
+    /// microphone, else the modules that failed, and the action that fixes
+    /// it.
     fn show_banner(&self, state: &State, running: Running) {
-        let problem = match running {
-            Running::NotLoaded => Some((
+        let microphone = state
+            .microphones
+            .values()
+            .find_map(|microphone| microphone.fault.as_deref());
+        let problem = match (running, &state.device_fault, microphone) {
+            (Running::NotLoaded, _, _) => Some((
                 tr("WirePlumber has not loaded BigSound's configuration, so no device is processed."),
-                tr("Restart WirePlumber"),
+                Fix::RestartWirePlumber,
             )),
+            (_, Some(label), _) if state.enabled => Some((device_fault(label), Fix::TryAgain)),
+            (_, _, Some(label)) => Some((microphone_fault(label), Fix::TryAgain)),
             _ if state.enabled && !state.failed_modules.is_empty() => {
-                Some((modules_failure(&state.failed_modules), tr("Reload")))
+                Some((modules_failure(&state.failed_modules), Fix::Reload))
             }
             _ => None,
         };
         self.banner.set_revealed(problem.is_some());
-        if let Some((title, action)) = problem {
+        self.banner_fix.set(problem.as_ref().map(|(_, fix)| *fix));
+        if let Some((title, fix)) = problem {
             // A banner's title is markup.
             self.banner.set_title(&glib::markup_escape_text(&title));
-            self.banner.set_button_label(Some(&action));
+            self.banner.set_button_label(Some(&fix.label()));
         }
     }
 

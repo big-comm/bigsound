@@ -2,7 +2,7 @@
 //! from BigSound's state, and what a failed module leaves undone.
 use crate::targets::ORIGINAL;
 use crate::tr;
-use bigsound_core::faults::Part;
+use bigsound_core::faults::{self, Part};
 use bigsound_core::state::State;
 
 /// What processing does now, as the status card and the sidebar say it.
@@ -22,6 +22,9 @@ pub enum Running {
     /// On, and WirePlumber does not run BigSound's configuration, so no
     /// device is processed.
     NotLoaded,
+    /// On, and a failed plugin keeps BigSound's graph out of the device in
+    /// use until the person tries again.
+    Faulted,
 }
 
 impl Running {
@@ -32,6 +35,8 @@ impl Running {
             Running::NotLoaded
         } else if state.device.is_empty() {
             Running::NoDevice
+        } else if state.device_fault.is_some() {
+            Running::Faulted
         } else if state.profile == ORIGINAL {
             // Before `live`: on Bluetooth the limiter's graph runs.
             Running::Original
@@ -54,12 +59,13 @@ impl Running {
             Running::NoDevice => tr("No device processed"),
             Running::Original => tr("Original sound"),
             Running::NotLoaded => tr("Stopped"),
+            Running::Faulted => tr("Module failed"),
         }
     }
 
     /// Something keeps processing from running, which the banner explains.
     pub fn blocked(self) -> bool {
-        self == Running::NotLoaded
+        matches!(self, Running::NotLoaded | Running::Faulted)
     }
 }
 
@@ -111,15 +117,29 @@ pub fn modules_failure(modules: &[String]) -> String {
     }
 }
 
-/// A module as the controls name it.
-fn module_name(module: &str) -> String {
-    match Part::of(module) {
+/// What the failed plugin `label` leaves undone while its mark keeps
+/// BigSound's graph out of the device in use, until Try again resets it.
+pub fn device_fault(label: &str) -> String {
+    tr("{module} failed, so the device in use plays without BigSound's processing until you try again.")
+        .replace("{module}", &module_name(label))
+}
+
+/// What the failed plugin `label` leaves undone while its mark keeps a
+/// microphone's filters out, until Try again resets it.
+pub fn microphone_fault(label: &str) -> String {
+    tr("{module} failed, so the microphone records without its filters until you try again.")
+        .replace("{module}", &module_name(label))
+}
+
+/// A module, or the plugin `label` of one, as the controls name it.
+fn module_name(label: &str) -> String {
+    match Part::of(label) {
         Some(Part::NoiseFilter) => return tr("Noise filter"),
         Some(Part::MicrophoneLimiter) => return tr("Microphone limiter"),
         Some(Part::EchoCanceller) => return tr("Echo canceller"),
         None => {}
     }
-    match module {
+    match faults::module(label).as_str() {
         "bigbass" => tr("Bass"),
         "bigclarity" => tr("Clarity"),
         "bigspace" => tr("Stereo width"),
@@ -189,6 +209,15 @@ mod tests {
                 },
                 Running::Original,
             ),
+            // A mark keeps the graph out, whichever profile plays.
+            (
+                State {
+                    device_fault: Some("big_loud".into()),
+                    live: false,
+                    ..live()
+                },
+                Running::Faulted,
+            ),
         ];
         for (state, running) in cases {
             assert_eq!(Running::of(&state), running, "{state:?}");
@@ -242,6 +271,25 @@ mod tests {
                 state.profile
             );
         }
+    }
+
+    /// A mark names its module in the controls' words, by the plugin's
+    /// label, for the output and for a microphone.
+    #[test]
+    fn marks_name_the_module() {
+        assert_eq!(
+            device_fault("big_loud"),
+            "Clipping protection failed, so the device in use plays without BigSound's \
+             processing until you try again."
+        );
+        assert_eq!(
+            microphone_fault("deep_filter_net3_rs_mono"),
+            "Noise filter failed, so the microphone records without its filters until you \
+             try again."
+        );
+        assert!(
+            microphone_fault("biglinux_lookahead_limiter_mono").starts_with("Microphone limiter ")
+        );
     }
 
     #[test]

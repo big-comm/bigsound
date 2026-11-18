@@ -11,7 +11,7 @@
 //! check found a problem, 1 when one did. One run gives both: the text
 //! report is the header's two lines and each check's line, rebuilt here as
 //! the doctor prints them.
-use crate::client::{Client, Command};
+use crate::client::{Client, Command, Failure};
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
 use bigsound_core::state::State;
@@ -125,13 +125,43 @@ fn outcome(status: Option<i32>, stdout: &str, stderr: &str) -> Outcome {
     }
 }
 
-/// What fixes a problem from the dialog.
+/// What fixes a problem from the dialog or the page's banner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fix {
+pub enum Fix {
     /// Turn processing off and on, which loads every graph anew.
     Reload,
     /// Restart WirePlumber, which loads BigSound's configuration.
     RestartWirePlumber,
+    /// Remove the plugins' fault marks, so the graphs holding them load
+    /// again.
+    TryAgain,
+}
+
+impl Fix {
+    /// Its button's label.
+    pub fn label(self) -> String {
+        match self {
+            Fix::Reload => tr("Reload"),
+            Fix::RestartWirePlumber => tr("Restart WirePlumber"),
+            Fix::TryAgain => tr("Try again"),
+        }
+    }
+
+    /// Carry it out through `client`; Reload leaves processing off when
+    /// `enabled` is false.
+    pub async fn apply(self, client: &Client, enabled: bool) -> Result<(), Failure> {
+        match self {
+            Fix::Reload => {
+                let mut reload = vec![Command::Enabled(false)];
+                if enabled {
+                    reload.push(Command::Enabled(true));
+                }
+                client.call(reload).await
+            }
+            Fix::RestartWirePlumber => client.restart_wireplumber().await,
+            Fix::TryAgain => client.call(vec![Command::ResetFaults]).await,
+        }
+    }
 }
 
 /// A problem with WirePlumber's files, `files.*`, in plain words: one of
@@ -183,6 +213,15 @@ fn graph_point(check: &Check) -> (String, Option<Fix>) {
     }
 }
 
+/// The plugin label in value `name` of `check`, "" without one.
+fn fault_label<'a>(check: &'a Check, name: &str) -> &'a str {
+    check
+        .values
+        .get(name)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+}
+
 /// A problem in plain words, and its fix where the window has one. An id
 /// this build does not know reads as the doctor's English line.
 fn point(check: &Check) -> (String, Option<Fix>) {
@@ -198,6 +237,14 @@ fn point(check: &Check) -> (String, Option<Fix>) {
         "pipewire.ladspa-support" => (
             tr("The pipewire-audio package is missing, so no device is processed."),
             None,
+        ),
+        "device.fault" => (
+            crate::running::device_fault(fault_label(check, "plugin")),
+            Some(Fix::TryAgain),
+        ),
+        "microphone.capturing" => (
+            crate::running::microphone_fault(fault_label(check, "fault")),
+            Some(Fix::TryAgain),
         ),
         "daemon.fault" | "daemon.failed-modules" => (
             tr("Part of the processing failed, and the sound plays without it."),
@@ -483,12 +530,8 @@ impl Report {
                 .build(),
         );
         if let Some(fix) = fix {
-            let label = match fix {
-                Fix::Reload => tr("Reload"),
-                Fix::RestartWirePlumber => tr("Restart WirePlumber"),
-            };
             let button = gtk::Button::builder()
-                .label(label)
+                .label(fix.label())
                 .valign(gtk::Align::Center)
                 .build();
             let weak = Rc::downgrade(self);
@@ -507,19 +550,11 @@ impl Report {
         let (Some(client), Some(shown)) = (self.client.upgrade(), self.shown.upgrade()) else {
             return;
         };
-        // As the banner's Recarregar: processing stays off if it was.
-        let mut reload = vec![Command::Enabled(false)];
-        if shown.borrow().enabled {
-            reload.push(Command::Enabled(true));
-        }
+        let enabled = shown.borrow().enabled;
         let weak = Rc::downgrade(self);
         let button = button.clone();
         glib::spawn_future_local(async move {
-            let done = match fix {
-                Fix::Reload => client.call(reload).await,
-                Fix::RestartWirePlumber => client.restart_wireplumber().await,
-            };
-            match done {
+            match fix.apply(&client, enabled).await {
                 Ok(()) => {
                     if let Some(report) = weak.upgrade() {
                         report.run();
@@ -701,6 +736,8 @@ mod tests {
             ("files.drop-in", json!({"path": null}), "BigSound's configuration is not installed.", None),
             ("files.voice-script", json!({"path": "/usr/x", "shadowed": ["~/x"]}), "An old copy of the script that highlights the voice hides the current one.", None),
             ("daemon.fault", json!({"plugin": "big_loud"}), "Part of the processing failed, and the sound plays without it.", Some(Fix::Reload)),
+            ("device.fault", json!({"device": "alsa_output.card", "plugin": "big_eq"}), "Equalizer failed, so the device in use plays without BigSound's processing until you try again.", Some(Fix::TryAgain)),
+            ("microphone.capturing", json!({"microphone": "alsa_input.card", "graph": "original", "model": null, "fault": "dpdfnet_native_48hr"}), "Noise filter failed, so the microphone records without its filters until you try again.", Some(Fix::TryAgain)),
             ("wireplumber.configuration", json!({}), "WirePlumber has not loaded BigSound's configuration, so no device is processed.", Some(Fix::RestartWirePlumber)),
             ("device.graph", json!({"graph": "missing"}), "The device in use plays without BigSound's adjustments.", Some(Fix::Reload)),
             ("device.graph", json!({"graph": "unexpected"}), "The device in use plays the original sound, yet BigSound's processing still runs on it.", Some(Fix::RestartWirePlumber)),

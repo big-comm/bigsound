@@ -2,7 +2,7 @@
 //! one in `$XDG_RUNTIME_DIR/bigsound/faults` until its graph reloads.
 //!
 //! A fault also marks its plugin in the `bigsound-devices` mirror, by
-//! [`mark_writes`], until the person resets it ([`reset_writes`]):
+//! [`mark_writes`], until the person resets it ([`reset`]):
 //! `processing.lua` loads no graph holding a marked plugin, and marks one
 //! itself when a microphone's graph holding it ended two starts in a row
 //! before running cleanly, as a crash leaves no file.
@@ -10,7 +10,9 @@
 // allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
 use crate::metadata::Entries;
+use crate::sound::Sound;
 use crate::state_files::read_regular_file;
+use crate::Error;
 use std::path::{Path, PathBuf};
 
 /// The mirror key that marks a plugin as failed, the plugin's label after
@@ -35,12 +37,33 @@ pub fn mark_writes(written: &Entries, labels: &[String]) -> Vec<(String, Option<
 }
 
 /// The writes that remove every mark `written`, the mirror's entries, holds.
-pub fn reset_writes(written: &Entries) -> Vec<(String, Option<String>)> {
+fn reset_writes(written: &Entries) -> Vec<(String, Option<String>)> {
     written
         .keys()
         .filter(|key| key.starts_with(MARK_PREFIX))
         .map(|key| (key.clone(), None))
         .collect()
+}
+
+/// Remove every fault mark from the mirror, under the files' lock, so the
+/// graphs holding those plugins load again; a plugin that fails again is
+/// marked again. The labels of the plugins reset, sorted.
+///
+/// # Errors
+///
+/// Those of [`Sound::change_mirror`].
+pub fn reset(sound: &mut Sound) -> Result<Vec<String>, Error> {
+    let mut reset = Vec::new();
+    sound.change_mirror(|written| {
+        let writes = reset_writes(written);
+        reset.extend(
+            writes
+                .iter()
+                .map(|(key, _)| key.trim_start_matches(MARK_PREFIX).to_owned()),
+        );
+        writes
+    })?;
+    Ok(reset)
 }
 
 /// One file per failed instance, `<pid>-<instance>`, holding the plugin
@@ -65,10 +88,15 @@ pub fn read(dir: &Path) -> Vec<String> {
     faults
 }
 
-/// The modules plugin `labels` name, as control names start with them
-/// (`big_loud` is `bigloud`), sorted, once each.
+/// The module plugin `label` names, as control names start with it
+/// (`big_loud` is `bigloud`); a module names itself.
+pub fn module(label: &str) -> String {
+    label.replace('_', "")
+}
+
+/// The modules plugin `labels` name (see [`module`]), sorted, once each.
 pub fn modules(labels: &[String]) -> Vec<String> {
-    let mut modules: Vec<String> = labels.iter().map(|label| label.replace('_', "")).collect();
+    let mut modules: Vec<String> = labels.iter().map(|label| module(label)).collect();
     modules.sort();
     modules.dedup();
     modules
@@ -90,7 +118,7 @@ impl Part {
     /// The part plugin `name` is, by its label or by the module
     /// [`modules`] makes of it; `None` for any other plugin.
     pub fn of(name: &str) -> Option<Self> {
-        match name.replace('_', "").as_str() {
+        match module(name).as_str() {
             "deepfilternet3rsmono" | "dpdfnetnative48hr" => Some(Self::NoiseFilter),
             "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
             "spaaecgtcrn" => Some(Self::EchoCanceller),
@@ -108,15 +136,29 @@ impl Part {
     }
 }
 
-/// What `bigsound status` and the doctor say of the fault of plugin `label`.
-pub fn describe(label: &str) -> String {
-    let named = match Part::of(label) {
+/// Plugin `label`, with the part of the microphone's chain it is.
+fn named(label: &str) -> String {
+    match Part::of(label) {
         Some(part) => format!("{label} ({})", part.name()),
         None => label.to_owned(),
-    };
+    }
+}
+
+/// What `bigsound status` and the doctor say of the fault of plugin `label`.
+pub fn describe(label: &str) -> String {
     format!(
-        "fault: {named} failed and passes its audio through unprocessed; \
-         no graph loads it until `bigsound reset-faults`"
+        "fault: {} failed and passes its audio through unprocessed; \
+         no graph loads it until `bigsound reset-faults`",
+        named(label)
+    )
+}
+
+/// What `bigsound status` and the doctor say of a device whose graph the
+/// mark of plugin `label` keeps out.
+pub fn describe_mark(label: &str) -> String {
+    format!(
+        "{} failed, so no graph holding it loads until `bigsound reset-faults`",
+        named(label)
     )
 }
 

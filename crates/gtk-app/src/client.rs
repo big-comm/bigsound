@@ -21,7 +21,7 @@ use bigsound_audio::{AudioCommand, Graph};
 use bigsound_core::change;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
-use bigsound_core::metadata::{CAPS, DEVICES, LISTENING, METADATA, REVISION};
+use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
 use bigsound_core::sound::{read_runtime, sink_in_use, Sound};
@@ -70,6 +70,8 @@ pub enum Command {
     DeviceKind(String, &'static str),
     DismissKindPrompt(String),
     Enabled(bool),
+    /// Remove every plugin's fault mark, as `bigsound reset-faults` does.
+    ResetFaults,
 }
 
 impl Command {
@@ -235,15 +237,16 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             change::set_enabled(files, enabled);
             Ok(())
         }),
+        Command::ResetFaults => faults::reset(sound).map(drop),
     }
 }
 
 /// What the graph says of BigSound's state: the runtime metadata's device
-/// in use and bounds, and the revision of the files. When it changes, the
-/// state is read again.
+/// in use, bounds and microphones, and the revision of the files. When it
+/// changes, the state is read again.
 #[derive(Debug, Default, PartialEq)]
 struct Followed {
-    runtime: Option<(Option<String>, Option<String>)>,
+    runtime: Option<[Option<String>; 3]>,
     revision: Option<String>,
 }
 
@@ -253,7 +256,7 @@ impl Followed {
         Followed {
             runtime: graph
                 .metadata(METADATA)
-                .map(|_| (entry(METADATA, LISTENING), entry(METADATA, CAPS))),
+                .map(|_| [LISTENING, CAPS, CAPTURING].map(|key| entry(METADATA, key))),
             revision: entry(DEVICES, REVISION),
         }
     }

@@ -80,35 +80,45 @@ choice: automatic
 - `graph: live` diz que o grafo do dispositivo já rodou. Um grafo só
   informa os seus controles depois de tocar algo, então antes do primeiro
   som aparece `not seen running yet`.
+- `graph: kept out` diz que um plugin marcado como falho tira o grafo do
+  dispositivo, e qual (veja [Um módulo falhou](#um-módulo-falhou)).
 - `limiter` traz o teto, e diz quando ele está mantido para o Bluetooth.
 - `profile` termina em `(adjusted)` quando algum controle difere do perfil.
+- Com o interruptor do microfone ligado, uma linha `microphone` por
+  microfone ALSA diz o que ele grava: `filtered, noise model dfn3`,
+  `no filters (original)`, ou `no filters:` com o plugin marcado que tira
+  os filtros.
 
 ## Um módulo falhou
 
 Se um módulo falha (um erro interno capturado dentro do plugin), ele deixa o
-som passar sem processamento até o grafo carregar de novo. `bigsound status`
-mostra uma linha `fault:` com o módulo, e a janela mostra **Sem
-processamento** com **Recarregar**.
+som passar sem processamento, e o plugin fica marcado: nenhum dispositivo
+carrega um grafo com ele até você tentar de novo. A saída em uso toca sem o
+processamento do BigSound (no Bluetooth, só com o limitador), e um
+microfone grava sem os filtros. `bigsound status` mostra `graph: kept out`
+ou a linha `microphone` com o plugin, e a janela mostra **Módulo falhou**
+numa faixa que diz qual módulo, com **Tentar de novo**.
 
 Com a janela fechada, a área de trabalho mostra a notificação
 **Qualidade do som**: "Um módulo falhou em um dispositivo: o som dele toca
 sem parte do processamento." Ela vem uma vez por módulo que falha e não se
-repete enquanto a falha continua. Some sozinha quando nenhum módulo falha
-mais, e um clique nela abre a janela. Com a janela aberta não há
-notificação: a própria janela mostra a falha. Quem a manda é
+repete enquanto a falha continua. Um clique nela abre a janela, e o botão
+**Tentar de novo** apaga as marcas como o da janela. Ela fica enquanto a
+marca fica, e some quando você tenta de novo ou a fecha. Com a janela
+aberta não há notificação: a própria janela mostra a falha. Quem a manda é
 `bigsound notify-faults`, que a unidade `bigsound-faults.path` inicia quando
-aparece um arquivo de falha e que termina quando a falha acaba;
-`systemctl --user status bigsound-faults.path` mostra se ela está ligada.
+aparece um arquivo de falha e que termina quando não há falha nem
+notificação; `systemctl --user status bigsound-faults.path` mostra se ela
+está ligada.
 
-Para carregar o grafo de novo, use **Recarregar**, ou desligue e ligue o
-processamento:
+Para carregar o grafo de novo, use **Tentar de novo**, ou no terminal:
 
 ```sh
-bigsound disable
-bigsound enable
+bigsound reset-faults
 ```
 
-Se a falha volta, relate o problema com a saída de `bigsound doctor`.
+Se o plugin falhar outra vez, ele é marcado de novo. Se a falha volta,
+relate o problema com a saída de `bigsound doctor`.
 
 ## Conferir a instalação
 
@@ -189,6 +199,7 @@ Quando a janela tem como resolver, a frase vem com um botão:
 |---|---|
 | `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
 | `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o WirePlumber** |
+| `device.fault` e `microphone.capturing` | **Tentar de novo** apaga as marcas dos plugins que falharam, e os grafos carregam de novo |
 
 Depois do botão a janela confere de novo; **Conferir de novo** também roda
 a conferência outra vez. O WirePlumber leva um instante para voltar

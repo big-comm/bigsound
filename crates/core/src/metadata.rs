@@ -268,6 +268,10 @@ pub struct Listening {
     /// The profile Automático picks for it; absent when no rule names one.
     #[serde(default)]
     pub automatic: Option<String>,
+    /// The label of a failed plugin its graph would hold, which keeps the
+    /// graph out until the person resets the faults (see [`crate::faults`]).
+    #[serde(default)]
+    pub fault: Option<String>,
 }
 
 impl Listening {
@@ -289,6 +293,36 @@ impl Listening {
     /// Som original's none, processing off, or nothing.
     pub fn holds_graph(&self) -> bool {
         !matches!(self.graph.as_str(), "" | ORIGINAL_GRAPH | "off")
+    }
+}
+
+/// The [`METADATA`] entry where `processing.lua` tells what each ALSA
+/// microphone's converter holds, by its key (see [`Capturing`]); absent
+/// while the `microphone` switch is off.
+pub const CAPTURING: &str = "capturing";
+
+/// What `processing.lua` tells of one microphone in [`CAPTURING`].
+#[derive(Debug, Default, Deserialize, PartialEq, Eq, Clone)]
+pub struct Capturing {
+    /// `voice` for BigSound's filters, `original` for none.
+    #[serde(default)]
+    pub graph: String,
+    /// The noise model of a `voice` graph.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The label of a failed plugin that keeps the `voice` graph out.
+    #[serde(default)]
+    pub fault: Option<String>,
+}
+
+impl Capturing {
+    /// What `runtime`, the entries of [`METADATA`], tells in [`CAPTURING`],
+    /// by microphone key; empty while it tells nothing or does not parse.
+    pub fn told(runtime: &Entries) -> BTreeMap<String, Self> {
+        runtime
+            .get(CAPTURING)
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default()
     }
 }
 
