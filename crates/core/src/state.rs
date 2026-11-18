@@ -170,6 +170,19 @@ pub fn printable(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
+/// Every head model's id and name: the bundled ones, then the SOFA files
+/// `sofas`.
+fn head_models(sofas: &[heads::Sofa]) -> Vec<(String, String)> {
+    Bundled::ALL
+        .iter()
+        .map(|model| (model.name().to_string(), model.name().to_string()))
+        .chain(sofas.iter().map(|sofa| {
+            let id = HeadModel::Own { sofa: sofa.clone() }.id();
+            (id, printable(&sofa.name))
+        }))
+        .collect()
+}
+
 impl State {
     /// The state `reading` and `sink`, the node of the device in use, give.
     ///
@@ -205,14 +218,6 @@ impl State {
             .map(|profile| profile.name.clone())
             .collect();
         presets.sort();
-        let head_models = Bundled::ALL
-            .iter()
-            .map(|model| (model.name().to_string(), model.name().to_string()))
-            .chain(reading.sofas.iter().map(|sofa| {
-                let id = HeadModel::Own { sofa: sofa.clone() }.id();
-                (id, printable(&sofa.name))
-            }))
-            .collect();
         let mut state = State {
             enabled: files.enabled,
             failed_modules: faults::modules(&reading.faults),
@@ -225,7 +230,7 @@ impl State {
             user_profiles: presets,
             parameters,
             head_model: profile.hrtf.model.id(),
-            head_models,
+            head_models: head_models(&reading.sofas),
             ..State::default()
         };
         let caps = match &listening {

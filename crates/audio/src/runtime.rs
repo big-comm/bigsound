@@ -292,13 +292,10 @@ pub enum AudioCommand {
         /// The stream node.
         node: GlobalId,
     },
-    /// Set entry `key` of the metadata object called `name`, subject 0, to
-    /// `value`, or remove it for `None`. The entry changes in a later
-    /// [`Graph::metadata`](crate::Graph::metadata) once the object's owner
-    /// took it, unless another client was binding the object then (see
-    /// [`crate::read_metadata`]). Logged and dropped while there is no such
-    /// object, and for a key or value holding a NUL byte, which no metadata
-    /// carries.
+    /// Set entry `key`, subject 0, of the metadata object `name` to `value`,
+    /// or remove it for `None`; a later [`crate::Graph::metadata`] shows it
+    /// once the object's owner took it (see [`crate::read_metadata`]). Logged
+    /// and dropped without such an object, or for a NUL byte in key or value.
     SetMetadata {
         /// `metadata.name` of the object, as [`crate::Graph::metadata`]
         /// takes it.

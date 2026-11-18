@@ -111,13 +111,10 @@ fn original_verdict(report: &mut Report, state: &State, name: &str) {
     }
 }
 
-/// The verdict on the device in use's graph, check [`ID`], whose `graph`
-/// value says which: `live`, `mismatched`, `unjudged` (see
-/// [`Judgment::Unjudged`]), `not-run`, `unknown`, `missing`
-/// (it plays without the graph), or one of [`original_verdict`]'s:
-/// `original` (Som original, no graph by choice), `limiter` (Som original
-/// on Bluetooth) or `unexpected` (Som original, yet a graph reports
-/// controls).
+/// The verdict on the device in use's graph, check [`ID`]: its `graph` value is
+/// `live`, `mismatched`, `unjudged`, `not-run`, `unknown`, `missing` (it plays
+/// without the graph), or [`original_verdict`]'s `original`, `limiter` or
+/// `unexpected`.
 fn check_device(report: &mut Report, state: &State, dump: Option<&[serde_json::Value]>) {
     if !state.enabled {
         let values = json!({"enabled": false, "device": null});
@@ -494,12 +491,9 @@ mod tests {
         );
     }
 
-    /// `processing.lua` plays an entry written for Automático's pick only
-    /// while Automático still picks that profile: a graph that differs from
-    /// such an entry is `unjudged`, not a problem, on the device in use when
-    /// `listening` tells another pick, and on an output whose pick it does
-    /// not tell. On the device in use whose pick is the entry's, a
-    /// difference is a mismatch.
+    /// `processing.lua` plays an entry written for Automático's pick only while
+    /// Automático picks that profile, so a graph that differs from it is a
+    /// mismatch only on the device in use whose `listening` pick is the entry's.
     #[test]
     fn stale_automatic_entry_unjudged() {
         let dump = |in_use, other, picked: &str| {

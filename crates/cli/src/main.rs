@@ -316,49 +316,12 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Profile { cmd } => profile(cmd)?,
         Cmd::Status => print_status(&read_state()?),
         Cmd::Show => print_parameters(&read_state()?.parameters),
-        Cmd::Get { name } => {
-            if name != DEPTH && resolve_internal(&name).is_none() {
-                anyhow::bail!("unknown parameter '{name}'");
-            }
-            let state = read_state()?;
-            let value = state.parameters.get(&name);
-            println!(
-                "{}",
-                value.with_context(|| format!("'{name}' has no value"))?
-            );
-        }
+        Cmd::Get { name } => print_parameter(&name)?,
         Cmd::BuildHeadModel { sofa, out } => {
             let status = heads::build(&sofa, &out);
             return Ok(ExitCode::from(u8::try_from(status).unwrap_or(1)));
         }
-        Cmd::HeadModel {
-            cmd: Some(HeadModelCmd::Load { file }),
-            ..
-        } => {
-            // Stored and built before the change, which holds the files'
-            // lock: the model stays listed even when it cannot play now.
-            let model = HeadModel::Own {
-                sofa: heads::load(&file)?,
-            };
-            let id = model.id();
-            connect()?.change(|files, profiles, runtime| {
-                change::set_head_model(files, profiles, runtime, model)
-            })?;
-            println!("{id}");
-        }
-        Cmd::HeadModel {
-            cmd: None,
-            name: None,
-        } => println!("{}", read_state()?.head_model),
-        Cmd::HeadModel {
-            cmd: None,
-            name: Some(name),
-        } => {
-            let model = change::head_model(&name)?;
-            connect()?.change(|files, profiles, runtime| {
-                change::set_head_model(files, profiles, runtime, model)
-            })?;
-        }
+        Cmd::HeadModel { cmd, name } => head_model(cmd, name)?,
         Cmd::Set { name, value } => connect()?.change(|files, profiles, runtime| {
             change::set_controls(files, profiles, runtime, &[(&name, value)])
         })?,
@@ -373,15 +336,10 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
 /// create BigSound's metadata.
 const SYNC_PATIENCE: Duration = Duration::from_secs(10);
 
-/// `sync`, which `bigsound-sync.service` runs at each start of WirePlumber:
-/// the mirror rendered again from the files under their lock, for a
-/// WirePlumber that lost its state, files changed while it was down, or
-/// bundled profiles a package changed; then the voice filter brought in
-/// line with what Voz wants now (see [`bigsound_core::voice::wanted`]): at
-/// a start of WirePlumber, the programs remembered, the choices per stream
-/// having gone with the WirePlumber before. A filter that cannot run
-/// without the microphone app is said, not failed: the programs stay
-/// remembered.
+/// `sync`, run by `bigsound-sync.service` at each start of WirePlumber: render
+/// the mirror again from the files under their lock, then settle the voice
+/// filter on what Voz wants (see [`bigsound_core::voice::wanted`]). A filter
+/// missing the microphone app is reported, not failed; the programs stay.
 fn sync() -> Result<ExitCode> {
     let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
     let remembered = sound.change(|files, _, _| Ok(!files.voice_programs.is_empty()))?;
@@ -499,6 +457,20 @@ fn set_enabled(enable: bool) -> Result<()> {
     Ok(())
 }
 
+/// The value of parameter `name`.
+fn print_parameter(name: &str) -> Result<()> {
+    if name != DEPTH && resolve_internal(name).is_none() {
+        anyhow::bail!("unknown parameter '{name}'");
+    }
+    let state = read_state()?;
+    let value = state.parameters.get(name);
+    println!(
+        "{}",
+        value.with_context(|| format!("'{name}' has no value"))?
+    );
+    Ok(())
+}
+
 /// Every parameter and its value, by name.
 fn print_parameters(parameters: &HashMap<String, f64>) {
     let sorted: BTreeMap<&String, &f64> = parameters.iter().collect();
@@ -506,6 +478,32 @@ fn print_parameters(parameters: &HashMap<String, f64>) {
     for (name, value) in sorted {
         println!("  {name:<width$}  =  {value}");
     }
+}
+
+/// `head-model`: print the one playing, play `name`, or load a SOFA file.
+fn head_model(cmd: Option<HeadModelCmd>, name: Option<String>) -> Result<()> {
+    match (cmd, name) {
+        (Some(HeadModelCmd::Load { file }), _) => {
+            // Stored and built before the change, which holds the files'
+            // lock: the model stays listed even when it cannot play now.
+            let model = HeadModel::Own {
+                sofa: heads::load(&file)?,
+            };
+            let id = model.id();
+            connect()?.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })?;
+            println!("{id}");
+        }
+        (None, None) => println!("{}", read_state()?.head_model),
+        (None, Some(name)) => {
+            let model = change::head_model(&name)?;
+            connect()?.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })?;
+        }
+    }
+    Ok(())
 }
 
 fn device(cmd: DeviceCmd) -> Result<()> {
@@ -537,13 +535,7 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
                 println!("{name}");
             }
         }
-        ProfileCmd::Show { name } => {
-            let profiles = load_profiles();
-            let profile = profiles
-                .get(&name)
-                .with_context(|| format!("no such profile '{name}'"))?;
-            println!("{}", serde_json::to_string_pretty(profile)?);
-        }
+        ProfileCmd::Show { name } => show_profile(&name)?,
         ProfileCmd::Apply { name } => {
             connect()?.change(|files, profiles, runtime| {
                 change::apply_profile(files, profiles, runtime, &name)
@@ -559,15 +551,7 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
                 .change(|files, profiles, _| change::rename_profile(files, profiles, &old, &new))?;
             println!("renamed user preset '{old}' to '{new}'");
         }
-        ProfileCmd::Import { file } => {
-            let opened =
-                File::open(&file).with_context(|| format!("opening {}", file.display()))?;
-            let json = read_preset_file(opened)?;
-            let profile = change::imported_profile(&json)?;
-            let name = connect()?
-                .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
-            println!("{name}");
-        }
+        ProfileCmd::Import { file } => import(&file)?,
         ProfileCmd::Export {
             name,
             preset_name,
@@ -592,6 +576,27 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
             println!("deleted user preset '{name}'");
         }
     }
+    Ok(())
+}
+
+/// Profile `name` as JSON.
+fn show_profile(name: &str) -> Result<()> {
+    let profiles = load_profiles();
+    let profile = profiles
+        .get(name)
+        .with_context(|| format!("no such profile '{name}'"))?;
+    println!("{}", serde_json::to_string_pretty(profile)?);
+    Ok(())
+}
+
+/// Store the preset in `file` as a user preset, and print the name it got.
+fn import(file: &Path) -> Result<()> {
+    let opened = File::open(file).with_context(|| format!("opening {}", file.display()))?;
+    let json = read_preset_file(opened)?;
+    let profile = change::imported_profile(&json)?;
+    let name =
+        connect()?.change(|files, profiles, _| change::import_profile(files, profiles, profile))?;
+    println!("{name}");
     Ok(())
 }
 
@@ -625,11 +630,9 @@ fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Re
 /// without `--name`.
 const CURRENT_SETTINGS: &str = "Current settings";
 
-/// Write the preset file of profile `name`, or for `None` of the settings
-/// in use named `preset_name`, into `file`, which must not exist unless
-/// `force`. With `force` it goes into a new file beside it, which then
-/// replaces `file` in one rename, so a failure keeps the old one whole. A
-/// failure removes the file this created.
+/// Write the preset file of profile `name`, or of the settings in use named
+/// `preset_name`, into `file`, which must not exist unless `force`. A forced
+/// write replaces `file` in one rename; a failure removes what this created.
 fn export_preset_file(
     name: Option<&str>,
     preset_name: &str,

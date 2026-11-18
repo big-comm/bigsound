@@ -121,8 +121,8 @@ impl VoiceLink {
         self.queue_job(widget, Job::Settle);
     }
 
-    /// Forget the choices for streams no longer in `graph`, and remove
-    /// their entries: the filter may no longer be wanted.
+    /// Forget the choices for streams gone from `graph`, and remove their
+    /// entries, since the filter may not be wanted without them.
     pub fn follow(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, graph: &Graph) {
         let gone: Vec<u64> = self
             .choices

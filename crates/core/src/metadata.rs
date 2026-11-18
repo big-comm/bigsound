@@ -187,7 +187,7 @@ fn remembered_entries(
 
 /// The writes that bring the Voz entries of `written`, the subject-0
 /// entries of [`DEVICES`], in line with `programs`: one per remembered
-/// program, then the removal of each program no longer remembered.
+/// program, then the removal of each program not remembered.
 fn voice_writes(
     written: &BTreeMap<String, String>,
     programs: &BTreeSet<String>,
@@ -345,6 +345,24 @@ mod tests {
     use super::*;
     use crate::controls::{with_defaults, LIMITER};
 
+    /// The subject-0 entries `pairs` name, as the mirror holds them.
+    fn mirror(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    /// `written` after the server took `writes`.
+    fn publish(written: &mut BTreeMap<String, String>, writes: Vec<(String, Option<String>)>) {
+        for (key, value) in writes {
+            match value {
+                Some(value) => written.insert(key, value),
+                None => written.remove(&key),
+            };
+        }
+    }
+
     /// Som original names no graph and no control to set; every other
     /// profile, Studio Reference's neutral one included, names the chain at
     /// the default angle with every control as the profile sets it: the
@@ -404,7 +422,7 @@ mod tests {
     }
 
     /// A change writes the entry of each device remembered, removes those
-    /// of devices no longer remembered, then `enabled`, then the revision
+    /// of devices not remembered, then `enabled`, then the revision
     /// one up, last; the same files, published again, write nothing.
     #[test]
     fn mirror_follows_files_revision_last() {
@@ -423,14 +441,11 @@ mod tests {
             &headphones.hrtf.model,
             &with_defaults(&headphones.params),
         );
-        let mut written: BTreeMap<String, String> = [
+        let mut written = mirror(&[
             (ENABLED, "true"),
             (REVISION, "4"),
             ("device.alsa_output.gone", r#"{"graph":"original"}"#),
-        ]
-        .into_iter()
-        .map(|(key, value)| (key.to_string(), value.to_string()))
-        .collect();
+        ]);
         let files = Files::changed_to((true, Adjustments::default()), (false, adjustments.clone()));
         let writes = mirror_writes(&written, &files, &profiles, Clone::clone);
         let wanted = [
@@ -444,12 +459,7 @@ mod tests {
         ]
         .map(|(key, value)| (key.to_string(), value));
         assert_eq!(writes, wanted);
-        for (key, value) in writes {
-            match value {
-                Some(value) => written.insert(key, value),
-                None => written.remove(&key),
-            };
-        }
+        publish(&mut written, writes);
         let unchanged = Files::changed_to((false, adjustments.clone()), (false, adjustments));
         assert_eq!(
             mirror_writes(&written, &unchanged, &profiles, Clone::clone),
@@ -478,15 +488,12 @@ mod tests {
     #[test]
     fn mirror_holds_remembered_programs() {
         let profiles = crate::profiles::bundled_profiles();
-        let written: BTreeMap<String, String> = [
+        let written = mirror(&[
             (ENABLED, "true"),
             (REVISION, "2"),
             ("voice.program.firefox", "1"),
             ("voice.program.Old Player", "1"),
-        ]
-        .into_iter()
-        .map(|(key, value)| (key.to_string(), value.to_string()))
-        .collect();
+        ]);
         let mut files = Files::changed_to(
             (true, Adjustments::default()),
             (true, Adjustments::default()),

@@ -115,12 +115,9 @@ pub fn readiness(filter: &Filter, graph: &Graph) -> Readiness {
     }
 }
 
-/// The command line's absolute path. Rule: the first `biglinux-microphone-cli`
-/// on PATH, searched until one is found and then kept for the life of the
-/// process, so every call runs the same program. On BigLinux that is
-/// `/usr/bin`'s, which the contract names; a test puts a stand-in first on
-/// PATH. Searched again while none is found, so installing the app while
-/// the window is open takes effect on its next try.
+/// The absolute path of the first `biglinux-microphone-cli` on PATH, kept
+/// once found so every call runs the same program, and searched again while
+/// there is none, so the app installed while the window is open is found.
 fn path() -> Option<PathBuf> {
     static FOUND: OnceLock<PathBuf> = OnceLock::new();
     if let Some(found) = FOUND.get() {

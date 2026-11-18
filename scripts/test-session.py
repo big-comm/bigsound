@@ -495,7 +495,7 @@ MANAGER_UNITS = {
 SYSTEMD = Path('/usr/lib/systemd/systemd')
 
 
-class UserManager:
+class SessionSystemd:
     """A systemd user manager of the session's own, on its runtime directory
     and bus, that loads BigSound's units as shipped (ExecStart pointed at
     the build), a wireplumber.service that runs the session's WirePlumber,
@@ -585,7 +585,7 @@ def check_units(s):
         print('Units skipped: no systemd user manager here; bigsound sync, run alone, publishes the mirror '
               'WirePlumber lost')
         return
-    manager = UserManager(s)
+    manager = SessionSystemd(s)
     verified = subprocess.run(['systemd-analyze', '--user', 'verify', *map(str, manager.shipped)], check=False,
                               env=manager.env, capture_output=True, text=True, timeout=30)
     assert verified.returncode == 0 and not verified.stderr.strip(), verified.stderr
@@ -601,8 +601,18 @@ def check_units(s):
     print('Units: bigsound-sync.service ran in the user manager once WirePlumber started, and published again '
           'the mirror WirePlumber lost')
 
-    # The package changes a bundled profile while WirePlumber keeps the
-    # entry it rendered before, once its state holds it.
+    check_changed_profile_synced(s, manager)
+    check_faults_path(s, manager)
+    manager.close()
+    s.start_wireplumber()
+    cli('profile', 'auto')
+    wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
+
+
+def check_changed_profile_synced(s, manager):
+    """The package changes a bundled profile while WirePlumber keeps the
+    entry it rendered before, once its state holds it: a WirePlumber restart
+    runs bigsound-sync.service again, which publishes the changed one."""
     state = s.tmp / 'state/wireplumber' / DEVICES
     wait_for(lambda: state.is_file() and 'revision=' in state.read_text(), 'the mirror kept by WirePlumber')
     headphones = next(p for p in s.profiles.glob('*.json') if json.loads(p.read_text())['name'] == 'Headphones')
@@ -620,15 +630,19 @@ def check_units(s):
     assert int(s.metadata(DEVICES)['revision']) == revision + 1, (revision, s.metadata(DEVICES))
     wait_for(lambda: s.live_controls(NULL).get('bigeq:1k') == 5, 'the changed profile in the null device')
     headphones.write_text(shipped)
-    cli('sync')
+    s.cli('sync')
     assert s.entry(NULL)['params']['bigeq:1k'] == 4
     print('Units: a WirePlumber restart runs bigsound-sync.service again, which publishes a bundled profile '
           'the package changed, its revision one up, and the graph plays it')
 
+
+def check_faults_path(s, manager):
+    """bigsound-faults.path watches the faults directory, the user's alone:
+    a fault of a process that is gone is removed and nothing told, and a
+    live one is notified (see check_fault_notification)."""
     path = manager.show('bigsound-faults.path', 'ActiveState')
     faults = s.runtime / 'bigsound/faults'
     assert path['ActiveState'] == 'active' and faults.is_dir() and faults.stat().st_mode & 0o777 == 0o700, path
-    # A fault of a process that is gone, alone: removed, and nothing told.
     stale = faults / '4194304-1'
     stale.write_bytes(b'big_eq')
     wait_for(lambda: not stale.exists() and manager.ran('bigsound-faults.service'), 'the stale fault removed')
@@ -643,10 +657,6 @@ def check_units(s):
     if gi:
         check_fault_notification(s, manager, Notifications(Gio, GLib), faults)
     assert manager.show('bigsound-faults.path', 'Result')['Result'] == 'success'
-    manager.close()
-    s.start_wireplumber()
-    cli('profile', 'auto')
-    wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
 
 
 def check_fault_notification(s, manager, server, faults):
