@@ -8,7 +8,9 @@
 # picks for it (bigsound.rules and bigsound.profiles below). An output in
 # Som original gets no graph, or on Bluetooth the limiter graph below.
 # While the "microphone" key is "1", every ALSA microphone gets the noise
-# filter of bigsound.capture-graphs below in its converter.
+# filter of bigsound.capture-graphs below in its converter. The echo
+# canceller of bigsound.echo-cancel below loads inside WirePlumber while the
+# "echo-cancel" key asks for it.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
@@ -41,6 +43,8 @@ wireplumber.components = [
     {
         name = bigsound/processing.lua, type = script/lua
         provides = hooks.bigsound.processing
+        # The echo canceller it loads lives in WirePlumber's client context.
+        requires = [ support.client-context ]
     }
     # Voice cleanup: the programs remembered, in the "bigsound-devices"
     # metadata, and the streams the window chose, in the "bigsound"
@@ -672,6 +676,43 @@ bigsound.capture-rules = [
         actions = { graph = "original" }
     }
 ]
+
+# The echo canceller processing.lua loads while the "echo-cancel" entry asks
+# for it: libpipewire-module-echo-cancel with GTCRN, inside WirePlumber.
+# processing.lua adds filter.smart.target, the microphone it captures, and
+# the entry's experimental gtcrn.* switches. The reference records the
+# monitor of the output (monitor.mode, no sink of its own); GTCRN is mono.
+# The module drops a whole block whenever the graph's quantum differs from
+# its block, 768 frames for GTCRN (module-echo-cancel.c, process), so both
+# nodes force that quantum; node.lock-quantum would only freeze an
+# inherited one.
+bigsound.echo-cancel = {
+    library.name = "aec/libspa-aec-gtcrn"
+    node.latency = "768/48000"
+    monitor.mode = true
+    audio.rate = 48000
+    audio.channels = 1
+    audio.position = [ MONO ]
+    buffer.max_size = 250
+    capture.props = {
+        node.name = "echo-cancel-capture"
+        node.pause-on-idle = false
+        node.force-quantum = 768
+    }
+    source.props = {
+        node.name = "echo-cancel-source"
+        node.description = "BigLinux Echo-Cancelled Mic"
+        media.class = "Audio/Source"
+        volume = 1.0
+        node.pause-on-idle = false
+        node.force-quantum = 768
+        filter.smart = true
+        filter.smart.name = "bigsound.echo-cancel"
+    }
+    aec.args = {
+        gtcrn.model = "/usr/share/gtcrn-aec-native/localvqe-pi-aec-v1-49k-f32.gguf"
+    }
+}
 
 # What Automático plays on an output: the profile of the last rule that
 # matches it. A rule matches the output node's properties, and two of
