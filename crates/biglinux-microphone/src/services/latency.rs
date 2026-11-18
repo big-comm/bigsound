@@ -167,16 +167,23 @@ fn quantum(graph: &[serde_json::Value], microphone: &str) -> (u32, bool) {
     }
 }
 
-/// Account for the stages of the microphone path under the current settings.
+/// Account for the stages of the microphone path under the current settings,
+/// the echo canceller's while BigSound's script tells it is loaded.
 #[must_use]
 pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
     let graph = graph_snapshot().unwrap_or_default();
     let microphone = crate::services::microphone::selected_source_name(&graph).unwrap_or_default();
+    let canceller_loaded = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
+        .ok()
+        .flatten()
+        .and_then(|runtime| bigsound_core::metadata::Canceller::told(&runtime))
+        .is_some_and(|told| told.loaded);
     build_report(
         settings,
         model,
         quantum(&graph, &microphone),
         realized_quantum(&microphone),
+        canceller_loaded,
     )
 }
 
@@ -185,6 +192,7 @@ fn build_report(
     requested_model: Option<NoiseModel>,
     observation: (u32, bool),
     realized: Option<u32>,
+    canceller_loaded: bool,
 ) -> Report {
     let effective = settings.runtime_settings();
     let include_ai = requested_model.is_some() || crate::pipeline::ai_node_in_mic_chain(&effective);
@@ -214,7 +222,7 @@ fn build_report(
         frames: Some(quantum_frames),
     }];
 
-    if effective.echo_cancel.enabled && !effective.mic_bypass {
+    if canceller_loaded && !effective.mic_bypass {
         stages.push(Stage {
             stage: "echo-cancel",
             ms: 16.0,
@@ -277,6 +285,7 @@ mod tests {
                 false,
             ),
             None,
+            true,
         )
     }
 
@@ -418,7 +427,7 @@ mod provenance_tests {
             mic_bypass: true,
             ..Default::default()
         };
-        let report = build_report(&settings, None, (960, true), Some(512));
+        let report = build_report(&settings, None, (960, true), Some(512), true);
         assert!(
             report
                 .stages
@@ -430,7 +439,7 @@ mod provenance_tests {
     fn filtered_path_buffers_only_the_capture_period() {
         // The filter runs inside the microphone's converter, in the cycle
         // that captures: no node of its own holds another period.
-        let report = build_report(&AppSettings::default(), None, (960, true), Some(512));
+        let report = build_report(&AppSettings::default(), None, (960, true), Some(512), true);
         let buffers: Vec<_> = report
             .stages
             .iter()
@@ -439,13 +448,23 @@ mod provenance_tests {
             .collect();
         assert_eq!(buffers, ["capture-buffer"]);
     }
+    /// The canceller's frame is charged while BigSound's script tells it is
+    /// loaded, and not otherwise, whatever the saved mode.
+    #[test]
+    fn echo_stage_follows_the_canceller_told() {
+        for loaded in [true, false] {
+            let report = build_report(&AppSettings::default(), None, (960, true), None, loaded);
+            let charged = report.stages.iter().any(|s| s.stage == "echo-cancel");
+            assert_eq!(charged, loaded);
+        }
+    }
     #[test]
     fn requested_model_remains_available_as_a_comparison_estimate() {
         let settings = AppSettings {
             mic_bypass: true,
             ..Default::default()
         };
-        let report = build_report(&settings, Some(NoiseModel::Dfn3), (960, false), None);
+        let report = build_report(&settings, Some(NoiseModel::Dfn3), (960, false), None, true);
         assert!(report.stages.iter().any(|s| s.stage == "denoiser"));
         assert!(report.stages.iter().all(|s| !s.measured));
     }

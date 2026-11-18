@@ -55,19 +55,18 @@ pub fn filter_wanted(settings: &AppSettings) -> bool {
 }
 
 /// Whether `settings` ask for any microphone processing: a filter of the
-/// graph, or the echo canceller.
+/// graph, or the echo canceller in any mode but off.
 #[must_use]
 pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
-    filter_wanted(settings) || (!settings.mic_bypass && settings.echo_cancel.enabled)
+    filter_wanted(settings)
+        || (!settings.mic_bypass && settings.echo_cancel.mode != EchoMode::Never)
 }
 
 /// Tear down every microphone setting in one go, for the master switch and
-/// the Plasma applet's `toggle-mic`: echo cancellation goes by its mode,
-/// which `services::echo::settle` derives the flag from.
+/// the Plasma applet's `toggle-mic`.
 pub fn cascade_mic_off(settings: &mut AppSettings) {
     settings.noise_reduction.enabled = false;
     settings.echo_cancel.mode = EchoMode::Never;
-    settings.echo_cancel.enabled = false;
     settings.gate.enabled = false;
     settings.hpf.enabled = false;
     settings.stereo.enabled = false;

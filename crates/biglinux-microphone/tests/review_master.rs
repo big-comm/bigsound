@@ -13,7 +13,7 @@ fn pausing_and_resuming_does_not_erase_selected_effects() {
     assert!(settings.gate.enabled);
     assert_eq!(settings.echo_cancel.mode, EchoMode::Automatic);
     let runtime = settings.runtime_settings();
-    assert!(!runtime.echo_cancel.enabled);
+    assert_eq!(runtime.echo_cancel.mode, EchoMode::Never);
     settings.set_microphone_enabled(true);
     assert_eq!(settings, original);
 }
