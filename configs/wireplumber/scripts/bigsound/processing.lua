@@ -1083,8 +1083,8 @@ end
 local function settle_canceller (source, plan)
   if echo.module then
     log:info ("unloading the echo canceller")
+    echo.module:unload ()
     echo.module = nil
-    collectgarbage ("collect")
   end
   if plan.args and not echo.armed and (tonumber (starts [GTCRN]) or 0) >= 2 then
     log:warning ("echo canceller " .. GTCRN .. " stopped twice before running cleanly: marked failed")
