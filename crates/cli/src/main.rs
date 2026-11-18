@@ -316,49 +316,12 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Profile { cmd } => profile(cmd)?,
         Cmd::Status => print_status(&read_state()?),
         Cmd::Show => print_parameters(&read_state()?.parameters),
-        Cmd::Get { name } => {
-            if name != DEPTH && resolve_internal(&name).is_none() {
-                anyhow::bail!("unknown parameter '{name}'");
-            }
-            let state = read_state()?;
-            let value = state.parameters.get(&name);
-            println!(
-                "{}",
-                value.with_context(|| format!("'{name}' has no value"))?
-            );
-        }
+        Cmd::Get { name } => print_parameter(&name)?,
         Cmd::BuildHeadModel { sofa, out } => {
             let status = heads::build(&sofa, &out);
             return Ok(ExitCode::from(u8::try_from(status).unwrap_or(1)));
         }
-        Cmd::HeadModel {
-            cmd: Some(HeadModelCmd::Load { file }),
-            ..
-        } => {
-            // Stored and built before the change, which holds the files'
-            // lock: the model stays listed even when it cannot play now.
-            let model = HeadModel::Own {
-                sofa: heads::load(&file)?,
-            };
-            let id = model.id();
-            connect()?.change(|files, profiles, runtime| {
-                change::set_head_model(files, profiles, runtime, model)
-            })?;
-            println!("{id}");
-        }
-        Cmd::HeadModel {
-            cmd: None,
-            name: None,
-        } => println!("{}", read_state()?.head_model),
-        Cmd::HeadModel {
-            cmd: None,
-            name: Some(name),
-        } => {
-            let model = change::head_model(&name)?;
-            connect()?.change(|files, profiles, runtime| {
-                change::set_head_model(files, profiles, runtime, model)
-            })?;
-        }
+        Cmd::HeadModel { cmd, name } => head_model(cmd, name)?,
         Cmd::Set { name, value } => connect()?.change(|files, profiles, runtime| {
             change::set_controls(files, profiles, runtime, &[(&name, value)])
         })?,
@@ -494,6 +457,20 @@ fn set_enabled(enable: bool) -> Result<()> {
     Ok(())
 }
 
+/// The value of parameter `name`.
+fn print_parameter(name: &str) -> Result<()> {
+    if name != DEPTH && resolve_internal(name).is_none() {
+        anyhow::bail!("unknown parameter '{name}'");
+    }
+    let state = read_state()?;
+    let value = state.parameters.get(name);
+    println!(
+        "{}",
+        value.with_context(|| format!("'{name}' has no value"))?
+    );
+    Ok(())
+}
+
 /// Every parameter and its value, by name.
 fn print_parameters(parameters: &HashMap<String, f64>) {
     let sorted: BTreeMap<&String, &f64> = parameters.iter().collect();
@@ -501,6 +478,32 @@ fn print_parameters(parameters: &HashMap<String, f64>) {
     for (name, value) in sorted {
         println!("  {name:<width$}  =  {value}");
     }
+}
+
+/// `head-model`: print the one playing, play `name`, or load a SOFA file.
+fn head_model(cmd: Option<HeadModelCmd>, name: Option<String>) -> Result<()> {
+    match (cmd, name) {
+        (Some(HeadModelCmd::Load { file }), _) => {
+            // Stored and built before the change, which holds the files'
+            // lock: the model stays listed even when it cannot play now.
+            let model = HeadModel::Own {
+                sofa: heads::load(&file)?,
+            };
+            let id = model.id();
+            connect()?.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })?;
+            println!("{id}");
+        }
+        (None, None) => println!("{}", read_state()?.head_model),
+        (None, Some(name)) => {
+            let model = change::head_model(&name)?;
+            connect()?.change(|files, profiles, runtime| {
+                change::set_head_model(files, profiles, runtime, model)
+            })?;
+        }
+    }
+    Ok(())
 }
 
 fn device(cmd: DeviceCmd) -> Result<()> {
