@@ -305,6 +305,26 @@ O filtro chega ao BigSound por etapas. A janela Python fica até a página
 `~/.config/biglinux-microphone` em todas as etapas. A
 [documentação do filtro](microphone/README.md) descreve cada parte.
 
+## O laço de dados dos microfones
+
+O PipeWire roda o processamento de cada dispositivo num laço de dados, uma
+thread de tempo real. Com um laço só, um grafo que atrasa num microfone
+atrasa todas as saídas. O arquivo
+`/usr/share/pipewire/pipewire.conf.d/60-bigsound-capture-loop.conf` cria um
+segundo laço, `data-loop.capture` (o PipeWire mostra o nome cortado em
+`data-loop.captu`), e põe nele os microfones ALSA (`media.class`
+`Audio/Source` com `device.api` `alsa`). Todo nó que não nomeia laço vai para
+`data-loop.0`, a classe `data.rt`: sem essa regra, o PipeWire 1.6.10 punha o
+temporizador das saídas e o `Dummy-Driver` no laço dos microfones. Um grafo
+que liga um microfone a uma saída (a referência do cancelador de eco, ouvir a
+própria voz) continua seguindo o microfone, que é quem conduz o grafo. Os
+microfones Bluetooth são nós do WirePlumber e ficam no laço dele.
+
+O PipeWire lê o arquivo quando inicia: instalar ou mudar o arquivo vale a
+partir do próximo início do PipeWire (sair e entrar na sessão, ou
+`systemctl --user restart pipewire.service`). O `install.sh` o põe em
+`~/.config/pipewire/pipewire.conf.d/`.
+
 ## Nada roda enquanto nada muda
 
 A linha de comando roda só enquanto faz o que pediram, e `bigsound sync`
