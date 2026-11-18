@@ -52,8 +52,8 @@ SLOT = struct.Struct('<16sQ')
 MAIN_LOOP, CAPTURE_LOOP = 'data-loop.0', 'data-loop.captu'
 
 DEVICES = 'bigsound-devices'
-SWITCH = 'microphone'
-EVERY = 'capture'
+SWITCH = routing.MICROPHONE_SWITCH
+EVERY = routing.EVERY_MICROPHONE
 MONO_MIC = 'alsa_input.qa-mono'
 STEREO_MIC = 'alsa_input.qa-stereo'
 PRO_MIC = 'alsa_input.qa-pro'

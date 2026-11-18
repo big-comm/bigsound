@@ -67,6 +67,10 @@ CARD = {USB_MICROPHONE: {'device.bus': 'usb'},
 PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound', INTERFACE: 'original'}
 RATE = 48000
 TONE_DB = -23
+# Mirror keys: the microphones' switch, and the entry every microphone without
+# one of its own plays.
+MICROPHONE_SWITCH = 'microphone'
+EVERY_MICROPHONE = 'capture'
 FILTER_SINK = 'output-biglinux'
 REFERENCE = 'echo-cancel-sink'
 

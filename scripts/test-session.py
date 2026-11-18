@@ -579,7 +579,11 @@ def check_units(s):
     cli = s.cli
     cli('profile', 'apply', 'Headphones')
     wait_for(lambda: (s.entry(NULL) or {}).get('chosen') is True, 'Headphones chosen for the null device')
+    # The mirror as sync leaves it: the microphones' entries, from the
+    # microphone app's settings, come with it.
+    cli('sync')
     before = {key: value for key, value in s.metadata(DEVICES).items() if key != 'revision'}
+    assert before.get(routing.MICROPHONE_SWITCH) == 1 and routing.EVERY_MICROPHONE in before, before
     s.stop_wireplumber()
     # WirePlumber starts without its state, as after losing it.
     (s.tmp / 'state/wireplumber' / DEVICES).unlink(missing_ok=True)
@@ -611,8 +615,10 @@ def check_units(s):
     check_faults_path(s, manager)
     manager.close()
     s.start_wireplumber()
-    cli('profile', 'auto')
+    # A change needs the device in use, which WirePlumber names a moment
+    # after it starts.
     wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
+    cli('profile', 'auto')
 
 
 def check_changed_profile_synced(s, manager):
@@ -1030,7 +1036,7 @@ def check_faults_and_doctor(s):
     assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
     for line in (f', PipeWire {pipewire}, WirePlumber ',
                  '\nsystem   ',
-                 'ok       plugins: 7 load and describe their labels',
+                 'ok       plugins: 8 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',
