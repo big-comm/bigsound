@@ -101,7 +101,7 @@ mod tests {
     /// Only subject 0 of the one `default` metadata object names the
     /// default, and only by a name that is non-empty text.
     #[test]
-    fn default_name_takes_only_a_named_subject_zero() {
+    fn default_name_reads_subject_zero_only() {
         let graph = |metadata: &str, subject: u64, value: Value| {
             json!({"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": metadata},
                    "metadata": [{"subject": subject, "key": "default.audio.source", "value": value}]})

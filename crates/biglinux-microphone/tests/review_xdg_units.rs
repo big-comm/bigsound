@@ -5,12 +5,10 @@ fn user_units_resolve_configuration_in_the_process_environment() {
     assert!(unit.contains("--check-config @config/output.args"));
 }
 
-/// With every filter off, no unit of ours may be left running. The loader was
-/// already demand-started; the level daemon autostarted regardless, and an
-/// `[Install]` section is all it takes to put it back in every session of
-/// every user — including the ones who never turned the feature on.
+/// The reconciler starts the level daemon only for a calibrated device: an
+/// `[Install]` section would start it in every session of every user.
 #[test]
-fn level_daemon_is_started_by_the_reconciler_not_by_login() {
+fn level_daemon_has_no_install_section() {
     let unit = include_str!("../data/systemd/biglinux-microphone-agc.service");
     // Directives only, so the comment explaining the absence does not read
     // as the thing it is explaining.

@@ -150,11 +150,8 @@ fn check_generated_configs(report: &mut Report) {
     );
 }
 
-/// The canceller is BigSound's WirePlumber script's: whether it is loaded,
-/// and why not, is what the script tells in `canceller`. A canceller left
-/// out by the mode or the output is skipped; one refused by a fault, or
-/// that did not load, fails, and so does a loaded one whose source or
-/// reference is missing.
+/// Judge the canceller by what BigSound's WirePlumber script tells in
+/// `canceller`: left out by the mode or the output is no failure.
 fn check_echo_cancel(report: &mut Report) {
     let told = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
         .ok()
