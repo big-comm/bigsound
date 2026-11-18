@@ -339,6 +339,38 @@ impl Capturing {
     }
 }
 
+/// The [`DEVICES`] entry of what the microphone app asks of the echo
+/// canceller `processing.lua` loads: a JSON object of its `mode`, `auto`,
+/// `on` or `off`, and its experimental GTCRN switches.
+pub const ECHO_CANCEL: &str = "echo-cancel";
+
+/// The [`METADATA`] entry where `processing.lua` tells whether it loaded
+/// the echo canceller, and why (see [`Canceller`]).
+pub const CANCELLER: &str = "canceller";
+
+/// What `processing.lua` tells of the echo canceller in [`CANCELLER`].
+#[derive(Debug, Default, Deserialize, PartialEq, Eq, Clone)]
+pub struct Canceller {
+    /// Whether the canceller's module is loaded.
+    pub loaded: bool,
+    /// Loaded, `on` (asked always) or `speakers` (automatic, the output can
+    /// be heard); otherwise `off`, `headphones`, `fault`, `no-microphone`
+    /// or `failed` (the module did not load).
+    #[serde(default)]
+    pub reason: String,
+    /// The label of the failed plugin that keeps it out.
+    #[serde(default)]
+    pub fault: Option<String>,
+}
+
+impl Canceller {
+    /// What `runtime`, the entries of [`METADATA`], tells in [`CANCELLER`];
+    /// `None` while it tells nothing or does not parse.
+    pub fn told(runtime: &Entries) -> Option<Self> {
+        serde_json::from_str(runtime.get(CANCELLER)?).ok()
+    }
+}
+
 /// The [`METADATA`] entry where `processing.lua` publishes the
 /// configuration's `bigsound.device-caps`: by `device.api`, the [`Caps`]
 /// of the outputs.

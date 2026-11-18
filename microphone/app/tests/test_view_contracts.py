@@ -179,6 +179,30 @@ class ViewContract(unittest.TestCase):
                 self.assertEqual(controls.echo.get_selected(), 0)
                 self.assertEqual(controls.intensity.value_label.get_text(), "100%")
 
+    def test_echo_row_tells_what_wireplumber_did(self) -> None:
+        # The mode, then why the canceller runs or not; only the mode while
+        # nothing is told, or the mode is off.
+        for mode, told, value in (
+            ("auto", {"loaded": True, "reason": "speakers"}, "Automatic · Running"),
+            (
+                "auto",
+                {"loaded": False, "reason": "headphones"},
+                "Automatic · Not needed with headphones",
+            ),
+            (
+                "on",
+                {"loaded": False, "reason": "fault", "fault": "spa_aec_gtcrn"},
+                "Always on · Failed; try again in BigSound",
+            ),
+            ("auto", None, "Automatic"),
+            ("off", {"loaded": False, "reason": "off"}, "Off"),
+        ):
+            with self.subTest(mode=mode, told=told):
+                settings = _settings()
+                settings["echo_cancel"] = {"mode": mode}
+                controls = self._view(settings, runtime={"canceller": told})._controls
+                self.assertEqual(controls.echo.value_label.get_text(), value)
+
     def test_settings_write_on_change_only(self) -> None:
         view = self._view(_settings())
         controls = view._controls

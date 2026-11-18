@@ -149,7 +149,6 @@ pub fn apply(name: &str) -> Result<Applied, String> {
     settings.gain_safety = audio.gain_safety;
     settings.profiles.active = Some(name.to_owned());
 
-    crate::services::echo::settle(&mut settings.echo_cancel);
     settings.save().map_err(|error| error.to_string())?;
     reconcile::apply(&settings, false).map_err(|error| error.to_string())?;
 

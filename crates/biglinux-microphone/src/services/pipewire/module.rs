@@ -1,4 +1,4 @@
-//! systemd unit helpers for the AEC and output loaders.
+//! systemd unit helpers for the output loader and the level daemon.
 //!
 //! Routine setting changes do not restart the system audio stack because
 //! that would interrupt every live stream whenever the user drags a slider.
@@ -8,16 +8,15 @@
 //! - **Output control values** update the running graph via
 //!   [`crate::services::pipewire::apply_live`]. No service restart, no audio
 //!   glitch.
-//! - **AEC lifecycle** toggles `biglinux-microphone-aec.service` alone; its
-//!   `echo-cancel-source` is the smart filter of the microphone it captures,
-//!   and BigSound's script moves that microphone's graph into it.
+//! - **Echo cancellation** is BigSound's script's: WirePlumber loads the
+//!   canceller as the `echo-cancel` entry asks (`pipeline::capture`).
 //! - **Output filter lifecycle** starts and stops
 //!   `biglinux-microphone-output.service`, which holds the `output-biglinux`
 //!   sink and the chain behind it. A new chain shape reloads the chain alone,
 //!   so streams playing into the sink stay connected.
 //!
-//! Every unit runs the same `biglinux-microphone-pwloader` binary, a
-//! client of the main PipeWire daemon.
+//! The output unit runs `biglinux-microphone-pwloader`, a client of the
+//! main PipeWire daemon.
 //!
 //! We never restart `wireplumber.service`. A stale drop-in in
 //! `~/.config/wireplumber/wireplumber.conf.d/` is fine: WirePlumber
@@ -30,39 +29,10 @@ use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use log::debug;
 
-/// The loader units this module starts, restarts and stops. Shared with
+/// The loader unit this module starts, restarts and stops. Shared with
 /// `diagnostics`, the startup health probe and `cli repair`, which all name
-/// the same units.
-pub const AEC_UNIT: &str = "biglinux-microphone-aec.service";
+/// it.
 pub const OUTPUT_UNIT: &str = "biglinux-microphone-output.service";
-
-/// Restart the AEC loader. Only the `echo-cancel-source` virtual
-/// source briefly disappears from the graph, and its recorders with it go
-/// back to the microphone. Clears `failed` state first so a crash-loop
-/// cannot block the restart.
-pub fn restart_aec_service() -> io::Result<()> {
-    let _ = run_systemctl(["--user", "reset-failed", AEC_UNIT]);
-    run_systemctl(["--user", "restart", AEC_UNIT])?;
-    debug!("pipewire: {AEC_UNIT} restarted");
-    Ok(())
-}
-
-/// Start the AEC loader if it isn't already running.
-pub fn start_aec_service() -> io::Result<()> {
-    let _ = run_systemctl(["--user", "reset-failed", AEC_UNIT]);
-    run_systemctl(["--user", "start", AEC_UNIT])?;
-    debug!("pipewire: {AEC_UNIT} started");
-    Ok(())
-}
-
-/// Stop the AEC loader. The `echo-cancel-source` virtual source
-/// disappears from the graph; its recorders record from the microphone
-/// again, whose graph BigSound's script loads back into it.
-pub fn stop_aec_service() -> io::Result<()> {
-    run_systemctl(["--user", "stop", AEC_UNIT])?;
-    debug!("pipewire: {AEC_UNIT} stopped");
-    Ok(())
-}
 
 /// Start the output loader. Idempotent. Clears `failed` state first.
 pub fn start_output_service() -> io::Result<()> {
@@ -96,14 +66,13 @@ pub fn stop_output_service() -> io::Result<()> {
     Ok(())
 }
 
-/// Units that follow a single setting rather than the shape of the graph.
+/// A unit that follows a single setting rather than the shape of the graph.
 ///
-/// The loader units above are reconciled against what is actually present in the
-/// PipeWire graph, and other steps wait on them. These two are not observed and
-/// nothing waits on them: they run exactly while their feature is on, which is
-/// what keeps them out of a session where the user never enabled it.
+/// The loader unit above is reconciled against what is actually present in the
+/// PipeWire graph, and other steps wait on it. This one is not observed and
+/// nothing waits on it: it runs exactly while its feature is on, which is what
+/// keeps it out of a session where the user never enabled it.
 pub const AGC_UNIT: &str = "biglinux-microphone-agc.service";
-pub const ROUTE_UNIT: &str = "biglinux-microphone-route.service";
 
 /// Bring `unit` to `running`. Idempotent — systemd treats a `start` on a running
 /// unit and a `stop` on a stopped one as no-ops.

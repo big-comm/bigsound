@@ -144,7 +144,6 @@ fn legacy_disabled_echo_remains_explicitly_off_without_rewriting_the_file() {
         settings.echo_cancel.mode,
         biglinux_microphone::config::EchoMode::Never
     );
-    assert!(!settings.echo_cancel.enabled);
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }
 

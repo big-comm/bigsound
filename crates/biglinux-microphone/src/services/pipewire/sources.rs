@@ -391,7 +391,7 @@ fn sources_from_graph(graph: &[serde_json::Value]) -> (Vec<Source>, Option<u32>)
         .and_then(|n| u32::try_from(n).ok());
     let cookie = if cores.next().is_none() { cookie } else { None };
     let refs: Vec<_> = graph.iter().collect();
-    let default = crate::services::echo::default_name(&refs, "default.audio.source");
+    let default = crate::services::microphone::default_name(&refs, "default.audio.source");
     let mut sources = Vec::new();
     for node in graph
         .iter()

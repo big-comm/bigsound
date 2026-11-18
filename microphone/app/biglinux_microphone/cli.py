@@ -172,6 +172,13 @@ def load_status() -> dict:
         raise BackendError("Invalid effective microphone model")
     if status.get("denoising") is not None and type(status["denoising"]) is not bool:
         raise BackendError("Invalid denoising status")
+    canceller = status.get("canceller")
+    if canceller is not None and (
+        not isinstance(canceller, dict)
+        or type(canceller.get("loaded")) is not bool
+        or not isinstance(canceller.get("reason"), str)
+    ):
+        raise BackendError("Invalid echo canceller status")
     if status.get("mic_state") is not None and not isinstance(status["mic_state"], str):
         raise BackendError("Invalid microphone state")
     if status.get("mic_serial") is not None and not isinstance(

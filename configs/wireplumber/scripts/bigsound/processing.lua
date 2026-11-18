@@ -93,7 +93,8 @@
 --   capture       = <entry>
 --   capture.<key> = <entry>
 --   <entry> = { "graph": "voice" | "original", "model": <model>,
---               "params": { "<node>:<control>": <value>, ... } }
+--               "params": { "<node>:<control>": <value>, ... },
+--               "canceller": { "<node>:<control>": <value>, ... } }
 --
 -- The microphone app writes these from its settings, under the lock of
 -- BigSound's files. "voice" loads the section's graph of the model (its
@@ -110,14 +111,37 @@
 --   capturing = { "<key>": { "graph": "voice" | "original",
 --                            "model": <model>, "fault": <label> }, ... }
 --
--- While the microphone app's echo canceller runs, its `echo-cancel-source`
--- is the smart filter of the microphone it captures (filter.smart.target
--- names it): every recorder of that microphone records from the canceller.
--- That microphone's graph then goes into the canceller's converter, after
--- the echo is taken out, and its own converter holds none; `capturing`
--- tells of it under the microphone's key. Once the canceller goes, the
--- graph comes back to the microphone. One graph per microphone, on one
--- node.
+-- The script hosts the echo canceller, libpipewire-module-echo-cancel
+-- loaded inside WirePlumber with the "bigsound.echo-cancel" section's
+-- arguments, as the `echo-cancel` entry asks:
+--
+--   echo-cancel = { "mode": "auto" | "on" | "off", "async_delay": <bool>,
+--                   "track_delay": <bool>, "hb_guard": <bool>,
+--                   "reference_bypass": <bool> }
+--
+-- "on" loads it, "auto" while the output in use can be heard: not while
+-- its form factor or Route names headphones or a headset. The output is
+-- the configured default sink, else the default sink, else the one of the
+-- highest priority, as echo-cancel-routing.lua picks the reference; the
+-- microphone it captures is the configured default source, else the
+-- default source. Another output, Route or microphone reloads it, so it
+-- estimates the echo's delay on the new path. It loads, unloads or reloads
+-- once what it should be has held still CANCELLER_SETTLE_MS. While it is
+-- loaded its `echo-cancel-source` is the smart filter of that microphone
+-- (filter.smart.target names it): every recorder of the microphone
+-- records from the canceller, linked once one records
+-- (echo-cancel-routing.lua). The "bigsound" metadata tells why it is
+-- loaded or not:
+--
+--   canceller = { "loaded": <bool>, "reason": "on" | "speakers" | "off" |
+--                 "headphones" | "fault" | "no-microphone" | "failed",
+--                 "fault": <label> }
+--
+-- A microphone's graph then goes into the canceller's converter, after
+-- the echo is taken out, with the entry's "canceller" controls over its
+-- "params", and its own converter holds none; `capturing` tells of it
+-- under the microphone's key. Once the canceller goes, the graph comes
+-- back to the microphone. One graph per microphone, on one node.
 --
 -- Bluetooth microphones are not handled.
 --
@@ -133,9 +157,14 @@
 -- such a graph, the first time in a run of WirePlumber, the script counts
 -- a start of each of its plugins in the "bigsound-canary" state, saved at
 -- once, and takes it back CANARY_MS later; a count of two when a graph
--- loads marks the plugin instead. No graph holding a marked plugin loads:
--- an output plays Som original instead, a microphone no graph, and
--- `listening` and `capturing` name the plugin as "fault".
+-- loads marks the plugin instead. Counts a run left stand only when
+-- PipeWire started again since. No graph holding a marked plugin loads: an output plays Som
+-- original instead, a microphone no graph, and `listening` and
+-- `capturing` name the plugin as "fault". A crash in the canceller takes
+-- WirePlumber down instead, graph and all: it counts as the plugin
+-- spa_aec_gtcrn, at each load and each start not within CANARY_MS of the
+-- last; two counts left when it loads mark it, and no canceller loads
+-- while it is marked.
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -235,14 +264,46 @@ local FAULT = "fault."
 -- clean (see the top).
 local CANARY_MS = 5000
 local canary = State ("bigsound-canary")
+-- The label GTCRN's echo canceller writes in a fault file.
+local GTCRN = "spa_aec_gtcrn"
 -- plugin label → the starts of graphs holding it not yet counted clean,
 -- as text, the one of this run included
 local starts = {}
+-- The PipeWire this run talks to, by the cookie it draws as it starts. A
+-- microphone's plugins run in PipeWire: their starts left by the last run
+-- count only when PipeWire started again since. The canceller's, in
+-- WirePlumber, always count.
+local pipewire = State ("bigsound-pipewire")
+local cookie = tostring (Core.get_info ().cookie)
+local same_pipewire = pipewire:load ().cookie == cookie
 for label, count in pairs (canary:load ()) do
-  starts [label] = count
+  if label == GTCRN or not same_pipewire then
+    starts [label] = count
+  end
+end
+if same_pipewire then
+  canary:save (starts)
+else
+  pipewire:save ({ cookie = cookie })
 end
 -- labels whose start this run counted
 local armed = {}
+
+local ECHO_CANCEL = "echo-cancel"
+local CANCELLER = "canceller"
+-- How long the canceller's inputs must hold still before it loads,
+-- unloads or reloads: a burst of changes reloads it once.
+local CANCELLER_SETTLE_MS = 500
+local MODES = { auto = true, on = true, off = true }
+local canceller_section = Conf.get_section_as_json ("bigsound.echo-cancel")
+if canceller_section == nil then
+  log:warning ("no bigsound.echo-cancel section: no echo canceller loads")
+end
+-- The canceller loaded (`module`), what it was loaded or left out for
+-- (`identity`), what `canceller` tells (`told`, and `written` as its
+-- text), the settling timeout and the identity it settles to (`pending`),
+-- and whether a start of it is counted in the canary (`armed`).
+local echo = {}
 
 -- What BigSound's programs wrote; nil until it is loaded.
 local devices = nil
@@ -366,17 +427,17 @@ local function graph_id (entry)
   return default_graph
 end
 
--- The controls of `entry`, name → number.
--- `value`, a table of tables, numbers and strings by name, as Json.
+-- `value`, a table of tables, booleans, numbers and strings, as Json; a
+-- table with a first item is an array.
 local function json_of (value)
   if type (value) ~= "table" then
     return value
   end
-  local object = {}
+  local items = {}
   for name, item in pairs (value) do
-    object [name] = json_of (item)
+    items [name] = json_of (item)
   end
-  return Json.Object (object)
+  return value [1] ~= nil and Json.Array (items) or Json.Object (items)
 end
 
 -- `params` with each control `bounds` names held within its "max" and
@@ -395,6 +456,7 @@ local function held_within (params, bounds)
   return params
 end
 
+-- The controls of `entry`, name → number.
 local function params_of (entry)
   local params = {}
   if entry and type (entry.params) == "table" then
@@ -424,13 +486,17 @@ end
 -- The Route of the card that plays or records the output or microphone
 -- `node`: the one on its card.profile.device, as pipewire-pulse picks the
 -- active port.
-local function route_of (source, node)
-  if node.device == nil or node.profile_device == nil then
-    return nil
-  end
-  local device = source:call ("get-object-manager", "device"):lookup {
+local function device_of (source, node)
+  return node.device and source:call ("get-object-manager", "device"):lookup {
     Constraint { "bound-id", "=", node.device, type = "gobject" },
   }
+end
+
+local function route_of (source, node)
+  if node.profile_device == nil then
+    return nil
+  end
+  local device = device_of (source, node)
   if device == nil then
     return nil
   end
@@ -488,18 +554,24 @@ local function entry_of (output)
   return automatic and bundled [automatic]
 end
 
--- The output that is the default sink, as default-nodes chose it; nil
--- while it is none of them.
-local function default_output (source)
+-- The output or microphone (`kind`) that the default metadata's `key`
+-- names; nil while it names none of them.
+local function default_node (source, key, kind)
   local default = metadata (source, "default")
-  local value = default and default:find (0, "default.audio.sink")
+  local value = default and default:find (0, key)
   local name = value and Json.Raw (value):parse ().name
   for _, node in pairs (nodes) do
-    if node.output and node.name == name then
+    if node [kind] and node.name == name then
       return node
     end
   end
   return nil
+end
+
+-- The output that is the default sink, as default-nodes chose it; nil
+-- while it is none of them.
+local function default_output (source)
+  return default_node (source, "default.audio.sink", "output")
 end
 
 -- The output whose entry the node `node` plays: itself, or for a canceller
@@ -792,9 +864,15 @@ local function apply_microphone (key)
   if refused [key] then
     model, text = nil, nil
   end
-  hold (holder, model, text, params_of (entry))
-  -- A plugin that crashes in the canceller ends the canceller's loader, not
-  -- PipeWire: the canary is for the microphone's own converter.
+  local params = params_of (entry)
+  if holder ~= key and entry then
+    for name, value in pairs (params_of ({ params = entry.canceller })) do
+      params [name] = value
+    end
+  end
+  hold (holder, model, text, params)
+  -- A crash in the canceller's converter takes WirePlumber down, which
+  -- the canceller's own count stands for (see arm_canceller).
   if holder == key and held [key] and nodes [key].proxy:get_state () ~= "suspended" then
     arm (labels_of (text))
   end
@@ -880,6 +958,178 @@ local function publish_capturing (source)
   end
 end
 
+-- The output that plays to the speakers or headphones, as
+-- echo-cancel-routing.lua takes the canceller's reference from it: the
+-- configured default sink, else the default sink, else the output of the
+-- highest priority; nil while there is no output.
+local function physical_output (source)
+  local output = default_node (source, "default.configured.audio.sink", "output")
+      or default_node (source, "default.audio.sink", "output")
+  if output then
+    return output
+  end
+  local best = -math.huge
+  for _, node in pairs (nodes) do
+    if node.output then
+      local properties = node.proxy.properties
+      local priority = tonumber (properties ["priority.session"])
+          or tonumber (properties ["priority.driver"]) or node.id
+      if priority > best then
+        output, best = node, priority
+      end
+    end
+  end
+  return output
+end
+
+-- Whether the microphone cannot hear `output`: its device's or its own
+-- form factor, or the Route it plays through, names headphones or a
+-- headset. A line-out or HDMI port is heard, as is an output whose port
+-- cannot tell (a built-in line-out jack detects nothing).
+local function private (source, output)
+  local device = device_of (source, output)
+  for _, text in ipairs {
+    device and device.properties ["device.form-factor"] or "",
+    output.proxy.properties ["device.form-factor"] or "",
+    output.route or "",
+  } do
+    text = text:lower ()
+    if text:find ("headphone", 1, true) or text:find ("headset", 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+-- What the canceller should be: `args` to load it with, or none and
+-- `reason` (and `fault`) why not, as `canceller` tells it (see the top).
+-- Mode and switches come from the mirror, text a file holds, so only
+-- the words and booleans the args take are read from them.
+local function canceller_plan (source)
+  local request = capture_entry (ECHO_CANCEL)
+  local mode = request and MODES [request.mode] and request.mode or "off"
+  if mode == "off" then
+    return { reason = "off" }
+  end
+  local output = physical_output (source)
+  if mode == "auto" and output and private (source, output) then
+    return { reason = "headphones" }
+  end
+  if devices:get (FAULT .. GTCRN) ~= nil then
+    return { reason = "fault", fault = GTCRN }
+  end
+  local microphone = default_node (source, "default.configured.audio.source", "microphone")
+      or default_node (source, "default.audio.source", "microphone")
+  if microphone == nil or canceller_section == nil then
+    return { reason = "no-microphone" }
+  end
+  local args = canceller_section:parse ()
+  args ["source.props"] ["filter.smart.target"] = { ["node.name"] = microphone.name }
+  local gtcrn = args ["aec.args"]
+  gtcrn ["gtcrn.track-delay"] = request.track_delay == true
+  -- Tracking runs on the worker.
+  gtcrn ["gtcrn.async-delay"] = request.async_delay == true or request.track_delay == true
+  gtcrn ["gtcrn.hb-adaptation-guard"] = request.hb_guard == true
+  gtcrn ["gtcrn.reference-silence-bypass"] = request.reference_bypass == true
+  local reason = mode == "on" and "on" or "speakers"
+  -- The reference path is part of what it is loaded for: another output
+  -- or Route reloads it, to estimate the delay of the new path again.
+  local identity = { reason, microphone.name, output and output.key or "" }
+  for _, switch in ipairs { "gtcrn.track-delay", "gtcrn.async-delay", "gtcrn.hb-adaptation-guard",
+      "gtcrn.reference-silence-bypass" } do
+    table.insert (identity, tostring (gtcrn [switch]))
+  end
+  return { reason = reason, args = json_of (args):to_string (), identity = table.concat (identity, "\n") }
+end
+
+local function identity_of (plan)
+  return plan.identity or plan.reason
+end
+
+-- Write `canceller` when what it says changed.
+local function publish_canceller (source)
+  local meta = metadata (source, METADATA)
+  if meta == nil or echo.told == nil then
+    return
+  end
+  local text = Json.Object (echo.told):to_string ()
+  if text ~= echo.written then
+    echo.written = text
+    meta:set (0, CANCELLER, "Spa:String:JSON", text)
+  end
+end
+
+-- Count a start of the canceller in the canary until it has run for
+-- CANARY_MS: a crash in it takes WirePlumber down and leaves no file. It
+-- is blamed on GTCRN, whatever microphone graph its converter holds.
+local function arm_canceller ()
+  if echo.armed then
+    return
+  end
+  echo.armed = true
+  starts [GTCRN] = tostring ((tonumber (starts [GTCRN]) or 0) + 1)
+  save_canary ()
+  Core.timeout_add (CANARY_MS, function ()
+    echo.armed = false
+    starts [GTCRN] = nil
+    save_canary ()
+    return false
+  end)
+end
+
+-- Bring the canceller in line with `plan`: unload it, then load it with
+-- the plan's args, unless its last two starts did not run cleanly, which
+-- marks GTCRN failed instead.
+local function settle_canceller (source, plan)
+  if echo.module then
+    log:info ("unloading the echo canceller")
+    echo.module:unload ()
+    echo.module = nil
+  end
+  if plan.args and not echo.armed and (tonumber (starts [GTCRN]) or 0) >= 2 then
+    log:warning ("echo canceller " .. GTCRN .. " stopped twice before running cleanly: marked failed")
+    devices:set (FAULT .. GTCRN, "1")
+    starts [GTCRN] = nil
+    save_canary ()
+    plan = { reason = "fault", fault = GTCRN }
+  end
+  if plan.args then
+    log:info ("loading the echo canceller (" .. plan.reason .. ")")
+    arm_canceller ()
+    echo.module = LocalModule ("libpipewire-module-echo-cancel", plan.args, {})
+    if echo.module == nil then
+      log:warning ("libpipewire-module-echo-cancel did not load")
+      plan = { reason = "failed" }
+    end
+  end
+  echo.identity = identity_of (plan)
+  echo.told = { loaded = echo.module ~= nil, reason = plan.reason, fault = plan.fault }
+  publish_canceller (source)
+end
+
+-- Settle the canceller once what it should be has held still for
+-- CANCELLER_SETTLE_MS.
+local function follow_canceller (source)
+  local identity = identity_of (canceller_plan (source))
+  if echo.timer then
+    if identity == echo.pending then
+      return
+    end
+    echo.timer:destroy ()
+    echo.timer = nil
+  end
+  if identity == echo.identity then
+    return
+  end
+  echo.pending = identity
+  echo.timer = Core.timeout_add (CANCELLER_SETTLE_MS, function ()
+    echo.timer = nil
+    local now = Plugin.find ("standard-event-source")
+    settle_canceller (now, canceller_plan (now))
+    return false
+  end)
+end
+
 local function sync (source)
   if devices ~= nil then
     local on = devices:get ("enabled") == "true"
@@ -891,9 +1141,11 @@ local function sync (source)
       end
     end
     release_cancellers ()
+    follow_canceller (source)
   end
   publish_listening (source)
   publish_capturing (source)
+  publish_canceller (source)
 end
 
 local state = StateMetadata ("bigsound-devices")
@@ -927,11 +1179,14 @@ changed ("devices-changed", {
   },
 })
 
-changed ("default-sink-changed", {
+-- The default sink plays its graph; the canceller follows the default
+-- sink and microphone, chosen or in use.
+changed ("default-changed", {
   EventInterest {
     Constraint { "event.type", "=", "metadata-changed" },
     Constraint { "metadata.name", "=", "default" },
-    Constraint { "event.subject.key", "=", "default.audio.sink" },
+    Constraint { "event.subject.key", "c", "default.audio.sink", "default.configured.audio.sink",
+        "default.audio.source", "default.configured.audio.source" },
   },
 })
 
@@ -979,7 +1234,7 @@ local function output (event_type)
 end
 
 -- The reference stream of libpipewire-module-echo-cancel in monitor mode,
--- as the BigLinux microphone loader and PipeWire's own module name it.
+-- as the canceller of this script and PipeWire's own module name it.
 local function reference (event_type)
   return EventInterest {
     Constraint { "event.type", "=", event_type },
@@ -1000,8 +1255,7 @@ local function microphone (event_type)
   }
 end
 
--- The microphone app's echo canceller made the smart filter of the
--- microphone it captures.
+-- An echo canceller made the smart filter of the microphone it captures.
 local function canceller (event_type)
   return EventInterest {
     Constraint { "event.type", "=", event_type },
@@ -1058,9 +1312,15 @@ changed ("node-removed", { output ("node-removed"), reference ("node-removed"), 
 end)
 
 -- A microphone that leaves "suspended" starts its plugins (see the top).
-changed ("microphone-started", { microphone ("node-state-changed") }, function (event)
-  local now = held [serial (event)]
-  if now and event:get_properties () ["event.subject.new-state"] ~= "suspended" then
-    arm (labels_of (now.text))
+changed ("microphone-started", { microphone ("node-state-changed"), canceller ("node-state-changed") },
+    function (event)
+  if event:get_properties () ["event.subject.new-state"] == "suspended" then
+    return
+  end
+  local key = serial (event)
+  if nodes [key] and nodes [key].canceller then
+    arm_canceller ()
+  elseif held [key] then
+    arm (labels_of (held [key].text))
   end
 end)

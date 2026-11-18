@@ -7,12 +7,11 @@
 //! | *(none)* / `settings` | Dump current settings as JSON |
 //! | `output-conf`  | Print the output filter-chain config |
 //! | `output-sink-conf` | Print the output filter sink's properties |
-//! | `aec-conf`     | Print the echo canceller config |
 //! | `apply`        | Write every config file under the user's XDG directories |
 //! | `remove`       | Delete every file previously written by `apply` |
 //! | `list-apps`    | Scan the PipeWire graph for routable audio streams |
 //! | `autostart`    | Reconcile graph with saved settings (login hook) |
-//! | `reload`       | Restart mic + AEC + output pwloader units |
+//! | `reload`       | Restart the output pwloader unit |
 //! | `live-update`  | Push current settings into the running chain |
 //! | `toggle-mic`   | Flip the master noise-reduction toggle and re-apply |
 //! | `output-filter`| Ask for the output filter's sink, release it, or print its status |
@@ -22,7 +21,6 @@
 
 use std::process::ExitCode;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use biglinux_microphone::config::AppSettings;
 use biglinux_microphone::pipeline;
 use biglinux_microphone::services::pipewire::{
@@ -38,7 +36,6 @@ enum Cmd {
     Settings,
     OutputConf,
     OutputSinkConf,
-    AecConf,
     Apply,
     Remove,
     ListApps,
@@ -48,7 +45,6 @@ enum Cmd {
     Profile,
     RecoverMic,
     Autostart,
-    WatchRoute,
     Agc,
     Reload,
     LiveUpdate,
@@ -155,7 +151,6 @@ impl Cmd {
             "settings" => Self::Settings,
             "output-conf" => Self::OutputConf,
             "output-sink-conf" => Self::OutputSinkConf,
-            "aec-conf" => Self::AecConf,
             "apply" => Self::Apply,
             "remove" => Self::Remove,
             "list-apps" => Self::ListApps,
@@ -165,7 +160,6 @@ impl Cmd {
             "profile" => Self::Profile,
             "recover-mic" => Self::RecoverMic,
             "autostart" => Self::Autostart,
-            "watch-route" => Self::WatchRoute,
             "agc" => Self::Agc,
             "reload" => Self::Reload,
             "live-update" => Self::LiveUpdate,
@@ -195,7 +189,6 @@ impl Cmd {
                 print!("{}", pipeline::build_output_sink_props());
                 ExitCode::SUCCESS
             }
-            Self::AecConf => dump_aec_conf(),
             Self::Apply => apply_configs(),
             Self::Remove => remove_configs(),
             Self::ListApps => list_audio_apps(),
@@ -205,7 +198,6 @@ impl Cmd {
             Self::Profile => profile(args.next(), args.next()),
             Self::RecoverMic => recover_mic(),
             Self::Autostart => autostart(),
-            Self::WatchRoute => watch_route(),
             Self::Agc => biglinux_microphone::agc::run(),
             Self::Reload => reload_services(),
             Self::LiveUpdate => live_update(),
@@ -319,7 +311,6 @@ COMMANDS:
     output-conf     Print the generated output filter-chain config
     output-sink-conf
                     Print the output filter sink's properties, as JSON
-    aec-conf        Print the generated echo canceller config
     apply           Write every config file under the user's XDG dirs
     remove          Delete every config file previously written by apply
     list-apps       Scan the PipeWire graph for routable audio streams
@@ -346,10 +337,9 @@ COMMANDS:
     models          Print one JSON row per noise model: plugin, label,
                     sample rate and whether that plugin is installed
     eq-presets      Print the equalizer preset ids as a JSON array
-    watch-route     Follow output changes for automatic echo cancellation
     autostart       Reconcile the PipeWire graph with the saved settings
                     (runs at login via the systemd user unit)
-    reload          Explicitly restart mic + AEC + output pwloader units
+    reload          Explicitly restart the output pwloader unit
                     (needed after a graph-topology change)
     live-update     Push current settings into the running filter chain
                     without restarting any service
@@ -406,20 +396,6 @@ fn dump_output_conf() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn dump_aec_conf() -> ExitCode {
-    let s = AppSettings::load().runtime_settings();
-    let (sources, default_id) = snapshot_sources();
-    let microphone = sources
-        .into_iter()
-        .find(|source| Some(source.node_id) == default_id)
-        .map(|source| source.node_name);
-    print!(
-        "{}",
-        pipeline::build_echo_cancel_conf(&s.echo_cancel, microphone.as_deref())
-    );
-    ExitCode::SUCCESS
-}
-
 fn apply_configs() -> ExitCode {
     reconcile_saved(false)
 }
@@ -431,10 +407,8 @@ fn remove_configs() -> ExitCode {
     };
     let result = (|| -> std::io::Result<()> {
         use biglinux_microphone::services::pipewire as pw;
-        pw::stop_aec_service()?;
         pw::stop_output_service()?;
         pw::set_unit_running(pw::AGC_UNIT, false)?;
-        pw::set_unit_running(pw::ROUTE_UNIT, false)?;
         pipeline::remove_all()
     })();
     match result {
@@ -1032,12 +1006,9 @@ fn parse_silence_curve(name: &str, value: &str) -> Result<Option<[f32; 10]>, Exi
 
 fn set_echo_and_output(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
-        // §78: three answers, not two. `auto` records the rule and leaves the chain where
-        // it is — whoever can see which device the sound is going to is what decides, and
-        // this program cannot.
+        // §78: three answers, not two. `auto` records the rule: WirePlumber, which sees
+        // which device the sound is going to, decides by it.
         Key::Echo => match biglinux_microphone::config::EchoMode::parse(value) {
-            // Only the mode: `settle` below derives `enabled` from it, so
-            // setting the flag here as well duplicated the rule that owns it.
             Some(mode) => {
                 settings.echo_cancel.mode = mode;
                 if mode != biglinux_microphone::config::EchoMode::Never {
@@ -1323,79 +1294,7 @@ fn print_streams(streams: &[biglinux_microphone::services::pipewire::AppStream])
     }
 }
 
-/// Follow output route changes so echo cancellation can react to them.
-///
-/// Applying saved settings is not part of this job: the command that saves a
-/// setting applies it. What does need a live process is the comparison below:
-/// a route change only exists relative to the route seen before it.
-fn watch_route() -> ExitCode {
-    use biglinux_microphone::services::echo::RouteWatch;
-
-    let mut child = match BigSubprocessSpec::builder()
-        .program("/usr/bin/pw-dump")
-        .arg("--monitor")
-        .stderr(BigSubprocessOutputMode::Inherit)
-        .allow_list(["/usr/bin/pw-dump"])
-        .stdout(BigSubprocessOutputMode::Capture)
-        .build()
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(error) => return exit_with_error(&format!("watch: {error}")),
-    };
-    let stdout = child.take_stdout().expect("piped monitor stdout");
-
-    // The monitor stream *is* the graph, so the answer comes out of it rather
-    // than out of another `pw-dump`. Asking cost the session dearly: one dump
-    // connects a client, the monitor reports that three times, and each report
-    // spawned another dump — the watcher fed itself and the fork count grew
-    // without a single user action.
-    let mut route = RouteWatch::default();
-    for event in serde_json::Deserializer::from_reader(std::io::BufReader::new(stdout))
-        .into_iter::<Vec<serde_json::Value>>()
-    {
-        let batch = match event {
-            Ok(batch) => batch,
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return exit_with_error(&format!("watch: {error}"));
-            }
-        };
-        // Only a route change is worth reading settings for; anything else and
-        // this loop would `dlopen` the inference runtimes once per event.
-        let Some(wanted) = route.absorb(batch) else {
-            continue;
-        };
-        let settings = AppSettings::load();
-        use biglinux_microphone::services::echo::{RouteAction, route_action};
-        match route_action(
-            settings.echo_cancel.mode,
-            settings.echo_cancel.enabled,
-            wanted,
-        ) {
-            RouteAction::Toggle => {
-                if autostart() != ExitCode::SUCCESS {
-                    return ExitCode::FAILURE;
-                }
-            }
-            // The route moved but AEC stays on: re-prime its coarse delay for
-            // the new acoustic path. A failed restart must not kill the watcher
-            // — the next route change (or a manual repair) retries (AEC-02).
-            RouteAction::RepriimeAec => {
-                if let Err(error) = biglinux_microphone::services::reconcile::reprime_aec() {
-                    eprintln!("watch: could not re-prime AEC after route change: {error}");
-                }
-            }
-            RouteAction::Nothing => {}
-        }
-    }
-    let _ = child.wait();
-    exit_with_error("PipeWire monitor disconnected")
-}
-
 fn apply_settings(settings: &mut AppSettings, force: bool) -> Result<(), String> {
-    biglinux_microphone::services::echo::settle(&mut settings.echo_cancel);
     settings.save().map_err(|error| error.to_string())?;
     biglinux_microphone::services::reconcile::apply(settings, force)
         .map_err(|error| error.to_string())

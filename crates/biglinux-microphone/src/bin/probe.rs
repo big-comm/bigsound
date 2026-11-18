@@ -27,11 +27,11 @@ fn run() -> Result<(), String> {
     };
     let settings = AppSettings::load();
     println!(
-        "probe pipeline config_dir={} mic_wanted={} output_wanted={} echo_cancel={}",
+        "probe pipeline config_dir={} mic_wanted={} output_wanted={} echo_cancel={:?}",
         config_dir().display(),
         mic_chain_wanted(&settings),
         settings.output_filter.requested,
-        settings.echo_cancel.enabled
+        settings.echo_cancel.mode
     );
     println!("probe watch duration_ms={}", duration.as_millis());
 

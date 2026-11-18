@@ -77,7 +77,7 @@ class DiagnosticsPage(Page):
             snapshot.current_source,
             snapshot.model,
             snapshot.filter_on,
-            snapshot.echo_mode,
+            snapshot.canceller.get("loaded"),
         )
         if signature != self._signature:
             self._signature = signature

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-11 02:24-0300\n"
+"POT-Creation-Date: 2026-11-18 20:06-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -98,9 +98,10 @@ msgstr ""
 
 #: app/biglinux_microphone/ui/pages/home.py:48
 #: app/biglinux_microphone/ui/pages/home.py:265
-#: app/biglinux_microphone/ui/controls.py:608
-#: app/biglinux_microphone/ui/controls.py:645
-#: app/biglinux_microphone/ui/controls.py:761
+#: app/biglinux_microphone/ui/controls.py:607
+#: app/biglinux_microphone/ui/controls.py:642
+#: app/biglinux_microphone/ui/controls.py:658
+#: app/biglinux_microphone/ui/controls.py:774
 #: app/biglinux_microphone/ui/pages/diagnostics.py:73
 #: app/biglinux_microphone/ui/pages/calibrate.py:279
 msgid "No microphone available"
@@ -201,273 +202,290 @@ msgstr ""
 msgid "Too loud — lower the microphone volume"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:37
-#: app/biglinux_microphone/ui/controls.py:185
-#: app/biglinux_microphone/ui/controls.py:344
-#: app/biglinux_microphone/ui/controls.py:514
+#: app/biglinux_microphone/ui/controls.py:36
+#: app/biglinux_microphone/ui/controls.py:184
+#: app/biglinux_microphone/ui/controls.py:343
+#: app/biglinux_microphone/ui/controls.py:513
 #: app/biglinux_microphone/ui/widgets/setting_cards.py:363
 #: app/biglinux_microphone/ui/widgets/setting_cards.py:375
 msgid "Off"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:38
+#: app/biglinux_microphone/ui/controls.py:37
 msgid "Light filter"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:41
+#: app/biglinux_microphone/ui/controls.py:40
 msgid ""
 "DFN3: good for most situations, with a clean voice of good quality. The "
 "lightest, it works well on older computers."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:44
+#: app/biglinux_microphone/ui/controls.py:43
 msgid "High quality"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:47
+#: app/biglinux_microphone/ui/controls.py:46
 msgid ""
 "DPDFNet: the strongest cleanup, with a steady quiet background. Uses about "
 "four times the processing of DFN3."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:55
+#: app/biglinux_microphone/ui/controls.py:54
 msgid "Very sensitive"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:56
+#: app/biglinux_microphone/ui/controls.py:55
 msgid "Sensitive"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:57
+#: app/biglinux_microphone/ui/controls.py:56
 msgid "Normal"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:58
+#: app/biglinux_microphone/ui/controls.py:57
 msgid "Strict"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:59
+#: app/biglinux_microphone/ui/controls.py:58
 msgid "Very strict"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:64
+#: app/biglinux_microphone/ui/controls.py:63
 msgid "Natural"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:65
+#: app/biglinux_microphone/ui/controls.py:64
 msgid "Podcast"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:66
+#: app/biglinux_microphone/ui/controls.py:65
 msgid "Custom"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:134
+#: app/biglinux_microphone/ui/controls.py:133
 msgid "Noise reduction"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:135
+#: app/biglinux_microphone/ui/controls.py:134
 msgid "Applications hear your voice with less background noise."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:153
+#: app/biglinux_microphone/ui/controls.py:152
 msgid "How much noise to remove"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:160
+#: app/biglinux_microphone/ui/controls.py:159
 msgid "Values set on the command line replace the recommended ones for DFN3."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:164
+#: app/biglinux_microphone/ui/controls.py:163
 msgid "Restore"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:170
+#: app/biglinux_microphone/ui/controls.py:169
 msgid "Intensity"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:171
+#: app/biglinux_microphone/ui/controls.py:170
 msgid "Lower values preserve more of the original sound."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:183
+#: app/biglinux_microphone/ui/controls.py:182
 msgid "Echo cancellation"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:184
+#: app/biglinux_microphone/ui/controls.py:183
 msgid "Prevents sound from your speakers returning through the microphone."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:185
-#: app/biglinux_microphone/ui/controls.py:787
+#: app/biglinux_microphone/ui/controls.py:184
+#: app/biglinux_microphone/ui/controls.py:800
 msgid "Automatic"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:185
+#: app/biglinux_microphone/ui/controls.py:184
 msgid "Always on"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:198
-#: app/biglinux_microphone/ui/controls.py:202
+#: app/biglinux_microphone/ui/controls.py:197
+#: app/biglinux_microphone/ui/controls.py:201
 msgid "Microphone in use"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:223
+#: app/biglinux_microphone/ui/controls.py:222
 msgid "Voice sound"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:224
+#: app/biglinux_microphone/ui/controls.py:223
 msgid "Choose a ready-made sound, or customise your voice."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:247
+#: app/biglinux_microphone/ui/controls.py:246
 msgid "Open BigSound"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:255
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:149
+#: app/biglinux_microphone/ui/controls.py:254
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:149
 msgid "Sound you hear"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:257
+#: app/biglinux_microphone/ui/controls.py:256
 msgid ""
 "Removes background noise from the programs and browser tabs you choose in "
 "BigSound."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:267
+#: app/biglinux_microphone/ui/controls.py:266
 msgid "BigSound is not installed"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:273
+#: app/biglinux_microphone/ui/controls.py:272
 #, python-brace-format
 msgid "BigSound could not be opened: {error}"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:281
+#: app/biglinux_microphone/ui/controls.py:280
 msgid "BigSound not installed"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:283
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:156
+#: app/biglinux_microphone/ui/controls.py:282
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:156
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:286
-#: app/biglinux_microphone/ui/controls.py:289
+#: app/biglinux_microphone/ui/controls.py:285
+#: app/biglinux_microphone/ui/controls.py:288
 msgid "In BigSound"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:287
+#: app/biglinux_microphone/ui/controls.py:286
 msgid "No program or browser tab is chosen in BigSound."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:290
+#: app/biglinux_microphone/ui/controls.py:289
 msgid "Cleaning the programs and browser tabs chosen in BigSound."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:292
+#: app/biglinux_microphone/ui/controls.py:291
 msgid "Not running"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:294
+#: app/biglinux_microphone/ui/controls.py:293
 msgid ""
 "BigSound chose programs to clean, but the filter is not running. Open "
 "Diagnostics to check it."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:314
+#: app/biglinux_microphone/ui/controls.py:313
 #, python-format
 msgid "%s Hz gain"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:330
+#: app/biglinux_microphone/ui/controls.py:329
 msgid "Restore custom equalizer"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:334
+#: app/biglinux_microphone/ui/controls.py:333
 msgid "Up boosts a band, down reduces it. 0 dB leaves it unchanged."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:344
-#: app/biglinux_microphone/ui/controls.py:379
+#: app/biglinux_microphone/ui/controls.py:343
+#: app/biglinux_microphone/ui/controls.py:378
 msgid "Noise that still gets through"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:344
+#: app/biglinux_microphone/ui/controls.py:343
 #: app/biglinux_microphone/ui/widgets/setting_cards.py:363
 #: app/biglinux_microphone/ui/widgets/setting_cards.py:375
 msgid "On"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:364
+#: app/biglinux_microphone/ui/controls.py:363
 msgid "Voice detection"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:369
+#: app/biglinux_microphone/ui/controls.py:368
 msgid ""
 "Sensitive keeps quiet voices and lets more noise through; strict mutes more "
 "noise and may cut faint words."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:380
+#: app/biglinux_microphone/ui/controls.py:379
 msgid "Mutes leftover noise while you are not talking."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:403
-#: app/biglinux_microphone/ui/controls.py:457
+#: app/biglinux_microphone/ui/controls.py:402
+#: app/biglinux_microphone/ui/controls.py:456
 msgid "Microphone volume"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:405
+#: app/biglinux_microphone/ui/controls.py:404
 msgid "Follow my voice"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:421
+#: app/biglinux_microphone/ui/controls.py:420
 msgid "Minimum volume (%)"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:422
+#: app/biglinux_microphone/ui/controls.py:421
 msgid "Maximum volume (%)"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:431
+#: app/biglinux_microphone/ui/controls.py:430
 msgid "Apply volume limits"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:441
+#: app/biglinux_microphone/ui/controls.py:440
 #: app/biglinux_microphone/ui/pages/calibrate.py:32
 msgid "Adjust volume"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:672
+#: app/biglinux_microphone/ui/controls.py:639
+#: app/biglinux_microphone/ui/controls.py:640
+msgid "Running"
+msgstr ""
+
+#: app/biglinux_microphone/ui/controls.py:641
+msgid "Not needed with headphones"
+msgstr ""
+
+#: app/biglinux_microphone/ui/controls.py:643
+msgid "Failed; try again in BigSound"
+msgstr ""
+
+#: app/biglinux_microphone/ui/controls.py:644
+msgid "Could not start"
+msgstr ""
+
+#: app/biglinux_microphone/ui/controls.py:685
 msgid "Input disconnected"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:674
+#: app/biglinux_microphone/ui/controls.py:687
 msgid "These inputs may already apply sound effects."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:691
+#: app/biglinux_microphone/ui/controls.py:704
 msgid ""
 "Connect a microphone. For Bluetooth, enable the headset microphone in your "
 "system sound settings."
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:725
+#: app/biglinux_microphone/ui/controls.py:738
 msgid "Noise reduction is off"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:789
+#: app/biglinux_microphone/ui/controls.py:802
 #, python-format
 msgid "Follows your voice between %(low)d%% and %(high)d%%"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:797
+#: app/biglinux_microphone/ui/controls.py:810
 msgid "Adjusted for your voice"
 msgstr ""
 
-#: app/biglinux_microphone/ui/controls.py:799
+#: app/biglinux_microphone/ui/controls.py:812
 msgid "Not adjusted yet — measure once for this microphone"
 msgstr ""
 
@@ -664,54 +682,54 @@ msgid_plural "{count} active"
 msgstr[0] ""
 msgstr[1] ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:61
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:78
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:61
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:78
 msgid "Could not read the audio status. Open settings to check the connection."
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:82
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:82
 msgid ""
 "The change could not be applied. Your previous choices have been kept where "
 "possible. Open settings for details."
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:112
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:135
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:112
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:135
 msgid "Microphone filter"
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:113
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
 msgid "Audio needs attention. Open the controls for details."
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:113
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
 msgid "Open audio filter controls"
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:122
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:122
 msgid "Filter noise"
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:129
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:129
 msgid "Some audio filters are not ready. Open settings to check them."
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:137
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:137
 msgid "Turning this off pauses the effects without erasing your preferences."
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:144
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:144
 msgid "Cleans your voice for calls and recordings"
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:155
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
 msgid "Choose the programs and browser tabs to clean in BigSound."
 msgstr ""
 
-#: usr/share/plasma/plasmoids/br.com.biglinux.micnoise/contents/ui/main.qml:163
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:163
 msgid "Open settings…"
 msgstr ""
 
-#: src/pipeline/output.rs:61
+#: ../crates/biglinux-microphone/src/pipeline/output.rs:61
 msgid "Voice cleanup (BigLinux)"
 msgstr ""

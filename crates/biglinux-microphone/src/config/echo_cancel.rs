@@ -1,25 +1,21 @@
 //! Acoustic echo cancellation settings.
 //!
-//! When enabled, a separate PipeWire process loads
-//! `libpipewire-module-echo-cancel` with the GTCRN engine and exposes a virtual
-//! source called `echo-cancel-source`. The mic filter-chain then pulls from that
-//! source instead of the default hardware mic. Residual echo may still reach the
-//! downstream denoiser.
+//! BigSound's WirePlumber script loads `libpipewire-module-echo-cancel` with
+//! the GTCRN engine as the smart filter of the microphone in use, from the
+//! `echo-cancel` entry `pipeline::capture` renders of these settings. Residual
+//! echo may still reach the downstream denoiser.
 //!
 //! The mode is user-facing; the experimental GTCRN controls are explicit CLI
 //! options.
 //!
-//! Defaulting to `true` covers the most common scenario (laptop user on
-//! a call without headphones) without forcing the user to dig through
-//! Advanced. Power users with headphones or well-isolated microphones
-//! can disable it from the Advanced view.
-//!
-//! §78 asks for that choice to be contextual rather than a switch: cancellation is worth
-//! its cost when the microphone can hear the speakers, and worth nothing when the sound is
-//! going to headphones. So `mode` carries what somebody asked for and `enabled` stays what
-//! the pipeline reads — the two are separate because "automatic" is not a state the chain
-//! can be in, it is a rule about which state to be in. Whoever evaluates the rule writes
-//! `enabled`; this file only remembers that the rule is what was asked for.
+//! §78 asks for the choice to be contextual rather than a switch: cancellation is
+//! worth its cost when the microphone can hear the speakers, and worth nothing when
+//! the sound is going to headphones. So the mode, automatic by default, is a rule
+//! about which state to be in; the script, which sees the output in use, applies
+//! it, and tells whether the canceller runs in the `canceller` runtime entry. A
+//! settings file of an older release holds an `enabled` flag that whoever applied
+//! the rule wrote; it is read only to keep an explicit off (see
+//! `AppSettings::load_from_strict`).
 
 use serde::{Deserialize, Serialize};
 
@@ -49,14 +45,11 @@ impl EchoMode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EchoCancelConfig {
-    /// What the chain is doing. The pipeline reads this and nothing else.
-    pub enabled: bool,
     /// What was asked for (§78). Defaulted, so a settings file written before this
     /// existed loads as automatic rather than failing and taking the rest with it.
-    #[serde(default)]
     pub mode: EchoMode,
     /// Experimental worker; disabled until callback/corpus acceptance.
     pub gtcrn_async_delay: bool,
@@ -67,19 +60,6 @@ pub struct EchoCancelConfig {
     /// Experimental, verified-reference routes only. Preserve delayed near-end
     /// audio after two seconds of exact render silence. NOT double-talk logic.
     pub gtcrn_reference_bypass: bool,
-}
-
-impl Default for EchoCancelConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            mode: EchoMode::default(),
-            gtcrn_async_delay: false,
-            gtcrn_track_delay: false,
-            gtcrn_hb_guard: false,
-            gtcrn_reference_bypass: false,
-        }
-    }
 }
 
 #[cfg(test)]

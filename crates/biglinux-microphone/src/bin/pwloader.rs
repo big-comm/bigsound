@@ -379,7 +379,7 @@ fn run() -> Result<(), String> {
 
 fn resolve_args_path(argument: &str) -> Result<std::path::PathBuf, String> {
     if let Some(name) = argument.strip_prefix("@config/") {
-        if !matches!(name, "aec.args" | "output.args" | "output-sink.args") {
+        if !matches!(name, "output.args" | "output-sink.args") {
             return Err("unknown application configuration name".into());
         }
         let root = dirs::config_dir().ok_or("XDG configuration directory is unavailable")?;

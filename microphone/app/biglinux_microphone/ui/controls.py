@@ -622,6 +622,7 @@ class Controls:
             self.echo.set_selected(
                 {"auto": 0, "on": 1, "off": 2}.get(snapshot.echo_mode, 0)
             )
+            self._show_canceller(snapshot)
             self._sync_sources(snapshot)
             self._sync_cleaning(snapshot)
             self._sync_voice_sound(snapshot)
@@ -629,6 +630,22 @@ class Controls:
             self._sync_output(snapshot)
         finally:
             self._loading = False
+
+    def _show_canceller(self, snapshot) -> None:
+        """The mode chosen, then whether the canceller runs, as WirePlumber
+        tells it."""
+        reason = snapshot.canceller.get("reason")
+        note = {
+            "on": _("Running"),
+            "speakers": _("Running"),
+            "headphones": _("Not needed with headphones"),
+            "no-microphone": _("No microphone available"),
+            "fault": _("Failed; try again in BigSound"),
+            "failed": _("Could not start"),
+        }.get(reason)
+        mode = self.echo.labels[self.echo.get_selected()]
+        if note and snapshot.echo_mode != "off":
+            self.echo.show_value(f"{mode} · {note}")
 
     def _sync_sources(self, snapshot) -> None:
         current = next(

@@ -88,6 +88,13 @@ class Snapshot:
         return mode if mode in ("auto", "on", "off") else "auto"
 
     @property
+    def canceller(self) -> dict[str, Any]:
+        """What WirePlumber tells of the echo canceller: whether it is loaded
+        and why; empty while it tells nothing."""
+        told = self.runtime.get("canceller")
+        return told if isinstance(told, dict) else {}
+
+    @property
     def equalizer(self) -> dict[str, Any]:
         section = self.settings.get("equalizer")
         return section if isinstance(section, dict) else {}

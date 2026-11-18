@@ -2,7 +2,8 @@
 --
 -- Keep libpipewire-module-echo-cancel's capture stream connected to the
 -- physical microphone its `echo-cancel-source` is the smart filter of
--- (its filter.smart.target, which the microphone app writes), else the
+-- (its filter.smart.target, which BigSound's processing.lua gives the
+-- canceller it loads), else the
 -- currently selected one. The canceller's own source must not be taken as
 -- an upstream target here, otherwise the AEC captures itself and the echo
 -- path is never subtracted.

@@ -8,13 +8,13 @@ three Rust entry points:
 | Program | Responsibility |
 | --- | --- |
 | `biglinux-microphone` | Python window (`microphone/app/biglinux_microphone`), its live meter and tasks |
-| `biglinux-microphone-cli` | Settings mutations, diagnostics, reconciliation, the level daemon and the route watcher |
+| `biglinux-microphone-cli` | Settings mutations, diagnostics, reconciliation and the level daemon |
 | `biglinux-microphone-pwloader` | Host one PipeWire module in a client process |
 | `biglinux-microphone-probe` | Diagnostic measurements |
 
-The mic, echo canceller and playback loaders are clients of the existing
-PipeWire server, which schedules their nodes with the rest of the graph. A
-plugin that crashes ends its own loader, not the server. `node.async` is an
+The playback loader is a client of the existing PipeWire server, which
+schedules its nodes with the rest of the graph. A plugin that crashes ends the
+loader, not the server. `node.async` is an
 asynchronous scheduling choice, not an adaptive-resampler switch; evaluate its
 added cycle latency separately.
 
@@ -50,9 +50,12 @@ settings into the `microphone` and `capture` keys of BigSound's
 The graph keeps one shape: a switched-off effect stays in place with neutral
 controls, so every setting reaches it as a control and recording applications
 keep their stream; a new noise model loads the model's graph. The echo
-canceller runs in its own loader, as the smart filter of the microphone it
-captures; while it runs, BigSound's script moves that microphone's graph into
-the canceller's converter.
+canceller runs inside WirePlumber: `pipeline::capture` renders its mode and
+experimental switches into the `echo-cancel` key, and `processing.lua` decides
+by the output in use whether to load it, as the smart filter of the default
+microphone, and tells why in the `canceller` key of the `bigsound` metadata,
+which `status` and `doctor` read. While it runs, the script moves that
+microphone's graph into the canceller's converter.
 The output filter's loader runs only while BigSound or the command line asks
 for it. It holds the `output-biglinux` sink and, on a new chain shape, reloads
 only the chain behind it on SIGHUP, so the streams in the sink stay

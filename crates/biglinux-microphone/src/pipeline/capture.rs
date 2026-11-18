@@ -1,7 +1,8 @@
 //! What the microphones' graphs play, rendered from the settings into the
 //! keys of BigSound's `bigsound-devices` mirror that `processing.lua` reads:
-//! the `microphone` switch and the `capture` entry every microphone without
-//! an entry of its own plays. The keys and the graph are described where
+//! the `microphone` switch, the `capture` entry every microphone without
+//! an entry of its own plays, and the `echo-cancel` entry of what the echo
+//! canceller `processing.lua` loads is asked. The keys and the graph are described where
 //! they are read: the head of `configs/wireplumber/scripts/bigsound/
 //! processing.lua` and `bigsound.capture-graphs` in
 //! `configs/wireplumber/80-bigsound.conf.in`, whose controls are what
@@ -25,7 +26,7 @@
 use std::collections::BTreeMap;
 
 use bigsound_core::metadata::{
-    EVERY_MICROPHONE, MICROPHONE_PREFIX, MICROPHONE_SWITCH, ORIGINAL_GRAPH,
+    ECHO_CANCEL, EVERY_MICROPHONE, MICROPHONE_PREFIX, MICROPHONE_SWITCH, ORIGINAL_GRAPH,
 };
 use serde_json::{Value, json};
 
@@ -54,19 +55,18 @@ pub fn filter_wanted(settings: &AppSettings) -> bool {
 }
 
 /// Whether `settings` ask for any microphone processing: a filter of the
-/// graph, or the echo canceller.
+/// graph, or the echo canceller in any mode but off.
 #[must_use]
 pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
-    filter_wanted(settings) || (!settings.mic_bypass && settings.echo_cancel.enabled)
+    filter_wanted(settings)
+        || (!settings.mic_bypass && settings.echo_cancel.mode != EchoMode::Never)
 }
 
 /// Tear down every microphone setting in one go, for the master switch and
-/// the Plasma applet's `toggle-mic`: echo cancellation goes by its mode,
-/// which `services::echo::settle` derives the flag from.
+/// the Plasma applet's `toggle-mic`.
 pub fn cascade_mic_off(settings: &mut AppSettings) {
     settings.noise_reduction.enabled = false;
     settings.echo_cancel.mode = EchoMode::Never;
-    settings.echo_cancel.enabled = false;
     settings.gate.enabled = false;
     settings.hpf.enabled = false;
     settings.stereo.enabled = false;
@@ -85,17 +85,14 @@ pub fn ai_node_in_mic_chain(settings: &AppSettings) -> bool {
 /// on stays built at a depth nobody hears.
 const VOICE_GATE_IDLE_DB: f64 = 0.01;
 
-/// The denoiser's `Min SNR gate (dB)`: the quiet-pauses value alone, capped
-/// at -20 dB while the echo canceller runs upstream, where the harder gate
-/// only over-suppresses double-talk (review AEC-01 / VOICE-01).
-fn min_snr_gate_db(settings: &AppSettings) -> f64 {
-    let standalone = settings.noise_reduction.min_snr_gate_db();
-    if settings.echo_cancel.enabled {
-        standalone.min(-20.0)
-    } else {
-        standalone
-    }
-}
+/// The denoiser's control that gates on its estimate of the voice over
+/// the noise.
+const MIN_SNR_GATE: &str = "voice:Min SNR gate (dB)";
+
+/// The most [`MIN_SNR_GATE`] holds while the echo canceller runs upstream,
+/// where a harder gate only over-suppresses double-talk (review AEC-01 /
+/// VOICE-01).
+const MIN_SNR_GATE_AFTER_CANCELLER_DB: f64 = -20.0;
 
 /// The selected denoiser's controls; off, it attenuates by 0 dB with its
 /// voice gate open, which passes the input through.
@@ -107,7 +104,7 @@ fn denoiser_controls(settings: &AppSettings) -> Vec<(&'static str, f64)> {
     } else {
         0.0
     };
-    nr.attenuation_controls(atten_db, min_snr_gate_db(settings))
+    nr.attenuation_controls(atten_db, nr.min_snr_gate_db())
         .into_iter()
         .chain(nr.voice_gate_controls())
         .map(|(control, value)| match control {
@@ -119,23 +116,50 @@ fn denoiser_controls(settings: &AppSettings) -> Vec<(&'static str, f64)> {
 
 /// The entry every microphone without one of its own plays: `original`
 /// while the settings ask for nothing, else the voice graph of the chosen
-/// model with every control of [`params`].
+/// model with every control of [`params`], and in `canceller` the controls
+/// that take other values while the graph runs after the echo canceller.
 #[must_use]
 pub fn every_microphone(settings: &AppSettings) -> Value {
     if !filter_wanted(settings) {
         return json!({ "graph": ORIGINAL_GRAPH });
     }
+    let params = params(settings);
+    let canceller: BTreeMap<&str, f64> = params
+        .get(MIN_SNR_GATE)
+        .map(|gate| (MIN_SNR_GATE, gate.min(MIN_SNR_GATE_AFTER_CANCELLER_DB)))
+        .into_iter()
+        .collect();
     json!({
         "graph": VOICE_GRAPH,
         "model": settings.noise_reduction.model.word(),
-        "params": params(settings),
+        "params": params,
+        "canceller": canceller,
+    })
+}
+
+/// What the echo canceller is asked: its mode, `off` while the
+/// microphone's master switch is off, and the experimental GTCRN switches.
+#[must_use]
+pub fn echo_request(settings: &AppSettings) -> Value {
+    let echo = &settings.echo_cancel;
+    let mode = if settings.mic_bypass {
+        EchoMode::Never
+    } else {
+        echo.mode
+    };
+    json!({
+        "mode": mode,
+        "async_delay": echo.gtcrn_async_delay,
+        "track_delay": echo.gtcrn_track_delay,
+        "hb_guard": echo.gtcrn_hb_guard,
+        "reference_bypass": echo.gtcrn_reference_bypass,
     })
 }
 
 /// The writes that bring the microphones' keys of `written`, the mirror's
 /// entries now, in line with `settings`, each `(key, value)`, a `None`
-/// value removing the key: the switch on, [`every_microphone`], and no
-/// microphone's own entry.
+/// value removing the key: the switch on, [`every_microphone`],
+/// [`echo_request`], and no microphone's own entry.
 #[must_use]
 pub fn capture_writes(
     written: &BTreeMap<String, String>,
@@ -145,6 +169,7 @@ pub fn capture_writes(
     for (key, value) in [
         (MICROPHONE_SWITCH, json!(1)),
         (EVERY_MICROPHONE, every_microphone(settings)),
+        (ECHO_CANCEL, echo_request(settings)),
     ] {
         let current = written
             .get(key)

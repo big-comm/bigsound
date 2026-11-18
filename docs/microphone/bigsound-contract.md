@@ -101,10 +101,10 @@ same live controls, to the reference stream. That stream is:
 | `media.class` | `Stream/Input/Audio` (an input stream, with input ports) |
 | `stream.capture.sink`, `stream.monitor` | `true` |
 | `node.link-group` | starts with `echo-cancel-`, shared with `echo-cancel-capture` and `echo-cancel-source` |
-| client `application.process.binary` | `biglinux-microphone-pwloader` |
+| client `application.process.binary` | `wireplumber` |
 | linked to | the monitor ports of the physical ALSA or Bluetooth sink |
 
-It exists only while echo cancellation is active (`aec_running` in
+It exists only while the echo canceller is loaded (`aec_running` in
 `biglinux-microphone-cli status`), and is linked only while some program
 records. A route change or a setting change recreates it with a new id and
 serial, so follow node additions by the properties above instead of keeping

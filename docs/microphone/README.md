@@ -23,8 +23,8 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
 - **Equalizer** with ten bands and voice presets
 - **Noise gate** — silences the chain during silence
 - **Acoustic echo cancellation** — Automatic, Always or Never. Automatic mode
-  follows the active output and avoids cancellation for headphones. Each filter
-  runs in a module-loader client connected to the existing PipeWire daemon.
+  follows the active output and avoids cancellation for headphones. WirePlumber
+  loads the canceller, and reloads it when the output or microphone changes.
 
 ### Voice enhancement
 - **Dual mono** — stereo duplication of the cleaned voice
