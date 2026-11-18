@@ -247,15 +247,6 @@ fn build_report(
             });
         }
     }
-    if !effective.mic_bypass {
-        stages.push(Stage {
-            stage: "filter-output-buffer",
-            ms: quantum_ms,
-            measured: false,
-            source: "one additional output period assumed by this estimate; not measured or inferred from QUANT",
-            frames: Some(quantum_frames),
-        });
-    }
     Report {
         total_ms: (stages.iter().map(|stage| stage.ms).sum::<f64>() * 10.0).round() / 10.0,
         total_is: "a planning estimate with assumed buffer periods, not an end-to-end measurement",
@@ -434,6 +425,19 @@ mod provenance_tests {
                 .iter()
                 .all(|s| s.stage == "capture-buffer" && !s.measured)
         );
+    }
+    #[test]
+    fn filtered_path_buffers_only_the_capture_period() {
+        // The filter runs inside the microphone's converter, in the cycle
+        // that captures: no node of its own holds another period.
+        let report = build_report(&AppSettings::default(), None, (960, true), Some(512));
+        let buffers: Vec<_> = report
+            .stages
+            .iter()
+            .filter(|s| s.frames.is_some())
+            .map(|s| s.stage)
+            .collect();
+        assert_eq!(buffers, ["capture-buffer"]);
     }
     #[test]
     fn requested_model_remains_available_as_a_comparison_estimate() {
