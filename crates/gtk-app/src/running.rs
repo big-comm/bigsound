@@ -2,6 +2,7 @@
 //! from BigSound's state, and what a failed module leaves undone.
 use crate::targets::ORIGINAL;
 use crate::tr;
+use bigsound_core::faults::Part;
 use bigsound_core::state::State;
 
 /// What processing does now, as the status card and the sidebar say it.
@@ -81,6 +82,22 @@ pub fn modules_failure(modules: &[String]) -> String {
         return tr("{modules} failed on a device: its sound plays without them.")
             .replace("{modules}", &names.join(", "));
     };
+    match Part::of(module) {
+        Some(Part::NoiseFilter) => {
+            return tr(
+                "The noise filter failed on a microphone: it records without noise reduction.",
+            );
+        }
+        Some(Part::MicrophoneLimiter) => {
+            return tr("The microphone limiter failed: the microphone records without protection.");
+        }
+        Some(Part::EchoCanceller) => {
+            return tr(
+                "The echo canceller failed: the microphone records without echo cancelling.",
+            );
+        }
+        None => {}
+    }
     match module.as_str() {
         "bigbass" => tr("Bass failed on a device: its sound plays without the recreated bass."),
         "bigclarity" => {
@@ -96,6 +113,12 @@ pub fn modules_failure(modules: &[String]) -> String {
 
 /// A module as the controls name it.
 fn module_name(module: &str) -> String {
+    match Part::of(module) {
+        Some(Part::NoiseFilter) => return tr("Noise filter"),
+        Some(Part::MicrophoneLimiter) => return tr("Microphone limiter"),
+        Some(Part::EchoCanceller) => return tr("Echo canceller"),
+        None => {}
+    }
     match module {
         "bigbass" => tr("Bass"),
         "bigclarity" => tr("Clarity"),
@@ -236,6 +259,14 @@ mod tests {
         assert_eq!(
             modules_failure(&modules(&["bigeq", "bigloud"])),
             "Equalizer, Clipping protection failed on a device: its sound plays without them."
+        );
+        assert_eq!(
+            modules_failure(&modules(&["spaaecgtcrn"])),
+            "The echo canceller failed: the microphone records without echo cancelling."
+        );
+        assert_eq!(
+            modules_failure(&modules(&["deepfilternet3rsmono", "spaaecgtcrn"])),
+            "Noise filter, Echo canceller failed on a device: its sound plays without them."
         );
         assert_eq!(
             modules_failure(&modules(&["unknown"])),

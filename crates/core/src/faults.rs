@@ -74,6 +74,52 @@ pub fn modules(labels: &[String]) -> Vec<String> {
     modules
 }
 
+/// A part of the microphone's chain whose plugin writes fault files: not
+/// one of BigSound's own modules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// DFN3 or DPDFNet.
+    NoiseFilter,
+    /// The look-ahead limiter of the microphone's chain.
+    MicrophoneLimiter,
+    /// GTCRN, which module-echo-cancel loads.
+    EchoCanceller,
+}
+
+impl Part {
+    /// The part plugin `name` is, by its label or by the module
+    /// [`modules`] makes of it; `None` for any other plugin.
+    pub fn of(name: &str) -> Option<Self> {
+        match name.replace('_', "").as_str() {
+            "deepfilternet3rsmono" | "dpdfnetnative48hr" => Some(Self::NoiseFilter),
+            "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
+            "spaaecgtcrn" => Some(Self::EchoCanceller),
+            _ => None,
+        }
+    }
+
+    /// Its name in English, as the command line and the doctor print it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NoiseFilter => "the noise filter",
+            Self::MicrophoneLimiter => "the microphone limiter",
+            Self::EchoCanceller => "the echo canceller",
+        }
+    }
+}
+
+/// What `bigsound status` and the doctor say of the fault of plugin `label`.
+pub fn describe(label: &str) -> String {
+    let named = match Part::of(label) {
+        Some(part) => format!("{label} ({})", part.name()),
+        None => label.to_owned(),
+    };
+    format!(
+        "fault: {named} failed and passes its audio through unprocessed; \
+         no graph loads it until `bigsound reset-faults`"
+    )
+}
+
 /// The labels of the faults of running processes, and the files of
 /// processes that are gone.
 fn scan(dir: &Path) -> (Vec<String>, Vec<PathBuf>) {
@@ -131,6 +177,23 @@ mod tests {
         let labels = ["big_loud", "unknown", "big_eq", "big_loud"].map(String::from);
         assert_eq!(modules(&labels), ["bigeq", "bigloud", "unknown"]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The labels the hardened plugins of speech-enhancement-native write.
+    #[test]
+    fn microphone_plugins_named() {
+        assert_eq!(
+            describe("spa_aec_gtcrn"),
+            "fault: spa_aec_gtcrn (the echo canceller) failed and passes its audio through \
+             unprocessed; no graph loads it until `bigsound reset-faults`"
+        );
+        assert_eq!(Part::of("dpdfnetnative48hr"), Some(Part::NoiseFilter));
+        assert_eq!(
+            Part::of("biglinux_lookahead_limiter_mono"),
+            Some(Part::MicrophoneLimiter)
+        );
+        assert!(describe("big_loud").starts_with("fault: big_loud failed"));
+        assert_eq!(Part::of("big_loud"), None);
     }
 
     #[test]

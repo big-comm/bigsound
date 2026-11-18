@@ -321,6 +321,24 @@ msgstr "O limitador falhou em um dispositivo: o som dele toca sem proteção."
 msgid "A module failed on a device: its sound plays without part of the processing."
 msgstr "Um módulo falhou em um dispositivo: o som dele toca sem parte do processamento."
 
+msgid "The noise filter failed on a microphone: it records without noise reduction."
+msgstr "O filtro de ruído falhou em um microfone: ele grava sem redução de ruído."
+
+msgid "The microphone limiter failed: the microphone records without protection."
+msgstr "O limitador do microfone falhou: o microfone grava sem proteção."
+
+msgid "The echo canceller failed: the microphone records without echo cancelling."
+msgstr "O cancelador de eco falhou: o microfone grava sem cancelar o eco."
+
+msgid "Noise filter"
+msgstr "Filtro de ruído"
+
+msgid "Microphone limiter"
+msgstr "Limitador do microfone"
+
+msgid "Echo canceller"
+msgstr "Cancelador de eco"
+
 msgid "Unknown module"
 msgstr "Módulo desconhecido"
 

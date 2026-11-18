@@ -25,10 +25,7 @@ pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[ser
     for fault in &state.faults {
         report.problem(
             "daemon.fault",
-            &format!(
-                "fault: {fault} failed and passes its audio through unprocessed; \
-                 turn processing off and on to reload it"
-            ),
+            &bigsound_core::faults::describe(fault),
             json!({"plugin": fault}),
         );
     }

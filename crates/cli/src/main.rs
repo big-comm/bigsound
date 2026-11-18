@@ -395,10 +395,7 @@ fn print_status(state: &State) {
         print_graph(state);
     }
     for fault in &state.faults {
-        println!(
-            "fault: {fault} failed and passes its audio through unprocessed; \
-             turn processing off and on to reload it"
-        );
+        println!("{}", faults::describe(fault));
     }
     if state.profile_modified {
         println!("profile: {} (adjusted)", state.profile);
