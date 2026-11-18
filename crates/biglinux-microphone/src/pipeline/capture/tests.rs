@@ -302,7 +302,11 @@ fn snr_gate_is_gentler_after_the_canceller() {
         settings.noise_reduction.silence_depth = depth;
         let entry = every_microphone(&settings);
         assert_eq!(param(&entry, MIN_SNR_GATE), alone, "{depth}");
-        assert_eq!(entry["canceller"], json!({ MIN_SNR_GATE: -20.0 }), "{depth}");
+        assert_eq!(
+            entry["canceller"],
+            json!({ MIN_SNR_GATE: -20.0 }),
+            "{depth}"
+        );
     }
     let mut dpdfnet = AppSettings::default();
     dpdfnet.noise_reduction.model = crate::config::NoiseModel::Dpdfnet;

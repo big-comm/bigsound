@@ -107,9 +107,20 @@ mod tests {
                    "metadata": [{"subject": subject, "key": "default.audio.source", "value": value}]})
         };
         let read = |object: Value| default_name(&[&object], "default.audio.source");
-        assert_eq!(read(graph("default", 0, json!({"name": "mic"}))).as_deref(), Some("mic"));
-        assert_eq!(read(graph("default", 0, json!("{\"name\":\"mic\"}"))).as_deref(), Some("mic"));
-        for value in [json!(false), json!(null), json!({"name": 23}), json!({"name": ""})] {
+        assert_eq!(
+            read(graph("default", 0, json!({"name": "mic"}))).as_deref(),
+            Some("mic")
+        );
+        assert_eq!(
+            read(graph("default", 0, json!("{\"name\":\"mic\"}"))).as_deref(),
+            Some("mic")
+        );
+        for value in [
+            json!(false),
+            json!(null),
+            json!({"name": 23}),
+            json!({"name": ""}),
+        ] {
             assert_eq!(read(graph("default", 0, value.clone())), None, "{value}");
         }
         assert_eq!(read(graph("default", 42, json!({"name": "mic"}))), None);

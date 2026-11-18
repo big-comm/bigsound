@@ -28,9 +28,9 @@ fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
 }
 
 use crate::config::{AppSettings, NoiseModel};
-use bigsound_core::metadata::Canceller;
 use crate::pipeline;
 use crate::services::pipewire::{OUTPUT_UNIT, has_capture_consumer};
+use bigsound_core::metadata::Canceller;
 
 const SC4_MONO_PLUGIN: &str = "/usr/lib/ladspa/sc4m_1916.so";
 const SWH_GATE_PLUGIN: &str = "/usr/lib/ladspa/gate_1410.so";

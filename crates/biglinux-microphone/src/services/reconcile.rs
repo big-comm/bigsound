@@ -532,13 +532,16 @@ mod tests {
             let told = told(capture::VOICE_GRAPH, Some("dfn3"), canceller);
             status_from_graph(&settings, Some(&graph), Some(&told))
         };
-        let loaded = status(Some(serde_json::json!({"loaded": true, "reason": "speakers"})));
+        let loaded = status(Some(
+            serde_json::json!({"loaded": true, "reason": "speakers"}),
+        ));
         assert_eq!(loaded["aec_running"], true);
         assert_eq!(
             loaded["canceller"],
             serde_json::json!({"loaded": true, "reason": "speakers", "fault": null})
         );
-        let refused = serde_json::json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"});
+        let refused =
+            serde_json::json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"});
         let faulted = status(Some(refused.clone()));
         assert_eq!(faulted["aec_running"], false);
         assert_eq!(faulted["canceller"], refused);

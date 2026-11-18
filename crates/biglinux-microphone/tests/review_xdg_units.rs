@@ -19,7 +19,10 @@ fn level_daemon_is_started_by_the_reconciler_not_by_login() {
         .map(str::trim)
         .filter(|line| !line.starts_with('#'))
         .any(|line| line == "[Install]" || line.starts_with("WantedBy="));
-    assert!(!installs, "agc.service must not install itself into a target");
+    assert!(
+        !installs,
+        "agc.service must not install itself into a target"
+    );
 }
 
 /// The reconcile unit runs at each start of WirePlumber and leaves; the command
