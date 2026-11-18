@@ -169,6 +169,7 @@ fn killed_writer_leaves_valid_file() {
 fn role_writes_once() {
     if acting() {
         let written = increment();
+        // allow-noisy-log: the parent test reads this line from the child's stdout.
         println!(
             "result: {}",
             written.map_or_else(|e| format!("{e:?}"), |()| "ok".into())
