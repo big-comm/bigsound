@@ -166,10 +166,10 @@ class ViewContract(unittest.TestCase):
             self.assertEqual(row.unavailable, "No microphone available")
 
     def test_rows_report_the_saved_settings(self) -> None:
-        # DFN3-LL, chosen elsewhere, shows as the light model by its name.
+        # A number the window does not know (12) reads as the light model.
         for model, index, name in (
             (11, 1, "Light filter"),
-            (12, 1, "DFN3-LL"),
+            (12, 1, "Light filter"),
             (13, 2, "High quality"),
         ):
             with self.subTest(model=model):

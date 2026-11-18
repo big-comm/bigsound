@@ -55,11 +55,11 @@ $XDG_CONFIG_HOME/biglinux-microphone/settings.json
 
 with the usual `~/.config` fallback.
 
-Desired state and effective state differ: the saved model is the person's choice, and the running graph reports the model it actually loaded. The settings know three models (DFN3, DFN3-LL, DPDFNet); a file naming any other number loads as DFN3.
+Desired state and effective state differ: the saved model is the person's choice, and the running graph reports the model it actually loaded. The settings know two models (DFN3, DPDFNet); a file naming any other number, 12 included, loads as DFN3.
 
 Both `settings` and `status` use strict loading: a malformed settings file reports failure and remains untouched.
 
-Latency reports are planning estimates, not end-to-end measurements. Native DFN3, DFN3-LL and DPDFNet-2 have separate reference delays (1919, 959 and 2880 samples at 48 kHz, measured through the packaged LADSPA plugins with attenuation disabled; DPDFNet-2 also declares its delay on its latency port). With the voice gate on, every denoiser plugin holds its output to 3168 samples (66 ms) so the Silero detector decides on each sample's own input; the report adds that as a `voice-gate` stage. The output chain never runs the voice gate. Device, application and network buffering remain outside the estimate, and a different live plugin build still needs validation.
+Latency reports are planning estimates, not end-to-end measurements. Native DFN3 and DPDFNet-2 have separate reference delays (1919 and 2880 samples at 48 kHz, measured through the packaged LADSPA plugins with attenuation disabled; DPDFNet-2 also declares its delay on its latency port). With the voice gate on, every denoiser plugin holds its output to 3168 samples (66 ms) so the Silero detector decides on each sample's own input; the report adds that as a `voice-gate` stage. The output chain never runs the voice gate. Device, application and network buffering remain outside the estimate, and a different live plugin build still needs validation.
 
 ## Audio graph and routing
 

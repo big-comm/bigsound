@@ -138,7 +138,7 @@ if args[:1] == ['output-filter'] and args[1:] in (['status'], ['on'], ['off']):
     status()
 elif args[:1] == ['set'] and len(args) == 3:
     key, value = args[1:]
-    valid = {{'output-model': ('dfn3', 'dfn3-ll', 'dpdfnet'), 'output-channels': ('stereo', 'mono'),
+    valid = {{'output-model': ('dfn3', 'dpdfnet'), 'output-channels': ('stereo', 'mono'),
              'output-intensity': tuple(map(str, range(101)))}}
     if value not in valid.get(key, ()):
         fail('set: unknown key or value')
@@ -957,8 +957,7 @@ def check_filter_settings(m):
     status = m.cli('voice', 'status')
     assert 'settings: model dpdfnet, intensity 40, stereo' in status, status
     print('ok - filter settings go through the microphone app\'s command line')
-    for bad in (('set', 'intensity', '101'), ('set', 'model', 'rnnoise'), ('set', 'model', 'dfn3-ll'),
-                ('remember', ''), ('on', '1')):
+    for bad in (('set', 'intensity', '101'), ('set', 'model', 'rnnoise'), ('remember', ''), ('on', '1')):
         assert m.call(str(m.target / 'bigsound'), 'voice', *bad).returncode != 0, bad
     print('ok - invalid voice cleanup requests are refused')
 

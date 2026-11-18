@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-//! The three native denoisers the microphone and output chains can run.
+//! The two native denoisers the microphone and output chains can run.
 
 use std::path::Path;
 
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 /// ```
 /// use biglinux_microphone::config::noise_model::NoiseModel;
 ///
-/// assert_eq!(NoiseModel::from(12), NoiseModel::Dfn3Ll);
+/// assert_eq!(NoiseModel::from(13), NoiseModel::Dpdfnet);
 /// assert_eq!(NoiseModel::from(4), NoiseModel::default());
 /// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,8 +26,6 @@ pub enum NoiseModel {
     /// DeepFilterNet3 (W8A16): the lightest, with the Silero voice gate.
     #[default]
     Dfn3 = 11,
-    /// DeepFilterNet3-LL (W8A16): no lookahead, larger network.
-    Dfn3Ll = 12,
     /// DPDFNet-2 48 kHz HR (W8A16): the heaviest; keeps its own quiet floor.
     Dpdfnet = 13,
 }
@@ -35,7 +33,6 @@ pub enum NoiseModel {
 impl From<u8> for NoiseModel {
     fn from(value: u8) -> Self {
         match value {
-            12 => Self::Dfn3Ll,
             13 => Self::Dpdfnet,
             _ => Self::Dfn3,
         }
@@ -49,13 +46,13 @@ impl From<NoiseModel> for u8 {
 }
 
 impl NoiseModel {
-    pub const ALL: [Self; 3] = [Self::Dfn3, Self::Dfn3Ll, Self::Dpdfnet];
+    pub const ALL: [Self; 2] = [Self::Dfn3, Self::Dpdfnet];
 
-    /// Whether the plugin is one of the DeepFilterNet3 pair, which share the SNR
-    /// gate, silence expander, floor curve and voice gate ports.
+    /// Whether the plugin is DeepFilterNet3, which has the SNR gate, silence
+    /// expander, floor curve and voice gate ports.
     #[must_use]
     pub fn is_dfn3(self) -> bool {
-        matches!(self, Self::Dfn3 | Self::Dfn3Ll)
+        self == Self::Dfn3
     }
 
     /// The word the command line takes and prints for this model.
@@ -63,7 +60,6 @@ impl NoiseModel {
     pub fn word(self) -> &'static str {
         match self {
             Self::Dfn3 => "dfn3",
-            Self::Dfn3Ll => "dfn3-ll",
             Self::Dpdfnet => "dpdfnet",
         }
     }
@@ -78,15 +74,15 @@ impl NoiseModel {
     pub fn attenuation_ports(self) -> (&'static str, &'static str) {
         match self {
             Self::Dpdfnet => ("Input", "Output"),
-            Self::Dfn3 | Self::Dfn3Ll => ("Audio In", "Audio Out"),
+            Self::Dfn3 => ("Audio In", "Audio Out"),
         }
     }
 
     /// The attenuation cap for `strength` 0..=1, in 0.1 dB steps. Equal steps
     /// remove equal shares of the noise's loudness (10 dB halves it), so half
     /// strength leaves about half the background, where a cap linear in dB would
-    /// leave a fifth on DPDFNet. Full strength is the model's cap: 30 dB for the
-    /// DFN3 networks, 48 dB for DPDFNet. Past it the model only erases the soft
+    /// leave a fifth on DPDFNet. Full strength is the model's cap: 30 dB for
+    /// DFN3, 48 dB for DPDFNet. Past it the model only erases the soft
     /// parts of words it takes for noise; the voice gate mutes pauses.
     #[must_use]
     pub fn attenuation_db(self, strength: f32) -> f64 {
@@ -96,7 +92,7 @@ impl NoiseModel {
             strength.clamp(0.0, 1.0)
         };
         let full_db = match self {
-            Self::Dfn3 | Self::Dfn3Ll => 30.0,
+            Self::Dfn3 => 30.0,
             Self::Dpdfnet => 48.0,
         };
         let full_loudness = 2.0_f64.powf(-full_db / 10.0);
@@ -111,10 +107,6 @@ impl NoiseModel {
             Self::Dfn3 => (
                 "/usr/lib/ladspa/libdfn3_ladspa.so",
                 "deep_filter_net3_rs_mono",
-            ),
-            Self::Dfn3Ll => (
-                "/usr/lib/ladspa/libdfn3ll_ladspa.so",
-                "deep_filter_net3_ll_rs_mono",
             ),
             Self::Dpdfnet => (
                 "/usr/lib/ladspa/libdpdfnet_native.so",
@@ -141,8 +133,8 @@ mod tests {
             assert_eq!(serde_json::from_str::<NoiseModel>(&json).unwrap(), model);
             assert_eq!(NoiseModel::parse(model.word()), Some(model));
         }
-        assert_eq!(serde_json::to_string(&NoiseModel::Dfn3Ll).unwrap(), "12");
-        for removed in ["0", "4", "10", "99"] {
+        assert_eq!(serde_json::to_string(&NoiseModel::Dpdfnet).unwrap(), "13");
+        for removed in ["0", "4", "10", "12", "99"] {
             assert_eq!(
                 serde_json::from_str::<NoiseModel>(removed).unwrap(),
                 NoiseModel::Dfn3

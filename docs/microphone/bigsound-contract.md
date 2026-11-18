@@ -55,7 +55,7 @@ previous device as the default.
 | Command | Output |
 | --- | --- |
 | `output-filter on\|off\|status` | the status, one JSON line |
-| `set output-model dfn3\|dfn3-ll\|dpdfnet` | `set output-model = dfn3` |
+| `set output-model dfn3\|dpdfnet` | `set output-model = dfn3` |
 | `set output-intensity 0..100` | `set output-intensity = 70` |
 | `set output-channels stereo\|mono` | `set output-channels = mono` |
 | `get output-model\|output-intensity\|output-channels` | the value, as `set` takes it |

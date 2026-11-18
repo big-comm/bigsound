@@ -28,9 +28,8 @@ from biglinux_microphone.ui.widgets.setting_cards import (
 from biglinux_microphone.utils.async_utils import Debouncer
 from biglinux_microphone.utils.i18n import _
 
-# Off, then the light and the strong model. DFN3-LL stays usable from the command
-# line; the window offers these two. CPU per minute of speech with the voice gate
-# on (speech-enhancement-native README): DPDFNet 3.9-4.3x DFN3.
+# Off, then the light and the strong model. CPU per minute of speech with the
+# voice gate on (speech-enhancement-native README): DPDFNet 3.9-4.3x DFN3.
 _NOISE_MODELS = (None, 11, 13)
 # Named by what they do; the model behind each is in its description.
 _NOISE_LABELS = (
@@ -612,7 +611,6 @@ class Controls:
                 self.ctx.state.is_pending("denoiser")
                 or self.ctx.state.is_pending("model")
             ):
-                # DFN3-LL, chosen elsewhere, shows as the light model by name.
                 self.noise.set_selected(
                     0
                     if not snapshot.filter_on
@@ -620,8 +618,6 @@ class Controls:
                     if snapshot.chosen_model == 13
                     else 1
                 )
-                if snapshot.filter_on and snapshot.chosen_model == 12:
-                    self.noise.show_value(MODELS[12][1], True)
             self.noise.set_unavailable(no_microphone)
             self.echo.set_selected(
                 {"auto": 0, "on": 1, "off": 2}.get(snapshot.echo_mode, 0)

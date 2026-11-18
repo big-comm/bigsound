@@ -25,9 +25,9 @@ logger = logging.getLogger(__name__)
 #: settings file after each one would put the file read in the drag's way.
 REREAD_MS = 300
 
-#: The three denoisers: the number the backend stores, the word ``set model``
-#: takes and the name people see.
-MODELS = {11: ("dfn3", "DFN3"), 12: ("dfn3-ll", "DFN3-LL"), 13: ("dpdfnet", "DPDFNet")}
+#: The two denoisers: the number the backend stores, the word ``set model``
+#: takes and the name people see. Any other number reads as the default.
+MODELS = {11: ("dfn3", "DFN3"), 13: ("dpdfnet", "DPDFNet")}
 DEFAULT_MODEL = 11
 
 

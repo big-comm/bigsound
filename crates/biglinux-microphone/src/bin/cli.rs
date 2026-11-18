@@ -375,8 +375,7 @@ COMMANDS:
                     voice-changer.
                     Percentage keys, 0 to 100: mic-intensity,
                     voice-clarity, voice-pitch, gate-intensity,
-                    compressor-intensity. model takes dfn3, dfn3-ll or
-                    dpdfnet. voice-gate is on/off for the chosen model and
+                    compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: hpf, gate, compressor, mic-equalizer.
@@ -884,8 +883,7 @@ fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -
             None => return Set::Rejected(not_a_switch(name, value)),
         },
         // The plugin's silence expander depth, as a 0..=100 slider onto 0..=40 dB
-        // (0 = off). The low-latency model leaves a louder residual, so this is
-        // variable rather than a fixed switch.
+        // (0 = off).
         Key::SilenceGate => match fraction(value) {
             Some(part) => {
                 let max = f32::from(biglinux_microphone::config::SILENCE_DEPTH_MAX);
@@ -935,7 +933,7 @@ fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -
             Some(model) => settings.noise_reduction.model = model,
             None => {
                 return Set::Rejected(exit_with_error(&format!(
-                    "set {name}: `{value}` is not one of dfn3, dfn3-ll, dpdfnet"
+                    "set {name}: `{value}` is not one of dfn3, dpdfnet"
                 )));
             }
         },
@@ -1061,7 +1059,7 @@ fn set_echo_and_output(key: Key, name: &str, value: &str, settings: &mut AppSett
             Some(model) => settings.output_filter.noise_reduction.model = model,
             None => {
                 return Set::Rejected(exit_with_error(&format!(
-                    "set {name}: `{value}` is not one of dfn3, dfn3-ll, dpdfnet"
+                    "set {name}: `{value}` is not one of dfn3, dpdfnet"
                 )));
             }
         },

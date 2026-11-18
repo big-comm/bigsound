@@ -3,7 +3,7 @@
 
 use big_os_kit::storage::atomic_write;
 use biglinux_microphone::config::{
-    AppSettings, CompressorConfig, GateConfig, OutputChannelMode, OutputFilterSettings,
+    AppSettings, CompressorConfig, GateConfig, NoiseModel, OutputChannelMode, OutputFilterSettings,
 };
 use std::fs::read_to_string;
 use tempfile::tempdir;
@@ -16,7 +16,7 @@ fn save_then_load_restores_every_field() {
     let mut s = AppSettings::default();
     s.noise_reduction.enabled = true;
     s.noise_reduction.strength = 0.42;
-    s.noise_reduction.model = biglinux_microphone::config::NoiseModel::Dfn3Ll;
+    s.noise_reduction.model = biglinux_microphone::config::NoiseModel::Dpdfnet;
     s.noise_reduction.voice_gate = false;
     s.gate = GateConfig {
         enabled: true,
@@ -36,9 +36,39 @@ fn save_then_load_restores_every_field() {
 
     s.save_to(&path).unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(saved["noise_reduction"]["model"], 12);
+    assert_eq!(saved["noise_reduction"]["model"], 13);
     assert_eq!(saved["noise_reduction"]["voice_gate"], false);
     assert_eq!(AppSettings::load_from(&path), s);
+}
+
+/// Model 12, DFN3-LL, which this build does not know, loads as DFN3, and the
+/// rest of the file as it is.
+#[test]
+fn legacy_dfn3_ll_loads_as_dfn3() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let raw = br#"{
+        "noise_reduction": {"enabled": true, "strength": 0.42, "model": 12, "voice_gate": false},
+        "gate": {"enabled": true, "intensity": 17},
+        "output_filter": {"requested": true, "noise_reduction": {"model": 12}},
+        "window": {"width": 950, "height": 720}
+    }"#;
+    std::fs::write(&path, raw).unwrap();
+    let s = AppSettings::load_from_strict(&path).unwrap();
+    assert_eq!(s.noise_reduction.model, NoiseModel::Dfn3);
+    assert_eq!(s.output_filter.noise_reduction.model, NoiseModel::Dfn3);
+    assert!(s.noise_reduction.enabled && !s.noise_reduction.voice_gate);
+    assert_eq!(s.noise_reduction.strength, 0.42);
+    assert_eq!(
+        s.gate,
+        GateConfig {
+            enabled: true,
+            intensity: 17
+        }
+    );
+    assert!(s.output_filter.requested);
+    assert_eq!((s.window.width, s.window.height), (950, 720));
+    assert_eq!(std::fs::read(&path).unwrap(), raw);
 }
 
 #[test]

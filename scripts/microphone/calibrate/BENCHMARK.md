@@ -15,7 +15,6 @@ comparable numbers.
 |---|---|---|---|
 | DFN3 W8A16 | BigLinux (ours) | Native Rust/SIMD, int8 weights / int16 activations | `deepfilternet-quantized-ladspa @ b47a9ef` |
 | DFN3 W8A16 (gate off) | BigLinux (ours) | same `.so`, SNR gate / stage-skip disabled (diagnostic) | `@ b47a9ef` |
-| DFN3-LL W8A16 | BigLinux (ours) | Native Rust/SIMD, low-latency variant | `@ b47a9ef` |
 | DeepFilterNet upstream | external | Official Rust (tract), f32 | `DeepFilterNet v0.5.6-89-gd375b2d` |
 | RNNoise (werman) | external | Native C, f32 | `noise-suppression-for-voice 1.21-1` |
 | DPDFNet2 / DPDFNet8 48k HR | external | ONNX Runtime, f32 | `ceva-ip/DPDFNet @ 84828ad` |
