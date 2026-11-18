@@ -159,12 +159,8 @@ for src in "$BIGSOUND_DIR/crates/core/data/profiles/"*.json; do
 done
 ok "$PROFILE_COUNT profile(s) bundled atualizados em $PROFILES_DIR/ (user 99-user-*.json preservados)"
 
-# 5. Install the systemd user units
-# The unit files ship with ExecStart=/usr/bin/bigsound (correct for
-# packaged installs); for this user-local install they point at the copy in
-# ~/.local/bin. bigsound-sync.service publishes the settings at each start of
-# WirePlumber; bigsound-faults.path tells the desktop while a plugin fault
-# stands.
+# 5. Install the systemd user units, pointed at the copy in ~/.local/bin
+# instead of the packaged /usr/bin/bigsound.
 mkdir -p "$SYSTEMD_DIR"
 for unit in bigsound-sync.service bigsound-faults.path bigsound-faults.service; do
     sed 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
