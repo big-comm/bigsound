@@ -1,0 +1,121 @@
+[package]
+name = "biglinux-microphone"
+version = "5.0.0"
+edition = "2024"
+authors = ["BigLinux Team <dev@biglinux.com.br>"]
+license = "GPL-3.0-or-later"
+description = "AI-powered microphone noise reduction with GTK4/libadwaita interface for PipeWire"
+repository.workspace = true
+rust-version.workspace = true
+# Distro application, never published to crates.io — also lets cargo-deny's
+# `allow-wildcard-paths` cover the internal `big-os-kit` path dependency.
+publish = false
+
+[lib]
+name = "biglinux_microphone"
+path = "src/lib.rs"
+
+[[bin]]
+name = "biglinux-microphone-cli"
+path = "src/bin/cli.rs"
+
+# Long-running PipeWire client that loads a module (typically
+# `libpipewire-module-filter-chain`) into its own context and stays
+# alive until SIGTERM, so a crashing plugin cannot take the daemon down.
+[[bin]]
+name = "biglinux-microphone-pwloader"
+path = "src/bin/pwloader.rs"
+
+[[bin]]
+name = "biglinux-microphone-probe"
+path = "src/bin/probe.rs"
+
+[dependencies]
+# Serialization (settings.json persistence)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Logging
+log = "0.4"
+env_logger = "0.11"
+
+# XDG directories for config/data/cache discovery
+dirs = "6"
+
+# PipeWire client — registry listening, node property inspection, live
+# parameter updates (Props). libspa is re-exported by `pipewire::spa`, so
+# we don't depend on it directly until the SPA POD builder for live
+# parameter updates lands in a later stage.
+pipewire = { version = "0.10", features = ["v1_2_0"] }
+
+# Direct libc syscalls for the pwloader binary's real-time setup
+# (sched_setaffinity for P-core pinning, mlockall, cpu_set_t, errno).
+libc = "0.2"
+
+# Cross-thread channel between the PipeWire main-loop thread and the UI
+# (or CLI) consumer.
+async-channel = "2"
+
+# FFT for the spectrum analyser. `rustfft` is pure Rust, so no libffts
+# FFI to worry about — and it compiles under Miri for unit tests.
+rustfft = "6"
+
+# gio for the settings-file watcher and preview blocking spawns. The GTK4 GUI
+# moved to a separate Python front-end; only these file primitives remain,
+# used by services::{settings_watch, preview} and config's atomic replace.
+gio = "0.22"
+
+# Shared subprocess runner: argv-only spawns with concurrent stdout/stderr
+# pipe draining (no >64 KiB deadlock on `pw-cli ls Node`), a kill timeout, and
+# zombie reaping. Replaces the raw `std::process::Command` calls in the
+# pipewire/system-audio service layer.
+big-os-kit = { path = "../big-os-kit" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Suppress noisy pedantic lints for GTK / subprocess-heavy projects
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+cast_possible_wrap = "allow"
+doc_markdown = "allow"
+wildcard_imports = "allow"
+similar_names = "allow"
+items_after_statements = "allow"
+option_if_let_else = "allow"
+needless_pass_by_value = "allow"
+too_many_lines = "allow"
+struct_excessive_bools = "allow"
+fn_params_excessive_bools = "allow"
+
+# ── Restriction lints (opt-in, high value) ────────────────────────
+dbg_macro = "warn"
+todo = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+verbose_file_reads = "warn"
+unseparated_literal_suffix = "warn"
+
+# ── FFI / unsafe hygiene ──────────────────────────────────────────
+not_unsafe_ptr_arg_deref = "deny"
+ptr_as_ptr = "warn"
+
+# ── Allowed after review ──────────────────────────────────────────
+float_cmp = "allow"  # preset values use exact equality by design
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+dead_code = "warn"
+unused_imports = "warn"
+unused_variables = "warn"
+unused_mut = "warn"
+unreachable_code = "warn"
+unreachable_patterns = "warn"
+trivial_numeric_casts = "warn"

@@ -115,9 +115,9 @@ none of it and asks the filter only for its status; a WirePlumber restart
 keeps the remembered browser and drops the choices per tab, and the sync
 after it keeps the filter on for the browser; forgetting the browser turns the filter off. The
 default sink stays the speakers throughout. With
-`BIGSOUND_MICROPHONE` set to a built checkout of the microphone app, the
-stand-in starts that app's own loader for the sink and the session runs the
-app's WirePlumber scripts: the filtered tabs play on the speakers through
+`BIGSOUND_MICROPHONE` set to the directory of the built microphone programs
+(`target/release`), the stand-in starts the filter's own loader for the sink
+and the session runs the filter's WirePlumber scripts: the filtered tabs play on the speakers through
 the app's chain, and choosing the filter sink in the sound menu leaves the
 speakers the default.
 

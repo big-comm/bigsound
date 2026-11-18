@@ -12,6 +12,8 @@ Som mais cheio e mais claro em qualquer alto-falante ou fone do BigLinux, sem tr
   programa ou aba do navegador.
 - Volume, saída e entrada de cada programa, e os perfis das placas de som,
   na mesma janela.
+- O microfone sem ruído de fundo e sem eco, pelo **Filtrar ruídos** e pelo
+  applet da bandeja do Plasma.
 
 O BigSound processa o som dentro do dispositivo que você escolhe no menu de
 som do sistema. Ele não cria outra saída: navegadores, players, jogos e
@@ -39,14 +41,13 @@ serviço antigo continua rodando até o logout; para pará-lo antes, rode
 `systemctl --user stop bigsound-daemon.service` antes dos comandos acima.
 
 Requisitos: PipeWire 1.6.10 ou mais novo, WirePlumber 0.5.18, GTK 4.22,
-libadwaita 1.9, libmysofa e FFTW; o pacote instala o que faltar.
+libadwaita 1.9, libmysofa, FFTW, Python com PyGObject e os modelos de
+redução de ruído do `speech-enhancement-native`; o pacote instala o que
+faltar.
 
-**Voz**, que tira o ruído de fundo das vozes de um programa, usa o filtro do
-aplicativo de microfone do BigLinux. Instale-o se quiser usar esse recurso:
-
-```sh
-sudo pacman -S biglinux-noise-reduction-pipewire
-```
+O pacote `bigsound` substitui o `biglinux-noise-reduction-pipewire`: o filtro
+de ruído do microfone vem nele, com os ajustes que já estavam em
+`~/.config/biglinux-microphone`.
 
 Para compilar e instalar a partir do código, veja
 [CONTRIBUTING.md](CONTRIBUTING.md#compilar-e-instalar-a-partir-do-código).
@@ -112,6 +113,28 @@ Os guias descrevem cada parte em detalhe:
 - [Destacar a voz](docs/usuario/destacar-a-voz.md)
 - [Diagnóstico](docs/usuario/diagnostico.md): quando o som não é processado
 
+## Microfone
+
+O filtro de ruído do microfone limpa a voz antes que qualquer programa a
+grave: redução de ruído por IA, cancelamento de eco, porta de ruído,
+equalizador e compressor. Ele também fornece o filtro de saída que o **Voz**
+usa.
+
+- Abra **Filtrar ruídos** no menu de aplicativos para ligar o filtro, escolher
+  o microfone e ajustar cada etapa. O applet da bandeja do Plasma liga e
+  desliga o filtro sem abrir a janela.
+- No terminal, `biglinux-microphone-cli status` mostra o estado,
+  `biglinux-microphone-cli doctor` faz o diagnóstico e
+  `biglinux-microphone-cli help` lista os demais comandos.
+- A unidade `biglinux-microphone.service` aplica os ajustes salvos a cada
+  início do WirePlumber; o filtro só fica rodando enquanto alguma etapa está
+  ligada.
+
+A janela **Filtrar ruídos** é um programa Python à parte. Ela fica até a
+página **Entrada** do BigSound cobrir cada uma das tarefas dela; o
+`biglinux-microphone-cli` fica até a janela sair. A
+[documentação do filtro](docs/microphone/README.md) descreve cada parte.
+
 ## Ajuda
 
 Se o som não muda, ou a janela não lê as configurações do BigSound, siga o
@@ -126,6 +149,10 @@ bigsound doctor
 journalctl --user -u bigsound-sync -u bigsound-faults -n 50
 ```
 
+Para um problema no microfone, inclua também a saída de
+`biglinux-microphone-cli doctor` e de
+`journalctl --user -u 'biglinux-microphone*' -n 50`.
+
 ## Contribuir
 
 Correções e melhorias são bem-vindas por pull request. O
@@ -137,4 +164,8 @@ arquitetura e ao processamento de cada módulo.
 
 O código é GPL-3.0-or-later; veja [LICENSE](LICENSE). As respostas ao
 impulso do banco SADIE II em `data/hrir/` são Apache-2.0; veja
-[data/hrir/NOTICE](data/hrir/NOTICE).
+[data/hrir/NOTICE](data/hrir/NOTICE). O crate `big-os-kit`, a cópia do
+`big_gtk_kit` na janela do microfone e os contratos de modelo que o filtro
+portou são MIT; veja [crates/big-os-kit/LICENSE](crates/big-os-kit/LICENSE),
+[microphone/app/big_gtk_kit/LICENSE](microphone/app/big_gtk_kit/LICENSE) e
+[crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).

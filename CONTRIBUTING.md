@@ -21,11 +21,14 @@ Este guia diz como compilar, validar e enviar uma alteração ao BigSound. A
 - gettext, pkgconf e git.
 - As bibliotecas que o BigSound usa: PipeWire 1.6.10, WirePlumber 0.5.18,
   GTK 4.22, libadwaita 1.9, libmysofa e FFTW.
+- Para os testes do filtro de microfone: Python com PyGObject, numpy, cairo e
+  pytest, o Xvfb, o desktop-file-utils, o appstream e o Node.js.
 
 No BigLinux:
 
 ```sh
-sudo pacman -S --needed rust clang gettext pkgconf git pipewire wireplumber gtk4 libadwaita libmysofa fftw
+sudo pacman -S --needed rust clang gettext pkgconf git pipewire wireplumber gtk4 libadwaita libmysofa fftw \
+    python-gobject python-numpy python-cairo python-pytest xorg-server-xvfb desktop-file-utils appstream nodejs
 ```
 
 ## Validar uma alteração
@@ -43,8 +46,16 @@ O script roda, nesta ordem:
 5. `bigsound-qa`, a cadeia inteira sob carga por 30 s de áudio simulado
    (`BIGSOUND_STRESS_SECONDS` muda a duração);
 6. `bash -n` e ShellCheck nos scripts e na receita do pacote;
-7. `msgfmt --check` na tradução;
-8. `cargo audit --deny warnings`, quando o cargo-audit está instalado.
+7. `msgfmt --check` na tradução do BigSound e em cada catálogo do filtro de
+   microfone, um por vez, e `scripts/microphone/validate-translations.py`,
+   que confere os catálogos revisados (`microphone/po/LINGUAS`) com o código;
+8. `desktop-file-validate` e `appstreamcli validate` na entrada e no
+   metainfo da janela do microfone, e o lizard e o jscpd no código do
+   filtro, quando estão instalados;
+9. o teste do applet do Plasma (`node --test`) e os testes da janela do
+   microfone (`scripts/microphone/test-ui.sh`, num servidor X oculto);
+10. `cargo audit --deny warnings` e `cargo deny check`, quando estão
+    instalados.
 
 As saídas ficam em `validation-output/`, ou na pasta de
 `BIGSOUND_VALIDATION_DIR`.
@@ -56,9 +67,10 @@ linha de comando, nos plugins ou na configuração do WirePlumber:
 BIGSOUND_TEST_SESSION=1 ./scripts/validate.sh
 ```
 
-Assim o script roda também `scripts/test-session.py` e
-`scripts/test-routing.py`, que sobem um PipeWire, um WirePlumber e um
-pipewire-pulse privados, com dispositivos falsos. Eles não tocam no áudio da
+Assim o script roda também `scripts/test-session.py`,
+`scripts/test-routing.py` e `scripts/microphone/test-pipewire.sh`, que sobem
+um PipeWire, um WirePlumber e um pipewire-pulse privados, com dispositivos
+falsos. Eles não tocam no áudio da
 sua sessão. A CI sempre roda com essa variável.
 
 [docs/VALIDATION.md](docs/VALIDATION.md) descreve o que cada teste comprova,
@@ -92,6 +104,7 @@ da sua branch, gere uma cópia da receita que aponte para o seu checkout:
 tmp=$(mktemp -d)
 sed "s|^source=.*|source=(\"bigsound::git+file://$PWD#branch=$(git branch --show-current)\")|" \
     pkgbuild/PKGBUILD > "$tmp/PKGBUILD"
+cp pkgbuild/bigsound.install "$tmp/"
 (cd "$tmp" && makepkg -fsi)
 ```
 
@@ -155,6 +168,8 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução: lê e muda o estado pelo `bigsound-core` e pelo `bigsound-audio`, como o comando, o Voz incluído, sem serviço |
 | `bigsound-audio` | `crates/audio` | A conexão com o PipeWire: a leitura do grafo para as páginas de mixer, as escritas de volume, mudo e destino, e a leitura e escrita dos metadados com nome, como `bigsound-devices`. Não depende do `bigsound-core`, para que outro programa ligue só o grafo |
 | `bigsound-qa` | `crates/qa` | A cadeia inteira dos módulos em Rust, sem PipeWire, para os testes e a medida de desempenho |
+| `biglinux-microphone` | `crates/biglinux-microphone` | O filtro de ruído do microfone: os ajustes em `~/.config/biglinux-microphone`, a cadeia do microfone, o cancelamento de eco e o filtro de saída que o **Voz** usa, montados como argumentos de módulos do PipeWire e reconciliados com o grafo. Os programas `biglinux-microphone-cli` (ajustes, reconciliação, diagnóstico e o contrato `output-filter` com o BigSound), `biglinux-microphone-pwloader` (hospeda um módulo do PipeWire num processo cliente próprio, para que um plugin que falha derrube só a sua unidade) e `biglinux-microphone-probe` (medidas para o diagnóstico). As unidades e a política do WirePlumber ficam em `data/`; o `clippy.toml` da pasta vale para este crate |
+| `big-os-kit` | `crates/big-os-kit` | A execução de programas por argv com prazo e limite de saída e a escrita atômica de arquivos que o `biglinux-microphone` usa. MIT |
 
 Cada módulo define a faixa e o padrão dos seus controles em constantes
 `Control` (`big_bass::TARGET_FREQ`, `big_loud::RELEASE_MS`...). O padrão é o
@@ -165,3 +180,16 @@ padrões, e um teste do `bigsound-core` confere a cópia.
 A configuração e os scripts do WirePlumber ficam em `configs/wireplumber/`,
 as respostas ao impulso da HRTF em `data/hrir/` e a receita do pacote em
 `pkgbuild/`.
+
+O filtro de microfone tem mais partes fora dos crates:
+
+| Pasta | O que é dela |
+|---|---|
+| `microphone/app` | A janela **Filtrar ruídos**, em Python com GTK4 e libadwaita, com o lançador, os testes, a entrada `.desktop`, o metainfo, o ícone e as ilustrações. Fica até a página **Entrada** do BigSound cobrir cada tarefa dela |
+| `microphone/applet` | O applet da bandeja do Plasma, os ícones de estado e o teste dele |
+| `microphone/po` | Os catálogos do domínio `biglinux-microphone`, da janela e do applet, separados dos do BigSound; `LINGUAS` lista os revisados, que o pacote instala |
+| `scripts/microphone` | Os testes da janela, do grafo e do roteamento do filtro, as ferramentas de tradução e a bancada de medida dos modelos (`calibrate/`, com um crate próprio fora do workspace) |
+| `docs/microphone` | A documentação do filtro e o contrato com o BigSound |
+
+Para atualizar os catálogos do microfone depois de mudar um texto, rode
+`scripts/microphone/update-translations.sh`.

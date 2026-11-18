@@ -1,0 +1,18 @@
+# Files with translatable strings (gettext).
+# Paths are relative to microphone/. The UI is the Python front-end under app/;
+# the tray applet is the QML plasmoid under applet/;
+# the output filter sink is named in the language of the Rust backend that renders it.
+app/biglinux_microphone/main.py
+app/biglinux_microphone/application.py
+app/biglinux_microphone/cli.py
+app/biglinux_microphone/window.py
+app/biglinux_microphone/ui/view.py
+app/biglinux_microphone/ui/pages/home.py
+app/biglinux_microphone/ui/controls.py
+app/biglinux_microphone/ui/pages/diagnostics.py
+app/biglinux_microphone/ui/pages/calibrate.py
+app/biglinux_microphone/ui/pages/common.py
+applet/br.com.biglinux.micnoise/contents/ui/main.qml
+app/biglinux_microphone/ui/widgets/activity_meter.py
+app/biglinux_microphone/ui/widgets/setting_cards.py
+../crates/biglinux-microphone/src/pipeline/output.rs

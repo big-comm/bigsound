@@ -24,11 +24,11 @@ stream recording a device's monitor as an echo canceller's reference does
 must hold that device's controls.
 
 A second session checks voice cleanup against a stand-in for the BigLinux microphone app's command line
-(docs/bigsound-contract.md in that project), first on PATH: its output
-filter is a null sink named output-biglinux. With
-BIGSOUND_MICROPHONE set to a built checkout of that project, the stand-in
-starts the app's own loader for the sink and the session runs the app's
-WirePlumber scripts, which keep the sink from becoming the default.
+(docs/microphone/bigsound-contract.md), first on PATH: its output filter is
+a null sink named output-biglinux. With BIGSOUND_MICROPHONE set to the
+directory of the built microphone programs (target/release), the stand-in
+starts the filter's own loader for the sink and the session runs the
+filter's WirePlumber scripts, which keep the sink from becoming the default.
 
 AudioSession, the private session itself, and wait_for are shared:
 test-session.py and test-gui.py load this file and run in the same session.
@@ -443,7 +443,7 @@ class Machine(AudioSession):
         if microphone == 'contract':
             cli.write_text(MICROPHONE_CLI.format(python=sys.executable, state=str(self.microphone_state),
                                                  log=str(self.microphone_log),
-                                                 real=real and str(Path(real).resolve() / 'target/debug')))
+                                                 real=real and str(Path(real).resolve())))
         else:
             cli.write_text(OLD_MICROPHONE_CLI)
         cli.chmod(0o755)
@@ -454,7 +454,7 @@ class Machine(AudioSession):
         if real:
             # The app's own policy, among it the hook that keeps the filter
             # sink from becoming the default.
-            share = Path(real) / 'usr/share/wireplumber'
+            share = Path(__file__).resolve().parents[1] / 'crates/biglinux-microphone/data/wireplumber'
             for conf in (share / 'wireplumber.conf.d').glob('*.conf'):
                 shutil.copy(conf, self.config / 'wireplumber/wireplumber.conf.d')
             scripts = tmp / 'data/wireplumber/scripts/biglinux'

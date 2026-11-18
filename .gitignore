@@ -30,3 +30,22 @@ __pycache__/
 
 # Reviewed source/package bundles (generated, not source files).
 /release-review/
+
+# The microphone window's catalogs compiled for a checkout run, and the
+# output of a PEP 517 build of it.
+/microphone/locale/
+/microphone/app/build/
+/microphone/app/dist/
+/microphone/app/*.egg-info/
+
+# The denoiser bench: its virtualenv, fetched models and datasets, reports
+# and its own build output.
+/scripts/microphone/calibrate/.venv/
+/scripts/microphone/calibrate/reports/
+/scripts/microphone/calibrate/signals/
+/scripts/microphone/calibrate/models/
+/scripts/microphone/calibrate/datasets/
+/scripts/microphone/calibrate/ladspa_bench/target/
+
+# cargo-mutants run artifacts.
+/mutants.out*/
