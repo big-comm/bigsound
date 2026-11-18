@@ -5,7 +5,6 @@
 //! | Command | Action |
 //! |---------|--------|
 //! | *(none)* / `settings` | Dump current settings as JSON |
-//! | `mic-conf`     | Print the mic filter-chain config that would be written |
 //! | `output-conf`  | Print the output filter-chain config |
 //! | `output-sink-conf` | Print the output filter sink's properties |
 //! | `aec-conf`     | Print the echo canceller config |
@@ -37,7 +36,6 @@ use biglinux_microphone::services::pipewire::{
 enum Cmd {
     Help,
     Settings,
-    MicConf,
     OutputConf,
     OutputSinkConf,
     AecConf,
@@ -93,8 +91,6 @@ enum Key {
     OutputFilterNotice,
     OutputVoices,
     Equalizer,
-    VoiceChanger,
-    VoicePitch,
     Model,
     Hpf,
     Gate,
@@ -132,8 +128,6 @@ impl Key {
             "output-filter-notice" => Self::OutputFilterNotice,
             "output-voices" => Self::OutputVoices,
             "equalizer" => Self::Equalizer,
-            "voice-changer" => Self::VoiceChanger,
-            "voice-pitch" => Self::VoicePitch,
             "model" => Self::Model,
             "hpf" => Self::Hpf,
             "gate" => Self::Gate,
@@ -149,7 +143,7 @@ impl Key {
     }
 
     const NAMES: &'static str = "mic, denoiser, silence-gate, silence-curve, dfn-post-filter, dfn-snr-gate, dfn-startup-mute, mic-intensity, voice-gate, voice-gate-depth, voice-sensitivity, echo, echo-async-delay, echo-track-delay, echo-hb-guard, echo-reference-bypass, output-model, output-intensity, output-channels, output-filter-notice, output-voices, \
-                                 equalizer, voice-changer, voice-pitch, model, hpf, gate, \
+                                 equalizer, model, hpf, gate, \
                                  gate-intensity, compressor, compressor-intensity, mic-equalizer, \
                                  mic-eq-preset, mic-eq-bands, eq-preset";
 }
@@ -159,7 +153,6 @@ impl Cmd {
         Some(match s {
             "--help" | "-h" | "help" => Self::Help,
             "settings" => Self::Settings,
-            "mic-conf" => Self::MicConf,
             "output-conf" => Self::OutputConf,
             "output-sink-conf" => Self::OutputSinkConf,
             "aec-conf" => Self::AecConf,
@@ -197,7 +190,6 @@ impl Cmd {
                 ExitCode::SUCCESS
             }
             Self::Settings => dump_settings(),
-            Self::MicConf => dump_mic_conf(),
             Self::OutputConf => dump_output_conf(),
             Self::OutputSinkConf => {
                 print!("{}", pipeline::build_output_sink_props());
@@ -324,7 +316,6 @@ USAGE:
 
 COMMANDS:
     settings        Dump persisted settings as JSON (default)
-    mic-conf        Print the generated mic filter-chain config
     output-conf     Print the generated output filter-chain config
     output-sink-conf
                     Print the output filter sink's properties, as JSON
@@ -371,10 +362,9 @@ COMMANDS:
                     Print one output filter setting in the words set takes
     set <key> <value>
                     Set one named setting and apply. On/off keys: mic,
-                    denoiser, silence-gate, echo, output-voices, equalizer,
-                    voice-changer.
+                    denoiser, silence-gate, echo, output-voices, equalizer.
                     Percentage keys, 0 to 100: mic-intensity,
-                    voice-clarity, voice-pitch, gate-intensity,
+                    voice-clarity, gate-intensity,
                     compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
@@ -410,13 +400,6 @@ fn dump_settings() -> ExitCode {
     }
 }
 
-fn dump_mic_conf() -> ExitCode {
-    // The effective snapshot, so the dump is the graph `apply` would write.
-    let s = AppSettings::load().runtime_settings();
-    print!("{}", pipeline::build_mic_conf_for(&s));
-    ExitCode::SUCCESS
-}
-
 fn dump_output_conf() -> ExitCode {
     let s = AppSettings::load().runtime_settings();
     print!("{}", pipeline::build_output_conf_for(&s));
@@ -425,7 +408,15 @@ fn dump_output_conf() -> ExitCode {
 
 fn dump_aec_conf() -> ExitCode {
     let s = AppSettings::load().runtime_settings();
-    print!("{}", pipeline::build_echo_cancel_conf(&s.echo_cancel));
+    let (sources, default_id) = snapshot_sources();
+    let microphone = sources
+        .into_iter()
+        .find(|source| Some(source.node_id) == default_id)
+        .map(|source| source.node_name);
+    print!(
+        "{}",
+        pipeline::build_echo_cancel_conf(&s.echo_cancel, microphone.as_deref())
+    );
     ExitCode::SUCCESS
 }
 
@@ -440,7 +431,6 @@ fn remove_configs() -> ExitCode {
     };
     let result = (|| -> std::io::Result<()> {
         use biglinux_microphone::services::pipewire as pw;
-        pw::stop_mic_service()?;
         pw::stop_aec_service()?;
         pw::stop_output_service()?;
         pw::set_unit_running(pw::AGC_UNIT, false)?;
@@ -1167,30 +1157,6 @@ fn set_mic_effects(key: Key, name: &str, value: &str, settings: &mut AppSettings
 
 fn set_mic_equalizer(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
-        // Both fields, exactly as the application's own toggle writes them: `stereo` is
-        // an older mic-widening setting, and the voice changer is that setting put in
-        // `VoiceChanger` mode. `pitch_controls` builds nothing unless both agree, so
-        // writing the flag alone would turn on a widener and call it a voice.
-        Key::VoiceChanger => match on_or_off(value) {
-            Some(on) => {
-                settings.stereo.enabled = on;
-                if on {
-                    settings.mic_bypass = false;
-                }
-                settings.stereo.mode = if on {
-                    biglinux_microphone::config::StereoMode::VoiceChanger
-                } else {
-                    biglinux_microphone::config::StereoMode::Mono
-                };
-            }
-            None => return Set::Rejected(not_a_switch(name, value)),
-        },
-        // `stereo.width` is the pitch coefficient the voice changer reads —
-        // the field's name is older than the feature that uses it.
-        Key::VoicePitch => match fraction(value) {
-            Some(part) => settings.stereo.width = part,
-            None => return Set::Rejected(not_a_percentage(name, value)),
-        },
         // The microphone's own equalizer (settings.equalizer), distinct from the
         // output/playback one. This key is the *only* one that switches it on:
         // writing a curve or a preset used to enable it as a side effect, which

@@ -338,6 +338,10 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The source the microphone app's filter was before it ran inside each
+/// microphone.
+const RETIRED_SOURCE: &str = "mic-biglinux";
+
 /// How long `sync` waits for WirePlumber, started a moment before it, to
 /// create BigSound's metadata.
 const SYNC_PATIENCE: Duration = Duration::from_secs(10);
@@ -350,6 +354,11 @@ fn sync() -> Result<ExitCode> {
     let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
     let remembered = sound.change(|files, _, _| Ok(!files.voice_programs.is_empty()))?;
     let microphones = publish_mirror_with(&mut sound);
+    // The microphone app's own filter source is gone: a default naming it
+    // would leave WirePlumber picking a microphone by priority alone.
+    if let Err(e) = sound.forget_default("default.configured.audio.source", RETIRED_SOURCE) {
+        eprintln!("bigsound: the default microphone still names {RETIRED_SOURCE}: {e}");
+    }
     let wanted = bigsound_core::voice::wanted(remembered, sound.runtime_entries());
     let settled = voice_filter::settle(wanted);
     if let Err(e) = microphones {

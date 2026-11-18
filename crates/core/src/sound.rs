@@ -27,6 +27,9 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// How long [`Sound::publish`] waits for the graph to show its writes.
 const ECHO_WAIT: Duration = Duration::from_secs(1);
 
+/// The session manager's metadata of the default devices.
+const DEFAULT: &str = "default";
+
 /// How long a reading of a metadata object waits for WirePlumber, which
 /// owns it and answers once the work each change starts there lets it.
 const OWNER_WAIT: Duration = Duration::from_secs(5);
@@ -261,6 +264,25 @@ impl Sound {
         }
         self.runtime = Some(self.publish(METADATA, writes)?);
         Ok(())
+    }
+
+    /// Remove entry `key` of the session manager's `default` metadata while
+    /// it names the node `node`, as `{"name": <node>}`; whether it did. The
+    /// files are not touched, so no lock is taken.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] when the metadata cannot be read, or the removal is
+    /// not there afterwards.
+    pub fn forget_default(&mut self, key: &str, node: &str) -> Result<bool, Error> {
+        let named = read(self.identity, DEFAULT)?
+            .and_then(|entries| entries.get(key).cloned())
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .is_some_and(|value| value["name"] == node);
+        if named {
+            self.publish(DEFAULT, &[(key.to_owned(), None)])?;
+        }
+        Ok(named)
     }
 
     /// Whether the graph shows every one of `writes` in metadata `name`.

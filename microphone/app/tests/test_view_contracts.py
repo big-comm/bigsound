@@ -364,7 +364,7 @@ class ViewContract(unittest.TestCase):
             patch.object(view._spectrum_tap, "configure") as capture,
         ):
             view._sync_capture()
-            self.assertEqual(capture.call_args.args[0], "mic-biglinux")
+            self.assertEqual(capture.call_args.args[0], "mic")
             view.navigate("calibrate")
             capture.assert_called_with()
         with (

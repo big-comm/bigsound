@@ -99,7 +99,8 @@ class Snapshot:
 
     @property
     def capture_target(self) -> str:
-        """Never fall back to raw audio when a requested chain is unavailable."""
+        """The microphone itself, whose own graph holds the filters; nothing,
+        never raw audio, while the filters asked for are not running."""
         if not self.runtime.get("audio_available") or not self.current_source:
             return ""
         if not any(
@@ -107,24 +108,19 @@ class Snapshot:
             for s in self.sources
         ):
             return ""
-        if self.runtime.get("mic_running"):
-            if self.runtime.get("denoising") != self.filter_on:
-                return ""
-            return "mic-biglinux"
-        return "" if self.runtime.get("mic_enabled") else self.current_source
+        if self.runtime.get("mic_enabled") and (
+            not self.runtime.get("mic_running")
+            or self.runtime.get("denoising") != self.filter_on
+        ):
+            return ""
+        return self.current_source
 
     @property
     def capture_identity(self) -> tuple[str, ...]:
         if not self.capture_target:
             return ()
         source = next((s for s in self.sources if s["name"] == self.current_source), {})
-        return (
-            self.current_source,
-            str(source.get("serial") or ""),
-            str(self.runtime.get("mic_serial") or "")
-            if self.capture_target == "mic-biglinux"
-            else "",
-        )
+        return (self.current_source, str(source.get("serial") or ""))
 
     @property
     def ready(self) -> bool:

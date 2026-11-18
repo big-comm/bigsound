@@ -66,6 +66,9 @@ GATE = 'voice:Voice gate depth (dB)'
 VOICE_DB, NOISE_DB = -28, -45
 DFN3_LABEL = 'deep_filter_net3_rs_mono'
 MARK = f'fault.{DFN3_LABEL}'
+# The microphone app's filter source before its filter ran inside each microphone.
+RETIRED_SOURCE = 'mic-biglinux'
+CANCELLER = 'echo-cancel-source'
 
 
 class Session(routing.AudioSession):
@@ -85,6 +88,14 @@ class Session(routing.AudioSession):
         (dropins / '50-test-libs.conf').write_text(
             'context.spa-libs = { audiotestsrc = audiotestsrc/libspa-audiotestsrc }\n', encoding='utf-8')
         (tmp / 'silence.wav').write_bytes(silence_wav(600))
+        # The microphone app's policy: the echo canceller's capture and links.
+        share = root / 'crates/biglinux-microphone/data/wireplumber'
+        for conf in (share / 'wireplumber.conf.d').glob('*.conf'):
+            shutil.copy(conf, self.config / 'wireplumber/wireplumber.conf.d')
+        scripts = tmp / 'data/wireplumber/scripts/biglinux'
+        scripts.mkdir(parents=True)
+        for script in (share / 'scripts/biglinux').glob('*.lua'):
+            shutil.copy(script, scripts)
 
     def props_of(self, name):
         return next((o['info']['props'] for o in self.node_objects()
@@ -210,6 +221,9 @@ def check_stall_isolated(s):
     assert output_rate > .99 * RATE, f'the output consumed {output_rate:.0f} of {RATE} samples/s'
     print(f'Stall oracle: a {STALL_MS} ms stall per cycle on the microphone leaves the output at '
           f'{100 * output_rate / RATE:.1f}% of real time')
+    # The later checks' microphones share this loop: a stall left running
+    # slows them, and pipewire-pulse with them.
+    s.set_graph(STALLED, probe_graph(s.plugin, STALL_SLOT))
 
 
 def voice_signal(seconds):
@@ -345,8 +359,9 @@ def check_route_rekeys(s):
     wait_for(lambda: s.controls(CARD_MIC).get(ATTENUATION) == 12, 'the internal microphone entry')
     s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-mic')
     wait_for(lambda: not s.controls(CARD_MIC), 'no graph on the jack')
-    wait_for(lambda: (s.capturing() or {}).get(JACK) == {'graph': 'original'}, 'capturing names the jack key')
-    assert INTERNAL not in s.capturing(), s.capturing()
+    capturing = wait_for(lambda: (now := s.capturing() or {}).get(JACK) == {'graph': 'original'} and now,
+                         'capturing names the jack key')
+    assert INTERNAL not in capturing, capturing
     s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-internal-mic')
     wait_for(lambda: s.controls(CARD_MIC).get(ATTENUATION) == 12, 'the internal microphone entry again')
     print('Route switch: the card microphone takes the entry of <node.name>::<active port> across switches')
@@ -382,10 +397,20 @@ def microphone_cli(s, *args):
     return s.call(str(s.target / 'biglinux-microphone-cli'), *args, timeout=30)
 
 
+def as_json(value):
+    """A mirror value read as JSON: BigSound writes its entries untyped, so pw-dump and the saved state show
+    them as text; text that is no JSON stays text."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
 def every_entry(s):
-    """The entry every microphone without one of its own plays, as the mirror holds it: text BigSound writes untyped."""
-    value = s.metadata(DEVICES).get(EVERY)
-    return json.loads(value) if isinstance(value, str) else value
+    """The entry every microphone without one of its own plays, as the mirror holds it."""
+    return as_json(s.metadata(DEVICES).get(EVERY))
 
 
 def check_settings_publish(s):
@@ -412,6 +437,99 @@ def check_settings_publish(s):
         wait_for(lambda name=name: abs(s.controls(name).get(ATTENUATION, 0) - 8.3) < 1e-3, f'{name} at half strength')
     assert not s.controls(PRO_MIC), 'the pro-audio microphone keeps its rule'
     print('Publish: a setting written by biglinux-microphone-cli reaches the mirror and every microphone')
+
+
+def bigsound_sync(s):
+    """`bigsound sync` as bigsound-sync.service runs it, with this build's microphone command first on PATH."""
+    env = dict(s.env, PATH=f'{s.target}:{s.env["PATH"]}')
+    return subprocess.run([str(s.target / 'bigsound'), 'sync'], env=env, capture_output=True, text=True,
+                          timeout=60, check=False)
+
+
+def configured_source(s):
+    """The name default.configured.audio.source holds; None for none."""
+    value = s.metadata('default').get('default.configured.audio.source')
+    return value.get('name') if isinstance(value, dict) else None
+
+
+def check_default_user(s):
+    """Somebody with no microphone settings at all: at WirePlumber's start
+    every microphone plays the DFN3 graph with the whole chain (oracle: its
+    Props), the noise floor of a recording drops, no mic-biglinux node
+    exists, and a default microphone still naming it is forgotten."""
+    assert not (s.config / 'biglinux-microphone/settings.json').exists()
+    s.run('pw-metadata', '-n', 'default', '0', 'default.configured.audio.source',
+          json.dumps({'name': RETIRED_SOURCE}), 'Spa:String:JSON')
+    result = bigsound_sync(s)
+    assert result.returncode == 0, result.stderr
+    entry = every_entry(s)
+    assert entry['graph'] == 'voice' and entry['model'] == 'dfn3', entry
+    chain = ('hpf:Freq', 'gate:Open Threshold', 'eq10:Gain', 'bigloud:limiter')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30 and all(c in s.controls(MONO_MIC) for c in chain),
+             'the DFN3 graph with the whole chain in the mono microphone')
+    assert not any(o['info']['props'].get('node.name') == RETIRED_SOURCE for o in s.node_objects())
+    wait_for(lambda: configured_source(s) is None, f'the default naming {RETIRED_SOURCE} forgotten')
+    s.run('pw-metadata', '-n', 'default', '0', 'default.configured.audio.source',
+          json.dumps({'name': MONO_MIC}), 'Spa:String:JSON')
+    assert bigsound_sync(s).returncode == 0
+    assert configured_source(s) == MONO_MIC, 'a default naming a microphone stays'
+    floor, voice = recorded_levels(s, 'default-user')
+    print(f'Default user: DFN3 in every microphone; noise floor {NOISE_DB} -> {floor:.1f} dBFS, voice {voice:.1f} dBFS; '
+          f'{RETIRED_SOURCE} forgotten as the default')
+    assert floor < NOISE_DB - 20 and abs(voice - VOICE_DB) < 6, (floor, voice)
+
+
+def short_sources(s):
+    """The source names `pactl list short sources` prints, monitors left out."""
+    lines = s.run('pactl', 'list', 'short', 'sources').splitlines()
+    return [line.split('\t')[1] for line in lines if not line.split('\t')[1].endswith('.monitor')]
+
+
+def check_canceller(s):
+    """The echo canceller as the smart filter of the default microphone:
+    pactl lists exactly one source more, the microphone's graph runs in the
+    canceller's converter and not in the microphone's (oracle: their Props),
+    and goes back to the microphone with the canceller gone."""
+    s.run('pactl', 'set-default-source', MONO_MIC)
+    before = short_sources(s)
+    text = microphone_cli(s, 'aec-conf').stdout
+    assert f'filter.smart.target = {{ node.name = "{MONO_MIC}" }}' in text, text
+    args = s.tmp / 'aec.args'
+    args.write_text(text)
+    canceller = s.start([str(s.target / 'biglinux-microphone-pwloader'), 'libpipewire-module-echo-cancel',
+                         str(args)], 'canceller')
+    wait_for(lambda: s.props_of(CANCELLER), 'the canceller')
+    s.assert_no_alsa_path()
+    after = short_sources(s)
+    print(f'Canceller: pactl lists {len(before)} sources without it, {len(after)} with it')
+    assert sorted(after) == sorted(before + [CANCELLER]), (before, after)
+    wait_for(lambda: s.controls(CANCELLER).get(ATTENUATION) == 30, 'the graph in the canceller')
+    wait_for(lambda: s.node_state(MONO_MIC) == 'running' and not any(
+        c.startswith('voice:') for c in s.controls(MONO_MIC)), 'no graph in the captured microphone')
+    assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3'}, s.capturing()
+    assert s.controls(STEREO_MIC).get(ATTENUATION) == 30, 'another microphone keeps its own graph'
+    canceller.terminate()
+    canceller.wait(timeout=10)
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph back in the microphone')
+    assert short_sources(s) == before
+    print('Canceller: the graph moves into echo-cancel-source while it runs and back to the microphone after')
+
+
+def check_filtered_from_capturing(s):
+    """What the AGC and the calibration take for the voice metered through
+    the filters is what capturing tells of the default microphone: the
+    doctor's check and the status the window reads say filtered while the
+    voice graph plays, and not once the filters are off."""
+    s.run('pactl', 'set-default-source', MONO_MIC)
+    line = '[ok ] microphone in use plays the filters'
+    assert line in microphone_cli(s, 'doctor').stdout
+    assert json.loads(microphone_cli(s, 'status').stdout)['mic_running'] is True
+    microphone_cli(s, 'set', 'mic', 'off')
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'original'}, 'the microphone unfiltered')
+    assert json.loads(microphone_cli(s, 'status').stdout)['mic_running'] is False
+    microphone_cli(s, 'set', 'mic', 'on')
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC, {}).get('graph') == 'voice', 'the microphone filtered')
+    print('Filtered: doctor and status read the default microphone as filtered from capturing')
 
 
 def try_lock(path):
@@ -497,12 +615,16 @@ def check_fault_blocks_output(s):
     print('Faults: a mark of big_loud keeps the chain out of the output, listening names it, reset-faults ends it')
 
 
+def canary_counts(s):
+    """The starts of each plugin the canary holds."""
+    state = s.tmp / 'state/wireplumber/bigsound-canary'
+    lines = state.read_text(encoding='utf-8').splitlines()[1:] if state.exists() else []
+    return {label: int(count) for label, count in (line.split('=', 1) for line in lines)}
+
+
 def canary_count(s):
     """The starts of the noise filter the canary holds; 0 for none."""
-    state = s.tmp / 'state/wireplumber/bigsound-canary'
-    text = state.read_text(encoding='utf-8') if state.exists() else ''
-    counts = [line.split('=', 1)[1] for line in text.splitlines() if line.startswith(DFN3_LABEL + '=')]
-    return int(counts[0]) if counts else 0
+    return canary_counts(s).get(DFN3_LABEL, 0)
 
 
 def crash_and_restart(s):
@@ -530,13 +652,16 @@ def check_canary(s):
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter in the mono microphone')
     assert canary_count(s) == 0, 'a start that ran cleanly still counts'
     # WirePlumber saves the mirror a second after the last change: the
-    # file holds the keys the mirror holds, the switch on and no mark.
+    # file holds every entry the mirror holds, the switch on and no mark.
+    # The keys alone match while the file still holds an older value.
     state = s.tmp / f'state/wireplumber/{DEVICES}'
 
     def saved():
         lines = state.read_text(encoding='utf-8').splitlines()[1:]
-        keys = {line.split('=', 1)[0] for line in lines}
-        return keys == set(s.metadata(DEVICES)) and 'microphone=1' in lines
+        entries = dict(line.split('=', 1) for line in lines)
+        return ({key: as_json(value) for key, value in entries.items()}
+                == {key: as_json(value) for key, value in s.metadata(DEVICES).items()}
+                and entries.get(SWITCH) == '1')
     wait_for(saved, 'the mirror saved')
     for count in (1, 2):
         crash_and_restart(s)
@@ -547,8 +672,16 @@ def check_canary(s):
     time.sleep(1)
     assert not s.controls(MONO_MIC), s.controls(MONO_MIC)
     assert (s.capturing() or {}).get(MONO_MIC) == {'graph': 'original', 'fault': DFN3_LABEL}, s.capturing()
-    assert canary_count(s) == 0
-    print('Canary: two crashes within 5 s of the filter starting mark it failed at the next start')
+    # The starts counted the graph's other plugins too: none of them is
+    # left to be marked when the filter comes back.
+    assert not canary_counts(s), canary_counts(s)
+    assert s.cli('reset-faults') == DFN3_LABEL
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter back after reset-faults')
+    time.sleep(1)
+    marks = [key for key in s.metadata(DEVICES) if key.startswith('fault.')]
+    assert not marks, marks
+    print('Canary: two crashes within 5 s of the filter starting mark it failed at the next start; '
+          'reset-faults brings the whole graph back')
 
 
 def silence_wav(seconds):
@@ -572,8 +705,11 @@ def scenario(s):
     check_fault_blocks_microphones(s)
     check_fault_blocks_output(s)
     check_switch_off(s)
+    check_default_user(s)
     check_settings_publish(s)
     check_lock_order(s)
+    check_canceller(s)
+    check_filtered_from_capturing(s)
     # Last: it restarts the session.
     check_canary(s)
     s.assert_no_alsa_path()

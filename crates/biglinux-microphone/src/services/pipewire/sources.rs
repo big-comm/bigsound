@@ -5,7 +5,7 @@
 //! user switch + adjust its volume. PipeWire exposes all three through
 //! `pw-cli ls Node` (enumeration) and `wpctl` (default + volume).
 //!
-//! Our own virtual sources (`mic-biglinux*`, `output-biglinux*`,
+//! Our own virtual sources (`echo-cancel-source`, `output-biglinux*`,
 //! `pw-loopback`) are filtered out — selecting them would create a
 //! routing loop and they're not "the real microphone in use" the user
 //! is choosing from.
@@ -15,9 +15,7 @@ use std::io;
 use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use log::{debug, warn};
 
-use crate::pipeline::{
-    EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, MIC_CAPTURE_NODE_NAME, MIC_NODE_NAME, OUTPUT_NODE_NAME,
-};
+use crate::pipeline::{EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, OUTPUT_NODE_NAME};
 use crate::services::audio_monitor::METER_NODE_NAME;
 
 /// One hardware capture source visible in the PipeWire graph.
@@ -52,13 +50,7 @@ impl Source {
 /// actually recording". The AGC's own analyser belongs in this list for a
 /// sharper reason: if it counted as a consumer it would be its own justification
 /// for staying open, and the microphone would never be released.
-pub(super) const CHAIN_NODES: [&str; 5] = [
-    MIC_CAPTURE_NODE_NAME,
-    MIC_NODE_NAME,
-    EC_CAPTURE_NODE_NAME,
-    EC_SOURCE_NAME,
-    METER_NODE_NAME,
-];
+pub(super) const CHAIN_NODES: [&str; 3] = [EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, METER_NODE_NAME];
 
 /// Dump the graph's links (`pw-link -l`). Empty on failure — callers treat an
 /// unreadable graph as "no consumer", which only ever errs toward doing less.
@@ -78,15 +70,18 @@ pub fn link_dump() -> String {
         .unwrap_or_default()
 }
 
-/// Is an application reading the microphone chain?
+/// Is an application recording from a microphone?
 ///
-/// A consumer is a link *out* of the chain's source ports into a node that is
-/// not itself part of the chain. Decided from a `pw-link -l` dump alone, so the
-/// rule can be tested without a graph.
+/// A consumer is a link *out* of a microphone's ports (an ALSA or Bluetooth
+/// source, as WirePlumber names them, or the echo canceller's) into a node
+/// that is not itself part of the chain. Decided from a `pw-link -l` dump
+/// alone, so the rule can be tested without a graph.
 #[must_use]
 pub fn has_capture_consumer(lines: &[&str]) -> bool {
     lines.iter().enumerate().any(|(index, line)| {
-        let source = line.starts_with(&format!("{MIC_NODE_NAME}:"))
+        let source = ["alsa_input.", "bluez_input."]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
             || line.starts_with(&format!("{EC_SOURCE_NAME}:"));
         source
             && lines
@@ -317,12 +312,10 @@ fn parse_sources(stdout: &str) -> Vec<Source> {
     out
 }
 
-/// Identify nodes the picker must hide: our two virtual filter-chain
-/// endpoints and any pw-loopback monitor port.
+/// Identify nodes the picker must hide: our virtual endpoints and any
+/// pw-loopback monitor port.
 pub(super) fn is_virtual_source(node_name: &str) -> bool {
-    node_name == MIC_NODE_NAME
-        || node_name == MIC_CAPTURE_NODE_NAME
-        || node_name == EC_SOURCE_NAME
+    node_name == EC_SOURCE_NAME
         || node_name == OUTPUT_NODE_NAME
         || node_name.starts_with("input.pw-loopback")
         || node_name.starts_with("output.pw-loopback")
@@ -490,9 +483,6 @@ mod tests {
          \t\tnode.description = \"AKG C44-USB Microphone\"\n\
          \t\tnode.nick = \"AKG C44\"\n\
          \t\tmedia.class = \"Audio/Source\"\n\
-         \tid 88, type PipeWire:Interface:Node/3\n\
-         \t\tnode.name = \"mic-biglinux\"\n\
-         \t\tmedia.class = \"Audio/Source\"\n\
          \tid 89, type PipeWire:Interface:Node/3\n\
          \t\tnode.name = \"echo-cancel-source\"\n\
          \t\tmedia.class = \"Audio/Source\"\n\
@@ -603,14 +593,17 @@ mod tests {
         assert_eq!(parse_volume("Volume:"), None);
     }
 
-    /// Captured from `pw-link -l` on a live session with the chain loaded and
-    /// nothing recording: the hardware feeds the chain's capture side, and the
-    /// chain's source has no outgoing link at all.
+    /// `pw-link -l` with the canceller loaded and nothing recording: the
+    /// microphone feeds the canceller's capture side, and the canceller's
+    /// source has no outgoing link at all.
     const IDLE_GRAPH: &str = "\
 alsa_input.usb-AKG_C44-USB_Microphone-00.analog-stereo:capture_FL
-  |-> mic-biglinux-capture:input_FL
-mic-biglinux-capture:input_FL
+  |-> echo-cancel-capture:input_MONO
+echo-cancel-capture:input_MONO
   |<- alsa_input.usb-AKG_C44-USB_Microphone-00.analog-stereo:capture_FL";
+
+    const MICROPHONE_PORT: &str =
+        "alsa_input.usb-AKG_C44-USB_Microphone-00.analog-stereo:capture_FL";
 
     fn consumer(dump: &str) -> bool {
         has_capture_consumer(&dump.lines().collect::<Vec<_>>())
@@ -624,7 +617,9 @@ mic-biglinux-capture:input_FL
 
     #[test]
     fn an_application_reading_the_chain_is_a_consumer() {
-        let dump = format!("{IDLE_GRAPH}\nmic-biglinux:capture_FL\n  |-> Firefox:input_FL");
+        let dump = format!("{IDLE_GRAPH}\n{MICROPHONE_PORT}\n  |-> Firefox:input_FL");
+        assert!(consumer(&dump));
+        let dump = format!("{IDLE_GRAPH}\n{EC_SOURCE_NAME}:capture_MONO\n  |-> Firefox:input_FL");
         assert!(consumer(&dump));
     }
 
@@ -633,16 +628,13 @@ mic-biglinux-capture:input_FL
         // The AGC releases the microphone when nothing reads the chain. If its
         // meter counted as a reader, enabling it once would pin the mic awake
         // for the rest of the session.
-        let dump =
-            format!("{IDLE_GRAPH}\nmic-biglinux:capture_FL\n  |-> {METER_NODE_NAME}:input_FL");
+        let dump = format!("{IDLE_GRAPH}\n{MICROPHONE_PORT}\n  |-> {METER_NODE_NAME}:input_FL");
         assert!(!consumer(&dump));
     }
 
     #[test]
     fn the_chain_feeding_itself_is_not_a_consumer() {
-        let dump = format!(
-            "{IDLE_GRAPH}\n{EC_SOURCE_NAME}:capture_FL\n  |-> {MIC_CAPTURE_NODE_NAME}:input_FL"
-        );
+        let dump = format!("{MICROPHONE_PORT}\n  |-> {EC_CAPTURE_NODE_NAME}:input_MONO");
         assert!(!consumer(&dump));
     }
     fn graph_fixture() -> Vec<serde_json::Value> {

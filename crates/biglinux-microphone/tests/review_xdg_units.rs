@@ -2,10 +2,6 @@
 fn user_units_resolve_configuration_in_the_process_environment() {
     for (unit, name) in [
         (
-            include_str!("../data/systemd/biglinux-microphone-mic.service"),
-            "mic",
-        ),
-        (
             include_str!("../data/systemd/biglinux-microphone-aec.service"),
             "aec",
         ),
@@ -70,10 +66,6 @@ fn units_run_only_in_sessions_of_people() {
             "reconcile",
         ),
         (
-            include_str!("../data/systemd/biglinux-microphone-mic.service"),
-            "mic",
-        ),
-        (
             include_str!("../data/systemd/biglinux-microphone-aec.service"),
             "aec",
         ),
@@ -88,10 +80,6 @@ fn units_run_only_in_sessions_of_people() {
         (
             include_str!("../data/systemd/biglinux-microphone-route.service"),
             "route",
-        ),
-        (
-            include_str!("../data/systemd/biglinux-microphone-call-source.service"),
-            "call-source",
         ),
     ] {
         let directives: Vec<&str> = unit

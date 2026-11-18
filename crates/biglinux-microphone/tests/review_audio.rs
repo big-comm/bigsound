@@ -1,6 +1,7 @@
 //! Regressions for independently switchable microphone effects.
 use biglinux_microphone::config::{AppSettings, NoiseModel};
-use biglinux_microphone::pipeline::{ai_node_in_mic_chain, mic_controls};
+use biglinux_microphone::pipeline::ai_node_in_mic_chain;
+use biglinux_microphone::pipeline::capture::params;
 
 #[test]
 fn standalone_gate_does_not_reenable_a_disabled_denoiser() {
@@ -12,17 +13,13 @@ fn standalone_gate_does_not_reenable_a_disabled_denoiser() {
                 settings.noise_reduction.enabled = denoise;
                 settings.gate.enabled = gate;
                 assert_eq!(ai_node_in_mic_chain(&settings), denoise);
-                let controls = mic_controls(&settings);
-                let value = |key: &str| controls.iter().find(|(k, _)| k == key).unwrap().1;
+                let controls = params(&settings);
                 assert_eq!(
-                    value("ai:Attenuation Limit (dB)") > 0.0,
+                    controls["voice:Attenuation Limit (dB)"] > 0.0,
                     denoise,
                     "{model:?}"
                 );
-                assert_eq!(
-                    value("gate:Output select (-1 = key listen, 0 = gate, 1 = bypass)"),
-                    if gate { 0.0 } else { 1.0 }
-                );
+                assert_eq!(controls["gate:Open Threshold"] > 0.0, gate);
             }
         }
     }

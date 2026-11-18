@@ -262,13 +262,12 @@ com processos e ajustes próprios:
                         output-filter, contrato 1)
                                   │ ~/.config/biglinux-microphone
                                   │   settings.json, *.args
-                                  ▼
+                                  ├──► capture e microphone em bigsound-devices
+                                  ▼    (o filtro dentro de cada microfone)
           systemctl --user start/stop das unidades do filtro
                                   │
      biglinux-microphone-pwloader (um processo por módulo do PipeWire)
-       -mic: filter-chain do microfone (mic-biglinux)
        -aec: echo-cancel          -output: filter-chain de output-biglinux
-       -call-source: loopback estável, só quando ligado à mão
      biglinux-microphone-cli agc (-agc) e watch-route (-route), sob pedido
 
  WirePlumber + biglinux/echo-cancel-routing.lua
@@ -281,16 +280,22 @@ com processos e ajustes próprios:
   (`ConditionUser=!@system`). O comando compara os ajustes salvos com o
   grafo e inicia ou para as outras unidades; com tudo desligado, nada do
   filtro fica rodando. Uma mudança feita pela janela, pelo applet ou pelo
-  `biglinux-microphone-cli set` se aplica no mesmo comando.
+  `biglinux-microphone-cli set` se aplica no mesmo comando, que depois
+  publica as entradas dos microfones (veja "O filtro dentro dos
+  microfones").
 - **Cada cadeia roda num `biglinux-microphone-pwloader`**, um cliente do
-  PipeWire que carrega um módulo (`filter-chain`, `echo-cancel`,
-  `loopback`) com os argumentos que o comando escreveu em
+  PipeWire que carrega um módulo (`filter-chain`, `echo-cancel`) com os
+  argumentos que o comando escreveu em
   `~/.config/biglinux-microphone`. Um plugin que falha derruba só a sua
   unidade, e o `StartLimitBurst` dela segura um laço de reinícios.
-- **A política do WirePlumber** liga a captura da cadeia ao
-  `echo-cancel-source` enquanto ele existe e ao microfone escolhido no resto
-  do tempo, prende a referência do cancelador a uma saída física e não deixa
-  o filtro de saída `output-biglinux` virar a saída padrão.
+- **A política do WirePlumber** liga a captura do cancelador ao microfone
+  de que o `echo-cancel-source` é o filtro inteligente
+  (`filter.smart.target`, que o comando escreve com o microfone escolhido),
+  prende a referência do cancelador a uma saída física e não deixa o filtro
+  de saída `output-biglinux` virar a saída padrão. Enquanto o cancelador
+  roda, quem grava desse microfone grava do `echo-cancel-source`, e o
+  `processing.lua` põe o grafo do microfone no conversor dele, depois do
+  cancelamento: um grafo por microfone, num nó só.
 - **A janela Filtrar ruídos** é Python com GTK4 e libadwaita, instalada em
   `/usr/lib/biglinux-microphone` fora do `site-packages` da versão do
   Python, e lê e muda tudo pelo `biglinux-microphone-cli`. A janela e o
@@ -350,6 +355,14 @@ novo. O `bigsound sync` as publica de novo a cada início do WirePlumber. O
 `biglinux-microphone` depende do `bigsound-core`, que nunca depende dele de
 volta; o `bigsound-cli` chega ao renderizador por ele. Por enquanto todo
 microfone recebe as configurações globais, na entrada `capture`.
+
+Sem `settings.json`, as configurações padrão valem: o filtro DFN3 liga em
+todo microfone, também para quem nunca teve o pacote do filtro. Com a
+redução de ruído e os outros efeitos desligados, a entrada `capture` diz
+`original` e nenhum grafo carrega. A antiga fonte `mic-biglinux` não existe
+mais: o `bigsound sync` apaga o microfone padrão escolhido que ainda a
+nomeie, e o filtro de cada microfone e o AGC dizem se a voz está filtrada
+pelo `capturing`.
 
 Um microfone num perfil pro-audio fica sem grafo (`bigsound.capture-rules`).
 Com a chave desligada, o script não mexe no conversor de nenhum microfone, a

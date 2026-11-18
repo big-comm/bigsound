@@ -1,25 +1,21 @@
 -- Filter noise
 --
 -- Keep libpipewire-module-echo-cancel's capture stream connected to the
--- currently selected physical microphone. The public smart filter
--- (`mic-biglinux`) must not be considered as an upstream target here,
--- otherwise the AEC captures the already-filtered virtual mic and the
--- echo path is never subtracted.
+-- physical microphone its `echo-cancel-source` is the smart filter of
+-- (its filter.smart.target, which the microphone app writes), else the
+-- currently selected one. The canceller's own source must not be taken as
+-- an upstream target here, otherwise the AEC captures itself and the echo
+-- path is never subtracted.
 
 lutils = require ("linking-utils")
 log = Log.open_topic ("s-biglinux-aec")
 
 local EC_CAPTURE_NODE_NAME = "echo-cancel-capture"
-local MIC_CAPTURE_NODE_NAME = "mic-biglinux-capture"
 local EC_SOURCE_NAME = "echo-cancel-source"
 local EC_SINK_NODE_NAME = "echo-cancel-sink"
 local JAMESDSP_SINK_NAME = "jamesdsp_sink"
 
 local VIRTUAL_SOURCE_NAMES = {
-  ["mic-biglinux"] = true,
-  ["biglinux-call-source"] = true,
-  ["biglinux-call-source-capture"] = true,
-  ["mic-biglinux-capture"] = true,
   ["echo-cancel-source"] = true,
   ["echo-cancel-capture"] = true,
   ["echo-cancel-reference"] = true,
@@ -287,14 +283,37 @@ local function best_real_source (om)
   return best
 end
 
+-- The physical microphone `echo-cancel-source` is the smart filter of; nil
+-- while it names none.
+local function smart_target_source (om)
+  local canceller = lookup_node_by_name (om, EC_SOURCE_NAME)
+  local text = canceller and canceller.properties ["filter.smart.target"]
+  if text == nil then
+    return nil
+  end
+  local ok, target = pcall (function ()
+    return Json.Raw (text):parse ()
+  end)
+  if ok and type (target) == "table" then
+    return lookup_real_source_by_name (om, target ["node.name"])
+  end
+  return nil
+end
+
 local function selected_real_source (source, om)
+  -- The canceller records the microphone whose recorders it takes.
+  local target = smart_target_source (om)
+  if target then
+    return target
+  end
+
   local metadata = metadata_object (source, "default")
 
   -- `wpctl set-default` writes default.configured.audio.source; prefer
   -- that so the selected physical mic wins even if another virtual
   -- source has a higher session priority.
   local configured_name = json_name (metadata, "default.configured.audio.source")
-  local target = lookup_real_source_by_name (om, configured_name)
+  target = lookup_real_source_by_name (om, configured_name)
   if target then
     return target
   end
@@ -361,7 +380,7 @@ SimpleEventHook {
     end
 
     -- Prevent `linking/get-filter-from-target` from replacing this
-    -- physical source with the targetless `mic-biglinux` smart filter.
+    -- physical source with the smart filter of it, the canceller itself.
     si_flags.has_defined_target = true
     si_flags.has_node_defined_target = false
     si_flags.can_passthrough = can_passthrough
@@ -369,51 +388,6 @@ SimpleEventHook {
     log:info (si,
       "routing echo cancel capture to "
       .. tostring (target.properties ["node.name"]))
-  end
-}:register ()
-
--- Feed the microphone filter from the canceller while the canceller runs.
--- Starting or stopping echo cancellation adds or removes
--- `echo-cancel-source`; the rescan that follows moves only this capture link,
--- so `mic-biglinux` and the applications recording from it are left alone.
--- Without the canceller the smart-filter policy links the default source.
-SimpleEventHook {
-  name = "biglinux/mic-capture-target",
-  after = "linking/find-defined-target",
-  before = {
-    "linking/find-filter-target",
-    "linking/find-default-target",
-    "linking/find-best-target",
-    "linking/prepare-link",
-  },
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "=", "select-target" },
-    },
-  },
-  execute = function (event)
-    local source, om, si, si_props, si_flags, target =
-        lutils:unwrap_select_target_event (event)
-
-    if target or si_props ["node.name"] ~= MIC_CAPTURE_NODE_NAME then
-      return
-    end
-
-    local canceller = lookup_node_by_name (om, EC_SOURCE_NAME)
-    if canceller == nil or not lutils.canLink (si_props, canceller) then
-      return
-    end
-
-    local passthrough_compatible, can_passthrough =
-        lutils.checkPassthroughCompatibility (si, canceller)
-    if not passthrough_compatible then
-      return
-    end
-
-    si_flags.has_defined_target = true
-    si_flags.can_passthrough = can_passthrough
-    event:set_data ("target", canceller)
-    log:info (si, "routing microphone filter capture to " .. EC_SOURCE_NAME)
   end
 }:register ()
 

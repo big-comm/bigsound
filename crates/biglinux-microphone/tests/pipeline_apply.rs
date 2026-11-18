@@ -13,7 +13,7 @@ use biglinux_microphone::config::{
     NoiseReductionConfig, OutputFilterSettings, StereoConfig,
 };
 use biglinux_microphone::pipeline::{
-    ECHO_CANCEL_CONF_FILE, MIC_CONF_FILE, MIC_NODE_NAME, apply_to_dir, mic_chain_wanted,
+    ECHO_CANCEL_CONF_FILE, OUTPUT_CONF_FILE, apply_to_dir, mic_chain_wanted,
 };
 use std::fs::read_to_string;
 use tempfile::tempdir;
@@ -53,37 +53,28 @@ fn fully_off() -> AppSettings {
     }
 }
 
+/// The microphone's filters run in its own converter: no loader arguments
+/// are written for them, whatever the settings ask.
 #[test]
-fn enabling_only_noise_reduction_writes_mic_conf_with_smart_filter() {
+fn noise_reduction_writes_no_loader_chain() {
     let dir = tempdir().unwrap();
     let args = args_dir(&dir);
 
     let mut s = fully_off();
     s.noise_reduction.enabled = true;
-    // No-AEC path: WirePlumber's smart-filter policy inserts
-    // mic-biglinux between every default-following recording app and
-    // the user's hardware mic. The visible default stays the hw mic in
-    // KDE / pavucontrol — only the captured audio gets filtered. AEC
-    // defaults to on, so flip it off here to exercise the smart-filter
-    // branch.
     s.echo_cancel.enabled = false;
     assert!(mic_chain_wanted(&s));
 
-    apply_to_dir(&s, &args).unwrap();
+    apply_to_dir(&s, &args, None).unwrap();
 
-    let conf = read_to_string(args.join(MIC_CONF_FILE)).unwrap();
-    assert!(conf.contains(&format!("node.name = \"{MIC_NODE_NAME}\"")));
-    assert!(conf.contains("filter.smart = true"));
-    assert!(conf.contains("filter.smart.name = \"big.filter-microphone\""));
+    let written: Vec<String> = std::fs::read_dir(&args)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
     assert!(
-        !conf.contains("filter.smart.target ="),
-        "no target pin: smart filter must follow whichever source the user picks as default",
+        !written.iter().any(|name| name.starts_with("mic")),
+        "{written:?}"
     );
-    assert!(
-        !conf.contains("filter.smart.before"),
-        "no EC cascade when AEC is off",
-    );
-    assert!(conf.contains("\"Attenuation Limit (dB)\" = 30.0"));
 }
 
 #[test]
@@ -102,7 +93,7 @@ fn echo_cancel_conf_is_written_into_args_dir_and_removed_when_disabled() {
         },
         ..AppSettings::default()
     };
-    apply_to_dir(&on, &args).unwrap();
+    apply_to_dir(&on, &args, Some("alsa_input.usb-mic.mono")).unwrap();
 
     let aec_path = args.join(ECHO_CANCEL_CONF_FILE);
     assert!(
@@ -121,6 +112,8 @@ fn echo_cancel_conf_is_written_into_args_dir_and_removed_when_disabled() {
     assert!(!body.contains("context.properties"));
     // Engine pinned to GTCRN above; default is Auto (CPU-resolved).
     assert!(body.contains("aec/libspa-aec-gtcrn"));
+    // The smart filter of the microphone it captures.
+    assert!(body.contains("filter.smart.target = { node.name = \"alsa_input.usb-mic.mono\" }"));
 
     let off = AppSettings {
         echo_cancel: EchoCancelConfig {
@@ -129,7 +122,7 @@ fn echo_cancel_conf_is_written_into_args_dir_and_removed_when_disabled() {
         },
         ..AppSettings::default()
     };
-    apply_to_dir(&off, &args).unwrap();
+    apply_to_dir(&off, &args, None).unwrap();
     assert!(
         !aec_path.exists(),
         "AEC args body must be removed when the toggle goes off"
@@ -142,10 +135,10 @@ fn round_trip_through_disk_produces_identical_conf() {
     let args = args_dir(&dir);
 
     let s = AppSettings::default();
-    apply_to_dir(&s, &args).unwrap();
-    let first = read_to_string(args.join(MIC_CONF_FILE)).unwrap();
+    apply_to_dir(&s, &args, None).unwrap();
+    let first = read_to_string(args.join(OUTPUT_CONF_FILE)).unwrap();
 
-    apply_to_dir(&s, &args).unwrap();
-    let second = read_to_string(args.join(MIC_CONF_FILE)).unwrap();
+    apply_to_dir(&s, &args, None).unwrap();
+    let second = read_to_string(args.join(OUTPUT_CONF_FILE)).unwrap();
     assert_eq!(first, second);
 }

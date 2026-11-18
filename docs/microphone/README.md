@@ -29,7 +29,6 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
 ### Voice enhancement
 - **Dual mono** — stereo duplication of the cleaned voice
 - **Radio voice** — broadcast-style compression
-- **Voice changer** — pitch slider with Deep / Lower / Natural / Higher / Chipmunk marks
 
 ### Voice cleanup for the sound you hear
 - Cleans the programs and browser tabs chosen in BigSound, through the
@@ -42,11 +41,13 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
 - **Spectrum analyzer** — 30 visual bands, bounded updates and an accessible level reading
 - **Headphone monitor** — hear the processed signal with adjustable delay
 - **Live parameter updates** — switching an effect or moving a slider changes
-  the running chain's controls, so a call keeps its microphone; only a new
-  denoiser model, the voice changer or the voice gate switch reload the chain
+  the controls of the graph inside the microphone, so a call keeps its
+  microphone; a new denoiser model loads that model's graph, and the voice
+  gate switch takes effect at the next recording
 
 ### User experience
-- **Smart-filter routing** — `filter.smart = true`, no virtual device juggling
+- **No virtual device** — the filters run inside each microphone, which stays
+  the device programs record from
 - **Plasma 6 applet** — toggle the microphone filter from the system tray with
   bidirectional sync against the GTK window
 - **Persistent settings** — `serde`-backed JSON, atomic writes

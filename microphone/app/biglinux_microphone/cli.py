@@ -311,9 +311,7 @@ def _source_rows() -> list[dict]:
 # Keep in lockstep with services::pipewire::sources::is_virtual_source in the
 # Rust backend: the picker must hide monitors and every one of our own virtual
 # endpoints, not just some, or a person can select a node that loops back.
-_HIDDEN_SOURCE_NAMES = frozenset(
-    {"mic-biglinux", "mic-biglinux-capture", "echo-cancel-source", "output-biglinux"}
-)
+_HIDDEN_SOURCE_NAMES = frozenset({"echo-cancel-source", "output-biglinux"})
 
 
 def _is_virtual_source(name: str) -> bool:

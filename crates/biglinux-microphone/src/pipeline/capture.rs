@@ -29,7 +29,7 @@ use bigsound_core::metadata::{
 };
 use serde_json::{Value, json};
 
-use crate::config::{AppSettings, CompressorConfig, EQ_BANDS_HZ, GainSafety, GateConfig};
+use crate::config::{AppSettings, CompressorConfig, EQ_BANDS_HZ, EchoMode, GainSafety, GateConfig};
 
 /// The graph of BigSound's filters, in an entry's `graph`.
 pub const VOICE_GRAPH: &str = "voice";
@@ -51,6 +51,70 @@ pub fn filter_wanted(settings: &AppSettings) -> bool {
             || settings.hpf.enabled
             || settings.equalizer.shapes_anything()
             || settings.compressor.enabled)
+}
+
+/// Whether `settings` ask for any microphone processing: a filter of the
+/// graph, or the echo canceller.
+#[must_use]
+pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
+    filter_wanted(settings) || (!settings.mic_bypass && settings.echo_cancel.enabled)
+}
+
+/// Tear down every microphone setting in one go, for the master switch and
+/// the Plasma applet's `toggle-mic`: echo cancellation goes by its mode,
+/// which `services::echo::settle` derives the flag from.
+pub fn cascade_mic_off(settings: &mut AppSettings) {
+    settings.noise_reduction.enabled = false;
+    settings.echo_cancel.mode = EchoMode::Never;
+    settings.echo_cancel.enabled = false;
+    settings.gate.enabled = false;
+    settings.hpf.enabled = false;
+    settings.stereo.enabled = false;
+    settings.equalizer.enabled = false;
+    settings.compressor.enabled = false;
+}
+
+/// True when the denoiser attenuates. The node itself is in every graph.
+#[must_use]
+pub fn ai_node_in_mic_chain(settings: &AppSettings) -> bool {
+    !settings.mic_bypass && settings.noise_reduction.enabled
+}
+
+/// Voice gate depth while noise reduction is off: the plugin builds its gate
+/// only when the depth is above 0 as it starts, so a gate the person switched
+/// on stays built at a depth nobody hears.
+const VOICE_GATE_IDLE_DB: f64 = 0.01;
+
+/// The denoiser's `Min SNR gate (dB)`: the quiet-pauses value alone, capped
+/// at -20 dB while the echo canceller runs upstream, where the harder gate
+/// only over-suppresses double-talk (review AEC-01 / VOICE-01).
+fn min_snr_gate_db(settings: &AppSettings) -> f64 {
+    let standalone = settings.noise_reduction.min_snr_gate_db();
+    if settings.echo_cancel.enabled {
+        standalone.min(-20.0)
+    } else {
+        standalone
+    }
+}
+
+/// The selected denoiser's controls; off, it attenuates by 0 dB with its
+/// voice gate open, which passes the input through.
+fn denoiser_controls(settings: &AppSettings) -> Vec<(&'static str, f64)> {
+    let nr = &settings.noise_reduction;
+    let on = ai_node_in_mic_chain(settings);
+    let atten_db = if on {
+        nr.model.attenuation_db(nr.strength)
+    } else {
+        0.0
+    };
+    nr.attenuation_controls(atten_db, min_snr_gate_db(settings))
+        .into_iter()
+        .chain(nr.voice_gate_controls())
+        .map(|(control, value)| match control {
+            "Voice gate depth (dB)" if !on && value > 0.0 => (control, VOICE_GATE_IDLE_DB),
+            _ => (control, value),
+        })
+        .collect()
 }
 
 /// The entry every microphone without one of its own plays: `original`
@@ -115,7 +179,7 @@ pub fn params(settings: &AppSettings) -> BTreeMap<String, f64> {
     for node in ["hpf_pre", "hpf"] {
         put(node, &[("Freq", hpf), ("Q", HPF_Q)]);
     }
-    put("voice", &super::mic::denoiser_controls(settings));
+    put("voice", &denoiser_controls(settings));
     put("gate", &gate_controls(settings.gate));
     let gains = if settings.equalizer.enabled {
         settings.equalizer.effective_bands()

@@ -289,3 +289,71 @@ fn controls(text: &str) -> BTreeMap<String, f64> {
     }
     found
 }
+
+/// With the canceller upstream the denoiser's gate is capped at -20 dB,
+/// gentler, so it stops over-suppressing double-talk.
+#[test]
+fn snr_gate_is_gentler_with_the_canceller() {
+    let mut settings = AppSettings::default();
+    settings.echo_cancel.enabled = false;
+    let standalone = params(&settings)["voice:Min SNR gate (dB)"];
+    assert_eq!(standalone, settings.noise_reduction.min_snr_gate_db());
+    settings.echo_cancel.enabled = true;
+    let with_canceller = params(&settings)["voice:Min SNR gate (dB)"];
+    assert!(with_canceller <= -20.0 && with_canceller <= standalone);
+}
+
+/// The master switch clears every reason for microphone processing, the
+/// canceller's mode included; each effect alone asks for the graph again.
+#[test]
+fn master_switch_and_each_effect() {
+    let mut settings = AppSettings::default();
+    assert!(mic_chain_wanted(&settings));
+    cascade_mic_off(&mut settings);
+    assert!(!mic_chain_wanted(&settings) && !filter_wanted(&settings));
+    assert_eq!(settings.echo_cancel.mode, EchoMode::Never);
+    let setters: [(&str, fn(&mut AppSettings)); 5] = [
+        ("noise_reduction", |s| s.noise_reduction.enabled = true),
+        ("gate", |s| s.gate.enabled = true),
+        ("hpf", |s| s.hpf.enabled = true),
+        ("equalizer", |s| {
+            s.equalizer.enabled = true;
+            s.equalizer.bands[6] = 3.0;
+        }),
+        ("compressor", |s| s.compressor.enabled = true),
+    ];
+    for (name, enable) in setters {
+        let mut s = settings.clone();
+        enable(&mut s);
+        assert!(filter_wanted(&s), "{name} alone asks for the graph");
+    }
+    let mut flat = settings.clone();
+    flat.equalizer.enabled = true;
+    flat.equalizer.bands = vec![0.0; crate::config::EQ_BAND_COUNT];
+    assert!(!filter_wanted(&flat), "a flat equalizer shapes nothing");
+}
+
+/// Explicit bands win over the preset's name; without ten bands the named
+/// preset's (voice_boost holds +20 and -10 dB) are played.
+#[test]
+fn equalizer_bands_then_preset() {
+    let mut settings = AppSettings::default();
+    settings.equalizer.enabled = true;
+    settings.equalizer.preset = "voice_boost".into();
+    settings.equalizer.bands = vec![0.0; crate::config::EQ_BAND_COUNT];
+    settings.equalizer.bands[2] = 7.0;
+    let gains = |s: &AppSettings| -> Vec<f64> {
+        (1..=10)
+            .map(|band| params(s)[&format!("eq{band}:Gain")])
+            .collect()
+    };
+    let explicit = gains(&settings);
+    assert_eq!(explicit[2], 7.0);
+    assert!(!explicit.contains(&20.0));
+    settings.equalizer.bands.clear();
+    let preset = gains(&settings);
+    assert!(
+        preset.contains(&20.0) && preset.contains(&-10.0),
+        "{preset:?}"
+    );
+}

@@ -44,7 +44,6 @@ fn help_subcommand_lists_known_commands() {
     let text = String::from_utf8_lossy(&out.stdout);
     for cmd in [
         "settings",
-        "mic-conf",
         "output-conf",
         "aec-conf",
         "apply",
@@ -156,25 +155,15 @@ fn output_filter_contract_reads_without_a_session() {
     assert!(!run(&["get", "model"], dir.path()).status.success());
 }
 
+/// The microphone's filters run in its own converter: no loader chain is
+/// printed for them, and BigSound's mirror holds what they play.
 #[test]
-fn mic_conf_prints_module_args_body() {
-    // The mic conf is now a bare `{ ... }` module args body fed to
-    // `libpipewire-module-filter-chain` by `biglinux-microphone-pwloader`
-    // — no `context.modules` wrapper, no comment header. It exposes
-    // mic-biglinux as the public smart filter and leaves its capture
-    // target to the WirePlumber policy.
+fn mic_conf_is_gone() {
     let dir = tempdir().unwrap();
     let out = run(&["mic-conf"], dir.path());
-    assert!(out.status.success());
-    let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.trim_start().starts_with('{'));
-    assert!(text.trim_end().ends_with('}'));
-    assert!(!text.contains("context.modules"));
-    assert!(!text.contains("libpipewire-module-filter-chain"));
-    assert!(text.contains("filter.smart.name = \"big.filter-microphone\""));
-    assert!(!text.contains("target.object"));
-    assert!(!text.contains("filter.smart.before = [ \"big.aec\" ]"));
-    assert!(text.contains("mic-biglinux"));
+    assert!(!out.status.success());
+    let help = String::from_utf8_lossy(&run(&["help"], dir.path()).stdout).into_owned();
+    assert!(!help.contains("mic-conf") && !help.contains("voice-changer"));
 }
 
 #[test]

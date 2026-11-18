@@ -280,10 +280,20 @@ fn real_source(node: &Value) -> bool {
         )
         && !name.is_empty()
         && !name.ends_with(".monitor")
-        && !matches!(name, "mic-biglinux" | "echo-cancel-source")
+        && name != crate::pipeline::EC_SOURCE_NAME
         && p["node.virtual"] != true
         && p["node.virtual"] != "true"
         && p["node.link-group"].is_null()
+}
+
+/// The `node.name` of the microphone in use in `graph`, a `pw-dump`: the
+/// one the echo canceller captures, as the packaged Lua selector picks it.
+#[must_use]
+pub fn selected_source_name(graph: &[Value]) -> Option<String> {
+    let graph: Vec<&Value> = graph.iter().collect();
+    selected_source(&graph)?["info"]["props"]["node.name"]
+        .as_str()
+        .map(str::to_owned)
 }
 
 fn selected_source<'a>(graph: &[&'a Value]) -> Option<&'a Value> {

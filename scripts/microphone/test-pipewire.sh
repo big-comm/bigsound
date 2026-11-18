@@ -35,5 +35,5 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8
 # covers an unexpected hang in a native module. It does not touch user services.
 timeout --kill-after=5s 120s dbus-run-session -- \
     cargo test "${features[@]}" --locked -p biglinux-microphone --test pipewire_runtime \
-    -- --ignored --exact generated_graphs_load_and_recover_independently \
+    -- --ignored --exact generated_graphs_load_and_recover \
     --nocapture --test-threads=1

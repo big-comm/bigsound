@@ -201,7 +201,9 @@ fn echo_cancel_policy_targets_only_physical_sources() {
         read_to_string("data/wireplumber/scripts/biglinux/echo-cancel-routing.lua").unwrap();
 
     assert!(script.contains("local EC_CAPTURE_NODE_NAME = \"echo-cancel-capture\""));
-    assert!(script.contains("[\"mic-biglinux\"] = true"));
+    assert!(!script.contains("mic-biglinux"));
+    // The canceller records the microphone it is the smart filter of.
+    assert!(script.contains("filter.smart.target"));
     assert!(script.contains("[\"echo-cancel-source\"] = true"));
     assert!(script.contains("default.configured.audio.source"));
     assert!(script.contains("default.audio.source"));

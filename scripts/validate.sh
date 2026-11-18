@@ -23,6 +23,7 @@ if command -v shellcheck >/dev/null; then
 else
     echo 'ShellCheck skipped: install shellcheck for the full shell lint gate.' >&2
 fi
+scripts/test-install.sh | tee "$evidence_dir/install.txt"
 msgfmt --check -o "$evidence_dir/pt_BR.mo" crates/gtk-app/po/pt_BR.po
 # The microphone window and applet keep their own domain: every catalog is
 # checked alone, the reviewed ones in LINGUAS against the sources too.
