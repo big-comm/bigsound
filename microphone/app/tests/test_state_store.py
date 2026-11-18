@@ -278,14 +278,15 @@ def test_capture_follows_the_effective_chain_and_never_falls_back():
         },
         loaded=True,
     )
-    assert snapshot.capture_target == "mic-biglinux"
-    assert snapshot.capture_identity == ("hardware", "18", "42")
+    # The filters run inside the microphone: recording it is recording them.
+    assert snapshot.capture_target == "hardware"
+    assert snapshot.capture_identity == ("hardware", "18")
     assert snapshot.model == 11
     changed = replace(
         snapshot, current_source="other", sources=[{"name": "other", "serial": "19"}]
     )
-    assert changed.capture_target == snapshot.capture_target
-    assert changed.capture_identity != snapshot.capture_identity
+    assert changed.capture_target == "other"
+    assert changed.capture_identity == ("other", "19")
     for runtime in (
         {"audio_available": False},
         {"audio_available": True, "mic_enabled": True, "mic_running": False},
@@ -303,7 +304,6 @@ def test_capture_follows_the_effective_chain_and_never_falls_back():
     assert bypassed.capture_target == "hardware" and bypassed.capture_identity == (
         "hardware",
         "18",
-        "",
     )
     removed = replace(snapshot, current_source="")
     assert not removed.ready
@@ -333,7 +333,7 @@ def test_source_list_keeps_device_state_and_separates_virtual_inputs(monkeypatch
             "properties": {"node.virtual": "true"},
         },
         {"name": "unusual-loopback", "properties": {"device.class": "monitor"}},
-        {"name": "mic-biglinux", "properties": {}},
+        {"name": "echo-cancel-source", "properties": {}},
     ]
     monkeypatch.setattr(cli, "_pactl", lambda: "pactl")
     monkeypatch.setattr(

@@ -15,14 +15,13 @@ use std::io;
 pub use cards::recover_capture;
 pub use live::{LiveOutcome, apply_live};
 pub(crate) use live::{
-    UpdateTargets, apply_live_to_graph, graph_snapshot, live_control, mic_params, node_transport,
+    UpdateTargets, apply_live_to_graph, graph_snapshot, live_control, node_transport,
     output_params, unknown_controls_for,
 };
 pub use module::{
-    AEC_UNIT, AGC_UNIT, MIC_UNIT, OUTPUT_UNIT, ROUTE_UNIT, reload_output_service,
-    restart_aec_service, restart_mic_service, restart_output_service, set_unit_running,
-    start_aec_service, start_mic_service, start_output_service, stop_aec_service, stop_mic_service,
-    stop_output_service,
+    AEC_UNIT, AGC_UNIT, OUTPUT_UNIT, ROUTE_UNIT, reload_output_service, restart_aec_service,
+    restart_output_service, set_unit_running, start_aec_service, start_output_service,
+    stop_aec_service, stop_output_service,
 };
 pub use sources::{
     Source, chain_has_consumer, has_capture_consumer, link_dump, preview_quantum,

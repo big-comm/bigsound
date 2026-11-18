@@ -11,7 +11,7 @@ use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
     choice_entry, entry_key, Caps, Capturing, Entries, Listening, ORIGINAL_GRAPH,
 };
-use crate::profiles::{changes_from, load_profiles, Target};
+use crate::profiles::{changes_from, load_profiles, Profile, Target};
 use crate::state_files::Files;
 use crate::{faults, heads, Error};
 use std::collections::{BTreeMap, HashMap};
@@ -191,6 +191,38 @@ fn head_models(sofas: &[heads::Sofa]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The profile the device in use plays, with every control, and whether
+/// the person chose it; the BigSound profile while no device is in use.
+fn profile_in_use(
+    files: &Files,
+    profiles: &Profiles,
+    listening: Option<&Listening>,
+) -> Result<(Profile, bool), Error> {
+    if let Some(now) = playing_now(files, profiles, listening) {
+        return Ok((now.profile, now.chosen));
+    }
+    let bigsound = Target::Caixas.bundled_profile();
+    let mut profile = profiles
+        .get(bigsound)
+        .cloned()
+        .ok_or_else(|| Error::Failed(format!("not even the {bigsound} profile is installed")))?;
+    profile.params = with_defaults(&profile.params);
+    Ok((profile, false))
+}
+
+/// Every profile's name, then the user presets' names, each sorted.
+fn profile_names(profiles: &Profiles) -> (Vec<String>, Vec<String>) {
+    let mut names: Vec<String> = profiles.keys().cloned().collect();
+    names.sort();
+    let mut presets: Vec<String> = profiles
+        .values()
+        .filter(|profile| profile.preset.is_some())
+        .map(|profile| profile.name.clone())
+        .collect();
+    presets.sort();
+    (names, presets)
+}
+
 impl State {
     /// The state `reading` and `sink`, the node of the device in use, give.
     ///
@@ -201,31 +233,13 @@ impl State {
         let files = &reading.files;
         let profiles = &reading.profiles;
         let listening = reading.listening();
-        let now = playing_now(files, profiles, listening.as_ref());
-        let (profile, chosen) = match now {
-            Some(now) => (now.profile, now.chosen),
-            None => {
-                let bigsound = Target::Caixas.bundled_profile();
-                let mut profile = profiles.get(bigsound).cloned().ok_or_else(|| {
-                    Error::Failed(format!("not even the {bigsound} profile is installed"))
-                })?;
-                profile.params = with_defaults(&profile.params);
-                (profile, false)
-            }
-        };
+        let (profile, chosen) = profile_in_use(files, profiles, listening.as_ref())?;
         let profile_modified = profiles.get(&profile.name).is_some_and(|base| {
             !changes_from(&profile.params, base).is_empty() || profile.hrtf.model != base.hrtf.model
         });
         let mut parameters = profile.params.clone();
         parameters.insert(DEPTH.to_string(), depth(&parameters));
-        let mut names: Vec<String> = profiles.keys().cloned().collect();
-        names.sort();
-        let mut presets: Vec<String> = profiles
-            .values()
-            .filter(|profile| profile.preset.is_some())
-            .map(|profile| profile.name.clone())
-            .collect();
-        presets.sort();
+        let (names, presets) = profile_names(profiles);
         let mut state = State {
             enabled: files.enabled,
             failed_modules: faults::modules(&reading.faults),

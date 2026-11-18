@@ -27,6 +27,9 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// How long [`Sound::publish`] waits for the graph to show its writes.
 const ECHO_WAIT: Duration = Duration::from_secs(1);
 
+/// The session manager's metadata of the default devices.
+const DEFAULT: &str = "default";
+
 /// How long a reading of a metadata object waits for WirePlumber, which
 /// owns it and answers once the work each change starts there lets it.
 const OWNER_WAIT: Duration = Duration::from_secs(5);
@@ -192,21 +195,25 @@ impl Sound {
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.change_with(change, |_| Vec::new())
+        self.change_with(change, |_| Ok(Vec::new()))
     }
 
-    /// Write into the `bigsound-devices` mirror the keys no file renders,
-    /// such as the plugins' fault marks (see [`crate::faults`]): what
-    /// `writes` returns for the mirror's entries now, each `(key, value)`,
-    /// a `None` value removing the key. They go with the files' rendering,
-    /// under their lock, as [`Sound::change`] publishes it.
+    /// Write into the `bigsound-devices` mirror the keys no file of
+    /// BigSound's renders, such as the plugins' fault marks (see
+    /// [`crate::faults`]) and the microphones' entries the microphone app
+    /// renders from its settings: what `writes` returns for the mirror's
+    /// entries now, each `(key, value)`, a `None` value removing the key.
+    /// They go with the files' rendering, under their lock, as
+    /// [`Sound::change`] publishes it; whatever `writes` reads is read
+    /// under that lock too, so the last publisher read the newest file.
     ///
     /// # Errors
     ///
-    /// Those of [`write()`].
+    /// Those of [`write()`], and what `writes` returns: nothing is
+    /// published then.
     pub fn change_mirror(
         &mut self,
-        writes: impl FnOnce(&Entries) -> Vec<(String, Option<String>)>,
+        writes: impl FnOnce(&Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<(), Error> {
         self.change_with(|_, _, _| Ok(()), writes)
     }
@@ -216,7 +223,7 @@ impl Sound {
     fn change_with<T>(
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
-        extra: impl FnOnce(&Entries) -> Vec<(String, Option<String>)>,
+        extra: impl FnOnce(&Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<T, Error> {
         let runtime = self.runtime.clone();
         #[expect(
@@ -227,7 +234,7 @@ impl Sound {
             |files| change(files, &load_profiles(), runtime.as_ref()),
             |files| {
                 let written = self.entries_now(DEVICES)?;
-                let mut writes = extra(&written);
+                let mut writes = extra(&written)?;
                 // The profiles read again: a preset the change wrote is one.
                 writes.extend(mirror_writes(&written, files, &load_profiles(), playable));
                 self.publish(DEVICES, &writes).map(drop)
@@ -257,6 +264,25 @@ impl Sound {
         }
         self.runtime = Some(self.publish(METADATA, writes)?);
         Ok(())
+    }
+
+    /// Remove entry `key` of the session manager's `default` metadata while
+    /// it names the node `node`, as `{"name": <node>}`; whether it did. The
+    /// files are not touched, so no lock is taken.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] when the metadata cannot be read, or the removal is
+    /// not there afterwards.
+    pub fn forget_default(&mut self, key: &str, node: &str) -> Result<bool, Error> {
+        let named = read(self.identity, DEFAULT)?
+            .and_then(|entries| entries.get(key).cloned())
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .is_some_and(|value| value["name"] == node);
+        if named {
+            self.publish(DEFAULT, &[(key.to_owned(), None)])?;
+        }
+        Ok(named)
     }
 
     /// Whether the graph shows every one of `writes` in metadata `name`.

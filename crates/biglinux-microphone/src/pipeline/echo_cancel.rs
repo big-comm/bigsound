@@ -21,9 +21,13 @@ pub const EC_SOURCE_NAME: &str = "echo-cancel-source";
 /// Capture stream owned by the EC module. A WirePlumber Lua hook
 /// targets this stream to the selected physical source at runtime.
 pub const EC_CAPTURE_NODE_NAME: &str = "echo-cancel-capture";
-/// `node.latency` requested by the mic filter-chain nodes (block-agnostic LADSPA,
-/// so any value is safe). The AEC's own quantum is pinned separately to its block.
+/// `node.latency` the microphone's measurements assume of a chain node
+/// (block-agnostic LADSPA, so any value is safe). The AEC's own quantum is
+/// pinned separately to its block.
 pub(crate) const AEC_NODE_LATENCY: &str = "960/48000";
+
+/// The smart filter's name of `echo-cancel-source`.
+const SMART_FILTER_NAME: &str = "bigsound.echo-cancel";
 /// File name of the AEC args body, consumed by
 /// `biglinux-microphone-pwloader` (started by
 /// `biglinux-microphone-aec.service`).
@@ -56,12 +60,38 @@ const AEC_QUANTUM: u32 = 768;
 /// `monitor.mode = true`, tapping the monitor of the default sink
 /// without exposing an Audio/Sink to clients — apps continue to play
 /// to the real speaker.
-#[cfg(test)]
-fn build_echo_cancel_conf() -> String {
-    build_echo_cancel_conf_settings(&crate::config::EchoCancelConfig::default())
+/// The source's properties that make it the smart filter of `microphone`;
+/// empty for none or for a name that would need escaping in the module args.
+fn smart_filter_props(microphone: Option<&str>) -> String {
+    microphone
+        .filter(|name| {
+            !name.is_empty() && !name.contains(['"', '\\']) && !name.contains(char::is_control)
+        })
+        .map(|name| {
+            format!(
+                "\x20       filter.smart = true\n\
+                 \x20       filter.smart.name = \"{SMART_FILTER_NAME}\"\n\
+                 \x20       filter.smart.target = {{ node.name = \"{name}\" }}\n"
+            )
+        })
+        .unwrap_or_default()
 }
 
-pub fn build_echo_cancel_conf_settings(settings: &crate::config::EchoCancelConfig) -> String {
+#[cfg(test)]
+fn build_echo_cancel_conf() -> String {
+    build_echo_cancel_conf_settings(&crate::config::EchoCancelConfig::default(), None)
+}
+
+/// `echo-cancel-source` is the smart filter of `microphone`, the `node.name`
+/// of the microphone it captures: every stream recording from that
+/// microphone, by default or by name, records from the canceller, and
+/// BigSound's script moves the microphone's graph there (`processing.lua`).
+/// A name that would need escaping, or none, makes it no smart filter.
+pub fn build_echo_cancel_conf_settings(
+    settings: &crate::config::EchoCancelConfig,
+    microphone: Option<&str>,
+) -> String {
+    let smart = smart_filter_props(microphone);
     let aec_args = format!(
         "        gtcrn.model = \"{GTCRN_MODEL_PATH}\"\n\
              \x20       gtcrn.async-delay = {}\n\
@@ -104,6 +134,7 @@ pub fn build_echo_cancel_conf_settings(settings: &crate::config::EchoCancelConfi
          \x20       volume           = 1.0\n\
          \x20       node.pause-on-idle = false\n\
          \x20       node.force-quantum = {AEC_QUANTUM}\n\
+         {smart}\
          \x20   }}\n\
          \x20   aec.args = {{\n\
          {aec_args}\
@@ -186,6 +217,18 @@ mod tests {
     }
 }
 
+#[test]
+fn source_follows_its_microphone() {
+    let settings = crate::config::EchoCancelConfig::default();
+    let conf = build_echo_cancel_conf_settings(&settings, Some("alsa_input.usb-mic.mono"));
+    assert!(conf.contains("filter.smart = true"));
+    assert!(conf.contains("filter.smart.target = { node.name = \"alsa_input.usb-mic.mono\" }"));
+    for refused in [None, Some(""), Some("a\" b"), Some("a\\b"), Some("a\nb")] {
+        let conf = build_echo_cancel_conf_settings(&settings, refused);
+        assert!(!conf.contains("filter.smart"), "{refused:?}");
+    }
+}
+
 #[cfg(test)]
 mod experimental_config_tests {
     use super::*;
@@ -196,7 +239,7 @@ mod experimental_config_tests {
             gtcrn_hb_guard: true,
             ..Default::default()
         };
-        let conf = build_echo_cancel_conf_settings(&settings);
+        let conf = build_echo_cancel_conf_settings(&settings, None);
         assert!(conf.contains("gtcrn.async-delay = true"));
         assert!(conf.contains("gtcrn.track-delay = true"));
         assert!(conf.contains("gtcrn.hb-adaptation-guard = true"));

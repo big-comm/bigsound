@@ -2,7 +2,7 @@
 //! receives Props. Keep all PipeWire objects on this one thread (Node is !Send).
 //! The caller is serialized and waits with a deadline; never call from audio RT.
 
-use crate::pipeline::{MIC_CAPTURE_NODE_NAME, OUTPUT_CAPTURE_NODE_NAME};
+use crate::pipeline::OUTPUT_CAPTURE_NODE_NAME;
 use pipewire as pw;
 use pw::spa::{
     param::ParamType,
@@ -106,7 +106,7 @@ pub(super) fn set_props(
 }
 
 fn owned(name: &str) -> bool {
-    name == MIC_CAPTURE_NODE_NAME || name == OUTPUT_CAPTURE_NODE_NAME
+    name == OUTPUT_CAPTURE_NODE_NAME
 }
 
 struct Endpoint {

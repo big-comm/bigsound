@@ -473,6 +473,7 @@ impl Daemon<'_> {
             return Err("invalid live gain window".into());
         }
         self.enforce_range |= self.controller.window() != old;
+        self.metering_filtered = crate::services::mirror::voice_graph_on(&self.source.node_name);
         self.voice_profile = calibration_for(&settings, &self.source.node_name)
             .and_then(|d| d.voice_profile(self.metering_filtered));
         self.controller
@@ -724,7 +725,7 @@ fn drive(
     let meter = watch
         .meter_source(&source)
         .ok_or("no unambiguous microphone meter")?;
-    let metering_filtered = meter.node_name != source.node_name;
+    let metering_filtered = crate::services::mirror::voice_graph_on(&source.node_name);
     let (volume, muted) = session::read_owned(&source, watch)?;
     let mut controller = SourceController::new(
         volume,

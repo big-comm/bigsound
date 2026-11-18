@@ -31,6 +31,7 @@ mod notify_faults;
 mod voice;
 
 use anyhow::{Context, Result};
+use biglinux_microphone::services::mirror::publish_mirror_with;
 use bigsound_audio::Identity;
 use bigsound_core::change;
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
@@ -337,19 +338,34 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The source the microphone app's filter was before it ran inside each
+/// microphone.
+const RETIRED_SOURCE: &str = "mic-biglinux";
+
 /// How long `sync` waits for WirePlumber, started a moment before it, to
 /// create BigSound's metadata.
 const SYNC_PATIENCE: Duration = Duration::from_secs(10);
 
-/// `sync`, run by `bigsound-sync.service` at each start of WirePlumber: render
-/// the mirror again from the files under their lock, then settle the voice
-/// filter on what Voz wants (see [`bigsound_core::voice::wanted`]). A filter
-/// missing the microphone app is reported, not failed; the programs stay.
+/// `sync`, run by `bigsound-sync.service` at each start of WirePlumber:
+/// render the mirror and the microphones' entries again, then settle the
+/// voice filter (see [`bigsound_core::voice::wanted`]), whose absence is
+/// reported, not failed.
 fn sync() -> Result<ExitCode> {
     let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
     let remembered = sound.change(|files, _, _| Ok(!files.voice_programs.is_empty()))?;
+    let microphones = publish_mirror_with(&mut sound);
+    // The microphone app's own filter source is gone: a default naming it
+    // would leave WirePlumber picking a microphone by priority alone.
+    if let Err(e) = sound.forget_default("default.configured.audio.source", RETIRED_SOURCE) {
+        eprintln!("bigsound: the default microphone still names {RETIRED_SOURCE}: {e}");
+    }
     let wanted = bigsound_core::voice::wanted(remembered, sound.runtime_entries());
-    match voice_filter::settle(wanted) {
+    let settled = voice_filter::settle(wanted);
+    if let Err(e) = microphones {
+        eprintln!("bigsound: the microphones do not follow their settings: {e}");
+        return Ok(ExitCode::FAILURE);
+    }
+    match settled {
         Ok(_) => Ok(ExitCode::SUCCESS),
         Err(Unusable::Missing(why)) => {
             if wanted {

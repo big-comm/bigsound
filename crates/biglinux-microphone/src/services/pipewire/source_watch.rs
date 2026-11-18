@@ -4,7 +4,7 @@
 //! policy; the volume and mute WirePlumber leaves on each microphone are read
 //! back from the node's `Props` here, as `wpctl get-volume` reports them.
 use super::sources::{CHAIN_NODES, Source, is_virtual_source};
-use crate::pipeline::{EC_SOURCE_NAME, MIC_NODE_NAME};
+use crate::pipeline::EC_SOURCE_NAME;
 use pipewire as pw;
 use pw::spa::{
     param::ParamType,
@@ -75,13 +75,13 @@ impl State {
     fn has_consumer(&self) -> bool {
         self.ready
             && self.links.values().any(|(output, input)| {
-                let Some((source, _)) = self.nodes.get(output) else {
+                let Some((source, hardware)) = self.nodes.get(output) else {
                     return false;
                 };
                 let Some((consumer, _)) = self.nodes.get(input) else {
                     return false;
                 };
-                [MIC_NODE_NAME, EC_SOURCE_NAME].contains(&source.node_name.as_str())
+                (*hardware || source.node_name == EC_SOURCE_NAME)
                     && !CHAIN_NODES.contains(&consumer.node_name.as_str())
             })
     }
@@ -216,22 +216,15 @@ impl SourceWatch {
         self.default_source()
             .is_some_and(|s| source.same_generation(&s))
     }
-    /// Require both hardware and meter generations; a rebuilt filter invalidates
-    /// learned normalization even if it kept the same node.name.
+    /// The node to meter `hardware` through: itself, of the same generation,
+    /// as its graph runs in its converter (or the canceller's that takes its
+    /// recorders).
     pub(crate) fn meter_source(&self, hardware: &Source) -> Option<Source> {
         let state = self.shared.state.lock().ok()?;
         if !hardware.same_generation(&state.default_source()?) {
             return None;
         }
-        if state
-            .nodes
-            .values()
-            .any(|(s, _)| s.node_name == MIC_NODE_NAME)
-        {
-            state.named(MIC_NODE_NAME) // ambiguity is failure, not a raw fallback
-        } else {
-            state.named(&hardware.node_name)
-        }
+        state.named(&hardware.node_name)
     }
     pub(crate) fn has_consumer(&self) -> bool {
         self.shared.state.lock().is_ok_and(|s| s.has_consumer())
@@ -588,7 +581,7 @@ mod tests {
             ready: true,
             ..State::default()
         };
-        s.nodes.insert(1, (source(1, MIC_NODE_NAME), false));
+        s.nodes.insert(1, (source(1, "alsa_input.mic"), true));
         s.nodes.insert(
             2,
             (

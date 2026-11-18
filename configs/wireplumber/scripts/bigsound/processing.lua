@@ -86,24 +86,38 @@
 -- The microphones have a switch of their own: while the `microphone`
 -- entry is "1", every ALSA microphone gets a graph of the
 -- "bigsound.capture-graphs" section in its converter, then the controls
--- of its entry, keyed like an output's by its node.name and Route:
+-- of its entry, keyed like an output's by its node.name and Route, or of
+-- the `capture` entry every microphone without one of its own plays:
 --
 --   microphone    = "1"
---   capture.<key> = { "graph": "voice" | "original", "model": <model>,
---                     "params": { "<node>:<control>": <value>, ... } }
+--   capture       = <entry>
+--   capture.<key> = <entry>
+--   <entry> = { "graph": "voice" | "original", "model": <model>,
+--               "params": { "<node>:<control>": <value>, ... } }
 --
--- "voice" loads the section's graph of the model (its "default" for none
--- or one unknown here) for the microphone's channels: one, or two mixed
--- down, filtered once and copied back to both. "original", and a
--- microphone of other channels, get no graph. A microphone without an
--- entry plays the graph of the last rule of "bigsound.capture-rules" that
--- matches it, else "voice" with the controls of its text. While the switch
+-- The microphone app writes these from its settings, under the lock of
+-- BigSound's files. "voice" loads the section's graph of the model (its
+-- "default" for none or one unknown here) for the microphone's channels:
+-- one, or two mixed down, filtered once and copied back to both.
+-- "original", and a microphone of other channels, get no graph. A
+-- microphone without an entry of its own plays the graph of the last rule
+-- of "bigsound.capture-rules" that matches it, else the graph of
+-- `capture`, else "voice" with the controls of its text. While the switch
 -- is off no microphone's converter is touched, except to take out a graph
 -- this script loaded. The "bigsound" metadata tells what each holds, and
 -- has no such entry while the switch is off:
 --
 --   capturing = { "<key>": { "graph": "voice" | "original",
 --                            "model": <model>, "fault": <label> }, ... }
+--
+-- While the microphone app's echo canceller runs, its `echo-cancel-source`
+-- is the smart filter of the microphone it captures (filter.smart.target
+-- names it): every recorder of that microphone records from the canceller.
+-- That microphone's graph then goes into the canceller's converter, after
+-- the echo is taken out, and its own converter holds none; `capturing`
+-- tells of it under the microphone's key. Once the canceller goes, the
+-- graph comes back to the microphone. One graph per microphone, on one
+-- node.
 --
 -- Bluetooth microphones are not handled.
 --
@@ -201,6 +215,7 @@ local CAPS = "device-caps"
 
 local SWITCH = "microphone"
 local CAPTURE = "capture."
+local EVERY_MICROPHONE = "capture"
 local CAPTURING = "capturing"
 local VOICE = "voice"
 -- The graph of a microphone of 1 or 2 channels, by the section's names.
@@ -591,13 +606,17 @@ local function save_canary ()
 end
 
 -- Mark failed the first plugin of `labels` whose last two starts did not
--- run cleanly (see the top), unless this run counted one; its label.
+-- run cleanly (see the top), unless this run counted one; its label. The
+-- crashes are blamed on that plugin alone, so the starts they counted for
+-- the graph's other plugins go with its mark.
 local function canary_fault (labels)
   for _, label in ipairs (labels) do
     if not armed [label] and (tonumber (starts [label]) or 0) >= 2 then
       log:warning ("plugin " .. label .. " stopped twice before running cleanly: marked failed")
       devices:set (FAULT .. label, "1")
-      starts [label] = nil
+      for _, other in ipairs (labels) do
+        starts [other] = nil
+      end
       save_canary ()
       return label
     end
@@ -702,15 +721,22 @@ local function ruled_graph (mic)
   return type (picked) == "string" and picked or nil
 end
 
--- What microphone `mic` plays (see the top): its entry, and the model of
--- its voice graph with the graph's text, or nil for none.
-local function capture_of (mic)
-  local value = devices:get (CAPTURE .. mic.key)
+-- Entry `key` of the devices' mirror as a table; nil for none, or for one
+-- that is no object.
+local function capture_entry (key)
+  local value = devices:get (key)
   local entry = value and Json.Raw (value):parse ()
-  if type (entry) ~= "table" then
-    entry = nil
-  end
-  local graph = entry and entry.graph or ruled_graph (mic) or VOICE
+  return type (entry) == "table" and entry or nil
+end
+
+-- What microphone `mic` plays (see the top) on a node of `channels`: its
+-- entry, and the model of its voice graph with the graph's text, or nil for
+-- none.
+local function capture_of (mic, channels)
+  local own = capture_entry (CAPTURE .. mic.key)
+  local every = capture_entry (EVERY_MICROPHONE)
+  local entry = own or every
+  local graph = own and own.graph or ruled_graph (mic) or every and every.graph or VOICE
   if graph == ORIGINAL then
     return entry, nil
   elseif graph ~= VOICE then
@@ -723,32 +749,71 @@ local function capture_of (mic)
     end
     model = capture.default
   end
-  local shape = SHAPES [mic.channels]
+  local shape = SHAPES [channels]
   local text = capture.models [model] and shape and capture.models [model] [shape]
   return entry, text and model, text
 end
 
--- Bring the converter of microphone `key` in line with its entry while
--- the microphone's switch is on; while it is off, take out only a graph
--- this script loaded.
+-- The serial of the canceller whose smart filter takes the recorders of
+-- microphone `mic`; nil for none.
+local function canceller_of (mic)
+  for serial, node in pairs (nodes) do
+    if node.canceller and node.target == mic.name then
+      return serial
+    end
+  end
+  return nil
+end
+
+-- The serial of the node that holds microphone `key`'s graph: its
+-- canceller's, else its own.
+local function holder_of (key)
+  return canceller_of (nodes [key]) or key
+end
+
+-- Bring the graph of microphone `key` in line with its entry while the
+-- microphone's switch is on, in the converter of its canceller while one
+-- takes its recorders; while it is off, take out only a graph this script
+-- loaded.
 local function apply_microphone (key)
   refused [key] = nil
-  if devices:get (SWITCH) ~= "1" then
-    if held [key] then
-      hold (key, nil)
-    end
+  local on = devices:get (SWITCH) == "1"
+  local holder = on and holder_of (key) or key
+  if held [key] and (not on or holder ~= key) then
+    hold (key, nil)
+  end
+  if not on then
     return
   end
-  local entry, model, text = capture_of (nodes [key])
+  local entry, model, text = capture_of (nodes [key], nodes [holder].channels)
   if text then
     refused [key] = fault_in (text) or canary_fault (labels_of (text))
   end
   if refused [key] then
     model, text = nil, nil
   end
-  hold (key, model, text, params_of (entry))
-  if held [key] and nodes [key].proxy:get_state () ~= "suspended" then
+  hold (holder, model, text, params_of (entry))
+  -- A plugin that crashes in the canceller ends the canceller's loader, not
+  -- PipeWire: the canary is for the microphone's own converter.
+  if holder == key and held [key] and nodes [key].proxy:get_state () ~= "suspended" then
     arm (labels_of (text))
+  end
+end
+
+-- Take out the graph of a canceller whose microphone is gone, or while the
+-- microphones' switch is off.
+local function release_cancellers ()
+  local on = devices:get (SWITCH) == "1"
+  for key, node in pairs (nodes) do
+    if node.canceller and held [key] then
+      local claimed = false
+      for _, mic in pairs (nodes) do
+        claimed = claimed or (on and mic.microphone and mic.name == node.target)
+      end
+      if not claimed then
+        hold (key, nil)
+      end
+    end
   end
 end
 
@@ -802,7 +867,7 @@ local function publish_capturing (source)
     local microphones = {}
     for serial, node in pairs (nodes) do
       if node.microphone then
-        local now = held [serial]
+        local now = held [holder_of (serial)]
         microphones [node.key] = now and { graph = VOICE, model = now.graph }
             or { graph = ORIGINAL, fault = refused [serial] }
       end
@@ -821,10 +886,11 @@ local function sync (source)
     for key, node in pairs (nodes) do
       if node.microphone then
         apply_microphone (key)
-      else
+      elseif not node.canceller then
         apply (source, key, on)
       end
     end
+    release_cancellers ()
   end
   publish_listening (source)
   publish_capturing (source)
@@ -934,14 +1000,32 @@ local function microphone (event_type)
   }
 end
 
-changed ("node-added", { output ("node-added"), reference ("node-added"), microphone ("node-added") },
+-- The microphone app's echo canceller made the smart filter of the
+-- microphone it captures.
+local function canceller (event_type)
+  return EventInterest {
+    Constraint { "event.type", "=", event_type },
+    Constraint { "media.class", "=", "Audio/Source" },
+    Constraint { "node.link-group", "#", "echo-cancel-*" },
+    Constraint { "filter.smart.target", "+" },
+  }
+end
+
+changed ("node-added", { output ("node-added"), reference ("node-added"), microphone ("node-added"),
+    canceller ("node-added") },
     function (event)
   local key = serial (event)
   local properties = event:get_properties ()
   local proxy = event:get_subject ()
   local node = { proxy = proxy, id = proxy ["bound-id"] }
   local class = properties ["media.class"]
-  if class == "Audio/Sink" or class == "Audio/Source" then
+  if properties ["filter.smart.target"] ~= nil and properties ["device.api"] == nil then
+    node.canceller = true
+    local target = Json.Raw (properties ["filter.smart.target"]):parse ()
+    node.target = type (target) == "table" and target ["node.name"] or nil
+    -- The canceller is mono.
+    node.channels = tonumber (properties ["audio.channels"]) or 1
+  elseif class == "Audio/Sink" or class == "Audio/Source" then
     node.output = class == "Audio/Sink"
     node.microphone = class == "Audio/Source"
     node.name = properties ["node.name"]
@@ -961,7 +1045,8 @@ changed ("node-added", { output ("node-added"), reference ("node-added"), microp
   sync (event:get_source ())
 end)
 
-changed ("node-removed", { output ("node-removed"), reference ("node-removed"), microphone ("node-removed") },
+changed ("node-removed", { output ("node-removed"), reference ("node-removed"), microphone ("node-removed"),
+    canceller ("node-removed") },
     function (event)
   local key = serial (event)
   stop_fade (key)

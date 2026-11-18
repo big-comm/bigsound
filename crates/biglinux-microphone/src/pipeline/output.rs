@@ -35,8 +35,8 @@ use crate::config::{AppSettings, EQ_BAND_COUNT, EQ_BANDS_HZ, eq_preset_bands};
 
 use super::graph::{Graph, Link};
 use super::nodes::{
-    LABEL_BQ_HIGHPASS, LABEL_COPY, LABEL_MIXER, LABEL_PARAM_EQ, LABEL_SWH_GATE, LADSPA_SWH_GATE,
-    Node,
+    LABEL_BQ_HIGHPASS, LABEL_COPY, LABEL_MIXER, LABEL_PARAM_EQ, LABEL_SC4_MONO, LABEL_SWH_GATE,
+    LADSPA_SC4_MONO, LADSPA_SWH_GATE, Node,
 };
 
 /// `node.name` of the sink programs are moved into. BigSound targets it by
@@ -207,7 +207,7 @@ fn output_nodes(settings: &AppSettings) -> Vec<Node> {
         ),
     ]);
 
-    let compressor = super::mic::compressor_node(of.compressor, comp_enabled);
+    let compressor = compressor_node(of.compressor, comp_enabled);
 
     let mut nodes = vec![
         // FL + FR → mono. Both inputs feed channel 1 of the mixer; channel
@@ -319,6 +319,30 @@ fn playback_props() -> String {
         "stream.dont-remix = true".to_owned(),
     ]
     .join("\n")
+}
+
+/// SC4 controls, neutral when `enabled` is false: ratio 1 and no makeup leave
+/// the level untouched whatever the detector reads.
+fn compressor_node(config: crate::config::CompressorConfig, enabled: bool) -> Node {
+    let comp_d = config.ladspa_controls();
+    let (threshold, ratio, makeup) = if enabled {
+        (
+            f64::from(comp_d.threshold_db),
+            f64::from(comp_d.ratio),
+            f64::from(comp_d.makeup_gain_db),
+        )
+    } else {
+        (0.0, 1.0, 0.0)
+    };
+    Node::ladspa("compressor", LADSPA_SC4_MONO, LABEL_SC4_MONO).with_controls([
+        ("RMS/peak", f64::from(comp_d.rms_peak)),
+        ("Attack time (ms)", f64::from(comp_d.attack_ms)),
+        ("Release time (ms)", f64::from(comp_d.release_ms)),
+        ("Threshold level (dB)", threshold),
+        ("Ratio (1:n)", ratio),
+        ("Knee radius (dB)", f64::from(comp_d.knee_db)),
+        ("Makeup gain (dB)", makeup),
+    ])
 }
 
 #[cfg(test)]

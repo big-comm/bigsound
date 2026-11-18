@@ -14,6 +14,9 @@ pub mod system_audio;
 
 pub mod echo;
 
+/// The microphones' entries published into BigSound's mirror.
+pub mod mirror;
+
 /// Shared verified apply path for all application surfaces.
 pub mod reconcile;
 

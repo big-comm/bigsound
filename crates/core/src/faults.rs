@@ -61,7 +61,7 @@ pub fn reset(sound: &mut Sound) -> Result<Vec<String>, Error> {
                 .iter()
                 .map(|(key, _)| key.trim_start_matches(MARK_PREFIX).to_owned()),
         );
-        writes
+        Ok(writes)
     })?;
     Ok(reset)
 }

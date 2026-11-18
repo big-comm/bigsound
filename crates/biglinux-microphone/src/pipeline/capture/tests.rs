@@ -1,0 +1,359 @@
+use super::*;
+use crate::config::AppSettings;
+use std::io::ErrorKind;
+use std::path::Path;
+
+/// The settings `bytes` hold, through the loader every writer uses; `None`
+/// writes no file.
+fn load(bytes: Option<&[u8]>) -> std::io::Result<AppSettings> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    if let Some(bytes) = bytes {
+        std::fs::write(&path, bytes).unwrap();
+    }
+    AppSettings::load_from_strict(&path)
+}
+
+fn param(entry: &Value, key: &str) -> f64 {
+    entry["params"][key]
+        .as_f64()
+        .unwrap_or_else(|| panic!("{key} in {entry}"))
+}
+
+/// A case, the settings file (none for no file), controls the entry holds,
+/// and its model (none for no graph).
+type Row = (
+    &'static str,
+    Option<&'static [u8]>,
+    &'static [(&'static str, f64)],
+    Option<&'static str>,
+);
+
+/// Each row's controls, through the loader (values: see `rows`).
+#[test]
+fn renderer_maps_settings_through_loader() {
+    for (case, bytes, wanted, model) in rows() {
+        let entry = every_microphone(&load(bytes).unwrap());
+        match model {
+            Some(model) => {
+                assert_eq!(entry["graph"], VOICE_GRAPH, "{case}");
+                assert_eq!(entry["model"], model, "{case}");
+                for (key, value) in wanted {
+                    let got = param(&entry, key);
+                    assert!(
+                        (got - value).abs() < 1e-9,
+                        "{case}: {key} = {got}, not {value}"
+                    );
+                }
+            }
+            None => assert_eq!(entry, json!({ "graph": ORIGINAL_GRAPH }), "{case}"),
+        }
+    }
+}
+
+/// DFN3 caps at 30 dB and DPDFNet at 48 dB at full strength, and half
+/// strength keeps 0.5625 of the noise's loudness (8.3 dB); the gate at 50 of
+/// 50 opens at -30 dBFS, holds 100 ms and releases over 150 ms; BigLoud's
+/// ratio 1 + 5 × amount is the old compressor's 2 + 4 × intensity.
+fn rows() -> [Row; 9] {
+    [
+        (
+            "no file: the defaults",
+            None,
+            &[
+                ("voice:Attenuation Limit (dB)", 30.0),
+                ("voice:Voice gate depth (dB)", 40.0),
+                ("gate:Open Threshold", 0.0),
+                ("hpf:Freq", 5.0),
+                ("eq6:Gain", 0.0),
+                ("bigloud:amount", 0.0),
+                ("bigloud:limiter", 1.0),
+                ("bigloud:ceiling_db", -1.0),
+                ("bigloud:release_ms", 100.0),
+            ],
+            Some("dfn3"),
+        ),
+        (
+            "an empty object: the defaults",
+            Some(b"{}"),
+            &[("voice:Attenuation Limit (dB)", 30.0)],
+            Some("dfn3"),
+        ),
+        (
+            "half strength",
+            Some(br#"{"noise_reduction":{"strength":0.5}}"#),
+            &[("voice:Attenuation Limit (dB)", 8.3)],
+            Some("dfn3"),
+        ),
+        (
+            "DPDFNet",
+            Some(br#"{"noise_reduction":{"model":13}}"#),
+            &[
+                ("voice:Attenuation Limit (dB)", 48.0),
+                ("voice:Voice gate depth (dB)", 0.0),
+            ],
+            Some("dpdfnet"),
+        ),
+        (
+            "the gate at its strongest",
+            Some(br#"{"gate":{"enabled":true,"intensity":50}}"#),
+            &[
+                ("gate:Open Threshold", 0.031_622_776_601_683_79),
+                ("gate:Close Threshold", 0.031_622_776_601_683_79),
+                ("gate:Attack (s)", 0.002),
+                ("gate:Hold (s)", 0.1),
+                ("gate:Release (s)", 0.15),
+            ],
+            Some("dfn3"),
+        ),
+        (
+            "compressor, high-pass, equalizer and no gain safety",
+            Some(
+                br#"{"compressor":{"enabled":true,"intensity":0.5},
+                    "hpf":{"enabled":true,"frequency":120},
+                    "equalizer":{"enabled":true,"bands":[0,0,0,0,0,3,0,0,0,-2]},
+                    "gain_safety":"unrestricted"}"#,
+            ),
+            &[
+                ("bigloud:amount", 0.6),
+                ("bigloud:limiter", 0.0),
+                ("hpf_pre:Freq", 120.0),
+                ("hpf:Freq", 120.0),
+                ("eq6:Gain", 3.0),
+                ("eq10:Gain", -2.0),
+                ("eq10:Freq", 16000.0),
+            ],
+            Some("dfn3"),
+        ),
+        (
+            "values past their ranges are held in them",
+            Some(
+                br#"{"noise_reduction":{"strength":7.0},"gate":{"enabled":true,"intensity":255},
+                     "compressor":{"enabled":true,"intensity":3.0}}"#,
+            ),
+            &[
+                ("voice:Attenuation Limit (dB)", 30.0),
+                ("gate:Open Threshold", 0.031_622_776_601_683_79),
+                ("bigloud:amount", 1.0),
+            ],
+            Some("dfn3"),
+        ),
+        (
+            "noise reduction off and nothing else on",
+            Some(br#"{"noise_reduction":{"enabled":false}}"#),
+            &[],
+            None,
+        ),
+        (
+            "the microphone switched off",
+            Some(br#"{"mic_bypass":true,"gate":{"enabled":true}}"#),
+            &[],
+            None,
+        ),
+    ]
+}
+
+/// The loader refuses what it cannot read, so nothing is rendered from a
+/// default standing in for the person's file.
+#[test]
+fn renderer_refuses_unreadable_settings() {
+    let nested = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    let rows: [(&str, &[u8]); 5] = [
+        ("not JSON", b"{broken"),
+        ("not an object", b"[1, 2]"),
+        ("not UTF-8", b"{\"ui\": \"\xff\xfe\"}"),
+        ("nesting past the parser's limit", nested.as_bytes()),
+        (
+            "a value of the wrong type",
+            br#"{"noise_reduction":{"strength":"loud"}}"#,
+        ),
+    ];
+    for (case, bytes) in rows {
+        let error = load(Some(bytes)).expect_err(case);
+        assert_eq!(error.kind(), ErrorKind::InvalidData, "{case}");
+    }
+}
+
+#[test]
+fn writes_bring_mirror_in_line() {
+    let settings = AppSettings::default();
+    let mut written = BTreeMap::from([
+        (
+            "capture.alsa_input.usb::analog-input-mic".to_owned(),
+            "{}".to_owned(),
+        ),
+        ("device.alsa_output.x".to_owned(), "{}".to_owned()),
+    ]);
+    let writes = capture_writes(&written, &settings);
+    let keys: Vec<(&str, bool)> = writes
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.is_some()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            (MICROPHONE_SWITCH, true),
+            (EVERY_MICROPHONE, true),
+            ("capture.alsa_input.usb::analog-input-mic", false),
+        ]
+    );
+    for (key, value) in writes {
+        match value {
+            Some(value) => written.insert(key, value),
+            None => written.remove(&key),
+        };
+    }
+    assert_eq!(written[MICROPHONE_SWITCH], "1");
+    assert!(capture_writes(&written, &settings).is_empty());
+}
+
+/// The controls of each graph's text are what [`every_microphone`] renders
+/// for the defaults of its model: a microphone plays the same before the
+/// app published anything. The text adds the startup mute and the
+/// mixdown, which no setting moves.
+#[test]
+fn graph_texts_start_at_rendered_defaults() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/wireplumber/80-bigsound.conf.in");
+    let conf = std::fs::read_to_string(path).unwrap();
+    let section = conf
+        .split_once("\nbigsound.capture-graphs = {\n")
+        .and_then(|(_, rest)| rest.split_once("\n}\n"))
+        .expect("the capture graphs")
+        .0;
+    for (model, number) in [("dfn3", 11), ("dpdfnet", 13)] {
+        let settings: AppSettings =
+            serde_json::from_value(json!({ "noise_reduction": { "model": number } })).unwrap();
+        let rendered = every_microphone(&settings);
+        let mut wanted: BTreeMap<String, f64> = rendered["params"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, value)| (key.clone(), value.as_f64().unwrap()))
+            .collect();
+        if model == "dfn3" {
+            wanted.insert("voice:Startup mute (ms)".into(), 0.0);
+        }
+        let body = section
+            .split_once(&format!("\n        {model} = {{\n"))
+            .and_then(|(_, rest)| rest.split_once("\n        }\n"))
+            .unwrap_or_else(|| panic!("model {model}"))
+            .0;
+        let (mono, stereo) = body.split_once("\n            stereo = {\n").unwrap();
+        assert_close(&controls(mono), &wanted, model);
+        let mut with_mixdown = wanted.clone();
+        with_mixdown.insert("mixdown:Gain 1".into(), 0.5);
+        with_mixdown.insert("mixdown:Gain 2".into(), 0.5);
+        assert_close(&controls(stereo), &with_mixdown, model);
+    }
+}
+
+fn assert_close(got: &BTreeMap<String, f64>, wanted: &BTreeMap<String, f64>, model: &str) {
+    assert_eq!(
+        got.keys().collect::<Vec<_>>(),
+        wanted.keys().collect::<Vec<_>>(),
+        "{model}"
+    );
+    for (key, value) in wanted {
+        assert!(
+            (got[key] - value).abs() < 1e-12,
+            "{model} {key}: {} in the text, {value} rendered",
+            got[key]
+        );
+    }
+}
+
+/// `<node>:<control>` → value of every `"control" = number` in `text`, the
+/// node being the last `name = ` before it.
+fn controls(text: &str) -> BTreeMap<String, f64> {
+    let mut found = BTreeMap::new();
+    let mut node = "";
+    for line in text.lines() {
+        if let Some((_, rest)) = line
+            .split_once("name = ")
+            .or_else(|| line.split_once("name    = "))
+        {
+            node = rest.split_whitespace().next().unwrap();
+        }
+        let parts: Vec<&str> = line.split('"').collect();
+        for pair in parts[1..].chunks(2) {
+            let [key, after] = pair else { continue };
+            let Some(value) = after.trim_start().strip_prefix('=') else {
+                continue;
+            };
+            let Some(number) = value.split_whitespace().next().and_then(|v| v.parse().ok()) else {
+                continue;
+            };
+            found.insert(format!("{node}:{key}"), number);
+        }
+    }
+    found
+}
+
+/// With the canceller upstream the denoiser's gate is capped at -20 dB,
+/// gentler, so it stops over-suppressing double-talk.
+#[test]
+fn snr_gate_is_gentler_with_the_canceller() {
+    let mut settings = AppSettings::default();
+    settings.echo_cancel.enabled = false;
+    let standalone = params(&settings)["voice:Min SNR gate (dB)"];
+    assert_eq!(standalone, settings.noise_reduction.min_snr_gate_db());
+    settings.echo_cancel.enabled = true;
+    let with_canceller = params(&settings)["voice:Min SNR gate (dB)"];
+    assert!(with_canceller <= -20.0 && with_canceller <= standalone);
+}
+
+/// The master switch clears every reason for microphone processing, the
+/// canceller's mode included; each effect alone asks for the graph again.
+#[test]
+fn master_switch_and_each_effect() {
+    let mut settings = AppSettings::default();
+    assert!(mic_chain_wanted(&settings));
+    cascade_mic_off(&mut settings);
+    assert!(!mic_chain_wanted(&settings) && !filter_wanted(&settings));
+    assert_eq!(settings.echo_cancel.mode, EchoMode::Never);
+    let setters: [(&str, fn(&mut AppSettings)); 5] = [
+        ("noise_reduction", |s| s.noise_reduction.enabled = true),
+        ("gate", |s| s.gate.enabled = true),
+        ("hpf", |s| s.hpf.enabled = true),
+        ("equalizer", |s| {
+            s.equalizer.enabled = true;
+            s.equalizer.bands[6] = 3.0;
+        }),
+        ("compressor", |s| s.compressor.enabled = true),
+    ];
+    for (name, enable) in setters {
+        let mut s = settings.clone();
+        enable(&mut s);
+        assert!(filter_wanted(&s), "{name} alone asks for the graph");
+    }
+    let mut flat = settings.clone();
+    flat.equalizer.enabled = true;
+    flat.equalizer.bands = vec![0.0; crate::config::EQ_BAND_COUNT];
+    assert!(!filter_wanted(&flat), "a flat equalizer shapes nothing");
+}
+
+/// Explicit bands win over the preset's name; without ten bands the named
+/// preset's (voice_boost holds +20 and -10 dB) are played.
+#[test]
+fn equalizer_bands_then_preset() {
+    let mut settings = AppSettings::default();
+    settings.equalizer.enabled = true;
+    settings.equalizer.preset = "voice_boost".into();
+    settings.equalizer.bands = vec![0.0; crate::config::EQ_BAND_COUNT];
+    settings.equalizer.bands[2] = 7.0;
+    let gains = |s: &AppSettings| -> Vec<f64> {
+        (1..=10)
+            .map(|band| params(s)[&format!("eq{band}:Gain")])
+            .collect()
+    };
+    let explicit = gains(&settings);
+    assert_eq!(explicit[2], 7.0);
+    assert!(!explicit.contains(&20.0));
+    settings.equalizer.bands.clear();
+    let preset = gains(&settings);
+    assert!(
+        preset.contains(&20.0) && preset.contains(&-10.0),
+        "{preset:?}"
+    );
+}

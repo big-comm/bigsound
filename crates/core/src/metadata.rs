@@ -296,9 +296,22 @@ impl Listening {
     }
 }
 
+/// The [`DEVICES`] entry that turns the microphones' graphs on ("1"); the
+/// microphone app writes it, with [`EVERY_MICROPHONE`].
+pub const MICROPHONE_SWITCH: &str = "microphone";
+
+/// The [`DEVICES`] entry every ALSA microphone without one of its own
+/// plays: a JSON object naming its graph, `voice` or `original`, its noise
+/// model and the values of its controls.
+pub const EVERY_MICROPHONE: &str = "capture";
+
+/// What starts the [`DEVICES`] entry of one microphone, whose key follows
+/// as [`entry_key`] has it: the same object as [`EVERY_MICROPHONE`].
+pub const MICROPHONE_PREFIX: &str = "capture.";
+
 /// The [`METADATA`] entry where `processing.lua` tells what each ALSA
 /// microphone's converter holds, by its key (see [`Capturing`]); absent
-/// while the `microphone` switch is off.
+/// while the [`MICROPHONE_SWITCH`] is off.
 pub const CAPTURING: &str = "capturing";
 
 /// What `processing.lua` tells of one microphone in [`CAPTURING`].

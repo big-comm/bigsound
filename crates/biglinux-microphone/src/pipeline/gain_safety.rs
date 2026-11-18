@@ -9,9 +9,9 @@ use crate::config::{AppSettings, GainSafety};
 
 /// One decibel under full scale, so the int16 conversion of most recorders
 /// never clips on rounding.
-const CEILING_DB: f64 = -1.0;
+pub(super) const CEILING_DB: f64 = -1.0;
 /// Short enough that a limited syllable does not duck the next one.
-const RELEASE_S: f64 = 0.1;
+pub(super) const RELEASE_S: f64 = 0.1;
 
 pub(super) fn nodes(settings: &AppSettings) -> Vec<Node> {
     if settings.gain_safety == GainSafety::Unrestricted {

@@ -16,7 +16,6 @@ use serde::Serialize;
 use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use crate::config::{AppSettings, NoiseModel};
-use crate::pipeline::MIC_NODE_NAME;
 use crate::services::pipewire::graph_snapshot;
 
 /// One accountable contribution to the delay.
@@ -80,7 +79,7 @@ fn frames_to_ms(frames: u32) -> f64 {
 /// Every node in a driver group runs the driver's cycle, so the figure is the
 /// graph's, not one node's: pw-top prints it against the driver and leaves the
 /// followers at zero, which is why reading our own node's row finds nothing.
-fn realized_quantum() -> Option<u32> {
+fn realized_quantum(microphone: &str) -> Option<u32> {
     // Two batches, not one: the first has no profiler data yet and prints every
     // node at zero, which reads exactly like an idle graph. The numbers are in
     // the second, so only what follows the last header is parsed.
@@ -96,13 +95,13 @@ fn realized_quantum() -> Option<u32> {
     if !output.status.success() {
         return None;
     }
-    quant_from_pw_top(&output.stdout_lossy())
+    quant_from_pw_top(&output.stdout_lossy(), microphone)
 }
 
 /// Resolve only the microphone's driver group in the last batch. A larger
 /// quantum in an unrelated playback group says nothing about this microphone.
 /// Unrecognized/ambiguous layouts fail closed to the labeled request estimate.
-fn quant_from_pw_top(text: &str) -> Option<u32> {
+fn quant_from_pw_top(text: &str, microphone: &str) -> Option<u32> {
     let last_block = text.rsplit_once("S   ID").map_or(text, |(_, tail)| tail);
     let mut driver = None;
     let mut found = None;
@@ -126,7 +125,7 @@ fn quant_from_pw_top(text: &str) -> Option<u32> {
         if !follower {
             driver = own_quantum;
         }
-        if name.trim_start_matches(['+', '=']) == MIC_NODE_NAME {
+        if name.trim_start_matches(['+', '=']) == microphone {
             matches += 1;
             found = if follower { driver } else { own_quantum };
         }
@@ -154,15 +153,12 @@ fn frames_of(property: &str) -> Option<u32> {
 /// chain up, `node.latency` said 960 frames while pw-top printed 1024 on the
 /// driver and 0 on our own nodes, which are followers. A number whose whole
 /// point is being checkable has to say which of the two it is.
-fn quantum() -> (u32, bool) {
+fn quantum(graph: &[serde_json::Value], microphone: &str) -> (u32, bool) {
     let requested = frames_of(crate::pipeline::AEC_NODE_LATENCY).unwrap_or(DEFAULT_QUANTUM);
-    let Ok(graph) = graph_snapshot() else {
-        return (requested, false);
-    };
     let live = graph
         .iter()
         .filter(|object| object["type"] == "PipeWire:Interface:Node")
-        .find(|object| object["info"]["props"]["node.name"] == MIC_NODE_NAME)
+        .find(|object| object["info"]["props"]["node.name"] == microphone)
         .and_then(|object| object["info"]["props"]["node.latency"].as_str())
         .and_then(frames_of);
     match live {
@@ -174,7 +170,14 @@ fn quantum() -> (u32, bool) {
 /// Account for the stages of the microphone path under the current settings.
 #[must_use]
 pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
-    build_report(settings, model, quantum(), realized_quantum())
+    let graph = graph_snapshot().unwrap_or_default();
+    let microphone = crate::services::echo::selected_source_name(&graph).unwrap_or_default();
+    build_report(
+        settings,
+        model,
+        quantum(&graph, &microphone),
+        realized_quantum(&microphone),
+    )
 }
 
 fn build_report(
@@ -243,15 +246,6 @@ fn build_report(
                 frames: None,
             });
         }
-    }
-    if !effective.mic_bypass {
-        stages.push(Stage {
-            stage: "filter-output-buffer",
-            ms: quantum_ms,
-            measured: false,
-            source: "one additional output period assumed by this estimate; not measured or inferred from QUANT",
-            frames: Some(quantum_frames),
-        });
     }
     Report {
         total_ms: (stages.iter().map(|stage| stage.ms).sum::<f64>() * 10.0).round() / 10.0,
@@ -381,28 +375,37 @@ C   29      0      0    ---     ---   ---   ---     0                  Dummy-Dri
 C   60      0      0    ---     ---   ---   ---     0                  alsa_output.analog-stereo
 S   ID  QUANT   RATE    WAIT    BUSY   W/Q   B/Q  ERR FORMAT           NAME
 R   60   1024  48000  60.2us  17.0us  0.00  0.00    6    S32LE 2 48000 alsa_output.analog-stereo
-R  249      0      0   0.0us   0.0us  ???   ???     0     F32P 2 48000 + mic-biglinux
+R  249      0      0   0.0us   0.0us  ???   ???     0     F32P 2 48000 + alsa_input.mic
 ";
-        assert_eq!(quant_from_pw_top(dump), Some(1024));
+        assert_eq!(quant_from_pw_top(dump, "alsa_input.mic"), Some(1024));
         let unrelated = format!("{dump}R 99 4096 48000 0 0 0 0 0 S32LE 2 48000 other-driver\n");
-        assert_eq!(quant_from_pw_top(&unrelated), Some(1024));
+        assert_eq!(quant_from_pw_top(&unrelated, "alsa_input.mic"), Some(1024));
         assert_eq!(
-            quant_from_pw_top(&dump.replace("+ mic-biglinux", "= mic-biglinux")),
+            quant_from_pw_top(
+                &dump.replace("+ alsa_input.mic", "= alsa_input.mic"),
+                "alsa_input.mic"
+            ),
             Some(1024)
         );
         assert_eq!(
-            quant_from_pw_top(&dump.replace("+ mic-biglinux", "other-source")),
+            quant_from_pw_top(
+                &dump.replace("+ alsa_input.mic", "other-source"),
+                "alsa_input.mic"
+            ),
             None
         );
 
         // A graph nobody is driving, and a rate that is not ours, are both "no
         // answer" rather than a number to print.
-        assert_eq!(quant_from_pw_top("S   ID  QUANT   RATE\nC 29 0 0\n"), None);
         assert_eq!(
-            quant_from_pw_top("S   ID  QUANT   RATE\nR 60 512 44100\n"),
+            quant_from_pw_top("S   ID  QUANT   RATE\nC 29 0 0\n", "alsa_input.mic"),
             None
         );
-        assert_eq!(quant_from_pw_top(""), None);
+        assert_eq!(
+            quant_from_pw_top("S   ID  QUANT   RATE\nR 60 512 44100\n", "alsa_input.mic"),
+            None
+        );
+        assert_eq!(quant_from_pw_top("", "alsa_input.mic"), None);
     }
 }
 
@@ -422,6 +425,19 @@ mod provenance_tests {
                 .iter()
                 .all(|s| s.stage == "capture-buffer" && !s.measured)
         );
+    }
+    #[test]
+    fn filtered_path_buffers_only_the_capture_period() {
+        // The filter runs inside the microphone's converter, in the cycle
+        // that captures: no node of its own holds another period.
+        let report = build_report(&AppSettings::default(), None, (960, true), Some(512));
+        let buffers: Vec<_> = report
+            .stages
+            .iter()
+            .filter(|s| s.frames.is_some())
+            .map(|s| s.stage)
+            .collect();
+        assert_eq!(buffers, ["capture-buffer"]);
     }
     #[test]
     fn requested_model_remains_available_as_a_comparison_estimate() {

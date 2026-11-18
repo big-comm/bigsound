@@ -3,20 +3,22 @@
 //! Call on a worker while holding SettingsLock. Unknown graph state is not
 //! absence. A failed controls-only write must not destroy an existing endpoint;
 //! leave the desired configuration pending and report the failure instead.
-use std::collections::HashSet;
+//! The microphones' graphs are BigSound's script's, from the entries
+//! [`super::mirror`] publishes: no unit here runs them.
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use bigsound_core::metadata::Capturing;
 use serde_json::Value;
 
 use super::pipewire::{self, LiveOutcome, UpdateTargets};
-use crate::config::AppSettings;
-use crate::pipeline;
+use crate::config::{AppSettings, NoiseModel};
+use crate::pipeline::{self, capture};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Observed {
-    pub mic_present: bool,
     pub output_present: bool,
     pub aec_present: bool,
 }
@@ -24,7 +26,6 @@ pub struct Observed {
 impl Observed {
     fn wanted(settings: &AppSettings) -> Self {
         Self {
-            mic_present: pipeline::mic_chain_wanted(settings),
             output_present: settings.output_filter.requested,
             aec_present: settings.echo_cancel.enabled,
         }
@@ -37,12 +38,25 @@ pub fn observe() -> io::Result<Observed> {
 
 /// Configuration and observed endpoints are separate: an idle source is ready
 /// for a client, whereas a saved switch alone says nothing about the graph.
+/// What the microphone in use holds is what BigSound's script tells in
+/// `capturing`, unknown while it cannot be read.
 pub fn status(settings: &AppSettings) -> Value {
     let graph = pipewire::graph_snapshot();
-    status_from_graph(settings, graph.as_deref().ok())
+    let capturing = bigsound_core::sound::read_runtime(super::mirror::IDENTITY)
+        .ok()
+        .flatten()
+        .map(|runtime| Capturing::told(&runtime));
+    status_from_graph(settings, graph.as_deref().ok(), capturing.as_ref())
 }
 
-fn status_from_graph(settings: &AppSettings, graph: Option<&[Value]>) -> Value {
+/// The control whose value tells whether the denoiser in a graph attenuates.
+const ATTENUATION: &str = "voice:Attenuation Limit (dB)";
+
+fn status_from_graph(
+    settings: &AppSettings,
+    graph: Option<&[Value]>,
+    capturing: Option<&BTreeMap<String, Capturing>>,
+) -> Value {
     let runtime = settings.runtime_settings();
     let observed = graph.map(from_graph).unwrap_or_default();
     let node = |name: &str| {
@@ -53,43 +67,43 @@ fn status_from_graph(settings: &AppSettings, graph: Option<&[Value]>) -> Value {
         let node = nodes.next();
         if nodes.next().is_none() { node } else { None }
     };
-    let source = node(pipeline::MIC_NODE_NAME);
+    let microphone = graph.and_then(crate::services::echo::selected_source_name);
+    let source = microphone.as_deref().and_then(node);
     let props = source.map(|node| &node["info"]["props"]);
-    let model = props
-        .and_then(|props| {
-            props["biglinux.model"]
-                .as_u64()
-                .or_else(|| props["biglinux.model"].as_str()?.parse().ok())
-        })
-        .filter(|model| matches!(model, 11..=13));
-    // The denoiser is switched by a live control, so the running graph says
-    // whether it denoises only when it carries the attenuation saved now.
-    const ATTENUATION: &str = "ai:Attenuation Limit (dB)";
-    let wanted = pipeline::mic_controls(&runtime)
+    let told = microphone
+        .as_deref()
+        .zip(capturing)
+        .and_then(|(name, capturing)| super::mirror::capturing_of(capturing, name));
+    let filtered = told.is_some_and(|told| told.graph == capture::VOICE_GRAPH);
+    // A converter reports its graph's controls while it runs: one that
+    // reports another attenuation has not taken the saved choice. The graph
+    // is in the microphone's converter, or the canceller's while it captures
+    // the microphone.
+    let wanted = capture::params(&runtime).get(ATTENUATION).copied();
+    let running = [source, node(pipeline::EC_SOURCE_NAME)]
         .into_iter()
-        .find_map(|(key, value)| (key == ATTENUATION).then_some(value));
-    let running = node(pipeline::MIC_CAPTURE_NODE_NAME)
-        .and_then(|node| pipewire::live_control(node, ATTENUATION));
-    let denoising = match (wanted, running) {
-        (Some(wanted), Some(running)) if (wanted - running).abs() < 1e-3 => {
-            Some(pipeline::ai_node_in_mic_chain(&runtime))
-        }
-        _ => None,
-    };
+        .flatten()
+        .find_map(|node| pipewire::live_control(node, ATTENUATION));
+    let stale = matches!((wanted, running), (Some(wanted), Some(running)) if (wanted - running).abs() >= 1e-3);
+    let denoising = (filtered && !stale).then(|| pipeline::ai_node_in_mic_chain(&runtime));
+    let model = told
+        .and_then(|told| told.model.as_deref())
+        .and_then(NoiseModel::parse)
+        .map(u8::from);
     serde_json::json!({
         "settings": settings,
-        "mic_enabled": pipeline::mic_chain_wanted(&runtime),
+        "mic_enabled": capture::filter_wanted(&runtime),
         "output_enabled": settings.output_filter.requested,
         "audio_available": graph.is_some(),
-        "mic_running": observed.mic_present,
+        "mic_running": filtered,
         "output_running": observed.output_present,
         "aec_running": observed.aec_present,
         "mic_state": source.and_then(|node| node["info"]["state"].as_str()),
         "mic_serial": props.and_then(|props| props["object.serial"].as_u64()
             .map(|serial| serial.to_string())
             .or_else(|| props["object.serial"].as_str().map(str::to_owned))),
-        "effective_model": if observed.mic_present && denoising == Some(true) { model } else { None },
-        "denoising": if observed.mic_present { denoising } else { None },
+        "effective_model": if denoising == Some(true) { model } else { None },
+        "denoising": denoising,
         "bigsound_installed": bigsound_installed(),
     })
 }
@@ -147,8 +161,6 @@ fn from_graph(graph: &[Value]) -> Observed {
         .filter_map(|object| object["info"]["props"]["node.name"].as_str())
         .collect();
     Observed {
-        mic_present: nodes.contains(pipeline::MIC_NODE_NAME)
-            && nodes.contains(pipeline::MIC_CAPTURE_NODE_NAME),
         output_present: nodes.contains(pipeline::OUTPUT_NODE_NAME)
             && nodes.contains(pipeline::OUTPUT_CAPTURE_NODE_NAME),
         aec_present: nodes.contains(pipeline::EC_SOURCE_NAME),
@@ -187,36 +199,42 @@ fn action(
 
 #[derive(Debug, Clone, Copy)]
 struct Changes {
-    microphone: bool,
     output: bool,
-    mic_topology: bool,
     output_topology: bool,
+    /// The canceller's arguments changed: its settings, or the microphone
+    /// it captures and is the smart filter of.
+    canceller: bool,
     force: bool,
 }
 
 impl Changes {
-    fn between(previous: Option<&AppSettings>, settings: &AppSettings, force: bool) -> Self {
+    fn between(
+        previous: Option<&AppSettings>,
+        settings: &AppSettings,
+        canceller_args: bool,
+        force: bool,
+    ) -> Self {
         Self {
             // These are graph projections, not window/UI preferences.
-            microphone: previous.is_none_or(|old| {
-                pipeline::build_mic_conf_for(old) != pipeline::build_mic_conf_for(settings)
-            }),
             output: previous.is_none_or(|old| {
                 pipeline::build_output_conf_for(old) != pipeline::build_output_conf_for(settings)
             }),
-            mic_topology: previous
-                .is_none_or(|old| pipeline::MicShape::of(old) != pipeline::MicShape::of(settings)),
             output_topology: output_topology_changed(previous, settings),
+            canceller: canceller_args
+                || previous.is_some_and(|old| {
+                    old.echo_cancel.gtcrn_async_delay != settings.echo_cancel.gtcrn_async_delay
+                        || old.echo_cancel.gtcrn_track_delay
+                            != settings.echo_cancel.gtcrn_track_delay
+                        || old.echo_cancel.gtcrn_hb_guard != settings.echo_cancel.gtcrn_hb_guard
+                        || old.echo_cancel.gtcrn_reference_bypass
+                            != settings.echo_cancel.gtcrn_reference_bypass
+                }),
             force: force || previous.is_some_and(|old| old.runtime != settings.runtime),
         }
     }
 
     fn live_targets(self, settings: &AppSettings) -> UpdateTargets {
         UpdateTargets {
-            microphone: !self.force
-                && self.microphone
-                && !self.mic_topology
-                && pipeline::mic_chain_wanted(settings),
             output: !self.force
                 && self.output
                 && !self.output_topology
@@ -228,7 +246,6 @@ impl Changes {
 #[derive(Debug, Clone, Copy)]
 struct Plan {
     aec: Action,
-    mic: Action,
     output: Action,
 }
 
@@ -240,29 +257,14 @@ impl Plan {
         changes: Changes,
         live: LiveOutcome,
     ) -> Self {
-        let aec = action(
-            settings.echo_cancel.enabled,
-            observed.aec_present,
-            previous.is_some_and(|s| s.echo_cancel.enabled),
-            previous.is_some_and(|old| {
-                old.echo_cancel.gtcrn_async_delay != settings.echo_cancel.gtcrn_async_delay
-                    || old.echo_cancel.gtcrn_track_delay != settings.echo_cancel.gtcrn_track_delay
-                    || old.echo_cancel.gtcrn_hb_guard != settings.echo_cancel.gtcrn_hb_guard
-                    || old.echo_cancel.gtcrn_reference_bypass
-                        != settings.echo_cancel.gtcrn_reference_bypass
-            }),
-            changes.force,
-            true,
-        );
         Self {
-            aec,
-            mic: action(
-                pipeline::mic_chain_wanted(settings),
-                observed.mic_present,
-                previous.is_some_and(pipeline::mic_chain_wanted),
-                changes.mic_topology,
+            aec: action(
+                settings.echo_cancel.enabled,
+                observed.aec_present,
+                previous.is_some_and(|s| s.echo_cancel.enabled),
+                changes.canceller,
                 changes.force,
-                live.mic_pushed || !changes.microphone,
+                true,
             ),
             // Streams moved into the sink stay only while the sink does, so a
             // running output takes a new graph as a reload, except in a repair.
@@ -281,7 +283,7 @@ impl Plan {
     }
 
     fn changed(self) -> bool {
-        [self.aec, self.mic, self.output]
+        [self.aec, self.output]
             .iter()
             .any(|step| *step != Action::Keep)
     }
@@ -299,35 +301,39 @@ fn baseline_path() -> PathBuf {
 // replaced merely because a parameter write/read-back failed. Explicit repair
 // has no live targets, so remains available through the normal forced path.
 fn live_update_pending(targets: UpdateTargets, observed: Observed, live: LiveOutcome) -> bool {
-    (targets.microphone && observed.mic_present && !live.mic_pushed)
-        || (targets.output && observed.output_present && !live.output_pushed)
+    targets.output && observed.output_present && !live.output_pushed
+}
+
+/// The arguments of the loaders, with the canceller the smart filter of the
+/// microphone `graph` selects; whether the canceller's changed.
+fn write_args(settings: &AppSettings, graph: &[Value]) -> io::Result<bool> {
+    let microphone = crate::services::echo::selected_source_name(graph);
+    pipeline::apply(settings, microphone.as_deref())
 }
 
 pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
     let settings = settings.runtime_settings();
-    pipeline::apply(&settings)?;
     let previous: Option<AppSettings> = std::fs::read(baseline_path())
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let changes = Changes::between(previous.as_ref(), &settings, force);
     // A failed observation cannot justify stopping a graph that may still be
     // carrying a call. Desired args are persisted, but not marked applied.
-    let graph = pipewire::graph_snapshot()?;
+    let graph = match pipewire::graph_snapshot() {
+        Ok(graph) => graph,
+        Err(error) => {
+            pipeline::apply(&settings, None)?;
+            return Err(error);
+        }
+    };
+    let canceller_args = write_args(&settings, &graph)?;
+    let changes = Changes::between(previous.as_ref(), &settings, canceller_args, force);
     let observed = from_graph(&graph);
     let targets = changes.live_targets(&settings);
     let report = pipewire::apply_live_to_graph(&settings, &graph, targets);
     for failure in &report.failures {
         log::warn!("{failure}; live update not confirmed");
     }
-    // A suspended microphone chain drops a written control when it starts again,
-    // and nothing is recording from it, so a restart is how it takes the change.
-    let streaming = Observed {
-        mic_present: observed.mic_present
-            && pipewire::node_transport(&graph, pipeline::MIC_CAPTURE_NODE_NAME)
-                .is_some_and(|node| matches!(node.state.as_str(), "running" | "idle")),
-        ..observed
-    };
-    if live_update_pending(targets, streaming, report.pushed) {
+    if live_update_pending(targets, observed, report.pushed) {
         let detail = if report.failures.is_empty() {
             "the existing node is not ready to accept controls".to_owned()
         } else {
@@ -335,7 +341,7 @@ pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
         };
         return Err(io::Error::new(
             io::ErrorKind::WouldBlock,
-            format!("Audio settings pending; capture was not restarted: {detail}"),
+            format!("Audio settings pending; the output was not restarted: {detail}"),
         ));
     }
     let plan = Plan::new(
@@ -397,18 +403,18 @@ fn reconcile_feature_daemons(settings: &AppSettings) {
 }
 
 /// Restart the canceller after a route change, under the same lock as settings
-/// updates. The microphone chain keeps running: the routing policy moves its
-/// capture to the new `echo-cancel-source` when it appears.
+/// updates, with its arguments written again: the microphone it captures and
+/// is the smart filter of is part of the route.
 pub fn reprime_aec() -> io::Result<()> {
     let _guard = crate::config::storage::SettingsLock::acquire()?;
     let settings = AppSettings::load_strict()?.runtime_settings();
     if !settings.echo_cancel.enabled {
         return Ok(());
     }
+    write_args(&settings, &pipewire::graph_snapshot()?)?;
     execute_plan(
         Plan {
             aec: Action::Restart,
-            mic: Action::Keep,
             output: Action::Keep,
         },
         Observed::wanted(&settings),
@@ -419,7 +425,6 @@ pub fn reprime_aec() -> io::Result<()> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Chain {
     Aec,
-    Microphone,
     Output,
 }
 
@@ -436,10 +441,6 @@ impl Backend for NativeBackend {
             (_, Action::Keep) => Ok(()),
             (Chain::Aec, Action::Restart | Action::Reload) => pipewire::restart_aec_service(),
             (Chain::Aec, Action::Stop) => pipewire::stop_aec_service(),
-            (Chain::Microphone, Action::Restart | Action::Reload) => {
-                pipewire::restart_mic_service()
-            }
-            (Chain::Microphone, Action::Stop) => pipewire::stop_mic_service(),
             (Chain::Output, Action::Restart) => pipewire::restart_output_service(),
             (Chain::Output, Action::Reload) => reload_output_chain(),
             (Chain::Output, Action::Stop) => pipewire::stop_output_service(),
@@ -453,13 +454,11 @@ impl Backend for NativeBackend {
     }
 }
 
-/// Each chain is independent: the microphone does not wait for the canceller,
-/// whose source the routing policy links in whenever it exists.
+/// Each chain is independent: the output does not wait for the canceller.
 fn execute_plan(plan: Plan, wanted: Observed, backend: &mut impl Backend) -> io::Result<()> {
     let mut failures = Vec::new();
     for (chain, action, label) in [
         (Chain::Aec, plan.aec, "echo cancellation"),
-        (Chain::Microphone, plan.mic, "microphone"),
         (Chain::Output, plan.output, "output"),
     ] {
         if let Err(error) = backend.service(chain, action) {
@@ -548,43 +547,89 @@ pub fn output_topology_changed(prev: Option<&AppSettings>, now: &AppSettings) ->
 mod tests {
     use super::*;
 
+    const MICROPHONE: &str = "alsa_input.usb-mic.mono";
+
+    /// A graph whose default source is [`MICROPHONE`], its Props reporting
+    /// `attenuation` when given.
+    fn graph_with(attenuation: Option<f64>) -> Vec<Value> {
+        let mut microphone = serde_json::json!({"type": "PipeWire:Interface:Node", "info": {
+            "state": "idle", "props": {"node.name": MICROPHONE, "media.class": "Audio/Source",
+                "object.serial": 42}
+        }});
+        if let Some(value) = attenuation {
+            microphone["info"]["params"] =
+                serde_json::json!({"Props": [{"params": [ATTENUATION, value]}]});
+        }
+        vec![
+            serde_json::json!({"id": 1, "type": "PipeWire:Interface:Metadata",
+                "props": {"metadata.name": "default"},
+                "metadata": [{"subject": 0, "key": "default.audio.source", "value": {"name": MICROPHONE}}]}),
+            microphone,
+        ]
+    }
+
+    fn told(graph: &str, model: Option<&str>) -> BTreeMap<String, Capturing> {
+        BTreeMap::from([(
+            format!("{MICROPHONE}::analog-input-mic"),
+            Capturing {
+                graph: graph.into(),
+                model: model.map(str::to_owned),
+                fault: None,
+            },
+        )])
+    }
+
     #[test]
-    fn status_reports_the_running_model_and_live_attenuation() {
+    fn status_reports_what_the_microphone_holds() {
         let settings = AppSettings::default();
-        let attenuation = |value: f64| {
-            serde_json::json!({"type": "PipeWire:Interface:Node", "info": {
-                "state": "idle", "props": {"node.name": pipeline::MIC_CAPTURE_NODE_NAME},
-                "params": {"Props": [{"params": ["ai:Attenuation Limit (dB)", value]}]}
-            }})
-        };
-        let mut graph = vec![
-            serde_json::json!({"type": "PipeWire:Interface:Node", "info": {
-                "state": "suspended", "props": {"node.name": pipeline::MIC_NODE_NAME,
-                    "biglinux.model": "12", "object.serial": 42}
-            }}),
-            attenuation(30.0),
-        ];
-        let ready = status_from_graph(&settings, Some(&graph));
+        let voice = told(capture::VOICE_GRAPH, Some("dfn3"));
+        let ready = status_from_graph(&settings, Some(&graph_with(Some(30.0))), Some(&voice));
         assert_eq!(ready["mic_running"], true);
-        assert_eq!(ready["effective_model"], 12);
+        assert_eq!(ready["effective_model"], 11);
         assert_eq!(ready["denoising"], true);
         assert_eq!(ready["mic_serial"], "42");
-        // A graph still carrying another attenuation has not taken the saved
-        // choice, whichever way it points.
-        graph[1] = attenuation(0.0);
-        let pending = status_from_graph(&settings, Some(&graph));
+        assert_eq!(ready["mic_state"], "idle");
+        // A suspended converter reports no controls: what the script tells stands.
+        let suspended = status_from_graph(&settings, Some(&graph_with(None)), Some(&voice));
+        assert_eq!(suspended["denoising"], true);
+        // A graph still carrying another attenuation has not taken the saved choice.
+        let pending = status_from_graph(&settings, Some(&graph_with(Some(0.0))), Some(&voice));
         assert!(pending["denoising"].is_null() && pending["effective_model"].is_null());
         let mut off = settings.clone();
         off.noise_reduction.enabled = false;
-        assert_eq!(status_from_graph(&off, Some(&graph))["denoising"], false);
-        graph[1]["info"]["state"] = "error".into();
-        let failed = status_from_graph(&settings, Some(&graph));
-        assert_eq!(failed["mic_running"], false);
-        assert!(failed["denoising"].is_null());
-        assert_eq!(status_from_graph(&settings, None)["audio_available"], false);
+        off.gate.enabled = true;
+        let quiet = status_from_graph(&off, Some(&graph_with(Some(0.0))), Some(&voice));
+        assert_eq!(quiet["denoising"], false);
+        let original = told(bigsound_core::metadata::ORIGINAL_GRAPH, None);
+        let unfiltered = status_from_graph(&settings, Some(&graph_with(None)), Some(&original));
+        assert_eq!(unfiltered["mic_running"], false);
+        assert!(unfiltered["denoising"].is_null());
+        let unknown = status_from_graph(&settings, Some(&graph_with(None)), None);
+        assert_eq!(unknown["mic_running"], false);
         assert_eq!(
-            status_from_graph(&settings, Some(&[]))["mic_running"],
+            status_from_graph(&settings, None, Some(&voice))["audio_available"],
             false
+        );
+    }
+
+    /// While the canceller captures the microphone, the graph and its
+    /// controls are in `echo-cancel-source`'s converter.
+    #[test]
+    fn status_reads_the_canceller_graph() {
+        let settings = AppSettings::default();
+        let mut graph = graph_with(None);
+        graph.push(
+            serde_json::json!({"type": "PipeWire:Interface:Node", "info": {
+                "state": "running", "props": {"node.name": pipeline::EC_SOURCE_NAME},
+                "params": {"Props": [{"params": [ATTENUATION, 0.0]}]}
+            }}),
+        );
+        let voice = told(capture::VOICE_GRAPH, Some("dfn3"));
+        assert!(status_from_graph(&settings, Some(&graph), Some(&voice))["denoising"].is_null());
+        graph[2]["info"]["params"]["Props"][0]["params"][1] = 30.0.into();
+        assert_eq!(
+            status_from_graph(&settings, Some(&graph), Some(&voice))["denoising"],
+            true
         );
     }
 
@@ -617,15 +662,16 @@ mod tests {
         assert!(output_status_from_graph(&settings, None)["running"].is_null());
     }
 
-    /// What a call survives: every setting below reaches the running chain as a
-    /// live control, so the plan neither restarts nor stops the microphone.
+    /// The microphone's settings reach its graph through the mirror: none
+    /// restarts or stops a unit.
     #[test]
-    fn effect_changes_keep_the_microphone_running() {
+    fn microphone_settings_restart_no_unit() {
         let before = AppSettings::default();
         let changes: [fn(&mut AppSettings); 11] = [
             |s| s.noise_reduction.enabled = false,
             |s| s.noise_reduction.strength = 0.4,
-            |s| s.noise_reduction.voice_sensitivity = 5,
+            |s| s.noise_reduction.model = crate::config::NoiseModel::Dpdfnet,
+            |s| s.noise_reduction.voice_gate = false,
             |s| s.gate.enabled = true,
             |s| s.hpf.enabled = !s.hpf.enabled,
             |s| s.compressor.enabled = !s.compressor.enabled,
@@ -633,47 +679,14 @@ mod tests {
                 s.equalizer.enabled = true;
                 s.equalizer.bands = vec![3.0; crate::config::EQ_BAND_COUNT];
             },
-            |s| s.echo_cancel.enabled = !s.echo_cancel.enabled,
-            |s| s.noise_reduction.startup_mute_ms = 0,
+            |s| s.gain_safety = crate::config::GainSafety::Unrestricted,
             |s| s.noise_reduction.post_filter_beta = 0.5,
             |s| s.noise_reduction.voice_gate_depth_db = 20,
         ];
         for change in changes {
             let mut now = before.clone();
             change(&mut now);
-            let changes = Changes::between(Some(&before), &now, false);
-            assert!(changes.live_targets(&now).microphone);
-            let pushed = LiveOutcome {
-                mic_pushed: true,
-                output_pushed: false,
-            };
-            let plan = Plan::new(
-                &now,
-                Some(&before),
-                Observed::wanted(&before),
-                changes,
-                pushed,
-            );
-            assert_eq!(plan.mic, Action::Keep, "{now:?}");
-        }
-    }
-
-    #[test]
-    fn a_new_shape_restarts_the_microphone() {
-        let before = AppSettings::default();
-        let changes: [fn(&mut AppSettings); 4] = [
-            |s| s.noise_reduction.model = crate::config::NoiseModel::Dpdfnet,
-            |s| s.noise_reduction.voice_gate = false,
-            |s| {
-                s.stereo.enabled = true;
-                s.stereo.mode = crate::config::StereoMode::VoiceChanger;
-            },
-            |s| s.gain_safety = crate::config::GainSafety::Unrestricted,
-        ];
-        for change in changes {
-            let mut now = before.clone();
-            change(&mut now);
-            let changes = Changes::between(Some(&before), &now, false);
+            let changes = Changes::between(Some(&before), &now, false, false);
             let plan = Plan::new(
                 &now,
                 Some(&before),
@@ -681,7 +694,7 @@ mod tests {
                 changes,
                 LiveOutcome::default(),
             );
-            assert_eq!(plan.mic, Action::Restart, "{now:?}");
+            assert!(!plan.changed(), "{now:?}");
         }
     }
 
@@ -700,7 +713,7 @@ mod tests {
             let mut now = before.clone();
             change(&mut now);
             let plan = |observed, force| {
-                let changes = Changes::between(Some(&before), &now, force);
+                let changes = Changes::between(Some(&before), &now, false, force);
                 Plan::new(
                     &now,
                     Some(&before),
@@ -716,35 +729,30 @@ mod tests {
         }
     }
 
+    /// A GTCRN experiment, or another microphone for the canceller to
+    /// capture, restarts the canceller alone.
     #[test]
-    fn changing_a_gtcrn_experiment_restarts_only_the_canceller() {
+    fn canceller_changes_restart_only_the_canceller() {
         let before = AppSettings::default();
-        let mut now = before.clone();
-        now.echo_cancel.gtcrn_track_delay = !before.echo_cancel.gtcrn_track_delay;
-        let changes = Changes::between(Some(&before), &now, false);
+        let mut experiment = before.clone();
+        experiment.echo_cancel.gtcrn_track_delay = !before.echo_cancel.gtcrn_track_delay;
+        for (now, args) in [(&experiment, false), (&before, true)] {
+            let changes = Changes::between(Some(&before), now, args, false);
+            let plan = Plan::new(
+                now,
+                Some(&before),
+                Observed::wanted(&before),
+                changes,
+                LiveOutcome::default(),
+            );
+            assert_eq!(plan.aec, Action::Restart);
+            assert_eq!(plan.output, Action::Keep);
+        }
+        let changes = Changes::between(Some(&before), &before, false, false);
         let plan = Plan::new(
-            &now,
+            &before,
             Some(&before),
             Observed::wanted(&before),
-            changes,
-            LiveOutcome {
-                mic_pushed: true,
-                output_pushed: false,
-            },
-        );
-        assert_eq!(plan.aec, Action::Restart);
-        assert_eq!(plan.mic, Action::Keep);
-        assert_eq!(plan.output, Action::Keep);
-    }
-
-    #[test]
-    fn unchanged_aec_settings_keep_the_running_service() {
-        let now = AppSettings::default();
-        let changes = Changes::between(Some(&now), &now, false);
-        let plan = Plan::new(
-            &now,
-            Some(&now),
-            Observed::wanted(&now),
             changes,
             LiveOutcome::default(),
         );
@@ -753,10 +761,10 @@ mod tests {
 
     #[test]
     fn forced_repair_does_not_depend_on_live_updates() {
-        let settings = AppSettings::default();
-        let changes = Changes::between(Some(&settings), &settings, true);
-        let targets = changes.live_targets(&settings);
-        assert!(!targets.microphone && !targets.output);
+        let mut settings = AppSettings::default();
+        settings.echo_cancel.enabled = true;
+        let changes = Changes::between(Some(&settings), &settings, false, true);
+        assert!(!changes.live_targets(&settings).output);
         let plan = Plan::new(
             &settings,
             Some(&settings),
@@ -764,7 +772,7 @@ mod tests {
             changes,
             LiveOutcome::default(),
         );
-        assert_eq!(plan.mic, Action::Restart);
+        assert_eq!(plan.aec, Action::Restart);
     }
 
     #[test]
@@ -772,17 +780,16 @@ mod tests {
         let mut before = AppSettings::default();
         before.output_filter.requested = true;
         let mut now = before.clone();
-        now.noise_reduction.strength = 0.23;
-        let changes = Changes::between(Some(&before), &now, false);
+        now.output_filter.noise_reduction.strength = 0.23;
+        let changes = Changes::between(Some(&before), &now, false, false);
         assert!(live_update_pending(
             changes.live_targets(&now),
             Observed::wanted(&now),
             LiveOutcome::default()
         ));
-        // A suspended endpoint is present too. A missing mic, however, must
-        // still be repairable, independently of a healthy output.
+        // A missing sink must still be repairable.
         let observed = Observed {
-            mic_present: false,
+            output_present: false,
             ..Observed::wanted(&now)
         };
         assert!(!live_update_pending(
@@ -790,39 +797,16 @@ mod tests {
             observed,
             LiveOutcome::default()
         ));
-        let forced = Changes::between(Some(&before), &now, true);
+        let forced = Changes::between(Some(&before), &now, false, true);
         assert!(!live_update_pending(
             forced.live_targets(&now),
             Observed::wanted(&now),
             LiveOutcome::default()
         ));
-    }
-
-    #[test]
-    fn output_control_failure_is_also_non_destructive() {
-        assert!(live_update_pending(
-            UpdateTargets {
-                microphone: false,
-                output: true
-            },
-            Observed {
-                output_present: true,
-                ..Observed::default()
-            },
-            LiveOutcome::default(),
-        ));
         assert!(!live_update_pending(
-            UpdateTargets {
-                microphone: true,
-                output: true
-            },
-            Observed {
-                mic_present: true,
-                output_present: true,
-                aec_present: true
-            },
+            changes.live_targets(&now),
+            Observed::wanted(&now),
             LiveOutcome {
-                mic_pushed: true,
                 output_pushed: true
             },
         ));
@@ -834,9 +818,8 @@ mod tests {
         let mut now = before.clone();
         now.window.width += 100;
         now.ui.show_advanced = !now.ui.show_advanced;
-        let changes = Changes::between(Some(&before), &now, false);
-        let targets = changes.live_targets(&now);
-        assert!(!targets.microphone && !targets.output);
+        let changes = Changes::between(Some(&before), &now, false, false);
+        assert!(!changes.live_targets(&now).output);
         let plan = Plan::new(
             &now,
             Some(&before),
@@ -849,8 +832,9 @@ mod tests {
 
     #[test]
     fn a_missing_endpoint_is_recovered_even_without_a_setting_change() {
-        let settings = AppSettings::default();
-        let changes = Changes::between(Some(&settings), &settings, false);
+        let mut settings = AppSettings::default();
+        settings.echo_cancel.enabled = true;
+        let changes = Changes::between(Some(&settings), &settings, false, false);
         let plan = Plan::new(
             &settings,
             Some(&settings),
@@ -858,7 +842,7 @@ mod tests {
             changes,
             LiveOutcome::default(),
         );
-        assert_eq!(plan.mic, Action::Restart);
+        assert_eq!(plan.aec, Action::Restart);
     }
 
     #[derive(Default)]
@@ -888,7 +872,6 @@ mod tests {
         };
         let plan = Plan {
             aec: Action::Restart,
-            mic: Action::Restart,
             output: Action::Restart,
         };
         assert!(execute_plan(plan, Observed::default(), &mut backend).is_err());
@@ -896,7 +879,6 @@ mod tests {
             backend.calls,
             [
                 (Chain::Aec, Action::Restart),
-                (Chain::Microphone, Action::Restart),
                 (Chain::Output, Action::Restart),
             ]
         );

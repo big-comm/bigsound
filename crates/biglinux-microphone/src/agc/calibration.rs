@@ -217,7 +217,7 @@ pub fn calibrate_held(seconds: f64) -> Result<CompletedCalibration, String> {
         return Err("the microphone is muted or at zero volume".into());
     }
     let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
-    let metered_filtered = meter.node_name != source.node_name;
+    let metered_filtered = crate::services::mirror::voice_graph_on(&source.node_name);
     let controller = SourceController::for_calibration(
         entry_volume,
         f64::from(CALIBRATION_TARGET_DBFS),

@@ -42,13 +42,17 @@ and reconciles only the affected loaders. Missing/error nodes and incomplete
 updates cannot be represented as fully applied settings. Failures propagate to
 callers.
 
-The microphone chain keeps one shape while it is wanted: a switched-off effect
-stays in place with neutral controls, so a setting reaches the running graph as
-a live control and recording applications keep their stream. The denoiser
-model, the voice changer, the voice gate switch and gain safety change the
-shape and restart the loader. The echo canceller runs in its own loader; the
-WirePlumber hook `echo-cancel-routing.lua` moves the chain's capture to
-`echo-cancel-source` while it exists, so neither loader waits for the other.
+The microphone's filters run inside each microphone's converter, where
+BigSound's `processing.lua` loads them: `pipeline::capture` renders the
+settings into the `microphone` and `capture` keys of BigSound's
+`bigsound-devices` mirror, and the command publishes them through
+`bigsound-core` after each settings write, with the settings' lock released.
+The graph keeps one shape: a switched-off effect stays in place with neutral
+controls, so every setting reaches it as a control and recording applications
+keep their stream; a new noise model loads the model's graph. The echo
+canceller runs in its own loader, as the smart filter of the microphone it
+captures; while it runs, BigSound's script moves that microphone's graph into
+the canceller's converter.
 The output filter's loader runs only while BigSound or the command line asks
 for it. It holds the `output-biglinux` sink and, on a new chain shape, reloads
 only the chain behind it on SIGHUP, so the streams in the sink stay

@@ -5,7 +5,6 @@
 //! | Command | Action |
 //! |---------|--------|
 //! | *(none)* / `settings` | Dump current settings as JSON |
-//! | `mic-conf`     | Print the mic filter-chain config that would be written |
 //! | `output-conf`  | Print the output filter-chain config |
 //! | `output-sink-conf` | Print the output filter sink's properties |
 //! | `aec-conf`     | Print the echo canceller config |
@@ -37,7 +36,6 @@ use biglinux_microphone::services::pipewire::{
 enum Cmd {
     Help,
     Settings,
-    MicConf,
     OutputConf,
     OutputSinkConf,
     AecConf,
@@ -93,8 +91,6 @@ enum Key {
     OutputFilterNotice,
     OutputVoices,
     Equalizer,
-    VoiceChanger,
-    VoicePitch,
     Model,
     Hpf,
     Gate,
@@ -132,8 +128,6 @@ impl Key {
             "output-filter-notice" => Self::OutputFilterNotice,
             "output-voices" => Self::OutputVoices,
             "equalizer" => Self::Equalizer,
-            "voice-changer" => Self::VoiceChanger,
-            "voice-pitch" => Self::VoicePitch,
             "model" => Self::Model,
             "hpf" => Self::Hpf,
             "gate" => Self::Gate,
@@ -149,7 +143,7 @@ impl Key {
     }
 
     const NAMES: &'static str = "mic, denoiser, silence-gate, silence-curve, dfn-post-filter, dfn-snr-gate, dfn-startup-mute, mic-intensity, voice-gate, voice-gate-depth, voice-sensitivity, echo, echo-async-delay, echo-track-delay, echo-hb-guard, echo-reference-bypass, output-model, output-intensity, output-channels, output-filter-notice, output-voices, \
-                                 equalizer, voice-changer, voice-pitch, model, hpf, gate, \
+                                 equalizer, model, hpf, gate, \
                                  gate-intensity, compressor, compressor-intensity, mic-equalizer, \
                                  mic-eq-preset, mic-eq-bands, eq-preset";
 }
@@ -159,7 +153,6 @@ impl Cmd {
         Some(match s {
             "--help" | "-h" | "help" => Self::Help,
             "settings" => Self::Settings,
-            "mic-conf" => Self::MicConf,
             "output-conf" => Self::OutputConf,
             "output-sink-conf" => Self::OutputSinkConf,
             "aec-conf" => Self::AecConf,
@@ -197,7 +190,6 @@ impl Cmd {
                 ExitCode::SUCCESS
             }
             Self::Settings => dump_settings(),
-            Self::MicConf => dump_mic_conf(),
             Self::OutputConf => dump_output_conf(),
             Self::OutputSinkConf => {
                 print!("{}", pipeline::build_output_sink_props());
@@ -207,8 +199,8 @@ impl Cmd {
             Self::Apply => apply_configs(),
             Self::Remove => remove_configs(),
             Self::ListApps => list_audio_apps(),
-            Self::Calibrate => calibrate(args.next()),
-            Self::LevelRange => level_range(args.next(), args.next()),
+            Self::Calibrate => published(calibrate(args.next())),
+            Self::LevelRange => published(level_range(args.next(), args.next())),
             Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
             Self::RecoverMic => recover_mic(),
@@ -217,9 +209,9 @@ impl Cmd {
             Self::Agc => biglinux_microphone::agc::run(),
             Self::Reload => reload_services(),
             Self::LiveUpdate => live_update(),
-            Self::ToggleMic => toggle_mic(),
+            Self::ToggleMic => published(toggle_mic()),
             Self::OutputFilter => output_filter(args.next()),
-            Self::Set => set_one(args.next(), args.next()),
+            Self::Set => published(set_one(args.next(), args.next())),
             Self::Get => get_one(args.next()),
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
@@ -324,7 +316,6 @@ USAGE:
 
 COMMANDS:
     settings        Dump persisted settings as JSON (default)
-    mic-conf        Print the generated mic filter-chain config
     output-conf     Print the generated output filter-chain config
     output-sink-conf
                     Print the output filter sink's properties, as JSON
@@ -371,10 +362,9 @@ COMMANDS:
                     Print one output filter setting in the words set takes
     set <key> <value>
                     Set one named setting and apply. On/off keys: mic,
-                    denoiser, silence-gate, echo, output-voices, equalizer,
-                    voice-changer.
+                    denoiser, silence-gate, echo, output-voices, equalizer.
                     Percentage keys, 0 to 100: mic-intensity,
-                    voice-clarity, voice-pitch, gate-intensity,
+                    voice-clarity, gate-intensity,
                     compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
@@ -410,13 +400,6 @@ fn dump_settings() -> ExitCode {
     }
 }
 
-fn dump_mic_conf() -> ExitCode {
-    // The effective snapshot, so the dump is the graph `apply` would write.
-    let s = AppSettings::load().runtime_settings();
-    print!("{}", pipeline::build_mic_conf_for(&s));
-    ExitCode::SUCCESS
-}
-
 fn dump_output_conf() -> ExitCode {
     let s = AppSettings::load().runtime_settings();
     print!("{}", pipeline::build_output_conf_for(&s));
@@ -425,7 +408,15 @@ fn dump_output_conf() -> ExitCode {
 
 fn dump_aec_conf() -> ExitCode {
     let s = AppSettings::load().runtime_settings();
-    print!("{}", pipeline::build_echo_cancel_conf(&s.echo_cancel));
+    let (sources, default_id) = snapshot_sources();
+    let microphone = sources
+        .into_iter()
+        .find(|source| Some(source.node_id) == default_id)
+        .map(|source| source.node_name);
+    print!(
+        "{}",
+        pipeline::build_echo_cancel_conf(&s.echo_cancel, microphone.as_deref())
+    );
     ExitCode::SUCCESS
 }
 
@@ -440,7 +431,6 @@ fn remove_configs() -> ExitCode {
     };
     let result = (|| -> std::io::Result<()> {
         use biglinux_microphone::services::pipewire as pw;
-        pw::stop_mic_service()?;
         pw::stop_aec_service()?;
         pw::stop_output_service()?;
         pw::set_unit_running(pw::AGC_UNIT, false)?;
@@ -450,6 +440,19 @@ fn remove_configs() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => exit_with_error(&error.to_string()),
+    }
+}
+
+/// After a command that wrote the settings and ended with `code`, with the
+/// settings' lock released, publish the microphones' entries into
+/// BigSound's mirror under BigSound's lock: the two locks never nest. Run
+/// whatever `code` is, as a write that failed further on was still saved.
+fn published(code: ExitCode) -> ExitCode {
+    match biglinux_microphone::services::mirror::publish_mirror() {
+        Ok(()) => code,
+        Err(error) => exit_with_error(&format!(
+            "the microphone settings are saved, but the microphones do not follow them yet: {error}"
+        )),
     }
 }
 
@@ -491,24 +494,24 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
                 Err(error) => exit_with_error(&error.to_string()),
             }
         }
-        ("save", Some(label)) => match profiles::save(&label) {
+        ("save", Some(label)) => published(match profiles::save(&label) {
             Ok(name) => {
                 println!("{name}");
                 ExitCode::SUCCESS
             }
             Err(error) => exit_with_error(&error),
-        },
-        ("apply", Some(name)) => match profiles::apply(&name) {
+        }),
+        ("apply", Some(name)) => published(match profiles::apply(&name) {
             Ok(applied) => {
                 println!("{}", serde_json::to_string(&applied).unwrap_or_default());
                 ExitCode::SUCCESS
             }
             Err(error) => exit_with_error(&error),
-        },
-        ("delete", Some(name)) => match profiles::delete(&name) {
+        }),
+        ("delete", Some(name)) => published(match profiles::delete(&name) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => exit_with_error(&error),
-        },
+        }),
         ("save" | "apply" | "delete", None) => {
             exit_with_error(&format!("profile {verb}: needs a name"))
         }
@@ -746,19 +749,24 @@ fn output_filter(verb: Option<String>) -> ExitCode {
         None => return exit_with_error("output-filter: use on, off or status"),
     };
     let settings = if let Some(requested) = requested {
-        let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
-            Ok(guard) => guard,
-            Err(error) => return exit_with_error(&error.to_string()),
+        let applied = {
+            let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
+                Ok(guard) => guard,
+                Err(error) => return exit_with_error(&error.to_string()),
+            };
+            let mut settings = match AppSettings::load_strict() {
+                Ok(settings) => settings,
+                Err(error) => return exit_with_error(&error.to_string()),
+            };
+            settings.output_filter.requested = requested;
+            apply_settings(&mut settings, false).map(|()| settings)
         };
-        let mut settings = match AppSettings::load_strict() {
+        let code = published(ExitCode::SUCCESS);
+        match applied {
+            Ok(_) if code != ExitCode::SUCCESS => return code,
             Ok(settings) => settings,
-            Err(error) => return exit_with_error(&error.to_string()),
-        };
-        settings.output_filter.requested = requested;
-        if let Err(error) = apply_settings(&mut settings, false) {
-            return exit_with_error(&format!("output-filter: {error}"));
+            Err(error) => return exit_with_error(&format!("output-filter: {error}")),
         }
-        settings
     } else {
         match AppSettings::load_strict() {
             Ok(settings) => settings,
@@ -1149,30 +1157,6 @@ fn set_mic_effects(key: Key, name: &str, value: &str, settings: &mut AppSettings
 
 fn set_mic_equalizer(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
-        // Both fields, exactly as the application's own toggle writes them: `stereo` is
-        // an older mic-widening setting, and the voice changer is that setting put in
-        // `VoiceChanger` mode. `pitch_controls` builds nothing unless both agree, so
-        // writing the flag alone would turn on a widener and call it a voice.
-        Key::VoiceChanger => match on_or_off(value) {
-            Some(on) => {
-                settings.stereo.enabled = on;
-                if on {
-                    settings.mic_bypass = false;
-                }
-                settings.stereo.mode = if on {
-                    biglinux_microphone::config::StereoMode::VoiceChanger
-                } else {
-                    biglinux_microphone::config::StereoMode::Mono
-                };
-            }
-            None => return Set::Rejected(not_a_switch(name, value)),
-        },
-        // `stereo.width` is the pitch coefficient the voice changer reads —
-        // the field's name is older than the feature that uses it.
-        Key::VoicePitch => match fraction(value) {
-            Some(part) => settings.stereo.width = part,
-            None => return Set::Rejected(not_a_percentage(name, value)),
-        },
         // The microphone's own equalizer (settings.equalizer), distinct from the
         // output/playback one. This key is the *only* one that switches it on:
         // writing a curve or a preset used to enable it as a side effect, which
@@ -1417,7 +1401,13 @@ fn apply_settings(settings: &mut AppSettings, force: bool) -> Result<(), String>
         .map_err(|error| error.to_string())
 }
 
+/// Bring the graph in line with the saved settings, then publish the
+/// microphones' entries.
 fn reconcile_saved(force: bool) -> ExitCode {
+    published(reconcile_saved_locked(force))
+}
+
+fn reconcile_saved_locked(force: bool) -> ExitCode {
     let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(guard) => guard,
         Err(error) => return exit_with_error(&error.to_string()),

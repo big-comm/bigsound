@@ -1,18 +1,16 @@
-//! systemd unit helpers for the per-loader mic / AEC / output chains.
+//! systemd unit helpers for the AEC and output loaders.
 //!
 //! Routine setting changes do not restart the system audio stack because
 //! that would interrupt every live stream whenever the user drags a slider.
-//! The layout is:
+//! The microphones' own filters run in each microphone's converter, from the
+//! entries BigSound's script reads (`pipeline::capture`); the layout here is:
 //!
-//! - **Control values** (every effect switch and slider) update the
-//!   running graph via [`crate::services::pipewire::apply_live`]. No
-//!   service restart, no audio glitch.
-//! - **Mic chain shape** (the denoiser model, the voice changer, the voice
-//!   gate switch) reaches the running loader only through a restart of
-//!   `biglinux-microphone-mic.service`, which replaces `mic-biglinux`.
-//! - **AEC lifecycle** toggles `biglinux-microphone-aec.service` alone; the
-//!   WirePlumber routing hook moves the mic chain's capture to and from
-//!   `echo-cancel-source`.
+//! - **Output control values** update the running graph via
+//!   [`crate::services::pipewire::apply_live`]. No service restart, no audio
+//!   glitch.
+//! - **AEC lifecycle** toggles `biglinux-microphone-aec.service` alone; its
+//!   `echo-cancel-source` is the smart filter of the microphone it captures,
+//!   and BigSound's script moves that microphone's graph into it.
 //! - **Output filter lifecycle** starts and stops
 //!   `biglinux-microphone-output.service`, which holds the `output-biglinux`
 //!   sink and the chain behind it. A new chain shape reloads the chain alone,
@@ -32,18 +30,16 @@ use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use log::debug;
 
-/// The three loader units this module starts, restarts and stops. Shared
-/// with `diagnostics`, the startup health probe and `cli repair`, which all
-/// name the same units — four hand-written copies of the mic one had to be
-/// found and edited together on a rename.
-pub const MIC_UNIT: &str = "biglinux-microphone-mic.service";
+/// The loader units this module starts, restarts and stops. Shared with
+/// `diagnostics`, the startup health probe and `cli repair`, which all name
+/// the same units.
 pub const AEC_UNIT: &str = "biglinux-microphone-aec.service";
 pub const OUTPUT_UNIT: &str = "biglinux-microphone-output.service";
 
 /// Restart the AEC loader. Only the `echo-cancel-source` virtual
-/// source briefly disappears from the graph; the mic loader picks it
-/// up again as soon as it's back. Clears `failed` state first so a
-/// crash-loop cannot block the restart.
+/// source briefly disappears from the graph, and its recorders with it go
+/// back to the microphone. Clears `failed` state first so a crash-loop
+/// cannot block the restart.
 pub fn restart_aec_service() -> io::Result<()> {
     let _ = run_systemctl(["--user", "reset-failed", AEC_UNIT]);
     run_systemctl(["--user", "restart", AEC_UNIT])?;
@@ -60,41 +56,11 @@ pub fn start_aec_service() -> io::Result<()> {
 }
 
 /// Stop the AEC loader. The `echo-cancel-source` virtual source
-/// disappears from the graph; the mic loader gracefully falls back to
-/// linking against the hardware mic via WirePlumber's
-/// follow-default policy.
+/// disappears from the graph; its recorders record from the microphone
+/// again, whose graph BigSound's script loads back into it.
 pub fn stop_aec_service() -> io::Result<()> {
     run_systemctl(["--user", "stop", AEC_UNIT])?;
     debug!("pipewire: {AEC_UNIT} stopped");
-    Ok(())
-}
-
-/// Restart the mic loader so it picks up topology changes in
-/// `~/.config/biglinux-microphone/mic.args`. Recorders reconnect to
-/// the hardware default automatically thanks to WirePlumber's
-/// follow-default policy while the loader is briefly absent.
-pub fn restart_mic_service() -> io::Result<()> {
-    let _ = run_systemctl(["--user", "reset-failed", MIC_UNIT]);
-    run_systemctl(["--user", "restart", MIC_UNIT])?;
-    debug!("pipewire: {MIC_UNIT} restarted");
-    Ok(())
-}
-
-/// Start the mic loader. Idempotent — systemd treats a `start` on a
-/// running unit as a no-op.
-pub fn start_mic_service() -> io::Result<()> {
-    let _ = run_systemctl(["--user", "reset-failed", MIC_UNIT]);
-    run_systemctl(["--user", "start", MIC_UNIT])?;
-    debug!("pipewire: {MIC_UNIT} started");
-    Ok(())
-}
-
-/// Stop the mic loader. Used when the user disables every mic filter:
-/// without it the loader keeps the dangling module loaded even after
-/// we delete the args file on disk.
-pub fn stop_mic_service() -> io::Result<()> {
-    run_systemctl(["--user", "stop", MIC_UNIT])?;
-    debug!("pipewire: {MIC_UNIT} stopped");
     Ok(())
 }
 

@@ -141,21 +141,11 @@ pub fn format_f64(v: f64) -> String {
 
 // ── Canonical LADSPA plugin stems ────────────────────────────────────
 
-/// Steve Harris gate (`gate_1410`). The user-facing gate on the output
-/// chain, and on the mic chain whenever the selected denoiser has no
-/// integrated one (the attenuation-only families).
+/// Steve Harris gate (`gate_1410`), the user-facing gate on the output
+/// chain.
 pub const LADSPA_SWH_GATE: &str = "/usr/lib/ladspa/gate_1410.so";
 /// Steve Harris mono compressor (`sc4m_1916`).
 pub const LADSPA_SC4_MONO: &str = "/usr/lib/ladspa/sc4m_1916.so";
-/// Steve Harris pitch shifter (`pitch_scale_1193`). Phase-vocoder
-/// based: changes pitch without retiming. Mono in / mono out, control
-/// `Pitch co-efficient` ranges 0.5..=2.0 (1.0 = passthrough).
-pub const LADSPA_PITCH_SCALE: &str = "/usr/lib/ladspa/pitch_scale_1193.so";
-/// Steve Harris simple amplifier (`amp_1181`). Used after the pitch
-/// shifter to compensate for the perceived loudness shift (deep voice
-/// loses energy, high voice clips). Control `Amps gain (dB)` is the
-/// only knob.
-pub const LADSPA_AMP: &str = "/usr/lib/ladspa/amp_1181.so";
 /// BigLinux mono lookahead limiter, shipped with the DeepFilterNet3 plugins.
 /// It reports its 3 ms lookahead on its `latency` port.
 pub const LADSPA_LIMITER: &str = "/usr/lib/ladspa/liblimiter_ladspa.so";
@@ -167,12 +157,6 @@ pub const LABEL_SWH_GATE: &str = "gate";
 
 /// SC4 mono compressor.
 pub const LABEL_SC4_MONO: &str = "sc4m";
-
-/// Pitch-scaler LADSPA label (`pitch_scale_1193`).
-pub const LABEL_PITCH_SCALE: &str = "pitchScale";
-
-/// Simple amplifier LADSPA label (`amp_1181`).
-pub const LABEL_AMP: &str = "amp";
 
 /// Lookahead limiter label.
 pub const LABEL_LIMITER: &str = "biglinux_lookahead_limiter_mono";

@@ -6,9 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use biglinux_microphone::config::{AppSettings, OutputChannelMode};
-use biglinux_microphone::pipeline::{
-    self, MIC_CAPTURE_NODE_NAME, MIC_NODE_NAME, OUTPUT_CAPTURE_NODE_NAME, OUTPUT_NODE_NAME,
-};
+use biglinux_microphone::pipeline::{self, OUTPUT_CAPTURE_NODE_NAME, OUTPUT_NODE_NAME};
 use serde_json::Value;
 
 struct Process(Child);
@@ -56,19 +54,14 @@ fn has_node(graph: &[Value], name: &str) -> bool {
     })
 }
 
-fn await_state(mic: bool, output: bool, logs: &Path) {
+fn await_state(output: bool, logs: &Path) {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
-        if let Some(graph) = snapshot() {
-            let mic_present = has_node(&graph, MIC_NODE_NAME);
-            let capture_present = has_node(&graph, MIC_CAPTURE_NODE_NAME);
-            if mic_present == mic
-                && capture_present == mic
-                && has_node(&graph, OUTPUT_NODE_NAME) == output
-                && has_node(&graph, OUTPUT_CAPTURE_NODE_NAME) == output
-            {
-                return;
-            }
+        if let Some(graph) = snapshot()
+            && has_node(&graph, OUTPUT_NODE_NAME) == output
+            && has_node(&graph, OUTPUT_CAPTURE_NODE_NAME) == output
+        {
+            return;
         }
         if Instant::now() >= deadline {
             for entry in fs::read_dir(logs).expect("read diagnostics directory") {
@@ -81,21 +74,10 @@ fn await_state(mic: bool, output: bool, logs: &Path) {
                     );
                 }
             }
-            panic!("PipeWire did not reach mic={mic}, output={output}");
+            panic!("PipeWire did not reach output={output}");
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-}
-
-fn load_graph(path: &Path, log: &Path) -> Process {
-    Process::start(
-        env!("CARGO_BIN_EXE_biglinux-microphone-pwloader"),
-        &[
-            "libpipewire-module-filter-chain",
-            path.to_str().expect("UTF-8 fixture path"),
-        ],
-        log,
-    )
 }
 
 /// The output filter's sink and the chain behind it, as its unit loads them.
@@ -114,7 +96,7 @@ fn load_output(sink: &Path, chain: &Path, log: &Path) -> Process {
 
 #[test]
 #[ignore = "requires a private PipeWire session; run scripts/microphone/test-pipewire.sh"]
-fn generated_graphs_load_and_recover_independently() {
+fn generated_graphs_load_and_recover() {
     assert_eq!(
         std::env::var("BIGLINUX_AUDIO_SESSION_MODE").as_deref(),
         Ok("disposable")
@@ -137,41 +119,24 @@ fn generated_graphs_load_and_recover_independently() {
         &["-c", "/usr/share/pipewire/pipewire.conf"],
         &root.join("daemon.log"),
     );
-    await_state(false, false, root);
+    await_state(false, root);
 
     let mut settings = AppSettings::default();
-    pipeline::cascade_mic_off(&mut settings);
-    settings.hpf.enabled = true;
-    settings.equalizer.enabled = true;
     settings.output_filter.noise_reduction.enabled = false;
     settings.output_filter.gate.enabled = false;
     settings.output_filter.compressor.enabled = false;
     settings.output_filter.equalizer.enabled = true;
-    let mic_path = root.join("mic.args");
     let output_path = root.join("output.args");
     let sink_path = root.join("output-sink.args");
-    fs::write(&mic_path, pipeline::build_mic_conf_for(&settings)).unwrap();
     fs::write(&sink_path, pipeline::build_output_sink_props()).unwrap();
 
-    let mut microphone = load_graph(&mic_path, &root.join("microphone.log"));
-    await_state(true, false, root);
     for mode in [OutputChannelMode::Stereo, OutputChannelMode::Mono] {
         settings.output_filter.channel_mode = mode;
         fs::write(&output_path, pipeline::build_output_conf_for(&settings)).unwrap();
         let mut playback = load_output(&sink_path, &output_path, &root.join("playback.log"));
-        await_state(true, true, root);
+        await_state(true, root);
         assert!(playback.0.try_wait().unwrap().is_none());
-
-        microphone.stop();
-        await_state(false, true, root);
-        assert!(playback.0.try_wait().unwrap().is_none());
-        microphone = load_graph(&mic_path, &root.join("microphone.log"));
-        await_state(true, true, root);
-
         playback.stop();
-        await_state(true, false, root);
-        assert!(microphone.0.try_wait().unwrap().is_none());
+        await_state(false, root);
     }
-    microphone.stop();
-    await_state(false, false, root);
 }

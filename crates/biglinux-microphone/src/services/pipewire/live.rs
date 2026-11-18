@@ -13,21 +13,19 @@ use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use serde_json::Value;
 
 use crate::config::AppSettings;
-use crate::pipeline::{
-    MIC_CAPTURE_NODE_NAME, OUTPUT_CAPTURE_NODE_NAME, mic_chain_wanted, output_ai_processing,
-};
+use crate::pipeline::{OUTPUT_CAPTURE_NODE_NAME, output_ai_processing};
 
 /// Result of a [`apply_live`] call.
 ///
-/// `*_pushed` is `true` when the corresponding filter-chain node was
-/// live in the PipeWire graph and its controls were updated. A `false`
+/// `output_pushed` is `true` when the output filter-chain node was live in
+/// the PipeWire graph and its controls were updated. The microphones' graphs
+/// take their controls from BigSound's script (see `pipeline::capture`). A `false`
 /// tells the caller the running graph is stale — the loader is not up
 /// yet, or its node is still `suspended` and would swallow the update.
 /// The caller must distinguish absence from a failed write to an existing
 /// endpoint. The latter is reported as pending, never an automatic restart.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LiveOutcome {
-    pub mic_pushed: bool,
     pub output_pushed: bool,
 }
 
@@ -36,15 +34,13 @@ impl LiveOutcome {
     /// received its control update.
     #[must_use]
     pub fn fully_applied(self, settings: &AppSettings) -> bool {
-        (!mic_chain_wanted(settings) || self.mic_pushed)
-            && (!settings.output_filter.requested || self.output_pushed)
+        !settings.output_filter.requested || self.output_pushed
     }
 }
 
 /// Select only chains whose effective parameters changed.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct UpdateTargets {
-    pub microphone: bool,
     pub output: bool,
 }
 
@@ -59,7 +55,6 @@ pub fn apply_live(settings: &AppSettings) -> io::Result<LiveOutcome> {
     let effective = settings.runtime_settings();
     let graph = graph_snapshot()?;
     let targets = UpdateTargets {
-        microphone: mic_chain_wanted(&effective),
         output: effective.output_filter.requested,
     };
     let report = apply_live_to_graph(&effective, &graph, targets);
@@ -77,15 +72,6 @@ pub(crate) fn apply_live_to_graph(
     targets: UpdateTargets,
 ) -> LiveReport {
     let mut report = LiveReport::default();
-    if targets.microphone {
-        report.pushed.mic_pushed = push_one(
-            graph,
-            MIC_CAPTURE_NODE_NAME,
-            || mic_params(settings),
-            "microphone",
-            &mut report.failures,
-        );
-    }
     if targets.output {
         report.pushed.output_pushed = push_one(
             graph,
@@ -393,12 +379,6 @@ fn format_f64(v: f64) -> String {
 
 // ── Parameter extraction ─────────────────────────────────────────────
 
-/// Controls for the mic filter-chain node: every control the renderer
-/// starts it with, so a live update and a fresh load agree.
-pub(crate) fn mic_params(s: &AppSettings) -> Vec<(String, f64)> {
-    crate::pipeline::mic_controls(s)
-}
-
 /// Controls for the output filter-chain node, the same values its args start
 /// it with.
 pub(crate) fn output_params(s: &AppSettings) -> Vec<(String, f64)> {
@@ -534,7 +514,7 @@ mod tests {
             "type": "PipeWire:Interface:Node",
             "info": {
                 "state": state,
-                "props": { "node.name": "mic-biglinux-capture" },
+                "props": { "node.name": "output-biglinux-capture" },
                 "params": { "Props": [
                     { "params": ["channelmix.disable", false, "resample.quality", 4] },
                     { "params": params },
@@ -568,7 +548,7 @@ mod tests {
         assert!(
             unknown_controls_for(
                 std::slice::from_ref(&node),
-                "mic-biglinux-capture",
+                "output-biglinux-capture",
                 &[("hpf:Freq".to_owned(), 40.0)]
             )
             .is_none()
@@ -579,7 +559,7 @@ mod tests {
         let mut graph = vec![serde_json::json!({
             "id": 78,
             "type": "PipeWire:Interface:Node",
-            "info": { "state": node_state, "props": { "node.name": "mic-biglinux-capture" } },
+            "info": { "state": node_state, "props": { "node.name": "output-biglinux-capture" } },
         })];
         if let Some(ls) = link_state {
             graph.push(serde_json::json!({
@@ -596,26 +576,27 @@ mod tests {
         // Running with an active link → transporting.
         let t = node_transport(
             &graph_with_link("running", Some("active")),
-            "mic-biglinux-capture",
+            "output-biglinux-capture",
         )
         .unwrap();
         assert_eq!(t.state, "running");
         assert_eq!(t.active_links, 1);
 
         // Running but no consumer → idle, not an error.
-        let t = node_transport(&graph_with_link("running", None), "mic-biglinux-capture").unwrap();
+        let t =
+            node_transport(&graph_with_link("running", None), "output-biglinux-capture").unwrap();
         assert_eq!(t.active_links, 0);
 
         // A link that is not active does not count as transporting.
         let t = node_transport(
             &graph_with_link("running", Some("inactive")),
-            "mic-biglinux-capture",
+            "output-biglinux-capture",
         )
         .unwrap();
         assert_eq!(t.active_links, 0);
 
         // Error state is surfaced verbatim for the caller to fail on.
-        let t = node_transport(&graph_with_link("error", None), "mic-biglinux-capture").unwrap();
+        let t = node_transport(&graph_with_link("error", None), "output-biglinux-capture").unwrap();
         assert_eq!(t.state, "error");
 
         // Absent node → None (presence is a separate check).
@@ -633,14 +614,7 @@ mod tests {
     #[test]
     fn fully_applied_requires_every_enabled_chain() {
         let settings = AppSettings::default();
-        assert!(!LiveOutcome::default().fully_applied(&settings));
-        assert!(
-            LiveOutcome {
-                mic_pushed: true,
-                output_pushed: false,
-            }
-            .fully_applied(&settings)
-        );
+        assert!(LiveOutcome::default().fully_applied(&settings));
 
         let settings = AppSettings {
             output_filter: crate::config::OutputFilterSettings {
@@ -649,10 +623,10 @@ mod tests {
             },
             ..settings
         };
+        assert!(!LiveOutcome::default().fully_applied(&settings));
         assert!(
-            !LiveOutcome {
-                mic_pushed: true,
-                output_pushed: false,
+            LiveOutcome {
+                output_pushed: true
             }
             .fully_applied(&settings)
         );
@@ -686,7 +660,7 @@ mod tests {
             {"id":12,"type":"PipeWire:Interface:Node",
              "info":{"state":"running","props":{"node.name":"alsa_input.usb"}}},
             {"id":42,"type":"PipeWire:Interface:Node",
-             "info":{"state":"idle","props":{"node.name":"mic-biglinux-capture"}}},
+             "info":{"state":"idle","props":{"node.name":"output-biglinux-capture"}}},
             {"id":43,"type":"PipeWire:Interface:Node",
              "info":{"state":"suspended","props":{"node.name":"output-biglinux"}}},
             // Not a node, and carries no props: must not land in the map.
@@ -695,7 +669,7 @@ mod tests {
         ]);
         let live = parse_live_filter_nodes(graph.as_array().unwrap());
 
-        assert_eq!(live.get("mic-biglinux-capture"), Some(&42));
+        assert_eq!(live.get("output-biglinux-capture"), Some(&42));
         assert_eq!(live.get("alsa_input.usb"), Some(&12));
         // `idle` is set up and takes a push; `suspended` silently drops it.
         assert_eq!(
@@ -736,7 +710,7 @@ mod tests {
             vec![serde_json::json!({
                 "id": 40, "type": "PipeWire:Interface:Node",
                 "info": { "state": "running", "props": {
-                    "node.name": MIC_CAPTURE_NODE_NAME, "object.serial": serial
+                    "node.name": OUTPUT_CAPTURE_NODE_NAME, "object.serial": serial
                 }, "params": {"Props": [{"params": ["ai:Strength", value]}]} }
             })]
         };
@@ -745,19 +719,19 @@ mod tests {
         assert!(confirmed_update(
             &before,
             &graph(100, 0.7),
-            MIC_CAPTURE_NODE_NAME,
+            OUTPUT_CAPTURE_NODE_NAME,
             &sent
         ));
         assert!(!confirmed_update(
             &before,
             &graph(101, 0.7),
-            MIC_CAPTURE_NODE_NAME,
+            OUTPUT_CAPTURE_NODE_NAME,
             &sent
         ));
         assert!(!confirmed_update(
             &before,
             &graph(100, 0.3),
-            MIC_CAPTURE_NODE_NAME,
+            OUTPUT_CAPTURE_NODE_NAME,
             &sent
         ));
         let mut duplicate = graph(100, 0.7);
@@ -765,9 +739,9 @@ mod tests {
         assert!(!confirmed_update(
             &before,
             &duplicate,
-            MIC_CAPTURE_NODE_NAME,
+            OUTPUT_CAPTURE_NODE_NAME,
             &sent
         ));
-        assert!(!parse_live_filter_nodes(&duplicate).contains_key(MIC_CAPTURE_NODE_NAME));
+        assert!(!parse_live_filter_nodes(&duplicate).contains_key(OUTPUT_CAPTURE_NODE_NAME));
     }
 }

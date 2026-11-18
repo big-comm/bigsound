@@ -189,9 +189,6 @@ package() {
         crates/biglinux-microphone/data/systemd/*.service
     printf 'enable %s\n' bigsound-sync.service bigsound-faults.path biglinux-microphone.service |
         install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user-preset/80-bigsound.preset"
-    # The arguments of the opt-in stable capture endpoint.
-    install -Dm644 -t "${pkgdir}/usr/share/biglinux-microphone" \
-        crates/biglinux-microphone/data/call-source.args
 
     # Desktop entry and icons
     install -Dm644 crates/gtk-app/data/com.bigcommunity.BigSound.desktop \

@@ -4,10 +4,10 @@
 //! the exported nodes as part of the shared graph; the clients retain their
 //! own processing threads. Generated arguments follow XDG_CONFIG_HOME.
 
+pub mod capture;
 mod echo_cancel;
 mod gain_safety;
 mod graph;
-mod mic;
 mod migration;
 mod nodes;
 mod output;
@@ -25,15 +25,11 @@ use log::{debug, info};
 
 use crate::config::AppSettings;
 
+pub use capture::{ai_node_in_mic_chain, cascade_mic_off, mic_chain_wanted};
 pub(crate) use echo_cancel::{AEC_LIBRARY, AEC_NODE_LATENCY};
 pub use echo_cancel::{
     EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, ECHO_CANCEL_CONF_FILE,
     build_echo_cancel_conf_settings as build_echo_cancel_conf,
-};
-pub use mic::{
-    MIC_CAPTURE_NODE_NAME, MIC_CONF_FILE, MIC_DESCRIPTION, MIC_NODE_NAME, MicShape,
-    ai_node_in_mic_chain, build_mic_conf as build_mic_conf_for, cascade_mic_off, mic_chain_wanted,
-    mic_controls,
 };
 pub(crate) use output::GATE_THRESHOLD_FLOOR_DB;
 pub use output::{
@@ -45,11 +41,6 @@ pub use output::{
 #[must_use]
 pub fn pwloader_args_dir() -> PathBuf {
     crate::config::config_dir()
-}
-
-#[must_use]
-pub fn mic_conf_path() -> PathBuf {
-    pwloader_args_dir().join(MIC_CONF_FILE)
 }
 
 #[must_use]
@@ -96,21 +87,30 @@ fn archive_legacy_under(root: &Path) {
     }
 }
 
+/// Arguments of loaders no release runs any more, generated in the args
+/// directory.
+const RETIRED_ARGS: &[&str] = &["mic.args"];
+
 /// Retire what older releases left in this account, once. A backup is kept of
 /// each old application-owned file; a failed backup leaves the original in
 /// place and is reported in the log. Rename the marker when the lists below
 /// grow, so accounts that already ran the purge run it again.
 pub fn purge_legacy_files() {
-    let marker = pwloader_args_dir().join("legacy-purged");
+    let marker = pwloader_args_dir().join("legacy-purged-2");
     if marker.exists() {
         return;
     }
-    archive_legacy_under(&crate::config::xdg_config_home());
+    let config = crate::config::xdg_config_home();
+    archive_legacy_under(&config);
     if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
         let path = Path::new(&runtime).join("gtcrn-ladspa-controls");
         let _ = fs::remove_file(&path);
     }
+    for name in RETIRED_ARGS {
+        let _ = remove_file_if_exists(&pwloader_args_dir().join(name));
+    }
     purge_legacy_services();
+    retire_user_units(&config);
     if let Err(error) = atomic_write(&marker, b"") {
         log::warn!("pipeline: legacy cleanup will run again: {error}");
     }
@@ -144,26 +144,71 @@ fn purge_legacy_services() {
     }
 }
 
-pub fn apply(settings: &AppSettings) -> io::Result<()> {
-    apply_to_dir(settings, &pwloader_args_dir())
+/// Loader units no release ships: the microphone's own filter chain, which
+/// runs inside each microphone now, and the opt-in loopback that recorded
+/// from it.
+const RETIRED_USER_UNITS: &[&str] = &[
+    "biglinux-microphone-mic.service",
+    "biglinux-microphone-call-source.service",
+];
+
+/// Stop the retired units still running from before the upgrade, then
+/// [`unlink_retired_units`].
+fn retire_user_units(config: &Path) {
+    for unit in RETIRED_USER_UNITS {
+        let stopped = BigSubprocessSpec::builder()
+            .program("/usr/bin/systemctl")
+            .args(["--user", "stop", unit])
+            .allow_list(["/usr/bin/systemctl"])
+            .stdout(BigSubprocessOutputMode::Null)
+            .stderr(BigSubprocessOutputMode::Null)
+            .build()
+            .run();
+        if let Err(e) = stopped {
+            log::warn!("pipeline: the retired {unit} keeps running until logout: {e}");
+        }
+    }
+    unlink_retired_units(config);
+}
+
+/// Remove the links an account made for the retired units under
+/// `config`/systemd/user, which `systemctl disable` cannot remove without the
+/// unit file.
+fn unlink_retired_units(config: &Path) {
+    for unit in RETIRED_USER_UNITS {
+        for wants in ["default.target.wants", "pipewire.service.wants"] {
+            let link = config.join("systemd/user").join(wants).join(unit);
+            if link.is_symlink()
+                && let Err(error) = fs::remove_file(&link)
+            {
+                log::warn!("pipeline: leaving {}: {error}", link.display());
+            }
+        }
+    }
+}
+
+/// Write the loaders' arguments; the echo canceller becomes the smart filter
+/// of `microphone`, the `node.name` of the microphone it captures. Whether
+/// the canceller's arguments changed.
+pub fn apply(settings: &AppSettings, microphone: Option<&str>) -> io::Result<bool> {
+    apply_to_dir(settings, &pwloader_args_dir(), microphone)
 }
 
 /// Avoid needless atomic replacements, fsyncs and file-monitor events.
-fn write_if_changed(path: &Path, contents: &str) -> io::Result<()> {
+/// Whether the file changed.
+fn write_if_changed(path: &Path, contents: &str) -> io::Result<bool> {
     if fs::read(path).is_ok_and(|existing| existing == contents.as_bytes()) {
-        return Ok(());
+        return Ok(false);
     }
-    atomic_write(path, contents.as_bytes())
+    atomic_write(path, contents.as_bytes()).map(|()| true)
 }
 
-pub fn apply_to_dir(settings: &AppSettings, args_dir: &Path) -> io::Result<()> {
-    let mic_path = args_dir.join(MIC_CONF_FILE);
-    if mic::mic_chain_wanted(settings) {
-        write_if_changed(&mic_path, &mic::build_mic_conf(settings))?;
-    } else {
-        remove_file_if_exists(&mic_path)?;
-    }
-
+/// [`apply`] into `args_dir`.
+pub fn apply_to_dir(
+    settings: &AppSettings,
+    args_dir: &Path,
+    microphone: Option<&str>,
+) -> io::Result<bool> {
     // Keep output arguments ready, even while the output unit is stopped.
     write_if_changed(
         &args_dir.join(OUTPUT_CONF_FILE),
@@ -178,17 +223,17 @@ pub fn apply_to_dir(settings: &AppSettings, args_dir: &Path) -> io::Result<()> {
     if settings.echo_cancel.enabled {
         write_if_changed(
             &ec_path,
-            &echo_cancel::build_echo_cancel_conf_settings(&settings.echo_cancel),
-        )?;
+            &echo_cancel::build_echo_cancel_conf_settings(&settings.echo_cancel, microphone),
+        )
     } else {
+        let existed = ec_path.exists();
         remove_file_if_exists(&ec_path)?;
+        Ok(existed)
     }
-    Ok(())
 }
 
 pub fn remove_all() -> io::Result<()> {
     for path in [
-        mic_conf_path(),
         output_conf_path(),
         output_sink_path(),
         echo_cancel_conf_path(),
@@ -248,7 +293,37 @@ mod tests {
     }
 
     #[test]
-    fn apply_writes_mic_and_output_when_enabled() {
+    fn retired_unit_links_go_and_others_stay() {
+        let dir = tempdir().unwrap();
+        let wants = dir.path().join("systemd/user/pipewire.service.wants");
+        let default = dir.path().join("systemd/user/default.target.wants");
+        fs::create_dir_all(&wants).unwrap();
+        fs::create_dir_all(&default).unwrap();
+        let unit = Path::new("/usr/lib/systemd/user/x.service");
+        for link in [
+            wants.join("biglinux-microphone-mic.service"),
+            default.join("biglinux-microphone-call-source.service"),
+            wants.join("biglinux-microphone-output.service"),
+        ] {
+            std::os::unix::fs::symlink(unit, link).unwrap();
+        }
+        unlink_retired_units(dir.path());
+        unlink_retired_units(dir.path());
+        assert!(!wants.join("biglinux-microphone-mic.service").is_symlink());
+        assert!(
+            !default
+                .join("biglinux-microphone-call-source.service")
+                .is_symlink()
+        );
+        assert!(
+            wants
+                .join("biglinux-microphone-output.service")
+                .is_symlink()
+        );
+    }
+
+    #[test]
+    fn apply_writes_output_but_no_microphone_chain() {
         let dir = tempdir().unwrap();
         let args = args_dir(&dir);
         let settings = AppSettings {
@@ -258,8 +333,8 @@ mod tests {
             },
             ..AppSettings::default()
         };
-        apply_to_dir(&settings, &args).unwrap();
-        assert!(args.join(MIC_CONF_FILE).exists());
+        apply_to_dir(&settings, &args, None).unwrap();
+        assert!(!args.join("mic.args").exists());
         assert!(args.join(OUTPUT_CONF_FILE).exists());
         assert!(args.join(OUTPUT_SINK_FILE).exists());
     }
@@ -268,7 +343,7 @@ mod tests {
     fn apply_uses_atomic_temp_files() {
         let dir = tempdir().unwrap();
         let args = args_dir(&dir);
-        apply_to_dir(&AppSettings::default(), &args).unwrap();
+        apply_to_dir(&AppSettings::default(), &args, None).unwrap();
         assert!(fs::read_dir(&args).unwrap().all(|entry| {
             entry
                 .unwrap()
@@ -284,11 +359,11 @@ mod tests {
         let dir = tempdir().unwrap();
         let args = args_dir(&dir);
         let settings = AppSettings::default();
-        apply_to_dir(&settings, &args).unwrap();
-        let path = args.join(MIC_CONF_FILE);
+        apply_to_dir(&settings, &args, None).unwrap();
+        let path = args.join(OUTPUT_CONF_FILE);
         let first = read_to_string(&path).unwrap();
         let inode = fs::metadata(&path).unwrap().ino();
-        apply_to_dir(&settings, &args).unwrap();
+        apply_to_dir(&settings, &args, None).unwrap();
         assert_eq!(first, read_to_string(&path).unwrap());
         assert_eq!(inode, fs::metadata(path).unwrap().ino());
     }
@@ -299,20 +374,26 @@ mod tests {
         let args = args_dir(&dir);
         let settings = AppSettings::default();
         assert!(!settings.output_filter.requested);
-        apply_to_dir(&settings, &args).unwrap();
+        apply_to_dir(&settings, &args, None).unwrap();
         assert!(args.join(OUTPUT_CONF_FILE).exists());
         assert!(args.join(OUTPUT_SINK_FILE).exists());
     }
 
+    /// The canceller restarts when its arguments change, the microphone it
+    /// is the smart filter of among them, and not otherwise.
     #[test]
-    fn apply_clears_mic_conf_when_all_filters_off() {
+    fn canceller_args_change_with_its_microphone() {
         let dir = tempdir().unwrap();
         let args = args_dir(&dir);
-        apply_to_dir(&AppSettings::default(), &args).unwrap();
-        assert!(args.join(MIC_CONF_FILE).exists());
-        let mut off = AppSettings::default();
+        let mut settings = AppSettings::default();
+        settings.echo_cancel.enabled = true;
+        assert!(apply_to_dir(&settings, &args, Some("alsa_input.a")).unwrap());
+        assert!(!apply_to_dir(&settings, &args, Some("alsa_input.a")).unwrap());
+        assert!(apply_to_dir(&settings, &args, Some("alsa_input.b")).unwrap());
+        let mut off = settings.clone();
         cascade_mic_off(&mut off);
-        apply_to_dir(&off, &args).unwrap();
-        assert!(!args.join(MIC_CONF_FILE).exists());
+        assert!(apply_to_dir(&off, &args, None).unwrap());
+        assert!(!args.join(ECHO_CANCEL_CONF_FILE).exists());
+        assert!(!apply_to_dir(&off, &args, None).unwrap());
     }
 }

@@ -29,11 +29,10 @@ fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
 
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline;
-use crate::services::pipewire::{AEC_UNIT, MIC_UNIT, OUTPUT_UNIT, has_capture_consumer};
+use crate::services::pipewire::{AEC_UNIT, OUTPUT_UNIT, has_capture_consumer};
 
 const SC4_MONO_PLUGIN: &str = "/usr/lib/ladspa/sc4m_1916.so";
 const SWH_GATE_PLUGIN: &str = "/usr/lib/ladspa/gate_1410.so";
-const MIC_NODE_TAG: &str = "\"mic-biglinux\"";
 const OUTPUT_NODE_TAG: &str = "\"output-biglinux\"";
 const EC_NODE_TAG: &str = "\"echo-cancel-source\"";
 const WP_PACKAGED_LUA: &str = "/usr/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua";
@@ -64,7 +63,7 @@ pub fn doctor() -> ExitCode {
     check_ladspa_plugins(&mut report);
     check_runtime_daemons(&mut report);
     check_systemd_units(&mut report);
-    check_generated_configs(&mut report, &settings);
+    check_generated_configs(&mut report);
     check_graph_nodes(&mut report, &settings);
     check_graph_transport(&mut report, &settings);
     check_live_controls(&mut report, &settings);
@@ -135,11 +134,6 @@ fn check_runtime_daemons(report: &mut Report) {
 
 fn check_systemd_units(report: &mut Report) {
     report.check(
-        "biglinux-microphone-mic.service unit",
-        unit_known(MIC_UNIT),
-        "systemctl --user cat biglinux-microphone-mic.service",
-    );
-    report.check(
         "biglinux-microphone-aec.service unit",
         unit_known(AEC_UNIT),
         "systemctl --user cat biglinux-microphone-aec.service",
@@ -151,21 +145,7 @@ fn check_systemd_units(report: &mut Report) {
     );
 }
 
-fn check_generated_configs(report: &mut Report, settings: &AppSettings) {
-    let mic_path = pipeline::mic_conf_path();
-    if pipeline::mic_chain_wanted(settings) {
-        report.check(
-            "mic conf written",
-            mic_path.exists(),
-            &mic_path.display().to_string(),
-        );
-    } else {
-        report.check(
-            "mic conf absent while disabled",
-            !mic_path.exists(),
-            &mic_path.display().to_string(),
-        );
-    }
+fn check_generated_configs(report: &mut Report) {
     let out_path = pipeline::output_conf_path();
     report.check(
         "output conf written",
@@ -364,17 +344,18 @@ fn check_graph_nodes(report: &mut Report, settings: &AppSettings) {
     let graph_dump = crate::services::pipewire::graph_nodes_dump();
     // Judge the graph against the *desired* state: a node that the user
     // turned off is correctly absent, not a failure.
-    if pipeline::mic_chain_wanted(settings) {
+    // The filters run in the microphone's own converter, which BigSound's
+    // script tells of in `capturing`.
+    if pipeline::capture::filter_wanted(&settings.runtime_settings()) {
+        let microphone = crate::services::pipewire::graph_snapshot()
+            .ok()
+            .and_then(|graph| crate::services::echo::selected_source_name(&graph));
         report.check(
-            "mic-biglinux node visible",
-            graph_dump.contains(MIC_NODE_TAG),
-            "pw-cli ls Node | grep mic-biglinux",
-        );
-    } else {
-        report.check(
-            "mic-biglinux node absent while disabled",
-            !graph_dump.contains(MIC_NODE_TAG),
-            "pw-cli ls Node | grep mic-biglinux",
+            "microphone in use plays the filters",
+            microphone
+                .as_deref()
+                .is_some_and(crate::services::mirror::voice_graph_on),
+            "bigsound status (the microphone lines)",
         );
     }
     if settings.output_filter.requested {
@@ -401,18 +382,11 @@ fn check_graph_transport(report: &mut Report, settings: &AppSettings) {
     let Ok(graph) = crate::services::pipewire::graph_snapshot() else {
         return;
     };
-    let wanted = [
-        (
-            "mic",
-            pipeline::MIC_CAPTURE_NODE_NAME,
-            pipeline::mic_chain_wanted(settings),
-        ),
-        (
-            "output",
-            pipeline::OUTPUT_CAPTURE_NODE_NAME,
-            settings.output_filter.requested,
-        ),
-    ];
+    let wanted = [(
+        "output",
+        pipeline::OUTPUT_CAPTURE_NODE_NAME,
+        settings.output_filter.requested,
+    )];
     for (chain, node_name, want) in wanted {
         if !want {
             continue;
@@ -449,18 +423,11 @@ fn check_live_controls(report: &mut Report, settings: &AppSettings) {
         return;
     };
     let effective = settings.runtime_settings();
-    let audits: [(&str, &str, Vec<(String, f64)>); 2] = [
-        (
-            "mic",
-            pipeline::MIC_CAPTURE_NODE_NAME,
-            crate::services::pipewire::mic_params(&effective),
-        ),
-        (
-            "output",
-            pipeline::OUTPUT_CAPTURE_NODE_NAME,
-            crate::services::pipewire::output_params(&effective),
-        ),
-    ];
+    let audits: [(&str, &str, Vec<(String, f64)>); 1] = [(
+        "output",
+        pipeline::OUTPUT_CAPTURE_NODE_NAME,
+        crate::services::pipewire::output_params(&effective),
+    )];
     for (chain, node_name, sent) in audits {
         let Some(unknown) =
             crate::services::pipewire::unknown_controls_for(&graph, node_name, &sent)
@@ -482,16 +449,11 @@ fn check_live_controls(report: &mut Report, settings: &AppSettings) {
 
 fn print_unit_state(settings: &AppSettings) {
     println!();
-    let mic_state = unit_active_state(MIC_UNIT);
     let aec_state = unit_active_state(AEC_UNIT);
     let out_state = unit_active_state(OUTPUT_UNIT);
-    println!("biglinux-microphone-mic.service ...... {mic_state}");
     println!("biglinux-microphone-aec.service ...... {aec_state}");
     println!("biglinux-microphone-output.service ... {out_state}");
 
-    if pipeline::mic_chain_wanted(settings) && mic_state != "active" {
-        dump_journal(MIC_UNIT);
-    }
     if settings.echo_cancel.enabled && aec_state != "active" {
         dump_journal(AEC_UNIT);
     }
@@ -597,7 +559,7 @@ alsa_output.pci-0000_00_1f.3.analog-stereo:playback_FL
 alsa_output.pci-0000_00_1f.3.analog-stereo:playback_FL
   |<- Firefox:output_FL
 echo-cancel-sink:input_FL
-mic-biglinux:capture_FL
+echo-cancel-source:capture_MONO
   |-> pw-record:input_FL
 ";
 
@@ -606,17 +568,15 @@ mic-biglinux:capture_FL
     const PLAYING_WITHOUT_A_RECORDER: &str = "\
 alsa_output.pci-0000_00_1f.3.analog-stereo:playback_FL
   |<- Google Chrome:output_FL
+alsa_input.usb-AKG:capture_AUX0
+  |-> echo-cancel-capture:input_FL
 echo-cancel-source:capture_MONO
-  |-> mic-biglinux-capture:input_MONO
-mic-biglinux-capture:input_MONO
-  |<- echo-cancel-source:capture_MONO
 ";
 
     const IDLE_DESKTOP: &str = "\
 alsa_input.usb-AKG:capture_AUX0
   |-> echo-cancel-capture:input_FL
 echo-cancel-source:capture_MONO
-  |-> mic-biglinux-capture:input_MONO
 ";
 
     #[test]
