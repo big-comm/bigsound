@@ -10,17 +10,20 @@ Type=exec
 # Packaged path; scripts/install.sh rewrites it for ~/.local/bin.
 ExecStart=/usr/bin/bigsound notify-faults
 
-# It reads and removes the fault files in $XDG_RUNTIME_DIR/bigsound, talks
-# to the notification server over the session bus, and has systemd-run ask
-# the user manager, over its unix socket, to start the window, which runs
-# outside this sandbox. The home is read only for the catalog, and so is
-# the runtime directory but for the fault folder.
+# It reads and removes the fault files in $XDG_RUNTIME_DIR/bigsound, marks
+# the failed plugins in WirePlumber's bigsound-devices metadata over the
+# PipeWire socket, holding the lock in ~/.config/bigsound that every writer
+# of that metadata holds, talks to the notification server over the session
+# bus, and has systemd-run ask the user manager, over its unix socket, to
+# start the window, which runs outside this sandbox. The home is read only
+# but for BigSound's settings folder, and so is the runtime directory but
+# for the fault folder.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=full
 ProtectHome=read-only
-ReadWritePaths=%t/bigsound/faults
+ReadWritePaths=%t/bigsound/faults -%E/bigsound
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectClock=yes

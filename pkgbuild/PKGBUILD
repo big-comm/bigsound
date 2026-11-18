@@ -156,6 +156,9 @@ package() {
         -e "s|__BIGSOUND_HRIR_DIR__|/usr/share/bigsound/hrir|g"         \
         configs/wireplumber/80-bigsound.conf.in                         \
         > "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d/80-bigsound.conf"
+    # The microphones' own data loop, from PipeWire's next start.
+    install -Dm644 -t "${pkgdir}/usr/share/pipewire/pipewire.conf.d" \
+        configs/pipewire/60-bigsound-capture-loop.conf
     # The microphone filter's policy: the echo canceller's links, and its
     # output filter sink never made the default.
     install -Dm644 -t "${pkgdir}/usr/share/wireplumber/scripts/biglinux" \

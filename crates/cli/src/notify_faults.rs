@@ -1,7 +1,10 @@
 //! `bigsound notify-faults`, which `bigsound-faults.path` starts once a
 //! plugin leaves a fault file (see [`bigsound_core::faults`]): the desktop
 //! notification that a module failed and the sound plays without part of
-//! the processing. One per module that newly fails, never again while its
+//! the processing, and the plugin marked failed in the `bigsound-devices`
+//! mirror (see [`bigsound_core::faults::mark_writes`]), so `processing.lua`
+//! loads no graph holding it until the person runs `bigsound reset-faults`.
+//! One notification per module that newly fails, never again while its
 //! fault stands, sent through `org.freedesktop.Notifications` on the
 //! session bus, and skipped while the window is open, which shows the
 //! failure itself: the window is a `GApplication` and owns its application
@@ -20,7 +23,9 @@
 // allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
 
 use anyhow::{Context, Result};
+use bigsound_audio::Identity;
 use bigsound_core::faults;
+use bigsound_core::sound::Sound;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -96,13 +101,14 @@ impl Told {
     }
 }
 
-/// Tell the desktop about each module that fails while a fault stands,
-/// then withdraw the notification and return.
+/// Mark each failed plugin and tell the desktop about each module that
+/// fails while a fault stands, then withdraw the notification and return.
+/// Its PipeWire connections are made as `identity`.
 ///
 /// # Errors
 ///
 /// Without `XDG_RUNTIME_DIR`, a watch on the fault folder or a session bus.
-pub fn run() -> Result<()> {
+pub fn run(identity: Identity) -> Result<()> {
     let dir = faults::dir().context("no XDG_RUNTIME_DIR, so no fault files to watch")?;
     // SAFETY: no thread is spawned before this line.
     unsafe { init_i18n() };
@@ -125,8 +131,11 @@ pub fn run() -> Result<()> {
             .context("spawning the click thread")?;
     }
     let mut told = Told::default();
+    let mut marked = Vec::new();
     loop {
-        let failed = faults::modules(&faults::read(&dir));
+        let labels = faults::read(&dir);
+        mark(identity, &labels, &mut marked);
+        let failed = faults::modules(&labels);
         let newly = told.newly(&failed);
         if failed.is_empty() {
             let id = shown.swap(0, Ordering::AcqRel);
@@ -143,6 +152,26 @@ pub fn run() -> Result<()> {
         changes
             .recv()
             .with_context(|| format!("the watch on {} ended", dir.display()))?;
+    }
+}
+
+/// Mark each of `labels` this process has not marked yet in the mirror;
+/// a mark that fails is told on stderr and tried again at the next change.
+fn mark(identity: Identity, labels: &[String], marked: &mut Vec<String>) {
+    let mut new: Vec<String> = labels
+        .iter()
+        .filter(|label| !marked.contains(label))
+        .cloned()
+        .collect();
+    new.dedup();
+    if new.is_empty() {
+        return;
+    }
+    let done = Sound::connect(identity)
+        .and_then(|mut sound| sound.change_mirror(|written| faults::mark_writes(written, &new)));
+    match done {
+        Ok(()) => marked.extend(new),
+        Err(e) => eprintln!("bigsound: marking {} failed: {e}", new.join(", ")),
     }
 }
 

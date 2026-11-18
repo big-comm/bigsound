@@ -7,7 +7,11 @@
  * and read back, so a test sees what the app asked for in pw-dump. No sound
  * reaches any hardware.
  *
- *   fake-card internal|hdmi|bluetooth|ports
+ *   fake-card internal|hdmi|bluetooth|ports [portless|recording]
+ *
+ * With "recording" the sources are audiotestsrc nodes a client can record,
+ * which needs PipeWire's context.spa-libs to map audiotestsrc; a
+ * null-audio-sink made a source fails to start.
  */
 #include <stdio.h>
 #include <string.h>
@@ -131,6 +135,7 @@ struct card {
 	uint32_t codec;
 	struct pw_proxy *nodes[2];
 	bool portless;            /* the nodes made next have no ports */
+	bool recording;           /* the sources are audiotestsrc nodes */
 };
 
 static int channels_of(struct card *card, int device)
@@ -371,6 +376,10 @@ static void make_nodes(struct card *card)
 			pw_properties_set(props, PW_KEY_DEVICE_FORM_FACTOR, k->form_factor);
 		/* A driver node has no ports, and without device.api BigSound
 		 * leaves it alone. */
+		if (card->recording && !sink) {
+			pw_properties_set(props, "factory.name", "audiotestsrc");
+			pw_properties_set(props, PW_KEY_NODE_DRIVER, "true");
+		}
 		if (card->portless) {
 			pw_properties_set(props, "factory.name", "support.node.driver");
 			pw_properties_set(props, PW_KEY_DEVICE_API, NULL);
@@ -524,8 +533,9 @@ int main(int argc, char *argv[])
 		if (strcmp(argv[1], KINDS[i].name) == 0)
 			card.kind = &KINDS[i];
 	card.portless = argc == 3 && strcmp(argv[2], "portless") == 0;
-	if (!card.kind || (argc == 3 && !card.portless)) {
-		fprintf(stderr, "usage: fake-card internal|hdmi|bluetooth|ports [portless]\n");
+	card.recording = argc == 3 && strcmp(argv[2], "recording") == 0;
+	if (!card.kind || (argc == 3 && !card.portless && !card.recording)) {
+		fprintf(stderr, "usage: fake-card internal|hdmi|bluetooth|ports [portless|recording]\n");
 		return 2;
 	}
 	pw_init(&argc, &argv);

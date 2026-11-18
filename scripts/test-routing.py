@@ -317,11 +317,12 @@ class AudioSession:
         # Nothing pointing at the user's audio servers.
         outer = {key: value for key, value in os.environ.items() if not key.startswith(('PULSE', 'PIPEWIRE'))}
         # PipeWire loads the plugins of a converter graph only from its
-        # LADSPA search path. WirePlumber keeps defaults and levels in
-        # XDG_STATE_HOME: never the person's own.
+        # LADSPA search path: the built ones, and the microphone's noise
+        # filter where its package puts it. WirePlumber keeps defaults and
+        # levels in XDG_STATE_HOME: never the person's own.
         self.env = dict(outer, XDG_RUNTIME_DIR=str(self.runtime), PIPEWIRE_RUNTIME_DIR=str(self.runtime),
                         XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=str(tmp / 'data'),
-                        XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C', LADSPA_PATH=str(target),
+                        XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C', LADSPA_PATH=f'{target}:/usr/lib/ladspa',
                         DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(self.runtime / 'unavailable-system-bus'))
         self.env.update(env)
         write_dropin(self.config, tmp / 'data', target, root)

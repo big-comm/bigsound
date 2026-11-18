@@ -87,6 +87,9 @@ sed -e "s|__BIG_BASS_SO_PATH__|$LADSPA_DIR/big_bass.so|g" \
 install -m 644 "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/processing.lua" \
     "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/voice-cleanup.lua" \
     "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/reopen-chosen.lua" "$WP_SCRIPT_DIR/"
+# The microphones' own data loop, read by PipeWire when it starts.
+install -Dm 644 "$BIGSOUND_DIR/configs/pipewire/60-bigsound-capture-loop.conf" \
+    "$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf"
 # LADSPA_PATH replaces PipeWire's default search path, so it lists it too.
 printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DIR" \
     > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"
@@ -191,6 +194,7 @@ echo
 echo -e "Pra desinstalar tudo:"
 echo -e "  ${C_DIM}systemctl --user disable --now bigsound-sync.service bigsound-faults.path${C_RST}"
 echo -e "  ${C_DIM}rm \"$WP_CONF_DIR/80-bigsound.conf\" \"$ENVIRONMENT_DIR/60-bigsound-ladspa.conf\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf\"${C_RST}"
 echo -e "  ${C_DIM}rm -r \"$WP_SCRIPT_DIR\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$LADSPA_DIR\"/big_{bass,clarity,space,cross,eq,loud}.so${C_RST}"
 echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"

@@ -305,6 +305,41 @@ O filtro chega ao BigSound por etapas. A janela Python fica até a página
 `~/.config/biglinux-microphone` em todas as etapas. A
 [documentação do filtro](microphone/README.md) descreve cada parte.
 
+## O laço de dados dos microfones
+
+O PipeWire roda o processamento de cada dispositivo num laço de dados, uma
+thread de tempo real. Com um laço só, um grafo que atrasa num microfone
+atrasa todas as saídas. O arquivo
+`/usr/share/pipewire/pipewire.conf.d/60-bigsound-capture-loop.conf` cria um
+segundo laço, `data-loop.capture` (o PipeWire mostra o nome cortado em
+`data-loop.captu`), e põe nele os microfones ALSA (`media.class`
+`Audio/Source` com `device.api` `alsa`). Todo nó que não nomeia laço vai para
+`data-loop.0`, a classe `data.rt`: sem essa regra, o PipeWire 1.6.10 punha o
+temporizador das saídas e o `Dummy-Driver` no laço dos microfones. Um grafo
+que liga um microfone a uma saída (a referência do cancelador de eco, ouvir a
+própria voz) continua seguindo o microfone, que é quem conduz o grafo. Os
+microfones Bluetooth são nós do WirePlumber e ficam no laço dele.
+
+O PipeWire lê o arquivo quando inicia: instalar ou mudar o arquivo vale a
+partir do próximo início do PipeWire (sair e entrar na sessão, ou
+`systemctl --user restart pipewire.service`). O `install.sh` o põe em
+`~/.config/pipewire/pipewire.conf.d/`.
+
+## O filtro dentro dos microfones
+
+O filtro de ruído vai rodar dentro do conversor de cada microfone, como a
+cadeia nas saídas. O `processing.lua` já sabe fazer isso, mas só age enquanto
+a chave `microphone` de `bigsound-devices` vale `1`, que nenhum programa do
+BigSound escreve ainda: com ela, cada microfone ALSA recebe o grafo `voice`
+da seção `bigsound.capture-graphs` (o DFN3 num microfone mono; num estéreo,
+os dois canais somados, filtrados uma vez e copiados de volta), e depois os
+controles da sua entrada `capture.<chave>`, com a chave feita como a das
+saídas. Um microfone sem entrada recebe o grafo com os controles do texto,
+e um num perfil pro-audio fica sem grafo (`bigsound.capture-rules`). Com a
+chave desligada, o script não mexe no conversor de nenhum microfone, a não
+ser para tirar um grafo que ele mesmo pôs. Ele diz em `capturing`, nos
+metadados `bigsound`, o que cada microfone tem.
+
 ## Nada roda enquanto nada muda
 
 A linha de comando roda só enquanto faz o que pediram, e `bigsound sync`
@@ -371,6 +406,19 @@ pasta de novo nessa hora, então uma falha que chega enquanto ele termina o
 inicia outra vez. Clicar na notificação abre a janela pelo `systemd-run`, fora
 da unidade.
 
+O `bigsound notify-faults` também marca o plugin que falhou em
+`bigsound-devices`, como `fault.<label>` (o label LADSPA do plugin, como
+`big_loud` ou `deep_filter_net3_rs_mono`), sob a trava dos arquivos. Enquanto
+a marca existe, o `processing.lua` não carrega nenhum grafo com o plugin: uma
+saída toca em Som original (num Bluetooth, o limitador, se ele não for o
+plugin marcado), um microfone fica sem grafo, e `listening` e `capturing`
+dizem o plugin em `fault`. A marca fica até a pessoa rodar
+`bigsound reset-faults`. Um plugin que derruba o PipeWire não deixa arquivo;
+para ele, o script conta no estado `bigsound-canary` do WirePlumber, gravado
+na hora, cada vez que um microfone com o grafo sai de suspenso, e desconta 5
+segundos depois. Duas partidas seguidas que não chegaram aos 5 segundos marcam
+o plugin na terceira.
+
 ## Onde ficam os dados
 
 | Arquivo | Conteúdo |
@@ -381,7 +429,7 @@ da unidade.
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
-| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída e `revision` |
+| `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída, `revision`, e a chave `microphone` com as entradas `capture.<chave>` dos microfones |
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |
 | `~/.config/biglinux-microphone/settings.json` | ajustes do filtro de microfone |

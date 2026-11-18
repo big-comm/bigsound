@@ -51,6 +51,7 @@ scripts/microphone/test-ui.sh \
 if [[ "${BIGSOUND_TEST_SESSION:-0}" == 1 ]]; then
     python3 scripts/test-session.py "$target_dir/release" | tee "$evidence_dir/session.txt"
     python3 scripts/test-routing.py "$target_dir/release" | tee "$evidence_dir/routing.txt"
+    python3 scripts/test-capture.py "$target_dir/release" | tee "$evidence_dir/capture.txt"
     scripts/audio-session.sh --fixtures cargo test --locked --target-dir "$target_dir" \
         -p bigsound-audio --test hang_up -- --ignored | tee "$evidence_dir/hang-up.txt"
     scripts/audio-session.sh --fixtures cargo test --locked --target-dir "$target_dir" \

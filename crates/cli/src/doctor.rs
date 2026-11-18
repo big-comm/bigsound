@@ -538,9 +538,15 @@ mod tests {
         ))
         .unwrap();
         let found = plugins(&text);
-        assert_eq!(found.len(), 6);
+        let noise_filter = (
+            "/usr/lib/ladspa/libdfn3_ladspa.so".to_owned(),
+            "deep_filter_net3_rs_mono".to_owned(),
+        );
+        assert_eq!(found.len(), 7);
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
-        assert!(found.iter().all(|(_, label)| label.starts_with("big_")));
+        assert!(found
+            .iter()
+            .all(|pair| pair.1.starts_with("big_") || *pair == noise_filter));
     }
 
     /// Lines in the shape of `/proc/<pid>/maps` (proc(5)): the path is the

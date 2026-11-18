@@ -656,7 +656,21 @@ def check_faults_path(s, manager):
         gi = None
     if gi:
         check_fault_notification(s, manager, Notifications(Gio, GLib), faults)
+    else:
+        live = faults / f'{s.pipewire.pid}-7f00dd'
+        live.write_bytes(b'big_loud')
+        wait_for(lambda: 'fault.big_loud' in s.metadata(DEVICES), 'the plugin marked')
+        live.unlink()
     assert manager.show('bigsound-faults.path', 'Result')['Result'] == 'success'
+    # The live fault marked BigLoud from its sandbox: the output in use
+    # plays without the chain until the mark is reset.
+    wait_for(lambda: s.listening().get('fault') == 'big_loud', 'the chain kept out of the output')
+    assert s.listening().get('graph') == ORIGINAL, s.listening()
+    assert s.cli('reset-faults') == 'big_loud'
+    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'the chain back after reset-faults')
+    # WirePlumber saves the mirror a second after a change, before it stops.
+    state = s.tmp / 'state/wireplumber' / DEVICES
+    wait_for(lambda: 'fault.' not in state.read_text(encoding='utf-8'), 'the reset saved')
 
 
 def check_fault_notification(s, manager, server, faults):
@@ -998,7 +1012,7 @@ def check_faults_and_doctor(s):
     assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
     for line in (f', PipeWire {pipewire}, WirePlumber ',
                  '\nsystem   ',
-                 'ok       plugins: 6 load and describe their labels',
+                 'ok       plugins: 7 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',

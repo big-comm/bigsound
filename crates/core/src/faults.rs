@@ -1,10 +1,47 @@
 //! The plugins' fault files (see `ladspa-wrapper`): a failed instance keeps
 //! one in `$XDG_RUNTIME_DIR/bigsound/faults` until its graph reloads.
+//!
+//! A fault also marks its plugin in the `bigsound-devices` mirror, by
+//! [`mark_writes`], until the person resets it ([`reset_writes`]):
+//! `processing.lua` loads no graph holding a marked plugin, and marks one
+//! itself when a microphone's graph holding it ended two starts in a row
+//! before running cleanly, as a crash leaves no file.
 
 // allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
+use crate::metadata::Entries;
 use crate::state_files::read_regular_file;
 use std::path::{Path, PathBuf};
+
+/// The mirror key that marks a plugin as failed, the plugin's label after
+/// it: `fault.deep_filter_net3_rs_mono`.
+pub const MARK_PREFIX: &str = "fault.";
+
+/// What a mark holds.
+const MARKED: &str = "1";
+
+/// The writes that mark each of plugin `labels` that `written`, the
+/// mirror's entries, does not mark yet.
+pub fn mark_writes(written: &Entries, labels: &[String]) -> Vec<(String, Option<String>)> {
+    let mut writes: Vec<(String, Option<String>)> = Vec::new();
+    for label in labels {
+        let key = format!("{MARK_PREFIX}{label}");
+        let due = written.get(&key).map(String::as_str) != Some(MARKED);
+        if due && !writes.iter().any(|(written, _)| *written == key) {
+            writes.push((key, Some(MARKED.to_owned())));
+        }
+    }
+    writes
+}
+
+/// The writes that remove every mark `written`, the mirror's entries, holds.
+pub fn reset_writes(written: &Entries) -> Vec<(String, Option<String>)> {
+    written
+        .keys()
+        .filter(|key| key.starts_with(MARK_PREFIX))
+        .map(|key| (key.clone(), None))
+        .collect()
+}
 
 /// One file per failed instance, `<pid>-<instance>`, holding the plugin
 /// label.
@@ -35,6 +72,52 @@ pub fn modules(labels: &[String]) -> Vec<String> {
     modules.sort();
     modules.dedup();
     modules
+}
+
+/// A part of the microphone's chain whose plugin writes fault files: not
+/// one of BigSound's own modules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// DFN3 or DPDFNet.
+    NoiseFilter,
+    /// The look-ahead limiter of the microphone's chain.
+    MicrophoneLimiter,
+    /// GTCRN, which module-echo-cancel loads.
+    EchoCanceller,
+}
+
+impl Part {
+    /// The part plugin `name` is, by its label or by the module
+    /// [`modules`] makes of it; `None` for any other plugin.
+    pub fn of(name: &str) -> Option<Self> {
+        match name.replace('_', "").as_str() {
+            "deepfilternet3rsmono" | "dpdfnetnative48hr" => Some(Self::NoiseFilter),
+            "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
+            "spaaecgtcrn" => Some(Self::EchoCanceller),
+            _ => None,
+        }
+    }
+
+    /// Its name in English, as the command line and the doctor print it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NoiseFilter => "the noise filter",
+            Self::MicrophoneLimiter => "the microphone limiter",
+            Self::EchoCanceller => "the echo canceller",
+        }
+    }
+}
+
+/// What `bigsound status` and the doctor say of the fault of plugin `label`.
+pub fn describe(label: &str) -> String {
+    let named = match Part::of(label) {
+        Some(part) => format!("{label} ({})", part.name()),
+        None => label.to_owned(),
+    };
+    format!(
+        "fault: {named} failed and passes its audio through unprocessed; \
+         no graph loads it until `bigsound reset-faults`"
+    )
 }
 
 /// The labels of the faults of running processes, and the files of
@@ -94,5 +177,47 @@ mod tests {
         let labels = ["big_loud", "unknown", "big_eq", "big_loud"].map(String::from);
         assert_eq!(modules(&labels), ["bigeq", "bigloud", "unknown"]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The labels the hardened plugins of speech-enhancement-native write.
+    #[test]
+    fn microphone_plugins_named() {
+        assert_eq!(
+            describe("spa_aec_gtcrn"),
+            "fault: spa_aec_gtcrn (the echo canceller) failed and passes its audio through \
+             unprocessed; no graph loads it until `bigsound reset-faults`"
+        );
+        assert_eq!(Part::of("dpdfnetnative48hr"), Some(Part::NoiseFilter));
+        assert_eq!(
+            Part::of("biglinux_lookahead_limiter_mono"),
+            Some(Part::MicrophoneLimiter)
+        );
+        assert!(describe("big_loud").starts_with("fault: big_loud failed"));
+        assert_eq!(Part::of("big_loud"), None);
+    }
+
+    #[test]
+    fn marks_written_once_and_reset() {
+        let written: Entries = [
+            ("fault.big_loud", "1"),
+            ("fault.deep_filter_net3_rs_mono", "0"),
+            ("enabled", "true"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+        let labels = ["big_loud", "deep_filter_net3_rs_mono", "big_eq", "big_eq"].map(String::from);
+        let mark = |key: &str| (key.to_owned(), Some("1".to_owned()));
+        assert_eq!(
+            mark_writes(&written, &labels),
+            [mark("fault.deep_filter_net3_rs_mono"), mark("fault.big_eq")]
+        );
+        assert_eq!(
+            reset_writes(&written),
+            [
+                ("fault.big_loud".to_owned(), None),
+                ("fault.deep_filter_net3_rs_mono".to_owned(), None)
+            ]
+        );
     }
 }

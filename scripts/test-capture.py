@@ -1,0 +1,519 @@
+#!/usr/bin/env python3
+"""The microphones' side of BigSound, in private D-Bus/PipeWire/WirePlumber instances.
+
+PipeWire runs with configs/pipewire/60-bigsound-capture-loop.conf, the
+capture data loop, and WirePlumber with BigSound's drop-in and script, as
+test-routing.py's AudioSession installs them. The microphones are fake:
+audiotestsrc and null-audio-sink nodes made through pw-cli, and pipe
+sources fed by this test. No node may name an ALSA path: one with
+api.alsa.path null once opened the machine's real microphone, so the
+session stops when any node has the key.
+
+    test-capture.py <target/release>
+
+Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-dump/
+pw-cat/pw-record/pw-metadata, cc and dbus-run-session.
+"""
+import array
+import importlib.util
+import json
+import math
+import os
+import random
+import shutil
+import struct
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location('test_routing', Path(__file__).with_name('test-routing.py'))
+routing = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(routing)
+wait_for = routing.wait_for
+
+RATE = 48000
+QUANTUM = 1024
+# A graph slot of its own: processing.lua's is audioconvert.filter-graph.100,
+# which it takes out of an output it sees while processing is off.
+TEST_GRAPH = 'audioconvert.filter-graph.1'
+OUTPUT = 'alsa_output.qa-null'
+TONE_SOURCE = 'alsa_input.qa-tone'
+STALLED = 'qa-stalled-microphone'
+STALL_MS = 30
+# The plugin's slots (scripts/test-plugins.c).
+STALL_SLOT, COUNT_SLOT = 1, 2
+SLOT = struct.Struct('<16sQ')
+# The loops by their threads' names, which hold 15 characters: the drop-in's
+# data-loop.capture reads data-loop.captu.
+MAIN_LOOP, CAPTURE_LOOP = 'data-loop.0', 'data-loop.captu'
+
+DEVICES = 'bigsound-devices'
+SWITCH = 'microphone'
+MONO_MIC = 'alsa_input.qa-mono'
+STEREO_MIC = 'alsa_input.qa-stereo'
+PRO_MIC = 'alsa_input.qa-pro'
+PIPE_MIC = 'alsa_input.qa-pipe'
+CARD_MIC = 'alsa_input.fake_internal.analog-stereo'
+INTERNAL, JACK = f'{CARD_MIC}::analog-input-internal-mic', f'{CARD_MIC}::analog-input-mic'
+ATTENUATION = 'voice:Attenuation Limit (dB)'
+GATE = 'voice:Voice gate depth (dB)'
+# The pipe microphone's voice: a buzz at -28 dBFS under noise at -45 dBFS.
+VOICE_DB, NOISE_DB = -28, -45
+DFN3_LABEL = 'deep_filter_net3_rs_mono'
+MARK = f'fault.{DFN3_LABEL}'
+
+
+class Session(routing.AudioSession):
+    """A private session with the capture data loop and the test plugin."""
+
+    def __init__(self, target, root, tmp):
+        self.plugins_file = tmp / 'test-plugins.bin'
+        super().__init__(target, root, tmp, LADSPA_PATH=f'{tmp}:{target}:/usr/lib/ladspa',
+                         TEST_PLUGINS_FILE=str(self.plugins_file))
+        self.plugin = tmp / 'test-plugins.so'
+        self.run('cc', '-std=gnu11', '-O2', '-shared', '-fPIC', '-o', str(self.plugin),
+                 str(root / 'scripts/test-plugins.c'), timeout=60)
+        dropins = self.config / 'pipewire/pipewire.conf.d'
+        dropins.mkdir(parents=True)
+        shutil.copy(root / 'configs/pipewire/60-bigsound-capture-loop.conf', dropins)
+        # PipeWire maps no factory name to audiotestsrc by itself.
+        (dropins / '50-test-libs.conf').write_text(
+            'context.spa-libs = { audiotestsrc = audiotestsrc/libspa-audiotestsrc }\n', encoding='utf-8')
+        (tmp / 'silence.wav').write_bytes(silence_wav(600))
+
+    def props_of(self, name):
+        return next((o['info']['props'] for o in self.node_objects()
+                     if o['info']['props'].get('node.name') == name), None)
+
+    def create(self, **props):
+        """A node made by PipeWire's adapter factory, as WirePlumber makes ALSA's, kept after pw-cli exits."""
+        text = ' '.join(f'{key} = {json.dumps(value)}' for key, value in props.items())
+        self.run('pw-cli', 'create-node', 'adapter', '{ ' + text + ' object.linger = true }')
+        wait_for(lambda: self.props_of(props['node.name']), props['node.name'])
+        self.assert_no_alsa_path()
+
+    def assert_no_alsa_path(self):
+        """No node may reach a real card: a fake one with api.alsa.path opened hw:0 once."""
+        for o in self.node_objects():
+            props = o['info']['props']
+            assert 'api.alsa.path' not in props and not str(props.get('factory.name', '')).startswith('api.alsa'), \
+                f'a node that can open a real card: {props.get("node.name")}'
+
+    def set_graph(self, name, graph):
+        """Load filter-graph text `graph` into the converter of node `name`."""
+        node = self.props_of(name)['object.id']
+        self.run('pw-cli', 'set-param', str(node), 'Props', '{ params = [ "%s" %s ] }' % (TEST_GRAPH, json.dumps(graph)))
+
+    def slots(self):
+        """Per plugin slot: the thread that ran it last and the samples it ran on."""
+        raw = self.plugins_file.read_bytes() if self.plugins_file.exists() else b''
+        readings = {}
+        for index in range(len(raw) // SLOT.size):
+            thread, samples = SLOT.unpack_from(raw, index * SLOT.size)
+            readings[index] = (thread.split(b'\0')[0].decode(), samples)
+        return readings
+
+    def cli(self, *args):
+        """The output of `bigsound args`."""
+        return self.run(str(self.target / 'bigsound'), *args).strip()
+
+    def set_entry(self, key, value):
+        """Write `value` as JSON to `key` of bigsound-devices, as a writer of BigSound does; None removes it."""
+        if value is None:
+            self.run('pw-metadata', '-n', DEVICES, '-d', '0', key)
+        else:
+            self.run('pw-metadata', '-n', DEVICES, '0', key, json.dumps(value), 'Spa:String:JSON')
+
+    def controls(self, name):
+        """The graph controls node `name` reports in its Props: none while it holds no graph."""
+        return next((routing.controls_of(o) for o in self.node_objects()
+                     if o['info']['props'].get('node.name') == name), {})
+
+    def props_param(self, name):
+        """Node `name`'s whole Props param, as pw-dump shows it."""
+        return next((o['info'].get('params', {}).get('Props') for o in self.node_objects()
+                     if o['info']['props'].get('node.name') == name), None)
+
+    def capturing(self):
+        return self.metadata().get('capturing')
+
+    def rate_of(self, slot, seconds):
+        """Samples per second the plugin in `slot` ran on over `seconds`, and the thread it ran in."""
+        before, start = self.slots(), time.monotonic()
+        time.sleep(seconds)
+        after, end = self.slots(), time.monotonic()
+        thread, samples = after.get(slot, ('', 0))
+        return (samples - before.get(slot, ('', 0))[1]) / (end - start), thread
+
+
+def probe_graph(plugin, slot, delay=0, channels=1):
+    """test_probe alone, or on the left channel with a copy on the right."""
+    probe = ('{ type = ladspa name = probe plugin = "%s" label = test_probe control = { "Slot" = %d "Delay (ms)" = %g } }'
+             % (plugin, slot, delay))
+    if channels == 1:
+        return '{ nodes = [ %s ] inputs = [ "probe:In" ] outputs = [ "probe:Out" ] }' % probe
+    return ('{ nodes = [ %s { type = builtin name = copy label = copy } ] '
+            'inputs = [ "probe:In" "copy:In" ] outputs = [ "probe:Out" "copy:Out" ] }' % probe)
+
+
+def check_capture_loop(s):
+    """An ALSA-like microphone runs on data-loop.capture; the output, the
+    drivers PipeWire makes and the output's graph stay on data-loop.0."""
+    s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': OUTPUT, 'media.class': 'Audio/Sink',
+                'device.api': 'alsa', 'audio.position': '[ FL FR ]', 'priority.driver': 1009})
+    s.create(**{'factory.name': 'audiotestsrc', 'node.name': TONE_SOURCE, 'media.class': 'Audio/Source',
+                'device.api': 'alsa', 'node.driver': True, 'audio.position': '[ MONO ]', 'priority.driver': 2009})
+    loops = {name: wait_for(lambda name=name: (s.props_of(name) or {}).get('node.loop.name'), f'{name} loop')
+             for name in (TONE_SOURCE, OUTPUT, 'Dummy-Driver', 'Freewheel-Driver')}
+    expected = {TONE_SOURCE: CAPTURE_LOOP, OUTPUT: MAIN_LOOP, 'Dummy-Driver': MAIN_LOOP,
+                'Freewheel-Driver': MAIN_LOOP}
+    assert loops == expected, loops
+    assert s.props_of(TONE_SOURCE).get('node.loop.class') == 'bigsound.capture'
+    assert s.props_of(OUTPUT).get('node.loop.class') == 'data.rt'
+    s.set_graph(OUTPUT, probe_graph(s.plugin, COUNT_SLOT, channels=2))
+    s.start(['pw-cat', '--playback', '--latency', str(QUANTUM), '--target', OUTPUT,
+             str(s.tmp / 'silence.wav')], 'player')
+    wait_for(lambda: s.slots().get(COUNT_SLOT, ('', 0))[1] > 0, 'the output graph running')
+    assert s.slots()[COUNT_SLOT][0] == MAIN_LOOP, s.slots()
+    print(f'Capture loop: {TONE_SOURCE} runs on {CAPTURE_LOOP}; the output, its graph, Dummy-Driver and '
+          f'Freewheel-Driver on {MAIN_LOOP}')
+
+
+def check_stall_isolated(s):
+    """A microphone graph that sleeps longer than a cycle on every run
+    leaves an output that plays, unlinked from it, consuming in real time."""
+    s.run('pw-metadata', '-n', 'settings', '0', 'clock.force-quantum', str(QUANTUM))
+    # A null-audio-sink records only as a virtual source, which the rule
+    # does not reach, so it names the class itself; an audiotestsrc stops
+    # for good after one late cycle.
+    s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': STALLED,
+                'media.class': 'Audio/Source/Virtual', 'node.loop.class': 'bigsound.capture',
+                'audio.position': '[ MONO ]', 'priority.driver': 2009, 'node.pause-on-idle': False})
+    s.set_graph(STALLED, probe_graph(s.plugin, STALL_SLOT))
+    s.start(['pw-record', '--latency', str(QUANTUM), '--target', STALLED, os.devnull], 'recorder')
+    wait_for(lambda: s.slots().get(STALL_SLOT, ('', 0))[1] > 0, 'the microphone graph running')
+    unstalled, _ = s.rate_of(COUNT_SLOT, 3)
+    s.set_graph(STALLED, probe_graph(s.plugin, STALL_SLOT, STALL_MS))
+    time.sleep(1.5)
+    stalled_rate, stall_thread = s.rate_of(STALL_SLOT, 6)
+    output_rate, output_thread = s.rate_of(COUNT_SLOT, 6)
+    print(f'Stall: microphone {stalled_rate:.0f} samples/s on {stall_thread}, output {output_rate:.0f} '
+          f'samples/s on {output_thread} ({unstalled:.0f} before the stall)')
+    assert (stall_thread, output_thread) == (CAPTURE_LOOP, MAIN_LOOP), (stall_thread, output_thread)
+    # The stall holds: the microphone runs at most once per 30 ms.
+    assert stalled_rate < .8 * RATE, stalled_rate
+    assert output_rate > .99 * RATE, f'the output consumed {output_rate:.0f} of {RATE} samples/s'
+    print(f'Stall oracle: a {STALL_MS} ms stall per cycle on the microphone leaves the output at '
+          f'{100 * output_rate / RATE:.1f}% of real time')
+
+
+def voice_signal(seconds):
+    """A vowel-like buzz at 150 Hz in 2 s bursts with 2 s gaps, under white
+    noise, as float32 bytes: DFN3's voice gate takes a pure tone for noise."""
+    rng = random.Random(7)
+    noise = 10 ** (NOISE_DB / 20) * math.sqrt(3)
+    peak = 10 ** (VOICE_DB / 20) * 2.2
+    samples = array.array('f')
+    for n in range(int(seconds * RATE)):
+        t = n / RATE
+        sample = rng.uniform(-noise, noise)
+        if t % 4 < 2:
+            envelope = 0.5 - 0.5 * math.cos(2 * math.pi * 4 * t)
+            sample += peak * envelope * sum(math.sin(2 * math.pi * 150 * k * t) / k for k in (1, 2, 3, 5, 7)) / 1.9
+        samples.append(sample)
+    return samples.tobytes()
+
+
+def pipe_microphone(s):
+    """A mono pipe source WirePlumber takes for an ALSA microphone, fed the voice in real time."""
+    fifo = s.tmp / 'microphone.fifo'
+    s.run('pactl', 'load-module', 'module-pipe-source', f'file={fifo}', f'source_name={PIPE_MIC}',
+          'format=float32le', f'rate={RATE}', 'channels=1', 'source_properties=device.api=alsa')
+    data = voice_signal(4)
+    block = RATE // 100 * 4
+
+    def feed():
+        try:
+            with open(fifo, 'wb') as out:
+                start, n = time.monotonic(), 0
+                while True:
+                    offset = n * block % len(data)
+                    out.write(data[offset:offset + block])
+                    out.flush()
+                    n += 1
+                    time.sleep(max(0, start + n / 100 - time.monotonic()))
+        except BrokenPipeError:
+            return  # the session ended
+    threading.Thread(target=feed, daemon=True).start()
+    wait_for(lambda: s.props_of(PIPE_MIC), 'pipe microphone')
+
+
+def recorded_levels(s, name):
+    """The floor (lower quartile) and the voice (90th percentile) of 100 ms
+    levels, in dBFS, of 8 s recorded from the pipe microphone."""
+    path = s.tmp / f'{name}.wav'
+    recorder = s.start(['pw-record', '--target', PIPE_MIC, '--rate', str(RATE), '--channels', '1',
+                        '--format', 'f32', str(path)], name)
+    time.sleep(10)
+    recorder.terminate()
+    recorder.wait(timeout=5)
+    raw = path.read_bytes()
+    body = raw[raw.find(b'data') + 8:]
+    samples = array.array('f')
+    samples.frombytes(body[:len(body) // 4 * 4])
+    # The first second holds the graph's start.
+    samples = samples[RATE:RATE * 9]
+    frames = [samples[i:i + 4800] for i in range(0, len(samples) - 4800, 4800)]
+    levels = sorted(10 * math.log10(max(sum(x * x for x in frame) / len(frame), 1e-20)) for frame in frames)
+    return levels[len(levels) // 4], levels[len(levels) * 9 // 10]
+
+
+def microphones(s):
+    """The fake microphones, each recorded so its converter runs and reports
+    its graph's controls: mono, stereo, one in a pro-audio profile, a pipe
+    source and a card with two input sockets."""
+    common = {'factory.name': 'audiotestsrc', 'media.class': 'Audio/Source', 'device.api': 'alsa',
+              'node.driver': True, 'priority.driver': 2009}
+    s.create(**common, **{'node.name': MONO_MIC, 'audio.position': '[ MONO ]', 'audio.channels': 1})
+    s.create(**common, **{'node.name': STEREO_MIC, 'audio.position': '[ FL FR ]', 'audio.channels': 2})
+    s.create(**common, **{'node.name': PRO_MIC, 'audio.position': '[ MONO ]', 'audio.channels': 1,
+                          'device.profile.pro': 'true'})
+    pipe_microphone(s)
+    card = s.tmp / 'fake-card'
+    s.run('cc', '-std=gnu11', '-O1', '-o', str(card), str(s.root / 'scripts/fake-card.c'),
+          *s.run('pkg-config', '--cflags', '--libs', 'libpipewire-0.3').split(), timeout=60)
+    s.start([str(card), 'internal', 'recording'], 'card')
+    wait_for(lambda: s.props_of(CARD_MIC), 'the card microphone')
+    s.assert_no_alsa_path()
+    for name in (TONE_SOURCE, MONO_MIC, STEREO_MIC, PRO_MIC, CARD_MIC):
+        s.start(['pw-record', '--target', name, os.devnull], f'recorder-{name}')
+        wait_for(lambda name=name: s.node_state(name) == 'running', f'{name} running')
+
+
+def check_switch_absent(s):
+    """Without the microphone switch, entries for every microphone change
+    no source's Props, and processing.lua tells of none."""
+    names = (TONE_SOURCE, MONO_MIC, STEREO_MIC, PRO_MIC, PIPE_MIC, CARD_MIC)
+    before = {name: s.props_param(name) for name in names}
+    for key in (MONO_MIC, STEREO_MIC, PIPE_MIC, INTERNAL):
+        s.set_entry(f'capture.{key}', {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 20}})
+    time.sleep(2)
+    after = {name: s.props_param(name) for name in names}
+    assert after == before, [name for name in names if after[name] != before[name]]
+    assert not any(s.controls(name) for name in names)
+    assert s.capturing() is None, s.capturing()
+    for key in (MONO_MIC, STEREO_MIC, PIPE_MIC, INTERNAL):
+        s.set_entry(f'capture.{key}', None)
+    print('Switch absent: entries for every microphone change no Props, and no graph loads')
+
+
+def check_graph_per_microphone(s):
+    """Each microphone plays its own entry: the graph for its channels, then
+    the entry's controls; a pro-audio one without an entry plays none."""
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 30}})
+    s.set_entry(f'capture.{STEREO_MIC}', {'graph': 'original'})
+    s.set_entry(SWITCH, 1)
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the mono entry in the mono microphone')
+    mono = s.controls(MONO_MIC)
+    # The graph's own text: the filter alone, its startup mute at 0.
+    assert mono['voice:Startup mute (ms)'] == 0 and not any(c.startswith('mixdown:') for c in mono), mono
+    assert not s.controls(STEREO_MIC) and not s.controls(PRO_MIC)
+    wait_for(lambda: (s.capturing() or {}).get(STEREO_MIC) == {'graph': 'original'}, 'capturing told')
+    assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3'}, s.capturing()
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'original'})
+    s.set_entry(f'capture.{STEREO_MIC}', {'graph': 'voice', 'params': {GATE: 20}})
+    wait_for(lambda: s.controls(STEREO_MIC).get(GATE) == 20, 'the stereo entry in the stereo microphone')
+    wait_for(lambda: not s.controls(MONO_MIC), 'no graph in the mono microphone')
+    stereo = s.controls(STEREO_MIC)
+    assert stereo['mixdown:Gain 1'] == stereo['mixdown:Gain 2'] == .5, stereo
+    # No entry: the voice graph as its text holds it, the plugin's defaults.
+    wait_for(lambda: s.controls(TONE_SOURCE).get(ATTENUATION) == 100, 'the tone source with no entry')
+    print('Graph per microphone: each plays its own entry (mono, stereo mixed down, none), one without an '
+          'entry the voice graph with the plugin defaults, a pro-audio one none')
+
+
+def check_route_rekeys(s):
+    """A socket switched on the card's input gives its microphone another key
+    and the entry of that key."""
+    s.set_entry(f'capture.{INTERNAL}', {'graph': 'voice', 'params': {ATTENUATION: 12}})
+    s.set_entry(f'capture.{JACK}', {'graph': 'original'})
+    wait_for(lambda: s.controls(CARD_MIC).get(ATTENUATION) == 12, 'the internal microphone entry')
+    s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-mic')
+    wait_for(lambda: not s.controls(CARD_MIC), 'no graph on the jack')
+    wait_for(lambda: (s.capturing() or {}).get(JACK) == {'graph': 'original'}, 'capturing names the jack key')
+    assert INTERNAL not in s.capturing(), s.capturing()
+    s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-internal-mic')
+    wait_for(lambda: s.controls(CARD_MIC).get(ATTENUATION) == 12, 'the internal microphone entry again')
+    print('Route switch: the card microphone takes the entry of <node.name>::<active port> across switches')
+
+
+def check_noise_floor(s):
+    """The pipe microphone recorded without and with the voice graph: the
+    noise between the bursts falls, the voice stays."""
+    s.set_entry(f'capture.{PIPE_MIC}', {'graph': 'original'})
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == {'graph': 'original'}, 'the pipe microphone original')
+    floor, voice = recorded_levels(s, 'original')
+    s.set_entry(f'capture.{PIPE_MIC}', None)
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC, {}).get('graph') == 'voice', 'the voice graph')
+    filtered_floor, filtered_voice = recorded_levels(s, 'voice')
+    print(f'Noise floor: {floor:.1f} -> {filtered_floor:.1f} dBFS; voice {voice:.1f} -> {filtered_voice:.1f} dBFS')
+    assert abs(floor - NOISE_DB) < 3 and abs(voice - VOICE_DB) < 3, (floor, voice)
+    assert filtered_floor < floor - 20, (floor, filtered_floor)
+    # The filter takes 1 to 4 dB off this voice; the noise falls by 150 dB.
+    assert abs(filtered_voice - voice) < 6, (voice, filtered_voice)
+
+
+def check_switch_off(s):
+    """The switch off: every graph this script loaded goes, and it tells of none."""
+    s.set_entry(SWITCH, 0)
+    names = (TONE_SOURCE, MONO_MIC, STEREO_MIC, PIPE_MIC, CARD_MIC)
+    wait_for(lambda: not any(s.controls(name) for name in names), 'no graph with the switch off')
+    wait_for(lambda: s.capturing() is None, 'capturing gone')
+    print('Switch off: no microphone holds a graph')
+
+
+def check_fault_blocks_microphones(s):
+    """A fault file of the noise filter: notify-faults marks its plugin in
+    the mirror, every microphone drops the graph and stays without it once
+    the file is gone, and `bigsound reset-faults` brings it back."""
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'params': {ATTENUATION: 30}})
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the mono microphone filtered')
+    faults = s.runtime / 'bigsound/faults'
+    faults.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Named after a process that runs: this one.
+    fault = faults / f'{os.getpid()}-7f00aa'
+    fault.write_bytes(DFN3_LABEL.encode())
+    notifier = s.start([str(s.target / 'bigsound'), 'notify-faults'], 'notify-faults')
+    wait_for(lambda: str(s.metadata(DEVICES).get(MARK)) == '1', 'the plugin marked failed')
+    refused = {'graph': 'original', 'fault': DFN3_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the fault')
+    wait_for(lambda: not s.controls(MONO_MIC) and not s.controls(TONE_SOURCE), 'no microphone filtered')
+    fault.unlink()
+    notifier.wait(timeout=10)
+    time.sleep(1)
+    assert str(s.metadata(DEVICES).get(MARK)) == '1' and not s.controls(MONO_MIC), 'the mark went with the file'
+    assert s.cli('reset-faults') == DFN3_LABEL
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter back after the reset')
+    assert MARK not in s.metadata(DEVICES)
+    print('Faults: a fault file marks the noise filter, which no microphone loads until reset-faults clears it')
+
+
+def check_fault_blocks_output(s):
+    """A mark of BigLoud: the output in use plays Som original and says
+    why; reset-faults brings the chain back."""
+    s.cli('enable')
+    s.run('pactl', 'set-default-sink', OUTPUT)
+    wait_for(lambda: 'bigloud:amount' in s.controls(OUTPUT), 'the chain in the output')
+    s.set_entry('fault.big_loud', 1)
+    wait_for(lambda: not any(name.startswith('big') for name in s.controls(OUTPUT)), 'the chain out of the output')
+    listening = s.metadata().get('listening', {})
+    assert listening.get('graph') == 'original' and listening.get('fault') == 'big_loud', listening
+    assert s.cli('reset-faults') == 'big_loud'
+    wait_for(lambda: 'bigloud:amount' in s.controls(OUTPUT), 'the chain back')
+    assert 'fault' not in s.metadata().get('listening', {})
+    s.cli('disable')
+    print('Faults: a mark of big_loud keeps the chain out of the output, listening names it, reset-faults ends it')
+
+
+def canary_count(s):
+    """The starts of the noise filter the canary holds; 0 for none."""
+    state = s.tmp / 'state/wireplumber/bigsound-canary'
+    text = state.read_text(encoding='utf-8') if state.exists() else ''
+    counts = [line.split('=', 1)[1] for line in text.splitlines() if line.startswith(DFN3_LABEL + '=')]
+    return int(counts[0]) if counts else 0
+
+
+def crash_and_restart(s):
+    """PipeWire killed as a crashing plugin kills it, then the session
+    started again with the mono microphone recorded."""
+    s.pipewire.kill()
+    s.pipewire.wait(timeout=5)
+    # A killed PipeWire leaves its sockets, which start_audio waits for.
+    for socket in ('pipewire-0', 'pipewire-0-manager'):
+        (s.runtime / socket).unlink(missing_ok=True)
+    for proc in s.children:
+        if proc.args[0] in ('wireplumber', 'pipewire-pulse') and proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=5)
+    s.pipewire = s.start_audio()
+    s.create(**{'factory.name': 'audiotestsrc', 'media.class': 'Audio/Source', 'device.api': 'alsa',
+                'node.driver': True, 'node.name': MONO_MIC, 'audio.position': '[ MONO ]', 'audio.channels': 1})
+    s.start(['pw-record', '--target', MONO_MIC, os.devnull], 'recorder-after-crash')
+
+
+def check_canary(s):
+    """Two starts of the filter ended by a crash before it ran 5 s mark it
+    failed at the third; a start that runs 5 s counts no more."""
+    s.set_entry(SWITCH, 1)
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter in the mono microphone')
+    assert canary_count(s) == 0, 'a start that ran cleanly still counts'
+    # WirePlumber saves the mirror a second after the last change: the
+    # file holds the keys the mirror holds, the switch on and no mark.
+    state = s.tmp / f'state/wireplumber/{DEVICES}'
+
+    def saved():
+        lines = state.read_text(encoding='utf-8').splitlines()[1:]
+        keys = {line.split('=', 1)[0] for line in lines}
+        return keys == set(s.metadata(DEVICES)) and 'microphone=1' in lines
+    wait_for(saved, 'the mirror saved')
+    for count in (1, 2):
+        crash_and_restart(s)
+        wait_for(lambda count=count: canary_count(s) == count, f'start {count} counted')
+    crash_and_restart(s)
+    wait_for(lambda: str(s.metadata(DEVICES).get(MARK)) == '1', 'the canary marks the filter')
+    wait_for(lambda: s.node_state(MONO_MIC) == 'running', 'the microphone recorded')
+    time.sleep(1)
+    assert not s.controls(MONO_MIC), s.controls(MONO_MIC)
+    assert (s.capturing() or {}).get(MONO_MIC) == {'graph': 'original', 'fault': DFN3_LABEL}, s.capturing()
+    assert canary_count(s) == 0
+    print('Canary: two crashes within 5 s of the filter starting mark it failed at the next start')
+
+
+def silence_wav(seconds):
+    """A stereo 16-bit WAV of `seconds` of silence."""
+    data = bytes(4 * RATE * seconds)
+    return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + len(data), b'WAVE', b'fmt ', 16, 1, 2, RATE,
+                       4 * RATE, 4, 16, b'data', len(data)) + data
+
+
+def scenario(s):
+    s.pipewire = s.start_audio()
+    s.assert_no_alsa_path()
+    check_capture_loop(s)
+    check_stall_isolated(s)
+    s.run('pw-metadata', '-n', 'settings', '0', 'clock.force-quantum', '0')
+    microphones(s)
+    check_switch_absent(s)
+    check_graph_per_microphone(s)
+    check_route_rekeys(s)
+    check_noise_floor(s)
+    check_fault_blocks_microphones(s)
+    check_fault_blocks_output(s)
+    check_switch_off(s)
+    # Last: it restarts the session.
+    check_canary(s)
+    s.assert_no_alsa_path()
+
+
+def main(target):
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix='bigsound-capture-') as temporary:
+        session = Session(target, root, Path(temporary))
+        try:
+            scenario(session)
+        except Exception:
+            for name in ('pipewire', 'wireplumber'):
+                log = Path(temporary) / f'{name}.log'
+                if log.exists():
+                    print(f'--- {name}.log', log.read_text(errors='replace')[-4000:], sep='\n', file=sys.stderr)
+            raise
+        finally:
+            session.close()
+
+
+if __name__ == '__main__':
+    if '--private-bus' not in sys.argv:
+        raise SystemExit(routing.private_bus(__file__))
+    main(Path(sys.argv[1]))
