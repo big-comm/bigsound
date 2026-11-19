@@ -62,19 +62,6 @@ def write_cover(path):
                      + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
-def stand_in_microphone(work):
-    """The microphone app's command line, as the routing test fakes it: its
-    output filter is a null sink, and nothing reaches the person's own."""
-    bin_dir = work / 'bin'
-    bin_dir.mkdir()
-    (work / 'microphone').mkdir()
-    cli = bin_dir / 'biglinux-microphone-cli'
-    cli.write_text(routing.MICROPHONE_CLI.format(python=sys.executable, state=str(work / 'microphone/state.json'),
-                                                 log=str(work / 'microphone/calls.log'), real=None))
-    cli.chmod(0o755)
-    return bin_dir
-
-
 def mixer_pages(run, view, shot):
     """Saída, Entrada and Placas de som: each action the person takes, and
     what it did to the private graph."""
@@ -468,12 +455,16 @@ def linked_to(run, stream, sink):
                and names.get(o['info']['input-node-id'], {}).get('node.name') == sink for o in found)
 
 
-def microphone(work):
-    """The stand-in microphone app's state and the command lines it ran."""
-    state = work / 'microphone/state.json'
-    calls = work / 'microphone/calls.log'
-    return (json.loads(state.read_text()) if state.exists() else {},
-            calls.read_text().splitlines() if calls.exists() else [])
+def told(session, metadata, key):
+    """Entry `key` of `metadata` as JSON: pw-dump shows an untyped entry as text."""
+    value = session.metadata(metadata).get(key)
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def filter_loaded(session):
+    """Whether processing.lua tells the Voz filter loaded, and its sink is in the graph."""
+    return ((told(session, 'bigsound', 'cleaning') or {}).get('loaded') is True
+            and 'output-biglinux' in {o['info']['props'].get('node.name') for o in session.node_objects()})
 
 
 def game_serial(run):
@@ -485,24 +476,27 @@ def game_serial(run):
 def voice_on_program(gui, work):
     """Voz on Programas: the game through the
     voice filter, the filter's settings, the program remembered and
-    forgotten, and Voz turned off, on and off again. The oracles are the
-    stand-in microphone app (its state and calls), pw-dump's metadata and
-    links, and the files."""
-    run, shot = gui.run, gui.shot
+    forgotten, and Voz turned off, on and off again. The oracles are what
+    processing.lua tells, pw-dump's metadata and links, and the files."""
+    run, shot, session = gui.run, gui.shot, gui.session
     programs = work / 'config/bigsound/voice-programs.json'
+    # The microphone app's request for the filter, as each start of
+    # WirePlumber publishes it.
+    gui.cli('sync')
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: linked_to(run, 'Jogo', 'output-biglinux'), 'the game in the voice filter')
     stream = f'voice.stream.{game_serial(run)}'
     wait_for(lambda: gui.session.voice_entries('bigsound') == {stream: '1'}, 'the window\'s choice for the game')
-    assert microphone(work)[0]['requested'] and 'output-filter on' in microphone(work)[1], microphone(work)
+    wait_for(lambda: filter_loaded(session), 'the filter loaded for the game')
     wait_for(lambda: accessible('Sempre destacar a voz no Jogo', 'check box'), 'the mark that remembers Voz')
     # The output button waits while the filter plays the game, and says why.
     assert accessible('Com a voz destacada, toca no aparelho em uso', 'label'), 'why the output waits'
     assert accessible('Juntar os dois lados no filtro', 'check box'), 'the filter in mono, in plain words'
     wait_for(lambda: accessible('Ajustes do destaque de voz dos programas', 'list'), 'the filter settings')
     press('Máxima', 'radio button')
-    wait_for(lambda: microphone(work)[0]['model'] == 'dpdfnet', 'the filter at Máxima')
-    # What the microphone app reports comes back to the page.
+    wait_for(lambda: (told(session, 'bigsound-devices', 'voice-filter') or {}).get('model') == 'dpdfnet',
+             'the filter at Máxima')
+    # What the microphone app publishes comes back to the page.
     wait_for(lambda: accessible('Máxima', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
              'Máxima shown')
     captures = [shot('programs-voice')]
@@ -515,16 +509,16 @@ def voice_on_program(gui, work):
     click(accessible('Sempre destacar a voz no Jogo', 'check box'))
     wait_for(lambda: json.loads(programs.read_text())['programs'] == []
              and gui.session.voice_entries('bigsound-devices') == {}, 'the game forgotten')
-    assert microphone(work)[0]['requested'] and linked_to(run, 'Jogo', 'output-biglinux'), microphone(work)
+    assert filter_loaded(session) and linked_to(run, 'Jogo', 'output-biglinux')
 
-    # Voz off: nothing wants the filter, and the window releases it.
+    # Voz off: nothing wants the filter, and WirePlumber unloads it.
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: not pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz off')
-    wait_for(lambda: not microphone(work)[0]['requested'] and microphone(work)[1][-1] == 'output-filter off'
-             and gui.session.voice_entries('bigsound') == {stream: '0'}, 'the filter released with Voz off')
+    wait_for(lambda: not filter_loaded(session)
+             and gui.session.voice_entries('bigsound') == {stream: '0'}, 'the filter unloaded with Voz off')
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz back on')
-    wait_for(lambda: microphone(work)[0]['requested'] and linked_to(run, 'Jogo', 'output-biglinux'), 'Voz back on')
+    wait_for(lambda: filter_loaded(session) and linked_to(run, 'Jogo', 'output-biglinux'), 'Voz back on')
     press('Destacar a voz em Jogo', 'toggle button')
     wait_for(lambda: not linked_to(run, 'Jogo', 'output-biglinux'), 'the game out of the filter')
     press('Destacar a voz em Jogo', 'toggle button')
@@ -533,15 +527,15 @@ def voice_on_program(gui, work):
 
 
 def voice_on_leaving(gui, work, app):
-    """The window closed normally removes its choices and releases the
-    filter; a window killed leaves its choice until the game's stream ends,
+    """The window closed normally removes its choices, and WirePlumber
+    unloads the filter; a window killed leaves its choice until the game's stream ends,
     when voice-cleanup.lua drops it."""
     run = gui.run
     press('Fechar', 'button')
     app.wait(timeout=30)
-    wait_for(lambda: gui.session.voice_entries('bigsound') == {} and not microphone(work)[0]['requested']
+    wait_for(lambda: gui.session.voice_entries('bigsound') == {} and not filter_loaded(gui.session)
              and not linked_to(run, 'Jogo', 'output-biglinux'), 'the window closed: its choice and the filter gone')
-    print('ok - the window closed removes its choice per stream and turns the filter off', flush=True)
+    print('ok - the window closed removes its choice per stream and the filter unloads', flush=True)
 
     killed = gui.session.start([str(gui.session.target / 'bigsound-app')], 'app-killed')
     # The views act once the window has read the state: ask until Programas shows.
@@ -660,8 +654,8 @@ class Gui:
 
 
 def prepare(source, target, work, theme):
-    """The private session for the app: audio, XDG directories, the stand-in
-    microphone app, BigSound's profiles, its catalog and its icons. Its
+    """The private session for the app: audio, XDG directories, BigSound's
+    profiles, its catalog and its icons. Its
     file dialogs open in `work/Downloads`."""
     for d in ('config', 'data', 'cache', 'state', 'Downloads'):
         (work / d).mkdir(mode=0o700)
@@ -674,7 +668,6 @@ def prepare(source, target, work, theme):
                                    LC_ALL='pt_BR.UTF-8', LANGUAGE='pt_BR', ADW_DEBUG_COLOR_SCHEME='prefer-' + theme,
                                    GSETTINGS_BACKEND='memory', GTK_USE_PORTAL='0', GIO_USE_VFS='local',
                                    WAYLAND_DISPLAY=str(wayland))
-    session.env['PATH'] = f"{stand_in_microphone(work)}:{session.env['PATH']}"
     profiles = work / 'config/bigsound/profiles'
     profiles.mkdir(parents=True)
     for f in (source / 'crates/core/data/profiles').glob('*.json'):
