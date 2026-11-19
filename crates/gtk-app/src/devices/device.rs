@@ -423,6 +423,8 @@ fn port_row() -> (adw::ComboRow, gtk::StringList, Rc<RefCell<Vec<Choice>>>) {
         .model(&ports)
         .build();
     port.set_list_factory(Some(&choices_factory(&plugged)));
+    // The choice shown in the row is a list item too, named only by a factory.
+    port.set_factory(Some(&choices_factory(&plugged)));
     (port, ports, plugged)
 }
 
