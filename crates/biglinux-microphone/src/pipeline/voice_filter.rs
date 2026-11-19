@@ -21,8 +21,7 @@ use crate::config::AppSettings;
 /// names it.
 pub const OUTPUT_NODE_NAME: &str = "output-biglinux";
 
-/// The entry for `settings`: `enabled` while the microphone app's master
-/// switch is on, the model, channel mode and intensity in the words its
+/// The entry for `settings`: the model, channel mode and intensity in the words its
 /// command line takes, the sink's name in the person's language, and every
 /// control of the graph.
 #[must_use]
@@ -45,7 +44,6 @@ pub fn request(settings: &AppSettings) -> Value {
         "Voice cleanup (BigLinux)",
     );
     json!({
-        "enabled": !settings.mic_bypass,
         "model": output.noise_reduction.model.word(),
         "channels": output.channel_mode,
         "intensity": intensity,
@@ -69,7 +67,6 @@ mod tests {
     #[test]
     fn request_renders_the_output_settings() {
         let defaults = rendered(json!({ "gate": { "enabled": true }, "hpf": { "enabled": true } }));
-        assert_eq!(defaults["enabled"], true);
         assert_eq!(defaults["model"], "dfn3");
         assert_eq!(defaults["channels"], "mono");
         assert_eq!(defaults["intensity"], 100);
@@ -94,11 +91,11 @@ mod tests {
         assert_eq!(chosen["params"]["voice:Voice gate depth (dB)"], 0.0);
     }
 
-    /// The microphone's master switch turns the Voz filter off, and its
+    /// The microphone's master switch leaves Voz alone, and the output's
     /// denoiser off leaves the model attenuating nothing.
     #[test]
     fn request_follows_the_switches() {
-        assert_eq!(rendered(json!({ "mic_bypass": true }))["enabled"], false);
+        assert_eq!(rendered(json!({ "mic_bypass": true })), rendered(json!({})));
         let off = rendered(json!({ "output_filter": { "noise_reduction": { "enabled": false } } }));
         assert_eq!(off["params"]["voice:Attenuation Limit (dB)"], 0.0);
     }

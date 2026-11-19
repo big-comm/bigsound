@@ -602,19 +602,6 @@ impl Programs {
                 Some(Readiness::NotLoaded | Readiness::Failed) => {
                     crate::client::restart_wireplumber(banner);
                 }
-                Some(Readiness::Off) => {
-                    let Some(app) = crate::devices::microphone_app() else {
-                        return;
-                    };
-                    let context = WidgetExt::display(banner).app_launch_context();
-                    if let Err(error) = app.launch(&[], Some(&context)) {
-                        crate::show_error(
-                            banner,
-                            &tr("Could not open the Microphone app"),
-                            error.message(),
-                        );
-                    }
-                }
                 _ => {}
             }
         });
@@ -790,10 +777,6 @@ impl Programs {
             Readiness::Failed => (
                 tr("The voice filter did not start, so the voice cannot be highlighted."),
                 Some(tr("Restart WirePlumber")),
-            ),
-            Readiness::Off => (
-                tr("The voice filter is off: turn on noise reduction in the Microphone app to highlight the voice."),
-                crate::devices::microphone_app().map(|_| tr("Open the Microphone app")),
             ),
             Readiness::Running | Readiness::Starting | Readiness::Idle => (String::new(), None),
         };

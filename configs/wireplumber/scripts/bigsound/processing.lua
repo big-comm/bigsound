@@ -149,11 +149,11 @@
 -- The script hosts the Voz filter too, as the `voice-filter` entry the
 -- microphone app writes asks:
 --
---   voice-filter = { "enabled": <bool>, "model": <model>,
+--   voice-filter = { "model": <model>,
 --                    "channels": "mono" | "stereo", "description": <text>,
 --                    "params": { "<node>:<control>": <value>, ... } }
 --
--- While it is enabled and Voz sends a stream through the filter (a
+-- While Voz sends a stream through the filter (a
 -- `voice.program.` entry of "bigsound-devices" or a `voice.stream.` entry
 -- of "bigsound" is "1", see voice-cleanup.lua), the script makes the sink
 -- of the "bigsound.voice-filter" section, named as the entry describes it,
@@ -167,7 +167,7 @@
 -- the output in use, unfiltered. It settles as the canceller does. The
 -- "bigsound" metadata tells why it is loaded or not:
 --
---   cleaning = { "loaded": <bool>, "reason": "chosen" | "none" | "off" |
+--   cleaning = { "loaded": <bool>, "reason": "chosen" | "none" |
 --                "fault" | "failed", "fault": <label> }
 --
 -- A plugin that failed is marked in "bigsound-devices" by its LADSPA
@@ -1197,10 +1197,11 @@ end
 -- has with finite numbers, and a short description are taken from it.
 local function voice_plan (source)
   local request = capture_entry (VOICE_FILTER)
-  if request == nil or request.enabled ~= true or voice_section == nil then
-    return { reason = "off" }
-  elseif not voice_chosen (source) then
+  if not voice_chosen (source) then
     return { reason = "none" }
+  elseif request == nil or voice_section == nil then
+    -- `bigsound sync` renders the entry at each WirePlumber start.
+    return { reason = "failed" }
   end
   local model = capture.models [request.model] and request.model or capture.default
   local shape = request.channels == "stereo" and "mono" or "stereo"

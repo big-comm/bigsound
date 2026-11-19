@@ -72,7 +72,6 @@ pub fn shown(readiness: &Readiness) -> String {
         Readiness::Running => "running".to_string(),
         Readiness::Starting => "starting".to_string(),
         Readiness::Idle => "off, nothing chosen".to_string(),
-        Readiness::Off => "off, switched off in the BigLinux microphone app".to_string(),
         Readiness::Fault(label) => format!(
             "refused: {} (bigsound reset-faults tries again)",
             describe_mark(label)

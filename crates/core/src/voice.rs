@@ -102,8 +102,6 @@ pub enum Readiness {
     Starting,
     /// Nothing is chosen.
     Idle,
-    /// The microphone app's switch keeps the filter off.
-    Off,
     /// The failed plugin, by its label, that keeps the filter out.
     Fault(String),
     /// The filter's module did not load.
@@ -129,7 +127,6 @@ impl Readiness {
                 Readiness::Fault(told.fault.unwrap_or_default())
             }
             Some(told) if told.reason == "failed" => Readiness::Failed,
-            Some(told) if told.reason == "off" => Readiness::Off,
             _ if chosen => Readiness::Starting,
             _ => Readiness::Idle,
         }

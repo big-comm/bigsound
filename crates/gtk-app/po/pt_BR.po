@@ -1114,9 +1114,6 @@ msgstr "O filtro de voz falhou, então a voz não pode ser destacada."
 msgid "The voice filter did not start, so the voice cannot be highlighted."
 msgstr "O filtro de voz não iniciou, então a voz não pode ser destacada."
 
-msgid "The voice filter is off: turn on noise reduction in the Microphone app to highlight the voice."
-msgstr "O filtro de voz está desligado: ligue a redução de ruído no app Microfone para destacar a voz."
-
 msgid "Starting the voice filter"
 msgstr "Iniciando o filtro de voz"
 
