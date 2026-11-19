@@ -17,7 +17,8 @@
 --                    "chosen": true | "automatic": <profile> }
 --   output.<node.name> = { "headphone": <bool>, "recording": <bool> }
 --
--- Its voice.program.* entries are voice-cleanup.lua's.
+-- Its voice.program.* entries are voice-cleanup.lua's; the Voz filter (see
+-- below) loads while one is "1".
 --
 -- Until that state is loaded no converter is touched; the nodes seen before
 -- are handled once it is. Without the `enabled` entry processing is off.
@@ -126,7 +127,7 @@
 -- microphone it captures is the configured default source, else the
 -- default source. Another output, Route or microphone reloads it, so it
 -- estimates the echo's delay on the new path. It loads, unloads or reloads
--- once what it should be has held still CANCELLER_SETTLE_MS. While it is
+-- once what it should be has held still SETTLE_MS. While it is
 -- loaded its `echo-cancel-source` is the smart filter of that microphone
 -- (filter.smart.target names it): every recorder of the microphone
 -- records from the canceller, linked once one records
@@ -144,6 +145,30 @@
 -- back to the microphone. One graph per microphone, on one node.
 --
 -- Bluetooth microphones are not handled.
+--
+-- The script hosts the Voz filter too, as the `voice-filter` entry the
+-- microphone app writes asks:
+--
+--   voice-filter = { "model": <model>,
+--                    "channels": "mono" | "stereo", "description": <text>,
+--                    "params": { "<node>:<control>": <value>, ... } }
+--
+-- While Voz sends a stream through the filter (a
+-- `voice.program.` entry of "bigsound-devices" or a `voice.stream.` entry
+-- of "bigsound" is "1", see voice-cleanup.lua), the script makes the sink
+-- of the "bigsound.voice-filter" section, named as the entry describes it,
+-- and loads libpipewire-module-filter-chain inside WirePlumber behind it,
+-- with the section's arguments and the microphones' voice graph of the
+-- model: mixed down to one channel for "mono", once per side for
+-- "stereo", holding the entry's values of the controls it has. Another
+-- model, channel mode or control loads the chain again behind the sink,
+-- which keeps its streams. Without a stream sent through it, both go, and
+-- so does the sink of a chain refused or not loaded: its streams play on
+-- the output in use, unfiltered. It settles as the canceller does. The
+-- "bigsound" metadata tells why it is loaded or not:
+--
+--   cleaning = { "loaded": <bool>, "reason": "chosen" | "none" |
+--                "fault" | "failed", "fault": <label> }
 --
 -- A plugin that failed is marked in "bigsound-devices" by its LADSPA
 -- label until the person runs `bigsound reset-faults`:
@@ -164,7 +189,9 @@
 -- WirePlumber down instead, graph and all: it counts as the plugin
 -- spa_aec_gtcrn, at each load and each start not within CANARY_MS of the
 -- last; two counts left when it loads mark it, and no canceller loads
--- while it is marked.
+-- while it is marked. A crash in the Voz filter's chain takes WirePlumber
+-- down too: its loads and starts count as VOICE_CANARY, two left when it
+-- loads mark its noise model, and no chain holding a marked plugin loads.
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -266,6 +293,9 @@ local CANARY_MS = 5000
 local canary = State ("bigsound-canary")
 -- The label GTCRN's echo canceller writes in a fault file.
 local GTCRN = "spa_aec_gtcrn"
+-- The canary's count of the Voz filter's starts, apart from the labels of
+-- the microphones' plugins, which run in PipeWire.
+local VOICE_CANARY = "voice-filter"
 -- plugin label → the starts of graphs holding it not yet counted clean,
 -- as text, the one of this run included
 local starts = {}
@@ -277,7 +307,7 @@ local pipewire = State ("bigsound-pipewire")
 local cookie = tostring (Core.get_info ().cookie)
 local same_pipewire = pipewire:load ().cookie == cookie
 for label, count in pairs (canary:load ()) do
-  if label == GTCRN or not same_pipewire then
+  if label == GTCRN or label == VOICE_CANARY or not same_pipewire then
     starts [label] = count
   end
 end
@@ -291,9 +321,9 @@ local armed = {}
 
 local ECHO_CANCEL = "echo-cancel"
 local CANCELLER = "canceller"
--- How long the canceller's inputs must hold still before it loads,
--- unloads or reloads: a burst of changes reloads it once.
-local CANCELLER_SETTLE_MS = 500
+-- How long what the canceller or the Voz filter should be must hold still
+-- before it loads, unloads or reloads: a burst of changes reloads it once.
+local SETTLE_MS = 500
 local MODES = { auto = true, on = true, off = true }
 local canceller_section = Conf.get_section_as_json ("bigsound.echo-cancel")
 if canceller_section == nil then
@@ -304,6 +334,18 @@ end
 -- text), the settling timeout and the identity it settles to (`pending`),
 -- and whether a start of it is counted in the canary (`armed`).
 local echo = {}
+
+local VOICE_FILTER = "voice-filter"
+local CLEANING = "cleaning"
+local voice_section = Conf.get_section_as_json ("bigsound.voice-filter")
+local voice_capture = nil
+if voice_section == nil then
+  log:warning ("no bigsound.voice-filter section: Voz cleans nothing")
+else
+  voice_capture = voice_section:parse ().chain ["capture.props"] ["node.name"]
+end
+-- As `echo`, for the Voz filter's chain, and its sink (`sink`).
+local voice = {}
 
 -- What BigSound's programs wrote; nil until it is loaded.
 local devices = nil
@@ -872,7 +914,7 @@ local function apply_microphone (key)
   end
   hold (holder, model, text, params)
   -- A crash in the canceller's converter takes WirePlumber down, which
-  -- the canceller's own count stands for (see arm_canceller).
+  -- the canceller's own count stands for (see arm_hosted).
   if holder == key and held [key] and nodes [key].proxy:get_state () ~= "suspended" then
     arm (labels_of (text))
   end
@@ -1046,32 +1088,33 @@ local function identity_of (plan)
   return plan.identity or plan.reason
 end
 
--- Write `canceller` when what it says changed.
-local function publish_canceller (source)
+-- Write what `hosted`, the canceller or the Voz filter, tells in `key`
+-- when it changed.
+local function publish_told (source, hosted, key)
   local meta = metadata (source, METADATA)
-  if meta == nil or echo.told == nil then
+  if meta == nil or hosted.told == nil then
     return
   end
-  local text = Json.Object (echo.told):to_string ()
-  if text ~= echo.written then
-    echo.written = text
-    meta:set (0, CANCELLER, "Spa:String:JSON", text)
+  local text = Json.Object (hosted.told):to_string ()
+  if text ~= hosted.written then
+    hosted.written = text
+    meta:set (0, key, "Spa:String:JSON", text)
   end
 end
 
--- Count a start of the canceller in the canary until it has run for
--- CANARY_MS: a crash in it takes WirePlumber down and leaves no file. It
--- is blamed on GTCRN, whatever microphone graph its converter holds.
-local function arm_canceller ()
-  if echo.armed then
+-- Count a start of `hosted`, a module WirePlumber hosts, as `key` in the
+-- canary until it has run for CANARY_MS: a crash in it takes WirePlumber
+-- down and leaves no file.
+local function arm_hosted (hosted, key)
+  if hosted.armed then
     return
   end
-  echo.armed = true
-  starts [GTCRN] = tostring ((tonumber (starts [GTCRN]) or 0) + 1)
+  hosted.armed = true
+  starts [key] = tostring ((tonumber (starts [key]) or 0) + 1)
   save_canary ()
   Core.timeout_add (CANARY_MS, function ()
-    echo.armed = false
-    starts [GTCRN] = nil
+    hosted.armed = false
+    starts [key] = nil
     save_canary ()
     return false
   end)
@@ -1095,7 +1138,8 @@ local function settle_canceller (source, plan)
   end
   if plan.args then
     log:info ("loading the echo canceller (" .. plan.reason .. ")")
-    arm_canceller ()
+    -- Blamed on GTCRN, whatever microphone graph its converter holds.
+    arm_hosted (echo, GTCRN)
     echo.module = LocalModule ("libpipewire-module-echo-cancel", plan.args, {})
     if echo.module == nil then
       log:warning ("libpipewire-module-echo-cancel did not load")
@@ -1104,30 +1148,135 @@ local function settle_canceller (source, plan)
   end
   echo.identity = identity_of (plan)
   echo.told = { loaded = echo.module ~= nil, reason = plan.reason, fault = plan.fault }
-  publish_canceller (source)
+  publish_told (source, echo, CANCELLER)
 end
 
--- Settle the canceller once what it should be has held still for
--- CANCELLER_SETTLE_MS.
-local function follow_canceller (source)
-  local identity = identity_of (canceller_plan (source))
-  if echo.timer then
-    if identity == echo.pending then
+-- Settle `hosted`, the canceller or the Voz filter, with `settle` once
+-- what `plan_of` makes of it has held still for SETTLE_MS.
+local function follow (source, hosted, plan_of, settle)
+  local identity = identity_of (plan_of (source))
+  if hosted.timer then
+    if identity == hosted.pending then
       return
     end
-    echo.timer:destroy ()
-    echo.timer = nil
+    hosted.timer:destroy ()
+    hosted.timer = nil
   end
-  if identity == echo.identity then
+  if identity == hosted.identity then
     return
   end
-  echo.pending = identity
-  echo.timer = Core.timeout_add (CANCELLER_SETTLE_MS, function ()
-    echo.timer = nil
+  hosted.pending = identity
+  hosted.timer = Core.timeout_add (SETTLE_MS, function ()
+    hosted.timer = nil
     local now = Plugin.find ("standard-event-source")
-    settle_canceller (now, canceller_plan (now))
+    settle (now, plan_of (now))
     return false
   end)
+end
+
+-- Whether Voz sends a stream through the filter: a `voice.program.` entry
+-- of "bigsound-devices" or a `voice.stream.` entry of "bigsound" is "1".
+local function voice_chosen (source)
+  for name, prefix in pairs { ["bigsound-devices"] = "voice.program.", [METADATA] = "voice.stream." } do
+    local meta = metadata (source, name)
+    if meta then
+      for _, key, _, value in meta:iterate (0) do
+        if value == "1" and key:sub (1, #prefix) == prefix then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+-- What the Voz filter should be: the sink's properties (`sink`) and the
+-- chain's `args` to load it with, or none and `reason` (and `fault`) why
+-- not, as `cleaning` tells it (see the top). The entry is text a file
+-- holds: only a model and channel mode the graphs have, controls the graph
+-- has with finite numbers, and a short description are taken from it.
+local function voice_plan (source)
+  local request = capture_entry (VOICE_FILTER)
+  if not voice_chosen (source) then
+    return { reason = "none" }
+  elseif request == nil or voice_section == nil then
+    -- `bigsound sync` renders the entry at each WirePlumber start.
+    return { reason = "failed" }
+  end
+  local model = capture.models [request.model] and request.model or capture.default
+  local shape = request.channels == "stereo" and "mono" or "stereo"
+  local text = capture.models [model] and capture.models [model] [shape]
+  if text == nil then
+    return { reason = "failed" }
+  end
+  local fault = fault_in (text)
+  if fault then
+    return { reason = "fault", fault = fault }
+  end
+  local graph = Json.Raw (text):parse ()
+  local params = params_of (request)
+  local identity = {}
+  for _, node in ipairs (graph.nodes) do
+    for control in pairs (node.control or {}) do
+      local value = params [node.name .. ":" .. control]
+      if value and value == value and math.abs (value) ~= math.huge then
+        node.control [control] = value
+        table.insert (identity, node.name .. ":" .. control .. "=" .. value)
+      end
+    end
+  end
+  table.sort (identity)
+  table.insert (identity, 1, model .. "/" .. shape)
+  local args = voice_section:parse ()
+  args.chain ["filter.graph"] = graph
+  local description = request.description
+  if type (description) == "string" and #description > 0 and #description <= 128 then
+    args.sink ["node.description"] = description
+  end
+  return { reason = "chosen", sink = args.sink, args = json_of (args.chain):to_string (),
+           labels = labels_of (text), identity = table.concat (identity, "\n") }
+end
+
+-- Bring the Voz filter in line with `plan`: unload its chain, then load it
+-- with the plan's args behind its sink, made if it is not there, unless
+-- its last two starts did not run cleanly, which marks its noise model
+-- failed instead. A filter not loaded takes its sink with it.
+local function settle_voice (source, plan)
+  if voice.module then
+    log:info ("unloading the Voz filter's chain")
+    voice.module:unload ()
+    voice.module = nil
+  end
+  if plan.args and not voice.armed and (tonumber (starts [VOICE_CANARY]) or 0) >= 2 then
+    local label = plan.labels [1]
+    log:warning ("Voz filter " .. label .. " stopped twice before running cleanly: marked failed")
+    devices:set (FAULT .. label, "1")
+    starts [VOICE_CANARY] = nil
+    save_canary ()
+    plan = { reason = "fault", fault = label }
+  end
+  if plan.args then
+    if voice.sink == nil then
+      log:info ("making the Voz filter's sink")
+      voice.sink = Node ("adapter", plan.sink)
+      voice.sink:activate (Feature.Proxy.BOUND)
+    end
+    log:info ("loading the Voz filter's chain")
+    arm_hosted (voice, VOICE_CANARY)
+    voice.module = LocalModule ("libpipewire-module-filter-chain", plan.args, {})
+    if voice.module == nil then
+      log:warning ("libpipewire-module-filter-chain did not load")
+      plan = { reason = "failed" }
+    end
+  end
+  if voice.module == nil and voice.sink then
+    log:info ("removing the Voz filter's sink")
+    voice.sink:request_destroy ()
+    voice.sink = nil
+  end
+  voice.identity = identity_of (plan)
+  voice.told = { loaded = voice.module ~= nil, reason = plan.reason, fault = plan.fault }
+  publish_told (source, voice, CLEANING)
 end
 
 local function sync (source)
@@ -1141,11 +1290,13 @@ local function sync (source)
       end
     end
     release_cancellers ()
-    follow_canceller (source)
+    follow (source, echo, canceller_plan, settle_canceller)
+    follow (source, voice, voice_plan, settle_voice)
   end
   publish_listening (source)
   publish_capturing (source)
-  publish_canceller (source)
+  publish_told (source, echo, CANCELLER)
+  publish_told (source, voice, CLEANING)
 end
 
 local state = StateMetadata ("bigsound-devices")
@@ -1189,6 +1340,20 @@ changed ("default-changed", {
         "default.audio.source", "default.configured.audio.source" },
   },
 })
+
+-- A stream chosen or refused in the window sends it through the Voz filter
+-- or not.
+changed ("stream-chosen", {
+  EventInterest {
+    Constraint { "event.type", "=", "metadata-changed" },
+    Constraint { "metadata.name", "=", METADATA },
+    Constraint { "event.subject.key", "#", "voice.stream.*" },
+  },
+}, function (event)
+  if devices ~= nil then
+    follow (event:get_source (), voice, voice_plan, settle_voice)
+  end
+end)
 
 -- A link into a canceller reference picks the output whose entry it plays.
 changed ("reference-linked", {
@@ -1319,8 +1484,23 @@ changed ("microphone-started", { microphone ("node-state-changed"), canceller ("
   end
   local key = serial (event)
   if nodes [key] and nodes [key].canceller then
-    arm_canceller ()
+    arm_hosted (echo, GTCRN)
   elseif held [key] then
     arm (labels_of (held [key].text))
   end
 end)
+
+-- The Voz filter's chain starts its plugins as its capture leaves
+-- "suspended" (see the top).
+if voice_capture then
+  changed ("voice-filter-started", {
+    EventInterest {
+      Constraint { "event.type", "=", "node-state-changed" },
+      Constraint { "node.name", "=", voice_capture },
+    },
+  }, function (event)
+    if voice.module and event:get_properties () ["event.subject.new-state"] ~= "suspended" then
+      arm_hosted (voice, VOICE_CANARY)
+    end
+  end)
+end

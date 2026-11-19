@@ -6,8 +6,9 @@ BigSound's `scripts/validate.sh` runs the engine's checks with the rest of the
 workspace: formatting, Clippy and the Rust tests, every catalog with
 `msgfmt --check`, the translation coverage, the desktop and AppStream
 validators, the applet test and the window's tests in a hidden X server.
-`BIGSOUND_TEST_SESSION=1` adds `scripts/microphone/test-pipewire.sh`, which
-loads the generated graphs in a private PipeWire. Do not infer acoustic
+`BIGSOUND_TEST_SESSION=1` adds `scripts/test-capture.py` and
+`scripts/test-routing.py`, which run the graphs, the echo canceller and the
+voice filter in a private PipeWire with WirePlumber. Do not infer acoustic
 validity from a process exit or a successful settings read.
 
 ## Focused Python checks

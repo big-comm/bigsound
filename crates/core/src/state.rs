@@ -9,7 +9,7 @@ use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
 use crate::controls::{depth, with_defaults, DEPTH};
 use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
-    choice_entry, entry_key, Caps, Capturing, Entries, Listening, ORIGINAL_GRAPH,
+    choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CLEANING, ORIGINAL_GRAPH,
 };
 use crate::profiles::{changes_from, load_profiles, Profile, Target};
 use crate::state_files::Files;
@@ -158,6 +158,9 @@ pub struct State {
     /// What each ALSA microphone's converter holds, by its key, while the
     /// `microphone` switch is on.
     pub microphones: BTreeMap<String, Capturing>,
+    /// What `processing.lua` tells of the Voz filter; `None` before it
+    /// tells.
+    pub voice_filter: Option<Hosted>,
     /// Whether the device's limiter is on, and its ceiling, held within what
     /// its graph holds (see [`Caps::limiter`]).
     pub limiter: bool,
@@ -253,6 +256,10 @@ impl State {
                 .as_ref()
                 .map(Capturing::told)
                 .unwrap_or_default(),
+            voice_filter: reading
+                .runtime
+                .as_ref()
+                .and_then(|runtime| Hosted::told(runtime, CLEANING)),
             profile: profile.name.clone(),
             profile_modified,
             chosen,

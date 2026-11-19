@@ -150,7 +150,7 @@ pub fn apply(name: &str) -> Result<Applied, String> {
     settings.profiles.active = Some(name.to_owned());
 
     settings.save().map_err(|error| error.to_string())?;
-    reconcile::apply(&settings, false).map_err(|error| error.to_string())?;
+    reconcile::apply(&settings);
 
     Ok(Applied {
         applied: name.to_owned(),

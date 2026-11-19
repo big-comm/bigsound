@@ -1,8 +1,9 @@
 //! What the microphones' graphs play, rendered from the settings into the
 //! keys of BigSound's `bigsound-devices` mirror that `processing.lua` reads:
 //! the `microphone` switch, the `capture` entry every microphone without
-//! an entry of its own plays, and the `echo-cancel` entry of what the echo
-//! canceller `processing.lua` loads is asked. The keys and the graph are described where
+//! an entry of its own plays, the `echo-cancel` entry of what the echo
+//! canceller `processing.lua` loads is asked, and the `voice-filter` entry
+//! of the Voz filter (see [`super::voice_filter`]). The keys and the graph are described where
 //! they are read: the head of `configs/wireplumber/scripts/bigsound/
 //! processing.lua` and `bigsound.capture-graphs` in
 //! `configs/wireplumber/80-bigsound.conf.in`, whose controls are what
@@ -27,6 +28,7 @@ use std::collections::BTreeMap;
 
 use bigsound_core::metadata::{
     ECHO_CANCEL, EVERY_MICROPHONE, MICROPHONE_PREFIX, MICROPHONE_SWITCH, ORIGINAL_GRAPH,
+    VOICE_FILTER,
 };
 use serde_json::{Value, json};
 
@@ -159,7 +161,8 @@ pub fn echo_request(settings: &AppSettings) -> Value {
 /// The writes that bring the microphones' keys of `written`, the mirror's
 /// entries now, in line with `settings`, each `(key, value)`, a `None`
 /// value removing the key: the switch on, [`every_microphone`],
-/// [`echo_request`], and no microphone's own entry.
+/// [`echo_request`], the Voz filter's [`super::voice_filter::request`], and
+/// no microphone's own entry.
 #[must_use]
 pub fn capture_writes(
     written: &BTreeMap<String, String>,
@@ -170,6 +173,7 @@ pub fn capture_writes(
         (MICROPHONE_SWITCH, json!(1)),
         (EVERY_MICROPHONE, every_microphone(settings)),
         (ECHO_CANCEL, echo_request(settings)),
+        (VOICE_FILTER, super::voice_filter::request(settings)),
     ] {
         let current = written
             .get(key)

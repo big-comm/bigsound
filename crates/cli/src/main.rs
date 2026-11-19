@@ -10,11 +10,11 @@
 //! for this command and for the window.
 //!
 //! The changes and what the commands show belong to `bigsound-core`
-//! (`change`, `state`, `voice`, `voice_filter`) and `bigsound-audio`
+//! (`change`, `state`, `voice`) and `bigsound-audio`
 //! (`Sound`), which the window shares. Modules:
 //!
-//! - `voice`: `bigsound voice`, Voz's remembered programs and the
-//!   microphone app's filter;
+//! - `voice`: `bigsound voice`, Voz's remembered programs and the filter
+//!   WirePlumber hosts;
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
 //!   files, the LADSPA plugins, the state and the processed devices'
 //!   dropouts (files, `/proc`, `pw-dump`, `pw-top`, `dlopen`);
@@ -43,7 +43,6 @@ use bigsound_core::profiles::{load_profiles, ORIGINAL};
 use bigsound_core::sound::Sound;
 use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
-use bigsound_core::voice_filter::{self, Unusable};
 use clap::{ArgGroup, Parser, Subcommand};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions};
@@ -121,11 +120,11 @@ enum Cmd {
     /// Load again the plugins that failed: forget the faults marked, so the
     /// devices get their graphs back; prints each plugin forgotten
     ResetFaults,
-    /// Publish the saved settings to WirePlumber again and bring the voice
-    /// filter in line with them, as each start of WirePlumber does
+    /// Publish the saved settings to WirePlumber again, as each start of
+    /// WirePlumber does
     Sync,
-    /// Voice cleanup: remembered programs play through the BigLinux
-    /// microphone app's noise filter (single tabs are chosen in the window)
+    /// Voice cleanup: remembered programs play through the noise filter
+    /// WirePlumber hosts (single tabs are chosen in the window)
     Voice {
         #[command(subcommand)]
         cmd: VoiceCmd,
@@ -310,8 +309,14 @@ fn main() -> Result<ExitCode> {
 fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
-        Cmd::Voice { cmd } => return voice::run(cmd),
-        Cmd::Sync => return sync(),
+        Cmd::Voice { cmd } => voice::run(cmd)?,
+        Cmd::Sync => {
+            // The Voz filter's sink is named in the language of the
+            // session, as the microphone app's command line names it.
+            // SAFETY: no other thread exists yet.
+            unsafe { gettextrs::setlocale(gettextrs::LocaleCategory::LcMessages, "") };
+            return sync();
+        }
         Cmd::NotifyFaults => notify_faults::run(CLI)?,
         Cmd::ResetFaults => reset_faults()?,
         Cmd::List => {
@@ -347,37 +352,21 @@ const RETIRED_SOURCE: &str = "mic-biglinux";
 const SYNC_PATIENCE: Duration = Duration::from_secs(10);
 
 /// `sync`, run by `bigsound-sync.service` at each start of WirePlumber:
-/// render the mirror and the microphones' entries again, then settle the
-/// voice filter (see [`bigsound_core::voice::wanted`]), whose absence is
-/// reported, not failed.
+/// render the mirror and the microphone app's entries again.
 fn sync() -> Result<ExitCode> {
     let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
-    let remembered = sound.change(|files, _, _| Ok(!files.voice_programs.is_empty()))?;
+    sound.change(|_, _, _| Ok(()))?;
     let microphones = publish_mirror_with(&mut sound);
     // The microphone app's own filter source is gone: a default naming it
     // would leave WirePlumber picking a microphone by priority alone.
     if let Err(e) = sound.forget_default("default.configured.audio.source", RETIRED_SOURCE) {
         eprintln!("bigsound: the default microphone still names {RETIRED_SOURCE}: {e}");
     }
-    let wanted = bigsound_core::voice::wanted(remembered, sound.runtime_entries());
-    let settled = voice_filter::settle(wanted);
     if let Err(e) = microphones {
-        eprintln!("bigsound: the microphones do not follow their settings: {e}");
+        eprintln!("bigsound: the microphones and the Voz filter do not follow their settings: {e}");
         return Ok(ExitCode::FAILURE);
     }
-    match settled {
-        Ok(_) => Ok(ExitCode::SUCCESS),
-        Err(Unusable::Missing(why)) => {
-            if wanted {
-                eprintln!("bigsound: voice cleanup {} ({why})", voice::INSTALL);
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        Err(Unusable::Failed(why)) => {
-            eprintln!("bigsound: the voice filter did not follow: {why}");
-            Ok(ExitCode::FAILURE)
-        }
-    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `reset-faults`: remove every fault mark from the mirror, under the
@@ -417,6 +406,10 @@ fn print_status(state: &State) {
             "microphone {}: {held}",
             bigsound_core::state::printable(key)
         );
+    }
+    if let Some(told) = &state.voice_filter {
+        let readiness = bigsound_core::voice::Readiness::told(Some(told.clone()), false);
+        println!("voice cleanup: {}", voice::shown(&readiness));
     }
     if state.profile_modified {
         println!("profile: {} (adjusted)", state.profile);

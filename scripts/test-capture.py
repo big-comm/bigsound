@@ -18,9 +18,7 @@ import array
 import fcntl
 import importlib.util
 import json
-import math
 import os
-import random
 import shutil
 import struct
 import subprocess
@@ -62,8 +60,8 @@ CARD_MIC = 'alsa_input.fake_internal.analog-stereo'
 INTERNAL, JACK = f'{CARD_MIC}::analog-input-internal-mic', f'{CARD_MIC}::analog-input-mic'
 ATTENUATION = 'voice:Attenuation Limit (dB)'
 GATE = 'voice:Voice gate depth (dB)'
-# The pipe microphone's voice: a buzz at -28 dBFS under noise at -45 dBFS.
-VOICE_DB, NOISE_DB = -28, -45
+# The pipe microphone's voice.
+VOICE_DB, NOISE_DB = routing.VOICE_DB, routing.NOISE_DB
 DFN3_LABEL = 'deep_filter_net3_rs_mono'
 MARK = f'fault.{DFN3_LABEL}'
 # The microphone app's filter source before its filter ran inside each microphone.
@@ -233,29 +231,12 @@ def check_stall_isolated(s):
     s.set_graph(STALLED, probe_graph(s.plugin, STALL_SLOT))
 
 
-def voice_signal(seconds):
-    """A vowel-like buzz at 150 Hz in 2 s bursts with 2 s gaps, under white
-    noise, as float32 bytes: DFN3's voice gate takes a pure tone for noise."""
-    rng = random.Random(7)
-    noise = 10 ** (NOISE_DB / 20) * math.sqrt(3)
-    peak = 10 ** (VOICE_DB / 20) * 2.2
-    samples = array.array('f')
-    for n in range(int(seconds * RATE)):
-        t = n / RATE
-        sample = rng.uniform(-noise, noise)
-        if t % 4 < 2:
-            envelope = 0.5 - 0.5 * math.cos(2 * math.pi * 4 * t)
-            sample += peak * envelope * sum(math.sin(2 * math.pi * 150 * k * t) / k for k in (1, 2, 3, 5, 7)) / 1.9
-        samples.append(sample)
-    return samples.tobytes()
-
-
 def pipe_microphone(s):
     """A mono pipe source WirePlumber takes for an ALSA microphone, fed the voice in real time."""
     fifo = s.tmp / 'microphone.fifo'
     s.run('pactl', 'load-module', 'module-pipe-source', f'file={fifo}', f'source_name={PIPE_MIC}',
           'format=float32le', f'rate={RATE}', 'channels=1', 'source_properties=device.api=alsa')
-    data = voice_signal(4)
+    data = routing.voice_signal(4)
     block = RATE // 100 * 4
 
     def feed():
@@ -288,10 +269,7 @@ def recorded_levels(s, name):
     samples = array.array('f')
     samples.frombytes(body[:len(body) // 4 * 4])
     # The first second holds the graph's start.
-    samples = samples[RATE:RATE * 9]
-    frames = [samples[i:i + 4800] for i in range(0, len(samples) - 4800, 4800)]
-    levels = sorted(10 * math.log10(max(sum(x * x for x in frame) / len(frame), 1e-20)) for frame in frames)
-    return levels[len(levels) // 4], levels[len(levels) * 9 // 10]
+    return routing.floor_and_voice(samples[RATE:RATE * 9])
 
 
 def microphones(s):
@@ -784,16 +762,9 @@ def check_fault_blocks_output(s):
     print('Faults: a mark of big_loud keeps the chain out of the output, listening names it, reset-faults ends it')
 
 
-def canary_counts(s):
-    """The starts of each plugin the canary holds."""
-    state = s.tmp / 'state/wireplumber/bigsound-canary'
-    lines = state.read_text(encoding='utf-8').splitlines()[1:] if state.exists() else []
-    return {label: int(count) for label, count in (line.split('=', 1) for line in lines)}
-
-
 def canary_count(s):
     """The starts of the noise filter the canary holds; 0 for none."""
-    return canary_counts(s).get(DFN3_LABEL, 0)
+    return s.canary_counts().get(DFN3_LABEL, 0)
 
 
 def crash_and_restart(s):
@@ -825,30 +796,22 @@ def mirror_saved(s):
             and entries.get(SWITCH) == '1')
 
 
-def restart_wireplumber(s):
-    """WirePlumber killed as a crash in the canceller kills it, then started again; PipeWire stays."""
-    wireplumber = next(p for p in s.children if p.args == ['wireplumber'] and p.poll() is None)
-    wireplumber.kill()
-    wireplumber.wait(timeout=5)
-    s.start_wireplumber()
-
-
 def check_canceller_canary(s):
     """Two loads of the canceller ended by WirePlumber dying before they
     ran 5 s mark GTCRN failed at the third; the microphone keeps its graph
     and the canceller tells why."""
     told_canceller(s, True, 'speakers', 'the canceller loaded')
-    wait_for(lambda: GTCRN_LABEL not in canary_counts(s), 'a load that ran cleanly uncounted')
+    wait_for(lambda: GTCRN_LABEL not in s.canary_counts(), 'a load that ran cleanly uncounted')
     wait_for(lambda: mirror_saved(s), 'the mirror saved')
     for count in (1, 2):
-        restart_wireplumber(s)
-        wait_for(lambda count=count: canary_counts(s).get(GTCRN_LABEL) == count, f'load {count} counted')
-    restart_wireplumber(s)
+        s.kill_wireplumber()
+        wait_for(lambda count=count: s.canary_counts().get(GTCRN_LABEL) == count, f'load {count} counted')
+    s.kill_wireplumber()
     refused = {'loaded': False, 'reason': 'fault', 'fault': GTCRN_LABEL}
     wait_for(lambda: canceller(s) == refused, 'the canary marks GTCRN')
     assert str(s.metadata(DEVICES).get(GTCRN_MARK)) == '1' and not s.props_of(CANCELLER)
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph in the microphone')
-    assert GTCRN_LABEL not in canary_counts(s), canary_counts(s)
+    assert GTCRN_LABEL not in s.canary_counts(), s.canary_counts()
     marks = [key for key in s.metadata(DEVICES) if key.startswith('fault.')]
     assert marks == [GTCRN_MARK], marks
     assert s.cli('reset-faults') == GTCRN_LABEL
@@ -857,7 +820,7 @@ def check_canceller_canary(s):
     told_canceller(s, False, 'off', 'the canceller off')
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph back in the microphone')
     # The microphone's graph started again in this run of WirePlumber.
-    wait_for(lambda: not canary_counts(s), 'every start counted clean')
+    wait_for(lambda: not s.canary_counts(), 'every start counted clean')
     print('Canary: two WirePlumber crashes within 5 s of the canceller loading mark GTCRN at the next load; '
           'reset-faults brings it back')
 
@@ -880,7 +843,7 @@ def check_canary(s):
     assert (s.capturing() or {}).get(MONO_MIC) == {'graph': 'original', 'fault': DFN3_LABEL}, s.capturing()
     # The starts counted the graph's other plugins too: none of them is
     # left to be marked when the filter comes back.
-    assert not canary_counts(s), canary_counts(s)
+    assert not s.canary_counts(), s.canary_counts()
     assert s.cli('reset-faults') == DFN3_LABEL
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the filter back after reset-faults')
     time.sleep(1)

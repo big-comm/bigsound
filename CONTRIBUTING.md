@@ -68,7 +68,7 @@ BIGSOUND_TEST_SESSION=1 ./scripts/validate.sh
 ```
 
 Assim o script roda também `scripts/test-session.py`,
-`scripts/test-routing.py` e `scripts/microphone/test-pipewire.sh`, que sobem
+`scripts/test-routing.py` e `scripts/test-capture.py`, que sobem
 um PipeWire, um WirePlumber e um pipewire-pulse privados, com dispositivos
 falsos. Eles não tocam no áudio da
 sua sessão. A CI sempre roda com essa variável.
@@ -168,7 +168,7 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução: lê e muda o estado pelo `bigsound-core` e pelo `bigsound-audio`, como o comando, o Voz incluído, sem serviço |
 | `bigsound-audio` | `crates/audio` | A conexão com o PipeWire: a leitura do grafo para as páginas de mixer, as escritas de volume, mudo e destino, e a leitura e escrita dos metadados com nome, como `bigsound-devices`. Não depende do `bigsound-core`, para que outro programa ligue só o grafo |
 | `bigsound-qa` | `crates/qa` | A cadeia inteira dos módulos em Rust, sem PipeWire, para os testes e a medida de desempenho |
-| `biglinux-microphone` | `crates/biglinux-microphone` | O filtro de ruído do microfone: os ajustes em `~/.config/biglinux-microphone`, a cadeia do microfone, o cancelamento de eco e o filtro de saída que o **Voz** usa, montados como argumentos de módulos do PipeWire e reconciliados com o grafo. Os programas `biglinux-microphone-cli` (ajustes, reconciliação, diagnóstico e o contrato `output-filter` com o BigSound), `biglinux-microphone-pwloader` (hospeda um módulo do PipeWire num processo cliente próprio, para que um plugin que falha derrube só a sua unidade) e `biglinux-microphone-probe` (medidas para o diagnóstico). As unidades e a política do WirePlumber ficam em `data/`; o `clippy.toml` da pasta vale para este crate |
+| `biglinux-microphone` | `crates/biglinux-microphone` | O filtro de ruído do microfone: os ajustes em `~/.config/biglinux-microphone`, e o que eles pedem ao script do BigSound no WirePlumber (o grafo de cada microfone, o cancelador de eco e o filtro de voz que o **Voz** usa), publicado no espelho. Os programas `biglinux-microphone-cli` (ajustes, publicação, diagnóstico e o nível automático) e `biglinux-microphone-probe` (medidas para o diagnóstico). As unidades e a política do WirePlumber ficam em `data/`; o `clippy.toml` da pasta vale para este crate |
 | `big-os-kit` | `crates/big-os-kit` | A execução de programas por argv com prazo e limite de saída e a escrita atômica de arquivos que o `biglinux-microphone` usa. MIT |
 
 Cada módulo define a faixa e o padrão dos seus controles em constantes
@@ -189,7 +189,7 @@ O filtro de microfone tem mais partes fora dos crates:
 | `microphone/applet` | O applet da bandeja do Plasma, os ícones de estado e o teste dele |
 | `microphone/po` | Os catálogos do domínio `biglinux-microphone`, da janela e do applet, separados dos do BigSound; `LINGUAS` lista os revisados, que o pacote instala |
 | `scripts/microphone` | Os testes da janela, do grafo e do roteamento do filtro, as ferramentas de tradução e a bancada de medida dos modelos (`calibrate/`, com um crate próprio fora do workspace) |
-| `docs/microphone` | A documentação do filtro e o contrato com o BigSound |
+| `docs/microphone` | A documentação do filtro |
 
 Para atualizar os catálogos do microfone depois de mudar um texto, rode
 `scripts/microphone/update-translations.sh`.

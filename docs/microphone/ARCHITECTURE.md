@@ -3,28 +3,21 @@
 ## Processes and ownership
 
 A Python GTK4/libadwaita window, one Rust library (`biglinux_microphone`) and
-three Rust entry points:
+two Rust entry points:
 
 | Program | Responsibility |
 | --- | --- |
 | `biglinux-microphone` | Python window (`microphone/app/biglinux_microphone`), its live meter and tasks |
 | `biglinux-microphone-cli` | Settings mutations, diagnostics, reconciliation and the level daemon |
-| `biglinux-microphone-pwloader` | Host one PipeWire module in a client process |
 | `biglinux-microphone-probe` | Diagnostic measurements |
-
-The playback loader is a client of the existing PipeWire server, which
-schedules its nodes with the rest of the graph. A plugin that crashes ends the
-loader, not the server. `node.async` is an
-asynchronous scheduling choice, not an adaptive-resampler switch; evaluate its
-added cycle latency separately.
 
 ## State contracts
 
 Desired preferences, effective processing settings and observed graph state are
 different. A master bypass changes the effective projection without erasing the
 user's sub-effect choices. The persistent JSON lives under
-`$XDG_CONFIG_HOME/biglinux-microphone`, else `$HOME/.config`. Loaders and the
-applet resolve that same location.
+`$XDG_CONFIG_HOME/biglinux-microphone`, else `$HOME/.config`. The applet
+resolves that same location.
 
 A stable sibling lock serializes participating writers. Edits are merged
 against their original snapshot; unrelated external fields survive and a
@@ -36,11 +29,8 @@ transaction and does not by itself solve concurrent read-modify-write.
 
 `biglinux-microphone-cli set` saves a setting and applies it; the window and the
 applet both go through it. `biglinux-microphone.service` reconciles at each
-start of WirePlumber. `services/reconcile.rs` renders effective settings, compares them with
-the previous applied snapshot, inspects actual nodes, updates live parameters
-and reconciles only the affected loaders. Missing/error nodes and incomplete
-updates cannot be represented as fully applied settings. Failures propagate to
-callers.
+start of WirePlumber; it publishes the settings and starts or stops the level
+daemon. Failures propagate to callers.
 
 The microphone's filters run inside each microphone's converter, where
 BigSound's `processing.lua` loads them: `pipeline::capture` renders the
@@ -56,10 +46,7 @@ by the output in use whether to load it, as the smart filter of the default
 microphone, and tells why in the `canceller` key of the `bigsound` metadata,
 which `status` and `doctor` read. While it runs, the script moves that
 microphone's graph into the canceller's converter.
-The output filter's loader runs only while BigSound or the command line asks
-for it. It holds the `output-biglinux` sink and, on a new chain shape, reloads
-only the chain behind it on SIGHUP, so the streams in the sink stay
-([bigsound-contract.md](bigsound-contract.md)).
+The voice filter is BigSound's: its WirePlumber script makes a sink, `output-biglinux`, that chosen programs and browser tabs play into, and loads a filter-chain behind it that reads the sink's monitor and plays on the default device, while BigSound sends a program through it, whatever the microphone's switch says. `pipeline::voice_filter` renders the output filter's settings into the `voice-filter` key of the mirror. A new model, channel mode or control reloads the chain while the sink keeps its streams, and a WirePlumber hook keeps the sink from becoming the default. The script tells why the filter is loaded or not in the `cleaning` key, which `status` and `doctor` read.
 
 Persistence, generated arguments, service state and plugin inference have
 separate failure modes. Successful `systemctl` invocation alone is insufficient;
@@ -100,8 +87,8 @@ PO syntax and translation completeness.
 
 BigSound's `scripts/validate.sh` runs the portable gates. Under
 `scripts/microphone/`, run `test-ui.sh` for the window in a headless session,
-`test-pipewire.sh` for module loading in a private PipeWire, `test-routing.py`
-for routing and levels with WirePlumber in a private session, and
-`test-miri.sh` for the selected pure data-model tests. No
+BigSound's `scripts/test-capture.py` and `scripts/test-routing.py` for the
+graphs, the echo canceller and the voice filter with WirePlumber in a private
+session, and `test-miri.sh` for the selected pure data-model tests. No
 passing test constitutes an acoustic benchmark or an accessibility/visual-design
 certification.

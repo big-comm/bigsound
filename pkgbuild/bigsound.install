@@ -13,14 +13,13 @@ post_install() {
 # reconciler starts and for units no package ships any more. Each such link
 # goes, as do links to the microphone's own loader and the loopback that
 # recorded from it, which the filter inside each microphone replaced, and to
-# the echo canceller's loader and route watcher, whose work WirePlumber does
-# now. Succeeds
+# the loaders of the echo canceller and the output filter and the canceller's
+# route watcher, whose work WirePlumber does now. Succeeds
 # when the reconcile unit had one, so its caller enables it again where it
 # belongs now.
 _retire_microphone_links() {
     local unit wants link enabled=1
-    for unit in biglinux-microphone.service biglinux-microphone-output.service \
-        biglinux-microphone-agc.service; do
+    for unit in biglinux-microphone.service biglinux-microphone-agc.service; do
         if [[ -L /etc/systemd/user/default.target.wants/$unit ]]; then
             systemctl --global disable "$unit"
             [[ $unit != biglinux-microphone.service ]] || enabled=0
@@ -30,7 +29,7 @@ _retire_microphone_links() {
     for unit in biglinux-microphone-echocancel.service biglinux-microphone-filters.service \
         biglinux-microphone.path biglinux-microphone-mic.service \
         biglinux-microphone-call-source.service biglinux-microphone-aec.service \
-        biglinux-microphone-route.service; do
+        biglinux-microphone-route.service biglinux-microphone-output.service; do
         for wants in default.target.wants pipewire.service.wants; do
             link=/etc/systemd/user/$wants/$unit
             if [[ -L $link ]]; then

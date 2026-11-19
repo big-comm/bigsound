@@ -5,16 +5,10 @@
 //! | Command | Action |
 //! |---------|--------|
 //! | *(none)* / `settings` | Dump current settings as JSON |
-//! | `output-conf`  | Print the output filter-chain config |
-//! | `output-sink-conf` | Print the output filter sink's properties |
-//! | `apply`        | Write every config file under the user's XDG directories |
-//! | `remove`       | Delete every file previously written by `apply` |
+//! | `apply`        | Publish the settings to BigSound's WirePlumber script |
 //! | `list-apps`    | Scan the PipeWire graph for routable audio streams |
 //! | `autostart`    | Reconcile graph with saved settings (login hook) |
-//! | `reload`       | Restart the output pwloader unit |
-//! | `live-update`  | Push current settings into the running chain |
 //! | `toggle-mic`   | Flip the master noise-reduction toggle and re-apply |
-//! | `output-filter`| Ask for the output filter's sink, release it, or print its status |
 //! | `set`          | Set one named setting to a given value and re-apply |
 //! | `get`          | Print one output filter setting in the words `set` takes |
 //! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
@@ -34,10 +28,7 @@ use biglinux_microphone::services::pipewire::{
 enum Cmd {
     Help,
     Settings,
-    OutputConf,
-    OutputSinkConf,
     Apply,
-    Remove,
     ListApps,
     Calibrate,
     LevelRange,
@@ -46,10 +37,7 @@ enum Cmd {
     RecoverMic,
     Autostart,
     Agc,
-    Reload,
-    LiveUpdate,
     ToggleMic,
-    OutputFilter,
     Set,
     Get,
     Status,
@@ -149,10 +137,7 @@ impl Cmd {
         Some(match s {
             "--help" | "-h" | "help" => Self::Help,
             "settings" => Self::Settings,
-            "output-conf" => Self::OutputConf,
-            "output-sink-conf" => Self::OutputSinkConf,
             "apply" => Self::Apply,
-            "remove" => Self::Remove,
             "list-apps" => Self::ListApps,
             "calibrate" => Self::Calibrate,
             "level-range" => Self::LevelRange,
@@ -161,10 +146,7 @@ impl Cmd {
             "recover-mic" => Self::RecoverMic,
             "autostart" => Self::Autostart,
             "agc" => Self::Agc,
-            "reload" => Self::Reload,
-            "live-update" => Self::LiveUpdate,
             "toggle-mic" => Self::ToggleMic,
-            "output-filter" => Self::OutputFilter,
             "set" => Self::Set,
             "get" => Self::Get,
             "status" => Self::Status,
@@ -184,13 +166,7 @@ impl Cmd {
                 ExitCode::SUCCESS
             }
             Self::Settings => dump_settings(),
-            Self::OutputConf => dump_output_conf(),
-            Self::OutputSinkConf => {
-                print!("{}", pipeline::build_output_sink_props());
-                ExitCode::SUCCESS
-            }
-            Self::Apply => apply_configs(),
-            Self::Remove => remove_configs(),
+            Self::Apply => reconcile_saved(),
             Self::ListApps => list_audio_apps(),
             Self::Calibrate => published(calibrate(args.next())),
             Self::LevelRange => published(level_range(args.next(), args.next())),
@@ -199,10 +175,7 @@ impl Cmd {
             Self::RecoverMic => recover_mic(),
             Self::Autostart => autostart(),
             Self::Agc => biglinux_microphone::agc::run(),
-            Self::Reload => reload_services(),
-            Self::LiveUpdate => live_update(),
             Self::ToggleMic => published(toggle_mic()),
-            Self::OutputFilter => output_filter(args.next()),
             Self::Set => published(set_one(args.next(), args.next())),
             Self::Get => get_one(args.next()),
             Self::Status => print_status(),
@@ -308,11 +281,8 @@ USAGE:
 
 COMMANDS:
     settings        Dump persisted settings as JSON (default)
-    output-conf     Print the generated output filter-chain config
-    output-sink-conf
-                    Print the output filter sink's properties, as JSON
-    apply           Write every config file under the user's XDG dirs
-    remove          Delete every config file previously written by apply
+    apply           Publish the saved settings to BigSound's WirePlumber
+                    script and start or stop the level daemon
     list-apps       Scan the PipeWire graph for routable audio streams
     calibrate [quick|position]
                     Level the default microphone while somebody speaks, for a
@@ -337,17 +307,10 @@ COMMANDS:
     models          Print one JSON row per noise model: plugin, label,
                     sample rate and whether that plugin is installed
     eq-presets      Print the equalizer preset ids as a JSON array
-    autostart       Reconcile the PipeWire graph with the saved settings
-                    (runs at login via the systemd user unit)
-    reload          Explicitly restart the output pwloader unit
-                    (needed after a graph-topology change)
-    live-update     Push current settings into the running filter chain
-                    without restarting any service
-    toggle-mic      Flip the master mic noise-reduction switch and apply
-    output-filter on|off|status
-                    Ask for the output filter's sink, which BigSound moves
-                    chosen programs and browser tabs into, or release it;
-                    each prints the status, as JSON
+    autostart       Retire what older releases left, then apply (runs at
+                    each start of WirePlumber via the systemd user unit)
+    toggle-mic      Flip the master mic noise-reduction switch and apply;
+                    the switch also turns BigSound's voice filter off
     get output-model|output-intensity|output-channels
                     Print one output filter setting in the words set takes
     set <key> <value>
@@ -361,16 +324,14 @@ COMMANDS:
                     On/off keys: hpf, gate, compressor, mic-equalizer.
                     mic-eq-preset (mic) and eq-preset (output) take one
                     of the names from the eq-presets command.
-                    The output filter keeps its own output-model,
+                    BigSound's voice filter keeps its own output-model,
                     output-intensity (0 to 100) and output-channels
                     (stereo or mono); they apply without disconnecting
                     the programs playing into it.
     status          Print one-line JSON with current enable flags
     doctor          Run end-to-end diagnostics (use this when the GUI
                     toggle does nothing on a freshly-installed system)
-    repair          Regenerate every config file and force-restart the
-                    user units (clears `failed` state from previous
-                    versions). Run this after upgrading the package.
+    repair          The same as apply.
     help            Show this message",
         version = env!("CARGO_PKG_VERSION"),
     );
@@ -387,33 +348,6 @@ fn dump_settings() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => exit_with_error(&format!("serialise settings: {e}")),
-    }
-}
-
-fn dump_output_conf() -> ExitCode {
-    let s = AppSettings::load().runtime_settings();
-    print!("{}", pipeline::build_output_conf_for(&s));
-    ExitCode::SUCCESS
-}
-
-fn apply_configs() -> ExitCode {
-    reconcile_saved(false)
-}
-
-fn remove_configs() -> ExitCode {
-    let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
-        Ok(guard) => guard,
-        Err(error) => return exit_with_error(&error.to_string()),
-    };
-    let result = (|| -> std::io::Result<()> {
-        use biglinux_microphone::services::pipewire as pw;
-        pw::stop_output_service()?;
-        pw::set_unit_running(pw::AGC_UNIT, false)?;
-        pipeline::remove_all()
-    })();
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => exit_with_error(&error.to_string()),
     }
 }
 
@@ -445,7 +379,7 @@ fn autostart() -> ExitCode {
     // capture source at all, and that survives every reboot until somebody
     // notices the picker is empty.
     recover_capture();
-    reconcile_saved(false)
+    reconcile_saved()
 }
 
 /// Scenarios: whole sets of preferences under a name.
@@ -672,24 +606,6 @@ fn recover_mic() -> ExitCode {
     }
 }
 
-/// Force-reload every pwloader unit from scratch. Useful after a
-/// topology change the live path can't handle (e.g. a new LADSPA
-/// plugin, or manual config editing). Does **not** touch WirePlumber.
-fn reload_services() -> ExitCode {
-    reconcile_saved(true)
-}
-
-/// Push current settings into the already-loaded filter-chain without
-/// restarting any service. Safe to call repeatedly.
-fn live_update() -> ExitCode {
-    let settings = AppSettings::load();
-    match biglinux_microphone::services::pipewire::apply_live(&settings) {
-        Ok(outcome) if outcome.fully_applied(&settings) => ExitCode::SUCCESS,
-        Ok(_) => exit_with_error("The filter is not ready. Run reload or repair."),
-        Err(error) => exit_with_error(&error.to_string()),
-    }
-}
-
 /// Flip the mic master. Off cascades through every mic-side flag so
 /// the Plasma applet (which has no fine-grained controls) actually
 /// stops the mic loader instead of leaving it alive on
@@ -706,52 +622,10 @@ fn toggle_mic() -> ExitCode {
     };
     let enabled = !pipeline::mic_chain_wanted(&settings);
     settings.set_microphone_enabled(enabled);
-    match apply_settings(&mut settings, false) {
+    match apply_settings(&mut settings) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => exit_with_error(&error),
     }
-}
-
-/// Ask for the output filter's sink or release it, and print its status.
-fn output_filter(verb: Option<String>) -> ExitCode {
-    let requested = match verb.as_deref() {
-        Some("status") => None,
-        Some(word) => match on_or_off(word) {
-            Some(on) => Some(on),
-            None => return exit_with_error("output-filter: use on, off or status"),
-        },
-        None => return exit_with_error("output-filter: use on, off or status"),
-    };
-    let settings = if let Some(requested) = requested {
-        let applied = {
-            let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
-                Ok(guard) => guard,
-                Err(error) => return exit_with_error(&error.to_string()),
-            };
-            let mut settings = match AppSettings::load_strict() {
-                Ok(settings) => settings,
-                Err(error) => return exit_with_error(&error.to_string()),
-            };
-            settings.output_filter.requested = requested;
-            apply_settings(&mut settings, false).map(|()| settings)
-        };
-        let code = published(ExitCode::SUCCESS);
-        match applied {
-            Ok(_) if code != ExitCode::SUCCESS => return code,
-            Ok(settings) => settings,
-            Err(error) => return exit_with_error(&format!("output-filter: {error}")),
-        }
-    } else {
-        match AppSettings::load_strict() {
-            Ok(settings) => settings,
-            Err(error) => return exit_with_error(&error.to_string()),
-        }
-    };
-    println!(
-        "{}",
-        biglinux_microphone::services::reconcile::output_status(&settings)
-    );
-    ExitCode::SUCCESS
 }
 
 /// Print one output filter setting in the words `set` takes for it.
@@ -839,7 +713,7 @@ fn set_one(key: Option<String>, value: Option<String>) -> ExitCode {
         ));
     }
 
-    if let Err(error) = apply_settings(&mut settings, false) {
+    if let Err(error) = apply_settings(&mut settings) {
         return exit_with_error(&format!("set {name}: {error}"));
     }
     println!("set {name} = {value}");
@@ -1032,8 +906,8 @@ fn set_echo_and_output(key: Key, name: &str, value: &str, settings: &mut AppSett
                 _ => settings.echo_cancel.gtcrn_reference_bypass = on,
             }
         }
-        // The output filter's own settings. Whether its sink exists is
-        // `output-filter on|off`, so none of these creates it.
+        // BigSound's voice filter's own settings. Whether it runs is
+        // BigSound's choice, so none of these loads it.
         Key::OutputModel => match biglinux_microphone::config::NoiseModel::parse(value) {
             Some(model) => settings.output_filter.noise_reduction.model = model,
             None => {
@@ -1221,8 +1095,8 @@ fn not_a_percentage(name: &str, value: &str) -> ExitCode {
 }
 
 /// One-line JSON for the window and the Plasma applet: saved settings, the
-/// running endpoints, and whether the output filter was requested
-/// (`output_enabled`) and BigSound is installed.
+/// running endpoints, whether BigSound sends a program through its voice
+/// filter (`output_enabled`) and whether BigSound is installed.
 fn print_status() -> ExitCode {
     let settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
@@ -1249,25 +1123,9 @@ fn list_audio_apps() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Repair stale user-level filter-chain files and unit state.
-///
-/// Package changes can leave an on-disk `.conf` referencing builtins or
-/// controls unavailable to the installed binary. The daemon then crash-loops
-/// until systemd pins the unit in `failed` state. Bringing the chain back means
-/// three steps that the GUI toggle does not perform on its own:
-///
-/// 1. Regenerate every `.conf` from the current binary
-///    ([`pipeline::apply`]).
-/// 2. Clear the `failed` flag with `systemctl --user reset-failed` so
-///    the next start is not refused with "Start request repeated too
-///    quickly".
-/// 3. Re-issue `restart` for both units.
-///
-/// Exits non-zero if the *final* state still doesn't have both nodes
-/// visible in the PipeWire graph — that's the same signal the GUI
-/// toggle would have to recover from.
+/// What `apply` does, under the name the window's repair action runs.
 fn repair() -> ExitCode {
-    reconcile_saved(true)
+    reconcile_saved()
 }
 
 fn print_streams(streams: &[biglinux_microphone::services::pipewire::AppStream]) {
@@ -1294,19 +1152,19 @@ fn print_streams(streams: &[biglinux_microphone::services::pipewire::AppStream])
     }
 }
 
-fn apply_settings(settings: &mut AppSettings, force: bool) -> Result<(), String> {
+fn apply_settings(settings: &mut AppSettings) -> Result<(), String> {
     settings.save().map_err(|error| error.to_string())?;
-    biglinux_microphone::services::reconcile::apply(settings, force)
-        .map_err(|error| error.to_string())
+    biglinux_microphone::services::reconcile::apply(settings);
+    Ok(())
 }
 
-/// Bring the graph in line with the saved settings, then publish the
-/// microphones' entries.
-fn reconcile_saved(force: bool) -> ExitCode {
-    published(reconcile_saved_locked(force))
+/// Start or stop the level daemon as the saved settings ask, then publish
+/// the microphones' entries and the voice filter's.
+fn reconcile_saved() -> ExitCode {
+    published(reconcile_saved_locked())
 }
 
-fn reconcile_saved_locked(force: bool) -> ExitCode {
+fn reconcile_saved_locked() -> ExitCode {
     let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(guard) => guard,
         Err(error) => return exit_with_error(&error.to_string()),
@@ -1315,7 +1173,7 @@ fn reconcile_saved_locked(force: bool) -> ExitCode {
         Ok(settings) => settings,
         Err(error) => return exit_with_error(&error.to_string()),
     };
-    match apply_settings(&mut settings, force) {
+    match apply_settings(&mut settings) {
         Ok(()) => {
             println!("audio settings applied and verified");
             ExitCode::SUCCESS

@@ -1,7 +1,8 @@
 -- BigSound
 --
 -- Voice cleanup: links the playback streams the person chose to
--- "output-biglinux", the noise filter sink of the BigLinux microphone app.
+-- "output-biglinux", the sink of the Voz filter, which processing.lua
+-- makes while a stream is chosen.
 --
 -- The choices are subject-0 entries, which this hook reads each time
 -- WirePlumber picks a stream's target:
@@ -21,7 +22,7 @@
 -- through target.object in the default metadata: state-stream.lua stores
 -- such a move per application, so every later tab of the browser would
 -- follow the one chosen, and a target it restores would win over the
--- choice. Without the filter sink (off, starting or crashed) the hook
+-- choice. Without the filter sink (off, starting or refused) the hook
 -- leaves the stream to the default target logic.
 
 lutils = require ("linking-utils")

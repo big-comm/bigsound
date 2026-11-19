@@ -91,41 +91,43 @@ host has the BigLinux microphone app installed, its WirePlumber policy picks
 the device the reference captures and links it only while a program
 records, so the test keeps a recording stream open.
 
-A second session covers voice cleanup against a stand-in for `biglinux-microphone-cli` that implements
-its contract version 1, records its calls and keeps its state in a file, its
-output filter a null sink named `output-biglinux`; it is first on PATH,
-where BigSound finds the command line. A release of that command line
-without the contract makes the first session report the missing app, and
-`bigsound voice remember` there keeps the program in
-`voice-programs.json` and the mirror, says the filter needs the app and
-exits 1. Two tabs of one browser play: a tab chosen as the window chooses it
-(its `voice.stream.<serial>` entry in the `bigsound` metadata) moves only
-that one into the filter, a third tab of the same browser stays on the
-speakers, and WirePlumber stores no target for the browser. A tab refused
-returns to the speakers, and a tab that ends takes its entry with it
-(`voice-cleanup.lua`). `bigsound voice remember browser` saves the
-browser, writes `voice.program.browser` into `bigsound-devices` and turns
-the filter on in the same command (the stand-in's calls); the browser's
-tabs then play through the filter, a new tab from its first link
-(WirePlumber's linking log shows no other target), except a tab refused in
-the window. Filter settings go through the command line, invalid ones are
-refused, and a filter sink that disappears sends its streams back to the
-speakers until the next change asks for it again. `bigsound sync` changes
-none of it and asks the filter only for its status; a WirePlumber restart
-keeps the remembered browser and drops the choices per tab, and the sync
-after it keeps the filter on for the browser; forgetting the browser turns the filter off. The
-default sink stays the speakers throughout. With
-`BIGSOUND_MICROPHONE` set to the directory of the built microphone programs
-(`target/release`), the stand-in starts the filter's own loader for the sink
-and the session runs the filter's WirePlumber scripts: the filtered tabs play on the speakers through
-the app's chain, and choosing the filter sink in the sound menu leaves the
-speakers the default.
+A second session covers Voz, with the microphone app's WirePlumber policy
+installed. Before anything is chosen there is no `output-biglinux` and
+`processing.lua` tells `cleaning` = `{"loaded": false, "reason": "none"}`. A
+program remembered with `bigsound voice remember` makes it load the sink and
+the chain behind it: the program's stream plays into the sink, the chain's
+capture reads the sink and its playback plays on the speakers, and
+`cleaning` tells it loaded for a choice. A voice-like buzz in 2 s bursts at
+-28 dBFS under white noise at -45 dBFS, recorded from the speakers'
+monitor, keeps its voice within 6 dB and loses at least 20 dB of noise
+between the bursts (measured -45.0 to -130.5 dBFS, voice -29.2 to -31.4).
+Forgetting the last program unloads both. Two tabs of one browser play: a tab
+chosen as the window chooses it (its `voice.stream.<serial>` entry in the
+`bigsound` metadata) moves only that one into the filter, a third tab of the
+same browser stays on the speakers, and WirePlumber stores no target for the
+browser. A tab refused returns to the speakers, a tab that ends takes its
+entry with it (`voice-cleanup.lua`), and with nothing chosen the filter goes.
+`bigsound voice remember browser` saves the browser and writes
+`voice.program.browser` into `bigsound-devices`; the browser's tabs then play
+through the filter, a new tab from its first link (WirePlumber's linking log
+shows no other target), except a tab refused in the window. A new intensity,
+model and channel mode, set through the microphone app's command line, each
+load the chain again: for four seconds after each the sink keeps its id, the
+links into it keep theirs and the tabs stay running. Invalid settings are
+refused, and choosing the filter sink in the sound menu leaves the speakers
+the default. A fault mark on the model's plugin refuses the filter and its
+tabs play on the speakers until `bigsound reset-faults`; WirePlumber killed
+twice before a load ran 5 s marks the model at the third load. `bigsound
+sync` changes none of it; a WirePlumber restart keeps the remembered browser
+and drops the choices per tab; forgetting the browser unloads the filter. The
+default sink stays the speakers throughout.
 
 No BigSound process stays running: `bigsound sync` exits once it has
 published the files, and `bigsound notify-faults` exits once no plugin
-fault stands. Voz runs no timer and no process of its own: the window reads the filter when Programas comes into
-view and after a change. BigSound's WirePlumber script runs a timer only
-while it steps the HRTF gains of a mode change.
+fault stands. Voz runs no process of its own: WirePlumber hosts the
+filter. BigSound's WirePlumber script runs a timer only while it steps the
+HRTF gains of a mode change, and for 500 ms after a change of what the echo
+canceller or the Voz filter should be.
 
 ## What each layer establishes
 
@@ -138,7 +140,7 @@ while it steps the HRTF gains of a mode change.
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real CLI, alone, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with no BigSound program running, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back playing KEMAR, carried by a preset), a SOFA file loaded with `bigsound head-model load`, refused when damaged, carried by an exported preset and its grid rebuilt when chosen (with `BIGSOUND_SADIE_DIR`), BigEq's live response, Som original (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts, the limiter alone on a Bluetooth output, also when it comes back, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
-| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Som original with no graph while it plays, a USB microphone asked once whether it records and played in Som original on the answer, the echo canceller reference's graph, voice cleanup per tab and per program | fake null and pipe sinks, not physical devices; a stand-in for the microphone app's command line; the WirePlumber version is the distribution's |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Som original with no graph while it plays, a USB microphone asked once whether it records and played in Som original on the answer, the echo canceller reference's graph, voice cleanup per tab and per program, the Voz filter's sink and chain loaded, reloaded, refused and marked | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
@@ -447,9 +449,8 @@ graphics card's HDMI with a stereo and a 5.1 profile and IEC958 formats, and
 a Bluetooth headphone with SBC, AAC and LDAC. Each publishes its profiles and
 sockets as `EnumProfile`, `Profile`, `EnumRoute` and `Route` params, a null
 sink or source per profile device, and keeps what it is written. The
-microphone app's command line is the stand-in of the routing test, first on
-`PATH`, so the window never runs the installed one; its output filter is a
-null sink.
+microphone app's command line is the built one beside the window, never the
+installed one.
 
 It captures twenty-three GTK views per theme at 2× scale through the
 application's actions: Qualidade do som, with Som original chosen, with the
@@ -509,12 +510,12 @@ counting who uses the microphone), the player matched to its stream and named af
 media line (title, artist and album), the local cover shown and an http one
 refused, previous, play/pause and next reaching the player, the strip wider
 than the old 600 px page, and Voz: the game linked to the filter sink with
-the window's entry for it and the stand-in's filter requested, the remember
+the window's entry for it and the filter loaded, the remember
 mark saving the game in `voice-programs.json` and `bigsound-devices` and
 forgetting it, the filter's quality written and shown back, Voz turned off
-(the filter released) and on again with its button, and the game out of the
+(the filter unloaded) and on again with its button, and the game out of the
 filter. At the end the window closes normally with Voz on: its entry goes
-and the filter is released; a second window killed with Voz on leaves its
+and the filter unloads; a second window killed with Voz on leaves its
 entry until the game's stream ends, when `voice-cleanup.lua` drops it. With the
 programs playing, the speakers' Mais ajustes reads the format their node
 runs at in `pw-dump`. The main menu's Relatório de diagnóstico says

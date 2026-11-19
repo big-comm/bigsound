@@ -188,11 +188,6 @@ class Session(routing.AudioSession):
         launcher = tools / 'systemd-run'
         launcher.write_text('#!/bin/sh\necho "asked: $*" >&2\nexit 1\n')
         launcher.chmod(0o755)
-        # No microphone app with voice cleanup: `bigsound sync` asks this
-        # one, not the host's.
-        microphone = tools / 'biglinux-microphone-cli'
-        microphone.write_text(routing.OLD_MICROPHONE_CLI)
-        microphone.chmod(0o755)
         self.env['PATH'] = str(tools) + os.pathsep + self.env.get('PATH', os.defpath)
 
     @contextlib.contextmanager

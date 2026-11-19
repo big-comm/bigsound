@@ -4,8 +4,9 @@ O comando `bigsound` faz o trabalho sozinho: lê e grava os arquivos em
 `~/.config/bigsound` e escreve, pelo PipeWire, os metadados
 `bigsound-devices` que o script do WirePlumber aplica nas saídas. Ele
 precisa do PipeWire e do WirePlumber com a configuração do BigSound, e não
-de um serviço do BigSound; `bigsound voice` chama também o
-`biglinux-microphone-cli` do aplicativo de microfone. Tudo o que ele muda vale
+de um serviço do BigSound; `bigsound voice set` chama também o
+`biglinux-microphone-cli` do aplicativo de microfone, que guarda os ajustes
+do filtro. Tudo o que ele muda vale
 na hora e aparece também na janela. `bigsound --help` e
 `bigsound <comando> --help` mostram a ajuda em inglês.
 
@@ -21,7 +22,7 @@ o perfil recusam.
 
 | Comando | O que faz |
 |---|---|
-| `bigsound status` | Mostra se o processamento está ligado, o dispositivo processado, se o grafo dele já rodou, o limitador, o perfil e a escolha (automática ou sua). |
+| `bigsound status` | Mostra se o processamento está ligado, o dispositivo processado, se o grafo dele já rodou, o limitador, os microfones, o filtro de voz, o perfil e a escolha (automática ou sua). |
 | `bigsound enable` | Liga o processamento: o dispositivo em uso toca pelo BigSound. |
 | `bigsound disable` | Desliga o processamento: o dispositivo toca sem o BigSound. |
 | `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
@@ -123,9 +124,9 @@ na janela, e vale enquanto ela está aberta.
 
 | Comando | O que faz |
 |---|---|
-| `bigsound voice status` | Mostra o filtro, os sons que tocam, com o número de cada um, e os programas lembrados. |
-| `bigsound voice remember <programa>` | Limpa todos os sons de um programa daqui em diante e liga o filtro. Sem o aplicativo de microfone, ou se o filtro não liga, o programa fica lembrado, a mensagem diz o motivo e o código de saída é 1. |
-| `bigsound voice forget <programa>` | Esquece o programa, e desliga o filtro se nada mais o quer. |
+| `bigsound voice status` | Mostra o filtro (rodando, iniciando, desligado e por quê, recusado por uma falha), os ajustes dele, os sons que tocam, com o número de cada um, e os programas lembrados. |
+| `bigsound voice remember <programa>` | Limpa todos os sons de um programa daqui em diante; o WirePlumber carrega o filtro. |
+| `bigsound voice forget <programa>` | Esquece o programa; o WirePlumber descarrega o filtro se nada mais o quer. |
 | `bigsound voice set <ajuste> <valor>` | Muda um ajuste do filtro: `model dfn3\|dpdfnet`, `intensity 0..100` ou `channels stereo\|mono`. |
 
 [Destacar a voz](destacar-a-voz.md) explica o filtro.
@@ -170,6 +171,7 @@ entre versões:
 | `processing.state` | O processamento está desligado, ou ligado sem placa nem Bluetooth em uso | `enabled`, `device` (`null`) |
 | `device.fault` | Um plugin marcado como falho tira o grafo do dispositivo em uso até `bigsound reset-faults` (só aparece como problema, no lugar de `device.graph`) | `device`, `plugin` |
 | `microphone.capturing` | O que cada microfone ALSA grava enquanto o interruptor do microfone está ligado: problema quando um plugin marcado tira os filtros | `microphone` (a chave `<node.name>::<Route>`), `graph` (`voice` ou `original`), `model` (ou `null`), `fault` (o plugin, ou `null`) |
+| `voice.filter` | O filtro de voz que o WirePlumber carrega: problema quando um plugin marcado o recusa ou o módulo não carregou | `loaded`, `reason` (`chosen`, `none`, `off`, `fault` ou `failed`), `fault` (o plugin, ou `null`) |
 | `device.graph` | O grafo do dispositivo em uso, e o de outro dispositivo processado quando difere da sua entrada | `device`, `description`, `profile`, `adjusted` e `graph`, veja abaixo; com `mismatched` e `unjudged`, também `controls`; com `unjudged`, também `automatic` e `picked` |
 | `device.measurement` | O `pw-top` mediu (só aparece como problema) | `error` |
 | `device.dropouts` | As falhas de som e a carga de cada dispositivo processado | `device`, `awake`, `format`, `dropouts`, `dropouts_during_check`, `load_percent` (os quatro últimos `null` sem medida) |
@@ -192,7 +194,7 @@ problema).
 | Código | Quando |
 |---|---|
 | 0 | O comando fez o que pediu, ou `bigsound doctor` não achou problema. |
-| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice`, o aplicativo de microfone sem o filtro ou com o filtro falhando, quando `voice remember` grava o programa mesmo assim), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
+| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice set`, o comando do aplicativo de microfone falhando), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
 | 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |
 
 `bigsound build-head-model <arquivo.sofa> <pasta>` é interno e não aparece

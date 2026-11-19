@@ -195,6 +195,7 @@ fn writes_bring_mirror_in_line() {
             (MICROPHONE_SWITCH, true),
             (EVERY_MICROPHONE, true),
             (ECHO_CANCEL, true),
+            (VOICE_FILTER, true),
             ("capture.alsa_input.usb::analog-input-mic", false),
         ]
     );

@@ -1,8 +1,8 @@
 //! CLI subcommand integration tests.
 //!
 //! Exercises the read-only subcommands of `biglinux-microphone-cli`
-//! that don't touch the user's PipeWire daemon (`mic-conf`,
-//! `output-conf`, `settings`, `help`). Subcommands that talk to
+//! that don't touch the user's PipeWire daemon (`settings`, `get`,
+//! `status`, `help`). Subcommands that talk to
 //! systemd or the live graph are out of scope here — they need a real
 //! session bus and are covered by manual / integration runs.
 //!
@@ -42,17 +42,7 @@ fn help_subcommand_lists_known_commands() {
     let out = run(&["help"], dir.path());
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
-    for cmd in [
-        "settings",
-        "output-conf",
-        "apply",
-        "remove",
-        "live-update",
-        "toggle-mic",
-        "output-filter",
-        "status",
-        "doctor",
-    ] {
+    for cmd in ["settings", "apply", "toggle-mic", "status", "doctor"] {
         assert!(text.contains(cmd), "help missing `{cmd}`:\n{text}");
     }
 }
@@ -113,30 +103,19 @@ fn status_prints_single_line_json_with_two_booleans() {
     assert!(line.contains("\"output_enabled\":"));
 }
 
-/// BigSound's side of the output filter: the status it parses and the
-/// settings it reads back, in the words `set` takes. Without a session the
-/// graph cannot be read, which is `running: null`, not `false`.
+/// The voice filter's settings, in the words `set` takes, which BigSound's
+/// `voice status` shows from the mirror.
 #[test]
-fn output_filter_contract_reads_without_a_session() {
+fn output_settings_read_back_in_set_words() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("biglinux-microphone/settings.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
-        r#"{"output_filter":{"requested":true,"channel_mode":"mono",
+        r#"{"output_filter":{"channel_mode":"mono",
             "noise_reduction":{"model":13,"strength":0.35}}}"#,
     )
     .unwrap();
-    let out = run(&["output-filter", "status"], dir.path());
-    assert!(out.status.success());
-    let status: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(status["contract"], 1);
-    assert_eq!(status["requested"], true);
-    assert!(status["running"].is_null());
-    assert_eq!(status["sink"], "output-biglinux");
-    assert_eq!(status["model"], "dpdfnet");
-    assert_eq!(status["intensity"], 35);
-    assert_eq!(status["channels"], "mono");
     for (key, value) in [
         ("output-model", "dpdfnet"),
         ("output-intensity", "35"),
@@ -146,11 +125,6 @@ fn output_filter_contract_reads_without_a_session() {
         assert!(out.status.success());
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), value);
     }
-    assert!(
-        !run(&["output-filter", "maybe"], dir.path())
-            .status
-            .success()
-    );
     assert!(!run(&["get", "model"], dir.path()).status.success());
 }
 
@@ -165,20 +139,21 @@ fn mic_conf_is_gone() {
     assert!(!help.contains("mic-conf") && !help.contains("voice-changer"));
 }
 
+/// The output filter is BigSound's WirePlumber script's: the commands that
+/// drove its loader are gone.
 #[test]
-fn output_conf_prints_module_args_body() {
-    // Output conf is now also a bare module-args body — the standalone
-    // `pipewire -c` wrapper is gone; the same pwloader binary loads
-    // libpipewire-module-filter-chain inside its own client context.
+fn output_loader_commands_are_gone() {
     let dir = tempdir().unwrap();
-    let out = run(&["output-conf"], dir.path());
-    assert!(out.status.success());
-    let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.trim_start().starts_with('{'));
-    assert!(text.trim_end().ends_with('}'));
-    assert!(!text.contains("context.properties"));
-    assert!(!text.contains("libpipewire-module-protocol-native"));
-    assert!(text.contains("output-biglinux"));
+    for command in [
+        "output-filter",
+        "output-conf",
+        "output-sink-conf",
+        "reload",
+        "live-update",
+        "remove",
+    ] {
+        assert!(!run(&[command], dir.path()).status.success(), "{command}");
+    }
 }
 
 #[test]

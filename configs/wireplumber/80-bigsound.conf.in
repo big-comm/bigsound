@@ -10,7 +10,8 @@
 # While the "microphone" key is "1", every ALSA microphone gets the noise
 # filter of bigsound.capture-graphs below in its converter. The echo
 # canceller of bigsound.echo-cancel below loads inside WirePlumber while the
-# "echo-cancel" key asks for it.
+# "echo-cancel" key asks for it, and the Voz filter of bigsound.voice-filter
+# while Voz sends a stream through it.
 #
 # Chain:
 #   device input (FL) → bigbass_l → bigclarity_l ─┐
@@ -43,12 +44,13 @@ wireplumber.components = [
     {
         name = bigsound/processing.lua, type = script/lua
         provides = hooks.bigsound.processing
-        # The echo canceller it loads lives in WirePlumber's client context.
+        # The echo canceller and the Voz filter it loads live in
+        # WirePlumber's client context.
         requires = [ support.client-context ]
     }
     # Voice cleanup: the programs remembered, in the "bigsound-devices"
     # metadata, and the streams the window chose, in the "bigsound"
-    # metadata, play through the BigLinux microphone app's filter; the
+    # metadata, play through the Voz filter processing.lua loads; the
     # hook links them there.
     {
         name = metadata.lua, type = script/lua
@@ -711,6 +713,52 @@ bigsound.echo-cancel = {
     }
     aec.args = {
         gtcrn.model = "/usr/share/gtcrn-aec-native/localvqe-pi-aec-v1-49k-f32.gguf"
+    }
+}
+
+# The Voz filter processing.lua loads while Voz sends a stream through it
+# and the "voice-filter" entry allows it: the sink, which voice-cleanup.lua
+# links the chosen streams to, and libpipewire-module-filter-chain inside
+# WirePlumber, which reads the sink's monitor, runs the voice graph of the
+# entry's model from bigsound.capture-graphs and plays into the device in
+# use. processing.lua adds the graph, with the entry's controls, and the
+# sink's description in the person's language. The sink and the chain are
+# separate nodes so a chain loaded again keeps the streams in the sink:
+# Chromium pauses a page's playback when its sink disappears. Both streams
+# of the chain are passive, so an idle sink suspends.
+bigsound.voice-filter = {
+    sink = {
+        factory.name = "support.null-audio-sink"
+        node.name = "output-biglinux"
+        node.description = "Voice cleanup (BigLinux)"
+        media.class = "Audio/Sink"
+        audio.position = "FL,FR"
+        node.virtual = "true"
+        # The sink's volume reaches the chain, so its slider in a sound
+        # menu changes what the person hears.
+        monitor.channel-volumes = "true"
+    }
+    chain = {
+        node.description = "BigLinux Output Filter"
+        media.name = "BigLinux Output Filter"
+        audio.rate = 48000
+        audio.channels = 2
+        audio.position = [ FL FR ]
+        capture.props = {
+            node.name = "output-biglinux-capture"
+            target.object = "output-biglinux"
+            stream.capture.sink = true
+            # Before the sink is linked, never the microphone.
+            node.dont-fallback = true
+            node.passive = true
+            node.pause-on-idle = false
+        }
+        playback.props = {
+            node.name = "output-biglinux-out"
+            node.passive = true
+            node.pause-on-idle = false
+            stream.dont-remix = true
+        }
     }
 }
 

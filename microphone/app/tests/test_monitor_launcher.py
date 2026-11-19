@@ -8,18 +8,19 @@ from biglinux_microphone import cli
 
 
 def test_private_monitor_does_not_need_site_packages_or_pythonpath(tmp_path):
-    loader = tmp_path / "biglinux-microphone-pwloader"
-    loader.write_text(
+    # allow-noisy-log: the stand-in prints what it was run with for the test to read.
+    host = tmp_path / "pipewire"
+    host.write_text(
         "#!/usr/bin/python3 -I\n"
         "import json, sys\n"
         "from pathlib import Path\n"
-        "print(json.dumps({'module':sys.argv[1], 'config':Path(sys.argv[2]).read_text()}))\n"
+        "print(json.dumps({'option':sys.argv[1], 'config':Path(sys.argv[2]).read_text()}))\n"
         "import time\n"
         f"while not Path({str(tmp_path / 'reader.json')!r}).exists(): time.sleep(0.01)\n"
     )
-    loader.chmod(0o700)
+    host.chmod(0o700)
     # The reader that keeps the microphone running: records its arguments, then
-    # waits to be stopped together with the loader.
+    # waits to be stopped together with the host.
     reader = tmp_path / "pw-cat"
     reader.write_text(
         "#!/usr/bin/python3 -I\n"
@@ -38,7 +39,8 @@ def test_private_monitor_does_not_need_site_packages_or_pythonpath(tmp_path):
     done = subprocess.run(argv, cwd=tmp_path, env=env, text=True, capture_output=True, timeout=5)
     assert done.returncode == 0, done.stderr
     result = json.loads(done.stdout)
-    assert result["module"] == "libpipewire-module-filter-chain"
+    assert result["option"] == "-c"
+    assert "libpipewire-module-filter-chain" in result["config"]
     assert '"Delay (s)" = 2.0' in result["config"]
     # Routed like the delay's capture (no fixed target), and gone with the monitor.
     reader_args = json.loads((tmp_path / "reader.json").read_text())

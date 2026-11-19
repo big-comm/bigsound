@@ -345,17 +345,50 @@ impl Capturing {
 pub const ECHO_CANCEL: &str = "echo-cancel";
 
 /// The [`METADATA`] entry where `processing.lua` tells whether it loaded
-/// the echo canceller, and why (see [`Canceller`]).
+/// the echo canceller, and why (see [`Hosted`]): loaded, `on` (asked
+/// always) or `speakers` (automatic, the output can be heard); otherwise
+/// `off`, `headphones`, `fault`, `no-microphone` or `failed`.
 pub const CANCELLER: &str = "canceller";
 
-/// What `processing.lua` tells of the echo canceller in [`CANCELLER`].
+/// The [`DEVICES`] entry of what the microphone app asks of the Voz filter
+/// `processing.lua` loads (see [`crate::voice`]): a JSON object of
+/// `enabled`, the noise `model`, `channels`, `intensity`, the sink's
+/// `description` and the `params` of the filter's graph.
+pub const VOICE_FILTER: &str = "voice-filter";
+
+/// The settings of the Voz filter as [`VOICE_FILTER`] holds them.
 #[derive(Debug, Default, Deserialize, PartialEq, Eq, Clone)]
-pub struct Canceller {
-    /// Whether the canceller's module is loaded.
+pub struct VoiceFilter {
+    /// `dfn3` or `dpdfnet`.
+    pub model: String,
+    /// `mono` or `stereo`.
+    pub channels: String,
+    /// 0 to 100.
+    pub intensity: u8,
+}
+
+impl VoiceFilter {
+    /// What `devices`, the entries of [`DEVICES`], hold in
+    /// [`VOICE_FILTER`]; `None` while they hold nothing or it does not
+    /// parse.
+    pub fn told(devices: &Entries) -> Option<Self> {
+        serde_json::from_str(devices.get(VOICE_FILTER)?).ok()
+    }
+}
+
+/// The [`METADATA`] entry where `processing.lua` tells whether it loaded
+/// the Voz filter, and why (see [`Hosted`]): loaded, `chosen` (a program or
+/// stream plays through it); otherwise `none` (nothing chosen), `off` (the
+/// microphone app's switch is off), `fault` or `failed`.
+pub const CLEANING: &str = "cleaning";
+
+/// What `processing.lua` tells of a module it hosts inside WirePlumber, in
+/// [`CANCELLER`] or [`CLEANING`].
+#[derive(Debug, Default, Deserialize, PartialEq, Eq, Clone)]
+pub struct Hosted {
+    /// Whether the module is loaded.
     pub loaded: bool,
-    /// Loaded, `on` (asked always) or `speakers` (automatic, the output can
-    /// be heard); otherwise `off`, `headphones`, `fault`, `no-microphone`
-    /// or `failed` (the module did not load).
+    /// Why it is loaded or not, a word of its entry.
     #[serde(default)]
     pub reason: String,
     /// The label of the failed plugin that keeps it out.
@@ -363,11 +396,11 @@ pub struct Canceller {
     pub fault: Option<String>,
 }
 
-impl Canceller {
-    /// What `runtime`, the entries of [`METADATA`], tells in [`CANCELLER`];
+impl Hosted {
+    /// What `runtime`, the entries of [`METADATA`], tells in `key`;
     /// `None` while it tells nothing or does not parse.
-    pub fn told(runtime: &Entries) -> Option<Self> {
-        serde_json::from_str(runtime.get(CANCELLER)?).ok()
+    pub fn told(runtime: &Entries, key: &str) -> Option<Self> {
+        serde_json::from_str(runtime.get(key)?).ok()
     }
 }
 

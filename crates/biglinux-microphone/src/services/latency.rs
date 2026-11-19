@@ -176,7 +176,9 @@ pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
     let canceller_loaded = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
         .ok()
         .flatten()
-        .and_then(|runtime| bigsound_core::metadata::Canceller::told(&runtime))
+        .and_then(|runtime| {
+            bigsound_core::metadata::Hosted::told(&runtime, bigsound_core::metadata::CANCELLER)
+        })
         .is_some_and(|told| told.loaded);
     build_report(
         settings,

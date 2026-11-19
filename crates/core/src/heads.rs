@@ -277,21 +277,13 @@ pub fn has_sets(sha256: &str) -> bool {
     valid_sha256(sha256) && grid_files().iter().all(|file| model.join(file).is_file())
 }
 
-/// The `bigsound` executable that builds the sets: the one beside the
-/// running executable, by absolute path and without a `PATH` lookup. Every
-/// BigSound program is installed in one directory (`/usr/bin`, or
-/// `~/.local/bin` by `install.sh`) and built into one (`target/release`),
-/// so the window, the command and the tests all find it there.
+/// The `bigsound` executable that builds the sets (see [`crate::tool::beside`]).
 ///
 /// # Errors
 ///
-/// [`Error::Failed`] when the running executable cannot be found.
+/// Those of [`crate::tool::beside`].
 pub fn builder() -> Result<PathBuf, Error> {
-    let running = std::env::current_exe()
-        .map_err(|e| Error::Failed(format!("finding the running program: {e}")))?;
-    // A program replaced while it runs reads as "bigsound-app (deleted)":
-    // its file name goes either way.
-    Ok(running.with_file_name("bigsound"))
+    crate::tool::beside("bigsound")
 }
 
 /// Store the SOFA file the person chose at `path` (see [`read`]) under

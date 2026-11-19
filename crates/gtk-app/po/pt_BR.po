@@ -631,9 +631,6 @@ msgstr "Não deu para reiniciar o WirePlumber"
 msgid "Could not open the Microphone app"
 msgstr "Não deu para abrir o app Microfone"
 
-msgid "Could not open the software store"
-msgstr "Não deu para abrir a loja de programas"
-
 msgid "Could not optimize for headphones"
 msgstr "Não deu para otimizar para fones de ouvido"
 
@@ -672,9 +669,6 @@ msgstr "“{file}” não é um arquivo SOFA de medições de cabeça que o BigS
 
 msgid "Could not load the SOFA file"
 msgstr "Não deu para carregar o arquivo SOFA"
-
-msgid "Voice filter error"
-msgstr "Erro do filtro de voz"
 
 msgid "WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."
 msgstr "O WirePlumber não carregou a configuração do BigSound, então a voz não pode ser destacada."
@@ -1114,14 +1108,11 @@ msgstr "{program} – áudio {number}"
 msgid "No program recording"
 msgstr "Nenhum programa gravando"
 
-msgid "Highlighting the voice needs the BigLinux Microphone app."
-msgstr "Destacar a voz requer o app Microfone do BigLinux."
-
 msgid "The voice filter failed, so the voice cannot be highlighted."
 msgstr "O filtro de voz falhou, então a voz não pode ser destacada."
 
-msgid "Install"
-msgstr "Instalar"
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "O filtro de voz não iniciou, então a voz não pode ser destacada."
 
 msgid "Starting the voice filter"
 msgstr "Iniciando o filtro de voz"

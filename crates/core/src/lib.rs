@@ -22,9 +22,8 @@
 //!   bigsound-audio: the runtime metadata, the node of the device in use,
 //!   and the `bigsound-devices` mirror a change publishes under the lock.
 //! - [`voice`]: Voz, which playing streams play through the noise filter
-//!   sink and the metadata entries that say so; [`voice_filter`]: the
-//!   filter sink, driven through the BigLinux microphone app's command
-//!   line until it is BigSound's own;
+//!   sink, the metadata entries that say so, and what WirePlumber tells of
+//!   the filter;
 //! - [`tool`]: every program started and read, bounded in time and output;
 //! - `sofa`, `hrir`, `confine` (private): reading a SOFA file, building
 //!   the Natural and Intense impulse responses from it, and the Landlock
@@ -32,8 +31,8 @@
 //!
 //! Outside [`sound`], nothing here talks to PipeWire, and nothing talks to
 //! D-Bus or GTK. Programs start only through [`tool`] (`pw-dump` and
-//! `pw-top` for the doctor, the microphone app's command line for
-//! [`voice_filter`]) and as the confined child that builds a head model
+//! `pw-top` for the doctor, the microphone app's command line for the
+//! Voz filter's settings) and as the confined child that builds a head model
 //! (see [`heads`]). bigsound-audio, the graph crate other programs link,
 //! never depends on this one.
 
@@ -54,7 +53,6 @@ pub mod state;
 pub mod state_files;
 pub mod tool;
 pub mod voice;
-pub mod voice_filter;
 
 /// Why a change to BigSound's state, or a file read for one, did not
 /// happen. The refusals a person can do something about have a variant of

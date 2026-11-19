@@ -1,6 +1,7 @@
-//! Output filter: a sink that cleans the voices in the programs and browser
-//! tabs BigSound moves into it. This project keeps no per-program routing
-//! state; BigSound owns that choice and asks for the sink while it needs it.
+//! Output filter: the settings of BigSound's voice filter, which cleans the
+//! voices in the programs and browser tabs BigSound moves into it. This
+//! project keeps no per-program routing state: BigSound owns that choice,
+//! and its WirePlumber script loads the filter while a program needs it.
 
 use serde::{Deserialize, Serialize};
 
@@ -22,9 +23,6 @@ pub enum OutputChannelMode {
 #[serde(default, deny_unknown_fields)]
 pub struct OutputFilterSettings {
     pub channel_mode: OutputChannelMode,
-    /// The sink exists while somebody (BigSound, or a person through the
-    /// command line) has asked for it.
-    pub requested: bool,
     pub noise_reduction: NoiseReductionConfig,
     pub hpf: HpfConfig,
     pub gate: GateConfig,
@@ -40,7 +38,6 @@ impl Default for OutputFilterSettings {
     fn default() -> Self {
         Self {
             channel_mode: OutputChannelMode::Mono,
-            requested: false,
             noise_reduction: NoiseReductionConfig {
                 enabled: true,
                 ..NoiseReductionConfig::default()
@@ -66,15 +63,15 @@ mod tests {
 
     #[test]
     fn deserializes_minimal_payload() {
-        let raw = r#"{ "requested": true }"#;
+        let raw = r#"{ "channel_mode": "stereo" }"#;
         let s: OutputFilterSettings = serde_json::from_str(raw).unwrap();
-        assert!(s.requested);
+        assert_eq!(s.channel_mode, OutputChannelMode::Stereo);
         assert!(!s.hpf.enabled);
     }
 
     #[test]
     fn unknown_routed_apps_field_is_rejected() {
-        let raw = r#"{ "requested": true, "routed_apps": ["Firefox"] }"#;
+        let raw = r#"{ "channel_mode": "mono", "routed_apps": ["Firefox"] }"#;
         let error = serde_json::from_str::<OutputFilterSettings>(raw).unwrap_err();
 
         assert!(error.to_string().contains("unknown field `routed_apps`"));

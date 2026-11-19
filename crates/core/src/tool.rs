@@ -41,6 +41,23 @@ impl std::fmt::Display for ToolError {
 
 impl std::error::Error for ToolError {}
 
+/// The BigSound program `name` beside the running executable, by absolute
+/// path and without a `PATH` lookup. Every BigSound program is installed in
+/// one directory (`/usr/bin`, or `~/.local/bin` by `install.sh`) and built
+/// into one (`target/release`), so the window, the command and the tests
+/// all find it there.
+///
+/// # Errors
+///
+/// [`crate::Error::Failed`] when the running executable cannot be found.
+pub fn beside(name: &str) -> Result<std::path::PathBuf, crate::Error> {
+    let running = std::env::current_exe()
+        .map_err(|e| crate::Error::Failed(format!("finding the running program: {e}")))?;
+    // A program replaced while it runs reads as "bigsound-app (deleted)":
+    // its file name goes either way.
+    Ok(running.with_file_name(name))
+}
+
 /// What `program` prints on stdout, run with `args` and `LC_ALL=C` within
 /// `timeout` and 4 MiB. Past the time it is killed and reaped.
 ///

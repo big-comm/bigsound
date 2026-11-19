@@ -8,11 +8,11 @@ PipeWire handles capture/playback clock differences and the audio delay.
 from __future__ import annotations
 
 import ctypes
-import os
 import shutil
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 
 def _die_with_parent() -> None:
@@ -26,36 +26,15 @@ def _die_with_parent() -> None:
 
 def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    loader = shutil.which("biglinux-microphone-pwloader")
+    host = shutil.which("pipewire")
     pw_cat = shutil.which("pw-cat")
-    if loader is None or pw_cat is None:
-        print("biglinux-microphone-pwloader or pw-cat not found", file=sys.stderr)
+    if host is None or pw_cat is None:
+        print("pipewire or pw-cat not found", file=sys.stderr)
         return 1
 
-    # The built-in delay starts with silence; target.delay.sec in PipeWire
-    # 1.6.8 reads uninitialised history during startup. Keep spare capacity
-    # beyond the requested delay so vectorised blocks cannot overlap the read head.
-    args = b"""{
-        audio.rate = 48000
-        audio.position = [ MONO ]
-        filter.graph = {
-            nodes = [ {
-                type = builtin name = delay label = delay
-                config = { max-delay = 4.0 }
-                control = { "Delay (s)" = 2.0 }
-            } ]
-        }
-        capture.props = {
-            node.name = biglinux-mic-monitor-capture
-            media.class = Stream/Input/Audio
-            node.latency = 1024/48000
-        }
-        playback.props = {
-            node.name = biglinux-mic-monitor
-            media.class = Stream/Output/Audio
-            node.latency = 1024/48000
-        }
-    }"""
+    # A PipeWire client of its own, as pipewire-filter-chain.service runs one,
+    # hosting the delay of monitor.conf beside this file.
+    config = Path(__file__).with_name("monitor.conf")
     # The echo canceller and the microphone filter capture their sources
     # passively, so the microphone runs only while a reader without a driver of
     # its own pulls on it: an application recording, or the home page's meter.
@@ -75,14 +54,11 @@ def main() -> int:
         "-",
     ]
     children: list[subprocess.Popen] = []
-    descriptor = os.memfd_create("biglinux-mic-monitor")
-    os.write(descriptor, args)
     try:
         # This standalone process has one thread, making preexec_fn safe here.
         children.append(
             subprocess.Popen(
-                [loader, "libpipewire-module-filter-chain", f"/proc/self/fd/{descriptor}"],
-                pass_fds=(descriptor,),
+                [host, "-c", str(config)],
                 preexec_fn=_die_with_parent,  # noqa: PLW1509
             )
         )
@@ -96,8 +72,6 @@ def main() -> int:
     except OSError:
         _stop(children)
         raise
-    finally:
-        os.close(descriptor)
     try:
         return children[0].wait()
     finally:
