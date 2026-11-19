@@ -328,6 +328,10 @@ pub struct Capturing {
     /// The label of a failed plugin that keeps the `voice` graph out.
     #[serde(default)]
     pub fault: Option<String>,
+    /// The echo canceller's converter holds the `voice` graph, after the
+    /// echo is taken out.
+    #[serde(default)]
+    pub canceller: bool,
 }
 
 impl Capturing {

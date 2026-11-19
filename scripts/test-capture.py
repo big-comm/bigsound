@@ -539,7 +539,7 @@ def check_canceller(s):
     assert s.controls(CANCELLER)[SNR_GATE] == -20, s.controls(CANCELLER)
     wait_for(lambda: s.node_state(MONO_MIC) == 'running' and not any(
         c.startswith('voice:') for c in s.controls(MONO_MIC)), 'no graph in the captured microphone')
-    assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3'}, s.capturing()
+    assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3', 'canceller': True}, s.capturing()
     assert s.controls(STEREO_MIC).get(SNR_GATE) == -10, 'another microphone keeps its own graph and gate'
     wait_for(lambda: links_into(s, CANCELLER_CAPTURE) == {MONO_MIC}, 'the canceller recording the microphone')
     wait_for(lambda: links_into(s, CANCELLER_REFERENCE) == {CARD_SINK}, "the reference on the output's monitor")

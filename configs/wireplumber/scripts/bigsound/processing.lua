@@ -110,7 +110,10 @@
 -- has no such entry while the switch is off:
 --
 --   capturing = { "<key>": { "graph": "voice" | "original",
---                            "model": <model>, "fault": <label> }, ... }
+--                            "model": <model>, "fault": <label>,
+--                            "canceller": true }, ... }
+--
+-- where "canceller" says the echo canceller's converter holds the graph.
 --
 -- The script hosts the echo canceller, libpipewire-module-echo-cancel
 -- loaded inside WirePlumber with the "bigsound.echo-cancel" section's
@@ -987,8 +990,10 @@ local function publish_capturing (source)
     local microphones = {}
     for serial, node in pairs (nodes) do
       if node.microphone then
-        local now = held [holder_of (serial)]
-        microphones [node.key] = now and { graph = VOICE, model = now.graph }
+        local holder = holder_of (serial)
+        local now = held [holder]
+        microphones [node.key] = now and { graph = VOICE, model = now.graph,
+                                           canceller = holder ~= serial or nil }
             or { graph = ORIGINAL, fault = refused [serial] }
       end
     end
