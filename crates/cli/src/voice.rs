@@ -19,12 +19,10 @@ use bigsound_core::voice::{self, Readiness};
 pub fn run(cmd: VoiceCmd) -> Result<()> {
     match cmd {
         VoiceCmd::Status => print_voice(&connect()?, &Files::read()?),
-        VoiceCmd::Remember { program } => connect()?.change(|files, _, _| {
-            change::remember_voice_program(files, &program, true)
-        })?,
-        VoiceCmd::Forget { program } => connect()?.change(|files, _, _| {
-            change::remember_voice_program(files, &program, false)
-        })?,
+        VoiceCmd::Remember { program } => connect()?
+            .change(|files, _, _| change::remember_voice_program(files, &program, true))?,
+        VoiceCmd::Forget { program } => connect()?
+            .change(|files, _, _| change::remember_voice_program(files, &program, false))?,
         VoiceCmd::Set { name, value } => voice::set_setting(&name, &value)?,
     }
     Ok(())
@@ -39,7 +37,8 @@ fn print_voice(sound: &Sound, files: &Files) {
         .collect();
     streams.sort_by_key(|(serial, _, _)| *serial);
     let cleaned = |node| voice::cleaned(node, sound.runtime_entries(), devices);
-    let chosen = !files.voice_programs.is_empty() || streams.iter().any(|(_, _, node)| cleaned(node));
+    let chosen =
+        !files.voice_programs.is_empty() || streams.iter().any(|(_, _, node)| cleaned(node));
     let shown = shown(&voice::readiness(graph, chosen));
     println!("filter: {shown}");
     if let Some(settings) = devices.and_then(VoiceFilter::told) {

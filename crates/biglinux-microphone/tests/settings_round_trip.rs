@@ -155,7 +155,10 @@ fn legacy_output_fields_keep_valid_output_settings() {
     let bytes = br#"{"output_filter":{"requested":true,"routed_apps":["Fixture"],"channel_mode":"stereo"}}"#;
     std::fs::write(&path, bytes).unwrap();
     let settings = AppSettings::load_from_strict(&path).unwrap();
-    assert_eq!(settings.output_filter.channel_mode, OutputChannelMode::Stereo);
+    assert_eq!(
+        settings.output_filter.channel_mode,
+        OutputChannelMode::Stereo
+    );
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
 }
 

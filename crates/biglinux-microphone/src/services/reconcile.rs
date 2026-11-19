@@ -66,9 +66,7 @@ fn status_from_graph(
         .and_then(|told| told.model.as_deref())
         .and_then(NoiseModel::parse)
         .map(u8::from);
-    let hosted = |told: &Hosted| {
-        serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault })
-    };
+    let hosted = |told: &Hosted| serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault });
     serde_json::json!({
         "settings": settings,
         "mic_enabled": capture::filter_wanted(&runtime),
@@ -267,10 +265,15 @@ mod tests {
                 told.insert(CLEANING.to_owned(), cleaning.to_string());
             }
             let status = status_from_graph(&settings, Some(&graph), Some(&told));
-            (status["output_enabled"].clone(), status["output_running"].clone())
+            (
+                status["output_enabled"].clone(),
+                status["output_running"].clone(),
+            )
         };
         let shown = |loaded: bool, reason: &str| {
-            status(Some(serde_json::json!({"loaded": loaded, "reason": reason})))
+            status(Some(
+                serde_json::json!({"loaded": loaded, "reason": reason}),
+            ))
         };
         assert_eq!(shown(true, "chosen"), (true.into(), true.into()));
         assert_eq!(shown(false, "none"), (false.into(), false.into()));

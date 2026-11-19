@@ -20,8 +20,8 @@ use bigsound_core::metadata::{VoiceFilter, DEVICES};
 use bigsound_core::state::State;
 use bigsound_core::voice::{self, readiness, Readiness};
 use cover::Covers;
-use gtk::prelude::*;
 use gtk::glib;
+use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use program::{device_naming, Program};
@@ -141,7 +141,6 @@ fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section>
     }
     sections
 }
-
 
 /// The filter models, as the microphone app names them, and what they are
 /// called here: Econômica, Máxima.
@@ -591,7 +590,11 @@ impl Programs {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            let readiness = page.voice_shown.borrow().as_ref().map(|(r, _, _)| r.clone());
+            let readiness = page
+                .voice_shown
+                .borrow()
+                .as_ref()
+                .map(|(r, _, _)| r.clone());
             match readiness {
                 Some(Readiness::Fault(_)) => {
                     crate::client::send(&page.client, banner, Command::ResetFaults);

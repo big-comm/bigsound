@@ -236,5 +236,4 @@ mod tests {
         }
         assert!(wants.join("biglinux-microphone-agc.service").is_symlink());
     }
-
 }

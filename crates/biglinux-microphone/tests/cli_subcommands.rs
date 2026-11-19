@@ -144,7 +144,14 @@ fn mic_conf_is_gone() {
 #[test]
 fn output_loader_commands_are_gone() {
     let dir = tempdir().unwrap();
-    for command in ["output-filter", "output-conf", "output-sink-conf", "reload", "live-update", "remove"] {
+    for command in [
+        "output-filter",
+        "output-conf",
+        "output-sink-conf",
+        "reload",
+        "live-update",
+        "remove",
+    ] {
         assert!(!run(&[command], dir.path()).status.success(), "{command}");
     }
 }
