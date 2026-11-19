@@ -1,0 +1,149 @@
+//! One microphone's own chain: the sections of the settings that make up
+//! the filters of a microphone's graph, which BigSound keeps for each
+//! microphone tuned apart (see [`bigsound_core::microphone_chains`]). The
+//! rest of the settings, echo cancellation and the master switch among
+//! them, stay the app's for every microphone.
+
+use bigsound_core::microphone_chains::{Chain, ChainView};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    AppSettings, CompressorConfig, EqualizerConfig, GATE_INTENSITY_MAX, GateConfig, HpfConfig,
+    NoiseReductionConfig,
+};
+
+/// The chain's sections, as the settings name them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MicrophoneChain {
+    pub noise_reduction: NoiseReductionConfig,
+    pub gate: GateConfig,
+    pub compressor: CompressorConfig,
+    pub hpf: HpfConfig,
+    pub equalizer: EqualizerConfig,
+}
+
+impl MicrophoneChain {
+    /// The chain `settings` hold.
+    #[must_use]
+    pub fn of(settings: &AppSettings) -> Self {
+        Self {
+            noise_reduction: settings.noise_reduction.clone(),
+            gate: settings.gate,
+            compressor: settings.compressor,
+            hpf: settings.hpf.clone(),
+            equalizer: settings.equalizer.clone(),
+        }
+    }
+
+    /// `settings` with this chain in place of theirs.
+    #[must_use]
+    pub fn over(&self, settings: &AppSettings) -> AppSettings {
+        AppSettings {
+            noise_reduction: self.noise_reduction.clone(),
+            gate: self.gate,
+            compressor: self.compressor,
+            hpf: self.hpf.clone(),
+            equalizer: self.equalizer.clone(),
+            ..settings.clone()
+        }
+    }
+
+    /// The chain BigSound keeps, read as the settings file is.
+    ///
+    /// # Errors
+    ///
+    /// When a section holds a value of the wrong type.
+    pub fn parse(chain: &Chain) -> Result<Self, String> {
+        let mut parsed: Self = serde_json::from_value(serde_json::Value::Object(chain.clone()))
+            .map_err(|e| e.to_string())?;
+        parsed.equalizer.normalize();
+        Ok(parsed)
+    }
+
+    /// The chain as BigSound keeps it.
+    #[must_use]
+    pub fn to_chain(&self) -> Chain {
+        match serde_json::to_value(self) {
+            Ok(serde_json::Value::Object(chain)) => chain,
+            _ => unreachable!("a struct of sections serializes to an object"),
+        }
+    }
+
+    /// The chain in the words and values the command line's `set` takes.
+    #[must_use]
+    pub fn view(&self, own: bool) -> ChainView {
+        let percent = |part: f32| (part.clamp(0.0, 1.0) * 100.0).round() as u8;
+        let gate =
+            f32::from(self.gate.intensity.min(GATE_INTENSITY_MAX)) / f32::from(GATE_INTENSITY_MAX);
+        ChainView {
+            own,
+            denoiser: self.noise_reduction.enabled,
+            model: self.noise_reduction.model.word().to_owned(),
+            mic_intensity: percent(self.noise_reduction.strength),
+            gate: self.gate.enabled,
+            gate_intensity: percent(gate),
+            hpf: self.hpf.enabled,
+            compressor: self.compressor.enabled,
+            compressor_intensity: percent(self.compressor.intensity),
+            mic_equalizer: self.equalizer.enabled,
+            mic_eq_preset: self.equalizer.preset.clone(),
+            mic_eq_bands: self.equalizer.effective_bands(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn chain_round_trips_and_overrides_only_its_sections() {
+        let mut settings = AppSettings::default();
+        settings.gate.enabled = true;
+        settings.equalizer.bands[3] = 4.0;
+        let chain = MicrophoneChain::of(&settings);
+        assert_eq!(MicrophoneChain::parse(&chain.to_chain()).unwrap(), chain);
+
+        let mut global = AppSettings {
+            mic_bypass: true,
+            ..AppSettings::default()
+        };
+        global.echo_cancel.mode = crate::config::EchoMode::Always;
+        let over = chain.over(&global);
+        assert!(over.gate.enabled && over.mic_bypass);
+        assert_eq!(over.echo_cancel.mode, crate::config::EchoMode::Always);
+        assert_eq!(over.equalizer.bands[3], 4.0);
+    }
+
+    #[test]
+    fn parse_refuses_wrong_types_and_fills_missing() {
+        let chain = |value: serde_json::Value| value.as_object().unwrap().clone();
+        assert!(MicrophoneChain::parse(&chain(json!({ "gate": { "enabled": "yes" } }))).is_err());
+        let partial =
+            MicrophoneChain::parse(&chain(json!({ "hpf": { "enabled": true } }))).unwrap();
+        assert!(partial.hpf.enabled);
+        assert_eq!(partial.gate, GateConfig::default());
+        let short =
+            MicrophoneChain::parse(&chain(json!({ "equalizer": { "bands": [1] } }))).unwrap();
+        assert_eq!(short.equalizer.bands.len(), crate::config::EQ_BAND_COUNT);
+    }
+
+    /// The view's percentages are what `set` took: the gate's 0..50 scale
+    /// at 25 reads 50, strength 0.4 reads 40.
+    #[test]
+    fn view_reads_in_set_words() {
+        let mut chain = MicrophoneChain::default();
+        chain.gate.intensity = 25;
+        chain.noise_reduction.strength = 0.4;
+        chain.noise_reduction.model = crate::config::NoiseModel::Dpdfnet;
+        let view = chain.view(true);
+        assert!(view.own);
+        assert_eq!(
+            (view.gate_intensity, view.mic_intensity, view.model.as_str()),
+            (50, 40, "dpdfnet")
+        );
+        assert_eq!(view.mic_eq_bands.len(), crate::config::EQ_BAND_COUNT);
+    }
+}

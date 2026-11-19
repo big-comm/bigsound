@@ -11,15 +11,18 @@
 //! | `toggle-mic`   | Flip the master noise-reduction toggle and re-apply |
 //! | `set`          | Set one named setting to a given value and re-apply |
 //! | `get`          | Print one output filter setting in the words `set` takes |
+//! | `microphone`   | Show, render, set or reset one microphone's own chain |
 //! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
 
 use std::process::ExitCode;
 
-use biglinux_microphone::config::AppSettings;
+use biglinux_microphone::config::{AppSettings, MicrophoneChain};
 use biglinux_microphone::pipeline;
+use biglinux_microphone::services::mirror;
 use biglinux_microphone::services::pipewire::{
     AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
 };
+use bigsound_core::microphone_chains as chain;
 
 /// Subcommand parsed from `argv[1]`. Keeping the dispatch in an enum
 /// (rather than a 16-arm string match) lets `clippy::match_same_arms`
@@ -40,6 +43,7 @@ enum Cmd {
     ToggleMic,
     Set,
     Get,
+    Microphone,
     Status,
     Doctor,
     Repair,
@@ -91,13 +95,13 @@ impl Key {
     fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "mic" => Self::Mic,
-            "denoiser" => Self::Denoiser,
+            chain::DENOISER => Self::Denoiser,
             "silence-gate" => Self::SilenceGate,
             "silence-curve" => Self::SilenceCurve,
             "dfn-post-filter" => Self::DfnPostFilter,
             "dfn-snr-gate" => Self::DfnSnrGate,
             "dfn-startup-mute" => Self::DfnStartupMute,
-            "mic-intensity" => Self::MicIntensity,
+            chain::INTENSITY => Self::MicIntensity,
             "voice-gate" => Self::VoiceGate,
             "voice-gate-depth" => Self::VoiceGateDepth,
             "voice-sensitivity" => Self::VoiceSensitivity,
@@ -112,18 +116,37 @@ impl Key {
             "output-filter-notice" => Self::OutputFilterNotice,
             "output-voices" => Self::OutputVoices,
             "equalizer" => Self::Equalizer,
-            "model" => Self::Model,
-            "hpf" => Self::Hpf,
-            "gate" => Self::Gate,
-            "gate-intensity" => Self::GateIntensity,
-            "compressor" => Self::Compressor,
-            "compressor-intensity" => Self::CompressorIntensity,
-            "mic-equalizer" => Self::MicEqualizer,
-            "mic-eq-preset" => Self::MicEqPreset,
-            "mic-eq-bands" => Self::MicEqBands,
+            chain::MODEL => Self::Model,
+            chain::HIGH_PASS => Self::Hpf,
+            chain::GATE => Self::Gate,
+            chain::GATE_INTENSITY => Self::GateIntensity,
+            chain::COMPRESSOR => Self::Compressor,
+            chain::COMPRESSOR_INTENSITY => Self::CompressorIntensity,
+            chain::EQUALIZER => Self::MicEqualizer,
+            chain::EQUALIZER_PRESET => Self::MicEqPreset,
+            chain::EQUALIZER_BANDS => Self::MicEqBands,
             "eq-preset" => Self::EqualizerPreset,
             _ => return None,
         })
+    }
+
+    /// Whether the key sets a section of a microphone's own chain (see
+    /// [`MicrophoneChain`]), and nothing else.
+    fn of_chain(self) -> bool {
+        matches!(
+            self,
+            Self::Denoiser
+                | Self::Model
+                | Self::MicIntensity
+                | Self::Gate
+                | Self::GateIntensity
+                | Self::Hpf
+                | Self::Compressor
+                | Self::CompressorIntensity
+                | Self::MicEqualizer
+                | Self::MicEqPreset
+                | Self::MicEqBands
+        )
     }
 
     const NAMES: &'static str = "mic, denoiser, silence-gate, silence-curve, dfn-post-filter, dfn-snr-gate, dfn-startup-mute, mic-intensity, voice-gate, voice-gate-depth, voice-sensitivity, echo, echo-async-delay, echo-track-delay, echo-hb-guard, echo-reference-bypass, output-model, output-intensity, output-channels, output-filter-notice, output-voices, \
@@ -149,6 +172,7 @@ impl Cmd {
             "toggle-mic" => Self::ToggleMic,
             "set" => Self::Set,
             "get" => Self::Get,
+            "microphone" => Self::Microphone,
             "status" => Self::Status,
             "doctor" => Self::Doctor,
             "models" => Self::Models,
@@ -178,6 +202,7 @@ impl Cmd {
             Self::ToggleMic => published(toggle_mic()),
             Self::Set => published(set_one(args.next(), args.next())),
             Self::Get => get_one(args.next()),
+            Self::Microphone => microphone(args.next(), args.collect()),
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
             Self::Repair => repair(),
@@ -313,6 +338,23 @@ COMMANDS:
                     the switch also turns BigSound's voice filter off
     get output-model|output-intensity|output-channels
                     Print one output filter setting in the words set takes
+    microphone show <key>...
+                    Print, as one JSON object by key, the chain each
+                    microphone plays in the words set takes, and whether
+                    it is its own (own) or follows these settings. <key> is
+                    the one BigSound's WirePlumber script gives it:
+                    <node.name>::<active port>, or the node.name alone
+    microphone render <key> [<setting> <value>]...
+                    Print the capture entry the microphone would play with
+                    the settings changed, changing nothing
+    microphone set <key> <setting> <value> [<setting> <value>]...
+                    Change the microphone's own chain, starting from these
+                    settings when it has none, and apply. Settings: denoiser,
+                    model, mic-intensity, gate, gate-intensity, hpf,
+                    compressor, compressor-intensity, mic-equalizer,
+                    mic-eq-preset, mic-eq-bands, as set takes them
+    microphone reset <key>
+                    The microphone follows these settings again
     set <key> <value>
                     Set one named setting and apply. On/off keys: mic,
                     denoiser, silence-gate, echo, output-voices, equalizer.
@@ -687,6 +729,19 @@ fn set_one(key: Option<String>, value: Option<String>) -> ExitCode {
         Ok(settings) => settings,
         Err(error) => return exit_with_error(&error.to_string()),
     };
+    if let Err(code) = set_key(key, &name, &value, &mut settings) {
+        return code;
+    }
+
+    if let Err(error) = apply_settings(&mut settings) {
+        return exit_with_error(&format!("set {name}: {error}"));
+    }
+    println!("set {name} = {value}");
+    ExitCode::SUCCESS
+}
+
+/// Set `key`, named `name`, to `value` on `settings`; the error said.
+fn set_key(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Result<(), ExitCode> {
     // Every key belongs to exactly one group. They are asked in order, and the
     // first one that recognises the key owns it.
     const GROUPS: [fn(Key, &str, &str, &mut AppSettings) -> Set; 5] = [
@@ -696,28 +751,111 @@ fn set_one(key: Option<String>, value: Option<String>) -> ExitCode {
         set_mic_effects,
         set_mic_equalizer,
     ];
-    let mut applied = false;
     for group in GROUPS {
-        match group(key, &name, &value, &mut settings) {
+        match group(key, name, value, settings) {
             Set::Other => {}
-            Set::Rejected(code) => return code,
-            Set::Applied => {
-                applied = true;
-                break;
-            }
+            Set::Rejected(code) => return Err(code),
+            Set::Applied => return Ok(()),
         }
     }
-    if !applied {
-        return exit_with_error(&format!(
-            "set {name}: no writer for this key; this is a bug"
-        ));
-    }
+    Err(exit_with_error(&format!(
+        "set {name}: no writer for this key; this is a bug"
+    )))
+}
 
-    if let Err(error) = apply_settings(&mut settings) {
-        return exit_with_error(&format!("set {name}: {error}"));
+/// `microphone show|render|set|reset`: one microphone's own chain, kept in
+/// BigSound's files.
+fn microphone(verb: Option<String>, args: Vec<String>) -> ExitCode {
+    let usage = "microphone: show <key>..., render <key> [<setting> <value>]..., \
+                 set <key> <setting> <value>..., reset <key>";
+    let Some((key, pairs)) = args.split_first() else {
+        return exit_with_error(usage);
+    };
+    let result = match verb.as_deref() {
+        Some("show") => return show_chains(&args),
+        Some("reset") if pairs.is_empty() => mirror::reset_chain(key),
+        Some(verb @ ("render" | "set")) => {
+            let sets = match chain_sets(pairs) {
+                Ok(sets) => sets,
+                Err(code) => return code,
+            };
+            if verb == "set" && sets.is_empty() {
+                return exit_with_error(usage);
+            }
+            let change = |settings: &mut AppSettings| {
+                for (key, name, value) in &sets {
+                    set_key(*key, name, value, settings)
+                        .map_err(|_| format!("set {name} {value}"))?;
+                }
+                Ok(())
+            };
+            if verb == "set" {
+                mirror::change_chain(key, change)
+            } else {
+                mirror::changed_settings(key, change).map(|(settings, _)| {
+                    println!("{}", pipeline::capture::every_microphone(&settings));
+                })
+            }
+        }
+        _ => return exit_with_error(usage),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => exit_with_error(&format!("microphone {key}: {error}")),
     }
-    println!("set {name} = {value}");
-    ExitCode::SUCCESS
+}
+
+/// The `<setting> <value>` pairs of `pairs`, each a key of a microphone's
+/// chain, checked on default settings so a change makes them all or none.
+fn chain_sets(pairs: &[String]) -> Result<Vec<(Key, &str, &str)>, ExitCode> {
+    let mut sets = Vec::new();
+    let mut scratch = AppSettings::default();
+    for pair in pairs.chunks(2) {
+        let [name, value] = pair else {
+            return Err(exit_with_error(&format!(
+                "microphone: {} has no value",
+                pair[0]
+            )));
+        };
+        let key = Key::parse(name)
+            .filter(|key| key.of_chain())
+            .ok_or_else(|| {
+                exit_with_error(&format!(
+                    "microphone: `{name}` is no setting of a microphone's chain"
+                ))
+            })?;
+        set_key(key, name, value, &mut scratch)?;
+        sets.push((key, name.as_str(), value.as_str()));
+    }
+    Ok(sets)
+}
+
+/// Print the chain each microphone of `keys` plays, by key.
+fn show_chains(keys: &[String]) -> ExitCode {
+    let settings = match AppSettings::load_strict() {
+        Ok(settings) => settings,
+        Err(error) => return exit_with_error(&error.to_string()),
+    };
+    let files = match bigsound_core::state_files::Files::read() {
+        Ok(files) => files,
+        Err(error) => return exit_with_error(&error.to_string()),
+    };
+    let mut shown = std::collections::BTreeMap::new();
+    for key in keys {
+        match mirror::microphone_settings(&settings, &files.microphone_chains, key) {
+            Ok((played, own)) => {
+                shown.insert(key, MicrophoneChain::of(&played).view(own));
+            }
+            Err(error) => return exit_with_error(&error.to_string()),
+        }
+    }
+    match serde_json::to_string(&shown) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => exit_with_error(&format!("serialise the chains: {e}")),
+    }
 }
 
 fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {

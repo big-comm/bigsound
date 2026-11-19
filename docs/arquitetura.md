@@ -374,8 +374,24 @@ as duas nunca ficam presas juntas, e as configurações são lidas de novo sob
 a trava do BigSound, de modo que quem publica por último leu o arquivo mais
 novo. O `bigsound sync` as publica de novo a cada início do WirePlumber. O
 `biglinux-microphone` depende do `bigsound-core`, que nunca depende dele de
-volta; o `bigsound-cli` chega ao renderizador por ele. Por enquanto todo
-microfone recebe as configurações globais, na entrada `capture`.
+volta; o `bigsound-cli` chega ao renderizador por ele.
+
+Um microfone pode ter a sua própria cadeia: filtro de ruído, modelo,
+intensidade, porta, passa-altas, equalizador e compressor; o cancelamento
+de eco e a chave geral continuam do app. O `microphone-chains.json` em
+`~/.config/bigsound` guarda, pela chave do microfone, a cadeia inteira de
+cada um que a tem, nas seções do `settings.json`; um microfone sem ela segue
+o app. O arquivo é do BigSound (versão, trava, troca atômica), e o
+conteúdo, do app do microfone, que monta uma entrada `capture.<chave>` por
+cadeia guardada e apaga as outras, ligados ou não os microfones. Quem muda
+uma cadeia é o `biglinux-microphone-cli microphone set <chave> <ajuste>
+<valor>...`, que parte das configurações do app quando o microfone ainda
+segue o app, e `microphone reset <chave>` volta ao app; os dois gravam o
+arquivo e publicam sob a trava do BigSound. `microphone show` diz cada
+cadeia nas palavras do `set`, e `microphone render` imprime a entrada que um
+ajuste daria, sem gravar nada: a janela do BigSound a publica a cada passo
+de um controle arrastado e grava quando ele para. Uma mudança no app refaz
+a entrada `capture` e deixa as próprias como estão.
 
 Sem `settings.json`, as configurações padrão valem: o filtro DFN3 liga em
 todo microfone, também para quem nunca teve o pacote do filtro. Com a
