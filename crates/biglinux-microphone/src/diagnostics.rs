@@ -33,7 +33,7 @@ fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline;
 use crate::services::pipewire::has_capture_consumer;
-use bigsound_core::metadata::{CANCELLER, CLEANING, Hosted};
+use bigsound_core::metadata::{CANCELLER, CLEANING, ECHO_CANCEL, Hosted, VOICE_FILTER};
 
 const EC_NODE_TAG: &str = "\"echo-cancel-source\"";
 const WP_PACKAGED_LUA: &str = "/usr/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua";
@@ -117,10 +117,15 @@ fn check_runtime_daemons(report: &mut Report) {
     );
 }
 
-/// Judge the module BigSound's WirePlumber script hosts as `name` by what
-/// it tells in `key`: a fault or a failed load fails, anything else left
-/// out is no failure. Whether it is loaded, when what it tells reads.
-fn check_hosted(report: &mut Report, key: &str, name: &str, module: &str) -> Option<bool> {
+/// Judge `module`, which BigSound's WirePlumber script hosts as `name` for
+/// the mirror's `request`, by what it tells in `key`: a fault or a failed
+/// load fails, anything else left out is no failure. Whether it is loaded,
+/// when what it tells reads.
+fn check_hosted(
+    report: &mut Report,
+    key: &str,
+    (name, request, module): (&str, &str, &str),
+) -> Option<bool> {
     let told = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
         .ok()
         .flatten()
@@ -147,7 +152,7 @@ fn check_hosted(report: &mut Report, key: &str, name: &str, module: &str) -> Opt
             false,
             &format!("WirePlumber could not load {module}: journalctl --user -u wireplumber"),
         ),
-        (false, reason) => println!("[skip] {name}: not loaded ({reason})"),
+        (false, reason) => println!("[skip] {request}: not loaded ({reason})"),
         (true, _) => {}
     }
     Some(told.loaded)
@@ -156,8 +161,12 @@ fn check_hosted(report: &mut Report, key: &str, name: &str, module: &str) -> Opt
 /// Judge the canceller by what BigSound's WirePlumber script tells in
 /// `canceller`: left out by the mode or the output is no failure.
 fn check_echo_cancel(report: &mut Report) {
-    let module = "libpipewire-module-echo-cancel";
-    if check_hosted(report, CANCELLER, "echo canceller", module) == Some(true) {
+    let module = (
+        "echo canceller",
+        ECHO_CANCEL,
+        "libpipewire-module-echo-cancel",
+    );
+    if check_hosted(report, CANCELLER, module) == Some(true) {
         check_loaded_canceller(report);
     }
 }
@@ -165,8 +174,12 @@ fn check_echo_cancel(report: &mut Report) {
 /// Judge the Voz filter by what BigSound's WirePlumber script tells in
 /// `cleaning`: nothing chosen or the switch off is no failure.
 fn check_voice_filter(report: &mut Report) {
-    let module = "libpipewire-module-filter-chain";
-    check_hosted(report, CLEANING, "Voz filter", module);
+    let module = (
+        "Voz filter",
+        VOICE_FILTER,
+        "libpipewire-module-filter-chain",
+    );
+    check_hosted(report, CLEANING, module);
 }
 
 fn check_loaded_canceller(report: &mut Report) {
