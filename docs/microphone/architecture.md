@@ -64,7 +64,7 @@ Latency reports are planning estimates, not end-to-end measurements. Native DFN3
 
 The backend integrates with the existing PipeWire daemon rather than launching a second audio server. BigSound's WirePlumber script hosts the microphone's graphs, the echo canceller and the voice filter from the settings this package publishes; WirePlumber policy is responsible for routing.
 
-The voice filter is BigSound's: its WirePlumber script makes a sink, `output-biglinux`, that chosen programs and browser tabs play into, and loads a filter-chain behind it that reads the sink's monitor and plays on the default device, while BigSound sends a program through it and the master switch is on. `pipeline::voice_filter` renders the output filter's settings into the `voice-filter` key of the mirror. A new model, channel mode or control reloads the chain while the sink keeps its streams, and a WirePlumber hook keeps the sink from becoming the default.
+The voice filter is BigSound's: its WirePlumber script makes a sink, `output-biglinux`, that chosen programs and browser tabs play into, and loads a filter-chain behind it that reads the sink's monitor and plays on the default device, while BigSound sends a program through it, whatever the microphone's switch says. `pipeline::voice_filter` renders the output filter's settings into the `voice-filter` key of the mirror. A new model, channel mode or control reloads the chain while the sink keeps its streams, and a WirePlumber hook keeps the sink from becoming the default.
 
 Model/plugin availability is runtime-dependent. A settings value naming a model is not proof that its plugin loaded successfully; diagnostics and graph observation are separate concerns.
 
