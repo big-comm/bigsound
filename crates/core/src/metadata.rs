@@ -211,8 +211,8 @@ fn voice_writes(
 }
 
 /// The writes that bring `written`, the subject-0 entries of [`DEVICES`],
-/// in line with `files`, in this order: the entry of every device they
-/// remember and what the person said of each output (see [`entry_writes`]),
+/// in line with `files`, in this order: `extra`, the writes of keys no file
+/// of BigSound renders itself, the entry of every device they remember and what the person said of each output (see [`entry_writes`]),
 /// the programs Voz remembers (see [`crate::voice`]), then [`ENABLED`],
 /// before which a device in Som original never gets the chain, then, when
 /// `files` changed (see [`Files::changed`]) or any of these writes is due,
@@ -222,12 +222,14 @@ fn voice_writes(
 /// the lock (see [`crate::state_files::write`]).
 pub fn mirror_writes(
     written: &BTreeMap<String, String>,
+    extra: Vec<(String, Option<String>)>,
     files: &Files,
     profiles: &HashMap<String, Profile>,
     playable: impl Fn(&HeadModel) -> HeadModel,
 ) -> Vec<(String, Option<String>)> {
     let devices = remembered_entries(files, profiles, &playable);
-    let mut writes = entry_writes(written, devices, &files.adjustments);
+    let mut writes = extra;
+    writes.extend(entry_writes(written, devices, &files.adjustments));
     writes.extend(voice_writes(written, &files.voice_programs));
     let enabled = files.enabled.to_string();
     if written.get(ENABLED) != Some(&enabled) {
@@ -309,6 +311,11 @@ pub const EVERY_MICROPHONE: &str = "capture";
 /// as [`entry_key`] has it: the same object as [`EVERY_MICROPHONE`].
 pub const MICROPHONE_PREFIX: &str = "capture.";
 
+/// The [`DEVICES`] entry of microphone `key`.
+pub fn microphone_key(key: &str) -> String {
+    format!("{MICROPHONE_PREFIX}{key}")
+}
+
 /// The [`METADATA`] entry where `processing.lua` tells what each ALSA
 /// microphone's converter holds, by its key (see [`Capturing`]); absent
 /// while the [`MICROPHONE_SWITCH`] is off.
@@ -326,6 +333,10 @@ pub struct Capturing {
     /// The label of a failed plugin that keeps the `voice` graph out.
     #[serde(default)]
     pub fault: Option<String>,
+    /// The echo canceller's converter holds the `voice` graph, after the
+    /// echo is taken out.
+    #[serde(default)]
+    pub canceller: bool,
 }
 
 impl Capturing {
@@ -336,6 +347,19 @@ impl Capturing {
             .get(CAPTURING)
             .and_then(|text| serde_json::from_str(text).ok())
             .unwrap_or_default()
+    }
+
+    /// The key and what `capturing` tells of the microphone whose
+    /// `node.name` is `name`, keyed by its name alone or by its name and
+    /// Route.
+    pub fn of<'a>(
+        capturing: &'a BTreeMap<String, Self>,
+        name: &str,
+    ) -> Option<(&'a String, &'a Self)> {
+        capturing.iter().find(|(key, _)| {
+            key.strip_prefix(name)
+                .is_some_and(|route| route.is_empty() || route.starts_with("::"))
+        })
     }
 }
 
@@ -559,7 +583,7 @@ mod tests {
             ("device.alsa_output.gone", r#"{"graph":"original"}"#),
         ]);
         let files = Files::changed_to((true, Adjustments::default()), (false, adjustments.clone()));
-        let writes = mirror_writes(&written, &files, &profiles, Clone::clone);
+        let writes = mirror_writes(&written, Vec::new(), &files, &profiles, Clone::clone);
         let wanted = [
             (
                 "device.alsa_output.a::[Out] Speaker",
@@ -574,7 +598,7 @@ mod tests {
         publish(&mut written, writes);
         let unchanged = Files::changed_to((false, adjustments.clone()), (false, adjustments));
         assert_eq!(
-            mirror_writes(&written, &unchanged, &profiles, Clone::clone),
+            mirror_writes(&written, Vec::new(), &unchanged, &profiles, Clone::clone),
             []
         );
         // The same files rendered again into a mirror that lost an entry, or
@@ -589,7 +613,7 @@ mod tests {
         ]
         .map(|(key, value)| (key.to_string(), value));
         assert_eq!(
-            mirror_writes(&written, &unchanged, &profiles, Clone::clone),
+            mirror_writes(&written, Vec::new(), &unchanged, &profiles, Clone::clone),
             wanted
         );
     }
@@ -611,7 +635,7 @@ mod tests {
             (true, Adjustments::default()),
         );
         files.voice_programs = ["firefox", "Web Content"].map(String::from).into();
-        let writes = mirror_writes(&written, &files, &profiles, Clone::clone);
+        let writes = mirror_writes(&written, Vec::new(), &files, &profiles, Clone::clone);
         let wanted = [
             ("voice.program.Web Content", Some("1".to_string())),
             ("voice.program.Old Player", None),

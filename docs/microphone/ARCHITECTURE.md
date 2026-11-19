@@ -30,7 +30,10 @@ transaction and does not by itself solve concurrent read-modify-write.
 `biglinux-microphone-cli set` saves a setting and applies it; the window and the
 applet both go through it. `biglinux-microphone.service` reconciles at each
 start of WirePlumber; it publishes the settings and starts or stops the level
-daemon. Failures propagate to callers.
+daemon. Failures propagate to callers. `biglinux-microphone-cli microphone
+show|render|set|reset <key>` reads and changes one microphone's own chain,
+which BigSound keeps in its `microphone-chains.json`; `pipeline::capture`
+renders a `capture.<key>` entry for each one kept.
 
 The microphone's filters run inside each microphone's converter, where
 BigSound's `processing.lua` loads them: `pipeline::capture` renders the

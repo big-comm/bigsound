@@ -10,7 +10,9 @@
 //! [`every_microphone`] renders for the default settings.
 //!
 //! The microphone app is the only writer of these keys, `capture.<key>`
-//! included: [`capture_writes`] removes every one it did not render.
+//! included: [`capture_writes`] renders one for each microphone with its
+//! own chain in BigSound's files (see [`MicrophoneChain`]), the app's other
+//! settings around it, and removes every other.
 //!
 //! Each setting maps onto a control of the graph:
 //!
@@ -28,11 +30,13 @@ use std::collections::BTreeMap;
 
 use bigsound_core::metadata::{
     ECHO_CANCEL, EVERY_MICROPHONE, MICROPHONE_PREFIX, MICROPHONE_SWITCH, ORIGINAL_GRAPH,
-    VOICE_FILTER,
+    VOICE_FILTER, microphone_key,
 };
 use serde_json::{Value, json};
 
-use crate::config::{AppSettings, CompressorConfig, EQ_BANDS_HZ, EchoMode, GainSafety, GateConfig};
+use crate::config::{
+    AppSettings, CompressorConfig, EQ_BANDS_HZ, EchoMode, GainSafety, GateConfig, MicrophoneChain,
+};
 
 /// The graph of BigSound's filters, in an entry's `graph`.
 pub const VOICE_GRAPH: &str = "voice";
@@ -159,31 +163,40 @@ pub fn echo_request(settings: &AppSettings) -> Value {
 }
 
 /// The writes that bring the microphones' keys of `written`, the mirror's
-/// entries now, in line with `settings`, each `(key, value)`, a `None`
-/// value removing the key: the switch on, [`every_microphone`],
-/// [`echo_request`], the Voz filter's [`super::voice_filter::request`], and
-/// no microphone's own entry.
+/// entries now, in line with `settings` and `chains`, each microphone's own
+/// by its key, each `(key, value)`, a `None` value removing the key: the
+/// switch on, [`every_microphone`], [`echo_request`], the Voz filter's
+/// [`super::voice_filter::request`], and the entry of each microphone of
+/// `chains` and of no other.
 #[must_use]
 pub fn capture_writes(
     written: &BTreeMap<String, String>,
     settings: &AppSettings,
+    chains: &BTreeMap<String, MicrophoneChain>,
 ) -> Vec<(String, Option<String>)> {
+    let mut wanted: Vec<(String, Value)> = vec![
+        (MICROPHONE_SWITCH.to_owned(), json!(1)),
+        (EVERY_MICROPHONE.to_owned(), every_microphone(settings)),
+        (ECHO_CANCEL.to_owned(), echo_request(settings)),
+        (
+            VOICE_FILTER.to_owned(),
+            super::voice_filter::request(settings),
+        ),
+    ];
+    for (key, chain) in chains {
+        wanted.push((microphone_key(key), every_microphone(&chain.over(settings))));
+    }
     let mut writes = Vec::new();
-    for (key, value) in [
-        (MICROPHONE_SWITCH, json!(1)),
-        (EVERY_MICROPHONE, every_microphone(settings)),
-        (ECHO_CANCEL, echo_request(settings)),
-        (VOICE_FILTER, super::voice_filter::request(settings)),
-    ] {
+    for (key, value) in &wanted {
         let current = written
             .get(key)
             .and_then(|text| serde_json::from_str::<Value>(text).ok());
-        if current.as_ref() != Some(&value) {
-            writes.push((key.to_owned(), Some(value.to_string())));
+        if current.as_ref() != Some(value) {
+            writes.push((key.clone(), Some(value.to_string())));
         }
     }
     for key in written.keys() {
-        if key.starts_with(MICROPHONE_PREFIX) {
+        if key.starts_with(MICROPHONE_PREFIX) && !wanted.iter().any(|(own, _)| own == key) {
             writes.push((key.clone(), None));
         }
     }

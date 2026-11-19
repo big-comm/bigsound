@@ -12,6 +12,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The microphone app's command line, which keeps the microphones' and the
+/// Voz filter's settings.
+pub const MICROPHONE_CLI: &str = "biglinux-microphone-cli";
+
 /// What a program may print on stdout: `pw-dump` of a busy graph fits.
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 /// What is kept of its stderr.

@@ -11,6 +11,7 @@ use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
     choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CLEANING, ORIGINAL_GRAPH,
 };
+use crate::microphone_chains::{self, ChainView};
 use crate::profiles::{changes_from, load_profiles, Profile, Target};
 use crate::state_files::Files;
 use crate::{faults, heads, Error};
@@ -32,6 +33,9 @@ pub struct Reading {
     sofas: Vec<heads::Sofa>,
     /// The head model the device in use's entry plays (see [`playable`]).
     played_model: Option<HeadModel>,
+    /// The chain of each microphone `runtime` tells of, or why it could not
+    /// be read; empty until [`Reading::read_chains`].
+    chains: Result<BTreeMap<String, ChainView>, String>,
 }
 
 impl Reading {
@@ -56,7 +60,20 @@ impl Reading {
                 .unwrap_or_default(),
             sofas: heads::list(),
             played_model,
+            chains: Ok(BTreeMap::new()),
         })
+    }
+
+    /// Read the chain of each microphone `processing.lua` tells of in
+    /// `capturing`, through the microphone app's command line (see
+    /// [`microphone_chains::show`]). Blocks.
+    pub fn read_chains(&mut self) {
+        let keys: Vec<String> = self
+            .runtime
+            .as_ref()
+            .map(|runtime| Capturing::told(runtime).into_keys().collect())
+            .unwrap_or_default();
+        self.chains = microphone_chains::show(&keys).map_err(|e| e.to_string());
     }
 
     /// What `processing.lua` tells of the default output; `None` while it
@@ -158,6 +175,11 @@ pub struct State {
     /// What each ALSA microphone's converter holds, by its key, while the
     /// `microphone` switch is on.
     pub microphones: BTreeMap<String, Capturing>,
+    /// Each microphone's chain by key, for the microphones of
+    /// `microphones`, once read (see [`Reading::read_chains`]).
+    pub chains: BTreeMap<String, ChainView>,
+    /// Why the chains could not be read.
+    pub chains_error: Option<String>,
     /// What `processing.lua` tells of the Voz filter; `None` before it
     /// tells.
     pub voice_filter: Option<Hosted>,
@@ -256,6 +278,8 @@ impl State {
                 .as_ref()
                 .map(Capturing::told)
                 .unwrap_or_default(),
+            chains: reading.chains.clone().unwrap_or_default(),
+            chains_error: reading.chains.clone().err(),
             voice_filter: reading
                 .runtime
                 .as_ref()

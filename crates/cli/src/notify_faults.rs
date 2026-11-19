@@ -205,7 +205,7 @@ fn mark(identity: Identity, labels: &[String], marked: &mut Vec<String>) {
         return;
     }
     let done = Sound::connect(identity).and_then(|mut sound| {
-        sound.change_mirror(|written| Ok(faults::mark_writes(written, &new)))
+        sound.change_mirror(|_, written| Ok(faults::mark_writes(written, &new)))
     });
     match done {
         Ok(()) => marked.extend(new),

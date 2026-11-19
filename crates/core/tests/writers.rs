@@ -146,6 +146,10 @@ fn killed_writer_leaves_valid_file() {
     let file = adjustments_file(&dir);
     for kill in 0..40u64 {
         let mut writer = child("role_writes_forever", &dir).spawn().unwrap();
+        // A loaded machine starts the writer late: kill it once it wrote.
+        while !file.exists() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         std::thread::sleep(Duration::from_millis(30 + kill * 7 % 50));
         writer.kill().unwrap();
         writer.wait().unwrap();

@@ -1,5 +1,5 @@
 use super::*;
-use crate::config::AppSettings;
+use crate::config::{AppSettings, MicrophoneChain};
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -174,17 +174,46 @@ fn renderer_refuses_unreadable_settings() {
     }
 }
 
+/// A chain kept as `json` reads.
+fn kept(json: Value) -> MicrophoneChain {
+    MicrophoneChain::parse(json.as_object().unwrap()).unwrap()
+}
+
+/// The entries of `written` once `writes` are made.
+fn applied(
+    mut written: BTreeMap<String, String>,
+    writes: Vec<(String, Option<String>)>,
+) -> BTreeMap<String, String> {
+    for (key, value) in writes {
+        match value {
+            Some(value) => written.insert(key, value),
+            None => written.remove(&key),
+        };
+    }
+    written
+}
+
+/// The microphones' own entries are those of the chains kept, no more:
+/// one written for a microphone without a chain goes, one with a chain is
+/// rendered whether or not its microphone is plugged in.
 #[test]
 fn writes_bring_mirror_in_line() {
     let settings = AppSettings::default();
-    let mut written = BTreeMap::from([
+    let written = BTreeMap::from([
         (
             "capture.alsa_input.usb::analog-input-mic".to_owned(),
             "{}".to_owned(),
         ),
         ("device.alsa_output.x".to_owned(), "{}".to_owned()),
     ]);
-    let writes = capture_writes(&written, &settings);
+    let chains = BTreeMap::from([
+        (
+            "alsa_input.pci::analog-input-internal-mic".to_owned(),
+            kept(json!({ "gate": { "enabled": true } })),
+        ),
+        ("alsa_input.absent".to_owned(), kept(json!({}))),
+    ]);
+    let writes = capture_writes(&written, &settings, &chains);
     let keys: Vec<(&str, bool)> = writes
         .iter()
         .map(|(key, value)| (key.as_str(), value.is_some()))
@@ -196,17 +225,77 @@ fn writes_bring_mirror_in_line() {
             (EVERY_MICROPHONE, true),
             (ECHO_CANCEL, true),
             (VOICE_FILTER, true),
+            ("capture.alsa_input.absent", true),
+            ("capture.alsa_input.pci::analog-input-internal-mic", true),
             ("capture.alsa_input.usb::analog-input-mic", false),
         ]
     );
-    for (key, value) in writes {
-        match value {
-            Some(value) => written.insert(key, value),
-            None => written.remove(&key),
-        };
-    }
+    let written = applied(written, writes);
     assert_eq!(written[MICROPHONE_SWITCH], "1");
-    assert!(capture_writes(&written, &settings).is_empty());
+    let own: Vec<&String> = written
+        .keys()
+        .filter(|key| key.starts_with(MICROPHONE_PREFIX))
+        .collect();
+    let wanted: Vec<String> = chains.keys().map(|key| microphone_key(key)).collect();
+    assert_eq!(own, wanted.iter().collect::<Vec<_>>());
+    assert!(capture_writes(&written, &settings, &chains).is_empty());
+    let none = capture_writes(&written, &settings, &BTreeMap::new());
+    assert_eq!(
+        applied(written, none)
+            .keys()
+            .filter(|key| key.starts_with(MICROPHONE_PREFIX))
+            .count(),
+        0
+    );
+}
+
+/// Oracle: a chain kept for one microphone renders the entry the same
+/// settings render through the app's settings file, for every microphone,
+/// the app's other settings (the master switch, gain safety) around it.
+#[test]
+fn own_chain_renders_as_global() {
+    let rows: [(&str, Value, &[u8]); 4] = [
+        ("defaults", json!({}), b"{}"),
+        (
+            "DPDFNet, gate and high-pass",
+            json!({ "noise_reduction": { "model": 13, "strength": 0.4 },
+                    "gate": { "enabled": true, "intensity": 30 },
+                    "hpf": { "enabled": true, "frequency": 120 } }),
+            br#"{"noise_reduction":{"model":13,"strength":0.4},
+                 "gate":{"enabled":true,"intensity":30},"hpf":{"enabled":true,"frequency":120}}"#,
+        ),
+        (
+            "compressor and equalizer, without gain safety",
+            json!({ "compressor": { "enabled": true, "intensity": 0.5 },
+                    "equalizer": { "enabled": true, "bands": [0, 0, 3, 0, 0, 0, 0, 0, 0, -2] } }),
+            br#"{"compressor":{"enabled":true,"intensity":0.5},"gain_safety":"unrestricted",
+                 "equalizer":{"enabled":true,"bands":[0,0,3,0,0,0,0,0,0,-2]}}"#,
+        ),
+        (
+            "nothing on: no graph",
+            json!({ "noise_reduction": { "enabled": false } }),
+            br#"{"noise_reduction":{"enabled":false}}"#,
+        ),
+    ];
+    for (case, chain, global) in rows {
+        let through_global = load(Some(global)).unwrap();
+        let app = AppSettings {
+            gain_safety: through_global.gain_safety,
+            ..AppSettings::default()
+        };
+        let own = every_microphone(&kept(chain).over(&app));
+        assert_eq!(own, every_microphone(&through_global), "{case}");
+    }
+    let off = AppSettings {
+        mic_bypass: true,
+        ..AppSettings::default()
+    };
+    let own = every_microphone(&kept(json!({ "gate": { "enabled": true } })).over(&off));
+    assert_eq!(
+        own,
+        json!({ "graph": ORIGINAL_GRAPH }),
+        "the master switch holds every microphone"
+    );
 }
 
 /// The controls of each graph's text are what [`every_microphone`] renders

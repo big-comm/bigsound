@@ -17,6 +17,7 @@
 // allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
 
 use crate::adjustments::Adjustments;
+use crate::microphone_chains::{self, MicrophoneChains};
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -71,6 +72,13 @@ pub(crate) fn voice_programs_path() -> PathBuf {
     config_base().join("bigsound").join("voice-programs.json")
 }
 
+/// Each microphone's own chain (see [`crate::microphone_chains`]).
+pub(crate) fn microphone_chains_path() -> PathBuf {
+    config_base()
+        .join("bigsound")
+        .join("microphone-chains.json")
+}
+
 /// How long [`write()`] waits for another writer to let go of the lock.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
@@ -92,12 +100,14 @@ pub struct Files {
     pub adjustments: Adjustments,
     /// The programs whose streams voice cleanup takes.
     pub voice_programs: BTreeSet<String>,
+    /// The microphones with a chain of their own.
+    pub microphone_chains: MicrophoneChains,
     /// Each file as read, `None` when it was absent, to put back when
-    /// publishing fails: the three above first, then the presets written.
+    /// publishing fails: the four above first, then the presets written.
     read: Vec<(PathBuf, Option<Vec<u8>>)>,
-    /// What the three files above take for the state as read, so a change
+    /// What the four files above take for the state as read, so a change
     /// is told from none whatever format or default the file had.
-    as_read: [Vec<u8>; 3],
+    as_read: [Vec<u8>; 4],
     /// The files written while the change ran, presets among them.
     written: Vec<PathBuf>,
 }
@@ -188,14 +198,19 @@ impl Files {
             .take(VOICE_PROGRAMS_LIMIT)
             .collect();
 
+        let chains_path = microphone_chains_path();
+        let (microphone_chains, chains_bytes) = read_microphone_chains(&chains_path)?;
+
         let mut files = Self {
             enabled,
             adjustments,
             voice_programs,
+            microphone_chains,
             read: vec![
                 (enabled_path, enabled_bytes),
                 (path, adjustments_bytes),
                 (programs_path, programs_bytes),
+                (chains_path, chains_bytes),
             ],
             as_read: Default::default(),
             written: Vec::new(),
@@ -204,8 +219,8 @@ impl Files {
         Ok(files)
     }
 
-    /// What the three files take for this state, in the order of `read`.
-    fn contents(&self) -> [Vec<u8>; 3] {
+    /// What the four files take for this state, in the order of `read`.
+    fn contents(&self) -> [Vec<u8>; 4] {
         let programs = VoicePrograms::Current {
             version: VOICE_PROGRAMS_VERSION,
             programs: self.voice_programs.clone(),
@@ -214,6 +229,7 @@ impl Files {
             if self.enabled { b"1\n" } else { b"0\n" }.to_vec(),
             self.adjustments.to_json().into_bytes(),
             serde_json::to_vec(&programs).expect("a set of strings"),
+            self.microphone_chains.to_json(),
         ]
     }
 
@@ -258,7 +274,7 @@ impl Files {
 
     /// Write the files whose contents changed, and record them.
     fn save(&mut self) -> Result<(), Error> {
-        let paths: Vec<PathBuf> = self.read[..3]
+        let paths: Vec<PathBuf> = self.read[..4]
             .iter()
             .map(|(path, _)| path.clone())
             .collect();
@@ -283,6 +299,7 @@ impl Files {
             enabled: before.0,
             adjustments: before.1,
             voice_programs: BTreeSet::new(),
+            microphone_chains: MicrophoneChains::default(),
             read: Vec::new(),
             as_read: Default::default(),
             written: Vec::new(),
@@ -311,6 +328,21 @@ impl Files {
             }
         }
     }
+}
+
+/// The microphones' chains at `path`, and the file's bytes, `None` when
+/// there is none. A malformed file reads as none, which is logged.
+///
+/// # Errors
+///
+/// As [`Files::read`].
+fn read_microphone_chains(path: &Path) -> Result<(MicrophoneChains, Option<Vec<u8>>), Error> {
+    let bytes = read_bytes(path, microphone_chains::FILE_LIMIT)?;
+    if let Some(bytes) = &bytes {
+        check_version(path, bytes, microphone_chains::VERSION)?;
+    }
+    let chains = parse_state(path, bytes.as_deref(), MicrophoneChains::parse).unwrap_or_default();
+    Ok((chains, bytes))
 }
 
 /// The lock every writer of the files takes, held while the returned file
@@ -556,6 +588,45 @@ mod tests {
         symlink(&path, &link).unwrap();
         assert!(read_regular_file(&link, 10).is_err());
         assert!(read_regular_file(&dir, 10).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// No file is no chain, as on installs from before them; a newer
+    /// version is refused; a malformed file reads as none, and its bytes are
+    /// kept to put back.
+    #[test]
+    fn microphone_chains_file_read() {
+        let dir = std::env::temp_dir().join(format!("bigsound-chains-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("microphone-chains.json");
+        let (chains, bytes) = read_microphone_chains(&path).unwrap();
+        assert_eq!((chains, bytes), (MicrophoneChains::default(), None));
+
+        let mut saved = MicrophoneChains::default();
+        saved.set("alsa_input.usb", serde_json::Map::new()).unwrap();
+        std::fs::write(&path, saved.to_json()).unwrap();
+        assert_eq!(read_microphone_chains(&path).unwrap().0, saved);
+
+        std::fs::write(&path, br#"{"version":2,"microphones":{}}"#).unwrap();
+        assert!(matches!(
+            read_microphone_chains(&path),
+            Err(Error::Newer {
+                version: 2,
+                newest: 1,
+                ..
+            })
+        ));
+
+        std::fs::write(&path, br#"{"microphones":[]}"#).unwrap();
+        let (chains, bytes) = read_microphone_chains(&path).unwrap();
+        assert_eq!(chains, MicrophoneChains::default());
+        assert_eq!(bytes.as_deref(), Some(&br#"{"microphones":[]}"#[..]));
+
+        std::fs::write(&path, vec![b' '; microphone_chains::FILE_LIMIT + 1]).unwrap();
+        assert!(matches!(
+            read_microphone_chains(&path),
+            Err(Error::Failed(_))
+        ));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

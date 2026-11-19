@@ -1,6 +1,8 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
-//! it in use, and what ⌄ opens (the volume of each channel, the socket,
-//! the extra delay and, on HDMI, the formats the receiver decodes).
+//! it in use, and what ⌄ opens (the volume of each channel, the socket, on
+//! an input its filters, the extra delay and, on HDMI, the formats the
+//! receiver decodes).
+use super::chain::Chain;
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
@@ -129,6 +131,8 @@ pub(super) struct Device {
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
     /// "Testar o som", on outputs, shown on the one in use.
     hearing: Option<Rc<Hearing>>,
+    /// The filters of an input.
+    chain: Option<Rc<Chain>>,
     /// "Alto demais", latched while the page's mark of this device is set.
     clip: gtk::Button,
     /// Whether the device takes the mark: an input, or the output in use
@@ -423,6 +427,8 @@ fn port_row() -> (adw::ComboRow, gtk::StringList, Rc<RefCell<Vec<Choice>>>) {
         .model(&ports)
         .build();
     port.set_list_factory(Some(&choices_factory(&plugged)));
+    // The choice shown in the row is a list item too, named only by a factory.
+    port.set_factory(Some(&choices_factory(&plugged)));
     (port, ports, plugged)
 }
 
@@ -447,6 +453,10 @@ impl Device {
             .build();
         list.append(&strip.channels_section());
         list.append(&port);
+        let chain = (!output).then(|| Chain::new(&page.client));
+        for row in chain.iter().flat_map(|chain| &chain.rows) {
+            list.append(row);
+        }
         list.append(&delay.row);
         list.append(&formats_row);
         let (format_row, sound_format) = sound_format_row();
@@ -478,6 +488,7 @@ impl Device {
             sound_format,
             prompt,
             hearing,
+            chain,
             clip,
             clips: Cell::new(false),
             updating: Cell::new(false),
@@ -532,6 +543,9 @@ impl Device {
         });
         self.connect_details(&page.audio);
         self.connect_prompt(page);
+        if let Some(chain) = &self.chain {
+            chain.connect();
+        }
     }
 
     /// What ⌄ writes: the socket, the extra delay and the formats.
@@ -743,6 +757,9 @@ impl Device {
             hearing.show(graph, in_use.then_some(node));
         }
         let has = self.show_details(graph, node, &naming.name);
+        if let Some(chain) = &self.chain {
+            chain.show(&node.name, &naming.name, state);
+        }
         self.show_format(node, &naming.name);
         self.show_more(has, &naming.name);
         self.show_prompt(asks, &naming);

@@ -411,19 +411,20 @@ fn voice_header() -> (gtk::Box, gtk::Label) {
     (header, about)
 }
 
-/// Qualidade: Econômica or Máxima, after its label.
-fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
+/// Econômica or Máxima, each toggle named by its model, the group by
+/// `name` for a screen reader.
+pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
     let quality = adw::ToggleGroup::builder()
         .css_classes(["small"])
         .valign(gtk::Align::Center)
         .build();
-    for (name, label, tip) in [
+    for (model, label, tip) in [
         (MODELS[0], tr("Economy"), tr("Uses less processing")),
         (MODELS[1], tr("Maximum"), tr("Cleans the voice better")),
     ] {
         quality.add(
             adw::Toggle::builder()
-                .name(name)
+                .name(model)
                 .label(label)
                 .tooltip(tip)
                 .build(),
@@ -431,9 +432,13 @@ fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
     }
     quality
         .upcast_ref::<gtk::Widget>()
-        .update_property(&[gtk::accessible::Property::Label(&tr(
-            "Quality of the voice highlighting of the programs",
-        ))]);
+        .update_property(&[gtk::accessible::Property::Label(name)]);
+    quality
+}
+
+/// Qualidade: Econômica or Máxima, after its label.
+fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
+    let quality = quality_group(&tr("Quality of the voice highlighting of the programs"));
     let line = gtk::Box::builder().spacing(8).build();
     line.append(&gtk::Label::new(Some(&tr("Quality"))));
     line.append(&quality);

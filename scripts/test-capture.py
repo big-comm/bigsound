@@ -81,8 +81,9 @@ class Session(routing.AudioSession):
 
     def __init__(self, target, root, tmp):
         self.plugins_file = tmp / 'test-plugins.bin'
+        # processing.lua's info lines say each graph it loads (see graph_loads).
         super().__init__(target, root, tmp, LADSPA_PATH=f'{tmp}:{target}:/usr/lib/ladspa',
-                         TEST_PLUGINS_FILE=str(self.plugins_file))
+                         TEST_PLUGINS_FILE=str(self.plugins_file), WIREPLUMBER_DEBUG='s-bigsound:4')
         self.plugin = tmp / 'test-plugins.so'
         self.run('cc', '-std=gnu11', '-O2', '-shared', '-fPIC', '-o', str(self.plugin),
                  str(root / 'scripts/test-plugins.c'), timeout=60)
@@ -539,7 +540,7 @@ def check_canceller(s):
     assert s.controls(CANCELLER)[SNR_GATE] == -20, s.controls(CANCELLER)
     wait_for(lambda: s.node_state(MONO_MIC) == 'running' and not any(
         c.startswith('voice:') for c in s.controls(MONO_MIC)), 'no graph in the captured microphone')
-    assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3'}, s.capturing()
+    assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3', 'canceller': True}, s.capturing()
     assert s.controls(STEREO_MIC).get(SNR_GATE) == -10, 'another microphone keeps its own graph and gate'
     wait_for(lambda: links_into(s, CANCELLER_CAPTURE) == {MONO_MIC}, 'the canceller recording the microphone')
     wait_for(lambda: links_into(s, CANCELLER_REFERENCE) == {CARD_SINK}, "the reference on the output's monitor")
@@ -719,6 +720,133 @@ def check_lock_order(s):
     microphone_cli(s, 'set', 'mic-intensity', '100')
 
 
+def chain_cli(s, *args):
+    """`biglinux-microphone-cli microphone args`, which must succeed; its stdout."""
+    result = microphone_cli(s, 'microphone', *args)
+    assert result.returncode == 0, (args, result.stderr)
+    return result.stdout
+
+
+def own_entry(s, key):
+    """Microphone `key`'s own entry in the mirror, as written: pw-dump prints numbers with 6 digits; None for
+    none."""
+    said = s.run('pw-metadata', '-n', DEVICES, '0', f'capture.{key}')
+    start = said.find("value:'")
+    if start < 0:
+        return None
+    return json.loads(said[start + len("value:'"):said.rindex("' type:")])
+
+
+def own_entries(s):
+    """The keys of the microphones with an entry of their own in the mirror."""
+    return {key.removeprefix('capture.') for key in s.metadata(DEVICES) if key.startswith('capture.')}
+
+
+def kept_chains(s):
+    """The keys of the microphones whose own chain BigSound's file keeps."""
+    path = s.config / 'bigsound/microphone-chains.json'
+    return set(json.loads(path.read_text())['microphones']) if path.exists() else set()
+
+
+def graph_loads(s):
+    """How many graphs processing.lua has loaded into a converter, by its log."""
+    return (s.tmp / 'wireplumber.log').read_text(errors='replace').count('loading the BigSound graph')
+
+
+def check_own_chains(s):
+    """A microphone with its own chain plays it while another follows the
+    app (oracle: each converter's Props); the entries in the mirror are the
+    file's, the app's changes leave them alone, and reset brings the app's
+    back."""
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the app at full strength')
+    chain_cli(s, 'set', MONO_MIC, 'model', 'dpdfnet')
+    # DPDFNet at full strength attenuates 48 dB, DFN3 30 dB.
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 48, 'the mono microphone on its own model')
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'voice', 'model': 'dpdfnet'},
+             'capturing its model')
+    assert s.controls(STEREO_MIC)[ATTENUATION] == 30 and s.capturing()[STEREO_MIC]['model'] == 'dfn3'
+    assert own_entries(s) == kept_chains(s) == {MONO_MIC}, (own_entries(s), kept_chains(s))
+    shown = json.loads(chain_cli(s, 'show', MONO_MIC, STEREO_MIC))
+    assert (shown[MONO_MIC]['own'], shown[MONO_MIC]['model']) == (True, 'dpdfnet'), shown
+    assert (shown[STEREO_MIC]['own'], shown[STEREO_MIC]['model']) == (False, 'dfn3'), shown
+    microphone_cli(s, 'set', 'mic-intensity', '50')
+    wait_for(lambda: abs(s.controls(STEREO_MIC).get(ATTENUATION, 0) - 8.3) < 1e-3, 'the app at half strength')
+    assert s.controls(MONO_MIC)[ATTENUATION] == 48 and own_entries(s) == {MONO_MIC}
+    print('Own chain: the mono microphone plays DPDFNet while the stereo one follows the app, and the app\'s '
+          'change leaves it alone')
+    check_dragged_chain(s)
+    check_socket_chain(s)
+    chain_cli(s, 'reset', MONO_MIC)
+    chain_cli(s, 'reset', INTERNAL)
+    wait_for(lambda: abs(s.controls(MONO_MIC).get(ATTENUATION, 0) - 8.3) < 1e-3, 'the app back on the mono')
+    assert own_entries(s) == kept_chains(s) == set(), (own_entries(s), kept_chains(s))
+    assert not json.loads(chain_cli(s, 'show', MONO_MIC))[MONO_MIC]['own']
+    microphone_cli(s, 'set', 'mic-intensity', '100')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the app at full strength again')
+    print('Back to default: reset drops the own chain and the app\'s settings play again')
+
+
+def check_dragged_chain(s):
+    """A slider dragged as the window drags it: each step's entry, which
+    render prints, written into the mirror moves the controls without
+    loading a graph again; set then keeps the last step in the file."""
+    loads = graph_loads(s)
+    rendered = None
+    for percent in (90, 70, 50, 40):
+        rendered = json.loads(chain_cli(s, 'render', MONO_MIC, 'mic-intensity', str(percent)))
+        s.set_entry(f'capture.{MONO_MIC}', rendered)
+        wanted = rendered['params'][ATTENUATION]
+        wait_for(lambda wanted=wanted: abs(s.controls(MONO_MIC).get(ATTENUATION, 0) - wanted) < 1e-3,
+                 f'the mono microphone at {percent}%')
+    assert graph_loads(s) == loads, f'{graph_loads(s) - loads} graphs loaded while dragging'
+    chain_cli(s, 'set', MONO_MIC, 'mic-intensity', '40')
+    assert own_entry(s, MONO_MIC) == rendered, (own_entry(s, MONO_MIC), rendered)
+    assert json.loads(chain_cli(s, 'show', MONO_MIC))[MONO_MIC]['mic-intensity'] == 40
+    print(f'Drag: 4 steps moved the controls with {graph_loads(s) - loads} graph loads; set kept the last')
+
+
+def check_socket_chain(s):
+    """A chain of the card's internal microphone: switching to the jack
+    plays the app's settings, and back the internal one's."""
+    gate = 'gate:Open Threshold'
+    chain_cli(s, 'set', INTERNAL, 'gate', 'on', 'gate-intensity', '100')
+    wait_for(lambda: s.controls(CARD_MIC).get(gate, 0) > 0, 'the gate of the internal microphone')
+    s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-mic')
+    wait_for(lambda: s.controls(CARD_MIC).get(gate) == 0, "the app's settings on the jack")
+    shown = json.loads(chain_cli(s, 'show', INTERNAL, JACK))
+    assert shown[INTERNAL]['own'] and not shown[JACK]['own'], shown
+    s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-internal-mic')
+    wait_for(lambda: s.controls(CARD_MIC).get(gate, 0) > 0, 'the internal microphone\'s gate again')
+    print('Socket: the internal microphone keeps its own gate across a switch to the jack and back')
+
+
+def check_sync_renders_chains(s):
+    """WirePlumber's state lost: bigsound sync renders every kept chain
+    again, the same entries as before."""
+    chain_cli(s, 'set', MONO_MIC, 'model', 'dpdfnet')
+    chain_cli(s, 'set', INTERNAL, 'hpf', 'on')
+    before = {key: own_entry(s, key) for key in own_entries(s)}
+    assert set(before) == {MONO_MIC, INTERNAL}, before
+    wireplumber = next(p for p in s.children if p.args == ['wireplumber'] and p.poll() is None)
+    wireplumber.kill()
+    wireplumber.wait(timeout=5)
+    (s.tmp / f'state/wireplumber/{DEVICES}').unlink(missing_ok=True)
+    s.start_wireplumber()
+    wait_for(lambda: not own_entries(s), 'a mirror without the chains')
+    result = bigsound_sync(s)
+    assert result.returncode == 0, result.stderr
+    after = {key: own_entry(s, key) for key in own_entries(s)}
+    assert after == before, (after, before)
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == own_entry(s, MONO_MIC)['params'][ATTENUATION],
+             'the mono microphone on its chain again')
+    print(f'Sync: {len(after)} chains rendered again after WirePlumber lost its state')
+    for key in (MONO_MIC, INTERNAL):
+        chain_cli(s, 'reset', key)
+    assert own_entries(s) == kept_chains(s) == set(), (own_entries(s), kept_chains(s))
+    # The graphs started again in this run of WirePlumber.
+    wait_for(lambda: not s.canary_counts(), 'every start counted clean')
+
+
 def check_fault_blocks_microphones(s):
     """A fault file of the noise filter: notify-faults marks its plugin in
     the mirror, every microphone drops the graph and stays without it once
@@ -877,6 +1005,7 @@ def scenario(s):
     check_default_user(s)
     check_settings_publish(s)
     check_lock_order(s)
+    check_own_chains(s)
     check_canceller(s)
     check_reference_physical(s)
     check_canceller_auto(s)
@@ -886,6 +1015,7 @@ def scenario(s):
     check_canceller_canary(s)
     check_filtered_from_capturing(s)
     # Last: it restarts the session.
+    check_sync_renders_chains(s)
     check_canary(s)
     s.assert_no_alsa_path()
 

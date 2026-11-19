@@ -16,6 +16,8 @@ mod echo_cancel;
 mod equalizer;
 mod gain_safety;
 pub use gain_safety::GainSafety;
+mod microphone_chain;
+pub use microphone_chain::MicrophoneChain;
 pub mod noise_model;
 mod output_filter;
 mod paths;
