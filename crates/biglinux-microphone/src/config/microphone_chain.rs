@@ -98,7 +98,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn chain_round_trips_and_overrides_only_its_sections() {
+    fn chain_round_trips_over_settings() {
         let mut settings = AppSettings::default();
         settings.gate.enabled = true;
         settings.equalizer.bands[3] = 4.0;

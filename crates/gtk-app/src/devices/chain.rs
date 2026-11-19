@@ -96,134 +96,144 @@ fn named(expander: &adw::ExpanderRow) {
         .update_property(&[gtk::accessible::Property::Label(&expander.title())]);
 }
 
+/// The heading row, which says whose settings the microphone plays, and
+/// its Back to default.
+fn state_row() -> (adw::ActionRow, gtk::Button) {
+    let state = adw::ActionRow::builder()
+        .title(tr("Filters of this microphone"))
+        .activatable(false)
+        .build();
+    state.set_subtitle_lines(2);
+    let default = gtk::Button::builder()
+        .label(tr("Back to default"))
+        .valign(gtk::Align::Center)
+        .tooltip_text(tr("Follow the Microphone app's settings again"))
+        .build();
+    state.add_suffix(&default);
+    (state, default)
+}
+
+/// The intensities of the noise filter, the gate and the compressor, then
+/// the equalizer's bands, each dragging the chain `chain`.
+fn sliders(chain: &Weak<Chain>) -> (Vec<Rc<Slider>>, Vec<Rc<Slider>>) {
+    let slider = |word: &'static str, title: &str| {
+        let chain = chain.clone();
+        Slider::new(
+            percent_spec(word, title),
+            gtk::Orientation::Horizontal,
+            false,
+            move |slider: &Slider| {
+                if let Some(chain) = chain.upgrade() {
+                    chain.drag(word, slider.scale.value().round().to_string());
+                }
+            },
+        )
+    };
+    let amounts = vec![
+        slider(INTENSITY, "Intensity"),
+        slider(GATE_INTENSITY, "Gate intensity"),
+        slider(COMPRESSOR_INTENSITY, "Compressor intensity"),
+    ];
+    let limit = f64::from(EQUALIZER_LIMIT_DB);
+    let bands = EQUALIZER_BANDS_HZ
+        .iter()
+        .map(|hz| {
+            let mut spec = Spec::new(EQUALIZER_BANDS, "", "", -limit, limit, 0.5, 1.0, Unit::Db);
+            spec.title = tr("Equalizer, {band}").replace("{band}", &band_name(*hz));
+            let chain = chain.clone();
+            Slider::new(spec, gtk::Orientation::Horizontal, false, move |_| {
+                if let Some(chain) = chain.upgrade() {
+                    chain.drag(EQUALIZER_BANDS, chain.gains());
+                }
+            })
+        })
+        .collect();
+    (amounts, bands)
+}
+
+/// The row of `slider`, its title over it.
+fn amount_row(slider: &Rc<Slider>) -> adw::PreferencesRow {
+    slider_row(
+        &slider.spec.title,
+        "",
+        &slider.value,
+        &slider.scale,
+        Some(&slider.hint),
+    )
+}
+
+/// Mais filtros: the gate, the high-pass, the compressor and the
+/// equalizer with its bands, behind one row.
+fn more_filters(
+    toggles: &[Toggle],
+    amounts: &[Rc<Slider>],
+    bands: &[Rc<Slider>],
+) -> adw::ExpanderRow {
+    let more = adw::ExpanderRow::builder()
+        .title(tr("More filters"))
+        .subtitle(tr("Gate, high-pass, compressor and equalizer"))
+        .build();
+    named(&more);
+    let switch = |toggle: &Toggle, title: &str, subtitle: &str| {
+        switch_row(&toggle.switch, &tr(title), &tr(subtitle))
+    };
+    more.add_row(&switch(
+        &toggles[1],
+        "Noise gate",
+        "Silences the microphone between words",
+    ));
+    more.add_row(&amount_row(&amounts[1]));
+    more.add_row(&switch(
+        &toggles[2],
+        "High-pass filter",
+        "Cuts rumble and hum below the voice",
+    ));
+    more.add_row(&switch(
+        &toggles[3],
+        "Compressor",
+        "Evens out loud and quiet speech",
+    ));
+    more.add_row(&amount_row(&amounts[2]));
+    more.add_row(&switch(
+        &toggles[4],
+        "Equalizer",
+        "Raises or lowers each band of the voice",
+    ));
+    let band_rows = adw::ExpanderRow::builder()
+        .title(tr("Equalizer bands"))
+        .build();
+    named(&band_rows);
+    for band in bands {
+        band_rows.add_row(&amount_row(band));
+    }
+    more.add_row(&band_rows);
+    more
+}
+
 impl Chain {
     pub(super) fn new(client: &Weak<Client>) -> Rc<Self> {
         Rc::new_cyclic(|chain: &Weak<Chain>| {
-            let moved = |word: &'static str| {
-                let chain = chain.clone();
-                move |slider: &Slider| {
-                    if let Some(chain) = chain.upgrade() {
-                        let value = slider.scale.value().round().to_string();
-                        chain.drag(word, value);
-                    }
-                }
-            };
-            let slider = |word: &'static str, title: &str| {
-                Slider::new(
-                    percent_spec(word, title),
-                    gtk::Orientation::Horizontal,
-                    false,
-                    moved(word),
-                )
-            };
-            let toggle = |word| Toggle {
-                word,
-                switch: gtk::Switch::new(),
-            };
-
-            let state = adw::ActionRow::builder()
-                .title(tr("Filters of this microphone"))
-                .activatable(false)
-                .build();
-            state.set_subtitle_lines(2);
-            let default = gtk::Button::builder()
-                .label(tr("Back to default"))
-                .valign(gtk::Align::Center)
-                .tooltip_text(tr("Follow the Microphone app's settings again"))
-                .build();
-            state.add_suffix(&default);
+            let (state, default) = state_row();
             let (live_row, live) = note_row();
-
-            let toggles = vec![
-                toggle(DENOISER),
-                toggle(GATE),
-                toggle(HIGH_PASS),
-                toggle(COMPRESSOR),
-                toggle(EQUALIZER),
-            ];
-            let amounts = vec![
-                slider(INTENSITY, "Intensity"),
-                slider(GATE_INTENSITY, "Gate intensity"),
-                slider(COMPRESSOR_INTENSITY, "Compressor intensity"),
-            ];
-            let bands: Vec<Rc<Slider>> = EQUALIZER_BANDS_HZ
-                .iter()
-                .map(|hz| {
-                    let limit = f64::from(EQUALIZER_LIMIT_DB);
-                    let mut spec =
-                        Spec::new(EQUALIZER_BANDS, "", "", -limit, limit, 0.5, 1.0, Unit::Db);
-                    spec.title = tr("Equalizer, {band}").replace("{band}", &band_name(*hz));
-                    let chain = chain.clone();
-                    Slider::new(spec, gtk::Orientation::Horizontal, false, move |_| {
-                        if let Some(chain) = chain.upgrade() {
-                            chain.drag(EQUALIZER_BANDS, chain.gains());
-                        }
-                    })
+            let toggles: Vec<Toggle> = [DENOISER, GATE, HIGH_PASS, COMPRESSOR, EQUALIZER]
+                .into_iter()
+                .map(|word| Toggle {
+                    word,
+                    switch: gtk::Switch::new(),
                 })
                 .collect();
-
+            let (amounts, bands) = sliders(chain);
             let (quality_row, quality) = quality_row();
             let filter = switch_row(
                 &toggles[0].switch,
                 &tr("Noise filter"),
                 &tr("Takes the noise around your voice out"),
             );
-            let amount_row = |amount: &Rc<Slider>| {
-                slider_row(
-                    &amount.spec.title,
-                    "",
-                    &amount.value,
-                    &amount.scale,
-                    Some(&amount.hint),
-                )
-            };
-            let more = adw::ExpanderRow::builder()
-                .title(tr("More filters"))
-                .subtitle(tr("Gate, high-pass, compressor and equalizer"))
-                .build();
-            named(&more);
-            more.add_row(&switch_row(
-                &toggles[1].switch,
-                &tr("Noise gate"),
-                &tr("Silences the microphone between words"),
-            ));
-            more.add_row(&amount_row(&amounts[1]));
-            more.add_row(&switch_row(
-                &toggles[2].switch,
-                &tr("High-pass filter"),
-                &tr("Cuts rumble and hum below the voice"),
-            ));
-            more.add_row(&switch_row(
-                &toggles[3].switch,
-                &tr("Compressor"),
-                &tr("Evens out loud and quiet speech"),
-            ));
-            more.add_row(&amount_row(&amounts[2]));
-            more.add_row(&switch_row(
-                &toggles[4].switch,
-                &tr("Equalizer"),
-                &tr("Raises or lowers each band of the voice"),
-            ));
-            let band_rows = adw::ExpanderRow::builder()
-                .title(tr("Equalizer bands"))
-                .build();
-            named(&band_rows);
-            for band in &bands {
-                band_rows.add_row(&slider_row(
-                    &band.spec.title,
-                    "",
-                    &band.value,
-                    &band.scale,
-                    Some(&band.hint),
-                ));
-            }
-            more.add_row(&band_rows);
-
             let controls: Vec<gtk::Widget> = vec![
                 filter.upcast(),
                 quality_row.upcast(),
                 amount_row(&amounts[0]).upcast(),
-                more.upcast(),
+                more_filters(&toggles, &amounts, &bands).upcast(),
             ];
             let mut rows: Vec<gtk::Widget> =
                 vec![state.clone().upcast(), live_row.clone().upcast()];

@@ -14,6 +14,8 @@
 //! | `microphone`   | Show, render, set or reset one microphone's own chain |
 //! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
 
+// allow-noisy-log: what each command prints on stdout is its interface.
+
 use std::process::ExitCode;
 
 use biglinux_microphone::config::{AppSettings, MicrophoneChain};
