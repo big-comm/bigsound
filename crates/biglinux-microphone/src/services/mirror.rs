@@ -41,7 +41,7 @@ pub fn publish_mirror() -> Result<(), Error> {
 /// [`Sound::change_mirror`], [`Error::Busy`] among them while another
 /// program holds BigSound's lock. Nothing is published then.
 pub fn publish_mirror_with(sound: &mut Sound) -> Result<(), Error> {
-    sound.change_mirror(|written| {
+    sound.change_mirror(|_, written| {
         let settings = AppSettings::load_strict()
             .map_err(|e| Error::Failed(format!("reading the microphone settings: {e}")))?;
         Ok(capture::capture_writes(written, &settings))

@@ -1,0 +1,349 @@
+//! Each microphone's own chain: the noise filter and the effects after it,
+//! for a microphone the person tuned apart from the others. They are kept
+//! in `$XDG_CONFIG_HOME/bigsound/microphone-chains.json` by the key
+//! `processing.lua` gives the microphone (`<node.name>::<Route>`, or the
+//! name alone), so each socket of a card has its own. A microphone without
+//! one follows the microphone app's settings.
+//!
+//! What a chain holds is the microphone app's: the sections of its
+//! settings that make up the chain, which it renders into the microphone's
+//! `capture.<key>` entry of the mirror. This crate keeps them whole without
+//! reading them, and asks the app's command line, found beside the running
+//! executable, to show, render and change them.
+
+use crate::state_files::valid_voice_program;
+use crate::{tool, Error};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// The format's version: 1, an object of `version` and `microphones`.
+pub const VERSION: u32 = 1;
+
+/// Most microphones remembered.
+pub const LIMIT: usize = 64;
+
+/// The largest file read.
+pub(crate) const FILE_LIMIT: usize = 256 * 1024;
+
+/// One microphone's chain, as the microphone app writes it.
+pub type Chain = serde_json::Map<String, serde_json::Value>;
+
+/// The chains of the microphones that have their own, by key.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MicrophoneChains(BTreeMap<String, Chain>);
+
+#[derive(Serialize, Deserialize)]
+struct OnDisk {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    microphones: BTreeMap<String, Chain>,
+}
+
+/// A key `processing.lua` can give a microphone: a name that fits a
+/// metadata key and a line of text.
+pub fn valid_key(key: &str) -> bool {
+    valid_voice_program(key)
+}
+
+impl MicrophoneChains {
+    /// The chains file `bytes` hold.
+    ///
+    /// # Errors
+    ///
+    /// When they are no such object, a key is not one a microphone has, or
+    /// they hold more than [`LIMIT`] microphones.
+    pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let file: OnDisk = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        if let Some(key) = file.microphones.keys().find(|key| !valid_key(key)) {
+            return Err(format!("'{key}' names no microphone"));
+        }
+        if file.microphones.len() > LIMIT {
+            return Err(format!("more than {LIMIT} microphones"));
+        }
+        Ok(Self(file.microphones))
+    }
+
+    /// The file's contents.
+    pub fn to_json(&self) -> Vec<u8> {
+        let file = OnDisk {
+            version: VERSION,
+            microphones: self.0.clone(),
+        };
+        serde_json::to_vec(&file).expect("JSON objects by text keys")
+    }
+
+    /// The chain of microphone `key`; `None` while it follows the
+    /// microphone app's settings.
+    pub fn get(&self, key: &str) -> Option<&Chain> {
+        self.0.get(key)
+    }
+
+    /// Every microphone with its own chain, by key.
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Chain)> {
+        self.0.iter()
+    }
+
+    /// Give microphone `key` its own `chain`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] for a key no microphone has;
+    /// [`Error::LimitsExceeded`] for a new one past [`LIMIT`].
+    pub fn set(&mut self, key: &str, chain: Chain) -> Result<(), Error> {
+        if !valid_key(key) {
+            return Err(Error::Refused(
+                "a microphone's key is 1 to 256 bytes without control characters".into(),
+            ));
+        }
+        if !self.0.contains_key(key) && self.0.len() >= LIMIT {
+            return Err(Error::LimitsExceeded(format!(
+                "at most {LIMIT} microphones keep their own settings"
+            )));
+        }
+        self.0.insert(key.to_owned(), chain);
+        Ok(())
+    }
+
+    /// Microphone `key` follows the microphone app's settings again.
+    pub fn remove(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+}
+
+/// The words of the microphone app's `set` for the chain, each a field of
+/// [`ChainView`]: the noise filter, on or off.
+pub const DENOISER: &str = "denoiser";
+/// The noise model, `dfn3` or `dpdfnet`.
+pub const MODEL: &str = "model";
+/// The noise filter's intensity, 0 to 100.
+pub const INTENSITY: &str = "mic-intensity";
+/// The gate, on or off.
+pub const GATE: &str = "gate";
+/// The gate's intensity, 0 to 100.
+pub const GATE_INTENSITY: &str = "gate-intensity";
+/// The high-pass filter, on or off.
+pub const HIGH_PASS: &str = "hpf";
+/// The compressor, on or off.
+pub const COMPRESSOR: &str = "compressor";
+/// The compressor's intensity, 0 to 100.
+pub const COMPRESSOR_INTENSITY: &str = "compressor-intensity";
+/// The equalizer, on or off.
+pub const EQUALIZER: &str = "mic-equalizer";
+/// The equalizer's preset, by the names `eq-presets` prints.
+pub const EQUALIZER_PRESET: &str = "mic-eq-preset";
+/// The equalizer's ten gains in dB, separated by commas.
+pub const EQUALIZER_BANDS: &str = "mic-eq-bands";
+
+/// One microphone's chain as the microphone app shows it, each field
+/// named by the word of its `set` and holding the value it takes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ChainView {
+    /// The microphone has its own chain; `false` while it follows the app's.
+    pub own: bool,
+    /// [`DENOISER`].
+    pub denoiser: bool,
+    /// [`MODEL`].
+    pub model: String,
+    /// [`INTENSITY`].
+    pub mic_intensity: u8,
+    /// [`GATE`].
+    pub gate: bool,
+    /// [`GATE_INTENSITY`].
+    pub gate_intensity: u8,
+    /// [`HIGH_PASS`].
+    pub hpf: bool,
+    /// [`COMPRESSOR`].
+    pub compressor: bool,
+    /// [`COMPRESSOR_INTENSITY`].
+    pub compressor_intensity: u8,
+    /// [`EQUALIZER`].
+    pub mic_equalizer: bool,
+    /// [`EQUALIZER_PRESET`]; `custom` for bands set one by one.
+    pub mic_eq_preset: String,
+    /// [`EQUALIZER_BANDS`], from the lowest band.
+    pub mic_eq_bands: Vec<f32>,
+}
+
+/// The command word of the microphone app's command line for the chains.
+const COMMAND: &str = "microphone";
+
+/// How long showing or rendering may take: it reads two files.
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long a change may take: it waits for the files' lock and publishes.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// What the microphone app's command line prints for `args` after
+/// [`COMMAND`].
+fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, Error> {
+    let mut all = vec![COMMAND];
+    all.extend_from_slice(args);
+    tool::output(tool::beside(tool::MICROPHONE_CLI)?, &all, timeout)
+        .map_err(|e| Error::Failed(format!("{} {}: {e}", tool::MICROPHONE_CLI, all.join(" "))))
+}
+
+/// `key`, then each `(word, value)` of `sets` in order, as arguments.
+fn arguments<'a>(key: &'a str, sets: &'a [(&'static str, String)]) -> Vec<&'a str> {
+    let mut args = vec![key];
+    for (word, value) in sets {
+        args.push(word);
+        args.push(value);
+    }
+    args
+}
+
+/// The chain each of `keys` plays, its own or the app's.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the command line cannot read the settings, or
+/// prints what is no such answer.
+pub fn show(keys: &[String]) -> Result<BTreeMap<String, ChainView>, Error> {
+    if keys.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let mut args = vec!["show"];
+    args.extend(keys.iter().map(String::as_str));
+    let printed = run(&args, READ_TIMEOUT)?;
+    serde_json::from_slice(&printed)
+        .map_err(|e| Error::Failed(format!("{} {COMMAND} show: {e}", tool::MICROPHONE_CLI)))
+}
+
+/// The `capture.<key>` entry microphone `key` would play with `sets` made
+/// on its chain, as JSON text: what a slider being dragged publishes before
+/// the files change.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the command line refuses a word or value, or
+/// cannot read the settings.
+pub fn render(key: &str, sets: &[(&'static str, String)]) -> Result<String, Error> {
+    let mut args = vec!["render"];
+    args.extend(arguments(key, sets));
+    let printed = run(&args, READ_TIMEOUT)?;
+    Ok(String::from_utf8_lossy(&printed).trim().to_owned())
+}
+
+/// Make `sets` on microphone `key`'s chain, which becomes its own if it
+/// was not, under the files' lock, and publish the mirror.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the command line refuses or fails: nothing
+/// changed then.
+pub fn set(key: &str, sets: &[(&'static str, String)]) -> Result<(), Error> {
+    let mut args = vec!["set"];
+    args.extend(arguments(key, sets));
+    run(&args, CHANGE_TIMEOUT).map(drop)
+}
+
+/// Microphone `key` follows the microphone app's settings again.
+///
+/// # Errors
+///
+/// As [`set`].
+pub fn reset(key: &str) -> Result<(), Error> {
+    run(&["reset", key], CHANGE_TIMEOUT).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn chain(value: serde_json::Value) -> Chain {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn chains_round_trip() {
+        let mut chains = MicrophoneChains::default();
+        chains
+            .set(
+                "alsa_input.usb::analog-input-mic",
+                chain(json!({ "gate": { "enabled": true } })),
+            )
+            .unwrap();
+        chains.set("alsa_input.pci", chain(json!({}))).unwrap();
+        let bytes = chains.to_json();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["version"],
+            VERSION
+        );
+        assert_eq!(MicrophoneChains::parse(&bytes).unwrap(), chains);
+        chains.remove("alsa_input.pci");
+        assert_eq!(chains.iter().count(), 1);
+        let empty = MicrophoneChains::default();
+        assert_eq!(MicrophoneChains::parse(&empty.to_json()).unwrap(), empty);
+    }
+
+    /// What no writer of this build leaves is refused whole, never read in
+    /// part.
+    #[test]
+    fn chains_refuse_invalid_files() {
+        let long = format!(r#"{{"microphones":{{"{}":{{}}}}}}"#, "x".repeat(257));
+        let many = {
+            let microphones: serde_json::Map<String, serde_json::Value> = (0..=LIMIT)
+                .map(|n| (format!("mic{n}"), json!({})))
+                .collect();
+            json!({ "microphones": microphones }).to_string()
+        };
+        let rows: [(&str, &[u8]); 7] = [
+            ("empty", b""),
+            ("not JSON", b"{broken"),
+            ("not an object", b"[1, 2]"),
+            ("a chain that is no object", br#"{"microphones":{"mic":3}}"#),
+            ("an empty key", br#"{"microphones":{"":{}}}"#),
+            ("a key past 256 bytes", long.as_bytes()),
+            ("more microphones than kept", many.as_bytes()),
+        ];
+        for (case, bytes) in rows {
+            assert!(MicrophoneChains::parse(bytes).is_err(), "{case}");
+        }
+        assert_eq!(
+            MicrophoneChains::parse(b"{}").unwrap(),
+            MicrophoneChains::default()
+        );
+    }
+
+    #[test]
+    fn set_refuses_bad_keys_and_past_limit() {
+        let mut chains = MicrophoneChains::default();
+        assert!(matches!(
+            chains.set("a\nb", Chain::new()),
+            Err(Error::Refused(_))
+        ));
+        for n in 0..LIMIT {
+            chains.set(&format!("mic{n}"), Chain::new()).unwrap();
+        }
+        assert!(matches!(
+            chains.set("one more", Chain::new()),
+            Err(Error::LimitsExceeded(_))
+        ));
+        chains.set("mic0", chain(json!({ "hpf": {} }))).unwrap();
+    }
+
+    /// The view's fields are the words of the command line's `set`.
+    #[test]
+    fn view_takes_set_words() {
+        let view = serde_json::to_value(ChainView::default()).unwrap();
+        for word in [
+            DENOISER,
+            MODEL,
+            INTENSITY,
+            GATE,
+            GATE_INTENSITY,
+            HIGH_PASS,
+            COMPRESSOR,
+            COMPRESSOR_INTENSITY,
+            EQUALIZER,
+            EQUALIZER_PRESET,
+            EQUALIZER_BANDS,
+        ] {
+            assert!(view.get(word).is_some(), "{word}");
+        }
+    }
+}

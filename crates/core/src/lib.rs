@@ -18,6 +18,8 @@
 //! - [`state`]: what they show, from the files, what `processing.lua`
 //!   tells and the node of the device in use;
 //! - [`faults`]: the plugins' fault files;
+//! - [`microphone_chains`]: each microphone's own chain, kept for the
+//!   microphone app, which renders and changes it;
 //! - [`sound`]: the one module that talks to PipeWire, through
 //!   bigsound-audio: the runtime metadata, the node of the device in use,
 //!   and the `bigsound-devices` mirror a change publishes under the lock.
@@ -32,7 +34,7 @@
 //! Outside [`sound`], nothing here talks to PipeWire, and nothing talks to
 //! D-Bus or GTK. Programs start only through [`tool`] (`pw-dump` and
 //! `pw-top` for the doctor, the microphone app's command line for the
-//! Voz filter's settings) and as the confined child that builds a head model
+//! Voz filter's settings and the microphones' chains) and as the confined child that builds a head model
 //! (see [`heads`]). bigsound-audio, the graph crate other programs link,
 //! never depends on this one.
 
@@ -45,6 +47,7 @@ pub mod head_model;
 pub mod heads;
 mod hrir;
 pub mod metadata;
+pub mod microphone_chains;
 pub mod presets;
 pub mod profiles;
 mod sofa;

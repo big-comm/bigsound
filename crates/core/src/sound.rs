@@ -195,7 +195,7 @@ impl Sound {
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.change_with(change, |_| Ok(Vec::new()))
+        self.change_with(change, |_, _| Ok(Vec::new()))
     }
 
     /// Write into the `bigsound-devices` mirror the keys no file of
@@ -213,17 +213,23 @@ impl Sound {
     /// published then.
     pub fn change_mirror(
         &mut self,
-        writes: impl FnOnce(&Entries) -> Result<Vec<(String, Option<String>)>, Error>,
+        writes: impl FnOnce(&Files, &Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<(), Error> {
         self.change_with(|_, _, _| Ok(()), writes)
     }
 
     /// [`Sound::change`], publishing first what `extra` returns for the
-    /// mirror's entries.
-    fn change_with<T>(
+    /// files as changed and the mirror's entries (see
+    /// [`Sound::change_mirror`]): a change of a file whose entries another
+    /// program renders, such as each microphone's own chain.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sound::change_mirror`].
+    pub fn change_with<T>(
         &mut self,
         change: impl FnOnce(&mut Files, &Profiles, Option<&Entries>) -> Result<T, Error>,
-        extra: impl FnOnce(&Entries) -> Result<Vec<(String, Option<String>)>, Error>,
+        extra: impl FnOnce(&Files, &Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<T, Error> {
         let runtime = self.runtime.clone();
         #[expect(
@@ -234,9 +240,9 @@ impl Sound {
             |files| change(files, &load_profiles(), runtime.as_ref()),
             |files| {
                 let written = self.entries_now(DEVICES)?;
-                let mut writes = extra(&written)?;
+                let extra = extra(files, &written)?;
                 // The profiles read again: a preset the change wrote is one.
-                writes.extend(mirror_writes(&written, files, &load_profiles(), playable));
+                let writes = mirror_writes(&written, extra, files, &load_profiles(), playable);
                 self.publish(DEVICES, &writes).map(drop)
             },
         )

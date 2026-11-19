@@ -133,9 +133,6 @@ impl Readiness {
     }
 }
 
-/// The microphone app's command line, which keeps the filter's settings.
-pub const CLI: &str = "biglinux-microphone-cli";
-
 /// How long its `set` may take: it saves and publishes, nothing more.
 const SET_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -174,8 +171,12 @@ pub fn setting(name: &str, value: &str) -> Result<[String; 2], Error> {
 /// command line fails.
 pub fn set_setting(name: &str, value: &str) -> Result<(), Error> {
     let [key, value] = setting(name, value)?;
-    tool::output(tool::beside(CLI)?, &["set", &key, &value], SET_TIMEOUT)
-        .map_err(|e| Error::Failed(format!("{CLI} set {key} {value}: {e}")))?;
+    tool::output(
+        tool::beside(tool::MICROPHONE_CLI)?,
+        &["set", &key, &value],
+        SET_TIMEOUT,
+    )
+    .map_err(|e| Error::Failed(format!("{} set {key} {value}: {e}", tool::MICROPHONE_CLI)))?;
     Ok(())
 }
 

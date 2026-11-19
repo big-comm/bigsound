@@ -54,7 +54,7 @@ fn reset_writes(written: &Entries) -> Vec<(String, Option<String>)> {
 /// Those of [`Sound::change_mirror`].
 pub fn reset(sound: &mut Sound) -> Result<Vec<String>, Error> {
     let mut reset = Vec::new();
-    sound.change_mirror(|written| {
+    sound.change_mirror(|_, written| {
         let writes = reset_writes(written);
         reset.extend(
             writes
