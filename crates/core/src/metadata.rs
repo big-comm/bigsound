@@ -339,6 +339,19 @@ impl Capturing {
             .and_then(|text| serde_json::from_str(text).ok())
             .unwrap_or_default()
     }
+
+    /// The key and what `capturing` tells of the microphone whose
+    /// `node.name` is `name`, keyed by its name alone or by its name and
+    /// Route.
+    pub fn of<'a>(
+        capturing: &'a BTreeMap<String, Self>,
+        name: &str,
+    ) -> Option<(&'a String, &'a Self)> {
+        capturing.iter().find(|(key, _)| {
+            key.strip_prefix(name)
+                .is_some_and(|route| route.is_empty() || route.starts_with("::"))
+        })
+    }
 }
 
 /// The [`DEVICES`] entry of what the microphone app asks of the echo

@@ -155,19 +155,6 @@ pub fn reset_chain(key: &str) -> Result<(), Error> {
     )
 }
 
-/// What `capturing` says of the microphone whose `node.name` is `name`,
-/// keyed by its name alone or by its name and Route.
-#[must_use]
-pub fn capturing_of<'a>(
-    capturing: &'a BTreeMap<String, Capturing>,
-    name: &str,
-) -> Option<&'a Capturing> {
-    capturing.iter().find_map(|(key, told)| {
-        let route = key.strip_prefix(name)?;
-        (route.is_empty() || route.starts_with("::")).then_some(told)
-    })
-}
-
 /// Whether BigSound's script tells that the microphone `name` plays its
 /// voice graph, in its converter or the echo canceller's; false while that
 /// cannot be read.
@@ -176,6 +163,6 @@ pub fn voice_graph_on(name: &str) -> bool {
     let Ok(Some(runtime)) = bigsound_core::sound::read_runtime(IDENTITY) else {
         return false;
     };
-    capturing_of(&Capturing::told(&runtime), name)
-        .is_some_and(|told| told.graph == capture::VOICE_GRAPH)
+    Capturing::of(&Capturing::told(&runtime), name)
+        .is_some_and(|(_, told)| told.graph == capture::VOICE_GRAPH)
 }

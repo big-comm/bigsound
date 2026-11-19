@@ -4,6 +4,7 @@
 //! publishes, and it tells what each holds in its runtime metadata: no unit
 //! here runs them. The one process of the app's own is the level daemon.
 use bigsound_core::metadata::{CANCELLER, CLEANING, Capturing, Entries, Hosted};
+use bigsound_core::microphone_chains::MicrophoneChains;
 use serde_json::Value;
 
 use super::pipewire;
@@ -20,7 +21,15 @@ pub fn status(settings: &AppSettings) -> Value {
     let runtime = bigsound_core::sound::read_runtime(super::mirror::IDENTITY)
         .ok()
         .flatten();
-    status_from_graph(settings, graph.as_deref().ok(), runtime.as_ref())
+    let chains = bigsound_core::state_files::Files::read()
+        .ok()
+        .map(|files| files.microphone_chains);
+    status_from_graph(
+        settings,
+        graph.as_deref().ok(),
+        runtime.as_ref(),
+        chains.as_ref(),
+    )
 }
 
 /// The control whose value tells whether the denoiser in a graph attenuates.
@@ -30,6 +39,7 @@ fn status_from_graph(
     settings: &AppSettings,
     graph: Option<&[Value]>,
     told: Option<&Entries>,
+    chains: Option<&MicrophoneChains>,
 ) -> Value {
     let capturing = told.map(Capturing::told);
     let canceller = told.and_then(|told| Hosted::told(told, CANCELLER));
@@ -49,21 +59,35 @@ fn status_from_graph(
     let told = microphone
         .as_deref()
         .zip(capturing.as_ref())
-        .and_then(|(name, capturing)| super::mirror::capturing_of(capturing, name));
-    let filtered = told.is_some_and(|told| told.graph == capture::VOICE_GRAPH);
+        .and_then(|(name, capturing)| Capturing::of(capturing, name));
+    let filtered = told.is_some_and(|(_, told)| told.graph == capture::VOICE_GRAPH);
+    // The microphone in use plays its own chain when it has one; unknown
+    // while BigSound's files cannot be read.
+    let played = match (told, chains) {
+        (Some((key, _)), Some(chains)) => super::mirror::microphone_settings(settings, chains, key)
+            .ok()
+            .map(|(played, _)| played.runtime_settings()),
+        (None, Some(_)) => Some(runtime.clone()),
+        (_, None) => None,
+    };
     // A converter reports its graph's controls while it runs: one that
     // reports another attenuation has not taken the saved choice. The graph
     // is in the microphone's converter, or the canceller's while it captures
     // the microphone.
-    let wanted = capture::params(&runtime).get(ATTENUATION).copied();
+    let wanted = played
+        .as_ref()
+        .and_then(|played| capture::params(played).get(ATTENUATION).copied());
     let running = [source, node(pipeline::EC_SOURCE_NAME)]
         .into_iter()
         .flatten()
         .find_map(|node| pipewire::live_control(node, ATTENUATION));
     let stale = matches!((wanted, running), (Some(wanted), Some(running)) if (wanted - running).abs() >= 1e-3);
-    let denoising = (filtered && !stale).then(|| pipeline::ai_node_in_mic_chain(&runtime));
+    let denoising = (filtered && !stale)
+        .then_some(played.as_ref())
+        .flatten()
+        .map(pipeline::ai_node_in_mic_chain);
     let model = told
-        .and_then(|told| told.model.as_deref())
+        .and_then(|(_, told)| told.model.as_deref())
         .and_then(NoiseModel::parse)
         .map(u8::from);
     let hosted = |told: &Hosted| serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault });
@@ -127,8 +151,47 @@ pub fn apply(settings: &AppSettings) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::MicrophoneChain;
 
     const MICROPHONE: &str = "alsa_input.usb-mic.mono";
+
+    /// The status with no microphone keeping its own chain.
+    fn status_of(settings: &AppSettings, graph: Option<&[Value]>, told: Option<&Entries>) -> Value {
+        status_from_graph(settings, graph, told, Some(&MicrophoneChains::default()))
+    }
+
+    /// The microphone in use with its own chain is judged by it: at half
+    /// strength it attenuates 8.3 dB, where the app's settings ask 30.
+    #[test]
+    fn status_judges_by_own_chain() {
+        let settings = AppSettings::default();
+        let mut own = settings.clone();
+        own.noise_reduction.strength = 0.5;
+        let mut chains = MicrophoneChains::default();
+        chains
+            .set(
+                &format!("{MICROPHONE}::analog-input-mic"),
+                MicrophoneChain::of(&own).to_chain(),
+            )
+            .unwrap();
+        let voice = told(capture::VOICE_GRAPH, Some("dfn3"), None);
+        let status = |attenuation| {
+            status_from_graph(
+                &settings,
+                Some(&graph_with(Some(attenuation))),
+                Some(&voice),
+                Some(&chains),
+            )["denoising"]
+                .clone()
+        };
+        assert_eq!(status(8.3), true);
+        assert!(
+            status(30.0).is_null(),
+            "the app's attenuation is stale here"
+        );
+        let unread = status_from_graph(&settings, Some(&graph_with(Some(8.3))), Some(&voice), None);
+        assert!(unread["denoising"].is_null() && unread["mic_running"] == true);
+    }
 
     /// A graph whose default source is [`MICROPHONE`], its Props reporting
     /// `attenuation` when given.
@@ -174,31 +237,31 @@ mod tests {
     fn status_reports_what_the_microphone_holds() {
         let settings = AppSettings::default();
         let voice = told(capture::VOICE_GRAPH, Some("dfn3"), None);
-        let ready = status_from_graph(&settings, Some(&graph_with(Some(30.0))), Some(&voice));
+        let ready = status_of(&settings, Some(&graph_with(Some(30.0))), Some(&voice));
         assert_eq!(ready["mic_running"], true);
         assert_eq!(ready["effective_model"], 11);
         assert_eq!(ready["denoising"], true);
         assert_eq!(ready["mic_serial"], "42");
         assert_eq!(ready["mic_state"], "idle");
         // A suspended converter reports no controls: what the script tells stands.
-        let suspended = status_from_graph(&settings, Some(&graph_with(None)), Some(&voice));
+        let suspended = status_of(&settings, Some(&graph_with(None)), Some(&voice));
         assert_eq!(suspended["denoising"], true);
         // A graph still carrying another attenuation has not taken the saved choice.
-        let pending = status_from_graph(&settings, Some(&graph_with(Some(0.0))), Some(&voice));
+        let pending = status_of(&settings, Some(&graph_with(Some(0.0))), Some(&voice));
         assert!(pending["denoising"].is_null() && pending["effective_model"].is_null());
         let mut off = settings.clone();
         off.noise_reduction.enabled = false;
         off.gate.enabled = true;
-        let quiet = status_from_graph(&off, Some(&graph_with(Some(0.0))), Some(&voice));
+        let quiet = status_of(&off, Some(&graph_with(Some(0.0))), Some(&voice));
         assert_eq!(quiet["denoising"], false);
         let original = told(bigsound_core::metadata::ORIGINAL_GRAPH, None, None);
-        let unfiltered = status_from_graph(&settings, Some(&graph_with(None)), Some(&original));
+        let unfiltered = status_of(&settings, Some(&graph_with(None)), Some(&original));
         assert_eq!(unfiltered["mic_running"], false);
         assert!(unfiltered["denoising"].is_null());
-        let unknown = status_from_graph(&settings, Some(&graph_with(None)), None);
+        let unknown = status_of(&settings, Some(&graph_with(None)), None);
         assert_eq!(unknown["mic_running"], false);
         assert_eq!(
-            status_from_graph(&settings, None, Some(&voice))["audio_available"],
+            status_of(&settings, None, Some(&voice))["audio_available"],
             false
         );
     }
@@ -216,10 +279,10 @@ mod tests {
             }}),
         );
         let voice = told(capture::VOICE_GRAPH, Some("dfn3"), None);
-        assert!(status_from_graph(&settings, Some(&graph), Some(&voice))["denoising"].is_null());
+        assert!(status_of(&settings, Some(&graph), Some(&voice))["denoising"].is_null());
         graph[2]["info"]["params"]["Props"][0]["params"][1] = 30.0.into();
         assert_eq!(
-            status_from_graph(&settings, Some(&graph), Some(&voice))["denoising"],
+            status_of(&settings, Some(&graph), Some(&voice))["denoising"],
             true
         );
     }
@@ -232,7 +295,7 @@ mod tests {
         let graph = graph_with(None);
         let status = |canceller| {
             let told = told(capture::VOICE_GRAPH, Some("dfn3"), canceller);
-            status_from_graph(&settings, Some(&graph), Some(&told))
+            status_of(&settings, Some(&graph), Some(&told))
         };
         let loaded = status(Some(
             serde_json::json!({"loaded": true, "reason": "speakers"}),
@@ -264,7 +327,7 @@ mod tests {
             if let Some(cleaning) = cleaning {
                 told.insert(CLEANING.to_owned(), cleaning.to_string());
             }
-            let status = status_from_graph(&settings, Some(&graph), Some(&told));
+            let status = status_of(&settings, Some(&graph), Some(&told));
             (
                 status["output_enabled"].clone(),
                 status["output_running"].clone(),
