@@ -557,6 +557,77 @@ def voice_on_leaving(gui, work, app):
           flush=True)
 
 
+def focused_controls(keys, steps):
+    """The role and name of each control Tab reaches in `steps` presses."""
+    reached = []
+    for _ in range(steps):
+        keys.press('Tab')
+        node = next((node for role in ('switch', 'slider', 'toggle button', 'radio button', 'button', 'text', 'list item')
+                     for node in accessibles(None, role)
+                     if node.get_state_set().contains(Atspi.StateType.FOCUSED)), None)
+        if node is not None:
+            reached.append((node.get_role_name(), node.get_name()))
+    return reached
+
+
+def microphone_chain(gui, work):
+    """Entrada's ⌄ of the internal microphone: its filters follow the
+    microphone app until one changes, which gives it its own (oracle:
+    BigSound's microphone-chains.json and the microphone's capture entry in
+    bigsound-devices); a slider moves the entry while dragged and the file
+    once it rests; Voltar ao padrão drops them; Tab reaches each control.
+    Returns the captures."""
+    session, view, shot = gui.session, gui.view, gui.shot
+    chains = work / 'config/bigsound/microphone-chains.json'
+
+    def kept():
+        return set(json.loads(chains.read_text())['microphones']) if chains.exists() else set()
+
+    def entry():
+        value = session.metadata('bigsound-devices').get(f'capture.{key}')
+        return json.loads(value) if isinstance(value, str) else value
+
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    key = wait_for(lambda: next(k for k in session.metadata().get('capturing') or {} if k.startswith(SOURCE)),
+                   'the microphone told')
+    view('input-view')
+    press('Mais ajustes de Microfone interno', 'toggle button')
+    wait_for(lambda: accessible('Segue os ajustes do app Microfone', 'label'), 'following the app')
+    assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
+    # An expander offers a screen reader no action; Enter opens it from the keyboard.
+    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
+    wait_for(lambda: accessible('Porta de ruído', 'switch'), 'the gate in the further filters')
+    captures = [shot('microphone-chain-follows')]
+
+    press('Porta de ruído', 'switch')
+    wait_for(lambda: accessible('Ajustes próprios deste microfone', 'label'), 'its own settings')
+    assert kept() == {key}, kept()
+    wait_for(lambda: entry()['params']['gate:Open Threshold'] > 0, 'the gate in its entry')
+    slider = wait_for(lambda: accessible('Intensidade', 'slider'), 'the noise filter intensity')
+    for percent in (80, 60, 40):
+        slider.get_value_iface().set_current_value(percent)
+    # 40 % of DFN3's 30 dB is 10 log2(1 / (1 - 0.4 (1 - 2^-3))) = 6.2 dB.
+    wait_for(lambda: abs(entry()['params']['voice:Attenuation Limit (dB)'] - 6.2) < .1, 'the drag in its entry')
+    wait_for(lambda: abs(json.loads(chains.read_text())['microphones'][key]['noise_reduction']['strength'] - .4) < 1e-6,
+             'the drag in the file once it rests')
+    captures.append(shot('microphone-chain-own'))
+
+    with eis_input().Keyboard() as keys:
+        press('Voltar ao padrão de Microfone interno', 'button')
+        wait_for(lambda: accessible('Segue os ajustes do app Microfone', 'label'), 'following the app again')
+        assert kept() == set() and entry() is None, (kept(), entry())
+        reached = focused_controls(keys, 40)
+    print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
+    for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Porta de ruído'),
+                    ('slider', 'Intensidade da porta de ruído'), ('switch', 'Filtro passa-altas'),
+                    ('switch', 'Compressor'), ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador')]:
+        assert control in reached, (control, reached)
+    assert any(name in ('Econômica', 'Máxima') for _, name in reached), reached
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
+    return captures
+
+
 def device_format(run, view):
     """Mais ajustes of the speakers, which the programs play on, reads the
     format the private session runs them at, as pw-dump has it."""
@@ -1297,6 +1368,7 @@ def main(args):
             captures += sound_test(gui)
             captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
+            captures += microphone_chain(gui, work)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
