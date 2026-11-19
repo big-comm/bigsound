@@ -5,6 +5,7 @@
 use super::mismatches::{mismatches, Judgment};
 use super::{printable, Report};
 use bigsound_core::state::State;
+use bigsound_core::voice::Readiness;
 use serde_json::json;
 
 /// Whether output `node_name` is playing, as `pw-dump` shows its node.
@@ -40,6 +41,23 @@ pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[ser
         );
     }
     check_microphones(report, state);
+    check_voice_filter(report, state);
+}
+
+/// What the Voz filter WirePlumber hosts is: a problem while a mark keeps
+/// it out or its module did not load.
+fn check_voice_filter(report: &mut Report, state: &State) {
+    const ID: &str = "voice.filter";
+    let Some(told) = &state.voice_filter else {
+        return;
+    };
+    let values = json!({"loaded": told.loaded, "reason": told.reason, "fault": told.fault});
+    let readiness = Readiness::told(Some(told.clone()), false);
+    let said = format!("voice cleanup: {}", crate::voice::shown(&readiness));
+    match readiness {
+        Readiness::Fault(_) | Readiness::Failed => report.problem(ID, &said, values),
+        _ => report.ok(ID, &said, values),
+    }
 }
 
 /// What each ALSA microphone's converter holds while BigSound's
@@ -469,6 +487,10 @@ mod tests {
             "alsa_input.b": {"graph": "voice", "model": "dfn3"},
         }))
         .unwrap();
+        state.voice_filter = serde_json::from_value(serde_json::json!(
+            {"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}
+        ))
+        .unwrap();
         let mut report = Report::new(true, None);
         check_state(&mut report, &state, Some(&node("suspended")));
         let json = report.to_json();
@@ -490,6 +512,7 @@ mod tests {
                 ("device.fault", "problem"),
                 ("microphone.capturing", "problem"),
                 ("microphone.capturing", "ok"),
+                ("voice.filter", "problem"),
             ]
         );
         assert_eq!(
@@ -508,6 +531,8 @@ mod tests {
             report.lines
         );
         assert_eq!(json["checks"][3]["values"]["model"], "dfn3");
+        assert_eq!(json["checks"][4]["values"]["fault"], "dpdfnet_native_48hr");
+        assert!(report.lines[4].contains("refused"), "{:?}", report.lines);
     }
 
     /// A pw-dump with two processed outputs whose `bigbass_l:mix` is

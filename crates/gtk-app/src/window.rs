@@ -105,7 +105,7 @@ impl Pages {
     ) -> Self {
         let presets = Presets::new(shown, client);
         let controls = Controls::new(client.clone(), updating.clone());
-        let programs = Programs::new(&audio, voice);
+        let programs = Programs::new(&audio, (client, voice));
         // A program in a sentence of the other pages reads as its strip.
         let program_name: ProgramName = {
             let programs = Rc::downgrade(&programs);
@@ -882,12 +882,6 @@ pub fn build_window(app: &adw::Application) {
     pages.follow_levels(&sidebar);
     pages.follow_graph((&cards, &dispatch), &items, &shown, &meters);
     pages.narrow_breakpoint(&window);
-    let programs = Rc::downgrade(&pages.programs);
-    voice.connect_filter(move || {
-        if let Some(programs) = programs.upgrade() {
-            programs.voice_changed();
-        }
-    });
     // The window owns the PipeWire connection, BigSound's state and Voz.
     let owned = (pages.audio.clone(), client.clone(), voice);
     window.connect_destroy(move |_| {

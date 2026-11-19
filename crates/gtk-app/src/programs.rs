@@ -1,12 +1,13 @@
 //! Programas: every program playing or recording as a mixer strip, in the
 //! order they started, with Sons do sistema at the end of Tocando agora.
-//! Voz sends a playing program through the BigLinux microphone app's noise
-//! filter, whose settings Destacar a voz shows while a program uses it.
+//! Voz sends a playing program through the noise filter WirePlumber hosts,
+//! whose settings Destacar a voz shows while a program uses it.
 mod cover;
 mod program;
 mod titles;
 
 use crate::audio::Audio;
+use crate::client::{Client, Command};
 use crate::controls::{number_label, text, typed_number, Unit};
 use crate::mixer::{Strip, Write};
 use crate::mpris::{Player, Players};
@@ -15,13 +16,12 @@ use crate::running;
 use crate::tr;
 use crate::voice::{send, VoiceCommand, VoiceLink};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin};
-use bigsound_core::metadata::DEVICES;
+use bigsound_core::metadata::{VoiceFilter, DEVICES};
 use bigsound_core::state::State;
-use bigsound_core::voice;
-use bigsound_core::voice_filter::{readiness, Readiness, Status};
+use bigsound_core::voice::{self, readiness, Readiness};
 use cover::Covers;
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use program::{device_naming, Program};
@@ -38,14 +38,11 @@ pub(crate) struct Choice {
     node: String,
 }
 
-/// Whether Voz can act at all: not before the filter is read, nor without
-/// BigSound's WirePlumber configuration or the microphone app. A filter
-/// that failed can be asked again.
-fn voice_usable(readiness: Option<&Readiness>) -> bool {
-    matches!(
-        readiness,
-        Some(Readiness::Running | Readiness::Starting | Readiness::Off | Readiness::Failed(_))
-    )
+/// Whether Voz can act at all: not without BigSound's WirePlumber
+/// configuration. A choice made while the filter is off or refused waits
+/// for it.
+fn voice_usable(readiness: &Readiness) -> bool {
+    *readiness != Readiness::NotLoaded
 }
 
 /// Voz of one playing stream, as its strip shows it.
@@ -64,7 +61,7 @@ pub(crate) struct StreamVoice {
 
 /// What Programas shows of Voz beside the strips: what it can do, the
 /// filter's settings, and the programs whose voice is highlighted.
-type VoiceShown = (Option<Readiness>, Option<Status>, Vec<String>);
+type VoiceShown = (Readiness, Option<VoiceFilter>, Vec<String>);
 
 /// One section of a route menu: its heading and its choices.
 type Section = (Option<String>, Vec<Choice>);
@@ -145,8 +142,6 @@ fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section>
     sections
 }
 
-/// The microphone app in a software store.
-const MICROPHONE_STORE: &str = "appstream://br.com.biglinux.microphone";
 
 /// The filter models, as the microphone app names them, and what they are
 /// called here: Econômica, Máxima.
@@ -200,9 +195,6 @@ pub struct Programs {
     pub page: gtk::ScrolledWindow,
     /// Why Voz cannot act, when it cannot.
     pub banner: adw::Banner,
-    /// Why the voice filter failed, as it said it.
-    voice_error: gtk::Label,
-    voice_error_group: adw::PreferencesGroup,
     playing: gtk::ListBox,
     nothing_playing: gtk::ListBoxRow,
     recording: gtk::ListBox,
@@ -218,11 +210,11 @@ pub struct Programs {
     state: RefCell<State>,
     /// Voz as shown last beside the strips.
     voice_shown: RefCell<Option<VoiceShown>>,
-    /// The page is in view: Voz is read again each time it comes into view.
-    in_view: Cell<bool>,
     players: Rc<Players>,
     covers: Rc<Covers>,
     audio: Weak<Audio>,
+    /// BigSound's state, whose fault marks Try again resets.
+    client: Weak<Client>,
     voice: Weak<VoiceLink>,
     words: Cell<bool>,
     updating: Cell<bool>,
@@ -259,23 +251,6 @@ fn mixer_list(name: &str) -> gtk::ListBox {
         .build();
     list.update_property(&[gtk::accessible::Property::Label(name)]);
     list
-}
-
-/// What the voice filter said when it failed, as text to copy, and the
-/// group that shows it.
-fn voice_error_group() -> (adw::PreferencesGroup, gtk::Label) {
-    let voice_error = gtk::Label::builder()
-        .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .selectable(true)
-        .build();
-    let group = adw::PreferencesGroup::builder()
-        .title(tr("Voice filter error"))
-        .visible(false)
-        .build();
-    group.add(&voice_error);
-    (group, voice_error)
 }
 
 /// Sons do sistema: the strip of the desktop's alerts and notices.
@@ -516,10 +491,8 @@ fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
 }
 
 impl Programs {
-    pub fn new(audio: &Rc<Audio>, link: &Weak<VoiceLink>) -> Rc<Self> {
+    pub fn new(audio: &Rc<Audio>, (client, link): (&Weak<Client>, &Weak<VoiceLink>)) -> Rc<Self> {
         let (page, column) = page_column();
-        let (voice_error_group, voice_error) = voice_error_group();
-        column.append(&voice_error_group);
         let system = system_strip(audio);
         let (group, playing, nothing_playing) = playing_group(&system);
         column.append(&group);
@@ -531,8 +504,6 @@ impl Programs {
         let programs = Rc::new(Programs {
             page,
             banner: adw::Banner::new(""),
-            voice_error,
-            voice_error_group,
             playing,
             nothing_playing,
             recording,
@@ -546,10 +517,10 @@ impl Programs {
             intensity: voice.intensity,
             state: RefCell::default(),
             voice_shown: RefCell::default(),
-            in_view: Cell::new(false),
             players: Players::new(),
             covers: Covers::new(),
             audio: Rc::downgrade(audio),
+            client: client.clone(),
             voice: link.clone(),
             words: Cell::new(true),
             updating: Cell::new(false),
@@ -612,41 +583,36 @@ impl Programs {
         });
     }
 
-    /// The banner's button: ask the filter again, restart WirePlumber, or
-    /// install the microphone app from the software store.
+    /// The banner's button: reset the fault marks, restart WirePlumber, or
+    /// open the microphone app, whose switch turns the filter off.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.banner.connect_button_clicked(move |banner| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            let readiness = page
-                .voice_shown
-                .borrow()
-                .as_ref()
-                .and_then(|(r, _, _)| r.clone());
+            let readiness = page.voice_shown.borrow().as_ref().map(|(r, _, _)| r.clone());
             match readiness {
-                Some(Readiness::Failed(_)) => {
-                    if let Some(link) = page.voice.upgrade() {
-                        link.refresh(banner);
-                    }
-                    return;
+                Some(Readiness::Fault(_)) => {
+                    crate::client::send(&page.client, banner, Command::ResetFaults);
                 }
-                Some(Readiness::NotLoaded) => {
+                Some(Readiness::NotLoaded | Readiness::Failed) => {
                     crate::client::restart_wireplumber(banner);
-                    return;
+                }
+                Some(Readiness::Off) => {
+                    let Some(app) = crate::devices::microphone_app() else {
+                        return;
+                    };
+                    let context = WidgetExt::display(banner).app_launch_context();
+                    if let Err(error) = app.launch(&[], Some(&context)) {
+                        crate::show_error(
+                            banner,
+                            &tr("Could not open the Microphone app"),
+                            error.message(),
+                        );
+                    }
                 }
                 _ => {}
-            }
-            let context = WidgetExt::display(banner).app_launch_context();
-            if let Err(error) =
-                gio::AppInfo::launch_default_for_uri(MICROPHONE_STORE, Some(&context))
-            {
-                crate::show_error(
-                    banner,
-                    &tr("Could not open the software store"),
-                    error.message(),
-                );
             }
         });
     }
@@ -669,11 +635,17 @@ impl Programs {
         if let Some(link) = &link {
             link.follow(&self.page, graph);
         }
-        let filter = link.as_ref().and_then(|link| link.filter());
-        let readiness = filter.as_ref().map(|filter| readiness(filter, graph));
-        let usable = voice_usable(readiness.as_ref());
         let runtime = link.as_ref().and_then(|link| link.runtime(graph));
         let devices = graph.metadata(DEVICES);
+        let mut cleaned: Vec<String> = Vec::new();
+        for node in &playing {
+            let name = program_name(node, self.player_of(node).as_ref());
+            if voice::cleaned(node, runtime.as_ref(), devices) && !cleaned.contains(&name) {
+                cleaned.push(name);
+            }
+        }
+        let readiness = readiness(graph, !cleaned.is_empty());
+        let usable = voice_usable(&readiness);
         let stream_voice = |node: &Node| {
             let program = voice::program(node).unwrap_or_default().to_owned();
             StreamVoice {
@@ -689,15 +661,8 @@ impl Programs {
                 program,
             }
         };
-        let mut cleaned: Vec<String> = Vec::new();
-        for node in &playing {
-            let name = program_name(node, self.player_of(node).as_ref());
-            if voice::cleaned(node, runtime.as_ref(), devices) && !cleaned.contains(&name) {
-                cleaned.push(name);
-            }
-        }
-        let status = filter.and_then(Result::ok);
-        self.show_filter((readiness, status, cleaned));
+        let settings = devices.and_then(VoiceFilter::told);
+        self.show_filter((readiness, settings, cleaned));
         let sections = [
             route_sections(graph, &state, false),
             route_sections(graph, &state, true),
@@ -776,13 +741,6 @@ impl Programs {
         }
     }
 
-    /// The filter was read again: show it.
-    pub fn voice_changed(self: &Rc<Self>) {
-        if let Some(audio) = self.audio.upgrade() {
-            self.show(audio.graph().as_ref());
-        }
-    }
-
     /// Voz beside the strips, when it differs from what is shown: why it
     /// cannot act, and the settings of the filter while a program playing
     /// has its voice highlighted.
@@ -792,12 +750,11 @@ impl Programs {
         }
         let (readiness, status, cleaned) = &shown;
         self.updating.set(true);
-        self.show_voice_banner(readiness.as_ref());
-        self.voice_group.set_visible(
-            voice_usable(readiness.as_ref()) && !cleaned.is_empty() && status.is_some(),
-        );
+        self.show_voice_banner(readiness);
+        self.voice_group
+            .set_visible(voice_usable(readiness) && !cleaned.is_empty() && status.is_some());
         self.voice_about
-            .set_text(&if *readiness == Some(Readiness::Starting) {
+            .set_text(&if *readiness == Readiness::Starting {
                 tr("Starting the voice filter")
             } else {
                 tr("Reduces noise and background sounds in {programs}")
@@ -816,36 +773,31 @@ impl Programs {
         self.voice_shown.replace(Some(shown));
     }
 
-    /// Why Voz cannot act, with the action that fixes it, and what the
-    /// voice filter said when it failed.
-    fn show_voice_banner(&self, readiness: Option<&Readiness>) {
+    /// Why Voz cannot act, with the action that fixes it.
+    fn show_voice_banner(&self, readiness: &Readiness) {
         let (message, action) = match readiness {
-            Some(Readiness::Missing(_)) => (
-                tr("Highlighting the voice needs the BigLinux Microphone app."),
-                gio::AppInfo::default_for_uri_scheme("appstream")
-                    .is_some()
-                    .then(|| tr("Install")),
-            ),
-            Some(Readiness::NotLoaded) => (
+            Readiness::NotLoaded => (
                 tr("WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."),
                 Some(tr("Restart WirePlumber")),
             ),
-            Some(Readiness::Failed(_)) => (
+            Readiness::Fault(_) => (
                 tr("The voice filter failed, so the voice cannot be highlighted."),
                 Some(tr("Try again")),
             ),
-            _ => (String::new(), None),
+            Readiness::Failed => (
+                tr("The voice filter did not start, so the voice cannot be highlighted."),
+                Some(tr("Restart WirePlumber")),
+            ),
+            Readiness::Off => (
+                tr("The voice filter is off: turn on noise reduction in the Microphone app to highlight the voice."),
+                crate::devices::microphone_app().map(|_| tr("Open the Microphone app")),
+            ),
+            Readiness::Running | Readiness::Starting | Readiness::Idle => (String::new(), None),
         };
         // A banner's title is markup.
         self.banner.set_title(&glib::markup_escape_text(&message));
         self.banner.set_button_label(action.as_deref());
         self.banner.set_revealed(!message.is_empty());
-        let error = match readiness {
-            Some(Readiness::Failed(why)) => why.as_str(),
-            _ => "",
-        };
-        self.voice_error.set_text(error);
-        self.voice_error_group.set_visible(!error.is_empty());
     }
 
     /// The media player of the program playing `node`, if one matches.
@@ -861,17 +813,10 @@ impl Programs {
     }
 
     /// Follow the media players while the page is in view, and forget
-    /// their covers when it hides. Voz reads the filter again each time the
-    /// page comes into view.
+    /// their covers when it hides.
     pub fn follow_players(&self, on: bool) {
         self.players.follow(on);
-        if on && !self.in_view.replace(true) {
-            if let Some(link) = self.voice.upgrade() {
-                link.refresh(&self.page);
-            }
-        }
         if !on {
-            self.in_view.set(false);
             self.covers.clear();
         }
     }

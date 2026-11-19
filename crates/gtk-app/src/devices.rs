@@ -42,7 +42,7 @@ fn microphone_installed() -> bool {
 }
 
 /// The microphone app, when it is installed.
-fn microphone_app() -> Option<gio::AppInfo> {
+pub(crate) fn microphone_app() -> Option<gio::AppInfo> {
     gio::AppInfo::all()
         .into_iter()
         .find(|app| app.id().as_deref() == Some(MICROPHONE_APP))

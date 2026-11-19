@@ -13,7 +13,8 @@
 //! loaded is built into a head model by the `bigsound` command beside this
 //! program, run as a confined child (see `bigsound_core::heads`). Voz
 //! changes the same files and metadata, and starts the microphone app's
-//! command line for its filter (see `voice`). No service is asked.
+//! command line for its filter's settings (see `voice`). No service is
+//! asked.
 //!
 //! This file sets up the translations and the application, and holds what
 //! every page uses: the error dialogs, announcements, file dialogs and the
@@ -25,9 +26,8 @@
 //!   BigSound's state and PipeWire's graph reach them;
 //! - `client`: BigSound's state read, followed and changed, the writes
 //!   queued, and the status page;
-//! - `voice`: Voz's writes, run in order off the main loop, the
-//!   microphone app's filter they bring in line, and the choices per
-//!   stream the window removes when it closes;
+//! - `voice`: Voz's writes, run in order off the main loop, and the
+//!   choices per stream the window removes when it closes;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,

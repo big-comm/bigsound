@@ -1,102 +1,59 @@
 //! `bigsound voice`: Voz by the command itself, through `bigsound_core`'s
-//! `voice` and `voice_filter`. A program remembered or forgotten goes into
-//! the files and the mirror under their lock, and the same command turns
-//! the BigLinux microphone app's filter on or off (see
-//! `voice_filter::remember`). Choices per playing stream are the window's.
+//! `voice`. A program remembered or forgotten goes into the files and the
+//! mirror under their lock, and WirePlumber loads or unloads the filter as
+//! it reads the mirror; the filter's settings go through the microphone
+//! app's command line. Choices per playing stream are the window's.
 
 // allow-noisy-log: printing is the interface of the command.
 
 use crate::{connect, VoiceCmd};
 use anyhow::Result;
-use bigsound_core::metadata::DEVICES;
+use bigsound_core::change;
+use bigsound_core::faults::describe_mark;
+use bigsound_core::metadata::{VoiceFilter, DEVICES};
 use bigsound_core::sound::Sound;
 use bigsound_core::state::printable;
 use bigsound_core::state_files::Files;
-use bigsound_core::voice;
-use bigsound_core::voice_filter::{self, Filter, Readiness, Unusable};
-use std::process::ExitCode;
+use bigsound_core::voice::{self, Readiness};
 
-/// What to install when the microphone app's command line is missing or
-/// lacks voice cleanup.
-pub const INSTALL: &str =
-    "needs the BigLinux microphone app with voice cleanup: reinstall or update bigsound";
-
-pub fn run(cmd: VoiceCmd) -> Result<ExitCode> {
+pub fn run(cmd: VoiceCmd) -> Result<()> {
     match cmd {
-        VoiceCmd::Status => {
-            let sound = connect()?;
-            print_voice(&sound, &voice_filter::status(), &Files::read()?);
-        }
-        VoiceCmd::Remember { program } => {
-            let filter = voice_filter::remember(&mut connect()?, &program, true)?;
-            return Ok(said_of_filter(
-                &format!("remembered '{program}'"),
-                &filter,
-                true,
-            ));
-        }
-        VoiceCmd::Forget { program } => {
-            let filter = voice_filter::remember(&mut connect()?, &program, false)?;
-            return Ok(said_of_filter(
-                &format!("forgot '{program}'"),
-                &filter,
-                false,
-            ));
-        }
-        VoiceCmd::Set { name, value } => {
-            let setting = voice_filter::setting(&name, &value)?;
-            voice_filter::set(&setting)?;
-        }
+        VoiceCmd::Status => print_voice(&connect()?, &Files::read()?),
+        VoiceCmd::Remember { program } => connect()?.change(|files, _, _| {
+            change::remember_voice_program(files, &program, true)
+        })?,
+        VoiceCmd::Forget { program } => connect()?.change(|files, _, _| {
+            change::remember_voice_program(files, &program, false)
+        })?,
+        VoiceCmd::Set { name, value } => voice::set_setting(&name, &value)?,
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(())
 }
 
-/// The exit status of a change that was saved, `done`, given the filter
-/// after it: 1, with the reason on stderr, when the filter cannot follow.
-/// A filter released while the microphone app is missing has nothing to
-/// release.
-fn said_of_filter(done: &str, filter: &Filter, wanted: bool) -> ExitCode {
-    let why = match filter {
-        Ok(_) => return ExitCode::SUCCESS,
-        Err(Unusable::Missing(_)) if !wanted => return ExitCode::SUCCESS,
-        Err(Unusable::Missing(why)) => format!("voice cleanup {INSTALL} ({why})"),
-        Err(Unusable::Failed(why)) => format!("the voice filter did not follow: {why}"),
-    };
-    eprintln!("bigsound: {done}, but {why}");
-    ExitCode::FAILURE
-}
-
-fn print_voice(sound: &Sound, filter: &Filter, files: &Files) {
+fn print_voice(sound: &Sound, files: &Files) {
     let graph = sound.graph();
-    let shown = match voice_filter::readiness(filter, graph) {
-        Readiness::NotLoaded => "BigSound's WirePlumber configuration is not loaded: restart \
-                                 WirePlumber (systemctl --user restart wireplumber.service)"
-            .to_string(),
-        Readiness::Missing(why) => format!("{INSTALL} ({})", printable(&why)),
-        Readiness::Failed(why) => format!("unavailable: {}", printable(&why)),
-        Readiness::Starting => "starting".to_string(),
-        Readiness::Running => "running".to_string(),
-        Readiness::Off => "off".to_string(),
-    };
-    println!("filter: {shown}");
-    if let Ok(status) = filter {
-        println!(
-            "settings: model {}, intensity {}, {}",
-            printable(&status.model),
-            status.intensity,
-            printable(&status.channels)
-        );
-    }
+    let devices = graph.metadata(DEVICES);
     let mut streams: Vec<_> = graph
         .nodes()
         .filter_map(|node| Some((node.serial?, voice::program(node)?, node)))
         .collect();
     streams.sort_by_key(|(serial, _, _)| *serial);
+    let cleaned = |node| voice::cleaned(node, sound.runtime_entries(), devices);
+    let chosen = !files.voice_programs.is_empty() || streams.iter().any(|(_, _, node)| cleaned(node));
+    let shown = shown(&voice::readiness(graph, chosen));
+    println!("filter: {shown}");
+    if let Some(settings) = devices.and_then(VoiceFilter::told) {
+        println!(
+            "settings: model {}, intensity {}, {}",
+            printable(&settings.model),
+            settings.intensity,
+            printable(&settings.channels)
+        );
+    }
     for (serial, program, node) in streams {
-        let cleaned = voice::cleaned(node, sound.runtime_entries(), graph.metadata(DEVICES));
         println!(
             "stream {serial}: {} {} \"{}\" (program \"{}\")",
-            if cleaned { "cleaned" } else { "plain  " },
+            if cleaned(node) { "cleaned" } else { "plain  " },
             printable(node.app_name.as_deref().unwrap_or(program)),
             printable(node.media_name.as_deref().unwrap_or_default()),
             printable(program)
@@ -104,5 +61,25 @@ fn print_voice(sound: &Sound, filter: &Filter, files: &Files) {
     }
     for program in &files.voice_programs {
         println!("remembered: {}", printable(program));
+    }
+}
+
+/// What Voz can do, as the command says it.
+pub fn shown(readiness: &Readiness) -> String {
+    match readiness {
+        Readiness::NotLoaded => "BigSound's WirePlumber configuration is not loaded: restart \
+                                 WirePlumber (systemctl --user restart wireplumber.service)"
+            .to_string(),
+        Readiness::Running => "running".to_string(),
+        Readiness::Starting => "starting".to_string(),
+        Readiness::Idle => "off, nothing chosen".to_string(),
+        Readiness::Off => "off, switched off in the BigLinux microphone app".to_string(),
+        Readiness::Fault(label) => format!(
+            "refused: {} (bigsound reset-faults tries again)",
+            describe_mark(label)
+        ),
+        Readiness::Failed => "failed to load: restart WirePlumber \
+                              (systemctl --user restart wireplumber.service)"
+            .to_string(),
     }
 }
