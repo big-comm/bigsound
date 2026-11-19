@@ -1493,6 +1493,11 @@ changed ("microphone-started", { microphone ("node-state-changed"), canceller ("
   elseif held [key] then
     arm (labels_of (held [key].text))
   end
+  -- A graph sent before the node had a format starts with it, but the
+  -- controls sent with it are lost and Props keeps none: send them again.
+  if held [key] and next (held [key].params) then
+    set_controls (nodes [key].proxy, held [key].params)
+  end
 end)
 
 -- The Voz filter's chain starts its plugins as its capture leaves
