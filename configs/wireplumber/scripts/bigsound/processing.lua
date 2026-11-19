@@ -17,7 +17,8 @@
 --                    "chosen": true | "automatic": <profile> }
 --   output.<node.name> = { "headphone": <bool>, "recording": <bool> }
 --
--- Its voice.program.* entries are voice-cleanup.lua's.
+-- Its voice.program.* entries are voice-cleanup.lua's; the Voz filter (see
+-- below) loads while one is "1".
 --
 -- Until that state is loaded no converter is touched; the nodes seen before
 -- are handled once it is. Without the `enabled` entry processing is off.
