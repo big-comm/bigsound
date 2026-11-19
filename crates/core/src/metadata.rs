@@ -311,6 +311,11 @@ pub const EVERY_MICROPHONE: &str = "capture";
 /// as [`entry_key`] has it: the same object as [`EVERY_MICROPHONE`].
 pub const MICROPHONE_PREFIX: &str = "capture.";
 
+/// The [`DEVICES`] entry of microphone `key`.
+pub fn microphone_key(key: &str) -> String {
+    format!("{MICROPHONE_PREFIX}{key}")
+}
+
 /// The [`METADATA`] entry where `processing.lua` tells what each ALSA
 /// microphone's converter holds, by its key (see [`Capturing`]); absent
 /// while the [`MICROPHONE_SWITCH`] is off.

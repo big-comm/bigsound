@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 
 use bigsound_core::metadata::{
     ECHO_CANCEL, EVERY_MICROPHONE, MICROPHONE_PREFIX, MICROPHONE_SWITCH, ORIGINAL_GRAPH,
-    VOICE_FILTER,
+    VOICE_FILTER, microphone_key,
 };
 use serde_json::{Value, json};
 
@@ -160,12 +160,6 @@ pub fn echo_request(settings: &AppSettings) -> Value {
         "hb_guard": echo.gtcrn_hb_guard,
         "reference_bypass": echo.gtcrn_reference_bypass,
     })
-}
-
-/// The entry of microphone `key` in the mirror.
-#[must_use]
-pub fn microphone_key(key: &str) -> String {
-    format!("{MICROPHONE_PREFIX}{key}")
 }
 
 /// The writes that bring the microphones' keys of `written`, the mirror's

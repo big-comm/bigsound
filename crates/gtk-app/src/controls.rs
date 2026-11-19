@@ -149,7 +149,7 @@ impl Spec {
         }
     }
 
-    fn snap(&self, value: f64) -> f64 {
+    pub fn snap(&self, value: f64) -> f64 {
         ((value.clamp(self.min, self.max) / self.step).round() * self.step)
             .clamp(self.min, self.max)
     }
@@ -168,6 +168,53 @@ pub struct Slider {
 }
 
 impl Slider {
+    /// A slider for `spec` that runs `moved` on each value it takes;
+    /// `marked` shows the value of the optimization in use on it.
+    pub fn new(
+        spec: Spec,
+        orientation: gtk::Orientation,
+        marked: bool,
+        moved: impl Fn(&Slider) + 'static,
+    ) -> Rc<Self> {
+        let scale = crate::scale::page_scale(orientation, spec.min, spec.max, spec.step);
+        scale.set_digits(spec.unit.decimals() as i32);
+        scale.set_draw_value(false);
+        if marked {
+            scale.add_css_class("reference");
+        }
+        scale.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
+        if !spec.subtitle.is_empty() {
+            scale.update_property(&[gtk::accessible::Property::Description(&spec.subtitle)]);
+        }
+        let value = number_label();
+        let hint = gtk::Revealer::new();
+        typed_number(
+            (spec.min, spec.max),
+            spec.step,
+            spec.unit,
+            &value,
+            &hint,
+            &scale.adjustment(),
+        );
+        let slider = Rc::new(Slider {
+            spec,
+            scale,
+            value,
+            hint,
+            mark: Cell::new(None),
+            marked,
+        });
+        slider.describe();
+        let weak = Rc::downgrade(&slider);
+        slider.scale.connect_value_changed(move |_| {
+            if let Some(slider) = weak.upgrade() {
+                slider.describe();
+                moved(&slider);
+            }
+        });
+        slider
+    }
+
     /// What a screen reader says for the slider's value.
     fn describe(&self) {
         let value = self.scale.value();
@@ -565,45 +612,11 @@ impl Controls {
     /// A slider for `spec` that writes its value; `marked` shows the value
     /// of the optimization in use on it.
     pub fn slider(&self, spec: Spec, orientation: gtk::Orientation, marked: bool) -> Rc<Slider> {
-        let scale = crate::scale::page_scale(orientation, spec.min, spec.max, spec.step);
-        scale.set_digits(spec.unit.decimals() as i32);
-        scale.set_draw_value(false);
-        if marked {
-            scale.add_css_class("reference");
-        }
-        scale.update_property(&[gtk::accessible::Property::Label(&spec.title)]);
-        if !spec.subtitle.is_empty() {
-            scale.update_property(&[gtk::accessible::Property::Description(&spec.subtitle)]);
-        }
-        let value = number_label();
-        let hint = gtk::Revealer::new();
-        typed_number(
-            (spec.min, spec.max),
-            spec.step,
-            spec.unit,
-            &value,
-            &hint,
-            &scale.adjustment(),
-        );
-        let slider = Rc::new(Slider {
-            spec,
-            scale,
-            value,
-            hint,
-            mark: Cell::new(None),
-            marked,
-        });
-        slider.describe();
         let client = self.client.clone();
         let updating = self.updating.clone();
-        let weak = Rc::downgrade(&slider);
-        slider.scale.connect_value_changed(move |scale| {
-            let Some(slider) = weak.upgrade() else {
-                return;
-            };
-            slider.describe();
+        let slider = Slider::new(spec, orientation, marked, move |slider| {
             if !updating.get() {
-                let value = slider.spec.snap(scale.value()) / slider.spec.factor;
+                let value = slider.spec.snap(slider.scale.value()) / slider.spec.factor;
                 drag(&client, slider.spec.param, value);
             }
         });

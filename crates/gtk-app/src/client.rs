@@ -21,7 +21,10 @@ use bigsound_audio::{AudioCommand, Graph};
 use bigsound_core::change;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
-use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
+use bigsound_core::metadata::{
+    microphone_key, CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION,
+};
+use bigsound_core::microphone_chains;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
 use bigsound_core::sound::{read_runtime, sink_in_use, Sound};
@@ -72,6 +75,12 @@ pub enum Command {
     Enabled(bool),
     /// Remove every plugin's fault mark, as `bigsound reset-faults` does.
     ResetFaults,
+    /// Settings of a microphone's own chain, by its key, each a word of the
+    /// microphone app's `set` and its value (see [`microphone_chains::set`]).
+    Chain(String, Vec<(&'static str, String)>),
+    /// The microphone, by its key, follows the microphone app's settings
+    /// again.
+    ChainDefault(String),
 }
 
 impl Command {
@@ -114,6 +123,10 @@ pub fn coalesce<C>(commands: Vec<C>, slider: impl Fn(&C) -> Option<&str>) -> Vec
     jobs
 }
 
+/// A microphone's key and settings of its chain, each a word of the
+/// microphone app's `set` and its value.
+type ChainSets = (String, Vec<(&'static str, String)>);
+
 /// Why a change or a reading did not happen.
 #[derive(Debug)]
 pub enum Failure {
@@ -151,9 +164,11 @@ async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'sta
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The files and the runtime metadata, read now.
+/// The files, the runtime metadata and the microphones' chains, read now.
 fn read() -> Result<Reading, Error> {
-    Reading::read(read_runtime(BIGSOUND)?)
+    let mut reading = Reading::read(read_runtime(BIGSOUND)?)?;
+    reading.read_chains();
+    Ok(reading)
 }
 
 /// What a change leaves: whether it was made, and the state read after.
@@ -238,6 +253,20 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             Ok(())
         }),
         Command::ResetFaults => faults::reset(sound).map(drop),
+        Command::Chain(key, sets) => microphone_chains::set(&key, &sets).inspect_err(|_| {
+            // The mirror holds what was dragged: back to the files.
+            let restored = sound.change_mirror(|files, _| {
+                let entry = match files.microphone_chains.get(&key) {
+                    Some(_) => Some(microphone_chains::render(&key, &[])?),
+                    None => None,
+                };
+                Ok(vec![(microphone_key(&key), entry)])
+            });
+            if let Err(e) = restored {
+                eprintln!("bigsound-app: the microphone {key} plays what was dragged: {e}");
+            }
+        }),
+        Command::ChainDefault(key) => microphone_chains::reset(&key),
     }
 }
 
@@ -357,6 +386,11 @@ pub struct Client {
     /// Slider values not yet in a reading, in order: the entry of the
     /// device in use carries them meanwhile.
     unwritten: RefCell<Vec<(&'static str, f64)>>,
+    /// A microphone's chain settings moved since the last rest: its key,
+    /// and each setting's last value, in the order they first moved.
+    chain_dragged: RefCell<Option<ChainSets>>,
+    /// The microphone's entry for the settings dragged is being rendered.
+    previewing: Cell<bool>,
     /// Runs once the slider rests.
     settle: RefCell<Option<glib::SourceId>>,
     /// Tasks waiting for the queued writes to finish.
@@ -387,6 +421,8 @@ impl Client {
             followed: RefCell::default(),
             dragged: RefCell::default(),
             unwritten: RefCell::default(),
+            chain_dragged: RefCell::default(),
+            previewing: Cell::new(false),
             settle: RefCell::default(),
             settling: RefCell::default(),
             faults: OnceCell::new(),
@@ -449,7 +485,7 @@ impl Client {
     }
 
     pub fn writes_pending(&self) -> bool {
-        self.pending.get() > 0 || !self.dragged.borrow().is_empty()
+        !self.settled_now()
     }
 
     pub fn ui(&self) -> &Ui {
@@ -525,7 +561,10 @@ impl Client {
 
     /// No write is waiting, running or being dragged.
     fn settled_now(&self) -> bool {
-        self.pending.get() == 0 && self.dragged.borrow().is_empty()
+        self.pending.get() == 0
+            && self.dragged.borrow().is_empty()
+            && self.chain_dragged.borrow().is_none()
+            && !self.previewing.get()
     }
 
     /// The state the last reading and the graph give; `None` before a
@@ -598,6 +637,69 @@ impl Client {
         set_last(&mut self.dragged.borrow_mut(), name, value);
         set_last(&mut self.unwritten.borrow_mut(), name, value);
         self.publish_entry();
+        self.settle_later();
+    }
+
+    /// Setting `word` of microphone `key`'s chain moved to `value`: its
+    /// entry in the mirror takes it as the microphone app renders it, so
+    /// the sound follows the drag, and the files once it rests for
+    /// [`SETTLE`]. A drag of another microphone writes the one before.
+    fn drag_chain(self: &Rc<Self>, key: &str, word: &'static str, value: String) {
+        let other = self
+            .chain_dragged
+            .borrow_mut()
+            .take_if(|(dragged, _)| dragged != key);
+        if let Some((other, sets)) = other {
+            let window = self.ui().window.clone();
+            self.send(&window, Command::Chain(other, sets));
+        }
+        let mut dragged = self.chain_dragged.borrow_mut();
+        let (_, sets) = dragged.get_or_insert_with(|| (key.to_owned(), Vec::new()));
+        sets.retain(|(each, _)| *each != word);
+        sets.push((word, value));
+        drop(dragged);
+        if !self.previewing.replace(true) {
+            glib::spawn_future_local(Rc::clone(self).preview());
+        }
+        self.settle_later();
+    }
+
+    /// Render the dragged chain's entry off the main loop and write it into
+    /// the mirror, again while the drag moved on meanwhile. A slider that
+    /// rested meanwhile has its values written once the last one is in.
+    async fn preview(self: Rc<Self>) {
+        let mut rendered = None;
+        loop {
+            let dragged = self.chain_dragged.borrow().clone();
+            let Some((key, sets)) = dragged.filter(|now| Some(now) != rendered.as_ref()) else {
+                break;
+            };
+            let job = (key.clone(), sets.clone());
+            let entry = off_main_loop(move || microphone_chains::render(&job.0, &job.1)).await;
+            // A refusal shows once the values are written; values already
+            // on their way to the files are not overtaken.
+            let still = self
+                .chain_dragged
+                .borrow()
+                .as_ref()
+                .is_some_and(|(dragged, _)| *dragged == key);
+            if let (Ok(entry), Some(audio), true) = (entry, self.audio.upgrade(), still) {
+                audio.send(AudioCommand::SetMetadata {
+                    name: DEVICES.to_owned(),
+                    key: microphone_key(&key),
+                    value: Some(entry),
+                });
+            }
+            rendered = Some((key, sets));
+        }
+        self.previewing.set(false);
+        if self.settle.borrow().is_none() {
+            self.rest();
+        }
+    }
+
+    /// Run [`Client::rest`] once no slider moved for [`SETTLE`].
+    fn settle_later(self: &Rc<Self>) {
         if let Some(source) = self.settle.take() {
             big_gtk_kit::source::remove(source);
         }
@@ -612,7 +714,9 @@ impl Client {
         self.settle.replace(Some(source));
     }
 
-    /// The slider rests: the values dragged go into the files.
+    /// The slider rests: the values dragged go into the files, a chain's
+    /// once its last step is in the mirror, so the files' entry is the last
+    /// one written there.
     fn rest(self: &Rc<Self>) {
         if let Some(source) = self.settle.take() {
             big_gtk_kit::source::remove(source);
@@ -621,6 +725,11 @@ impl Client {
         let window = self.ui().window.clone();
         for (name, value) in dragged {
             self.send(&window, Command::Set(name, value));
+        }
+        if !self.previewing.get() {
+            if let Some((key, sets)) = self.chain_dragged.take() {
+                self.send(&window, Command::Chain(key, sets));
+            }
         }
         if self.settled_now() && self.ui().closing.get() {
             window.set_cursor_from_name(None);
@@ -833,6 +942,14 @@ pub fn send(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>, command: Comm
 pub fn drag(client: &Weak<Client>, name: &'static str, value: f64) {
     if let Some(client) = client.upgrade() {
         client.drag(name, value);
+    }
+}
+
+/// Setting `word` of microphone `key`'s chain moved to `value` (see
+/// [`Client::drag_chain`]).
+pub fn drag_chain(client: &Weak<Client>, key: &str, word: &'static str, value: String) {
+    if let Some(client) = client.upgrade() {
+        client.drag_chain(key, word, value);
     }
 }
 

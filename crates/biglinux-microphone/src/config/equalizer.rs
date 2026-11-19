@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 pub const EQ_BAND_COUNT: usize = 10;
 pub const EQ_BAND_DEFAULT: f32 = 0.0;
-pub const EQ_BAND_MIN: f32 = -40.0;
-pub const EQ_BAND_MAX: f32 = 40.0;
+pub const EQ_BAND_MIN: f32 = -bigsound_core::microphone_chains::EQUALIZER_LIMIT_DB;
+pub const EQ_BAND_MAX: f32 = bigsound_core::microphone_chains::EQUALIZER_LIMIT_DB;
 
 /// Identifier of the preset last applied by the user (or `"custom"` when the
 /// bands have been edited manually).

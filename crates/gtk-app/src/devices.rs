@@ -1,9 +1,10 @@
 //! The Saída and Entrada pages: every output or input of the machine as a
 //! mixer strip, in the system's order. The radio puts one in use; ⌄ opens the
-//! volume of each channel, the socket, the extra delay and, on HDMI, the
-//! formats the receiver decodes.
+//! volume of each channel, the socket, on an input its filters, the extra
+//! delay and, on HDMI, the formats the receiver decodes.
 //! Above them, a card that gives no sound here and the profile that would.
 //! Entrada adds what each output plays, for recording.
+mod chain;
 mod device;
 mod microphone_off;
 mod silent;
@@ -459,7 +460,8 @@ impl Devices {
     }
 
     /// BigSound's state: which output it asks "Parece um fone?" about,
-    /// which plays Som original, and what recorders hear.
+    /// which plays Som original, what recorders hear, and each microphone's
+    /// filters.
     pub fn sync(self: &Rc<Self>, state: &State) {
         let shown = |state: &State| {
             (
@@ -467,6 +469,9 @@ impl Devices {
                 state.enabled,
                 state.profile == ORIGINAL,
                 state.device.clone(),
+                state.microphones.clone(),
+                state.chains.clone(),
+                state.chains_error.clone(),
             )
         };
         if shown(&self.state.borrow()) == shown(state) {

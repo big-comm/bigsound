@@ -1576,3 +1576,69 @@ msgstr "Alto demais em {device}"
 
 msgid "The sound is distorting; turn the volume down"
 msgstr "O som está distorcendo; abaixe o volume"
+
+msgid "Filters of this microphone"
+msgstr "Filtros deste microfone"
+
+msgid "Filters of {device}"
+msgstr "Filtros de {device}"
+
+msgid "Follow the Microphone app's settings again"
+msgstr "Seguir de novo os ajustes do app Microfone"
+
+msgid "Follows the Microphone app's settings"
+msgstr "Segue os ajustes do app Microfone"
+
+msgid "This microphone's own settings"
+msgstr "Ajustes próprios deste microfone"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "Os filtros do BigSound não chegam a este microfone"
+
+msgid "Could not read the settings: {error}"
+msgstr "Não foi possível ler os ajustes: {error}"
+
+msgid "Reading the settings"
+msgstr "Lendo os ajustes"
+
+msgid "The filters run after echo cancellation"
+msgstr "Os filtros rodam depois do cancelamento de eco"
+
+msgid "Records without filters"
+msgstr "Grava sem filtros"
+
+msgid "Takes the noise around your voice out"
+msgstr "Tira o ruído em volta da sua voz"
+
+msgid "More filters"
+msgstr "Mais filtros"
+
+msgid "Gate, high-pass, compressor and equalizer"
+msgstr "Porta de ruído, passa-altas, compressor e equalizador"
+
+msgid "Noise gate"
+msgstr "Porta de ruído"
+
+msgid "Silences the microphone between words"
+msgstr "Silencia o microfone entre as palavras"
+
+msgid "Gate intensity"
+msgstr "Intensidade da porta de ruído"
+
+msgid "High-pass filter"
+msgstr "Filtro passa-altas"
+
+msgid "Cuts rumble and hum below the voice"
+msgstr "Corta ronco e zumbido abaixo da voz"
+
+msgid "Compressor"
+msgstr "Compressor"
+
+msgid "Evens out loud and quiet speech"
+msgstr "Aproxima a fala forte da fala baixa"
+
+msgid "Compressor intensity"
+msgstr "Intensidade do compressor"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "Aumenta ou reduz cada faixa da voz"

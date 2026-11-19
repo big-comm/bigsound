@@ -136,6 +136,12 @@ pub const EQUALIZER_PRESET: &str = "mic-eq-preset";
 /// The equalizer's ten gains in dB, separated by commas.
 pub const EQUALIZER_BANDS: &str = "mic-eq-bands";
 
+/// The center of each band of the equalizer, in Hz.
+pub const EQUALIZER_BANDS_HZ: [u32; 10] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+/// The most a band boosts or cuts, in dB.
+pub const EQUALIZER_LIMIT_DB: f32 = 40.0;
+
 /// One microphone's chain as the microphone app shows it, each field
 /// named by the word of its `set` and holding the value it takes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

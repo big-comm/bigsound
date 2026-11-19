@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-pub const EQ_BANDS_HZ: [u32; 10] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+pub const EQ_BANDS_HZ: [u32; 10] = bigsound_core::microphone_chains::EQUALIZER_BANDS_HZ;
 
 /// D-Bus / desktop application identifier.
 pub const APP_ID: &str = "br.com.biglinux.microphone";
