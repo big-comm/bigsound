@@ -405,7 +405,10 @@ python3 scripts/stress-under-load.py target/release/bigsound-qa 600
 ```
 
 This runs at most four load workers and reports peak DSP-process RSS; it does
-not change system services, scheduler policy or global CPU settings.
+not change system services, scheduler policy or global CPU settings. The script
+starts itself in a systemd user scope limited to 2 CPUs, 1.5 GiB of RAM without
+swap and idle I/O at 100 MB/s per disk, so the load stays off the rest of the
+machine; without `systemd-run` it refuses to run.
 
 ## Native high-resolution GUI captures
 
