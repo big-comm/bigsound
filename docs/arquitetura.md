@@ -380,8 +380,8 @@ Um microfone pode ter a sua própria cadeia: filtro de ruído, modelo,
 intensidade, porta, passa-altas, equalizador e compressor; o cancelamento
 de eco e a chave geral continuam do app. O `microphone-chains.json` em
 `~/.config/bigsound` guarda, pela chave do microfone, a cadeia inteira de
-cada um que a tem, nas seções do `settings.json`; um microfone sem ela segue
-o app. O arquivo é do BigSound (versão, trava, troca atômica), e o
+cada um que a tem, nas seções do `settings.json` (`noise_reduction`, `gate`,
+`compressor`, `hpf` e `equalizer`); um microfone sem ela segue o app. O arquivo é do BigSound (versão, trava, troca atômica), e o
 conteúdo, do app do microfone, que monta uma entrada `capture.<chave>` por
 cadeia guardada e apaga as outras, ligados ou não os microfones. Quem muda
 uma cadeia é o `biglinux-microphone-cli microphone set <chave> <ajuste>
