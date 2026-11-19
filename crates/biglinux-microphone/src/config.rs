@@ -141,6 +141,8 @@ impl AppSettings {
             .and_then(serde_json::Value::as_object_mut)
         {
             output.remove("routed_apps");
+            // BigSound's own switch of the sink, before WirePlumber decided it.
+            output.remove("requested");
             retired_global_filter = output.remove("enabled") == Some(serde_json::Value::Bool(true));
         }
         let mut settings: Self = serde_json::from_value(value)

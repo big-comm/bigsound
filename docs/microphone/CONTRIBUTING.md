@@ -13,7 +13,7 @@ Thanks for helping improve microphone audio on Linux. Contributions do not need 
 - `microphone/app/biglinux_microphone/`: Python GTK4/libadwaita UI and thin platform helpers; `microphone/app/tests/` holds its tests.
 - `crates/biglinux-microphone/src/`: Rust domain model, audio pipeline and runtime services.
 - `crates/biglinux-microphone/src/bin/cli.rs`: the backend command surface used by the UI and systemd.
-- `crates/biglinux-microphone/src/bin/pwloader.rs`: PipeWire module host. `crates/biglinux-microphone/src/bin/probe.rs`: diagnostics probe.
+- `crates/biglinux-microphone/src/bin/probe.rs`: diagnostics probe.
 - `crates/biglinux-microphone/data/`: systemd units, WirePlumber policy and the stable capture endpoint's arguments.
 - `microphone/app/data/`: desktop and AppStream metadata, the icon and the illustrations. `microphone/applet/`: the Plasma applet and its status icons.
 - `microphone/app/launcher.py`: the GUI launcher; its isolation and version-neutral path are release invariants.

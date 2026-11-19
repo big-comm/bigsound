@@ -1,16 +1,12 @@
-//! Filter-chain configuration pipeline.
-//!
-//! Each loader hosts a module in its own client context. PipeWire schedules
-//! the exported nodes as part of the shared graph; the clients retain their
-//! own processing threads. Generated arguments follow XDG_CONFIG_HOME.
+//! What the settings render for BigSound's WirePlumber script: the
+//! microphones' graphs and the echo canceller's request ([`capture`]) and
+//! the Voz filter's ([`voice_filter`]); and the retirement of what older
+//! releases left in the account.
 
 pub mod capture;
 mod echo_cancel;
 mod gain_safety;
-mod graph;
 mod migration;
-mod nodes;
-mod output;
 pub mod voice_filter;
 
 use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
@@ -19,36 +15,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::config::atomic_write_private as atomic_write;
-#[cfg(test)]
-use std::fs::read_to_string;
 
 use log::{debug, info};
-
-use crate::config::AppSettings;
 
 pub use capture::{ai_node_in_mic_chain, cascade_mic_off, mic_chain_wanted};
 pub(crate) use echo_cancel::AEC_NODE_LATENCY;
 pub use echo_cancel::{EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME};
-pub(crate) use output::GATE_THRESHOLD_FLOOR_DB;
-pub use output::{
-    OUTPUT_CAPTURE_NODE_NAME, OUTPUT_CONF_FILE, OUTPUT_DESCRIPTION, OUTPUT_NODE_NAME,
-    OUTPUT_SINK_FILE, build_output_conf as build_output_conf_for, build_output_sink_props,
-    output_ai_processing,
-};
+pub use voice_filter::OUTPUT_NODE_NAME;
 
-#[must_use]
-pub fn pwloader_args_dir() -> PathBuf {
+/// Where the app keeps its own files beside the settings.
+fn args_dir() -> PathBuf {
     crate::config::config_dir()
-}
-
-#[must_use]
-pub fn output_conf_path() -> PathBuf {
-    pwloader_args_dir().join(OUTPUT_CONF_FILE)
-}
-
-#[must_use]
-pub fn output_sink_path() -> PathBuf {
-    pwloader_args_dir().join(OUTPUT_SINK_FILE)
 }
 
 /// Only application-owned names belong here. In particular,
@@ -82,14 +59,14 @@ fn archive_legacy_under(root: &Path) {
 
 /// Arguments of loaders no release runs any more, generated in the args
 /// directory.
-const RETIRED_ARGS: &[&str] = &["mic.args", "aec.args"];
+const RETIRED_ARGS: &[&str] = &["mic.args", "aec.args", "output.args", "output-sink.args"];
 
 /// Retire what older releases left in this account, once. A backup is kept of
 /// each old application-owned file; a failed backup leaves the original in
 /// place and is reported in the log. Rename the marker when the lists below
 /// grow, so accounts that already ran the purge run it again.
 pub fn purge_legacy_files() {
-    let marker = pwloader_args_dir().join("legacy-purged-3");
+    let marker = args_dir().join("legacy-purged-4");
     if marker.exists() {
         return;
     }
@@ -100,7 +77,7 @@ pub fn purge_legacy_files() {
         let _ = fs::remove_file(&path);
     }
     for name in RETIRED_ARGS {
-        let _ = remove_file_if_exists(&pwloader_args_dir().join(name));
+        let _ = remove_file_if_exists(&args_dir().join(name));
     }
     purge_legacy_services();
     retire_user_units(&config);
@@ -139,13 +116,14 @@ fn purge_legacy_services() {
 
 /// Units no release ships: the microphone's own filter chain, which runs
 /// inside each microphone now, the opt-in loopback that recorded from it,
-/// and the echo canceller's loader and route watcher, whose work WirePlumber
-/// does now.
+/// and the loaders of the echo canceller and the output filter and the
+/// canceller's route watcher, whose work WirePlumber does now.
 const RETIRED_USER_UNITS: &[&str] = &[
     "biglinux-microphone-mic.service",
     "biglinux-microphone-call-source.service",
     "biglinux-microphone-aec.service",
     "biglinux-microphone-route.service",
+    "biglinux-microphone-output.service",
 ];
 
 /// Stop the retired units still running from before the upgrade, then
@@ -183,39 +161,6 @@ fn unlink_retired_units(config: &Path) {
     }
 }
 
-/// Write the output loader's arguments.
-pub fn apply(settings: &AppSettings) -> io::Result<()> {
-    apply_to_dir(settings, &pwloader_args_dir())
-}
-
-/// Avoid needless atomic replacements, fsyncs and file-monitor events.
-fn write_if_changed(path: &Path, contents: &str) -> io::Result<()> {
-    if fs::read(path).is_ok_and(|existing| existing == contents.as_bytes()) {
-        return Ok(());
-    }
-    atomic_write(path, contents.as_bytes())
-}
-
-/// [`apply`] into `args_dir`. The output arguments are kept ready, even
-/// while the output unit is stopped.
-pub fn apply_to_dir(settings: &AppSettings, args_dir: &Path) -> io::Result<()> {
-    write_if_changed(
-        &args_dir.join(OUTPUT_CONF_FILE),
-        &output::build_output_conf(settings),
-    )?;
-    write_if_changed(
-        &args_dir.join(OUTPUT_SINK_FILE),
-        &output::build_output_sink_props(),
-    )
-}
-
-pub fn remove_all() -> io::Result<()> {
-    for path in [output_conf_path(), output_sink_path()] {
-        remove_file_if_exists(&path)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn remove_file_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -226,12 +171,7 @@ pub(crate) fn remove_file_if_exists(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::AppSettings;
     use tempfile::tempdir;
-
-    fn args_dir(t: &tempfile::TempDir) -> PathBuf {
-        t.path().join("bigmic-args")
-    }
 
     #[test]
     fn legacy_routing_drop_in_is_archived_and_personal_files_kept() {
@@ -279,6 +219,7 @@ mod tests {
             wants.join("biglinux-microphone-aec.service"),
             default.join("biglinux-microphone-route.service"),
             wants.join("biglinux-microphone-output.service"),
+            wants.join("biglinux-microphone-agc.service"),
         ] {
             std::os::unix::fs::symlink(unit, link).unwrap();
         }
@@ -289,70 +230,11 @@ mod tests {
             (&default, "biglinux-microphone-call-source.service"),
             (&wants, "biglinux-microphone-aec.service"),
             (&default, "biglinux-microphone-route.service"),
+            (&wants, "biglinux-microphone-output.service"),
         ] {
             assert!(!dir.join(unit).is_symlink(), "{unit}");
         }
-        assert!(
-            wants
-                .join("biglinux-microphone-output.service")
-                .is_symlink()
-        );
+        assert!(wants.join("biglinux-microphone-agc.service").is_symlink());
     }
 
-    #[test]
-    fn apply_writes_output_but_no_microphone_chain() {
-        let dir = tempdir().unwrap();
-        let args = args_dir(&dir);
-        let settings = AppSettings {
-            output_filter: crate::config::OutputFilterSettings {
-                requested: true,
-                ..crate::config::OutputFilterSettings::default()
-            },
-            ..AppSettings::default()
-        };
-        apply_to_dir(&settings, &args).unwrap();
-        assert!(!args.join("mic.args").exists());
-        assert!(args.join(OUTPUT_CONF_FILE).exists());
-        assert!(args.join(OUTPUT_SINK_FILE).exists());
-    }
-
-    #[test]
-    fn apply_uses_atomic_temp_files() {
-        let dir = tempdir().unwrap();
-        let args = args_dir(&dir);
-        apply_to_dir(&AppSettings::default(), &args).unwrap();
-        assert!(fs::read_dir(&args).unwrap().all(|entry| {
-            entry
-                .unwrap()
-                .path()
-                .extension()
-                .is_none_or(|extension| extension != "tmp")
-        }));
-    }
-
-    #[test]
-    fn apply_is_idempotent_across_runs() {
-        use std::os::unix::fs::MetadataExt;
-        let dir = tempdir().unwrap();
-        let args = args_dir(&dir);
-        let settings = AppSettings::default();
-        apply_to_dir(&settings, &args).unwrap();
-        let path = args.join(OUTPUT_CONF_FILE);
-        let first = read_to_string(&path).unwrap();
-        let inode = fs::metadata(&path).unwrap().ino();
-        apply_to_dir(&settings, &args).unwrap();
-        assert_eq!(first, read_to_string(&path).unwrap());
-        assert_eq!(inode, fs::metadata(path).unwrap().ino());
-    }
-
-    #[test]
-    fn apply_writes_output_args_while_not_requested() {
-        let dir = tempdir().unwrap();
-        let args = args_dir(&dir);
-        let settings = AppSettings::default();
-        assert!(!settings.output_filter.requested);
-        apply_to_dir(&settings, &args).unwrap();
-        assert!(args.join(OUTPUT_CONF_FILE).exists());
-        assert!(args.join(OUTPUT_SINK_FILE).exists());
-    }
 }

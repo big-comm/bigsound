@@ -19,13 +19,6 @@ path = "src/lib.rs"
 name = "biglinux-microphone-cli"
 path = "src/bin/cli.rs"
 
-# Long-running PipeWire client that loads a module (typically
-# `libpipewire-module-filter-chain`) into its own context and stays
-# alive until SIGTERM, so a crashing plugin cannot take the daemon down.
-[[bin]]
-name = "biglinux-microphone-pwloader"
-path = "src/bin/pwloader.rs"
-
 [[bin]]
 name = "biglinux-microphone-probe"
 path = "src/bin/probe.rs"
@@ -48,8 +41,7 @@ dirs = "6"
 # parameter updates lands in a later stage.
 pipewire = { version = "0.10", features = ["v1_2_0"] }
 
-# Direct libc syscalls for the pwloader binary's real-time setup
-# (sched_setaffinity for P-core pinning, mlockall, cpu_set_t, errno).
+# Direct libc calls: inotify, poll, open flags and the CLI's locale.
 libc = "0.2"
 
 # Cross-thread channel between the PipeWire main-loop thread and the UI

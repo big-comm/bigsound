@@ -27,7 +27,7 @@ fn save_then_load_restores_every_field() {
         intensity: 0.55,
     };
     s.output_filter = OutputFilterSettings {
-        requested: true,
+        channel_mode: OutputChannelMode::Stereo,
         ..OutputFilterSettings::default()
     };
     s.window.width = 950;
@@ -66,7 +66,6 @@ fn legacy_dfn3_ll_loads_as_dfn3() {
             intensity: 17
         }
     );
-    assert!(s.output_filter.requested);
     assert_eq!((s.window.width, s.window.height), (950, 720));
     assert_eq!(std::fs::read(&path).unwrap(), raw);
 }
@@ -147,13 +146,16 @@ fn legacy_disabled_echo_remains_explicitly_off_without_rewriting_the_file() {
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }
 
+/// Fields older releases wrote, the per-program list and the switch
+/// BigSound turned the sink on with, load without the rest of the section.
 #[test]
-fn legacy_routed_apps_does_not_discard_valid_output_settings() {
+fn legacy_output_fields_keep_valid_output_settings() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
-    let bytes = br#"{"output_filter":{"requested":true,"routed_apps":["Fixture"]}}"#;
+    let bytes = br#"{"output_filter":{"requested":true,"routed_apps":["Fixture"],"channel_mode":"stereo"}}"#;
     std::fs::write(&path, bytes).unwrap();
-    assert!(AppSettings::load_from(&path).output_filter.requested);
+    let settings = AppSettings::load_from_strict(&path).unwrap();
+    assert_eq!(settings.output_filter.channel_mode, OutputChannelMode::Stereo);
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
 }
 
@@ -170,7 +172,6 @@ fn retired_global_output_filter_leaves_a_note() {
     )
     .unwrap();
     let mut settings = AppSettings::load_from_strict(&path).unwrap();
-    assert!(!settings.output_filter.requested);
     assert!(settings.ui.output_filter_notice);
     assert_eq!(settings.output_filter.channel_mode, OutputChannelMode::Mono);
 

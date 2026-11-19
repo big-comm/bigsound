@@ -17,6 +17,10 @@ use serde_json::{Value, json};
 use super::capture;
 use crate::config::AppSettings;
 
+/// `node.name` of the sink Voz plays programs into, as `bigsound.voice-filter`
+/// names it.
+pub const OUTPUT_NODE_NAME: &str = "output-biglinux";
+
 /// The entry for `settings`: `enabled` while the microphone app's master
 /// switch is on, the model, channel mode and intensity in the words its
 /// command line takes, the sink's name in the person's language, and every

@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 NAME = 'bigsound'
-BINS = ('biglinux-microphone-cli', 'biglinux-microphone-probe', 'biglinux-microphone-pwloader')
+BINS = ('biglinux-microphone-cli', 'biglinux-microphone-probe')
 # What package() installs besides the microphone filter.
 OTHER_BUILDS = ('libbig_bass.so', 'libbig_clarity.so', 'libbig_space.so', 'libbig_cross.so',
                 'libbig_eq.so', 'libbig_loud.so', 'bigsound', 'bigsound-app')

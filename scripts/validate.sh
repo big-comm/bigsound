@@ -58,11 +58,6 @@ if [[ "${BIGSOUND_TEST_SESSION:-0}" == 1 ]]; then
     scripts/audio-session.sh --fixtures cargo test --locked --target-dir "$target_dir" \
         -p bigsound-audio --test live_session -- --ignored --test-threads=1 \
         | tee "$evidence_dir/live-session.txt"
-    # The microphone chains with the engine's loader, in a private session of
-    # their own. scripts/microphone/test-routing.py joins once its intensity
-    # check follows the engine's attenuation curve, which it fails in the
-    # imported tree.
-    scripts/microphone/test-pipewire.sh | tee "$evidence_dir/microphone-graphs.txt"
 fi
 if command -v cargo-audit >/dev/null; then
     audit_args=(--deny warnings)

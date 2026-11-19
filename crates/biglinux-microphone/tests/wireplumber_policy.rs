@@ -33,7 +33,6 @@ fn stage_package_recipe(root: &Path, temporary: &Path) -> PathBuf {
         "bigsound-app",
         "biglinux-microphone-cli",
         "biglinux-microphone-probe",
-        "biglinux-microphone-pwloader",
     ] {
         fs::write(release.join(binary), b"fixture\n").unwrap();
     }
@@ -174,7 +173,7 @@ fn rust_binaries_keep_the_system_allocator_and_nothing_preloads_one() {
             "allocator activation must not be inherited through {forbidden}"
         );
     }
-    for binary in ["src/bin/cli.rs", "src/bin/probe.rs", "src/bin/pwloader.rs"] {
+    for binary in ["src/bin/cli.rs", "src/bin/probe.rs"] {
         assert!(
             !read_fixture(binary).contains("jemalloc"),
             "{binary} must keep the system allocator"

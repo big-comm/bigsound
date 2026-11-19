@@ -32,10 +32,9 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
 
 ### Voice cleanup for the sound you hear
 - Cleans the programs and browser tabs chosen in BigSound, through the
-  `output-biglinux` sink this package provides, with its own model and
-  intensity. Mono by default, which halves the processing; stereo keeps
-  the channel separation. See
-  [bigsound-contract.md](bigsound-contract.md).
+  `output-biglinux` sink BigSound's WirePlumber script loads, with its own
+  model and intensity. Mono by default, which halves the processing;
+  stereo keeps the channel separation.
 
 ### Visualization & monitoring
 - **Spectrum analyzer** — 30 visual bands, bounded updates and an accessible level reading
@@ -80,7 +79,6 @@ cargo build --release -p biglinux-microphone   # the three Rust programs, into t
 |---|---|
 | `biglinux-microphone`          | GTK4/libadwaita window, in Python (`microphone/app/biglinux_microphone`) |
 | `biglinux-microphone-cli`      | Headless control + diagnostics (`crates/biglinux-microphone/src/bin/cli.rs`) |
-| `biglinux-microphone-pwloader` | PipeWire module loader (`crates/biglinux-microphone/src/bin/pwloader.rs`) |
 | `biglinux-microphone-probe`    | PipeWire diagnostics probe (`crates/biglinux-microphone/src/bin/probe.rs`) |
 
 ```bash
@@ -132,10 +130,10 @@ MIT model contracts.
 | Module | Responsibility |
 |---|---|
 | `config/`   | Settings model + atomic JSON persistence (`$XDG_CONFIG_HOME/biglinux-microphone/settings.json` (default: `~/.config`)) |
-| `pipeline/` | Filter-chain module-argument generation and conservative migration |
-| `services/` | PipeWire / subprocess integration (`pw-cli`, `wpctl`), live param updates, audio monitor |
+| `pipeline/` | What the settings ask of BigSound's WirePlumber script, and the retirement of older releases' files |
+| `services/` | PipeWire / subprocess integration (`pw-cli`, `wpctl`, `pw-dump`), the mirror publisher, audio monitor |
 | `agc/`      | Calibration passes and the level daemon |
-| `bin/`      | The three Rust entrypoints (`cli`, `pwloader`, `probe`) |
+| `bin/`      | The two Rust entrypoints (`cli`, `probe`) |
 
 The window lives in `microphone/app/biglinux_microphone` (Python, GTK4/libadwaita).
 

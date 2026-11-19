@@ -1,10 +1,3 @@
-#[test]
-fn user_units_resolve_configuration_in_the_process_environment() {
-    let unit = include_str!("../data/systemd/biglinux-microphone-output.service");
-    assert!(!unit.contains("%h/.config"));
-    assert!(unit.contains("--check-config @config/output.args"));
-}
-
 /// The reconciler starts the level daemon only for a calibrated device: an
 /// `[Install]` section would start it in every session of every user.
 #[test]
@@ -42,10 +35,6 @@ fn units_run_only_in_sessions_of_people() {
         (
             include_str!("../data/systemd/biglinux-microphone.service"),
             "reconcile",
-        ),
-        (
-            include_str!("../data/systemd/biglinux-microphone-output.service"),
-            "output",
         ),
         (
             include_str!("../data/systemd/biglinux-microphone-agc.service"),

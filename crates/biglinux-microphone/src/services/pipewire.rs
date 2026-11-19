@@ -3,7 +3,6 @@
 mod cards;
 mod live;
 mod module;
-mod native;
 mod source_watch;
 mod sources;
 pub(crate) use source_watch::SourceWatch;
@@ -13,15 +12,8 @@ pub mod user_tweaks;
 use std::io;
 
 pub use cards::recover_capture;
-pub use live::{LiveOutcome, apply_live};
-pub(crate) use live::{
-    UpdateTargets, apply_live_to_graph, graph_snapshot, live_control, node_transport,
-    output_params, unknown_controls_for,
-};
-pub use module::{
-    AGC_UNIT, OUTPUT_UNIT, reload_output_service, restart_output_service, set_unit_running,
-    start_output_service, stop_output_service,
-};
+pub(crate) use live::{graph_snapshot, live_control};
+pub use module::{AGC_UNIT, set_unit_running};
 pub use sources::{
     Source, chain_has_consumer, has_capture_consumer, link_dump, preview_quantum,
     set_default_source, set_source_volume, snapshot as snapshot_sources, source_volume,

@@ -1,44 +1,20 @@
-//! Reconcile saved intent, live controls and independently recoverable services.
-//!
-//! Call on a worker while holding SettingsLock. Unknown graph state is not
-//! absence. A failed controls-only write must not destroy an existing endpoint;
-//! leave the desired configuration pending and report the failure instead.
-//! The microphones' graphs and the echo canceller are BigSound's script's,
-//! from the entries [`super::mirror`] publishes: no unit here runs them.
-use std::collections::HashSet;
-use std::io;
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
-
-use bigsound_core::metadata::{CANCELLER, Capturing, Entries, Hosted};
+//! What the microphone app's command line reports and keeps running beside
+//! the settings. The microphones' graphs, the echo canceller and the Voz
+//! filter are BigSound's script's, from the entries [`super::mirror`]
+//! publishes, and it tells what each holds in its runtime metadata: no unit
+//! here runs them. The one process of the app's own is the level daemon.
+use bigsound_core::metadata::{CANCELLER, CLEANING, Capturing, Entries, Hosted};
 use serde_json::Value;
 
-use super::pipewire::{self, LiveOutcome, UpdateTargets};
+use super::pipewire;
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline::{self, capture};
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub struct Observed {
-    pub output_present: bool,
-}
-
-impl Observed {
-    fn wanted(settings: &AppSettings) -> Self {
-        Self {
-            output_present: settings.output_filter.requested,
-        }
-    }
-}
-
-pub fn observe() -> io::Result<Observed> {
-    pipewire::graph_snapshot().map(|graph| from_graph(&graph))
-}
 
 /// Configuration and observed endpoints are separate: an idle source is ready
 /// for a client, whereas a saved switch alone says nothing about the graph.
 /// What the microphone in use holds is what BigSound's script tells in
-/// `capturing`, and the echo canceller what it tells in `canceller`; both
-/// unknown while they cannot be read.
+/// `capturing`, the echo canceller what it tells in `canceller` and the Voz
+/// filter in `cleaning`; each unknown while it cannot be read.
 pub fn status(settings: &AppSettings) -> Value {
     let graph = pipewire::graph_snapshot();
     let runtime = bigsound_core::sound::read_runtime(super::mirror::IDENTITY)
@@ -57,8 +33,8 @@ fn status_from_graph(
 ) -> Value {
     let capturing = told.map(Capturing::told);
     let canceller = told.and_then(|told| Hosted::told(told, CANCELLER));
+    let cleaning = told.and_then(|told| Hosted::told(told, CLEANING));
     let runtime = settings.runtime_settings();
-    let observed = graph.map(from_graph).unwrap_or_default();
     let node = |name: &str| {
         let mut nodes = graph.unwrap_or_default().iter().filter(|object| {
             object["type"] == "PipeWire:Interface:Node"
@@ -90,17 +66,20 @@ fn status_from_graph(
         .and_then(|told| told.model.as_deref())
         .and_then(NoiseModel::parse)
         .map(u8::from);
+    let hosted = |told: &Hosted| {
+        serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault })
+    };
     serde_json::json!({
         "settings": settings,
         "mic_enabled": capture::filter_wanted(&runtime),
-        "output_enabled": settings.output_filter.requested,
+        // BigSound sends a program or a stream through the Voz filter.
+        "output_enabled": cleaning.as_ref().is_some_and(|told| told.loaded || told.reason != "none"),
         "audio_available": graph.is_some(),
         "mic_running": filtered,
-        "output_running": observed.output_present,
+        "output_running": cleaning.as_ref().is_some_and(|told| told.loaded),
         "aec_running": canceller.as_ref().is_some_and(|told| told.loaded),
-        "canceller": canceller.map(|told| serde_json::json!({
-            "loaded": told.loaded, "reason": told.reason, "fault": told.fault,
-        })),
+        "canceller": canceller.as_ref().map(hosted),
+        "voice_filter": cleaning.as_ref().map(hosted),
         "mic_state": source.and_then(|node| node["info"]["state"].as_str()),
         "mic_serial": props.and_then(|props| props["object.serial"].as_u64()
             .map(|serial| serial.to_string())
@@ -126,202 +105,13 @@ fn bigsound_installed() -> bool {
         })
 }
 
-/// The output filter's contract with BigSound: whether it was asked for,
-/// whether its sink and chain are in the graph (`null` when the graph cannot
-/// be read), and its settings in the words `set` takes.
-pub fn output_status(settings: &AppSettings) -> Value {
-    let graph = pipewire::graph_snapshot();
-    output_status_from_graph(settings, graph.as_deref().ok())
-}
-
-fn output_status_from_graph(settings: &AppSettings, graph: Option<&[Value]>) -> Value {
-    let output = &settings.output_filter;
-    serde_json::json!({
-        "contract": OUTPUT_CONTRACT,
-        "version": crate::config::app_version(),
-        "requested": output.requested,
-        "running": graph.map(|graph| from_graph(graph).output_present),
-        "sink": pipeline::OUTPUT_NODE_NAME,
-        "model": output.noise_reduction.model.word(),
-        "intensity": (output.noise_reduction.strength * 100.0).round() as u8,
-        "channels": output.channel_mode,
-    })
-}
-
-/// Raised when a field, verb or node name BigSound relies on changes meaning.
-pub const OUTPUT_CONTRACT: u32 = 1;
-
-fn from_graph(graph: &[Value]) -> Observed {
-    let nodes: HashSet<&str> = graph
-        .iter()
-        .filter(|object| object["type"] == "PipeWire:Interface:Node")
-        .filter(|object| {
-            matches!(
-                object["info"]["state"].as_str(),
-                Some("running" | "idle" | "suspended")
-            )
-        })
-        .filter_map(|object| object["info"]["props"]["node.name"].as_str())
-        .collect();
-    Observed {
-        output_present: nodes.contains(pipeline::OUTPUT_NODE_NAME)
-            && nodes.contains(pipeline::OUTPUT_CAPTURE_NODE_NAME),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    Keep,
-    Restart,
-    /// Rebuild the output chain behind a sink that stays.
-    Reload,
-    Stop,
-}
-
-fn action(
-    wanted: bool,
-    present: bool,
-    was_wanted: bool,
-    changed: bool,
-    force: bool,
-    pushed: bool,
-) -> Action {
-    if !wanted {
-        if force || present || was_wanted {
-            Action::Stop
-        } else {
-            Action::Keep
-        }
-    } else if force || changed || !present || !pushed {
-        Action::Restart
-    } else {
-        Action::Keep
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Changes {
-    output: bool,
-    output_topology: bool,
-    force: bool,
-}
-
-impl Changes {
-    fn between(previous: Option<&AppSettings>, settings: &AppSettings, force: bool) -> Self {
-        Self {
-            // These are graph projections, not window/UI preferences.
-            output: previous.is_none_or(|old| {
-                pipeline::build_output_conf_for(old) != pipeline::build_output_conf_for(settings)
-            }),
-            output_topology: output_topology_changed(previous, settings),
-            force: force || previous.is_some_and(|old| old.runtime != settings.runtime),
-        }
-    }
-
-    fn live_targets(self, settings: &AppSettings) -> UpdateTargets {
-        UpdateTargets {
-            output: !self.force
-                && self.output
-                && !self.output_topology
-                && settings.output_filter.requested,
-        }
-    }
-}
-
-/// What the output loader needs. Streams moved into the sink stay only
-/// while the sink does, so a running output takes a new graph as a reload,
-/// except in a repair.
-fn plan(
-    settings: &AppSettings,
-    previous: Option<&AppSettings>,
-    observed: Observed,
-    changes: Changes,
-    live: LiveOutcome,
-) -> Action {
-    match action(
-        settings.output_filter.requested,
-        observed.output_present,
-        previous.is_some_and(|s| s.output_filter.requested),
-        changes.output_topology && changes.output,
-        changes.force,
-        live.output_pushed || !changes.output,
-    ) {
-        Action::Restart if observed.output_present && !changes.force => Action::Reload,
-        output => output,
-    }
-}
-
-fn baseline_path() -> PathBuf {
-    dirs::runtime_dir()
-        .map_or_else(crate::config::config_dir, |path| {
-            path.join("biglinux-microphone")
-        })
-        .join("last-applied.json")
-}
-
-// A genuinely absent node can be repaired; a live/suspended node must not be
-// replaced merely because a parameter write/read-back failed. Explicit repair
-// has no live targets, so remains available through the normal forced path.
-fn live_update_pending(targets: UpdateTargets, observed: Observed, live: LiveOutcome) -> bool {
-    targets.output && observed.output_present && !live.output_pushed
-}
-
-pub fn apply(settings: &AppSettings, force: bool) -> io::Result<()> {
-    let settings = settings.runtime_settings();
-    let previous: Option<AppSettings> = std::fs::read(baseline_path())
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    // A failed observation cannot justify stopping a graph that may still be
-    // carrying a call. Desired args are persisted, but not marked applied.
-    pipeline::apply(&settings)?;
-    let graph = pipewire::graph_snapshot()?;
-    let changes = Changes::between(previous.as_ref(), &settings, force);
-    let observed = from_graph(&graph);
-    let targets = changes.live_targets(&settings);
-    let report = pipewire::apply_live_to_graph(&settings, &graph, targets);
-    for failure in &report.failures {
-        log::warn!("{failure}; live update not confirmed");
-    }
-    if live_update_pending(targets, observed, report.pushed) {
-        let detail = if report.failures.is_empty() {
-            "the existing node is not ready to accept controls".to_owned()
-        } else {
-            report.failures.join("; ")
-        };
-        return Err(io::Error::new(
-            io::ErrorKind::WouldBlock,
-            format!("Audio settings pending; the output was not restarted: {detail}"),
-        ));
-    }
-    let output = plan(
-        &settings,
-        previous.as_ref(),
-        observed,
-        changes,
-        report.pushed,
-    );
-    let result = execute_plan(output, Observed::wanted(&settings));
-    if let Err(error) = result {
-        let mut causes = report.failures;
-        causes.push(error.to_string());
-        return Err(io::Error::other(causes.join("; ")));
-    }
-    reconcile_level_daemon(&settings);
-    let bytes = serde_json::to_vec(&settings).map_err(io::Error::other)?;
-    let path = baseline_path();
-    if !std::fs::read(&path).is_ok_and(|existing| existing == bytes) {
-        crate::config::atomic_write_private(&path, &bytes)?;
-    }
-    Ok(())
-}
-
 /// Run the level daemon exactly while it has something to do: it exists
 /// for devices whose owner drew a window by speaking close and far.
 ///
 /// It is not part of the audio path, so failing to start it is not a reason to
-/// report the settings as unapplied — the filters the user asked for are already
-/// running by this point. It is logged and left for the next reconcile.
-fn reconcile_level_daemon(settings: &AppSettings) {
+/// report the settings as unapplied. It is logged and left for the next
+/// reconcile.
+pub fn apply(settings: &AppSettings) {
     let unit = pipewire::AGC_UNIT;
     let wanted = settings
         .mic_calibration
@@ -334,92 +124,6 @@ fn reconcile_level_daemon(settings: &AppSettings) {
             if wanted { "started" } else { "stopped" }
         );
     }
-}
-
-/// Carry out `action` on the output loader, then wait for the graph to show
-/// `wanted`.
-fn execute_plan(action: Action, wanted: Observed) -> io::Result<()> {
-    let done = match action {
-        Action::Keep => return Ok(()),
-        Action::Restart => pipewire::restart_output_service(),
-        Action::Reload => reload_output_chain(),
-        Action::Stop => pipewire::stop_output_service(),
-    }
-    .map_err(|error| io::Error::other(format!("output: {error}")));
-    let waited = wait_for(
-        |state| state == wanted,
-        "audio services did not reach the requested state",
-    );
-    match (done, waited) {
-        (Ok(()), result) | (result, Ok(())) => result,
-        (Err(done), Err(waited)) => Err(io::Error::other(format!("{done}; {waited}"))),
-    }
-}
-
-/// The reload is a signal the loader handles after `systemctl` returns, so it
-/// is done when a chain node of another generation is in the graph.
-fn reload_output_chain() -> io::Result<()> {
-    let serial = |graph: &[Value]| {
-        let mut nodes = graph.iter().filter(|object| {
-            object["type"] == "PipeWire:Interface:Node"
-                && object["info"]["props"]["node.name"] == pipeline::OUTPUT_CAPTURE_NODE_NAME
-        });
-        let serial = nodes.next()?["info"]["props"]["object.serial"].clone();
-        (nodes.next().is_none() && !serial.is_null()).then_some(serial)
-    };
-    let before = serial(&pipewire::graph_snapshot()?);
-    pipewire::reload_output_service()?;
-    let started = Instant::now();
-    loop {
-        if let Ok(graph) = pipewire::graph_snapshot()
-            && let Some(now) = serial(&graph)
-            && Some(&now) != before.as_ref()
-        {
-            return Ok(());
-        }
-        if started.elapsed() >= Duration::from_secs(3) {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "the output chain did not come back after a reload",
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-fn wait_for(predicate: impl Fn(Observed) -> bool, failure: &str) -> io::Result<()> {
-    let started = Instant::now();
-    let mut last_error = None;
-    loop {
-        match observe() {
-            Ok(state) if predicate(state) => return Ok(()),
-            Ok(_) => {}
-            Err(error) => last_error = Some(error),
-        }
-        if started.elapsed() >= Duration::from_secs(3) {
-            let detail = last_error
-                .map_or_else(|| failure.to_owned(), |error| format!("{failure}: {error}"));
-            return Err(io::Error::new(io::ErrorKind::TimedOut, detail));
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-pub fn output_topology_changed(prev: Option<&AppSettings>, now: &AppSettings) -> bool {
-    // Master toggles set the denoiser's attenuation via the live update path.
-    // EQ band/preset changes rewrite the graph, and so does selecting a
-    // different denoiser, since the LADSPA plugin and port names differ.
-    prev.is_none_or(|p| {
-        p.gain_safety != now.gain_safety
-            || p.output_filter.channel_mode != now.output_filter.channel_mode
-            || p.output_filter.noise_reduction.enabled != now.output_filter.noise_reduction.enabled
-            || p.output_filter.equalizer.bands != now.output_filter.equalizer.bands
-            || p.output_filter.equalizer.preset != now.output_filter.equalizer.preset
-            || p.output_filter.equalizer.enabled != now.output_filter.equalizer.enabled
-            || p.output_filter.noise_reduction.model != now.output_filter.noise_reduction.model
-            || p.output_filter.noise_reduction.startup_mute_ms
-                != now.output_filter.noise_reduction.startup_mute_ms
-    })
 }
 
 #[cfg(test)]
@@ -550,194 +254,27 @@ mod tests {
         assert!(untold["canceller"].is_null());
     }
 
+    /// The window's output row reads `output_enabled` (BigSound sends
+    /// something through the voice filter) and `output_running` from what
+    /// BigSound's script tells in `cleaning`.
     #[test]
-    fn output_status_reports_the_sink_and_its_settings() {
-        let mut settings = AppSettings::default();
-        settings.output_filter.requested = true;
-        settings.output_filter.noise_reduction.strength = 0.7;
-        let node = |name: &str| {
-            serde_json::json!({"type": "PipeWire:Interface:Node",
-                "info": {"state": "suspended", "props": {"node.name": name}}})
+    fn status_reports_what_the_voice_filter_tells() {
+        let settings = AppSettings::default();
+        let graph = graph_with(None);
+        let status = |cleaning: Option<Value>| {
+            let mut told = told(capture::VOICE_GRAPH, Some("dfn3"), None);
+            if let Some(cleaning) = cleaning {
+                told.insert(CLEANING.to_owned(), cleaning.to_string());
+            }
+            let status = status_from_graph(&settings, Some(&graph), Some(&told));
+            (status["output_enabled"].clone(), status["output_running"].clone())
         };
-        let graph = [
-            node(pipeline::OUTPUT_NODE_NAME),
-            node(pipeline::OUTPUT_CAPTURE_NODE_NAME),
-        ];
-        assert_eq!(
-            output_status_from_graph(&settings, Some(&graph)),
-            serde_json::json!({
-                "contract": 1, "version": crate::config::app_version(),
-                "requested": true, "running": true, "sink": "output-biglinux",
-                "model": "dfn3", "intensity": 70, "channels": "mono",
-            })
-        );
-        // The sink without its chain plays nothing.
-        assert_eq!(
-            output_status_from_graph(&settings, Some(&graph[..1]))["running"],
-            false
-        );
-        assert!(output_status_from_graph(&settings, None)["running"].is_null());
-    }
-
-    /// The microphone's settings reach its graph through the mirror: none
-    /// restarts or stops a unit.
-    #[test]
-    fn microphone_settings_restart_no_unit() {
-        let before = AppSettings::default();
-        let changes: [fn(&mut AppSettings); 11] = [
-            |s| s.noise_reduction.enabled = false,
-            |s| s.noise_reduction.strength = 0.4,
-            |s| s.noise_reduction.model = crate::config::NoiseModel::Dpdfnet,
-            |s| s.noise_reduction.voice_gate = false,
-            |s| s.gate.enabled = true,
-            |s| s.hpf.enabled = !s.hpf.enabled,
-            |s| s.compressor.enabled = !s.compressor.enabled,
-            |s| {
-                s.equalizer.enabled = true;
-                s.equalizer.bands = vec![3.0; crate::config::EQ_BAND_COUNT];
-            },
-            |s| s.gain_safety = crate::config::GainSafety::Unrestricted,
-            |s| s.noise_reduction.post_filter_beta = 0.5,
-            |s| s.noise_reduction.voice_gate_depth_db = 20,
-        ];
-        for change in changes {
-            let mut now = before.clone();
-            change(&mut now);
-            let changes = Changes::between(Some(&before), &now, false);
-            let output = plan(
-                &now,
-                Some(&before),
-                Observed::wanted(&before),
-                changes,
-                LiveOutcome::default(),
-            );
-            assert_eq!(output, Action::Keep, "{now:?}");
-        }
-    }
-
-    /// Streams moved into the sink survive a new model or channel mode: the
-    /// chain behind the sink reloads, and only a repair or an absent sink
-    /// starts the unit again.
-    #[test]
-    fn a_new_output_graph_reloads_behind_the_sink() {
-        let mut before = AppSettings::default();
-        before.output_filter.requested = true;
-        let changes: [fn(&mut AppSettings); 2] = [
-            |s| s.output_filter.noise_reduction.model = crate::config::NoiseModel::Dpdfnet,
-            |s| s.output_filter.channel_mode = crate::config::OutputChannelMode::Stereo,
-        ];
-        for change in changes {
-            let mut now = before.clone();
-            change(&mut now);
-            let output = |observed, force| {
-                let changes = Changes::between(Some(&before), &now, force);
-                plan(
-                    &now,
-                    Some(&before),
-                    observed,
-                    changes,
-                    LiveOutcome::default(),
-                )
-            };
-            assert_eq!(output(Observed::wanted(&before), false), Action::Reload);
-            assert_eq!(output(Observed::wanted(&before), true), Action::Restart);
-            assert_eq!(output(Observed::default(), false), Action::Restart);
-        }
-    }
-
-    #[test]
-    fn forced_repair_does_not_depend_on_live_updates() {
-        let mut settings = AppSettings::default();
-        settings.output_filter.requested = true;
-        let changes = Changes::between(Some(&settings), &settings, true);
-        assert!(!changes.live_targets(&settings).output);
-        let output = plan(
-            &settings,
-            Some(&settings),
-            Observed::wanted(&settings),
-            changes,
-            LiveOutcome::default(),
-        );
-        assert_eq!(output, Action::Restart);
-    }
-
-    #[test]
-    fn failed_controls_on_an_existing_endpoint_are_pending_not_restarted() {
-        let mut before = AppSettings::default();
-        before.output_filter.requested = true;
-        let mut now = before.clone();
-        now.output_filter.noise_reduction.strength = 0.23;
-        let changes = Changes::between(Some(&before), &now, false);
-        assert!(live_update_pending(
-            changes.live_targets(&now),
-            Observed::wanted(&now),
-            LiveOutcome::default()
-        ));
-        // A missing sink must still be repairable.
-        let observed = Observed {
-            output_present: false,
+        let shown = |loaded: bool, reason: &str| {
+            status(Some(serde_json::json!({"loaded": loaded, "reason": reason})))
         };
-        assert!(!live_update_pending(
-            changes.live_targets(&now),
-            observed,
-            LiveOutcome::default()
-        ));
-        let forced = Changes::between(Some(&before), &now, true);
-        assert!(!live_update_pending(
-            forced.live_targets(&now),
-            Observed::wanted(&now),
-            LiveOutcome::default()
-        ));
-        assert!(!live_update_pending(
-            changes.live_targets(&now),
-            Observed::wanted(&now),
-            LiveOutcome {
-                output_pushed: true
-            },
-        ));
-    }
-
-    #[test]
-    fn unchanged_suspended_graphs_do_not_need_a_push_or_restart() {
-        let before = AppSettings::default();
-        let mut now = before.clone();
-        now.window.width += 100;
-        now.ui.show_advanced = !now.ui.show_advanced;
-        let changes = Changes::between(Some(&before), &now, false);
-        assert!(!changes.live_targets(&now).output);
-        let output = plan(
-            &now,
-            Some(&before),
-            Observed::wanted(&now),
-            changes,
-            LiveOutcome::default(),
-        );
-        assert_eq!(output, Action::Keep);
-    }
-
-    #[test]
-    fn a_missing_endpoint_is_recovered_even_without_a_setting_change() {
-        let mut settings = AppSettings::default();
-        settings.output_filter.requested = true;
-        let changes = Changes::between(Some(&settings), &settings, false);
-        let output = plan(
-            &settings,
-            Some(&settings),
-            Observed::default(),
-            changes,
-            LiveOutcome::default(),
-        );
-        assert_eq!(output, Action::Restart);
-    }
-
-    #[test]
-    fn suspended_nodes_exist_but_error_nodes_do_not_count_as_ready() {
-        let mut graph = serde_json::json!([
-            {"type":"PipeWire:Interface:Node","info":{"state":"suspended","props":{"node.name":"output-biglinux"}}},
-            {"type":"PipeWire:Interface:Node","info":{"state":"suspended","props":{"node.name":"output-biglinux-capture"}}}
-        ]);
-        assert!(from_graph(graph.as_array().unwrap()).output_present);
-        graph[1]["info"]["state"] = "error".into();
-        assert!(!from_graph(graph.as_array().unwrap()).output_present);
+        assert_eq!(shown(true, "chosen"), (true.into(), true.into()));
+        assert_eq!(shown(false, "none"), (false.into(), false.into()));
+        assert_eq!(shown(false, "fault"), (true.into(), false.into()));
+        assert_eq!(status(None), (false.into(), false.into()));
     }
 }

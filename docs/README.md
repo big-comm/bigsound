@@ -24,4 +24,3 @@ Os guias de uso, a arquitetura e as verificações do BigSound.
 | [VALIDATION.md](VALIDATION.md) | O que cada teste comprova e como repetir as medidas (em inglês) |
 | [ICON-DESIGN.md](ICON-DESIGN.md) | Os arquivos do ícone e a origem da marca Big |
 | [microphone/README.md](microphone/README.md) | O filtro de ruído do microfone: processos, janela, testes e pesquisa dos modelos (em inglês) |
-| [microphone/bigsound-contract.md](microphone/bigsound-contract.md) | O contrato do `biglinux-microphone-cli` com o Voz (em inglês) |

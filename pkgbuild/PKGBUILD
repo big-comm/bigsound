@@ -122,10 +122,10 @@ package() {
     # Binaries
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
-    # The microphone filter's command line, the loader that hosts its chains
+    # The microphone filter's command line and the probe;
     # and the probe; first, so a missing one stops before the window's files.
     install -Dm755 -t "${pkgdir}/usr/bin" "${_release}/biglinux-microphone-cli" \
-        "${_release}/biglinux-microphone-pwloader" "${_release}/biglinux-microphone-probe"
+        "${_release}/biglinux-microphone-probe"
 
     # The microphone window is pure Python, kept outside the versioned
     # site-packages so a Python minor upgrade does not strand it; the launcher
