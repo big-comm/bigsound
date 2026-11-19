@@ -15,4 +15,4 @@ app/biglinux_microphone/ui/pages/common.py
 applet/br.com.biglinux.micnoise/contents/ui/main.qml
 app/biglinux_microphone/ui/widgets/activity_meter.py
 app/biglinux_microphone/ui/widgets/setting_cards.py
-../crates/biglinux-microphone/src/pipeline/output.rs
+../crates/biglinux-microphone/src/pipeline/voice_filter.rs
