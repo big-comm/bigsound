@@ -4,15 +4,16 @@
 vozes só naquele programa ou aba do navegador: uma aula, uma chamada, um
 podcast. O restante do som toca como está.
 
-## O que precisa estar instalado
+## Quando o filtro não pode rodar
 
-O filtro é o mesmo que tira o ruído do microfone e vem no pacote `bigsound`.
-Sem o comando dele, `biglinux-microphone-cli`, ou com uma versão sem o filtro
-de saída, uma faixa no topo de **Programas** diz o que falta, com
-**Instalar** quando há uma loja de aplicativos. Até lá, os botões **Voz** ficam indisponíveis; um programa
-lembrado continua lembrado e passa pelo filtro quando ele for instalado. Se
-o filtro falha, a faixa diz isso, com o que ele respondeu e o botão
-**Tentar de novo**.
+O filtro usa os mesmos modelos que tiram o ruído do microfone, e a chave
+geral de **Redução de ruído** do aplicativo de microfone desliga os dois.
+Com ela desligada, uma faixa no topo de **Programas** diz isso, com o botão
+**Abrir o app Microfone**. Se um módulo do filtro falhou, a faixa diz isso,
+com o botão **Tentar de novo**; se o filtro não iniciou, com o botão
+**Reiniciar o WirePlumber**. Em todos os casos as escolhas ficam guardadas,
+e os sons escolhidos tocam sem limpeza no dispositivo em uso até o filtro
+voltar.
 
 ## Um som ou um programa inteiro
 
@@ -50,13 +51,14 @@ O filtro fica ligado enquanto algum programa é lembrado, em qualquer
 ambiente gráfico e depois de reiniciar o computador, e enquanto algum som
 escolhido na janela toca. Ele desliga quando você esquece o último programa
 e não há som escolhido, quando o último som escolhido acaba, ou quando você
-fecha a janela sem programa lembrado. Nenhum serviço do BigSound fica
-rodando para isso: quem muda a escolha liga ou desliga o filtro.
+fecha a janela sem programa lembrado. O WirePlumber, que já cuida do som,
+carrega e descarrega o filtro sozinho: nenhum serviço do BigSound fica
+rodando para isso.
 
 Ao ligar, ele leva cerca de um segundo para começar, e o som escolhido toca
-sem limpeza até lá. Se o filtro para, por uma falha ou uma atualização do
-aplicativo de microfone, o som volta ao dispositivo de saída, sem limpeza,
-até o filtro voltar.
+sem limpeza até lá. Mudar um ajuste recarrega o filtro sem tirar os sons
+dele. Se o filtro para, por uma falha, o som volta ao dispositivo de saída,
+sem limpeza, até o filtro voltar.
 
 ## Pelo terminal
 
@@ -67,13 +69,11 @@ bigsound voice forget firefox
 bigsound voice set intensity 60
 ```
 
-- `voice status` mostra o filtro, o que está tocando, com o número de cada
-  som, e os programas lembrados.
+- `voice status` mostra o filtro e os ajustes dele, o que está tocando, com
+  o número de cada som, e os programas lembrados.
 - `voice remember` e `voice forget` lembram e esquecem um programa pelo nome
   do executável (`application.process.binary`), como `voice status` o
-  mostra, e ligam ou desligam o filtro no mesmo comando. Sem o aplicativo de
-  microfone, `voice remember` lembra o programa, diz que o filtro precisa
-  do aplicativo e sai com 1.
+  mostra; o WirePlumber liga ou desliga o filtro em seguida.
 - Um som só, uma aba, se escolhe na janela.
 - `voice set` aceita `model dfn3|dpdfnet`, `intensity 0..100` e
   `channels stereo|mono`.
