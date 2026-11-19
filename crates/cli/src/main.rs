@@ -311,7 +311,13 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
     match cmd {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
         Cmd::Voice { cmd } => return voice::run(cmd),
-        Cmd::Sync => return sync(),
+        Cmd::Sync => {
+            // The Voz filter's sink is named in the language of the
+            // session, as the microphone app's command line names it.
+            // SAFETY: no other thread exists yet.
+            unsafe { gettextrs::setlocale(gettextrs::LocaleCategory::LcMessages, "") };
+            return sync();
+        }
         Cmd::NotifyFaults => notify_faults::run(CLI)?,
         Cmd::ResetFaults => reset_faults()?,
         Cmd::List => {

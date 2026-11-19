@@ -10,7 +10,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use bigsound_core::metadata::{Canceller, Capturing, Entries};
+use bigsound_core::metadata::{CANCELLER, Capturing, Entries, Hosted};
 use serde_json::Value;
 
 use super::pipewire::{self, LiveOutcome, UpdateTargets};
@@ -56,7 +56,7 @@ fn status_from_graph(
     told: Option<&Entries>,
 ) -> Value {
     let capturing = told.map(Capturing::told);
-    let canceller = told.and_then(Canceller::told);
+    let canceller = told.and_then(|told| Hosted::told(told, CANCELLER));
     let runtime = settings.runtime_settings();
     let observed = graph.map(from_graph).unwrap_or_default();
     let node = |name: &str| {

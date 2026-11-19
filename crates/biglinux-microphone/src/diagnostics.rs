@@ -30,7 +30,7 @@ fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline;
 use crate::services::pipewire::{OUTPUT_UNIT, has_capture_consumer};
-use bigsound_core::metadata::Canceller;
+use bigsound_core::metadata::{CANCELLER, Hosted};
 
 const SC4_MONO_PLUGIN: &str = "/usr/lib/ladspa/sc4m_1916.so";
 const SWH_GATE_PLUGIN: &str = "/usr/lib/ladspa/gate_1410.so";
@@ -156,7 +156,7 @@ fn check_echo_cancel(report: &mut Report) {
     let told = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
         .ok()
         .flatten()
-        .and_then(|runtime| Canceller::told(&runtime));
+        .and_then(|runtime| Hosted::told(&runtime, CANCELLER));
     let Some(told) = told else {
         report.check(
             "echo canceller told by WirePlumber",

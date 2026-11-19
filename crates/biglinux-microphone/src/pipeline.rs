@@ -11,6 +11,7 @@ mod graph;
 mod migration;
 mod nodes;
 mod output;
+pub mod voice_filter;
 
 use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use std::fs;
