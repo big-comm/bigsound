@@ -61,13 +61,12 @@ impl MicrophoneChain {
         Ok(parsed)
     }
 
-    /// The chain as BigSound keeps it.
+    /// The chain as BigSound keeps it. Through text, as the settings file
+    /// is written: `to_value` widens an `f32` 0.4 to 0.4000000059604645.
     #[must_use]
     pub fn to_chain(&self) -> Chain {
-        match serde_json::to_value(self) {
-            Ok(serde_json::Value::Object(chain)) => chain,
-            _ => unreachable!("a struct of sections serializes to an object"),
-        }
+        let text = serde_json::to_string(self).expect("sections of numbers, text and switches");
+        serde_json::from_str(&text).expect("a struct of sections is an object")
     }
 
     /// The chain in the words and values the command line's `set` takes.
@@ -103,8 +102,11 @@ mod tests {
         let mut settings = AppSettings::default();
         settings.gate.enabled = true;
         settings.equalizer.bands[3] = 4.0;
+        settings.noise_reduction.strength = 0.4;
         let chain = MicrophoneChain::of(&settings);
-        assert_eq!(MicrophoneChain::parse(&chain.to_chain()).unwrap(), chain);
+        let kept = chain.to_chain();
+        assert_eq!(MicrophoneChain::parse(&kept).unwrap(), chain);
+        assert_eq!(kept["noise_reduction"]["strength"], 0.4);
 
         let mut global = AppSettings {
             mic_bypass: true,
