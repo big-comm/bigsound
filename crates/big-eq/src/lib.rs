@@ -7,6 +7,11 @@
 //! samples while a band moves and the filter state carries over, so a change
 //! never steps the output. With every band settled at 0 dB the audio passes
 //! untouched and no filter runs.
+//!
+//! [`correction`] is the per-channel headphone and hearing correction that
+//! runs after it.
+
+pub mod correction;
 
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
 use big_bass::control::Control;
@@ -55,42 +60,24 @@ fn band_coeffs(band: usize, sample_rate: f32, gain_db: f32) -> BiquadCoeffs {
 /// for their summed response at many frequencies.
 pub struct Response {
     sample_rate: f32,
-    /// Numerator and denominator of each band's transfer function.
-    bands: [([f64; 3], [f64; 3]); BANDS],
+    bands: [BiquadCoeffs; BANDS],
 }
 
 impl Response {
     pub fn new(sample_rate: f32, gains_db: [f32; BANDS]) -> Self {
         let bands = std::array::from_fn(|band| {
-            let gain = GAIN_DB.sanitise(gains_db[band]);
-            let c = band_coeffs(band, sample_rate, gain);
-            (
-                [f64::from(c.b0), f64::from(c.b1), f64::from(c.b2)],
-                [1.0, f64::from(c.a1), f64::from(c.a2)],
-            )
+            band_coeffs(band, sample_rate, GAIN_DB.sanitise(gains_db[band]))
         });
         Self { sample_rate, bands }
     }
 
     /// The summed gain in dB of the bands at `freq`.
     pub fn db_at(&self, freq: f32) -> f64 {
-        let w = std::f64::consts::TAU * f64::from(freq) / f64::from(self.sample_rate);
-        let (z1, z2) = (unit(-w), unit(-2.0 * w));
-        let magnitude = |k: [f64; 3]| {
-            let re = k[0] + k[1] * z1.0 + k[2] * z2.0;
-            let im = k[1] * z1.1 + k[2] * z2.1;
-            re.hypot(im)
-        };
         self.bands
             .iter()
-            .map(|&(b, a)| 20.0 * (magnitude(b) / magnitude(a)).log10())
+            .map(|band| band.db_at(self.sample_rate, freq))
             .sum()
     }
-}
-
-/// `e^(i·angle)` as (re, im).
-fn unit(angle: f64) -> (f64, f64) {
-    (angle.cos(), angle.sin())
 }
 
 #[derive(Debug)]
@@ -176,29 +163,41 @@ impl EqProcessor {
     }
 }
 
+/// Measurements the processors' tests share.
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod measure {
     use std::f64::consts::TAU;
 
-    fn tone(freq: f64, sample_rate: f64, n: usize) -> f32 {
+    /// Sample `n` of a sine at `freq` and 0.25.
+    pub fn tone(freq: f64, sample_rate: f64, n: usize) -> f32 {
         (0.25 * (TAU * freq * n as f64 / sample_rate).sin()) as f32
     }
 
-    /// Gain in dB of the processor at `freq`, from one second of a sine
-    /// after one second of settling.
-    fn gain_db(eq: &mut EqProcessor, freq: f64, sample_rate: f64) -> f64 {
+    /// Gain in dB of `process` at `freq`, from one second of a sine after
+    /// one second of settling.
+    pub fn gain_db(mut process: impl FnMut(f32) -> f32, freq: f64, sample_rate: f64) -> f64 {
         let rate = sample_rate as usize;
         let (mut re, mut im) = (0.0, 0.0);
         for n in 0..2 * rate {
-            let (y, _) = eq.process_stereo(tone(freq, sample_rate, n), 0.0);
+            let y = process(tone(freq, sample_rate, n));
             if n >= rate {
                 let (s, c) = (TAU * freq * n as f64 / sample_rate).sin_cos();
-                re += y as f64 * c;
-                im += y as f64 * s;
+                re += f64::from(y) * c;
+                im += f64::from(y) * s;
             }
         }
         20.0 * (2.0 * re.hypot(im) / rate as f64 / 0.25).log10()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::measure::{self, tone};
+    use super::*;
+    use std::f64::consts::TAU;
+
+    fn gain_db(eq: &mut EqProcessor, freq: f64, sample_rate: f64) -> f64 {
+        measure::gain_db(|x| eq.process_stereo(x, 0.0).0, freq, sample_rate)
     }
 
     // Expected values: the Audio EQ Cookbook magnitudes of the six bands,

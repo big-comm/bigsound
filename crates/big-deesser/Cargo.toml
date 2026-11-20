@@ -1,0 +1,12 @@
+[package]
+name = "big-deesser"
+description = "Split-band de-esser: compresses the 5 to 9 kHz band of a voice alone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+
+[dependencies]
+big-bass = { path = "../big-bass" }

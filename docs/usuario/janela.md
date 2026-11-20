@@ -264,7 +264,47 @@ mudo, ou quando ninguém mais grava, a linha some.
   **Formato em uso**, em que o PipeWire abriu o aparelho, como "2 canais,
   48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
   "nenhum, nada tocando". Entrada tem a mesma linha.
+- Na saída em uso, **Mais ajustes** tem também **Corrigir meu fone** e
+  **Ajustar à minha audição**, descritos abaixo.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
+
+**Corrigir meu fone** toca na saída em uso a correção do modelo do seu
+fone. Em [autoeq.app](https://autoeq.app), escolha o modelo, o formato
+**Equalizer APO (ParametricEQ)** e baixe o `ParametricEQ.txt`; depois use
+**Importar…** e escolha o arquivo. A linha diz o que vale, como "Correção
+para Sennheiser HD 600 aplicada · 10 filtros". A chave desliga a correção
+sem esquecê-la, **Trocar…** importa outra e a lixeira a remove. O BigSound
+não baixa nem traz correções: o arquivo é o que você escolheu.
+
+O BigSound lê do arquivo a linha `Preamp` e até 10 filtros `PK`, `LSC` e
+`HSC` (`LS` e `HS` com Q), cada um com `Fc` de 10 Hz a 20 kHz, `Gain` de
+−20 a 20 dB e `Q` de 0,1 a 10, e o pré-ganho de −30 a 12 dB; linhas de
+comentário e filtros `OFF` não contam. Um arquivo com outra coisa (outro
+tipo de filtro, `Channel`, `Include`, um valor fora da faixa, mais de
+10 filtros, mais de 64 KiB) é recusado inteiro, com a linha e o motivo.
+
+Enquanto a correção toca, o perfil deixa de tocar a curva do próprio
+equalizador nesta saída: a curva do perfil Headphones é para fones em
+geral, e o arquivo já corrige este. As faixas que você mudou nesta saída
+continuam valendo. Desligada ou removida, a curva volta.
+
+**Ajustar à minha audição** acerta o som para cada ouvido. Com o fone na
+cabeça, o teste toca seis tons (250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz e
+8 kHz) num ouvido e depois no outro. Cada tom começa baixo; **Mais alto**
+e **Mais baixo** o mudam de 2 em 2 dB, de −80 a −20 dBFS, e **Estou
+ouvindo** guarda o nível em que você mal o ouve. No fim, cada faixa de
+cada ouvido sobe metade da distância até o tom que aquele ouvido melhor
+ouviu, até 6 dB, e o volume dos dois ouvidos desce o quanto as faixas
+juntas sobem no ponto mais alto, para nada estourar.
+
+Durante o teste a saída toca sem os efeitos do BigSound (só a correção do
+fone, se houver), para cada tom chegar a um ouvido só. Mudar o volume, a
+saída em uso ou o conector interrompe o teste, porque os níveis já não se
+comparam; fechar a janela do teste também. O resultado fica guardado para
+aquela saída e conector. Isto não é um exame médico: o teste equilibra o
+que cada ouvido escuta com este fone e não mede a audição.
+
+Nenhuma correção toca no Som original nem com o processamento desligado.
 
 **Entrada** lista as entradas com os mesmos controles:
 
@@ -347,8 +387,9 @@ quantos têm filtros próprios.
   agora, como "Funcionando: o microfone pode ouvir os alto-falantes" ou
   "Desligado com fones".
 - **Mais filtros** reúne o **Compressor**, que iguala a fala alta e a
-  baixa, com a intensidade dele, e o **Equalizador**, com as **Faixas do
-  equalizador**.
+  baixa, com a intensidade dele; o **Suavizar o chiado do S** (um
+  de-esser), que abaixa só os sons de S e X fortes, com a intensidade
+  dele; e o **Equalizador**, com as **Faixas do equalizador**.
 
 ### O ⌄ de cada microfone
 

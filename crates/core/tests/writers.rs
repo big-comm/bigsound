@@ -70,6 +70,7 @@ fn increment() -> Result<(), Error> {
                 changes: [("count".to_string(), next)].into(),
                 head_model: None,
                 chosen: Some(false),
+                ..Default::default()
             });
             Ok(())
         },
@@ -124,6 +125,7 @@ fn role_writes_forever() {
                                 .collect(),
                             head_model: None,
                             chosen: Some(true),
+                            ..Default::default()
                         });
                     }
                     Ok(())

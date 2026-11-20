@@ -142,8 +142,11 @@ fn plugins(drop_in: &str) -> Vec<(String, String)> {
     found
 }
 
-/// Whether the LADSPA library at `path` loads and describes `label`.
-fn descriptor_label(path: &Path) -> Result<String, String> {
+/// The most labels read from one library: BigSound's hold one or two.
+const LABELS_LIMIT: std::ffi::c_ulong = 16;
+
+/// The labels the LADSPA library at `path` describes, in index order.
+fn descriptor_labels(path: &Path) -> Result<Vec<String>, String> {
     use std::os::unix::ffi::OsStrExt;
     let c_path = CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
     // SAFETY: dlopen of a file path; the handle stays open until the
@@ -169,11 +172,22 @@ fn descriptor_label(path: &Path) -> Result<String, String> {
         }
         let descriptor: extern "C" fn(std::ffi::c_ulong) -> *const ladspa_wrapper::Descriptor =
             std::mem::transmute(symbol);
-        let head = descriptor(0);
-        if head.is_null() || (*head).label.is_null() {
+        let mut labels = Vec::new();
+        for index in 0..LABELS_LIMIT {
+            let described = descriptor(index);
+            if described.is_null() || (*described).label.is_null() {
+                break;
+            }
+            labels.push(
+                CStr::from_ptr((*described).label)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        if labels.is_empty() {
             return Err("no descriptor".into());
         }
-        Ok(CStr::from_ptr((*head).label).to_string_lossy().into_owned())
+        Ok(labels)
     }
 }
 
@@ -241,10 +255,11 @@ fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json:
     }
     let mut failed = false;
     for (path, label) in &plugins {
-        match descriptor_label(Path::new(path)) {
-            Ok(found) if found == *label => {}
+        match descriptor_labels(Path::new(path)) {
+            Ok(found) if found.contains(label) => {}
             Ok(found) => {
                 failed = true;
+                let found = found.join(", ");
                 report.problem(
                     ID,
                     &format!("plugin {path}: describes {found}, not {label}"),
@@ -550,8 +565,9 @@ mod tests {
                 "dpdfnet_native_48hr".to_owned(),
             ),
         ];
-        assert_eq!(found.len(), 8);
+        assert_eq!(found.len(), 10);
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
+        assert!(found.contains(&("__BIG_EQ_SO_PATH__".into(), "big_correction".into())));
         assert!(found
             .iter()
             .all(|pair| pair.1.starts_with("big_") || noise_filters.contains(pair)));

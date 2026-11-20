@@ -19,6 +19,8 @@ use crate::targets::ORIGINAL;
 use crate::{show_error, tr};
 use bigsound_audio::{AudioCommand, Graph};
 use bigsound_core::change;
+use bigsound_core::correction::Hearing;
+use bigsound_core::equalizer_apo;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
@@ -85,6 +87,22 @@ pub enum Command {
     /// microphone, by its `node.name`, between two volumes in percent, or
     /// keeps its volume still (see [`microphone_leveling::set_range`]).
     LevelRange(String, Option<(u32, u32)>),
+    /// A change of the corrections of the output in use.
+    Correct(Correction),
+}
+
+/// A change of the corrections of the output in use (see
+/// [`change::correct`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Correction {
+    /// Play the Equalizer APO file at the path, read off the main loop.
+    Import(PathBuf),
+    /// Play the headphone correction kept, or keep it without playing it.
+    Play(bool),
+    /// Forget the headphone correction.
+    Remove,
+    /// Keep what the hearing test found, or forget it with `None`.
+    Hearing(Option<Hearing>),
 }
 
 impl Command {
@@ -280,6 +298,26 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
         Command::ChainDefault(key) => microphone_chains::reset(&key),
         Command::LevelRange(microphone, range) => {
             microphone_leveling::set_range(&microphone, range)
+        }
+        Command::Correct(correction) => {
+            // The file is read before the change, which holds the files' lock.
+            let imported = match &correction {
+                Correction::Import(path) => Some(equalizer_apo::read(path)?),
+                _ => None,
+            };
+            sound
+                .change(|files, profiles, runtime| {
+                    change::correct(files, profiles, runtime, None, |corrections| {
+                        match correction {
+                            Correction::Import(_) => corrections.headphone = imported,
+                            Correction::Play(on) => change::headphone_of(corrections)?.off = !on,
+                            Correction::Remove => corrections.headphone = None,
+                            Correction::Hearing(hearing) => corrections.hearing = hearing,
+                        }
+                        Ok(())
+                    })
+                })
+                .map(drop)
         }
     }
 }
@@ -756,6 +794,33 @@ impl Client {
             window.set_cursor_from_name(None);
             window.close();
         }
+    }
+
+    /// Play the device in use through the hearing test's neutral chain
+    /// (see [`Reading::hearing_test_entry`]), or with `false` as its files
+    /// hold it again: its entry, written into the mirror. Any change of the
+    /// files publishes the files' entry again too.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotLoaded`] before the first reading; those of
+    /// [`Reading::hearing_test_entry`].
+    pub fn hearing_test_chain(&self, testing: bool) -> Result<(), Error> {
+        let reading = self.reading.borrow();
+        let reading = reading.as_ref().ok_or(Error::NotLoaded)?;
+        let (key, entry) = if testing {
+            reading.hearing_test_entry()?
+        } else {
+            reading.tuned_entry(&[])?
+        };
+        if let Some(audio) = self.audio.upgrade() {
+            audio.send(AudioCommand::SetMetadata {
+                name: DEVICES.to_owned(),
+                key,
+                value: Some(entry),
+            });
+        }
+        Ok(())
     }
 
     /// Write the device in use's entry, as the files hold it with the

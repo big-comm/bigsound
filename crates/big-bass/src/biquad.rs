@@ -239,6 +239,24 @@ impl BiquadCoeffs {
     }
 }
 
+impl BiquadCoeffs {
+    /// The gain in dB of the filter at `freq` when it runs at
+    /// `sample_rate`, from its transfer function in float64.
+    pub fn db_at(&self, sample_rate: f32, freq: f32) -> f64 {
+        let w = std::f64::consts::TAU * f64::from(freq) / f64::from(sample_rate);
+        let (sin1, cos1) = (-w).sin_cos();
+        let (sin2, cos2) = (-2.0 * w).sin_cos();
+        let magnitude = |k: [f64; 3]| {
+            let re = k[0] + k[1] * cos1 + k[2] * cos2;
+            let im = k[1] * sin1 + k[2] * sin2;
+            re.hypot(im)
+        };
+        let b = [self.b0, self.b1, self.b2].map(f64::from);
+        let a = [1.0, f64::from(self.a1), f64::from(self.a2)];
+        20.0 * (magnitude(b) / magnitude(a)).log10()
+    }
+}
+
 impl Default for BiquadCoeffs {
     fn default() -> Self {
         Self::PASSTHROUGH

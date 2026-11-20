@@ -115,6 +115,23 @@ colchetes.
 | `bigsound device unset <saída>` | O Automático volta a tratar a saída pelo que ela declara. |
 | `bigsound device dismiss <saída>` | Para de perguntar o que a saída é: se um Bluetooth é fone, se uma saída USB é para gravar. |
 
+## Correção do fone
+
+`<saída>` é a chave da saída como `bigsound status` a mostra entre
+colchetes; sem ela, vale a saída em uso. Uma saída que não está em uso
+precisa ser uma que o BigSound já guardou.
+
+| Comando | O que faz |
+|---|---|
+| `bigsound headphone-correction import <arquivo> [<saída>]` | Toca a correção do `ParametricEQ.txt` (formato Equalizer APO) que o autoeq.app gera para o modelo do fone. O perfil deixa de tocar a curva do próprio equalizador nesta saída. |
+| `bigsound headphone-correction off [<saída>]` | Para de tocar a correção e a guarda. |
+| `bigsound headphone-correction on [<saída>]` | Volta a tocar a correção guardada. |
+| `bigsound headphone-correction remove [<saída>]` | Esquece a correção. |
+| `bigsound headphone-correction show` | Mostra a correção da saída em uso e o ajuste à audição, se houver. |
+
+O que o arquivo pode ter está em [A janela](janela.md#saída-entrada-e-placas-de-som).
+Um arquivo recusado sai com o código 1 e a linha que o recusou.
+
 ## Destacar a voz
 
 Lembrar ou esquecer um programa liga ou desliga, no mesmo comando, o filtro

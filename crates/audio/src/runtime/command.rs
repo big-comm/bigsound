@@ -70,6 +70,19 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             test_tone(building, *device, Reach::Channel(*position));
         }
         AudioCommand::TestDevice { device } => test_tone(building, *device, Reach::Device),
+        AudioCommand::HearingTone {
+            device,
+            position,
+            pitch_hz,
+            level_db,
+        } => {
+            let reach = Reach::Hearing {
+                position: *position,
+                pitch: *pitch_hz,
+                level_db: *level_db,
+            };
+            test_tone(building, *device, reach);
+        }
         AudioCommand::End { node } => end(building, *node),
         AudioCommand::SetMetadata { name, key, value } => {
             set_metadata(building, name, key, value.as_deref());
@@ -166,6 +179,7 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::SetSetting { .. }
         | AudioCommand::TestTone { .. }
         | AudioCommand::TestDevice { .. }
+        | AudioCommand::HearingTone { .. }
         | AudioCommand::End { .. }
         | AudioCommand::SetMetadata { .. }
         | AudioCommand::Roundtrip
@@ -297,9 +311,11 @@ fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
     let target = {
         let graph = building.graph.borrow();
         let has_channel = match reach {
-            Reach::Channel(position) => graph.volume_of(device).is_none_or(|volume| {
-                volume.positions.is_empty() || volume.positions.contains(&position)
-            }),
+            Reach::Channel(position) | Reach::Hearing { position, .. } => {
+                graph.volume_of(device).is_none_or(|volume| {
+                    volume.positions.is_empty() || volume.positions.contains(&position)
+                })
+            }
             Reach::Device => true,
         };
         graph

@@ -112,6 +112,32 @@ com a HRTF inteira.
 Como as respostas foram geradas, e quanto elas se aproximam das medidas de
 referência, está em [VALIDATION.md](VALIDATION.md#hrtf-impulse-responses).
 
+## Correção do fone e da audição
+
+Entre o BigEq e o BigLoud, cada saída tem um corretor por canal, com um
+pré-ganho e até 16 faixas, cada uma desligada, em sino, em prateleira de
+graves ou de agudos, com a própria frequência, Q e ganho, nos filtros do
+livro de receitas (RBJ) que o BigEq usa. A correção do fone, importada de
+um arquivo do Equalizer APO, toca igual nos dois canais, nas primeiras
+faixas; o ajuste à audição põe um sino de uma oitava em cada tom do teste,
+em cada ouvido o seu, nas seis faixas seguintes, e os pré-ganhos somam.
+
+Uma faixa que muda de forma desce a 0 dB, onde não muda o som, troca de
+forma ali e sobe ao novo ganho, então importar, trocar ou tirar uma
+correção não estala. Sem correção, o corretor deixa o som passar intacto,
+amostra por amostra, sem rodar filtro. Com 10 faixas ele custa cerca de
+30 ns por amostra em cada canal ([medida](VALIDATION.md#cost-of-processing-in-the-device)).
+
+O ajuste à audição sobe cada faixa de cada ouvido metade da distância
+entre o limiar daquele tom e o melhor limiar do mesmo ouvido, até 6 dB.
+Sinos vizinhos se somam, então o ponto mais alto da curva pode passar do
+maior ganho: o pré-ganho dos dois ouvidos desce o quanto a curva do ouvido
+mais corrigido sobe no ponto mais alto, medido de 20 Hz a 20 kHz, e o
+equilíbrio entre os ouvidos fica como estava.
+
+Com a correção do fone tocando, o perfil toca sem a curva do próprio
+equalizador nessa saída; o ajuste à audição não mexe nela.
+
 ## Volume e proteção (BigLoud)
 
 O compressor sobe a loudness: aperta os picos e compensa o ganho

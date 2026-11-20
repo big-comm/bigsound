@@ -576,11 +576,11 @@ def focused_controls(keys, steps, hold=None):
     return reached
 
 
-def topmost(name, role):
-    """The element on screen named `name` with `role` highest on the page: a
-    microphone's ⌄ comes above the filters of every microphone, whose
-    controls have the same names."""
-    return min(accessibles(name, role), key=lambda node: node.get_extents(Atspi.CoordType.WINDOW).y,
+def topmost(name, role, showing=True):
+    """The element named `name` with `role` highest on the page, on screen
+    unless `showing` is false: a microphone's ⌄ comes above the filters of
+    every microphone, whose controls have the same names."""
+    return min(accessibles(name, role, showing), key=lambda node: node.get_extents(Atspi.CoordType.WINDOW).y,
                default=None)
 
 
@@ -617,6 +617,21 @@ def microphone_chain(gui, work):
     wait_for(lambda: accessible('Ajustes próprios deste microfone', 'label'), 'its own settings')
     assert kept() == {key}, kept()
     wait_for(lambda: entry()['params']['bigloud:amount'] > 0, 'the compressor in its entry')
+    # The de-esser's 50 % is -30 dBFS at 5.5:1 and its 100 % -40 dBFS at
+    # 8:1 (biglinux-microphone's pipeline::capture).
+    scroll_to(wait_for(lambda: topmost('Suavizar o chiado do S', 'switch', showing=False), 'the de-esser'))
+    press('Suavizar o chiado do S', 'switch')
+    wait_for(lambda: entry()['params']['deesser:ratio'] == 5.5, 'the de-esser in its entry')
+    deesser = wait_for(lambda: topmost('Intensidade do de-esser', 'slider'), 'the de-esser intensity')
+    for percent in (70, 100):
+        deesser.get_value_iface().set_current_value(percent)
+    wait_for(lambda: (entry()['params']['deesser:threshold_db'], entry()['params']['deesser:ratio']) == (-40, 8),
+             'the de-esser drag in its entry')
+    wait_for(lambda: json.loads(chains.read_text())['microphones'][key]['deesser'] == {'enabled': True,
+                                                                                       'intensity': 1.0},
+             'the de-esser in the file once it rests')
+    captures.append(shot('microphone-chain-deesser'))
+    scroll_to(wait_for(lambda: topmost('Intensidade', 'slider', showing=False), 'the noise filter intensity'))
     slider = wait_for(lambda: topmost('Intensidade', 'slider'), 'the noise filter intensity')
     for percent in (80, 60, 40):
         slider.get_value_iface().set_current_value(percent)
@@ -630,10 +645,11 @@ def microphone_chain(gui, work):
         press('Voltar ao padrão de Microfone interno', 'button')
         wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app again')
         assert kept() == set() and entry() is None, (kept(), entry())
-        reached = focused_controls(keys, 40)
+        reached = focused_controls(keys, 44)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
     for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Compressor'),
-                    ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador')]:
+                    ('slider', 'Intensidade do compressor'), ('switch', 'Suavizar o chiado do S'),
+                    ('slider', 'Intensidade do de-esser'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
     assert any(name in ('Econômica', 'Máxima') for _, name in reached), reached
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
@@ -1036,6 +1052,107 @@ def device_format(run, view):
     expected = wait_for(matched, "the speakers' format")
     assert expected != 'nenhum, nada tocando', 'the speakers play, so they run at a format'
     press('Mais ajustes de Alto-falantes', 'toggle button')
+
+
+def headphone_correction(gui, work):
+    """Corrigir meu fone in Mais ajustes of the speakers, the output in use:
+    a correction imported for them shows what it applies, its switch keeps
+    it without playing it, and its button removes it, each in the files."""
+    def kept():
+        files = json.loads((work / 'config/bigsound/device-controls.json').read_text())
+        entry = next((d for d in files['devices'] if d['device'].startswith(SINK)), {})
+        return entry.get('corrections', {}).get('headphone')
+
+    gui.view('output-view')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    invitation = 'Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
+    wait_for(lambda: accessible('Corrigir meu fone', 'label') and accessible(invitation, 'label'),
+             'Corrigir meu fone in Mais ajustes')
+    assert accessible('Importar uma correção de fone para Alto-falantes', 'button')
+    apo = work / 'Test Phones ParametricEQ.txt'
+    apo.write_text('Preamp: -6 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0.7\n'
+                   'Filter 2: ON PK Fc 1000 Hz Gain -3 dB Q 1.41\n')
+    gui.cli('headphone-correction', 'import', str(apo))
+    wait_for(lambda: accessible('Correção para Test Phones aplicada · 2 filtros', 'label'), 'the correction shown')
+    captures = [gui.shot('output-headphone-correction')]
+    press('Tocar a correção de fone em Alto-falantes', 'switch')
+    wait_for(lambda: (kept() or {}).get('off') is True
+             and accessible('Correção para Test Phones guardada, desligada', 'label'), 'the correction turned off')
+    press('Remover a correção de fone de Alto-falantes', 'button')
+    wait_for(lambda: kept() is None and accessible(invitation, 'label'), 'the correction removed')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    return captures
+
+
+def hearing_test(gui, work):
+    """Ajustar à minha audição on the speakers, the output in use: each tone
+    plays on one channel, quiet first, through a neutral chain; the twelve
+    thresholds become the output's hearing correction, in the files and in
+    its graph. A change of the volume stops a test and plays the output as
+    its files hold it again."""
+    session = gui.session
+
+    def entry():
+        devices = session.metadata('bigsound-devices')
+        key = next(k for k in devices if k.startswith('device.' + SINK))
+        return told(session, 'bigsound-devices', key)
+
+    def kept():
+        files = json.loads((work / 'config/bigsound/device-controls.json').read_text())
+        found = next((d for d in files['devices'] if d['device'].startswith(SINK)), {})
+        return found.get('corrections', {}).get('hearing')
+
+    def tone_on(channel):
+        found = json.loads(gui.run(['pw-dump']))
+        names = {o['id']: o['info']['props'].get('node.name') for o in found if o['type'].endswith('Node')}
+        channels = {o['id']: o['info']['props'].get('audio.channel') for o in found if o['type'].endswith('Port')}
+        return any(o['type'].endswith('Link') and names.get(o['info']['output-node-id']) == 'bigsound.test-tone'
+                   and names.get(o['info']['input-node-id']) == SINK
+                   and channels.get(o['info']['input-port-id']) == channel for o in found)
+
+    played = entry()['params']['hrtf_l:Gain 1']
+    gui.view('output-view')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    wait_for(lambda: accessible('Ajustar à minha audição', 'label'), 'Ajustar à minha audição in Mais ajustes')
+    press('Testar minha audição com Alto-falantes', 'button')
+    wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog')
+    assert accessible('Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones '
+                      'e não mede a sua audição.', 'label')
+    captures = [gui.shot('hearing-test-intro')]
+    press('Começar o teste', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0 and entry()['params']['bigloud:amount'] == 0,
+             'the neutral chain during the test')
+    wait_for(lambda: tone_on('FL'), 'the first tone on the left channel alone')
+    assert accessible('Nível do tom: −80,0 dB', 'label'), 'the first tone starts at the quietest'
+    press('Mais alto', 'button')
+    wait_for(lambda: accessible('Nível do tom: −78,0 dB', 'label'), 'the tone 2 dB louder')
+    captures.append(gui.shot('hearing-test-tone'))
+    for number in range(2, 13):
+        press('Estou ouvindo', 'button')
+        wait_for(lambda number=number: accessible(f'Tom {number} de 12', 'label'), f'tone {number}')
+    wait_for(lambda: tone_on('FR'), 'the right ear on the right channel')
+    press('Estou ouvindo', 'button')
+    wait_for(lambda: kept() is not None, 'the thresholds kept')
+    assert kept()['left_db'][0] == -78.0, kept()
+    wait_for(lambda: entry()['params'].get('correction_l:1 kind') == 1.0
+             and entry()['params']['hrtf_l:Gain 1'] == played, 'the correction in the graph, the chain as before')
+    # Left -78 dB at 250 Hz, every other tone heard at once at -80: half the
+    # 2 dB on the left, nothing on the right.
+    wait_for(lambda: accessible('Ajustado à sua audição · até +1,0 dB à esquerda, 0,0 dB à direita', 'label'),
+             'the row says what the test found')
+    # A volume change stops a test and plays the output as its files hold it.
+    press('Testar minha audição com Alto-falantes', 'button')
+    wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog again')
+    press('Começar o teste', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0, 'the neutral chain again')
+    gui.run(['pactl', 'set-sink-volume', SINK, '-5%'])
+    wait_for(lambda: accessible('O teste de audição parou', 'label'), 'the test stopped by the volume')
+    press('Fechar', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == played, 'the chain as the files hold it')
+    press('Remover o ajuste à audição de Alto-falantes', 'button')
+    wait_for(lambda: kept() is None, 'the hearing correction removed')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    return captures
 
 
 def app_connections(gui, app):
@@ -1965,6 +2082,8 @@ def main(args):
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
+            captures += headphone_correction(gui, work)
+            captures += hearing_test(gui, work)
             captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)

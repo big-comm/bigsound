@@ -147,6 +147,7 @@ const NO_HINT: PortRangeHint = PortRangeHint {
 };
 
 /// One row of a plugin's port layout.
+#[derive(Clone, Copy)]
 pub struct Port {
     descriptor: i32,
     name: &'static CStr,
@@ -388,19 +389,23 @@ impl<const N: usize> Default for Ports<N> {
 /// Helper for the `#[no_mangle] pub extern "C" fn ladspa_descriptor`
 /// entry point. The wrapper still needs to declare the export itself
 /// (cdylib symbols can't be re-exported from a dependency), but this
-/// hides the index/null bookkeeping.
+/// hides the index/null bookkeeping: index `i` is `descriptors[i]`.
 ///
 /// # Safety
-/// `descriptor` must point to a `'static` `Descriptor` whose fields all
-/// reference data that lives for the program's lifetime.
+/// Each descriptor must be `'static`, with fields that all reference data
+/// that lives for the program's lifetime.
 #[inline]
-pub unsafe fn descriptor_or_null(index: c_ulong, descriptor: &'static Descriptor) -> *const c_void {
+pub unsafe fn descriptor_or_null(
+    index: c_ulong,
+    descriptors: &[&'static Descriptor],
+) -> *const c_void {
     catch_unwind(|| {
-        if index == 0 {
-            descriptor as *const Descriptor as *const c_void
-        } else {
-            std::ptr::null()
-        }
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| descriptors.get(index))
+            .map_or(std::ptr::null(), |descriptor| {
+                *descriptor as *const Descriptor as *const c_void
+            })
     })
     .unwrap_or(std::ptr::null())
 }

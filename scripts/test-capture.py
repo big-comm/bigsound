@@ -63,6 +63,8 @@ GATE = 'voice:Voice gate depth (dB)'
 # The pipe microphone's voice.
 VOICE_DB, NOISE_DB = routing.VOICE_DB, routing.NOISE_DB
 DFN3_LABEL = 'deep_filter_net3_rs_mono'
+DEESSER_LABEL = 'big_deesser'
+DEESSER_THRESHOLD, DEESSER_RATIO = 'deesser:threshold_db', 'deesser:ratio'
 MARK = f'fault.{DFN3_LABEL}'
 # The microphone app's filter source before its filter ran inside each microphone.
 RETIRED_SOURCE = 'mic-biglinux'
@@ -800,6 +802,54 @@ def check_every_preset(s):
     print('Preset: Podcast shapes every microphone with its curve, Natural takes it out')
 
 
+def deessed(s, name):
+    """The de-esser's threshold and ratio in the Props of node `name`; None for a control it lacks."""
+    controls = s.controls(name)
+    return controls.get(DEESSER_THRESHOLD), controls.get(DEESSER_RATIO)
+
+
+def check_deesser(s):
+    """The de-esser switched on by the command line reaches every
+    microphone without an entry of its own as BigDeEsser's controls, and
+    its intensity dragged as the window drags it moves them with no graph
+    loaded again (oracle: pipeline::capture's mapping, 50 % is -30 dBFS at
+    5.5:1, 0 % -20 dBFS at 3:1, 100 % -40 dBFS at 8:1); off it is ratio 1."""
+    loads = graph_loads(s)
+    result = microphone_cli(s, 'set', 'deesser', 'on')
+    assert result.returncode == 0, result.stderr
+    steps = [('set', (-30, 5.5))]
+    for percent, wanted in ((0, (-20, 3)), (100, (-40, 8))):
+        result = microphone_cli(s, 'render', 'deesser-intensity', str(percent))
+        assert result.returncode == 0, result.stderr
+        s.run('pw-metadata', '-n', DEVICES, '0', EVERY, result.stdout.strip())
+        steps.append((f'{percent} %', wanted))
+        for name in (MONO_MIC, STEREO_MIC):
+            wait_for(lambda name=name, wanted=wanted: deessed(s, name) == wanted, f'{name} de-essed at {percent} %')
+    assert graph_loads(s) == loads, f'{graph_loads(s) - loads} graphs loaded while dragging the de-esser'
+    result = microphone_cli(s, 'set', 'deesser', 'off', 'deesser-intensity', '50')
+    assert result.returncode == 0, result.stderr
+    for name in (MONO_MIC, STEREO_MIC):
+        wait_for(lambda name=name: deessed(s, name) == (-30, 1), f'{name} with the de-esser off')
+    shown = shown_every(s)['chain']
+    assert (shown['deesser'], shown['deesser-intensity']) == (False, 50), shown
+    print(f'De-esser: {len(steps)} steps moved its controls in both microphones with {graph_loads(s) - loads} '
+          'graph loads; off it plays ratio 1')
+
+
+def check_deesser_fault(s):
+    """A mark of BigDeEsser keeps every microphone's graph out and
+    capturing names it, as the noise filter's mark does; reset-faults
+    brings the graph back."""
+    wait_for(lambda: deessed(s, MONO_MIC)[1] is not None, 'the de-esser in the mono microphone')
+    s.set_entry(f'fault.{DEESSER_LABEL}', 1)
+    refused = {'graph': 'original', 'fault': DEESSER_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the de-esser failed')
+    wait_for(lambda: not s.controls(MONO_MIC) and not s.controls(STEREO_MIC), 'no microphone filtered')
+    assert s.cli('reset-faults') == DEESSER_LABEL
+    wait_for(lambda: deessed(s, MONO_MIC)[1] is not None, 'the graph back after reset-faults')
+    print('Faults: a mark of big_deesser keeps the microphones unfiltered until reset-faults')
+
+
 def own_entries(s):
     """The keys of the microphones with an entry of their own in the mirror."""
     return {key.removeprefix('capture.') for key in s.metadata(DEVICES) if key.startswith('capture.')}
@@ -1132,6 +1182,7 @@ def check_canary(s):
     for count in (1, 2):
         crash_and_restart(s)
         wait_for(lambda count=count: canary_count(s) == count, f'start {count} counted')
+        assert s.canary_counts().get(DEESSER_LABEL) == count, s.canary_counts()
     crash_and_restart(s)
     wait_for(lambda: str(s.metadata(DEVICES).get(MARK)) == '1', 'the canary marks the filter')
     wait_for(lambda: s.node_state(MONO_MIC) == 'running', 'the microphone recorded')
@@ -1177,6 +1228,8 @@ def scenario(s):
     check_own_chains(s)
     check_dragged_every(s)
     check_every_preset(s)
+    check_deesser(s)
+    check_deesser_fault(s)
     check_canceller(s)
     check_reference_physical(s)
     check_canceller_auto(s)

@@ -134,8 +134,30 @@ caminho LADSPA. Por isso o pacote instala os plugins em `/usr/lib/ladspa`.
 ## A cadeia
 
 ```text
-aplicativos ─► BigBass ─► BigClarity ─► BigSpace ─► BigCross ─► HRTF ─► BigEq ─► BigLoud ─► hardware
+aplicativos ─► BigBass ─► BigClarity ─► BigSpace ─► BigCross ─► HRTF ─► BigEq ─► Correção ─► BigLoud ─► hardware
 ```
+
+A correção são dois nós do rótulo `big_correction`, que mora na mesma
+biblioteca do BigEq (`libbig_eq.so`), um por canal (`correction_l` e
+`correction_r`). Os controles dela vão na entrada de cada dispositivo como
+os dos outros módulos: com uma correção, o pré-ganho e os quatro campos de
+cada faixa; sem, só o pré-ganho e os ganhos em 0 dB, o que basta para as
+faixas assentarem planas seja qual for a forma que guardam. Os perfis
+incluídos na configuração levam esses valores planos também, para um
+dispositivo que volta a tocar o perfil do Automático. A correção fica em
+`corrections`, na entrada do dispositivo em `device-controls.json`
+(`bigsound_core::correction`), e o arquivo do Equalizer APO é lido por
+`bigsound_core::equalizer_apo`.
+
+Durante o teste de audição, a janela escreve nos metadados, sem tocar nos
+arquivos, a entrada da saída em uso com todos os módulos neutros, no mesmo
+modelo de cabeça e ângulo (o grafo não recarrega), com a correção do fone
+e sem o ajuste à audição; os tons (`AudioCommand::HearingTone`, de −80 a
+−20 dBFS, num canal só) chegam assim a um ouvido só. Ao fim, ou ao
+cancelar, a janela escreve de novo a entrada dos arquivos. Se a janela
+cair no meio do teste, a próxima mudança de qualquer programa, ou o
+`bigsound sync` do próximo início do WirePlumber, escreve a entrada dos
+arquivos.
 
 Cada saída processada tem a sua cópia da cadeia, com os controles do seu
 perfil, para o caso de um aplicativo tocar direto nelas. Sem nenhum
@@ -359,7 +381,8 @@ nas saídas. O `processing.lua` age enquanto a chave `microphone` de
 seção `bigsound.capture-graphs` do modelo de ruído escolhido (num microfone
 mono; num estéreo, os dois canais somados, filtrados uma vez e copiados de
 volta), com a cadeia inteira do app do microfone (modelo de ruído,
-equalizador e o BigLoud como compressor e limitador; os dois passa-altas e
+equalizador, o BigDeEsser, que comprime só a faixa de 5 a 9 kHz do chiado
+do S, e o BigLoud como compressor e limitador; os dois passa-altas e
 a porta `noisegate` do próprio PipeWire, que o grafo divide com o filtro
 Voz, ficam abertos no microfone), e depois os controles da entrada
 `capture.<chave>` do microfone, com a chave feita como a das saídas, ou da
@@ -378,10 +401,11 @@ novo. O `bigsound sync` as publica de novo a cada início do WirePlumber. O
 volta; o `bigsound-cli` chega ao renderizador por ele.
 
 Um microfone pode ter a sua própria cadeia: filtro de ruído, modelo,
-intensidade, equalizador e compressor; o cancelamento de eco e a chave
+intensidade, equalizador, compressor e de-esser; o cancelamento de eco e a chave
 geral continuam do app. O `microphone-chains.json` em `~/.config/bigsound`
 guarda, pela chave do microfone, a cadeia inteira de cada um que a tem, nas
-seções do `settings.json` (`noise_reduction`, `compressor` e `equalizer`);
+seções do `settings.json` (`noise_reduction`, `compressor`, `deesser` e
+`equalizer`);
 um microfone sem ela segue o app, e as seções `gate` e `hpf` de um arquivo
 mais antigo são ignoradas. O arquivo é do BigSound (versão, trava, troca atômica), e o
 conteúdo, do app do microfone, que monta uma entrada `capture.<chave>` por
@@ -525,7 +549,7 @@ o plugin na terceira.
 | `~/.config/bigsound/.lock` | a trava que todo programa que muda os arquivos desta pasta segura enquanto muda |
 | `~/.config/bigsound/enabled` | `0` quando a pessoa desligou o processamento |
 | `~/.config/bigsound/profiles/` | presets e perfis próprios |
-| `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
+| `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, com a correção do fone e o ajuste à audição de cada um, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
 | `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída, `revision`, e a chave `microphone` com a entrada `capture` de todos os microfones e as entradas `capture.<chave>` de cada um |

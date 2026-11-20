@@ -9,6 +9,8 @@ mod calibration;
 mod chain;
 mod device;
 mod every_microphone;
+mod headphone_correction;
+mod hearing_test;
 mod leveling;
 mod listen_back;
 mod microphone_off;
@@ -475,7 +477,8 @@ impl Devices {
 
     /// BigSound's state: which output it asks "Parece um fone?" about,
     /// which plays Som original, what recorders hear, the filters of every
-    /// microphone and each microphone's own.
+    /// microphone and each microphone's own, and the corrections of the
+    /// output in use.
     pub fn sync(self: &Rc<Self>, state: &State) {
         let shown = |state: &State| {
             (
@@ -489,8 +492,8 @@ impl Devices {
                 state.shared.clone(),
                 state.shared_error.clone(),
                 state.canceller.clone(),
-                state.levels.clone(),
-                state.levels_error.clone(),
+                (state.levels.clone(), state.levels_error.clone()),
+                (state.headphone.clone(), state.hearing.clone()),
             )
         };
         if shown(&self.state.borrow()) == shown(state) {

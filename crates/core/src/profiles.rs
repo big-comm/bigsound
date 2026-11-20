@@ -7,6 +7,7 @@ use crate::adjustments;
 use crate::controls::{
     control_value, AZIMUTH, ELEVATION, FIXED_RELEASE, HRTF_AMOUNT, HRTF_MODE, LIMITER, PARAMS,
 };
+use crate::correction::Corrections;
 use crate::head_model::Hrtf;
 use crate::state_files::{load_state, user_profiles_dir};
 use big_bass::control::hrtf;
@@ -320,11 +321,28 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
+/// `base` as a device with `corrections` plays it: while a headphone
+/// correction is on, without the profile's own equalizer curve, so the
+/// headphones are not corrected twice. The controls the person changed on
+/// the device go over it.
+pub(crate) fn corrected_base(base: &Profile, corrections: &Corrections) -> Profile {
+    let mut profile = base.clone();
+    if corrections.headphone_playing().is_some() {
+        for (name, _, control) in PARAMS {
+            if name.starts_with("bigeq:") {
+                profile.params.insert((*name).to_string(), control.default);
+            }
+        }
+    }
+    profile
+}
+
 /// What a device remembered as `entry` plays, and whether the person chose
 /// it: the profile chosen with the controls they changed, or `automatic`
-/// with the controls changed on it. A chosen profile that is gone, or
-/// changes made on an automatic choice other than Automático's current one,
-/// leave `automatic` as it is.
+/// with the controls changed on it, each as its corrections have it (see
+/// [`corrected_base`]). A chosen profile that is gone, or changes made on
+/// an automatic choice other than Automático's current one, leave
+/// `automatic` as it is.
 pub fn restore(
     profiles: &HashMap<String, Profile>,
     entry: Option<&adjustments::Adjustment>,
@@ -340,9 +358,9 @@ pub fn restore(
         (entry.profile == automatic.name).then_some(automatic)
     };
     let Some(base) = base else {
-        return (automatic.clone(), false);
+        return (corrected_base(automatic, &entry.corrections), false);
     };
-    let mut profile = base.clone();
+    let mut profile = corrected_base(base, &entry.corrections);
     for (name, &value) in &entry.changes {
         if let Some(value) = control_value(name, value) {
             profile.params.insert(name.clone(), value);
@@ -390,6 +408,7 @@ pub fn adjustment(
         changes: changes_from(&played.params, base),
         head_model: (*model != base.hrtf.model).then(|| model.clone()),
         chosen: Some(chosen),
+        corrections: crate::correction::Corrections::default(),
     }
 }
 
@@ -541,12 +560,58 @@ mod tests {
             .into(),
             head_model: None,
             chosen: Some(false),
+            ..Default::default()
         };
         let (profile, chosen) = restore(&profiles, Some(&entry), automatic);
         assert!(!chosen);
         let mut wanted = automatic.params.clone();
         wanted.insert("bigbass:mix".into(), 0.05);
         assert_eq!(profile.params, wanted);
+    }
+
+    /// While a headphone correction is on, the profile plays without its
+    /// equalizer curve; a band the person set on the device still plays.
+    #[test]
+    fn headphone_correction_turns_curve_off() {
+        use crate::correction::{Corrections, Headphone};
+        let profiles = bundled_profiles();
+        let headphones = &profiles["Headphones"];
+        let mut entry = adjustments::Adjustment {
+            device: "alsa_output.pci::analog-output-headphones".into(),
+            profile: "Headphones".into(),
+            changes: [("bigeq:1k".to_string(), -2.0)].into(),
+            chosen: Some(false),
+            ..Default::default()
+        };
+        let bands = |profile: &Profile| {
+            [
+                "bigeq:low",
+                "bigeq:300",
+                "bigeq:1k",
+                "bigeq:3k",
+                "bigeq:6k",
+                "bigeq:high",
+            ]
+            .map(|band| profile.params[band])
+        };
+        let (curve, _) = restore(&profiles, Some(&entry), headphones);
+        assert_eq!(bands(&curve), [-3.0, 2.0, -2.0, 1.5, 0.0, 0.0]);
+        entry.corrections = Corrections {
+            headphone: Some(Headphone {
+                name: "HD 600".into(),
+                preamp_db: -6.0,
+                filters: Vec::new(),
+                off: false,
+            }),
+            hearing: None,
+        };
+        let (corrected, _) = restore(&profiles, Some(&entry), headphones);
+        assert_eq!(bands(&corrected), [0.0, 0.0, -2.0, 0.0, 0.0, 0.0]);
+        // What the device remembers from what it plays keeps only the
+        // person's band.
+        let base = corrected_base(headphones, &entry.corrections);
+        let remembered = adjustment(&entry.device, &corrected, &base, false);
+        assert_eq!(remembered.changes, entry.changes);
     }
 
     #[test]
@@ -559,6 +624,7 @@ mod tests {
             changes: [("bigbass:mix".to_string(), 0.05)].into(),
             head_model: Some(KEMAR),
             chosen,
+            ..Default::default()
         };
         // The head model goes with the changed controls.
         let restored = |entry: Option<adjustments::Adjustment>| {

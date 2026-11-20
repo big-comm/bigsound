@@ -1,4 +1,6 @@
-//! LADSPA wrapper for BigEq: stereo plugin (2 in / 2 out), six gains.
+//! LADSPA wrapper for BigEq: stereo plugin (2 in / 2 out), six gains; and,
+//! as the library's second label, the per-channel correction of
+//! [`correction`].
 //!
 //! WirePlumber's `processing.lua` loads it into the converter of each output
 //! device as a node of the `bigsound.filter-graph` section of
@@ -8,6 +10,8 @@
 use big_eq::{EqProcessor, BANDS, GAIN_DB};
 use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
 use std::ffi::CStr;
+
+mod correction;
 
 // Ports 0..BANDS are the band gains, low to high.
 const PORT_AUDIO_IN_L: usize = BANDS;
@@ -88,5 +92,5 @@ impl Plugin<PORT_COUNT> for Instance {
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
-    unsafe { ladspa_wrapper::descriptor_or_null(index, &DESCRIPTOR) }
+    unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR, &correction::DESCRIPTOR]) }
 }

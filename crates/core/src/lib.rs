@@ -9,6 +9,9 @@
 //! - [`profiles`], [`presets`]: profiles, their format versions, what a
 //!   device plays, and the presets the person saves, imports and exports;
 //! - [`adjustments`]: what is remembered per device and per output;
+//! - [`correction`], [`equalizer_apo`]: the headphone correction a device
+//!   keeps, how its graph plays it, and the Equalizer APO file it is read
+//!   from;
 //! - [`head_model`], [`heads`]: the HRTF head models and the SOFA files
 //!   loaded, with the impulse responses built from them;
 //! - [`metadata`]: the entries the writers render into the
@@ -47,7 +50,9 @@ pub mod adjustments;
 pub mod change;
 mod confine;
 pub mod controls;
+pub mod correction;
 pub mod device_rules;
+pub mod equalizer_apo;
 pub mod faults;
 pub mod head_model;
 pub mod heads;

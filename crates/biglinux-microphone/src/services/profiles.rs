@@ -92,6 +92,7 @@ pub fn save(label: &str) -> Result<String, String> {
             mic_bypass: settings.mic_bypass,
             noise_reduction: settings.noise_reduction.clone(),
             compressor: settings.compressor,
+            deesser: settings.deesser,
             stereo: settings.stereo.clone(),
             equalizer: settings.equalizer.clone(),
             echo_cancel: settings.echo_cancel.clone(),
@@ -139,6 +140,7 @@ pub fn apply(name: &str) -> Result<Applied, String> {
     settings.mic_bypass = audio.mic_bypass;
     settings.noise_reduction = audio.noise_reduction;
     settings.compressor = audio.compressor;
+    settings.deesser = audio.deesser;
     settings.stereo = audio.stereo;
     settings.equalizer = audio.equalizer;
     settings.echo_cancel = audio.echo_cancel;
