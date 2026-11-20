@@ -34,7 +34,5 @@ pub mod ssh;
 pub mod storage;
 /// Safe subprocess argv specs and spawn handles.
 pub mod subprocess;
-/// Text-vs-binary detection and editor-mode classification for files.
-pub mod text_file_kind;
 /// XDG directory resolution for BigLinux desktop apps.
 pub mod xdg_dirs;

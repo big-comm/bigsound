@@ -19,8 +19,5 @@ serde_json = "1"
 bon = "3"
 thiserror = "2"
 log = "0.4"
-# MIME fallback for text/binary sniffing in `text_file_kind` (default features
-# only — the optional GPL `tree_magic_db` feature must stay off; MIT project).
-tree_magic_mini = { version = "3.2", default-features = false }
 # glibc-only `malloc_trim` (mem::trim_arenas) — return freed arenas to the OS.
 libc = "0.2"
