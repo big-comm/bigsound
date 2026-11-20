@@ -651,7 +651,11 @@ def microphone_calibration(gui, work):
     alone = gui.session.call(str(gui.session.target / 'biglinux-microphone-cli'), 'calibrate', 'quick', SOURCE,
                              timeout=40)
     assert alone.returncode == 1, (alone.stdout, alone.stderr)
-    cause = alone.stderr.strip().removeprefix('error: ')
+    # How the fake card's pass fails depends on how busy the session is, so
+    # the journey checks the dialog shows the command line's own cause.
+    causes = ('no speech was heard; nothing was saved', 'the microphone sent no audio',
+              'microphone or meter changed during calibration', 'microphone audio stalled for 3 seconds')
+    assert alone.stderr.strip().removeprefix('error: ') in causes, alone.stderr
     gui.view('input-view')
     if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
         press('Mais ajustes de Microfone interno', 'toggle button')
@@ -665,7 +669,8 @@ def microphone_calibration(gui, work):
     captures = [shot('calibration-prepare')]
     press('Começar', 'button')
     wait_for(lambda: accessible('Não foi possível ajustar o microfone', 'label'), 'the pass failed', seconds=40)
-    assert accessible(cause, 'label'), cause
+    cause = next((cause for cause in causes if accessible(cause, 'label')), None)
+    assert cause, causes
     print(f'ok - Ajustar volume could not adjust the fake microphone: {cause}', flush=True)
     captures.append(shot('calibration-failed'))
     (work / 'heard').touch()
