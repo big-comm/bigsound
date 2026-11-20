@@ -8,6 +8,7 @@
 //! back of each microphone, `capturing`, is read here as well.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use bigsound_audio::Identity;
 use bigsound_core::Error;
@@ -33,6 +34,16 @@ pub const IDENTITY: Identity = Identity {
 /// Those of [`Sound::connect`] and [`publish_mirror_with`].
 pub fn publish_mirror() -> Result<(), Error> {
     publish_mirror_with(&mut Sound::connect(IDENTITY)?)
+}
+
+/// [`publish_mirror`] while WirePlumber starts, waiting up to `patience`
+/// for it to create BigSound's metadata.
+///
+/// # Errors
+///
+/// Those of [`Sound::connect_within`] and [`publish_mirror_with`].
+pub fn publish_mirror_within(patience: Duration) -> Result<(), Error> {
+    publish_mirror_with(&mut Sound::connect_within(IDENTITY, patience)?)
 }
 
 /// Bring the microphones' keys of the mirror in line with the settings and

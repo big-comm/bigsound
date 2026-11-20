@@ -20,6 +20,7 @@
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
@@ -331,7 +332,15 @@ fn dump_settings() -> ExitCode {
 /// BigSound's mirror under BigSound's lock: the two locks never nest. Run
 /// whatever `code` is, as a write that failed further on was still saved.
 fn published(code: ExitCode) -> ExitCode {
-    match biglinux_microphone::services::mirror::publish_mirror() {
+    reported(
+        code,
+        biglinux_microphone::services::mirror::publish_mirror(),
+    )
+}
+
+/// `code`, unless `publish` failed: then that failure.
+fn reported(code: ExitCode, publish: Result<(), bigsound_core::Error>) -> ExitCode {
+    match publish {
         Ok(()) => code,
         Err(error) => exit_with_error(&format!(
             "the microphone settings are saved, but the microphones do not follow them yet: {error}"
@@ -344,6 +353,10 @@ fn exit_with_error(message: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// How long `autostart`, which its unit runs as WirePlumber starts, waits
+/// for WirePlumber to create BigSound's metadata.
+const STARTUP_PATIENCE: Duration = Duration::from_secs(10);
+
 /// Reconcile the live PipeWire graph with whatever `settings.json`
 /// currently asks for. Called by the systemd user unit on login and
 /// available manually for `biglinux-microphone-cli autostart`.
@@ -354,7 +367,11 @@ fn autostart() -> ExitCode {
     // capture source at all, and that survives every reboot until somebody
     // notices the picker is empty.
     recover_capture();
-    reconcile_saved()
+    let code = reconcile_saved_locked();
+    reported(
+        code,
+        biglinux_microphone::services::mirror::publish_mirror_within(STARTUP_PATIENCE),
+    )
 }
 
 /// Scenarios: whole sets of preferences under a name.
