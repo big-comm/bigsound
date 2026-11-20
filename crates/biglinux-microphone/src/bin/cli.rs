@@ -534,11 +534,7 @@ fn save_calibration(
 /// inside, and stop it otherwise; a failure is only a warning, as the
 /// settings are saved.
 fn run_level_daemon(settings: &AppSettings) {
-    let wanted = settings
-        .mic_calibration
-        .devices
-        .values()
-        .any(|d| d.window().is_some());
+    let wanted = settings.mic_calibration.any_window();
     if let Err(error) = biglinux_microphone::services::pipewire::set_unit_running(AGC_UNIT, wanted)
     {
         eprintln!(

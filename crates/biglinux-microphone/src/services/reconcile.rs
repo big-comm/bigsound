@@ -135,11 +135,7 @@ fn bigsound_installed() -> bool {
 /// reconcile.
 pub fn apply(settings: &AppSettings) {
     let unit = pipewire::AGC_UNIT;
-    let wanted = settings
-        .mic_calibration
-        .devices
-        .values()
-        .any(|d| d.window().is_some());
+    let wanted = settings.mic_calibration.any_window();
     if let Err(error) = pipewire::set_unit_running(unit, wanted) {
         log::warn!(
             "{unit} could not be {}: {error}",

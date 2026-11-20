@@ -181,13 +181,8 @@ pub fn run() -> ! {
     // `SourceWatch::connect` for what reconnecting on every retry did.
     let mut watch: Option<crate::services::pipewire::SourceWatch> = None;
     loop {
-        let enabled = AppSettings::load_strict().is_ok_and(|settings| {
-            settings
-                .mic_calibration
-                .devices
-                .values()
-                .any(|d| d.window().is_some())
-        });
+        let enabled =
+            AppSettings::load_strict().is_ok_and(|settings| settings.mic_calibration.any_window());
         if !enabled {
             wait_for_settings(&wakes);
             continue;

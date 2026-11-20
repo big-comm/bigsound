@@ -286,6 +286,15 @@ pub struct MicCalibrationConfig {
     pub devices: BTreeMap<String, DeviceCalibration>,
 }
 
+impl MicCalibrationConfig {
+    /// Whether some microphone has a [`DeviceCalibration::window`], which is
+    /// what the level daemon runs for.
+    #[must_use]
+    pub fn any_window(&self) -> bool {
+        self.devices.values().any(|d| d.window().is_some())
+    }
+}
+
 /// Default silence-expander depth (dB) and the plugin port's ceiling. The default
 /// sits at 75% of the range, retaining the pre-audit preset. It is not proof of
 /// voice preservation: the level expander and LSNR gate need corpus validation.
