@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2024 Community Big
 // SPDX-License-Identifier: MIT
 
 //! Typed subprocess contracts for BigLinux Rust desktop apps.
@@ -18,7 +19,7 @@
 //! # Examples
 //!
 //! ```
-//! use big_os_kit::subprocess::{BigSubprocessSpec, BigSubprocessOutputMode};
+//! use biglinux_microphone::subprocess::{BigSubprocessSpec, BigSubprocessOutputMode};
 //! use std::time::Duration;
 //!
 //! let spec = BigSubprocessSpec::builder()
@@ -101,7 +102,7 @@ const DEFAULT_MAX_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
 /// # Examples
 ///
 /// ```
-/// use big_os_kit::subprocess::{BigSubprocessSpec, BigSubprocessOutputMode};
+/// use biglinux_microphone::subprocess::{BigSubprocessSpec, BigSubprocessOutputMode};
 /// use std::time::Duration;
 ///
 /// let spec = BigSubprocessSpec::builder()
@@ -281,12 +282,12 @@ impl BigSubprocessSpec {
     /// daemons) that out-live a single `run()` call or whose output must be
     /// consumed incrementally. argv / allow-list / forbidden-byte
     /// validation applies exactly as in [`Self::run`], but the spec
-    /// `timeout` is **not** enforced — the caller owns the child's lifetime
+    /// `timeout` is not enforced: the caller owns the child's lifetime
     /// via the returned handle.
     ///
     /// stdin/stdout/stderr follow the spec's modes; piped streams are
     /// exposed via [`BigSubprocessChild::take_stdout`] and
-    /// [`BigSubprocessChild::take_stdin`]. Any `stdin` payload set on the spec is **not**
+    /// [`BigSubprocessChild::take_stdin`]. Any `stdin` payload set on the spec is not
     /// auto-written here.
     ///
     /// # Errors
@@ -309,7 +310,7 @@ impl BigSubprocessSpec {
 /// The caller owns the lifecycle: read the exposed pipes, then
 /// [`Self::wait`] (or poll with [`Self::try_wait`]) or [`Self::kill`].
 /// Dropping the handle without waiting leaves the child running and, on
-/// Unix, unreaped until this process exits — call `wait`/`kill` explicitly.
+/// Unix, unreaped until this process exits; call `wait`/`kill` explicitly.
 #[derive(Debug)]
 
 pub struct BigSubprocessChild {
@@ -456,12 +457,7 @@ pub enum BigSubprocessError {
         /// Maximum number of bytes permitted for that stream.
         limit: usize,
     },
-    /// argv token contains a forbidden control character.
-    ///
-    /// Rejects `\0` (kernel argv terminator), `\n` / `\r` (log-injection
-    /// vectors when stderr is parsed), and `\x7f` DEL (often present in
-    /// crafted argv that smuggles past loose string allow-lists). Index
-    /// is `0` for the program field, `1..` for the argv tail.
+    /// An argv token holds NUL, LF, CR or DEL, which end argv or forge log lines.
     #[error("argv token at index {index} contains forbidden control byte 0x{byte:02x}")]
     ForbiddenArgvByte {
         /// `0` for program, `1..` for argv\[i-1\].

@@ -9,7 +9,7 @@ mod gain_safety;
 mod migration;
 pub mod voice_filter;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

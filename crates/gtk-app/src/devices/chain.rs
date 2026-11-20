@@ -500,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn band_names_read_in_hz_and_khz() {
+    fn band_names_switch_to_khz() {
         let names: Vec<String> = EQUALIZER_BANDS_HZ.iter().map(|hz| band_name(*hz)).collect();
         assert_eq!(names[0], "31 Hz");
         assert_eq!(names[5], "1 kHz");

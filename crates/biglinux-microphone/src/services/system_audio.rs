@@ -15,7 +15,7 @@
 
 use std::io;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 /// User units we restart on every Apply. Order is irrelevant —
 /// `systemctl --user` resolves dependencies internally.

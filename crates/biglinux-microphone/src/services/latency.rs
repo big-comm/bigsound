@@ -13,7 +13,7 @@
 
 use serde::Serialize;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use crate::config::{AppSettings, NoiseModel};
 use crate::services::pipewire::graph_snapshot;
