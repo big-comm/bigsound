@@ -44,7 +44,7 @@ const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 /// The window's gettext domain, whose catalog holds the two texts below.
 const TEXT_DOMAIN: &str = "bigsound";
 /// The notification's summary: the window's page that shows the failure.
-const SUMMARY: &str = "Sound quality";
+const SUMMARY: &str = "Listen";
 /// The label of its action that removes the marks: the window's button
 /// that does the same.
 const TRY_AGAIN: &str = "Try again";
@@ -150,12 +150,9 @@ pub fn run(identity: Identity) -> Result<()> {
             .context("spawning the click thread")?;
     }
     let mut told = Told::default();
-    let mut marked = Vec::new();
     loop {
         let labels = faults::read(&dir);
-        // A plugin whose files are gone is marked again when it fails again.
-        marked.retain(|label| labels.contains(label));
-        mark(identity, &labels, &mut marked);
+        mark(identity, &labels);
         let failed = faults::modules(&labels);
         let newly = told.newly(&failed);
         if failed.is_empty() && shown.load(Ordering::Acquire) == 0 {
@@ -169,8 +166,7 @@ pub fn run(identity: Identity) -> Result<()> {
             .with_context(|| format!("the watch on {} ended", dir.display()))?;
         if let Event::TryAgain = event {
             try_again(identity, &conn, &shown);
-            // What still fails is marked and told again.
-            marked.clear();
+            // What still fails is told again.
             told = Told::default();
         }
     }
@@ -192,24 +188,19 @@ fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) {
     }
 }
 
-/// Mark each of `labels` this process has not marked yet in the mirror;
-/// a mark that fails is told on stderr and tried again at the next change.
-fn mark(identity: Identity, labels: &[String], marked: &mut Vec<String>) {
-    let mut new: Vec<String> = labels
-        .iter()
-        .filter(|label| !marked.contains(label))
-        .cloned()
-        .collect();
-    new.dedup();
-    if new.is_empty() {
+/// Mark each of `labels` the mirror does not mark: a reset made from the
+/// window removes marks this process made, and a plugin failing again after
+/// it is marked again. A mark that fails is told on stderr and tried again
+/// at the next change.
+fn mark(identity: Identity, labels: &[String]) {
+    if labels.is_empty() {
         return;
     }
     let done = Sound::connect(identity).and_then(|mut sound| {
-        sound.change_mirror(|_, written| Ok(faults::mark_writes(written, &new)))
+        sound.change_mirror(|_, written| Ok(faults::mark_writes(written, labels)))
     });
-    match done {
-        Ok(()) => marked.extend(new),
-        Err(e) => eprintln!("bigsound: marking {} failed: {e}", new.join(", ")),
+    if let Err(e) = done {
+        eprintln!("bigsound: marking {} failed: {e}", labels.join(", "));
     }
 }
 

@@ -1,4 +1,4 @@
-//! One output or input in Saída or Entrada: its strip, the radio that puts
+//! One output or input in Saídas de som or Entrada: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
 //! an input its volume for the person's voice and its filters, on the
 //! output in use its headphone and hearing corrections, the extra delay
@@ -110,9 +110,6 @@ const FORMATS: [(Iec958Codec, &str); 8] = [
 pub(super) struct Device {
     pub(super) strip: Rc<Strip>,
     radio: gtk::CheckButton,
-    /// In place of the radio while the sound plays on several outputs: this
-    /// one plays too.
-    together: gtk::CheckButton,
     tile: gtk::Image,
     pub(super) more: gtk::ToggleButton,
     more_icon: gtk::Image,
@@ -182,20 +179,12 @@ fn device_strip(audio: &Weak<Audio>, node: &Rc<Cell<GlobalId>>, output: bool) ->
 }
 
 /// The start of the strip: the radio that puts the device in use, in the
-/// group of `radios`, the check box that takes its place while the sound
-/// plays on several outputs, and the device's icon.
-fn lead(
-    strip: &Strip,
-    radios: &gtk::CheckButton,
-) -> (gtk::CheckButton, gtk::CheckButton, gtk::Image) {
+/// group of `radios`, and the device's icon.
+fn lead(strip: &Strip, radios: &gtk::CheckButton) -> (gtk::CheckButton, gtk::Image) {
     let radio = gtk::CheckButton::builder()
         .valign(gtk::Align::Center)
         .build();
     radio.set_group(Some(radios));
-    let together = gtk::CheckButton::builder()
-        .valign(gtk::Align::Center)
-        .visible(false)
-        .build();
     let tile = gtk::Image::builder()
         .pixel_size(20)
         .valign(gtk::Align::Center)
@@ -203,35 +192,19 @@ fn lead(
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
     strip.lead.append(&radio);
-    strip.lead.append(&together);
     strip.lead.append(&tile);
-    // The icon and the name do what the radio or the check box shown does.
-    click_selects(
-        &radio,
-        &together,
-        [tile.upcast_ref(), strip.name_label().upcast_ref()],
-    );
-    (radio, together, tile)
+    // The icon and the name do what the radio does.
+    click_selects(&radio, [tile.upcast_ref(), strip.name_label().upcast_ref()]);
+    (radio, tile)
 }
 
-/// A click on one of `targets` puts the device in use, as `radio` does, or
-/// toggles `together` while it shows in place of the radio.
-fn click_selects(
-    radio: &gtk::CheckButton,
-    together: &gtk::CheckButton,
-    targets: [&gtk::Widget; 2],
-) {
+/// A click on one of `targets` puts the device in use, as `radio` does.
+fn click_selects(radio: &gtk::CheckButton, targets: [&gtk::Widget; 2]) {
     for target in targets {
         let click = gtk::GestureClick::new();
-        let (radio, together) = (radio.downgrade(), together.downgrade());
+        let radio = radio.downgrade();
         click.connect_released(move |_, _, _, _| {
-            let (Some(radio), Some(together)) = (radio.upgrade(), together.upgrade()) else {
-                return;
-            };
-            if together.is_visible() {
-                together.set_active(!together.is_active());
-                together.grab_focus();
-            } else {
+            if let Some(radio) = radio.upgrade() {
                 radio.set_active(true);
                 radio.grab_focus();
             }
@@ -482,7 +455,7 @@ impl Device {
         if !output {
             strip.say_level();
         }
-        let (radio, together, tile) = lead(&strip, &page.radios);
+        let (radio, tile) = lead(&strip, &page.radios);
         let (clip, hearing) = mark_and_test(&strip, page);
         let (more, more_icon) = more_tool(&strip);
         strip.set_words(page.words.get());
@@ -528,7 +501,6 @@ impl Device {
         let device = Rc::new(Device {
             strip,
             radio,
-            together,
             tile,
             more,
             more_icon,
@@ -582,15 +554,6 @@ impl Device {
                     AudioCommand::SetDefaultSource { node }
                 },
             );
-        });
-        let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
-        self.together.connect_toggled(move |together| {
-            let (Some(device), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
-                return;
-            };
-            if !device.updating.get() {
-                page.together_toggled(together);
-            }
         });
         let weak = Rc::downgrade(self);
         self.more.connect_toggled(move |more| {
@@ -772,42 +735,12 @@ impl Device {
 
     /// Put the focus on the radio that puts this device in use.
     pub(super) fn focus(&self) {
-        if self.together.is_visible() {
-            self.together.grab_focus();
-        } else {
-            self.radio.grab_focus();
-        }
+        self.radio.grab_focus();
     }
 
     /// Whether this is the device in use, as its radio shows.
     pub(super) fn in_use(&self) -> bool {
         self.radio.is_active()
-    }
-
-    /// Show the check box in place of the radio while `choosing`, checked
-    /// when the sound plays here; `name` names the device.
-    pub(super) fn show_together(&self, choosing: bool, checked: bool, name: &str) {
-        self.updating.set(true);
-        self.radio.set_visible(!choosing);
-        self.together.set_visible(choosing);
-        if self.together.is_active() != checked {
-            self.together.set_active(checked);
-        }
-        self.together
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Play on {device} too").replace("{device}", name),
-            )]);
-        self.updating.set(false);
-    }
-
-    /// Whether the sound plays here among several, as its check box shows.
-    pub(super) fn checked(&self) -> bool {
-        self.together.is_active()
-    }
-
-    /// The node's name.
-    pub(super) fn node_name(&self) -> String {
-        self.node_name.borrow().clone()
     }
 
     /// Whether the device takes the "Alto demais" mark.

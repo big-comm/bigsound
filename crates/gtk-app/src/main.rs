@@ -31,11 +31,16 @@
 //!   choices per stream the window removes when it closes;
 //! - `home`: Início, the page the window opens on: how the sound is, with
 //!   its fix, and the cards of the output and the microphone in use;
-//! - `meter`: the level meter every page draws a sound's level with;
+//! - `meter`, `spectrum`, `analyzer`: the level meter every page draws a
+//!   sound's level with, and Ouvir's spectrum and the analyzer under its
+//!   "Detalhes";
+//! - `device_head`, `volume_line`: the device in use with Trocar, and its
+//!   volume, on the cards of Início and Ouvir;
+//! - `hero`: Ouvir's first card, where and how loud the sound plays;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
-//!   `presets`: the Qualidade do som page, what processing does now,
+//!   `presets`: the rest of Ouvir and its subpages, what processing does now,
 //!   its advanced settings and equalizer, the sliders and switches of the
 //!   chain, the optimizations offered, and saving, importing and exporting
 //!   presets;
@@ -48,7 +53,7 @@
 //! - `scale`: every slider, which leaves the mouse wheel to the page
 //!   unless it has the focus;
 //! - `programs`, `mpris`: Programas and what media players say they play;
-//! - `devices`, `cards`: Saída and Entrada, and Placas de som;
+//! - `devices`, `cards`: Saídas de som and Entrada, and Placas de som;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   said in plain words with its fixes, its text behind an expander to
 //!   copy.
@@ -62,15 +67,18 @@ use std::ops::ControlFlow;
 use std::rc::Rc;
 
 mod advanced;
+mod analyzer;
 mod angle;
 mod audio;
 mod cards;
 mod choices;
 mod client;
 mod controls;
+mod device_head;
 mod devices;
 mod head_models;
 mod hearing;
+mod hero;
 mod home;
 mod meter;
 mod mixer;
@@ -83,8 +91,10 @@ mod report;
 mod running;
 mod scale;
 mod silence;
+mod spectrum;
 mod targets;
 mod voice;
+mod volume_line;
 mod window;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";

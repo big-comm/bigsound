@@ -416,7 +416,7 @@ fn canceller_note(shared: &SharedView, told: Option<&Hosted>) -> String {
         (true, _) => tr("Running now"),
         (false, "headphones") => tr("Off with headphones"),
         (false, "no-microphone") => tr("Not running: no microphone in use"),
-        (false, "fault") => tr("Failed: try again on Sound quality"),
+        (false, "fault") => tr("Failed: try again on Listen"),
         (false, "failed") => tr("Could not start"),
         (false, _) => tr("Not running"),
     }
@@ -586,7 +586,7 @@ mod tests {
             (false, "headphones", "Off with headphones"),
             (false, "off", "Not running"),
             (false, "no-microphone", "Not running: no microphone in use"),
-            (false, "fault", "Failed: try again on Sound quality"),
+            (false, "fault", "Failed: try again on Listen"),
             (false, "failed", "Could not start"),
         ];
         for (loaded, reason, said) in rows {
