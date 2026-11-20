@@ -7,10 +7,10 @@ publish = false
 edition = "2024"
 rust-version.workspace = true
 license = "MIT"
-description = "GTK-free OS/persistence/secret contracts for BigLinux Rust apps (subprocess, atomic storage, keyring)"
+description = "GTK-free OS/persistence contracts for BigLinux Rust apps (subprocess, atomic storage)"
 repository.workspace = true
 authors = ["BigLinux contributors"]
-keywords = ["subprocess", "keyring", "storage", "biglinux"]
+keywords = ["subprocess", "storage", "biglinux"]
 categories = ["os", "filesystem"]
 
 [dependencies]
@@ -19,5 +19,4 @@ serde_json = "1"
 bon = "3"
 thiserror = "2"
 log = "0.4"
-# glibc-only `malloc_trim` (mem::trim_arenas) — return freed arenas to the OS.
 libc = "0.2"

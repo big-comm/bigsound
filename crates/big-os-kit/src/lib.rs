@@ -13,22 +13,11 @@
 //!   redaction, allow-list, and a spawn-handle for long-running children.
 //! - [`storage`]: atomic JSON persistence (temp + rename) and a versioned
 //!   forward-migration envelope.
-//! - [`keyring`]: typed secret-store trait and an in-memory test backend.
 //!
 //! `big-app-kit` re-exports these modules unchanged, so existing
-//! `big_app_kit::{subprocess, storage, keyring}` paths keep working.
+//! `big_app_kit::{subprocess, storage}` paths keep working.
 
-/// Filesystem-safe filename sanitization.
-pub mod filenames;
-/// Human-readable byte/speed/duration formatting.
-pub mod human_format;
-/// Secret-store contracts and backends.
-pub mod keyring;
-/// Process allocator maintenance (`trim_arenas`).
-pub mod mem;
 /// Atomic JSON persistence helpers.
 pub mod storage;
 /// Safe subprocess argv specs and spawn handles.
 pub mod subprocess;
-/// XDG directory resolution for BigLinux desktop apps.
-pub mod xdg_dirs;
