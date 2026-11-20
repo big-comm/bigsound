@@ -825,6 +825,47 @@ def paths_page(gui):
     return captures
 
 
+def trouble_page(gui, app):
+    """Algo soa errado: the microphone in use muted from outside is said
+    under its symptom with Tirar do mudo, which unmutes it, and the finding
+    follows the window's reading; the page opens no connection of its own."""
+    run = gui.run
+    microphone = run(['pactl', 'get-default-source']).strip()
+
+    def muted():
+        return run(['pactl', 'get-source-mute', microphone]).strip() == 'Mute: yes'
+
+    def unmute_button():
+        return next((node for node in accessibles(None, 'button')
+                     if node.get_name().startswith('Tirar ') and node.get_name().endswith(' do mudo')), None)
+
+    connections = app_connections(gui, app)
+    run(['pactl', 'set-source-mute', microphone, '1'])
+    report_page('Algo soa errado')
+    click(wait_for(lambda: accessible('Meu microfone não funciona', 'list item'), 'the symptom'))
+    wait_for(unmute_button, 'the muted microphone said')
+    captures = [gui.shot('report-trouble-muted')]
+    assert unmute_button().get_action_iface().do_action(0), 'Tirar do mudo'
+    wait_for(lambda: not muted() and unmute_button() is None, 'the microphone unmuted')
+    wait_for(lambda: any(node.get_name().endswith(' está ouvindo') for node in accessibles(None, 'label')),
+             'the finding following the unmute')
+    captures.append(gui.shot('report-trouble'))
+    assert app_connections(gui, app) == connections, 'the page reads the window\'s own graph'
+    press('Voltar', 'button')
+    return captures
+
+
+def trouble_leads_out(gui):
+    """A way out of a symptom opens the window's page and closes the report."""
+    press('Menu principal', 'toggle button')
+    press('Relatório de diagnóstico…', 'button')
+    report_page('Algo soa errado')
+    click(wait_for(lambda: accessible('Meu microfone não funciona', 'list item'), 'the symptom'))
+    click(wait_for(lambda: accessible('Qual microfone, e com que volume', 'list item'), 'the way to Entrada'))
+    wait_for(lambda: accessible('Relatório de diagnóstico', 'label') is None, 'the report closed')
+    wait_for(lambda: accessible('Gravar de', 'label'), 'Entrada shown')
+
+
 def diagnostic_report(gui, app):
     """Relatório de diagnóstico in the main menu: bigsound doctor --json said
     in plain words, its summary counting the problems, a row per point to
@@ -870,10 +911,12 @@ def diagnostic_report(gui, app):
     connections = app_connections(gui, app)
     captures += paths_page(gui)
     assert app_connections(gui, app) == connections, 'the paths read the window\'s own graph'
+    captures += trouble_page(gui, app)
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')
     wait_for(lambda: accessible('Relatório de diagnóstico', 'text', showing=False) is None, 'the report closed')
+    trouble_leads_out(gui)
     return captures
 
 

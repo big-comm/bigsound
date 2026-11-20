@@ -25,6 +25,7 @@ use std::rc::{Rc, Weak};
 
 mod paths;
 mod stutter;
+mod trouble;
 
 /// One check of the doctor.
 #[derive(Debug, Default, PartialEq, Deserialize)]
@@ -456,6 +457,23 @@ fn column() -> gtk::Box {
         .build()
 }
 
+/// A row that leads somewhere else: `title`, what is there, and the arrow.
+fn leading_row(title: &str, subtitle: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .use_markup(false)
+        .activatable(true)
+        .build();
+    row.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("go-next-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    row
+}
+
 /// A page of the report under its own header, with the way back.
 fn subpage(title: &str, content: &gtk::Box) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
@@ -599,18 +617,7 @@ impl View {
 
     /// A row of More checks, `title` and what it does, that opens `page`.
     fn offer(&self, title: &str, subtitle: &str, page: &adw::NavigationPage) {
-        let row = adw::ActionRow::builder()
-            .title(title)
-            .subtitle(subtitle)
-            .use_markup(false)
-            .activatable(true)
-            .build();
-        row.add_suffix(
-            &gtk::Image::builder()
-                .icon_name("go-next-symbolic")
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
+        let row = leading_row(title, subtitle);
         let (root, page) = (self.root.downgrade(), page.downgrade());
         row.connect_activated(move |_| {
             if let (Some(root), Some(page)) = (root.upgrade(), page.upgrade()) {
@@ -631,6 +638,7 @@ struct Report {
     running: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,
     stutter: Rc<stutter::Stutter>,
     paths: Rc<paths::Paths>,
+    trouble: Rc<trouble::Trouble>,
 }
 
 impl Report {
@@ -781,22 +789,31 @@ impl Report {
 
 /// Open the report over `parent` and run the doctor for it; its fixes go
 /// through `client`, with the state the window `shown`, and its graph
-/// pages draw `audio`'s reading. Closing the dialog stops a doctor or a
-/// measurement still running.
+/// pages draw `audio`'s reading, naming a program as `program_name` does.
+/// Closing the dialog stops a doctor or a measurement still running.
 pub fn open_report(
     parent: &impl IsA<gtk::Widget>,
-    client: &Weak<Client>,
-    shown: &Rc<RefCell<State>>,
+    (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
     audio: &Weak<crate::audio::Audio>,
+    program_name: &crate::silence::ProgramName,
 ) {
+    let view = View::new();
+    let stutter = stutter::Stutter::new();
+    let trouble = trouble::Trouble::new(audio, program_name, (&view.root, &stutter.page));
     let report = Rc::new(Report {
-        view: View::new(),
+        view,
         client: client.clone(),
         shown: Rc::downgrade(shown),
         running: RefCell::default(),
-        stutter: stutter::Stutter::new(),
+        stutter,
         paths: paths::Paths::new(audio),
+        trouble,
     });
+    report.view.offer(
+        &tr("Something sounds wrong"),
+        &tr("Pick what you hear, and see what this computer says about it"),
+        &report.trouble.page,
+    );
     report.view.offer(
         &tr("When the sound cuts out"),
         &tr("Watches the sound for five seconds and says what was late"),
@@ -835,6 +852,7 @@ pub fn open_report(
     dialog.connect_closed(move |_| {
         report.stop();
         report.stutter.stop();
+        report.trouble.stop();
     });
     dialog.present();
 }

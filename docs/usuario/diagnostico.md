@@ -213,3 +213,13 @@ mostram a sua pasta pessoal como `~`, então o texto pode ser colado numa
 issue sem o seu nome de usuário. Se o doutor não roda, ou termina de outro
 jeito, o diálogo diz por quê e abre os detalhes. Fechar o diálogo antes do
 fim interrompe a conferência.
+
+Em **Mais verificações**, **Algo soa errado** lista sintomas com as
+palavras de quem os sente ("Não ouço som nenhum", "Meu microfone não
+funciona"). Abrir um mostra o que fazer e leva à página da janela que
+resolve; três deles dizem o que vale para este computador agora: se há
+saída e se ela está no mudo ou em 0 %, se há microfone e se ele está no
+mudo ou em 0 %, e se o nível do microfone está longe do nível da placa.
+Quando há um botão, como **Tirar do mudo**, a resposta muda assim que o
+servidor de som muda. A página lê o que a janela já lê do PipeWire e só
+enquanto está aberta.
