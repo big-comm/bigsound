@@ -164,18 +164,6 @@ fn spawn_enforces_allow_list() {
 }
 
 #[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks
-// detached launch behavior against a real child process.
-#[cfg_attr(miri, ignore)]
-fn spawn_detached_launches_and_returns() {
-    BigSubprocessSpec::builder()
-        .program("true")
-        .build()
-        .spawn_detached()
-        .expect("detached true");
-}
-
-#[test]
 fn forbidden_control_byte_in_program_rejected() {
     for forbidden in ['\u{0}', '\n', '\r', '\u{7f}'] {
         let spec = BigSubprocessSpec::builder()

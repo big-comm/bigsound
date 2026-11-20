@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     BigSubprocessError, BigSubprocessOutput, BigSubprocessSpec, BigSubprocessStatus,
-    DEFAULT_MAX_CAPTURE_BYTES, build_command, notify_spawn_observer, redact_in_place,
+    DEFAULT_MAX_CAPTURE_BYTES, build_command, redact_in_place,
 };
 
 /// The direct child remains unreaped while any of its captured pipes is open.
@@ -102,12 +102,11 @@ pub(super) fn run_resolved(
     let started = Instant::now();
     let mut command = build_command(spec);
     command.process_group(0);
-    // Own cleanup before observers or any fallible pipe setup can run.
+    // Own cleanup before any fallible pipe setup can run.
     let mut owned = OwnedChild {
         child: command.spawn().map_err(BigSubprocessError::Spawn)?,
         reaped: false,
     };
-    notify_spawn_observer(owned.child.id(), &spec.program);
     let mut input = owned.child.stdin.take();
     if let Some(pipe) = &input {
         nonblocking(pipe.as_raw_fd()).map_err(BigSubprocessError::Io)?;

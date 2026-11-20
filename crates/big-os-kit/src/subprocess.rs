@@ -342,74 +342,7 @@ impl BigSubprocessSpec {
         let child = build_command(self)
             .spawn()
             .map_err(BigSubprocessError::Spawn)?;
-        notify_spawn_observer(child.id(), &self.program);
         Ok(BigSubprocessChild { child })
-    }
-
-    /// Spawn fully detached (fire-and-forget) for launching helper programs
-    /// (`xdg-open`, an external editor) where the parent neither reads
-    /// output nor waits.
-    ///
-    /// stdin/stdout/stderr are redirected to null regardless of the spec's
-    /// capture modes; a dedicated reaper collects its exit status. Validation
-    /// applies as in [`Self::spawn`].
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::spawn`].
-    pub fn spawn_detached(&self) -> Result<(), BigSubprocessError> {
-        use std::process::Stdio;
-        self.try_resolved()?;
-        let mut cmd = build_command(self);
-        cmd.stdin(Stdio::null());
-        cmd.stdout(Stdio::null());
-        cmd.stderr(Stdio::null());
-        let child = cmd.spawn().map_err(BigSubprocessError::Spawn)?;
-        notify_spawn_observer(child.id(), &self.program);
-        let child = std::sync::Arc::new(std::sync::Mutex::new(Some(child)));
-        let worker_child = std::sync::Arc::clone(&child);
-        let reaper = std::thread::Builder::new()
-            .name("subprocess-reaper".into())
-            .spawn(move || {
-                if let Ok(mut slot) = worker_child.lock()
-                    && let Some(mut child) = slot.take()
-                {
-                    let _ = child.wait();
-                }
-            });
-        if let Err(error) = reaper {
-            // Failed thread creation must not leak an unowned child.
-            if let Ok(mut slot) = child.lock()
-                && let Some(mut child) = slot.take()
-            {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            return Err(BigSubprocessError::Io(error));
-        }
-        Ok(())
-    }
-}
-
-/// Process-wide spawn observer: every successful spawn from this crate
-/// (run / spawn / spawn_detached) reports `(pid, program)` here. One
-/// consumer per process, set once (first call wins) — designed for
-/// multi-app hosts (big-host) that route engine children into per-module
-/// cgroup scopes. Spawns can happen on worker threads, so the observer
-/// must be `Send + Sync` and cheap.
-/// Boxed `(pid, program)` callback type for [`set_spawn_observer`].
-pub type BigSpawnObserver = Box<dyn Fn(u32, &str) + Send + Sync>;
-
-static SPAWN_OBSERVER: std::sync::OnceLock<BigSpawnObserver> = std::sync::OnceLock::new();
-
-/// Install the process-wide spawn observer. Later calls are ignored.
-pub fn set_spawn_observer(observer: impl Fn(u32, &str) + Send + Sync + 'static) {
-    let _ = SPAWN_OBSERVER.set(Box::new(observer));
-}
-
-fn notify_spawn_observer(pid: u32, program: &str) {
-    if let Some(observer) = SPAWN_OBSERVER.get() {
-        observer(pid, program);
     }
 }
 
