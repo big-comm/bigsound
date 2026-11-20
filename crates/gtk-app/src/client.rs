@@ -393,6 +393,8 @@ pub struct Client {
     confirmed: RefCell<Option<State>>,
     /// Numbers the readings; only the newest is taken.
     requests: Cell<u64>,
+    /// The number of the last reading [`Client::refresh`] asked for.
+    refreshed: Cell<u64>,
     /// What the graph said of BigSound's state at the last reading.
     followed: RefCell<Option<Followed>>,
     /// Slider values moved since the last rest, in order, not yet queued.
@@ -432,6 +434,7 @@ impl Client {
             reading: RefCell::default(),
             confirmed: RefCell::default(),
             requests: Cell::new(0),
+            refreshed: Cell::new(0),
             followed: RefCell::default(),
             dragged: RefCell::default(),
             unwritten: RefCell::default(),
@@ -542,15 +545,19 @@ impl Client {
     }
 
     /// Read the state again, off the main loop; only the newest reading
-    /// asked for is taken.
+    /// asked for is taken. One a change's own reading overtook is asked
+    /// again: it may have begun after that reading did.
     fn refresh(self: &Rc<Self>) {
         let request = self.requests.get() + 1;
         self.requests.set(request);
+        self.refreshed.set(request);
         let client = Rc::clone(self);
         glib::spawn_future_local(async move {
             let reading = off_main_loop(read).await;
             if client.requests.get() == request {
                 client.take(reading);
+            } else if client.refreshed.get() == request {
+                client.refresh();
             }
         });
     }
