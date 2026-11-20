@@ -814,14 +814,18 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(5), "{name}");
             assert_eq!(entries(models), Vec::<String>::new(), "{name} left a part");
         }
-        // What the stalled builder started is killed with it.
+        // What the stalled builder started is killed with it; the kill lands
+        // before the process has gone, so give it a moment to exit.
         let pid = std::fs::read_to_string(&sleep_pid).unwrap();
-        let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
-        assert!(
-            stat.map_or(true, |stat| stat.contains(") Z")),
-            "sleep {} outlived the builder",
-            pid.trim()
-        );
+        let gone = || {
+            std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
+                .map_or(true, |stat| stat.contains(") Z"))
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !gone() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(gone(), "sleep {} outlived the builder", pid.trim());
     }
 
     /// A builder that succeeds leaves the model whole in `models`, stored

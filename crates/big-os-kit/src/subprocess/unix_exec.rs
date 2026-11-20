@@ -9,13 +9,11 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::{
-    BigSubprocessError, BigSubprocessOutput, BigSubprocessResolved, BigSubprocessSpec,
-    BigSubprocessStatus, DEFAULT_MAX_CAPTURE_BYTES, build_command, notify_spawn_observer,
-    redact_in_place,
+    BigSubprocessError, BigSubprocessOutput, BigSubprocessSpec, BigSubprocessStatus,
+    DEFAULT_MAX_CAPTURE_BYTES, build_command, redact_in_place,
 };
 
 /// The direct child remains unreaped while any of its captured pipes is open.
@@ -100,21 +98,15 @@ impl<R: Read + AsRawFd> Capture<R> {
 #[expect(clippy::collapsible_if, reason = "big-os-kit stays as imported")]
 pub(super) fn run_resolved(
     spec: &BigSubprocessSpec,
-    _resolved: &BigSubprocessResolved,
-    cancel: &AtomicBool,
 ) -> Result<BigSubprocessOutput, BigSubprocessError> {
-    if cancel.load(Ordering::Acquire) {
-        return Err(BigSubprocessError::Cancelled);
-    }
     let started = Instant::now();
     let mut command = build_command(spec);
     command.process_group(0);
-    // Own cleanup before observers or any fallible pipe setup can run.
+    // Own cleanup before any fallible pipe setup can run.
     let mut owned = OwnedChild {
         child: command.spawn().map_err(BigSubprocessError::Spawn)?,
         reaped: false,
     };
-    notify_spawn_observer(owned.child.id(), &spec.program);
     let mut input = owned.child.stdin.take();
     if let Some(pipe) = &input {
         nonblocking(pipe.as_raw_fd()).map_err(BigSubprocessError::Io)?;
@@ -125,9 +117,6 @@ pub(super) fn run_resolved(
     let mut sent = 0;
 
     let status = loop {
-        if cancel.load(Ordering::Acquire) {
-            return Err(BigSubprocessError::Cancelled);
-        }
         if started.elapsed() >= spec.timeout {
             return Err(BigSubprocessError::Timeout);
         }
