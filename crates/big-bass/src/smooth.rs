@@ -48,6 +48,11 @@ impl Smoothed {
         self.value = self.target;
     }
 
+    /// The ramp has landed on its target.
+    pub fn is_settled(&self) -> bool {
+        self.value == self.target
+    }
+
     /// Advances one step and returns the current value.
     #[inline]
     pub fn tick(&mut self) -> f32 {
@@ -97,7 +102,7 @@ impl SteppedRamp {
 
     /// The ramp has landed on its target.
     pub fn is_settled(&self) -> bool {
-        self.ramp.value == self.ramp.target
+        self.ramp.is_settled()
     }
 
     /// Called once per sample: the value to recompute coefficients for,

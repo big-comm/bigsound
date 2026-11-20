@@ -1,6 +1,6 @@
 [package]
 name = "big-eq-ladspa"
-description = "LADSPA wrapper around BigEq — six-band stereo equalizer for PipeWire filter graphs"
+description = "LADSPA wrappers around BigEq (six-band stereo equalizer) and the per-channel correction, for PipeWire filter graphs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

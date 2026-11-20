@@ -130,34 +130,45 @@ def check_blocks(d, handle, connect, activate, run, name):
 
 def validate(directory):
     cases = 0
-    for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
-        lib = C.CDLL(str(directory / f'libbig_{name}.so'))
+    # Each library and the labels it holds, in descriptor order.
+    labels = {'bass': ['big_bass'], 'clarity': ['big_clarity'], 'space': ['big_space'],
+              'cross': ['big_cross'], 'eq': ['big_eq', 'big_correction'], 'loud': ['big_loud']}
+    for library, names in labels.items():
+        lib = C.CDLL(str(directory / f'libbig_{library}.so'))
         lib.ladspa_descriptor.restype = C.POINTER(Descriptor)
         lib.ladspa_descriptor.argtypes = [C.c_ulong]
-        descriptor = lib.ladspa_descriptor(0)
-        assert descriptor and not lib.ladspa_descriptor(1)
-        d = descriptor.contents
-        assert d.properties & 4 and d.label and d.count > 2
-        instantiate = C.CFUNCTYPE(C.c_void_p, C.POINTER(Descriptor), C.c_ulong)(d.instantiate)
-        connect = C.CFUNCTYPE(None, C.c_void_p, C.c_ulong, C.POINTER(C.c_float))(d.connect)
-        activate = C.CFUNCTYPE(None, C.c_void_p)(d.activate)
-        run = C.CFUNCTYPE(None, C.c_void_p, C.c_ulong)(d.run)
-        cleanup = C.CFUNCTYPE(None, C.c_void_p)(d.cleanup)
-        for rate in (0, 1, 7999, 768001):
-            assert not instantiate(descriptor, rate), f'{name}: invalid sample rate accepted'
-        for rate in (8000, 44100, 48000, 96000, 192000, 384000):
-            handle = instantiate(descriptor, rate)
-            assert handle
-            try:
-                cases += check_blocks(d, handle, connect, activate, run, name)
-                if name == 'loud':
-                    check_limiter(d, handle, connect, activate, run, rate)
-            finally:
-                cleanup(handle)
-        print(f'{name}: descriptor, rate validation, null ports, controls, reset and in-place OK')
-        if name == 'loud':
-            print('loud: latency port, release_ms port, ceiling over irregular blocks and limiter off OK')
+        assert not lib.ladspa_descriptor(len(names)), f'{library}: a label past {names}'
+        for index, label in enumerate(names):
+            descriptor = lib.ladspa_descriptor(index)
+            assert descriptor and descriptor.contents.label == label.encode(), f'{library}: {label}'
+            cases += validate_label(descriptor, label.removeprefix('big_'))
     print(f'LADSPA: {cases} block/control/rate cases passed')
+
+
+def validate_label(descriptor, name):
+    cases = 0
+    d = descriptor.contents
+    assert d.properties & 4 and d.label and d.count > 2
+    instantiate = C.CFUNCTYPE(C.c_void_p, C.POINTER(Descriptor), C.c_ulong)(d.instantiate)
+    connect = C.CFUNCTYPE(None, C.c_void_p, C.c_ulong, C.POINTER(C.c_float))(d.connect)
+    activate = C.CFUNCTYPE(None, C.c_void_p)(d.activate)
+    run = C.CFUNCTYPE(None, C.c_void_p, C.c_ulong)(d.run)
+    cleanup = C.CFUNCTYPE(None, C.c_void_p)(d.cleanup)
+    for rate in (0, 1, 7999, 768001):
+        assert not instantiate(descriptor, rate), f'{name}: invalid sample rate accepted'
+    for rate in (8000, 44100, 48000, 96000, 192000, 384000):
+        handle = instantiate(descriptor, rate)
+        assert handle
+        try:
+            cases += check_blocks(d, handle, connect, activate, run, name)
+            if name == 'loud':
+                check_limiter(d, handle, connect, activate, run, rate)
+        finally:
+            cleanup(handle)
+    print(f'{name}: descriptor, rate validation, null ports, controls, reset and in-place OK')
+    if name == 'loud':
+        print('loud: latency port, release_ms port, ceiling over irregular blocks and limiter off OK')
+    return cases
 
 
 if __name__ == '__main__':
