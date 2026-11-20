@@ -398,8 +398,9 @@ pelo `biglinux-microphone-cli set <ajuste> <valor>...`, que aceita vários
 pares e grava todos ou nenhum. `show` as diz nas palavras do `set`: a chave
 geral `mic`, o modo do cancelamento de eco `echo`, a porta de voz
 `voice-gate` do modelo escolhido, a sensibilidade dela `voice-sensitivity` e
-a cadeia; `render`
-imprime a entrada `capture` que um ajuste daria, sem gravar nada. A seção
+a cadeia, e `dfn3-tuned` diz se o DFN3 está escolhido com `dfn-snr-gate`,
+`dfn-post-filter` ou `dfn-startup-mute` fora do padrão; `render` imprime a
+entrada `capture` que um ajuste daria, sem gravar nada. A seção
 "Filtros de todos os microfones" da Entrada as usa como o ⌄ de cada
 microfone usa as suas.
 

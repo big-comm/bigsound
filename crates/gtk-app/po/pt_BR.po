@@ -1683,6 +1683,11 @@ msgstr "Som da voz"
 msgid "Custom plays the equalizer bands of More filters"
 msgstr "Personalizado usa as faixas do equalizador em Mais filtros"
 
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr ""
+"Valores definidos pela linha de comando substituem os recomendados para o "
+"DFN3."
+
 msgid "Noise that still gets through"
 msgstr "Ruídos que ainda passam"
 

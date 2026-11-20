@@ -153,6 +153,19 @@ pub const VOICE_GATE: &str = "voice-gate";
 pub const VOICE_SENSITIVITY: &str = "voice-sensitivity";
 /// The strictest [`VOICE_SENSITIVITY`].
 pub const VOICE_SENSITIVITY_MAX: u8 = 5;
+/// DFN3's voice SNR gate in dB, or `auto`.
+pub const DFN3_SNR_GATE: &str = "dfn-snr-gate";
+/// DFN3's spectral post-filter, its beta from 0 (off) to 1.
+pub const DFN3_POST_FILTER: &str = "dfn-post-filter";
+/// How long DFN3 stays mute after it starts, in ms.
+pub const DFN3_STARTUP_MUTE: &str = "dfn-startup-mute";
+/// The DFN3 tunings only the command line sets, each at its recommended
+/// value.
+pub const DFN3_RECOMMENDED: [(&str, &str); 3] = [
+    (DFN3_SNR_GATE, "auto"),
+    (DFN3_POST_FILTER, "0"),
+    (DFN3_STARTUP_MUTE, "1000"),
+];
 
 /// The center of each band of the equalizer, in Hz.
 pub const EQUALIZER_BANDS_HZ: [u32; 10] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -204,6 +217,9 @@ pub struct SharedView {
     pub voice_gate: bool,
     /// [`VOICE_SENSITIVITY`].
     pub voice_sensitivity: u8,
+    /// DFN3 is the model chosen and a tuning of [`DFN3_RECOMMENDED`] holds
+    /// another value.
+    pub dfn3_tuned: bool,
     /// The app's chain, `own` false.
     pub chain: ChainView,
 }

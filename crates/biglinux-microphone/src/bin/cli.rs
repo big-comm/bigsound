@@ -265,7 +265,9 @@ COMMANDS:
                     without its own chain follows, in the words set takes:
                     mic, echo, voice-gate of the model chosen,
                     voice-sensitivity and the chain as microphone show
-                    prints it
+                    prints it; dfn3-tuned says whether DFN3 is chosen with
+                    dfn-snr-gate, dfn-post-filter or dfn-startup-mute off
+                    its default
     render [<setting> <value>]...
                     Print the capture entry every microphone without its
                     own chain would play with the settings changed,

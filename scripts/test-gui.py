@@ -944,6 +944,29 @@ def voice_gate(gui, work):
     return captures
 
 
+def dfn3_tunings(gui, work):
+    """A DFN3 tuning set on the command line shows its note in Filtros de
+    todos os microfones; Voltar ao padrão there puts every tuning back to
+    the settings' defaults (oracle: the file) and the note goes."""
+    settings = work / 'config/biglinux-microphone/settings.json'
+    note = 'Valores definidos pela linha de comando substituem os recomendados para o DFN3.'
+
+    def tunings():
+        nr = json.loads(settings.read_text()).get('noise_reduction', {})
+        return nr.get('min_snr_override_db'), nr.get('post_filter_beta'), nr.get('startup_mute_ms')
+
+    gui.run([str(gui.session.target / 'biglinux-microphone-cli'), 'set', 'dfn-post-filter', '0.02',
+             'dfn-startup-mute', '0'])
+    gui.view('input-view')
+    scroll_to(wait_for(lambda: accessible(note, 'label', showing=False), 'the note of the tunings'))
+    captures = [gui.shot('dfn3-tunings')]
+    press('Voltar ao padrão', 'button')
+    wait_for(lambda: tunings() == (None, 0, 1000), 'the recommended tunings in the settings')
+    wait_for(lambda: accessible(note, 'label', showing=False) is None, 'the note gone')
+    print('ok - Voltar ao padrão puts the DFN3 tunings back', flush=True)
+    return captures
+
+
 def level_words(gui):
     """A microphone's strip says what its level means while a program
     records it: a full-scale tone is near the limit, at 50 % (PipeWire's
@@ -1937,6 +1960,7 @@ def main(args):
             captures += listen_back(gui)
             captures += every_microphone_filters(gui, work)
             captures += voice_gate(gui, work)
+            captures += dfn3_tunings(gui, work)
             captures += level_words(gui)
             open_on_input(gui)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)

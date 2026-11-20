@@ -8,8 +8,8 @@ use crate::controls::{slider_row, switch_row, titled_row};
 use crate::{n, tr};
 use bigsound_core::metadata::Hosted;
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, SharedView, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
-    SWITCH, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
+    ChainView, Owner, SharedView, DFN3_RECOMMENDED, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS,
+    EQUALIZER_PRESET, SWITCH, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -41,6 +41,10 @@ pub(super) struct EveryMicrophone {
     /// What the echo canceller does now, under its modes.
     outcome: gtk::Label,
     voice_gate: VoiceGate,
+    /// Shown while DFN3 runs tunings set on the command line, with the
+    /// button that restores the recommended ones.
+    tuned: adw::ActionRow,
+    restore: gtk::Button,
     chain: Rc<Chain>,
     updating: Cell<bool>,
     client: Weak<Client>,
@@ -218,9 +222,23 @@ impl EveryMicrophone {
         ]);
         let (echo_row, outcome) = outcome_row(&echo);
         let voice_gate = VoiceGate::new();
+        let tuned = adw::ActionRow::builder()
+            .title(tr(
+                "Values set on the command line replace the recommended ones for DFN3.",
+            ))
+            .title_lines(0)
+            .activatable(false)
+            .visible(false)
+            .build();
+        let restore = gtk::Button::builder()
+            .label(tr("Back to default"))
+            .valign(gtk::Align::Center)
+            .build();
+        tuned.add_suffix(&restore);
         let chain = Chain::of_every(
             client,
             &[
+                tuned.clone().upcast(),
                 voice_gate.row.clone().upcast(),
                 voice_gate.detection_row.clone().upcast(),
                 sound_row.upcast(),
@@ -238,6 +256,8 @@ impl EveryMicrophone {
             echo,
             outcome,
             voice_gate,
+            tuned,
+            restore,
             chain,
             updating: Cell::new(false),
             client: client.clone(),
@@ -267,6 +287,16 @@ impl EveryMicrophone {
         self.echo.connect_active_name_notify(move |echo| {
             if let (Some(shared), Some(mode)) = (shared.upgrade(), echo.active_name()) {
                 shared.write(echo, vec![(ECHO, mode.to_string())]);
+            }
+        });
+        let shared = Rc::downgrade(self);
+        self.restore.connect_clicked(move |restore| {
+            if let Some(shared) = shared.upgrade() {
+                let sets = DFN3_RECOMMENDED
+                    .iter()
+                    .map(|(word, value)| (*word, (*value).to_owned()))
+                    .collect();
+                shared.write(restore, sets);
             }
         });
         let shared = Rc::downgrade(self);
@@ -316,6 +346,7 @@ impl EveryMicrophone {
         };
         self.updating.set(true);
         self.voice_gate.show(shared);
+        self.tuned.set_visible(shared.dfn3_tuned);
         big_gtk_kit::switch::set_active(&self.switch, shared.mic);
         self.sound.set_active_name(Some(voice_sound(&shared.chain)));
         self.echo.set_active_name(Some(&shared.echo));

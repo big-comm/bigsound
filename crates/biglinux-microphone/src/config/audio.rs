@@ -442,6 +442,15 @@ impl NoiseReductionConfig {
         controls
     }
 
+    /// Whether a DFN3 tuning only the command line sets is off its default.
+    #[must_use]
+    pub fn dfn3_tuned(&self) -> bool {
+        let recommended = Self::default();
+        self.min_snr_override_db != recommended.min_snr_override_db
+            || self.post_filter_beta.to_bits() != recommended.post_filter_beta.to_bits()
+            || self.startup_mute_ms != recommended.startup_mute_ms
+    }
+
     /// Whether `model` runs the voice gate.
     #[must_use]
     pub fn voice_gate_for(&self, model: NoiseModel) -> bool {

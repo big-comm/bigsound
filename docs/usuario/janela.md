@@ -327,6 +327,11 @@ quantos têm filtros próprios.
 - **Filtro de ruído** tira o ruído em volta da sua voz. **Qualidade**
   escolhe **Econômica**, que usa menos processador, ou **Máxima**, que
   limpa melhor a voz; **Intensidade** vai de 0 a 100 %.
+- Com a qualidade Econômica (o DFN3) e um ajuste dele feito pela linha de
+  comando (`dfn-snr-gate`, `dfn-post-filter` ou `dfn-startup-mute`), uma
+  linha diz "Valores definidos pela linha de comando substituem os
+  recomendados para o DFN3.", com **Voltar ao padrão**, que põe os três
+  nos valores recomendados.
 - **Ruídos que ainda passam** silencia o ruído que sobra enquanto você não
   fala. **Detecção de voz** diz com que facilidade ele ouve uma voz, de
   **Muito sensível**, que mantém vozes baixas e deixa passar mais ruído, a
