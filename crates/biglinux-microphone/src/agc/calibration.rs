@@ -115,22 +115,8 @@ impl<'a> Pass<'a> {
                 return Err("microphone or meter changed during calibration".into());
             }
             self.confirm_nobody_else_moved_it()?;
-            match events.try_recv() {
-                Ok(Event::Frame(frame)) => {
-                    if self.on_frame(&frame)? {
-                        break;
-                    }
-                }
-                Ok(Event::Recovering(message)) => {
-                    self.controller.interrupt();
-                    self.clock.reset();
-                    debug!("level: {message}");
-                }
-                Ok(Event::Fatal(message)) => return Err(format!("monitor failed: {message}")),
-                Err(async_channel::TryRecvError::Closed) => {
-                    return Err("the level monitor stopped".into());
-                }
-                Err(async_channel::TryRecvError::Empty) => {}
+            if self.take_queued(events)? {
+                break;
             }
             std::thread::sleep(TICK.saturating_sub(tick.elapsed()));
         }
@@ -165,6 +151,32 @@ impl<'a> Pass<'a> {
             return Err("microphone volume or mute changed outside calibration".into());
         }
         Ok(())
+    }
+
+    /// Fold every event queued since the last tick into the pass; true when
+    /// the pass has heard enough. Frames arrive once per hop, as often as the
+    /// loop ticks, so taking one a tick lets a late tick grow a queue whose
+    /// frames all turn stale.
+    fn take_queued(&mut self, events: &async_channel::Receiver<Event>) -> Result<bool, String> {
+        loop {
+            match events.try_recv() {
+                Ok(Event::Frame(frame)) => {
+                    if self.on_frame(&frame)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(Event::Recovering(message)) => {
+                    self.controller.interrupt();
+                    self.clock.reset();
+                    debug!("level: {message}");
+                }
+                Ok(Event::Fatal(message)) => return Err(format!("monitor failed: {message}")),
+                Err(async_channel::TryRecvError::Closed) => {
+                    return Err("the level monitor stopped".into());
+                }
+                Err(async_channel::TryRecvError::Empty) => return Ok(false),
+            }
+        }
     }
 
     /// Fold one analyzed frame into the pass. Returns true when the pass has
