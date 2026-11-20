@@ -238,9 +238,9 @@ fn captures_stderr_and_exit_code_on_failure() {
 
 #[test]
 // Miri does not implement `posix_spawn`; normal `cargo test` still checks
-// pid and stderr pipe behavior against a real child process.
+// the pid of a real child process.
 #[cfg_attr(miri, ignore)]
-fn spawn_exposes_real_pid_and_stderr_pipe() {
+fn spawn_exposes_real_pid() {
     let mut child = BigSubprocessSpec::builder()
         .program("sleep")
         .arg("5")
@@ -251,10 +251,6 @@ fn spawn_exposes_real_pid_and_stderr_pipe() {
         child.id() > 1,
         "child must report a real pid, got {}",
         child.id()
-    );
-    assert!(
-        child.take_stderr().is_some(),
-        "stderr pipe is captured by default"
     );
     child.kill().expect("kill");
     let _ = child.wait();

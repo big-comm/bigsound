@@ -45,7 +45,6 @@
 
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use bon::Builder;
@@ -53,8 +52,6 @@ use bon::Builder;
 /// Capture policy for a subprocess stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BigSubprocessOutputMode {
-    /// Inherit the parent process stream (logs to terminal/console).
-    Inherit,
     /// Capture into memory; available via [`BigSubprocessOutput::stdout`].
     Capture,
     /// Discard.
@@ -62,17 +59,15 @@ pub enum BigSubprocessOutputMode {
 }
 
 /// Allow-list policy for the program (argv\[0\]).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct BigSubprocessAllowList {
     /// Set of program names that may be spawned. An empty set
     /// rejects every spawn, providing a deny-all baseline.
-    pub allowed: HashSet<String>,
+    allowed: HashSet<String>,
 }
 
 impl BigSubprocessAllowList {
-    /// Build an allow-list from an iterator of items.
-    #[must_use]
-    pub fn new<S, I>(items: I) -> Self
+    fn new<S, I>(items: I) -> Self
     where
         S: Into<String>,
         I: IntoIterator<Item = S>,
@@ -82,19 +77,17 @@ impl BigSubprocessAllowList {
         }
     }
 
-    /// Returns `true` when the program is permitted.
-    #[must_use]
-    pub fn permits(&self, program: &str) -> bool {
+    fn permits(&self, program: &str) -> bool {
         self.allowed.contains(program)
     }
 }
 
 /// Default subprocess timeout when caller does not set one explicitly.
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Largest single stdout/stderr capture the runtime will retain.
 /// Bounded to avoid OOM on hostile programs that emit unbounded output.
-pub const DEFAULT_MAX_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
+const DEFAULT_MAX_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Typed subprocess spec. argv form, timeout, redact, allow-list. Replaces
 /// raw `Command::new` at trust boundaries.
@@ -148,10 +141,6 @@ pub struct BigSubprocessSpec {
     /// Program (argv\[0\]) to spawn.
     #[builder(into)]
     pub(crate) program: String,
-
-    /// Working directory for the child.
-    #[builder(into)]
-    pub(crate) cwd: Option<PathBuf>,
 
     /// When `false`, the parent environment is dropped before applying overrides.
     #[builder(default = true)]
@@ -228,12 +217,6 @@ impl<S: big_subprocess_spec_builder::State> BigSubprocessSpecBuilder<S> {
 }
 
 impl BigSubprocessSpec {
-    /// Largest single stdout/stderr capture the runtime will retain.
-    pub const DEFAULT_MAX_CAPTURE_BYTES: usize = DEFAULT_MAX_CAPTURE_BYTES;
-
-    /// Default timeout when caller does not set one explicitly.
-    pub const DEFAULT_TIMEOUT: Duration = DEFAULT_TIMEOUT;
-
     /// Validate and resolve. Errors when the program is empty or fails
     /// the allow-list.
     ///
@@ -268,7 +251,6 @@ impl BigSubprocessSpec {
                 .iter()
                 .map(|s| s.to_string_lossy().into_owned())
                 .collect(),
-            cwd: self.cwd.clone(),
             env_overrides: self
                 .env_overrides
                 .iter()
@@ -327,8 +309,8 @@ impl BigSubprocessSpec {
     /// via the returned handle.
     ///
     /// stdin/stdout/stderr follow the spec's modes; piped streams are
-    /// exposed via [`BigSubprocessChild::take_stdout`] / `take_stderr` /
-    /// `take_stdin`. Any `stdin` payload set on the spec is **not**
+    /// exposed via [`BigSubprocessChild::take_stdout`] and
+    /// [`BigSubprocessChild::take_stdin`]. Any `stdin` payload set on the spec is **not**
     /// auto-written here.
     ///
     /// # Errors
@@ -371,12 +353,6 @@ impl BigSubprocessChild {
     #[must_use]
     pub fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
         self.child.stdout.take()
-    }
-
-    /// Take the captured stderr pipe; see [`Self::take_stdout`].
-    #[must_use]
-    pub fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
-        self.child.stderr.take()
     }
 
     /// Take the stdin pipe (present only when the spec set a `stdin`
@@ -428,8 +404,6 @@ pub struct BigSubprocessResolved {
     pub program: String,
     /// argv\[1..\] tokens as strings.
     pub argv: Vec<String>,
-    /// Working directory, if explicitly set.
-    pub cwd: Option<PathBuf>,
     /// Environment overrides resolved to strings.
     pub env_overrides: Vec<(String, String)>,
     /// Inherits the parent environment when `true`; set `false` for
@@ -549,7 +523,6 @@ fn argv_token_forbidden_byte(s: &str) -> Option<u8> {
 fn stdio_for(mode: BigSubprocessOutputMode) -> std::process::Stdio {
     use std::process::Stdio;
     match mode {
-        BigSubprocessOutputMode::Inherit => Stdio::inherit(),
         BigSubprocessOutputMode::Capture => Stdio::piped(),
         BigSubprocessOutputMode::Null => Stdio::null(),
     }
@@ -564,9 +537,6 @@ fn build_command(spec: &BigSubprocessSpec) -> std::process::Command {
 
     let mut cmd = Command::new(&spec.program);
     cmd.args(&spec.argv);
-    if let Some(dir) = &spec.cwd {
-        cmd.current_dir(dir);
-    }
     if !spec.env_inherit {
         cmd.env_clear();
     }
