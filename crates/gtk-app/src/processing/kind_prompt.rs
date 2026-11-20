@@ -1,7 +1,7 @@
-//! The questions BigSound asks about the device in use, under the status
-//! card: "Parece um fone?" of a Bluetooth speaker, and "Você usa este
-//! aparelho para gravar ou transmitir?" of a USB device, each with its
-//! answer and Dismiss.
+//! The questions BigSound asks about the device in use, under Ouvir's
+//! first card: "Parece um fone?" of a Bluetooth speaker, and "Você usa
+//! este dispositivo para gravar ou transmitir?" of a USB device, each with
+//! its answer and Dismiss.
 use crate::client::{send, Client, Command, HEADPHONE, RECORDING};
 use crate::{icon_tile, tr};
 use bigsound_core::state::State;
@@ -95,18 +95,18 @@ impl Question {
     }
 }
 
-/// One question's group, hidden until BigSound asks it, and its buttons.
+/// One question's list, hidden until BigSound asks it, and its buttons.
 pub(super) struct KindPrompt {
-    pub(super) group: adw::PreferencesGroup,
+    pub(super) group: gtk::ListBox,
     question: Question,
     answer: gtk::Button,
     dismiss: gtk::Button,
 }
 
 impl KindPrompt {
-    /// Both questions on `page`, as [`KindPrompt::new`] makes each.
+    /// Both questions in `place`, as [`KindPrompt::new`] makes each.
     pub(super) fn both(
-        page: &adw::PreferencesPage,
+        place: &gtk::Box,
         client: &Weak<Client>,
         state: &Rc<RefCell<State>>,
         focus: &gtk::Widget,
@@ -114,12 +114,12 @@ impl KindPrompt {
         let prompts = [Question::Headphones, Question::Recording]
             .map(|question| KindPrompt::new(question, client, state, focus));
         for prompt in &prompts {
-            page.add(&prompt.group);
+            place.append(&prompt.group);
         }
         prompts
     }
 
-    /// The group of `question`, whose buttons answer about the device in
+    /// The list of `question`, whose buttons answer about the device in
     /// use of `state` through `client` and then give the focus to `focus`.
     fn new(
         question: Question,
@@ -145,8 +145,12 @@ impl KindPrompt {
             .build();
         row.add_suffix(&answer);
         row.add_suffix(&dismiss);
-        let group = adw::PreferencesGroup::builder().visible(false).build();
-        group.add(&row);
+        let group = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .visible(false)
+            .css_classes(["boxed-list"])
+            .build();
+        group.append(&row);
         let prompt = KindPrompt {
             group,
             question,
@@ -197,6 +201,11 @@ impl KindPrompt {
             send(&client, button, Command::DismissKindPrompt(device));
             focus.grab_focus();
         });
+    }
+
+    /// Whether the question shows.
+    pub(super) fn shown(&self) -> bool {
+        self.group.get_visible()
     }
 
     /// Show the question while BigSound asks it of the device in use of

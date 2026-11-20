@@ -209,9 +209,6 @@ msgstr "TV ou monitor"
 msgid "Codec"
 msgstr "Codec"
 
-msgid "Receiver formats and speaker test, in Output"
-msgstr "Formatos do aparelho e teste das caixas, em Saída"
-
 msgid "{profile} (unavailable)"
 msgstr "{profile} (indisponível)"
 
@@ -285,12 +282,6 @@ msgstr "{file} foi salvo por um BigSound mais novo, que este não altera, então
 msgid "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again."
 msgstr "Outro programa está alterando as configurações do BigSound há {seconds} segundos, então nada mudou. Tente de novo."
 
-msgid "Nothing playing now"
-msgstr "Nada tocando agora"
-
-msgid "No device processed"
-msgstr "Nenhum dispositivo processado"
-
 msgid "Stopped"
 msgstr "Parado"
 
@@ -350,9 +341,6 @@ msgstr "{module} falhou, então o dispositivo em uso toca sem o processamento do
 
 msgid "{module} failed, so the microphone records without its filters until you try again."
 msgstr "{module} falhou, então o microfone grava sem os filtros até você tentar de novo."
-
-msgid "Module failed"
-msgstr "Módulo falhou"
 
 msgid "hertz"
 msgstr "hertz"
@@ -488,10 +476,10 @@ msgid "PCM always passes"
 msgstr "PCM sempre passa"
 
 msgid "Formats the receiver decodes"
-msgstr "Formatos que o aparelho decodifica"
+msgstr "Formatos que o dispositivo decodifica"
 
 msgid "They pass straight to the receiver, without conversion"
-msgstr "Passam direto para o aparelho, sem conversão"
+msgstr "Passam direto para o dispositivo, sem conversão"
 
 msgid "Looks like headphones?"
 msgstr "Parece um fone?"
@@ -598,22 +586,8 @@ msgstr "Sem entrada"
 msgid "{device} · muted"
 msgstr "{device} · sem som"
 
-msgid "Sound quality"
-msgstr "Qualidade do som"
-
-msgid "Processing status"
-msgstr "Estado do processamento"
-
-#. The state of processing ("On", "Nothing playing now"), then the device
-#. it processes.
-msgid "{state}: {device}"
-msgstr "{state}: {device}"
-
 msgid "Programs"
 msgstr "Programas"
-
-msgid "Output"
-msgstr "Saída"
 
 msgid "Input"
 msgstr "Entrada"
@@ -704,9 +678,6 @@ msgstr "Sem servidor de som"
 msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"
-
-msgid "On · {target}"
-msgstr "Ligado · {target}"
 
 msgid "No program playing"
 msgstr "Nenhum programa tocando"
@@ -921,12 +892,6 @@ msgstr "Escolha automática"
 msgid "Reload"
 msgstr "Recarregar"
 
-msgid "Process the audio: applies the chosen optimization to all the sound of this device"
-msgstr "Processar o áudio: aplica a otimização escolhida a todo o som deste dispositivo"
-
-msgid "Process the audio"
-msgstr "Processar o áudio"
-
 msgid "You changed these settings."
 msgstr "Você mudou estes ajustes."
 
@@ -988,17 +953,11 @@ msgstr "Volume uniforme"
 msgid "A compressor: keeps ads and loud scenes from shouting"
 msgstr "Um compressor: evita que anúncios e cenas gritem"
 
-msgid "Equalizer, protection and other detailed controls"
-msgstr "Equalizador, proteção e outros controles detalhados"
-
 msgid "Options of {preset}"
 msgstr "Opções de {preset}"
 
 msgid "Preset saved by you"
 msgstr "Preset salvo por você"
-
-msgid "On"
-msgstr "Ligado"
 
 msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
 msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
@@ -1025,19 +984,16 @@ msgid "Original sound (no adjustments)"
 msgstr "Som original (sem ajustes)"
 
 msgid "BigSound leaves the sound of this device alone; no delay"
-msgstr "O BigSound não mexe no som deste aparelho; sem atraso"
+msgstr "O BigSound não mexe no som deste dispositivo; sem atraso"
 
 msgid "No adjustments; only Bluetooth's protection against distortion stays"
 msgstr "Sem ajustes; fica só a proteção do Bluetooth contra distorção"
 
-msgid "Original sound"
-msgstr "Som original"
-
 msgid "No adjustments on this device, by your choice."
-msgstr "Sem ajustes neste aparelho, por sua escolha."
+msgstr "Sem ajustes neste dispositivo, por sua escolha."
 
 msgid "This device plays the original sound."
-msgstr "Este aparelho toca o som original."
+msgstr "Este dispositivo toca o som original."
 
 msgid "In use · Original sound"
 msgstr "Em uso · Som original"
@@ -1476,10 +1432,10 @@ msgid "With the voice highlighted, it plays on the device in use"
 msgstr "Com a voz destacada, toca no aparelho em uso"
 
 msgid "Do you record or stream with this device?"
-msgstr "Você usa este aparelho para gravar ou transmitir?"
+msgstr "Você usa este dispositivo para gravar ou transmitir?"
 
 msgid "Recognized as a USB device"
-msgstr "Reconhecido como aparelho USB"
+msgstr "Reconhecido como dispositivo USB"
 
 msgid "Use the original sound"
 msgstr "Usar som original"
@@ -1496,12 +1452,6 @@ msgstr "{device}: toca o som original"
 msgid "Could not use the original sound"
 msgstr "Não deu para usar o som original"
 
-msgid "All good · nothing playing now"
-msgstr "Tudo certo · nada tocando agora"
-
-msgid "Open Output"
-msgstr "Abrir Saída"
-
 msgid "Unmute"
 msgstr "Tirar do mudo"
 
@@ -1509,7 +1459,7 @@ msgid "Unmute {name}"
 msgstr "Tirar {name} do mudo"
 
 msgid "No sound device found"
-msgstr "Nenhum aparelho de som encontrado"
+msgstr "Nenhum dispositivo de som encontrado"
 
 msgid "See sound cards"
 msgstr "Ver placas de som"
@@ -1531,9 +1481,6 @@ msgstr "Sem som: o volume está em 0 %"
 
 msgid "{program} is muted"
 msgstr "{program} está no mudo"
-
-msgid "{state}: {device}. {problem}"
-msgstr "{state}: {device}. {problem}"
 
 msgid "Test the sound"
 msgstr "Testar o som"
@@ -1566,7 +1513,7 @@ msgid "The computer is playing on {device} at {percent}%. Check that the TV, the
 msgstr "O computador está tocando em {device} a {percent} %. Veja se a TV, a caixa ou o fone está ligado e com o volume aberto."
 
 msgid "Try another device"
-msgstr "Tentar outro aparelho"
+msgstr "Tentar outro dispositivo"
 
 msgid "The test sound did not play on {device}."
 msgstr "O som de teste não tocou em {device}."
@@ -1739,9 +1686,6 @@ msgstr "Desligado com fones"
 
 msgid "Not running: no microphone in use"
 msgstr "Parado: nenhum microfone em uso"
-
-msgid "Failed: try again on Sound quality"
-msgstr "Falhou: tente de novo em Qualidade do som"
 
 msgid "Could not start"
 msgstr "Não conseguiu iniciar"
@@ -2079,9 +2023,6 @@ msgstr "Os caminhos aparecem aqui enquanto algo usa o som."
 msgid "No output is in use"
 msgstr "Nenhuma saída está em uso"
 
-msgid "Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Output."
-msgstr "Há aparelhos, mas nenhum está escolhido, então um programa que pede as caixas de som não recebe nada. Escolha um em Saída."
-
 msgid "The sound goes to {name}, which is not a sound card"
 msgstr "O som vai para {name}, que não é uma placa de som"
 
@@ -2178,9 +2119,6 @@ msgstr "Por onde o som sai"
 msgid "The sound comes out of the wrong place"
 msgstr "O som sai no lugar errado"
 
-msgid "A program remembers where it was last playing, even after that device is gone. Output sets the usual device; Programs sets the exception."
-msgstr "Um programa lembra onde tocou por último, mesmo depois que aquele aparelho saiu. Saída define o aparelho de sempre; Programas define a exceção."
-
 msgid "What each program is playing to"
 msgstr "Para onde cada programa está tocando"
 
@@ -2237,9 +2175,6 @@ msgstr "Cada placa e o modo em que está"
 
 msgid "The volume is too low even at 100%"
 msgstr "O volume está baixo mesmo em 100 %"
-
-msgid "Some recordings are simply quiet, and some devices are. The volume in Output goes past 100% for those, at the cost of distortion at the top."
-msgstr "Algumas gravações são simplesmente baixas, e alguns aparelhos também. O volume em Saída passa de 100 % para esses casos, ao custo de distorção no topo."
 
 msgid "The volume of the device in use"
 msgstr "O volume do aparelho em uso"
@@ -2489,9 +2424,6 @@ msgstr "O som pode ficar um pouco fora de sincronia entre eles; ajuste em Acerta
 msgid "Choose 2 places or more"
 msgstr "Escolha 2 ou mais lugares"
 
-msgid "Play on {device} too"
-msgstr "Tocar também em {device}"
-
 msgid "{ms} ms"
 msgstr "{ms} ms"
 
@@ -2638,3 +2570,117 @@ msgstr "Algo errado com o som?"
 
 msgid "Say what happens and see what to do"
 msgstr "Diga o que acontece e veja o que fazer"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr "O som chega um pouco atrasado, e o volume máximo é limitado"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "O som pode ficar um pouco fora de sincronia entre eles."
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "Tocar em {count} lugar"
+msgstr[1] "Tocar nos {count}"
+
+msgid "Playing on:"
+msgstr "Tocando em:"
+
+msgid "Details"
+msgstr "Detalhes"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "Mostrar os detalhes do analisador: dB, régua e frequências"
+
+msgid "Hide the analyzer's details"
+msgstr "Esconder os detalhes do analisador"
+
+msgid "Too loud: it may distort."
+msgstr "Alto demais: pode distorcer."
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "Abaixe aqui e aumente no receiver ou na caixa de som."
+
+msgid "{list} and {last}"
+msgstr "{list} e {last}"
+
+msgid "Spectrum of the sound that plays"
+msgstr "Espectro do som que toca"
+
+msgid "Where the sound plays"
+msgstr "Onde o som toca"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "Tocando em {count} lugar"
+msgstr[1] "Tocando em {count} lugares"
+
+msgid "{places}, at the same time"
+msgstr "{places}, ao mesmo tempo"
+
+msgid "Now / Peak"
+msgstr "Agora / Pico"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "Agora {now} dB, pico {peak} dB"
+
+msgid "Show the volume"
+msgstr "Mostrar o volume"
+
+msgid "Check the sound card"
+msgstr "Conferir a placa de som"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "Formatos do dispositivo e teste das caixas, em Saídas de som"
+
+msgid "Type of sound"
+msgstr "Tipo de som"
+
+msgid "Adjust to my taste"
+msgstr "Ajustar ao meu gosto"
+
+msgid "Sound outputs"
+msgstr "Saídas de som"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count} lugar"
+msgstr[1] "{count} lugares"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "Mais grave, vozes claras e volume firme"
+
+msgid "Bass, clarity, equalizer, presets and more options"
+msgstr "Grave, clareza, equalizador, presets e mais opções"
+
+msgid "Six bands, from 100 Hz to 12 kHz"
+msgstr "Seis faixas, de 100 Hz a 12 kHz"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "Reforço de grave, clareza, estéreo, profundidade e proteção"
+
+msgid "Each side's volume, connector, sync with the picture, formats, and the corrections of headphones and hearing"
+msgstr "Volume de cada lado, conector, sincronia com a imagem, formatos e as correções do fone e da audição"
+
+msgid "More options"
+msgstr "Mais opções"
+
+msgid "Failed: try again on Listen"
+msgstr "Falhou: tente de novo em Ouvir"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "Escolher o tipo: caixas de som, fones, TV…"
+
+msgid "Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Listen."
+msgstr "Há dispositivos, mas nenhum está escolhido, então um programa que pede as caixas de som não recebe nada. Escolha um em Ouvir."
+
+msgid "Choose an output"
+msgstr "Escolher a saída"
+
+msgid "A program remembers where it was last playing, even after that device is gone. Listen sets the usual device; Programs sets the exception."
+msgstr "Um programa lembra onde tocou por último, mesmo depois que aquele dispositivo saiu. Ouvir define o dispositivo de sempre; Programas define a exceção."
+
+msgid "Some recordings are simply quiet, and some devices are. The volume in Listen goes past 100% for those, at the cost of distortion at the top."
+msgstr "Algumas gravações são simplesmente baixas, e alguns dispositivos também. O volume em Ouvir passa de 100 % para esses casos, ao custo de distorção no topo."
+
+msgid "Analyzer of the sound that plays"
+msgstr "Analisador do som que toca"

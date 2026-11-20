@@ -51,6 +51,13 @@ pub fn show_icon(image: &gtk::Image, icons: &[&str]) {
     }
 }
 
+/// Whether `node` is a device of a Bluetooth card.
+pub fn on_bluetooth(graph: &Graph, node: &Node) -> bool {
+    node.device_id
+        .and_then(|id| graph.card(id))
+        .is_some_and(|card| card.bus.as_deref() == Some("bluetooth"))
+}
+
 /// Whether a card's profiles say it is a display adapter's audio: HDMI or
 /// DisplayPort and no analogue. Profile names, which are not translated.
 pub fn over_a_screen(graph: &Graph, card: GlobalId) -> bool {

@@ -16,7 +16,7 @@ const MONO: &str = "node.features.audio.mono";
 const BLUETOOTH_MICROPHONE: &str = "bluetooth.autoswitch-to-headset-profile";
 
 /// One card: its row with the profile, and a line under it for a Bluetooth
-/// card's codec or the way to a screen's formats in Saída.
+/// card's codec or the way to a screen's formats in Saídas de som.
 struct Card {
     id: Cell<GlobalId>,
     /// One row per card, named after it, so a screen reader reads the card
@@ -31,7 +31,7 @@ struct Card {
     /// technical name.
     profile_indices: RefCell<Vec<i32>>,
     profile_choices: Rc<RefCell<Vec<Choice>>>,
-    /// The codec, or the way to a screen's formats in Saída.
+    /// The codec, or the way to a screen's formats in Saídas de som.
     line: gtk::Box,
     codec_line: gtk::Box,
     codec: gtk::DropDown,
@@ -74,7 +74,7 @@ impl Card {
             codecs,
             codec_ids: RefCell::default(),
             link: gtk::Button::builder()
-                .label(tr("Receiver formats and speaker test, in Output"))
+                .label(tr("Receiver formats and speaker test, in Sound outputs"))
                 .halign(gtk::Align::Start)
                 .css_classes(["link"])
                 .build(),
@@ -261,7 +261,7 @@ pub struct Cards {
     bluetooth_microphone: adw::SwitchRow,
     audio: Weak<Audio>,
     updating: Cell<bool>,
-    /// Open the further settings of a card's output in Saída.
+    /// Open the further settings of a card's output in Saídas de som.
     open_output: Box<dyn Fn(GlobalId)>,
 }
 

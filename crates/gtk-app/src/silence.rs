@@ -22,7 +22,7 @@ pub enum Silence {
     NoOutput,
     /// No output, and the card `card` gives none in its profile: off
     /// ([`Cause::Off`]) or only recording ([`Cause::OtherDirection`]).
-    /// Saída's "Placas a conferir" offers the profile that would.
+    /// Saídas de som's "Placas a conferir" offers the profile that would.
     CardOff(GlobalId, Cause),
     /// The device in use, `node`, plays where nothing is plugged in.
     Unplugged(GlobalId),
@@ -69,7 +69,7 @@ pub fn silence(graph: &Graph) -> Option<Silence> {
         if volume.muted {
             return Some(Silence::Muted(in_use.id));
         }
-        // The number Saída shows rounds to 0 %.
+        // The number Saídas de som shows rounds to 0 %.
         if volume.percent() < 0.5 {
             return Some(Silence::Zero(in_use.id));
         }
@@ -83,7 +83,7 @@ pub fn silence(graph: &Graph) -> Option<Silence> {
         .then_some(Silence::ProgramMuted(program.id))
 }
 
-/// Where the focus goes in Saída for an action that opens it: the parameter
+/// Where the focus goes in Ouvir for an action that opens it: the parameter
 /// of `app.output-focus`.
 pub const FOCUS_VOLUME: &str = "volume";
 pub const FOCUS_DEVICES: &str = "devices";
@@ -94,7 +94,7 @@ pub const FOCUS_CARDS: &str = "cards";
 pub enum Fix {
     /// Unmute the node, a device or a program.
     Unmute(GlobalId),
-    /// Open Saída with the focus on one of the `FOCUS_*` places.
+    /// Open Ouvir with the focus on one of the `FOCUS_*` places.
     Output(&'static str),
     /// Open Placas de som.
     Cards,
@@ -111,12 +111,18 @@ pub struct Said {
 }
 
 impl Said {
-    /// `sentence`, fixed in Saída with the focus on `focus`.
+    /// `sentence`, fixed in Ouvir with the focus on `focus`: the volume, or
+    /// the cards to check in Saídas de som.
     fn open_output(sentence: String, focus: &'static str) -> Self {
+        let action = if focus == FOCUS_VOLUME {
+            tr("Show the volume")
+        } else {
+            tr("Check the sound card")
+        };
         Said {
             sentence,
-            action: tr("Open Output"),
-            action_name: tr("Open Output"),
+            action_name: action.clone(),
+            action,
             fix: Fix::Output(focus),
         }
     }

@@ -13,6 +13,8 @@ pipewire = { version = "0.10", features = ["v1_2_0"] }
 flume = "0.12"
 log = { version = "0.4", features = ["std"] }
 serde_json.workspace = true
+# The spectrum of a level tap; the microphone engine uses it already.
+rustfft = "6"
 
 [lints.rust]
 missing_docs = "warn"

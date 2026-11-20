@@ -8,16 +8,9 @@
   background-color: alpha(currentColor, 0.06);
 }
 
-/* The status card: only the state's icon has colour. */
-.status-card .status-body { padding: 12px; }
-.status-card .status-tile { background-color: @accent_bg_color; color: @accent_fg_color; }
-.status-card.idle .status-tile { background-color: alpha(currentColor, 0.06); color: alpha(currentColor, 0.55); }
-.status-card.fault .status-tile { background-color: alpha(@error_color, 0.15); color: @error_color; }
-.status-word { font-size: 1.3rem; font-weight: 800; }
+/* Why there is no sound, with its fix. */
 .status-note { font-size: 0.91em; font-weight: 700; }
-.status-actions { margin-top: 4px; }
-.status-actions button, button.status-fix { padding: 2px 10px; min-height: 26px; font-size: 0.91em; font-weight: 700; }
-/* Why there is no sound: the one warm colour of the card. */
+button.status-fix { padding: 2px 10px; min-height: 26px; font-size: 0.91em; font-weight: 700; }
 .problem-note image { color: @warning_color; }
 
 banner.error { --banner-color: var(--error-bg-color); }
@@ -59,7 +52,6 @@ popover.menu separator { margin: 6px 0; }
 popover.menu .menu-heading { margin: 6px 12px 2px; }
 
 toggle-group.small > toggle { min-height: 24px; padding: 0 8px; }
-.depth-box { padding: 10px 12px; }
 
 /* The optimization's value: a tick across the trough. Marks above the
    trough are drawn before the slider, which covers the tick; the slider
@@ -177,3 +169,44 @@ button.home-repair { margin-top: 8px; }
 list.home-trouble { border-radius: 14px; }
 list.home-trouble > row { border-radius: 14px; padding: 4px 6px; }
 .home-trouble row label.title { font-weight: 700; }
+
+/* Ouvir: the first card leads with where the sound plays; the spectrum stays
+   neutral under it, so the meter's colors and the volume's blue are the only
+   ones; the cards under it are the same card. */
+.listen-hero { padding: 20px 22px 22px; }
+.listen-hero .home-device { font-size: 1.5em; }
+.device-prefix { opacity: 0.55; }
+spectrum { color: alpha(currentColor, 0.16); }
+.listen-block toggle-group > toggle { padding-left: 6px; padding-right: 6px; }
+button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px; min-height: 24px; opacity: 0.8; }
+.listen-advice {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: alpha(var(--error-bg-color), 0.12);
+}
+.listen-advice image { color: var(--error-color); }
+.listen-block { border-radius: 18px; padding: 16px 18px; }
+button.listen-line { padding: 6px 2px; font-weight: normal; }
+list.listen-taste { border-radius: 14px; }
+list.listen-taste > row { border-radius: 14px; }
+analyzer {
+  margin: 4px 0;
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.05);
+}
+analyzer > .good { color: var(--success-bg-color); }
+analyzer > .mid { color: var(--warning-bg-color); }
+analyzer > .high { color: var(--error-bg-color); }
+analyzer > .peak { color: alpha(currentColor, 0.85); }
+
+/* Trocar's list: the outputs, then the check boxes of several places. */
+popover.device-picker > contents { min-width: 340px; padding: 6px; }
+popover.device-picker .menu-item { font-weight: normal; padding: 4px 8px; }
+popover.device-picker .menu-heading { margin: 6px 8px 4px; }
+popover.device-picker separator { margin: 6px 0; }
+popover.device-picker .icon-tile.small { min-width: 32px; min-height: 32px; border-radius: 8px; }
+popover.device-picker .warning { color: var(--warning-color); }
+checkbutton.picker-check { padding: 4px 8px; border-radius: 8px; }
+checkbutton.picker-check:hover { background-color: alpha(currentColor, 0.05); }
+.picker-note { margin: 8px 8px 4px; }
+.picker-actions { margin: 6px 8px 4px; }
