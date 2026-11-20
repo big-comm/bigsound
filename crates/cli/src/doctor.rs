@@ -550,7 +550,7 @@ mod tests {
                 "dpdfnet_native_48hr".to_owned(),
             ),
         ];
-        assert_eq!(found.len(), 8);
+        assert_eq!(found.len(), 9);
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
         assert!(found
             .iter()
