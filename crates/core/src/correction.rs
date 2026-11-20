@@ -1,14 +1,14 @@
 //! The corrections a listening device keeps: the equalizer of the person's
-//! headphones, imported from a file. Each
+//! headphones, imported from a file (see [`crate::equalizer_apo`]). It
 //! plays in the `correction_l` and `correction_r` nodes of the device's
 //! graph (see [`crate::controls::correction_values`]), the same on both
 //! channels.
 //!
-//! While a headphone correction is on, the device's profile plays without
+//! While a headphone correction plays, the device's profile plays without
 //! its own equalizer curve (see [`crate::profiles::restore`]): the Headphones
 //! profile's curve is a generic headphone voicing, and the file already
 //! corrects these headphones.
-use big_eq::correction::{FREQ_HZ, GAIN_DB, PREAMP_DB, Q};
+use big_eq::correction::{Kind, FREQ_HZ, GAIN_DB, PREAMP_DB, Q};
 use serde::{Deserialize, Serialize};
 
 /// The most filters a headphone correction holds: as many as every
@@ -32,14 +32,18 @@ pub enum FilterKind {
 }
 
 impl FilterKind {
+    /// The correction label's kind.
+    fn kind(self) -> Kind {
+        match self {
+            Self::Peaking => Kind::Peaking,
+            Self::LowShelf => Kind::LowShelf,
+            Self::HighShelf => Kind::HighShelf,
+        }
+    }
+
     /// The value of the correction label's kind control.
     pub fn control(self) -> f64 {
-        let kind = match self {
-            Self::Peaking => big_eq::correction::Kind::Peaking,
-            Self::LowShelf => big_eq::correction::Kind::LowShelf,
-            Self::HighShelf => big_eq::correction::Kind::HighShelf,
-        };
-        kind.control()
+        self.kind().control()
     }
 }
 
@@ -78,6 +82,9 @@ pub struct Headphone {
     pub preamp_db: f64,
     /// At most [`FILTERS_LIMIT`].
     pub filters: Vec<Filter>,
+    /// Kept but not played: the person turned it off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 impl Headphone {
@@ -117,6 +124,11 @@ impl Corrections {
         self.headphone.is_none()
     }
 
+    /// The headphone correction while it plays: not turned off.
+    pub fn headphone_playing(&self) -> Option<&Headphone> {
+        self.headphone.as_ref().filter(|headphone| !headphone.off)
+    }
+
     /// The corrections whose values the label plays; any other is dropped.
     pub(crate) fn valid_only(self) -> Self {
         Self {
@@ -124,9 +136,10 @@ impl Corrections {
         }
     }
 
-    /// What the left and right channels play; `None` while flat.
+    /// What the left and right channels play: the headphone correction,
+    /// the same on both; `None` while flat.
     pub fn channels(&self) -> Option<[Channel; 2]> {
-        let headphone = self.headphone.as_ref()?;
+        let headphone = self.headphone_playing()?;
         let channel = Channel {
             preamp_db: headphone.preamp_db,
             filters: headphone.filters.clone(),
@@ -150,6 +163,7 @@ mod tests {
             name: "HD 600".into(),
             preamp_db: -6.0,
             filters: vec![filter; filters],
+            off: false,
         }
     }
 

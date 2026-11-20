@@ -683,6 +683,7 @@ mod tests {
                     q: 0.7,
                     gain_db: -2.5,
                 }],
+                off: false,
             }),
         };
         let entry = device_entry("Headphones", &profile.hrtf.model, &controls, &corrections);

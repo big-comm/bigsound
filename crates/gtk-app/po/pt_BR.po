@@ -2336,3 +2336,53 @@ msgstr "A regra foi removida, e o WirePlumber reiniciou."
 
 msgid "The rule is written, and WirePlumber restarted. Measure again to compare."
 msgstr "A regra foi escrita, e o WirePlumber reiniciou. Meça de novo para comparar."
+
+msgid "Import the ParametricEQ.txt file that autoeq.app makes for your headphone model"
+msgstr "Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "Correção para {name} guardada, desligada"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "Correção para {name} aplicada · {count} filtro"
+msgstr[1] "Correção para {name} aplicada · {count} filtros"
+
+msgid "Correct my headphones"
+msgstr "Corrigir meu fone"
+
+msgid "Remove the correction"
+msgstr "Remover a correção"
+
+msgid "Import…"
+msgstr "Importar…"
+
+msgid "Replace…"
+msgstr "Trocar…"
+
+msgid "Original sound plays no correction; choose another optimization to use one"
+msgstr "O Som original não toca correção; escolha outra otimização para usar uma"
+
+msgid "Import a headphone correction for {device}"
+msgstr "Importar uma correção de fone para {device}"
+
+msgid "Play the headphone correction on {device}"
+msgstr "Tocar a correção de fone em {device}"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "Remover a correção de fone de {device}"
+
+msgid "Equalizer APO files"
+msgstr "Arquivos do Equalizer APO"
+
+msgid "Import a headphone correction"
+msgstr "Importar uma correção de fone"
+
+msgid "Headphone correction applied on {device}"
+msgstr "Correção de fone aplicada em {device}"
+
+msgid "Could not import the headphone correction"
+msgstr "Não foi possível importar a correção de fone"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr "“{file}” não é uma correção do Equalizer APO que o BigSound consiga tocar."

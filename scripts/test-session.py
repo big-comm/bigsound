@@ -1031,7 +1031,7 @@ def check_faults_and_doctor(s):
     assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
     for line in (f', PipeWire {pipewire}, WirePlumber ',
                  '\nsystem   ',
-                 'ok       plugins: 8 load and describe their labels',
+                 'ok       plugins: 9 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',
@@ -1358,6 +1358,61 @@ def check_bigeq(s):
     print('BigEq: live impulse response matches the cookbook bands within 0.1 dB from 50 Hz to 16 kHz')
 
 
+def response_db(samples, freq):
+    """The gain in dB at `freq` of an impulse response at 48 kHz, its
+    impulse at 0.25."""
+    start_at = next(i for i, x in enumerate(samples) if abs(x) > 1e-6)
+    response = [x / .25 for x in samples[start_at:start_at + 24000]]
+    w = 2 * math.pi * freq / 48000
+    real = sum(x * math.cos(w * n) for n, x in enumerate(response))
+    imag = sum(x * math.sin(w * n) for n, x in enumerate(response))
+    return 10 * math.log10(real * real + imag * imag)
+
+
+def check_headphone_correction(s):
+    # An Equalizer APO file imported on the pipe device plays on both
+    # channels with the cookbook magnitude of its filters and preamp
+    # (float64 evaluation outside BigSound) within 0.1 dB; taken off, the
+    # device's entry and graph are flat again.
+    s.neutral_modules()
+    s.cli('set', 'bighrtf:mode', '0')
+    flat, _ = s.capture_impulses('flat')
+    apo = s.tmp / 'Test Phones ParametricEQ.txt'
+    apo.write_text('Preamp: -6 dB\r\n'
+                   'Filter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0.7\r\n'
+                   'Filter 2: ON PK Fc 1000 Hz Gain -3 dB Q 1.41\r\n'
+                   'Filter 3: ON PK Fc 3000 Hz Gain 5 dB Q 4\r\n'
+                   'Filter 4: ON HSC Fc 10000 Hz Gain 4 dB Q 0.7\r\n')
+    assert 'Test Phones' in s.cli('headphone-correction', 'import', str(apo))
+    assert 'filter 4: HSC 10000 Hz' in s.cli('headphone-correction', 'show')
+    wait_for(lambda: s.holds_entry(PIPE) and s.entry(PIPE)['params'].get('correction_r:4 kind') == 3,
+             'the correction in the pipe device')
+    left, right = s.capture_impulses('correction')
+    wanted = {30: -0.054, 105: -3.017, 500: -6.525, 1000: -8.952, 3000: -1.172, 6000: -5.575,
+              10000: -3.986, 16000: -2.165}
+    for freq, want in wanted.items():
+        for channel in (left, right):
+            got = response_db(channel, freq)
+            assert abs(got - want) < .1, (freq, got, want)
+    bad = s.tmp / 'bad.txt'
+    bad.write_text('Channel: L\nFilter 1: ON PK Fc 1000 Hz Gain 3 dB Q 1\n')
+    s.cli('headphone-correction', 'import', str(bad), ok=False)
+    s.cli('headphone-correction', 'off')
+    assert '(off)' in s.cli('headphone-correction', 'show')
+    wait_for(lambda: s.holds_entry(PIPE) and s.entry(PIPE)['params'].get('correction_r:4 gain') == 0,
+             'the correction off the pipe device')
+    s.cli('headphone-correction', 'remove')
+    assert s.cli('headphone-correction', 'show') == 'headphone correction: none'
+    s.cli('headphone-correction', 'on', ok=False)
+    time.sleep(.1)
+    after, _ = s.capture_impulses('off')
+    start = next(i for i, x in enumerate(flat) if abs(x) > 1e-6)
+    again = next(i for i, x in enumerate(after) if abs(x) > 1e-6)
+    assert flat[start:start + 4800] == after[again:again + 4800], 'the graph is not flat again'
+    print('Headphone correction: live response matches the cookbook within 0.1 dB on both channels; '
+          'a Channel line is refused; off, the graph passes the flat impulse response again')
+
+
 def silent_runs(samples, rate=48000):
     """The runs of exact zeros in `samples` longer than 1 ms, in ms: where a
     tone that never sits on zero for that long stopped."""
@@ -1550,6 +1605,7 @@ def scenario(s):
     else:
         print('SOFA head model skipped: BIGSOUND_SADIE_DIR names no folder with D2_48K_24bit_256tap_FIR_SOFA.sofa')
     check_bigeq(s)
+    check_headphone_correction(s)
     check_original(s)
     # Last: WirePlumber starts again with another output chosen, and the
     # players that follow the default output go there.

@@ -1038,6 +1038,36 @@ def device_format(run, view):
     press('Mais ajustes de Alto-falantes', 'toggle button')
 
 
+def headphone_correction(gui, work):
+    """Corrigir meu fone in Mais ajustes of the speakers, the output in use:
+    a correction imported for them shows what it applies, its switch keeps
+    it without playing it, and its button removes it, each in the files."""
+    def kept():
+        files = json.loads((work / 'config/bigsound/device-controls.json').read_text())
+        entry = next((d for d in files['devices'] if d['device'].startswith(SINK)), {})
+        return entry.get('corrections', {}).get('headphone')
+
+    gui.view('output-view')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    invitation = 'Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
+    wait_for(lambda: accessible('Corrigir meu fone', 'label') and accessible(invitation, 'label'),
+             'Corrigir meu fone in Mais ajustes')
+    assert accessible('Importar uma correção de fone para Alto-falantes', 'button')
+    apo = work / 'Test Phones ParametricEQ.txt'
+    apo.write_text('Preamp: -6 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0.7\n'
+                   'Filter 2: ON PK Fc 1000 Hz Gain -3 dB Q 1.41\n')
+    gui.cli('headphone-correction', 'import', str(apo))
+    wait_for(lambda: accessible('Correção para Test Phones aplicada · 2 filtros', 'label'), 'the correction shown')
+    captures = [gui.shot('output-headphone-correction')]
+    press('Tocar a correção de fone em Alto-falantes', 'switch')
+    wait_for(lambda: (kept() or {}).get('off') is True
+             and accessible('Correção para Test Phones guardada, desligada', 'label'), 'the correction turned off')
+    press('Remover a correção de fone de Alto-falantes', 'button')
+    wait_for(lambda: kept() is None and accessible(invitation, 'label'), 'the correction removed')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    return captures
+
+
 def app_connections(gui, app):
     """The app's own connections to the private PipeWire."""
     dump = json.loads(gui.run(['pw-dump']))
@@ -1965,6 +1995,7 @@ def main(args):
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
+            captures += headphone_correction(gui, work)
             captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)

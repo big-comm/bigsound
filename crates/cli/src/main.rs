@@ -35,6 +35,8 @@ use biglinux_microphone::services::mirror::publish_mirror_with;
 use bigsound_audio::Identity;
 use bigsound_core::change;
 use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
+use bigsound_core::correction::{Corrections, FilterKind, Headphone};
+use bigsound_core::equalizer_apo;
 use bigsound_core::faults;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
@@ -101,6 +103,12 @@ enum Cmd {
     Device {
         #[command(subcommand)]
         cmd: DeviceCmd,
+    },
+    /// Correct your headphones with the file autoeq.app exports for their
+    /// model (ParametricEQ.txt, Equalizer APO format)
+    HeadphoneCorrection {
+        #[command(subcommand)]
+        cmd: HeadphoneCorrectionCmd,
     },
     /// Show whether processing is on, the device it processes and the profile
     Status,
@@ -274,6 +282,37 @@ enum DeviceCmd {
     },
 }
 
+#[derive(Subcommand, Debug)]
+enum HeadphoneCorrectionCmd {
+    /// Play the correction in an Equalizer APO file on the output in use,
+    /// or on <DEVICE>; the profile's own equalizer curve stops playing there
+    Import {
+        /// The ParametricEQ.txt file
+        file: PathBuf,
+        /// The output's key, as `bigsound status` prints it in brackets:
+        /// the output in use or one BigSound remembers
+        device: Option<String>,
+    },
+    /// Play the correction kept for the output in use, or for <DEVICE>, again
+    On {
+        /// The output's key, as `bigsound status` prints it in brackets
+        device: Option<String>,
+    },
+    /// Stop playing the correction of the output in use, or of <DEVICE>,
+    /// and keep it
+    Off {
+        /// The output's key, as `bigsound status` prints it in brackets
+        device: Option<String>,
+    },
+    /// Forget the correction of the output in use, or of <DEVICE>
+    Remove {
+        /// The output's key, as `bigsound status` prints it in brackets
+        device: Option<String>,
+    },
+    /// Print the correction of the output in use
+    Show,
+}
+
 /// Restore the default SIGPIPE disposition so that piping into `head`, `less`,
 /// etc. terminates the process silently with status 141 instead of panicking
 /// inside `println!`. Rust ignores SIGPIPE by default, which turns broken-pipe
@@ -339,6 +378,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Enable => set_enabled(true)?,
         Cmd::Disable => set_enabled(false)?,
         Cmd::Device { cmd } => device(cmd)?,
+        Cmd::HeadphoneCorrection { cmd } => headphone_correction(cmd)?,
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -559,6 +599,83 @@ fn device(cmd: DeviceCmd) -> Result<()> {
     };
     connect()?.change(|files, _, _| change::answer(files, &device, answer))?;
     Ok(())
+}
+
+/// `headphone-correction`: import a correction, turn it on or off, forget
+/// it, or print it.
+fn headphone_correction(cmd: HeadphoneCorrectionCmd) -> Result<()> {
+    type Change = Box<dyn FnOnce(&mut Corrections) -> Result<(), bigsound_core::Error>>;
+    let (device, change, done): (Option<String>, Change, &str) = match cmd {
+        HeadphoneCorrectionCmd::Show => {
+            match &read_state()?.headphone {
+                Some(headphone) => print_headphone(headphone),
+                None => println!("headphone correction: none"),
+            }
+            return Ok(());
+        }
+        HeadphoneCorrectionCmd::Import { file, device } => {
+            let headphone = equalizer_apo::read(&file)?;
+            print_headphone(&headphone);
+            let change = move |corrections: &mut Corrections| {
+                corrections.headphone = Some(headphone);
+                Ok(())
+            };
+            (device, Box::new(change), "playing on")
+        }
+        HeadphoneCorrectionCmd::On { device } => {
+            let change = |corrections: &mut Corrections| {
+                change::headphone_of(corrections)?.off = false;
+                Ok(())
+            };
+            (device, Box::new(change), "playing on")
+        }
+        HeadphoneCorrectionCmd::Off { device } => {
+            let change = |corrections: &mut Corrections| {
+                change::headphone_of(corrections)?.off = true;
+                Ok(())
+            };
+            (device, Box::new(change), "kept, not playing, on")
+        }
+        HeadphoneCorrectionCmd::Remove { device } => {
+            let change = |corrections: &mut Corrections| {
+                corrections.headphone = None;
+                Ok(())
+            };
+            (device, Box::new(change), "removed from")
+        }
+    };
+    let key = connect()?.change(|files, profiles, runtime| {
+        change::correct(files, profiles, runtime, device.as_deref(), change)
+    })?;
+    println!(
+        "headphone correction {done} {}",
+        bigsound_core::state::printable(&key)
+    );
+    Ok(())
+}
+
+/// A headphone correction's name, preamp and filters.
+fn print_headphone(headphone: &Headphone) {
+    let off = if headphone.off { " (off)" } else { "" };
+    println!(
+        "headphone correction: {}{off}",
+        bigsound_core::state::printable(&headphone.name)
+    );
+    println!("preamp: {} dB", headphone.preamp_db);
+    for (number, filter) in headphone.filters.iter().enumerate() {
+        let kind = match filter.kind {
+            FilterKind::Peaking => "PK",
+            FilterKind::LowShelf => "LSC",
+            FilterKind::HighShelf => "HSC",
+        };
+        println!(
+            "filter {}: {kind} {} Hz, {} dB, Q {}",
+            number + 1,
+            filter.freq_hz,
+            filter.gain_db,
+            filter.q
+        );
+    }
 }
 
 fn profile(cmd: ProfileCmd) -> Result<()> {

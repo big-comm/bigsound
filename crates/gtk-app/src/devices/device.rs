@@ -1,8 +1,10 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
-//! an input its volume for the person's voice and its filters, the extra
-//! delay and, on HDMI, the formats the receiver decodes).
+//! an input its volume for the person's voice and its filters, on the
+//! output in use its headphone correction, the extra delay and, on HDMI,
+//! the formats the receiver decodes).
 use super::chain::Chain;
+use super::headphone_correction::HeadphoneCorrection;
 use super::leveling::{follows, Leveling};
 use super::listen_back::ListenBack;
 use super::Devices;
@@ -140,6 +142,8 @@ pub(super) struct Device {
     listen_back: Option<Rc<ListenBack>>,
     /// The filters of an input.
     chain: Option<Rc<Chain>>,
+    /// "Corrigir meu fone", on outputs, shown on the one in use.
+    correction: Option<Rc<HeadphoneCorrection>>,
     /// "Alto demais", latched while the page's mark of this device is set.
     clip: gtk::Button,
     /// Whether the device takes the mark: an input, or the output in use
@@ -475,6 +479,10 @@ impl Device {
         for row in chain.iter().flat_map(|chain| &chain.rows) {
             list.append(row);
         }
+        let correction = output.then(|| HeadphoneCorrection::new(&page.client));
+        if let Some(correction) = &correction {
+            list.append(&correction.row);
+        }
         list.append(&delay.row);
         list.append(&formats_row);
         let (format_row, sound_format) = sound_format_row();
@@ -509,6 +517,7 @@ impl Device {
             leveling,
             listen_back,
             chain,
+            correction,
             clip,
             clips: Cell::new(false),
             updating: Cell::new(false),
@@ -801,6 +810,9 @@ impl Device {
         }
         if let Some(chain) = &self.chain {
             chain.show(&node.name, &naming.name, state);
+        }
+        if let Some(correction) = &self.correction {
+            correction.show(in_use, &naming.name, state);
         }
         self.show_format(node, &naming.name);
         self.show_more(has, &naming.name);

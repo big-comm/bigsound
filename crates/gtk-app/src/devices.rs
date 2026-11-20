@@ -9,6 +9,7 @@ mod calibration;
 mod chain;
 mod device;
 mod every_microphone;
+mod headphone_correction;
 mod leveling;
 mod listen_back;
 mod microphone_off;

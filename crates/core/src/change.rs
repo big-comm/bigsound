@@ -10,6 +10,7 @@
 
 use crate::adjustments::{valid_output_name, Output};
 use crate::controls::{control_value, depth_controls, with_defaults, DEPTH};
+use crate::correction::{Corrections, Headphone};
 use crate::head_model::{HeadModel, Hrtf};
 use crate::metadata::{Entries, Listening};
 use crate::presets::{
@@ -297,6 +298,70 @@ pub fn use_automatic(
     remember(files, profiles, &now.key, &played, false)
 }
 
+/// Change the corrections of device `device`, or of the device in use when
+/// `None`, as `change` does. Returns the device's key.
+///
+/// # Errors
+///
+/// Those of [`in_use`] without `device`, and of `change`;
+/// [`Error::Refused`] for a device that is neither in use nor remembered,
+/// and for a correction left playing on a device in Som original, which
+/// plays none.
+pub fn correct(
+    files: &mut Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    device: Option<&str>,
+    change: impl FnOnce(&mut Corrections) -> Result<(), Error>,
+) -> Result<String, Error> {
+    let (key, now) = match device {
+        None => {
+            let now = in_use(files, profiles, runtime)?;
+            (now.key.clone(), Some(now))
+        }
+        Some(device) => {
+            let now = in_use(files, profiles, runtime).ok();
+            (device.to_string(), now.filter(|now| now.key == device))
+        }
+    };
+    let mut corrections = files
+        .adjustments
+        .get(&key)
+        .map(|entry| entry.corrections.clone())
+        .unwrap_or_default();
+    change(&mut corrections)?;
+    if let Some(now) = &now {
+        if corrections.channels().is_some() {
+            check_tunable(now, "no correction")?;
+        }
+        remember(files, profiles, &now.key, &now.profile, now.chosen)?;
+    }
+    if files.adjustments.get(&key).is_none() {
+        if corrections.is_empty() {
+            return Ok(key);
+        }
+        return Err(Error::Refused(format!(
+            "'{}' is neither the output in use nor one BigSound remembers; play sound \
+             through it and run this again",
+            crate::state::printable(&key)
+        )));
+    }
+    files.adjustments.correct(&key, corrections);
+    Ok(key)
+}
+
+/// The headphone correction `corrections` hold.
+///
+/// # Errors
+///
+/// [`Error::Refused`] when they hold none.
+pub fn headphone_of(corrections: &mut Corrections) -> Result<&mut Headphone, Error> {
+    corrections
+        .headphone
+        .as_mut()
+        .ok_or_else(|| Error::Refused("there is no headphone correction; import one first".into()))
+}
+
 /// Record what the person said of output `device`.
 ///
 /// # Errors
@@ -551,4 +616,91 @@ fn preset_text(profile: &Profile) -> Result<String, Error> {
             HeadModel::Bundled(_) => None,
         };
     preset_file(profile, sofa_file.as_deref()).map_err(|e| Error::Failed(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adjustments::Adjustments;
+    use crate::correction::{Filter, FilterKind};
+
+    const KEY: &str = "alsa_output.pci::analog-output-headphones";
+
+    fn headphone() -> Headphone {
+        Headphone {
+            name: "HD 600".into(),
+            preamp_db: -6.2,
+            filters: vec![Filter {
+                kind: FilterKind::LowShelf,
+                freq_hz: 105.0,
+                q: 0.7,
+                gain_db: 5.5,
+            }],
+            off: false,
+        }
+    }
+
+    fn runtime() -> Entries {
+        let listening =
+            serde_json::json!({ "key": KEY, "automatic": "Headphones", "graph": "chain" });
+        [(
+            crate::metadata::LISTENING.to_string(),
+            listening.to_string(),
+        )]
+        .into()
+    }
+
+    fn import(
+        files: &mut Files,
+        device: Option<&str>,
+        headphone: Option<Headphone>,
+    ) -> Result<String, Error> {
+        let profiles = crate::profiles::bundled_profiles();
+        correct(files, &profiles, Some(&runtime()), device, |corrections| {
+            corrections.headphone = headphone;
+            Ok(())
+        })
+    }
+
+    /// Importing on the device in use remembers it with the correction and
+    /// turns its profile's curve off; turned off or removed, the curve
+    /// plays again.
+    #[test]
+    fn correction_follows_the_device_in_use() {
+        let profiles = crate::profiles::bundled_profiles();
+        let runtime = runtime();
+        let empty = (true, Adjustments::default());
+        let mut files = Files::changed_to(empty.clone(), empty);
+        let low = |files: &Files| {
+            let now = in_use(files, &profiles, Some(&runtime)).unwrap();
+            now.profile.params["bigeq:low"]
+        };
+        assert_eq!(low(&files), -3.0);
+        assert_eq!(import(&mut files, None, Some(headphone())).unwrap(), KEY);
+        let entry = files.adjustments.get(KEY).unwrap();
+        assert_eq!(entry.corrections.headphone, Some(headphone()));
+        assert!(entry.changes.is_empty());
+        assert_eq!(low(&files), 0.0);
+        let switch = |files: &mut Files, on: bool| {
+            correct(files, &profiles, Some(&runtime), None, |corrections| {
+                headphone_of(corrections)?.off = !on;
+                Ok(())
+            })
+        };
+        switch(&mut files, false).unwrap();
+        assert_eq!(low(&files), -3.0);
+        switch(&mut files, true).unwrap();
+        assert_eq!(low(&files), 0.0);
+        import(&mut files, Some(KEY), None).unwrap();
+        assert!(files.adjustments.get(KEY).unwrap().corrections.is_empty());
+        assert_eq!(low(&files), -3.0);
+        assert!(matches!(switch(&mut files, true), Err(Error::Refused(_))));
+        // A device neither in use nor remembered has nothing to correct.
+        let other = import(&mut files, Some("bluez_output.AA"), Some(headphone()));
+        assert!(matches!(other, Err(Error::Refused(_))));
+        // Som original plays no correction.
+        apply_profile(&mut files, &profiles, Some(&runtime), ORIGINAL).unwrap();
+        let original = import(&mut files, None, Some(headphone()));
+        assert!(matches!(original, Err(Error::Refused(_))));
+    }
 }

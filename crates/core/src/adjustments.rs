@@ -404,6 +404,7 @@ mod tests {
                     q: 0.7,
                     gain_db: 5.5,
                 }],
+                off: false,
             }),
         }
     }

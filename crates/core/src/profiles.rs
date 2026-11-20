@@ -327,7 +327,7 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
 /// the device go over it.
 pub(crate) fn corrected_base(base: &Profile, corrections: &Corrections) -> Profile {
     let mut profile = base.clone();
-    if corrections.headphone.is_some() {
+    if corrections.headphone_playing().is_some() {
         for (name, _, control) in PARAMS {
             if name.starts_with("bigeq:") {
                 profile.params.insert((*name).to_string(), control.default);
@@ -601,6 +601,7 @@ mod tests {
                 name: "HD 600".into(),
                 preamp_db: -6.0,
                 filters: Vec::new(),
+                off: false,
             }),
         };
         let (corrected, _) = restore(&profiles, Some(&entry), headphones);

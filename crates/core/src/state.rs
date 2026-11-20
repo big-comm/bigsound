@@ -7,6 +7,7 @@
 
 use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
 use crate::controls::{depth, with_defaults, DEPTH};
+use crate::correction::Headphone;
 use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
     choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CANCELLER, CLEANING,
@@ -14,7 +15,7 @@ use crate::metadata::{
 };
 use crate::microphone_chains::{self, ChainView, SharedView};
 use crate::microphone_leveling::{self, Leveling};
-use crate::profiles::{changes_from, load_profiles, Profile, Target};
+use crate::profiles::{changes_from, corrected_base, load_profiles, Profile, Target};
 use crate::state_files::Files;
 use crate::{faults, heads, Error};
 use std::collections::{BTreeMap, HashMap};
@@ -158,8 +159,11 @@ pub struct State {
     /// The profile the device in use plays; BigSound without one. `original`
     /// is Som original: `parameters` are then neutral.
     pub profile: String,
-    /// Some controls or the head model differ from `profile`.
+    /// Some controls or the head model differ from `profile`, as a headphone
+    /// correction has it (see [`crate::profiles::corrected_base`]).
     pub profile_modified: bool,
+    /// The headphone correction of the device in use.
+    pub headphone: Option<Headphone>,
     /// The person chose `profile`; `false` while it plays what Automático
     /// picks.
     pub chosen: bool,
@@ -296,8 +300,15 @@ impl State {
         let profiles = &reading.profiles;
         let listening = reading.listening();
         let (profile, chosen) = profile_in_use(files, profiles, listening.as_ref())?;
+        let corrections = listening
+            .as_ref()
+            .and_then(|listening| files.adjustments.get(&listening.key))
+            .map(|entry| entry.corrections.clone())
+            .unwrap_or_default();
         let profile_modified = profiles.get(&profile.name).is_some_and(|base| {
-            !changes_from(&profile.params, base).is_empty() || profile.hrtf.model != base.hrtf.model
+            let base = corrected_base(base, &corrections);
+            !changes_from(&profile.params, &base).is_empty()
+                || profile.hrtf.model != base.hrtf.model
         });
         let mut parameters = profile.params.clone();
         parameters.insert(DEPTH.to_string(), depth(&parameters));
@@ -331,6 +342,7 @@ impl State {
                 .and_then(|runtime| Hosted::told(runtime, CLEANING)),
             profile: profile.name.clone(),
             profile_modified,
+            headphone: corrections.headphone,
             chosen,
             profiles: names,
             user_profiles: presets,

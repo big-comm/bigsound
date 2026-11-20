@@ -19,6 +19,7 @@ use crate::targets::ORIGINAL;
 use crate::{show_error, tr};
 use bigsound_audio::{AudioCommand, Graph};
 use bigsound_core::change;
+use bigsound_core::equalizer_apo;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
@@ -85,6 +86,20 @@ pub enum Command {
     /// microphone, by its `node.name`, between two volumes in percent, or
     /// keeps its volume still (see [`microphone_leveling::set_range`]).
     LevelRange(String, Option<(u32, u32)>),
+    /// A change of the corrections of the output in use.
+    Correct(Correction),
+}
+
+/// A change of the corrections of the output in use (see
+/// [`change::correct`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Correction {
+    /// Play the Equalizer APO file at the path, read off the main loop.
+    Import(PathBuf),
+    /// Play the headphone correction kept, or keep it without playing it.
+    Play(bool),
+    /// Forget the headphone correction.
+    Remove,
 }
 
 impl Command {
@@ -280,6 +295,25 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
         Command::ChainDefault(key) => microphone_chains::reset(&key),
         Command::LevelRange(microphone, range) => {
             microphone_leveling::set_range(&microphone, range)
+        }
+        Command::Correct(correction) => {
+            // The file is read before the change, which holds the files' lock.
+            let imported = match &correction {
+                Correction::Import(path) => Some(equalizer_apo::read(path)?),
+                _ => None,
+            };
+            sound
+                .change(|files, profiles, runtime| {
+                    change::correct(files, profiles, runtime, None, |corrections| {
+                        match correction {
+                            Correction::Import(_) => corrections.headphone = imported,
+                            Correction::Play(on) => change::headphone_of(corrections)?.off = !on,
+                            Correction::Remove => corrections.headphone = None,
+                        }
+                        Ok(())
+                    })
+                })
+                .map(drop)
         }
     }
 }
