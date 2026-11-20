@@ -1583,11 +1583,11 @@ msgstr "Filtros deste microfone"
 msgid "Filters of {device}"
 msgstr "Filtros de {device}"
 
-msgid "Follow the Microphone app's settings again"
-msgstr "Seguir de novo os ajustes do app Microfone"
+msgid "Follow the filters of every microphone again"
+msgstr "Seguir de novo os filtros de todos os microfones"
 
-msgid "Follows the Microphone app's settings"
-msgstr "Segue os ajustes do app Microfone"
+msgid "Follows the filters of every microphone"
+msgstr "Segue os filtros de todos os microfones"
 
 msgid "This microphone's own settings"
 msgstr "Ajustes próprios deste microfone"

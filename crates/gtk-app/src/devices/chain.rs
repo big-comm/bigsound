@@ -115,7 +115,7 @@ impl Heading {
         let default = gtk::Button::builder()
             .label(tr("Back to default"))
             .valign(gtk::Align::Center)
-            .tooltip_text(tr("Follow the Microphone app's settings again"))
+            .tooltip_text(tr("Follow the filters of every microphone again"))
             .build();
         state.add_suffix(&default);
         let (live_row, live) = note_row();
@@ -388,7 +388,7 @@ impl Chain {
             }
             (Some(_), None, None) => tr("Reading the settings"),
             (Some(_), Some(view), None) if view.own => tr("This microphone's own settings"),
-            (Some(_), Some(_), None) => tr("Follows the Microphone app's settings"),
+            (Some(_), Some(_), None) => tr("Follows the filters of every microphone"),
         };
         heading.state.set_subtitle(&subtitle);
         heading

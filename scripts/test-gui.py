@@ -603,7 +603,7 @@ def microphone_chain(gui, work):
                    'the microphone told')
     view('input-view')
     press('Mais ajustes de Microfone interno', 'toggle button')
-    wait_for(lambda: accessible('Segue os ajustes do app Microfone', 'label'), 'following the app')
+    wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app')
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
     click(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
@@ -625,7 +625,7 @@ def microphone_chain(gui, work):
 
     with eis_input().Keyboard() as keys:
         press('Voltar ao padrão de Microfone interno', 'button')
-        wait_for(lambda: accessible('Segue os ajustes do app Microfone', 'label'), 'following the app again')
+        wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app again')
         assert kept() == set() and entry() is None, (kept(), entry())
         reached = focused_controls(keys, 40)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
