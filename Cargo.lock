@@ -273,6 +273,7 @@ dependencies = [
  "flume",
  "log",
  "pipewire",
+ "rustfft",
  "serde_json",
 ]
 

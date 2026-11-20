@@ -15,13 +15,16 @@
 
 // allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use pipewire as pw;
 use pw::spa;
 
 use crate::graph::GlobalId;
+use crate::spectrum::Spectrum;
 
 /// How often a level is worth sending up.
 ///
@@ -41,14 +44,23 @@ struct Tap {
     peak: f32,
     sent_at: Instant,
     levels: flume::Sender<crate::AudioEvent>,
+    /// The spectrum of what the tap hears, for the one tap asked for it.
+    spectrum: Option<Box<Spectrum>>,
+    /// The rate the stream runs at, which its format listener keeps.
+    rate: Arc<AtomicU32>,
 }
 
 /// One live tap, dropped to stop metering.
 pub(crate) struct Meter {
-    // The listener before the stream: its hook points into it. `StreamRc`
+    /// Whether the tap tells its spectrum too.
+    analyzes: bool,
+    // The listeners before the stream: their hooks point into it. `StreamRc`
     // rather than the borrowed box, because a tap outlives the call that
     // started it and shares the connection's core.
     _listener: pw::stream::StreamListener<Tap>,
+    // A listener of its own, so the main thread's format callback never
+    // touches what the realtime thread holds.
+    _format: pw::stream::StreamListener<()>,
     _stream: pw::stream::StreamRc,
 }
 
@@ -57,28 +69,44 @@ impl Meter {
     ///
     /// `of_a_sink` says which end to take: an output is metered on what it is
     /// playing, which is its monitor, and an input on what it is hearing.
+    /// `analyzes` has it tell the spectrum of what it hears too.
     ///
     /// # Errors
     /// PipeWire's own words if the stream cannot be created or connected.
     pub(crate) fn open(
         core: &pw::core::CoreRc,
         identity: crate::Identity,
-        node: GlobalId,
-        target: &str,
-        of_a_sink: bool,
+        (node, target): (GlobalId, &str),
+        (of_a_sink, analyzes): (bool, bool),
         levels: flume::Sender<crate::AudioEvent>,
     ) -> Result<Self, pw::Error> {
         let props = tap_properties(identity, target, of_a_sink);
         let stream = pw::stream::StreamRc::new(core.clone(), identity.meter_name, props)?;
 
+        let rate = Arc::new(AtomicU32::new(0));
         let listener = stream
             .add_local_listener_with_user_data(Tap {
                 node,
                 peak: 0.0,
                 sent_at: Instant::now(),
                 levels,
+                spectrum: analyzes.then(|| Box::new(Spectrum::new())),
+                rate: rate.clone(),
             })
             .process(|stream, tap| tap.take_level(stream))
+            .register()?;
+        let format = stream
+            .add_local_listener::<()>()
+            .param_changed(move |_, (), id, param| {
+                if id == spa::param::ParamType::Format.as_raw()
+                    && let Some(param) = param
+                {
+                    let mut info = spa::param::audio::AudioInfoRaw::new();
+                    if info.parse(param).is_ok() {
+                        rate.store(info.rate(), Ordering::Relaxed);
+                    }
+                }
+            })
             .register()?;
 
         let bytes = f32_format()?;
@@ -95,22 +123,31 @@ impl Meter {
         )?;
 
         Ok(Self {
+            analyzes,
             _listener: listener,
+            _format: format,
             _stream: stream,
         })
     }
 }
 
 impl Tap {
-    /// One quantum, on the realtime thread: track the peak, and send it up at
-    /// most every [`AT_MOST`].
+    /// One quantum, on the realtime thread: track the peak and feed the
+    /// spectrum, and send them up at most every [`AT_MOST`].
     fn take_level(&mut self, stream: &pw::stream::Stream) {
         let Some(mut buffer) = stream.dequeue_buffer() else {
             return;
         };
         for data in buffer.datas_mut() {
-            let Some(bytes) = data.data() else { continue };
+            let chunk = data.chunk();
+            let (offset, size, stride) = (chunk.offset(), chunk.size(), chunk.stride());
+            let Some(bytes) = data.data().and_then(|bytes| written(bytes, offset, size)) else {
+                continue;
+            };
             self.peak = self.peak.max(loudest(bytes));
+            if let Some(spectrum) = self.spectrum.as_mut() {
+                spectrum.push(bytes, usize::try_from(stride / 4).unwrap_or(1));
+            }
         }
         if self.sent_at.elapsed() < AT_MOST {
             return;
@@ -123,6 +160,13 @@ impl Tap {
             node: self.node,
             peak,
         });
+        if let Some(spectrum) = self.spectrum.as_mut() {
+            let bands = spectrum.bands(self.rate.load(Ordering::Relaxed));
+            let _ = self.levels.try_send(crate::AudioEvent::Spectrum {
+                node: self.node,
+                bands,
+            });
+        }
     }
 }
 
@@ -204,6 +248,15 @@ fn f32_format() -> Result<Vec<u8>, pw::Error> {
     Ok(bytes)
 }
 
+/// The bytes of a buffer the chunk says were written: `size` from `offset`,
+/// within the buffer. A buffer is as large as it can be, and past the chunk
+/// it holds whatever an older quantum left.
+fn written(bytes: &[u8], offset: u32, size: u32) -> Option<&[u8]> {
+    let start = usize::try_from(offset).ok()?;
+    let end = start.checked_add(usize::try_from(size).ok()?)?;
+    bytes.get(start..end.min(bytes.len()))
+}
+
 /// The loudest sample in a buffer of 32-bit floats.
 ///
 /// Bytes rather than samples because that is what the buffer is; a tail that is
@@ -277,6 +330,10 @@ impl ClipMarks {
 #[derive(Default)]
 pub(crate) struct Meters {
     open: RefCell<Vec<(GlobalId, Meter)>>,
+    /// The nodes asked for last, kept for a change of `spectrum`.
+    wanted: RefCell<Vec<(GlobalId, bool)>>,
+    /// The node whose tap tells its spectrum too.
+    spectrum: Cell<Option<GlobalId>>,
 }
 
 impl Meters {
@@ -295,8 +352,12 @@ impl Meters {
         wanted: &[(GlobalId, bool)],
         levels: &flume::Sender<crate::AudioEvent>,
     ) {
+        self.wanted.replace(wanted.to_vec());
+        let spectrum = self.spectrum.get();
         let mut open = self.open.borrow_mut();
-        open.retain(|(node, _)| wanted.iter().any(|(id, _)| id == node));
+        open.retain(|(node, meter)| {
+            wanted.iter().any(|(id, _)| id == node) && meter.analyzes == (spectrum == Some(*node))
+        });
         for (node, of_a_sink) in wanted {
             if open.iter().any(|(id, _)| id == node) {
                 continue;
@@ -317,10 +378,34 @@ impl Meters {
             }) else {
                 continue;
             };
-            match Meter::open(core, identity, *node, &target, *of_a_sink, levels.clone()) {
+            let analyzes = spectrum == Some(*node);
+            match Meter::open(
+                core,
+                identity,
+                (*node, &target),
+                (*of_a_sink, analyzes),
+                levels.clone(),
+            ) {
                 Ok(meter) => open.push((*node, meter)),
                 Err(error) => log::info!("audio: no meter for {target}: {error}"),
             }
+        }
+    }
+
+    /// Have the tap of `node` tell its spectrum too, and no other; the tap
+    /// opens again with or without it. A node not metered gets none until
+    /// it is.
+    pub(crate) fn analyze(
+        &self,
+        core: &pw::core::CoreRc,
+        identity: crate::Identity,
+        graph: &crate::Graph,
+        node: Option<GlobalId>,
+        levels: &flume::Sender<crate::AudioEvent>,
+    ) {
+        if self.spectrum.replace(node) != node {
+            let wanted = self.wanted.borrow().clone();
+            self.keep(core, identity, graph, &wanted, levels);
         }
     }
 
@@ -328,6 +413,7 @@ impl Meters {
     /// closing.
     pub(crate) fn clear(&self) {
         self.open.borrow_mut().clear();
+        self.wanted.borrow_mut().clear();
     }
 }
 

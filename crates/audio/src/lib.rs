@@ -42,6 +42,7 @@
 //! - `pod`: the SPA pod shapes every param is written in and read from;
 //! - `meter`: level taps, only while somebody looks, and the marks of a
 //!   level that reached full scale;
+//! - `spectrum`: the bands of what one tap hears;
 //! - `named_metadata`: one metadata object read whole, on a connection of
 //!   its own;
 //! - `tone`: the test tones that find which speaker is which, and whether
@@ -60,6 +61,7 @@ mod pod;
 mod profile;
 mod route;
 mod runtime;
+mod spectrum;
 mod tone;
 #[cfg(test)]
 mod xorshift;
@@ -80,6 +82,10 @@ pub use named_metadata::read_metadata;
 pub use profile::Profile;
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
+pub use spectrum::{
+    BANDS as SPECTRUM_BANDS, FLOOR_DB as SPECTRUM_FLOOR_DB, HIGH_HZ as SPECTRUM_HIGH_HZ,
+    LOW_HZ as SPECTRUM_LOW_HZ, band_hz as spectrum_band_hz,
+};
 pub use tone::TEST_TONE_NODE;
 
 use std::thread::JoinHandle;
@@ -213,7 +219,7 @@ pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Gr
             // A one-shot read asked for no meters, so this is somebody else's
             // level arriving on a shared channel; it says nothing about whether
             // the graph has settled.
-            Ok(AudioEvent::Level { .. }) => {}
+            Ok(AudioEvent::Level { .. } | AudioEvent::Spectrum { .. }) => {}
             // Nobody asked for one on this connection.
             Ok(AudioEvent::RoundtripDone) => {}
             // Quiet for `SETTLED` with something in hand: the burst is over.

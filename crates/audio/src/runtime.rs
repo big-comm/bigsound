@@ -59,6 +59,16 @@ pub enum AudioEvent {
         /// same number.
         peak: f32,
     },
+    /// The spectrum of the node a [`AudioCommand::WatchSpectrum`] named, at
+    /// the pace of its [`AudioEvent::Level`].
+    Spectrum {
+        /// The node being metered.
+        node: GlobalId,
+        /// Each band's loudest bin in dBFS, from the lowest band up (see
+        /// [`crate::spectrum_band_hz`]), never under
+        /// [`crate::SPECTRUM_FLOOR_DB`].
+        bands: [f32; crate::SPECTRUM_BANDS],
+    },
     /// The roundtrip a [`AudioCommand::Roundtrip`] asked for is over: the
     /// last [`AudioEvent::Graph`] sent holds everything the server had said
     /// by then.
@@ -136,6 +146,15 @@ pub enum AudioCommand {
         /// The node, and whether it is an output (metered on what it plays)
         /// rather than an input (metered on what it hears).
         nodes: Vec<(GlobalId, bool)>,
+    },
+    /// Have the level tap of `node` tell its spectrum too
+    /// ([`AudioEvent::Spectrum`]), and no other tap; `None` stops it. The
+    /// node needs a tap of [`AudioCommand::WatchLevels`] as well, and the
+    /// spectrum lasts as long as that tap: the work runs on the tap's
+    /// realtime thread, so it is asked for only while somebody looks.
+    WatchSpectrum {
+        /// The metered node, or `None` for no spectrum.
+        node: Option<GlobalId>,
     },
     /// Send the sound out of one socket of one card.
     ///
