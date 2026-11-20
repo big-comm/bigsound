@@ -66,13 +66,7 @@ fn settings_dump_returns_pretty_json() {
     assert!(text.starts_with('{'));
     assert!(text.contains('\n'));
     // Field names from the typed model.
-    for k in [
-        "noise_reduction",
-        "gate",
-        "compressor",
-        "hpf",
-        "output_filter",
-    ] {
+    for k in ["noise_reduction", "compressor", "output_filter"] {
         assert!(text.contains(k), "settings dump missing `{k}`:\n{text}");
     }
 }
@@ -154,6 +148,31 @@ fn output_loader_commands_are_gone() {
     ] {
         assert!(!run(&[command], dir.path()).status.success(), "{command}");
     }
+}
+
+/// The high-pass and the volume gate left the microphone: their keys are
+/// unknown to `set` and `microphone set`, which change nothing.
+#[test]
+fn removed_filter_keys_refused() {
+    let dir = tempdir().unwrap();
+    for key in ["hpf", "gate", "gate-intensity"] {
+        for args in [
+            vec!["set", key, "on"],
+            vec!["microphone", "set", "mic0", key, "on"],
+        ] {
+            let out = run(&args, dir.path());
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                !out.status.success() && stderr.contains(&format!("unknown key `{key}`")),
+                "{args:?}: {stderr}"
+            );
+        }
+    }
+    assert!(
+        !dir.path()
+            .join("biglinux-microphone/settings.json")
+            .exists()
+    );
 }
 
 #[test]

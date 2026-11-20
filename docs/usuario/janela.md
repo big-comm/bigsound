@@ -346,11 +346,9 @@ quantos têm filtros próprios.
   ligado; **Desligado** o desliga. Embaixo, uma linha diz o que ele faz
   agora, como "Funcionando: o microfone pode ouvir os alto-falantes" ou
   "Desligado com fones".
-- **Mais filtros** reúne a **Porta de ruído**, que silencia o microfone
-  entre as palavras, com a intensidade dela; o **Filtro passa-altas**, que
-  corta ronco e zumbido abaixo da voz; o **Compressor**, que iguala a fala
-  alta e a baixa, com a intensidade dele; e o **Equalizador**, com as
-  **Faixas do equalizador**.
+- **Mais filtros** reúne o **Compressor**, que iguala a fala alta e a
+  baixa, com a intensidade dele, e o **Equalizador**, com as **Faixas do
+  equalizador**.
 
 ### O ⌄ de cada microfone
 

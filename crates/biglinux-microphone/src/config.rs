@@ -36,12 +36,11 @@ use serde::{Deserialize, Serialize};
 use std::fs::read_to_string;
 
 pub use audio::{
-    CALIBRATION_TARGET_DBFS, DeviceCalibration, GATE_INTENSITY_DEFAULT, GATE_INTENSITY_MAX,
-    GateConfig, HPF_FREQUENCY_DEFAULT, HpfConfig, MicCalibrationConfig, MonitorConfig, NoiseModel,
-    NoiseReductionConfig, SILENCE_ANCHOR_HZ, SILENCE_ANCHOR_PORTS, SILENCE_ANCHOR_SENTINEL,
-    SILENCE_ANCHORS, SILENCE_DEPTH_DEFAULT, SILENCE_DEPTH_MAX, StereoConfig, StereoMode,
-    VOICE_GATE_DEPTH_MAX, VOICE_LEVEL_MARGIN_DB, VOICE_SENSITIVITY_MAX, VOICE_TILT_MARGIN_DB,
-    VoiceEvidence, VoiceProfile,
+    CALIBRATION_TARGET_DBFS, DeviceCalibration, GateConfig, HpfConfig, MicCalibrationConfig,
+    MonitorConfig, NoiseModel, NoiseReductionConfig, SILENCE_ANCHOR_HZ, SILENCE_ANCHOR_PORTS,
+    SILENCE_ANCHOR_SENTINEL, SILENCE_ANCHORS, SILENCE_DEPTH_DEFAULT, SILENCE_DEPTH_MAX,
+    StereoConfig, StereoMode, VOICE_GATE_DEPTH_MAX, VOICE_LEVEL_MARGIN_DB, VOICE_SENSITIVITY_MAX,
+    VOICE_TILT_MARGIN_DB, VoiceEvidence, VoiceProfile,
 };
 pub use echo_cancel::{EchoCancelConfig, EchoMode};
 pub use equalizer::{
@@ -65,8 +64,14 @@ pub struct AppSettings {
     /// Temporary master bypass; individual effect preferences are retained.
     pub mic_bypass: bool,
     pub noise_reduction: NoiseReductionConfig,
+    /// The graph's volume gate, which only the Voz filter's rendering sets
+    /// (see [`crate::pipeline::voice_filter`]): never saved nor read, so the
+    /// microphone's stays open.
+    #[serde(skip)]
     pub gate: GateConfig,
     pub compressor: CompressorConfig,
+    /// The graph's high-pass, as [`Self::gate`]: the microphone's stays off.
+    #[serde(skip)]
     pub hpf: HpfConfig,
     pub stereo: StereoConfig,
     pub equalizer: EqualizerConfig,
@@ -251,9 +256,9 @@ mod tests {
         let path = dir.path().join("settings.json");
 
         let original = AppSettings {
-            gate: GateConfig {
-                intensity: 25,
-                ..GateConfig::default()
+            compressor: CompressorConfig {
+                enabled: true,
+                intensity: 0.25,
             },
             noise_reduction: NoiseReductionConfig {
                 strength: 0.8,
@@ -265,6 +270,35 @@ mod tests {
 
         let reloaded = AppSettings::load_from(&path);
         assert_eq!(reloaded, original);
+    }
+
+    /// A file saved while the microphone had a high-pass and a volume gate,
+    /// in its settings and in a scenario, reads as the same file without
+    /// them, and its graph leaves both open.
+    #[test]
+    fn retired_filters_load_and_drop() {
+        let dir = tempdir().unwrap();
+        let retired = r#""gate": {"enabled": true, "intensity": 40},
+            "hpf": {"enabled": true, "frequency": 120.0},"#;
+        let file = |sections: &str| {
+            format!(
+                r#"{{{sections} "compressor": {{"enabled": true, "intensity": 0.5}},
+                "profiles": {{"active": "live", "profiles": {{"live": {{
+                    "label": "Live", "audio": {{{sections} "mic_bypass": false}}}}}}}}}}"#
+            )
+        };
+        let load = |name: &str, text: String| {
+            let path = dir.path().join(name);
+            atomic_write_private(&path, text.as_bytes()).unwrap();
+            AppSettings::load_from_strict(&path).unwrap()
+        };
+        let saved = load("saved.json", file(retired));
+        assert_eq!(saved, load("without.json", file("")));
+        assert!(saved.compressor.enabled);
+        assert!(saved.profiles.profiles.contains_key("live"));
+        let params = crate::pipeline::capture::params(&saved);
+        assert_eq!(params["hpf:Freq"], 5.0);
+        assert_eq!(params["gate:Open Threshold"], 0.0);
     }
 
     #[test]

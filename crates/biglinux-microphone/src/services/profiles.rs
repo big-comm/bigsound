@@ -91,9 +91,7 @@ pub fn save(label: &str) -> Result<String, String> {
         audio: ProfileAudio {
             mic_bypass: settings.mic_bypass,
             noise_reduction: settings.noise_reduction.clone(),
-            gate: settings.gate,
             compressor: settings.compressor,
-            hpf: settings.hpf.clone(),
             stereo: settings.stereo.clone(),
             equalizer: settings.equalizer.clone(),
             echo_cancel: settings.echo_cancel.clone(),
@@ -140,9 +138,7 @@ pub fn apply(name: &str) -> Result<Applied, String> {
     let audio = profile.audio.clone();
     settings.mic_bypass = audio.mic_bypass;
     settings.noise_reduction = audio.noise_reduction;
-    settings.gate = audio.gate;
     settings.compressor = audio.compressor;
-    settings.hpf = audio.hpf;
     settings.stereo = audio.stereo;
     settings.equalizer = audio.equalizer;
     settings.echo_cancel = audio.echo_cancel;

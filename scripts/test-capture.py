@@ -704,10 +704,10 @@ def check_lock_order(s):
     with open(lock, 'a+') as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         start = time.monotonic()
-        writer = subprocess.Popen([str(s.target / 'biglinux-microphone-cli'), 'set', 'gate', 'on'], env=s.env,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        wait_for(lambda: json.loads(settings.read_text()).get('gate', {}).get('enabled') is True, 'the gate saved',
-                 transient=(FileNotFoundError, ValueError))
+        writer = subprocess.Popen([str(s.target / 'biglinux-microphone-cli'), 'set', 'compressor', 'on'],
+                                  env=s.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        wait_for(lambda: json.loads(settings.read_text()).get('compressor', {}).get('enabled') is True,
+                 'the compressor saved', transient=(FileNotFoundError, ValueError))
         wait_for(lambda: try_lock(settings.with_suffix('.lock')), 'the settings lock released while waiting')
         assert writer.poll() is None, 'the writer no longer waits for BigSound\'s lock'
         _, err = writer.communicate(timeout=30)
@@ -716,9 +716,9 @@ def check_lock_order(s):
     assert writer.returncode != 0 and 'is locked' in err and 'settings are saved' in err, err
     assert elapsed < 15, elapsed
     assert every_entry(s) == before, every_entry(s)
-    microphone_cli(s, 'set', 'gate', 'on')
-    wait_for(lambda: every_entry(s)['params']['gate:Open Threshold'] > 0, 'the gate published by the next write')
-    microphone_cli(s, 'set', 'gate', 'off')
+    microphone_cli(s, 'set', 'compressor', 'on')
+    wait_for(lambda: every_entry(s)['params']['bigloud:amount'] > 0, 'the compressor published by the next write')
+    microphone_cli(s, 'set', 'compressor', 'off')
     microphone_cli(s, 'set', 'mic-intensity', '100')
 
 
@@ -977,23 +977,23 @@ def check_dragged_chain(s):
 def check_socket_chain(s):
     """A chain of the card's internal microphone: switching to the jack
     plays the app's settings, and back the internal one's."""
-    gate = 'gate:Open Threshold'
-    chain_cli(s, 'set', INTERNAL, 'gate', 'on', 'gate-intensity', '100')
-    wait_for(lambda: s.controls(CARD_MIC).get(gate, 0) > 0, 'the gate of the internal microphone')
+    amount = 'bigloud:amount'
+    chain_cli(s, 'set', INTERNAL, 'compressor', 'on', 'compressor-intensity', '100')
+    wait_for(lambda: s.controls(CARD_MIC).get(amount, 0) > 0, 'the compressor of the internal microphone')
     s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-mic')
-    wait_for(lambda: s.controls(CARD_MIC).get(gate) == 0, "the app's settings on the jack")
+    wait_for(lambda: s.controls(CARD_MIC).get(amount) == 0, "the app's settings on the jack")
     shown = json.loads(chain_cli(s, 'show', INTERNAL, JACK))
     assert shown[INTERNAL]['own'] and not shown[JACK]['own'], shown
     s.run('pactl', 'set-source-port', CARD_MIC, 'analog-input-internal-mic')
-    wait_for(lambda: s.controls(CARD_MIC).get(gate, 0) > 0, 'the internal microphone\'s gate again')
-    print('Socket: the internal microphone keeps its own gate across a switch to the jack and back')
+    wait_for(lambda: s.controls(CARD_MIC).get(amount, 0) > 0, 'the internal microphone\'s compressor again')
+    print('Socket: the internal microphone keeps its own compressor across a switch to the jack and back')
 
 
 def check_sync_renders_chains(s):
     """WirePlumber's state lost: bigsound sync renders every kept chain
     again, the same entries as before."""
     chain_cli(s, 'set', MONO_MIC, 'model', 'dpdfnet')
-    chain_cli(s, 'set', INTERNAL, 'hpf', 'on')
+    chain_cli(s, 'set', INTERNAL, 'compressor', 'on')
     before = {key: own_entry(s, key) for key in own_entries(s)}
     assert set(before) == {MONO_MIC, INTERNAL}, before
     wireplumber = next(p for p in s.children if p.args == ['wireplumber'] and p.poll() is None)

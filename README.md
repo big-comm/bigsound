@@ -116,7 +116,7 @@ Os guias descrevem cada parte em detalhe:
 ## Microfone
 
 O filtro de ruído do microfone limpa a voz antes que qualquer programa a
-grave: redução de ruído por IA, cancelamento de eco, porta de ruído,
+grave: redução de ruído por IA, cancelamento de eco, detector de voz,
 equalizador e compressor. Ele também fornece o filtro de saída que o **Voz**
 usa.
 
