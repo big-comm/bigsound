@@ -3,13 +3,13 @@
 //! follows, with the noise model's voice gate, ready-made sounds of the
 //! voice, echo cancellation, and how many microphones follow them now.
 use super::chain::Chain;
-use crate::client::{drag_chain, send, Client, Command};
+use crate::client::{Client, Command, drag_chain, send};
 use crate::controls::{slider_row, switch_row, titled_row};
 use crate::{n, tr};
 use bigsound_core::metadata::Hosted;
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, SharedView, DFN3_RECOMMENDED, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS,
-    EQUALIZER_PRESET, SWITCH, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
+    ChainView, DFN3_RECOMMENDED, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
+    Owner, SWITCH, SharedView, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -139,7 +139,9 @@ impl VoiceGate {
         let level = gtk::Label::new(None);
         let detection_row = slider_row(
             &title,
-            &tr("Sensitive keeps quiet voices and lets more noise through; strict mutes more noise and may cut faint words."),
+            &tr(
+                "Sensitive keeps quiet voices and lets more noise through; strict mutes more noise and may cut faint words.",
+            ),
             &level,
             &detection,
             None,
@@ -193,6 +195,40 @@ fn toggle_group(toggles: [(&str, String); 3]) -> adw::ToggleGroup {
     group
 }
 
+/// The sound of the voice: its ready-made sounds and its row.
+fn voice_sound_row() -> (adw::ToggleGroup, adw::ActionRow) {
+    let sound = toggle_group([
+        (NATURAL, tr("Natural")),
+        (PODCAST, tr("Podcast")),
+        (CUSTOM, tr("Custom")),
+    ]);
+    // A subtitle beside the toggles would squeeze their words.
+    if let Some(custom) = sound.toggle_by_name(CUSTOM) {
+        custom.set_tooltip(&tr("Custom plays the equalizer bands of More filters"));
+    }
+    let row = choice_row(&tr("Voice sound"), &sound);
+    (sound, row)
+}
+
+/// The note shown while command-line DFN3 tunings replace the recommended
+/// ones, and its Back to default button.
+fn tuned_row() -> (adw::ActionRow, gtk::Button) {
+    let tuned = adw::ActionRow::builder()
+        .title(tr(
+            "Values set on the command line replace the recommended ones for DFN3.",
+        ))
+        .title_lines(0)
+        .activatable(false)
+        .visible(false)
+        .build();
+    let restore = gtk::Button::builder()
+        .label(tr("Back to default"))
+        .valign(gtk::Align::Center)
+        .build();
+    tuned.add_suffix(&restore);
+    (tuned, restore)
+}
+
 impl EveryMicrophone {
     pub(super) fn new(client: &Weak<Client>) -> Rc<Self> {
         let group = adw::PreferencesGroup::builder()
@@ -204,16 +240,7 @@ impl EveryMicrophone {
             &tr("Microphone filters"),
             &tr("Turns the filters of every microphone on or off, their own and echo cancellation included"),
         ));
-        let sound = toggle_group([
-            (NATURAL, tr("Natural")),
-            (PODCAST, tr("Podcast")),
-            (CUSTOM, tr("Custom")),
-        ]);
-        // A subtitle beside the toggles would squeeze their words.
-        if let Some(custom) = sound.toggle_by_name(CUSTOM) {
-            custom.set_tooltip(&tr("Custom plays the equalizer bands of More filters"));
-        }
-        let sound_row = choice_row(&tr("Voice sound"), &sound);
+        let (sound, sound_row) = voice_sound_row();
         let [automatic, always, off] = ECHO_MODES;
         let echo = toggle_group([
             (automatic, tr("Automatic")),
@@ -222,19 +249,7 @@ impl EveryMicrophone {
         ]);
         let (echo_row, outcome) = outcome_row(&echo);
         let voice_gate = VoiceGate::new();
-        let tuned = adw::ActionRow::builder()
-            .title(tr(
-                "Values set on the command line replace the recommended ones for DFN3.",
-            ))
-            .title_lines(0)
-            .activatable(false)
-            .visible(false)
-            .build();
-        let restore = gtk::Button::builder()
-            .label(tr("Back to default"))
-            .valign(gtk::Align::Center)
-            .build();
-        tuned.add_suffix(&restore);
+        let (tuned, restore) = tuned_row();
         let chain = Chain::of_every(
             client,
             &[
