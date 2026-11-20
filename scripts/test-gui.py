@@ -2353,6 +2353,39 @@ def plugin_faults(gui):
     return captures
 
 
+def fault_after_try_again(gui):
+    """A plugin that fails again after Tentar de novo, as the faults unit
+    tells it: `bigsound notify-faults` marks it from its fault file, the
+    banner names the module, Tentar de novo in the window removes the mark
+    and the chain loads again, and a second failure of the same plugin,
+    the first file still standing, is marked and named again. pw-dump's
+    bigsound-devices and BigSound's runtime metadata are the oracle."""
+    session = gui.session
+    gui.view('listen-view')
+    chain = wait_for(lambda: loaded_graph(gui), 'the speakers\' chain')
+    folder = session.runtime / 'bigsound/faults'
+    folder.mkdir(parents=True, exist_ok=True)
+    notifier = session.start([str(session.target / 'bigsound'), 'notify-faults'], 'notify-faults')
+    said = ('Proteção contra estouro falhou, então o dispositivo em uso toca sem o processamento do BigSound '
+            'até você tentar de novo.')
+    try:
+        for failure in (1, 2):
+            # A file of a process that runs, as the plugin's wrapper writes it.
+            (folder / f'{os.getpid()}-{failure}').write_text('big_loud', encoding='utf-8')
+            wait_for(lambda: session.metadata().get('listening', {}).get('fault') == 'big_loud',
+                     f'failure {failure} keeps the chain out')
+            wait_for(lambda: accessible(said, 'label'), f'the banner names the module after failure {failure}')
+            press('Tentar de novo', 'button')
+            wait_for(lambda: 'fault.big_loud' not in session.metadata('bigsound-devices')
+                     and loaded_graph(gui) == chain, f'the chain back after failure {failure}')
+    finally:
+        for file in folder.iterdir():
+            file.unlink()
+        notifier.terminate()
+        notifier.wait(timeout=5)
+    print('ok - the same plugin failing again after Tentar de novo is named again', flush=True)
+
+
 def check_captures(gui, captures, app, work):
     """Every capture a distinct PNG of the size asked for, the app alive,
     and nothing critical in the app's log."""
@@ -2397,6 +2430,7 @@ def main(args):
             captures += window_changes(gui, work)
             captures += refusal(gui, work)
             captures += plugin_faults(gui)
+            fault_after_try_again(gui)
             captures += sofa_in_window(gui, work)
             captures += mixer_pages(gui.run, gui.view, gui.shot)
             wheel_over_slider()
