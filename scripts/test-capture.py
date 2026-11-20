@@ -782,6 +782,24 @@ def check_dragged_every(s):
           'set kept the last, all or none')
 
 
+def check_every_preset(s):
+    """Podcast, as the window applies it, shapes every microphone's
+    equalizer with the engine's podcast curve (oracle: its bands in
+    config/equalizer.rs); Natural takes the equalizer out again."""
+    podcast = [5, 5, 10, 5, 0, 5, 10, 5, 0, -5]
+    result = microphone_cli(s, 'set', 'mic-eq-preset', 'podcast', 'mic-equalizer', 'on')
+    assert result.returncode == 0, result.stderr
+    wait_for(lambda: [s.controls(MONO_MIC).get(f'eq{n}:Gain') for n in range(1, 11)] == podcast,
+             'the podcast curve in the mono microphone')
+    shown = shown_every(s)['chain']
+    assert (shown['mic-equalizer'], shown['mic-eq-preset']) == (True, 'podcast'), shown
+    result = microphone_cli(s, 'set', 'mic-eq-preset', 'flat', 'mic-equalizer', 'off')
+    assert result.returncode == 0, result.stderr
+    wait_for(lambda: all(s.controls(MONO_MIC).get(f'eq{n}:Gain') == 0 for n in range(1, 11)),
+             'a flat equalizer in the mono microphone')
+    print('Preset: Podcast shapes every microphone with its curve, Natural takes it out')
+
+
 def own_entries(s):
     """The keys of the microphones with an entry of their own in the mirror."""
     return {key.removeprefix('capture.') for key in s.metadata(DEVICES) if key.startswith('capture.')}
@@ -1052,6 +1070,7 @@ def scenario(s):
     check_lock_order(s)
     check_own_chains(s)
     check_dragged_every(s)
+    check_every_preset(s)
     check_canceller(s)
     check_reference_physical(s)
     check_canceller_auto(s)

@@ -1661,3 +1661,12 @@ msgid "{count} microphone has filters of its own."
 msgid_plural "{count} microphones have filters of their own."
 msgstr[0] "{count} microfone tem filtros próprios."
 msgstr[1] "{count} microfones têm filtros próprios."
+
+msgid "Voice sound"
+msgstr "Som da voz"
+
+msgid "Custom plays the equalizer bands of More filters"
+msgstr "Personalizado usa as faixas do equalizador em Mais filtros"
+
+msgid "Podcast"
+msgstr "Podcast"

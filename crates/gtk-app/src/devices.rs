@@ -258,7 +258,7 @@ pub struct Devices {
     /// Entrada's headphone microphones kept off, under the inputs.
     microphones: Option<MicrophonesOff>,
     /// Entrada's "Filtros de todos os microfones".
-    every_microphone: Option<EveryMicrophone>,
+    every_microphone: Option<Rc<EveryMicrophone>>,
     audio: Weak<Audio>,
     /// Names a program in the reply of "Testar o som".
     pub(super) program_name: ProgramName,

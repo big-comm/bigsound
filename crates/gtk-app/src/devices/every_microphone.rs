@@ -1,37 +1,145 @@
 //! Entrada's "Filtros de todos os microfones": the microphone app's
-//! filters, which every microphone without filters of its own follows, and
-//! how many microphones follow them now.
+//! filters, which every microphone without filters of its own follows,
+//! with ready-made sounds of the voice, and how many microphones follow
+//! them now.
 use super::chain::Chain;
-use crate::client::Client;
+use crate::client::{send, Client, Command};
 use crate::tr;
+use bigsound_core::microphone_chains::{
+    ChainView, Owner, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
+};
 use bigsound_core::state::State;
+use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use std::cell::Cell;
 use std::rc::{Rc, Weak};
+
+/// The ready-made sounds of the voice the microphone app offers, by the
+/// equalizer preset each plays; [`CUSTOM`] plays the bands as set.
+const NATURAL: &str = "flat";
+const PODCAST: &str = "podcast";
+const CUSTOM: &str = "custom";
 
 pub(super) struct EveryMicrophone {
     pub(super) group: adw::PreferencesGroup,
+    sound: adw::ToggleGroup,
     chain: Rc<Chain>,
+    updating: Cell<bool>,
+    client: Weak<Client>,
+}
+
+/// An action row named `title`, `group` its suffix, named after it too.
+fn choice_row(title: &str, group: &adw::ToggleGroup) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .activatable(false)
+        .build();
+    group.set_valign(gtk::Align::Center);
+    group
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(title)]);
+    row.add_suffix(group);
+    row
+}
+
+/// A toggle group of `toggles`, each its name and label.
+fn toggle_group(toggles: [(&str, String); 3]) -> adw::ToggleGroup {
+    let group = adw::ToggleGroup::builder().css_classes(["small"]).build();
+    for (name, label) in toggles {
+        group.add(adw::Toggle::builder().name(name).label(label).build());
+    }
+    group
 }
 
 impl EveryMicrophone {
-    pub(super) fn new(client: &Weak<Client>) -> Self {
+    pub(super) fn new(client: &Weak<Client>) -> Rc<Self> {
         let group = adw::PreferencesGroup::builder()
             .title(tr("Filters of every microphone"))
             .build();
-        let chain = Chain::of_every(client, &[]);
+        let sound = toggle_group([
+            (NATURAL, tr("Natural")),
+            (PODCAST, tr("Podcast")),
+            (CUSTOM, tr("Custom")),
+        ]);
+        // A subtitle beside the toggles would squeeze their words.
+        if let Some(custom) = sound.toggle_by_name(CUSTOM) {
+            custom.set_tooltip(&tr("Custom plays the equalizer bands of More filters"));
+        }
+        let sound_row = choice_row(&tr("Voice sound"), &sound);
+        let chain = Chain::of_every(client, &[sound_row.upcast()]);
         for row in &chain.rows {
             group.add(row);
         }
         chain.connect();
-        EveryMicrophone { group, chain }
+        let shared = Rc::new(EveryMicrophone {
+            group,
+            sound,
+            chain,
+            updating: Cell::new(false),
+            client: client.clone(),
+        });
+        shared.connect();
+        shared
+    }
+
+    /// What the sound of the voice writes.
+    fn connect(self: &Rc<Self>) {
+        let shared = Rc::downgrade(self);
+        self.sound.connect_active_name_notify(move |sound| {
+            if let (Some(shared), Some(name)) = (shared.upgrade(), sound.active_name()) {
+                let sets = sound_sets(&name, shared.chain.gains());
+                shared.write(sound, sets);
+            }
+        });
+    }
+
+    fn write(&self, widget: &impl IsA<gtk::Widget>, sets: Vec<(&'static str, String)>) {
+        if !self.updating.get() {
+            send(&self.client, widget, Command::Chain(Owner::Every, sets));
+        }
     }
 
     /// Show the app's filters and who follows them, as `state` tells.
     pub(super) fn show(&self, state: &State) {
         self.group.set_description(Some(&description(state)));
-        self.chain
-            .show_view(state.shared.as_ref().map(|shared| &shared.chain));
+        let shared = state.shared.as_ref();
+        self.chain.show_view(shared.map(|shared| &shared.chain));
+        self.sound.set_sensitive(shared.is_some());
+        let Some(shared) = shared else {
+            return;
+        };
+        self.updating.set(true);
+        self.sound.set_active_name(Some(voice_sound(&shared.chain)));
+        self.updating.set(false);
+    }
+}
+
+/// The ready-made sound of the voice `chain` plays: Natural with the
+/// equalizer off or flat, Podcast with its curve, Custom with any other.
+fn voice_sound(chain: &ChainView) -> &'static str {
+    if !chain.mic_equalizer || chain.mic_eq_preset == NATURAL {
+        NATURAL
+    } else if chain.mic_eq_preset == PODCAST {
+        PODCAST
+    } else {
+        CUSTOM
+    }
+}
+
+/// What the sound `name` sets: its preset and the equalizer, or for
+/// Custom the bands now shown, `gains`, which keep the equalizer as it is.
+fn sound_sets(name: &str, gains: String) -> Vec<(&'static str, String)> {
+    match name {
+        NATURAL => vec![
+            (EQUALIZER_PRESET, NATURAL.to_owned()),
+            (EQUALIZER, "off".to_owned()),
+        ],
+        PODCAST => vec![
+            (EQUALIZER_PRESET, PODCAST.to_owned()),
+            (EQUALIZER, "on".to_owned()),
+        ],
+        _ => vec![(EQUALIZER_BANDS, gains), (EQUALIZER, "on".to_owned())],
     }
 }
 
@@ -131,5 +239,48 @@ mod tests {
         assert_eq!(description(&reading), "Reading the settings");
         reading.chains_error = Some("broken".into());
         assert_eq!(description(&reading), "Could not read the settings: broken");
+    }
+
+    /// Oracle: the microphone app's window, which shows Natural for an
+    /// equalizer off or flat and Custom for any preset it does not offer.
+    #[test]
+    fn voice_sound_reads_the_equalizer() {
+        let chain = |on: bool, preset: &str| ChainView {
+            mic_equalizer: on,
+            mic_eq_preset: preset.into(),
+            ..ChainView::default()
+        };
+        let rows = [
+            (false, "podcast", NATURAL),
+            (true, "flat", NATURAL),
+            (true, "podcast", PODCAST),
+            (true, "custom", CUSTOM),
+            (true, "warm", CUSTOM),
+        ];
+        for (on, preset, sound) in rows {
+            assert_eq!(voice_sound(&chain(on, preset)), sound, "{on} {preset}");
+        }
+    }
+
+    #[test]
+    fn sound_sets_name_preset_and_switch() {
+        assert_eq!(
+            sound_sets(PODCAST, String::new()),
+            [
+                (EQUALIZER_PRESET, "podcast".to_owned()),
+                (EQUALIZER, "on".to_owned())
+            ]
+        );
+        assert_eq!(
+            sound_sets(NATURAL, String::new()),
+            [
+                (EQUALIZER_PRESET, "flat".to_owned()),
+                (EQUALIZER, "off".to_owned())
+            ]
+        );
+        assert_eq!(
+            sound_sets(CUSTOM, "1,2".into())[0],
+            (EQUALIZER_BANDS, "1,2".to_owned())
+        );
     }
 }
