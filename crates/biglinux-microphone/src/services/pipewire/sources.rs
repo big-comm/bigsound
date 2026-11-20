@@ -6,7 +6,7 @@
 //! `pw-cli ls Node` (enumeration) and `wpctl` (default + volume).
 //!
 //! Our own virtual sources (`echo-cancel-source`, `output-biglinux*`,
-//! `pw-loopback`) are filtered out — selecting them would create a
+//! `pw-loopback`) are filtered out: selecting them would create a
 //! routing loop and they're not "the real microphone in use" the user
 //! is choosing from.
 
@@ -25,8 +25,8 @@ pub struct Source {
     /// A global ID can be recycled. Serial + core cookie identify its generation.
     pub object_serial: Option<String>,
     pub core_cookie: Option<u32>,
-    /// Stable internal identifier (`alsa_input.usb-…`). Used to match
-    /// the value of `default.audio.source` returned by `pw-metadata`.
+    /// Stable internal identifier (`alsa_input.usb-…`), the value
+    /// `default.audio.source` holds in `pw-metadata`.
     pub node_name: String,
     /// Human-friendly name (`AKG C44-USB Microphone …`). Falls back to
     /// `node_name` when no description is published.
@@ -52,7 +52,7 @@ impl Source {
 /// for staying open, and the microphone would never be released.
 pub(super) const CHAIN_NODES: [&str; 3] = [EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, METER_NODE_NAME];
 
-/// Dump the graph's links (`pw-link -l`). Empty on failure — callers treat an
+/// Dump the graph's links (`pw-link -l`). Empty on failure: callers treat an
 /// unreadable graph as "no consumer", which only ever errs toward doing less.
 #[must_use]
 pub fn link_dump() -> String {
@@ -97,7 +97,7 @@ pub fn has_capture_consumer(lines: &[&str]) -> bool {
     })
 }
 
-/// Enumerate every real `Audio/Source` node — i.e. hardware mics,
+/// Enumerate every real `Audio/Source` node, that is hardware mics,
 /// excluding our own virtual nodes and the pw-loopback bridge.
 pub fn list_sources() -> io::Result<Vec<Source>> {
     let stdout = pw_cli_ls_node()?;
@@ -123,7 +123,7 @@ pub fn default_source_name() -> Option<String> {
 }
 
 /// Promote `node_id` to the system default source. WirePlumber rules
-/// pick this up live — every app following `default.audio.source`
+/// pick this up live: every app following `default.audio.source`
 /// switches over without restart.
 pub fn set_default_source(node_id: u32) -> io::Result<()> {
     let output = BigSubprocessSpec::builder()
@@ -182,13 +182,7 @@ pub fn set_source_volume(node_id: u32, volume: f32) -> io::Result<()> {
     Ok(())
 }
 
-// ── Parsers ──────────────────────────────────────────────────────────
-
 /// The graph as `pw-cli ls Node` renders it.
-///
-/// Shared, because four callers had built this same spec by hand and none of
-/// the copies carried the reason below — so the next one had no reason not to
-/// reach for `std::process::Command`.
 ///
 /// `pw-cli ls Node` output can exceed 64 KiB on a busy graph; the shared spec
 /// drains stdout/stderr concurrently, avoiding the pipe-fill deadlock.
@@ -210,75 +204,61 @@ pub(crate) fn pw_cli_ls_node() -> io::Result<String> {
     Ok(output.stdout_lossy())
 }
 
-fn parse_sources(stdout: &str) -> Vec<Source> {
-    let mut out: Vec<Source> = Vec::new();
-    let mut id: Option<u32> = None;
-    let mut name: Option<String> = None;
-    let mut description: Option<String> = None;
-    let mut nick: Option<String> = None;
-    let mut media_class: Option<String> = None;
+/// The properties of one `pw-cli ls Node` entry read so far.
+#[derive(Default)]
+struct ListedNode {
+    id: Option<u32>,
+    name: Option<String>,
+    description: Option<String>,
+    nick: Option<String>,
+    media_class: Option<String>,
+}
 
-    let mut flush = |id: &mut Option<u32>,
-                     name: &mut Option<String>,
-                     description: &mut Option<String>,
-                     nick: &mut Option<String>,
-                     media_class: &mut Option<String>| {
-        let take_id = id.take();
-        let take_name = name.take();
-        let take_desc = description.take();
-        let take_nick = nick.take();
-        let take_class = media_class.take();
-        let (Some(node_id), Some(node_name), Some(class)) = (take_id, take_name, take_class) else {
-            return;
+impl ListedNode {
+    /// The real microphone this entry describes, if it is one.
+    fn into_source(self) -> Option<Source> {
+        let (Some(node_id), Some(node_name), Some(class)) = (self.id, self.name, self.media_class)
+        else {
+            return None;
         };
-        if class != "Audio/Source" {
-            return;
+        if class != "Audio/Source" || is_virtual_source(&node_name) {
+            return None;
         }
-        if is_virtual_source(&node_name) {
-            return;
-        }
-        let description = take_desc
-            .or(take_nick)
+        let description = self
+            .description
+            .or(self.nick)
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| node_name.clone());
-        out.push(Source {
+        Some(Source {
             node_id,
             object_serial: None,
             core_cookie: None,
             node_name,
             description,
-        });
-    };
+        })
+    }
+}
 
+fn parse_sources(stdout: &str) -> Vec<Source> {
+    let mut out = Vec::new();
+    let mut node = ListedNode::default();
     for line in stdout.lines() {
         let trimmed = line.trim_start();
         if let Some(rest) = trimmed.strip_prefix("id ") {
-            flush(
-                &mut id,
-                &mut name,
-                &mut description,
-                &mut nick,
-                &mut media_class,
-            );
+            out.extend(std::mem::take(&mut node).into_source());
             let token = rest.split(',').next().unwrap_or("").trim();
-            id = token.parse().ok();
+            node.id = token.parse().ok();
         } else if let Some(v) = property_value(trimmed, "node.name") {
-            name = Some(v);
+            node.name = Some(v);
         } else if let Some(v) = property_value(trimmed, "node.description") {
-            description = Some(v);
+            node.description = Some(v);
         } else if let Some(v) = property_value(trimmed, "node.nick") {
-            nick = Some(v);
+            node.nick = Some(v);
         } else if let Some(v) = property_value(trimmed, "media.class") {
-            media_class = Some(v);
+            node.media_class = Some(v);
         }
     }
-    flush(
-        &mut id,
-        &mut name,
-        &mut description,
-        &mut nick,
-        &mut media_class,
-    );
+    out.extend(node.into_source());
     out
 }
 
@@ -338,43 +318,11 @@ fn sources_from_graph(graph: &[serde_json::Value]) -> (Vec<Source>, Option<u32>)
     let cookie = if cores.next().is_none() { cookie } else { None };
     let refs: Vec<_> = graph.iter().collect();
     let default = crate::services::microphone::default_name(&refs, "default.audio.source");
-    let mut sources = Vec::new();
-    for node in graph
+    let sources: Vec<Source> = graph
         .iter()
         .filter(|o| o["type"] == "PipeWire:Interface:Node")
-    {
-        let props = &node["info"]["props"];
-        let Some(name) = props["node.name"].as_str().filter(|n| !n.is_empty()) else {
-            continue;
-        };
-        if props["media.class"] != "Audio/Source" || is_virtual_source(name) {
-            continue;
-        }
-        let Some(id) = node["id"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
-            continue;
-        };
-        let serial = props["object.serial"]
-            .as_u64()
-            .map(|n| n.to_string())
-            .or_else(|| {
-                props["object.serial"]
-                    .as_str()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .map(|n| n.to_string())
-            });
-        let description = props["node.description"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| props["node.nick"].as_str().filter(|s| !s.is_empty()))
-            .unwrap_or(name);
-        sources.push(Source {
-            node_id: id,
-            node_name: name.to_owned(),
-            description: description.to_owned(),
-            object_serial: serial,
-            core_cookie: cookie,
-        });
-    }
+        .filter_map(|node| graph_source(node, cookie))
+        .collect();
     let mut matches = sources
         .iter()
         .filter(|s| Some(s.node_name.as_str()) == default.as_deref());
@@ -385,6 +333,38 @@ fn sources_from_graph(graph: &[serde_json::Value]) -> (Vec<Source>, Option<u32>)
         None
     };
     (sources, default_id)
+}
+
+/// The real microphone a graph node describes, if it is one, from the core
+/// whose `cookie` it was read under.
+fn graph_source(node: &serde_json::Value, cookie: Option<u32>) -> Option<Source> {
+    let props = &node["info"]["props"];
+    let name = props["node.name"].as_str().filter(|n| !n.is_empty())?;
+    if props["media.class"] != "Audio/Source" || is_virtual_source(name) {
+        return None;
+    }
+    let id = node["id"].as_u64().and_then(|n| u32::try_from(n).ok())?;
+    let serial = props["object.serial"]
+        .as_u64()
+        .map(|n| n.to_string())
+        .or_else(|| {
+            props["object.serial"]
+                .as_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .map(|n| n.to_string())
+        });
+    let description = props["node.description"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| props["node.nick"].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or(name);
+    Some(Source {
+        node_id: id,
+        node_name: name.to_owned(),
+        description: description.to_owned(),
+        object_serial: serial,
+        core_cookie: cookie,
+    })
 }
 
 #[cfg(test)]
@@ -413,21 +393,21 @@ mod tests {
     }
 
     #[test]
-    fn parse_sources_keeps_only_real_audio_sources() {
+    fn listing_keeps_real_microphones() {
         let parsed = parse_sources(fixture());
         let names: Vec<_> = parsed.iter().map(|s| s.node_name.as_str()).collect();
         assert_eq!(names, ["alsa_input.lenovo", "alsa_input.usb-AKG"]);
     }
 
     #[test]
-    fn parse_sources_prefers_description_over_nick_over_name() {
+    fn listing_prefers_description_then_nick() {
         let parsed = parse_sources(fixture());
         assert_eq!(parsed[0].description, "Lenovo FHD Webcam Audio");
         assert_eq!(parsed[1].description, "AKG C44-USB Microphone");
     }
 
     #[test]
-    fn parse_sources_falls_back_to_nick_when_description_missing() {
+    fn listing_falls_back_to_nick() {
         let stdout = "\tid 5, type PipeWire:Interface:Node\n\
                       \t\tnode.name = \"alsa_input.x\"\n\
                       \t\tnode.nick = \"Webcam\"\n\
@@ -438,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_sources_falls_back_to_node_name_when_both_missing() {
+    fn listing_falls_back_to_node_name() {
         let stdout = "\tid 5, type PipeWire:Interface:Node\n\
                       \t\tnode.name = \"alsa_input.x\"\n\
                       \t\tmedia.class = \"Audio/Source\"\n";
@@ -447,14 +427,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_sources_skips_node_without_node_name() {
+    fn listing_skips_unnamed_node() {
         let stdout = "\tid 5, type PipeWire:Interface:Node\n\
                       \t\tmedia.class = \"Audio/Source\"\n";
         assert!(parse_sources(stdout).is_empty());
     }
 
     #[test]
-    fn parse_default_source_extracts_name_field() {
+    fn default_source_reads_name_field() {
         let stdout = "Found \"settings\" metadata 30\nupdate: id:0 \
                       key:'default.audio.source' value:'{ \"name\": \
                       \"alsa_input.usb-AKG\" }' type:'Spa:String:JSON'\n";
@@ -465,12 +445,12 @@ mod tests {
     }
 
     #[test]
-    fn parse_default_source_handles_missing_value() {
+    fn default_source_absent_without_value() {
         assert_eq!(parse_default_source("nothing here"), None);
     }
 
     #[test]
-    fn volume_rejects_non_finite_values_before_spawning() {
+    fn non_finite_volume_refused_before_spawning() {
         for volume in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert_eq!(
                 set_source_volume(0, volume).unwrap_err().kind(),
@@ -496,13 +476,13 @@ echo-cancel-capture:input_MONO
     }
 
     #[test]
-    fn a_wired_chain_with_nobody_recording_is_not_a_consumer() {
+    fn idle_chain_has_no_consumer() {
         assert!(!consumer(IDLE_GRAPH));
         assert!(!consumer(""));
     }
 
     #[test]
-    fn an_application_reading_the_chain_is_a_consumer() {
+    fn recording_application_is_consumer() {
         let dump = format!("{IDLE_GRAPH}\n{MICROPHONE_PORT}\n  |-> Firefox:input_FL");
         assert!(consumer(&dump));
         let dump = format!("{IDLE_GRAPH}\n{EC_SOURCE_NAME}:capture_MONO\n  |-> Firefox:input_FL");
@@ -510,7 +490,7 @@ echo-cancel-capture:input_MONO
     }
 
     #[test]
-    fn our_own_analyser_is_never_its_own_reason_to_keep_capturing() {
+    fn own_meter_never_counts_as_consumer() {
         // The AGC releases the microphone when nothing reads the chain. If its
         // meter counted as a reader, enabling it once would pin the mic awake
         // for the rest of the session.
@@ -519,7 +499,7 @@ echo-cancel-capture:input_MONO
     }
 
     #[test]
-    fn the_chain_feeding_itself_is_not_a_consumer() {
+    fn chain_feeding_itself_has_no_consumer() {
         let dump = format!("{MICROPHONE_PORT}\n  |-> {EC_CAPTURE_NODE_NAME}:input_MONO");
         assert!(!consumer(&dump));
     }
@@ -534,7 +514,7 @@ echo-cancel-capture:input_MONO
     }
 
     #[test]
-    fn source_snapshot_carries_generation_and_rejects_duplicate_names() {
+    fn snapshot_keeps_generation_refuses_duplicates() {
         let mut graph = graph_fixture();
         let (sources, default) = sources_from_graph(&graph);
         assert_eq!(default, Some(7));
@@ -551,7 +531,7 @@ echo-cancel-capture:input_MONO
     }
 
     #[test]
-    fn absent_generation_never_compares_as_the_same_source() {
+    fn absent_generation_never_same_source() {
         let mut graph = graph_fixture();
         graph[2]["info"]["props"]["object.serial"] = serde_json::Value::Null;
         let source = sources_from_graph(&graph).0.remove(0);
