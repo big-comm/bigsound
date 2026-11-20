@@ -519,6 +519,14 @@ full scale is read as a monitor, which Entrada does not meter; a unit test
 checks which strips take the mark, and `bigsound-audio`'s test checks the
 latch.
 
+In Saída, Tocar em mais de um lugar ao mesmo tempo… turns the radios into
+check boxes, the speakers checked, writes nothing yet and puts the focus on
+an output not in use; Space checks it, which writes both outputs to
+`device-controls.json`, links the player that follows the output in use to
+both in `pw-dump` and shows the sync line with Acertar a sincronia, whose
++40 ms reaches the file; Voltar a um lugar só brings the radio buttons
+back, the player on the speakers alone, and keeps the sync.
+
 On the mixer
 pages it acts through
 AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the

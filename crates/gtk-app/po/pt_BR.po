@@ -2470,3 +2470,27 @@ msgstr "O teste de audição parou"
 
 msgid "Adjusted to your hearing · up to {left} on the left, {right} on the right"
 msgstr "Ajustado à sua audição · até {left} à esquerda, {right} à direita"
+
+msgid "Play on more than one place at once…"
+msgstr "Tocar em mais de um lugar ao mesmo tempo…"
+
+msgid "Fix the sync"
+msgstr "Acertar a sincronia"
+
+msgid "Positive plays the other places later; negative plays the output in use later"
+msgstr "Positivo atrasa os outros lugares; negativo atrasa a saída em uso"
+
+msgid "Back to one place only"
+msgstr "Voltar a um lugar só"
+
+msgid "The sound may be a little out of sync between them; adjust it in Fix the sync"
+msgstr "O som pode ficar um pouco fora de sincronia entre eles; ajuste em Acertar a sincronia"
+
+msgid "Choose 2 places or more"
+msgstr "Escolha 2 ou mais lugares"
+
+msgid "Play on {device} too"
+msgstr "Tocar também em {device}"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"

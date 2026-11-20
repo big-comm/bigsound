@@ -15,6 +15,7 @@ mod leveling;
 mod listen_back;
 mod microphone_off;
 mod silent;
+mod together;
 
 use crate::audio::Audio;
 use crate::client::Client;
@@ -37,6 +38,7 @@ use silent::Notices;
 pub(crate) use silent::{silent_cards, Cause};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use together::Together;
 
 /// The BigLinux microphone app: voice detection, echo cancelling and the
 /// microphone test.
@@ -258,6 +260,8 @@ pub struct Devices {
     /// The group every radio joins, never shown: a lone device still draws
     /// a radio rather than a check box.
     radios: gtk::CheckButton,
+    /// Saída's "Tocar em mais de um lugar ao mesmo tempo…".
+    together: Option<Rc<Together>>,
     /// Entrada's "O som que toca, para gravação".
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
     /// Entrada's headphone microphones kept off, under the inputs.
@@ -298,6 +302,11 @@ impl Devices {
         let notices = Notices::new(kind, &Rc::downgrade(audio));
         page.add(&notices.group);
         page.add(&group);
+        // At the end of the outputs it chooses between.
+        let together = output.then(|| Together::new(client));
+        if let Some(together) = &together {
+            page.add(&together.group);
+        }
         // Under the microphones it covers, each of which can have its own.
         let every_microphone = (!output).then(|| EveryMicrophone::new(client));
         if let Some(every_microphone) = &every_microphone {
@@ -328,6 +337,7 @@ impl Devices {
             notices,
             handoff: Cell::new(None),
             radios: gtk::CheckButton::new(),
+            together,
             monitors,
             microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
             every_microphone,
@@ -338,6 +348,18 @@ impl Devices {
             marks: RefCell::default(),
             words: Cell::new(true),
         });
+        if let Some(together) = &devices.together {
+            let weak = Rc::downgrade(&devices);
+            together.connect_open(move || {
+                let Some(page) = weak.upgrade() else {
+                    return;
+                };
+                if let Some(audio) = page.audio.upgrade() {
+                    page.show(audio.graph().as_ref());
+                }
+                page.focus(silence::FOCUS_DEVICES);
+            });
+        }
         devices.show(audio.graph().as_ref());
         devices
     }
@@ -381,12 +403,23 @@ impl Devices {
         let mut marks = self.marks.borrow_mut();
         // A node id is reused once its node goes: no mark outlives it.
         marks.keep_only(&ids);
+        let choosing = self
+            .together
+            .as_ref()
+            .is_some_and(|together| together.choosing(&state));
+        let mut checked = 0;
         for (device, node) in self.devices.borrow().iter().zip(&nodes) {
             device.show(graph, node, in_use == Some(node.id), &state);
             if !device.clips() {
                 marks.reset(node.id);
             }
             device.show_clip(marks.is_marked(node.id));
+            let plays = in_use == Some(node.id) || state.multi_output.outputs.contains(&node.name);
+            checked += usize::from(plays);
+            device.show_together(choosing, plays, &naming(graph, node).name);
+        }
+        if let Some(together) = &self.together {
+            together.show(&state, nodes.len(), checked);
         }
         drop((state, marks));
         self.show_notices(graph);
@@ -493,7 +526,11 @@ impl Devices {
                 state.shared_error.clone(),
                 state.canceller.clone(),
                 (state.levels.clone(), state.levels_error.clone()),
-                (state.headphone.clone(), state.hearing.clone()),
+                (
+                    state.headphone.clone(),
+                    state.hearing.clone(),
+                    state.multi_output.clone(),
+                ),
             )
         };
         if shown(&self.state.borrow()) == shown(state) {
@@ -506,6 +543,35 @@ impl Devices {
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }
+    }
+
+    /// A check box of Saída toggled: play on every output checked, on the
+    /// output in use alone below two; an output in use unchecked hands its
+    /// place to the first checked.
+    fn together_toggled(&self, widget: &gtk::CheckButton) {
+        let devices = self.devices.borrow();
+        let checked: Vec<&Rc<Device>> = devices.iter().filter(|device| device.checked()).collect();
+        let in_use = devices.iter().find(|device| device.in_use());
+        if let (Some(in_use), Some(first)) = (in_use, checked.first()) {
+            if !in_use.checked() {
+                send(
+                    &self.audio,
+                    AudioCommand::SetDefaultSink {
+                        node: first.node.get(),
+                    },
+                );
+            }
+        }
+        let names = if checked.len() >= 2 {
+            checked.iter().map(|device| device.node_name()).collect()
+        } else {
+            Vec::new()
+        };
+        crate::client::send(
+            &self.client,
+            widget,
+            crate::client::Command::PlayTogether(names),
+        );
     }
 
     /// The nodes worth metering while this page shows: outputs something

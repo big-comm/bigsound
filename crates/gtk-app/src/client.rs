@@ -89,6 +89,12 @@ pub enum Command {
     LevelRange(String, Option<(u32, u32)>),
     /// A change of the corrections of the output in use.
     Correct(Correction),
+    /// Play on these outputs at once, by `node.name`; none plays on the
+    /// output in use alone (see [`change::play_together`]).
+    PlayTogether(Vec<String>),
+    /// Play the outputs besides the one in use this many ms later (see
+    /// [`change::set_sync`]).
+    Sync(i32),
 }
 
 /// A change of the corrections of the output in use (see
@@ -105,11 +111,15 @@ pub enum Correction {
     Hearing(Option<Hearing>),
 }
 
+/// The slider name of [`Command::Sync`], apart from every control's.
+const SYNC_SLIDER: &str = "multi-output sync";
+
 impl Command {
     /// What a later write of the same slider replaces.
     fn slider(&self) -> Option<&str> {
         match self {
             Command::Set(name, _) => Some(name),
+            Command::Sync(_) => Some(SYNC_SLIDER),
             _ => None,
         }
     }
@@ -299,6 +309,10 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
         Command::LevelRange(microphone, range) => {
             microphone_leveling::set_range(&microphone, range)
         }
+        Command::PlayTogether(outputs) => {
+            sound.change(|files, _, _| change::play_together(files, &outputs))
+        }
+        Command::Sync(ms) => sound.change(|files, _, _| change::set_sync(files, ms)),
         Command::Correct(correction) => {
             // The file is read before the change, which holds the files' lock.
             let imported = match &correction {

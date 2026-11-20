@@ -1155,6 +1155,56 @@ def hearing_test(gui, work):
     return captures
 
 
+def play_together(gui, work):
+    """Tocar em mais de um lugar ao mesmo tempo, under the outputs of Saída:
+    check boxes in place of the radios, the focus on the first output not in
+    use; Space checks it beside the speakers and the radio, which follows
+    the output in use, plays on both;
+    Acertar a sincronia keeps its value in the files, and Voltar a um lugar
+    só brings the radios and the speakers alone back."""
+    def kept():
+        files = json.loads((work / 'config/bigsound/device-controls.json').read_text())
+        return files.get('multi_output', {})
+
+    def check(name):
+        found = accessible(f'Tocar também em {name}', 'check box')
+        return found is not None and found.get_state_set().contains(Atspi.StateType.CHECKED)
+
+    def focused():
+        return next((node.get_name() for node in accessibles(None, 'check box')
+                     if node.get_state_set().contains(Atspi.StateType.FOCUSED)), None)
+
+    gui.view('output-view')
+    press('Tocar em mais de um lugar ao mesmo tempo…', 'button')
+    wait_for(lambda: check('Alto-falantes') and not check('TV ou monitor') and not check('Fone Bluetooth')
+             and accessible('Escolha 2 ou mais lugares', 'label'), 'check boxes, the speakers checked')
+    assert accessible('Usar Alto-falantes', 'radio button') is None, 'no radio beside the check boxes'
+    assert not kept().get('outputs'), 'opening the check boxes changes nothing yet'
+    name = wait_for(lambda: focused() not in (None, 'Tocar também em Alto-falantes') and focused(),
+                    'the focus on an output not in use')
+    with eis_input().Keyboard() as keys:
+        keys.press('Space')
+    outputs = wait_for(lambda: len(kept().get('outputs') or []) == 2 and kept()['outputs'], 'two outputs in the files')
+    # The TV's name follows its card's profile: the other output is the one
+    # pactl lists beside the speakers.
+    other = next(output for output in outputs if output != SINK)
+    assert SINK in outputs and other in gui.run(['pactl', 'list', 'short', 'sinks']), outputs
+    wait_for(lambda: linked_to(gui.run, 'radio', SINK) and linked_to(gui.run, 'radio', other), 'the radio plays on both')
+    wait_for(lambda: accessible('O som pode ficar um pouco fora de sincronia entre eles; ajuste em Acertar a '
+                                'sincronia', 'label') and accessible('Acertar a sincronia', 'slider'),
+             'the sync line and its slider')
+    captures = [gui.shot('output-together')]
+    accessible('Acertar a sincronia', 'slider').get_value_iface().set_current_value(40)
+    wait_for(lambda: kept().get('sync_ms') == 40 and accessible('+40 ms', 'label'), 'the sync kept')
+    press('Voltar a um lugar só', 'button')
+    wait_for(lambda: not kept().get('outputs') and accessible('Usar Alto-falantes', 'radio button')
+             and accessible(name, 'check box') is None, 'one place again')
+    wait_for(lambda: linked_to(gui.run, 'radio', SINK) and not linked_to(gui.run, 'radio', other),
+             'the radio on the speakers alone')
+    assert kept().get('sync_ms') == 40, 'the sync kept for the next time'
+    return captures
+
+
 def app_connections(gui, app):
     """The app's own connections to the private PipeWire."""
     dump = json.loads(gui.run(['pw-dump']))
@@ -2084,6 +2134,7 @@ def main(args):
             device_format(gui.run, gui.view)
             captures += headphone_correction(gui, work)
             captures += hearing_test(gui, work)
+            captures += play_together(gui, work)
             captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
