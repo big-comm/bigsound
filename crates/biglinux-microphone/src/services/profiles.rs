@@ -253,7 +253,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_timestamp_is_a_date_somebody_can_read() {
+    fn timestamp_is_readable_date() {
         let stamp = now_rfc3339();
         assert_eq!(stamp.len(), 20, "{stamp}");
         assert!(stamp.ends_with('Z'));

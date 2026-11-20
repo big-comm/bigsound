@@ -74,7 +74,7 @@ mod tests {
     }
 
     #[test]
-    fn is_routable_output_requires_playback_and_name() {
+    fn routable_output_needs_playback_and_name() {
         let base = AppStream {
             node_id: 1,
             application_name: "Firefox".into(),

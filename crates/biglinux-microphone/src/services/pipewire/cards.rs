@@ -248,14 +248,14 @@ mod tests {
     }
 
     #[test]
-    fn a_card_left_off_offers_the_profile_that_still_has_an_input() {
+    fn card_left_off_offers_input_profile() {
         let candidate = card_candidate(&webcam()).unwrap();
         assert_eq!(candidate.profile, "pro-audio");
         assert!(candidate.keeps_sinks);
     }
 
     #[test]
-    fn recovering_a_microphone_never_silences_the_speakers_on_that_card() {
+    fn recovery_keeps_card_speakers() {
         let codec = serde_json::json!({
             "name": "alsa_card.pci-codec",
             "active_profile": "output:analog-stereo",
@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unavailable_profile_is_not_a_microphone() {
+    fn unavailable_profile_is_no_microphone() {
         let unplugged = serde_json::json!({
             "name": "alsa_card.pci-codec",
             "active_profile": "output:analog-stereo",
@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn the_card_with_the_best_capture_profile_wins() {
+    fn best_capture_profile_wins() {
         let cards = [
             webcam(),
             serde_json::json!({
@@ -313,7 +313,7 @@ mod tests {
     /// priority, and was picked over a connected USB microphone — publishing a
     /// source that records silence and making it the system default.
     #[test]
-    fn an_empty_microphone_jack_loses_to_a_microphone_that_is_plugged_in() {
+    fn plugged_microphone_beats_empty_jack() {
         let codec = serde_json::json!({
             "name": "alsa_card.pci-0000_00_1f.3",
             "active_profile": "output:analog-stereo",

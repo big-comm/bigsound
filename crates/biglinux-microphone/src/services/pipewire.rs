@@ -118,19 +118,19 @@ mod parser_tests {
     }
 
     #[test]
-    fn property_value_returns_none_on_unquoted_payload() {
+    fn property_value_refuses_unquoted_payload() {
         let line = "application.name = Firefox";
         assert_eq!(property_value(line, "application.name"), None);
     }
 
     #[test]
-    fn property_value_returns_none_when_key_does_not_match() {
+    fn property_value_needs_matching_key() {
         let line = "media.name = \"x\"";
         assert_eq!(property_value(line, "application.name"), None);
     }
 
     #[test]
-    fn parse_pw_cli_nodes_emits_one_entry_per_stream_node() {
+    fn one_entry_per_stream_node() {
         let parsed = parse_pw_cli_nodes(fixture_with_two_streams());
         assert_eq!(parsed.len(), 2);
 
@@ -147,7 +147,7 @@ mod parser_tests {
     }
 
     #[test]
-    fn parse_pw_cli_nodes_skips_objects_without_stream_media_class() {
+    fn nodes_without_stream_class_skipped() {
         // A bare hardware device (no `Stream/*` media.class) must not be
         // exposed as an `AppStream` — the routing UI would try to push
         // metadata against a non-stream node.
@@ -158,12 +158,12 @@ mod parser_tests {
     }
 
     #[test]
-    fn parse_pw_cli_nodes_handles_empty_input() {
+    fn empty_node_listing_is_empty() {
         assert!(parse_pw_cli_nodes("").is_empty());
     }
 
     #[test]
-    fn parse_pw_cli_nodes_recovers_after_garbled_id_line() {
+    fn node_listing_recovers_after_garbled_id() {
         // A non-numeric `id` token must not poison the next valid object.
         let stdout = "\tid not-a-number, type X\n\
                       \tid 21, type PipeWire:Interface:Node/3\n\

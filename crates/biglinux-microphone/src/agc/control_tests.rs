@@ -33,7 +33,7 @@ fn tick_clipped(c: &mut SourceController, input_at_unity: f64) -> ControlStep {
 }
 
 #[test]
-fn cubic_mapping_roundtrips_and_preserves_three_hundred_percent() {
+fn cubic_mapping_round_trips_300_percent() {
     for db in [-40.0, -18.06, -6.0, 0.0, 6.0, 20.0, MAX_VOL_DB] {
         assert!((wpctl_to_db(db_to_wpctl(db)) - db).abs() < 1e-4);
     }
@@ -42,7 +42,7 @@ fn cubic_mapping_roundtrips_and_preserves_three_hundred_percent() {
 }
 
 #[test]
-fn clean_quiet_mic_reaches_target_comfort_zone() {
+fn quiet_mic_reaches_comfort_zone() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -95.0);
     for i in 0..3000 {
@@ -57,7 +57,7 @@ fn clean_quiet_mic_reaches_target_comfort_zone() {
 }
 
 #[test]
-fn a_quiet_microphone_at_thirty_percent_is_raised_towards_the_target() {
+fn mic_at_thirty_percent_rises() {
     // The live reproduction: volume at 30%, target -6 dBFS, speech 45 dB below it
     // over a -69 dBFS floor. The controller used to sit at +0.0 dB forever.
     let mut c = SourceController::new(0.3, -6.0, None).unwrap();
@@ -70,7 +70,7 @@ fn a_quiet_microphone_at_thirty_percent_is_raised_towards_the_target() {
 }
 
 #[test]
-fn a_calibration_pass_does_not_take_the_wheel_away() {
+fn calibrated_volume_keeps_daemon_driving() {
     // The reported failure: after calibrating, the level never moved again. The
     // pass writes the volume itself, the daemon saw a volume it had not asked
     // for, and manual ownership latches with no expiry — so every frame after a
@@ -105,7 +105,7 @@ fn a_calibration_pass_does_not_take_the_wheel_away() {
 }
 
 #[test]
-fn a_level_outside_the_range_is_brought_back_without_waiting_for_speech() {
+fn out_of_range_level_returns_promptly() {
     // Reported: switching the automatic level on, or moving the two ends, did
     // nothing at all. Writes only ever happened while tracking trusted speech,
     // so a range the person had just drawn sat there being broken until they
@@ -131,7 +131,7 @@ fn a_level_outside_the_range_is_brought_back_without_waiting_for_speech() {
 }
 
 #[test]
-fn a_frame_that_is_not_the_calibrated_voice_moves_nothing() {
+fn foreign_voice_moves_nothing() {
     // The daemon's answer to a talker in the next room and to the room itself:
     // the calibration measured what this person's voice looks like, and a frame
     // that cannot be it is evidence about nobody. It still teaches the floor —
@@ -159,7 +159,7 @@ fn a_frame_that_is_not_the_calibrated_voice_moves_nothing() {
 }
 
 #[test]
-fn an_occasional_crest_does_not_drag_the_level_down() {
+fn occasional_crest_keeps_level() {
     // A knock on the desk once a second is not the speaking level. It used to
     // become one — instant attack, frozen envelope — and the controller then
     // turned the microphone down to put the knock at the target.
@@ -184,7 +184,7 @@ fn an_occasional_crest_does_not_drag_the_level_down() {
 }
 
 #[test]
-fn the_daemon_never_leaves_the_calibrated_window() {
+fn daemon_stays_inside_calibrated_window() {
     // A microphone weak enough to ask for 300%, and loud enough to ask for a deep
     // cut, still only moves between the two volumes its owner established by
     // speaking close and far. That window is the whole of the daemon's authority.
@@ -223,7 +223,7 @@ fn the_daemon_never_leaves_the_calibrated_window() {
 }
 
 #[test]
-fn weak_mic_can_reach_exactly_three_hundred_percent() {
+fn weak_mic_reaches_300_percent() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -105.0);
     for i in 0..4000 {
@@ -234,7 +234,7 @@ fn weak_mic_can_reach_exactly_three_hundred_percent() {
 }
 
 #[test]
-fn a_distant_source_cannot_quickly_drive_gain_up() {
+fn distant_source_raises_gain_slowly() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -100.0);
     for i in 0..2000 {
@@ -262,7 +262,7 @@ fn a_distant_source_cannot_quickly_drive_gain_up() {
 }
 
 #[test]
-fn no_startup_jump_on_noise_low_volume_zero_or_mute() {
+fn startup_never_jumps_volume() {
     for volume in [0.0, 0.1, 0.3, 1.0, 3.0] {
         let mut c = SourceController::new(volume, -12.0, Some(-50.0)).unwrap();
         for _ in 0..400 {
@@ -280,7 +280,7 @@ fn no_startup_jump_on_noise_low_volume_zero_or_mute() {
 }
 
 #[test]
-fn over_high_start_reduces_without_waiting_for_vad() {
+fn high_start_reduces_without_vad() {
     let mut c = SourceController::new(3.0, -12.0, Some(-50.0)).unwrap();
     let before = c.applied_db();
     for _ in 0..40 {
@@ -299,7 +299,7 @@ fn over_high_start_reduces_without_waiting_for_vad() {
 }
 
 #[test]
-fn manual_change_zeros_old_correction_and_remains_held() {
+fn manual_change_holds_and_resets() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -100.0);
     for i in 0..500 {
@@ -331,7 +331,7 @@ fn source_restart_has_independent_calibration() {
 }
 
 #[test]
-fn readback_fault_never_retries_using_an_assumed_applied_gain() {
+fn readback_fault_never_assumes_gain() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     c.actuator_fault();
     for i in 0..400 {
@@ -343,7 +343,7 @@ fn readback_fault_never_retries_using_an_assumed_applied_gain() {
 }
 
 #[test]
-fn coarse_readback_steps_do_not_stall_all_boosting() {
+fn coarse_readback_keeps_boosting() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -100.0);
     for i in 0..4000 {
@@ -359,7 +359,7 @@ fn coarse_readback_steps_do_not_stall_all_boosting() {
 }
 
 #[test]
-fn unchanged_maximum_request_is_not_repeated_forever() {
+fn maximum_request_sent_once() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -100.0);
     let mut late_requests = 0;
@@ -379,7 +379,7 @@ fn unchanged_maximum_request_is_not_repeated_forever() {
 }
 
 #[test]
-fn pending_steps_survive_five_hz_write_coalescing() {
+fn pending_steps_survive_write_coalescing() {
     let mut c = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -100.0);
     for i in 0..4000 {
@@ -396,7 +396,7 @@ fn pending_steps_survive_five_hz_write_coalescing() {
 }
 
 #[test]
-fn invalid_volume_is_rejected_and_readback_comparison_is_quantized() {
+fn invalid_volume_refused_readback_quantized() {
     for bad in [f32::NAN, f32::INFINITY, -0.1, 3.1] {
         assert!(SourceController::new(bad, -12.0, Some(-50.0)).is_err());
     }
@@ -405,7 +405,7 @@ fn invalid_volume_is_rejected_and_readback_comparison_is_quantized() {
 }
 
 #[test]
-fn quiet_start_with_censored_noise_calibrates_without_a_volume_jump() {
+fn censored_quiet_start_never_jumps() {
     let mut c = SourceController::new(0.3, -12.0, Some(-50.0)).unwrap();
     background(&mut c, -95.0); // Measured noise < -120 dBFS at the initial volume.
     assert_eq!(c.applied_volume(), 0.3);
@@ -418,7 +418,7 @@ fn quiet_start_with_censored_noise_calibrates_without_a_volume_jump() {
 }
 
 #[test]
-fn a_raw_hiss_only_vetoes_the_boost_when_it_reaches_a_listener() {
+fn hiss_vetoes_boost_only_when_heard() {
     // Measured on this project's own hardware: a webcam converter hisses at
     // -39 dBFS raw while the chain delivers digital silence. Judging the boost
     // on the raw floor blocks the level on every microphone with a noisy
@@ -442,7 +442,7 @@ fn a_raw_hiss_only_vetoes_the_boost_when_it_reaches_a_listener() {
 }
 
 #[test]
-fn rejected_speech_after_tracking_cannot_keep_boosting() {
+fn rejected_speech_stops_boosting() {
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
     background(&mut c, -90.0);
     for i in 0..80 {
@@ -456,7 +456,7 @@ fn rejected_speech_after_tracking_cannot_keep_boosting() {
 }
 
 #[test]
-fn narrow_window_does_not_leave_gain_wound_up_above_the_actuator() {
+fn narrow_window_unwinds_gain() {
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
     assert!(c.set_window(0.8, 1.2));
     background(&mut c, -100.0);
@@ -467,14 +467,14 @@ fn narrow_window_does_not_leave_gain_wound_up_above_the_actuator() {
 }
 
 #[test]
-fn opposite_direction_ack_is_not_our_write() {
+fn opposite_direction_ack_is_foreign() {
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
     assert!(c.acknowledge_volume(1.1, 0.9).is_err());
     assert!(c.faulted);
 }
 
 #[test]
-fn integer_percent_windows_do_not_shrink_from_binary_float_roundoff() {
+fn integer_percent_windows_survive_roundoff() {
     for percent in 1..=300 {
         let volume = percent as f32 / 100.0;
         let mut controller = SourceController::new(volume, -12.0, None).unwrap();
@@ -487,7 +487,7 @@ fn integer_percent_windows_do_not_shrink_from_binary_float_roundoff() {
 }
 
 #[test]
-fn loud_audio_cannot_turn_an_external_below_window_change_into_an_error() {
+fn external_low_change_stays_valid() {
     let mut controller = SourceController::new(1.5, -12.0, None).unwrap();
     assert!(controller.set_window(1.0, 2.0));
     assert!(controller.external_volume_change(0.5).unwrap());

@@ -67,7 +67,7 @@ fn stage_package_recipe(root: &Path, temporary: &Path) -> PathBuf {
 }
 
 #[test]
-fn packaged_wireplumber_files_are_installed_by_main_pkgbuild() {
+fn main_pkgbuild_installs_wireplumber_files() {
     let root = repository();
     let temporary = tempfile::tempdir().unwrap();
     let package = stage_package_recipe(&root, temporary.path());
@@ -122,7 +122,7 @@ fn packaged_wireplumber_files_are_installed_by_main_pkgbuild() {
 }
 
 #[test]
-fn package_hooks_never_mutate_user_homes_or_wireplumber_package_files() {
+fn package_hooks_leave_homes_alone() {
     let root = repository();
     let install_hook = read_to_string(root.join("pkgbuild/bigsound.install")).unwrap();
     let pkgbuild = read_to_string(root.join("pkgbuild/PKGBUILD")).unwrap();
@@ -154,7 +154,7 @@ fn bigsound_package_replaces_the_microphone_packages() {
 }
 
 #[test]
-fn rust_binaries_keep_the_system_allocator_and_nothing_preloads_one() {
+fn binaries_keep_system_allocator() {
     // The GTK front-end is now a Python package (app/), so the old Rust-GUI
     // gtk-jemalloc anchoring (src/bin/gui.rs, the `gtk-jemalloc` feature and the
     // `jemalloc-gtk-fixed` dependency) is gone. What must stay true: no Rust
@@ -182,7 +182,7 @@ fn rust_binaries_keep_the_system_allocator_and_nothing_preloads_one() {
 }
 
 #[test]
-fn wireplumber_drop_in_loads_biglinux_aec_policy_hook() {
+fn drop_in_loads_aec_policy_hook() {
     let conf =
         read_to_string("data/wireplumber/wireplumber.conf.d/60-biglinux-echo-cancel-routing.conf")
             .unwrap();
@@ -195,7 +195,7 @@ fn wireplumber_drop_in_loads_biglinux_aec_policy_hook() {
 }
 
 #[test]
-fn echo_cancel_policy_targets_only_physical_sources() {
+fn echo_policy_targets_physical_sources() {
     let script =
         read_to_string("data/wireplumber/scripts/biglinux/echo-cancel-routing.lua").unwrap();
 
@@ -212,7 +212,7 @@ fn echo_cancel_policy_targets_only_physical_sources() {
 }
 
 #[test]
-fn aec_reference_is_pinned_to_a_physical_sink() {
+fn aec_reference_pinned_to_physical_sink() {
     // The reference follows a physical ALSA or Bluetooth output after effects.
     let script =
         read_to_string("data/wireplumber/scripts/biglinux/echo-cancel-routing.lua").unwrap();
@@ -265,7 +265,7 @@ fn default_metadata_change_triggers_rescan() {
 }
 
 #[test]
-fn aec_module_runs_mono_with_stereo_to_mono_downmix() {
+fn aec_module_downmixes_to_mono() {
     // The mic is mono and the canceller expects ref and capture
     // channel counts to match. Keeping the AEC mono lets PipeWire's
     // audioconvert downmix the stereo physical sink monitor (FL+FR)

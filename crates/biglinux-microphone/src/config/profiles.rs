@@ -89,7 +89,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_typed_name_becomes_a_key_that_survives_a_file() {
+    fn typed_name_becomes_durable_key() {
         assert_eq!(ProfilesConfig::slug("Live"), "live");
         assert_eq!(
             ProfilesConfig::slug("  Reunião de equipe "),
@@ -99,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scenario_round_trips_through_the_settings_file() {
+    fn scenario_round_trips_through_settings() {
         let mut config = ProfilesConfig::default();
         config.profiles.insert(
             "live".into(),

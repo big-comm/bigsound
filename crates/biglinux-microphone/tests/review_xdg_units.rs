@@ -30,7 +30,7 @@ fn reconciler_runs_at_each_wireplumber_start() {
 /// Greeters and system accounts have no microphone to clean: every unit refuses
 /// them, and none hangs on default.target, which every account's manager reaches.
 #[test]
-fn units_run_only_in_sessions_of_people() {
+fn units_run_only_for_people() {
     for (unit, name) in [
         (
             include_str!("../data/systemd/biglinux-microphone.service"),

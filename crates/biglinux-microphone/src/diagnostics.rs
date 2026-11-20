@@ -389,7 +389,7 @@ echo-cancel-source:capture_MONO
 ";
 
     #[test]
-    fn the_reference_counts_as_linked_from_either_direction_of_the_dump() {
+    fn reference_linked_from_either_direction() {
         assert_eq!(aec_reference_state(MONITOR_LINKED), AecReference::Linked);
         let reversed = "\
 echo-cancel-sink:input_FL
@@ -399,7 +399,7 @@ echo-cancel-sink:input_FL
     }
 
     #[test]
-    fn a_missing_reference_is_only_a_failure_while_something_plays() {
+    fn missing_reference_fails_only_during_playback() {
         assert_eq!(
             aec_reference_state(PLAYING_WITHOUT_REFERENCE),
             AecReference::Missing
@@ -412,7 +412,7 @@ echo-cancel-sink:input_FL
     }
 
     #[test]
-    fn playback_alone_does_not_demand_a_reference_the_hook_refuses_to_link() {
+    fn refused_reference_never_demanded() {
         assert_eq!(
             aec_reference_state(PLAYING_WITHOUT_A_RECORDER),
             AecReference::NothingRecording

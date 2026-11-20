@@ -243,7 +243,7 @@ mod tests {
     use super::{MARKED_AS_A_METER, spec};
 
     #[test]
-    fn explicit_meter_cannot_fall_back_or_move_to_a_different_microphone() {
+    fn explicit_meter_stays_on_its_microphone() {
         let argv = spec(48_000, "alsa_input.test", 50).resolved().argv;
         let at = argv.iter().position(|arg| arg == "-P").unwrap();
         for property in [
@@ -261,7 +261,7 @@ mod tests {
     /// finding out from a desktop that says somebody is recording you whenever
     /// this window is open — which is what happened before the mark existed.
     #[test]
-    fn the_spectrum_stream_says_it_is_only_a_meter() {
+    fn spectrum_stream_marked_as_meter() {
         let argv = spec(48_000, "@DEFAULT_SOURCE@", 100).resolved().argv;
         let marks = argv
             .iter()
@@ -284,7 +284,7 @@ mod tests {
         assert!(argv.contains(&String::from("f32")));
     }
     #[test]
-    fn an_agc_hop_longer_than_the_fft_keeps_its_early_peak() {
+    fn long_hop_keeps_early_peak() {
         let mut samples = vec![0.0_f32; 2400];
         samples[0] = 1.0; // This impulse is outside the final 2048-sample FFT.
         let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_ne_bytes()).collect();
@@ -296,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn nonfinite_pcm_is_not_interpreted_as_silence() {
+    fn nonfinite_pcm_never_reads_as_silence() {
         for sample in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert!(super::decode_hop(&sample.to_ne_bytes(), &mut [0.0; 4], &mut 0).is_err());
         }

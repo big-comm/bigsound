@@ -325,7 +325,7 @@ fn set_quantum(frames: u32) -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
-    fn absent_override_means_release_not_a_guessed_distribution_default() {
+    fn absent_override_means_release() {
         let graph = serde_json::json!([{"type":"PipeWire:Interface:Metadata", "props":{"metadata.name":"settings"}, "metadata":[]}]);
         assert_eq!(quantum_from_graph(graph.as_array().unwrap()), Some(0));
         assert_eq!(quantum_from_graph(&[]), None);
@@ -343,7 +343,7 @@ mod restoration_tests {
     use std::cell::Cell;
 
     #[test]
-    fn transient_read_failure_does_not_abandon_the_override() {
+    fn transient_read_failure_keeps_override() {
         let value = Cell::new(256);
         let reads = Cell::new(0);
         restore_with(
@@ -368,7 +368,7 @@ mod restoration_tests {
     }
 
     #[test]
-    fn another_app_override_is_never_replaced_during_retry() {
+    fn foreign_override_survives_retry() {
         let reads = Cell::new(0);
         restore_with(
             1024,
@@ -388,7 +388,7 @@ mod restoration_tests {
     }
 
     #[test]
-    fn failed_write_is_retried_and_read_back() {
+    fn failed_write_retried_and_verified() {
         let value = Cell::new(256);
         let writes = Cell::new(0);
         restore_with(
@@ -412,7 +412,7 @@ mod restoration_tests {
     }
 
     #[test]
-    fn persistent_failure_is_bounded_and_remains_an_error() {
+    fn persistent_failure_is_bounded_error() {
         let reads = Cell::new(0);
         assert!(
             restore_with(
@@ -443,7 +443,7 @@ mod handshake_tests {
         read_ready(reader, Duration::from_secs(1)).unwrap();
     }
     #[test]
-    fn partial_handshake_cannot_hold_the_worker_forever() {
+    fn partial_handshake_releases_worker() {
         let (reader, mut writer) = std::os::unix::net::UnixStream::pair().unwrap();
         writer.write_all(b"REA").unwrap();
         assert_eq!(

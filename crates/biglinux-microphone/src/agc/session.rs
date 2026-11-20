@@ -185,7 +185,7 @@ mod tests {
     use super::*;
     use crate::services::audio_monitor::{Analyzer, AnalyzerConfig};
     #[test]
-    fn queued_frames_and_capture_restarts_cannot_reuse_evidence() {
+    fn stale_frames_never_reuse_evidence() {
         let mut analyzer = Analyzer::new(AnalyzerConfig::default());
         let mut frame = analyzer.analyze_samples(&vec![0.0; 2048]);
         frame.capture_epoch = 1;
@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(clock.take(&frame, 0.05, Instant::now()), None);
     }
     #[test]
-    fn two_calibrations_cannot_own_the_same_lock() {
+    fn calibrations_never_share_lock() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("agc.lock");
         let first = config::storage::SettingsLock::at(&path, Duration::ZERO).unwrap();
