@@ -923,8 +923,8 @@ def speak_page(gui, work):
     assert meter.get_description() == 'Microfone sem uso agora', meter.get_description()
     assert accessible('Analisador do som do microfone', 'image') is None, 'Detalhes starts closed'
     wait_for(lambda: accessible('Natural: sua voz como ela é', 'label'), 'Som da voz says the sound')
-    speak_tab_order()
     captures = [shot('speak')]
+    speak_tab_order()
     press('O que é Leve e Alta qualidade', 'toggle button')
     wait_for(lambda: accessible('Qual escolher?', 'label'), 'the ? in plain words')
     assert accessible('Detalhes técnicos', 'label', showing=False) is None, 'the models named in their own line'
