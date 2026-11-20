@@ -75,5 +75,5 @@ impl Plugin<PORT_COUNT> for Instance {
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
-    unsafe { ladspa_wrapper::descriptor_or_null(index, &DESCRIPTOR) }
+    unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }
 }
