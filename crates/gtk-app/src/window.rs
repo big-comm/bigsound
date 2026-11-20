@@ -17,6 +17,7 @@ use crate::running::Fault;
 use crate::silence::{self, ProgramName};
 use crate::speak::Speak;
 use crate::voice::VoiceLink;
+mod meters;
 use crate::{about_dialog, n, naming, tr, APP_ID};
 use bigsound_audio::{Graph, NodeKind};
 use bigsound_core::state::State;
@@ -24,6 +25,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use meters::{InView, Meters};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -331,14 +333,14 @@ impl Pages {
             navigations.speak.downgrade(),
             Rc::downgrade(&self.audio),
         );
-        let (hero, outputs, inputs, programs, home, speak) = (
-            self.hero.clone(),
-            self.outputs.clone(),
-            self.inputs.clone(),
-            self.programs.clone(),
-            self.home.clone(),
-            self.speak.clone(),
-        );
+        let meters = Meters {
+            hero: self.hero.clone(),
+            outputs: self.outputs.clone(),
+            inputs: self.inputs.clone(),
+            programs: self.programs.clone(),
+            home: self.home.clone(),
+            speak: self.speak.clone(),
+        };
         Rc::new(move || {
             let (Some(window), Some(sidebar), Some(listen), Some(speak_navigation), Some(audio)) = (
                 window.upgrade(),
@@ -350,45 +352,12 @@ impl Pages {
                 return;
             };
             let seen = window.is_visible() && !minimized(&window);
-            let page = seen.then(|| sidebar.selected());
-            let (listen_tag, speak_tag) = (
-                listen.visible_page_tag(),
-                speak_navigation.visible_page_tag(),
-            );
-            let on = |tag: &str| page == Some(LISTEN_PAGE) && listen_tag.as_deref() == Some(tag);
-            let speaking =
-                |tag: &str| page == Some(SPEAK_PAGE) && speak_tag.as_deref() == Some(tag);
-            let graph = audio.graph();
-            let listened = graph
-                .as_ref()
-                .filter(|_| on("listen"))
-                .and_then(|graph| hero.metered(graph));
-            let spoken = graph
-                .as_ref()
-                .filter(|_| speaking("speak"))
-                .and_then(|graph| speak.metered(graph));
-            let nodes = match (page, graph.as_ref()) {
-                (Some(SPEAK_PAGE), Some(graph)) if speaking("microphones") => inputs.metered(graph),
-                (Some(PROGRAMS_PAGE), Some(graph)) => programs.metered(graph),
-                (Some(HOME_PAGE), Some(graph)) => home.metered(graph),
-                (Some(LISTEN_PAGE), Some(graph)) if on("outputs") => outputs.metered(graph),
-                _ => listened
-                    .map(|node| (node, true))
-                    .into_iter()
-                    .chain(spoken.map(|node| (node, false)))
-                    .collect(),
+            let view = InView {
+                page: seen.then(|| sidebar.selected()),
+                listen: listen.visible_page_tag(),
+                speak: speak_navigation.visible_page_tag(),
             };
-            drop(graph);
-            let only = |shown: bool| if shown { &nodes[..] } else { &[] };
-            hero.meter(listened);
-            speak.meter(spoken);
-            outputs.silence_except(only(on("outputs")));
-            inputs.silence_except(only(speaking("microphones")));
-            programs.silence_except(only(page == Some(PROGRAMS_PAGE)));
-            home.silence_except(only(page == Some(HOME_PAGE)));
-            programs.follow_players(page == Some(PROGRAMS_PAGE));
-            audio.watch(nodes);
-            audio.watch_spectrum(listened.or(spoken.filter(|_| speak.details_open())));
+            meters.follow(&view, &audio);
         })
     }
 
