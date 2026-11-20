@@ -406,7 +406,7 @@ fn canceller_softens_snr_gate() {
 /// The canceller is asked the saved mode, `off` while the master switch is
 /// off whatever the mode, and each experimental switch as saved.
 #[test]
-fn echo_request_follows_mode_and_master_switch() {
+fn echo_request_follows_mode_and_switch() {
     let rows = [
         (EchoMode::Automatic, false, "auto"),
         (EchoMode::Always, false, "on"),
