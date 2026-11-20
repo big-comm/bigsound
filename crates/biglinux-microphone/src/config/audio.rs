@@ -495,11 +495,9 @@ impl Default for NoiseReductionConfig {
 
 // 30 sits in the middle of the calibrated curve (threshold ≈ -36 dB,
 // range ≈ -35 dB, hold ≈ 110 ms, release ≈ 175 ms), enough to clamp
-// keyboard/fan noise without chopping voice tails the moment the user
-// flips it on. Stored even while disabled so the UI slider shows a
-// useful starting point.
-pub const GATE_INTENSITY_DEFAULT: u8 = 30;
-pub const GATE_INTENSITY_MAX: u8 = 50;
+// keyboard/fan noise without chopping voice tails.
+const GATE_INTENSITY_DEFAULT: u8 = 30;
+const GATE_INTENSITY_MAX: u8 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -542,7 +540,7 @@ impl Default for GateConfig {
 // laptop mic noise. The chain cascades two Butterworth biquads at this
 // cutoff (Linkwitz-Riley 4th order, 24 dB/oct) so the rolloff is steep
 // enough to actually clean the rumble band when the user enables HPF.
-pub const HPF_FREQUENCY_DEFAULT: f32 = 80.0;
+const HPF_FREQUENCY_DEFAULT: f32 = 80.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

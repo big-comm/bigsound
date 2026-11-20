@@ -3,13 +3,13 @@
 //! follows, with the noise model's voice gate, ready-made sounds of the
 //! voice, echo cancellation, and how many microphones follow them now.
 use super::chain::Chain;
-use crate::client::{Client, Command, drag_chain, send};
+use crate::client::{drag_chain, send, Client, Command};
 use crate::controls::{slider_row, switch_row, titled_row};
 use crate::{n, tr};
 use bigsound_core::metadata::Hosted;
 use bigsound_core::microphone_chains::{
-    ChainView, DFN3_RECOMMENDED, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
-    Owner, SWITCH, SharedView, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
+    ChainView, Owner, SharedView, DFN3_RECOMMENDED, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS,
+    EQUALIZER_PRESET, SWITCH, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;

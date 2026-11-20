@@ -258,7 +258,7 @@ mod tests {
         assert!(pending["denoising"].is_null() && pending["effective_model"].is_null());
         let mut off = settings.clone();
         off.noise_reduction.enabled = false;
-        off.gate.enabled = true;
+        off.compressor.enabled = true;
         let quiet = status_of(&off, Some(&graph_with(Some(0.0))), Some(&voice));
         assert_eq!(quiet["denoising"], false);
         let original = told(bigsound_core::metadata::ORIGINAL_GRAPH, None, None);
