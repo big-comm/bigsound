@@ -408,9 +408,9 @@ quantos têm filtros próprios.
 - **Filtros dos microfones** liga ou desliga os filtros de todos os
   microfones, também os próprios de cada um e o cancelamento de eco.
 - **Filtro de ruído** tira o ruído em volta da sua voz. **Qualidade**
-  escolhe **Econômica**, que usa menos processador, ou **Máxima**, que
+  escolhe **Leve**, que usa menos processador, ou **Alta qualidade**, que
   limpa melhor a voz; **Intensidade** vai de 0 a 100 %.
-- Com a qualidade Econômica (o DFN3) e um ajuste dele feito pela linha de
+- Com a qualidade Leve (o DFN3) e um ajuste dele feito pela linha de
   comando (`dfn-snr-gate`, `dfn-post-filter` ou `dfn-startup-mute`), uma
   linha diz "Valores definidos pela linha de comando substituem os
   recomendados para o DFN3.", com **Voltar ao padrão**, que põe os três
@@ -420,7 +420,7 @@ quantos têm filtros próprios.
   **Muito sensível**, que mantém vozes baixas e deixa passar mais ruído, a
   **Muito rigorosa**, que silencia mais ruído e pode cortar palavras ditas
   em voz baixa. Os dois só valem com o filtro de ruído ligado, e cada
-  qualidade guarda a sua escolha: na **Máxima** ele começa desligado.
+  qualidade guarda a sua escolha: na **Alta qualidade** ele começa desligado.
 - **Som da voz**: **Natural** deixa o equalizador desligado, **Podcast**
   usa a curva de podcast e **Personalizado** usa as faixas do equalizador
   em **Mais filtros**.

@@ -1031,14 +1031,14 @@ msgstr "Reduz ruído, música e sons de fundo nos programas com o botão Voz lig
 msgid "Quality"
 msgstr "Qualidade"
 
-msgid "Economy"
-msgstr "Econômica"
+msgid "Light"
+msgstr "Leve"
 
 msgid "Uses less processing"
 msgstr "Usa menos processador"
 
-msgid "Maximum"
-msgstr "Máxima"
+msgid "High quality"
+msgstr "Alta qualidade"
 
 msgid "Cleans the voice better"
 msgstr "Limpa melhor a voz"

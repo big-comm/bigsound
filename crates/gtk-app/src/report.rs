@@ -1014,12 +1014,12 @@ mod tests {
                 json!({"microphone": "alsa_input.usb", "description": "USB Mic",
                 "chosen_model": "dpdfnet", "model": "dfn3", "latency_ms": 61.24})
             ),
-            Some(["Maximum", "Economy", "USB Mic", "61 ms"].map(String::from))
+            Some(["High quality", "Light", "USB Mic", "61 ms"].map(String::from))
         );
         assert_eq!(
             facts(json!({"microphone": "alsa_input.usb", "description": null,
                 "chosen_model": "dfn3", "model": null, "latency_ms": null})),
-            Some(["Economy", "Not running", "alsa_input.usb", "Unknown"].map(String::from))
+            Some(["Light", "Not running", "alsa_input.usb", "Unknown"].map(String::from))
         );
         assert_eq!(
             facts(json!({"microphone": null, "description": null,

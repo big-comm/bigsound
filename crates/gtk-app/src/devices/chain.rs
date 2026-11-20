@@ -85,7 +85,7 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Economia or Máxima, as Voz offers them.
+/// Leve or Alta qualidade, as Voz offers them.
 fn quality_row() -> (adw::ActionRow, adw::ToggleGroup) {
     let title = tr("Quality");
     let quality = crate::programs::quality_group(&title);

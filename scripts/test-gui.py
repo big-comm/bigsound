@@ -498,12 +498,12 @@ def voice_on_program(gui, work):
     assert accessible('Com a voz destacada, toca no aparelho em uso', 'label'), 'why the output waits'
     assert accessible('Juntar os dois lados no filtro', 'check box'), 'the filter in mono, in plain words'
     wait_for(lambda: accessible('Ajustes do destaque de voz dos programas', 'list'), 'the filter settings')
-    press('Máxima', 'radio button')
+    press('Alta qualidade', 'radio button')
     wait_for(lambda: (told(session, 'bigsound-devices', 'voice-filter') or {}).get('model') == 'dpdfnet',
-             'the filter at Máxima')
+             'the filter at Alta qualidade')
     # What the microphone app publishes comes back to the page.
-    wait_for(lambda: accessible('Máxima', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
-             'Máxima shown')
+    wait_for(lambda: accessible('Alta qualidade', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
+             'Alta qualidade shown')
     captures = [shot('programs-voice')]
 
     # Remembered: saved, in the mirror for voice-cleanup.lua; forgotten: gone
@@ -653,7 +653,7 @@ def microphone_chain(gui, work):
                     ('slider', 'Intensidade do compressor'), ('switch', 'Suavizar o chiado do S'),
                     ('slider', 'Intensidade do de-esser'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
-    assert any(name in ('Econômica', 'Máxima') for _, name in reached), reached
+    assert any(name in ('Leve', 'Alta qualidade') for _, name in reached), reached
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
     wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
     return captures
@@ -867,7 +867,7 @@ def every_microphone_filters(gui, work):
                     ('switch', 'Compressor'), ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador'),
                     ('slider', 'Equalizador, 1 kHz')]:
         assert control in reached, (control, reached)
-    for group in (('Econômica', 'Máxima'), ('Natural', 'Podcast', 'Personalizado'),
+    for group in (('Leve', 'Alta qualidade'), ('Natural', 'Podcast', 'Personalizado'),
                   ('Automático', 'Sempre', 'Desligado')):
         assert any(name in group for _, name in reached), (group, reached)
     scroll_to(heading)
