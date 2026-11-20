@@ -26,10 +26,6 @@ pub mod human_format;
 pub mod keyring;
 /// Process allocator maintenance (`trim_arenas`).
 pub mod mem;
-/// POSIX shell single-quoting for shell-command interpolation.
-pub mod shell_quote;
-/// `ssh`/`sftp` argv builders and OpenSSH `ControlMaster` socket helpers.
-pub mod ssh;
 /// Atomic JSON persistence helpers.
 pub mod storage;
 /// Safe subprocess argv specs and spawn handles.
