@@ -256,15 +256,19 @@ unsafe extern "C" fn on_profile(user_data: *mut c_void, pod: *const spa_sys::spa
 /// `props` is null or the dictionary the registry handed to the callback,
 /// valid for that call.
 unsafe fn property(props: *const spa_sys::spa_dict, keys: &[&str]) -> Option<String> {
-    if props.is_null() {
-        return None;
-    }
-    // SAFETY: a non-null registry dictionary holds `n_items` items whose
-    // keys and values are NUL-terminated strings, valid for this call.
+    // SAFETY: a non-null registry dictionary with non-null `items` holds
+    // `n_items` items whose keys are NUL-terminated strings and whose values
+    // are null or NUL-terminated, valid for this call.
     unsafe {
+        if props.is_null() || (*props).items.is_null() {
+            return None;
+        }
         let items = std::slice::from_raw_parts((*props).items, (*props).n_items as usize);
         keys.iter().find_map(|wanted| {
             items.iter().find_map(|item| {
+                if item.key.is_null() || item.value.is_null() {
+                    return None;
+                }
                 let key = CStr::from_ptr(item.key).to_str().ok()?;
                 (key == *wanted)
                     .then(|| CStr::from_ptr(item.value).to_str().ok())
