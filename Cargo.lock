@@ -194,15 +194,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "big-os-kit"
-version = "0.1.0"
-dependencies = [
- "bon",
- "libc",
- "thiserror",
-]
-
-[[package]]
 name = "big-space"
 version = "0.7.3"
 dependencies = [
@@ -222,9 +213,9 @@ name = "biglinux-microphone"
 version = "5.0.0"
 dependencies = [
  "async-channel",
- "big-os-kit",
  "bigsound-audio",
  "bigsound-core",
+ "bon",
  "dirs",
  "env_logger",
  "gio",
@@ -235,6 +226,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]

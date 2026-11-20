@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2024 Community Big
 // SPDX-License-Identifier: MIT
 
 //! Tests for the BigSubprocess spec/exec helpers. Split out of `subprocess.rs`
@@ -174,7 +175,7 @@ fn forbidden_control_byte_in_program_rejected() {
 }
 
 #[test]
-fn forbidden_control_byte_in_argv_reports_one_based_index() {
+fn argv_control_byte_reports_index() {
     let spec = BigSubprocessSpec::builder()
         .program("echo")
         .arg("clean")
@@ -195,7 +196,7 @@ fn forbidden_control_byte_in_argv_reports_one_based_index() {
 }
 
 #[test]
-fn clean_argv_with_shell_metacharacters_passes_validation() {
+fn shell_metacharacters_pass_validation() {
     // Shell metacharacters are data (no shell is used); only control bytes are
     // rejected, so a clean-but-spicy argv must resolve OK.
     let spec = BigSubprocessSpec::builder()

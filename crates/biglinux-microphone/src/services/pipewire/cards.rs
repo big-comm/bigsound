@@ -16,7 +16,7 @@ use std::io;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use log::{info, warn};
 use serde_json::Value;
 

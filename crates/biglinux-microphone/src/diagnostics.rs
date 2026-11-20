@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
     use std::io::Read;

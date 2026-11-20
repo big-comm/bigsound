@@ -12,7 +12,7 @@
 
 use std::io;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use log::{debug, warn};
 
 use crate::pipeline::{EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, OUTPUT_NODE_NAME};

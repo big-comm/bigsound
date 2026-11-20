@@ -164,8 +164,9 @@ arquitetura e ao processamento de cada módulo.
 
 O código é GPL-3.0-or-later; veja [LICENSE](LICENSE). As respostas ao
 impulso do banco SADIE II em `data/hrir/` são Apache-2.0; veja
-[data/hrir/NOTICE](data/hrir/NOTICE). O crate `big-os-kit`, a cópia do
-`big_gtk_kit` na janela do microfone e os contratos de modelo que o filtro
-portou são MIT; veja [crates/big-os-kit/LICENSE](crates/big-os-kit/LICENSE),
+[data/hrir/NOTICE](data/hrir/NOTICE). O módulo `subprocess` do filtro do
+microfone, a cópia do `big_gtk_kit` na janela do microfone e os contratos de
+modelo que o filtro portou são MIT; veja
+[crates/biglinux-microphone/src/subprocess/LICENSE](crates/biglinux-microphone/src/subprocess/LICENSE),
 [microphone/app/big_gtk_kit/LICENSE](microphone/app/big_gtk_kit/LICENSE) e
 [crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).

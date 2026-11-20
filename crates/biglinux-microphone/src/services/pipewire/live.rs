@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io;
 
-use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use serde_json::Value;
 
 /// Every object of the graph, as `pw-dump` prints them.

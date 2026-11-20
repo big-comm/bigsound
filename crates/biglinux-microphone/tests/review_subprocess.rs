@@ -1,6 +1,8 @@
 //! Real-child regressions for the shared subprocess boundary.
 #![cfg(not(miri))]
-use big_os_kit::subprocess::{BigSubprocessError, BigSubprocessOutputMode, BigSubprocessSpec};
+use biglinux_microphone::subprocess::{
+    BigSubprocessError, BigSubprocessOutputMode, BigSubprocessSpec,
+};
 use std::io::Write;
 use std::os::fd::AsFd;
 use std::path::Path;

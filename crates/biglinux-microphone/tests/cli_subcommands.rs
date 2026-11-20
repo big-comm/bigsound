@@ -12,7 +12,7 @@
 
 #![cfg(not(miri))]
 
-use big_os_kit::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
+use biglinux_microphone::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
 
 use tempfile::tempdir;
 
@@ -106,7 +106,7 @@ fn status_prints_single_line_json_with_two_booleans() {
 /// The voice filter's settings, in the words `set` takes, which BigSound's
 /// `voice status` shows from the mirror.
 #[test]
-fn output_settings_read_back_in_set_words() {
+fn output_get_reads_set_words() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("biglinux-microphone/settings.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -18,7 +18,7 @@
 
 use std::io;
 
-use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 use log::debug;
 
 /// `node.name` advertised by the loopback playback side. Stable so the

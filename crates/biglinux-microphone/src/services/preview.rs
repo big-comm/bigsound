@@ -10,7 +10,7 @@ use std::os::fd::AsRawFd;
 use std::process::{ChildStdin, ExitCode};
 use std::time::{Duration, Instant};
 
-use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 use serde_json::Value;
 
 const LIFETIME: Duration = Duration::from_secs(15);

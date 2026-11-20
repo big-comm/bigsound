@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2024 Community Big
+// SPDX-License-Identifier: MIT
+
 //! Nonblocking subprocess communication with one deadline for the whole exchange.
 //!
 //! Process exit and stream EOF are independent events. In particular, a
@@ -81,7 +84,7 @@ impl<R: Read + AsRawFd> Capture<R> {
                     self.bytes.extend_from_slice(&chunk[..count]);
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => return Err(BigSubprocessError::Io(error)),
             }
         }
@@ -95,7 +98,6 @@ impl<R: Read + AsRawFd> Capture<R> {
     }
 }
 
-#[expect(clippy::collapsible_if, reason = "big-os-kit stays as imported")]
 pub(super) fn run_resolved(
     spec: &BigSubprocessSpec,
 ) -> Result<BigSubprocessOutput, BigSubprocessError> {
@@ -126,11 +128,13 @@ pub(super) fn run_resolved(
 
         // Never poll/reap the direct child before finishing the communication
         // contract. Its exit is not permission to truncate its descendants.
-        if input.is_none() && stdout.reader.is_none() && stderr.reader.is_none() {
-            if let Some(status) = owned.child.try_wait().map_err(BigSubprocessError::Io)? {
-                owned.reaped = true;
-                break status;
-            }
+        if input.is_none()
+            && stdout.reader.is_none()
+            && stderr.reader.is_none()
+            && let Some(status) = owned.child.try_wait().map_err(BigSubprocessError::Io)?
+        {
+            owned.reaped = true;
+            break status;
         }
         let remaining = spec.timeout.saturating_sub(started.elapsed());
         poll(
