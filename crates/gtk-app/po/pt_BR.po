@@ -2023,8 +2023,11 @@ msgstr "{name} está tocando e com volume"
 msgid "The output is fine, so the silence is further in: the program's own volume, or its own choice of where to play. Programs has a row for each."
 msgstr "A saída está certa, então o silêncio está mais adiante: no volume do próprio programa ou na escolha dele de onde tocar. Programas tem uma linha para cada um."
 
-msgid "Open Input"
-msgstr "Abrir Entrada"
+msgid "Open Speak"
+msgstr "Abrir Falar"
+
+msgid "Open Microphones"
+msgstr "Abrir Microfones"
 
 msgid "This computer has no microphone"
 msgstr "Este computador não tem microfone"
@@ -2032,14 +2035,14 @@ msgstr "Este computador não tem microfone"
 msgid "Nothing is offering to record. A headset microphone needs the headset connected and its card in a mode that records."
 msgstr "Nada se oferece para gravar. O microfone de um headset precisa do headset conectado e da placa dele num modo que grave."
 
-msgid "{card} can record, and the mode it is in does not. Input offers the mode that does."
-msgstr "{card} sabe gravar, e o modo em que está não grava. Entrada oferece o modo que grava."
+msgid "{card} can record, and the mode it is in does not. Microphones offers the mode that does."
+msgstr "{card} sabe gravar, e o modo em que está não grava. Microfones oferece o modo que grava."
 
 msgid "No microphone is in use"
 msgstr "Nenhum microfone está em uso"
 
-msgid "Microphones exist, but none is chosen. Choose one in Input."
-msgstr "Há microfones, mas nenhum está escolhido. Escolha um em Entrada."
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr "Há microfones, mas nenhum está escolhido. Escolha um em Falar."
 
 msgid "{name} is muted"
 msgstr "{name} está no mudo"
@@ -2050,8 +2053,8 @@ msgstr "Os programas recebem este microfone e não ouvem nada dele. Ninguém avi
 msgid "The level of {name} is at 0%"
 msgstr "O nível de {name} está em 0 %"
 
-msgid "Not muted, but turned all the way down. Its slider is in Input."
-msgstr "Não está no mudo, mas está todo abaixado. O controle dele fica em Entrada."
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr "Não está no mudo, mas está todo abaixado. O controle dele fica em Falar."
 
 msgid "{name} is listening"
 msgstr "{name} está ouvindo"
@@ -2068,8 +2071,8 @@ msgstr "Não há nível para estar errado até um ser escolhido."
 msgid "This microphone does not say what its own level should be"
 msgstr "Este microfone não diz qual deveria ser o próprio nível"
 
-msgid "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Input if you want to move it by hand."
-msgstr "Sem isso não dá para distinguir um ajuste baixo de um microfone baixo. O nível fica em Entrada, se quiser mexer à mão."
+msgid "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Speak if you want to move it by hand."
+msgstr "Sem isso não dá para distinguir um ajuste baixo de um microfone baixo. O nível fica em Falar, se quiser mexer à mão."
 
 msgid "Set it to what the card was built for"
 msgstr "Pôr no nível para o qual a placa foi feita"
