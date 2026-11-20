@@ -264,7 +264,9 @@ limitador do BigSound segura o som abaixo do máximo.
 - Um fone Bluetooth que toca música tem o microfone desligado para a música
   tocar melhor; ele aparece embaixo das entradas, como "Microfone do …",
   com **Usar este microfone**, que põe o fone no perfil de conversa.
-
+- O ⌄ de cada microfone e o grupo **Filtros de todos os microfones**, embaixo
+  da lista, cuidam do filtro de microfone; estão em
+  [Os filtros do microfone](#os-filtros-do-microfone).
 - **O som que toca, para gravação** tem uma faixa por saída. O volume e o
   mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
   agora. Quem grava uma saída recebe o som antes do BigSound: com o
@@ -297,3 +299,78 @@ do WirePlumber valem para todos os dispositivos:
 O nível do som só é medido nas faixas da página à vista, numa saída que
 toca ou numa entrada que algum programa grava. Com a janela escondida ou
 minimizada, ou em outra página, nada é medido.
+
+## Os filtros do microfone
+
+O filtro de microfone limpa a voz antes que qualquer programa a grave. Na
+**Entrada** ele aparece em dois lugares: o grupo **Filtros de todos os
+microfones**, embaixo da lista, com os filtros que todo microfone segue, e
+o ⌄ de cada microfone, com o volume para a sua voz, **Ouvir o microfone** e
+os filtros só daquele microfone. Os ajustes ficam em
+`~/.config/biglinux-microphone`, os mesmos que o applet da bandeja e o
+`biglinux-microphone-cli` mudam.
+
+### Filtros de todos os microfones
+
+A descrição do grupo diz quantos microfones seguem estes filtros agora e
+quantos têm filtros próprios.
+
+- **Filtros dos microfones** liga ou desliga os filtros de todos os
+  microfones, também os próprios de cada um e o cancelamento de eco.
+- **Filtro de ruído** tira o ruído em volta da sua voz. **Qualidade**
+  escolhe **Econômica**, que usa menos processador, ou **Máxima**, que
+  limpa melhor a voz; **Intensidade** vai de 0 a 100 %.
+- **Som da voz**: **Natural** deixa o equalizador desligado, **Podcast**
+  usa a curva de podcast e **Personalizado** usa as faixas do equalizador
+  em **Mais filtros**.
+- **Cancelamento de eco**: **Automático** liga o cancelador quando o
+  microfone pode ouvir as caixas, e não com fones; **Sempre** o deixa
+  ligado; **Desligado** o desliga. Embaixo, uma linha diz o que ele faz
+  agora, como "Funcionando: o microfone pode ouvir os alto-falantes" ou
+  "Desligado com fones".
+- **Mais filtros** reúne a **Porta de ruído**, que silencia o microfone
+  entre as palavras, com a intensidade dela; o **Filtro passa-altas**, que
+  corta ronco e zumbido abaixo da voz; o **Compressor**, que iguala a fala
+  alta e a baixa, com a intensidade dele; e o **Equalizador**, com as
+  **Faixas do equalizador**.
+
+### O ⌄ de cada microfone
+
+Depois do conector, o ⌄ de um microfone tem:
+
+- **Volume para sua voz**, que diz se o volume já foi ajustado para a sua
+  voz ("Ajustado para sua voz" ou "Ainda não ajustado: faça uma medição
+  para este microfone"), com **Ajustar volume**. Com o microfone no mudo, o
+  botão fica indisponível.
+- **Seguir minha voz**, depois de uma medição: o volume sobe e desce com a
+  sua voz, entre **Volume mínimo (%)** e **Volume máximo (%)**, de 0 a
+  300 %. Ao ligar, os limites começam 20 pontos abaixo e acima do volume
+  atual; **Aplicar limites de volume** grava os que você mudar. Só o
+  microfone em uso é seguido: num outro, a linha diz "enquanto está em
+  uso". Antes de uma medição, ela diz "Ajuste o volume primeiro".
+- **Ouvir o microfone**, que toca o microfone 2 s depois na saída em uso,
+  para você ouvir como ele soa. Use fones de ouvido: nas caixas, o som
+  volta para o microfone. Ele para quando você o desliga, quando o
+  microfone sai ou quando a janela fecha; se parar sozinho, a linha diz
+  por quê ("Parou: …").
+- **Filtros deste microfone**, com os mesmos filtros do grupo, menos
+  **Som da voz** e **Cancelamento de eco**, que valem para todos. O
+  microfone segue os **Filtros de todos os microfones** até você mudar um
+  filtro aqui: a mudança dá a ele filtros próprios, que partem dos de
+  todos. A linha diz qual vale ("Segue os filtros de todos os microfones"
+  ou "Ajustes próprios deste microfone"), e **Voltar ao padrão** faz o
+  microfone seguir os de todos de novo. Uma nota diz quando o microfone
+  grava de outro jeito: "Os filtros rodam depois do cancelamento de eco",
+  "Grava sem filtros" ou a falha que o deixou sem filtros. Num microfone
+  que os filtros não alcançam, como um num perfil pro-audio, a linha diz
+  "Os filtros do BigSound não chegam a este microfone".
+
+### Ajustar volume
+
+**Ajustar volume** mede a sua voz e acerta o volume daquele microfone.
+Clique em **Começar** e fale normalmente, na altura e na distância de
+sempre, por uns 8 segundos, enquanto a barra avança. No fim aparece "Seu
+microfone está ajustado", com **Concluir** e **Ajustar novamente**. Se a
+medição não ouviu uma voz, aparece "Não foi possível ajustar o microfone",
+com o motivo e **Tentar de novo**. **Cancelar**, ou fechar o diálogo,
+interrompe a medição e devolve o volume de antes.
