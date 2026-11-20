@@ -8,6 +8,7 @@
 pub(crate) mod calibration;
 pub(crate) mod chain;
 mod device;
+mod formats;
 mod headphone_correction;
 mod hearing_test;
 mod leveling;
