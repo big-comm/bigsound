@@ -1,14 +1,15 @@
-//! Entrada's "Filtros de todos os microfones": the microphone app's
-//! filters, which every microphone without filters of its own follows,
-//! with ready-made sounds of the voice, echo cancellation, and how many
-//! microphones follow them now.
+//! Entrada's "Filtros de todos os microfones": the microphone app's master
+//! switch, its filters, which every microphone without filters of its own
+//! follows, with ready-made sounds of the voice, echo cancellation, and
+//! how many microphones follow them now.
 use super::chain::Chain;
 use crate::client::{send, Client, Command};
-use crate::controls::titled_row;
+use crate::controls::{switch_row, titled_row};
 use crate::tr;
 use bigsound_core::metadata::Hosted;
 use bigsound_core::microphone_chains::{
     ChainView, Owner, SharedView, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
+    SWITCH,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -25,6 +26,7 @@ const CUSTOM: &str = "custom";
 
 pub(super) struct EveryMicrophone {
     pub(super) group: adw::PreferencesGroup,
+    switch: gtk::Switch,
     sound: adw::ToggleGroup,
     echo: adw::ToggleGroup,
     /// What the echo canceller does now, under its modes.
@@ -99,6 +101,12 @@ impl EveryMicrophone {
         let group = adw::PreferencesGroup::builder()
             .title(tr("Filters of every microphone"))
             .build();
+        let switch = gtk::Switch::new();
+        group.add(&switch_row(
+            &switch,
+            &tr("Microphone filters"),
+            &tr("Turns the filters of every microphone on or off, their own and echo cancellation included"),
+        ));
         let sound = toggle_group([
             (NATURAL, tr("Natural")),
             (PODCAST, tr("Podcast")),
@@ -123,6 +131,7 @@ impl EveryMicrophone {
         chain.connect();
         let shared = Rc::new(EveryMicrophone {
             group,
+            switch,
             sound,
             echo,
             outcome,
@@ -134,8 +143,16 @@ impl EveryMicrophone {
         shared
     }
 
-    /// What the sound of the voice and echo cancellation write.
+    /// What the master switch, the sound of the voice and echo
+    /// cancellation write.
     fn connect(self: &Rc<Self>) {
+        let shared = Rc::downgrade(self);
+        self.switch.connect_active_notify(move |switch| {
+            if let Some(shared) = shared.upgrade() {
+                let value = if switch.is_active() { "on" } else { "off" };
+                shared.write(switch, vec![(SWITCH, value.to_owned())]);
+            }
+        });
         let shared = Rc::downgrade(self);
         self.sound.connect_active_name_notify(move |sound| {
             if let (Some(shared), Some(name)) = (shared.upgrade(), sound.active_name()) {
@@ -164,7 +181,8 @@ impl EveryMicrophone {
         let shared = state.shared.as_ref();
         self.chain.show_view(shared.map(|shared| &shared.chain));
         for widget in [
-            self.sound.upcast_ref::<gtk::Widget>(),
+            self.switch.upcast_ref::<gtk::Widget>(),
+            self.sound.upcast_ref(),
             self.echo.upcast_ref(),
         ] {
             widget.set_sensitive(shared.is_some());
@@ -173,6 +191,7 @@ impl EveryMicrophone {
             return;
         };
         self.updating.set(true);
+        big_gtk_kit::switch::set_active(&self.switch, shared.mic);
         self.sound.set_active_name(Some(voice_sound(&shared.chain)));
         self.echo.set_active_name(Some(&shared.echo));
         self.updating.set(false);

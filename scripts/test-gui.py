@@ -646,7 +646,8 @@ def every_microphone_filters(gui, work):
     file), the slider's drag the shared capture entry of bigsound-devices
     first; Podcast and Natural set the equalizer as the microphone app
     does; the echo cancellation row reads what processing.lua tells of the
-    canceller; Tab reaches each control. Returns the captures."""
+    canceller; the master switch turns every microphone's filters off; Tab
+    reaches each control. Returns the captures."""
     session, view, shot = gui.session, gui.view, gui.shot
     settings = work / 'config/biglinux-microphone/settings.json'
     # The owner's words for what processing.lua tells of the canceller.
@@ -695,7 +696,7 @@ def every_microphone_filters(gui, work):
     with eis_input().Keyboard() as keys:
         reached = focused_controls(keys, 20) + focused_controls(keys, 50, hold='Shift')
     print(f'ok - Tab reached {len(set(reached))} controls in the filters of every microphone: {reached}', flush=True)
-    for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'),
+    for control in [('switch', 'Filtros dos microfones'), ('switch', 'Filtro de ruído'), ('slider', 'Intensidade'),
                     ('switch', 'Porta de ruído'), ('slider', 'Intensidade da porta de ruído'),
                     ('switch', 'Filtro passa-altas'), ('switch', 'Compressor'),
                     ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador'),
@@ -728,6 +729,17 @@ def every_microphone_filters(gui, work):
     said = wait_for(canceller_said, 'the row reading what the canceller does')
     print(f'ok - echo cancellation Automático reads {said!r} for {session.metadata().get("canceller")}', flush=True)
     captures = [shot('every-microphone-filters')]
+    scroll_to(heading)
+    # The master switch at the top, the echo cancellation row in view.
+    scroll_to(accessible('Filtros dos microfones', 'switch'))
+    press('Filtros dos microfones', 'switch')
+    wait_for(lambda: saved('mic_bypass') is True, 'every microphone unfiltered in the settings')
+    wait_for(lambda: accessible('Desligado enquanto os filtros dos microfones estão desligados', 'label'),
+             'echo cancellation off with the filters')
+    wait_for(lambda: every()['graph'] == 'original', 'no filter in the shared entry')
+    captures.append(shot('every-microphone-filters-off'))
+    press('Filtros dos microfones', 'switch')
+    wait_for(lambda: saved('mic_bypass') is False, 'the filters on again')
     press('Natural', 'radio button')
     wait_for(lambda: (saved('equalizer', 'preset'), saved('equalizer', 'enabled')) == ('flat', False),
              'Natural in the settings')

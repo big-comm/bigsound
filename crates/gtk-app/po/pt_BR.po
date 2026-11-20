@@ -1707,3 +1707,9 @@ msgstr "Desligado enquanto os filtros dos microfones estão desligados"
 msgctxt "echo cancellation"
 msgid "Off"
 msgstr "Desligado"
+
+msgid "Microphone filters"
+msgstr "Filtros dos microfones"
+
+msgid "Turns the filters of every microphone on or off, their own and echo cancellation included"
+msgstr "Liga ou desliga os filtros de todos os microfones, também os próprios e o cancelamento de eco"
