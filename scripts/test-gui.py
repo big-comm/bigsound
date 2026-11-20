@@ -12,6 +12,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import math
 import os
 import shutil
 import struct
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 import zlib
 from pathlib import Path
 
@@ -1549,6 +1551,50 @@ def home_failure(gui):
     return capture
 
 
+def write_tone(path, seconds=40):
+    """A 1 kHz sine at 0.9 of full scale (−0.9 dBFS), stereo, 48 kHz."""
+    rate = 48_000
+    period = [round(0.9 * 32767 * math.sin(2 * math.pi * 1000 * n / rate)) for n in range(48)]
+    frames = b''.join(struct.pack('<hh', sample, sample) for sample in period)
+    with wave.open(str(path), 'wb') as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(frames * (rate // 48 * seconds))
+
+
+def output_level(gui, work, meters):
+    """An output's meter reads what plays out, after the output's volume:
+    a tone near full scale is too loud, or almost, at 100 %, a good level at
+    30 % (PipeWire's cubic volume, about −32 dBFS), and the meter rests
+    muted. Oracle: the meter's thresholds, −9 and −42 dBFS. `meters` names
+    the level bars that show it; returns the capture."""
+    run = gui.run
+    before = run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip()
+    tone = work / 'tone.wav'
+    write_tone(tone)
+    player = gui.session.start(['pw-cat', '--playback', '--target', SINK, str(tone)], 'tone-player')
+
+    def said():
+        return {accessible(name, 'level bar').get_description() for name in meters}
+
+    try:
+        run(['pactl', 'set-sink-volume', SINK, '100%'])
+        wait_for(lambda: said() <= {'Alto demais', 'Quase alto demais'}, 'the tone loud at 100 %')
+        capture = gui.shot('level-loud')
+        run(['pactl', 'set-sink-volume', SINK, '30%'])
+        wait_for(lambda: said() == {'Bom nível'}, 'a good level at 30 %')
+        run(['pactl', 'set-sink-mute', SINK, '1'])
+        wait_for(lambda: said() == {'No mudo'}, 'the meter at rest while muted')
+    finally:
+        run(['pactl', 'set-sink-mute', SINK, '0'])
+        run(['pactl', 'set-sink-volume', SINK, before])
+        player.terminate()
+        player.wait(timeout=5)
+    print('ok - the output meter reads the sound after its volume', flush=True)
+    return capture
+
+
 def home_tab_order():
     """From Trocar, Tab reaches every control of Início's cards in order."""
     with eis_input().Keyboard() as keys:
@@ -2256,6 +2302,7 @@ def main(args):
         try:
             app = start_app(gui, source, work)
             captures = home_page(gui, work)
+            captures.append(output_level(gui, work, ['Nível do som de Alto-falantes']))
             captures += processing_pages(gui)
             captures += som_original(gui)
             captures += no_sound_causes(gui)
