@@ -212,6 +212,11 @@ impl SourceWatch {
         })
         .or_else(|| self.volume_and_mute(source))
     }
+    /// Wait up to `timeout` for `source` to report a volume: its `Props`
+    /// arrive after the graph reading [`Self::start`] waits for.
+    pub(crate) fn wait_for_volume(&self, source: &Source, timeout: Duration) {
+        self.wait_for(timeout, |state| state.volumes.get(&source.node_id).copied());
+    }
     pub(crate) fn is_current(&self, source: &Source) -> bool {
         self.default_source()
             .is_some_and(|s| source.same_generation(&s))

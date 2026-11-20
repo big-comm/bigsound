@@ -212,6 +212,7 @@ pub fn calibrate_held(seconds: f64) -> Result<CompletedCalibration, String> {
     let meter = watch
         .meter_source(&source)
         .ok_or("no unambiguous microphone meter")?;
+    watch.wait_for_volume(&source, Duration::from_secs(1));
     let (entry_volume, muted) = read_owned(&source, &watch)?;
     if muted || entry_volume == 0.0 {
         return Err("the microphone is muted or at zero volume".into());
