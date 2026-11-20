@@ -1956,7 +1956,7 @@ msgid "{name} is listening"
 msgstr "{name} está ouvindo"
 
 msgid "If you meant {card}, it is in a mode with no microphone."
-msgstr "Se você queria {card}, ela está num modo sem microfone."
+msgstr "Se você queria {card}, essa placa está num modo sem microfone."
 
 msgid "The microphone is fine here, so the problem is in the program: many ask for permission the first time, and a browser that was refused once stays refused."
 msgstr "Aqui o microfone está certo, então o problema está no programa: muitos pedem permissão na primeira vez, e um navegador que foi recusado uma vez continua recusado."
