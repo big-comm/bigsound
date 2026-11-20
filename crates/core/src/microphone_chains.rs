@@ -194,6 +194,7 @@ pub struct ChainView {
 /// The microphone app's settings every microphone without a chain of its
 /// own follows, as its command line's `show` prints them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub struct SharedView {
     /// [`SWITCH`].
     pub mic: bool,
