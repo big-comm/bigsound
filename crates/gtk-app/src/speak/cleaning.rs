@@ -21,8 +21,6 @@ pub(super) struct Cleaning {
     noise: gtk::Switch,
     quality: adw::ToggleGroup,
     intensity: Rc<Slider>,
-    /// The quality and the intensity, offered while the noise filter runs.
-    tuning: gtk::Box,
     echo: gtk::Switch,
     echo_note: gtk::Label,
     /// Said while the microphone in use has filters of its own.
@@ -116,12 +114,6 @@ impl Cleaning {
         choice.append(&quality);
         choice.append(&help_button());
         let (intensity_line, intensity) = intensity(&Rc::downgrade(writer));
-        let tuning = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(10)
-            .build();
-        tuning.append(&choice);
-        tuning.append(&intensity_line);
         let (echo_line, echo, echo_note) = feature_line(&tr("Remove echo"), "");
         let scope = text(&["dim-label", "caption"]);
         scope.set_visible(false);
@@ -133,7 +125,8 @@ impl Cleaning {
             .build();
         root.update_property(&[gtk::accessible::Property::Label(&tr("Voice cleaning"))]);
         root.append(&noise_line);
-        root.append(&tuning);
+        root.append(&choice);
+        root.append(&intensity_line);
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         root.append(&echo_line);
         root.append(&scope);
@@ -142,7 +135,6 @@ impl Cleaning {
             noise,
             quality,
             intensity,
-            tuning,
             echo,
             echo_note,
             scope,
@@ -195,23 +187,27 @@ impl Cleaning {
     }
 
     /// Show the noise filter of `chain`, the one the microphone in use,
-    /// called `device`, plays, and echo removal as `state` tells.
+    /// called `device`, plays, and echo removal as `state` tells; the
+    /// intensity moves when the settings are `fresh`.
     pub(super) fn show(
         &self,
         state: &State,
-        chain: Option<&MicrophoneChain>,
+        (chain, fresh): (Option<&MicrophoneChain>, bool),
         device: Option<&str>,
     ) {
         self.noise.set_sensitive(chain.is_some());
         let noise_on = chain.is_some_and(MicrophoneChain::noise_on);
+        // Each control, so a screen reader hears them unavailable too; the
+        // "?" explains the choice either way.
+        self.quality.set_sensitive(noise_on);
+        self.intensity.scale.set_sensitive(noise_on);
+        self.intensity.value.set_sensitive(noise_on);
         big_gtk_kit::switch::set_active(&self.noise, noise_on);
-        self.tuning.set_sensitive(noise_on);
         if let Some(chain) = chain {
             self.quality.set_active_name(Some(&chain.view.model));
-            let intensity = f64::from(chain.view.mic_intensity);
             let scale = &self.intensity.scale;
-            if !crate::mixer::held(scale) && (scale.value() - intensity).abs() >= 0.5 {
-                scale.set_value(intensity);
+            if fresh && !crate::mixer::held(scale) {
+                scale.set_value(f64::from(chain.view.mic_intensity));
             }
         }
         let own = chain.is_some_and(|chain| chain.view.own);
@@ -223,15 +219,15 @@ impl Cleaning {
         }
         let shared = state.shared.as_ref();
         self.echo.set_sensitive(shared.is_some());
+        big_gtk_kit::switch::set_active(
+            &self.echo,
+            shared.is_some_and(|shared| shared.mic && shared.echo != ECHO_OFF),
+        );
         let note = match shared {
             None => tr("Reading the settings"),
             Some(shared) if shared.echo == ECHO_OFF => echo_off(),
             Some(shared) => canceller_note(shared, state.canceller.as_ref()),
         };
-        big_gtk_kit::switch::set_active(
-            &self.echo,
-            shared.is_some_and(|shared| shared.mic && shared.echo != ECHO_OFF),
-        );
         self.echo_note.set_text(&note);
         self.echo
             .update_property(&[gtk::accessible::Property::Description(&note)]);

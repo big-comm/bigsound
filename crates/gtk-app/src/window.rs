@@ -207,6 +207,7 @@ impl Pages {
     }
 
     /// Ouvir and its subpages, and Falar and its.
+    // shape: declares a view
     fn navigations(&self) -> Navigations {
         let banner = Some(&self.processing.banner);
         let listen = navigation(vec![
@@ -315,12 +316,9 @@ impl Pages {
         content
     }
 
-    /// The levels of the strips on the page in view, and of nothing while
-    /// the window is hidden or minimized: a meter taps the device it reads.
-    /// Ouvir's first card meters the output in use with its spectrum,
-    /// Saídas de som each output something plays into, Falar's first card
-    /// the microphone in use while a program records it, with its spectrum
-    /// while "Detalhes" is open, and Microfones each microphone recorded.
+    /// The levels of what the page in view shows playing or recorded, and
+    /// of nothing while the window is out of sight: a meter taps the device
+    /// it reads.
     fn meters(
         &self,
         window: &adw::ApplicationWindow,

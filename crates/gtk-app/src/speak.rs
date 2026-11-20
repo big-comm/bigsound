@@ -175,6 +175,10 @@ pub struct Speak {
     more: Rc<More>,
     voice_row: adw::ActionRow,
     writer: Rc<Writer>,
+    /// The chain and every microphone's settings shown last: the sliders
+    /// move only when they change, so a reading during a drag, before the
+    /// files have the new value, leaves them where they are.
+    shown: RefCell<Option<(Option<MicrophoneChain>, Option<SharedView>)>>,
     state: RefCell<State>,
     audio: Weak<Audio>,
 }
@@ -213,6 +217,7 @@ impl Speak {
             more,
             voice_row,
             writer,
+            shown: RefCell::default(),
             state: RefCell::default(),
             audio: weak_audio,
         });
@@ -247,11 +252,15 @@ impl Speak {
             .and_then(|(name, _)| MicrophoneChain::of(&state, name));
         self.writer.chain.replace(chain.clone());
         let device = in_use.map(|(_, device)| device);
+        let read = Some((chain.clone(), state.shared.clone()));
+        let fresh = *self.shown.borrow() != read;
+        self.shown.replace(read);
         self.writer.updating.set(true);
         self.cleaning
-            .show(&state, chain.as_ref(), device.as_deref());
-        self.voice.show(chain.as_ref());
-        self.more.show(&state, chain.as_ref(), device.as_deref());
+            .show(&state, (chain.as_ref(), fresh), device.as_deref());
+        self.voice.show(chain.as_ref(), fresh);
+        self.more
+            .show(&state, (chain.as_ref(), fresh), device.as_deref());
         self.writer.updating.set(false);
         self.voice_row.set_subtitle(
             &chain

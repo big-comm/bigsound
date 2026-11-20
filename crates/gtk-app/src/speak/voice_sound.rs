@@ -149,8 +149,9 @@ impl VoiceSound {
         self.bands_group.set_visible(name == CUSTOM);
     }
 
-    /// Show the sound of `chain`, the one the microphone in use plays.
-    pub(super) fn show(&self, chain: Option<&MicrophoneChain>) {
+    /// Show the sound of `chain`, the one the microphone in use plays; the
+    /// bands move when it is `fresh`.
+    pub(super) fn show(&self, chain: Option<&MicrophoneChain>, fresh: bool) {
         self.page.set_sensitive(chain.is_some());
         let Some(chain) = chain else {
             return;
@@ -158,9 +159,12 @@ impl VoiceSound {
         let name = voice_sound(&chain.view);
         self.sound.set_active_name(Some(name));
         self.show_sound(name);
+        if !fresh {
+            return;
+        }
         for (band, gain) in self.bands.iter().zip(&chain.view.mic_eq_bands) {
             let gain = f64::from(*gain);
-            if !crate::mixer::held(&band.scale) && (band.scale.value() - gain).abs() >= 0.25 {
+            if !crate::mixer::held(&band.scale) {
                 band.scale.set_value(gain);
             }
         }

@@ -153,11 +153,12 @@ impl Filter {
         }
     }
 
-    /// Show it as the chain has it, `on` at `amount`.
-    fn show(&self, on: bool, amount: u8) {
+    /// Show it as the chain has it, `on` at `amount`, the slider moving
+    /// when the chain is `fresh`.
+    fn show(&self, on: bool, (amount, fresh): (u8, bool)) {
         big_gtk_kit::switch::set_active(&self.switch, on);
         let scale = &self.amount.scale;
-        if !crate::mixer::held(scale) && (scale.value() - f64::from(amount)).abs() >= 0.5 {
+        if fresh && !crate::mixer::held(scale) {
             scale.set_value(f64::from(amount));
         }
         scale.set_sensitive(on);
@@ -223,6 +224,7 @@ pub(super) struct More {
 }
 
 impl More {
+    // shape: declares a view
     pub(super) fn new(writer: &Rc<Writer>) -> Rc<Self> {
         let weak = Rc::downgrade(writer);
         let voice = adw::PreferencesGroup::builder().title(tr("Voice")).build();
@@ -343,11 +345,12 @@ impl More {
     }
 
     /// Show the chain the microphone in use, called `device`, plays, and
-    /// every microphone's settings, as `state` tells.
+    /// every microphone's settings, as `state` tells; the sliders move
+    /// when the settings are `fresh`.
     pub(super) fn show(
         &self,
         state: &State,
-        chain: Option<&MicrophoneChain>,
+        (chain, fresh): (Option<&MicrophoneChain>, bool),
         device: Option<&str>,
     ) {
         self.voice.set_sensitive(chain.is_some());
@@ -356,8 +359,9 @@ impl More {
         if let Some(chain) = chain {
             let view = &chain.view;
             self.compressor
-                .show(view.compressor, view.compressor_intensity);
-            self.deesser.show(view.deesser, view.deesser_intensity);
+                .show(view.compressor, (view.compressor_intensity, fresh));
+            self.deesser
+                .show(view.deesser, (view.deesser_intensity, fresh));
         }
         let shared = state.shared.as_ref();
         for row in &self.shared_rows {
