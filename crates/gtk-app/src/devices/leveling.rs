@@ -31,8 +31,10 @@ pub(super) struct Leveling {
     adjust: gtk::Button,
     follow_row: adw::ActionRow,
     follow: gtk::Switch,
-    low: adw::SpinRow,
-    high: adw::SpinRow,
+    low_row: adw::ActionRow,
+    low: gtk::SpinButton,
+    high_row: adw::ActionRow,
+    high: gtk::SpinButton,
     apply_row: gtk::ListBoxRow,
     apply: gtk::Button,
     /// The microphone's `node.name` and the name it shows.
@@ -43,12 +45,19 @@ pub(super) struct Leveling {
     client: Weak<Client>,
 }
 
-/// A row of a volume limit in percent, from `lower` to `upper`.
-fn limit_row(title: &str, lower: f64, upper: f64) -> adw::SpinRow {
-    let row = adw::SpinRow::with_range(lower, upper, 1.0);
-    row.set_title(title);
-    row.set_visible(false);
-    row
+/// A row of a volume limit in percent, from `lower` to `upper`, and its
+/// spin button, named after it.
+fn limit_row(title: &str, lower: f64, upper: f64) -> (adw::ActionRow, gtk::SpinButton) {
+    let spin = gtk::SpinButton::with_range(lower, upper, 1.0);
+    spin.set_valign(gtk::Align::Center);
+    spin.update_property(&[gtk::accessible::Property::Label(title)]);
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .visible(false)
+        .build();
+    row.add_suffix(&spin);
+    row.set_activatable_widget(Some(&spin));
+    (row, spin)
 }
 
 /// The row of Aplicar limites de volume.
@@ -87,14 +96,14 @@ impl Leveling {
         adjusted.add_suffix(&adjust);
         let follow = gtk::Switch::new();
         let follow_row = switch_row(&follow, &tr("Follow my voice"), "");
-        let low = limit_row(&tr("Minimum volume (%)"), 0.0, MAX_PERCENT - 1.0);
-        let high = limit_row(&tr("Maximum volume (%)"), 1.0, MAX_PERCENT);
+        let (low_row, low) = limit_row(&tr("Minimum volume (%)"), 0.0, MAX_PERCENT - 1.0);
+        let (high_row, high) = limit_row(&tr("Maximum volume (%)"), 1.0, MAX_PERCENT);
         let (apply_row, apply) = apply_row();
         let rows = vec![
             adjusted.clone().upcast(),
             follow_row.clone().upcast(),
-            low.clone().upcast(),
-            high.clone().upcast(),
+            low_row.clone().upcast(),
+            high_row.clone().upcast(),
             apply_row.clone().upcast(),
         ];
         let leveling = Rc::new(Leveling {
@@ -103,7 +112,9 @@ impl Leveling {
             adjust,
             follow_row,
             follow,
+            low_row,
             low,
+            high_row,
             high,
             apply_row,
             apply,
@@ -139,7 +150,7 @@ impl Leveling {
         });
         for limit in [&self.low, &self.high] {
             let weak = Rc::downgrade(self);
-            limit.connect_value_notify(move |_| {
+            limit.connect_value_changed(move |_| {
                 if let Some(leveling) = weak.upgrade() {
                     leveling.show_limits();
                 }
@@ -155,7 +166,7 @@ impl Leveling {
 
     /// The limits the rows hold, in percent.
     fn limits(&self) -> (u32, u32) {
-        let percent = |row: &adw::SpinRow| row.value().round().clamp(0.0, MAX_PERCENT) as u32;
+        let percent = |spin: &gtk::SpinButton| spin.value().round().clamp(0.0, MAX_PERCENT) as u32;
         (percent(&self.low), percent(&self.high))
     }
 
@@ -163,7 +174,7 @@ impl Leveling {
     /// they make a range.
     fn show_limits(&self) {
         let following = self.follow.is_active();
-        for row in [&self.low, &self.high] {
+        for row in [&self.low_row, &self.high_row] {
             row.set_visible(following);
         }
         self.apply_row.set_visible(following);
