@@ -64,6 +64,9 @@ impl Calibration {
 /// How long reading the settings may take.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How long writing a range may take: it waits for the settings' lock.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// The leveling of each microphone the app keeps one for, by `node.name`,
 /// from the settings `printed`.
 fn parse(printed: &[u8]) -> Result<BTreeMap<String, Leveling>, String> {
@@ -93,6 +96,27 @@ pub fn read() -> Result<BTreeMap<String, Leveling>, Error> {
     )
     .map_err(|e| failed(&e))?;
     parse(&printed).map_err(|e| failed(&e))
+}
+
+/// The level daemon follows the voice on `microphone`, a `node.name`,
+/// between the two volumes of `range` in percent, or keeps its volume
+/// still for `None`.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the command line refuses the range or the
+/// microphone, or cannot save: nothing changed then.
+pub fn set_range(microphone: &str, range: Option<(u32, u32)>) -> Result<(), Error> {
+    let bounds = range.map(|(low, high)| [low.to_string(), high.to_string()]);
+    let mut args = vec!["level-range"];
+    match &bounds {
+        Some([low, high]) => args.extend([low.as_str(), high.as_str()]),
+        None => args.push("off"),
+    }
+    args.push(microphone);
+    tool::output(tool::beside(tool::MICROPHONE_CLI)?, &args, CHANGE_TIMEOUT)
+        .map(drop)
+        .map_err(|e| Error::Failed(format!("{} {}: {e}", tool::MICROPHONE_CLI, args.join(" "))))
 }
 
 #[cfg(test)]

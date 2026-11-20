@@ -23,6 +23,7 @@ use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
 use bigsound_core::microphone_chains::{self, Owner};
+use bigsound_core::microphone_leveling;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
 use bigsound_core::sound::{read_runtime, sink_in_use, Sound};
@@ -80,6 +81,10 @@ pub enum Command {
     /// The microphone, by its key, follows the microphone app's settings
     /// again.
     ChainDefault(String),
+    /// The microphone app's level daemon follows the voice on the
+    /// microphone, by its `node.name`, between two volumes in percent, or
+    /// keeps its volume still (see [`microphone_leveling::set_range`]).
+    LevelRange(String, Option<(u32, u32)>),
 }
 
 impl Command {
@@ -273,6 +278,7 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             }
         }),
         Command::ChainDefault(key) => microphone_chains::reset(&key),
+        Command::LevelRange(microphone, range) => microphone_leveling::set_range(&microphone, range),
     }
 }
 

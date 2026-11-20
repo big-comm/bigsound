@@ -202,7 +202,7 @@ impl Cmd {
             Self::Apply => reconcile_saved(),
             Self::ListApps => list_audio_apps(),
             Self::Calibrate => published(calibrate(args.next(), args.next())),
-            Self::LevelRange => published(level_range(args.next(), args.next())),
+            Self::LevelRange => published(level_range(&args.collect::<Vec<_>>())),
             Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
             Self::RecoverMic => recover_mic(),
@@ -328,11 +328,12 @@ COMMANDS:
                     measures another place the same person speaks from and
                     widens the window the level daemon works inside. SIGTERM
                     while it listens cancels it and puts the volume back
-    level-range <low%> <high%>|off
+    level-range <low%> <high%>|off [<microphone>]
                     Draw by hand the range the level daemon may move the capture
-                    volume inside, for the default microphone. Two measurements
-                    draw it automatically; this is the fine adjustment, and
-                    `off` gives up following the voice at all
+                    volume inside, for the default microphone or the one whose
+                    node.name is <microphone>. Two measurements draw it
+                    automatically; this is the fine adjustment, and `off`
+                    gives up following the voice at all
     latency [model] What the microphone path costs, stage by stage, with the
                     provenance of every figure and a list of what no cheap
                     measurement can see
@@ -625,24 +626,35 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Draw the level daemon's window by hand, for the default microphone.
+/// Draw the level daemon's window by hand, for the default microphone or the
+/// one whose `node.name` ends `args`.
 ///
 /// Saves and touches nothing else, for the same reason the calibration pass
 /// does not: a window is a number in a file, no graph changes with it, and
 /// reconciling the whole graph here tears down playback that has nothing to do
 /// with the microphone. The one thing that does follow is the daemon itself,
 /// which exists only while some device has a window for it to work inside.
-fn level_range(low: Option<String>, high: Option<String>) -> ExitCode {
-    let Some(low) = low else {
-        return exit_with_error("level-range: give a low and a high percentage, or `off`");
+fn level_range(args: &[String]) -> ExitCode {
+    let (bounds, microphone) = match args {
+        [off, rest @ ..] if off == "off" && rest.len() <= 1 => (None, rest.first()),
+        [low, high, rest @ ..] if low != "off" && rest.len() <= 1 => {
+            (Some((low, high)), rest.first())
+        }
+        _ => return exit_with_error("level-range: give a low and a high percentage, or `off`"),
     };
     let (sources, default_id) = snapshot_sources();
     let Some(device) = sources
         .into_iter()
-        .find(|s| Some(s.node_id) == default_id && !s.node_name.is_empty())
+        .find(|s| {
+            !s.node_name.is_empty()
+                && microphone.map_or(Some(s.node_id) == default_id, |name| s.node_name == *name)
+        })
         .map(|s| s.node_name)
     else {
-        return exit_with_error("level-range: no default microphone to draw a range for");
+        return exit_with_error(&match microphone {
+            Some(name) => format!("level-range: {name} is no real microphone of this session"),
+            None => "level-range: no default microphone to draw a range for".to_owned(),
+        });
     };
     let _lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
@@ -653,15 +665,15 @@ fn level_range(low: Option<String>, high: Option<String>) -> ExitCode {
         Err(error) => return exit_with_error(&error.to_string()),
     };
     let entry = settings.mic_calibration.devices.entry(device).or_default();
-    if low == "off" {
-        entry.clear_window();
-    } else {
-        let (Ok(low), Some(Ok(high))) = (low.parse::<f32>(), high.map(|h| h.parse::<f32>())) else {
+    if let Some((low, high)) = bounds {
+        let (Ok(low), Ok(high)) = (low.parse::<f32>(), high.parse::<f32>()) else {
             return exit_with_error("level-range: two percentages, for example `150 210`");
         };
         if let Err(error) = entry.set_window_percent(low, high) {
             return exit_with_error(&format!("level-range: {error}"));
         }
+    } else {
+        entry.clear_window();
     }
     if let Err(error) = settings.save() {
         return exit_with_error(&error.to_string());

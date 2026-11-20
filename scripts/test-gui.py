@@ -658,6 +658,8 @@ def microphone_calibration(gui, work):
     wait_for(lambda: accessible('Ainda não ajustado: faça uma medição para este microfone', 'label'),
              'the microphone not adjusted yet')
     scroll_to(wait_for(lambda: accessible('Ajustar o volume de Microfone interno', 'button'), 'Ajustar volume'))
+    assert accessible('Ajuste o volume primeiro', 'label'), 'Seguir minha voz waiting for a pass'
+    assert accessible('Seguir minha voz', 'switch') and not sensitive('Seguir minha voz', 'switch')
     press('Ajustar o volume de Microfone interno', 'button')
     wait_for(lambda: accessible('Ajuste o volume para sua voz', 'label'), 'the dialog prepared')
     captures = [shot('calibration-prepare')]
@@ -678,6 +680,38 @@ def microphone_calibration(gui, work):
     captures.append(shot('calibration-adjusted'))
     press('Concluir', 'button')
     wait_for(lambda: accessible('Ajustado para sua voz', 'label'), 'the ⌄ reading the pass')
+    return captures
+
+
+def follow_my_voice(gui, work):
+    """Seguir minha voz in the internal microphone's ⌄, usable once a pass
+    adjusted it: on, it keeps a range 20 % around the volume in use (oracle:
+    the microphone app's settings file), and the strip reads Automático with
+    it; Aplicar limites de volume keeps the limits typed; off drops the
+    range and the strip shows its volume again. Returns the captures."""
+    settings = work / 'config/biglinux-microphone/settings.json'
+
+    def kept():
+        entry = json.loads(settings.read_text())['mic_calibration']['devices'].get(SOURCE, {})
+        return entry.get('min_volume'), entry.get('max_volume')
+
+    def near(found, low, high):
+        return None not in found and abs(found[0] - low) < 1e-6 and abs(found[1] - high) < 1e-6
+
+    wait_for(lambda: sensitive('Seguir minha voz', 'switch'), 'Seguir minha voz usable')
+    press('Seguir minha voz', 'switch')
+    wait_for(lambda: near(kept(), .8, 1.2), 'the range around 100 % kept')
+    wait_for(lambda: accessible('Automático, 80–120%', 'label'), 'the strip following the voice')
+    assert accessible('Segue sua voz entre 80% e 120%', 'label'), 'the ⌄ saying the range'
+    captures = [gui.shot('follow-my-voice')]
+    wait_for(lambda: accessible('Volume máximo (%)', 'spin button'), 'the highest volume').get_value_iface() \
+        .set_current_value(150)
+    press('Aplicar limites de volume', 'button')
+    wait_for(lambda: near(kept(), .8, 1.5), 'the limits applied')
+    wait_for(lambda: accessible('Automático, 80–150%', 'label'), 'the strip with the new limits')
+    press('Seguir minha voz', 'switch')
+    wait_for(lambda: kept() == (None, None), 'the range dropped')
+    wait_for(lambda: accessible('Automático, 80–150%', 'label') is None, 'the strip with its volume again')
     press('Mais ajustes de Microfone interno', 'toggle button')
     return captures
 
@@ -1569,6 +1603,7 @@ def main(args):
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += microphone_chain(gui, work)
             captures += microphone_calibration(gui, work)
+            captures += follow_my_voice(gui, work)
             captures += every_microphone_filters(gui, work)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)

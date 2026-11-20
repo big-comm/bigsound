@@ -1797,3 +1797,30 @@ msgstr "O aplicativo do microfone parou sem dizer por quê"
 
 msgid "The microphone app printed no result"
 msgstr "O aplicativo do microfone não deu resultado"
+
+msgid "Follow my voice"
+msgstr "Seguir minha voz"
+
+msgid "Minimum volume (%)"
+msgstr "Volume mínimo (%)"
+
+msgid "Maximum volume (%)"
+msgstr "Volume máximo (%)"
+
+msgid "Apply volume limits"
+msgstr "Aplicar limites de volume"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "Move o volume com a sua voz, entre dois limites"
+
+msgid "Adjust the volume first"
+msgstr "Ajuste o volume primeiro"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "Segue sua voz entre {low}% e {high}%"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr "Segue sua voz entre {low}% e {high}% enquanto está em uso"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "Automático, {low}–{high}%"

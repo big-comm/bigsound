@@ -823,39 +823,64 @@ def source_percent(s, name):
     return int(next(iter(source['volume'].values()))['value_percent'].rstrip('%'))
 
 
+def calibrations(s):
+    """What the microphone app's settings keep of each microphone's calibration, by node.name."""
+    settings = s.config / 'biglinux-microphone/settings.json'
+    saved = json.loads(settings.read_text()) if settings.exists() else {}
+    return saved.get('mic_calibration', {}).get('devices', {})
+
+
 def check_calibration_named(s):
     """`calibrate quick <node.name>` levels that microphone while another is
     the default one. A tone is no voice: the pass saves nothing and leaves
     the volume where it found it (oracle: the settings file and pactl).
     SIGTERM ends a pass as a failure that puts the volume back, and a name
     no microphone has is refused."""
-    settings = s.config / 'biglinux-microphone/settings.json'
-
-    def calibrations():
-        saved = json.loads(settings.read_text()) if settings.exists() else {}
-        return saved.get('mic_calibration', {}).get('devices', {})
-
     default = s.run('pactl', 'get-default-source').strip()
     s.run('pactl', 'set-default-source', STEREO_MIC)
     refused = microphone_cli(s, 'calibrate', 'quick', 'qa-no-such-microphone')
     assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
         refused.stderr
     s.run('pactl', 'set-source-volume', MONO_MIC, '40%')
-    before = calibrations()
+    before = calibrations(s)
     silent = microphone_cli(s, 'calibrate', 'quick', MONO_MIC)
     assert silent.returncode == 1 and 'no speech was heard' in silent.stderr, (silent.stdout, silent.stderr)
     report = json.loads(silent.stdout)
     assert report['device'] == MONO_MIC and report['heard_speech'] is False, report
-    assert calibrations() == before and source_percent(s, MONO_MIC) == 40, (calibrations(), source_percent(s, MONO_MIC))
+    assert calibrations(s) == before and source_percent(s, MONO_MIC) == 40, (calibrations(s), source_percent(s, MONO_MIC))
     cancelled = s.start([str(s.target / 'biglinux-microphone-cli'), 'calibrate', 'quick', MONO_MIC], 'calibrate')
     time.sleep(3)
     cancelled.terminate()
     assert cancelled.wait(timeout=10) == 1
     said = (s.tmp / 'calibrate.log').read_text(errors='replace')
     assert 'error: calibration cancelled' in said, said
-    assert calibrations() == before and source_percent(s, MONO_MIC) == 40
+    assert calibrations(s) == before and source_percent(s, MONO_MIC) == 40
     s.run('pactl', 'set-default-source', default)
     print(f'Calibration: {MONO_MIC} measured beside the default one, nothing saved for a tone, SIGTERM cancels')
+
+
+def check_level_range_named(s):
+    """`level-range <low> <high> <node.name>` keeps the range the level
+    daemon follows the voice inside for that microphone, not the default
+    one, and `level-range off <node.name>` drops it (oracle: the settings
+    file); a name no microphone has is refused."""
+    default = s.run('pactl', 'get-default-source').strip()
+    s.run('pactl', 'set-default-source', STEREO_MIC)
+    kept = calibrations(s).get(STEREO_MIC)
+    drawn = microphone_cli(s, 'level-range', '90', '210', MONO_MIC)
+    assert drawn.returncode == 0, drawn.stderr
+    mono = calibrations(s)[MONO_MIC]
+    assert abs(mono['min_volume'] - .9) < 1e-6 and abs(mono['max_volume'] - 2.1) < 1e-6, mono
+    assert calibrations(s).get(STEREO_MIC) == kept, calibrations(s)
+    dropped = microphone_cli(s, 'level-range', 'off', MONO_MIC)
+    assert dropped.returncode == 0, dropped.stderr
+    mono = calibrations(s)[MONO_MIC]
+    assert mono.get('min_volume') is None and mono.get('max_volume') is None, mono
+    refused = microphone_cli(s, 'level-range', 'off', 'qa-no-such-microphone')
+    assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
+        refused.stderr
+    s.run('pactl', 'set-default-source', default)
+    print(f'Level range: drawn and dropped for {MONO_MIC} beside the default one, an unknown name refused')
 
 
 def check_own_chains(s):
@@ -1122,6 +1147,7 @@ def scenario(s):
     check_canceller_canary(s)
     check_filtered_from_capturing(s)
     check_calibration_named(s)
+    check_level_range_named(s)
     # Last: it restarts the session.
     check_sync_renders_chains(s)
     check_canary(s)

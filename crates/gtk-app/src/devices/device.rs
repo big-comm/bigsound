@@ -3,7 +3,7 @@
 //! an input its volume for the person's voice and its filters, the extra
 //! delay and, on HDMI, the formats the receiver decodes).
 use super::chain::Chain;
-use super::leveling::Leveling;
+use super::leveling::{follows, Leveling};
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
@@ -16,6 +16,7 @@ use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{
     AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
+    Volume,
 };
 use bigsound_core::state::State;
 use gtk::glib;
@@ -766,8 +767,21 @@ impl Device {
         }
         let has = self.show_details(graph, node, &naming.name);
         if let Some(leveling) = &self.leveling {
-            let muted = graph.volume_of(node.id).is_some_and(|volume| volume.muted);
-            leveling.show(&node.name, &naming.name, muted, state);
+            let volume = graph.volume_of(node.id);
+            let reading = (
+                volume.map_or(100.0, Volume::percent),
+                volume.is_some_and(|volume| volume.muted),
+            );
+            leveling.show(&node.name, &naming.name, reading, in_use, state);
+            let range = state.levels.get(&node.name).and_then(|kept| kept.range);
+            let said = range.map(|(low, high)| {
+                let shown = tr("Automatic, {low}–{high}%")
+                    .replace("{low}", &low.to_string())
+                    .replace("{high}", &high.to_string());
+                (shown, follows((low, high), in_use))
+            });
+            self.strip
+                .automatic(said.as_ref().map(|(shown, about)| (shown.as_str(), about.as_str())));
         }
         if let Some(chain) = &self.chain {
             chain.show(&node.name, &naming.name, state);
