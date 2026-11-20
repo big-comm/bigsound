@@ -129,6 +129,10 @@ impl HeadphoneCorrection {
         } else {
             tr("Import…")
         });
+        // A button names itself by its label, a relation that outranks
+        // the name given here.
+        self.import
+            .reset_relation(gtk::AccessibleRelation::LabelledBy);
         self.import
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Import a headphone correction for {device}").replace("{device}", device),
