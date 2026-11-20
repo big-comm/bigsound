@@ -836,8 +836,10 @@ def every_microphone_filters(gui, work):
     wait_for(lambda: saved('noise_reduction', 'enabled') is False, 'the noise filter off in the settings')
     press('Filtro de ruído', 'switch')
     wait_for(lambda: saved('noise_reduction', 'enabled') is True, 'the noise filter on again')
-    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
-    # A row scrolled out of the page is not on screen for AT-SPI.
+    # A row scrolled out of the page is not on screen for AT-SPI, nor
+    # under the pointer.
+    scroll_to(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
+    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters in view'))
     scroll_to(wait_for(lambda: accessible('Equalizador', 'switch'), 'the equalizer'))
     click(wait_for(lambda: accessible('Faixas do equalizador', 'label'), 'the equalizer bands'))
     # From the bands' row: down through the bands, then up through the section.
