@@ -1,4 +1,4 @@
-//! The volume rows of a microphone's ⌄ on Entrada: whether the microphone
+//! The volume rows of a microphone's ⌄ on Microfones: whether the microphone
 //! app adjusted the microphone's volume for somebody's voice, with Ajustar
 //! volume (see [`super::calibration`]), and Seguir minha voz, the range its
 //! level daemon moves that volume inside while it follows the voice, once

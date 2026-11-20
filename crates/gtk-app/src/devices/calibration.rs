@@ -268,7 +268,7 @@ fn outcome(succeeded: bool, stdout: &str, stderr: &str) -> Result<(), String> {
 /// Open Ajustar volume over `parent` for the microphone whose `node.name`
 /// is `microphone`, named `device`; the levels read again through `client`
 /// once a pass sets the volume.
-pub(super) fn open(
+pub(crate) fn open(
     parent: &impl IsA<gtk::Widget>,
     microphone: &str,
     device: &str,

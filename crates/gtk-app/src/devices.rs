@@ -1,14 +1,13 @@
-//! The Saídas de som and Entrada pages: every output or input of the machine as a
-//! mixer strip, in the system's order. The radio puts one in use; ⌄ opens the
-//! volume of each channel, the socket, on an input its filters, the extra
-//! delay and, on HDMI, the formats the receiver decodes.
-//! Above them, a card that gives no sound here and the profile that would.
-//! Entrada adds the filters of every microphone and what each output
-//! plays, for recording.
-mod calibration;
-mod chain;
+//! The Saídas de som and Microfones pages, under Ouvir and Falar: every
+//! output or input of the machine as a mixer strip, in the system's order.
+//! The radio puts one in use; ⌄ opens the volume of each channel, the
+//! socket, on an input its volume for the voice and its own filters, the
+//! extra delay and, on HDMI, the formats the receiver decodes. Above them,
+//! a card that gives no sound here and the profile that would. Microfones
+//! adds what each output plays, for recording.
+pub(crate) mod calibration;
+pub(crate) mod chain;
 mod device;
-mod every_microphone;
 mod headphone_correction;
 mod hearing_test;
 mod leveling;
@@ -27,7 +26,6 @@ use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
 use device::{send, Device};
-use every_microphone::EveryMicrophone;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -101,14 +99,14 @@ fn recorded_by(graph: &Graph, sink: GlobalId) -> Vec<String> {
 }
 
 /// Whether a program records from this input now.
-fn recorded(graph: &Graph, source: GlobalId) -> bool {
+pub(crate) fn recorded(graph: &Graph, source: GlobalId) -> bool {
     graph
         .recordings(&crate::audio::BIGSOUND)
         .iter()
         .any(|recording| recording.from == Some(source))
 }
 
-/// What one output plays, as a strip in Entrada: its monitor's volume, which
+/// What one output plays, as a strip in Microfones: its monitor's volume, which
 /// is how loud a program recording it hears it.
 struct Monitor {
     strip: Rc<Strip>,
@@ -181,7 +179,7 @@ fn device_list(output: bool) -> (gtk::ListBox, gtk::Label) {
         gtk::accessible::Property::Label(&if output {
             tr("Output in use")
         } else {
-            tr("Input in use")
+            tr("Microphone in use")
         }),
         gtk::accessible::Property::Description(&if output {
             tr("Programs play on the device in use, unless you choose another in Programs")
@@ -243,7 +241,7 @@ fn microphone_row() -> adw::ActionRow {
     row
 }
 
-/// Saídas de som or Entrada.
+/// Saídas de som or Microfones.
 pub struct Devices {
     pub page: adw::PreferencesPage,
     kind: NodeKind,
@@ -258,12 +256,10 @@ pub struct Devices {
     /// The group every radio joins, never shown: a lone device still draws
     /// a radio rather than a check box.
     radios: gtk::CheckButton,
-    /// Entrada's "O som que toca, para gravação".
+    /// Microfones' "O som que toca, para gravação".
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
-    /// Entrada's headphone microphones kept off, under the inputs.
+    /// Microfones' headphone microphones kept off, under the inputs.
     microphones: Option<MicrophonesOff>,
-    /// Entrada's "Filtros de todos os microfones".
-    every_microphone: Option<Rc<EveryMicrophone>>,
     audio: Weak<Audio>,
     /// Names a program in the reply of "Testar o som".
     pub(super) program_name: ProgramName,
@@ -298,12 +294,6 @@ impl Devices {
         let notices = Notices::new(kind, &Rc::downgrade(audio));
         page.add(&notices.group);
         page.add(&group);
-        // Under the microphones it covers, each of which can have its own.
-        let every_microphone = (!output).then(|| EveryMicrophone::new(client));
-        if let Some(every_microphone) = &every_microphone {
-            page.add(&every_microphone.group);
-        }
-
         let monitors = (!output).then(|| {
             let expander = adw::ExpanderRow::builder()
                 .title(tr("The sound that plays, for recording"))
@@ -330,7 +320,6 @@ impl Devices {
             radios: gtk::CheckButton::new(),
             monitors,
             microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
-            every_microphone,
             audio: Rc::downgrade(audio),
             program_name: program_name.clone(),
             client: client.clone(),
@@ -393,7 +382,7 @@ impl Devices {
         self.show_monitors(graph);
     }
 
-    /// Entrada's strips of what each output plays, for recording.
+    /// The strips of what each output plays, for recording.
     fn show_monitors(&self, graph: &Graph) {
         if let Some((expander, monitors)) = &self.monitors {
             let outputs = devices(graph, NodeKind::Sink);
@@ -476,8 +465,8 @@ impl Devices {
     }
 
     /// BigSound's state: which output it asks "Parece um fone?" about,
-    /// which plays Som original, what recorders hear, the filters of every
-    /// microphone and each microphone's own, and the corrections of the
+    /// which plays Som original, what recorders hear, each microphone's
+    /// volume for the voice and own filters, and the corrections of the
     /// output in use.
     pub fn sync(self: &Rc<Self>, state: &State) {
         let shown = |state: &State| {
@@ -500,9 +489,6 @@ impl Devices {
             return;
         }
         self.state.replace(state.clone());
-        if let Some(every_microphone) = &self.every_microphone {
-            every_microphone.show(state);
-        }
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }

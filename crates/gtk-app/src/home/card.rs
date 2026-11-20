@@ -1,7 +1,7 @@
 //! A card of Início: the device in use with Trocar, its level, its volume
 //! with mute, its enhancement's switch and the actions its owner adds. Ouvir
 //! shows the output in use, Falar the microphone in use.
-use super::text;
+use super::feature_line;
 use crate::audio::Audio;
 use crate::client::Client;
 use crate::device_head::DeviceHead;
@@ -14,30 +14,6 @@ use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use std::rc::{Rc, Weak};
-
-/// The enhancement's line: its title over its `note`, and its switch.
-fn feature_line(feature: &str, note: &str) -> (gtk::Box, gtk::Switch, gtk::Label) {
-    let switch = gtk::Switch::builder().valign(gtk::Align::Start).build();
-    switch.update_property(&[
-        gtk::accessible::Property::Label(feature),
-        gtk::accessible::Property::Description(note),
-    ]);
-    let title = text(&["heading"]);
-    title.set_text(feature);
-    let note_label = text(&["dim-label", "caption"]);
-    note_label.set_text(note);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .build();
-    words.append(&title);
-    words.append(&note_label);
-    let line = gtk::Box::builder().spacing(12).build();
-    line.append(&words);
-    line.append(&switch);
-    (line, switch, note_label)
-}
 
 pub(super) struct Card {
     pub(super) root: gtk::Box,

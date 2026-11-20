@@ -2,7 +2,7 @@
 //!
 //! A sidebar of pages, each with its state as the subtitle, beside the page
 //! chosen; a status page until BigSound's state is read. The window opens at
-//! once; `--input` opens it on Entrada, or turns the window already open to
+//! once; `--input` opens it on Falar, or turns the window already open to
 //! it, for the Plasma microphone applet's "Open settings…".
 //!
 //! It reads and changes BigSound as the `bigsound` command does, through
@@ -32,11 +32,13 @@
 //! - `home`: Início, the page the window opens on: how the sound is, with
 //!   its fix, and the cards of the output and the microphone in use;
 //! - `meter`, `spectrum`, `analyzer`: the level meter every page draws a
-//!   sound's level with, and Ouvir's spectrum and the analyzer under its
-//!   "Detalhes";
+//!   sound's level with, and Ouvir's spectrum and the analyzer under
+//!   "Detalhes" on Ouvir and Falar;
 //! - `device_head`, `volume_line`: the device in use with Trocar, and its
-//!   volume, on the cards of Início and Ouvir;
+//!   volume, on the cards of Início, Ouvir and Falar;
 //! - `hero`: Ouvir's first card, where and how loud the sound plays;
+//! - `speak`: Falar, the microphone in use, the card that cleans the voice,
+//!   Som da voz and Mais opções;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
@@ -53,7 +55,7 @@
 //! - `scale`: every slider, which leaves the mouse wheel to the page
 //!   unless it has the focus;
 //! - `programs`, `mpris`: Programas and what media players say they play;
-//! - `devices`, `cards`: Saídas de som and Entrada, and Placas de som;
+//! - `devices`, `cards`: Saídas de som and Microfones, and Placas de som;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   said in plain words with its fixes, its text behind an expander to
 //!   copy.
@@ -91,6 +93,7 @@ mod report;
 mod running;
 mod scale;
 mod silence;
+mod speak;
 mod spectrum;
 mod targets;
 mod voice;
@@ -98,7 +101,7 @@ mod volume_line;
 mod window;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
-/// The command-line option that opens the window on Entrada.
+/// The command-line option that opens the window on Falar.
 const INPUT_OPTION: &str = "input";
 const TEXT_DOMAIN: &str = "bigsound";
 
@@ -343,7 +346,7 @@ fn main() -> glib::ExitCode {
         glib::Char::from(0),
         glib::OptionFlags::NONE,
         glib::OptionArg::None,
-        &tr("Open on the Input page"),
+        &tr("Open on the Speak page"),
         None,
     );
     let on_input = Rc::new(Cell::new(false));

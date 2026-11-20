@@ -1,4 +1,4 @@
-//! One output or input in Saídas de som or Entrada: its strip, the radio that puts
+//! One output or input in Saídas de som or Microfones: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
 //! an input its volume for the person's voice and its filters, on the
 //! output in use its headphone and hearing corrections, the extra delay

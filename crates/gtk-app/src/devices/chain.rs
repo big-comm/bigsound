@@ -1,11 +1,11 @@
-//! The filters of a chain: the noise filter with its quality and
-//! intensity, and the compressor, de-esser and equalizer in a group of
-//! their own. In one microphone's ⌄ on Entrada they come under a heading
-//! that says whether it follows the microphone app's settings or has its
-//! own, and what its graph does now; any change gives it its own,
-//! starting from the app's. Entrada's "Filtros de todos os microfones"
-//! shows the app's (see [`super::every_microphone`]). The microphone app renders and
-//! keeps them (see [`bigsound_core::microphone_chains`]).
+//! The filters of one microphone's chain, in its ⌄ on Microfones: the
+//! noise filter with its quality and intensity, and the compressor,
+//! de-esser and equalizer in a group of their own, under a heading that
+//! says whether it follows the microphone app's settings or has its own,
+//! and what its graph does now; any change gives it its own, starting from
+//! the app's. Falar shows the chain of the microphone in use (see
+//! [`crate::speak`]). The microphone app renders and keeps them (see
+//! [`bigsound_core::microphone_chains`]).
 use crate::client::{drag_chain, send, Client, Command};
 use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
 use crate::tr;
@@ -40,8 +40,7 @@ pub(super) struct Chain {
     /// The rows of a microphone's ⌄, in order: its heading, then the
     /// controls.
     pub(super) rows: Vec<gtk::Widget>,
-    /// A microphone's heading; `None` for the app's chain.
-    heading: Option<Heading>,
+    heading: Heading,
     /// The rows of the controls, insensitive while the chain is unknown.
     controls: Vec<gtk::Widget>,
     quality: adw::ToggleGroup,
@@ -49,8 +48,7 @@ pub(super) struct Chain {
     /// The noise filter's, the compressor's and the de-esser's intensity.
     amounts: Vec<Rc<Slider>>,
     bands: Vec<Rc<Slider>>,
-    /// Whose chain the controls change: the app's, or the microphone's
-    /// while `processing.lua` tells of it.
+    /// The microphone's key while `processing.lua` tells of it.
     owner: RefCell<Option<Owner>>,
     /// The chain shown last: the controls move only when it changes, so a
     /// reading of the graph during a drag leaves the slider where it is.
@@ -149,25 +147,42 @@ fn sliders(chain: &Weak<Chain>) -> (Vec<Rc<Slider>>, Vec<Rc<Slider>>) {
         slider(COMPRESSOR_INTENSITY, "Compressor intensity"),
         slider(DEESSER_INTENSITY, "De-esser intensity"),
     ];
+    let bands = band_sliders(|| {
+        let chain = chain.clone();
+        move |_: &Slider| {
+            if let Some(chain) = chain.upgrade() {
+                chain.drag(EQUALIZER_BANDS, gains(&chain.bands));
+            }
+        }
+    });
+    (amounts, bands)
+}
+
+/// A slider per band of the equalizer, each running a closure `moved`
+/// makes for it.
+pub(crate) fn band_sliders<F: Fn(&Slider) + 'static>(moved: impl Fn() -> F) -> Vec<Rc<Slider>> {
     let limit = f64::from(EQUALIZER_LIMIT_DB);
-    let bands = EQUALIZER_BANDS_HZ
+    EQUALIZER_BANDS_HZ
         .iter()
         .map(|hz| {
             let mut spec = Spec::new(EQUALIZER_BANDS, "", "", -limit, limit, 0.5, 1.0, Unit::Db);
             spec.title = tr("Equalizer, {band}").replace("{band}", &band_name(*hz));
-            let chain = chain.clone();
-            Slider::new(spec, gtk::Orientation::Horizontal, false, move |_| {
-                if let Some(chain) = chain.upgrade() {
-                    chain.drag(EQUALIZER_BANDS, chain.gains());
-                }
-            })
+            Slider::new(spec, gtk::Orientation::Horizontal, false, moved())
         })
+        .collect()
+}
+
+/// The gains of `bands`, as `mic-eq-bands` takes them.
+pub(crate) fn gains(bands: &[Rc<Slider>]) -> String {
+    let gains: Vec<String> = bands
+        .iter()
+        .map(|band| format!("{}", band.spec.snap(band.scale.value())))
         .collect();
-    (amounts, bands)
+    gains.join(",")
 }
 
 /// The row of `slider`, its title over it.
-fn amount_row(slider: &Rc<Slider>) -> adw::PreferencesRow {
+pub(crate) fn amount_row(slider: &Rc<Slider>) -> adw::PreferencesRow {
     slider_row(
         &slider.spec.title,
         "",
@@ -219,20 +234,7 @@ fn more_filters(
 impl Chain {
     /// The chain of one microphone, under its heading.
     pub(super) fn of_microphone(client: &Weak<Client>) -> Rc<Self> {
-        Self::new(client, Some(Heading::new()), &[], None)
-    }
-
-    /// The microphone app's chain, with `extra` rows before Mais filtros.
-    pub(super) fn of_every(client: &Weak<Client>, extra: &[gtk::Widget]) -> Rc<Self> {
-        Self::new(client, None, extra, Some(Owner::Every))
-    }
-
-    fn new(
-        client: &Weak<Client>,
-        heading: Option<Heading>,
-        extra: &[gtk::Widget],
-        owner: Option<Owner>,
-    ) -> Rc<Self> {
+        let heading = Heading::new();
         Rc::new_cyclic(|chain: &Weak<Chain>| {
             let toggles: Vec<Toggle> = [DENOISER, COMPRESSOR, DEESSER, EQUALIZER]
                 .into_iter()
@@ -248,22 +250,16 @@ impl Chain {
                 &tr("Noise filter"),
                 &tr("Takes the noise around your voice out"),
             );
-            let mut controls: Vec<gtk::Widget> = vec![
+            let controls: Vec<gtk::Widget> = vec![
                 filter.upcast(),
                 quality_row.upcast(),
                 amount_row(&amounts[0]).upcast(),
+                more_filters(&toggles, &amounts, &bands).upcast(),
             ];
-            controls.extend(extra.iter().cloned());
-            controls.push(more_filters(&toggles, &amounts, &bands).upcast());
-            let mut rows: Vec<gtk::Widget> = heading
-                .iter()
-                .flat_map(|heading| {
-                    [
-                        heading.state.clone().upcast(),
-                        heading.live_row.clone().upcast(),
-                    ]
-                })
-                .collect();
+            let mut rows: Vec<gtk::Widget> = vec![
+                heading.state.clone().upcast(),
+                heading.live_row.clone().upcast(),
+            ];
             rows.extend(controls.iter().cloned());
             Chain {
                 rows,
@@ -273,7 +269,7 @@ impl Chain {
                 toggles,
                 amounts,
                 bands,
-                owner: RefCell::new(owner),
+                owner: RefCell::new(None),
                 shown: RefCell::default(),
                 updating: Cell::new(false),
                 client: client.clone(),
@@ -298,30 +294,17 @@ impl Chain {
                 chain.write(quality, MODEL, model.to_string());
             }
         });
-        let Some(heading) = &self.heading else {
-            return;
-        };
         let chain = Rc::downgrade(self);
-        heading.default.connect_clicked(move |button| {
+        self.heading.default.connect_clicked(move |button| {
             let Some(chain) = chain.upgrade() else {
                 return;
             };
             let owner = chain.owner.borrow().clone();
-            if let (Some(Owner::Microphone(key)), Some(heading)) = (owner, &chain.heading) {
+            if let Some(Owner::Microphone(key)) = owner {
                 send(&chain.client, button, Command::ChainDefault(key));
-                heading.state.grab_focus();
+                chain.heading.state.grab_focus();
             }
         });
-    }
-
-    /// The ten gains of the bands, as `mic-eq-bands` takes them.
-    pub(super) fn gains(&self) -> String {
-        let gains: Vec<String> = self
-            .bands
-            .iter()
-            .map(|band| format!("{}", band.spec.snap(band.scale.value())))
-            .collect();
-        gains.join(",")
     }
 
     /// A slider of the chain moved to `value`.
@@ -351,9 +334,7 @@ impl Chain {
     /// Show the chain of the microphone `name`, called `device`, as `state`
     /// tells of it.
     pub(super) fn show(&self, name: &str, device: &str, state: &State) {
-        let Some(heading) = &self.heading else {
-            return;
-        };
+        let heading = &self.heading;
         let told = Capturing::of(&state.microphones, name);
         let key = told.map(|(key, _)| key.clone());
         let view = key.as_ref().and_then(|key| state.chains.get(key)).cloned();
@@ -402,7 +383,7 @@ impl Chain {
     }
 
     /// Show `view`, the chain read last; `None` while it is unknown.
-    pub(super) fn show_view(&self, view: Option<&ChainView>) {
+    fn show_view(&self, view: Option<&ChainView>) {
         for row in &self.controls {
             row.set_sensitive(view.is_some());
         }

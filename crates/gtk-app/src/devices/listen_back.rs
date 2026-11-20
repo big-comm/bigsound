@@ -1,5 +1,5 @@
-//! Ouvir o microfone, in a microphone's ⌄ on Entrada, and Início's "Ouvir
-//! como estou soando": while it is on, the microphone app's `listen-back`
+//! Ouvir o microfone, in a microphone's ⌄ on Microfones, and "Ouvir como
+//! estou soando" on Início and Falar: while it is on, the microphone app's `listen-back`
 //! plays the microphone through the output in use two seconds late. Turning it off, the microphone going (its strip
 //! goes with it) and the window closing close the command's input, on
 //! which it stops; the window's exit closes that input too, a crash
@@ -19,15 +19,16 @@ fn warning() -> String {
     tr("Plays it 2 s later through the output in use. Use headphones: on speakers the sound goes back into the microphone.")
 }
 
-/// What turns it on and off: Entrada's switch in its row, or Início's
-/// button, which says why it stopped on a line of its own.
+/// What turns it on and off: Microfones' switch in its row, or the
+/// button of Início and Falar, which says why it stopped on a line of its
+/// own.
 enum Control {
     Switch(gtk::Switch),
     Button(gtk::ToggleButton, gtk::Label),
 }
 
 pub(crate) struct ListenBack {
-    /// Entrada's row; the button's owner places the button instead.
+    /// Microfones' row; the button's owner places the button instead.
     pub(super) row: adw::ActionRow,
     control: Control,
     /// The microphone's `node.name`.

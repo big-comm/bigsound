@@ -1,5 +1,5 @@
 //! The microphones of Bluetooth headphones playing music, which keep their
-//! microphone off so the music plays better: a row each in Entrada's
+//! microphone off so the music plays better: a row each in Microfones'
 //! Gravar de, under the inputs, with the button that turns it on. Turning
 //! it on puts the headphones in their conversation profile.
 use super::device::send;
