@@ -2,8 +2,8 @@
 //!
 //! Switching a scenario changes a dozen settings at once. Done as a dozen
 //! `set` calls it would write the settings file a dozen times, wake the path
-//! unit a dozen times, and restart the filter chain under whatever is playing
-//! — the same failure that made calibration re-plumb the graph, multiplied.
+//! unit a dozen times, and restart the filter chain under whatever is playing:
+//! the same failure that made calibration re-plumb the graph, multiplied.
 //! So: one lock, one write, one reconcile.
 //!
 //! Saving is the opposite: it writes a section of the settings file and

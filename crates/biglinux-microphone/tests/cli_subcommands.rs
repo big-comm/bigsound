@@ -3,7 +3,7 @@
 //! Exercises the read-only subcommands of `biglinux-microphone-cli`
 //! that don't touch the user's PipeWire daemon (`settings`, `get`,
 //! `status`, `help`). Subcommands that talk to
-//! systemd or the live graph are out of scope here — they need a real
+//! systemd or the live graph are out of scope here: they need a real
 //! session bus and are covered by manual / integration runs.
 //!
 //! Each test runs the binary built by `cargo` with a custom
@@ -159,11 +159,11 @@ fn output_loader_commands_are_gone() {
 #[test]
 fn eq_writes_leave_equalizer_off() {
     // The equalizer is off until somebody asks for it. Sending the sliders'
-    // current position — which the window does whenever a preset is rendered —
+    // current position, which the window does whenever a preset is rendered,
     // must stay a write to `bands`, not a decision to shape the microphone.
     // The value is persisted before the graph is reconciled, and reconciling
-    // needs a PipeWire this harness deliberately does not have — so read the
-    // file rather than the exit status.
+    // needs a PipeWire this harness does not have, so read the file rather
+    // than the exit status.
     let dir = tempdir().unwrap();
     let saved = |dir: &std::path::Path| -> serde_json::Value {
         let raw = std::fs::read_to_string(dir.join("biglinux-microphone/settings.json"))

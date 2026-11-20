@@ -4,14 +4,14 @@
 ///
 /// Streams are identified by their PipeWire node id, which is the same
 /// value `pw-metadata` and `pw-link` accept. `application_name` is the
-/// value advertised under the `application.name` property — the key used
+/// value advertised under the `application.name` property, the key used
 /// by WirePlumber rules to decide whether to route the stream through the
 /// output filter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppStream {
     pub node_id: u32,
     pub application_name: String,
-    /// `media.name` — the title shown by mixers. Optional because not
+    /// `media.name`: the title shown by mixers. Optional because not
     /// every stream provides one.
     pub media_name: Option<String>,
     pub direction: StreamDirection,

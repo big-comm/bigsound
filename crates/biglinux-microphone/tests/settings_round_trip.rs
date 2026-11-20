@@ -1,4 +1,4 @@
-//! Settings persistence — load → mutate → save → load cycles and strict
+//! Settings persistence: load → mutate → save → load cycles and strict
 //! rejection of fields outside the current schema.
 
 use biglinux_microphone::config::{

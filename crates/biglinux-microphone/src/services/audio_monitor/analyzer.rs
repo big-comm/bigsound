@@ -187,7 +187,7 @@ pub fn rms_dbfs(samples: &[f32]) -> f32 {
     amplitude_to_db(rms)
 }
 
-/// Peak of a time-domain frame in dBFS — the loudest absolute sample.
+/// Peak of a time-domain frame in dBFS: the loudest absolute sample.
 /// Clamped at `-120 dB` for silence.
 #[must_use]
 pub fn peak_dbfs(samples: &[f32]) -> f32 {

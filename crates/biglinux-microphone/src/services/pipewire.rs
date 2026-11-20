@@ -20,8 +20,8 @@ pub use sources::{
 pub use types::{AppStream, StreamDirection};
 
 /// Enumerate every `Stream/*/Audio` node in the graph via the
-/// standard `pw-cli ls Node` command. Parser intentionally conservative
-/// — it only emits an [`AppStream`] for entries that expose both a
+/// standard `pw-cli ls Node` command. The parser is conservative: it only
+/// emits an [`AppStream`] for entries that expose both a
 /// `media.class` we can route and a numeric id header.
 pub fn current_streams() -> io::Result<Vec<AppStream>> {
     Ok(parse_pw_cli_nodes(&sources::pw_cli_ls_node()?))
@@ -149,7 +149,7 @@ mod parser_tests {
     #[test]
     fn nodes_without_stream_class_skipped() {
         // A bare hardware device (no `Stream/*` media.class) must not be
-        // exposed as an `AppStream` — the routing UI would try to push
+        // exposed as an `AppStream`: the routing UI would try to push
         // metadata against a non-stream node.
         let stdout = "\tid 5, type PipeWire:Interface:Node/3\n\
                       \t\t  application.name = \"alsa\"\n\

@@ -155,10 +155,7 @@ fn bigsound_package_replaces_the_microphone_packages() {
 
 #[test]
 fn binaries_keep_system_allocator() {
-    // The GTK front-end is now a Python package (app/), so the old Rust-GUI
-    // gtk-jemalloc anchoring (src/bin/gui.rs, the `gtk-jemalloc` feature and the
-    // `jemalloc-gtk-fixed` dependency) is gone. What must stay true: no Rust
-    // target pulls a custom allocator, and packaging never forces one through
+    // No Rust target pulls a custom allocator, and packaging never forces one through
     // the environment, which every child the tools launch would inherit.
     let cargo = read_fixture("Cargo.toml");
     let pkgbuild = read_to_string(repository().join("pkgbuild/PKGBUILD")).unwrap();
@@ -225,7 +222,7 @@ fn aec_reference_pinned_to_physical_sink() {
     // Must claim the target at the node level so no smart filter wraps
     // the device in front of the reference.
     assert!(script.contains("si_flags.has_node_defined_target = true"));
-    // Must consult `default.configured.audio.sink` first — that's what
+    // Must consult `default.configured.audio.sink` first: that's what
     // `wpctl set-default` writes, and the user's choice should win
     // over priority heuristics.
     assert!(script.contains("default.configured.audio.sink"));
