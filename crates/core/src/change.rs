@@ -9,15 +9,17 @@
 // allow-noisy-log: a head model that cannot play is said on stderr.
 
 use crate::adjustments::{valid_output_name, Output};
-use crate::controls::{control_value, depth_controls, with_defaults, DEPTH};
+use crate::controls::{control_value, depth_controls, with_defaults, AZIMUTH, DEPTH, ELEVATION};
 use crate::correction::{Corrections, Headphone};
 use crate::head_model::{HeadModel, Hrtf};
-use crate::metadata::{Entries, Listening};
+use crate::metadata::{choice_entry, entry_key, Entries, Listening};
 use crate::presets::{
     after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file, unique_name,
     PRESETS_LIMIT,
 };
-use crate::profiles::{adjustment, corrected_base, playing, Profile, ORIGINAL, PROFILE_VERSION};
+use crate::profiles::{
+    adjustment, corrected_base, original_profile, playing, Profile, ORIGINAL, PROFILE_VERSION,
+};
 use crate::state_files::{
     read_bounded, user_profiles_dir, valid_voice_program, Files, VOICE_PROGRAMS_LIMIT,
 };
@@ -348,6 +350,45 @@ pub fn correct(
     }
     files.adjustments.correct(&key, corrections);
     Ok(key)
+}
+
+/// The key of the device in use and the entry it plays while the hearing
+/// test plays its tones: every module neutral, as in Som original, at the
+/// angle and with the head model `model` it plays, so its graph stays
+/// loaded; its headphone correction as it plays and no hearing correction,
+/// so each tone reaches one ear as the headphones play it.
+///
+/// # Errors
+///
+/// Those of [`in_use`]; [`Error::Refused`] in Som original, which plays no
+/// correction.
+pub fn hearing_test_entry(
+    files: &Files,
+    profiles: &Profiles,
+    runtime: Option<&Entries>,
+    model: Option<HeadModel>,
+) -> Result<(String, serde_json::Value), Error> {
+    let now = in_use(files, profiles, runtime)?;
+    check_tunable(&now, "no correction")?;
+    let mut controls = with_defaults(&original_profile().params);
+    for name in [AZIMUTH, ELEVATION] {
+        controls.insert(name.to_string(), now.profile.params[name]);
+    }
+    let model = model.unwrap_or_else(|| now.profile.hrtf.model.clone());
+    let mut corrections = files
+        .adjustments
+        .get(&now.key)
+        .map(|entry| entry.corrections.clone())
+        .unwrap_or_default();
+    corrections.hearing = None;
+    let entry = choice_entry(
+        &now.profile.name,
+        now.chosen,
+        &model,
+        &controls,
+        &corrections,
+    );
+    Ok((entry_key(&now.key), entry))
 }
 
 /// The headphone correction `corrections` hold.
@@ -701,6 +742,48 @@ mod tests {
         // Som original plays no correction.
         apply_profile(&mut files, &profiles, Some(&runtime), ORIGINAL).unwrap();
         let original = import(&mut files, None, Some(headphone()));
+        assert!(matches!(original, Err(Error::Refused(_))));
+    }
+
+    /// The tones of the hearing test play through a neutral chain at the
+    /// device's angle, with its headphone correction and without its
+    /// hearing correction.
+    #[test]
+    fn hearing_test_plays_neutral_chain() {
+        let profiles = crate::profiles::bundled_profiles();
+        let runtime = runtime();
+        let empty = (true, Adjustments::default());
+        let mut files = Files::changed_to(empty.clone(), empty);
+        set_controls(&mut files, &profiles, Some(&runtime), &[(AZIMUTH, 60.0)]).unwrap();
+        correct(&mut files, &profiles, Some(&runtime), None, |corrections| {
+            corrections.headphone = Some(headphone());
+            corrections.hearing = Some(crate::correction::Hearing {
+                left_db: [-60.0; 6],
+                right_db: [-40.0, -60.0, -60.0, -60.0, -60.0, -60.0],
+            });
+            Ok(())
+        })
+        .unwrap();
+        let (key, entry) = hearing_test_entry(&files, &profiles, Some(&runtime), None).unwrap();
+        assert_eq!(key, format!("device.{KEY}"));
+        assert_eq!(entry["automatic"], "Headphones");
+        assert_eq!(entry["azimuth"], 60.0);
+        let params = &entry["params"];
+        for (name, neutral) in [
+            ("hrtf_l:Gain 1", 1.0),
+            ("hrtf_l:Gain 4", 0.0),
+            ("bigcross:amount", 0.0),
+            ("bigbass_l:mix", 0.0),
+            ("bigeq:low", 0.0),
+            ("bigloud:amount", 0.0),
+            ("correction_l:preamp", -6.2),
+            ("correction_r:1 kind", 2.0),
+            ("correction_r:2 kind", 0.0),
+        ] {
+            assert_eq!(params[name], neutral, "{name}");
+        }
+        apply_profile(&mut files, &profiles, Some(&runtime), ORIGINAL).unwrap();
+        let original = hearing_test_entry(&files, &profiles, Some(&runtime), None);
         assert!(matches!(original, Err(Error::Refused(_))));
     }
 }

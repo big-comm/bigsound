@@ -276,6 +276,19 @@ pub enum AudioCommand {
         /// [`crate::Volume::positions`].
         position: u32,
     },
+    /// Play a one-second tone of the hearing test on one channel of an
+    /// output: `pitch_hz` at `level_db` dBFS, held between −80 and −20. It
+    /// replaces any tone still playing, as [`AudioCommand::TestTone`] does.
+    HearingTone {
+        /// The output, as the last [`Graph`] numbered it.
+        device: GlobalId,
+        /// The channel, by SPA's `SPA_AUDIO_CHANNEL_*` number.
+        position: u32,
+        /// The tone's frequency.
+        pitch_hz: f32,
+        /// Its peak level.
+        level_db: f32,
+    },
     /// Play a one-second tone at −20 dBFS on every channel of an output, to
     /// hear whether it plays: through what the output runs (BigSound's
     /// graph included) and at the output's own volume, so it is as loud as

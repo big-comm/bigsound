@@ -37,7 +37,21 @@ pub(crate) enum Reach {
     Channel(u32),
     /// Every channel of the output, at [`DEVICE_AMPLITUDE`].
     Device,
+    /// A tone of the hearing test on one channel: `pitch` Hz at `level_db`
+    /// dBFS, at most [`HEARING_LOUDEST_DB`].
+    Hearing {
+        position: u32,
+        pitch: f32,
+        level_db: f32,
+    },
 }
+
+/// The loudest tone of the hearing test, in dBFS: it looks for the quietest
+/// tone the person hears, and must never be loud.
+pub const HEARING_LOUDEST_DB: f32 = -20.0;
+
+/// The quietest tone of the hearing test, in dBFS.
+pub const HEARING_QUIETEST_DB: f32 = -80.0;
 
 impl Reach {
     /// The position of the tone's one channel, its pitch and its peak.
@@ -48,6 +62,23 @@ impl Reach {
             }
             Reach::Channel(position) => (position, PITCH, AMPLITUDE),
             Reach::Device => (spa::sys::SPA_AUDIO_CHANNEL_MONO, PITCH, DEVICE_AMPLITUDE),
+            Reach::Hearing {
+                position,
+                pitch,
+                level_db,
+            } => {
+                let level_db = if level_db.is_finite() {
+                    level_db.clamp(HEARING_QUIETEST_DB, HEARING_LOUDEST_DB)
+                } else {
+                    HEARING_QUIETEST_DB
+                };
+                let pitch = if pitch.is_finite() {
+                    pitch.clamp(20.0, 16000.0)
+                } else {
+                    PITCH
+                };
+                (position, pitch, 10.0_f32.powf(level_db / 20.0))
+            }
         }
     }
 }
@@ -264,5 +295,32 @@ mod tests {
             assert!((loudest_db - dbfs).abs() < 0.01, "{reach:?}: {loudest_db}");
         }
         assert_eq!(Reach::Device.sound().0, spa::sys::SPA_AUDIO_CHANNEL_MONO);
+    }
+
+    /// A hearing tone plays at the level asked for, never above −20 dBFS
+    /// nor below −80, and a level that is no number plays the quietest.
+    #[test]
+    fn hearing_tone_stays_quiet() {
+        let front = spa::sys::SPA_AUDIO_CHANNEL_FR;
+        for (level_db, played) in [
+            (-63.0, -63.0),
+            (-20.0, -20.0),
+            (0.0, -20.0),
+            (-120.0, -80.0),
+            (f32::NAN, -80.0),
+            (f32::INFINITY, -80.0),
+        ] {
+            let reach = Reach::Hearing {
+                position: front,
+                pitch: 4000.0,
+                level_db,
+            };
+            let (position, pitch, amplitude) = reach.sound();
+            assert_eq!((position, pitch), (front, 4000.0));
+            assert!(
+                (20.0 * amplitude.log10() - played).abs() < 0.01,
+                "{level_db}"
+            );
+        }
     }
 }

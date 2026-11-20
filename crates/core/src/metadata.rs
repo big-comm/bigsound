@@ -685,6 +685,7 @@ mod tests {
                 }],
                 off: false,
             }),
+            hearing: None,
         };
         let entry = device_entry("Headphones", &profile.hrtf.model, &controls, &corrections);
         let value = |name: &str| entry["params"][name].as_f64();

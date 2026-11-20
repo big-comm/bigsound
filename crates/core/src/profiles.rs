@@ -603,6 +603,7 @@ mod tests {
                 filters: Vec::new(),
                 off: false,
             }),
+            hearing: None,
         };
         let (corrected, _) = restore(&profiles, Some(&entry), headphones);
         assert_eq!(bands(&corrected), [0.0, 0.0, -2.0, 0.0, 0.0, 0.0]);

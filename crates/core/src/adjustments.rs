@@ -406,6 +406,7 @@ mod tests {
                 }],
                 off: false,
             }),
+            hearing: None,
         }
     }
 

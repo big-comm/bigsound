@@ -607,9 +607,14 @@ fn headphone_correction(cmd: HeadphoneCorrectionCmd) -> Result<()> {
     type Change = Box<dyn FnOnce(&mut Corrections) -> Result<(), bigsound_core::Error>>;
     let (device, change, done): (Option<String>, Change, &str) = match cmd {
         HeadphoneCorrectionCmd::Show => {
-            match &read_state()?.headphone {
+            let state = read_state()?;
+            match &state.headphone {
                 Some(headphone) => print_headphone(headphone),
                 None => println!("headphone correction: none"),
+            }
+            if let Some(hearing) = &state.hearing {
+                let [left, right] = hearing.boosts();
+                println!("hearing correction: left {left:?} dB, right {right:?} dB");
             }
             return Ok(());
         }

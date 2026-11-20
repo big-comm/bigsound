@@ -1,10 +1,12 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
 //! an input its volume for the person's voice and its filters, on the
-//! output in use its headphone correction, the extra delay and, on HDMI,
+//! output in use its headphone and hearing corrections, the extra delay
+//! and, on HDMI,
 //! the formats the receiver decodes).
 use super::chain::Chain;
 use super::headphone_correction::HeadphoneCorrection;
+use super::hearing_test::HearingTest;
 use super::leveling::{follows, Leveling};
 use super::listen_back::ListenBack;
 use super::Devices;
@@ -144,6 +146,8 @@ pub(super) struct Device {
     chain: Option<Rc<Chain>>,
     /// "Corrigir meu fone", on outputs, shown on the one in use.
     correction: Option<Rc<HeadphoneCorrection>>,
+    /// "Ajustar à minha audição", on outputs, shown on the one in use.
+    hearing_test: Option<Rc<HearingTest>>,
     /// "Alto demais", latched while the page's mark of this device is set.
     clip: gtk::Button,
     /// Whether the device takes the mark: an input, or the output in use
@@ -483,6 +487,10 @@ impl Device {
         if let Some(correction) = &correction {
             list.append(&correction.row);
         }
+        let hearing_test = output.then(|| HearingTest::new(&page.client, &page.audio));
+        if let Some(hearing_test) = &hearing_test {
+            list.append(&hearing_test.row);
+        }
         list.append(&delay.row);
         list.append(&formats_row);
         let (format_row, sound_format) = sound_format_row();
@@ -518,6 +526,7 @@ impl Device {
             listen_back,
             chain,
             correction,
+            hearing_test,
             clip,
             clips: Cell::new(false),
             updating: Cell::new(false),
@@ -813,6 +822,9 @@ impl Device {
         }
         if let Some(correction) = &self.correction {
             correction.show(in_use, &naming.name, state);
+        }
+        if let Some(hearing_test) = &self.hearing_test {
+            hearing_test.show(graph, node, in_use, &naming.name, state);
         }
         self.show_format(node, &naming.name);
         self.show_more(has, &naming.name);

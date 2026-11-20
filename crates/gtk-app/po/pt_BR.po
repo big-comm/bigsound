@@ -2386,3 +2386,75 @@ msgstr "Não foi possível importar a correção de fone"
 
 msgid "“{file}” is not an Equalizer APO correction BigSound can play."
 msgstr "“{file}” não é uma correção do Equalizer APO que o BigSound consiga tocar."
+
+msgid "Adjust to my hearing"
+msgstr "Ajustar à minha audição"
+
+msgid "Remove the hearing adjustment"
+msgstr "Remover o ajuste à audição"
+
+msgid "Start…"
+msgstr "Começar…"
+
+msgid "The volume, the output or its socket changed, so the levels found no longer compare. Start again with them as they are."
+msgstr "O volume, a saída ou o conector mudou, e os níveis encontrados já não se comparam. Comece de novo com eles como estão."
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "O teste precisa de uma saída com canal esquerdo e direito"
+
+msgid "With headphones, find the quietest tone each ear hears; BigSound evens out the rest"
+msgstr "Com fones, encontre o tom mais baixo que cada ouvido escuta; o BigSound equilibra o resto"
+
+msgid "Test again…"
+msgstr "Testar de novo…"
+
+msgid "Test my hearing with {device}"
+msgstr "Testar minha audição com {device}"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "Remover o ajuste à audição de {device}"
+
+msgid "Put on the headphones and pause other sound. Keep the volume, the output and its socket as they are: changing them stops the test. Each tone starts quiet; raise it until you just hear it."
+msgstr "Coloque os fones e pause outros sons. Mantenha o volume, a saída e o conector como estão: mudar algum deles interrompe o teste. Cada tom começa baixo; aumente até mal conseguir ouvi-lo."
+
+msgid "Start the test"
+msgstr "Começar o teste"
+
+msgid "This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr "Este é o mais alto que o teste toca. Se não ouvir, cancele o teste."
+
+msgid "Quieter"
+msgstr "Mais baixo"
+
+msgid "Louder"
+msgstr "Mais alto"
+
+msgid "Play again"
+msgstr "Tocar de novo"
+
+msgid "I hear it"
+msgstr "Estou ouvindo"
+
+msgid "This is not a medical exam: it evens out what each ear hears through these headphones, and does not measure your hearing."
+msgstr "Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones e não mede a sua audição."
+
+msgid "Left ear · {frequency}"
+msgstr "Ouvido esquerdo · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "Ouvido direito · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "Tom {number} de {count}"
+
+msgid "Tone level: {level}"
+msgstr "Nível do tom: {level}"
+
+msgid "Adjusted to your hearing"
+msgstr "Ajustado à sua audição"
+
+msgid "The hearing test stopped"
+msgstr "O teste de audição parou"
+
+msgid "Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr "Ajustado à sua audição · até {left} à esquerda, {right} à direita"

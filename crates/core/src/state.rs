@@ -7,7 +7,7 @@
 
 use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
 use crate::controls::{depth, with_defaults, DEPTH};
-use crate::correction::Headphone;
+use crate::correction::{Headphone, Hearing};
 use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
     choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CANCELLER, CLEANING,
@@ -100,6 +100,22 @@ impl Reading {
         Listening::told(self.runtime.as_ref()?)
     }
 
+    /// The entry of the device in use while the hearing test plays, by its
+    /// [`entry_key`] (see [`crate::change::hearing_test_entry`]).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::change::hearing_test_entry`].
+    pub fn hearing_test_entry(&self) -> Result<(String, String), Error> {
+        let (key, entry) = crate::change::hearing_test_entry(
+            &self.files,
+            &self.profiles,
+            self.runtime.as_ref(),
+            self.played_model.clone(),
+        )?;
+        Ok((key, entry.to_string()))
+    }
+
     /// The entry of the device in use in `bigsound-devices`, by its
     /// [`entry_key`], once each control of `controls` is set on it in
     /// order: what a slider being dragged publishes before the files
@@ -164,6 +180,8 @@ pub struct State {
     pub profile_modified: bool,
     /// The headphone correction of the device in use.
     pub headphone: Option<Headphone>,
+    /// What the hearing test found on the device in use.
+    pub hearing: Option<Hearing>,
     /// The person chose `profile`; `false` while it plays what Automático
     /// picks.
     pub chosen: bool,
@@ -343,6 +361,7 @@ impl State {
             profile: profile.name.clone(),
             profile_modified,
             headphone: corrections.headphone,
+            hearing: corrections.hearing,
             chosen,
             profiles: names,
             user_profiles: presets,

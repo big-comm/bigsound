@@ -1068,6 +1068,77 @@ def headphone_correction(gui, work):
     return captures
 
 
+def hearing_test(gui, work):
+    """Ajustar à minha audição on the speakers, the output in use: each tone
+    plays on one channel, quiet first, through a neutral chain; the twelve
+    thresholds become the output's hearing correction, in the files and in
+    its graph. A change of the volume stops a test and plays the output as
+    its files hold it again."""
+    session = gui.session
+
+    def entry():
+        devices = session.metadata('bigsound-devices')
+        key = next(k for k in devices if k.startswith('device.' + SINK))
+        return told(session, 'bigsound-devices', key)
+
+    def kept():
+        files = json.loads((work / 'config/bigsound/device-controls.json').read_text())
+        found = next((d for d in files['devices'] if d['device'].startswith(SINK)), {})
+        return found.get('corrections', {}).get('hearing')
+
+    def tone_on(channel):
+        found = json.loads(gui.run(['pw-dump']))
+        names = {o['id']: o['info']['props'].get('node.name') for o in found if o['type'].endswith('Node')}
+        channels = {o['id']: o['info']['props'].get('audio.channel') for o in found if o['type'].endswith('Port')}
+        return any(o['type'].endswith('Link') and names.get(o['info']['output-node-id']) == 'bigsound.test-tone'
+                   and names.get(o['info']['input-node-id']) == SINK
+                   and channels.get(o['info']['input-port-id']) == channel for o in found)
+
+    played = entry()['params']['hrtf_l:Gain 1']
+    gui.view('output-view')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    wait_for(lambda: accessible('Ajustar à minha audição', 'label'), 'Ajustar à minha audição in Mais ajustes')
+    press('Testar minha audição com Alto-falantes', 'button')
+    wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog')
+    assert accessible('Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones '
+                      'e não mede a sua audição.', 'label')
+    captures = [gui.shot('hearing-test-intro')]
+    press('Começar o teste', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0 and entry()['params']['bigloud:amount'] == 0,
+             'the neutral chain during the test')
+    wait_for(lambda: tone_on('FL'), 'the first tone on the left channel alone')
+    assert accessible('Nível do tom: −80,0 dB', 'label'), 'the first tone starts at the quietest'
+    press('Mais alto', 'button')
+    wait_for(lambda: accessible('Nível do tom: −78,0 dB', 'label'), 'the tone 2 dB louder')
+    captures.append(gui.shot('hearing-test-tone'))
+    for number in range(2, 13):
+        press('Estou ouvindo', 'button')
+        wait_for(lambda number=number: accessible(f'Tom {number} de 12', 'label'), f'tone {number}')
+    wait_for(lambda: tone_on('FR'), 'the right ear on the right channel')
+    press('Estou ouvindo', 'button')
+    wait_for(lambda: kept() is not None, 'the thresholds kept')
+    assert kept()['left_db'][0] == -78.0, kept()
+    wait_for(lambda: entry()['params'].get('correction_l:1 kind') == 1.0
+             and entry()['params']['hrtf_l:Gain 1'] == played, 'the correction in the graph, the chain as before')
+    # Left -78 dB at 250 Hz, every other tone heard at once at -80: half the
+    # 2 dB on the left, nothing on the right.
+    wait_for(lambda: accessible('Ajustado à sua audição · até +1,0 dB à esquerda, 0,0 dB à direita', 'label'),
+             'the row says what the test found')
+    # A volume change stops a test and plays the output as its files hold it.
+    press('Testar minha audição com Alto-falantes', 'button')
+    wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog again')
+    press('Começar o teste', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0, 'the neutral chain again')
+    gui.run(['pactl', 'set-sink-volume', SINK, '-5%'])
+    wait_for(lambda: accessible('O teste de audição parou', 'label'), 'the test stopped by the volume')
+    press('Fechar', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == played, 'the chain as the files hold it')
+    press('Remover o ajuste à audição de Alto-falantes', 'button')
+    wait_for(lambda: kept() is None, 'the hearing correction removed')
+    press('Mais ajustes de Alto-falantes', 'toggle button')
+    return captures
+
+
 def app_connections(gui, app):
     """The app's own connections to the private PipeWire."""
     dump = json.loads(gui.run(['pw-dump']))
@@ -1996,6 +2067,7 @@ def main(args):
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
             captures += headphone_correction(gui, work)
+            captures += hearing_test(gui, work)
             captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
