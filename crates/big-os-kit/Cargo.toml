@@ -24,9 +24,3 @@ log = "0.4"
 tree_magic_mini = { version = "3.2", default-features = false }
 # glibc-only `malloc_trim` (mem::trim_arenas) — return freed arenas to the OS.
 libc = "0.2"
-
-[features]
-default = []
-# Compatibility feature for capture-capable filtering. The backend uses the
-# system v4l2-ctl command and adds no Rust V4L2/bindgen dep.
-webcam-v4l2 = []

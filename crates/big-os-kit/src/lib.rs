@@ -30,8 +30,6 @@ pub mod keyring;
 pub mod mem;
 /// Shared microdaemon protocol primitives.
 pub mod microdaemon;
-/// PulseAudio/PipeWire device discovery and control through `pactl`.
-pub mod pulseaudio;
 /// POSIX shell single-quoting for shell-command interpolation.
 pub mod shell_quote;
 /// `ssh`/`sftp` argv builders and OpenSSH `ControlMaster` socket helpers.
@@ -42,7 +40,5 @@ pub mod storage;
 pub mod subprocess;
 /// Text-vs-binary detection and editor-mode classification for files.
 pub mod text_file_kind;
-/// Local webcam/video-node inventory helpers.
-pub mod webcam;
 /// XDG directory resolution for BigLinux desktop apps.
 pub mod xdg_dirs;
