@@ -323,80 +323,16 @@ fn env_inherited_by_default() {
 }
 
 #[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks that
-// flipping the cancel flag kills a long-lived child well under its timeout.
+// Miri does not implement `posix_spawn`; normal `cargo test` still checks the
+// deadline against a real child process.
 #[cfg_attr(miri, ignore)]
-fn run_cancellable_kills_child_on_cancel_flag() {
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-
-    // 5 s sleep with a 30 s timeout: the only way this returns fast is the
-    // cancel flag, not the deadline.
-    let spec = BigSubprocessSpec::builder()
-        .program("sleep")
-        .arg("5")
-        .timeout(Duration::from_secs(30))
-        .build();
-
-    let cancel = Arc::new(AtomicBool::new(false));
-    let flipper = Arc::clone(&cancel);
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
-        flipper.store(true, std::sync::atomic::Ordering::Relaxed);
-    });
-
-    let start = std::time::Instant::now();
-    let err = spec.run_cancellable(&cancel).unwrap_err();
-    let elapsed = start.elapsed();
-
-    assert!(
-        matches!(err, BigSubprocessError::Cancelled),
-        "expected Cancelled, got {err:?}"
-    );
-    // Killed within one poll tick of the flip, far under the 5 s sleep / 30 s
-    // timeout. Generous 2 s bound tolerates loaded CI.
-    assert!(
-        elapsed < Duration::from_secs(2),
-        "cancel must kill fast, took {elapsed:?}"
-    );
-}
-
-#[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks that
-// a fast command completes normally when the cancel flag never flips.
-#[cfg_attr(miri, ignore)]
-fn run_cancellable_returns_output_when_not_cancelled() {
-    use std::sync::atomic::AtomicBool;
-
-    let cancel = AtomicBool::new(false);
-    let out = BigSubprocessSpec::builder()
-        .program("echo")
-        .arg("uncancelled")
-        .timeout(Duration::from_secs(5))
-        .build()
-        .run_cancellable(&cancel)
-        .expect("echo runs");
-    assert!(out.status.success());
-    assert!(out.stdout_lossy().contains("uncancelled"));
-    assert!(!cancel.load(std::sync::atomic::Ordering::Relaxed));
-}
-
-#[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks that
-// the timeout still fires when neither cancel nor completion happens.
-#[cfg_attr(miri, ignore)]
-fn run_cancellable_still_times_out_without_cancel() {
-    use std::sync::atomic::AtomicBool;
-
-    // Never-flipped cancel + a sleep that outlives the short timeout: the
-    // deadline path must still win and report Timeout, not Cancelled.
-    let cancel = AtomicBool::new(false);
+fn run_times_out_long_child() {
     let err = BigSubprocessSpec::builder()
         .program("sleep")
         .arg("5")
         .timeout(Duration::from_millis(200))
         .build()
-        .run_cancellable(&cancel)
+        .run()
         .unwrap_err();
     assert!(
         matches!(err, BigSubprocessError::Timeout),

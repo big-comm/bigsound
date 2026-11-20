@@ -46,7 +46,6 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use bon::Builder;
@@ -313,37 +312,8 @@ impl BigSubprocessSpec {
     /// [`BigSubprocessError::Io`] on stream I/O errors,
     /// or [`BigSubprocessError::Timeout`] if the configured timeout elapses.
     pub fn run(&self) -> Result<BigSubprocessOutput, BigSubprocessError> {
-        // Never-set cancel flag: identical timeout/exit behavior to the
-        // cancellable path, so both share one drain/kill loop.
-        self.run_cancellable(&AtomicBool::new(false))
-    }
-
-    /// Spawn the subprocess synchronously and wait, honouring an external
-    /// cancellation flag in addition to the spec timeout.
-    ///
-    /// Behaves exactly like [`Self::run`] — same concurrent stdout/stderr
-    /// draining, same timeout-kill path — but the wait loop also breaks when
-    /// `cancel` becomes `true`. On cancellation the child is killed (the same
-    /// kill path as timeout) and [`BigSubprocessError::Cancelled`] is returned.
-    ///
-    /// The flag is polled on the same ~20 ms cadence as the deadline, so a
-    /// flipped `cancel` terminates the child within one tick regardless of the
-    /// spec timeout. Share the flag with the UI thread (e.g. `Arc<AtomicBool>`
-    /// flipped on component teardown) to bind a subprocess to a widget
-    /// lifetime; see
-    /// [`big_relm4_components::task`](../../big_relm4_components/task/index.html)
-    /// for the Relm4-bound helper.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::run`], plus [`BigSubprocessError::Cancelled`] when `cancel`
-    /// is set before the child exits.
-    pub fn run_cancellable(
-        &self,
-        cancel: &AtomicBool,
-    ) -> Result<BigSubprocessOutput, BigSubprocessError> {
-        let resolved = self.try_resolved()?;
-        run_resolved(self, &resolved, cancel)
+        self.try_resolved()?;
+        run_resolved(self)
     }
 
     /// Spawn the subprocess without waiting and return a
@@ -619,10 +589,6 @@ pub enum BigSubprocessError {
         /// Maximum number of bytes permitted for that stream.
         limit: usize,
     },
-    /// External cancellation flag was set before the child exited. The child
-    /// was killed on the same path as [`Self::Timeout`].
-    #[error("subprocess cancelled")]
-    Cancelled,
     /// argv token contains a forbidden control character.
     ///
     /// Rejects `\0` (kernel argv terminator), `\n` / `\r` (log-injection
