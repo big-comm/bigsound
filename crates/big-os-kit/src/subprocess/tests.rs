@@ -76,15 +76,6 @@ fn redact_replaces_secret_in_captured_stdout() {
 }
 
 #[test]
-fn drain_capped_respects_max_bytes() {
-    let mut buf: Vec<u8> = Vec::new();
-    let payload = vec![b'A'; DEFAULT_MAX_CAPTURE_BYTES + 16];
-    let mut cursor = std::io::Cursor::new(payload);
-    drain_capped(&mut cursor, &mut buf).expect("drain");
-    assert_eq!(buf.len(), DEFAULT_MAX_CAPTURE_BYTES);
-}
-
-#[test]
 // Miri does not implement `posix_spawn`; normal `cargo test` still checks
 // concurrent stdout draining against a real child process.
 #[cfg_attr(miri, ignore)]
@@ -329,66 +320,6 @@ fn env_inherited_by_default() {
         out.stdout_lossy().contains("PATH="),
         "inherited environment must include PATH"
     );
-}
-
-/// Reader that yields `chunk`-sized reads (deliberately not a divisor of the
-/// capture cap) so the `n.min(remaining)` truncation in `drain_capped` is
-/// actually exercised — a chunk-aligned source never hits the partial branch.
-struct ChunkedReader {
-    remaining: usize,
-    chunk: usize,
-}
-
-impl std::io::Read for ChunkedReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.remaining == 0 {
-            return Ok(0);
-        }
-        let n = self.chunk.min(self.remaining).min(buf.len());
-        buf[..n].fill(b'A');
-        self.remaining -= n;
-        Ok(n)
-    }
-}
-
-/// Reader that returns one injected error, then EOF.
-struct ErrorOnceReader(Option<std::io::ErrorKind>);
-
-impl std::io::Read for ErrorOnceReader {
-    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-        match self.0.take() {
-            Some(kind) => Err(std::io::Error::from(kind)),
-            None => Ok(0),
-        }
-    }
-}
-
-#[test]
-fn drain_capped_truncates_unaligned_source_exactly_at_cap() {
-    let mut reader = ChunkedReader {
-        remaining: DEFAULT_MAX_CAPTURE_BYTES + 8192,
-        chunk: 1000,
-    };
-    let mut buf = Vec::new();
-    drain_capped(&mut reader, &mut buf).expect("drain");
-    assert_eq!(buf.len(), DEFAULT_MAX_CAPTURE_BYTES);
-}
-
-#[test]
-fn drain_capped_retries_on_interrupted() {
-    let mut reader = ErrorOnceReader(Some(std::io::ErrorKind::Interrupted));
-    let mut buf = Vec::new();
-    // Interrupted must be retried (continue), not propagated → Ok with no data.
-    drain_capped(&mut reader, &mut buf).expect("interrupted is retried");
-    assert!(buf.is_empty());
-}
-
-#[test]
-fn drain_capped_propagates_non_interrupted_error() {
-    let mut reader = ErrorOnceReader(Some(std::io::ErrorKind::Other));
-    let mut buf = Vec::new();
-    let err = drain_capped(&mut reader, &mut buf).unwrap_err();
-    assert!(matches!(err, BigSubprocessError::Io(_)), "got {err:?}");
 }
 
 #[test]

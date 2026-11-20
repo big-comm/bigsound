@@ -47,15 +47,6 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-#[cfg(any(test, not(unix)))]
-#[cfg_attr(
-    all(test, unix),
-    expect(
-        unused_imports,
-        reason = "big-os-kit stays as imported; only the non-unix wait loop reads it"
-    )
-)]
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bon::Builder;
@@ -647,9 +638,7 @@ pub enum BigSubprocessError {
     },
 }
 
-#[cfg(unix)]
 mod unix_exec;
-#[cfg(unix)]
 use unix_exec::run_resolved;
 
 // Reject NUL, LF, CR, DEL in any argv token. Keeps the spec compatible
@@ -693,119 +682,6 @@ fn build_command(spec: &BigSubprocessSpec) -> std::process::Command {
     cmd.stdout(stdio_for(spec.stdout));
     cmd.stderr(stdio_for(spec.stderr));
     cmd
-}
-
-/// Why the wait loop stopped: normal exit, deadline, or external cancel.
-/// Cancel and timeout share the same kill path but map to distinct errors.
-#[cfg(not(unix))]
-enum WaitOutcome {
-    Exited(std::process::ExitStatus),
-    TimedOut,
-    Cancelled,
-}
-
-#[cfg(not(unix))]
-fn run_resolved(
-    spec: &BigSubprocessSpec,
-    _resolved: &BigSubprocessResolved,
-    cancel: &AtomicBool,
-) -> Result<BigSubprocessOutput, BigSubprocessError> {
-    use std::io::Write;
-
-    let mut cmd = build_command(spec);
-    let mut child = cmd.spawn().map_err(BigSubprocessError::Spawn)?;
-    notify_spawn_observer(child.id(), &spec.program);
-
-    if let (Some(bytes), Some(mut stdin)) = (spec.stdin.as_ref(), child.stdin.take()) {
-        stdin.write_all(bytes).map_err(BigSubprocessError::Io)?;
-        drop(stdin);
-    }
-
-    // Drain stdout/stderr on dedicated threads. A child that writes more than
-    // the OS pipe buffer (~64 KiB) blocks on write until a reader consumes it;
-    // if we only drained after the child exited (try_wait), the child would
-    // never exit and run() would spin to the timeout. e.g. `pw-dump` emits
-    // ~300 KiB and deadlocked the whole 30 s timeout. Reading concurrently fixes
-    // every large-output subprocess.
-    let stdout_reader = child.stdout.take().map(|mut pipe| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = drain_capped(&mut pipe, &mut buf);
-            buf
-        })
-    });
-    let stderr_reader = child.stderr.take().map(|mut pipe| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = drain_capped(&mut pipe, &mut buf);
-            buf
-        })
-    });
-
-    let deadline = std::time::Instant::now() + spec.timeout;
-    let outcome = loop {
-        match child.try_wait().map_err(BigSubprocessError::Io)? {
-            Some(status) => break WaitOutcome::Exited(status),
-            None => {
-                // Cancel is the caller's explicit intent — check it before the
-                // deadline. Both take the same kill/wait path.
-                if cancel.load(Ordering::Relaxed) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break WaitOutcome::Cancelled;
-                }
-                if std::time::Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break WaitOutcome::TimedOut;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        }
-    };
-
-    // Join the reader threads once, after the child has exited or been killed
-    // (its pipes are now closed, so the reads complete).
-    let mut stdout_buf = stdout_reader.map_or_else(Vec::new, |h| h.join().unwrap_or_default());
-    let mut stderr_buf = stderr_reader.map_or_else(Vec::new, |h| h.join().unwrap_or_default());
-
-    let status = match outcome {
-        WaitOutcome::Exited(status) => status,
-        WaitOutcome::TimedOut => return Err(BigSubprocessError::Timeout),
-        WaitOutcome::Cancelled => return Err(BigSubprocessError::Cancelled),
-    };
-    let code = status.code();
-    redact_in_place(&spec.redact_substrings, &mut stdout_buf);
-    redact_in_place(&spec.redact_substrings, &mut stderr_buf);
-    Ok(BigSubprocessOutput {
-        status: BigSubprocessStatus::Exited(code),
-        stdout: stdout_buf,
-        stderr: stderr_buf,
-    })
-}
-
-#[cfg(any(test, not(unix)))]
-fn drain_capped<R: std::io::Read>(
-    reader: &mut R,
-    buf: &mut Vec<u8>,
-) -> Result<(), BigSubprocessError> {
-    let mut chunk = [0u8; 8192];
-    loop {
-        if buf.len() >= DEFAULT_MAX_CAPTURE_BYTES {
-            // Stop reading to bound memory; remaining output is dropped.
-            break;
-        }
-        match reader.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                let remaining = DEFAULT_MAX_CAPTURE_BYTES - buf.len();
-                buf.extend_from_slice(&chunk[..n.min(remaining)]);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(BigSubprocessError::Io(e)),
-        }
-    }
-    Ok(())
 }
 
 fn redact_in_place(needles: &[String], buf: &mut Vec<u8>) {
