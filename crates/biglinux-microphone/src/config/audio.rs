@@ -10,7 +10,7 @@ use crate::config::dynamics::GateDerived;
 pub use crate::config::noise_model::NoiseModel;
 use serde::{Deserialize, Serialize};
 
-// ── Noise reduction ──────────────────────────────────────────────────
+// Noise reduction
 
 pub const STRENGTH_DEFAULT: f32 = 1.0;
 /// Attenuation of the DeepFilterNet3 voice gate while nobody speaks, in dB.
@@ -43,7 +43,7 @@ pub struct NoiseReductionConfig {
     /// in dB (0 = off). The plugin caps it by the attenuation limit.
     pub silence_depth: u8,
     /// Optional independent LSNR gate calibration. None preserves the legacy
-    /// depth mapping; this is an SNR estimate, NOT a speech probability.
+    /// depth mapping; this is an SNR estimate, not a speech probability.
     pub min_snr_override_db: Option<f32>,
     /// Existing DFN spectral post-filter, beta 0 = off. Start A/B at 0.02,
     /// not at 100%: this may remove residual noise AND weaken speech details.
@@ -71,10 +71,9 @@ pub const CALIBRATION_TARGET_DBFS: f32 = -12.0;
 ///
 /// A calibration is a decision the person made once, out loud, about this
 /// microphone in this room: it is not live state and nothing here changes while
-/// they talk. The continuous controller this replaced could not tell its owner
-/// from a television in the next room, so it is gone — and the fast pass that
-/// took its place needs no such judgement, because the person is deliberately
-/// speaking into the microphone for the few seconds it lasts.
+/// they talk. A continuous controller cannot tell its owner from a television
+/// in the next room; a short pass needs no such judgement, because the person
+/// is speaking into the microphone on purpose for the few seconds it lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct DeviceCalibration {
@@ -82,7 +81,7 @@ pub struct DeviceCalibration {
     pub volume: f32,
     /// The window a daemon may move inside, from the advanced two-point pass:
     /// speaking far away sets the loud end, speaking close sets the quiet end.
-    /// Both or neither — one bound alone describes no window.
+    /// Both or neither: one bound alone describes no window.
     pub min_volume: Option<f32>,
     pub max_volume: Option<f32>,
     /// What this person's voice looked like while it was being measured, so a
@@ -96,8 +95,8 @@ pub struct DeviceCalibration {
     /// response, EQ, distance and room acoustics can all change this index; it
     /// does not reliably distinguish an owner from television or other voices.
     ///
-    /// `voice_metered_filtered` says which signal was measured — the filter
-    /// chain's output or the raw device — because the two are different signals
+    /// `voice_metered_filtered` says which signal was measured (the filter
+    /// chain's output or the raw device), because the two are different signals
     /// and the denoiser moves both numbers. Measured under one and metered under
     /// the other, these say nothing, and the daemon ignores them.
     pub voice_low_dbfs: Option<f32>,
@@ -125,7 +124,7 @@ impl DeviceCalibration {
     ///
     /// A window is a claim about the places measured in *one* round. Keeping the
     /// previous one lets a measurement nobody remembers taking decide how far
-    /// the level may travel — which is how a single measurement came to be
+    /// the level may travel, which is how a single measurement came to be
     /// reported on screen as a window from 300% to 300%.
     pub fn start_round(&mut self, volume: f32, voice: Option<VoiceEvidence>) {
         *self = Self {
@@ -145,7 +144,7 @@ impl DeviceCalibration {
     ///
     /// The first measurement of the round is a place too, so the window starts
     /// around the volume it settled on. Only the quietest and the loudest place
-    /// matter — everything between them is inside the window already — so any
+    /// matter (everything between them is inside the window already), so any
     /// number of places can be added and none of them has to be named.
     pub fn add_place(&mut self, volume: f32, voice: Option<VoiceEvidence>) {
         self.min_volume = Some(self.min_volume.unwrap_or(self.volume).min(volume));
@@ -208,7 +207,7 @@ impl DeviceCalibration {
     /// Two measured places are the ordinary way to get a window; this is the
     /// fine adjustment afterwards, for somebody who knows their room and wants
     /// the daemon kept between two numbers of their choosing. A hand-drawn
-    /// window must have width — `window()` tolerates `low == high` for a pair
+    /// window must have width: `window()` tolerates `low == high` for a pair
     /// that measured identically, but nobody sets that on purpose and nothing
     /// can move inside it.
     pub fn set_window_percent(
@@ -409,7 +408,7 @@ impl NoiseReductionConfig {
         ];
         // Per-frequency silence-floor anchors. Always send all 10 so clearing the
         // curve (None) actively resets the plugin ports to the sentinel (off) via
-        // the same live-control path — never leaves a stale curve on the plugin.
+        // the same live-control path, never leaves a stale curve on the plugin.
         for (i, name) in SILENCE_ANCHOR_PORTS.iter().enumerate() {
             let v = match self.silence_curve_db {
                 Some(curve) if curve[i].is_finite() => {
@@ -483,10 +482,10 @@ impl Default for NoiseReductionConfig {
     }
 }
 
-// ── Gate (silence filter) ────────────────────────────────────────────
+// Gate (silence filter)
 
 // 30 sits in the middle of the calibrated curve (threshold ≈ -36 dB,
-// range ≈ -35 dB, hold ≈ 110 ms, release ≈ 175 ms) — enough to clamp
+// range ≈ -35 dB, hold ≈ 110 ms, release ≈ 175 ms), enough to clamp
 // keyboard/fan noise without chopping voice tails the moment the user
 // flips it on. Stored even while disabled so the UI slider shows a
 // useful starting point.
@@ -527,7 +526,7 @@ impl Default for GateConfig {
     }
 }
 
-// ── High-pass filter (rumble removal) ────────────────────────────────
+// High-pass filter (rumble removal)
 
 // 80 Hz sits just below the lowest adult-male fundamental (~85 Hz) and
 // well above HVAC/fan rumble + 50/60 Hz mains harmonics that dominate
@@ -545,7 +544,7 @@ pub struct HpfConfig {
 
 impl Default for HpfConfig {
     fn default() -> Self {
-        // HPF off by default — restored-defaults users get the AI
+        // HPF off by default: restored-defaults users get the AI
         // pipeline only. When the user opts in, HPF_FREQUENCY_DEFAULT
         // is the safe-for-voice cutoff documented above.
         Self {
@@ -555,7 +554,7 @@ impl Default for HpfConfig {
     }
 }
 
-// ── Stereo enhancement (mic only) ────────────────────────────────────
+// Stereo enhancement (mic only)
 
 /// Stereo processing mode applied to the captured microphone signal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -571,11 +570,11 @@ pub const STEREO_WIDTH_DEFAULT: f32 = 0.7;
 
 /// **What happens to the two channels.**
 ///
-/// There were two more fields here once — `crossfeed_enabled` and `crossfeed_level` —
-/// and nothing in this program ever read them. No pipeline stage, no command-line key, no
-/// interface: a feature that existed only as two lines in everybody's settings file, which
-/// is worse than a missing feature because anybody reading that file believed in it.
-/// Removed rather than implemented: `#[serde(default)]` means an existing file carrying
+/// Settings files may still carry `crossfeed_enabled` and `crossfeed_level`, which
+/// nothing in this program reads. No pipeline stage, no command-line key, no
+/// interface: a feature that exists only as two lines in a settings file is worse
+/// than a missing feature, because anybody reading that file believes in it.
+/// They are not fields: `#[serde(default)]` means an existing file carrying
 /// the old keys still loads, and they go the next time it is written.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -595,7 +594,7 @@ impl Default for StereoConfig {
     }
 }
 
-// ── Monitor (headphone passthrough, mic-only option) ─────────────────
+// Monitor (headphone passthrough, mic-only option)
 
 pub const MONITOR_DELAY_MS_DEFAULT: u32 = 2000;
 

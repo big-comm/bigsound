@@ -20,7 +20,7 @@ fn background(c: &mut SourceController, floor_at_unity: f64) {
     }
 }
 
-/// Like `tick`, but the converter cannot report above full scale — which is what
+/// Like `tick`, but the converter cannot report above full scale, which is what
 /// makes a crest a crest rather than an unbounded number.
 fn tick_clipped(c: &mut SourceController, input_at_unity: f64) -> ControlStep {
     let step = c
@@ -59,7 +59,7 @@ fn quiet_mic_reaches_comfort_zone() {
 #[test]
 fn mic_at_thirty_percent_rises() {
     // The live reproduction: volume at 30%, target -6 dBFS, speech 45 dB below it
-    // over a -69 dBFS floor. The controller used to sit at +0.0 dB forever.
+    // over a -69 dBFS floor. A controller that sits at +0.0 dB here never helps.
     let mut c = SourceController::new(0.3, -6.0, None).unwrap();
     background(&mut c, -69.0);
     for i in 0..4000 {
@@ -73,7 +73,7 @@ fn mic_at_thirty_percent_rises() {
 fn calibrated_volume_keeps_daemon_driving() {
     // The reported failure: after calibrating, the level never moved again. The
     // pass writes the volume itself, the daemon saw a volume it had not asked
-    // for, and manual ownership latches with no expiry — so every frame after a
+    // for, and manual ownership latches with no expiry, so every frame after a
     // calibration read `manual_hold` until the unit was restarted. A volume the
     // calibration window already licenses is not somebody taking the wheel.
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
@@ -109,7 +109,7 @@ fn out_of_range_level_returns_promptly() {
     // Reported: switching the automatic level on, or moving the two ends, did
     // nothing at all. Writes only ever happened while tracking trusted speech,
     // so a range the person had just drawn sat there being broken until they
-    // talked — indistinguishable from a switch wired to nothing.
+    // talked, indistinguishable from a switch wired to nothing.
     let mut c = SourceController::new(2.5, -12.0, None).unwrap();
     c.set_window(1.0, 1.6);
     let step = c.observe(-120.0, DT, false, true).unwrap();
@@ -134,8 +134,8 @@ fn out_of_range_level_returns_promptly() {
 fn foreign_voice_moves_nothing() {
     // The daemon's answer to a talker in the next room and to the room itself:
     // the calibration measured what this person's voice looks like, and a frame
-    // that cannot be it is evidence about nobody. It still teaches the floor —
-    // it is genuinely part of the room — it simply never counts as speech.
+    // that cannot be it is evidence about nobody. It still teaches the floor,
+    // since it is part of the room; it simply never counts as speech.
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
     background(&mut c, -80.0);
     for i in 0..400 {
@@ -160,9 +160,9 @@ fn foreign_voice_moves_nothing() {
 
 #[test]
 fn occasional_crest_keeps_level() {
-    // A knock on the desk once a second is not the speaking level. It used to
-    // become one — instant attack, frozen envelope — and the controller then
-    // turned the microphone down to put the knock at the target.
+    // A knock on the desk once a second is not the speaking level. With an
+    // instant attack and a frozen envelope it becomes one, and the controller
+    // then turns the microphone down to put the knock at the target.
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
     for _ in 0..40 {
         tick_clipped(&mut c, -60.0);

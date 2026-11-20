@@ -68,7 +68,7 @@ pub struct EchoCancelConfig {
     /// Experimental aligned high-band adaptation controller.
     pub gtcrn_hb_guard: bool,
     /// Experimental, verified-reference routes only. Preserve delayed near-end
-    /// audio after two seconds of exact render silence. NOT double-talk logic.
+    /// audio after two seconds of exact render silence. This is not double-talk logic.
     pub gtcrn_reference_bypass: bool,
 }
 

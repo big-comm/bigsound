@@ -90,8 +90,8 @@ fn purge_legacy_services() {
     // `-filters.service` hosted both chains in one pwloader and declares
     // `Conflicts=` against the per-side units, so an enabled copy left by that
     // release stops mic and output the moment it starts. Upgrading cannot
-    // remove the file — a machine that ran that build carries it unowned under
-    // /usr/lib/systemd/user, observed on the maintainer's workstation — but
+    // remove the file (a machine that ran that build carries it unowned under
+    // /usr/lib/systemd/user, observed on the maintainer's workstation), but
     // disabling it defuses the conflict.
     const LEGACY_USER_UNITS: &[&str] = &[
         "biglinux-microphone-echocancel.service",

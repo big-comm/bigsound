@@ -36,7 +36,7 @@ impl FrameClock {
         self.last = None;
         self.discard_before = Some(Instant::now());
     }
-    /// Discard a frame already queued before an ACK. Delivery time does NOT
+    /// Discard a frame already queued before an ACK. Delivery time does not
     /// measure ADC/filter latency: step-response tests must assess that delay.
     pub(super) fn after_write(&mut self) {
         self.discard_before = Some(Instant::now());

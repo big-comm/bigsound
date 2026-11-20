@@ -14,17 +14,16 @@ fn voice_peak(i: usize, high: f64) -> f64 {
 
 #[test]
 fn voice_over_floor_heard_quickly() {
-    // What the old extractor could not do: a webcam in a normal room. Converter
-    // hiss at -37 dBFS, speech peaking around -19. It used to need half of every
-    // two seconds above 18 dB of contrast and so never authorized anything.
+    // A webcam in a normal room: converter hiss at -37 dBFS, speech peaking
+    // around -19. Demanding half of every two seconds above 18 dB of contrast
+    // would never authorize anything here.
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -37.0);
     // Rhythm has to be heard before it can be recognised: the detector needs
     // about three quarters of a second of syllables before it will authorize
     // anything, which is why the count below starts at the second half of the
-    // first second rather than at the first frame. What the original complaint
-    // was about — a voice that never authorized anything at all — is what the
-    // second count asserts.
+    // first second rather than at the first frame. The second count asserts
+    // that the voice authorizes something at all.
     let mut authorized = 0;
     for i in 0..20 {
         if fx
@@ -65,7 +64,7 @@ fn empty_room_is_never_speech() {
     // talking, the source read about -110 dBFS over a floor censored at -120,
     // which cleared the 6 dB margin. The daemon called it speech (`p=1.00`,
     // `snr=84`), chased the decaying envelope, and walked the capture volume to
-    // its ceiling — so a few seconds of silence turned the microphone up to
+    // its ceiling, so a few seconds of silence turned the microphone up to
     // maximum every time. Silence is not quiet speech; it is not speech.
     let mut fx = FeatureExtractor::new();
     fx.observe(-125.0, 0.0, DT, true); // censored: the floor is an upper bound, not a measurement
@@ -91,7 +90,7 @@ fn empty_room_is_never_speech() {
 fn weak_mic_quiet_voice_counts() {
     // The boundary the silence test must not cross: a poor capsule at a low
     // volume, whose own noise the analyzer cannot even see, so the floor is a
-    // bound too — and the whole point of the daemon is to bring that voice up.
+    // bound too, and the whole point of the daemon is to bring that voice up.
     let mut fx = FeatureExtractor::new();
     fx.observe(-125.0, 0.0, DT, true);
     let mut authorized = 0;
@@ -120,7 +119,7 @@ fn modulated(i: usize, mean: f64, depth_db: f64, hz: f64) -> f64 {
 #[test]
 fn steady_machine_is_never_speech() {
     // The complaint this answers: background noise moving the gain. A fan, a
-    // fridge or a duct is stationary — it is loud, it clears any margin over the
+    // fridge or a duct is stationary: it is loud, it clears any margin over the
     // floor, and it modulates its own level by almost nothing. Nothing about
     // this test is a property of one room: the signal is defined by its shape.
     let mut fx = FeatureExtractor::new();

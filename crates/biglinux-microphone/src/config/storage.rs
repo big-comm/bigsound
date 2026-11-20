@@ -175,7 +175,7 @@ fn rebase_entry(
 /// Keep unknown schema fields, including fields within retained profiles and
 /// calibrations. Only maps whose keys the known model owns may lose keys:
 /// user-owned maps, and `output_filter`, which refuses unknown fields on load,
-/// so a key it no longer writes was retired by a migration.
+/// so a key it has stopped writing was retired by a migration.
 const OWNED_MAPS: [&str; 3] = [
     "/profiles/profiles",
     "/mic_calibration/devices",

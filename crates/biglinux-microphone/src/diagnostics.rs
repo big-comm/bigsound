@@ -239,8 +239,8 @@ enum AecReference {
 /// Decide from a `pw-link -l` dump alone, so the rule can be tested.
 ///
 /// Requiring the reference unconditionally made `doctor` fail on an idle
-/// desktop — observed on the maintainer's workstation, every check green except
-/// this one, exit code 1 — and a diagnostic that cries wolf is one people learn
+/// desktop (observed on the maintainer's workstation: every check green except
+/// this one, exit code 1), and a diagnostic that cries wolf is one people learn
 /// to ignore. The reference only exists while something plays.
 fn aec_reference_state(link_dump: &str) -> AecReference {
     let lines: Vec<&str> = link_dump.lines().collect();
@@ -271,7 +271,7 @@ fn aec_reference_state(link_dump: &str) -> AecReference {
     // The routing hook unlinks the reference tap whenever no application is
     // recording, so that playing music does not drag the physical microphone
     // into RUNNING. Demanding the link while that gate is closed made `doctor`
-    // fail on a desktop that was working correctly — observed here with a
+    // fail on a desktop that was working correctly, observed here with a
     // browser playing and nothing recording, and green the moment a recorder
     // appeared.
     if !has_capture_consumer(&lines) {
