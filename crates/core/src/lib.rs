@@ -20,6 +20,9 @@
 //! - [`faults`]: the plugins' fault files;
 //! - [`microphone_chains`]: each microphone's own chain, kept for the
 //!   microphone app, which renders and changes it;
+//! - [`microphone_leveling`]: whether the microphone app set each
+//!   microphone's volume for the voice, and the range its level daemon
+//!   follows the voice inside, read and changed through its command line;
 //! - [`sound`]: the one module that talks to PipeWire, through
 //!   bigsound-audio: the runtime metadata, the node of the device in use,
 //!   and the `bigsound-devices` mirror a change publishes under the lock.

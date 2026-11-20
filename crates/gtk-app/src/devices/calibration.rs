@@ -287,23 +287,11 @@ pub(super) fn open(
     ] {
         pages.add_named(child, Some(name));
     }
-    let clamp = adw::Clamp::builder()
-        .maximum_size(520)
-        .child(&pages)
-        .build();
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .child(&clamp)
-        .build();
-    let root = adw::ToolbarView::new();
-    root.add_top_bar(&adw::HeaderBar::new());
-    root.set_content(Some(&scrolled));
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Adjust volume"))
         .content_width(520)
         .content_height(580)
-        .child(&root)
+        .child(&content(&pages))
         .build();
     let calibration = Rc::new(Calibration {
         dialog: dialog.downgrade(),
@@ -323,46 +311,80 @@ pub(super) fn open(
         elapsed: Cell::new(0),
         cancelling: Cell::new(false),
     });
-    for button in [&calibration.start, &calibration.try_again, &again] {
-        let weak = Rc::downgrade(&calibration);
-        button.connect_clicked(move |_| {
-            if let Some(calibration) = weak.upgrade() {
-                calibration.run();
-            }
-        });
-    }
-    let weak = Rc::downgrade(&calibration);
-    calibration.cancel.connect_clicked(move |_| {
-        if let Some(calibration) = weak.upgrade() {
-            calibration.stop();
-        }
-    });
-    let shown = dialog.downgrade();
-    calibration.done.connect_clicked(move |_| {
-        if let Some(dialog) = shown.upgrade() {
-            dialog.close();
-        }
-    });
+    calibration.connect(&again);
     dialog.connect_closed(move |_| calibration.stop());
     dialog.present();
 }
 
+/// The dialog's content: its header over `pages`, which scroll when the
+/// window is short.
+fn content(pages: &gtk::Stack) -> adw::ToolbarView {
+    let clamp = adw::Clamp::builder().maximum_size(520).child(pages).build();
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .child(&clamp)
+        .build();
+    let root = adw::ToolbarView::new();
+    root.add_top_bar(&adw::HeaderBar::new());
+    root.set_content(Some(&scrolled));
+    root
+}
+
+/// Start `calibrate quick` of the microphone app's command line for
+/// `microphone`.
+fn start_pass(microphone: &str) -> Result<gio::Subprocess, String> {
+    let program = tool::beside(tool::MICROPHONE_CLI).map_err(|error| error.to_string())?;
+    let argv = [
+        program.as_os_str(),
+        "calibrate".as_ref(),
+        "quick".as_ref(),
+        microphone.as_ref(),
+    ];
+    let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE;
+    gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())
+}
+
+/// What `pass` did, once it ended.
+async fn pass_outcome(pass: gio::Subprocess) -> Result<(), String> {
+    match pass.communicate_utf8_future(None).await {
+        Ok((stdout, stderr)) => outcome(
+            pass.is_successful(),
+            stdout.as_deref().unwrap_or_default(),
+            stderr.as_deref().unwrap_or_default(),
+        ),
+        Err(error) => Err(error.message().to_owned()),
+    }
+}
+
 impl Calibration {
+    /// What Start, Try again and Adjust `again` run, Cancel and Done do.
+    fn connect(self: &Rc<Self>, again: &gtk::Button) {
+        for button in [&self.start, &self.try_again, again] {
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(calibration) = weak.upgrade() {
+                    calibration.run();
+                }
+            });
+        }
+        let weak = Rc::downgrade(self);
+        self.cancel.connect_clicked(move |_| {
+            if let Some(calibration) = weak.upgrade() {
+                calibration.stop();
+            }
+        });
+        let shown = self.dialog.clone();
+        self.done.connect_clicked(move |_| {
+            if let Some(dialog) = shown.upgrade() {
+                dialog.close();
+            }
+        });
+    }
+
     /// Start a pass, and show it listening.
     fn run(self: &Rc<Self>) {
-        let started = tool::beside(tool::MICROPHONE_CLI)
-            .map_err(|error| error.to_string())
-            .and_then(|program| {
-                let argv = [
-                    program.as_os_str(),
-                    "calibrate".as_ref(),
-                    "quick".as_ref(),
-                    self.microphone.as_ref(),
-                ];
-                let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE;
-                gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())
-            });
-        let pass = match started {
+        let pass = match start_pass(&self.microphone) {
             Ok(pass) => pass,
             Err(cause) => return self.show(Err(cause)),
         };
@@ -389,14 +411,7 @@ impl Calibration {
         let task = glib::spawn_future_local({
             let pass = pass.clone();
             async move {
-                let result = match pass.communicate_utf8_future(None).await {
-                    Ok((stdout, stderr)) => outcome(
-                        pass.is_successful(),
-                        stdout.as_deref().unwrap_or_default(),
-                        stderr.as_deref().unwrap_or_default(),
-                    ),
-                    Err(error) => Err(error.message().to_owned()),
-                };
+                let result = pass_outcome(pass).await;
                 if let Some(calibration) = weak.upgrade() {
                     calibration.pass.replace(None);
                     calibration.finished(result);
@@ -460,7 +475,11 @@ impl Calibration {
             }
             Err(cause) => {
                 self.cause.set_text(&cause);
-                (FAILED, tr("I could not adjust the microphone"), &self.try_again)
+                (
+                    FAILED,
+                    tr("I could not adjust the microphone"),
+                    &self.try_again,
+                )
             }
         };
         self.pages.set_visible_child_name(page);

@@ -611,6 +611,14 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     drop(completed); // the daemon may resume only after the new range was saved
     // The one thing that does depend on this file: the level daemon exists only
     // while some device has a window for it to work inside.
+    run_level_daemon(&settings);
+    ExitCode::SUCCESS
+}
+
+/// Start the level daemon while some microphone has a window for it to work
+/// inside, and stop it otherwise; a failure is only a warning, as the
+/// settings are saved.
+fn run_level_daemon(settings: &AppSettings) {
     let wanted = settings
         .mic_calibration
         .devices
@@ -623,7 +631,23 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
             if wanted { "started" } else { "stopped" }
         );
     }
-    ExitCode::SUCCESS
+}
+
+/// The `node.name` of `microphone` when the session has it, else of the
+/// default microphone.
+fn range_microphone(microphone: Option<&String>) -> Result<String, String> {
+    let (sources, default_id) = snapshot_sources();
+    sources
+        .into_iter()
+        .find(|s| {
+            !s.node_name.is_empty()
+                && microphone.map_or(Some(s.node_id) == default_id, |name| s.node_name == *name)
+        })
+        .map(|s| s.node_name)
+        .ok_or_else(|| match microphone {
+            Some(name) => format!("{name} is no real microphone of this session"),
+            None => "no default microphone to draw a range for".to_owned(),
+        })
 }
 
 /// Draw the level daemon's window by hand, for the default microphone or the
@@ -642,19 +666,9 @@ fn level_range(args: &[String]) -> ExitCode {
         }
         _ => return exit_with_error("level-range: give a low and a high percentage, or `off`"),
     };
-    let (sources, default_id) = snapshot_sources();
-    let Some(device) = sources
-        .into_iter()
-        .find(|s| {
-            !s.node_name.is_empty()
-                && microphone.map_or(Some(s.node_id) == default_id, |name| s.node_name == *name)
-        })
-        .map(|s| s.node_name)
-    else {
-        return exit_with_error(&match microphone {
-            Some(name) => format!("level-range: {name} is no real microphone of this session"),
-            None => "level-range: no default microphone to draw a range for".to_owned(),
-        });
+    let device = match range_microphone(microphone) {
+        Ok(device) => device,
+        Err(error) => return exit_with_error(&format!("level-range: {error}")),
     };
     let _lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
@@ -678,18 +692,7 @@ fn level_range(args: &[String]) -> ExitCode {
     if let Err(error) = settings.save() {
         return exit_with_error(&error.to_string());
     }
-    let wanted = settings
-        .mic_calibration
-        .devices
-        .values()
-        .any(|d| d.window().is_some());
-    if let Err(error) = biglinux_microphone::services::pipewire::set_unit_running(AGC_UNIT, wanted)
-    {
-        eprintln!(
-            "warning: the level daemon could not be {}: {error}",
-            if wanted { "started" } else { "stopped" }
-        );
-    }
+    run_level_daemon(&settings);
     ExitCode::SUCCESS
 }
 
