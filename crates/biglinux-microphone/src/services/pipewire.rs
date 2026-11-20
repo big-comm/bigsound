@@ -7,7 +7,6 @@ mod source_watch;
 mod sources;
 pub(crate) use source_watch::SourceWatch;
 mod types;
-pub mod user_tweaks;
 
 use std::io;
 
