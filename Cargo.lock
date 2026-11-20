@@ -155,6 +155,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "big-deesser"
+version = "0.7.3"
+dependencies = [
+ "big-bass",
+]
+
+[[package]]
+name = "big-deesser-ladspa"
+version = "0.7.3"
+dependencies = [
+ "big-deesser",
+ "ladspa-wrapper",
+]
+
+[[package]]
 name = "big-eq"
 version = "0.7.3"
 dependencies = [

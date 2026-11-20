@@ -29,6 +29,7 @@ fn stage_package_recipe(root: &Path, temporary: &Path) -> PathBuf {
         "libbig_cross.so",
         "libbig_eq.so",
         "libbig_loud.so",
+        "libbig_deesser.so",
         "bigsound",
         "bigsound-app",
         "biglinux-microphone-cli",
