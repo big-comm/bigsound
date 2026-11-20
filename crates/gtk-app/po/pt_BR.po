@@ -1713,3 +1713,18 @@ msgstr "Filtros dos microfones"
 
 msgid "Turns the filters of every microphone on or off, their own and echo cancellation included"
 msgstr "Liga ou desliga os filtros de todos os microfones, também os próprios e o cancelamento de eco"
+
+msgid "Latency is an estimate of processing only; it excludes your device and applications."
+msgstr "A latência é uma estimativa só do processamento; não inclui o seu dispositivo nem os programas."
+
+msgid "Noise filter quality chosen"
+msgstr "Qualidade do filtro de ruído escolhida"
+
+msgid "Noise filter quality in use"
+msgstr "Qualidade do filtro de ruído em uso"
+
+msgid "Estimated latency"
+msgstr "Latência estimada"
+
+msgid "Unknown"
+msgstr "Desconhecida"

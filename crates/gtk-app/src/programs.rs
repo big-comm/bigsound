@@ -411,6 +411,23 @@ fn voice_header() -> (gtk::Box, gtk::Label) {
     (header, about)
 }
 
+/// Each filter model, the quality it reads as and what that quality does.
+fn qualities() -> [(&'static str, String, String); 2] {
+    [
+        (MODELS[0], tr("Economy"), tr("Uses less processing")),
+        (MODELS[1], tr("Maximum"), tr("Cleans the voice better")),
+    ]
+}
+
+/// The quality filter model `model` reads as, `None` for a model this
+/// window does not know.
+pub(crate) fn quality_name(model: &str) -> Option<String> {
+    qualities()
+        .into_iter()
+        .find(|(word, ..)| *word == model)
+        .map(|(_, name, _)| name)
+}
+
 /// Econômica or Máxima, each toggle named by its model, the group by
 /// `name` for a screen reader.
 pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
@@ -418,10 +435,7 @@ pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
         .css_classes(["small"])
         .valign(gtk::Align::Center)
         .build();
-    for (model, label, tip) in [
-        (MODELS[0], tr("Economy"), tr("Uses less processing")),
-        (MODELS[1], tr("Maximum"), tr("Cleans the voice better")),
-    ] {
+    for (model, label, tip) in qualities() {
         quality.add(
             adw::Toggle::builder()
                 .name(model)

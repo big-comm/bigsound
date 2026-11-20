@@ -264,6 +264,34 @@ fn point(check: &Check) -> (String, Option<Fix>) {
     (sentence, fix)
 }
 
+/// What check `microphone.in-use` read, as its four rows say it: the
+/// quality chosen, the quality running, the microphone and the estimated
+/// latency. A model this window does not know reads as its word.
+fn microphone_facts(doctor: &Doctor) -> Option<[String; 4]> {
+    let values = &doctor
+        .checks
+        .iter()
+        .find(|check| check.id == "microphone.in-use")?
+        .values;
+    let text = |name: &str| values.get(name).and_then(serde_json::Value::as_str);
+    let quality = |model: &str| crate::programs::quality_name(model).unwrap_or(model.into());
+    let none = || tr("None");
+    Some([
+        text("chosen_model").map_or_else(none, quality),
+        text("model").map_or_else(|| tr("Not running"), quality),
+        text("description")
+            .or_else(|| text("microphone"))
+            .map_or_else(none, str::to_owned),
+        values
+            .get("latency_ms")
+            .and_then(serde_json::Value::as_f64)
+            .map_or_else(
+                || tr("Unknown"),
+                |ms| crate::controls::text(ms, crate::controls::Unit::Ms),
+            ),
+    ])
+}
+
 /// Start `bigsound doctor --json`, the command beside the window's own
 /// executable, as `bigsound notify-faults` finds the window beside its own. Starting a
 /// process does not wait for it.
@@ -348,10 +376,41 @@ struct View {
     pages: gtk::Stack,
     summary: gtk::Label,
     points: gtk::ListBox,
+    microphone: adw::PreferencesGroup,
+    /// The microphone group's rows, in the order of [`microphone_facts`].
+    facts: [adw::ActionRow; 4],
     details: gtk::Expander,
     text: gtk::TextView,
     copy: gtk::Button,
     again: gtk::Button,
+}
+
+/// The microphone's group, hidden until a report has its check.
+fn microphone_group() -> (adw::PreferencesGroup, [adw::ActionRow; 4]) {
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Microphone"))
+        .description(tr(
+            "Latency is an estimate of processing only; it excludes your device and applications.",
+        ))
+        .visible(false)
+        .build();
+    let facts = [
+        tr("Noise filter quality chosen"),
+        tr("Noise filter quality in use"),
+        tr("Microphone"),
+        tr("Estimated latency"),
+    ]
+    .map(|title| {
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .use_markup(false)
+            .subtitle_selectable(true)
+            .css_classes(["property"])
+            .build();
+        group.add(&row);
+        row
+    });
+    (group, facts)
 }
 
 /// The dialog's header bar with Copy and Check again, both waiting for a
@@ -386,6 +445,7 @@ impl View {
             .css_classes(["boxed-list"])
             .build();
         points.update_property(&[gtk::accessible::Property::Label(&tr("Points to check"))]);
+        let (microphone, facts) = microphone_group();
         let (details, text) = details();
         let report = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -397,6 +457,7 @@ impl View {
             .build();
         report.append(&summary);
         report.append(&points);
+        report.append(&microphone);
         report.append(&details);
         let scrolled = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -414,6 +475,8 @@ impl View {
             pages,
             summary,
             points,
+            microphone,
+            facts,
             details,
             text,
             copy,
@@ -479,6 +542,11 @@ impl Report {
                 for check in doctor.points() {
                     view.points.append(&self.point_row(check));
                 }
+                let facts = microphone_facts(&doctor);
+                view.microphone.set_visible(facts.is_some());
+                for (row, fact) in view.facts.iter().zip(facts.unwrap_or_default()) {
+                    row.set_subtitle(&fact);
+                }
                 let summary = if doctor.problems == 0 {
                     tr("All good with the sound")
                 } else {
@@ -491,11 +559,14 @@ impl Report {
                 };
                 (summary, doctor.text(), false)
             }
-            Outcome::Failed { cause, text } => (
-                tr("The diagnostic did not run: {cause}").replace("{cause}", &cause),
-                text,
-                true,
-            ),
+            Outcome::Failed { cause, text } => {
+                view.microphone.set_visible(false);
+                (
+                    tr("The diagnostic did not run: {cause}").replace("{cause}", &cause),
+                    text,
+                    true,
+                )
+            }
         };
         view.points.set_visible(view.points.first_child().is_some());
         crate::processing::set_class(&view.summary, "error", failed);
@@ -724,6 +795,45 @@ mod tests {
              ok       WirePlumber drop-in: ~/.config/x.conf\n\
              problem  fault: big_loud failed\n"
         );
+    }
+
+    /// The microphone's rows by check `microphone.in-use`. Oracle: its
+    /// values in docs/usuario/linha-de-comando.md and the window's names
+    /// of the qualities.
+    #[test]
+    fn microphone_rows_read() {
+        let facts = |values: serde_json::Value| {
+            let Outcome::Report(doctor) = outcome(
+                Some(0),
+                &printed(json!([check("microphone.in-use", "ok", "line", values)])),
+                "",
+            ) else {
+                panic!("the report did not read");
+            };
+            microphone_facts(&doctor)
+        };
+        assert_eq!(
+            facts(
+                json!({"microphone": "alsa_input.usb", "description": "USB Mic",
+                "chosen_model": "dpdfnet", "model": "dfn3", "latency_ms": 61.24})
+            ),
+            Some(["Maximum", "Economy", "USB Mic", "61 ms"].map(String::from))
+        );
+        assert_eq!(
+            facts(json!({"microphone": "alsa_input.usb", "description": null,
+                "chosen_model": "dfn3", "model": null, "latency_ms": null})),
+            Some(["Economy", "Not running", "alsa_input.usb", "Unknown"].map(String::from))
+        );
+        assert_eq!(
+            facts(json!({"microphone": null, "description": null,
+                "chosen_model": "future", "model": null, "latency_ms": null}))
+            .map(|facts| [facts[0].clone(), facts[2].clone()]),
+            Some(["future", "None"].map(String::from))
+        );
+        let Outcome::Report(without) = outcome(Some(0), &printed(json!([])), "") else {
+            panic!("the report did not read");
+        };
+        assert_eq!(microphone_facts(&without), None);
     }
 
     /// Each problem's words and fix by its id and values. Oracle: the ids
