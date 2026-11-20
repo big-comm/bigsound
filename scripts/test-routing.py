@@ -29,6 +29,11 @@ chosen, as the microphone app's request that `bigsound sync` publishes asks,
 and the session runs the microphone app's WirePlumber policy, which keeps
 the sink from becoming the default.
 
+A third session plays on two outputs at once: multi-output.lua links the
+application's stream to both, delays the faster one by the difference of
+the latencies their ports report, and moves the delays on a fine-tune
+without loading a graph.
+
 AudioSession, the private session itself, and wait_for are shared:
 test-session.py and test-gui.py load this file and run in the same session.
 
@@ -1046,9 +1051,120 @@ def voice_scenario(m):
     check_voice_restarts(m, c)
 
 
+SYNC_DELAY = 'sync:Delay (s)'
+
+
+def sink_latency(m, device):
+    """Seconds the input ports of `device` report downstream, by the Latency
+    params latency.dox describes, at the graph's clock: the most of them."""
+    dump = json.loads(m.run('pw-dump', timeout=5))
+    settings = next((o for o in dump if o.get('type') == 'PipeWire:Interface:Metadata'
+                     and o.get('props', {}).get('metadata.name') == 'settings'), {})
+    clock = {e['key']: float(e['value']) for e in settings.get('metadata', [])
+             if e['subject'] == 0 and e['key'] in ('clock.rate', 'clock.quantum', 'clock.force-rate',
+                                                   'clock.force-quantum')}
+    rate = clock.get('clock.force-rate') or clock.get('clock.rate') or RATE
+    quantum = clock.get('clock.force-quantum') or clock.get('clock.quantum') or 1024
+    node = m.nodes()[device]
+    most = 0.0
+    for o in dump:
+        info = o.get('info') or {}
+        if o.get('type') != 'PipeWire:Interface:Port' or info.get('direction') != 'input' \
+                or info.get('props', {}).get('node.id') != node:
+            continue
+        for latency in info.get('params', {}).get('Latency', []):
+            if latency['direction'] == 'Input':
+                most = max(most, latency['maxQuantum'] * quantum / rate + latency['maxRate'] / rate
+                           + latency['maxNs'] / 1e9)
+    return most
+
+
+def converter_graph_loads(m, line='loading filter-graph'):
+    """The filter graphs loaded into converters so far, or the `line` the
+    converters logged, by the logs of PipeWire and of pipewire-pulse, which
+    hosts the laptop's pipe sink."""
+    return sum((m.tmp / log).read_text(errors='replace').count(line)
+               for log in ('pipewire.log', 'pipewire-pulse.log'))
+
+
+def recorded_level(m, device, seconds=2):
+    """The level of what reaches `device`, recorded from its monitor, in dBFS."""
+    path = m.tmp / f'monitor-{m.nodes()[device]}.wav'
+    recorder = m.start(['pw-record', '--target', device, '-P', '{ stream.capture.sink = true }',
+                        '--rate', str(RATE), '--channels', '1', '--format', 'f32', str(path)], 'monitor')
+    time.sleep(seconds + 1)
+    recorder.terminate()
+    recorder.wait(timeout=5)
+    raw = path.read_bytes()
+    body = raw[raw.find(b'data') + 8:]
+    samples = array.array('f')
+    samples.frombytes(body[:len(body) // 4 * 4])
+    return level_db(samples[RATE // 2:])
+
+
+def multi_scenario(m):
+    """Several outputs at once: the app's stream linked to a second output
+    too, the faster output delayed to the slower, the fine-tune moving the
+    delays without loading a graph, a program routed on purpose kept on its
+    output, and the single output back."""
+    # audioconvert logs each filter graph it loads at info level.
+    m.env['PIPEWIRE_DEBUG'] = 'spa.audioconvert:3'
+    m.boot([LAPTOP, INTERFACE])
+    m.expect(LAPTOP, 'several outputs session: the app plays on the laptop speakers')
+    assert all(SYNC_DELAY not in (m.graph_controls(d) or {}) for d in (LAPTOP, INTERFACE))
+    m.start(['pw-cat', '--playback', '--properties', '{ node.name = routed-app }', str(m.tone)], 'routed')
+    wait_for(lambda: m.targets('routed-app'), 'the routed program plays')
+    m.run('pw-metadata', str(m.nodes()['routed-app']), 'target.object', str(m.serial(LAPTOP)), 'Spa:Id')
+    print('ok - one output: no delay in any converter')
+
+    m.cli('outputs', LAPTOP, INTERFACE)
+    wait_for(lambda: m.targets('test-app') == {LAPTOP, INTERFACE}, 'the app plays on both outputs')
+    # The interface plays Som original, no graph: faster than the laptop by
+    # the latency of the laptop's chain.
+    wanted = sink_latency(m, LAPTOP) - sink_latency(m, INTERFACE)
+    assert wanted > 0, wanted
+
+    def delays(laptop, interface):
+        held = [(m.graph_controls(device) or {}).get(SYNC_DELAY) for device in (LAPTOP, INTERFACE)]
+        return all(value is not None and abs(value - want) < 1e-5 for value, want in zip(held, (laptop, interface)))
+    wait_for(lambda: delays(0, wanted), f'the interface waits {wanted * 1000:.3f} ms for the laptop')
+    print(f'ok - two outputs: the faster one delayed {wanted * 1000:.3f} ms, as the ports\' latencies differ')
+    assert m.pipes[LAPTOP].level() > -60, 'the laptop plays the tone'
+    level = recorded_level(m, INTERFACE)
+    assert abs(level - TONE_DB) < 1, level
+    print(f'ok - both outputs receive the stream (interface monitor {level:.1f} dBFS, tone at {TONE_DB} dBFS)')
+    assert m.targets('routed-app') == {LAPTOP}, m.targets('routed-app')
+    print('ok - a program sent to the laptop on purpose stays on the laptop alone')
+
+    loads = converter_graph_loads(m)
+    m.cli('outputs', 'sync', '20')
+    wait_for(lambda: delays(0, wanted + .020), 'the fine-tune delays the extra output 20 ms more')
+    m.cli('outputs', 'sync', '-20')
+    wait_for(lambda: delays(.020 - wanted, 0), 'a negative fine-tune delays the output in use instead')
+    assert converter_graph_loads(m) == loads, (loads, converter_graph_loads(m))
+    print('ok - the fine-tune moves the delays with no graph loaded')
+    assert 'sync: -20 ms' in m.cli('outputs', 'show')
+    m.disconnect(INTERFACE)
+    wait_for(lambda: m.targets('test-app') == {LAPTOP}, 'the interface gone: the app plays on the laptop')
+    m.connect(INTERFACE)
+    wait_for(lambda: m.targets('test-app') == {LAPTOP, INTERFACE}, 'the interface back: the app plays on both')
+    wait_for(lambda: delays(.020 - wanted, 0), 'the interface back: the delays as before')
+    print('ok - an output that leaves and comes back is linked and delayed again')
+
+    removed = converter_graph_loads(m, 'removing filter-graph order:101')
+    m.cli('outputs', 'single')
+    wait_for(lambda: m.targets('test-app') == {LAPTOP}, 'the app plays on the laptop alone again')
+    # A suspended converter lists the controls of a graph taken out until it
+    # runs again: the logs tell both delays out.
+    wait_for(lambda: converter_graph_loads(m, 'removing filter-graph order:101') == removed + 2
+             and SYNC_DELAY not in m.graph_controls(LAPTOP), 'single output: no delay left')
+    assert m.graph_holds(LAPTOP, m.profiles[PROFILE[LAPTOP]]), m.graph_controls(LAPTOP)
+    print('ok - single output again: the extra links and the delays gone, the laptop\'s graph kept')
+
+
 def main(target):
     root = Path(__file__).resolve().parents[1]
-    for run, voice in ((scenario, False), (voice_scenario, True)):
+    for run, voice in ((scenario, False), (voice_scenario, True), (multi_scenario, False)):
         with tempfile.TemporaryDirectory(prefix='bigsound-routing-') as temporary:
             machine = Machine(target, root, Path(temporary), voice)
             try:
@@ -1062,7 +1178,7 @@ def main(target):
                 machine.close()
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
           'live on/off, per-device profiles and adjusted controls, the echo '
-          'canceller reference, voice cleanup per tab and per program OK')
+          'canceller reference, voice cleanup per tab and per program, several outputs at once OK')
 
 
 if __name__ == '__main__':

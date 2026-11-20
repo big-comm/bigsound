@@ -320,7 +320,9 @@ mod tests {
         let first = SettingsLock::at(&path, Duration::ZERO).unwrap();
         assert!(SettingsLock::at(&path, Duration::from_millis(20)).is_err());
         drop(first);
-        assert!(SettingsLock::at(&path, Duration::ZERO).is_ok());
+        // A test spawning a program forks with the lock's descriptor open until
+        // its exec, so the release may take a moment to show.
+        assert!(SettingsLock::at(&path, Duration::from_secs(2)).is_ok());
     }
 
     #[test]

@@ -71,12 +71,20 @@ wireplumber.components = [
         name = bigsound/reopen-chosen.lua, type = script/lua
         provides = hooks.bigsound.reopen-chosen
     }
+    # Several outputs at once: the streams that follow the default sink
+    # also linked to the other outputs the "multi-output" entry of
+    # "bigsound-devices" names, each output delayed to the slowest by
+    # bigsound.sync-graph below.
+    {
+        name = bigsound/multi-output.lua, type = script/lua
+        provides = hooks.bigsound.multi-output
+    }
     # Wanted, not required: a script that fails to load costs BigSound
     # only, not every sound on the system.
     {
         type = virtual, provides = bigsound.processing
         wants = [ hooks.bigsound.processing, hooks.bigsound.voice-cleanup,
-                  hooks.bigsound.reopen-chosen ]
+                  hooks.bigsound.reopen-chosen, hooks.bigsound.multi-output ]
     }
 ]
 
@@ -444,6 +452,27 @@ bigsound.limiter-graph = {
 
     inputs  = [ "bigloud:Input_L"   "bigloud:Input_R"   ]
     outputs = [ "bigloud:Output_L"  "bigloud:Output_R"  ]
+}
+
+# The delay scripts/bigsound/multi-output.lua puts in each output that
+# plays together with another, in a converter slot of its own beside the
+# graph above, so loading it leaves that graph running: PipeWire's builtin
+# delay, one copy per channel. It reports no latency of its own, so the
+# latencies the script reads stay those of the outputs. The script sets
+# "Delay (s)"; max-delay is the most a Bluetooth output lags a wired one.
+bigsound.sync-graph = {
+    nodes = [
+        {
+            type    = builtin
+            name    = sync
+            label   = delay
+            config  = { "max-delay" = 0.5 }
+            control = { "Delay (s)" = 0.0 }
+        }
+    ]
+
+    inputs  = [ "sync:In"  ]
+    outputs = [ "sync:Out" ]
 }
 
 # What an output's graph holds whatever its entry or profile asks, by the

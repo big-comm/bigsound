@@ -267,6 +267,19 @@ mudo, ou quando ninguém mais grava, a linha some.
 - Na saída em uso, **Mais ajustes** tem também **Corrigir meu fone** e
   **Ajustar à minha audição**, descritos abaixo.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
+- **Tocar em mais de um lugar ao mesmo tempo…**, embaixo das saídas, troca
+  os botões de rádio por caixas de marcar, com a saída em uso já marcada:
+  "Escolha 2 ou mais lugares". Com duas ou mais marcadas, o som toca em
+  todas, cada uma com o seu processamento, e aparece a linha "O som pode
+  ficar um pouco fora de sincronia entre eles; ajuste em Acertar a
+  sincronia". **Acertar a sincronia** vai de −200 a +200 ms: positivo
+  atrasa os outros lugares, negativo atrasa a saída em uso. Desmarcar a
+  saída em uso passa o lugar dela à primeira marcada. **Voltar a um lugar
+  só** devolve os botões de rádio e o som só à saída em uso; o acerto fica
+  guardado para a próxima vez. Um programa que você mandou para uma saída
+  em Programas continua só nela. A
+  [linha de comando](linha-de-comando.md#tocar-em-mais-de-um-lugar-ao-mesmo-tempo)
+  diz como o atraso entre as saídas é medido.
 
 **Corrigir meu fone** toca na saída em uso a correção do modelo do seu
 fone. Em [autoeq.app](https://autoeq.app), escolha o modelo, o formato

@@ -8,7 +8,7 @@
 
 // allow-noisy-log: a head model that cannot play is said on stderr.
 
-use crate::adjustments::{valid_output_name, Output};
+use crate::adjustments::{valid_output_name, Output, SYNC_MS, TOGETHER_LIMIT};
 use crate::controls::{control_value, depth_controls, with_defaults, AZIMUTH, DEPTH, ELEVATION};
 use crate::correction::{Corrections, Headphone};
 use crate::head_model::{HeadModel, Hrtf};
@@ -424,6 +424,56 @@ pub fn answer(
     Ok(())
 }
 
+/// Play on `outputs`, by `node.name`, at once; on the output in use alone
+/// for an empty list.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for one output, a name repeated or one no output
+/// can have; [`Error::LimitsExceeded`] past [`TOGETHER_LIMIT`].
+pub fn play_together(files: &mut Files, outputs: &[String]) -> Result<(), Error> {
+    if outputs.len() == 1 {
+        return Err(Error::Refused(
+            "name two outputs or more, or none to play on the output in use alone".into(),
+        ));
+    }
+    if outputs.len() > TOGETHER_LIMIT {
+        return Err(Error::LimitsExceeded(format!(
+            "at most {TOGETHER_LIMIT} outputs play at once"
+        )));
+    }
+    for (i, name) in outputs.iter().enumerate() {
+        if !valid_output_name(name) {
+            return Err(Error::Refused(
+                "an output name is 1 to 256 bytes without control characters".into(),
+            ));
+        }
+        if outputs[..i].contains(name) {
+            return Err(Error::Refused(format!("'{name}' is named twice")));
+        }
+    }
+    files.adjustments.multi_output.outputs = outputs.to_vec();
+    Ok(())
+}
+
+/// Play the outputs other than the one in use `ms` later, earlier when
+/// negative, than they would in time.
+///
+/// # Errors
+///
+/// [`Error::Refused`] outside [`SYNC_MS`].
+pub fn set_sync(files: &mut Files, ms: i32) -> Result<(), Error> {
+    if !SYNC_MS.contains(&ms) {
+        return Err(Error::Refused(format!(
+            "the sync moves {} to {} ms",
+            SYNC_MS.start(),
+            SYNC_MS.end()
+        )));
+    }
+    files.adjustments.multi_output.sync_ms = ms;
+    Ok(())
+}
+
 /// User preset `name` and its file, or why there is none.
 fn preset(profiles: &Profiles, name: &str) -> Result<(Profile, PathBuf), Error> {
     match profiles.get(name) {
@@ -785,5 +835,38 @@ mod tests {
         apply_profile(&mut files, &profiles, Some(&runtime), ORIGINAL).unwrap();
         let original = hearing_test_entry(&files, &profiles, Some(&runtime), None);
         assert!(matches!(original, Err(Error::Refused(_))));
+    }
+
+    /// Two outputs or more play at once, none plays the one in use alone;
+    /// what the person cannot mean is refused and changes nothing.
+    #[test]
+    fn together_takes_two_or_more() {
+        let empty = (true, Adjustments::default());
+        let mut files = Files::changed_to(empty.clone(), empty);
+        let names = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        play_together(&mut files, &names(&["a", "b"])).unwrap();
+        let many: Vec<String> = (0..=TOGETHER_LIMIT).map(|i| format!("sink{i}")).collect();
+        for refused in [names(&["c"]), names(&["c", "c"]), names(&["c", ""]), many] {
+            assert!(play_together(&mut files, &refused).is_err(), "{refused:?}");
+        }
+        for ms in [-201, 201] {
+            assert!(
+                matches!(set_sync(&mut files, ms), Err(Error::Refused(_))),
+                "{ms}"
+            );
+        }
+        set_sync(&mut files, -200).unwrap();
+        let together = &files.adjustments.multi_output;
+        assert_eq!(
+            (together.outputs.clone(), together.sync_ms),
+            (names(&["a", "b"]), -200)
+        );
+        play_together(&mut files, &[]).unwrap();
+        assert!(files.adjustments.multi_output.outputs.is_empty());
     }
 }

@@ -5,6 +5,7 @@
 //! metadata, off any main loop; [`State::new`] puts it together with the
 //! node, without I/O.
 
+use crate::adjustments::MultiOutput;
 use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
 use crate::controls::{depth, with_defaults, DEPTH};
 use crate::correction::{Headphone, Hearing};
@@ -254,6 +255,8 @@ pub struct State {
     /// Every head model's id and name: the bundled ones, then the SOFA
     /// files loaded, by name.
     pub head_models: Vec<(String, String)>,
+    /// The outputs the sound plays on at once, and the sync of the others.
+    pub multi_output: MultiOutput,
 }
 
 /// Strip C0 and C1 control characters: names other programs set reach the
@@ -368,6 +371,7 @@ impl State {
             parameters,
             head_model: profile.hrtf.model.id(),
             head_models: head_models(&reading.sofas),
+            multi_output: files.adjustments.multi_output.clone(),
             ..State::default()
         };
         let caps = match &listening {

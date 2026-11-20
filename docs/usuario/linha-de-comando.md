@@ -115,6 +115,26 @@ colchetes.
 | `bigsound device unset <saída>` | O Automático volta a tratar a saída pelo que ela declara. |
 | `bigsound device dismiss <saída>` | Para de perguntar o que a saída é: se um Bluetooth é fone, se uma saída USB é para gravar. |
 
+## Tocar em mais de um lugar ao mesmo tempo
+
+`<saída>` é o `node.name` da saída, como `bigsound status` o mostra entre
+colchetes. Não há saída virtual: cada programa que segue a saída em uso
+passa a tocar também nas outras, e cada saída mantém o próprio
+processamento.
+
+| Comando | O que faz |
+|---|---|
+| `bigsound outputs <saída> <saída>...` | Toca em duas a oito saídas ao mesmo tempo. A saída em uso toca sempre; se ela não está entre as nomeadas, toca junto. |
+| `bigsound outputs single` | Volta a tocar só na saída em uso. |
+| `bigsound outputs sync <ms>` | Acerta a sincronia, de −200 a 200 ms: um valor positivo atrasa as outras saídas em relação à saída em uso, um negativo atrasa a saída em uso. O ajuste fica guardado para a próxima vez. |
+| `bigsound outputs show` | Mostra onde o som toca e o acerto da sincronia. |
+
+Cada saída espera a mais lenta: o WirePlumber lê a latência que cada uma
+informa e atrasa as mais rápidas pela diferença, até 0,5 s. Um programa que
+você mandou para uma saída na página Programas continua só nela. Ligar o
+modo carrega o atraso uma vez em cada saída, o que interrompe o som delas
+por um instante; acertar a sincronia não interrompe.
+
 ## Correção do fone
 
 `<saída>` é a chave da saída como `bigsound status` a mostra entre
