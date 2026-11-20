@@ -1,0 +1,384 @@
+//! Falar, the page of the microphone in use: its card (the microphone with
+//! Trocar, its level and "Detalhes", its volume with mute, "Ajustar volume
+//! para minha voz" and "Ouvir como estou soando"), the card that cleans the
+//! voice (the noise filter, Leve or Alta qualidade, its intensity, and echo
+//! removal), and the ways to Som da voz and Mais opções, which leads on to
+//! Microfones.
+//!
+//! The controls change the chain the microphone in use plays: its own when
+//! it has one, else every microphone's (see [`MicrophoneChain`]). Echo
+//! removal, the voice gate and the filters' master switch are every
+//! microphone's.
+mod card;
+mod cleaning;
+mod more;
+mod voice_sound;
+
+use crate::audio::Audio;
+use crate::client::{drag_chain, send, Client, Command};
+use crate::naming::naming;
+use crate::processing::{way_list, way_row};
+use crate::tr;
+use bigsound_audio::{GlobalId, Graph, SPECTRUM_BANDS};
+use bigsound_core::metadata::{Capturing, Hosted};
+use bigsound_core::microphone_chains::{ChainView, Owner, SharedView, DENOISER, SWITCH};
+use bigsound_core::state::State;
+use card::MicrophoneCard;
+use cleaning::Cleaning;
+use gtk::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+use more::More;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use voice_sound::VoiceSound;
+
+/// The chain a microphone plays, its own or every microphone's, as the
+/// microphone app shows it, and whether the app's filters are on.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MicrophoneChain {
+    owner: Owner,
+    view: ChainView,
+    filters_on: bool,
+}
+
+impl MicrophoneChain {
+    /// The chain the microphone `name` plays; `None` while the app's
+    /// settings are unread.
+    pub(crate) fn of(state: &State, name: &str) -> Option<Self> {
+        let shared = state.shared.as_ref()?;
+        let own = Capturing::of(&state.microphones, name).and_then(|(key, _)| {
+            let view = state.chains.get(key).filter(|view| view.own)?;
+            Some((Owner::Microphone(key.clone()), view.clone()))
+        });
+        let (owner, view) = own.unwrap_or_else(|| (Owner::Every, shared.chain.clone()));
+        Some(MicrophoneChain {
+            owner,
+            view,
+            filters_on: shared.mic,
+        })
+    }
+
+    /// Whether its noise filter runs.
+    pub(crate) fn noise_on(&self) -> bool {
+        self.filters_on && self.view.denoiser
+    }
+
+    /// Turn its noise filter on or off, the app's filters on with it when
+    /// they are off.
+    pub(crate) fn write_noise(
+        &self,
+        client: &Weak<Client>,
+        widget: &impl IsA<gtk::Widget>,
+        on: bool,
+    ) {
+        if on && !self.filters_on {
+            let every = Command::Chain(Owner::Every, vec![(SWITCH, switch_word(true))]);
+            send(client, widget, every);
+        }
+        let sets = vec![(DENOISER, switch_word(on))];
+        send(client, widget, Command::Chain(self.owner.clone(), sets));
+    }
+}
+
+/// The microphone app's word for a switch.
+fn switch_word(on: bool) -> String {
+    if on { "on" } else { "off" }.to_owned()
+}
+
+/// Echo removal's mode off, as its choices and its line say it.
+fn echo_off() -> String {
+    gettextrs::pgettext("echo cancellation", "Off")
+}
+
+/// What echo removal does now, as `processing.lua` tells in `told`, for
+/// the settings `shared`.
+fn canceller_note(shared: &SharedView, told: Option<&Hosted>) -> String {
+    if !shared.mic {
+        return tr("Off while the microphone filters are off");
+    }
+    let Some(told) = told else {
+        return tr("Checking");
+    };
+    match (told.loaded, told.reason.as_str()) {
+        (true, "speakers") => tr("Running: the microphone can hear the speakers"),
+        (true, _) => tr("Running now"),
+        (false, "headphones") => tr("Off with headphones"),
+        (false, "no-microphone") => tr("Not running: no microphone in use"),
+        (false, "fault") => tr("Failed: try again on Listen"),
+        (false, "failed") => tr("Could not start"),
+        (false, _) => tr("Not running"),
+    }
+}
+
+/// Where Falar's controls write: the chain of the microphone in use, and
+/// every microphone's settings.
+struct Writer {
+    chain: RefCell<Option<MicrophoneChain>>,
+    /// Set while the page shows values, which it then does not write.
+    updating: Cell<bool>,
+    client: Weak<Client>,
+}
+
+impl Writer {
+    /// The owner of the chain the controls change; `None` while unread or
+    /// while the page shows values.
+    fn owner(&self) -> Option<Owner> {
+        if self.updating.get() {
+            return None;
+        }
+        self.chain
+            .borrow()
+            .as_ref()
+            .map(|chain| chain.owner.clone())
+    }
+
+    /// Make `sets` on the chain of the microphone in use.
+    fn chain(&self, widget: &impl IsA<gtk::Widget>, sets: Vec<(&'static str, String)>) {
+        if let Some(owner) = self.owner() {
+            send(&self.client, widget, Command::Chain(owner, sets));
+        }
+    }
+
+    /// A slider of the chain of the microphone in use moved to `value`.
+    fn drag(&self, word: &'static str, value: String) {
+        if let Some(owner) = self.owner() {
+            drag_chain(&self.client, &owner, word, value);
+        }
+    }
+
+    /// Make `sets` on every microphone's settings.
+    fn every(&self, widget: &impl IsA<gtk::Widget>, sets: Vec<(&'static str, String)>) {
+        if !self.updating.get() {
+            send(&self.client, widget, Command::Chain(Owner::Every, sets));
+        }
+    }
+
+    /// A slider of every microphone's settings moved to `value`.
+    fn drag_every(&self, word: &'static str, value: String) {
+        if !self.updating.get() {
+            drag_chain(&self.client, &Owner::Every, word, value);
+        }
+    }
+}
+
+/// The microphone in use, as Falar names it: its `node.name` and name.
+type InUse = Option<(String, String)>;
+
+pub struct Speak {
+    pub page: gtk::ScrolledWindow,
+    pub voice_page: adw::PreferencesPage,
+    pub more_page: adw::PreferencesPage,
+    card: Rc<MicrophoneCard>,
+    cleaning: Rc<Cleaning>,
+    voice: Rc<VoiceSound>,
+    more: Rc<More>,
+    voice_row: adw::ActionRow,
+    writer: Rc<Writer>,
+    /// The chain and every microphone's settings shown last: the sliders
+    /// move only when they change, so a reading during a drag, before the
+    /// files have the new value, leaves them where they are.
+    shown: RefCell<Option<(Option<MicrophoneChain>, Option<SharedView>)>>,
+    state: RefCell<State>,
+    audio: Weak<Audio>,
+}
+
+impl Speak {
+    pub fn new(audio: &Rc<Audio>, client: &Weak<Client>) -> Rc<Self> {
+        let weak_audio = Rc::downgrade(audio);
+        let writer = Rc::new(Writer {
+            chain: RefCell::default(),
+            updating: Cell::new(false),
+            client: client.clone(),
+        });
+        let card = MicrophoneCard::new(&weak_audio, client);
+        let cleaning = Cleaning::new(&writer);
+        let voice = VoiceSound::new(&writer);
+        let more = More::new(&writer);
+        let voice_row = way_row("voice-sound", None, &tr("Voice sound"), "");
+        let more_row = way_row(
+            "speak-more",
+            None,
+            &tr("More options"),
+            &tr("When to remove the echo, silence when I'm not speaking, even out loud and quiet speech, and each microphone"),
+        );
+        let page = crate::home::scrolled_column(&[
+            card.root.upcast_ref(),
+            cleaning.root.upcast_ref(),
+            way_list(&[&voice_row, &more_row]).upcast_ref(),
+        ]);
+        let speak = Rc::new(Speak {
+            page,
+            voice_page: voice.page.clone(),
+            more_page: more.page.clone(),
+            card,
+            cleaning,
+            voice,
+            more,
+            voice_row,
+            writer,
+            shown: RefCell::default(),
+            state: RefCell::default(),
+            audio: weak_audio,
+        });
+        speak.show(audio.graph().as_ref());
+        speak
+    }
+
+    /// BigSound's state changed.
+    pub fn sync(&self, state: &State) {
+        self.state.replace(state.clone());
+        self.card.sync(state);
+        if let Some(audio) = self.audio.upgrade() {
+            self.show_chain(audio.graph().as_ref());
+        }
+    }
+
+    /// A reading of the graph, or that PipeWire is away.
+    pub fn show(&self, graph: Option<&Graph>) {
+        self.card.show(graph);
+        self.show_chain(graph);
+    }
+
+    /// The controls of the chain the microphone in use plays.
+    fn show_chain(&self, graph: Option<&Graph>) {
+        let in_use: InUse = graph.and_then(|graph| {
+            let node = graph.default_source()?;
+            Some((node.name.clone(), naming(graph, node).name))
+        });
+        let state = self.state.borrow();
+        let chain = in_use
+            .as_ref()
+            .and_then(|(name, _)| MicrophoneChain::of(&state, name));
+        self.writer.chain.replace(chain.clone());
+        let device = in_use.map(|(_, device)| device);
+        let read = Some((chain.clone(), state.shared.clone()));
+        let fresh = *self.shown.borrow() != read;
+        self.shown.replace(read);
+        self.writer.updating.set(true);
+        self.cleaning
+            .show(&state, (chain.as_ref(), fresh), device.as_deref());
+        self.voice.show(chain.as_ref(), fresh);
+        self.more
+            .show(&state, (chain.as_ref(), fresh), device.as_deref());
+        self.writer.updating.set(false);
+        self.voice_row.set_subtitle(
+            &chain
+                .as_ref()
+                .map(|chain| VoiceSound::said(&chain.view))
+                .unwrap_or_default(),
+        );
+    }
+
+    /// The microphone worth metering while Falar shows: the one in use while
+    /// a program records it, not muted.
+    pub fn metered(&self, graph: &Graph) -> Option<GlobalId> {
+        self.card.metered(graph)
+    }
+
+    /// The meter and the analyzer rest unless `node` is metered.
+    pub fn meter(&self, node: Option<GlobalId>) {
+        self.card.meter(node);
+    }
+
+    /// A reading of the sound arriving at `node`.
+    pub fn level(&self, node: GlobalId, peak: f32) {
+        self.card.level(node, peak);
+    }
+
+    /// A reading of the spectrum of `node`.
+    pub fn spectrum(&self, node: GlobalId, bands: &[f32; SPECTRUM_BANDS]) {
+        self.card.spectrum(node, bands);
+    }
+
+    /// "Detalhes", whose analyzer needs the spectrum while it is open.
+    pub fn details(&self) -> &gtk::ToggleButton {
+        &self.card.details.button
+    }
+
+    /// Whether the analyzer shows.
+    pub fn details_open(&self) -> bool {
+        self.card.details.open()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bigsound_core::microphone_chains::SharedView;
+
+    /// Oracle: the reasons `processing.lua` gives in `canceller`, each with
+    /// the owner's words for it.
+    #[test]
+    fn canceller_note_says_the_outcome() {
+        let on = SharedView {
+            mic: true,
+            ..SharedView::default()
+        };
+        let told = |loaded, reason: &str| Hosted {
+            loaded,
+            reason: reason.into(),
+            fault: None,
+        };
+        let rows = [
+            (true, "on", "Running now"),
+            (
+                true,
+                "speakers",
+                "Running: the microphone can hear the speakers",
+            ),
+            (false, "headphones", "Off with headphones"),
+            (false, "off", "Not running"),
+            (false, "no-microphone", "Not running: no microphone in use"),
+            (false, "fault", "Failed: try again on Listen"),
+            (false, "failed", "Could not start"),
+        ];
+        for (loaded, reason, said) in rows {
+            assert_eq!(
+                canceller_note(&on, Some(&told(loaded, reason))),
+                said,
+                "{reason}"
+            );
+        }
+        assert_eq!(canceller_note(&on, None), "Checking");
+        assert_eq!(
+            canceller_note(&SharedView::default(), Some(&told(true, "on"))),
+            "Off while the microphone filters are off"
+        );
+    }
+
+    /// A microphone with a chain of its own plays it; any other, and one
+    /// `processing.lua` does not tell of, every microphone's.
+    #[test]
+    fn microphone_plays_own_or_every_chain() {
+        let every = ChainView {
+            denoiser: true,
+            ..ChainView::default()
+        };
+        let own = ChainView {
+            own: true,
+            ..ChainView::default()
+        };
+        let mut state = State {
+            shared: Some(SharedView {
+                mic: true,
+                chain: every.clone(),
+                ..SharedView::default()
+            }),
+            ..State::default()
+        };
+        assert_eq!(MicrophoneChain::of(&State::default(), "mic"), None);
+        state.microphones.insert("mic".into(), Capturing::default());
+        state.chains.insert("mic".into(), own.clone());
+        let chain = MicrophoneChain::of(&state, "mic").expect("the settings are read");
+        assert_eq!(chain.owner, Owner::Microphone("mic".into()));
+        assert!(!chain.noise_on());
+        let other = MicrophoneChain::of(&state, "other").expect("the settings are read");
+        assert_eq!((other.owner, other.view), (Owner::Every, every));
+        state.chains.insert("mic".into(), ChainView::default());
+        assert_eq!(
+            MicrophoneChain::of(&state, "mic").map(|chain| chain.owner),
+            Some(Owner::Every)
+        );
+    }
+}

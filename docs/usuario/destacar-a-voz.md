@@ -37,7 +37,7 @@ voz destacada, toca no aparelho em uso".
 Enquanto algum programa usa o filtro, o grupo **Destacar a voz** mostra os
 ajustes dele, que valem para todos os programas:
 
-- **Qualidade**: Econômica (modelo DFN3) ou Máxima (DPDFNet).
+- **Qualidade**: Leve (modelo DFN3) ou Alta qualidade (DPDFNet).
 - **Juntar os dois lados**: o filtro trabalha em mono, com metade do
   processamento, ou em estéreo.
 - **Intensidade**: de 0 a 100 %.

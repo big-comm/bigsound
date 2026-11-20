@@ -1,4 +1,4 @@
-//! The analyzer under Ouvir's "Detalhes", drawn as the noise reducer's old
+//! The analyzer under "Detalhes" on Ouvir and Falar, drawn as the noise reducer's old
 //! one: "Agora / Pico" in dB, the level bar with its ruler from −50 to
 //! −10 dB, a bar per band of the spectrum with the peak it held, the grid
 //! every 20 dB and the frequencies under it. Colors are the meter's zones.
@@ -92,9 +92,6 @@ mod imp {
                 swatch
             });
             self.swatches.replace(swatches.to_vec());
-            analyzer.update_property(&[gtk::accessible::Property::Label(&tr(
-                "Analyzer of the sound that plays",
-            ))]);
         }
 
         fn dispose(&self) {
@@ -409,6 +406,74 @@ impl Analyzer {
             .replace("{peak}", &decimal(level.held_db, 1));
         self.update_property(&[gtk::accessible::Property::Description(&said)]);
     }
+}
+
+/// "Detalhes", closed at first, and the analyzer it reveals under it.
+pub struct Details {
+    pub button: gtk::ToggleButton,
+    pub revealer: gtk::Revealer,
+    pub analyzer: Analyzer,
+}
+
+impl Details {
+    /// The analyzer named `name` for a screen reader.
+    pub fn new(name: &str) -> Self {
+        let analyzer = Analyzer::default();
+        analyzer.update_property(&[gtk::accessible::Property::Label(name)]);
+        let revealer = gtk::Revealer::builder().child(&analyzer).build();
+        let content = gtk::Box::builder().spacing(4).build();
+        content.append(&gtk::Label::new(Some(&tr("Details"))));
+        let icon = gtk::Image::builder()
+            .icon_name("pan-down-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        content.append(&icon);
+        let button = gtk::ToggleButton::builder()
+            .child(&content)
+            .halign(gtk::Align::End)
+            .css_classes(["flat", "listen-details"])
+            .build();
+        let (revealer_ref, analyzer_ref) = (revealer.downgrade(), analyzer.downgrade());
+        button.connect_toggled(move |button| {
+            let (Some(revealer), Some(analyzer)) = (revealer_ref.upgrade(), analyzer_ref.upgrade())
+            else {
+                return;
+            };
+            let open = button.is_active();
+            revealer.set_reveal_child(open);
+            if !open {
+                analyzer.rest();
+            }
+            icon.set_icon_name(Some(if open {
+                "pan-up-symbolic"
+            } else {
+                "pan-down-symbolic"
+            }));
+            name_details(button);
+        });
+        name_details(&button);
+        Details {
+            button,
+            revealer,
+            analyzer,
+        }
+    }
+
+    /// Whether the analyzer shows, and so takes readings.
+    pub fn open(&self) -> bool {
+        self.revealer.reveals_child()
+    }
+}
+
+/// Name "Detalhes" after what it does now, open or closed.
+fn name_details(button: &gtk::ToggleButton) {
+    let open = button.is_active();
+    button.update_property(&[gtk::accessible::Property::Label(&if open {
+        tr("Hide the analyzer's details")
+    } else {
+        tr("Show the analyzer's details: dB, ruler and frequencies")
+    })]);
+    button.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
 }
 
 #[cfg(test)]

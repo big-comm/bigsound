@@ -496,8 +496,9 @@ avançados with Quantidade changed and with the angles moved, Saídas de som,
 Saídas de som with the HDMI device's Mais ajustes open, Placas de som,
 Saídas de som with the 5.1 channels and a test tone playing, with the
 internal card off and answering Não to Testar o som, Ouvir's Trocar with the
-check boxes of several places and Ouvir playing on two, Entrada with the
-headphone microphone kept off, Entrada, Programas with two programs playing
+check boxes of several places and Ouvir playing on two, Microfones with the
+headphone microphone kept off, Microfones, Falar, its "?", its Trocar, with
+Detalhes open, Som da voz in Personalizado and Mais opções, Programas with two programs playing
 and one recording, with a program sent to the TV, and with Voz on, the
 diagnostic report with its technical details open, Ajustar ao meu gosto
 with a preset saved in the window, and the alert of a change refused while
@@ -523,8 +524,32 @@ dispositivo opens Trocar on Ouvir. A null sink with `device.bus = usb` made
 the default asks whether it records, and Usar som original plays Som
 original on it. The "Alto demais" mark of Saídas de som is not driven here:
 the fake cards' sources give silence, and a virtual source fed full scale
-is read as a monitor, which Entrada does not meter; a unit test checks
+is read as a monitor, which Microfones does not meter; a unit test checks
 which strips take the mark, and `bigsound-audio`'s test checks the latch.
+
+On Falar, opened by `input-view` and by `bigsound-app --input` on a window
+already open and on a new one, the first card names the microphone in use
+as `pactl` has it, with "Você fala por este microfone" and the model, the
+meter rests with "Microfone sem uso agora", and Tab from Trocar reaches
+Detalhes, the mute, the volume, Ajustar volume para minha voz, Ouvir como
+estou soando, Tirar ruído de fundo, Leve or Alta qualidade, the "?", the
+intensity, Remover eco, Som da voz and Mais opções in that order. A test
+source a recorder records, at 50 % (−18 dBFS), is offered by Trocar with
+Usar vários microfones juntos…; choosing it makes it `pactl`'s default
+source, its meter says "Bom nível", Detalhes opens and closes the analyzer,
+and Usar vários microfones juntos… opens Microfones with both. The noise
+switch, Leve and Alta qualidade, the intensity (by drag in the shared
+capture entry first) and Remover eco reach the microphone app's
+settings.json and its `show`, and Remover eco then reads what
+`processing.lua` tells of the canceller; Ajustar volume para minha voz opens
+the calibration, and Ouvir como estou soando links the listen-back nodes
+in `pw-dump` until pressed again. In Som da voz, Podcast writes the podcast
+curve to the settings and the shared entry, Personalizado shows the bands,
+and Natural turns the equalizer off; in Mais opções, Igualar voz alta e
+baixa and Filtros dos microfones reach the settings and the shared entry,
+Silenciar quando não falo and Detecção de voz wait while Tirar ruído de
+fundo is off, a DFN3 tuning set on the command line shows its note until
+Voltar ao padrão, and Microfones opens the list of microphones.
 
 On Ouvir, Trocar ends in Tocar em mais de um lugar ao mesmo tempo…, which
 shows check boxes, the speakers checked, writes nothing yet and puts the
@@ -549,7 +574,7 @@ the page and leaves the volume, and after a click on the slider moves the
 volume and not the page. With the internal card set to its Off profile from
 outside, Saídas de som names the cause, kept out of the focus chain, and Ligar
 restores the duplex profile, the best one, until its sink is back and the
-cause gone; Entrada offers the microphone of the Bluetooth headphones in
+cause gone; Microfones offers the microphone of the Bluetooth headphones in
 A2DP among its inputs, and Usar este microfone puts them in the call
 profile. On Programas, with a media player on the session bus that plays
 from a child process, `pw-cat` streams for a game and a recorder: a

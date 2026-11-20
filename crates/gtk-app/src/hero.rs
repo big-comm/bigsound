@@ -3,7 +3,7 @@
 //! is no sound with its fix, the advice when it is too loud, and the volume
 //! with mute and "Testar o som". While the sound plays on several outputs
 //! it shows a volume for each and "Acertar a sincronia".
-use crate::analyzer::Analyzer;
+use crate::analyzer::Details;
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
 use crate::device_head::DeviceHead;
@@ -33,28 +33,6 @@ struct Place {
     tile: gtk::Image,
     name: gtk::Label,
     volume: Rc<VolumeLine>,
-}
-
-/// "Detalhes", which opens the analyzer.
-fn details_button() -> gtk::ToggleButton {
-    let content = gtk::Box::builder().spacing(4).build();
-    content.append(&gtk::Label::new(Some(&tr("Details"))));
-    content.append(
-        &gtk::Image::builder()
-            .icon_name("pan-down-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    let details = gtk::ToggleButton::builder()
-        .child(&content)
-        .halign(gtk::Align::End)
-        .css_classes(["flat", "listen-details"])
-        .build();
-    details.update_property(&[gtk::accessible::Property::Label(&tr(
-        "Show the analyzer's details: dB, ruler and frequencies",
-    ))]);
-    details.update_state(&[gtk::accessible::State::Expanded(Some(false))]);
-    details
 }
 
 /// "Alto demais: pode distorcer.", with what to do about it.
@@ -211,9 +189,7 @@ pub struct Hero {
     head: Rc<DeviceHead>,
     spectrum: Spectrum,
     meter: Meter,
-    details: gtk::ToggleButton,
-    revealer: gtk::Revealer,
-    analyzer: Analyzer,
+    details: Details,
     advice: gtk::Box,
     problem: adw::WrapBox,
     problem_text: gtk::Label,
@@ -253,9 +229,7 @@ impl Hero {
         let head = DeviceHead::new(NodeKind::Sink, None, (&weak_audio, client));
         let spectrum = Spectrum::new(&tr("Spectrum of the sound that plays"));
         let meter = Meter::new(Size::Page, &tr("Nothing playing"));
-        let details = details_button();
-        let analyzer = Analyzer::default();
-        let revealer = gtk::Revealer::builder().child(&analyzer).build();
+        let details = Details::new(&tr("Analyzer of the sound that plays"));
         let (problem, problem_text, fix) = problem_line();
         let volume = VolumeLine::new(true, &weak_audio);
         let hearing = Hearing::new(&weak_audio, program_name);
@@ -272,8 +246,8 @@ impl Hero {
             head.root.upcast_ref::<gtk::Widget>(),
             spectrum.upcast_ref(),
             meter.upcast_ref(),
-            details.upcast_ref(),
-            revealer.upcast_ref(),
+            details.button.upcast_ref(),
+            details.revealer.upcast_ref(),
             problem.upcast_ref(),
             advice.upcast_ref(),
             single.upcast_ref(),
@@ -287,8 +261,6 @@ impl Hero {
             spectrum,
             meter,
             details,
-            revealer,
-            analyzer,
             advice,
             problem,
             problem_text,
@@ -319,12 +291,6 @@ impl Hero {
 
     fn connect(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.details.connect_toggled(move |details| {
-            if let Some(hero) = weak.upgrade() {
-                hero.show_details(details.is_active());
-            }
-        });
-        let weak = Rc::downgrade(self);
         self.fix.connect_clicked(move |button| {
             let Some(hero) = weak.upgrade() else {
                 return;
@@ -350,34 +316,6 @@ impl Hero {
                 client::send(&hero.client, scale, Command::Sync(ms));
             }
         });
-    }
-
-    /// Open or close the analyzer under "Detalhes".
-    fn show_details(&self, open: bool) {
-        self.revealer.set_reveal_child(open);
-        if !open {
-            self.analyzer.rest();
-        }
-        if let Some(icon) = self
-            .details
-            .child()
-            .and_then(|content| content.last_child())
-            .and_downcast::<gtk::Image>()
-        {
-            icon.set_icon_name(Some(if open {
-                "pan-up-symbolic"
-            } else {
-                "pan-down-symbolic"
-            }));
-        }
-        self.details
-            .update_property(&[gtk::accessible::Property::Label(&if open {
-                tr("Hide the analyzer's details")
-            } else {
-                tr("Show the analyzer's details: dB, ruler and frequencies")
-            })]);
-        self.details
-            .update_state(&[gtk::accessible::State::Expanded(Some(open))]);
     }
 
     /// The outputs BigSound's `state` plays on together, its sync, and what
@@ -564,7 +502,7 @@ impl Hero {
         };
         self.meter.rest(&word);
         self.spectrum.rest();
-        self.analyzer.rest();
+        self.details.analyzer.rest();
         self.advice.set_visible(false);
     }
 
@@ -574,8 +512,8 @@ impl Hero {
             return;
         }
         self.meter.take(peak);
-        if self.revealer.reveals_child() {
-            self.analyzer.take_level(peak);
+        if self.details.open() {
+            self.details.analyzer.take_level(peak);
         }
         let loud = self.meter.too_loud();
         if self.advice.get_visible() != loud {
@@ -589,8 +527,8 @@ impl Hero {
             return;
         }
         self.spectrum.take(bands);
-        if self.revealer.reveals_child() {
-            self.analyzer.take_bands(bands);
+        if self.details.open() {
+            self.details.analyzer.take_bands(bands);
         }
     }
 

@@ -143,7 +143,7 @@ fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section>
 }
 
 /// The filter models, as the microphone app names them, and what they are
-/// called here: Econômica, Máxima.
+/// called here: Leve, Alta qualidade.
 const MODELS: [&str; 2] = ["dfn3", "dpdfnet"];
 
 fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
@@ -414,8 +414,8 @@ fn voice_header() -> (gtk::Box, gtk::Label) {
 /// Each filter model, the quality it reads as and what that quality does.
 fn qualities() -> [(&'static str, String, String); 2] {
     [
-        (MODELS[0], tr("Economy"), tr("Uses less processing")),
-        (MODELS[1], tr("Maximum"), tr("Cleans the voice better")),
+        (MODELS[0], tr("Light"), tr("Uses less processing")),
+        (MODELS[1], tr("High quality"), tr("Cleans the voice better")),
     ]
 }
 
@@ -428,7 +428,7 @@ pub(crate) fn quality_name(model: &str) -> Option<String> {
         .map(|(_, name, _)| name)
 }
 
-/// Econômica or Máxima, each toggle named by its model, the group by
+/// Leve or Alta qualidade, each toggle named by its model, the group by
 /// `name` for a screen reader.
 pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
     let quality = adw::ToggleGroup::builder()
@@ -450,7 +450,7 @@ pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
     quality
 }
 
-/// Qualidade: Econômica or Máxima, after its label.
+/// Qualidade: Leve or Alta qualidade, after its label.
 fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
     let quality = quality_group(&tr("Quality of the voice highlighting of the programs"));
     let line = gtk::Box::builder().spacing(8).build();

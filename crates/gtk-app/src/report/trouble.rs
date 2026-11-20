@@ -152,12 +152,12 @@ fn card_that_could_record(graph: &Graph) -> Option<String> {
         .map(|card| card_naming(graph, card).name)
 }
 
-fn open_input() -> Option<Fix> {
-    fix(tr("Open Input"), Doing::View("app.input-view"))
+fn open_speak() -> Option<Fix> {
+    fix(tr("Open Speak"), Doing::View("app.input-view"))
 }
 
 /// No microphone at all: a card whose mode does not record is named, and
-/// Input offers the mode that does.
+/// Microfones offers the mode that does.
 fn no_microphone(graph: &Graph) -> Finding {
     let card = card_that_could_record(graph);
     Finding {
@@ -165,9 +165,9 @@ fn no_microphone(graph: &Graph) -> Finding {
         found: tr("This computer has no microphone"),
         meaning: card.as_ref().map_or_else(
             || tr("Nothing is offering to record. A headset microphone needs the headset connected and its card in a mode that records."),
-            |card| tr("{card} can record, and the mode it is in does not. Input offers the mode that does.").replace("{card}", card),
+            |card| tr("{card} can record, and the mode it is in does not. Microphones offers the mode that does.").replace("{card}", card),
         ),
-        fix: card.and(open_input()),
+        fix: card.and(fix(tr("Open Microphones"), Doing::View("app.microphones-view"))),
     }
 }
 
@@ -180,8 +180,8 @@ fn why_no_microphone(graph: &Graph) -> Finding {
         return Finding {
             verdict: Verdict::Bad,
             found: tr("No microphone is in use"),
-            meaning: tr("Microphones exist, but none is chosen. Choose one in Input."),
-            fix: open_input(),
+            meaning: tr("Microphones exist, but none is chosen. Choose one in Speak."),
+            fix: open_speak(),
         };
     };
     let name = device_name(graph, in_use.id);
@@ -198,13 +198,13 @@ fn why_no_microphone(graph: &Graph) -> Finding {
             }),
         };
     }
-    // The number Entrada shows rounds to 0 %.
+    // The number Falar shows rounds to 0 %.
     if volume.is_some_and(|volume| volume.percent() < 0.5) {
         return Finding {
             verdict: Verdict::Bad,
             found: tr("The level of {name} is at 0%").replace("{name}", &name),
-            meaning: tr("Not muted, but turned all the way down. Its slider is in Input."),
-            fix: open_input(),
+            meaning: tr("Not muted, but turned all the way down. Its slider is in Speak."),
+            fix: open_speak(),
         };
     }
     if let Some(card) = card_that_could_record(graph) {
@@ -213,7 +213,7 @@ fn why_no_microphone(graph: &Graph) -> Finding {
             found: tr("{name} is listening").replace("{name}", &name),
             meaning: tr("If you meant {card}, it is in a mode with no microphone.")
                 .replace("{card}", &card),
-            fix: open_input(),
+            fix: open_speak(),
         };
     }
     Finding {
@@ -241,7 +241,7 @@ fn why_the_gain_is_wrong(graph: &Graph) -> Finding {
         return Finding {
             verdict: Verdict::Note,
             found: tr("This microphone does not say what its own level should be"),
-            meaning: tr("Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Input if you want to move it by hand."),
+            meaning: tr("Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Speak if you want to move it by hand."),
             fix: None,
         };
     };
@@ -771,7 +771,7 @@ mod tests {
     }
 
     /// No microphone at all: a card in a mode that only plays is named, and
-    /// Input offers its mode; without one there is nothing to press.
+    /// Microfones offers its mode; without one there is nothing to press.
     #[test]
     fn no_microphone_names_card() {
         let mut graph = Graph::default();
@@ -801,7 +801,7 @@ mod tests {
         let found = why_no_microphone(&graph);
         assert_eq!(
             found.fix.map(|fix| fix.doing),
-            Some(Doing::View("app.input-view"))
+            Some(Doing::View("app.microphones-view"))
         );
         assert!(!found.meaning.contains('{'), "{}", found.meaning);
     }

@@ -1,8 +1,9 @@
 //! The head of a device card: its tile, the device in use with its
 //! product, and Trocar with the list it opens. The list of outputs ends in
 //! "Tocar em mais de um lugar ao mesmo tempo…", which turns it into check
-//! boxes and plays on every output checked once there are two. Início's
-//! cards and Ouvir hold one.
+//! boxes and plays on every output checked once there are two; the list of
+//! microphones in "Usar vários microfones juntos…", which opens Microfones.
+//! Início's cards, Ouvir and Falar hold one.
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
 use crate::devices;
@@ -18,6 +19,8 @@ use std::rc::{Rc, Weak};
 /// The page of the list with one place, and the one with check boxes.
 const ONE: &str = "one";
 const SEVERAL: &str = "several";
+/// The action that opens Microfones, every microphone with its settings.
+pub const MICROPHONES_VIEW: &str = "app.microphones-view";
 
 /// A device the list offers: its node, `node.name`, name, product, and
 /// whether it is in use and on Bluetooth.
@@ -179,11 +182,14 @@ impl Several {
     }
 }
 
-/// The words of the head: `overline` over the device, or "Tocando em:"
-/// before it, and its product under it; the box, the prefix, the name and
-/// the product.
-fn names(overline: Option<&str>) -> (gtk::Box, Option<gtk::Label>, gtk::Label, gtk::Label) {
-    let prefix = overline.is_none().then(|| {
+/// The words of the head: `overline` over the device, or on an output
+/// "Tocando em:" before it, and its product under it; the box, the prefix,
+/// the name and the product.
+fn names(
+    overline: Option<&str>,
+    output: bool,
+) -> (gtk::Box, Option<gtk::Label>, gtk::Label, gtk::Label) {
+    let prefix = (overline.is_none() && output).then(|| {
         gtk::Label::builder()
             .label(tr("Playing on:"))
             .css_classes(["home-device", "device-prefix"])
@@ -258,6 +264,9 @@ pub struct DeviceHead {
     tile: gtk::Image,
     /// "Tocando em:", before the name on Ouvir.
     prefix: Option<gtk::Label>,
+    /// Falar's head, which says the microphone is the one you speak
+    /// through.
+    speaks: bool,
     name: gtk::Label,
     model: gtk::Label,
     pub change: gtk::MenuButton,
@@ -293,7 +302,7 @@ impl DeviceHead {
             .css_classes(["icon-tile", "accent-tile"])
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
-        let (names, prefix, name, model) = names(overline);
+        let (names, prefix, name, model) = names(overline, output);
         let (change, popover, pages, choices, several) = picker(output);
         let root = gtk::Box::builder().spacing(12).build();
         root.append(&tile);
@@ -303,6 +312,7 @@ impl DeviceHead {
             root,
             tile,
             prefix,
+            speaks: !output && overline.is_none(),
             name,
             model,
             change,
@@ -434,7 +444,13 @@ impl DeviceHead {
         match named {
             Some(named) => {
                 self.name.set_text(&named.name);
-                self.model.set_text(&named.detail);
+                self.model
+                    .set_text(&match (self.speaks, named.detail.is_empty()) {
+                        (false, _) => named.detail.clone(),
+                        (true, true) => tr("You speak through this microphone"),
+                        (true, false) => tr("You speak through this microphone · {model}")
+                            .replace("{model}", &named.detail),
+                    });
                 show_icon(&self.tile, named.icons);
             }
             None => {
@@ -470,7 +486,7 @@ impl DeviceHead {
         }
     }
 
-    /// The devices to change to, and for outputs the way to several.
+    /// The devices to change to, and with two or more the way to several.
     fn list(self: &Rc<Self>, listed: &[Listed]) {
         let choices = &self.choices;
         while let Some(child) = choices.first_child() {
@@ -486,10 +502,10 @@ impl DeviceHead {
         }
         if let Some(several) = &self.several {
             self.list_several(several, listed);
-            if listed.len() >= 2 {
-                choices.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-                choices.append(&self.several_entry());
-            }
+        }
+        if listed.len() >= 2 {
+            choices.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            choices.append(&self.several_entry());
         }
     }
 
@@ -532,9 +548,14 @@ impl DeviceHead {
         button
     }
 
-    /// "Tocar em mais de um lugar ao mesmo tempo…".
+    /// "Tocar em mais de um lugar ao mesmo tempo…", or "Usar vários
+    /// microfones juntos…", which opens Microfones.
     fn several_entry(self: &Rc<Self>) -> gtk::Button {
-        let label = tr("Play on more than one place at once…");
+        let label = if self.kind == NodeKind::Sink {
+            tr("Play on more than one place at once…")
+        } else {
+            tr("Use several microphones together…")
+        };
         let content = gtk::Box::builder().spacing(10).build();
         content.append(
             &gtk::Image::builder()
@@ -557,20 +578,24 @@ impl DeviceHead {
             .build();
         button.update_property(&[gtk::accessible::Property::Label(&label)]);
         let weak = Rc::downgrade(self);
-        button.connect_clicked(move |_| {
-            if let Some(head) = weak.upgrade() {
-                head.open_page(SEVERAL);
-                // The first place to add takes the focus.
-                if let Some(several) = &head.several {
-                    let checks = several.checks.borrow();
-                    let first = checks
-                        .iter()
-                        .find(|(_, check)| !check.is_active())
-                        .or(checks.first());
-                    if let Some((_, check)) = first {
-                        check.grab_focus();
-                    }
-                }
+        button.connect_clicked(move |button| {
+            let Some(head) = weak.upgrade() else {
+                return;
+            };
+            let Some(several) = &head.several else {
+                head.popover.popdown();
+                let _ = button.activate_action(MICROPHONES_VIEW, None);
+                return;
+            };
+            head.open_page(SEVERAL);
+            // The first place to add takes the focus.
+            let checks = several.checks.borrow();
+            let first = checks
+                .iter()
+                .find(|(_, check)| !check.is_active())
+                .or(checks.first());
+            if let Some((_, check)) = first {
+                check.grab_focus();
             }
         });
         button

@@ -9,7 +9,7 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 | Página | O estado mostra | Exemplo |
 |---|---|---|
 | Ouvir | onde o som toca e o volume, ou em quantos lugares | Notebook · 72%, 2 lugares |
-| Entrada | o dispositivo em uso e o volume | Mic. interno · 100% |
+| Falar | o microfone em uso e o volume | Mic. interno · 100% |
 | Programas | quantos programas tocam, usam o microfone e gravam o som | 2 tocando · 1 usando o microfone |
 | Placas de som | quantas placas de som existem | 3 placas |
 
@@ -24,7 +24,7 @@ em palavras simples o que achar; está em
 [Diagnóstico](diagnostico.md#relatar-um-problema). Os
 atalhos de teclado estão no [README](../../README.md#uso).
 
-`bigsound-app --input` abre a janela na página **Entrada**, ou leva a ela a
+`bigsound-app --input` abre a janela na página **Falar**, ou leva a ela a
 janela que já está aberta. É o que **Abrir configurações…**, no applet do
 filtro de microfone na bandeja do Plasma, faz.
 
@@ -83,7 +83,7 @@ distorcer.** Abaixe aqui e aumente no receiver ou na caixa de som."
 
 Depois vêm o volume da saída em uso, com o botão de mudo, e **Testar o
 som**, que "Toca um som curto, em volume moderado" e pergunta **Você ouviu
-o som?** (veja [Saídas de som](#saídas-de-som-entrada-e-placas-de-som)).
+o som?** (veja [Saídas de som](#saídas-de-som-microfones-e-placas-de-som)).
 Num Bluetooth, uma linha diz: "Bluetooth: o volume máximo é limitado e o
 som chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo."
 
@@ -165,6 +165,83 @@ escolha fica em Ajustes avançados.
 Com o processamento desligado, Tipo de som e Som envolvente ficam
 indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
 [Perfis e presets](perfis-e-presets.md).
+
+## Falar
+
+![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir como estou soando; Tirar ruído de fundo com Leve e Alta qualidade, a intensidade e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
+
+Falar é a página do microfone em uso. O primeiro cartão diz o nome dele,
+como "Microfone interno", e embaixo "Você fala por este microfone" com o
+modelo.
+
+**Trocar** abre a lista dos microfones, **Falar por**, cada um com o ícone,
+o nome e o modelo; o em uso tem a marca. Escolher um passa a gravar dele.
+Com dois microfones ou mais, a lista termina em **Usar vários microfones
+juntos…**, que abre **Microfones**, onde cada um tem o seu volume e os
+seus ajustes (veja [Microfones](#saídas-de-som-microfones-e-placas-de-som)).
+O mesmo Trocar fica no cartão Falar do Início.
+
+Embaixo do nome fica o medidor, com a palavra à direita: "Bom nível",
+"Baixo", "Quase alto demais" ou "Alto demais". Ele só mede enquanto algum
+programa grava o microfone; parado, diz "Microfone sem uso agora", "No
+mudo" ou "Sem serviço de som". **Detalhes** abre o mesmo analisador de
+Ouvir, com o som do microfone. Depois vêm o volume do microfone, com o
+botão de mudo, **Ajustar volume para minha voz**, que abre
+[Ajustar volume](#ajustar-volume), e **Ouvir como estou soando**, que toca
+o microfone 2 s depois na saída em uso e vira **Parar de ouvir**. Use fones
+de ouvido: nas caixas, o som volta para o microfone.
+
+O segundo cartão limpa a voz:
+
+- **Tirar ruído de fundo** "Remove barulhos do ventilador, teclado e
+  outros." Ligá-lo liga também os filtros dos microfones, se estavam
+  desligados.
+- **Leve** e **Alta qualidade** escolhem o filtro. O **?** explica: Leve é
+  rápido e tira o barulho comum; Alta qualidade tira mais e usa mais o
+  computador. Em **Detalhes técnicos**, Leve é o DeepFilterNet3 (DFN3) e
+  Alta qualidade o DPDFNet-2 de 48 kHz, que gasta cerca de quatro vezes o
+  processamento do DFN3; o filtro atrasa a voz de 40 a 66 ms.
+- **Intensidade**, de 0 a 100 %, diz quanto do ruído sai; menos deixa a voz
+  mais natural. Leve, Alta qualidade e a intensidade só valem com o filtro
+  ligado.
+- **Remover eco** liga o cancelamento de eco no modo Automático, ou o
+  desliga. Embaixo, uma linha diz o que ele faz agora, como "Funcionando:
+  o microfone pode ouvir os alto-falantes" ou "Desligado com fones".
+
+Sem nenhuma configuração sua, Tirar ruído de fundo começa ligado, com Leve
+na intensidade máxima, e Remover eco em Automático.
+
+Estes controles mudam os filtros que o microfone em uso toca: os de todos
+os microfones, ou os próprios dele, se ele tem. Neste caso, o cartão diz
+"Só para …, que tem filtros próprios".
+
+**Som da voz** abre a escolha entre **Natural** ("Sua voz como ela é", o
+equalizador desligado), **Podcast** ("Mais corpo e brilho, como no
+rádio") e **Personalizado**, que mostra as dez faixas do equalizador, de
+−40 a +40 dB. A linha em Falar diz a escolha, como "Natural: sua voz como
+ela é".
+
+**Mais opções** reúne o resto:
+
+- **Voz**: **Igualar voz alta e baixa** (um compressor) e **Suavizar o
+  chiado do S** (um de-esser), cada um com a sua intensidade. A descrição
+  do grupo diz de quem são os filtros: quantos microfones seguem os de
+  todos, ou que só valem para o microfone em uso.
+- **Todos os microfones**: **Quando remover o eco** (**Automático**, que o
+  remove quando o microfone pode ouvir as caixas de som e não com fones,
+  **Sempre** ou **Desligado**); **Silenciar quando não falo**, que silencia
+  o ruído que sobra enquanto você não fala, com a **Detecção de voz**, de
+  **Muito sensível**, que mantém vozes baixas e deixa passar mais ruído, a
+  **Muito rigorosa**, que silencia mais ruído e pode cortar palavras ditas
+  em voz baixa; os dois só valem com o filtro de ruído ligado, e cada
+  filtro guarda a sua escolha: no **Alta qualidade** ele começa desligado.
+  Com o Leve (o DFN3) e um ajuste dele feito pela linha de comando
+  (`dfn-snr-gate`, `dfn-post-filter` ou `dfn-startup-mute`), uma linha diz
+  "Valores definidos pela linha de comando substituem os recomendados para
+  o DFN3.", com **Voltar ao padrão**. **Filtros dos microfones** liga ou
+  desliga os filtros de todos os microfones, também os próprios de cada um
+  e o cancelamento de eco.
+- **Microfones** abre a lista dos microfones, descrita abaixo.
 
 ## Ajustes avançados
 
@@ -256,7 +333,7 @@ Sem player, a linha mostra o título que o próprio programa dá ao som, quando
 ele dá um. **Sons do sistema** é o volume com que começa todo som de aviso
 da área de trabalho.
 
-## Saídas de som, Entrada e Placas de som
+## Saídas de som, Microfones e Placas de som
 
 Estas páginas fazem o que o pavucontrol faz. Todo volume é a mesma faixa:
 nome e detalhe do aparelho, "Em uso", as ferramentas e, embaixo, o mudo, a
@@ -303,7 +380,7 @@ ordem do sistema:
   S/PDIF, os formatos que o aparelho decodifica. Embaixo, só para ler, o
   **Formato em uso**, em que o PipeWire abriu o aparelho, como "2 canais,
   48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
-  "nenhum, nada tocando". Entrada tem a mesma linha.
+  "nenhum, nada tocando". Microfones tem a mesma linha.
 - Na saída em uso, **Mais ajustes** tem também **Corrigir meu fone** e
   **Ajustar à minha audição**, descritos abaixo.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
@@ -348,13 +425,14 @@ que cada ouvido escuta com este fone e não mede a audição.
 
 Nenhuma correção toca no Som original nem com o processamento desligado.
 
-**Entrada** lista as entradas com os mesmos controles:
+**Microfones**, em Falar › Mais opções, lista as entradas com os mesmos
+controles:
 
 - Um fone Bluetooth que toca música tem o microfone desligado para a música
   tocar melhor; ele aparece embaixo das entradas, como "Microfone do …",
   com **Usar este microfone**, que põe o fone no perfil de conversa.
-- O ⌄ de cada microfone e o grupo **Filtros de todos os microfones**, embaixo
-  da lista, cuidam do filtro de microfone; estão em
+- O ⌄ de cada microfone cuida do volume para a sua voz e dos filtros só
+  daquele microfone; está em
   [Os filtros do microfone](#os-filtros-do-microfone).
 - **O som que toca, para gravação** tem uma faixa por saída. O volume e o
   mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
@@ -365,7 +443,7 @@ Nenhuma correção toca no Som original nem com o processamento desligado.
   BigLinux está instalado.
 
 **Placas a conferir** aparece acima da lista, em Saídas de som e em
-Entrada, quando
+Microfones, quando
 o perfil de uma placa é o motivo de ela não dar som ali, ou de dar som pior
 do que poderia; com a lista vazia também. Cada linha diz a placa e a causa,
 e **Ligar** ou **Usar** troca a placa para o perfil que resolve. A troca
@@ -392,47 +470,12 @@ minimizada, ou em outra página, nada é medido.
 
 ## Os filtros do microfone
 
-O filtro de microfone limpa a voz antes que qualquer programa a grave. Na
-**Entrada** ele aparece em dois lugares: o grupo **Filtros de todos os
-microfones**, embaixo da lista, com os filtros que todo microfone segue, e
-o ⌄ de cada microfone, com o volume para a sua voz, **Ouvir o microfone** e
-os filtros só daquele microfone. Os ajustes ficam em
-`~/.config/biglinux-microphone`, os mesmos que o applet da bandeja e o
-`biglinux-microphone-cli` mudam.
-
-### Filtros de todos os microfones
-
-A descrição do grupo diz quantos microfones seguem estes filtros agora e
-quantos têm filtros próprios.
-
-- **Filtros dos microfones** liga ou desliga os filtros de todos os
-  microfones, também os próprios de cada um e o cancelamento de eco.
-- **Filtro de ruído** tira o ruído em volta da sua voz. **Qualidade**
-  escolhe **Econômica**, que usa menos processador, ou **Máxima**, que
-  limpa melhor a voz; **Intensidade** vai de 0 a 100 %.
-- Com a qualidade Econômica (o DFN3) e um ajuste dele feito pela linha de
-  comando (`dfn-snr-gate`, `dfn-post-filter` ou `dfn-startup-mute`), uma
-  linha diz "Valores definidos pela linha de comando substituem os
-  recomendados para o DFN3.", com **Voltar ao padrão**, que põe os três
-  nos valores recomendados.
-- **Ruídos que ainda passam** silencia o ruído que sobra enquanto você não
-  fala. **Detecção de voz** diz com que facilidade ele ouve uma voz, de
-  **Muito sensível**, que mantém vozes baixas e deixa passar mais ruído, a
-  **Muito rigorosa**, que silencia mais ruído e pode cortar palavras ditas
-  em voz baixa. Os dois só valem com o filtro de ruído ligado, e cada
-  qualidade guarda a sua escolha: na **Máxima** ele começa desligado.
-- **Som da voz**: **Natural** deixa o equalizador desligado, **Podcast**
-  usa a curva de podcast e **Personalizado** usa as faixas do equalizador
-  em **Mais filtros**.
-- **Cancelamento de eco**: **Automático** liga o cancelador quando o
-  microfone pode ouvir as caixas, e não com fones; **Sempre** o deixa
-  ligado; **Desligado** o desliga. Embaixo, uma linha diz o que ele faz
-  agora, como "Funcionando: o microfone pode ouvir os alto-falantes" ou
-  "Desligado com fones".
-- **Mais filtros** reúne o **Compressor**, que iguala a fala alta e a
-  baixa, com a intensidade dele; o **Suavizar o chiado do S** (um
-  de-esser), que abaixa só os sons de S e X fortes, com a intensidade
-  dele; e o **Equalizador**, com as **Faixas do equalizador**.
+O filtro de microfone limpa a voz antes que qualquer programa a grave. Ele
+aparece em dois lugares: em [Falar](#falar), com os filtros que o microfone
+em uso toca, e no ⌄ de cada microfone, em Microfones, com o volume para a
+sua voz, **Ouvir o microfone** e os filtros só daquele microfone. Os
+ajustes ficam em `~/.config/biglinux-microphone`, os mesmos que o applet
+da bandeja e o `biglinux-microphone-cli` mudam.
 
 ### O ⌄ de cada microfone
 
@@ -453,12 +496,12 @@ Depois do conector, o ⌄ de um microfone tem:
   volta para o microfone. Ele para quando você o desliga, quando o
   microfone sai ou quando a janela fecha; se parar sozinho, a linha diz
   por quê ("Parou: …").
-- **Filtros deste microfone**, com os mesmos filtros do grupo, menos
-  **Ruídos que ainda passam**, **Som da voz** e **Cancelamento de eco**,
-  que valem para todos. O
-  microfone segue os **Filtros de todos os microfones** até você mudar um
-  filtro aqui: a mudança dá a ele filtros próprios, que partem dos de
-  todos. A linha diz qual vale ("Segue os filtros de todos os microfones"
+- **Filtros deste microfone**: **Filtro de ruído**, **Qualidade** (Leve ou
+  Alta qualidade), **Intensidade** e **Mais filtros**, com o
+  **Compressor**, o **Suavizar o chiado do S** e o **Equalizador** com as
+  **Faixas do equalizador**. O microfone segue os filtros de todos os
+  microfones até você mudar um filtro aqui: a mudança dá a ele filtros
+  próprios, que partem dos de todos, e Falar passa a mudar os dele. A linha diz qual vale ("Segue os filtros de todos os microfones"
   ou "Ajustes próprios deste microfone"), e **Voltar ao padrão** faz o
   microfone seguir os de todos de novo. Uma nota diz quando o microfone
   grava de outro jeito: "Os filtros rodam depois do cancelamento de eco",

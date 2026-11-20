@@ -270,7 +270,12 @@ fn fault_banner() -> adw::Banner {
 }
 
 /// A row that pushes subpage `tag`, with `icon`, `title` and `subtitle`.
-fn way_row(tag: &str, icon: &gio::ThemedIcon, title: &str, subtitle: &str) -> adw::ActionRow {
+pub(crate) fn way_row(
+    tag: &str,
+    icon: Option<&gio::ThemedIcon>,
+    title: &str,
+    subtitle: &str,
+) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(title)
         .subtitle(subtitle)
@@ -278,7 +283,9 @@ fn way_row(tag: &str, icon: &gio::ThemedIcon, title: &str, subtitle: &str) -> ad
         .action_name("navigation.push")
         .action_target(&tag.to_variant())
         .build();
-    row.add_prefix(&icon_tile(icon));
+    if let Some(icon) = icon {
+        row.add_prefix(&icon_tile(icon));
+    }
     row.add_suffix(
         &gtk::Image::builder()
             .icon_name("go-next-symbolic")
@@ -288,27 +295,26 @@ fn way_row(tag: &str, icon: &gio::ThemedIcon, title: &str, subtitle: &str) -> ad
     row
 }
 
-/// The row of Ouvir into Ajustar ao meu gosto.
-fn taste_row() -> gtk::ListBox {
-    let row = adw::ActionRow::builder()
-        .title(tr("Adjust to my taste"))
-        .subtitle(tr("Bass, clarity, equalizer, presets and more options"))
-        .activatable(true)
-        .action_name("navigation.push")
-        .action_target(&"taste".to_variant())
-        .build();
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("go-next-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+/// The rows of a page into its subpages, `rows`, in a list of their own.
+pub(crate) fn way_list(rows: &[&adw::ActionRow]) -> gtk::ListBox {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list", "listen-taste"])
         .build();
-    list.append(&row);
+    for row in rows {
+        list.append(*row);
+    }
     list
+}
+
+/// The row of Ouvir into Ajustar ao meu gosto.
+fn taste_row() -> gtk::ListBox {
+    way_list(&[&way_row(
+        "taste",
+        None,
+        &tr("Adjust to my taste"),
+        &tr("Bass, clarity, equalizer, presets and more options"),
+    )])
 }
 
 /// "You changed these settings.", with Back to default and Save as preset.
@@ -349,19 +355,19 @@ fn adjusted_group() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
 fn more_group() -> (adw::PreferencesGroup, [adw::ActionRow; 2]) {
     let equalizer = way_row(
         "equalizer",
-        &targets::equalizer_icon(),
+        Some(&targets::equalizer_icon()),
         &tr("Equalizer"),
         &tr("Six bands, from 100 Hz to 12 kHz"),
     );
     let advanced = way_row(
         "advanced",
-        &gio::ThemedIcon::new("emblem-system-symbolic"),
+        Some(&gio::ThemedIcon::new("emblem-system-symbolic")),
         &tr("Advanced settings"),
         &tr("Bass boost, clarity, stereo, depth and protection"),
     );
     let outputs = way_row(
         "outputs",
-        &gio::ThemedIcon::new("audio-speakers-symbolic"),
+        Some(&gio::ThemedIcon::new("audio-speakers-symbolic")),
         &tr("Sound outputs"),
         &tr("Each side's volume, connector, sync with the picture, formats, and the corrections of headphones and hearing"),
     );

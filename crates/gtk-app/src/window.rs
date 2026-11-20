@@ -15,6 +15,7 @@ use crate::processing::Processing;
 use crate::programs::Programs;
 use crate::running::Fault;
 use crate::silence::{self, ProgramName};
+use crate::speak::Speak;
 use crate::voice::VoiceLink;
 use crate::{about_dialog, n, naming, tr, APP_ID};
 use bigsound_audio::{Graph, NodeKind};
@@ -32,13 +33,13 @@ use std::rc::{Rc, Weak};
 const PAGES: [(&str, &str, &str); 5] = [
     ("home", n("Home"), HOME_ICON),
     ("listen", n("Listen"), LISTEN_ICON),
-    ("input", n("Input"), "audio-input-microphone-symbolic"),
+    ("speak", n("Speak"), "audio-input-microphone-symbolic"),
     ("programs", n("Programs"), "view-app-grid-symbolic"),
     ("cards", n("Sound cards"), "audio-card-symbolic"),
 ];
 const HOME_PAGE: u32 = 0;
 const LISTEN_PAGE: u32 = 1;
-const INPUT_PAGE: u32 = 2;
+const SPEAK_PAGE: u32 = 2;
 const PROGRAMS_PAGE: u32 = 3;
 const CARDS_PAGE: u32 = 4;
 const HOME_ICON: &str = "go-home-symbolic";
@@ -49,6 +50,9 @@ const KIND: &[&str] = &["listen", "kind"];
 const ADVANCED: &[&str] = &["listen", "taste", "advanced"];
 const EQUALIZER: &[&str] = &["listen", "taste", "advanced", "equalizer"];
 const OUTPUTS: &[&str] = &["listen", "taste", "outputs"];
+/// Falar's subpages, by their navigation tags, from the page itself.
+const SPEAK: &[&str] = &["speak"];
+const MICROPHONES: &[&str] = &["speak", "speak-more", "microphones"];
 /// The icon of a sidebar item whose page shows a fault.
 const FAULT_ICON: &str = "dialog-error-symbolic";
 
@@ -97,6 +101,42 @@ fn back_button(widget: &gtk::Widget) -> Option<gtk::Widget> {
     None
 }
 
+/// A navigation of a sidebar item's page and its subpages, each by its tag
+/// and title; entering a subpage puts the focus on the way back.
+fn navigation(pages: Vec<(&str, String, adw::ToolbarView)>) -> adw::NavigationView {
+    let navigation = adw::NavigationView::new();
+    for (tag, title, view) in pages {
+        navigation.add(&adw::NavigationPage::with_tag(&view, &title, tag));
+    }
+    navigation.connect_pushed(|navigation| {
+        if let Some(back) = navigation
+            .visible_page()
+            .and_then(|page| back_button(page.upcast_ref()))
+        {
+            back.grab_focus();
+        }
+    });
+    navigation
+}
+
+/// The navigations of Ouvir and Falar.
+#[derive(Clone)]
+struct Navigations {
+    listen: adw::NavigationView,
+    speak: adw::NavigationView,
+}
+
+impl Navigations {
+    /// The navigation of the sidebar's `page`, for the two that have one.
+    fn of(&self, page: u32) -> Option<&adw::NavigationView> {
+        match page {
+            LISTEN_PAGE => Some(&self.listen),
+            SPEAK_PAGE => Some(&self.speak),
+            _ => None,
+        }
+    }
+}
+
 /// Every page of the window, and what they share.
 struct Pages {
     presets: Rc<Presets>,
@@ -108,7 +148,9 @@ struct Pages {
     /// Ouvir's first card.
     hero: Rc<Hero>,
     outputs: Rc<Devices>,
+    /// Microfones, under Falar.
     inputs: Rc<Devices>,
+    speak: Rc<Speak>,
     programs: Rc<Programs>,
     home: Rc<Home>,
     /// A program in a sentence of the other pages reads as its strip.
@@ -142,6 +184,7 @@ impl Pages {
             equalizer: Equalizer::new(&controls, client),
             outputs: Devices::new(NodeKind::Sink, (&audio, &program_name), client),
             inputs: Devices::new(NodeKind::Source, (&audio, &program_name), client),
+            speak: Speak::new(&audio, client),
             home: Home::new(&audio, (client, shown), &program_name),
             programs,
             presets,
@@ -163,12 +206,11 @@ impl Pages {
         ])
     }
 
-    /// Ouvir and its subpages; entering a subpage puts the focus on the way
-    /// back.
-    fn navigation(&self) -> adw::NavigationView {
-        let navigation = adw::NavigationView::new();
+    /// Ouvir and its subpages, and Falar and its.
+    // shape: declares a view
+    fn navigations(&self) -> Navigations {
         let banner = Some(&self.processing.banner);
-        for (tag, title, view) in [
+        let listen = navigation(vec![
             (
                 "listen",
                 tr("Listen"),
@@ -199,18 +241,30 @@ impl Pages {
                 tr("Sound outputs"),
                 content_view(&self.outputs.page, None, true),
             ),
-        ] {
-            navigation.add(&adw::NavigationPage::with_tag(&view, &title, tag));
-        }
-        navigation.connect_pushed(|navigation| {
-            if let Some(back) = navigation
-                .visible_page()
-                .and_then(|page| back_button(page.upcast_ref()))
-            {
-                back.grab_focus();
-            }
-        });
-        navigation
+        ]);
+        let speak = navigation(vec![
+            (
+                "speak",
+                tr("Speak"),
+                content_view(&self.speak.page, None, true),
+            ),
+            (
+                "voice-sound",
+                tr("Voice sound"),
+                content_view(&self.speak.voice_page, None, true),
+            ),
+            (
+                "speak-more",
+                tr("More options"),
+                content_view(&self.speak.more_page, None, true),
+            ),
+            (
+                "microphones",
+                tr("Microphones"),
+                content_view(&self.inputs.page, None, true),
+            ),
+        ]);
+        Navigations { listen, speak }
     }
 
     /// Placas de som, whose link to a screen's formats opens the card's
@@ -241,7 +295,7 @@ impl Pages {
     }
 
     /// The content side: a page per sidebar item, by name.
-    fn content(&self, navigation: &adw::NavigationView, cards: &Cards) -> gtk::Stack {
+    fn content(&self, navigations: &Navigations, cards: &Cards) -> gtk::Stack {
         let content = gtk::Stack::new();
         let stack_name = |page: u32| Some(PAGES[page as usize].0);
         // Its own state sentence heads Início, in place of a title.
@@ -249,15 +303,12 @@ impl Pages {
             &content_view(&self.home.page, None, false),
             stack_name(HOME_PAGE),
         );
-        content.add_named(navigation, stack_name(LISTEN_PAGE));
+        content.add_named(&navigations.listen, stack_name(LISTEN_PAGE));
         content.add_named(
             &content_view(&self.programs.page, Some(&self.programs.banner), true),
             stack_name(PROGRAMS_PAGE),
         );
-        content.add_named(
-            &content_view(&self.inputs.page, None, true),
-            stack_name(INPUT_PAGE),
-        );
+        content.add_named(&navigations.speak, stack_name(SPEAK_PAGE));
         content.add_named(
             &content_view(&cards.page, None, true),
             stack_name(CARDS_PAGE),
@@ -265,75 +316,92 @@ impl Pages {
         content
     }
 
-    /// The levels of the strips on the page in view, and of nothing while
-    /// the window is hidden or minimized: a meter taps the device it reads.
-    /// Ouvir's first card meters the output in use with its spectrum, and
-    /// Saídas de som each output something plays into.
+    /// The levels of what the page in view shows playing or recorded, and
+    /// of nothing while the window is out of sight: a meter taps the device
+    /// it reads.
     fn meters(
         &self,
         window: &adw::ApplicationWindow,
-        (sidebar, navigation): (&adw::Sidebar, &adw::NavigationView),
+        (sidebar, navigations): (&adw::Sidebar, &Navigations),
     ) -> Rc<dyn Fn()> {
-        let (window, sidebar, navigation, audio) = (
+        let (window, sidebar, listen, speak_navigation, audio) = (
             window.downgrade(),
             sidebar.downgrade(),
-            navigation.downgrade(),
+            navigations.listen.downgrade(),
+            navigations.speak.downgrade(),
             Rc::downgrade(&self.audio),
         );
-        let (hero, outputs, inputs, programs, home) = (
+        let (hero, outputs, inputs, programs, home, speak) = (
             self.hero.clone(),
             self.outputs.clone(),
             self.inputs.clone(),
             self.programs.clone(),
             self.home.clone(),
+            self.speak.clone(),
         );
         Rc::new(move || {
-            let (Some(window), Some(sidebar), Some(navigation), Some(audio)) = (
+            let (Some(window), Some(sidebar), Some(listen), Some(speak_navigation), Some(audio)) = (
                 window.upgrade(),
                 sidebar.upgrade(),
-                navigation.upgrade(),
+                listen.upgrade(),
+                speak_navigation.upgrade(),
                 audio.upgrade(),
             ) else {
                 return;
             };
             let seen = window.is_visible() && !minimized(&window);
             let page = seen.then(|| sidebar.selected());
-            let subpage = navigation.visible_page_tag();
-            let on = |tag: &str| page == Some(LISTEN_PAGE) && subpage.as_deref() == Some(tag);
+            let (listen_tag, speak_tag) = (
+                listen.visible_page_tag(),
+                speak_navigation.visible_page_tag(),
+            );
+            let on = |tag: &str| page == Some(LISTEN_PAGE) && listen_tag.as_deref() == Some(tag);
+            let speaking =
+                |tag: &str| page == Some(SPEAK_PAGE) && speak_tag.as_deref() == Some(tag);
             let graph = audio.graph();
             let listened = graph
                 .as_ref()
                 .filter(|_| on("listen"))
                 .and_then(|graph| hero.metered(graph));
+            let spoken = graph
+                .as_ref()
+                .filter(|_| speaking("speak"))
+                .and_then(|graph| speak.metered(graph));
             let nodes = match (page, graph.as_ref()) {
-                (Some(INPUT_PAGE), Some(graph)) => inputs.metered(graph),
+                (Some(SPEAK_PAGE), Some(graph)) if speaking("microphones") => inputs.metered(graph),
                 (Some(PROGRAMS_PAGE), Some(graph)) => programs.metered(graph),
                 (Some(HOME_PAGE), Some(graph)) => home.metered(graph),
                 (Some(LISTEN_PAGE), Some(graph)) if on("outputs") => outputs.metered(graph),
-                _ => listened.map(|node| (node, true)).into_iter().collect(),
+                _ => listened
+                    .map(|node| (node, true))
+                    .into_iter()
+                    .chain(spoken.map(|node| (node, false)))
+                    .collect(),
             };
             drop(graph);
             let only = |shown: bool| if shown { &nodes[..] } else { &[] };
             hero.meter(listened);
+            speak.meter(spoken);
             outputs.silence_except(only(on("outputs")));
-            inputs.silence_except(only(page == Some(INPUT_PAGE)));
+            inputs.silence_except(only(speaking("microphones")));
             programs.silence_except(only(page == Some(PROGRAMS_PAGE)));
             home.silence_except(only(page == Some(HOME_PAGE)));
             programs.follow_players(page == Some(PROGRAMS_PAGE));
             audio.watch(nodes);
-            audio.watch_spectrum(listened);
+            audio.watch_spectrum(listened.or(spoken.filter(|_| speak.details_open())));
         })
     }
 
-    /// The sound arriving at a node, and the spectrum of Ouvir's output,
-    /// reach the page in view.
+    /// The sound arriving at a node, and the spectrum of Ouvir's output or
+    /// of Falar's microphone, reach the page in view.
     fn follow_levels(&self, sidebar: &adw::Sidebar) {
-        let (hero, outputs, inputs, programs, home, sidebar) = (
+        let (hero, outputs, inputs, programs, home, speak, sidebar) = (
             self.hero.clone(),
             self.outputs.clone(),
             self.inputs.clone(),
             self.programs.clone(),
             self.home.clone(),
+            self.speak.clone(),
             sidebar.downgrade(),
         );
         self.audio.connect_level(
@@ -343,14 +411,19 @@ impl Pages {
                     hero.level(node, peak);
                     outputs.level(node, peak);
                 }
-                Some(INPUT_PAGE) => inputs.level(node, peak),
+                Some(SPEAK_PAGE) => {
+                    speak.level(node, peak);
+                    inputs.level(node, peak);
+                }
                 Some(PROGRAMS_PAGE) => programs.level(node, peak),
                 _ => {}
             },
         );
-        let hero = self.hero.clone();
-        self.audio
-            .connect_spectrum(move |node, bands| hero.spectrum(node, bands));
+        let (hero, speak) = (self.hero.clone(), self.speak.clone());
+        self.audio.connect_spectrum(move |node, bands| {
+            hero.spectrum(node, bands);
+            speak.spectrum(node, bands);
+        });
     }
 
     /// Each reading of the graph reaches the mixer pages and the sidebar's
@@ -373,7 +446,7 @@ impl Pages {
             shown.clone(),
             meters.clone(),
         );
-        let home = self.home.clone();
+        let (home, speak) = (self.home.clone(), self.speak.clone());
         let [home_item, listen_item, input_item, programs_item, cards_item] = items.clone();
         self.audio.connect_graph(move |graph| {
             // BigSound's state first: the pages below read it.
@@ -383,6 +456,7 @@ impl Pages {
             outputs.show(graph);
             hero.show(graph);
             inputs.show(graph);
+            speak.show(graph);
             programs.show(graph);
             cards.show(graph);
             let unavailable = tr("No sound server");
@@ -582,17 +656,18 @@ fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 5]) {
 }
 
 /// Choosing a sidebar item shows its page, and the meters follow the page
-/// in view, Ouvir's subpage, and the window coming into sight or going out
-/// of it.
+/// in view, the subpage of Ouvir or Falar, and the window coming into
+/// sight or going out of it.
 fn follow_view(
     window: &adw::ApplicationWindow,
-    (sidebar, navigation): (&adw::Sidebar, &adw::NavigationView),
-    content: &gtk::Stack,
-    content_page: &adw::NavigationPage,
+    (sidebar, navigations): (&adw::Sidebar, &Navigations),
+    (content, content_page): (&gtk::Stack, &adw::NavigationPage),
     meters: &Rc<dyn Fn()>,
 ) {
-    let subpage = meters.clone();
-    navigation.connect_visible_page_notify(move |_| subpage());
+    for navigation in [&navigations.listen, &navigations.speak] {
+        let subpage = meters.clone();
+        navigation.connect_visible_page_notify(move |_| subpage());
+    }
     let (content, page, selected) = (
         content.downgrade(),
         content_page.downgrade(),
@@ -622,11 +697,12 @@ fn follow_view(
 fn view_actions(
     app: &adw::Application,
     sidebar: &adw::Sidebar,
-    navigation: &adw::NavigationView,
+    navigations: &Navigations,
 ) -> Vec<gio::SimpleAction> {
     let mut actions = Vec::new();
     // "processing-view" and "output-view" lead to where Ouvir keeps what
-    // their pages held: Ouvir itself, and Saídas de som.
+    // their pages held: Ouvir itself, and Saídas de som; "input-view" to
+    // Falar, which holds what Entrada held.
     for (name, page, tags, accelerator) in [
         ("home-view", HOME_PAGE, &[][..], None),
         ("listen-view", LISTEN_PAGE, LISTEN, Some("<Primary>1")),
@@ -634,19 +710,19 @@ fn view_actions(
         ("advanced-view", LISTEN_PAGE, ADVANCED, None),
         ("equalizer-view", LISTEN_PAGE, EQUALIZER, None),
         ("output-view", LISTEN_PAGE, OUTPUTS, None),
-        ("input-view", INPUT_PAGE, &[][..], Some("<Primary>2")),
+        ("input-view", SPEAK_PAGE, SPEAK, Some("<Primary>2")),
+        ("microphones-view", SPEAK_PAGE, MICROPHONES, None),
         ("programs-view", PROGRAMS_PAGE, &[][..], Some("<Primary>3")),
         ("cards-view", CARDS_PAGE, &[][..], Some("<Primary>4")),
     ] {
         let action = gio::SimpleAction::new(name, None);
-        let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
+        let (sidebar, navigations) = (sidebar.downgrade(), navigations.clone());
         action.connect_activate(move |_, _| {
-            let (Some(sidebar), Some(navigation)) = (sidebar.upgrade(), navigation.upgrade())
-            else {
+            let Some(sidebar) = sidebar.upgrade() else {
                 return;
             };
             sidebar.set_selected(page);
-            if !tags.is_empty() {
+            if let Some(navigation) = navigations.of(page) {
                 navigation.replace_with_tags(tags);
             }
         });
@@ -875,6 +951,7 @@ struct Followers {
     hero: Rc<Hero>,
     outputs: Rc<Devices>,
     inputs: Rc<Devices>,
+    speak: Rc<Speak>,
     advanced: Rc<Advanced>,
     equalizer: Rc<Equalizer>,
     programs: Rc<Programs>,
@@ -900,6 +977,7 @@ impl Followers {
             hero: pages.hero,
             outputs: pages.outputs,
             inputs: pages.inputs,
+            speak: pages.speak,
             advanced: pages.advanced,
             equalizer: pages.equalizer,
             programs: pages.programs,
@@ -925,6 +1003,7 @@ impl Followers {
             .show_device(&self.processing.device_name(state));
         self.outputs.sync(state);
         self.inputs.sync(state);
+        self.speak.sync(state);
         self.advanced.sync(state, reference);
         self.equalizer.sync(state);
         self.programs.sync(state);
@@ -943,11 +1022,12 @@ impl Followers {
 fn actions(
     (app, window): (&adw::Application, &adw::ApplicationWindow),
     sidebar: &adw::Sidebar,
-    navigation: &adw::NavigationView,
+    navigations: &Navigations,
     pages: &Pages,
     state: (&Weak<Client>, &Rc<RefCell<State>>),
 ) -> Vec<gio::SimpleAction> {
-    let mut actions = view_actions(app, sidebar, navigation);
+    let mut actions = view_actions(app, sidebar, navigations);
+    let navigation = &navigations.listen;
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
     actions.push(output_focus_action(
         app,
@@ -960,38 +1040,36 @@ fn actions(
 }
 
 /// The content beside the sidebar, its pages following the sidebar, the
-/// levels and the graph: the navigation of Ouvir, the sidebar's items and
-/// the content's page.
+/// levels and the graph: the navigations of Ouvir and Falar, the sidebar's
+/// items and the content's page.
 fn follow_pages(
     window: &adw::ApplicationWindow,
     sidebar: &adw::Sidebar,
     pages: &Pages,
     (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
-) -> (
-    adw::NavigationView,
-    [adw::SidebarItem; 5],
-    adw::NavigationPage,
-) {
-    let navigation = pages.navigation();
-    let cards = pages.cards(sidebar, &navigation);
-    let content = pages.content(&navigation, &cards);
+) -> (Navigations, [adw::SidebarItem; 5], adw::NavigationPage) {
+    let navigations = pages.navigations();
+    let cards = pages.cards(sidebar, &navigations.listen);
+    let content = pages.content(&navigations, &cards);
     let content_page = adw::NavigationPage::new(&content, &tr(PAGES[HOME_PAGE as usize].1));
     let items = sidebar_items(sidebar);
-    let meters = pages.meters(window, (sidebar, &navigation));
+    let meters = pages.meters(window, (sidebar, &navigations));
     follow_view(
         window,
-        (sidebar, &navigation),
-        &content,
-        &content_page,
+        (sidebar, &navigations),
+        (&content, &content_page),
         &meters,
     );
+    // Falar's analyzer reads the microphone's spectrum only while it shows.
+    let details = meters.clone();
+    pages.speak.details().connect_toggled(move |_| details());
     pages.follow_levels(sidebar);
     pages.follow_graph((&cards, client), &items, shown, &meters);
     pages.narrow_breakpoint(window);
-    (navigation, items, content_page)
+    (navigations, items, content_page)
 }
 
-/// The window, on Entrada when `on_input`, else on Início.
+/// The window, on Falar when `on_input`, else on Início.
 pub fn build_window(app: &adw::Application, on_input: bool) {
     let updating = Rc::new(Cell::new(false));
     let audio = Audio::new();
@@ -1006,7 +1084,7 @@ pub fn build_window(app: &adw::Application, on_input: bool) {
         &shown,
     );
     let sidebar = adw::Sidebar::new();
-    let (navigation, items, content_page) =
+    let (navigations, items, content_page) =
         follow_pages(&window, &sidebar, &pages, (&dispatch, &shown));
     // The window owns the PipeWire connection, BigSound's state and Voz.
     let owned = (pages.audio.clone(), client.clone(), voice);
@@ -1014,14 +1092,14 @@ pub fn build_window(app: &adw::Application, on_input: bool) {
         let _ = &owned;
     });
     let state = (&dispatch, &shown);
-    let view_actions = actions((app, &window), &sidebar, &navigation, &pages, state);
+    let view_actions = actions((app, &window), &sidebar, &navigations, &pages, state);
     let (status_view, status, spinner, detail, again) = status_page();
     let stack = gtk::Stack::new();
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));
     stack.add_named(&status_view, Some("status"));
     window.set_content(Some(&stack));
     if on_input {
-        sidebar.set_selected(INPUT_PAGE);
+        sidebar.set_selected(SPEAK_PAGE);
     }
     let [home_item, listen_item, ..] = items;
     let followers = Followers::new(pages, [home_item, listen_item], (shown, updating));

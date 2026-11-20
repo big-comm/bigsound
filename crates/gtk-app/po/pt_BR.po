@@ -547,8 +547,6 @@ msgstr "Gravar de"
 msgid "Output in use"
 msgstr "Saída em uso"
 
-msgid "Input in use"
-msgstr "Entrada em uso"
 
 msgid "Programs play on the device in use, unless you choose another in Programs"
 msgstr "Os programas tocam no dispositivo em uso, a não ser que você escolha outro em Programas"
@@ -589,8 +587,6 @@ msgstr "{device} · sem som"
 msgid "Programs"
 msgstr "Programas"
 
-msgid "Input"
-msgstr "Entrada"
 
 msgid "Sound cards"
 msgstr "Placas de som"
@@ -843,8 +839,8 @@ msgstr "“{name}” importado para Meus presets"
 msgid "Choose another"
 msgstr "Escolher outro"
 
-msgid "Open on the Input page"
-msgstr "Abrir na página Entrada"
+msgid "Open on the Speak page"
+msgstr "Abrir na página Falar"
 
 msgid "Export preset"
 msgstr "Exportar preset"
@@ -1031,14 +1027,14 @@ msgstr "Reduz ruído, música e sons de fundo nos programas com o botão Voz lig
 msgid "Quality"
 msgstr "Qualidade"
 
-msgid "Economy"
-msgstr "Econômica"
+msgid "Light"
+msgstr "Leve"
 
 msgid "Uses less processing"
 msgstr "Usa menos processador"
 
-msgid "Maximum"
-msgstr "Máxima"
+msgid "High quality"
+msgstr "Alta qualidade"
 
 msgid "Cleans the voice better"
 msgstr "Limpa melhor a voz"
@@ -1602,8 +1598,6 @@ msgstr "Intensidade do de-esser"
 msgid "Raises or lowers each band of the voice"
 msgstr "Aumenta ou reduz cada faixa da voz"
 
-msgid "Filters of every microphone"
-msgstr "Filtros de todos os microfones"
 
 msgid "Microphones without filters of their own follow these"
 msgstr "Os microfones sem filtros próprios seguem estes"
@@ -1624,16 +1618,12 @@ msgstr[1] "{count} microfones têm filtros próprios."
 msgid "Voice sound"
 msgstr "Som da voz"
 
-msgid "Custom plays the equalizer bands of More filters"
-msgstr "Personalizado usa as faixas do equalizador em Mais filtros"
 
 msgid "Values set on the command line replace the recommended ones for DFN3."
 msgstr ""
 "Valores definidos pela linha de comando substituem os recomendados para o "
 "DFN3."
 
-msgid "Noise that still gets through"
-msgstr "Ruídos que ainda passam"
 
 msgid "Mutes leftover noise while you are not talking."
 msgstr "Silencia o ruído que sobra enquanto você não fala."
@@ -1666,8 +1656,6 @@ msgstr "Muito rigorosa"
 msgid "Podcast"
 msgstr "Podcast"
 
-msgid "Echo cancellation"
-msgstr "Cancelamento de eco"
 
 msgid "Always"
 msgstr "Sempre"
@@ -2035,8 +2023,11 @@ msgstr "{name} está tocando e com volume"
 msgid "The output is fine, so the silence is further in: the program's own volume, or its own choice of where to play. Programs has a row for each."
 msgstr "A saída está certa, então o silêncio está mais adiante: no volume do próprio programa ou na escolha dele de onde tocar. Programas tem uma linha para cada um."
 
-msgid "Open Input"
-msgstr "Abrir Entrada"
+msgid "Open Speak"
+msgstr "Abrir Falar"
+
+msgid "Open Microphones"
+msgstr "Abrir Microfones"
 
 msgid "This computer has no microphone"
 msgstr "Este computador não tem microfone"
@@ -2044,14 +2035,14 @@ msgstr "Este computador não tem microfone"
 msgid "Nothing is offering to record. A headset microphone needs the headset connected and its card in a mode that records."
 msgstr "Nada se oferece para gravar. O microfone de um headset precisa do headset conectado e da placa dele num modo que grave."
 
-msgid "{card} can record, and the mode it is in does not. Input offers the mode that does."
-msgstr "{card} sabe gravar, e o modo em que está não grava. Entrada oferece o modo que grava."
+msgid "{card} can record, and the mode it is in does not. Microphones offers the mode that does."
+msgstr "{card} sabe gravar, e o modo em que está não grava. Microfones oferece o modo que grava."
 
 msgid "No microphone is in use"
 msgstr "Nenhum microfone está em uso"
 
-msgid "Microphones exist, but none is chosen. Choose one in Input."
-msgstr "Há microfones, mas nenhum está escolhido. Escolha um em Entrada."
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr "Há microfones, mas nenhum está escolhido. Escolha um em Falar."
 
 msgid "{name} is muted"
 msgstr "{name} está no mudo"
@@ -2062,8 +2053,8 @@ msgstr "Os programas recebem este microfone e não ouvem nada dele. Ninguém avi
 msgid "The level of {name} is at 0%"
 msgstr "O nível de {name} está em 0 %"
 
-msgid "Not muted, but turned all the way down. Its slider is in Input."
-msgstr "Não está no mudo, mas está todo abaixado. O controle dele fica em Entrada."
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr "Não está no mudo, mas está todo abaixado. O controle dele fica em Falar."
 
 msgid "{name} is listening"
 msgstr "{name} está ouvindo"
@@ -2080,8 +2071,8 @@ msgstr "Não há nível para estar errado até um ser escolhido."
 msgid "This microphone does not say what its own level should be"
 msgstr "Este microfone não diz qual deveria ser o próprio nível"
 
-msgid "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Input if you want to move it by hand."
-msgstr "Sem isso não dá para distinguir um ajuste baixo de um microfone baixo. O nível fica em Entrada, se quiser mexer à mão."
+msgid "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Speak if you want to move it by hand."
+msgstr "Sem isso não dá para distinguir um ajuste baixo de um microfone baixo. O nível fica em Falar, se quiser mexer à mão."
 
 msgid "Set it to what the card was built for"
 msgstr "Pôr no nível para o qual a placa foi feita"
@@ -2684,3 +2675,94 @@ msgstr "Algumas gravações são simplesmente baixas, e alguns dispositivos tamb
 
 msgid "Analyzer of the sound that plays"
 msgstr "Analisador do som que toca"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "Você fala por este microfone"
+
+msgid "You speak through this microphone · {model}"
+msgstr "Você fala por este microfone · {model}"
+
+msgid "Use several microphones together…"
+msgstr "Usar vários microfones juntos…"
+
+msgid "Microphone in use"
+msgstr "Microfone em uso"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "Analisador do som do microfone"
+
+msgid "Adjust volume for my voice"
+msgstr "Ajustar volume para minha voz"
+
+msgid "Voice cleaning"
+msgstr "Limpeza da voz"
+
+msgid "Noise filter quality"
+msgstr "Qualidade do filtro de ruído"
+
+msgid "Noise filter intensity"
+msgstr "Intensidade do filtro de ruído"
+
+msgid "What Light and High quality are"
+msgstr "O que é Leve e Alta qualidade"
+
+msgid "Which to choose?"
+msgstr "Qual escolher?"
+
+msgid "fast, removes common noise."
+msgstr "rápido, tira o barulho comum."
+
+msgid "removes more, uses more of the computer."
+msgstr "tira mais, usa mais o computador."
+
+msgid "Technical details"
+msgstr "Detalhes técnicos"
+
+msgid "Light uses DeepFilterNet3 (DFN3). High quality uses DPDFNet-2 at 48 kHz, which takes about four times the processing of DFN3. The filter delays the voice by 40 to 66 ms."
+msgstr "Leve usa o DeepFilterNet3 (DFN3). Alta qualidade usa o DPDFNet-2 de 48 kHz, que gasta cerca de quatro vezes o processamento do DFN3. O filtro atrasa a voz de 40 a 66 ms."
+
+msgid "Remove echo"
+msgstr "Remover eco"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "Só para {device}, que tem filtros próprios"
+
+msgid "When to remove the echo, silence when I'm not speaking, even out loud and quiet speech, and each microphone"
+msgstr "Quando remover o eco, silenciar quando não falo, igualar voz alta e baixa, e cada microfone"
+
+msgid "Your voice as it is"
+msgstr "Sua voz como ela é"
+
+msgid "Natural: your voice as it is"
+msgstr "Natural: sua voz como ela é"
+
+msgid "More body and brightness, as on the radio"
+msgstr "Mais corpo e brilho, como no rádio"
+
+msgid "Podcast: more body and brightness, as on the radio"
+msgstr "Podcast: mais corpo e brilho, como no rádio"
+
+msgid "Adjusted by you in the bands below"
+msgstr "Ajustado por você nas faixas abaixo"
+
+msgid "Custom: adjusted by you"
+msgstr "Personalizado: ajustado por você"
+
+msgid "Even out loud and quiet speech"
+msgstr "Igualar voz alta e baixa"
+
+msgid "Silence when I'm not speaking"
+msgstr "Silenciar quando não falo"
+
+msgid "When to remove the echo"
+msgstr "Quando remover o eco"
+
+msgid "Automatic removes it when the microphone can hear the speakers, not with headphones"
+msgstr "Automático remove quando o microfone pode ouvir as caixas de som, e não com fones"
+
+msgid "Every microphone"
+msgstr "Todos os microfones"
+
+msgid "Each microphone's volume, connector, volume for your voice and own filters, and the sound that plays, for recording"
+msgstr "O volume, o conector, o volume para sua voz e os filtros próprios de cada microfone, e o som que toca, para gravação"

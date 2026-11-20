@@ -19,10 +19,9 @@ use crate::processing::set_class;
 use crate::report::Fix;
 use crate::running::{Fault, Running};
 use crate::silence::{self, ProgramName, Said, Silence};
+use crate::speak;
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
-use bigsound_core::metadata::Capturing;
-use bigsound_core::microphone_chains::{Owner, DENOISER, SWITCH};
 use bigsound_core::state::State;
 use card::Card;
 use gtk::glib;
@@ -127,28 +126,6 @@ fn all_good(graph: &Graph, program_name: &dyn Fn(&Node) -> String) -> String {
         .replace("{microphone}", &microphone)
 }
 
-/// Whether a program records from `source` now.
-fn recorded(graph: &Graph, source: GlobalId) -> bool {
-    graph
-        .recordings(&BIGSOUND)
-        .iter()
-        .any(|recording| recording.from == Some(source))
-}
-
-/// The noise filter the microphone `name` plays: whose it is, whether it
-/// is on, and whether the microphone app's filters are, which turn it off
-/// with the rest. A microphone with a chain of its own plays its own, any
-/// other every microphone's. `None` while the app's settings are unread.
-fn noise_filter(state: &State, name: &str) -> Option<(Owner, bool, bool)> {
-    let shared = state.shared.as_ref()?;
-    let own = Capturing::of(&state.microphones, name).and_then(|(key, _)| {
-        let chain = state.chains.get(key).filter(|chain| chain.own)?;
-        Some((Owner::Microphone(key.clone()), chain.denoiser))
-    });
-    let (owner, denoiser) = own.unwrap_or((Owner::Every, shared.chain.denoiser));
-    Some((owner, shared.mic && denoiser, shared.mic))
-}
-
 /// What "Melhorar o som" says under it: off, stopped, or what it is tuned
 /// for.
 fn improvement(state: &State) -> String {
@@ -167,6 +144,31 @@ pub(crate) fn text(classes: &[&str]) -> gtk::Label {
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .css_classes(classes)
         .build()
+}
+
+/// A card's line of an enhancement: its title over its `note`, and its
+/// switch.
+pub(crate) fn feature_line(feature: &str, note: &str) -> (gtk::Box, gtk::Switch, gtk::Label) {
+    let switch = gtk::Switch::builder().valign(gtk::Align::Start).build();
+    switch.update_property(&[
+        gtk::accessible::Property::Label(feature),
+        gtk::accessible::Property::Description(note),
+    ]);
+    let title = text(&["heading"]);
+    title.set_text(feature);
+    let note_label = text(&["dim-label", "caption"]);
+    note_label.set_text(note);
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .build();
+    words.append(&title);
+    words.append(&note_label);
+    let line = gtk::Box::builder().spacing(12).build();
+    line.append(&words);
+    line.append(&switch);
+    (line, switch, note_label)
 }
 
 /// The sentence at the top: its badge, the phrase, what it means and the
@@ -368,26 +370,15 @@ impl Home {
         });
     }
 
-    /// Turn the noise filter of the microphone in use on or off, the
-    /// microphone app's filters with it when they are off.
+    /// Turn the noise filter of the microphone in use on or off.
     fn write_noise(&self, switch: &gtk::Switch) {
         let Some(name) = self.input_name() else {
             return;
         };
-        let Some((owner, _, filters_on)) = noise_filter(&self.state.borrow(), &name) else {
-            return;
-        };
-        let on = switch.is_active();
-        if on && !filters_on {
-            let every = Command::Chain(Owner::Every, vec![(SWITCH, "on".to_owned())]);
-            send(&self.client, switch, every);
+        let chain = speak::MicrophoneChain::of(&self.state.borrow(), &name);
+        if let Some(chain) = chain {
+            chain.write_noise(&self.client, switch, switch.is_active());
         }
-        let value = if on { "on" } else { "off" };
-        send(
-            &self.client,
-            switch,
-            Command::Chain(owner, vec![(DENOISER, value.to_owned())]),
-        );
     }
 
     /// The microphone in use's `node.name`.
@@ -542,9 +533,10 @@ impl Home {
         );
         let noise = self
             .input_name()
-            .and_then(|name| noise_filter(&state, &name));
+            .and_then(|name| speak::MicrophoneChain::of(&state, &name));
         self.input.switch.set_sensitive(noise.is_some());
-        self.input.set_switch(noise.is_some_and(|(_, on, _)| on));
+        self.input
+            .set_switch(noise.is_some_and(|chain| chain.noise_on()));
         self.fix.set_visible(said.is_some());
         self.hearing.test.set_visible(said.is_none());
         if let Some(said) = said {
@@ -571,7 +563,7 @@ impl Home {
         let input = self
             .input
             .node()
-            .filter(|node| recorded(graph, *node) && !self.input.muted())
+            .filter(|node| devices::recorded(graph, *node) && !self.input.muted())
             .map(|node| (node, false));
         output.into_iter().chain(input).collect()
     }
