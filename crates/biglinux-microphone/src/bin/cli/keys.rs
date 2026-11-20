@@ -36,9 +36,6 @@ pub(super) enum Key {
     OutputVoices,
     Equalizer,
     Model,
-    Hpf,
-    Gate,
-    GateIntensity,
     Compressor,
     CompressorIntensity,
     MicEqualizer,
@@ -73,9 +70,6 @@ impl Key {
             "output-voices" => Self::OutputVoices,
             "equalizer" => Self::Equalizer,
             chain::MODEL => Self::Model,
-            chain::HIGH_PASS => Self::Hpf,
-            chain::GATE => Self::Gate,
-            chain::GATE_INTENSITY => Self::GateIntensity,
             chain::COMPRESSOR => Self::Compressor,
             chain::COMPRESSOR_INTENSITY => Self::CompressorIntensity,
             chain::EQUALIZER => Self::MicEqualizer,
@@ -95,9 +89,6 @@ impl Key {
             Self::Denoiser
                 | Self::Model
                 | Self::MicIntensity
-                | Self::Gate
-                | Self::GateIntensity
-                | Self::Hpf
                 | Self::Compressor
                 | Self::CompressorIntensity
                 | Self::MicEqualizer
@@ -107,8 +98,7 @@ impl Key {
     }
 
     pub(super) const NAMES: &'static str = "mic, denoiser, silence-gate, silence-curve, dfn-post-filter, dfn-snr-gate, dfn-startup-mute, mic-intensity, voice-gate, voice-gate-depth, voice-sensitivity, echo, echo-async-delay, echo-track-delay, echo-hb-guard, echo-reference-bypass, output-model, output-intensity, output-channels, output-filter-notice, output-voices, \
-                                 equalizer, model, hpf, gate, \
-                                 gate-intensity, compressor, compressor-intensity, mic-equalizer, \
+                                 equalizer, model, compressor, compressor-intensity, mic-equalizer, \
                                  mic-eq-preset, mic-eq-bands, eq-preset";
 }
 
@@ -440,22 +430,6 @@ fn set_output_filter(key: Key, name: &str, value: &str, settings: &mut AppSettin
 /// the graph is reconciled by the caller like every other key.
 fn set_mic_effects(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
-        Key::Hpf => match on_or_off(value) {
-            Some(on) => settings.hpf.enabled = on,
-            None => return Set::Rejected(not_a_switch(name, value)),
-        },
-        Key::Gate => match on_or_off(value) {
-            Some(on) => settings.gate.enabled = on,
-            None => return Set::Rejected(not_a_switch(name, value)),
-        },
-        // A 0..=100 slider onto the gate's own 0..=GATE_INTENSITY_MAX scale.
-        Key::GateIntensity => match fraction(value) {
-            Some(part) => {
-                let max = f32::from(biglinux_microphone::config::GATE_INTENSITY_MAX);
-                settings.gate.intensity = (part * max).round() as u8;
-            }
-            None => return Set::Rejected(not_a_percentage(name, value)),
-        },
         Key::Compressor => match on_or_off(value) {
             Some(on) => settings.compressor.enabled = on,
             None => return Set::Rejected(not_a_switch(name, value)),

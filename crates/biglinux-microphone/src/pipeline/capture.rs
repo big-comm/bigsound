@@ -19,9 +19,10 @@
 //! - the noise model and its strength, voice gate, quiet pauses and
 //!   silence floor onto `voice:`, as the old chain's denoiser took them,
 //!   except its startup mute, which the graph's text holds at 0;
-//! - the high-pass onto `hpf_pre:` and `hpf:` (5 Hz while off);
-//! - the gate onto PipeWire's builtin `noisegate` in `gate:` (see
-//!   [`gate_controls`]);
+//! - the high-pass onto `hpf_pre:` and `hpf:` (5 Hz while off) and the
+//!   volume gate onto PipeWire's builtin `noisegate` in `gate:` (see
+//!   [`gate_controls`]), which only the Voz filter sets: the microphone
+//!   leaves both open;
 //! - the equalizer onto the peaking bands `eq1:` to `eq10:`;
 //! - the compressor and gain safety onto BigLoud in `bigloud:` (see
 //!   [`loudness_controls`]).
@@ -54,8 +55,6 @@ const HPF_OFF_HZ: f64 = 5.0;
 pub fn filter_wanted(settings: &AppSettings) -> bool {
     !settings.mic_bypass
         && (settings.noise_reduction.enabled
-            || settings.gate.enabled
-            || settings.hpf.enabled
             || settings.equalizer.shapes_anything()
             || settings.compressor.enabled)
 }
@@ -73,8 +72,6 @@ pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
 pub fn cascade_mic_off(settings: &mut AppSettings) {
     settings.noise_reduction.enabled = false;
     settings.echo_cancel.mode = EchoMode::Never;
-    settings.gate.enabled = false;
-    settings.hpf.enabled = false;
     settings.stereo.enabled = false;
     settings.equalizer.enabled = false;
     settings.compressor.enabled = false;

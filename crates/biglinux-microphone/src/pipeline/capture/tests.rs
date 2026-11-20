@@ -52,9 +52,8 @@ fn renderer_maps_settings_through_loader() {
 }
 
 /// DFN3 caps at 30 dB and DPDFNet at 48 dB at full strength, and half
-/// strength keeps 0.5625 of the noise's loudness (8.3 dB); the gate at 50 of
-/// 50 opens at -30 dBFS, holds 100 ms and releases over 150 ms; BigLoud's
-/// ratio 1 + 5 × amount is the old compressor's 2 + 4 × intensity.
+/// strength keeps 0.5625 of the noise's loudness (8.3 dB); BigLoud's ratio
+/// 1 + 5 × amount is the old compressor's 2 + 4 × intensity.
 // shape: declares a view
 fn rows() -> [Row; 9] {
     [
@@ -96,30 +95,29 @@ fn rows() -> [Row; 9] {
             Some("dpdfnet"),
         ),
         (
-            "the gate at its strongest",
-            Some(br#"{"gate":{"enabled":true,"intensity":50}}"#),
+            "a gate and high-pass saved before they left: open",
+            Some(
+                br#"{"gate":{"enabled":true,"intensity":50},
+                    "hpf":{"enabled":true,"frequency":120}}"#,
+            ),
             &[
-                ("gate:Open Threshold", 0.031_622_776_601_683_79),
-                ("gate:Close Threshold", 0.031_622_776_601_683_79),
-                ("gate:Attack (s)", 0.002),
-                ("gate:Hold (s)", 0.1),
-                ("gate:Release (s)", 0.15),
+                ("gate:Open Threshold", 0.0),
+                ("gate:Close Threshold", 0.0),
+                ("hpf_pre:Freq", 5.0),
+                ("hpf:Freq", 5.0),
             ],
             Some("dfn3"),
         ),
         (
-            "compressor, high-pass, equalizer and no gain safety",
+            "compressor, equalizer and no gain safety",
             Some(
                 br#"{"compressor":{"enabled":true,"intensity":0.5},
-                    "hpf":{"enabled":true,"frequency":120},
                     "equalizer":{"enabled":true,"bands":[0,0,0,0,0,3,0,0,0,-2]},
                     "gain_safety":"unrestricted"}"#,
             ),
             &[
                 ("bigloud:amount", 0.6),
                 ("bigloud:limiter", 0.0),
-                ("hpf_pre:Freq", 120.0),
-                ("hpf:Freq", 120.0),
                 ("eq6:Gain", 3.0),
                 ("eq10:Gain", -2.0),
                 ("eq10:Freq", 16000.0),
@@ -129,12 +127,11 @@ fn rows() -> [Row; 9] {
         (
             "values past their ranges are held in them",
             Some(
-                br#"{"noise_reduction":{"strength":7.0},"gate":{"enabled":true,"intensity":255},
+                br#"{"noise_reduction":{"strength":7.0},
                      "compressor":{"enabled":true,"intensity":3.0}}"#,
             ),
             &[
                 ("voice:Attenuation Limit (dB)", 30.0),
-                ("gate:Open Threshold", 0.031_622_776_601_683_79),
                 ("bigloud:amount", 1.0),
             ],
             Some("dfn3"),
@@ -147,11 +144,48 @@ fn rows() -> [Row; 9] {
         ),
         (
             "the microphone switched off",
-            Some(br#"{"mic_bypass":true,"gate":{"enabled":true}}"#),
+            Some(br#"{"mic_bypass":true,"compressor":{"enabled":true}}"#),
             &[],
             None,
         ),
     ]
+}
+
+/// The graph's gate and high-pass, which the Voz filter sets: the gate at
+/// 50 of 50, or past it, opens at -30 dBFS, holds 100 ms and releases over
+/// 150 ms; both high-passes take the cutoff.
+#[test]
+fn graph_gate_high_pass_controls() {
+    for intensity in [50, 255] {
+        let settings = AppSettings {
+            gate: crate::config::GateConfig {
+                enabled: true,
+                intensity,
+            },
+            hpf: crate::config::HpfConfig {
+                enabled: true,
+                frequency: 120.0,
+            },
+            ..AppSettings::default()
+        };
+        let params = params(&settings);
+        let wanted = [
+            ("gate:Open Threshold", 0.031_622_776_601_683_79),
+            ("gate:Close Threshold", 0.031_622_776_601_683_79),
+            ("gate:Attack (s)", 0.002),
+            ("gate:Hold (s)", 0.1),
+            ("gate:Release (s)", 0.15),
+            ("hpf_pre:Freq", 120.0),
+            ("hpf:Freq", 120.0),
+        ];
+        for (key, value) in wanted {
+            let got = params[key];
+            assert!(
+                (got - value).abs() < 1e-9,
+                "{intensity}: {key} = {got}, not {value}"
+            );
+        }
+    }
 }
 
 /// The loader refuses what it cannot read, so nothing is rendered from a
@@ -210,7 +244,7 @@ fn writes_bring_mirror_in_line() {
     let chains = BTreeMap::from([
         (
             "alsa_input.pci::analog-input-internal-mic".to_owned(),
-            kept(json!({ "gate": { "enabled": true } })),
+            kept(json!({ "compressor": { "enabled": true } })),
         ),
         ("alsa_input.absent".to_owned(), kept(json!({}))),
     ]);
@@ -258,12 +292,9 @@ fn own_chain_renders_as_global() {
     let rows: [(&str, Value, &[u8]); 4] = [
         ("defaults", json!({}), b"{}"),
         (
-            "DPDFNet, gate and high-pass",
-            json!({ "noise_reduction": { "model": 13, "strength": 0.4 },
-                    "gate": { "enabled": true, "intensity": 30 },
-                    "hpf": { "enabled": true, "frequency": 120 } }),
-            br#"{"noise_reduction":{"model":13,"strength":0.4},
-                 "gate":{"enabled":true,"intensity":30},"hpf":{"enabled":true,"frequency":120}}"#,
+            "DPDFNet at 40 %",
+            json!({ "noise_reduction": { "model": 13, "strength": 0.4 } }),
+            br#"{"noise_reduction":{"model":13,"strength":0.4}}"#,
         ),
         (
             "compressor and equalizer, without gain safety",
@@ -291,7 +322,7 @@ fn own_chain_renders_as_global() {
         mic_bypass: true,
         ..AppSettings::default()
     };
-    let own = every_microphone(&kept(json!({ "gate": { "enabled": true } })).over(&off));
+    let own = every_microphone(&kept(json!({ "compressor": { "enabled": true } })).over(&off));
     assert_eq!(
         own,
         json!({ "graph": ORIGINAL_GRAPH }),
@@ -439,10 +470,8 @@ fn master_switch_and_each_effect() {
     cascade_mic_off(&mut settings);
     assert!(!mic_chain_wanted(&settings) && !filter_wanted(&settings));
     assert_eq!(settings.echo_cancel.mode, EchoMode::Never);
-    let setters: [(&str, fn(&mut AppSettings)); 5] = [
+    let setters: [(&str, fn(&mut AppSettings)); 3] = [
         ("noise_reduction", |s| s.noise_reduction.enabled = true),
-        ("gate", |s| s.gate.enabled = true),
-        ("hpf", |s| s.hpf.enabled = true),
         ("equalizer", |s| {
             s.equalizer.enabled = true;
             s.equalizer.bands[6] = 3.0;

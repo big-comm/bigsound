@@ -1628,23 +1628,8 @@ msgstr "Tira o ruído em volta da sua voz"
 msgid "More filters"
 msgstr "Mais filtros"
 
-msgid "Gate, high-pass, compressor and equalizer"
-msgstr "Porta de ruído, passa-altas, compressor e equalizador"
-
-msgid "Noise gate"
-msgstr "Porta de ruído"
-
-msgid "Silences the microphone between words"
-msgstr "Silencia o microfone entre as palavras"
-
-msgid "Gate intensity"
-msgstr "Intensidade da porta de ruído"
-
-msgid "High-pass filter"
-msgstr "Filtro passa-altas"
-
-msgid "Cuts rumble and hum below the voice"
-msgstr "Corta ronco e zumbido abaixo da voz"
+msgid "Compressor and equalizer"
+msgstr "Compressor e equalizador"
 
 msgid "Compressor"
 msgstr "Compressor"

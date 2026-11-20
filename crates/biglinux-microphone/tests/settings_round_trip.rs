@@ -17,10 +17,6 @@ fn save_then_load_restores_every_field() {
     s.noise_reduction.strength = 0.42;
     s.noise_reduction.model = biglinux_microphone::config::NoiseModel::Dpdfnet;
     s.noise_reduction.voice_gate = false;
-    s.gate = GateConfig {
-        enabled: true,
-        intensity: 17,
-    };
     s.compressor = CompressorConfig {
         enabled: true,
         intensity: 0.55,
@@ -40,8 +36,8 @@ fn save_then_load_restores_every_field() {
     assert_eq!(AppSettings::load_from(&path), s);
 }
 
-/// Model 12, DFN3-LL, which this build does not know, loads as DFN3, and the
-/// rest of the file as it is.
+/// Model 12, DFN3-LL, which this build does not know, loads as DFN3, the
+/// retired volume gate as nothing, and the rest of the file as it is.
 #[test]
 fn legacy_dfn3_ll_loads_as_dfn3() {
     let dir = tempdir().unwrap();
@@ -58,13 +54,7 @@ fn legacy_dfn3_ll_loads_as_dfn3() {
     assert_eq!(s.output_filter.noise_reduction.model, NoiseModel::Dfn3);
     assert!(s.noise_reduction.enabled && !s.noise_reduction.voice_gate);
     assert_eq!(s.noise_reduction.strength, 0.42);
-    assert_eq!(
-        s.gate,
-        GateConfig {
-            enabled: true,
-            intensity: 17
-        }
-    );
+    assert_eq!(s.gate, GateConfig::default());
     assert_eq!((s.window.width, s.window.height), (950, 720));
     assert_eq!(std::fs::read(&path).unwrap(), raw);
 }
