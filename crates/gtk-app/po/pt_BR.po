@@ -1714,6 +1714,130 @@ msgstr "Filtros dos microfones"
 msgid "Turns the filters of every microphone on or off, their own and echo cancellation included"
 msgstr "Liga ou desliga os filtros de todos os microfones, também os próprios e o cancelamento de eco"
 
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "Volume para sua voz"
+
+msgid "Adjust volume"
+msgstr "Ajustar volume"
+
+msgid "Adjust the volume of {device}"
+msgstr "Ajustar o volume de {device}"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "Tire o microfone do mudo para ajustar o volume"
+
+msgid "Adjusted for your voice"
+msgstr "Ajustado para sua voz"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "Ainda não ajustado: faça uma medição para este microfone"
+
+msgid "Adjust the volume for your voice"
+msgstr "Ajuste o volume para sua voz"
+
+msgid "Speak normally for a few seconds. The program will set the volume for this microphone."
+msgstr "Fale normalmente por alguns segundos. O programa ajustará o volume deste microfone."
+
+msgid "Speak at the volume and distance you normally use in calls and recordings."
+msgstr "Fale com o volume e a distância que costuma usar em chamadas e gravações."
+
+msgid "Start"
+msgstr "Começar"
+
+msgid "Speak normally"
+msgstr "Fale normalmente"
+
+msgid "The program is listening to your voice to set the ideal volume for this microphone."
+msgstr "O programa está ouvindo sua voz para ajustar o volume deste microfone."
+
+msgid "Listening to your voice"
+msgstr "Ouvindo sua voz"
+
+msgid "Almost done, keep talking"
+msgstr "Quase pronto, continue falando"
+
+msgid "{elapsed} of {total} second"
+msgid_plural "{elapsed} of {total} seconds"
+msgstr[0] "{elapsed} de {total} segundo"
+msgstr[1] "{elapsed} de {total} segundos"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr "Fale com o volume e a distância que costuma usar."
+
+msgid "Cancelling…"
+msgstr "Cancelando…"
+
+msgid "Your microphone is adjusted"
+msgstr "Seu microfone está ajustado"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "O volume foi ajustado para sua voz neste microfone."
+
+msgid "Ready to use"
+msgstr "Pronto para usar"
+
+msgid "You can test your voice or finish now."
+msgstr "Você pode testar sua voz ou concluir agora."
+
+msgid "Done"
+msgstr "Concluir"
+
+msgid "Adjust again"
+msgstr "Ajustar novamente"
+
+msgid "I could not adjust the microphone"
+msgstr "Não foi possível ajustar o microfone"
+
+msgid "Check that the right microphone is selected and try again while speaking normally."
+msgstr "Confira se o microfone certo está selecionado e tente novamente, falando normalmente."
+
+msgid "The microphone app stopped without saying why"
+msgstr "O aplicativo do microfone parou sem dizer por quê"
+
+msgid "The microphone app printed no result"
+msgstr "O aplicativo do microfone não deu resultado"
+
+msgid "Follow my voice"
+msgstr "Seguir minha voz"
+
+msgid "Minimum volume (%)"
+msgstr "Volume mínimo (%)"
+
+msgid "Maximum volume (%)"
+msgstr "Volume máximo (%)"
+
+msgid "Apply volume limits"
+msgstr "Aplicar limites de volume"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "Move o volume com a sua voz, entre dois limites"
+
+msgid "Adjust the volume first"
+msgstr "Ajuste o volume primeiro"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "Segue sua voz entre {low}% e {high}%"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr "Segue sua voz entre {low}% e {high}% enquanto está em uso"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "Automático, {low}–{high}%"
+
+msgid "Listen to the microphone"
+msgstr "Ouvir o microfone"
+
+msgid "Plays it 2 s later through the output in use. Use headphones: on speakers the sound goes back into the microphone."
+msgstr "Toca 2 s depois na saída em uso. Use fones de ouvido: nas caixas, o som volta para o microfone."
+
+msgid "Listen to {device}"
+msgstr "Ouvir {device}"
+
+msgid "Stopped: {cause}"
+msgstr "Parou: {cause}"
+
+
 msgid "Latency is an estimate of processing only; it excludes your device and applications."
 msgstr "A latência é uma estimativa só do processamento; não inclui o seu dispositivo nem os programas."
 

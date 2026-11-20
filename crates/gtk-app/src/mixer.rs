@@ -322,6 +322,9 @@ pub struct Strip {
     mute: gtk::ToggleButton,
     main: Rc<Fader>,
     together: gtk::Label,
+    /// What shows in place of the volume's number while something else
+    /// moves the volume (see [`Strip::automatic`]).
+    automatic: gtk::Label,
     over: gtk::Box,
     channels: gtk::Grid,
     lines: RefCell<Vec<Line>>,
@@ -380,6 +383,11 @@ impl Strip {
             mute: mute_button(),
             main: Fader::new(),
             together: together_note(),
+            automatic: gtk::Label::builder()
+                .visible(false)
+                .valign(gtk::Align::Center)
+                .css_classes(["strip-value"])
+                .build(),
             over: over_line(),
             channels: channels_grid(),
             lines: RefCell::default(),
@@ -416,6 +424,7 @@ impl Strip {
         line.append(&self.main.overlay);
         line.append(&self.together);
         line.append(&self.main.value);
+        line.append(&self.automatic);
         let grid = gtk::Grid::builder()
             .column_spacing(12)
             .css_classes(["strip-grid"])
@@ -630,12 +639,36 @@ impl Strip {
         }
     }
 
+    /// While something else than the person moves the volume, `shown` in
+    /// place of its number, and `about` in the number's tooltip and the
+    /// scale's description: the scales then only show the volume.
+    pub fn automatic(&self, said: Option<(&str, &str)>) {
+        let (shown, about) = said.unwrap_or_default();
+        self.automatic.set_text(shown);
+        self.automatic
+            .set_tooltip_text(said.is_some().then_some(about));
+        if said.is_some() {
+            self.main
+                .scale
+                .update_property(&[gtk::accessible::Property::Description(about)]);
+        } else {
+            self.main
+                .scale
+                .reset_property(gtk::AccessibleProperty::Description);
+        }
+        self.split_changed();
+    }
+
     fn split_changed(&self) {
         let split = self.split.is_active();
+        let automatic = !self.automatic.text().is_empty();
         self.main.overlay.set_visible(!split);
-        self.main.value.set_visible(!split);
+        self.main.value.set_visible(!split && !automatic);
+        self.automatic.set_visible(!split && automatic);
+        self.main.scale.set_sensitive(!automatic);
         self.together.set_visible(split);
         self.channels.set_visible(split);
+        self.channels.set_sensitive(!automatic);
         self.over_note();
     }
 

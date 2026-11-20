@@ -23,6 +23,7 @@ use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
 use bigsound_core::microphone_chains::{self, Owner};
+use bigsound_core::microphone_leveling;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
 use bigsound_core::sound::{read_runtime, sink_in_use, Sound};
@@ -80,6 +81,10 @@ pub enum Command {
     /// The microphone, by its key, follows the microphone app's settings
     /// again.
     ChainDefault(String),
+    /// The microphone app's level daemon follows the voice on the
+    /// microphone, by its `node.name`, between two volumes in percent, or
+    /// keeps its volume still (see [`microphone_leveling::set_range`]).
+    LevelRange(String, Option<(u32, u32)>),
 }
 
 impl Command {
@@ -163,10 +168,11 @@ async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'sta
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The files, the runtime metadata and the microphones' chains, read now.
+/// The files, the runtime metadata and the microphone app's settings, read
+/// now.
 fn read() -> Result<Reading, Error> {
     let mut reading = Reading::read(read_runtime(BIGSOUND)?)?;
-    reading.read_chains();
+    reading.read_microphone_app();
     Ok(reading)
 }
 
@@ -272,6 +278,9 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             }
         }),
         Command::ChainDefault(key) => microphone_chains::reset(&key),
+        Command::LevelRange(microphone, range) => {
+            microphone_leveling::set_range(&microphone, range)
+        }
     }
 }
 
@@ -384,6 +393,8 @@ pub struct Client {
     confirmed: RefCell<Option<State>>,
     /// Numbers the readings; only the newest is taken.
     requests: Cell<u64>,
+    /// The number of the last reading [`Client::refresh`] asked for.
+    refreshed: Cell<u64>,
     /// What the graph said of BigSound's state at the last reading.
     followed: RefCell<Option<Followed>>,
     /// Slider values moved since the last rest, in order, not yet queued.
@@ -423,6 +434,7 @@ impl Client {
             reading: RefCell::default(),
             confirmed: RefCell::default(),
             requests: Cell::new(0),
+            refreshed: Cell::new(0),
             followed: RefCell::default(),
             dragged: RefCell::default(),
             unwritten: RefCell::default(),
@@ -533,15 +545,19 @@ impl Client {
     }
 
     /// Read the state again, off the main loop; only the newest reading
-    /// asked for is taken.
+    /// asked for is taken. One a change's own reading overtook is asked
+    /// again: it may have begun after that reading did.
     fn refresh(self: &Rc<Self>) {
         let request = self.requests.get() + 1;
         self.requests.set(request);
+        self.refreshed.set(request);
         let client = Rc::clone(self);
         glib::spawn_future_local(async move {
             let reading = off_main_loop(read).await;
             if client.requests.get() == request {
                 client.take(reading);
+            } else if client.refreshed.get() == request {
+                client.refresh();
             }
         });
     }
@@ -940,6 +956,14 @@ fn import(path: &std::path::Path) -> Result<String, Failure> {
 pub fn send(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>, command: Command) {
     if let Some(client) = client.upgrade() {
         client.send(widget, command);
+    }
+}
+
+/// Read the state again, as something the state does not follow changed
+/// it (see [`Client::refresh`]).
+pub fn refresh(client: &Weak<Client>) {
+    if let Some(client) = client.upgrade() {
+        client.refresh();
     }
 }
 

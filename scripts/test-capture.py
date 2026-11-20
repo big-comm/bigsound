@@ -816,6 +816,108 @@ def graph_loads(s):
     return (s.tmp / 'wireplumber.log').read_text(errors='replace').count('loading the BigSound graph')
 
 
+def source_percent(s, name):
+    """The volume pactl reads on source `name`, in percent."""
+    source = next(row for row in json.loads(s.run('pactl', '-f', 'json', 'list', 'sources'))
+                  if row['name'] == name)
+    return int(next(iter(source['volume'].values()))['value_percent'].rstrip('%'))
+
+
+def check_listen_back(s):
+    """`listen-back <node.name>` delays that microphone into the output in
+    use, beside a reader that keeps it pulled (oracle: the links pw-dump
+    shows). Its input closing, as the window's exit closes it, a crash
+    included, stops all three nodes and leaves no file behind; so does
+    SIGTERM; a name no microphone has is refused."""
+    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor', 'biglinux-mic-monitor-reader'}
+
+    def present():
+        return {o['info']['props'].get('node.name') for o in s.node_objects()} & every
+
+    refused = microphone_cli(s, 'listen-back', 'qa-no-such-microphone')
+    assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
+        refused.stderr
+    sink = s.run('pactl', 'get-default-sink').strip()
+    command = [str(s.target / 'biglinux-microphone-cli'), 'listen-back', MONO_MIC]
+    listening = subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    wait_for(lambda: present() == every, 'the listen-back nodes')
+    wait_for(lambda: MONO_MIC in links_into(s, 'biglinux-mic-monitor-capture')
+             and MONO_MIC in links_into(s, 'biglinux-mic-monitor-reader')
+             and 'biglinux-mic-monitor' in links_into(s, sink), 'the microphone delayed into the output')
+    listening.stdin.close()
+    assert listening.wait(timeout=10) == 0, listening.stderr.read()
+    wait_for(lambda: not present(), 'the listen-back gone with its input')
+    listening = subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE)
+    wait_for(lambda: present() == every, 'the listen-back again')
+    listening.terminate()
+    listening.wait(timeout=10)
+    listening.stdin.close()
+    wait_for(lambda: not present(), 'the listen-back gone on SIGTERM')
+    leftovers = list(s.runtime.glob('biglinux-microphone-listen-back-*'))
+    assert not leftovers, leftovers
+    print(f'Listen back: {MONO_MIC} delayed into {sink}, gone when its input closes and on SIGTERM')
+
+
+def calibrations(s):
+    """What the microphone app's settings keep of each microphone's calibration, by node.name."""
+    settings = s.config / 'biglinux-microphone/settings.json'
+    saved = json.loads(settings.read_text()) if settings.exists() else {}
+    return saved.get('mic_calibration', {}).get('devices', {})
+
+
+def check_calibration_named(s):
+    """`calibrate quick <node.name>` levels that microphone while another is
+    the default one. A tone is no voice: the pass saves nothing and leaves
+    the volume where it found it (oracle: the settings file and pactl).
+    SIGTERM ends a pass as a failure that puts the volume back, and a name
+    no microphone has is refused."""
+    default = s.run('pactl', 'get-default-source').strip()
+    s.run('pactl', 'set-default-source', STEREO_MIC)
+    refused = microphone_cli(s, 'calibrate', 'quick', 'qa-no-such-microphone')
+    assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
+        refused.stderr
+    s.run('pactl', 'set-source-volume', MONO_MIC, '40%')
+    before = calibrations(s)
+    silent = microphone_cli(s, 'calibrate', 'quick', MONO_MIC)
+    assert silent.returncode == 1 and 'no speech was heard' in silent.stderr, (silent.stdout, silent.stderr)
+    report = json.loads(silent.stdout)
+    assert report['device'] == MONO_MIC and report['heard_speech'] is False, report
+    assert calibrations(s) == before and source_percent(s, MONO_MIC) == 40, (calibrations(s), source_percent(s, MONO_MIC))
+    cancelled = s.start([str(s.target / 'biglinux-microphone-cli'), 'calibrate', 'quick', MONO_MIC], 'calibrate')
+    time.sleep(3)
+    cancelled.terminate()
+    assert cancelled.wait(timeout=10) == 1
+    said = (s.tmp / 'calibrate.log').read_text(errors='replace')
+    assert 'error: calibration cancelled' in said, said
+    assert calibrations(s) == before and source_percent(s, MONO_MIC) == 40
+    s.run('pactl', 'set-default-source', default)
+    print(f'Calibration: {MONO_MIC} measured beside the default one, nothing saved for a tone, SIGTERM cancels')
+
+
+def check_level_range_named(s):
+    """`level-range <low> <high> <node.name>` keeps the range the level
+    daemon follows the voice inside for that microphone, not the default
+    one, and `level-range off <node.name>` drops it (oracle: the settings
+    file); a name no microphone has is refused."""
+    default = s.run('pactl', 'get-default-source').strip()
+    s.run('pactl', 'set-default-source', STEREO_MIC)
+    kept = calibrations(s).get(STEREO_MIC)
+    drawn = microphone_cli(s, 'level-range', '90', '210', MONO_MIC)
+    assert drawn.returncode == 0, drawn.stderr
+    mono = calibrations(s)[MONO_MIC]
+    assert abs(mono['min_volume'] - .9) < 1e-6 and abs(mono['max_volume'] - 2.1) < 1e-6, mono
+    assert calibrations(s).get(STEREO_MIC) == kept, calibrations(s)
+    dropped = microphone_cli(s, 'level-range', 'off', MONO_MIC)
+    assert dropped.returncode == 0, dropped.stderr
+    mono = calibrations(s)[MONO_MIC]
+    assert mono.get('min_volume') is None and mono.get('max_volume') is None, mono
+    refused = microphone_cli(s, 'level-range', 'off', 'qa-no-such-microphone')
+    assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
+        refused.stderr
+    s.run('pactl', 'set-default-source', default)
+    print(f'Level range: drawn and dropped for {MONO_MIC} beside the default one, an unknown name refused')
+
+
 def check_own_chains(s):
     """A microphone with its own chain plays it while another follows the
     app (oracle: each converter's Props); the entries in the mirror are the
@@ -1079,6 +1181,9 @@ def scenario(s):
     check_canceller_fault(s)
     check_canceller_canary(s)
     check_filtered_from_capturing(s)
+    check_calibration_named(s)
+    check_level_range_named(s)
+    check_listen_back(s)
     # Last: it restarts the session.
     check_sync_renders_chains(s)
     check_canary(s)

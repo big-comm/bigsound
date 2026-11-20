@@ -13,6 +13,7 @@ use crate::metadata::{
     ORIGINAL_GRAPH,
 };
 use crate::microphone_chains::{self, ChainView, SharedView};
+use crate::microphone_leveling::{self, Leveling};
 use crate::profiles::{changes_from, load_profiles, Profile, Target};
 use crate::state_files::Files;
 use crate::{faults, heads, Error};
@@ -35,11 +36,15 @@ pub struct Reading {
     /// The head model the device in use's entry plays (see [`playable`]).
     played_model: Option<HeadModel>,
     /// The chain of each microphone `runtime` tells of, or why it could not
-    /// be read; empty until [`Reading::read_chains`].
+    /// be read; empty until [`Reading::read_microphone_app`].
     chains: Result<BTreeMap<String, ChainView>, String>,
     /// The microphone app's settings, or why they could not be read; `None`
-    /// until [`Reading::read_chains`].
+    /// until [`Reading::read_microphone_app`].
     shared: Result<Option<SharedView>, String>,
+    /// How the microphone app levels each microphone, by `node.name`, or
+    /// why it could not be read; empty until
+    /// [`Reading::read_microphone_app`].
+    levels: Result<BTreeMap<String, Leveling>, String>,
 }
 
 impl Reading {
@@ -66,14 +71,16 @@ impl Reading {
             played_model,
             chains: Ok(BTreeMap::new()),
             shared: Ok(None),
+            levels: Ok(BTreeMap::new()),
         })
     }
 
-    /// Read the microphone app's settings and the chain of each microphone
-    /// `processing.lua` tells of in `capturing`, through the app's command
-    /// line (see [`microphone_chains::show_shared`] and
-    /// [`microphone_chains::show`]). Blocks.
-    pub fn read_chains(&mut self) {
+    /// Read the microphone app's settings, the chain of each microphone
+    /// `processing.lua` tells of in `capturing` and how the app levels each
+    /// microphone, through the app's command line (see
+    /// [`microphone_chains::show_shared`], [`microphone_chains::show`] and
+    /// [`microphone_leveling::read`]). Blocks.
+    pub fn read_microphone_app(&mut self) {
         let keys: Vec<String> = self
             .runtime
             .as_ref()
@@ -83,6 +90,7 @@ impl Reading {
         self.shared = microphone_chains::show_shared()
             .map(Some)
             .map_err(|e| e.to_string());
+        self.levels = microphone_leveling::read().map_err(|e| e.to_string());
     }
 
     /// What `processing.lua` tells of the default output; `None` while it
@@ -185,15 +193,20 @@ pub struct State {
     /// `microphone` switch is on.
     pub microphones: BTreeMap<String, Capturing>,
     /// Each microphone's chain by key, for the microphones of
-    /// `microphones`, once read (see [`Reading::read_chains`]).
+    /// `microphones`, once read (see [`Reading::read_microphone_app`]).
     pub chains: BTreeMap<String, ChainView>,
     /// Why the chains could not be read.
     pub chains_error: Option<String>,
     /// The microphone app's settings, which every microphone without its
-    /// own chain follows, once read (see [`Reading::read_chains`]).
+    /// own chain follows, once read (see [`Reading::read_microphone_app`]).
     pub shared: Option<SharedView>,
     /// Why the microphone app's settings could not be read.
     pub shared_error: Option<String>,
+    /// How the microphone app levels each microphone it keeps a leveling
+    /// for, by `node.name`, once read (see [`Reading::read_microphone_app`]).
+    pub levels: BTreeMap<String, Leveling>,
+    /// Why the levelings could not be read.
+    pub levels_error: Option<String>,
     /// What `processing.lua` tells of the echo canceller; `None` before it
     /// tells.
     pub canceller: Option<Hosted>,
@@ -299,6 +312,8 @@ impl State {
             chains_error: reading.chains.clone().err(),
             shared: reading.shared.clone().ok().flatten(),
             shared_error: reading.shared.clone().err(),
+            levels: reading.levels.clone().unwrap_or_default(),
+            levels_error: reading.levels.clone().err(),
             canceller: reading
                 .runtime
                 .as_ref()

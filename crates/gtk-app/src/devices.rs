@@ -5,9 +5,12 @@
 //! Above them, a card that gives no sound here and the profile that would.
 //! Entrada adds the filters of every microphone and what each output
 //! plays, for recording.
+mod calibration;
 mod chain;
 mod device;
 mod every_microphone;
+mod leveling;
+mod listen_back;
 mod microphone_off;
 mod silent;
 
@@ -486,6 +489,8 @@ impl Devices {
                 state.shared.clone(),
                 state.shared_error.clone(),
                 state.canceller.clone(),
+                state.levels.clone(),
+                state.levels_error.clone(),
             )
         };
         if shown(&self.state.borrow()) == shown(state) {

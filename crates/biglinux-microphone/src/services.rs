@@ -8,7 +8,7 @@
 //! parameter updates.
 
 pub mod audio_monitor;
-pub mod loopback;
+pub mod listen_back;
 pub mod pipewire;
 pub mod system_audio;
 

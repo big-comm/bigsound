@@ -32,6 +32,9 @@ struct State {
     defaults: BTreeMap<u32, Option<String>>,
     /// `wpctl` volume and mute of each hardware source, from its `Props`.
     volumes: BTreeMap<u32, (f32, bool)>,
+    /// The `node.name` of the microphone this watch actuates; the default
+    /// microphone while `None`.
+    target: Option<String>,
 }
 
 /// The cache, and what wakes whoever waits on it.
@@ -61,11 +64,12 @@ impl State {
         source.core_cookie = Some(self.cookie?);
         Some(source)
     }
-    fn default_source(&self) -> Option<Source> {
-        if self.defaults.len() != 1 {
-            return None;
-        }
-        let name = self.defaults.values().next()?.as_deref()?;
+    fn actuated(&self) -> Option<Source> {
+        let name = match &self.target {
+            Some(target) => target.as_str(),
+            None if self.defaults.len() == 1 => self.defaults.values().next()?.as_deref()?,
+            None => return None,
+        };
         let source = self.named(name)?;
         self.nodes
             .get(&source.node_id)
@@ -94,10 +98,15 @@ pub(crate) struct SourceWatch {
 }
 impl SourceWatch {
     /// Connect and require the first complete reading within two seconds, for
-    /// one-off users such as calibration.
-    pub(crate) fn start() -> Result<Self, String> {
+    /// one-off users such as calibration, actuating the microphone named
+    /// `microphone`, or the default one.
+    pub(crate) fn start(microphone: Option<&str>) -> Result<Self, String> {
         let watch = Self::connect(|| {})?;
-        if watch.shared.state.lock().is_ok_and(|s| s.ready) {
+        let ready = watch.shared.state.lock().is_ok_and(|mut state| {
+            state.target = microphone.map(str::to_owned);
+            state.ready
+        });
+        if ready {
             Ok(watch)
         } else {
             Err("PipeWire graph initialization timed out or failed".into())
@@ -184,16 +193,18 @@ impl SourceWatch {
         }
     }
 
-    pub(crate) fn default_source(&self) -> Option<Source> {
-        self.shared.state.lock().ok()?.default_source()
+    /// The hardware microphone this watch actuates: the one it was started
+    /// for, else the default one.
+    pub(crate) fn actuated(&self) -> Option<Source> {
+        self.shared.state.lock().ok()?.actuated()
     }
 
     /// Volume (the `wpctl` fraction) and mute of `source`, while it is still
-    /// the default microphone of this graph generation.
+    /// the actuated microphone of this graph generation.
     pub(crate) fn volume_and_mute(&self, source: &Source) -> Option<(f32, bool)> {
         let state = self.shared.state.lock().ok()?;
         state
-            .default_source()
+            .actuated()
             .filter(|current| source.same_generation(current))?;
         state.volumes.get(&source.node_id).copied()
     }
@@ -212,16 +223,20 @@ impl SourceWatch {
         })
         .or_else(|| self.volume_and_mute(source))
     }
+    /// Wait up to `timeout` for `source` to report a volume: its `Props`
+    /// arrive after the graph reading [`Self::start`] waits for.
+    pub(crate) fn wait_for_volume(&self, source: &Source, timeout: Duration) {
+        self.wait_for(timeout, |state| state.volumes.get(&source.node_id).copied());
+    }
     pub(crate) fn is_current(&self, source: &Source) -> bool {
-        self.default_source()
-            .is_some_and(|s| source.same_generation(&s))
+        self.actuated().is_some_and(|s| source.same_generation(&s))
     }
     /// The node to meter `hardware` through: itself, of the same generation,
     /// as its graph runs in its converter (or the canceller's that takes its
     /// recorders).
     pub(crate) fn meter_source(&self, hardware: &Source) -> Option<Source> {
         let state = self.shared.state.lock().ok()?;
-        if !hardware.same_generation(&state.default_source()?) {
+        if !hardware.same_generation(&state.actuated()?) {
             return None;
         }
         state.named(&hardware.node_name)
@@ -566,14 +581,32 @@ mod tests {
         };
         s.nodes.insert(1, (source(1, "mic"), true));
         s.defaults.insert(2, Some("mic".into()));
-        let before = s.default_source().unwrap();
+        let before = s.actuated().unwrap();
         s.cookie = Some(11);
-        assert!(!before.same_generation(&s.default_source().unwrap()));
+        assert!(!before.same_generation(&s.actuated().unwrap()));
         s.defaults.insert(3, Some("mic".into()));
-        assert!(s.default_source().is_none());
+        assert!(s.actuated().is_none());
         s.defaults.remove(&3);
         s.nodes.insert(4, (source(4, "mic"), true));
-        assert!(s.default_source().is_none());
+        assert!(s.actuated().is_none());
+    }
+    #[test]
+    fn named_microphone_actuated_over_default() {
+        let mut s = State {
+            ready: true,
+            cookie: Some(10),
+            target: Some("usb".into()),
+            ..State::default()
+        };
+        s.nodes.insert(1, (source(1, "mic"), true));
+        s.defaults.insert(2, Some("mic".into()));
+        assert!(s.actuated().is_none());
+        s.nodes.insert(3, (source(3, "usb"), false));
+        assert!(s.actuated().is_none());
+        s.nodes.insert(3, (source(3, "usb"), true));
+        assert_eq!(s.actuated().unwrap().node_id, 3);
+        s.defaults.insert(4, Some("usb".into()));
+        assert_eq!(s.actuated().unwrap().node_id, 3);
     }
     #[test]
     fn graph_cache_does_not_count_its_own_meter_as_demand() {

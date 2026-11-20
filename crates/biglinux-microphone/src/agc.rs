@@ -715,7 +715,7 @@ fn drive(
     wakes: &mpsc::Receiver<Wake>,
 ) -> Result<(), String> {
     let source = watch
-        .default_source()
+        .actuated()
         .ok_or("no unambiguous real default microphone")?;
     let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
     let Some((low, high)) = calibration_for(&settings, &source.node_name).and_then(|d| d.window())

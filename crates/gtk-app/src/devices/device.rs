@@ -1,8 +1,10 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
-//! an input its filters, the extra delay and, on HDMI, the formats the
-//! receiver decodes).
+//! an input its volume for the person's voice and its filters, the extra
+//! delay and, on HDMI, the formats the receiver decodes).
 use super::chain::Chain;
+use super::leveling::{follows, Leveling};
+use super::listen_back::ListenBack;
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
@@ -15,6 +17,7 @@ use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{
     AudioCommand, AudioFormat, GlobalId, Graph, Iec958Codec, Node, NodeKind, PortDirection, Route,
+    Volume,
 };
 use bigsound_core::state::State;
 use gtk::glib;
@@ -131,6 +134,10 @@ pub(super) struct Device {
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
     /// "Testar o som", on outputs, shown on the one in use.
     hearing: Option<Rc<Hearing>>,
+    /// The volume of an input for the person's voice.
+    leveling: Option<Rc<Leveling>>,
+    /// Ouvir o microfone, on an input.
+    listen_back: Option<Rc<ListenBack>>,
     /// The filters of an input.
     chain: Option<Rc<Chain>>,
     /// "Alto demais", latched while the page's mark of this device is set.
@@ -453,6 +460,14 @@ impl Device {
             .build();
         list.append(&strip.channels_section());
         list.append(&port);
+        let leveling = (!output).then(|| Leveling::new(&page.client));
+        for row in leveling.iter().flat_map(|leveling| &leveling.rows) {
+            list.append(row);
+        }
+        let listen_back = (!output).then(ListenBack::new);
+        if let Some(listen_back) = &listen_back {
+            list.append(&listen_back.row);
+        }
         let chain = (!output).then(|| Chain::of_microphone(&page.client));
         for row in chain.iter().flat_map(|chain| &chain.rows) {
             list.append(row);
@@ -488,6 +503,8 @@ impl Device {
             sound_format,
             prompt,
             hearing,
+            leveling,
+            listen_back,
             chain,
             clip,
             clips: Cell::new(false),
@@ -757,6 +774,28 @@ impl Device {
             hearing.show(graph, in_use.then_some(node));
         }
         let has = self.show_details(graph, node, &naming.name);
+        if let Some(leveling) = &self.leveling {
+            let volume = graph.volume_of(node.id);
+            let reading = (
+                volume.map_or(100.0, Volume::percent),
+                volume.is_some_and(|volume| volume.muted),
+            );
+            leveling.show(&node.name, &naming.name, reading, in_use, state);
+            let range = state.levels.get(&node.name).and_then(|kept| kept.range);
+            let said = range.map(|(low, high)| {
+                let shown = tr("Automatic, {low}–{high}%")
+                    .replace("{low}", &low.to_string())
+                    .replace("{high}", &high.to_string());
+                (shown, follows((low, high), in_use))
+            });
+            self.strip.automatic(
+                said.as_ref()
+                    .map(|(shown, about)| (shown.as_str(), about.as_str())),
+            );
+        }
+        if let Some(listen_back) = &self.listen_back {
+            listen_back.show(&node.name, &naming.name);
+        }
         if let Some(chain) = &self.chain {
             chain.show(&node.name, &naming.name, state);
         }

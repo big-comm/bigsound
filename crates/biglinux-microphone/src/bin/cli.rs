@@ -19,13 +19,14 @@
 // allow-noisy-log: what each command prints on stdout is its interface.
 
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
-use biglinux_microphone::services::mirror;
 use biglinux_microphone::services::pipewire::{
     AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
 };
+use biglinux_microphone::services::{listen_back, mirror};
 use bigsound_core::microphone_chains as chain;
 
 /// Subcommand parsed from `argv[1]`. Keeping the dispatch in an enum
@@ -39,6 +40,7 @@ enum Cmd {
     ListApps,
     Calibrate,
     LevelRange,
+    ListenBack,
     Latency,
     Profile,
     RecoverMic,
@@ -170,6 +172,7 @@ impl Cmd {
             "list-apps" => Self::ListApps,
             "calibrate" => Self::Calibrate,
             "level-range" => Self::LevelRange,
+            "listen-back" => Self::ListenBack,
             "latency" => Self::Latency,
             "profile" => Self::Profile,
             "recover-mic" => Self::RecoverMic,
@@ -200,8 +203,9 @@ impl Cmd {
             Self::Settings => dump_settings(),
             Self::Apply => reconcile_saved(),
             Self::ListApps => list_audio_apps(),
-            Self::Calibrate => published(calibrate(args.next())),
-            Self::LevelRange => published(level_range(args.next(), args.next())),
+            Self::Calibrate => published(calibrate(args.next(), args.next())),
+            Self::LevelRange => published(level_range(&args.collect::<Vec<_>>())),
+            Self::ListenBack => listen_back(args.next()),
             Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
             Self::RecoverMic => recover_mic(),
@@ -319,17 +323,25 @@ COMMANDS:
     apply           Publish the saved settings to BigSound's WirePlumber
                     script and start or stop the level daemon
     list-apps       Scan the PipeWire graph for routable audio streams
-    calibrate [quick|position]
-                    Level the default microphone while somebody speaks, for a
-                    few seconds, and save where it landed. quick (the default)
+    calibrate [quick|position] [<microphone>]
+                    Level the default microphone, or the one whose node.name
+                    is <microphone>, while somebody speaks, for a few
+                    seconds, and save where it landed. quick (the default)
                     starts a round and sets the everyday volume; position
                     measures another place the same person speaks from and
-                    widens the window the level daemon works inside
-    level-range <low%> <high%>|off
+                    widens the window the level daemon works inside. SIGTERM
+                    while it listens cancels it and puts the volume back
+    level-range <low%> <high%>|off [<microphone>]
                     Draw by hand the range the level daemon may move the capture
-                    volume inside, for the default microphone. Two measurements
-                    draw it automatically; this is the fine adjustment, and
-                    `off` gives up following the voice at all
+                    volume inside, for the default microphone or the one whose
+                    node.name is <microphone>. Two measurements draw it
+                    automatically; this is the fine adjustment, and `off`
+                    gives up following the voice at all
+    listen-back <microphone>
+                    Play the microphone whose node.name is <microphone>
+                    through the output in use two seconds late, until
+                    standard input closes or SIGTERM arrives. On speakers
+                    the microphone hears itself: use headphones
     latency [model] What the microphone path costs, stage by stage, with the
                     provenance of every figure and a list of what no cheap
                     measurement can see
@@ -513,6 +525,27 @@ fn print_latency(model: Option<String>) -> ExitCode {
 /// say a sentence, short enough that nobody wonders whether it is stuck.
 const CALIBRATION_SECONDS: f64 = 8.0;
 
+/// Set by SIGTERM once [`catch_sigterm`] ran: a command that watches it ends
+/// cleanly, putting back what it changed, instead of dying.
+static TERMINATED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn terminated(_signal: libc::c_int) {
+    TERMINATED.store(true, Ordering::Relaxed);
+}
+
+/// Make SIGTERM set [`TERMINATED`] instead of killing the command.
+fn catch_sigterm() -> &'static AtomicBool {
+    // SAFETY: the handler only stores to an atomic, which is async-signal-safe,
+    // and it is a valid `extern "C" fn(c_int)` for the life of the program.
+    unsafe {
+        libc::signal(
+            libc::SIGTERM,
+            terminated as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        );
+    }
+    &TERMINATED
+}
+
 /// Level this microphone while the person speaks, and write down where it landed.
 ///
 /// Every pass is the same measurement; only what is done with the number
@@ -521,14 +554,19 @@ const CALIBRATION_SECONDS: f64 = 8.0;
 /// speaking from somewhere else, and all it does is widen the window to hold
 /// that place too — which is all the level daemon needs, since it only ever
 /// asks where this microphone is quietest and where it is loudest.
-fn calibrate(pass: Option<String>) -> ExitCode {
+/// `microphone`, a `node.name`, levels that microphone instead of the default.
+fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     let pass = pass.unwrap_or_else(|| "quick".into());
     if !matches!(pass.as_str(), "quick" | "position") {
         return exit_with_error(&format!(
             "calibrate: unknown pass `{pass}`. Use quick or position"
         ));
     }
-    let completed = match biglinux_microphone::agc::calibrate_held(CALIBRATION_SECONDS) {
+    let completed = match biglinux_microphone::agc::calibrate_held(
+        CALIBRATION_SECONDS,
+        microphone.as_deref(),
+        catch_sigterm(),
+    ) {
         Ok(outcome) => outcome,
         Err(error) => return exit_with_error(&error),
     };
@@ -581,6 +619,14 @@ fn calibrate(pass: Option<String>) -> ExitCode {
     drop(completed); // the daemon may resume only after the new range was saved
     // The one thing that does depend on this file: the level daemon exists only
     // while some device has a window for it to work inside.
+    run_level_daemon(&settings);
+    ExitCode::SUCCESS
+}
+
+/// Start the level daemon while some microphone has a window for it to work
+/// inside, and stop it otherwise; a failure is only a warning, as the
+/// settings are saved.
+fn run_level_daemon(settings: &AppSettings) {
     let wanted = settings
         .mic_calibration
         .devices
@@ -593,27 +639,44 @@ fn calibrate(pass: Option<String>) -> ExitCode {
             if wanted { "started" } else { "stopped" }
         );
     }
-    ExitCode::SUCCESS
 }
 
-/// Draw the level daemon's window by hand, for the default microphone.
+/// The `node.name` of `microphone` when the session has it, else of the
+/// default microphone.
+fn range_microphone(microphone: Option<&String>) -> Result<String, String> {
+    let (sources, default_id) = snapshot_sources();
+    sources
+        .into_iter()
+        .find(|s| {
+            !s.node_name.is_empty()
+                && microphone.map_or(Some(s.node_id) == default_id, |name| s.node_name == *name)
+        })
+        .map(|s| s.node_name)
+        .ok_or_else(|| match microphone {
+            Some(name) => format!("{name} is no real microphone of this session"),
+            None => "no default microphone to draw a range for".to_owned(),
+        })
+}
+
+/// Draw the level daemon's window by hand, for the default microphone or the
+/// one whose `node.name` ends `args`.
 ///
 /// Saves and touches nothing else, for the same reason the calibration pass
 /// does not: a window is a number in a file, no graph changes with it, and
 /// reconciling the whole graph here tears down playback that has nothing to do
 /// with the microphone. The one thing that does follow is the daemon itself,
 /// which exists only while some device has a window for it to work inside.
-fn level_range(low: Option<String>, high: Option<String>) -> ExitCode {
-    let Some(low) = low else {
-        return exit_with_error("level-range: give a low and a high percentage, or `off`");
+fn level_range(args: &[String]) -> ExitCode {
+    let (bounds, microphone) = match args {
+        [off, rest @ ..] if off == "off" && rest.len() <= 1 => (None, rest.first()),
+        [low, high, rest @ ..] if low != "off" && rest.len() <= 1 => {
+            (Some((low, high)), rest.first())
+        }
+        _ => return exit_with_error("level-range: give a low and a high percentage, or `off`"),
     };
-    let (sources, default_id) = snapshot_sources();
-    let Some(device) = sources
-        .into_iter()
-        .find(|s| Some(s.node_id) == default_id && !s.node_name.is_empty())
-        .map(|s| s.node_name)
-    else {
-        return exit_with_error("level-range: no default microphone to draw a range for");
+    let device = match range_microphone(microphone) {
+        Ok(device) => device,
+        Err(error) => return exit_with_error(&format!("level-range: {error}")),
     };
     let _lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
@@ -624,32 +687,33 @@ fn level_range(low: Option<String>, high: Option<String>) -> ExitCode {
         Err(error) => return exit_with_error(&error.to_string()),
     };
     let entry = settings.mic_calibration.devices.entry(device).or_default();
-    if low == "off" {
-        entry.clear_window();
-    } else {
-        let (Ok(low), Some(Ok(high))) = (low.parse::<f32>(), high.map(|h| h.parse::<f32>())) else {
+    if let Some((low, high)) = bounds {
+        let (Ok(low), Ok(high)) = (low.parse::<f32>(), high.parse::<f32>()) else {
             return exit_with_error("level-range: two percentages, for example `150 210`");
         };
         if let Err(error) = entry.set_window_percent(low, high) {
             return exit_with_error(&format!("level-range: {error}"));
         }
+    } else {
+        entry.clear_window();
     }
     if let Err(error) = settings.save() {
         return exit_with_error(&error.to_string());
     }
-    let wanted = settings
-        .mic_calibration
-        .devices
-        .values()
-        .any(|d| d.window().is_some());
-    if let Err(error) = biglinux_microphone::services::pipewire::set_unit_running(AGC_UNIT, wanted)
-    {
-        eprintln!(
-            "warning: the level daemon could not be {}: {error}",
-            if wanted { "started" } else { "stopped" }
-        );
-    }
+    run_level_daemon(&settings);
     ExitCode::SUCCESS
+}
+
+/// Play `microphone` back through the output in use until standard input
+/// closes or SIGTERM arrives (see [`listen_back::play_back`]).
+fn listen_back(microphone: Option<String>) -> ExitCode {
+    let Some(microphone) = microphone else {
+        return exit_with_error("listen-back: name the microphone by its node.name");
+    };
+    match listen_back::play_back(&microphone, catch_sigterm()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => exit_with_error(&format!("listen-back: {error}")),
+    }
 }
 
 /// Bring a capture device back and print the one that answered, for the GUI's

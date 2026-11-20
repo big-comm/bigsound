@@ -235,7 +235,7 @@ fn restore_with(
     Err(failure)
 }
 
-fn poll_readable(fd: std::os::fd::RawFd, timeout: Duration) -> io::Result<bool> {
+pub(super) fn poll_readable(fd: std::os::fd::RawFd, timeout: Duration) -> io::Result<bool> {
     let started = Instant::now();
     loop {
         let left = timeout.saturating_sub(started.elapsed());
