@@ -15,7 +15,7 @@ mod calibration;
 mod control;
 mod features;
 mod session;
-pub use calibration::{CompletedCalibration, calibrate, calibrate_held};
+pub use calibration::{CompletedCalibration, calibrate_held};
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
