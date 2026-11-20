@@ -35,7 +35,9 @@ struct Calibration {
     progress: gtk::ProgressBar,
     time: gtk::Label,
     cancel: gtk::Button,
+    done: gtk::Button,
     cause: gtk::Label,
+    try_again: gtk::Button,
     /// The microphone's `node.name`.
     microphone: String,
     client: Weak<Client>,
@@ -300,6 +302,7 @@ pub(super) fn open(
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Adjust volume"))
         .content_width(520)
+        .content_height(580)
         .child(&root)
         .build();
     let calibration = Rc::new(Calibration {
@@ -310,7 +313,9 @@ pub(super) fn open(
         progress,
         time,
         cancel,
+        done,
         cause,
+        try_again,
         microphone: microphone.to_owned(),
         client: client.clone(),
         pass: RefCell::default(),
@@ -318,7 +323,7 @@ pub(super) fn open(
         elapsed: Cell::new(0),
         cancelling: Cell::new(false),
     });
-    for button in [&calibration.start, &try_again, &again] {
+    for button in [&calibration.start, &calibration.try_again, &again] {
         let weak = Rc::downgrade(&calibration);
         button.connect_clicked(move |_| {
             if let Some(calibration) = weak.upgrade() {
@@ -333,7 +338,7 @@ pub(super) fn open(
         }
     });
     let shown = dialog.downgrade();
-    done.connect_clicked(move |_| {
+    calibration.done.connect_clicked(move |_| {
         if let Some(dialog) = shown.upgrade() {
             dialog.close();
         }
@@ -448,17 +453,18 @@ impl Calibration {
 
     /// Show what a pass gave, and say it to a screen reader.
     fn show(&self, result: Result<(), String>) {
-        let (page, said) = match result {
+        let (page, said, focus) = match result {
             Ok(()) => {
                 self.progress.set_fraction(1.0);
-                (ADJUSTED, tr("Your microphone is adjusted"))
+                (ADJUSTED, tr("Your microphone is adjusted"), &self.done)
             }
             Err(cause) => {
                 self.cause.set_text(&cause);
-                (FAILED, tr("I could not adjust the microphone"))
+                (FAILED, tr("I could not adjust the microphone"), &self.try_again)
             }
         };
         self.pages.set_visible_child_name(page);
+        focus.grab_focus();
         crate::announce(&self.pages, &said);
     }
 }
