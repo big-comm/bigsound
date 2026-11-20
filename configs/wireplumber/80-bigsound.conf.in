@@ -78,6 +78,8 @@ wireplumber.components = [
     {
         name = bigsound/multi-output.lua, type = script/lua
         provides = hooks.bigsound.multi-output
+        # It reads the state processing.lua saves as it loads.
+        wants = [ hooks.bigsound.processing ]
     }
     # Wanted, not required: a script that fails to load costs BigSound
     # only, not every sound on the system.

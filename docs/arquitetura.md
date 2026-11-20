@@ -57,10 +57,12 @@ passa pela cadeia.
   por esse número, de 0 a 8, e roda primeiro o de número maior; as regras
   `node.filter-graph.rules` do WirePlumber numeram as suas a partir de 0, e
   o BigSound fica com as duas últimas. Versões anteriores punham o grafo no
-  lugar 100, que um PipeWire com essa tabela escreveria fora dela: na
-  primeira partida do WirePlumber depois de uma delas no mesmo PipeWire,
-  que aceita o número, o script tira esse lugar de cada conversor uma vez,
-  pois o de um nó que o WirePlumber não criou sobrevive a ele. Depois de
+  lugar 100 e o atraso no 101, que um PipeWire com essa tabela escreveria
+  fora dela. O conversor de um nó que o WirePlumber não criou sobrevive a
+  ele, então, enquanto roda o mesmo PipeWire em que uma delas rodou (que
+  aceita esses números, e que o estado do script marca), cada partida do
+  WirePlumber tira os dois lugares de cada conversor na primeira vez que o
+  vê; em outro PipeWire o script nunca os escreve. Depois de
   aplicar, o script diz nos metadados `bigsound`, em `listening`, qual é a
   saída padrão, pela chave, o grafo que ela tem e o perfil que o Automático
   escolhe para ela.

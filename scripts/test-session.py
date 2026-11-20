@@ -957,16 +957,18 @@ def check_switch(s):
     print('Switch: off and on go through the enabled key of bigsound-devices and the graphs follow it')
 
 
-# processing.lua's LEGACY_GRAPH_KEY.
+# processing.lua's LEGACY_GRAPH_KEY and multi-output.lua's LEGACY_SLOT.
 LEGACY_CHAIN_GRAPH = 'audioconvert.filter-graph.100'
+LEGACY_SYNC_GRAPH = 'audioconvert.filter-graph.101'
 
 
-def stale_graph(slot):
-    """A graph at half the gain in `slot` that WirePlumber did not load, as
-    pw-cli takes a Props object."""
-    return (f'{{ params = [ "{slot}" "{{ nodes = [ {{ type = builtin name = stale '
-            'label = mixer control = { \\"Gain 1\\" = 0.5 } } ] inputs = [ \\"stale:In 1\\" ] '
-            'outputs = [ \\"stale:Out\\" ] }" ] }')
+def load_stale_graph(s, slot):
+    """Load a graph at half the gain, which WirePlumber did not load, into
+    `slot` of the pipe device's converter."""
+    s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props',
+          f'{{ params = [ "{slot}" "{{ nodes = [ {{ type = builtin name = stale '
+          'label = mixer control = { \\"Gain 1\\" = 0.5 } } ] inputs = [ \\"stale:In 1\\" ] '
+          'outputs = [ \\"stale:Out\\" ] }" ] }')
 
 
 def check_restart_while_off(s):
@@ -987,7 +989,7 @@ def check_restart_while_off(s):
     s.stop_wireplumber()
     s.start_wireplumber()
     wait_for(lambda: s.plays_unchanged('restart-off'), 'no graph once WirePlumber is back with processing off')
-    s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', stale_graph(routing.CHAIN_GRAPH))
+    load_stale_graph(s, routing.CHAIN_GRAPH)
     assert not s.plays_unchanged('restart-stale-in'), 'a graph WirePlumber did not load plays'
     s.stop_wireplumber()
     s.start_wireplumber()
@@ -996,13 +998,13 @@ def check_restart_while_off(s):
     def impulses(name):
         left, right = s.capture_impulses(name)
         return [x for x in left + right if x != 0.0]
-    for slot in (LEGACY_CHAIN_GRAPH, routing.CHAIN_GRAPH):
-        s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', stale_graph(slot))
-    assert impulses('legacy-in') == [.0625, .0625], 'both half-gain graphs play'
+    for slot in (LEGACY_CHAIN_GRAPH, LEGACY_SYNC_GRAPH, routing.CHAIN_GRAPH):
+        load_stale_graph(s, slot)
+    assert impulses('legacy-in') == [.03125, .03125], 'the three half-gain graphs play'
     s.stop_wireplumber()
     s.start_wireplumber()
-    wait_for(lambda: impulses('legacy-kept') == [.125, .125], 'the graph at the current slot taken out')
-    assert impulses('legacy-still') == [.125, .125], 'a run after one that saved its slot keeps the legacy one'
+    wait_for(lambda: impulses('legacy-kept') == [.0625, .0625], 'the graph at the current slot taken out')
+    assert impulses('legacy-still') == [.0625, .0625], 'a run after one that saved its slot keeps the legacy ones'
     s.stop_wireplumber()
     pipewire_state = s.tmp / 'state/wireplumber/bigsound-pipewire'
     lines = pipewire_state.read_text().splitlines(keepends=True)
@@ -1010,11 +1012,16 @@ def check_restart_while_off(s):
     # As an earlier release leaves it: the cookie alone.
     pipewire_state.write_text(''.join(line for line in lines if not line.startswith('graph=')))
     s.start_wireplumber()
-    wait_for(lambda: s.plays_unchanged('legacy-out'), 'the legacy graph taken out after an earlier release ran')
+    wait_for(lambda: s.plays_unchanged('legacy-out'), 'the legacy graphs taken out after an earlier release ran')
+    # The state keeps the mark while this PipeWire runs.
+    load_stale_graph(s, LEGACY_SYNC_GRAPH)
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    wait_for(lambda: s.plays_unchanged('legacy-again'), 'a legacy graph taken out at every start in that PipeWire')
     s.cli('enable')
     wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'processing on again')
-    print('WirePlumber restart with processing off: the pipe device keeps no graph from before, and loses one '
-          'at the legacy slot once after a release that loaded there')
+    print('WirePlumber restart with processing off: the pipe device keeps no graph from before, and loses '
+          'those at the legacy slots after a release that loaded there')
 
 
 def check_profiles(s):

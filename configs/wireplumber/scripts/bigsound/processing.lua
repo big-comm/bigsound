@@ -316,10 +316,12 @@ local pipewire = State ("bigsound-pipewire")
 local cookie = tostring (Core.get_info ().cookie)
 local last_run = pipewire:load ()
 local same_pipewire = last_run.cookie == cookie
--- A last run in this PipeWire that saved no graph key loaded at
--- LEGACY_GRAPH_KEY, and a converter WirePlumber did not create outlives it
--- holding that graph: each node loses it once, when first handled.
-local legacy_graph = same_pipewire and last_run.graph ~= GRAPH_KEY
+-- A run in this PipeWire that saved no graph key loaded at
+-- LEGACY_GRAPH_KEY, and multi-output.lua its delay at LEGACY_SLOT; a
+-- converter WirePlumber did not create outlives it holding them. The state's
+-- `legacy` tells multi-output.lua too, until PipeWire starts again, and every
+-- run takes them out of each node when it first handles it.
+local legacy_graph = same_pipewire and (last_run.graph ~= GRAPH_KEY or last_run.legacy == "true")
 for label, count in pairs (canary:load ()) do
   if label == GTCRN or label == VOICE_CANARY or not same_pipewire then
     starts [label] = count
@@ -328,8 +330,8 @@ end
 if same_pipewire then
   canary:save (starts)
 end
-if not same_pipewire or legacy_graph then
-  pipewire:save ({ cookie = cookie, graph = GRAPH_KEY })
+if not same_pipewire or last_run.graph ~= GRAPH_KEY then
+  pipewire:save ({ cookie = cookie, graph = GRAPH_KEY, legacy = legacy_graph and "true" or nil })
 end
 -- labels whose start this run counted
 local armed = {}
