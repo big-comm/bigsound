@@ -1836,3 +1836,467 @@ msgstr "Ouvir {device}"
 
 msgid "Stopped: {cause}"
 msgstr "Parou: {cause}"
+
+
+msgid "Latency is an estimate of processing only; it excludes your device and applications."
+msgstr "A latência é uma estimativa só do processamento; não inclui o seu dispositivo nem os programas."
+
+msgid "Noise filter quality chosen"
+msgstr "Qualidade do filtro de ruído escolhida"
+
+msgid "Noise filter quality in use"
+msgstr "Qualidade do filtro de ruído em uso"
+
+msgid "Estimated latency"
+msgstr "Latência estimada"
+
+msgid "Unknown"
+msgstr "Desconhecida"
+
+msgid "More checks"
+msgstr "Mais verificações"
+
+msgid "When the sound cuts out"
+msgstr "Quando o som falha"
+
+msgid "Watches the sound for five seconds and says what was late"
+msgstr "Observa o som por cinco segundos e diz o que atrasou"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name} está levando mais tempo do que o disponível"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name} não terminou {count} bloco de som a tempo"
+msgstr[1] "{name} não terminou {count} blocos de som a tempo"
+
+msgid "Each block of sound has {period} to be ready, and at its worst this one used {share} of that. It missed {count} block during the test, and a block that arrives late arrives as a gap."
+msgid_plural "Each block of sound has {period} to be ready, and at its worst this one used {share} of that. It missed {count} blocks during the test, and a block that arrives late arrives as a gap."
+msgstr[0] "Cada bloco de som tem {period} para ficar pronto, e no pior momento este usou {share} disso. Ele perdeu {count} bloco durante o teste, e um bloco que chega atrasado chega como uma falha."
+msgstr[1] "Cada bloco de som tem {period} para ficar pronto, e no pior momento este usou {share} disso. Ele perdeu {count} blocos durante o teste, e um bloco que chega atrasado chega como uma falha."
+
+msgid "The connection to {name} is unsteady"
+msgstr "A conexão com {name} está instável"
+
+msgid "Sound arrived late {count} time during the test. Bluetooth shares its band with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural "Sound arrived late {count} times during the test. Bluetooth shares its band with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] "O som chegou atrasado {count} vez durante o teste. O Bluetooth divide a faixa com o Wi-Fi e com fornos de micro-ondas, então a distância e as paredes mudam muito isso."
+msgstr[1] "O som chegou atrasado {count} vezes durante o teste. O Bluetooth divide a faixa com o Wi-Fi e com fornos de micro-ondas, então a distância e as paredes mudam muito isso."
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name} está entregando alguns blocos atrasados"
+
+msgid "The device missed its moment {count} time during the test. Giving it a larger head start costs a little delay and usually stops the clicks."
+msgid_plural "The device missed its moment {count} times during the test. Giving it a larger head start costs a little delay and usually stops the clicks."
+msgstr[0] "O dispositivo perdeu a vez {count} vez durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
+msgstr[1] "O dispositivo perdeu a vez {count} vezes durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
+
+msgid "Nothing was interrupted while we watched"
+msgstr "Nada foi interrompido enquanto observávamos"
+
+msgid "But this computer's sound chip is allowed to power down after {seconds} seconds of quiet, and waking it up costs the start of the next sound. That fits clicks you hear when something begins, and not clicks in the middle."
+msgstr "Mas o chip de som deste computador pode desligar depois de {seconds} segundos de silêncio, e acordá-lo custa o começo do próximo som. Isso combina com estalos ouvidos quando algo começa, não com estalos no meio."
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "O som foi interrompido, e nada aqui diz pelo quê"
+
+msgid "{count} interruption during the test, and no single program or device was behind it. That usually means the whole computer was busy: another program holding the processor, or a disk that stopped answering."
+msgid_plural "{count} interruptions during the test, and no single program or device was behind them. That usually means the whole computer was busy: another program holding the processor, or a disk that stopped answering."
+msgstr[0] "{count} interrupção durante o teste, e nenhum programa ou dispositivo sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
+msgstr[1] "{count} interrupções durante o teste, e nenhum programa ou dispositivo sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
+
+msgid "The sound played without a single interruption"
+msgstr "O som tocou sem nenhuma interrupção"
+
+msgid "Nothing was late during the test. If you hear it happen, run this again while it is happening: a few seconds of the problem is what this needs to see it."
+msgstr "Nada atrasou durante o teste. Se você ouvir a falha, rode o teste de novo enquanto ela acontece: alguns segundos do problema são o que ele precisa para vê-lo."
+
+msgid "Cycles seen"
+msgstr "Ciclos vistos"
+
+msgid "The sound service reported no timings at all during the test"
+msgstr "O serviço de som não informou nenhum tempo durante o teste"
+
+msgid "How long every program below had to be ready"
+msgstr "Quanto tempo cada programa abaixo tinha para ficar pronto"
+
+msgid "It changed while the test ran, so programs below had different amounts"
+msgstr "Mudou durante o teste, então os programas abaixo tiveram tempos diferentes"
+
+msgid "Time available for each block"
+msgstr "Tempo disponível para cada bloco"
+
+msgid "Block size at the end of the test"
+msgstr "Tamanho do bloco no fim do teste"
+
+msgid "Frames per block, and the sampling rate they are played at"
+msgstr "Quadros por bloco, e a taxa de amostragem em que tocam"
+
+msgid "Cycles the sound service itself missed"
+msgstr "Ciclos que o próprio serviço de som perdeu"
+
+msgid "Over {cycles} cycles in {seconds} seconds. Each program below has its own count."
+msgstr "Em {cycles} ciclos em {seconds} segundos. Cada programa abaixo tem a sua própria contagem."
+
+msgid "Busiest the sound got"
+msgstr "O máximo de ocupação do som"
+
+msgid "The share of the available time the whole computer's sound was using"
+msgstr "A parte do tempo disponível que todo o som do computador estava usando"
+
+msgid "Sets the pace for everything else, and was never late"
+msgstr "Dita o ritmo para todo o resto, e nunca atrasou"
+
+msgid "Was late {count} time: the device or the system, not a program"
+msgid_plural "Was late {count} times: the device or the system, not a program"
+msgstr[0] "Atrasou {count} vez: o dispositivo ou o sistema, não um programa"
+msgstr[1] "Atrasou {count} vezes: o dispositivo ou o sistema, não um programa"
+
+msgid "Carried by the pace, and always finished in time"
+msgstr "Segue o ritmo, e sempre terminou a tempo"
+
+msgid "Did not finish in time {count} time"
+msgid_plural "Did not finish in time {count} times"
+msgstr[0] "Não terminou a tempo {count} vez"
+msgstr[1] "Não terminou a tempo {count} vezes"
+
+msgid "Earlier test"
+msgstr "Teste anterior"
+
+msgid "What the test measured"
+msgstr "O que o teste mediu"
+
+msgid "Listening to the sound service…"
+msgstr "Ouvindo o serviço de som…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "Cinco segundos. Toque algo enquanto isso roda, se puder."
+
+msgid "This computer cannot report its sound timings"
+msgstr "Este computador não consegue informar os tempos do som"
+
+msgid "The sound service is not publishing them, so there is nothing to measure: {cause}."
+msgstr "O serviço de som não os publica, então não há o que medir: {cause}."
+
+msgid "Measure again"
+msgstr "Medir de novo"
+
+msgid "Nothing played during the test"
+msgstr "Nada tocou durante o teste"
+
+msgid "The sound service runs no cycles while nothing plays, so there was nothing to time. Play something and measure again."
+msgstr "O serviço de som não roda ciclos enquanto nada toca, então não havia o que cronometrar. Toque algo e meça de novo."
+
+msgid "Where the sound goes"
+msgstr "Por onde o som passa"
+
+msgid "Every path through this computer, from the program to the device"
+msgstr "Cada caminho por este computador, do programa ao dispositivo"
+
+msgid "What you hear"
+msgstr "O que você ouve"
+
+msgid "Sound travels left to right. Anything between the two ends is on the way."
+msgstr "O som vai da esquerda para a direita. O que estiver entre as duas pontas está no caminho."
+
+msgid "What is heard from you"
+msgstr "O que se ouve de você"
+
+msgid "The names the sound server uses"
+msgstr "Os nomes que o servidor de som usa"
+
+msgid "Refresh"
+msgstr "Atualizar"
+
+msgid "The sound server did not answer"
+msgstr "O servidor de som não respondeu"
+
+msgid "There is nothing to draw until it does."
+msgstr "Não há o que mostrar até ele responder."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "{count} coisa está ligada a ele"
+msgstr[1] "{count} coisas estão ligadas a ele"
+
+msgid "Nothing is listening"
+msgstr "Nada está ouvindo"
+
+msgid "Nothing is playing"
+msgstr "Nada está tocando"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Os caminhos aparecem aqui enquanto algo usa o som."
+
+msgid "No output is in use"
+msgstr "Nenhuma saída está em uso"
+
+msgid "Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Output."
+msgstr "Há aparelhos, mas nenhum está escolhido, então um programa que pede as caixas de som não recebe nada. Escolha um em Saída."
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "O som vai para {name}, que não é uma placa de som"
+
+msgid "Whether it plays from there is up to {name}. Where the sound goes shows the whole path."
+msgstr "Se ele toca a partir dali depende de {name}. Por onde o som passa mostra o caminho inteiro."
+
+msgid "{name} is playing and turned up"
+msgstr "{name} está tocando e com volume"
+
+msgid "The output is fine, so the silence is further in: the program's own volume, or its own choice of where to play. Programs has a row for each."
+msgstr "A saída está certa, então o silêncio está mais adiante: no volume do próprio programa ou na escolha dele de onde tocar. Programas tem uma linha para cada um."
+
+msgid "Open Input"
+msgstr "Abrir Entrada"
+
+msgid "This computer has no microphone"
+msgstr "Este computador não tem microfone"
+
+msgid "Nothing is offering to record. A headset microphone needs the headset connected and its card in a mode that records."
+msgstr "Nada se oferece para gravar. O microfone de um headset precisa do headset conectado e da placa dele num modo que grave."
+
+msgid "{card} can record, and the mode it is in does not. Input offers the mode that does."
+msgstr "{card} sabe gravar, e o modo em que está não grava. Entrada oferece o modo que grava."
+
+msgid "No microphone is in use"
+msgstr "Nenhum microfone está em uso"
+
+msgid "Microphones exist, but none is chosen. Choose one in Input."
+msgstr "Há microfones, mas nenhum está escolhido. Escolha um em Entrada."
+
+msgid "{name} is muted"
+msgstr "{name} está no mudo"
+
+msgid "Programs are given this microphone and hear nothing from it. They are not told it is muted, so they show no error either."
+msgstr "Os programas recebem este microfone e não ouvem nada dele. Ninguém avisa que ele está no mudo, então eles também não mostram erro."
+
+msgid "The level of {name} is at 0%"
+msgstr "O nível de {name} está em 0 %"
+
+msgid "Not muted, but turned all the way down. Its slider is in Input."
+msgstr "Não está no mudo, mas está todo abaixado. O controle dele fica em Entrada."
+
+msgid "{name} is listening"
+msgstr "{name} está ouvindo"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr "Se você queria {card}, essa placa está num modo sem microfone."
+
+msgid "The microphone is fine here, so the problem is in the program: many ask for permission the first time, and a browser that was refused once stays refused."
+msgstr "Aqui o microfone está certo, então o problema está no programa: muitos pedem permissão na primeira vez, e um navegador que foi recusado uma vez continua recusado."
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr "Não há nível para estar errado até um ser escolhido."
+
+msgid "This microphone does not say what its own level should be"
+msgstr "Este microfone não diz qual deveria ser o próprio nível"
+
+msgid "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Input if you want to move it by hand."
+msgstr "Sem isso não dá para distinguir um ajuste baixo de um microfone baixo. O nível fica em Entrada, se quiser mexer à mão."
+
+msgid "Set it to what the card was built for"
+msgstr "Pôr no nível para o qual a placa foi feita"
+
+msgid "The microphone's own level is turned well down"
+msgstr "O nível do próprio microfone está bem abaixado"
+
+msgid "It is at {now}% where this card expects {base}%, so everything it picks up arrives faint, and the noise filter has less to work with."
+msgstr "Está em {now} % onde esta placa espera {base} %, então tudo o que ele capta chega fraco, e o filtro de ruído tem menos com que trabalhar."
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "O microfone está amplificado além do que a placa faz sem ruído"
+
+msgid "It is at {now}% where this card expects {base}%. Past that point the extra is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr "Está em {now} % onde esta placa espera {base} %. Além desse ponto o excesso é somado depois, e o que ele soma é chiado e estalo em vez de voz."
+
+msgid "The microphone's level is where this card wants it"
+msgstr "O nível do microfone está onde esta placa quer"
+
+msgid "So a voice that still comes through faint is the microphone itself, how far away it is, or a filter taking volume with the noise."
+msgstr "Então uma voz que ainda chega fraca é o próprio microfone, a distância dele, ou um filtro levando volume junto com o ruído."
+
+msgid "Find out what is interrupting it"
+msgstr "Descobrir o que está interrompendo"
+
+msgid "I cannot hear any sound"
+msgstr "Não ouço som nenhum"
+
+msgid "Sound stops at the first thing in its way, so the order matters: the device, then whether it is muted, then the program's own volume."
+msgstr "O som para na primeira coisa no caminho, então a ordem importa: o aparelho, depois se está no mudo, depois o volume do próprio programa."
+
+msgid "Where the sound comes out"
+msgstr "Por onde o som sai"
+
+msgid "The sound comes out of the wrong place"
+msgstr "O som sai no lugar errado"
+
+msgid "A program remembers where it was last playing, even after that device is gone. Output sets the usual device; Programs sets the exception."
+msgstr "Um programa lembra onde tocou por último, mesmo depois que aquele aparelho saiu. Saída define o aparelho de sempre; Programas define a exceção."
+
+msgid "What each program is playing to"
+msgstr "Para onde cada programa está tocando"
+
+msgid "One program has no sound"
+msgstr "Um programa está sem som"
+
+msgid "Its own volume and its own mute are separate from this computer's. A program that never asked to play anything is not in the list at all, and that is the program's doing rather than the sound server's."
+msgstr "O volume e o mudo dele são separados dos do computador. Um programa que nunca pediu para tocar nada nem aparece na lista, e isso é coisa do programa, não do servidor de som."
+
+msgid "A row for each program"
+msgstr "Uma linha para cada programa"
+
+msgid "My microphone does not work"
+msgstr "Meu microfone não funciona"
+
+msgid "Four things in a row: a microphone exists, one of them is in use, it is not muted, and the program was allowed to use it."
+msgstr "Quatro coisas em sequência: existe um microfone, um deles está em uso, ele não está no mudo, e o programa teve permissão para usá-lo."
+
+msgid "Which microphone, and how loud"
+msgstr "Qual microfone, e com que volume"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "Meu microfone está baixo demais, ou distorce"
+
+msgid "Noise removal takes volume with the noise, and a level pushed well past what the card was built for adds hiss and crackle instead of loudness."
+msgstr "A remoção de ruído leva volume junto com o ruído, e um nível empurrado muito além do que a placa foi feita para dar acrescenta chiado e estalo em vez de volume."
+
+msgid "The microphone's level"
+msgstr "O nível do microfone"
+
+msgid "Bluetooth sound is bad"
+msgstr "O som Bluetooth está ruim"
+
+msgid "Headphones send a much poorer sound while their own microphone is in use, because they cannot do both well at once. Using this computer's microphone for the call keeps the music quality."
+msgstr "Fones mandam um som bem pior enquanto o próprio microfone deles está em uso, porque não conseguem fazer as duas coisas bem ao mesmo tempo. Usar o microfone deste computador na chamada mantém a qualidade da música."
+
+msgid "The headphones' mode, and whether calls switch it"
+msgstr "O modo dos fones, e se as chamadas o trocam"
+
+msgid "The sound cuts out or stutters"
+msgstr "O som corta ou engasga"
+
+msgid "A busy computer delivers sound late, and late sound is a gap. Bluetooth adds interference to the same symptom: a crowded 2.4 GHz band drops packets that arrive as clicks."
+msgstr "Um computador ocupado entrega o som atrasado, e som atrasado é uma falha. O Bluetooth soma interferência ao mesmo sintoma: uma faixa de 2,4 GHz lotada perde pacotes que chegam como estalos."
+
+msgid "HDMI or DisplayPort does not appear"
+msgstr "HDMI ou DisplayPort não aparece"
+
+msgid "A screen offers sound only while it is on and awake, and a card can be in a mode that leaves its digital sockets out. Both make the device vanish from the list rather than fail."
+msgstr "Uma tela só oferece som enquanto está ligada e acordada, e uma placa pode estar num modo que deixa as saídas digitais de fora. As duas coisas fazem o aparelho sumir da lista em vez de falhar."
+
+msgid "Each card and the mode it is in"
+msgstr "Cada placa e o modo em que está"
+
+msgid "The volume is too low even at 100%"
+msgstr "O volume está baixo mesmo em 100 %"
+
+msgid "Some recordings are simply quiet, and some devices are. The volume in Output goes past 100% for those, at the cost of distortion at the top."
+msgstr "Algumas gravações são simplesmente baixas, e alguns aparelhos também. O volume em Saída passa de 100 % para esses casos, ao custo de distorção no topo."
+
+msgid "The volume of the device in use"
+msgstr "O volume do aparelho em uso"
+
+msgid "The sound stopped after suspending"
+msgstr "O som parou depois de suspender"
+
+msgid "The card comes back before the programs holding it notice, and a program can be left playing into a device that is no longer the same one. Choosing the output again is usually enough."
+msgstr "A placa volta antes que os programas que a usam percebam, e um programa pode ficar tocando para um aparelho que já não é o mesmo. Escolher a saída de novo costuma bastar."
+
+msgid "Choose the output again"
+msgstr "Escolher a saída de novo"
+
+msgid "The sound takes a moment to start"
+msgstr "O som demora um instante para começar"
+
+msgid "Devices are allowed to sleep to save power, and waking one costs the beginning of the first sound. Measuring what was late tells whether the device was asleep."
+msgstr "Os aparelhos podem dormir para economizar energia, e acordar um custa o começo do primeiro som. Medir o que atrasou diz se o aparelho estava dormindo."
+
+msgid "What is happening?"
+msgstr "O que está acontecendo?"
+
+msgid "Pick what you are living with. The answer appears right below it."
+msgstr "Escolha o que está acontecendo com você. A resposta aparece logo abaixo."
+
+msgid "Looking at this computer…"
+msgstr "Olhando este computador…"
+
+msgid "Something sounds wrong"
+msgstr "Algo soa errado"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr "Nada sobre o som deste computador pode ser conferido até ele responder."
+
+msgid "Pick what you hear, and see what this computer says about it"
+msgstr "Escolha o que você ouve, e veja o que este computador diz sobre isso"
+
+msgid "Give this device more buffering"
+msgstr "Dar mais folga a este aparelho"
+
+msgid "May reduce interruptions, but adds a little delay."
+msgstr "Pode reduzir as interrupções, mas acrescenta um pouco de atraso."
+
+msgid "Keep this device awake"
+msgstr "Manter este aparelho acordado"
+
+msgid "May avoid a pause when sound starts, but uses more power."
+msgstr "Pode evitar uma pausa quando o som começa, mas gasta mais energia."
+
+msgid "BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the diagnostic report."
+msgstr "O BigSound escreve uma regra para {device} nas suas configurações do WirePlumber e reinicia o WirePlumber para usá-la. O som para por um instante: termine chamadas e gravações antes. Você pode remover a regra aqui ou no relatório de diagnóstico."
+
+msgid "Write and restart"
+msgstr "Escrever e reiniciar"
+
+msgid "BigSound removes its rule for {device} from your WirePlumber settings, then restarts WirePlumber. The sound stops for a moment: finish calls and recordings first."
+msgstr "O BigSound remove a regra dele para {device} das suas configurações do WirePlumber e reinicia o WirePlumber. O som para por um instante: termine chamadas e gravações antes."
+
+msgid "Remove and restart"
+msgstr "Remover e reiniciar"
+
+msgid "Restart WirePlumber?"
+msgstr "Reiniciar o WirePlumber?"
+
+msgid "Could not change the rule"
+msgstr "Não deu para mudar a regra"
+
+msgid "The change is saved and takes effect when WirePlumber next starts: {cause}"
+msgstr "A mudança está salva e vale quando o WirePlumber iniciar de novo: {cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "Regras que o BigSound escreveu"
+
+msgid "WirePlumber applies these to the device each names. Removing one undoes it."
+msgstr "O WirePlumber aplica estas regras ao aparelho que cada uma nomeia. Remover uma desfaz o que ela faz."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "Não deu para ler as regras que o BigSound escreveu"
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "Remove the rule for {device}"
+msgstr "Remover a regra de {device}"
+
+msgid "{device}: {cost}"
+msgstr "{device}: {cost}"
+
+msgid "Checking…"
+msgstr "Conferindo…"
+
+msgid "Undo"
+msgstr "Desfazer"
+
+msgid "Try it"
+msgstr "Experimentar"
+
+msgid "Could not check"
+msgstr "Não deu para conferir"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Não deu para ler o arquivo da regra: {cause}"
+
+msgid "The rule is removed, and WirePlumber restarted."
+msgstr "A regra foi removida, e o WirePlumber reiniciou."
+
+msgid "The rule is written, and WirePlumber restarted. Measure again to compare."
+msgstr "A regra foi escrita, e o WirePlumber reiniciou. Meça de novo para comparar."

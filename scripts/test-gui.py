@@ -906,11 +906,165 @@ def device_format(run, view):
     press('Mais ajustes de Alto-falantes', 'toggle button')
 
 
-def diagnostic_report(shot):
+def app_connections(gui, app):
+    """The app's own connections to the private PipeWire."""
+    dump = json.loads(gui.run(['pw-dump']))
+    return sum(1 for item in dump if item['type'] == 'PipeWire:Interface:Client'
+               and str(item['info']['props'].get('application.process.id')) == str(app.pid))
+
+
+def report_page(title):
+    """Open the report's page `title` from Mais verificações; a row that
+    opens a page offers a screen reader no action, so the pointer does."""
+    click(wait_for(lambda: accessible(title, 'list item'), title))
+    wait_for(lambda: accessible(title, 'label') and accessible('Voltar', 'button'), title)
+
+
+def stutter_page(gui, app):
+    """Quando o som falha: its watch opens a connection of its own while the
+    page is shown, Voltar closes it at once, and a full window says what was
+    late with the evidence under it."""
+    assert app_connections(gui, app) == 1, 'the window alone'
+    report_page('Quando o som falha')
+    wait_for(lambda: app_connections(gui, app) == 2, 'the watch connecting')
+    press('Voltar', 'button')
+    # Well inside the five seconds the watch would otherwise run.
+    left = time.monotonic()
+    wait_for(lambda: app_connections(gui, app) == 1, 'the watch stopping on Voltar')
+    assert time.monotonic() - left < 3, 'the watch outlived its page'
+    report_page('Quando o som falha')
+    wait_for(lambda: accessible('Medir de novo', 'button'), 'a finding', seconds=20)
+    assert accessible('O que o teste mediu', 'label'), 'the evidence under the finding'
+    assert app_connections(gui, app) == 1, 'the watch closes when its window ends'
+    captures = [gui.shot('report-stutter')]
+    press('Voltar', 'button')
+    return captures
+
+
+def paths_page(gui):
+    """Por onde o som passa: the window's own reading in words, a sink
+    with what plays into it and the names the server uses; it opens no
+    connection of its own."""
+    report_page('Por onde o som passa')
+    wait_for(lambda: accessible('O que você ouve', 'label') and accessible('Atualizar', 'button'), 'the paths')
+    assert accessible('Os nomes que o servidor de som usa', 'label'), 'the identifiers'
+    captures = [gui.shot('report-paths')]
+    press('Atualizar', 'button')
+    wait_for(lambda: accessible('O que você ouve', 'label'), 'the paths again')
+    press('Voltar', 'button')
+    return captures
+
+
+def answer_alert(heading, response):
+    """Press `response` in the alert headed `heading`: the report under it
+    has a button of the same name."""
+    node = wait_for(lambda: accessible(heading, 'label'), heading)
+    while node is not None:
+        found = next((button for button in accessibles(response, 'button') if is_inside(button, node)), None)
+        if found:
+            assert found.get_action_iface().do_action(0), response
+            return
+        node = node.get_parent()
+    raise AssertionError(f'no {response} in the alert {heading}')
+
+
+def is_inside(node, ancestor):
+    while node is not None:
+        if node == ancestor:
+            return True
+        node = node.get_parent()
+    return False
+
+
+def rule_offered(gui):
+    """A clean watch on a sound chip that powers down offers to keep the
+    output in use awake: Experimentar asks first, then writes one rule file,
+    Desfazer undoes it, and the summary lists it under Regras que o BigSound
+    escreveu with Remover. The private session has no systemd, so each
+    restart is said to have failed and the file stays as changed."""
+    run = gui.run
+    sink = run(['pactl', 'get-default-sink']).strip()
+    rule = gui.session.config / 'wireplumber/wireplumber.conf.d' / f'52-bigsound-awake-{sink}.conf'
+    restart_failed = 'Não deu para reiniciar o WirePlumber'
+    report_page('Quando o som falha')
+    wait_for(lambda: accessible('Medir de novo', 'button'), 'a finding', seconds=20)
+    if accessible('Nada foi interrompido enquanto observávamos', 'label') is None:
+        print('Rule journey not run: this watch did not end on a sleeping sound chip', flush=True)
+        press('Voltar', 'button')
+        return []
+    assert accessible('Manter este aparelho acordado', 'label'), 'the rule offered'
+    press('Experimentar', 'button')
+    wait_for(lambda: accessible('Reiniciar o WirePlumber?', 'label'), 'the question first')
+    assert not rule.exists(), 'written before the answer'
+    captures = [gui.shot('report-rule-ask')]
+    press('Escrever e reiniciar', 'button')
+    answer_alert(restart_failed, 'Fechar')
+    assert f'node.name = "{sink}"' in rule.read_text(encoding='utf-8'), 'the rule for the output in use'
+    wait_for(lambda: accessible('Desfazer', 'button'), 'the rule in force')
+    captures.append(gui.shot('report-rule-written'))
+    press('Voltar', 'button')
+
+    def remove_button():
+        return next((node for node in accessibles(None, 'button')
+                     if node.get_name().startswith('Remover a regra de ')), None)
+
+    wait_for(lambda: accessible('Regras que o BigSound escreveu', 'label') and remove_button(), 'the rule listed')
+    captures.append(gui.shot('report-rules'))
+    assert remove_button().get_action_iface().do_action(0), 'Remover'
+    press('Remover e reiniciar', 'button')
+    answer_alert(restart_failed, 'Fechar')
+    wait_for(lambda: not rule.exists() and accessible('Regras que o BigSound escreveu', 'label') is None,
+             'the rule removed')
+    return captures
+
+
+def trouble_page(gui, app):
+    """Algo soa errado: the microphone in use muted from outside is said
+    under its symptom with Tirar do mudo, which unmutes it, and the finding
+    follows the window's reading; the page opens no connection of its own."""
+    run = gui.run
+    microphone = run(['pactl', 'get-default-source']).strip()
+
+    def muted():
+        return run(['pactl', 'get-source-mute', microphone]).strip() == 'Mute: yes'
+
+    def unmute_button():
+        return next((node for node in accessibles(None, 'button')
+                     if node.get_name().startswith('Tirar ') and node.get_name().endswith(' do mudo')), None)
+
+    connections = app_connections(gui, app)
+    run(['pactl', 'set-source-mute', microphone, '1'])
+    report_page('Algo soa errado')
+    click(wait_for(lambda: accessible('Meu microfone não funciona', 'list item'), 'the symptom'))
+    wait_for(unmute_button, 'the muted microphone said')
+    captures = [gui.shot('report-trouble-muted')]
+    assert unmute_button().get_action_iface().do_action(0), 'Tirar do mudo'
+    wait_for(lambda: not muted() and unmute_button() is None, 'the microphone unmuted')
+    wait_for(lambda: any(node.get_name().endswith(' está ouvindo') for node in accessibles(None, 'label')),
+             'the finding following the unmute')
+    captures.append(gui.shot('report-trouble'))
+    assert app_connections(gui, app) == connections, 'the page reads the window\'s own graph'
+    press('Voltar', 'button')
+    return captures
+
+
+def trouble_leads_out(gui):
+    """A way out of a symptom opens the window's page and closes the report."""
+    press('Menu principal', 'toggle button')
+    press('Relatório de diagnóstico…', 'button')
+    report_page('Algo soa errado')
+    click(wait_for(lambda: accessible('Meu microfone não funciona', 'list item'), 'the symptom'))
+    click(wait_for(lambda: accessible('Qual microfone, e com que volume', 'list item'), 'the way to Entrada'))
+    wait_for(lambda: accessible('Relatório de diagnóstico', 'label') is None, 'the report closed')
+    wait_for(lambda: accessible('Gravar de', 'label'), 'Entrada shown')
+
+
+def diagnostic_report(gui, app):
     """Relatório de diagnóstico in the main menu: bigsound doctor --json said
     in plain words, its summary counting the problems, a row per point to
-    check, and the doctor's text report behind Ver detalhes técnicos, which
-    Copiar copies."""
+    check, the microphone in use, and the doctor's text report behind Ver
+    detalhes técnicos, which Copiar copies; then each of Mais verificações."""
+    shot = gui.shot
     press('Menu principal', 'toggle button')
     press('Relatório de diagnóstico…', 'button')
 
@@ -944,11 +1098,19 @@ def diagnostic_report(shot):
     assert said == expected, (said, text)
     rows = accessible('Pontos para conferir', 'list')
     assert (rows.get_child_count() if rows and problems else 0) == problems, (problems, text)
+    assert accessible('Qualidade do filtro de ruído escolhida', 'list item'), 'the microphone group'
     captures = [shot('report')]
+    captures += stutter_page(gui, app)
+    connections = app_connections(gui, app)
+    captures += paths_page(gui)
+    assert app_connections(gui, app) == connections, 'the paths read the window\'s own graph'
+    captures += trouble_page(gui, app)
+    captures += rule_offered(gui)
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')
     wait_for(lambda: accessible('Relatório de diagnóstico', 'text', showing=False) is None, 'the report closed')
+    trouble_leads_out(gui)
     return captures
 
 
@@ -1662,7 +1824,7 @@ def main(args):
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
-            captures += diagnostic_report(gui.shot)
+            captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
         except Exception:

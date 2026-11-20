@@ -93,6 +93,8 @@ struct Pages {
     outputs: Rc<Devices>,
     inputs: Rc<Devices>,
     programs: Rc<Programs>,
+    /// A program in a sentence of the other pages reads as its strip.
+    program_name: ProgramName,
 }
 
 impl Pages {
@@ -106,7 +108,6 @@ impl Pages {
         let presets = Presets::new(shown, client);
         let controls = Controls::new(client.clone(), updating.clone());
         let programs = Programs::new(&audio, (client, voice));
-        // A program in a sentence of the other pages reads as its strip.
         let program_name: ProgramName = {
             let programs = Rc::downgrade(&programs);
             Rc::new(move |node| {
@@ -132,6 +133,7 @@ impl Pages {
             presets,
             controls,
             audio,
+            program_name,
         }
     }
 
@@ -612,9 +614,10 @@ fn output_focus_action(
 /// report fixes what it finds through `client`, with the state `shown`.
 fn menu_actions(
     window: &adw::ApplicationWindow,
-    presets: &Rc<Presets>,
+    pages: &Pages,
     (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
 ) -> Vec<gio::SimpleAction> {
+    let presets = &pages.presets;
     let opener = |window: &adw::ApplicationWindow| {
         GtkWindowExt::focus(window).unwrap_or_else(|| window.clone().upcast())
     };
@@ -647,9 +650,10 @@ fn menu_actions(
     // Open while the state cannot be read too, when a diagnosis matters most.
     let report = gio::SimpleAction::new("diagnostic-report", None);
     let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
+    let (audio, program_name) = (Rc::downgrade(&pages.audio), pages.program_name.clone());
     report.connect_activate(move |_, _| {
         if let Some(window) = window_ref.upgrade() {
-            crate::report::open_report(&window, &client, &shown);
+            crate::report::open_report(&window, (&client, &shown), &audio, &program_name);
         }
     });
     window.add_action(&report);
@@ -853,7 +857,7 @@ fn actions(
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
     actions.push(output_focus_action(app, sidebar, &pages.outputs));
-    actions.extend(menu_actions(window, &pages.presets, state));
+    actions.extend(menu_actions(window, pages, state));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
 }

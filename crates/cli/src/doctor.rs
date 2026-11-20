@@ -8,6 +8,7 @@
 
 mod devices;
 mod measurement;
+mod microphone;
 mod mismatches;
 mod processing;
 mod report;
@@ -515,6 +516,7 @@ pub fn run(json: bool) -> ExitCode {
             );
         }
     }
+    microphone::check_microphone(&mut report, dump.as_deref());
     report.finish()
 }
 
