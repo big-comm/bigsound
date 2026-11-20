@@ -97,13 +97,6 @@ pub fn has_capture_consumer(lines: &[&str]) -> bool {
     })
 }
 
-/// Same question, against the live graph.
-#[must_use]
-pub fn chain_has_consumer() -> bool {
-    let dump = link_dump();
-    has_capture_consumer(&dump.lines().collect::<Vec<_>>())
-}
-
 /// Enumerate every real `Audio/Source` node — i.e. hardware mics,
 /// excluding our own virtual nodes and the pw-loopback bridge.
 pub fn list_sources() -> io::Result<Vec<Source>> {
@@ -150,29 +143,6 @@ pub fn set_default_source(node_id: u32) -> io::Result<()> {
     }
     debug!("sources: set default → {node_id}");
     Ok(())
-}
-
-/// Read the current nonnegative volume fraction (1.0 = 100%, 3.0 = 300%).
-/// Returns `None` when `wpctl` fails (node gone, no audio session).
-#[must_use]
-pub fn source_volume(node_id: u32) -> Option<f32> {
-    read_volume_and_mute(node_id).map(|(volume, _muted)| volume)
-}
-
-fn read_volume_and_mute(node_id: u32) -> Option<(f32, bool)> {
-    let output = BigSubprocessSpec::builder()
-        .program("/usr/bin/wpctl")
-        .args(["get-volume", &node_id.to_string()])
-        .stderr(BigSubprocessOutputMode::Null)
-        .allow_list(["/usr/bin/wpctl"])
-        .timeout(std::time::Duration::from_secs(1))
-        .build()
-        .run()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    parse_volume_and_mute(&output.stdout_lossy())
 }
 
 /// Set `node_id`'s volume to `volume` (0.0..=3.0). The manual GUI slider only
@@ -341,30 +311,6 @@ fn parse_default_source(stdout: &str) -> Option<String> {
     Some(after[..end].to_owned())
 }
 
-/// `wpctl get-volume <id>` prints `Volume: 1.00` (optionally followed
-/// by ` [MUTED]`). Extract the floating-point value.
-fn parse_volume(stdout: &str) -> Option<f32> {
-    let after = stdout
-        .trim()
-        .strip_prefix("Volume:")?
-        .split_whitespace()
-        .next()?;
-    let volume: f32 = after.parse().ok()?;
-    (volume.is_finite() && volume >= 0.0).then_some(volume)
-}
-
-fn parse_volume_and_mute(stdout: &str) -> Option<(f32, bool)> {
-    let volume = parse_volume(stdout)?;
-    let mut words = stdout.trim().strip_prefix("Volume:")?.split_whitespace();
-    words.next()?;
-    let muted = match words.next() {
-        None => false,
-        Some("[MUTED]") => true,
-        Some(_) => return None, // An unknown status is not proof of "unmuted".
-    };
-    words.next().is_none().then_some((volume, muted))
-}
-
 /// Convenience wrapper for the UI: read sources + the current default
 /// id in one pass, logging any errors instead of bubbling them up.
 #[must_use]
@@ -439,34 +385,6 @@ fn sources_from_graph(graph: &[serde_json::Value]) -> (Vec<Source>, Option<u32>)
         None
     };
     (sources, default_id)
-}
-
-/// Hear a buffer size before saving it, and give it back when you are done.
-///
-/// PipeWire keeps a live override beside the configured value: `clock.force-quantum` is
-/// obeyed at once, by every stream, with no restart and no file — and it is forgotten when
-/// the session ends. So the way to choose a number that is measured in milliseconds
-/// is to listen to it while a song is playing, rather than to save, restart, judge, and
-/// start again.
-///
-/// `0` releases the override and the configured value takes over again. That is also the
-/// safety net: nothing written down can be wrong, because nothing was written down.
-pub fn preview_quantum(frames: u32) -> bool {
-    BigSubprocessSpec::builder()
-        .program("/usr/bin/pw-metadata")
-        .args([
-            "-n",
-            "settings",
-            "0",
-            "clock.force-quantum",
-            &frames.to_string(),
-        ])
-        .stdout(BigSubprocessOutputMode::Null)
-        .stderr(BigSubprocessOutputMode::Null)
-        .allow_list(["/usr/bin/pw-metadata"])
-        .build()
-        .run()
-        .is_ok_and(|output| output.status.success())
 }
 
 #[cfg(test)]
@@ -552,29 +470,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_volume_extracts_float() {
-        assert!((parse_volume("Volume: 0.75\n").unwrap() - 0.75).abs() < f32::EPSILON);
-        assert!((parse_volume("Volume: 1.00 [MUTED]\n").unwrap() - 1.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn capture_readback_preserves_mute_and_rejects_unknown_status() {
-        assert_eq!(parse_volume_and_mute("Volume: 3.00\n"), Some((3.0, false)));
-        assert_eq!(parse_volume_and_mute("Volume: 0.00\n"), Some((0.0, false)));
-        assert_eq!(
-            parse_volume_and_mute("Volume: 1.00 [MUTED]\n"),
-            Some((1.0, true))
-        );
-        for text in [
-            "Volume: 1.00 unknown",
-            "Volume: 1.00 [MUTED] extra",
-            "Volume: NaN",
-        ] {
-            assert_eq!(parse_volume_and_mute(text), None);
-        }
-    }
-
-    #[test]
     fn volume_rejects_non_finite_values_before_spawning() {
         for volume in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert_eq!(
@@ -582,15 +477,6 @@ mod tests {
                 io::ErrorKind::InvalidInput
             );
         }
-        for text in ["Volume: NaN", "Volume: inf", "Volume: -0.1", "Error: 1.0"] {
-            assert_eq!(parse_volume(text), None);
-        }
-    }
-
-    #[test]
-    fn parse_volume_returns_none_on_garbage() {
-        assert_eq!(parse_volume(""), None);
-        assert_eq!(parse_volume("Volume:"), None);
     }
 
     /// `pw-link -l` with the canceller loaded and nothing recording: the

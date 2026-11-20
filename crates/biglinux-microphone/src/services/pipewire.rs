@@ -15,8 +15,8 @@ pub use cards::recover_capture;
 pub(crate) use live::{graph_snapshot, live_control};
 pub use module::{AGC_UNIT, set_unit_running};
 pub use sources::{
-    Source, chain_has_consumer, has_capture_consumer, link_dump, preview_quantum,
-    set_default_source, set_source_volume, snapshot as snapshot_sources, source_volume,
+    Source, has_capture_consumer, link_dump, set_default_source, set_source_volume,
+    snapshot as snapshot_sources,
 };
 pub use types::{AppStream, StreamDirection};
 
