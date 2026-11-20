@@ -290,7 +290,7 @@ pub(super) fn open(
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Adjust volume"))
         .content_width(520)
-        .content_height(580)
+        .content_height(520)
         .child(&content(&pages))
         .build();
     let calibration = Rc::new(Calibration {
