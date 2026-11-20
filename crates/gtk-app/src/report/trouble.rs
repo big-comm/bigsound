@@ -300,6 +300,7 @@ struct Symptom {
 }
 
 /// The symptoms, in order.
+// shape: declares a view
 fn symptoms() -> Vec<Symptom> {
     let output = || Leads::Window(Doing::View("app.output-view"));
     let input = || Leads::Window(Doing::View("app.input-view"));
