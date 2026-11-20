@@ -51,7 +51,7 @@ pub use paths::{
     APP_DATA_DIR, APP_ID, EQ_BANDS_HZ, GETTEXT_PACKAGE, app_id, app_version, config_dir,
     gettext_package, illustrations_dir, settings_file, xdg_config_home,
 };
-pub use processing::CompressorConfig;
+pub use processing::{CompressorConfig, DeEsserConfig};
 pub use profiles::{Profile, ProfileAudio, ProfilesConfig};
 pub use ui::{UiConfig, WindowConfig};
 
@@ -70,6 +70,7 @@ pub struct AppSettings {
     #[serde(skip)]
     pub gate: GateConfig,
     pub compressor: CompressorConfig,
+    pub deesser: DeEsserConfig,
     /// The graph's high-pass, as [`Self::gate`]: the microphone's stays off.
     #[serde(skip)]
     pub hpf: HpfConfig,

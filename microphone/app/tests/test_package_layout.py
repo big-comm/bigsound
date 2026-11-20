@@ -9,7 +9,7 @@ NAME = 'bigsound'
 BINS = ('biglinux-microphone-cli', 'biglinux-microphone-probe')
 # What package() installs besides the microphone filter.
 OTHER_BUILDS = ('libbig_bass.so', 'libbig_clarity.so', 'libbig_space.so', 'libbig_cross.so',
-                'libbig_eq.so', 'libbig_loud.so', 'bigsound', 'bigsound-app')
+                'libbig_eq.so', 'libbig_loud.so', 'libbig_deesser.so', 'bigsound', 'bigsound-app')
 
 
 def fixture_tree(tmp_path):

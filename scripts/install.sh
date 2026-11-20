@@ -71,7 +71,7 @@ fi
 
 # 3. Plugins, HRTF responses and the WirePlumber script
 install -d -m 755 "$LADSPA_DIR" "$HRIR_DIR" "$WP_CONF_DIR" "$WP_SCRIPT_DIR" "$ENVIRONMENT_DIR"
-for name in bass clarity space cross eq loud; do
+for name in bass clarity space cross eq loud deesser; do
     install -m 755 "$TARGET_DIR/release/libbig_$name.so" "$LADSPA_DIR/big_$name.so"
 done
 install -m 644 "$BIGSOUND_DIR"/data/hrir/*.wav "$BIGSOUND_DIR/data/hrir/NOTICE" \
@@ -82,6 +82,7 @@ sed -e "s|__BIG_BASS_SO_PATH__|$LADSPA_DIR/big_bass.so|g" \
     -e "s|__BIG_CROSS_SO_PATH__|$LADSPA_DIR/big_cross.so|g" \
     -e "s|__BIG_EQ_SO_PATH__|$LADSPA_DIR/big_eq.so|g" \
     -e "s|__BIG_LOUD_SO_PATH__|$LADSPA_DIR/big_loud.so|g" \
+    -e "s|__BIG_DEESSER_SO_PATH__|$LADSPA_DIR/big_deesser.so|g" \
     -e "s|__BIGSOUND_HRIR_DIR__|$HRIR_DIR|g" \
     "$BIGSOUND_DIR/configs/wireplumber/80-bigsound.conf.in" > "$WP_CONF_DIR/80-bigsound.conf"
 install -m 644 "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/processing.lua" \

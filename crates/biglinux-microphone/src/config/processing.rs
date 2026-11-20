@@ -35,3 +35,20 @@ impl CompressorConfig {
         Sc4CompressorControls::from_unit_intensity(self.intensity)
     }
 }
+
+/// The de-esser of the microphone: a switch and a 0.0..=1.0 intensity.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeEsserConfig {
+    pub enabled: bool,
+    pub intensity: f32,
+}
+
+impl Default for DeEsserConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            intensity: 0.5,
+        }
+    }
+}

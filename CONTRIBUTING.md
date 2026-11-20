@@ -42,7 +42,7 @@ O script roda, nesta ordem:
 1. `cargo fmt --check` e `cargo clippy` com `-D warnings`;
 2. os testes de todo o workspace;
 3. a compilação em release;
-4. `scripts/test-ladspa.py`, que carrega os seis plugins pela ABI LADSPA;
+4. `scripts/test-ladspa.py`, que carrega os sete plugins pela ABI LADSPA;
 5. `bigsound-qa`, a cadeia inteira sob carga por 30 s de áudio simulado
    (`BIGSOUND_STRESS_SECONDS` muda a duração);
 6. `bash -n` e ShellCheck nos scripts e na receita do pacote;
@@ -161,8 +161,9 @@ mensagem na janela, atualize a entrada correspondente no `.po`; o
 | `big-cross` | `crates/big-cross` | BigCross, o crossfeed para fones |
 | `big-eq` | `crates/big-eq` | BigEq, o equalizador de seis faixas |
 | `big-loud` | `crates/big-loud` | BigLoud, o compressor e o limitador de true peak |
+| `big-deesser` | `crates/big-deesser` | BigDeEsser, o de-esser do microfone: comprime só a faixa de 5 a 9 kHz, a do chiado do S |
 | `ladspa-wrapper` | `crates/ladspa-wrapper` | A ABI LADSPA comum aos plugins: descritor, portas e pontos de entrada que capturam falhas |
-| `big-*-ladspa` | `crates/big-*-ladspa` | Um plugin LADSPA por módulo (`libbig_*.so`), que o grafo do dispositivo carrega |
+| `big-*-ladspa` | `crates/big-*-ladspa` | Um plugin LADSPA por módulo (`libbig_*.so`), que o grafo do dispositivo ou do microfone carrega |
 | `bigsound-core` | `crates/core` | O estado do BigSound sem serviço: os arquivos em `~/.config/bigsound`, os perfis e presets (com os perfis incluídos em `data/profiles`), os ajustes por dispositivo, os controles e seus valores, cada mudança que a linha de comando e a janela fazem (`change`) e o estado que mostram (`state`), as entradas que vão para os metadados `bigsound-devices`, os modelos de cabeça e a leitura dos arquivos SOFA, com o processo filho confinado que monta um modelo, os arquivos de falha dos plugins, e o **Voz** (`voice`: que fluxos passam pelo filtro e as entradas que dizem isso; `voice_filter`: o filtro do aplicativo de microfone, pelo `biglinux-microphone-cli`, até o filtro ser do BigSound). Só o módulo `sound` fala com o PipeWire, pelo `bigsound-audio`: lê os metadados do BigSound e o nó do dispositivo em uso, e publica o espelho de cada mudança sob a trava. Não fala com o D-Bus ou o GTK; inicia programas só pelo `tool` (com prazo e limite de saída) e o processo filho que monta um modelo de cabeça |
 | `bigsound-cli` | `crates/cli` | O comando `bigsound` e o `bigsound doctor`: mudam o estado sozinhos, pelo `bigsound-core` e pelo `bigsound-audio`, sem serviço, o `bigsound voice` incluído. `bigsound sync` publica os arquivos de novo a cada início do WirePlumber, pela unidade `bigsound-sync.service`; o subcomando interno `notify-faults` manda a notificação de falha dos plugins, pela `bigsound-faults.path` (as unidades ficam em `data/`); o interno `build-head-model` é o processo filho confinado que monta um modelo de cabeça |
 | `bigsound-app` | `crates/gtk-app` | A janela GTK4 e libadwaita, com a tradução: lê e muda o estado pelo `bigsound-core` e pelo `bigsound-audio`, como o comando, o Voz incluído, sem serviço |

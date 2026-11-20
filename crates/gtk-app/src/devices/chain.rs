@@ -1,8 +1,8 @@
 //! The filters of a chain: the noise filter with its quality and
-//! intensity, and the compressor and equalizer in a group of their own. In
-//! one microphone's ⌄ on Entrada they come under a heading that says
-//! whether it follows the microphone app's settings or has its own, and
-//! what its graph does now; any change gives it its own,
+//! intensity, and the compressor, de-esser and equalizer in a group of
+//! their own. In one microphone's ⌄ on Entrada they come under a heading
+//! that says whether it follows the microphone app's settings or has its
+//! own, and what its graph does now; any change gives it its own,
 //! starting from the app's. Entrada's "Filtros de todos os microfones"
 //! shows the app's (see [`super::every_microphone`]). The microphone app renders and
 //! keeps them (see [`bigsound_core::microphone_chains`]).
@@ -11,8 +11,8 @@ use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
 use crate::tr;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DENOISER, EQUALIZER, EQUALIZER_BANDS,
-    EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL,
+    ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DENOISER,
+    EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -46,7 +46,7 @@ pub(super) struct Chain {
     controls: Vec<gtk::Widget>,
     quality: adw::ToggleGroup,
     toggles: Vec<Toggle>,
-    /// The noise filter's, the gate's and the compressor's intensity.
+    /// The noise filter's, the compressor's and the de-esser's intensity.
     amounts: Vec<Rc<Slider>>,
     bands: Vec<Rc<Slider>>,
     /// Whose chain the controls change: the app's, or the microphone's
@@ -128,8 +128,8 @@ impl Heading {
     }
 }
 
-/// The intensities of the noise filter and the compressor, then
-/// the equalizer's bands, each dragging the chain `chain`.
+/// The intensities of the noise filter, the compressor and the de-esser,
+/// then the equalizer's bands, each dragging the chain `chain`.
 fn sliders(chain: &Weak<Chain>) -> (Vec<Rc<Slider>>, Vec<Rc<Slider>>) {
     let slider = |word: &'static str, title: &str| {
         let chain = chain.clone();
@@ -147,6 +147,7 @@ fn sliders(chain: &Weak<Chain>) -> (Vec<Rc<Slider>>, Vec<Rc<Slider>>) {
     let amounts = vec![
         slider(INTENSITY, "Intensity"),
         slider(COMPRESSOR_INTENSITY, "Compressor intensity"),
+        slider(DEESSER_INTENSITY, "De-esser intensity"),
     ];
     let limit = f64::from(EQUALIZER_LIMIT_DB);
     let bands = EQUALIZER_BANDS_HZ
@@ -176,8 +177,8 @@ fn amount_row(slider: &Rc<Slider>) -> adw::PreferencesRow {
     )
 }
 
-/// Mais filtros: the compressor and the equalizer with its bands, behind
-/// one row.
+/// Mais filtros: the compressor, the de-esser and the equalizer with its
+/// bands, behind one row.
 fn more_filters(
     toggles: &[Toggle],
     amounts: &[Rc<Slider>],
@@ -185,7 +186,7 @@ fn more_filters(
 ) -> adw::ExpanderRow {
     let more = adw::ExpanderRow::builder()
         .title(tr("More filters"))
-        .subtitle(tr("Compressor and equalizer"))
+        .subtitle(tr("Compressor, de-esser and equalizer"))
         .build();
     named(&more);
     let switch = |toggle: &Toggle, title: &str, subtitle: &str| {
@@ -197,8 +198,10 @@ fn more_filters(
         "Evens out loud and quiet speech",
     ));
     more.add_row(&amount_row(&amounts[1]));
+    more.add_row(&switch(&toggles[2], "Soften harsh S sounds", "De-esser"));
+    more.add_row(&amount_row(&amounts[2]));
     more.add_row(&switch(
-        &toggles[2],
+        &toggles[3],
         "Equalizer",
         "Raises or lowers each band of the voice",
     ));
@@ -231,7 +234,7 @@ impl Chain {
         owner: Option<Owner>,
     ) -> Rc<Self> {
         Rc::new_cyclic(|chain: &Weak<Chain>| {
-            let toggles: Vec<Toggle> = [DENOISER, COMPRESSOR, EQUALIZER]
+            let toggles: Vec<Toggle> = [DENOISER, COMPRESSOR, DEESSER, EQUALIZER]
                 .into_iter()
                 .map(|word| Toggle {
                     word,
@@ -410,11 +413,20 @@ impl Chain {
             return;
         }
         self.updating.set(true);
-        let on = [view.denoiser, view.compressor, view.mic_equalizer];
+        let on = [
+            view.denoiser,
+            view.compressor,
+            view.deesser,
+            view.mic_equalizer,
+        ];
         for (toggle, on) in self.toggles.iter().zip(on) {
             big_gtk_kit::switch::set_active(&toggle.switch, on);
         }
-        let amounts = [view.mic_intensity, view.compressor_intensity];
+        let amounts = [
+            view.mic_intensity,
+            view.compressor_intensity,
+            view.deesser_intensity,
+        ];
         for (amount, value) in self.amounts.iter().zip(amounts) {
             amount.scale.set_value(f64::from(value));
         }

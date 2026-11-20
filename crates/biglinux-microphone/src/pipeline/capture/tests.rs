@@ -55,7 +55,7 @@ fn renderer_maps_settings_through_loader() {
 /// strength keeps 0.5625 of the noise's loudness (8.3 dB); BigLoud's ratio
 /// 1 + 5 × amount is the old compressor's 2 + 4 × intensity.
 // shape: declares a view
-fn rows() -> [Row; 9] {
+fn rows() -> [Row; 11] {
     [
         (
             "no file: the defaults",
@@ -66,6 +66,8 @@ fn rows() -> [Row; 9] {
                 ("gate:Open Threshold", 0.0),
                 ("hpf:Freq", 5.0),
                 ("eq6:Gain", 0.0),
+                ("deesser:threshold_db", -30.0),
+                ("deesser:ratio", 1.0),
                 ("bigloud:amount", 0.0),
                 ("bigloud:limiter", 1.0),
                 ("bigloud:ceiling_db", -1.0),
@@ -124,6 +126,19 @@ fn rows() -> [Row; 9] {
             ],
             Some("dfn3"),
         ),
+        // The de-esser's slider runs from -20 dBFS at 3:1 to -40 dBFS at 8:1.
+        (
+            "the de-esser alone, at its middle",
+            Some(br#"{"noise_reduction":{"enabled":false},"deesser":{"enabled":true}}"#),
+            &[("deesser:threshold_db", -30.0), ("deesser:ratio", 5.5)],
+            Some("dfn3"),
+        ),
+        (
+            "the de-esser at its strongest, and past it",
+            Some(br#"{"deesser":{"enabled":true,"intensity":3.0}}"#),
+            &[("deesser:threshold_db", -40.0), ("deesser:ratio", 8.0)],
+            Some("dfn3"),
+        ),
         (
             "values past their ranges are held in them",
             Some(
@@ -144,7 +159,9 @@ fn rows() -> [Row; 9] {
         ),
         (
             "the microphone switched off",
-            Some(br#"{"mic_bypass":true,"compressor":{"enabled":true}}"#),
+            Some(
+                br#"{"mic_bypass":true,"compressor":{"enabled":true},"deesser":{"enabled":true}}"#,
+            ),
             &[],
             None,
         ),
@@ -289,7 +306,7 @@ fn writes_bring_mirror_in_line() {
 /// the app's other settings (the master switch, gain safety) around it.
 #[test]
 fn own_chain_renders_as_global() {
-    let rows: [(&str, Value, &[u8]); 4] = [
+    let rows: [(&str, Value, &[u8]); 5] = [
         ("defaults", json!({}), b"{}"),
         (
             "DPDFNet at 40 %",
@@ -302,6 +319,11 @@ fn own_chain_renders_as_global() {
                     "equalizer": { "enabled": true, "bands": [0, 0, 3, 0, 0, 0, 0, 0, 0, -2] } }),
             br#"{"compressor":{"enabled":true,"intensity":0.5},"gain_safety":"unrestricted",
                  "equalizer":{"enabled":true,"bands":[0,0,3,0,0,0,0,0,0,-2]}}"#,
+        ),
+        (
+            "the de-esser at 20 %",
+            json!({ "deesser": { "enabled": true, "intensity": 0.2 } }),
+            br#"{"deesser":{"enabled":true,"intensity":0.2}}"#,
         ),
         (
             "nothing on: no graph",
@@ -470,13 +492,14 @@ fn master_switch_and_each_effect() {
     cascade_mic_off(&mut settings);
     assert!(!mic_chain_wanted(&settings) && !filter_wanted(&settings));
     assert_eq!(settings.echo_cancel.mode, EchoMode::Never);
-    let setters: [(&str, fn(&mut AppSettings)); 3] = [
+    let setters: [(&str, fn(&mut AppSettings)); 4] = [
         ("noise_reduction", |s| s.noise_reduction.enabled = true),
         ("equalizer", |s| {
             s.equalizer.enabled = true;
             s.equalizer.bands[6] = 3.0;
         }),
         ("compressor", |s| s.compressor.enabled = true),
+        ("deesser", |s| s.deesser.enabled = true),
     ];
     for (name, enable) in setters {
         let mut s = settings.clone();

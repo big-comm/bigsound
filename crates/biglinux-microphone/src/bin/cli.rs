@@ -286,18 +286,18 @@ COMMANDS:
                     Change the microphone's own chain, starting from these
                     settings when it has none, and apply. Settings: denoiser,
                     model, mic-intensity, compressor, compressor-intensity,
-                    mic-equalizer, mic-eq-preset, mic-eq-bands, as set
-                    takes them
+                    deesser, deesser-intensity, mic-equalizer, mic-eq-preset,
+                    mic-eq-bands, as set takes them
     microphone reset <key>
                     The microphone follows these settings again
     set <key> <value> [<key> <value>]...
                     Set named settings and apply, all or none. On/off keys: mic,
                     denoiser, output-voices, equalizer. echo
                     takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
-                    silence-gate, compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
+                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
-                    On/off keys: compressor, mic-equalizer.
+                    On/off keys: compressor, deesser, mic-equalizer.
                     mic-eq-preset (mic) and eq-preset (output) take one
                     of the names from the eq-presets command.
                     BigSound's voice filter keeps its own output-model,

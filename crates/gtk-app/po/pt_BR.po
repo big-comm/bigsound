@@ -330,6 +330,9 @@ msgstr "O limitador do microfone falhou: o microfone grava sem proteção."
 msgid "The echo canceller failed: the microphone records without echo cancelling."
 msgstr "O cancelador de eco falhou: o microfone grava sem cancelar o eco."
 
+msgid "The de-esser failed: the microphone records without softening its S sounds."
+msgstr "O de-esser falhou: o microfone grava sem suavizar o chiado do S."
+
 msgid "Noise filter"
 msgstr "Filtro de ruído"
 
@@ -1628,8 +1631,8 @@ msgstr "Tira o ruído em volta da sua voz"
 msgid "More filters"
 msgstr "Mais filtros"
 
-msgid "Compressor and equalizer"
-msgstr "Compressor e equalizador"
+msgid "Compressor, de-esser and equalizer"
+msgstr "Compressor, de-esser e equalizador"
 
 msgid "Compressor"
 msgstr "Compressor"
@@ -1639,6 +1642,15 @@ msgstr "Aproxima a fala forte da fala baixa"
 
 msgid "Compressor intensity"
 msgstr "Intensidade do compressor"
+
+msgid "Soften harsh S sounds"
+msgstr "Suavizar o chiado do S"
+
+msgid "De-esser"
+msgstr "De-esser"
+
+msgid "De-esser intensity"
+msgstr "Intensidade do de-esser"
 
 msgid "Raises or lowers each band of the voice"
 msgstr "Aumenta ou reduz cada faixa da voz"

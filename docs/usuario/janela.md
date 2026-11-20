@@ -387,8 +387,9 @@ quantos têm filtros próprios.
   agora, como "Funcionando: o microfone pode ouvir os alto-falantes" ou
   "Desligado com fones".
 - **Mais filtros** reúne o **Compressor**, que iguala a fala alta e a
-  baixa, com a intensidade dele, e o **Equalizador**, com as **Faixas do
-  equalizador**.
+  baixa, com a intensidade dele; o **Suavizar o chiado do S** (um
+  de-esser), que abaixa só os sons de S e X fortes, com a intensidade
+  dele; e o **Equalizador**, com as **Faixas do equalizador**.
 
 ### O ⌄ de cada microfone
 

@@ -381,7 +381,8 @@ nas saídas. O `processing.lua` age enquanto a chave `microphone` de
 seção `bigsound.capture-graphs` do modelo de ruído escolhido (num microfone
 mono; num estéreo, os dois canais somados, filtrados uma vez e copiados de
 volta), com a cadeia inteira do app do microfone (modelo de ruído,
-equalizador e o BigLoud como compressor e limitador; os dois passa-altas e
+equalizador, o BigDeEsser, que comprime só a faixa de 5 a 9 kHz do chiado
+do S, e o BigLoud como compressor e limitador; os dois passa-altas e
 a porta `noisegate` do próprio PipeWire, que o grafo divide com o filtro
 Voz, ficam abertos no microfone), e depois os controles da entrada
 `capture.<chave>` do microfone, com a chave feita como a das saídas, ou da
@@ -400,10 +401,11 @@ novo. O `bigsound sync` as publica de novo a cada início do WirePlumber. O
 volta; o `bigsound-cli` chega ao renderizador por ele.
 
 Um microfone pode ter a sua própria cadeia: filtro de ruído, modelo,
-intensidade, equalizador e compressor; o cancelamento de eco e a chave
+intensidade, equalizador, compressor e de-esser; o cancelamento de eco e a chave
 geral continuam do app. O `microphone-chains.json` em `~/.config/bigsound`
 guarda, pela chave do microfone, a cadeia inteira de cada um que a tem, nas
-seções do `settings.json` (`noise_reduction`, `compressor` e `equalizer`);
+seções do `settings.json` (`noise_reduction`, `compressor`, `deesser` e
+`equalizer`);
 um microfone sem ela segue o app, e as seções `gate` e `hpf` de um arquivo
 mais antigo são ignoradas. O arquivo é do BigSound (versão, trava, troca atômica), e o
 conteúdo, do app do microfone, que monta uma entrada `capture.<chave>` por

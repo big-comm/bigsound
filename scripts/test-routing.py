@@ -84,7 +84,7 @@ VOICE_DB, NOISE_DB = -28, -45
 
 def write_dropin(config_home, data_home, target, root):
     text = (root / 'configs/wireplumber/80-bigsound.conf.in').read_text()
-    for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud'):
+    for name in ('bass', 'clarity', 'space', 'cross', 'eq', 'loud', 'deesser'):
         text = text.replace('__BIG_' + name.upper() + '_SO_PATH__', str(target / f'libbig_{name}.so'))
     text = text.replace('__BIGSOUND_HRIR_DIR__', str(root / 'data/hrir'))
     dropins = config_home / 'wireplumber/wireplumber.conf.d'

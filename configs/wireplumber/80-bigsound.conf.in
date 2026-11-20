@@ -467,15 +467,18 @@ bigsound.device-caps = {
 # to both. Every graph holds the whole chain, so each setting of the
 # microphone app reaches it as a control and none reloads it:
 #
-#   [mixdown →] hpf_pre → hpf → voice → gate → eq1 … eq10 → bigloud
+#   [mixdown →] hpf_pre → hpf → voice → gate → eq1 … eq10 → deesser → bigloud
 #
 # hpf_pre and hpf are two Butterworth high-passes (24 dB/oct), at 5 Hz
 # while the high-pass is off; voice is the noise model; gate is PipeWire's
 # builtin noisegate, its thresholds at 0 (always open) while the gate is
 # off. Only the Voz filter, which plays these graphs too, sets the
 # high-pass and the gate: a microphone keeps both open. eq1 … eq10 are
-# peaking bands at 0 dB while the equalizer is off; bigloud is BigLoud as the compressor (amount 0 is unity) and the peak
-# limiter of the microphone app's gain safety. The microphone app renders
+# peaking bands at 0 dB while the equalizer is off; deesser is BigDeEsser,
+# which compresses the 5 to 9 kHz band of the "s" alone, at ratio 1 (a
+# bit-exact pass) while the de-esser is off; bigloud is BigLoud as the
+# compressor (amount 0 is unity) and the peak limiter of the microphone
+# app's gain safety. The microphone app renders
 # the controls of what its settings ask (biglinux-microphone's
 # pipeline::capture), and the controls here are what it renders for its
 # defaults, which a microphone plays before it published anything. Each
@@ -529,6 +532,13 @@ bigsound.capture-graphs = {
                     { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
                     { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
                 ]
                 links = [
@@ -545,8 +555,9 @@ bigsound.capture-graphs = {
                     { output = "eq7:Out"         input = "eq8:In" }
                     { output = "eq8:Out"         input = "eq9:In" }
                     { output = "eq9:Out"         input = "eq10:In" }
-                    { output = "eq10:Out"        input = "bigloud:Input_L" }
-                    { output = "eq10:Out"        input = "bigloud:Input_R" }
+                    { output = "eq10:Out"        input = "deesser:Input" }
+                    { output = "deesser:Output"  input = "bigloud:Input_L" }
+                    { output = "deesser:Output"  input = "bigloud:Input_R" }
                 ]
                 inputs  = [ "hpf_pre:In" ]
                 outputs = [ "bigloud:Output_L" ]
@@ -592,6 +603,13 @@ bigsound.capture-graphs = {
                     { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
                     { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
                 ]
                 links = [
@@ -609,8 +627,9 @@ bigsound.capture-graphs = {
                     { output = "eq7:Out"         input = "eq8:In" }
                     { output = "eq8:Out"         input = "eq9:In" }
                     { output = "eq9:Out"         input = "eq10:In" }
-                    { output = "eq10:Out"        input = "bigloud:Input_L" }
-                    { output = "eq10:Out"        input = "bigloud:Input_R" }
+                    { output = "eq10:Out"        input = "deesser:Input" }
+                    { output = "deesser:Output"  input = "bigloud:Input_L" }
+                    { output = "deesser:Output"  input = "bigloud:Input_R" }
                 ]
                 inputs  = [ "mixdown:In 1" "mixdown:In 2" ]
                 outputs = [ "bigloud:Output_L" "bigloud:Output_R" ]
@@ -643,6 +662,13 @@ bigsound.capture-graphs = {
                     { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
                     { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
                 ]
                 links = [
@@ -659,8 +685,9 @@ bigsound.capture-graphs = {
                     { output = "eq7:Out"      input = "eq8:In" }
                     { output = "eq8:Out"      input = "eq9:In" }
                     { output = "eq9:Out"      input = "eq10:In" }
-                    { output = "eq10:Out"     input = "bigloud:Input_L" }
-                    { output = "eq10:Out"     input = "bigloud:Input_R" }
+                    { output = "eq10:Out"     input = "deesser:Input" }
+                    { output = "deesser:Output" input = "bigloud:Input_L" }
+                    { output = "deesser:Output" input = "bigloud:Input_R" }
                 ]
                 inputs  = [ "hpf_pre:In" ]
                 outputs = [ "bigloud:Output_L" ]
@@ -692,6 +719,13 @@ bigsound.capture-graphs = {
                     { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
                     { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
                     { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
                 ]
                 links = [
@@ -709,8 +743,9 @@ bigsound.capture-graphs = {
                     { output = "eq7:Out"      input = "eq8:In" }
                     { output = "eq8:Out"      input = "eq9:In" }
                     { output = "eq9:Out"      input = "eq10:In" }
-                    { output = "eq10:Out"     input = "bigloud:Input_L" }
-                    { output = "eq10:Out"     input = "bigloud:Input_R" }
+                    { output = "eq10:Out"     input = "deesser:Input" }
+                    { output = "deesser:Output" input = "bigloud:Input_L" }
+                    { output = "deesser:Output" input = "bigloud:Input_R" }
                 ]
                 inputs  = [ "mixdown:In 1" "mixdown:In 2" ]
                 outputs = [ "bigloud:Output_L" "bigloud:Output_R" ]

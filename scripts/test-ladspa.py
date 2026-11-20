@@ -83,6 +83,32 @@ def check_limiter(d, handle, connect, activate, run, rate):
         f'loud at {rate}: limiter off changes the audio'
 
 
+def check_deesser(d, handle, connect, activate, run, rate):
+    """BigDeEsser: at ratio 1, its default, the input passes bit-exact; at
+    ratio 4 a full-scale tone at the band's center comes out lower, at the
+    rates whose band lies below Nyquist."""
+    ports = {name: port_index(d, name) for name in ('threshold_db', 'ratio', 'Input', 'Output')}
+    buffers = {name: (C.c_float * 1024)() for name in ports}
+    for name, port in ports.items():
+        connect(handle, port, buffers[name])
+    freq = min(6708.0, rate * 0.45)
+    for ratio in (1.0, 4.0) if rate >= 44100 else (1.0,):
+        buffers['threshold_db'][0], buffers['ratio'][0] = -30.0, ratio
+        activate(handle)
+        peak = 0.0
+        for block in range(48):
+            for j in range(1024):
+                buffers['Input'][j] = math.sin(2 * math.pi * freq * (block * 1024 + j) / rate)
+            sent = list(buffers['Input'])
+            run(handle, 1024)
+            if ratio == 1.0:
+                assert list(buffers['Output']) == sent, f'deesser at {rate}: ratio 1 changes the audio'
+            # The second half, once the band's gain has settled.
+            if block >= 24:
+                peak = max(peak, *(abs(x) for x in buffers['Output']))
+        assert ratio == 1.0 or peak < 0.5, f'deesser at {rate}: ratio 4 peak {peak}'
+
+
 def check_blocks(d, handle, connect, activate, run, name):
     """Disconnected ports, then every block size with a special first sample
     and control value, out of place and in place, after a reset each time.
@@ -132,7 +158,8 @@ def validate(directory):
     cases = 0
     # Each library and the labels it holds, in descriptor order.
     labels = {'bass': ['big_bass'], 'clarity': ['big_clarity'], 'space': ['big_space'],
-              'cross': ['big_cross'], 'eq': ['big_eq', 'big_correction'], 'loud': ['big_loud']}
+              'cross': ['big_cross'], 'eq': ['big_eq', 'big_correction'], 'loud': ['big_loud'],
+              'deesser': ['big_deesser']}
     for library, names in labels.items():
         lib = C.CDLL(str(directory / f'libbig_{library}.so'))
         lib.ladspa_descriptor.restype = C.POINTER(Descriptor)
@@ -163,11 +190,15 @@ def validate_label(descriptor, name):
             cases += check_blocks(d, handle, connect, activate, run, name)
             if name == 'loud':
                 check_limiter(d, handle, connect, activate, run, rate)
+            if name == 'deesser':
+                check_deesser(d, handle, connect, activate, run, rate)
         finally:
             cleanup(handle)
     print(f'{name}: descriptor, rate validation, null ports, controls, reset and in-place OK')
     if name == 'loud':
         print('loud: latency port, release_ms port, ceiling over irregular blocks and limiter off OK')
+    if name == 'deesser':
+        print('deesser: bit-exact at ratio 1, the band lowered at ratio 4 OK')
     return cases
 
 
