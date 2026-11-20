@@ -129,8 +129,8 @@ impl AudioMonitor {
 
     /// Pause / resume capture and FFT. Pausing terminates the owned
     /// pw-cat child instead of blocking its real-time output pipe. Capture
-    /// is recreated when the meter becomes visible again. Used to silence the monitor while
-    /// the spectrum widget is hidden.
+    /// is recreated when the meter becomes visible again, so a hidden meter
+    /// keeps the monitor silent.
     pub fn set_active(&self, on: bool) {
         self.active.store(on, Ordering::Release);
         if let Some(worker) = &self.worker {
@@ -200,98 +200,147 @@ fn run_worker(
     active: Arc<AtomicBool>,
     capture_child: Arc<Mutex<Option<Arc<Mutex<BigSubprocessChild>>>>>,
 ) {
-    let mut capture: Option<Capture> = None;
-    let mut analyzer = Analyzer::new(monitor_config.analyzer.clone());
-    let mut window = Vec::with_capacity(monitor_config.analyzer.fft_size);
-    let mut retry_at = std::time::Instant::now();
-    let mut capture_epoch = 0_u64;
-    while !stop.load(Ordering::Acquire) {
-        if !active.load(Ordering::Acquire) {
-            drop(capture.take());
-            if let Ok(mut slot) = capture_child.lock() {
-                slot.take();
-            }
-            // unpark retains a token if activation/shutdown wins this race.
-            thread::park();
-            continue;
-        }
-        if capture.is_none() {
-            if std::time::Instant::now() < retry_at {
-                thread::park_timeout(retry_at.saturating_duration_since(std::time::Instant::now()));
+    Worker {
+        analyzer: Analyzer::new(monitor_config.analyzer.clone()),
+        window: Vec::with_capacity(monitor_config.analyzer.fft_size),
+        config: monitor_config,
+        tx,
+        stop,
+        active,
+        capture_child,
+        capture: None,
+        retry_at: std::time::Instant::now(),
+        capture_epoch: 0,
+    }
+    .run();
+}
+
+/// What one turn of the worker loop does next.
+enum Step {
+    /// Go round again.
+    Next,
+    /// The listener is gone; end the worker.
+    Stop,
+    /// A capture is open and may be read.
+    Read,
+}
+
+/// The worker thread: the capture it owns and the analysis it runs over it.
+struct Worker {
+    config: MonitorConfig,
+    tx: AsyncSender<Event>,
+    stop: Arc<AtomicBool>,
+    active: Arc<AtomicBool>,
+    capture_child: Arc<Mutex<Option<Arc<Mutex<BigSubprocessChild>>>>>,
+    capture: Option<Capture>,
+    analyzer: Analyzer,
+    window: Vec<f32>,
+    retry_at: std::time::Instant,
+    capture_epoch: u64,
+}
+
+impl Worker {
+    fn run(mut self) {
+        while !self.stop.load(Ordering::Acquire) {
+            if !self.active.load(Ordering::Acquire) {
+                self.release_capture();
+                // unpark retains a token if activation/shutdown wins this race.
+                thread::park();
                 continue;
             }
-            match Capture::spawn(
-                monitor_config.analyzer.sample_rate,
-                monitor_config.analyzer.fft_size,
-                monitor_config.hop_size,
-                &monitor_config.target,
-                monitor_config.latency_ms,
-            ) {
-                Ok(next) => {
-                    capture_epoch = capture_epoch.wrapping_add(1);
-                    if let Ok(mut slot) = capture_child.lock() {
-                        *slot = Some(next.cancellation_handle());
-                    }
-                    capture = Some(next);
-                    if stop.load(Ordering::Acquire) || !active.load(Ordering::Acquire) {
-                        continue;
-                    }
-                }
-                Err(error) => {
-                    if tx
-                        .force_send(Event::Recovering(format!(
-                            "Microphone monitoring unavailable: {error}"
-                        )))
-                        .is_err()
-                    {
-                        break;
-                    }
-                    retry_at = std::time::Instant::now() + Duration::from_secs(2);
-                    continue;
-                }
+            let step = if self.capture.is_none() {
+                self.open_capture()
+            } else {
+                Step::Read
+            };
+            let step = match step {
+                Step::Read => self.analyze_next(),
+                other => other,
+            };
+            if matches!(step, Step::Stop) {
+                break;
             }
         }
-        let Some(current) = capture.as_mut() else {
-            continue;
+        self.release_capture();
+    }
+
+    /// Drop the capture and the handle a shutdown would kill it through.
+    fn release_capture(&mut self) {
+        drop(self.capture.take());
+        if let Ok(mut slot) = self.capture_child.lock() {
+            slot.take();
+        }
+    }
+
+    /// Start a capture once the retry delay has passed.
+    fn open_capture(&mut self) -> Step {
+        if std::time::Instant::now() < self.retry_at {
+            thread::park_timeout(
+                self.retry_at
+                    .saturating_duration_since(std::time::Instant::now()),
+            );
+            return Step::Next;
+        }
+        match Capture::spawn(
+            self.config.analyzer.sample_rate,
+            self.config.analyzer.fft_size,
+            self.config.hop_size,
+            &self.config.target,
+            self.config.latency_ms,
+        ) {
+            Ok(next) => {
+                self.capture_epoch = self.capture_epoch.wrapping_add(1);
+                if let Ok(mut slot) = self.capture_child.lock() {
+                    *slot = Some(next.cancellation_handle());
+                }
+                self.capture = Some(next);
+                if self.stop.load(Ordering::Acquire) || !self.active.load(Ordering::Acquire) {
+                    return Step::Next;
+                }
+                Step::Read
+            }
+            Err(error) => self.recover(format!("Microphone monitoring unavailable: {error}")),
+        }
+    }
+
+    /// Tell the listener why there is no audio and retry in two seconds.
+    fn recover(&mut self, message: String) -> Step {
+        if self.tx.force_send(Event::Recovering(message)).is_err() {
+            return Step::Stop;
+        }
+        self.retry_at = std::time::Instant::now() + Duration::from_secs(2);
+        Step::Next
+    }
+
+    /// Read the capture and send a frame once a whole window has arrived.
+    fn analyze_next(&mut self) -> Step {
+        let Some(current) = self.capture.as_mut() else {
+            return Step::Next;
         };
         if let Err(error) = current.pump() {
-            drop(capture.take());
-            if let Ok(mut slot) = capture_child.lock() {
-                slot.take();
+            self.release_capture();
+            if self.active.load(Ordering::Acquire) && !self.stop.load(Ordering::Acquire) {
+                return self.recover(format!("Microphone monitoring interrupted: {error}"));
             }
-            if active.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
-                if tx
-                    .force_send(Event::Recovering(format!(
-                        "Microphone monitoring interrupted: {error}"
-                    )))
-                    .is_err()
-                {
-                    break;
-                }
-                retry_at = std::time::Instant::now() + Duration::from_secs(2);
-            }
-            continue;
+            return Step::Next;
         }
         if !current.ready() {
-            continue;
+            return Step::Next;
         }
-        current.copy_window_into(&mut window);
-        let mut frame = analyzer.analyze_samples(&window);
+        current.copy_window_into(&mut self.window);
+        let mut frame = self.analyzer.analyze_samples(&self.window);
         frame.captured_at = current.captured_at;
-        frame.capture_epoch = capture_epoch;
-        if monitor_config.hop_levels {
+        frame.capture_epoch = self.capture_epoch;
+        if self.config.hop_levels {
             frame.rms_db = current.rms_db;
             frame.peak_db = current.peak_db;
         }
         // Latest-value delivery: after a slow UI frame, show the present,
         // not a queue of obsolete microphone levels.
-        if tx.force_send(Event::Frame(frame)).is_err() {
-            break;
+        if self.tx.force_send(Event::Frame(frame)).is_err() {
+            return Step::Stop;
         }
-    }
-    drop(capture);
-    if let Ok(mut slot) = capture_child.lock() {
-        slot.take();
+        Step::Next
     }
 }
 
@@ -317,7 +366,7 @@ mod tests {
 
     #[test]
     #[cfg_attr(miri, ignore)]
-    fn dropping_monitor_never_joins_a_blocked_worker_on_the_calling_thread() {
+    fn drop_never_joins_blocked_worker() {
         let (events_tx, events_rx) = async_channel::bounded::<Event>(1);
         let capture_child = crate::subprocess::BigSubprocessSpec::builder()
             .program("sleep")
@@ -349,22 +398,7 @@ mod tests {
         let returned_without_worker = drop_returned_rx
             .recv_timeout(Duration::from_millis(250))
             .is_ok();
-        let child_deadline = std::time::Instant::now() + Duration::from_secs(1);
-        let capture_was_killed = loop {
-            if capture_observer
-                .lock()
-                .unwrap()
-                .try_wait()
-                .expect("poll contract capture child")
-                .is_some()
-            {
-                break true;
-            }
-            if std::time::Instant::now() >= child_deadline {
-                break false;
-            }
-            thread::sleep(Duration::from_millis(5));
-        };
+        let capture_was_killed = exits_within(&capture_observer, Duration::from_secs(1));
         let _ = release_tx.send(());
         worker_done_rx
             .recv_timeout(Duration::from_secs(1))
@@ -374,5 +408,24 @@ mod tests {
 
         assert!(returned_without_worker);
         assert!(capture_was_killed);
+    }
+
+    fn exits_within(child: &Mutex<BigSubprocessChild>, timeout: Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            if child
+                .lock()
+                .unwrap()
+                .try_wait()
+                .expect("poll contract capture child")
+                .is_some()
+            {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }
