@@ -374,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn set_refuses_bad_keys_and_past_limit() {
+    fn set_refuses_bad_key_past_limit() {
         let mut chains = MicrophoneChains::default();
         assert!(matches!(
             chains.set("a\nb", Chain::new()),

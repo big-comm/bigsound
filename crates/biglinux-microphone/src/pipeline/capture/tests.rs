@@ -385,7 +385,7 @@ fn controls(text: &str) -> BTreeMap<String, f64> {
 /// so it stops over-suppressing double-talk; alone it keeps the quiet-pauses
 /// value, -10 dB with the voice gate on and -4 dB at the deepest silence.
 #[test]
-fn snr_gate_is_gentler_after_the_canceller() {
+fn canceller_softens_snr_gate() {
     for (voice_gate, depth, alone) in [(true, 0, -10.0), (false, 100, -4.0)] {
         let mut settings = AppSettings::default();
         settings.noise_reduction.voice_gate = voice_gate;

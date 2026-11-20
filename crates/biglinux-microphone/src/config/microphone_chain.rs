@@ -131,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_refuses_wrong_types_and_fills_missing() {
+    fn parse_refuses_mistyped_fills_missing() {
         let chain = |value: serde_json::Value| value.as_object().unwrap().clone();
         assert!(MicrophoneChain::parse(&chain(json!({ "gate": { "enabled": "yes" } }))).is_err());
         let partial =

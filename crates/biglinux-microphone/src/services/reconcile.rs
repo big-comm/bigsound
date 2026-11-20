@@ -319,7 +319,7 @@ mod tests {
     /// something through the voice filter) and `output_running` from what
     /// BigSound's script tells in `cleaning`.
     #[test]
-    fn status_reports_what_the_voice_filter_tells() {
+    fn status_reports_voice_filter_cleaning() {
         let settings = AppSettings::default();
         let graph = graph_with(None);
         let status = |cleaning: Option<Value>| {

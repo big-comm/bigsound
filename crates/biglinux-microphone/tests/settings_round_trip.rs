@@ -148,7 +148,7 @@ fn legacy_disabled_echo_remains_explicitly_off_without_rewriting_the_file() {
 /// Fields older releases wrote, the per-program list and the switch
 /// BigSound turned the sink on with, load without the rest of the section.
 #[test]
-fn legacy_output_fields_keep_valid_output_settings() {
+fn legacy_output_fields_still_load() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
     let bytes = br#"{"output_filter":{"requested":true,"routed_apps":["Fixture"],"channel_mode":"stereo"}}"#;
