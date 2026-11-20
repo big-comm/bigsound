@@ -278,7 +278,9 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             }
         }),
         Command::ChainDefault(key) => microphone_chains::reset(&key),
-        Command::LevelRange(microphone, range) => microphone_leveling::set_range(&microphone, range),
+        Command::LevelRange(microphone, range) => {
+            microphone_leveling::set_range(&microphone, range)
+        }
     }
 }
 

@@ -67,6 +67,9 @@ fn apply_row() -> (gtk::ListBoxRow, gtk::Button) {
         .visible(false)
         .child(&apply)
         .build();
+    row.update_property(&[gtk::accessible::Property::Label(
+        &apply.label().unwrap_or_default(),
+    )]);
     (row, apply)
 }
 
@@ -237,7 +240,9 @@ impl Leveling {
         self.follow.set_sensitive(usable);
         self.follow_row.set_subtitle(&match leveling.range {
             Some(range) => follows(range, in_use),
-            None if leveling.calibrated => tr("Moves the volume with your voice, between two limits"),
+            None if leveling.calibrated => {
+                tr("Moves the volume with your voice, between two limits")
+            }
             None => tr("Adjust the volume first"),
         });
     }
