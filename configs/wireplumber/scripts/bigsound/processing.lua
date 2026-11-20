@@ -205,9 +205,15 @@
 
 log = Log.open_topic ("s-bigsound")
 
--- An order of its own, so the graphs of node.filter-graph.rules, numbered
--- from 0, never replace it.
-local GRAPH_KEY = "audioconvert.filter-graph.100"
+-- PipeWire keeps a converter's graphs in a table of 9 indexed by order,
+-- 0 to 8, and runs the highest order first; node.filter-graph.rules number
+-- theirs from 0, so the two top orders are this graph's and, above it,
+-- multi-output.lua's delay.
+local GRAPH_KEY = "audioconvert.filter-graph.7"
+-- Where earlier BigSound releases loaded this graph. A PipeWire with that
+-- table writes past its end at this order, so it is cleared only in the
+-- PipeWire such a release ran with (see `legacy_graph`).
+local LEGACY_GRAPH_KEY = "audioconvert.filter-graph.100"
 local METADATA = "bigsound"
 local ENTRY = "device."
 local ANSWER = "output."
@@ -308,7 +314,14 @@ local starts = {}
 -- WirePlumber, always count.
 local pipewire = State ("bigsound-pipewire")
 local cookie = tostring (Core.get_info ().cookie)
-local same_pipewire = pipewire:load ().cookie == cookie
+local last_run = pipewire:load ()
+local same_pipewire = last_run.cookie == cookie
+-- A run in this PipeWire that saved no graph key loaded at
+-- LEGACY_GRAPH_KEY, and multi-output.lua its delay at LEGACY_SLOT; a
+-- converter WirePlumber did not create outlives it holding them. The state's
+-- `legacy` tells multi-output.lua too, until PipeWire starts again, and every
+-- run takes them out of each node when it first handles it.
+local legacy_graph = same_pipewire and (last_run.graph ~= GRAPH_KEY or last_run.legacy == "true")
 for label, count in pairs (canary:load ()) do
   if label == GTCRN or label == VOICE_CANARY or not same_pipewire then
     starts [label] = count
@@ -316,8 +329,9 @@ for label, count in pairs (canary:load ()) do
 end
 if same_pipewire then
   canary:save (starts)
-else
-  pipewire:save ({ cookie = cookie })
+end
+if not same_pipewire or last_run.graph ~= GRAPH_KEY then
+  pipewire:save ({ cookie = cookie, graph = GRAPH_KEY, legacy = legacy_graph and "true" or nil })
 end
 -- labels whose start this run counted
 local armed = {}
@@ -765,6 +779,10 @@ local function hold (key, id, text, params)
   local node = nodes [key]
   if unseen [key] then
     unseen [key] = nil
+    if legacy_graph then
+      log:info (node.proxy, "taking out a graph left at " .. LEGACY_GRAPH_KEY)
+      set_props (node.proxy, { LEGACY_GRAPH_KEY, Pod.None () })
+    end
     if id == nil then
       log:info (node.proxy, "taking out any graph left in the converter")
       set_graph (node.proxy, Pod.None ())

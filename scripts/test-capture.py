@@ -35,8 +35,8 @@ wait_for = routing.wait_for
 
 RATE = 48000
 QUANTUM = 1024
-# A graph slot of its own: processing.lua's is audioconvert.filter-graph.100,
-# which it takes out of an output it sees while processing is off.
+# A graph slot of its own: processing.lua takes routing.CHAIN_GRAPH out of an
+# output it sees while processing is off.
 TEST_GRAPH = 'audioconvert.filter-graph.1'
 OUTPUT = 'alsa_output.qa-null'
 TONE_SOURCE = 'alsa_input.qa-tone'

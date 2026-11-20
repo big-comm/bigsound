@@ -225,7 +225,7 @@ mod tests {
                           {"index":3,"direction":"Input","device":1,"name":"[In] Mic"}]}}},
       {"id":50,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.card",
        "media.class":"Audio/Sink","device.api":"alsa","device.id":40,"card.profile.device":0},
-       "params":{"Props":[{"volume":1.0,"params":["audioconvert.filter-graph.100","{ nodes }"]},
+       "params":{"Props":[{"volume":1.0,"params":["audioconvert.filter-graph.7","{ nodes }"]},
          {"params":["bigbass_l:mix",0.25,"bigbass_l:cut_dry_lows",true,"hrtf_l:Gain 1",0.561798]}]}}},
       {"id":51,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.usb",
        "media.class":"Audio/Sink","device.api":"alsa"},
