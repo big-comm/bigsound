@@ -11,13 +11,9 @@
 //!
 //! - [`subprocess`]: argv-form subprocess specs with timeout, capture,
 //!   redaction, allow-list, and a spawn-handle for long-running children.
-//! - [`storage`]: atomic JSON persistence (temp + rename) and a versioned
-//!   forward-migration envelope.
-//!
-//! `big-app-kit` re-exports these modules unchanged, so existing
-//! `big_app_kit::{subprocess, storage}` paths keep working.
+//! - [`storage`]: atomic file replacement (temp + fsync + rename).
 
-/// Atomic JSON persistence helpers.
+/// Atomic file replacement.
 pub mod storage;
 /// Safe subprocess argv specs and spawn handles.
 pub mod subprocess;
