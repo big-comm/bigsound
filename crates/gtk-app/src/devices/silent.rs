@@ -1,6 +1,6 @@
 //! Cards that give no sound in this direction, or poor sound, and the
 //! profile that would: the rows of "Placas a conferir" above the devices of
-//! Saída and Entrada.
+//! Saídas de som and Entrada.
 //!
 //! A card does one job at a time, its profile, and the profile decides
 //! which outputs and inputs it publishes. These rows read the cause from
@@ -25,7 +25,7 @@ pub(crate) enum Cause {
     /// Its profile gives only the other direction: an output-only profile
     /// seen from Entrada, a Bluetooth high-fidelity profile among them.
     OtherDirection,
-    /// A Bluetooth card in its call profile, seen from Saída: it plays in
+    /// A Bluetooth card in its call profile, seen from Saídas de som: it plays in
     /// call quality while a profile the card ranks higher plays better.
     CallQuality,
     /// A Bluetooth card playing music, seen from Entrada: its microphone is
@@ -132,7 +132,7 @@ pub(crate) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
     found
 }
 
-/// What the row says about `silent` in Saída (`output`) or Entrada, in
+/// What the row says about `silent` in Saídas de som (`output`) or Entrada, in
 /// plain words: the profile's name is the button's.
 pub(super) fn cause_text(silent: &Silent, output: bool) -> String {
     match (silent.cause, output) {

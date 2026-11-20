@@ -8,15 +8,16 @@ use crate::cards::Cards;
 use crate::client::{Client, Ui};
 use crate::controls::Controls;
 use crate::devices::Devices;
+use crate::hero::Hero;
 use crate::home::Home;
 use crate::presets::{self, Presets};
 use crate::processing::Processing;
 use crate::programs::Programs;
-use crate::running::Running;
-use crate::silence::ProgramName;
+use crate::running::Fault;
+use crate::silence::{self, ProgramName};
 use crate::voice::VoiceLink;
-use crate::{about_dialog, n, naming, targets, tr, APP_ID};
-use bigsound_audio::NodeKind;
+use crate::{about_dialog, n, naming, tr, APP_ID};
+use bigsound_audio::{Graph, NodeKind};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -27,23 +28,27 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 /// The sidebar's pages, in order: the content stack's name, the title and the
-/// icon. The processing icon is the first of `targets::EQUALIZER_ICONS` the
-/// theme has.
-const PAGES: [(&str, &str, Option<&str>); 6] = [
-    ("home", n("Home"), Some(HOME_ICON)),
-    ("processing", n("Sound quality"), None),
-    ("programs", n("Programs"), Some("view-app-grid-symbolic")),
-    ("output", n("Output"), Some("audio-speakers-symbolic")),
-    ("input", n("Input"), Some("audio-input-microphone-symbolic")),
-    ("cards", n("Sound cards"), Some("audio-card-symbolic")),
+/// icon.
+const PAGES: [(&str, &str, &str); 5] = [
+    ("home", n("Home"), HOME_ICON),
+    ("listen", n("Listen"), LISTEN_ICON),
+    ("input", n("Input"), "audio-input-microphone-symbolic"),
+    ("programs", n("Programs"), "view-app-grid-symbolic"),
+    ("cards", n("Sound cards"), "audio-card-symbolic"),
 ];
 const HOME_PAGE: u32 = 0;
-const PROCESSING_PAGE: u32 = 1;
-const PROGRAMS_PAGE: u32 = 2;
-const OUTPUT_PAGE: u32 = 3;
-const INPUT_PAGE: u32 = 4;
-const CARDS_PAGE: u32 = 5;
+const LISTEN_PAGE: u32 = 1;
+const INPUT_PAGE: u32 = 2;
+const PROGRAMS_PAGE: u32 = 3;
+const CARDS_PAGE: u32 = 4;
 const HOME_ICON: &str = "go-home-symbolic";
+const LISTEN_ICON: &str = "audio-speakers-symbolic";
+/// Ouvir's subpages, by their navigation tags, from the page itself.
+const LISTEN: &[&str] = &["listen"];
+const KIND: &[&str] = &["listen", "kind"];
+const ADVANCED: &[&str] = &["listen", "taste", "advanced"];
+const EQUALIZER: &[&str] = &["listen", "taste", "advanced", "equalizer"];
+const OUTPUTS: &[&str] = &["listen", "taste", "outputs"];
 /// The icon of a sidebar item whose page shows a fault.
 const FAULT_ICON: &str = "dialog-error-symbolic";
 
@@ -100,6 +105,8 @@ struct Pages {
     advanced: Rc<Advanced>,
     equalizer: Rc<Equalizer>,
     audio: Rc<Audio>,
+    /// Ouvir's first card.
+    hero: Rc<Hero>,
     outputs: Rc<Devices>,
     inputs: Rc<Devices>,
     programs: Rc<Programs>,
@@ -129,13 +136,8 @@ impl Pages {
             })
         };
         Pages {
-            processing: Processing::new(
-                &controls,
-                &presets,
-                (shown, &audio, &program_name),
-                client,
-                updating,
-            ),
+            processing: Processing::new(&controls, &presets, shown, client, updating),
+            hero: Hero::new(&audio, client, &program_name),
             advanced: Rc::new(Advanced::new(&controls, &presets, client, updating)),
             equalizer: Equalizer::new(&controls, client),
             outputs: Devices::new(NodeKind::Sink, (&audio, &program_name), client),
@@ -149,15 +151,38 @@ impl Pages {
         }
     }
 
-    /// Qualidade do som and its subpages; entering a subpage puts the focus
-    /// on the way back.
+    /// Ouvir: its first card, the questions about the device in use,
+    /// Melhorar o som and Som envolvente, and the way to Ajustar ao meu
+    /// gosto.
+    fn listen_page(&self) -> gtk::ScrolledWindow {
+        crate::home::scrolled_column(&[
+            self.hero.root.upcast_ref(),
+            self.processing.prompts.upcast_ref(),
+            self.processing.cards.upcast_ref(),
+            self.processing.taste_row.upcast_ref(),
+        ])
+    }
+
+    /// Ouvir and its subpages; entering a subpage puts the focus on the way
+    /// back.
     fn navigation(&self) -> adw::NavigationView {
         let navigation = adw::NavigationView::new();
+        let banner = Some(&self.processing.banner);
         for (tag, title, view) in [
             (
-                "processing",
-                tr("Sound quality"),
-                content_view(&self.processing.page, Some(&self.processing.banner), true),
+                "listen",
+                tr("Listen"),
+                content_view(&self.listen_page(), banner, true),
+            ),
+            (
+                "kind",
+                tr("Type of sound"),
+                content_view(&self.processing.kind_page, None, true),
+            ),
+            (
+                "taste",
+                tr("Adjust to my taste"),
+                content_view(&self.processing.taste_page, None, true),
             ),
             (
                 "advanced",
@@ -168,6 +193,11 @@ impl Pages {
                 "equalizer",
                 tr("Equalizer"),
                 content_view(&self.equalizer.page, None, true),
+            ),
+            (
+                "outputs",
+                tr("Sound outputs"),
+                content_view(&self.outputs.page, None, true),
             ),
         ] {
             navigation.add(&adw::NavigationPage::with_tag(&view, &title, tag));
@@ -184,20 +214,25 @@ impl Pages {
     }
 
     /// Placas de som, whose link to a screen's formats opens the card's
-    /// output in Saída.
-    fn cards(&self, sidebar: &adw::Sidebar) -> Rc<Cards> {
-        let (sidebar, outputs, audio) = (
+    /// output in Saídas de som.
+    fn cards(&self, sidebar: &adw::Sidebar, navigation: &adw::NavigationView) -> Rc<Cards> {
+        let (sidebar, navigation, outputs, audio) = (
             sidebar.downgrade(),
+            navigation.downgrade(),
             Rc::downgrade(&self.outputs),
             Rc::downgrade(&self.audio),
         );
         Cards::new(&self.audio, move |card| {
-            let (Some(sidebar), Some(outputs), Some(audio)) =
-                (sidebar.upgrade(), outputs.upgrade(), audio.upgrade())
-            else {
+            let (Some(sidebar), Some(navigation), Some(outputs), Some(audio)) = (
+                sidebar.upgrade(),
+                navigation.upgrade(),
+                outputs.upgrade(),
+                audio.upgrade(),
+            ) else {
                 return;
             };
-            sidebar.set_selected(OUTPUT_PAGE);
+            sidebar.set_selected(LISTEN_PAGE);
+            navigation.replace_with_tags(OUTPUTS);
             let graph = audio.graph();
             if let Some(graph) = graph.as_ref() {
                 outputs.open(card, graph);
@@ -214,14 +249,10 @@ impl Pages {
             &content_view(&self.home.page, None, false),
             stack_name(HOME_PAGE),
         );
-        content.add_named(navigation, stack_name(PROCESSING_PAGE));
+        content.add_named(navigation, stack_name(LISTEN_PAGE));
         content.add_named(
             &content_view(&self.programs.page, Some(&self.programs.banner), true),
             stack_name(PROGRAMS_PAGE),
-        );
-        content.add_named(
-            &content_view(&self.outputs.page, None, true),
-            stack_name(OUTPUT_PAGE),
         );
         content.add_named(
             &content_view(&self.inputs.page, None, true),
@@ -236,54 +267,69 @@ impl Pages {
 
     /// The levels of the strips on the page in view, and of nothing while
     /// the window is hidden or minimized: a meter taps the device it reads.
-    fn meters(&self, window: &adw::ApplicationWindow, sidebar: &adw::Sidebar) -> Rc<dyn Fn()> {
-        let (window, sidebar, audio) = (
+    /// Ouvir's first card meters the output in use with its spectrum, and
+    /// Saídas de som each output something plays into.
+    fn meters(
+        &self,
+        window: &adw::ApplicationWindow,
+        (sidebar, navigation): (&adw::Sidebar, &adw::NavigationView),
+    ) -> Rc<dyn Fn()> {
+        let (window, sidebar, navigation, audio) = (
             window.downgrade(),
             sidebar.downgrade(),
+            navigation.downgrade(),
             Rc::downgrade(&self.audio),
         );
-        let (outputs, inputs, programs, home) = (
+        let (hero, outputs, inputs, programs, home) = (
+            self.hero.clone(),
             self.outputs.clone(),
             self.inputs.clone(),
             self.programs.clone(),
             self.home.clone(),
         );
         Rc::new(move || {
-            let (Some(window), Some(sidebar), Some(audio)) =
-                (window.upgrade(), sidebar.upgrade(), audio.upgrade())
-            else {
+            let (Some(window), Some(sidebar), Some(navigation), Some(audio)) = (
+                window.upgrade(),
+                sidebar.upgrade(),
+                navigation.upgrade(),
+                audio.upgrade(),
+            ) else {
                 return;
             };
             let seen = window.is_visible() && !minimized(&window);
-            let page = sidebar.selected();
-            let shown = match page {
-                OUTPUT_PAGE => Some(&outputs),
-                INPUT_PAGE => Some(&inputs),
-                _ => None,
-            }
-            .filter(|_| seen);
-            let on_programs = seen && page == PROGRAMS_PAGE;
-            let on_home = seen && page == HOME_PAGE;
-            let nodes = match (shown, audio.graph().as_ref()) {
-                (Some(page), Some(graph)) => page.metered(graph),
-                (None, Some(graph)) if on_programs => programs.metered(graph),
-                (None, Some(graph)) if on_home => home.metered(graph),
-                _ => Vec::new(),
+            let page = seen.then(|| sidebar.selected());
+            let subpage = navigation.visible_page_tag();
+            let on = |tag: &str| page == Some(LISTEN_PAGE) && subpage.as_deref() == Some(tag);
+            let graph = audio.graph();
+            let listened = graph
+                .as_ref()
+                .filter(|_| on("listen"))
+                .and_then(|graph| hero.metered(graph));
+            let nodes = match (page, graph.as_ref()) {
+                (Some(INPUT_PAGE), Some(graph)) => inputs.metered(graph),
+                (Some(PROGRAMS_PAGE), Some(graph)) => programs.metered(graph),
+                (Some(HOME_PAGE), Some(graph)) => home.metered(graph),
+                (Some(LISTEN_PAGE), Some(graph)) if on("outputs") => outputs.metered(graph),
+                _ => listened.map(|node| (node, true)).into_iter().collect(),
             };
-            for page in [&outputs, &inputs] {
-                let metered = shown.is_some_and(|shown| Rc::ptr_eq(shown, page));
-                page.silence_except(if metered { &nodes } else { &[] });
-            }
-            programs.silence_except(if on_programs { &nodes } else { &[] });
-            home.silence_except(if on_home { &nodes } else { &[] });
-            programs.follow_players(on_programs);
+            drop(graph);
+            let only = |shown: bool| if shown { &nodes[..] } else { &[] };
+            hero.meter(listened);
+            outputs.silence_except(only(on("outputs")));
+            inputs.silence_except(only(page == Some(INPUT_PAGE)));
+            programs.silence_except(only(page == Some(PROGRAMS_PAGE)));
+            home.silence_except(only(page == Some(HOME_PAGE)));
+            programs.follow_players(page == Some(PROGRAMS_PAGE));
             audio.watch(nodes);
+            audio.watch_spectrum(listened);
         })
     }
 
-    /// The sound arriving at a node reaches the page in view.
+    /// The sound arriving at a node, and the spectrum of Ouvir's output,
+    /// reach the page in view.
     fn follow_levels(&self, sidebar: &adw::Sidebar) {
-        let (outputs, inputs, programs, home, sidebar) = (
+        let (hero, outputs, inputs, programs, home, sidebar) = (
+            self.hero.clone(),
             self.outputs.clone(),
             self.inputs.clone(),
             self.programs.clone(),
@@ -293,12 +339,18 @@ impl Pages {
         self.audio.connect_level(
             move |node, peak| match sidebar.upgrade().map(|s| s.selected()) {
                 Some(HOME_PAGE) => home.level(node, peak),
-                Some(OUTPUT_PAGE) => outputs.level(node, peak),
+                Some(LISTEN_PAGE) => {
+                    hero.level(node, peak);
+                    outputs.level(node, peak);
+                }
                 Some(INPUT_PAGE) => inputs.level(node, peak),
                 Some(PROGRAMS_PAGE) => programs.level(node, peak),
                 _ => {}
             },
         );
+        let hero = self.hero.clone();
+        self.audio
+            .connect_spectrum(move |node, bands| hero.spectrum(node, bands));
     }
 
     /// Each reading of the graph reaches the mixer pages and the sidebar's
@@ -306,11 +358,11 @@ impl Pages {
     fn follow_graph(
         &self,
         (cards, client): (&Rc<Cards>, &Weak<Client>),
-        items: &[adw::SidebarItem; 6],
+        items: &[adw::SidebarItem; 5],
         shown: &Rc<RefCell<State>>,
         meters: &Rc<dyn Fn()>,
     ) {
-        let client = client.clone();
+        let (client, hero) = (client.clone(), self.hero.clone());
         let (outputs, inputs, programs, cards, processing, advanced, shown, meters) = (
             self.outputs.clone(),
             self.inputs.clone(),
@@ -322,14 +374,14 @@ impl Pages {
             meters.clone(),
         );
         let home = self.home.clone();
-        let [home_item, processing_item, programs_item, output_item, input_item, cards_item] =
-            items.clone();
+        let [home_item, listen_item, input_item, programs_item, cards_item] = items.clone();
         self.audio.connect_graph(move |graph| {
             // BigSound's state first: the pages below read it.
             if let Some(client) = client.upgrade() {
                 client.follow(graph);
             }
             outputs.show(graph);
+            hero.show(graph);
             inputs.show(graph);
             programs.show(graph);
             cards.show(graph);
@@ -337,23 +389,18 @@ impl Pages {
             match graph {
                 Some(graph) => {
                     programs_item.set_subtitle(Some(&Programs::summary(graph)));
-                    output_item.set_subtitle(Some(&outputs.summary(graph)));
                     input_item.set_subtitle(Some(&inputs.summary(graph)));
                     cards_item.set_subtitle(Some(&Cards::summary(graph)));
                     processing.set_device_line(naming::described(graph, &shown.borrow().device));
                 }
                 None => {
-                    for item in [&programs_item, &output_item, &input_item, &cards_item] {
+                    for item in [&programs_item, &input_item, &cards_item] {
                         item.set_subtitle(Some(&unavailable));
                     }
                     processing.set_device_line(None);
                 }
             }
-            processing.show_graph(graph);
-            processing_item.set_subtitle(Some(&processing_subtitle(
-                &shown.borrow(),
-                processing.all_clear(),
-            )));
+            show_listen_item(&listen_item, (&hero, &outputs), graph, &shown.borrow());
             advanced.show_device(&processing.device_name(&shown.borrow()));
             home.show_graph(graph);
             show_home_item(&home_item, &home);
@@ -362,7 +409,8 @@ impl Pages {
     }
 
     /// Below 840 px the tools of the strips keep their icons and lose their
-    /// words, the names take the room, and Início's cards stack.
+    /// words, the names take the room, and the cards of Início and Ouvir
+    /// stack.
     fn narrow_breakpoint(&self, window: &adw::ApplicationWindow) {
         let breakpoint = adw::Breakpoint::new(
             adw::BreakpointCondition::parse("max-width: 839px")
@@ -370,6 +418,11 @@ impl Pages {
         );
         breakpoint.add_setter(
             &self.home.cards,
+            "orientation",
+            Some(&gtk::Orientation::Vertical.to_value()),
+        );
+        breakpoint.add_setter(
+            &self.processing.cards,
             "orientation",
             Some(&gtk::Orientation::Vertical.to_value()),
         );
@@ -436,38 +489,53 @@ fn new_window(
     window
 }
 
-/// The sidebar's items, in the order of [`PAGES`], and the icon of
-/// Qualidade do som, the first equalizer icon the theme has. A
-/// sidebar item takes an icon by name only. A fault shows in place of the
-/// icon: a suffix would take the room of the title. Início has a section of
-/// its own above the others.
-fn sidebar_items(
-    sidebar: &adw::Sidebar,
-    window: &adw::ApplicationWindow,
-) -> ([adw::SidebarItem; 6], &'static str) {
-    let (home, others) = (adw::SidebarSection::new(), adw::SidebarSection::new());
-    let theme = gtk::IconTheme::for_display(&WidgetExt::display(window));
-    let equalizer_icon = targets::EQUALIZER_ICONS
-        .into_iter()
-        .find(|name| theme.has_icon(name))
-        .unwrap_or(targets::EQUALIZER_ICONS[1]);
+/// The sidebar's items, in the order of [`PAGES`]. A sidebar item takes an
+/// icon by name only. A fault shows in place of the icon: a suffix would
+/// take the room of the title. Início has a section of its own above the
+/// pages of the sound, and Placas de som one under them.
+fn sidebar_items(sidebar: &adw::Sidebar) -> [adw::SidebarItem; 5] {
+    let sections = [(); 3].map(|()| adw::SidebarSection::new());
     let items = PAGES.map(|(name, title, icon)| {
         let item = adw::SidebarItem::builder()
             .title(tr(title))
-            .icon_name(icon.unwrap_or(equalizer_icon))
+            .icon_name(icon)
             .build();
-        let section = if name == PAGES[HOME_PAGE as usize].0 {
-            &home
-        } else {
-            &others
+        let section = match name {
+            "home" => &sections[0],
+            "cards" => &sections[2],
+            _ => &sections[1],
         };
         section.append(item.clone());
         item
     });
-    sidebar.append(home);
-    sidebar.append(others);
+    for section in sections {
+        sidebar.append(section);
+    }
     name_sidebar_rows(sidebar, &items);
-    (items, equalizer_icon)
+    items
+}
+
+/// Ouvir's sidebar item: the output in use and its volume, or how many
+/// places the sound plays on, and an error icon while something keeps
+/// processing from running, which its banner explains.
+fn show_listen_item(
+    item: &adw::SidebarItem,
+    (hero, outputs): (&Hero, &Devices),
+    graph: Option<&Graph>,
+    state: &State,
+) {
+    let subtitle = match graph {
+        None => tr("No sound server"),
+        Some(_) if hero.places() >= 2 => {
+            let count = u32::try_from(hero.places()).unwrap_or(u32::MAX);
+            gettextrs::ngettext("{count} place", "{count} places", count)
+                .replace("{count}", &hero.places().to_string())
+        }
+        Some(graph) => outputs.summary(graph),
+    };
+    item.set_subtitle(Some(&subtitle));
+    let fault = Fault::of(state).is_some();
+    item.set_icon_name(Some(if fault { FAULT_ICON } else { LISTEN_ICON }));
 }
 
 /// Início's sidebar item: how the sound is, and an error icon while
@@ -494,7 +562,7 @@ fn list_rows(widget: &gtk::Widget, rows: &mut Vec<gtk::ListBoxRow>) {
 /// so Tab into the sidebar reaches a list item a screen reader reads as
 /// nothing. Each row takes its item's title as its name and its subtitle,
 /// the page's state, as its description, and follows the subtitle.
-fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 6]) {
+fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 5]) {
     let mut rows = Vec::new();
     list_rows(sidebar.upcast_ref(), &mut rows);
     for (row, item) in rows.iter().zip(items) {
@@ -514,14 +582,17 @@ fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 6]) {
 }
 
 /// Choosing a sidebar item shows its page, and the meters follow the page
-/// in view and the window coming into sight or going out of it.
+/// in view, Ouvir's subpage, and the window coming into sight or going out
+/// of it.
 fn follow_view(
     window: &adw::ApplicationWindow,
-    sidebar: &adw::Sidebar,
+    (sidebar, navigation): (&adw::Sidebar, &adw::NavigationView),
     content: &gtk::Stack,
     content_page: &adw::NavigationPage,
     meters: &Rc<dyn Fn()>,
 ) {
+    let subpage = meters.clone();
+    navigation.connect_visible_page_notify(move |_| subpage());
     let (content, page, selected) = (
         content.downgrade(),
         content_page.downgrade(),
@@ -554,30 +625,18 @@ fn view_actions(
     navigation: &adw::NavigationView,
 ) -> Vec<gio::SimpleAction> {
     let mut actions = Vec::new();
+    // "processing-view" and "output-view" lead to where Ouvir keeps what
+    // their pages held: Ouvir itself, and Saídas de som.
     for (name, page, tags, accelerator) in [
         ("home-view", HOME_PAGE, &[][..], None),
-        (
-            "processing-view",
-            PROCESSING_PAGE,
-            &["processing"][..],
-            Some("<Primary>1"),
-        ),
-        (
-            "advanced-view",
-            PROCESSING_PAGE,
-            &["processing", "advanced"][..],
-            None,
-        ),
-        (
-            "equalizer-view",
-            PROCESSING_PAGE,
-            &["processing", "advanced", "equalizer"][..],
-            None,
-        ),
-        ("programs-view", PROGRAMS_PAGE, &[][..], Some("<Primary>2")),
-        ("output-view", OUTPUT_PAGE, &[][..], Some("<Primary>3")),
-        ("input-view", INPUT_PAGE, &[][..], Some("<Primary>4")),
-        ("cards-view", CARDS_PAGE, &[][..], Some("<Primary>5")),
+        ("listen-view", LISTEN_PAGE, LISTEN, Some("<Primary>1")),
+        ("processing-view", LISTEN_PAGE, LISTEN, None),
+        ("advanced-view", LISTEN_PAGE, ADVANCED, None),
+        ("equalizer-view", LISTEN_PAGE, EQUALIZER, None),
+        ("output-view", LISTEN_PAGE, OUTPUTS, None),
+        ("input-view", INPUT_PAGE, &[][..], Some("<Primary>2")),
+        ("programs-view", PROGRAMS_PAGE, &[][..], Some("<Primary>3")),
+        ("cards-view", CARDS_PAGE, &[][..], Some("<Primary>4")),
     ] {
         let action = gio::SimpleAction::new(name, None);
         let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
@@ -617,8 +676,8 @@ fn protection_action(
         else {
             return;
         };
-        sidebar.set_selected(PROCESSING_PAGE);
-        navigation.replace_with_tags(&["processing", "advanced"]);
+        sidebar.set_selected(LISTEN_PAGE);
+        navigation.replace_with_tags(ADVANCED);
         // Once the page is laid out, so the focus scrolls it into view.
         let limiter = limiter.downgrade();
         glib::idle_add_local_once(move || {
@@ -631,28 +690,38 @@ fn protection_action(
     action
 }
 
-/// Saída with the focus where an action that opens it leads: the
-/// parameter is one of the `silence::FOCUS_*` places.
+/// Ouvir with the focus where an action that opens it leads: the parameter
+/// is one of the `silence::FOCUS_*` places. The volume of the output in use
+/// and Trocar are on Ouvir itself, the cards to check in Saídas de som.
 fn output_focus_action(
     app: &adw::Application,
-    sidebar: &adw::Sidebar,
-    outputs: &Rc<Devices>,
+    (sidebar, navigation): (&adw::Sidebar, &adw::NavigationView),
+    (hero, outputs): (&Rc<Hero>, &Rc<Devices>),
 ) -> gio::SimpleAction {
     let action = gio::SimpleAction::new("output-focus", Some(glib::VariantTy::STRING));
-    let (sidebar, outputs) = (sidebar.downgrade(), Rc::downgrade(outputs));
+    let (sidebar, navigation) = (sidebar.downgrade(), navigation.downgrade());
+    let (hero, outputs) = (Rc::downgrade(hero), Rc::downgrade(outputs));
     action.connect_activate(move |_, focus| {
-        let (Some(sidebar), Some(focus)) = (
+        let (Some(sidebar), Some(navigation), Some(focus)) = (
             sidebar.upgrade(),
+            navigation.upgrade(),
             focus.and_then(glib::Variant::str).map(str::to_owned),
         ) else {
             return;
         };
-        sidebar.set_selected(OUTPUT_PAGE);
+        sidebar.set_selected(LISTEN_PAGE);
+        let cards = focus == silence::FOCUS_CARDS;
+        navigation.replace_with_tags(if cards { OUTPUTS } else { LISTEN });
         // Once the page is laid out, so the focus scrolls it into view.
-        let outputs = outputs.clone();
+        let (hero, outputs) = (hero.clone(), outputs.clone());
         glib::idle_add_local_once(move || {
-            if let Some(outputs) = outputs.upgrade() {
-                outputs.focus(&focus);
+            let (Some(hero), Some(outputs)) = (hero.upgrade(), outputs.upgrade()) else {
+                return;
+            };
+            match focus.as_str() {
+                silence::FOCUS_CARDS => outputs.focus(&focus),
+                silence::FOCUS_DEVICES => hero.open_picker(),
+                _ => hero.focus_volume(),
             }
         });
     });
@@ -734,8 +803,8 @@ fn show_preset_action(
         ) else {
             return;
         };
-        sidebar.set_selected(PROCESSING_PAGE);
-        navigation.replace_with_tags(&["processing"]);
+        sidebar.set_selected(LISTEN_PAGE);
+        navigation.replace_with_tags(KIND);
         processing.reveal_preset(name);
     });
     window.add_action(&action);
@@ -795,25 +864,15 @@ fn split_view(
         .build()
 }
 
-/// The sidebar's Qualidade do som subtitle for `state`, the word of its
-/// status card: what it is optimized for while on, chosen or automatic
-/// ("Ligado · Caixas de som"); "all good" only once the graph is
-/// `all_clear`.
-fn processing_subtitle(state: &State, all_clear: bool) -> String {
-    match Running::of(state) {
-        Running::Live => tr("On · {target}").replace("{target}", &targets::title(&state.profile)),
-        running => running.word(all_clear),
-    }
-}
-
-/// What a state read reaches: the pages, the sidebar's item of Qualidade
-/// do som, and the values of the profile in use, which the sliders mark and
+/// What a state read reaches: the pages, the sidebar's items of Início and
+/// Ouvir, and the values of the profile in use, which the sliders mark and
 /// Restaurar returns to.
 struct Followers {
     updating: Rc<Cell<bool>>,
     audio: Weak<Audio>,
     controls: Rc<Controls>,
     processing: Rc<Processing>,
+    hero: Rc<Hero>,
     outputs: Rc<Devices>,
     inputs: Rc<Devices>,
     advanced: Rc<Advanced>,
@@ -821,19 +880,16 @@ struct Followers {
     programs: Rc<Programs>,
     home: Rc<Home>,
     home_item: adw::SidebarItem,
-    processing_item: adw::SidebarItem,
-    equalizer_icon: &'static str,
+    listen_item: adw::SidebarItem,
     shown: Rc<RefCell<State>>,
 }
 
 impl Followers {
     /// What the state reaches: the `pages`, the sidebar's items of Início
-    /// and of Qualidade do som with its icon, and `shown`, the state the
-    /// dialogs read.
+    /// and of Ouvir, and `shown`, the state the dialogs read.
     fn new(
         pages: Pages,
-        [home_item, processing_item]: [adw::SidebarItem; 2],
-        equalizer_icon: &'static str,
+        [home_item, listen_item]: [adw::SidebarItem; 2],
         (shown, updating): (Rc<RefCell<State>>, Rc<Cell<bool>>),
     ) -> Self {
         Followers {
@@ -841,6 +897,7 @@ impl Followers {
             audio: Rc::downgrade(&pages.audio),
             controls: pages.controls,
             processing: pages.processing,
+            hero: pages.hero,
             outputs: pages.outputs,
             inputs: pages.inputs,
             advanced: pages.advanced,
@@ -848,8 +905,7 @@ impl Followers {
             programs: pages.programs,
             home: pages.home,
             home_item,
-            processing_item,
-            equalizer_icon,
+            listen_item,
             shown,
         }
     }
@@ -860,12 +916,10 @@ impl Followers {
         self.updating.set(true);
         self.controls.sync(state);
         self.controls.mark(reference);
-        let device_line = self.audio.upgrade().and_then(|audio| {
-            let graph = audio.graph();
-            graph
-                .as_ref()
-                .and_then(|graph| naming::described(graph, &state.device))
-        });
+        let audio = self.audio.upgrade();
+        let graph = audio.as_ref().map(|audio| audio.graph());
+        let graph = graph.as_ref().and_then(|graph| graph.as_ref());
+        let device_line = graph.and_then(|graph| naming::described(graph, &state.device));
         self.processing.sync(state, device_line);
         self.advanced
             .show_device(&self.processing.device_name(state));
@@ -874,33 +928,12 @@ impl Followers {
         self.advanced.sync(state, reference);
         self.equalizer.sync(state);
         self.programs.sync(state);
-        self.show_processing_item(state);
+        self.hero.sync(state);
+        show_listen_item(&self.listen_item, (&self.hero, &self.outputs), graph, state);
         *self.shown.borrow_mut() = state.clone();
         self.home.sync();
         show_home_item(&self.home_item, &self.home);
         self.updating.set(false);
-    }
-
-    /// The sidebar's Qualidade do som: what processing does, and an
-    /// error icon while something keeps it from running or a module failed,
-    /// on an output or a microphone, which its page's banner explains.
-    fn show_processing_item(&self, state: &State) {
-        let running = Running::of(state);
-        let fault = running.blocked()
-            || state.enabled && !state.failed_modules.is_empty()
-            || state
-                .microphones
-                .values()
-                .any(|microphone| microphone.fault.is_some());
-        self.processing_item.set_icon_name(Some(if fault {
-            FAULT_ICON
-        } else {
-            self.equalizer_icon
-        }));
-        self.processing_item.set_subtitle(Some(&processing_subtitle(
-            state,
-            self.processing.all_clear(),
-        )));
     }
 }
 
@@ -908,8 +941,7 @@ impl Followers {
 /// just imported. The views and the menu's preset actions act on the
 /// controls only, which the client turns off while the state is unread.
 fn actions(
-    app: &adw::Application,
-    window: &adw::ApplicationWindow,
+    (app, window): (&adw::Application, &adw::ApplicationWindow),
     sidebar: &adw::Sidebar,
     navigation: &adw::NavigationView,
     pages: &Pages,
@@ -917,10 +949,46 @@ fn actions(
 ) -> Vec<gio::SimpleAction> {
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
-    actions.push(output_focus_action(app, sidebar, &pages.outputs));
+    actions.push(output_focus_action(
+        app,
+        (sidebar, navigation),
+        (&pages.hero, &pages.outputs),
+    ));
     actions.extend(menu_actions(window, pages, state));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
+}
+
+/// The content beside the sidebar, its pages following the sidebar, the
+/// levels and the graph: the navigation of Ouvir, the sidebar's items and
+/// the content's page.
+fn follow_pages(
+    window: &adw::ApplicationWindow,
+    sidebar: &adw::Sidebar,
+    pages: &Pages,
+    (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
+) -> (
+    adw::NavigationView,
+    [adw::SidebarItem; 5],
+    adw::NavigationPage,
+) {
+    let navigation = pages.navigation();
+    let cards = pages.cards(sidebar, &navigation);
+    let content = pages.content(&navigation, &cards);
+    let content_page = adw::NavigationPage::new(&content, &tr(PAGES[HOME_PAGE as usize].1));
+    let items = sidebar_items(sidebar);
+    let meters = pages.meters(window, (sidebar, &navigation));
+    follow_view(
+        window,
+        (sidebar, &navigation),
+        &content,
+        &content_page,
+        &meters,
+    );
+    pages.follow_levels(sidebar);
+    pages.follow_graph((&cards, client), &items, shown, &meters);
+    pages.narrow_breakpoint(window);
+    (navigation, items, content_page)
 }
 
 /// The window, on Entrada when `on_input`, else on Início.
@@ -937,24 +1005,16 @@ pub fn build_window(app: &adw::Application, on_input: bool) {
         &updating,
         &shown,
     );
-    let navigation = pages.navigation();
     let sidebar = adw::Sidebar::new();
-    let cards = pages.cards(&sidebar);
-    let content = pages.content(&navigation, &cards);
-    let content_page = adw::NavigationPage::new(&content, &tr(PAGES[HOME_PAGE as usize].1));
-    let (items, equalizer_icon) = sidebar_items(&sidebar, &window);
-    let meters = pages.meters(&window, &sidebar);
-    follow_view(&window, &sidebar, &content, &content_page, &meters);
-    pages.follow_levels(&sidebar);
-    pages.follow_graph((&cards, &dispatch), &items, &shown, &meters);
-    pages.narrow_breakpoint(&window);
+    let (navigation, items, content_page) =
+        follow_pages(&window, &sidebar, &pages, (&dispatch, &shown));
     // The window owns the PipeWire connection, BigSound's state and Voz.
     let owned = (pages.audio.clone(), client.clone(), voice);
     window.connect_destroy(move |_| {
         let _ = &owned;
     });
     let state = (&dispatch, &shown);
-    let view_actions = actions(app, &window, &sidebar, &navigation, &pages, state);
+    let view_actions = actions((app, &window), &sidebar, &navigation, &pages, state);
     let (status_view, status, spinner, detail, again) = status_page();
     let stack = gtk::Stack::new();
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));
@@ -963,13 +1023,8 @@ pub fn build_window(app: &adw::Application, on_input: bool) {
     if on_input {
         sidebar.set_selected(INPUT_PAGE);
     }
-    let [home_item, processing_item, ..] = items;
-    let followers = Followers::new(
-        pages,
-        [home_item, processing_item],
-        equalizer_icon,
-        (shown, updating),
-    );
+    let [home_item, listen_item, ..] = items;
+    let followers = Followers::new(pages, [home_item, listen_item], (shown, updating));
     client.attach(Ui {
         window: window.clone(),
         pages: stack,

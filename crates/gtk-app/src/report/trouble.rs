@@ -108,9 +108,9 @@ fn why_silence(graph: &Graph, program_name: &dyn Fn(&bigsound_audio::Node) -> St
         return Finding {
             verdict: Verdict::Bad,
             found: tr("No output is in use"),
-            meaning: tr("Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Output."),
+            meaning: tr("Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Listen."),
             fix: fix(
-                tr("Open Output"),
+                tr("Choose an output"),
                 Doing::Silence(silence::Fix::Output(FOCUS_DEVICES)),
             ),
         };
@@ -302,7 +302,7 @@ struct Symptom {
 /// The symptoms, in order.
 // shape: declares a view
 fn symptoms() -> Vec<Symptom> {
-    let output = || Leads::Window(Doing::View("app.output-view"));
+    let listen = || Leads::Window(Doing::View("app.listen-view"));
     let input = || Leads::Window(Doing::View("app.input-view"));
     let programs = || Leads::Window(Doing::View("app.programs-view"));
     let cards = || Leads::Window(Doing::Silence(silence::Fix::Cards));
@@ -313,11 +313,11 @@ fn symptoms() -> Vec<Symptom> {
             says: tr("I cannot hear any sound"),
             advice: tr("Sound stops at the first thing in its way, so the order matters: the device, then whether it is muted, then the program's own volume."),
             answered: Some(Question::Silence),
-            leads: vec![(tr("Where the sound comes out"), output())],
+            leads: vec![(tr("Where the sound comes out"), listen())],
         },
         Symptom {
             says: tr("The sound comes out of the wrong place"),
-            advice: tr("A program remembers where it was last playing, even after that device is gone. Output sets the usual device; Programs sets the exception."),
+            advice: tr("A program remembers where it was last playing, even after that device is gone. Listen sets the usual device; Programs sets the exception."),
             answered: None,
             leads: vec![(tr("What each program is playing to"), programs())],
         },
@@ -359,7 +359,7 @@ fn symptoms() -> Vec<Symptom> {
         },
         Symptom {
             says: tr("The volume is too low even at 100%"),
-            advice: tr("Some recordings are simply quiet, and some devices are. The volume in Output goes past 100% for those, at the cost of distortion at the top."),
+            advice: tr("Some recordings are simply quiet, and some devices are. The volume in Listen goes past 100% for those, at the cost of distortion at the top."),
             answered: None,
             leads: vec![(
                 tr("The volume of the device in use"),

@@ -743,11 +743,10 @@ fn recorder_moved(audio: &AudioConnection, recorder: u32, speakers: u32, microph
     assert_eq!(graph.pinned_to(recorder), None);
 }
 
-/// A tone on the right channel of the default output, heard by its meter: one
-/// link, into the FR port and no other, and gone again by itself; its
-/// spectrum loudest in the band of the tone's 440 Hz. WirePlumber rewrites a
-/// stream aimed at the default output into one following the default, which
-/// is the case to hold both to.
+/// A tone on the right channel of the default output, heard by its meter and
+/// loudest in its band of the spectrum: one link, into the FR port alone,
+/// gone again by itself. WirePlumber rewrites a stream aimed at the default
+/// output into one following the default, the case to hold both to.
 fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
     audio.send(AudioCommand::WatchLevels {
         nodes: vec![(hdmi, true)],
@@ -783,13 +782,17 @@ fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
             (low..high).contains(&440.0)
         })
         .expect("440 Hz is in the spectrum's range");
-    wait_for(audio, "the tone loudest in its band of the spectrum", |event| {
-        let AudioEvent::Spectrum { node, bands } = event else {
-            return None;
-        };
-        let loudest = (0..bands.len()).max_by(|a, b| bands[*a].total_cmp(&bands[*b]))?;
-        (node == hdmi && loudest == tone_band && bands[loudest] > -40.0).then_some(())
-    });
+    wait_for(
+        audio,
+        "the tone loudest in its band of the spectrum",
+        |event| {
+            let AudioEvent::Spectrum { node, bands } = event else {
+                return None;
+            };
+            let loudest = (0..bands.len()).max_by(|a, b| bands[*a].total_cmp(&bands[*b]))?;
+            (node == hdmi && loudest == tone_band && bands[loudest] > -40.0).then_some(())
+        },
+    );
     audio.send(AudioCommand::WatchSpectrum { node: None });
     wait_for_graph(audio, "the tone to stop by itself", |graph| {
         named(graph, bigsound_audio::TEST_TONE_NODE).is_none()

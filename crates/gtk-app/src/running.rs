@@ -48,22 +48,6 @@ impl Running {
         }
     }
 
-    /// The word of the status card. Nothing playing is "all good" only
-    /// once the graph was read and nothing in it explains a silence:
-    /// `all_clear`.
-    pub fn word(self, all_clear: bool) -> String {
-        match self {
-            Running::Off => gettextrs::pgettext("processing", "Off"),
-            Running::Live => tr("On"),
-            Running::Waiting if all_clear => tr("All good · nothing playing now"),
-            Running::Waiting => tr("Nothing playing now"),
-            Running::NoDevice => tr("No device processed"),
-            Running::Original => tr("Original sound"),
-            Running::NotLoaded => tr("Stopped"),
-            Running::Faulted => tr("Module failed"),
-        }
-    }
-
     /// Something keeps processing from running, which the banner explains.
     pub fn blocked(self) -> bool {
         matches!(self, Running::NotLoaded | Running::Faulted)

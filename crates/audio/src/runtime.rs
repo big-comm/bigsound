@@ -147,11 +147,8 @@ pub enum AudioCommand {
         /// rather than an input (metered on what it hears).
         nodes: Vec<(GlobalId, bool)>,
     },
-    /// Have the level tap of `node` tell its spectrum too
-    /// ([`AudioEvent::Spectrum`]), and no other tap; `None` stops it. The
-    /// node needs a tap of [`AudioCommand::WatchLevels`] as well, and the
-    /// spectrum lasts as long as that tap: the work runs on the tap's
-    /// realtime thread, so it is asked for only while somebody looks.
+    /// Have the level tap of `node`, which [`AudioCommand::WatchLevels`] asks
+    /// for, tell its spectrum too ([`AudioEvent::Spectrum`]); `None` stops it.
     WatchSpectrum {
         /// The metered node, or `None` for no spectrum.
         node: Option<GlobalId>,

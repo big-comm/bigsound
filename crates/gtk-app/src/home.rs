@@ -19,7 +19,7 @@ use crate::processing::set_class;
 use crate::report::Fix;
 use crate::running::{Fault, Running};
 use crate::silence::{self, ProgramName, Said, Silence};
-use crate::{targets, tr};
+use crate::tr;
 use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
 use bigsound_core::metadata::Capturing;
 use bigsound_core::microphone_chains::{Owner, DENOISER, SWITCH};
@@ -155,16 +155,12 @@ fn improvement(state: &State) -> String {
     match Running::of(state) {
         Running::Off => gettextrs::pgettext("processing", "Off"),
         Running::NotLoaded | Running::Faulted => tr("Stopped"),
-        _ if state.chosen => targets::title(&state.profile),
-        _ => targets::of_profile(&state.auto_profile).map_or_else(
-            || targets::title(&state.profile),
-            targets::Target::automatic,
-        ),
+        _ => crate::processing::kind_note(state),
     }
 }
 
 /// A label of `classes`, wrapped, at the start of its line.
-fn text(classes: &[&str]) -> gtk::Label {
+pub(crate) fn text(classes: &[&str]) -> gtk::Label {
     gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
@@ -295,14 +291,18 @@ impl Home {
         program_name: &ProgramName,
     ) -> Rc<Self> {
         let weak_audio = Rc::downgrade(audio);
-        let output = Card::new(NodeKind::Sink, (&tr("Improve the sound"), ""), &weak_audio);
+        let output = Card::new(
+            NodeKind::Sink,
+            (&tr("Improve the sound"), ""),
+            (&weak_audio, client),
+        );
         let input = Card::new(
             NodeKind::Source,
             (
                 &tr("Remove background noise"),
                 &tr("Removes fan, keyboard and other noises."),
             ),
-            &weak_audio,
+            (&weak_audio, client),
         );
         let (hearing, fix) = sound_test(&weak_audio, program_name, &output.actions);
         let listen = ListenBack::button();
@@ -394,7 +394,7 @@ impl Home {
     fn input_name(&self) -> Option<String> {
         let audio = self.audio.upgrade()?;
         let graph = audio.graph();
-        let node = graph.as_ref()?.node(self.input.node.get()?)?;
+        let node = graph.as_ref()?.node(self.input.node()?)?;
         Some(node.name.clone())
     }
 
@@ -427,6 +427,9 @@ impl Home {
 
     /// BigSound's state changed: the window's `shown` holds it.
     pub fn sync(&self) {
+        for card in [&self.output, &self.input] {
+            card.sync(&self.state.borrow());
+        }
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }
@@ -562,15 +565,13 @@ impl Home {
     pub fn metered(&self, graph: &Graph) -> Vec<(GlobalId, bool)> {
         let output = self
             .output
-            .node
-            .get()
-            .filter(|node| graph.is_in_use(*node) && !self.output.muted.get())
+            .node()
+            .filter(|node| graph.is_in_use(*node) && !self.output.muted())
             .map(|node| (node, true));
         let input = self
             .input
-            .node
-            .get()
-            .filter(|node| recorded(graph, *node) && !self.input.muted.get())
+            .node()
+            .filter(|node| recorded(graph, *node) && !self.input.muted())
             .map(|node| (node, false));
         output.into_iter().chain(input).collect()
     }
@@ -591,9 +592,9 @@ impl Home {
         ] {
             let word = if stopped {
                 tr("No sound service")
-            } else if card.muted.get() && card.node.get().is_some() {
+            } else if card.muted() && card.node().is_some() {
                 tr("Muted")
-            } else if card.node.get().is_some_and(|node| metered.contains(&node)) {
+            } else if card.node().is_some_and(|node| metered.contains(&node)) {
                 continue;
             } else {
                 idle
@@ -605,7 +606,7 @@ impl Home {
     /// A reading of the sound arriving at `node`.
     pub fn level(&self, node: GlobalId, peak: f32) {
         for card in [&self.output, &self.input] {
-            if card.node.get() == Some(node) && self.metered.borrow().contains(&node) {
+            if card.node() == Some(node) && self.metered.borrow().contains(&node) {
                 card.meter.take(peak);
             }
         }
@@ -620,9 +621,7 @@ fn sound_test(
     actions: &gtk::Box,
 ) -> (Rc<Hearing>, gtk::Button) {
     let hearing = Hearing::new(audio, program_name);
-    hearing.test.remove_css_class("flat");
-    hearing.test.remove_css_class("tool");
-    hearing.test.set_halign(gtk::Align::Start);
+    hearing.on_card();
     let fix = gtk::Button::builder()
         .halign(gtk::Align::Start)
         .visible(false)
@@ -635,7 +634,7 @@ fn sound_test(
 }
 
 /// The page: `parts` one under the other, at most 880 px wide, scrolled.
-fn scrolled_column(parts: &[&gtk::Widget]) -> gtk::ScrolledWindow {
+pub(crate) fn scrolled_column(parts: &[&gtk::Widget]) -> gtk::ScrolledWindow {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)

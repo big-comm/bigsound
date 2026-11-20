@@ -1,8 +1,8 @@
 //! "Testar o som": a short tone at a moderate level on an output, then
 //! "Você ouviu o som?" with Sim and Não. Não says why there is no sound
 //! when the graph explains it, else what the computer is doing and what to
-//! check past it. The status card and the strip of the output in use in
-//! Saída each hold one.
+//! check past it. The cards of Início and Ouvir and the strip of the
+//! output in use in Saídas de som each hold one.
 use crate::audio::Audio;
 use crate::naming::naming;
 use crate::silence::{self, Fix, ProgramName, Said, FOCUS_DEVICES};
@@ -348,6 +348,14 @@ impl Hearing {
         silence::label_fix(&self.reply_fix, &said);
         self.fix.replace(Some(said.fix));
         focus_and_say(&self.reply_fix, &said.sentence);
+    }
+
+    /// "Testar o som" as a card shows it: a button of its own, at the start
+    /// of its line, rather than a tool of a strip.
+    pub fn on_card(&self) {
+        self.test.remove_css_class("flat");
+        self.test.remove_css_class("tool");
+        self.test.set_halign(gtk::Align::Start);
     }
 
     /// Back at rest: the question and the reply gone.

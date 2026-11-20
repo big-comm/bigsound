@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 /// The bottom of the scale: quieter than this draws nothing.
-const FLOOR_DB: f64 = -60.0;
+pub(crate) const FLOOR_DB: f64 = -60.0;
 /// How long the tick stays at a peak before it falls.
 const HOLD: Duration = Duration::from_secs(2);
 const FALL_DB_PER_SECOND: f64 = 20.0;
@@ -60,7 +60,7 @@ impl Size {
 
 /// What the held level means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Zone {
+pub(crate) enum Zone {
     Low,
     Good,
     AlmostTooLoud,
@@ -68,7 +68,7 @@ enum Zone {
 }
 
 impl Zone {
-    fn of(held_db: f64) -> Self {
+    pub(crate) fn of(held_db: f64) -> Self {
         if held_db > -3.0 {
             Zone::TooLoud
         } else if held_db > -9.0 {
@@ -90,7 +90,7 @@ impl Zone {
     }
 
     /// The CSS class that colors the fill and the word.
-    fn class(self) -> &'static str {
+    pub(crate) fn class(self) -> &'static str {
         match self {
             Zone::Low => "low",
             Zone::Good => "good",
@@ -104,16 +104,16 @@ const ZONES: [Zone; 4] = [Zone::Low, Zone::Good, Zone::AlmostTooLoud, Zone::TooL
 
 /// What the meter shows, from the readings so far.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Shown {
-    level_db: f64,
-    held_db: f64,
-    clipped: bool,
-    zone: Zone,
+pub(crate) struct Shown {
+    pub(crate) level_db: f64,
+    pub(crate) held_db: f64,
+    pub(crate) clipped: bool,
+    pub(crate) zone: Zone,
 }
 
 /// The readings and the peak they hold. `None` at rest.
 #[derive(Clone, Copy, Debug)]
-struct Reading {
+pub(crate) struct Reading {
     level_db: f64,
     /// The peak held, from `held_at` on, before it falls.
     peak_db: f64,
@@ -122,7 +122,7 @@ struct Reading {
 }
 
 impl Reading {
-    fn first(peak: f32, now: Instant) -> Self {
+    pub(crate) fn first(peak: f32, now: Instant) -> Self {
         let level_db = level_db(peak);
         Reading {
             level_db,
@@ -144,7 +144,7 @@ impl Reading {
     /// Take the reading `peak`, a linear peak, at `now`. One at or above
     /// the tick is held from now, and it alone decides the clip's red: a
     /// tick that fell onto the level rides it.
-    fn take(&mut self, peak: f32, now: Instant) {
+    pub(crate) fn take(&mut self, peak: f32, now: Instant) {
         self.level_db = level_db(peak);
         if self.level_db >= self.held_db(now) {
             self.peak_db = self.level_db;
@@ -153,7 +153,7 @@ impl Reading {
         }
     }
 
-    fn shown(&self, now: Instant) -> Shown {
+    pub(crate) fn shown(&self, now: Instant) -> Shown {
         let held_db = self.held_db(now);
         Shown {
             level_db: self.level_db,
@@ -170,7 +170,7 @@ fn level_db(peak: f32) -> f64 {
 }
 
 /// Where `db` falls along the track, 0 to 1.
-fn fraction(db: f64) -> f32 {
+pub(crate) fn fraction(db: f64) -> f32 {
     ((db - FLOOR_DB) / -FLOOR_DB).clamp(0.0, 1.0) as f32
 }
 
@@ -432,6 +432,14 @@ impl Meter {
             self.say(&shown.zone.word(), shown.held_db.round());
         }
         self.queue_draw();
+    }
+
+    /// Whether the peak held says "Alto demais".
+    pub fn too_loud(&self) -> bool {
+        self.imp()
+            .shown
+            .get()
+            .is_some_and(|shown| shown.zone == Zone::TooLoud)
     }
 
     /// The zone's class, or `rest`, on the meter.

@@ -487,45 +487,53 @@ sink or source per profile device, and keeps what it is written. The
 microphone app's command line is the built one beside the window, never the
 installed one.
 
-It captures twenty-three GTK views per theme at 2× scale through the
-application's actions: Qualidade do som, with Som original chosen, with the
-speakers muted, and asking whether a USB output records, Ajustes avançados,
-Equalizador, Qualidade do som again after a profile is chosen, Ajustes
-avançados with Quantidade changed and with the angles moved, Saída, Saída
-with the HDMI device's Mais ajustes open, Placas de som, Saída with the 5.1
-channels and a test tone playing, Saída with the internal card off, Saída
-answering Não to Testar o som, Entrada with the headphone microphone kept
-off, Entrada, Programas with two programs playing and one recording, with a
-program sent to the TV, and with Voz on, the diagnostic report with its
-technical details open, Qualidade do som with a preset saved in the window,
-and the alert of a change refused while another program holds the files'
-lock.
+It captures its GTK views per theme at 2× scale through the application's
+actions: Ouvir, Tipo de som and Ajustar ao meu gosto, Ouvir playing a tone
+loud, with Detalhes open and quieter, Ouvir with Som original chosen, with
+the speakers muted and asking whether a USB output records, Ajustes
+avançados, Equalizador, Tipo de som after a profile is chosen, Ajustes
+avançados with Quantidade changed and with the angles moved, Saídas de som,
+Saídas de som with the HDMI device's Mais ajustes open, Placas de som,
+Saídas de som with the 5.1 channels and a test tone playing, with the
+internal card off and answering Não to Testar o som, Ouvir's Trocar with the
+check boxes of several places and Ouvir playing on two, Entrada with the
+headphone microphone kept off, Entrada, Programas with two programs playing
+and one recording, with a program sent to the TV, and with Voz on, the
+diagnostic report with its technical details open, Ajustar ao meu gosto
+with a preset saved in the window, and the alert of a change refused while
+another program holds the files' lock.
 
-On Qualidade do som, with nothing playing, the card and the sidebar say
-"Tudo certo · nada tocando agora" and the card offers no sound test. Som
-original applied from the command line selects its tile, says itself on
-the card, in the sidebar and in the Saída tag, and leaves Grave, Clareza,
-Volume uniforme and the way to Ajustes avançados insensitive, until BigSound
-is applied again. The speakers muted with `pactl` make the card say why,
-with Testar o som, and its Tirar do mudo unmutes them in PipeWire; at 0 %
-its Abrir Saída gives the focus to their volume. In Saída, Testar o som
-links a `bigsound.test-tone` stream to the speakers, then asks "Você ouviu
-o som?": Sim puts it at rest, Não says what the computer plays and at what
-volume, and Tentar outro aparelho focuses another device's radio. A null
-sink with `device.bus = usb` made the default asks whether it records, and
-Usar som original plays Som original on it. The "Alto demais" mark is not
-driven here: the fake cards' sources give silence, and a virtual source fed
-full scale is read as a monitor, which Entrada does not meter; a unit test
-checks which strips take the mark, and `bigsound-audio`'s test checks the
-latch.
+A 1 kHz tone near full scale plays on the speakers: at 100 % the meters of
+Início and Ouvir say "Alto demais" or "Quase alto demais", at 30 % "Bom
+nível", and muted "No mudo", so they read the sound after the output's
+volume. On Ouvir, the first card names the output in use as `pactl` has
+it, the meter rests with "Nada tocando", Detalhes opens and closes the
+analyzer, and Tab from Trocar reaches Detalhes, the volume, Testar o som,
+Melhorar o som, Tipo de som, Som envolvente and Ajustar ao meu gosto in
+that order. Som original applied from the command line selects its tile,
+says itself under Melhorar o som and in the Saídas de som tag, and leaves
+Som envolvente, Grave, Clareza, Volume uniforme and the way to Ajustes
+avançados insensitive, until BigSound is applied again. The speakers muted
+with `pactl` make the card say why, with Testar o som, and its Tirar do
+mudo unmutes them in PipeWire; at 0 % its Mostrar o volume gives the focus
+to their volume. In Saídas de som, Testar o som links a `bigsound.test-tone`
+stream to the speakers, then asks "Você ouviu o som?": Sim puts it at rest,
+Não says what the computer plays and at what volume, and Tentar outro
+dispositivo opens Trocar on Ouvir. A null sink with `device.bus = usb` made
+the default asks whether it records, and Usar som original plays Som
+original on it. The "Alto demais" mark of Saídas de som is not driven here:
+the fake cards' sources give silence, and a virtual source fed full scale
+is read as a monitor, which Entrada does not meter; a unit test checks
+which strips take the mark, and `bigsound-audio`'s test checks the latch.
 
-In Saída, Tocar em mais de um lugar ao mesmo tempo… turns the radios into
-check boxes, the speakers checked, writes nothing yet and puts the focus on
-an output not in use; Space checks it, which writes both outputs to
-`device-controls.json`, links the player that follows the output in use to
-both in `pw-dump` and shows the sync line with Acertar a sincronia, whose
-+40 ms reaches the file; Voltar a um lugar só brings the radio buttons
-back, the player on the speakers alone, and keeps the sync.
+On Ouvir, Trocar ends in Tocar em mais de um lugar ao mesmo tempo…, which
+shows check boxes, the speakers checked, writes nothing yet and puts the
+focus on an output not in use; Space checks it and Tocar nos 2 writes both
+outputs to `device-controls.json` and links the player that follows the
+output in use to both in `pw-dump`. The card then says "Tocando em 2
+lugares", with a volume for each and Acertar a sincronia, whose +40 ms
+reaches the file, and the sidebar says "2 lugares"; Voltar a um lugar só
+plays on the speakers alone again and keeps the sync.
 
 On the mixer
 pages it acts through
@@ -539,7 +547,7 @@ to the rear left channel alone, and both WirePlumber settings written and
 restored. With the 5.1 channels open, the mouse wheel over a volume scrolls
 the page and leaves the volume, and after a click on the slider moves the
 volume and not the page. With the internal card set to its Off profile from
-outside, Saída names the cause, kept out of the focus chain, and Ligar
+outside, Saídas de som names the cause, kept out of the focus chain, and Ligar
 restores the duplex profile, the best one, until its sink is back and the
 cause gone; Entrada offers the microphone of the Bluetooth headphones in
 A2DP among its inputs, and Usar este microfone puts them in the call
@@ -599,7 +607,8 @@ scripts/validate.sh` runs it:
 scripts/audio-session.sh --fixtures cargo test -p bigsound-audio --test live_session -- --ignored --test-threads=1
 ```
 
-It follows a PipeWire restart, writes volume and mute against `pactl`, and
+It follows a PipeWire restart, writes volume and mute against `pactl`, hears
+a test tone loudest in the band of its 440 Hz in a tap's spectrum, and
 writes a WirePlumber setting and an output's monitor mute, which `pactl`
 reports on the monitor source while the output keeps playing.
 
@@ -607,8 +616,8 @@ reports on the monitor source while the output keeps playing.
 
 Measured in a hidden session (`/proc/PID/task/*/stat` and context switches
 over 60 s, frames as `wl_surface.commit` with `WAYLAND_DEBUG=client`), the
-window on Saída with nothing playing: no frames, at most one tick and three
-context switches a minute, none of them on the PipeWire thread. With a
+window on Saídas de som with nothing playing: no frames, at most one tick
+and three context switches a minute, none of them on the PipeWire thread. With a
 steady tone playing, the output's meter wakes the main thread 25 times a
 second and draws nothing while the level holds; with a level that moves,
 the bar redraws at the frame rate, about 8 % of one core here. On another
@@ -616,6 +625,14 @@ page, or with the window minimized, no meter exists and the cost is back to
 the idle figures. On Programas with nothing playing, the window draws no
 frames and its threads switch three times a minute, none of them the
 PipeWire thread, while the media players are followed.
+
+Ouvir meters the output in use and analyzes its spectrum only while the
+page shows and something plays. Measured the same way over 30 s with a
+release build, a chord of 17 sines from 80 Hz to 8 kHz playing, at a load of
+15 to 40: Ouvir 2.8 % of one core (the main thread 2.5 %, the realtime
+thread that runs the FFT 0.23 %), with Detalhes open 4.5 %, Início with its
+meter alone 1.8 % (0.10 % on the realtime thread), Placas de som 0.03 %;
+Ouvir with nothing playing 0 % and no wakeups.
 
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.

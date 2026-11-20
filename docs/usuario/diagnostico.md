@@ -12,25 +12,25 @@ voltam sozinhos quando o servidor de som volta.
 
 ## Não sai som
 
-O cartão do topo de **Qualidade do som** diz por que não há som quando o
-computador vê o motivo: nenhum aparelho de som, uma placa desligada, nada
+O primeiro cartão de **Ouvir** diz por que não há som quando o
+computador vê o motivo: nenhum dispositivo de som, uma placa desligada, nada
 conectado onde a saída toca, a saída no mudo ou em 0 %, ou o único
 programa que toca no mudo. Cada motivo vem com o botão que resolve, e a
-[janela](janela.md#qualidade-do-som) lista todos. Sem nenhum desses
-motivos, com nada tocando, o cartão diz **Tudo certo · nada tocando agora**.
+[janela](janela.md#ouvir) lista todos. Sem nenhum desses motivos, a linha
+não aparece, e com nada tocando o medidor diz **Nada tocando**.
 
-Para saber se o som chega até você, use **Testar o som**, na faixa da saída
-em uso em Saída, ou no cartão quando ele mostra um motivo: ele toca um som
+Para saber se o som chega até você, use **Testar o som**, no primeiro
+cartão de Ouvir ou na faixa da saída em uso em Saídas de som: ele toca um som
 curto, em volume moderado, e pergunta **Você ouviu o som?**. Se você
 responde **Não** e o computador não vê motivo nenhum, ele está mesmo
 tocando: confira a TV, a caixa ou o fone, se estão ligados e com o volume
-aberto, ou use **Tentar outro aparelho**.
+aberto, ou use **Tentar outro dispositivo**, que abre Trocar.
 
 ## Sem som numa saída ou entrada
 
 Uma placa faz um trabalho de cada vez, o perfil, e o perfil decide quais
 saídas e entradas ela oferece. Quando o perfil é o motivo de não haver som,
-Saída e Entrada mostram a placa em **Placas a conferir**, com a causa e um
+Saídas de som e Entrada mostram a placa em **Placas a conferir**, com a causa e um
 botão: **Ligar** numa placa desligada, ou **Usar** seguido do perfil que
 resolve, dito pelo uso ("Usar Alto-falantes e microfone"):
 
@@ -38,7 +38,7 @@ resolve, dito pelo uso ("Usar Alto-falantes e microfone"):
 |---|---|
 | Esta saída de som está desligada. / Esta entrada de som está desligada. | o perfil não dá saída nem entrada |
 | Agora ela só grava, então não toca som. / Agora ela só toca, então não grava som. | o perfil dá só a outra direção |
-| Está no modo de conversa, então o som fica mais simples. | um Bluetooth no perfil de chamada (HSP/HFP), visto da Saída |
+| Está no modo de conversa, então o som fica mais simples. | um Bluetooth no perfil de chamada (HSP/HFP), visto de Saídas de som |
 | Nada está conectado onde ela toca agora. | a placa diz que nada está ligado para o perfil, como um HDMI sem tela |
 
 **Ligar** e **Usar** escolhem, entre os outros perfis da placa que estão
