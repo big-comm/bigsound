@@ -598,7 +598,7 @@ impl Graph {
     }
 
     /// Name the default input; `None` forgets it.
-    pub(crate) fn set_default_source(&mut self, name: Option<String>) {
+    pub fn set_default_source(&mut self, name: Option<String>) {
         self.default_source = name;
     }
 

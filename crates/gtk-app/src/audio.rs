@@ -10,7 +10,7 @@
 use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, GlobalId, Graph, Identity};
 use gtk::glib;
 use std::cell::{Ref, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// How BigSound names itself in the graph. The recording lists use it to tell
 /// its own meters from somebody else's recorder.
@@ -21,6 +21,8 @@ pub const BIGSOUND: Identity = Identity {
 };
 
 type GraphListener = Box<dyn Fn(Option<&Graph>)>;
+/// A listener a page holds while it is shown; dropping it stops it.
+pub type GraphFollower = dyn Fn(Option<&Graph>);
 type LevelListener = Box<dyn Fn(GlobalId, f32)>;
 
 pub struct Audio {
@@ -28,6 +30,7 @@ pub struct Audio {
     /// The last reading; `None` before the first and while PipeWire is away.
     graph: RefCell<Option<Graph>>,
     on_graph: RefCell<Option<GraphListener>>,
+    followers: RefCell<Vec<Weak<GraphFollower>>>,
     on_level: RefCell<Option<LevelListener>>,
     /// The nodes being metered, as last asked.
     watching: RefCell<Vec<(GlobalId, bool)>>,
@@ -39,6 +42,7 @@ impl Audio {
             connection: AudioConnection::spawn(BIGSOUND),
             graph: RefCell::default(),
             on_graph: RefCell::default(),
+            followers: RefCell::default(),
             on_level: RefCell::default(),
             watching: RefCell::default(),
         });
@@ -77,6 +81,14 @@ impl Audio {
         if let Some(listener) = self.on_graph.borrow().as_ref() {
             listener(self.graph.borrow().as_ref());
         }
+        let followers: Vec<Rc<GraphFollower>> = {
+            let mut followers = self.followers.borrow_mut();
+            followers.retain(|follower| follower.strong_count() > 0);
+            followers.iter().filter_map(Weak::upgrade).collect()
+        };
+        for follower in followers {
+            follower(self.graph.borrow().as_ref());
+        }
     }
 
     pub fn graph(&self) -> Ref<'_, Option<Graph>> {
@@ -90,6 +102,12 @@ impl Audio {
     /// Where every reading goes, and `None` while there is none.
     pub fn connect_graph(&self, listener: impl Fn(Option<&Graph>) + 'static) {
         self.on_graph.replace(Some(Box::new(listener)));
+    }
+
+    /// Also hand every reading to `follower`, for as long as its owner
+    /// keeps it.
+    pub fn follow(&self, follower: &Rc<GraphFollower>) {
+        self.followers.borrow_mut().push(Rc::downgrade(follower));
     }
 
     /// Where the readings of the metered nodes go.

@@ -1903,3 +1903,276 @@ msgstr "Nada está tocando"
 
 msgid "Paths appear here while something is using the sound."
 msgstr "Os caminhos aparecem aqui enquanto algo usa o som."
+
+msgid "No output is in use"
+msgstr "Nenhuma saída está em uso"
+
+msgid "Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Output."
+msgstr "Há aparelhos, mas nenhum está escolhido, então um programa que pede as caixas de som não recebe nada. Escolha um em Saída."
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "O som vai para {name}, que não é uma placa de som"
+
+msgid "Whether it plays from there is up to {name}. Where the sound goes shows the whole path."
+msgstr "Se ele toca a partir dali depende de {name}. Por onde o som passa mostra o caminho inteiro."
+
+msgid "{name} is playing and turned up"
+msgstr "{name} está tocando e com volume"
+
+msgid "The output is fine, so the silence is further in: the program's own volume, or its own choice of where to play. Programs has a row for each."
+msgstr "A saída está certa, então o silêncio está mais adiante: no volume do próprio programa ou na escolha dele de onde tocar. Programas tem uma linha para cada um."
+
+msgid "Open Input"
+msgstr "Abrir Entrada"
+
+msgid "This computer has no microphone"
+msgstr "Este computador não tem microfone"
+
+msgid "Nothing is offering to record. A headset microphone needs the headset connected and its card in a mode that records."
+msgstr "Nada se oferece para gravar. O microfone de um headset precisa do headset conectado e da placa dele num modo que grave."
+
+msgid "{card} can record, and the mode it is in does not. Input offers the mode that does."
+msgstr "{card} sabe gravar, e o modo em que está não grava. Entrada oferece o modo que grava."
+
+msgid "No microphone is in use"
+msgstr "Nenhum microfone está em uso"
+
+msgid "Microphones exist, but none is chosen. Choose one in Input."
+msgstr "Há microfones, mas nenhum está escolhido. Escolha um em Entrada."
+
+msgid "{name} is muted"
+msgstr "{name} está no mudo"
+
+msgid "Programs are given this microphone and hear nothing from it. They are not told it is muted, so they show no error either."
+msgstr "Os programas recebem este microfone e não ouvem nada dele. Ninguém avisa que ele está no mudo, então eles também não mostram erro."
+
+msgid "The level of {name} is at 0%"
+msgstr "O nível de {name} está em 0 %"
+
+msgid "Not muted, but turned all the way down. Its slider is in Input."
+msgstr "Não está no mudo, mas está todo abaixado. O controle dele fica em Entrada."
+
+msgid "{name} is listening"
+msgstr "{name} está ouvindo"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr "Se você queria {card}, essa placa está num modo sem microfone."
+
+msgid "The microphone is fine here, so the problem is in the program: many ask for permission the first time, and a browser that was refused once stays refused."
+msgstr "Aqui o microfone está certo, então o problema está no programa: muitos pedem permissão na primeira vez, e um navegador que foi recusado uma vez continua recusado."
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr "Não há nível para estar errado até um ser escolhido."
+
+msgid "This microphone does not say what its own level should be"
+msgstr "Este microfone não diz qual deveria ser o próprio nível"
+
+msgid "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Input if you want to move it by hand."
+msgstr "Sem isso não dá para distinguir um ajuste baixo de um microfone baixo. O nível fica em Entrada, se quiser mexer à mão."
+
+msgid "Set it to what the card was built for"
+msgstr "Pôr no nível para o qual a placa foi feita"
+
+msgid "The microphone's own level is turned well down"
+msgstr "O nível do próprio microfone está bem abaixado"
+
+msgid "It is at {now}% where this card expects {base}%, so everything it picks up arrives faint, and the noise filter has less to work with."
+msgstr "Está em {now} % onde esta placa espera {base} %, então tudo o que ele capta chega fraco, e o filtro de ruído tem menos com que trabalhar."
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "O microfone está amplificado além do que a placa faz sem ruído"
+
+msgid "It is at {now}% where this card expects {base}%. Past that point the extra is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr "Está em {now} % onde esta placa espera {base} %. Além desse ponto o excesso é somado depois, e o que ele soma é chiado e estalo em vez de voz."
+
+msgid "The microphone's level is where this card wants it"
+msgstr "O nível do microfone está onde esta placa quer"
+
+msgid "So a voice that still comes through faint is the microphone itself, how far away it is, or a filter taking volume with the noise."
+msgstr "Então uma voz que ainda chega fraca é o próprio microfone, a distância dele, ou um filtro levando volume junto com o ruído."
+
+msgid "Find out what is interrupting it"
+msgstr "Descobrir o que está interrompendo"
+
+msgid "I cannot hear any sound"
+msgstr "Não ouço som nenhum"
+
+msgid "Sound stops at the first thing in its way, so the order matters: the device, then whether it is muted, then the program's own volume."
+msgstr "O som para na primeira coisa no caminho, então a ordem importa: o aparelho, depois se está no mudo, depois o volume do próprio programa."
+
+msgid "Where the sound comes out"
+msgstr "Por onde o som sai"
+
+msgid "The sound comes out of the wrong place"
+msgstr "O som sai no lugar errado"
+
+msgid "A program remembers where it was last playing, even after that device is gone. Output sets the usual device; Programs sets the exception."
+msgstr "Um programa lembra onde tocou por último, mesmo depois que aquele aparelho saiu. Saída define o aparelho de sempre; Programas define a exceção."
+
+msgid "What each program is playing to"
+msgstr "Para onde cada programa está tocando"
+
+msgid "One program has no sound"
+msgstr "Um programa está sem som"
+
+msgid "Its own volume and its own mute are separate from this computer's. A program that never asked to play anything is not in the list at all, and that is the program's doing rather than the sound server's."
+msgstr "O volume e o mudo dele são separados dos do computador. Um programa que nunca pediu para tocar nada nem aparece na lista, e isso é coisa do programa, não do servidor de som."
+
+msgid "A row for each program"
+msgstr "Uma linha para cada programa"
+
+msgid "My microphone does not work"
+msgstr "Meu microfone não funciona"
+
+msgid "Four things in a row: a microphone exists, one of them is in use, it is not muted, and the program was allowed to use it."
+msgstr "Quatro coisas em sequência: existe um microfone, um deles está em uso, ele não está no mudo, e o programa teve permissão para usá-lo."
+
+msgid "Which microphone, and how loud"
+msgstr "Qual microfone, e com que volume"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "Meu microfone está baixo demais, ou distorce"
+
+msgid "Noise removal takes volume with the noise, and a level pushed well past what the card was built for adds hiss and crackle instead of loudness."
+msgstr "A remoção de ruído leva volume junto com o ruído, e um nível empurrado muito além do que a placa foi feita para dar acrescenta chiado e estalo em vez de volume."
+
+msgid "The microphone's level"
+msgstr "O nível do microfone"
+
+msgid "Bluetooth sound is bad"
+msgstr "O som Bluetooth está ruim"
+
+msgid "Headphones send a much poorer sound while their own microphone is in use, because they cannot do both well at once. Using this computer's microphone for the call keeps the music quality."
+msgstr "Fones mandam um som bem pior enquanto o próprio microfone deles está em uso, porque não conseguem fazer as duas coisas bem ao mesmo tempo. Usar o microfone deste computador na chamada mantém a qualidade da música."
+
+msgid "The headphones' mode, and whether calls switch it"
+msgstr "O modo dos fones, e se as chamadas o trocam"
+
+msgid "The sound cuts out or stutters"
+msgstr "O som corta ou engasga"
+
+msgid "A busy computer delivers sound late, and late sound is a gap. Bluetooth adds interference to the same symptom: a crowded 2.4 GHz band drops packets that arrive as clicks."
+msgstr "Um computador ocupado entrega o som atrasado, e som atrasado é uma falha. O Bluetooth soma interferência ao mesmo sintoma: uma faixa de 2,4 GHz lotada perde pacotes que chegam como estalos."
+
+msgid "HDMI or DisplayPort does not appear"
+msgstr "HDMI ou DisplayPort não aparece"
+
+msgid "A screen offers sound only while it is on and awake, and a card can be in a mode that leaves its digital sockets out. Both make the device vanish from the list rather than fail."
+msgstr "Uma tela só oferece som enquanto está ligada e acordada, e uma placa pode estar num modo que deixa as saídas digitais de fora. As duas coisas fazem o aparelho sumir da lista em vez de falhar."
+
+msgid "Each card and the mode it is in"
+msgstr "Cada placa e o modo em que está"
+
+msgid "The volume is too low even at 100%"
+msgstr "O volume está baixo mesmo em 100 %"
+
+msgid "Some recordings are simply quiet, and some devices are. The volume in Output goes past 100% for those, at the cost of distortion at the top."
+msgstr "Algumas gravações são simplesmente baixas, e alguns aparelhos também. O volume em Saída passa de 100 % para esses casos, ao custo de distorção no topo."
+
+msgid "The volume of the device in use"
+msgstr "O volume do aparelho em uso"
+
+msgid "The sound stopped after suspending"
+msgstr "O som parou depois de suspender"
+
+msgid "The card comes back before the programs holding it notice, and a program can be left playing into a device that is no longer the same one. Choosing the output again is usually enough."
+msgstr "A placa volta antes que os programas que a usam percebam, e um programa pode ficar tocando para um aparelho que já não é o mesmo. Escolher a saída de novo costuma bastar."
+
+msgid "Choose the output again"
+msgstr "Escolher a saída de novo"
+
+msgid "The sound takes a moment to start"
+msgstr "O som demora um instante para começar"
+
+msgid "Devices are allowed to sleep to save power, and waking one costs the beginning of the first sound. Measuring what was late tells whether the device was asleep."
+msgstr "Os aparelhos podem dormir para economizar energia, e acordar um custa o começo do primeiro som. Medir o que atrasou diz se o aparelho estava dormindo."
+
+msgid "What is happening?"
+msgstr "O que está acontecendo?"
+
+msgid "Pick what you are living with. The answer appears right below it."
+msgstr "Escolha o que está acontecendo com você. A resposta aparece logo abaixo."
+
+msgid "Looking at this computer…"
+msgstr "Olhando este computador…"
+
+msgid "Something sounds wrong"
+msgstr "Algo soa errado"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr "Nada sobre o som deste computador pode ser conferido até ele responder."
+
+msgid "Pick what you hear, and see what this computer says about it"
+msgstr "Escolha o que você ouve, e veja o que este computador diz sobre isso"
+
+msgid "Give this device more buffering"
+msgstr "Dar mais folga a este aparelho"
+
+msgid "May reduce interruptions, but adds a little delay."
+msgstr "Pode reduzir as interrupções, mas acrescenta um pouco de atraso."
+
+msgid "Keep this device awake"
+msgstr "Manter este aparelho acordado"
+
+msgid "May avoid a pause when sound starts, but uses more power."
+msgstr "Pode evitar uma pausa quando o som começa, mas gasta mais energia."
+
+msgid "BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the diagnostic report."
+msgstr "O BigSound escreve uma regra para {device} nas suas configurações do WirePlumber e reinicia o WirePlumber para usá-la. O som para por um instante: termine chamadas e gravações antes. Você pode remover a regra aqui ou no relatório de diagnóstico."
+
+msgid "Write and restart"
+msgstr "Escrever e reiniciar"
+
+msgid "BigSound removes its rule for {device} from your WirePlumber settings, then restarts WirePlumber. The sound stops for a moment: finish calls and recordings first."
+msgstr "O BigSound remove a regra dele para {device} das suas configurações do WirePlumber e reinicia o WirePlumber. O som para por um instante: termine chamadas e gravações antes."
+
+msgid "Remove and restart"
+msgstr "Remover e reiniciar"
+
+msgid "Restart WirePlumber?"
+msgstr "Reiniciar o WirePlumber?"
+
+msgid "Could not change the rule"
+msgstr "Não deu para mudar a regra"
+
+msgid "The change is saved and takes effect when WirePlumber next starts: {cause}"
+msgstr "A mudança está salva e vale quando o WirePlumber iniciar de novo: {cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "Regras que o BigSound escreveu"
+
+msgid "WirePlumber applies these to the device each names. Removing one undoes it."
+msgstr "O WirePlumber aplica estas regras ao aparelho que cada uma nomeia. Remover uma desfaz o que ela faz."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "Não deu para ler as regras que o BigSound escreveu"
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "Remove the rule for {device}"
+msgstr "Remover a regra de {device}"
+
+msgid "{device}: {cost}"
+msgstr "{device}: {cost}"
+
+msgid "Checking…"
+msgstr "Conferindo…"
+
+msgid "Undo"
+msgstr "Desfazer"
+
+msgid "Try it"
+msgstr "Experimentar"
+
+msgid "Could not check"
+msgstr "Não deu para conferir"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Não deu para ler o arquivo da regra: {cause}"
+
+msgid "The rule is removed, and WirePlumber restarted."
+msgstr "A regra foi removida, e o WirePlumber reiniciou."
+
+msgid "The rule is written, and WirePlumber restarted. Measure again to compare."
+msgstr "A regra foi escrita, e o WirePlumber reiniciou. Meça de novo para comparar."
