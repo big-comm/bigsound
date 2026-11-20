@@ -1,6 +1,6 @@
-//! Ouvir o microfone, in a microphone's ⌄ on Entrada: while it is on, the
-//! microphone app's `listen-back` plays the microphone through the output
-//! in use two seconds late. Turning it off, the microphone going (its strip
+//! Ouvir o microfone, in a microphone's ⌄ on Entrada, and Início's "Ouvir
+//! como estou soando": while it is on, the microphone app's `listen-back`
+//! plays the microphone through the output in use two seconds late. Turning it off, the microphone going (its strip
 //! goes with it) and the window closing close the command's input, on
 //! which it stops; the window's exit closes that input too, a crash
 //! included.
@@ -19,9 +19,17 @@ fn warning() -> String {
     tr("Plays it 2 s later through the output in use. Use headphones: on speakers the sound goes back into the microphone.")
 }
 
-pub(super) struct ListenBack {
+/// What turns it on and off: Entrada's switch in its row, or Início's
+/// button, which says why it stopped on a line of its own.
+enum Control {
+    Switch(gtk::Switch),
+    Button(gtk::ToggleButton, gtk::Label),
+}
+
+pub(crate) struct ListenBack {
+    /// Entrada's row; the button's owner places the button instead.
     pub(super) row: adw::ActionRow,
-    switch: gtk::Switch,
+    control: Control,
     /// The microphone's `node.name`.
     microphone: RefCell<String>,
     /// The command playing the microphone back, and the task that waits
@@ -31,55 +39,140 @@ pub(super) struct ListenBack {
 }
 
 impl ListenBack {
-    pub(super) fn new() -> Rc<Self> {
+    /// The row with its switch.
+    pub(crate) fn new() -> Rc<Self> {
         let switch = gtk::Switch::new();
         let row = switch_row(&switch, &tr("Listen to the microphone"), &warning());
-        let listen = Rc::new(ListenBack {
-            row,
-            switch,
-            microphone: RefCell::default(),
-            running: RefCell::default(),
-            updating: Cell::new(false),
-        });
+        let listen = Self::with(row, Control::Switch(switch.clone()));
         let weak = Rc::downgrade(&listen);
-        listen.switch.connect_active_notify(move |switch| {
-            let Some(listen) = weak.upgrade() else {
-                return;
-            };
-            if listen.updating.get() {
-                return;
-            }
-            if switch.is_active() {
-                listen.start();
-            } else {
-                listen.stop();
-                listen.row.set_subtitle(&warning());
+        switch.connect_active_notify(move |switch| {
+            if let Some(listen) = weak.upgrade() {
+                listen.turned(switch.is_active());
             }
         });
         listen
     }
 
+    /// "Ouvir como estou soando", "Parar de ouvir" while on, with the line
+    /// that says why it stopped.
+    pub(crate) fn button() -> Rc<Self> {
+        let button = gtk::ToggleButton::builder()
+            .child(
+                &adw::ButtonContent::builder()
+                    .icon_name("audio-headphones-symbolic")
+                    .label(tr("Hear how I sound"))
+                    .build(),
+            )
+            .halign(gtk::Align::Start)
+            .tooltip_text(warning())
+            .build();
+        let said = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .selectable(true)
+            .visible(false)
+            .css_classes(["dim-label", "caption"])
+            .build();
+        let control = Control::Button(button.clone(), said);
+        let listen = Self::with(adw::ActionRow::new(), control);
+        let weak = Rc::downgrade(&listen);
+        button.connect_toggled(move |button| {
+            if let Some(listen) = weak.upgrade() {
+                listen.label_button(button);
+                listen.turned(button.is_active());
+            }
+        });
+        listen
+    }
+
+    fn with(row: adw::ActionRow, control: Control) -> Rc<Self> {
+        Rc::new(ListenBack {
+            row,
+            control,
+            microphone: RefCell::default(),
+            running: RefCell::default(),
+            updating: Cell::new(false),
+        })
+    }
+
+    /// The button and its line, for the owner of [`ListenBack::button`]
+    /// to place.
+    pub(crate) fn button_parts(&self) -> Option<(&gtk::ToggleButton, &gtk::Label)> {
+        match &self.control {
+            Control::Button(button, said) => Some((button, said)),
+            Control::Switch(_) => None,
+        }
+    }
+
+    fn label_button(&self, button: &gtk::ToggleButton) {
+        if let Some(content) = button.child().and_downcast::<adw::ButtonContent>() {
+            content.set_label(&if button.is_active() {
+                tr("Stop listening")
+            } else {
+                tr("Hear how I sound")
+            });
+        }
+    }
+
+    /// The person turned it on or off.
+    fn turned(self: &Rc<Self>, on: bool) {
+        if self.updating.get() {
+            return;
+        }
+        if on {
+            self.start();
+        } else {
+            self.stop();
+            self.say(None);
+        }
+    }
+
+    /// Why playing back stopped, or `None` for the row's warning.
+    fn say(&self, said: Option<&str>) {
+        match &self.control {
+            Control::Switch(_) => self
+                .row
+                .set_subtitle(&said.map_or_else(warning, str::to_owned)),
+            Control::Button(_, line) => {
+                line.set_visible(said.is_some());
+                line.set_text(said.unwrap_or_default());
+            }
+        }
+    }
+
+    fn control(&self) -> &gtk::Widget {
+        match &self.control {
+            Control::Switch(switch) => switch.upcast_ref(),
+            Control::Button(button, _) => button.upcast_ref(),
+        }
+    }
+
     /// Show the microphone `name`, called `device`; another microphone
     /// than the one playing back stops it.
-    pub(super) fn show(&self, name: &str, device: &str) {
+    pub(crate) fn show(&self, name: &str, device: &str) {
         if *self.microphone.borrow() != name {
             self.stop();
             self.set_active(false);
             name.clone_into(&mut self.microphone.borrow_mut());
         }
-        // The row names its switch by a relation that outranks the
-        // switch's own name.
-        self.switch
-            .reset_relation(gtk::AccessibleRelation::LabelledBy);
-        self.switch
-            .update_property(&[gtk::accessible::Property::Label(
-                &tr("Listen to {device}").replace("{device}", device),
-            )]);
+        // A row, or a button's content, names the control by a relation
+        // that outranks its own name.
+        let control = self.control();
+        control.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        control.update_property(&[gtk::accessible::Property::Label(
+            &tr("Listen to {device}").replace("{device}", device),
+        )]);
     }
 
     fn set_active(&self, active: bool) {
         self.updating.set(true);
-        big_gtk_kit::switch::set_active(&self.switch, active);
+        match &self.control {
+            Control::Switch(switch) => big_gtk_kit::switch::set_active(switch, active),
+            Control::Button(button, _) => {
+                button.set_active(active);
+                self.label_button(button);
+            }
+        }
         self.updating.set(false);
     }
 
@@ -102,7 +195,7 @@ impl ListenBack {
             Ok(command) => command,
             Err(cause) => return self.stopped(&cause),
         };
-        self.row.set_subtitle(&warning());
+        self.say(None);
         let weak = Rc::downgrade(self);
         let task = glib::spawn_future_local({
             let command = command.clone();
@@ -145,13 +238,13 @@ impl ListenBack {
         }
     }
 
-    /// Playing back stopped on its own for `cause`: the switch goes off,
-    /// and the row says why until it is turned on again.
+    /// Playing back stopped on its own for `cause`: the control goes off,
+    /// and says why until it is turned on again.
     fn stopped(&self, cause: &str) {
         self.set_active(false);
         let said = tr("Stopped: {cause}").replace("{cause}", cause);
-        self.row.set_subtitle(&said);
-        crate::announce(&self.switch, &said);
+        self.say(Some(&said));
+        crate::announce(self.control(), &said);
     }
 }
 

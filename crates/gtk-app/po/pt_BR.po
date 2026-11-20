@@ -2476,3 +2476,141 @@ msgstr "Baixo"
 
 msgid "Almost too loud"
 msgstr "Quase alto demais"
+
+msgid "Home"
+msgstr "Início"
+
+msgid "Sound service stopped"
+msgstr "Serviço de som parado"
+
+msgid "Enhancements not loaded"
+msgstr "Melhorias não carregadas"
+
+msgid "Voice enhancements stopped"
+msgstr "Melhorias da voz paradas"
+
+msgid "Enhancements stopped"
+msgstr "Melhorias paradas"
+
+msgid "No sound: muted"
+msgstr "Sem som: no mudo"
+
+msgid "All good"
+msgstr "Tudo certo"
+
+msgid "Checking the sound…"
+msgstr "Conferindo o som…"
+
+msgid "Ready to play on {device}"
+msgstr "Pronto para tocar em {device}"
+
+msgid "Playing on {device}"
+msgstr "Tocando em {device}"
+
+msgid "Ready to play on {device}; {program} hears {microphone}"
+msgstr "Pronto para tocar em {device}; {program} ouve {microphone}"
+
+msgid "Playing on {device}; {program} hears {microphone}"
+msgstr "Tocando em {device}; {program} ouve {microphone}"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "{program} está tocando, mas nada sai"
+
+msgid "The sound service stopped"
+msgstr "O serviço de som parou"
+
+msgid "PipeWire, which carries the sound from programs to the speakers and headphones, is not running. Nothing plays or records now."
+msgstr "O PipeWire, que leva o som dos programas até as caixas e os fones, não está rodando. Nada toca nem grava agora."
+
+msgid "Restart the sound service"
+msgstr "Reiniciar o serviço de som"
+
+msgid "The enhancements were not loaded"
+msgstr "As melhorias não foram carregadas"
+
+msgid "WirePlumber started without BigSound's configuration. The sound plays without enhancements and voices cannot be highlighted."
+msgstr "O WirePlumber iniciou sem a configuração do BigSound. O som sai sem melhorias e a voz não pode ser destacada."
+
+msgid "The sound enhancements stopped"
+msgstr "As melhorias do som pararam"
+
+msgid "The sound goes on without them"
+msgstr "O som continua, sem elas"
+
+msgid "The voice enhancements stopped"
+msgstr "As melhorias da voz pararam"
+
+msgid "Your microphone keeps working without them"
+msgstr "Seu microfone continua funcionando, sem elas"
+
+msgid "Listen"
+msgstr "Ouvir"
+
+msgid "Speak"
+msgstr "Falar"
+
+msgid "Change"
+msgstr "Trocar"
+
+msgid "Change where the sound plays"
+msgstr "Trocar onde o som toca"
+
+msgid "Change the microphone"
+msgstr "Trocar o microfone"
+
+msgid "Speak through"
+msgstr "Falar por"
+
+msgid "Nothing playing"
+msgstr "Nada tocando"
+
+msgid "Microphone not in use now"
+msgstr "Microfone sem uso agora"
+
+msgid "Muted"
+msgstr "No mudo"
+
+msgid "No sound service"
+msgstr "Sem serviço de som"
+
+msgid "Sound level of {device}"
+msgstr "Nível do som de {device}"
+
+msgid "Improve the sound"
+msgstr "Melhorar o som"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "Automático: ajustado para alto-falantes do notebook"
+
+msgid "Automatic: tuned for headphones"
+msgstr "Automático: ajustado para fones de ouvido"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "Automático: ajustado para caixa Bluetooth"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "Automático: ajustado para TV ou monitor"
+
+msgid "Automatic: tuned for speakers"
+msgstr "Automático: ajustado para caixas de som"
+
+msgid "Automatic: original sound"
+msgstr "Automático: som original"
+
+msgid "Remove background noise"
+msgstr "Tirar ruído de fundo"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "Remove barulhos do ventilador, teclado e outros."
+
+msgid "Hear how I sound"
+msgstr "Ouvir como estou soando"
+
+msgid "Stop listening"
+msgstr "Parar de ouvir"
+
+msgid "Something wrong with the sound?"
+msgstr "Algo errado com o som?"
+
+msgid "Say what happens and see what to do"
+msgstr "Diga o que acontece e veja o que fazer"

@@ -29,6 +29,9 @@
 //!   queued, and the status page;
 //! - `voice`: Voz's writes, run in order off the main loop, and the
 //!   choices per stream the window removes when it closes;
+//! - `home`: Início, the page the window opens on: how the sound is, with
+//!   its fix, and the cards of the output and the microphone in use;
+//! - `meter`: the level meter every page draws a sound's level with;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
 //!   its fix; "Testar o som" and "Você ouviu o som?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
@@ -68,6 +71,7 @@ mod controls;
 mod devices;
 mod head_models;
 mod hearing;
+mod home;
 mod meter;
 mod mixer;
 mod mpris;
