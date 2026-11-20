@@ -1,7 +1,6 @@
 //! Settings persistence — load → mutate → save → load cycles and strict
 //! rejection of fields outside the current schema.
 
-use big_os_kit::storage::atomic_write;
 use biglinux_microphone::config::{
     AppSettings, CompressorConfig, GateConfig, NoiseModel, OutputChannelMode, OutputFilterSettings,
 };
@@ -80,7 +79,7 @@ fn unknown_output_filter_field_rejects_the_document_without_rewriting_it() {
             "unrecognized_setting": ["Firefox", "Zoom"]
         }
     }"#;
-    atomic_write(&path, raw.as_bytes()).unwrap();
+    std::fs::write(&path, raw.as_bytes()).unwrap();
 
     let s = AppSettings::load_from(&path);
     assert_eq!(s, AppSettings::default());
@@ -91,7 +90,7 @@ fn unknown_output_filter_field_rejects_the_document_without_rewriting_it() {
 fn malformed_file_falls_back_to_defaults() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
-    atomic_write(&path, b"{ this is not json").unwrap();
+    std::fs::write(&path, b"{ this is not json").unwrap();
 
     let s = AppSettings::load_from(&path);
     assert_eq!(s, AppSettings::default());

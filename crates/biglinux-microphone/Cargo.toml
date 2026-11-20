@@ -7,8 +7,7 @@ license = "GPL-3.0-or-later"
 description = "AI-powered microphone noise reduction with GTK4/libadwaita interface for PipeWire"
 repository.workspace = true
 rust-version.workspace = true
-# Distro application, never published to crates.io — also lets cargo-deny's
-# `allow-wildcard-paths` cover the internal `big-os-kit` path dependency.
+# Distro application, never published to crates.io.
 publish = false
 
 [lib]
@@ -57,11 +56,9 @@ rustfft = "6"
 # used by services::{settings_watch, preview} and config's atomic replace.
 gio = "0.22"
 
-# Shared subprocess runner: argv-only spawns with concurrent stdout/stderr
-# pipe draining (no >64 KiB deadlock on `pw-cli ls Node`), a kill timeout, and
-# zombie reaping. Replaces the raw `std::process::Command` calls in the
-# pipewire/system-audio service layer.
-big-os-kit = { path = "../big-os-kit" }
+# The subprocess module's builder and error type.
+bon = "3"
+thiserror = "2"
 
 # BigSound's mirror, where the microphones' entries go under the lock of
 # BigSound's files, and what WirePlumber tells of each microphone. Core never

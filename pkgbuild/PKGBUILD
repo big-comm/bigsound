@@ -238,11 +238,11 @@ package() {
     cp -a docs/microphone/. "${pkgdir}/usr/share/doc/${pkgname}/microphone/"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
     # MIT code the microphone filter carries: model contracts it ported, the
-    # Python window's copy of big-gtk-kit and the big-os-kit crate.
+    # Python window's copy of big-gtk-kit and the filter's subprocess module.
     install -Dm644 crates/biglinux-microphone/LICENSE-MIT \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
     install -Dm644 microphone/app/big_gtk_kit/LICENSE \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.big-gtk-kit"
-    install -Dm644 crates/big-os-kit/LICENSE \
-        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.big-os-kit"
+    install -Dm644 crates/biglinux-microphone/src/subprocess/LICENSE \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.subprocess"
 }

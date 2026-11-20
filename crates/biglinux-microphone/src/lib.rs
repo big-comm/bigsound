@@ -7,6 +7,9 @@
 //! Stage 1 delivers the persistent configuration layer. Remaining stages —
 //! pipeline generator, PipeWire service, audio monitor, UI — will be added in
 //! subsequent modules.
+//!
+//! `subprocess` runs every program the crate starts, by argv within a
+//! timeout; it is MIT-licensed, with the text in `src/subprocess/LICENSE`.
 
 /// Persistent application settings: typed model + JSON load/save.
 pub mod config;
@@ -19,6 +22,9 @@ pub mod services;
 
 /// End-to-end diagnostic probe (mirrors `biglinux-microphone-cli doctor`).
 pub mod diagnostics;
+
+/// Argv-only program runs with a timeout, bounded capture and child reaping (MIT).
+pub mod subprocess;
 
 /// Microphone auto-gain **policy** (no PCM, no hardware I/O; off by default).
 pub mod gain_policy;

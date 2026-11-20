@@ -106,10 +106,11 @@ and expert affinity/memory policies are opt-in. See the
 
 ## Source ownership
 
-`crates/big-os-kit`, the subprocess and storage support crate, is under its
-MIT license and is maintained with this application. The application remains
-GPL-3.0-or-later; `crates/biglinux-microphone/LICENSE-MIT` covers the ported
-MIT model contracts.
+The application is GPL-3.0-or-later, with two MIT parts:
+`crates/biglinux-microphone/LICENSE-MIT` covers the ported model contracts, and
+`crates/biglinux-microphone/src/subprocess/LICENSE` covers the `subprocess`
+module, which runs the programs the filter starts, such as `pw-dump` and
+`systemctl`.
 
 ## Contributing
 

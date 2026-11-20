@@ -12,7 +12,7 @@
 
 #![cfg(not(miri))]
 
-use big_os_kit::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
+use biglinux_microphone::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
 
 use tempfile::tempdir;
 
