@@ -4,6 +4,7 @@
 //! delay and, on HDMI, the formats the receiver decodes).
 use super::chain::Chain;
 use super::leveling::{follows, Leveling};
+use super::listen_back::ListenBack;
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
@@ -135,6 +136,8 @@ pub(super) struct Device {
     hearing: Option<Rc<Hearing>>,
     /// The volume of an input for the person's voice.
     leveling: Option<Rc<Leveling>>,
+    /// Ouvir o microfone, on an input.
+    listen_back: Option<Rc<ListenBack>>,
     /// The filters of an input.
     chain: Option<Rc<Chain>>,
     /// "Alto demais", latched while the page's mark of this device is set.
@@ -461,6 +464,10 @@ impl Device {
         for row in leveling.iter().flat_map(|leveling| &leveling.rows) {
             list.append(row);
         }
+        let listen_back = (!output).then(ListenBack::new);
+        if let Some(listen_back) = &listen_back {
+            list.append(&listen_back.row);
+        }
         let chain = (!output).then(|| Chain::of_microphone(&page.client));
         for row in chain.iter().flat_map(|chain| &chain.rows) {
             list.append(row);
@@ -497,6 +504,7 @@ impl Device {
             prompt,
             hearing,
             leveling,
+            listen_back,
             chain,
             clip,
             clips: Cell::new(false),
@@ -780,8 +788,13 @@ impl Device {
                     .replace("{high}", &high.to_string());
                 (shown, follows((low, high), in_use))
             });
-            self.strip
-                .automatic(said.as_ref().map(|(shown, about)| (shown.as_str(), about.as_str())));
+            self.strip.automatic(
+                said.as_ref()
+                    .map(|(shown, about)| (shown.as_str(), about.as_str())),
+            );
+        }
+        if let Some(listen_back) = &self.listen_back {
+            listen_back.show(&node.name, &naming.name);
         }
         if let Some(chain) = &self.chain {
             chain.show(&node.name, &naming.name, state);

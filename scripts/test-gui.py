@@ -676,7 +676,7 @@ def microphone_calibration(gui, work):
     wait_for(lambda: accessible('Fale normalmente', 'label') is None, 'the cancelled pass closed')
     press('Ajustar o volume de Microfone interno', 'button')
     press('Começar', 'button')
-    wait_for(lambda: accessible('Seu microfone está ajustado', 'label'), 'the microphone adjusted', seconds=20)
+    wait_for(lambda: accessible('Seu microfone está ajustado', 'label'), 'the microphone adjusted', seconds=40)
     captures.append(shot('calibration-adjusted'))
     press('Concluir', 'button')
     wait_for(lambda: accessible('Ajustado para sua voz', 'label'), 'the ⌄ reading the pass')
@@ -701,11 +701,12 @@ def follow_my_voice(gui, work):
     wait_for(lambda: sensitive('Seguir minha voz', 'switch'), 'Seguir minha voz usable')
     press('Seguir minha voz', 'switch')
     wait_for(lambda: near(kept(), .8, 1.2), 'the range around 100 % kept')
-    wait_for(lambda: accessible('Automático, 80–120%', 'label'), 'the strip following the voice')
+    scroll_to(wait_for(lambda: accessible('Automático, 80–120%', 'label', showing=False),
+                       'the strip following the voice'))
     assert accessible('Segue sua voz entre 80% e 120%', 'label'), 'the ⌄ saying the range'
     captures = [gui.shot('follow-my-voice')]
-    wait_for(lambda: accessible('Volume máximo (%)', 'spin button'), 'the highest volume').get_value_iface() \
-        .set_current_value(150)
+    highest = wait_for(lambda: accessible('Volume máximo (%)', 'spin button'), 'the highest volume')
+    highest.get_value_iface().set_current_value(150)
     press('Aplicar limites de volume', 'button')
     wait_for(lambda: near(kept(), .8, 1.5), 'the limits applied')
     wait_for(lambda: accessible('Automático, 80–150%', 'label'), 'the strip with the new limits')
@@ -713,6 +714,58 @@ def follow_my_voice(gui, work):
     wait_for(lambda: kept() == (None, None), 'the range dropped')
     wait_for(lambda: accessible('Automático, 80–150%', 'label') is None, 'the strip with its volume again')
     press('Mais ajustes de Microfone interno', 'toggle button')
+    return captures
+
+
+def listen_back(gui):
+    """Ouvir o microfone in the internal microphone's ⌄: on, the microphone
+    app's listen-back delays the microphone into the speakers (oracle: the
+    links pw-dump shows); off, its nodes go. On again, the microphone going
+    away takes them with it. Returns the captures."""
+    session = gui.session
+    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor', 'biglinux-mic-monitor-reader'}
+
+    def graph():
+        dump = json.loads(gui.run(['pw-dump']))
+        names = {o['id']: o['info']['props'].get('node.name') for o in dump
+                 if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')}
+        links = {(names.get(o['info']['output-node-id']), names.get(o['info']['input-node-id'])) for o in dump
+                 if o.get('type') == 'PipeWire:Interface:Link' and o.get('info')}
+        return set(names.values()) & every, links
+
+    gui.view('input-view')
+    if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
+        press('Mais ajustes de Microfone interno', 'toggle button')
+    scroll_to(wait_for(lambda: accessible('Ouvir Microfone interno', 'switch', showing=False), 'Ouvir o microfone'))
+    press('Ouvir Microfone interno', 'switch')
+    wait_for(lambda: graph()[0] == every, 'the listen-back nodes')
+    # While the echo canceller holds the microphone, its recorders record
+    # the canceller's source.
+    heard = (SOURCE, 'echo-cancel-source')
+
+    def delayed():
+        links = graph()[1]
+        return (any((source, 'biglinux-mic-monitor-capture') in links for source in heard)
+                and any((source, 'biglinux-mic-monitor-reader') in links for source in heard)
+                and ('biglinux-mic-monitor', SINK) in links)
+    try:
+        wait_for(delayed, 'the microphone delayed into the speakers')
+    except AssertionError:
+        print('listen-back links:', sorted(link for link in graph()[1] if 'monitor' in str(link)), flush=True)
+        raise
+    captures = [gui.shot('listen-back')]
+    press('Ouvir Microfone interno', 'switch')
+    wait_for(lambda: not graph()[0], 'the listen-back gone when turned off')
+    press('Ouvir Microfone interno', 'switch')
+    wait_for(lambda: graph()[0] == every, 'the listen-back again')
+    card = next(child for child in session.children if child.args[1:] == ['internal'] and child.poll() is None)
+    card.terminate()
+    card.wait(timeout=5)
+    wait_for(lambda: not graph()[0], 'the listen-back gone with the microphone')
+    session.start([card.args[0], 'internal'], 'card-internal')
+    wait_for(lambda: gui.run(['pactl', 'set-default-source', SOURCE]) == '', 'the microphone back')
+    wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'its strip back')
+    assert not graph()[0], 'the listen-back stays off'
     return captures
 
 
@@ -961,7 +1014,7 @@ HEARD = json.dumps({'device': SOURCE, 'description': 'Microfone interno', 'volum
 def app_beside_stand_in(target, work):
     """A copy of the window in `work/bin`, beside every program of `target`
     but the microphone app's command line, whose stand-in runs the real one
-    unless `work/heard` exists: then `calibrate` listens 8 s and saves a pass
+    unless `work/heard` exists: then `calibrate` listens 20 s and saves a pass
     that heard speech, as the real one does, which no fake microphone can
     give it. Returns the window's path."""
     bin_dir = work / 'bin'
@@ -975,7 +1028,7 @@ def app_beside_stand_in(target, work):
     stand_in.write_text(f'''#!/usr/bin/env python3
 import json, os, sys, time
 if sys.argv[1:2] == ['calibrate'] and os.path.exists({str(work / 'heard')!r}):
-    time.sleep(8)
+    time.sleep(20)
     saved = json.load(open({str(settings)!r})) if os.path.exists({str(settings)!r}) else {{}}
     saved.setdefault('mic_calibration', {{}}).setdefault('devices', {{}})[sys.argv[3]] = {{'volume': 1.2}}
     json.dump(saved, open({str(settings)!r}, 'w'))
@@ -1604,6 +1657,7 @@ def main(args):
             captures += microphone_chain(gui, work)
             captures += microphone_calibration(gui, work)
             captures += follow_my_voice(gui, work)
+            captures += listen_back(gui)
             captures += every_microphone_filters(gui, work)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)

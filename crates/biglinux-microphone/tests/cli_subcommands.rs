@@ -208,13 +208,48 @@ fn level_range_words_refused() {
     let dir = tempdir().unwrap();
     let cases: [(&[&str], &str); 3] = [
         (&["level-range"], "give a low and a high percentage"),
-        (&["level-range", "90", "210", "mic", "more"], "give a low and a high percentage"),
-        (&["level-range", "off", "qa-nobody"], "qa-nobody is no real microphone"),
+        (
+            &["level-range", "90", "210", "mic", "more"],
+            "give a low and a high percentage",
+        ),
+        (
+            &["level-range", "off", "qa-nobody"],
+            "qa-nobody is no real microphone",
+        ),
     ];
     for (args, said) in cases {
         let out = run(args, dir.path());
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(!out.status.success() && stderr.contains(said), "{args:?}: {stderr}");
+        assert!(
+            !out.status.success() && stderr.contains(said),
+            "{args:?}: {stderr}"
+        );
     }
-    assert!(!dir.path().join("biglinux-microphone/settings.json").exists());
+    assert!(
+        !dir.path()
+            .join("biglinux-microphone/settings.json")
+            .exists()
+    );
+}
+
+/// `listen-back` needs a microphone of the session and starts nothing
+/// for another.
+#[test]
+fn listen_back_needs_a_microphone() {
+    let dir = tempdir().unwrap();
+    let cases: [(&[&str], &str); 2] = [
+        (&["listen-back"], "name the microphone"),
+        (
+            &["listen-back", "qa-nobody"],
+            "qa-nobody is no real microphone",
+        ),
+    ];
+    for (args, said) in cases {
+        let out = run(args, dir.path());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && stderr.contains(said),
+            "{args:?}: {stderr}"
+        );
+    }
 }

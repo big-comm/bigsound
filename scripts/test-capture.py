@@ -823,6 +823,41 @@ def source_percent(s, name):
     return int(next(iter(source['volume'].values()))['value_percent'].rstrip('%'))
 
 
+def check_listen_back(s):
+    """`listen-back <node.name>` delays that microphone into the output in
+    use, beside a reader that keeps it pulled (oracle: the links pw-dump
+    shows). Its input closing, as the window's exit closes it, a crash
+    included, stops all three nodes and leaves no file behind; so does
+    SIGTERM; a name no microphone has is refused."""
+    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor', 'biglinux-mic-monitor-reader'}
+
+    def present():
+        return {o['info']['props'].get('node.name') for o in s.node_objects()} & every
+
+    refused = microphone_cli(s, 'listen-back', 'qa-no-such-microphone')
+    assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
+        refused.stderr
+    sink = s.run('pactl', 'get-default-sink').strip()
+    command = [str(s.target / 'biglinux-microphone-cli'), 'listen-back', MONO_MIC]
+    listening = subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    wait_for(lambda: present() == every, 'the listen-back nodes')
+    wait_for(lambda: MONO_MIC in links_into(s, 'biglinux-mic-monitor-capture')
+             and MONO_MIC in links_into(s, 'biglinux-mic-monitor-reader')
+             and 'biglinux-mic-monitor' in links_into(s, sink), 'the microphone delayed into the output')
+    listening.stdin.close()
+    assert listening.wait(timeout=10) == 0, listening.stderr.read()
+    wait_for(lambda: not present(), 'the listen-back gone with its input')
+    listening = subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE)
+    wait_for(lambda: present() == every, 'the listen-back again')
+    listening.terminate()
+    listening.wait(timeout=10)
+    listening.stdin.close()
+    wait_for(lambda: not present(), 'the listen-back gone on SIGTERM')
+    leftovers = list(s.runtime.glob('biglinux-microphone-listen-back-*'))
+    assert not leftovers, leftovers
+    print(f'Listen back: {MONO_MIC} delayed into {sink}, gone when its input closes and on SIGTERM')
+
+
 def calibrations(s):
     """What the microphone app's settings keep of each microphone's calibration, by node.name."""
     settings = s.config / 'biglinux-microphone/settings.json'
@@ -1148,6 +1183,7 @@ def scenario(s):
     check_filtered_from_capturing(s)
     check_calibration_named(s)
     check_level_range_named(s)
+    check_listen_back(s)
     # Last: it restarts the session.
     check_sync_renders_chains(s)
     check_canary(s)

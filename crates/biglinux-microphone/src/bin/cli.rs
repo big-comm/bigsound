@@ -23,10 +23,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
-use biglinux_microphone::services::mirror;
 use biglinux_microphone::services::pipewire::{
     AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
 };
+use biglinux_microphone::services::{listen_back, mirror};
 use bigsound_core::microphone_chains as chain;
 
 /// Subcommand parsed from `argv[1]`. Keeping the dispatch in an enum
@@ -40,6 +40,7 @@ enum Cmd {
     ListApps,
     Calibrate,
     LevelRange,
+    ListenBack,
     Latency,
     Profile,
     RecoverMic,
@@ -171,6 +172,7 @@ impl Cmd {
             "list-apps" => Self::ListApps,
             "calibrate" => Self::Calibrate,
             "level-range" => Self::LevelRange,
+            "listen-back" => Self::ListenBack,
             "latency" => Self::Latency,
             "profile" => Self::Profile,
             "recover-mic" => Self::RecoverMic,
@@ -203,6 +205,7 @@ impl Cmd {
             Self::ListApps => list_audio_apps(),
             Self::Calibrate => published(calibrate(args.next(), args.next())),
             Self::LevelRange => published(level_range(&args.collect::<Vec<_>>())),
+            Self::ListenBack => listen_back(args.next()),
             Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
             Self::RecoverMic => recover_mic(),
@@ -334,6 +337,11 @@ COMMANDS:
                     node.name is <microphone>. Two measurements draw it
                     automatically; this is the fine adjustment, and `off`
                     gives up following the voice at all
+    listen-back <microphone>
+                    Play the microphone whose node.name is <microphone>
+                    through the output in use two seconds late, until
+                    standard input closes or SIGTERM arrives. On speakers
+                    the microphone hears itself: use headphones
     latency [model] What the microphone path costs, stage by stage, with the
                     provenance of every figure and a list of what no cheap
                     measurement can see
@@ -694,6 +702,18 @@ fn level_range(args: &[String]) -> ExitCode {
     }
     run_level_daemon(&settings);
     ExitCode::SUCCESS
+}
+
+/// Play `microphone` back through the output in use until standard input
+/// closes or SIGTERM arrives (see [`listen_back::play_back`]).
+fn listen_back(microphone: Option<String>) -> ExitCode {
+    let Some(microphone) = microphone else {
+        return exit_with_error("listen-back: name the microphone by its node.name");
+    };
+    match listen_back::play_back(&microphone, catch_sigterm()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => exit_with_error(&format!("listen-back: {error}")),
+    }
 }
 
 /// Bring a capture device back and print the one that answered, for the GUI's

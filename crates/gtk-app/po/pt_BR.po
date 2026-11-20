@@ -1824,3 +1824,15 @@ msgstr "Segue sua voz entre {low}% e {high}% enquanto está em uso"
 
 msgid "Automatic, {low}–{high}%"
 msgstr "Automático, {low}–{high}%"
+
+msgid "Listen to the microphone"
+msgstr "Ouvir o microfone"
+
+msgid "Plays it 2 s later through the output in use. Use headphones: on speakers the sound goes back into the microphone."
+msgstr "Toca 2 s depois na saída em uso. Use fones de ouvido: nas caixas, o som volta para o microfone."
+
+msgid "Listen to {device}"
+msgstr "Ouvir {device}"
+
+msgid "Stopped: {cause}"
+msgstr "Parou: {cause}"

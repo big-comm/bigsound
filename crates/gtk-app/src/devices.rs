@@ -10,6 +10,7 @@ mod chain;
 mod device;
 mod every_microphone;
 mod leveling;
+mod listen_back;
 mod microphone_off;
 mod silent;
 
