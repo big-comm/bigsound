@@ -2,7 +2,8 @@
 //!
 //! A sidebar of pages, each with its state as the subtitle, beside the page
 //! chosen; a status page until BigSound's state is read. The window opens at
-//! once.
+//! once; `--input` opens it on Entrada, or turns the window already open to
+//! it, for the Plasma microphone applet's "Open settings…".
 //!
 //! It reads and changes BigSound as the `bigsound` command does, through
 //! `bigsound-core` (the files under `~/.config/bigsound`, changed under
@@ -53,6 +54,9 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use std::cell::Cell;
+use std::ops::ControlFlow;
+use std::rc::Rc;
 
 mod advanced;
 mod angle;
@@ -79,6 +83,8 @@ mod voice;
 mod window;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
+/// The command-line option that opens the window on Entrada.
+const INPUT_OPTION: &str = "input";
 const TEXT_DOMAIN: &str = "bigsound";
 
 /// Set up gettext so every `gettext("...")` lookup resolves against the
@@ -317,6 +323,29 @@ fn about_dialog() -> adw::AboutDialog {
 fn main() -> glib::ExitCode {
     init_i18n();
     let app = adw::Application::builder().application_id(APP_ID).build();
+    app.add_main_option(
+        INPUT_OPTION,
+        glib::Char::from(0),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::None,
+        &tr("Open on the Input page"),
+        None,
+    );
+    let on_input = Rc::new(Cell::new(false));
+    let opening = on_input.clone();
+    app.connect_handle_local_options(move |app, options| {
+        if !options.contains(INPUT_OPTION) {
+            return ControlFlow::Continue(());
+        }
+        // A registration that fails here fails again in `run`, which says why.
+        if app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+            app.activate();
+            app.activate_action("input-view", None);
+            return ControlFlow::Break(glib::ExitCode::SUCCESS);
+        }
+        opening.set(true);
+        ControlFlow::Continue(())
+    });
     app.connect_startup(|_| {
         big_gtk_kit::install();
         let provider = gtk::CssProvider::new();
@@ -329,11 +358,11 @@ fn main() -> glib::ExitCode {
             );
         }
     });
-    app.connect_activate(|app| {
+    app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
             window.present();
         } else {
-            window::build_window(app);
+            window::build_window(app, on_input.take());
         }
     });
     app.run()

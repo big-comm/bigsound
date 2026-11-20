@@ -532,7 +532,8 @@ def voice_on_program(gui, work):
 def voice_on_leaving(gui, work, app):
     """The window closed normally removes its choices, and WirePlumber
     unloads the filter; a window killed leaves its choice until the game's stream ends,
-    when voice-cleanup.lua drops it."""
+    when voice-cleanup.lua drops it. The new window starts with --input, as
+    the microphone applet starts it, and opens on Entrada."""
     run = gui.run
     press('Fechar', 'button')
     app.wait(timeout=30)
@@ -540,7 +541,9 @@ def voice_on_leaving(gui, work, app):
              and not linked_to(run, 'Jogo', 'output-biglinux'), 'the window closed: its choice and the filter gone')
     print('ok - the window closed removes its choice per stream and the filter unloads', flush=True)
 
-    killed = gui.session.start([str(gui.session.target / 'bigsound-app')], 'app-killed')
+    killed = gui.session.start([str(gui.session.target / 'bigsound-app'), '--input'], 'app-killed')
+    wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'the new window on Entrada')
+    print('ok - bigsound-app --input opens the window on Entrada', flush=True)
     # The views act once the window has read the state: ask until Programas shows.
     wait_for(lambda: run(['gapplication', 'action', APP_ID, 'programs-view']) == ''
              and accessible('Destacar a voz em Jogo', 'toggle button'), 'Programas in the window again')
@@ -772,6 +775,16 @@ def listen_back(gui):
     wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'its strip back')
     assert not graph()[0], 'the listen-back stays off'
     return captures
+
+
+def open_on_input(gui):
+    """`bigsound-app --input`, which the microphone applet's "Abrir
+    configurações…" runs, turns the window already open to Entrada."""
+    gui.view('processing-view')
+    wait_for(lambda: accessible('Volume de Microfone interno', 'slider') is None, 'Entrada out of sight')
+    gui.run([str(gui.session.target / 'bigsound-app'), '--input'])
+    wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'Entrada from --input')
+    print('ok - bigsound-app --input turns the open window to Entrada', flush=True)
 
 
 def every_microphone_filters(gui, work):
@@ -1826,6 +1839,7 @@ def main(args):
             captures += follow_my_voice(gui, work)
             captures += listen_back(gui)
             captures += every_microphone_filters(gui, work)
+            open_on_input(gui)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)

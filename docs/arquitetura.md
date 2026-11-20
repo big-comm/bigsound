@@ -401,6 +401,23 @@ imprime a entrada `capture` que um ajuste daria, sem gravar nada. A seção
 "Filtros de todos os microfones" da Entrada as usa como o ⌄ de cada
 microfone usa as suas.
 
+O volume de cada microfone também é do app, que o guarda pelo `node.name`.
+`biglinux-microphone-cli calibrate [quick|position] [<node.name>]` ouve a
+pessoa falar por alguns segundos e grava o volume em que o microfone ficou:
+`quick`, o padrão, começa uma rodada e acerta o volume do dia a dia;
+`position` mede outro lugar de onde a mesma pessoa fala e alarga a faixa em
+que o nível automático trabalha. Um SIGTERM durante a medição a cancela e
+devolve o volume. `level-range <mín%> <máx%>|off [<node.name>]` desenha essa
+faixa à mão, e `off` desiste de seguir a voz. Sem `<node.name>`, os dois
+valem para o microfone padrão. `listen-back <node.name>` toca o microfone na
+saída em uso dois segundos depois, até a entrada padrão do comando fechar ou
+chegar um SIGTERM. No ⌄ de um microfone, **Ajustar volume** roda `calibrate
+quick` com o `node.name` dele, **Seguir minha voz** grava a faixa com
+`level-range`, e **Ouvir o microfone** roda o `listen-back` e fecha a
+entrada dele para parar, o que também acontece quando a janela sai. O
+`microphone_leveling` do `bigsound-core` lê do `settings` se houve medição e
+qual é a faixa. O nível automático segue só o microfone em uso.
+
 Sem `settings.json`, as configurações padrão valem: o filtro DFN3 liga em
 todo microfone, também para quem nunca teve o pacote do filtro. Com a
 redução de ruído e os outros efeitos desligados, a entrada `capture` diz

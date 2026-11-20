@@ -122,7 +122,8 @@ usa.
 
 - Abra **Filtrar ruídos** no menu de aplicativos para ligar o filtro, escolher
   o microfone e ajustar cada etapa. O applet da bandeja do Plasma liga e
-  desliga o filtro sem abrir a janela.
+  desliga o filtro sem abrir a janela, e o **Abrir configurações…** dele
+  abre o BigSound na página **Entrada**.
 - No terminal, `biglinux-microphone-cli status` mostra o estado,
   `biglinux-microphone-cli doctor` faz o diagnóstico e
   `biglinux-microphone-cli help` lista os demais comandos.
