@@ -120,19 +120,10 @@ impl SourceWatch {
             .is_some_and(|worker| !worker.is_finished())
     }
 
-    /// Connect, and give the first reading up to two seconds; a reading that is
-    /// late is not a failure while the connection is alive.
-    ///
-    /// For a daemon that keeps the watch. Dropping it on every failed attempt
-    /// and connecting again two seconds later, while WirePlumber is starting,
-    /// leaves WirePlumber announcing no change of the `default` metadata to any
-    /// client for the rest of its life: the desktop's sound card, `pactl
-    /// subscribe` and `pw-metadata -m` all keep the old default output. In four
-    /// WirePlumber restarts with such a client running, no session had change
-    /// events; in three without it, all three had them.
-    ///
-    /// `on_change` runs on the watch's own thread after every change to the
-    /// cache, so a caller can block until there is something to look at.
+    /// Connect for a daemon that keeps the watch, and give the first reading up
+    /// to two seconds; a late reading is not a failure while connected.
+    /// Reconnecting while WirePlumber starts stops it announcing `default` changes.
+    /// `on_change` runs on the watch's thread after every change to the cache.
     pub(crate) fn connect(on_change: impl Fn() + Send + Sync + 'static) -> Result<Self, String> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
