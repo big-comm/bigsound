@@ -862,7 +862,8 @@ fn actions(
     actions
 }
 
-pub fn build_window(app: &adw::Application) {
+/// The window, on Entrada when `on_input`, else on Qualidade do som.
+pub fn build_window(app: &adw::Application, on_input: bool) {
     let updating = Rc::new(Cell::new(false));
     let audio = Audio::new();
     let client = Client::new(&audio);
@@ -898,6 +899,9 @@ pub fn build_window(app: &adw::Application) {
     stack.add_named(&split_view(&sidebar, &content_page), Some("controls"));
     stack.add_named(&status_view, Some("status"));
     window.set_content(Some(&stack));
+    if on_input {
+        sidebar.set_selected(INPUT_PAGE);
+    }
     let [processing_item, ..] = items;
     let followers = Followers::new(pages, (processing_item, equalizer_icon), shown, updating);
     client.attach(Ui {

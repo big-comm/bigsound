@@ -21,6 +21,10 @@ em palavras simples o que achar; está em
 [Diagnóstico](diagnostico.md#relatar-um-problema). Os
 atalhos de teclado estão no [README](../../README.md#uso).
 
+`bigsound-app --input` abre a janela na página **Entrada**, ou leva a ela a
+janela que já está aberta. É o que **Abrir configurações…**, no applet do
+filtro de microfone na bandeja do Plasma, faz.
+
 A roda do mouse sobre uma barra rola a página, para que descer por uma
 página de volumes não mude o que passa embaixo do ponteiro. A barra só
 responde à roda quando tem o foco do teclado, depois de um clique nela ou de

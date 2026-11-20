@@ -869,6 +869,9 @@ msgstr "“{name}” importado para Meus presets"
 msgid "Choose another"
 msgstr "Escolher outro"
 
+msgid "Open on the Input page"
+msgstr "Abrir na página Entrada"
+
 msgid "Export preset"
 msgstr "Exportar preset"
 
