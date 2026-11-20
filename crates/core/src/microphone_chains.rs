@@ -9,8 +9,10 @@
 //! settings that make up the chain, which it renders into the microphone's
 //! `capture.<key>` entry of the mirror. This crate keeps them whole without
 //! reading them, and asks the app's command line, found beside the running
-//! executable, to show, render and change them.
+//! executable, to show, render and change them, and the app's own chain,
+//! which every microphone without one follows (see [`Owner::Every`]).
 
+use crate::metadata::{microphone_key, EVERY_MICROPHONE};
 use crate::state_files::valid_voice_program;
 use crate::{tool, Error};
 use serde::{Deserialize, Serialize};
@@ -136,6 +138,14 @@ pub const EQUALIZER_PRESET: &str = "mic-eq-preset";
 /// The equalizer's ten gains in dB, separated by commas.
 pub const EQUALIZER_BANDS: &str = "mic-eq-bands";
 
+/// The microphone app's master switch, on or off: off, no microphone
+/// plays a filter, its own chain's included, and echo cancellation stops.
+pub const SWITCH: &str = "mic";
+/// Echo cancellation's mode, one of [`ECHO_MODES`].
+pub const ECHO: &str = "echo";
+/// The modes of [`ECHO`]: automatic, always and off.
+pub const ECHO_MODES: [&str; 3] = ["auto", "on", "off"];
+
 /// The center of each band of the equalizer, in Hz.
 pub const EQUALIZER_BANDS_HZ: [u32; 10] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -173,7 +183,40 @@ pub struct ChainView {
     pub mic_eq_bands: Vec<f32>,
 }
 
-/// The command word of the microphone app's command line for the chains.
+/// The microphone app's settings every microphone without a chain of its
+/// own follows, as its command line's `show` prints them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SharedView {
+    /// [`SWITCH`].
+    pub mic: bool,
+    /// [`ECHO`].
+    pub echo: String,
+    /// The app's chain, `own` false.
+    pub chain: ChainView,
+}
+
+/// Whose chain a change makes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// The microphone app's, which every microphone without its own
+    /// follows.
+    Every,
+    /// One microphone's own, by its key.
+    Microphone(String),
+}
+
+impl Owner {
+    /// The `bigsound-devices` entry the chain plays from.
+    pub fn entry_key(&self) -> String {
+        match self {
+            Owner::Every => EVERY_MICROPHONE.to_owned(),
+            Owner::Microphone(key) => microphone_key(key),
+        }
+    }
+}
+
+/// The command word of the microphone app's command line for a
+/// microphone's chain.
 const COMMAND: &str = "microphone";
 
 /// How long showing or rendering may take: it reads two files.
@@ -182,18 +225,24 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a change may take: it waits for the files' lock and publishes.
 const CHANGE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// What the microphone app's command line prints for `args` after
-/// [`COMMAND`].
+/// What the microphone app's command line prints for `args`.
 fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, Error> {
-    let mut all = vec![COMMAND];
-    all.extend_from_slice(args);
-    tool::output(tool::beside(tool::MICROPHONE_CLI)?, &all, timeout)
-        .map_err(|e| Error::Failed(format!("{} {}: {e}", tool::MICROPHONE_CLI, all.join(" "))))
+    tool::output(tool::beside(tool::MICROPHONE_CLI)?, args, timeout)
+        .map_err(|e| Error::Failed(format!("{} {}: {e}", tool::MICROPHONE_CLI, args.join(" "))))
 }
 
-/// `key`, then each `(word, value)` of `sets` in order, as arguments.
-fn arguments<'a>(key: &'a str, sets: &'a [(&'static str, String)]) -> Vec<&'a str> {
-    let mut args = vec![key];
+/// `verb` on `owner`'s chain, then each `(word, value)` of `sets` in
+/// order, as arguments: the app's own words for its chain, `microphone`
+/// and the key for a microphone's.
+fn arguments<'a>(
+    owner: &'a Owner,
+    verb: &'a str,
+    sets: &'a [(&'static str, String)],
+) -> Vec<&'a str> {
+    let mut args = match owner {
+        Owner::Every => vec![verb],
+        Owner::Microphone(key) => vec![COMMAND, verb, key.as_str()],
+    };
     for (word, value) in sets {
         args.push(word);
         args.push(value);
@@ -211,39 +260,48 @@ pub fn show(keys: &[String]) -> Result<BTreeMap<String, ChainView>, Error> {
     if keys.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let mut args = vec!["show"];
+    let mut args = vec![COMMAND, "show"];
     args.extend(keys.iter().map(String::as_str));
     let printed = run(&args, READ_TIMEOUT)?;
     serde_json::from_slice(&printed)
         .map_err(|e| Error::Failed(format!("{} {COMMAND} show: {e}", tool::MICROPHONE_CLI)))
 }
 
-/// The `capture.<key>` entry microphone `key` would play with `sets` made
-/// on its chain, as JSON text: what a slider being dragged publishes before
-/// the files change.
+/// The microphone app's settings every microphone without its own chain
+/// follows.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the command line cannot read the settings, or
+/// prints what is no such answer.
+pub fn show_shared() -> Result<SharedView, Error> {
+    let printed = run(&["show"], READ_TIMEOUT)?;
+    serde_json::from_slice(&printed)
+        .map_err(|e| Error::Failed(format!("{} show: {e}", tool::MICROPHONE_CLI)))
+}
+
+/// The entry `owner`'s chain would play from (see [`Owner::entry_key`])
+/// with `sets` made on it, as JSON text: what a slider being dragged
+/// publishes before the files change.
 ///
 /// # Errors
 ///
 /// [`Error::Failed`] when the command line refuses a word or value, or
 /// cannot read the settings.
-pub fn render(key: &str, sets: &[(&'static str, String)]) -> Result<String, Error> {
-    let mut args = vec!["render"];
-    args.extend(arguments(key, sets));
-    let printed = run(&args, READ_TIMEOUT)?;
+pub fn render(owner: &Owner, sets: &[(&'static str, String)]) -> Result<String, Error> {
+    let printed = run(&arguments(owner, "render", sets), READ_TIMEOUT)?;
     Ok(String::from_utf8_lossy(&printed).trim().to_owned())
 }
 
-/// Make `sets` on microphone `key`'s chain, which becomes its own if it
-/// was not, under the files' lock, and publish the mirror.
+/// Make `sets` on `owner`'s chain under the files' lock, and publish the
+/// mirror. A microphone's chain becomes its own if it was not.
 ///
 /// # Errors
 ///
 /// [`Error::Failed`] when the command line refuses or fails: nothing
 /// changed then.
-pub fn set(key: &str, sets: &[(&'static str, String)]) -> Result<(), Error> {
-    let mut args = vec!["set"];
-    args.extend(arguments(key, sets));
-    run(&args, CHANGE_TIMEOUT).map(drop)
+pub fn set(owner: &Owner, sets: &[(&'static str, String)]) -> Result<(), Error> {
+    run(&arguments(owner, "set", sets), CHANGE_TIMEOUT).map(drop)
 }
 
 /// Microphone `key` follows the microphone app's settings again.
@@ -252,7 +310,7 @@ pub fn set(key: &str, sets: &[(&'static str, String)]) -> Result<(), Error> {
 ///
 /// As [`set`].
 pub fn reset(key: &str) -> Result<(), Error> {
-    run(&["reset", key], CHANGE_TIMEOUT).map(drop)
+    run(&[COMMAND, "reset", key], CHANGE_TIMEOUT).map(drop)
 }
 
 #[cfg(test)]

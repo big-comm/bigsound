@@ -9,9 +9,10 @@ use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
 use crate::controls::{depth, with_defaults, DEPTH};
 use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
-    choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CLEANING, ORIGINAL_GRAPH,
+    choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CANCELLER, CLEANING,
+    ORIGINAL_GRAPH,
 };
-use crate::microphone_chains::{self, ChainView};
+use crate::microphone_chains::{self, ChainView, SharedView};
 use crate::profiles::{changes_from, load_profiles, Profile, Target};
 use crate::state_files::Files;
 use crate::{faults, heads, Error};
@@ -36,6 +37,9 @@ pub struct Reading {
     /// The chain of each microphone `runtime` tells of, or why it could not
     /// be read; empty until [`Reading::read_chains`].
     chains: Result<BTreeMap<String, ChainView>, String>,
+    /// The microphone app's settings, or why they could not be read; `None`
+    /// until [`Reading::read_chains`].
+    shared: Result<Option<SharedView>, String>,
 }
 
 impl Reading {
@@ -61,11 +65,13 @@ impl Reading {
             sofas: heads::list(),
             played_model,
             chains: Ok(BTreeMap::new()),
+            shared: Ok(None),
         })
     }
 
-    /// Read the chain of each microphone `processing.lua` tells of in
-    /// `capturing`, through the microphone app's command line (see
+    /// Read the microphone app's settings and the chain of each microphone
+    /// `processing.lua` tells of in `capturing`, through the app's command
+    /// line (see [`microphone_chains::show_shared`] and
     /// [`microphone_chains::show`]). Blocks.
     pub fn read_chains(&mut self) {
         let keys: Vec<String> = self
@@ -74,6 +80,9 @@ impl Reading {
             .map(|runtime| Capturing::told(runtime).into_keys().collect())
             .unwrap_or_default();
         self.chains = microphone_chains::show(&keys).map_err(|e| e.to_string());
+        self.shared = microphone_chains::show_shared()
+            .map(Some)
+            .map_err(|e| e.to_string());
     }
 
     /// What `processing.lua` tells of the default output; `None` while it
@@ -180,6 +189,14 @@ pub struct State {
     pub chains: BTreeMap<String, ChainView>,
     /// Why the chains could not be read.
     pub chains_error: Option<String>,
+    /// The microphone app's settings, which every microphone without its
+    /// own chain follows, once read (see [`Reading::read_chains`]).
+    pub shared: Option<SharedView>,
+    /// Why the microphone app's settings could not be read.
+    pub shared_error: Option<String>,
+    /// What `processing.lua` tells of the echo canceller; `None` before it
+    /// tells.
+    pub canceller: Option<Hosted>,
     /// What `processing.lua` tells of the Voz filter; `None` before it
     /// tells.
     pub voice_filter: Option<Hosted>,
@@ -280,6 +297,12 @@ impl State {
                 .unwrap_or_default(),
             chains: reading.chains.clone().unwrap_or_default(),
             chains_error: reading.chains.clone().err(),
+            shared: reading.shared.clone().ok().flatten(),
+            shared_error: reading.shared.clone().err(),
+            canceller: reading
+                .runtime
+                .as_ref()
+                .and_then(|runtime| Hosted::told(runtime, CANCELLER)),
             voice_filter: reading
                 .runtime
                 .as_ref()

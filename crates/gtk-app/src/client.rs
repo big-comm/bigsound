@@ -21,10 +21,8 @@ use bigsound_audio::{AudioCommand, Graph};
 use bigsound_core::change;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
-use bigsound_core::metadata::{
-    microphone_key, CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION,
-};
-use bigsound_core::microphone_chains;
+use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
+use bigsound_core::microphone_chains::{self, Owner};
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
 use bigsound_core::sound::{read_runtime, sink_in_use, Sound};
@@ -75,9 +73,10 @@ pub enum Command {
     Enabled(bool),
     /// Remove every plugin's fault mark, as `bigsound reset-faults` does.
     ResetFaults,
-    /// Settings of a microphone's own chain, by its key, each a word of the
-    /// microphone app's `set` and its value (see [`microphone_chains::set`]).
-    Chain(String, Vec<(&'static str, String)>),
+    /// Settings of the microphone app's chain or of a microphone's own,
+    /// each a word of the app's `set` and its value (see
+    /// [`microphone_chains::set`]).
+    Chain(Owner, Vec<(&'static str, String)>),
     /// The microphone, by its key, follows the microphone app's settings
     /// again.
     ChainDefault(String),
@@ -123,9 +122,9 @@ pub fn coalesce<C>(commands: Vec<C>, slider: impl Fn(&C) -> Option<&str>) -> Vec
     jobs
 }
 
-/// A microphone's key and settings of its chain, each a word of the
-/// microphone app's `set` and its value.
-type ChainSets = (String, Vec<(&'static str, String)>);
+/// Whose chain, and settings of it, each a word of the microphone app's
+/// `set` and its value.
+type ChainSets = (Owner, Vec<(&'static str, String)>);
 
 /// Why a change or a reading did not happen.
 #[derive(Debug)]
@@ -253,17 +252,23 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             Ok(())
         }),
         Command::ResetFaults => faults::reset(sound).map(drop),
-        Command::Chain(key, sets) => microphone_chains::set(&key, &sets).inspect_err(|_| {
+        Command::Chain(owner, sets) => microphone_chains::set(&owner, &sets).inspect_err(|_| {
             // The mirror holds what was dragged: back to the files.
             let restored = sound.change_mirror(|files, _| {
-                let entry = match files.microphone_chains.get(&key) {
-                    Some(_) => Some(microphone_chains::render(&key, &[])?),
-                    None => None,
+                let kept = match &owner {
+                    Owner::Every => true,
+                    Owner::Microphone(key) => files.microphone_chains.get(key).is_some(),
                 };
-                Ok(vec![(microphone_key(&key), entry)])
+                let entry = if kept {
+                    Some(microphone_chains::render(&owner, &[])?)
+                } else {
+                    None
+                };
+                Ok(vec![(owner.entry_key(), entry)])
             });
             if let Err(e) = restored {
-                eprintln!("bigsound-app: the microphone {key} plays what was dragged: {e}");
+                let entry = owner.entry_key();
+                eprintln!("bigsound-app: {entry} plays what was dragged: {e}");
             }
         }),
         Command::ChainDefault(key) => microphone_chains::reset(&key),
@@ -386,10 +391,10 @@ pub struct Client {
     /// Slider values not yet in a reading, in order: the entry of the
     /// device in use carries them meanwhile.
     unwritten: RefCell<Vec<(&'static str, f64)>>,
-    /// A microphone's chain settings moved since the last rest: its key,
-    /// and each setting's last value, in the order they first moved.
+    /// Chain settings moved since the last rest: whose chain, and each
+    /// setting's last value, in the order they first moved.
     chain_dragged: RefCell<Option<ChainSets>>,
-    /// The microphone's entry for the settings dragged is being rendered.
+    /// The chain's entry for the settings dragged is being rendered.
     previewing: Cell<bool>,
     /// Runs once the slider rests.
     settle: RefCell<Option<glib::SourceId>>,
@@ -640,21 +645,21 @@ impl Client {
         self.settle_later();
     }
 
-    /// Setting `word` of microphone `key`'s chain moved to `value`: its
-    /// entry in the mirror takes it as the microphone app renders it, so
-    /// the sound follows the drag, and the files once it rests for
-    /// [`SETTLE`]. A drag of another microphone writes the one before.
-    fn drag_chain(self: &Rc<Self>, key: &str, word: &'static str, value: String) {
+    /// Setting `word` of `owner`'s chain moved to `value`: its entry in the
+    /// mirror takes it as the microphone app renders it, so the sound
+    /// follows the drag, and the files once it rests for [`SETTLE`]. A drag
+    /// of another chain writes the one before.
+    fn drag_chain(self: &Rc<Self>, owner: &Owner, word: &'static str, value: String) {
         let other = self
             .chain_dragged
             .borrow_mut()
-            .take_if(|(dragged, _)| dragged != key);
+            .take_if(|(dragged, _)| dragged != owner);
         if let Some((other, sets)) = other {
             let window = self.ui().window.clone();
             self.send(&window, Command::Chain(other, sets));
         }
         let mut dragged = self.chain_dragged.borrow_mut();
-        let (_, sets) = dragged.get_or_insert_with(|| (key.to_owned(), Vec::new()));
+        let (_, sets) = dragged.get_or_insert_with(|| (owner.clone(), Vec::new()));
         sets.retain(|(each, _)| *each != word);
         sets.push((word, value));
         drop(dragged);
@@ -671,10 +676,10 @@ impl Client {
         let mut rendered = None;
         loop {
             let dragged = self.chain_dragged.borrow().clone();
-            let Some((key, sets)) = dragged.filter(|now| Some(now) != rendered.as_ref()) else {
+            let Some((owner, sets)) = dragged.filter(|now| Some(now) != rendered.as_ref()) else {
                 break;
             };
-            let job = (key.clone(), sets.clone());
+            let job = (owner.clone(), sets.clone());
             let entry = off_main_loop(move || microphone_chains::render(&job.0, &job.1)).await;
             // A refusal shows once the values are written; values already
             // on their way to the files are not overtaken.
@@ -682,15 +687,15 @@ impl Client {
                 .chain_dragged
                 .borrow()
                 .as_ref()
-                .is_some_and(|(dragged, _)| *dragged == key);
+                .is_some_and(|(dragged, _)| *dragged == owner);
             if let (Ok(entry), Some(audio), true) = (entry, self.audio.upgrade(), still) {
                 audio.send(AudioCommand::SetMetadata {
                     name: DEVICES.to_owned(),
-                    key: microphone_key(&key),
+                    key: owner.entry_key(),
                     value: Some(entry),
                 });
             }
-            rendered = Some((key, sets));
+            rendered = Some((owner, sets));
         }
         self.previewing.set(false);
         if self.settle.borrow().is_none() {
@@ -727,8 +732,8 @@ impl Client {
             self.send(&window, Command::Set(name, value));
         }
         if !self.previewing.get() {
-            if let Some((key, sets)) = self.chain_dragged.take() {
-                self.send(&window, Command::Chain(key, sets));
+            if let Some((owner, sets)) = self.chain_dragged.take() {
+                self.send(&window, Command::Chain(owner, sets));
             }
         }
         if self.settled_now() && self.ui().closing.get() {
@@ -945,11 +950,11 @@ pub fn drag(client: &Weak<Client>, name: &'static str, value: f64) {
     }
 }
 
-/// Setting `word` of microphone `key`'s chain moved to `value` (see
+/// Setting `word` of `owner`'s chain moved to `value` (see
 /// [`Client::drag_chain`]).
-pub fn drag_chain(client: &Weak<Client>, key: &str, word: &'static str, value: String) {
+pub fn drag_chain(client: &Weak<Client>, owner: &Owner, word: &'static str, value: String) {
     if let Some(client) = client.upgrade() {
-        client.drag_chain(key, word, value);
+        client.drag_chain(owner, word, value);
     }
 }
 

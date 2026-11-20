@@ -9,8 +9,10 @@
 //! | `list-apps`    | Scan the PipeWire graph for routable audio streams |
 //! | `autostart`    | Reconcile graph with saved settings (login hook) |
 //! | `toggle-mic`   | Flip the master noise-reduction toggle and re-apply |
-//! | `set`          | Set one named setting to a given value and re-apply |
+//! | `set`          | Set named settings to given values and re-apply |
 //! | `get`          | Print one output filter setting in the words `set` takes |
+//! | `show`         | Print the settings every microphone follows in the words `set` takes |
+//! | `render`       | Print the entry every microphone would play with settings changed |
 //! | `microphone`   | Show, render, set or reset one microphone's own chain |
 //! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
 
@@ -18,7 +20,7 @@
 
 use std::process::ExitCode;
 
-use biglinux_microphone::config::{AppSettings, MicrophoneChain};
+use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
 use biglinux_microphone::services::mirror;
 use biglinux_microphone::services::pipewire::{
@@ -45,6 +47,8 @@ enum Cmd {
     ToggleMic,
     Set,
     Get,
+    Show,
+    Render,
     Microphone,
     Status,
     Doctor,
@@ -96,7 +100,7 @@ enum Key {
 impl Key {
     fn parse(s: &str) -> Option<Self> {
         Some(match s {
-            "mic" => Self::Mic,
+            chain::SWITCH => Self::Mic,
             chain::DENOISER => Self::Denoiser,
             "silence-gate" => Self::SilenceGate,
             "silence-curve" => Self::SilenceCurve,
@@ -107,7 +111,7 @@ impl Key {
             "voice-gate" => Self::VoiceGate,
             "voice-gate-depth" => Self::VoiceGateDepth,
             "voice-sensitivity" => Self::VoiceSensitivity,
-            "echo" => Self::Echo,
+            chain::ECHO => Self::Echo,
             "echo-async-delay" => Self::EchoAsyncDelay,
             "echo-track-delay" => Self::EchoTrackDelay,
             "echo-hb-guard" => Self::EchoHbGuard,
@@ -174,6 +178,8 @@ impl Cmd {
             "toggle-mic" => Self::ToggleMic,
             "set" => Self::Set,
             "get" => Self::Get,
+            "show" => Self::Show,
+            "render" => Self::Render,
             "microphone" => Self::Microphone,
             "status" => Self::Status,
             "doctor" => Self::Doctor,
@@ -202,8 +208,10 @@ impl Cmd {
             Self::Autostart => autostart(),
             Self::Agc => biglinux_microphone::agc::run(),
             Self::ToggleMic => published(toggle_mic()),
-            Self::Set => published(set_one(args.next(), args.next())),
+            Self::Set => published(set_settings(&args.collect::<Vec<_>>())),
             Self::Get => get_one(args.next()),
+            Self::Show => show_shared(),
+            Self::Render => render_shared(&args.collect::<Vec<_>>()),
             Self::Microphone => microphone(args.next(), args.collect()),
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
@@ -340,6 +348,13 @@ COMMANDS:
                     the switch also turns BigSound's voice filter off
     get output-model|output-intensity|output-channels
                     Print one output filter setting in the words set takes
+    show            Print, as one JSON object, the settings every microphone
+                    without its own chain follows, in the words set takes:
+                    mic, echo and the chain as microphone show prints it
+    render [<setting> <value>]...
+                    Print the capture entry every microphone without its
+                    own chain would play with the settings changed,
+                    changing nothing
     microphone show <key>...
                     Print, as one JSON object by key, the chain each
                     microphone plays in the words set takes, and whether
@@ -357,10 +372,10 @@ COMMANDS:
                     mic-eq-preset, mic-eq-bands, as set takes them
     microphone reset <key>
                     The microphone follows these settings again
-    set <key> <value>
-                    Set one named setting and apply. On/off keys: mic,
-                    denoiser, silence-gate, echo, output-voices, equalizer.
-                    Percentage keys, 0 to 100: mic-intensity,
+    set <key> <value> [<key> <value>]...
+                    Set named settings and apply, all or none. On/off keys: mic,
+                    denoiser, silence-gate, output-voices, equalizer. echo
+                    takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
                     voice-clarity, gate-intensity,
                     compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
@@ -697,13 +712,6 @@ fn channel_word(mode: biglinux_microphone::config::OutputChannelMode) -> &'stati
     }
 }
 
-/// Set one named setting and bring the graph in line with it.
-///
-/// Switches take `on`/`off` rather than flipping, because a caller that
-/// draws the current state can be looking at a stale read: the value it
-/// sends is the value the person asked for, not a guess about the other
-/// one. Every unit is reconciled afterwards — each reconciler decides
-/// from the saved settings, so calling all three is right for any key.
 /// What one group of `set` keys did with the value it was handed.
 enum Set {
     /// The key does not belong to this group; ask the next one.
@@ -712,34 +720,104 @@ enum Set {
     Rejected(ExitCode),
 }
 
-fn set_one(key: Option<String>, value: Option<String>) -> ExitCode {
+/// Set the named settings of `pairs` and bring the graph in line with
+/// them, all or none.
+///
+/// Switches take `on`/`off` rather than flipping, because a caller that
+/// draws the current state can be looking at a stale read: the value it
+/// sends is the value the person asked for, not a guess about the other
+/// one.
+fn set_settings(pairs: &[String]) -> ExitCode {
+    let sets = match named_pairs("set", pairs) {
+        Ok(sets) if !sets.is_empty() => sets,
+        Ok(_) => {
+            return exit_with_error(&format!(
+                "set: needs a key and a value. Keys: {}",
+                Key::NAMES
+            ));
+        }
+        Err(code) => return code,
+    };
     let _settings_lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
         Err(error) => return exit_with_error(&error.to_string()),
     };
-    let (Some(name), Some(value)) = (key, value) else {
-        return exit_with_error(&format!(
-            "set: needs a key and a value. Keys: {}",
-            Key::NAMES
-        ));
-    };
-    let Some(key) = Key::parse(&name) else {
-        return exit_with_error(&format!("set: unknown key `{name}`. Keys: {}", Key::NAMES));
-    };
-
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
         Err(error) => return exit_with_error(&error.to_string()),
     };
-    if let Err(code) = set_key(key, &name, &value, &mut settings) {
-        return code;
+    for (key, name, value) in &sets {
+        if let Err(code) = set_key(*key, name, value, &mut settings) {
+            return code;
+        }
     }
-
     if let Err(error) = apply_settings(&mut settings) {
-        return exit_with_error(&format!("set {name}: {error}"));
+        return exit_with_error(&format!("set: {error}"));
     }
-    println!("set {name} = {value}");
+    for (_, name, value) in &sets {
+        println!("set {name} = {value}");
+    }
     ExitCode::SUCCESS
+}
+
+/// Print the settings every microphone without its own chain follows.
+fn show_shared() -> ExitCode {
+    let settings = match AppSettings::load_strict() {
+        Ok(settings) => settings,
+        Err(error) => return exit_with_error(&error.to_string()),
+    };
+    match serde_json::to_string(&shared_view(&settings)) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => exit_with_error(&format!("serialise the settings: {e}")),
+    }
+}
+
+/// Print the entry every microphone without its own chain would play with
+/// the settings of `pairs` changed, changing nothing.
+fn render_shared(pairs: &[String]) -> ExitCode {
+    let sets = match named_pairs("render", pairs) {
+        Ok(sets) => sets,
+        Err(code) => return code,
+    };
+    let mut settings = match AppSettings::load_strict() {
+        Ok(settings) => settings,
+        Err(error) => return exit_with_error(&error.to_string()),
+    };
+    for (key, name, value) in &sets {
+        if let Err(code) = set_key(*key, name, value, &mut settings) {
+            return code;
+        }
+    }
+    println!("{}", pipeline::capture::every_microphone(&settings));
+    ExitCode::SUCCESS
+}
+
+/// The `<setting> <value>` pairs of `pairs`, which `command` takes, by
+/// their keys.
+fn named_pairs<'a>(
+    command: &str,
+    pairs: &'a [String],
+) -> Result<Vec<(Key, &'a str, &'a str)>, ExitCode> {
+    let mut named = Vec::new();
+    for pair in pairs.chunks(2) {
+        let [name, value] = pair else {
+            return Err(exit_with_error(&format!(
+                "{command}: {} has no value",
+                pair[0]
+            )));
+        };
+        let Some(key) = Key::parse(name) else {
+            return Err(exit_with_error(&format!(
+                "{command}: unknown key `{name}`. Keys: {}",
+                Key::NAMES
+            )));
+        };
+        named.push((key, name.as_str(), value.as_str()));
+    }
+    Ok(named)
 }
 
 /// Set `key`, named `name`, to `value` on `settings`; the error said.
@@ -810,24 +888,15 @@ fn microphone(verb: Option<String>, args: Vec<String>) -> ExitCode {
 /// The `<setting> <value>` pairs of `pairs`, each a key of a microphone's
 /// chain, checked on default settings so a change makes them all or none.
 fn chain_sets(pairs: &[String]) -> Result<Vec<(Key, &str, &str)>, ExitCode> {
-    let mut sets = Vec::new();
+    let sets = named_pairs("microphone", pairs)?;
     let mut scratch = AppSettings::default();
-    for pair in pairs.chunks(2) {
-        let [name, value] = pair else {
+    for (key, name, value) in &sets {
+        if !key.of_chain() {
             return Err(exit_with_error(&format!(
-                "microphone: {} has no value",
-                pair[0]
+                "microphone: `{name}` is no setting of a microphone's chain"
             )));
-        };
-        let key = Key::parse(name)
-            .filter(|key| key.of_chain())
-            .ok_or_else(|| {
-                exit_with_error(&format!(
-                    "microphone: `{name}` is no setting of a microphone's chain"
-                ))
-            })?;
-        set_key(key, name, value, &mut scratch)?;
-        sets.push((key, name.as_str(), value.as_str()));
+        }
+        set_key(*key, name, value, &mut scratch)?;
     }
     Ok(sets)
 }

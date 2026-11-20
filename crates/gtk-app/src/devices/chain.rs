@@ -1,16 +1,17 @@
-//! The filters of one microphone in its ⌄ on Entrada: whether it follows
-//! the microphone app's settings or has its own, what its graph does now,
-//! the noise filter with its quality and intensity, and the gate,
-//! high-pass, compressor and equalizer in a group of their own. The
-//! microphone app renders and keeps them (see
-//! [`bigsound_core::microphone_chains`]); any change gives the microphone
-//! its own settings, starting from the app's.
+//! The filters of a chain: the noise filter with its quality and
+//! intensity, and the gate, high-pass, compressor and equalizer in a group
+//! of their own. In one microphone's ⌄ on Entrada they come under a
+//! heading that says whether it follows the microphone app's settings or
+//! has its own, and what its graph does now; any change gives it its own,
+//! starting from the app's. Entrada's "Filtros de todos os microfones"
+//! shows the app's (see [`super::every_microphone`]). The microphone app renders and
+//! keeps them (see [`bigsound_core::microphone_chains`]).
 use crate::client::{drag_chain, send, Client, Command};
 use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
 use crate::tr;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
-    ChainView, COMPRESSOR, COMPRESSOR_INTENSITY, DENOISER, EQUALIZER, EQUALIZER_BANDS,
+    ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DENOISER, EQUALIZER, EQUALIZER_BANDS,
     EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, GATE, GATE_INTENSITY, HIGH_PASS, INTENSITY, MODEL,
 };
 use bigsound_core::state::State;
@@ -26,14 +27,21 @@ struct Toggle {
     switch: gtk::Switch,
 }
 
-pub(super) struct Chain {
-    /// The rows ⌄ shows of the chain, in order.
-    pub(super) rows: Vec<gtk::Widget>,
+/// The rows over a microphone's own chain: whose settings it plays, with
+/// Back to default, and what its graph does now.
+struct Heading {
     state: adw::ActionRow,
     default: gtk::Button,
-    /// What the microphone's graph does now, when worth saying.
     live: gtk::Label,
     live_row: gtk::ListBoxRow,
+}
+
+pub(super) struct Chain {
+    /// The rows of a microphone's ⌄, in order: its heading, then the
+    /// controls.
+    pub(super) rows: Vec<gtk::Widget>,
+    /// A microphone's heading; `None` for the app's chain.
+    heading: Option<Heading>,
     /// The rows of the controls, insensitive while the chain is unknown.
     controls: Vec<gtk::Widget>,
     quality: adw::ToggleGroup,
@@ -41,8 +49,9 @@ pub(super) struct Chain {
     /// The noise filter's, the gate's and the compressor's intensity.
     amounts: Vec<Rc<Slider>>,
     bands: Vec<Rc<Slider>>,
-    /// The microphone's key, while `processing.lua` tells of it.
-    key: RefCell<Option<String>>,
+    /// Whose chain the controls change: the app's, or the microphone's
+    /// while `processing.lua` tells of it.
+    owner: RefCell<Option<Owner>>,
     /// The chain shown last: the controls move only when it changes, so a
     /// reading of the graph during a drag leaves the slider where it is.
     shown: RefCell<Option<ChainView>>,
@@ -96,21 +105,27 @@ fn named(expander: &adw::ExpanderRow) {
         .update_property(&[gtk::accessible::Property::Label(&expander.title())]);
 }
 
-/// The heading row, which says whose settings the microphone plays, and
-/// its Back to default.
-fn state_row() -> (adw::ActionRow, gtk::Button) {
-    let state = adw::ActionRow::builder()
-        .title(tr("Filters of this microphone"))
-        .activatable(false)
-        .build();
-    state.set_subtitle_lines(2);
-    let default = gtk::Button::builder()
-        .label(tr("Back to default"))
-        .valign(gtk::Align::Center)
-        .tooltip_text(tr("Follow the Microphone app's settings again"))
-        .build();
-    state.add_suffix(&default);
-    (state, default)
+impl Heading {
+    fn new() -> Self {
+        let state = adw::ActionRow::builder()
+            .title(tr("Filters of this microphone"))
+            .activatable(false)
+            .build();
+        state.set_subtitle_lines(2);
+        let default = gtk::Button::builder()
+            .label(tr("Back to default"))
+            .valign(gtk::Align::Center)
+            .tooltip_text(tr("Follow the filters of every microphone again"))
+            .build();
+        state.add_suffix(&default);
+        let (live_row, live) = note_row();
+        Heading {
+            state,
+            default,
+            live,
+            live_row,
+        }
+    }
 }
 
 /// The intensities of the noise filter, the gate and the compressor, then
@@ -211,10 +226,23 @@ fn more_filters(
 }
 
 impl Chain {
-    pub(super) fn new(client: &Weak<Client>) -> Rc<Self> {
+    /// The chain of one microphone, under its heading.
+    pub(super) fn of_microphone(client: &Weak<Client>) -> Rc<Self> {
+        Self::new(client, Some(Heading::new()), &[], None)
+    }
+
+    /// The microphone app's chain, with `extra` rows before Mais filtros.
+    pub(super) fn of_every(client: &Weak<Client>, extra: &[gtk::Widget]) -> Rc<Self> {
+        Self::new(client, None, extra, Some(Owner::Every))
+    }
+
+    fn new(
+        client: &Weak<Client>,
+        heading: Option<Heading>,
+        extra: &[gtk::Widget],
+        owner: Option<Owner>,
+    ) -> Rc<Self> {
         Rc::new_cyclic(|chain: &Weak<Chain>| {
-            let (state, default) = state_row();
-            let (live_row, live) = note_row();
             let toggles: Vec<Toggle> = [DENOISER, GATE, HIGH_PASS, COMPRESSOR, EQUALIZER]
                 .into_iter()
                 .map(|word| Toggle {
@@ -229,27 +257,32 @@ impl Chain {
                 &tr("Noise filter"),
                 &tr("Takes the noise around your voice out"),
             );
-            let controls: Vec<gtk::Widget> = vec![
+            let mut controls: Vec<gtk::Widget> = vec![
                 filter.upcast(),
                 quality_row.upcast(),
                 amount_row(&amounts[0]).upcast(),
-                more_filters(&toggles, &amounts, &bands).upcast(),
             ];
-            let mut rows: Vec<gtk::Widget> =
-                vec![state.clone().upcast(), live_row.clone().upcast()];
+            controls.extend(extra.iter().cloned());
+            controls.push(more_filters(&toggles, &amounts, &bands).upcast());
+            let mut rows: Vec<gtk::Widget> = heading
+                .iter()
+                .flat_map(|heading| {
+                    [
+                        heading.state.clone().upcast(),
+                        heading.live_row.clone().upcast(),
+                    ]
+                })
+                .collect();
             rows.extend(controls.iter().cloned());
             Chain {
                 rows,
-                state,
-                default,
-                live,
-                live_row,
+                heading,
                 controls,
                 quality,
                 toggles,
                 amounts,
                 bands,
-                key: RefCell::default(),
+                owner: RefCell::new(owner),
                 shown: RefCell::default(),
                 updating: Cell::new(false),
                 client: client.clone(),
@@ -274,21 +307,24 @@ impl Chain {
                 chain.write(quality, MODEL, model.to_string());
             }
         });
+        let Some(heading) = &self.heading else {
+            return;
+        };
         let chain = Rc::downgrade(self);
-        self.default.connect_clicked(move |button| {
+        heading.default.connect_clicked(move |button| {
             let Some(chain) = chain.upgrade() else {
                 return;
             };
-            let key = chain.key.borrow().clone();
-            if let Some(key) = key {
+            let owner = chain.owner.borrow().clone();
+            if let (Some(Owner::Microphone(key)), Some(heading)) = (owner, &chain.heading) {
                 send(&chain.client, button, Command::ChainDefault(key));
-                chain.state.grab_focus();
+                heading.state.grab_focus();
             }
         });
     }
 
     /// The ten gains of the bands, as `mic-eq-bands` takes them.
-    fn gains(&self) -> String {
+    pub(super) fn gains(&self) -> String {
         let gains: Vec<String> = self
             .bands
             .iter()
@@ -302,8 +338,8 @@ impl Chain {
         if self.updating.get() {
             return;
         }
-        if let Some(key) = self.key.borrow().as_deref() {
-            drag_chain(&self.client, key, word, value);
+        if let Some(owner) = self.owner.borrow().as_ref() {
+            drag_chain(&self.client, owner, word, value);
         }
     }
 
@@ -312,11 +348,11 @@ impl Chain {
         if self.updating.get() {
             return;
         }
-        if let Some(key) = self.key.borrow().clone() {
+        if let Some(owner) = self.owner.borrow().clone() {
             send(
                 &self.client,
                 widget,
-                Command::Chain(key, vec![(word, value)]),
+                Command::Chain(owner, vec![(word, value)]),
             );
         }
     }
@@ -324,19 +360,24 @@ impl Chain {
     /// Show the chain of the microphone `name`, called `device`, as `state`
     /// tells of it.
     pub(super) fn show(&self, name: &str, device: &str, state: &State) {
+        let Some(heading) = &self.heading else {
+            return;
+        };
         let told = Capturing::of(&state.microphones, name);
         let key = told.map(|(key, _)| key.clone());
         let view = key.as_ref().and_then(|key| state.chains.get(key)).cloned();
-        self.state.upcast_ref::<gtk::Widget>().update_property(&[
+        heading.state.upcast_ref::<gtk::Widget>().update_property(&[
             gtk::accessible::Property::Label(
                 &tr("Filters of {device}").replace("{device}", device),
             ),
         ]);
         // GTK names a button after its label by a relation that outranks
         // the button's own name.
-        self.default
+        heading
+            .default
             .reset_relation(gtk::AccessibleRelation::LabelledBy);
-        self.default
+        heading
+            .default
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Back to the default of {target}").replace("{target}", device),
             )]);
@@ -347,30 +388,37 @@ impl Chain {
             }
             (Some(_), None, None) => tr("Reading the settings"),
             (Some(_), Some(view), None) if view.own => tr("This microphone's own settings"),
-            (Some(_), Some(_), None) => tr("Follows the Microphone app's settings"),
+            (Some(_), Some(_), None) => tr("Follows the filters of every microphone"),
         };
-        self.state.set_subtitle(&subtitle);
-        self.default
+        heading.state.set_subtitle(&subtitle);
+        heading
+            .default
             .set_visible(view.as_ref().is_some_and(|view| view.own));
         let live = told.and_then(|(_, told)| live_note(told));
-        self.live_row.set_visible(live.is_some());
-        self.live.set_text(live.as_deref().unwrap_or_default());
-        self.live_row.upcast_ref::<gtk::Widget>().update_property(&[
-            gtk::accessible::Property::Label(live.as_deref().unwrap_or_default()),
-        ]);
+        heading.live_row.set_visible(live.is_some());
+        heading.live.set_text(live.as_deref().unwrap_or_default());
+        heading
+            .live_row
+            .upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Label(
+                live.as_deref().unwrap_or_default(),
+            )]);
         for row in &self.controls {
             row.set_visible(key.is_some());
-            row.set_sensitive(view.is_some());
         }
-        self.key.replace(key);
-        if let Some(view) = view {
-            self.show_view(view);
-        }
+        self.owner.replace(key.map(Owner::Microphone));
+        self.show_view(view.as_ref());
     }
 
-    /// Move the controls to `view` when it differs from the one shown.
-    fn show_view(&self, view: ChainView) {
-        if self.shown.borrow().as_ref() == Some(&view) {
+    /// Show `view`, the chain read last; `None` while it is unknown.
+    pub(super) fn show_view(&self, view: Option<&ChainView>) {
+        for row in &self.controls {
+            row.set_sensitive(view.is_some());
+        }
+        let Some(view) = view else {
+            return;
+        };
+        if self.shown.borrow().as_ref() == Some(view) {
             return;
         }
         self.updating.set(true);
@@ -397,7 +445,7 @@ impl Chain {
         }
         self.quality.set_active_name(Some(&view.model));
         self.updating.set(false);
-        self.shown.replace(Some(view));
+        self.shown.replace(Some(view.clone()));
     }
 }
 

@@ -290,7 +290,10 @@ def settings_and_input(run, view, shot):
     view('input-view')
     wait_for(lambda: accessible('Volume de Microfone interno', 'slider'), 'microphone strip')
     # A recorder of the speakers hears them before BigSound processes them.
-    click(wait_for(lambda: accessible('O som que toca, para gravação', 'label'), 'what the outputs play'))
+    # Under the filters of every microphone, below the window's first view.
+    outputs = wait_for(lambda: accessible('O som que toca, para gravação', 'label'), 'what the outputs play')
+    scroll_to(outputs)
+    click(outputs)
     wait_for(lambda: accessible('Alto-falantes · sem os ajustes do BigSound', 'label'),
              'the speakers recorded without the adjustments')
     return [shot('input')]
@@ -557,17 +560,25 @@ def voice_on_leaving(gui, work, app):
           flush=True)
 
 
-def focused_controls(keys, steps):
-    """The role and name of each control Tab reaches in `steps` presses."""
+def focused_controls(keys, steps, hold=None):
+    """The role and name of each control Tab, with `hold` held, reaches in `steps` presses."""
     reached = []
     for _ in range(steps):
-        keys.press('Tab')
+        keys.press('Tab', hold=hold)
         node = next((node for role in ('switch', 'slider', 'toggle button', 'radio button', 'button', 'text', 'list item')
                      for node in accessibles(None, role)
                      if node.get_state_set().contains(Atspi.StateType.FOCUSED)), None)
         if node is not None:
             reached.append((node.get_role_name(), node.get_name()))
     return reached
+
+
+def topmost(name, role):
+    """The element on screen named `name` with `role` highest on the page: a
+    microphone's ⌄ comes above the filters of every microphone, whose
+    controls have the same names."""
+    return min(accessibles(name, role), key=lambda node: node.get_extents(Atspi.CoordType.WINDOW).y,
+               default=None)
 
 
 def microphone_chain(gui, work):
@@ -592,10 +603,10 @@ def microphone_chain(gui, work):
                    'the microphone told')
     view('input-view')
     press('Mais ajustes de Microfone interno', 'toggle button')
-    wait_for(lambda: accessible('Segue os ajustes do app Microfone', 'label'), 'following the app')
+    wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app')
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
-    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
+    click(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
     wait_for(lambda: accessible('Porta de ruído', 'switch'), 'the gate in the further filters')
     captures = [shot('microphone-chain-follows')]
 
@@ -603,7 +614,7 @@ def microphone_chain(gui, work):
     wait_for(lambda: accessible('Ajustes próprios deste microfone', 'label'), 'its own settings')
     assert kept() == {key}, kept()
     wait_for(lambda: entry()['params']['gate:Open Threshold'] > 0, 'the gate in its entry')
-    slider = wait_for(lambda: accessible('Intensidade', 'slider'), 'the noise filter intensity')
+    slider = wait_for(lambda: topmost('Intensidade', 'slider'), 'the noise filter intensity')
     for percent in (80, 60, 40):
         slider.get_value_iface().set_current_value(percent)
     # 40 % of DFN3's 30 dB is 10 log2(1 / (1 - 0.4 (1 - 2^-3))) = 6.2 dB.
@@ -614,7 +625,7 @@ def microphone_chain(gui, work):
 
     with eis_input().Keyboard() as keys:
         press('Voltar ao padrão de Microfone interno', 'button')
-        wait_for(lambda: accessible('Segue os ajustes do app Microfone', 'label'), 'following the app again')
+        wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app again')
         assert kept() == set() and entry() is None, (kept(), entry())
         reached = focused_controls(keys, 40)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
@@ -623,6 +634,117 @@ def microphone_chain(gui, work):
                     ('switch', 'Compressor'), ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
     assert any(name in ('Econômica', 'Máxima') for _, name in reached), reached
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
+    return captures
+
+
+def every_microphone_filters(gui, work):
+    """Entrada's Filtros de todos os microfones: the microphone app's
+    filters, which the internal microphone follows, as the count says; a
+    switch and a slider there reach the app's settings.json (oracle: the
+    file), the slider's drag the shared capture entry of bigsound-devices
+    first; Podcast and Natural set the equalizer as the microphone app
+    does; the echo cancellation row reads what processing.lua tells of the
+    canceller; the master switch turns every microphone's filters off; Tab
+    reaches each control. Returns the captures."""
+    session, view, shot = gui.session, gui.view, gui.shot
+    settings = work / 'config/biglinux-microphone/settings.json'
+    # The owner's words for what processing.lua tells of the canceller.
+    outcomes = {(True, 'on'): 'Funcionando agora',
+                (True, 'speakers'): 'Funcionando: o microfone pode ouvir os alto-falantes',
+                (False, 'off'): 'Parado', (False, 'headphones'): 'Desligado com fones',
+                (False, 'no-microphone'): 'Parado: nenhum microfone em uso',
+                (False, 'fault'): 'Falhou: tente de novo em Qualidade do som',
+                (False, 'failed'): 'Não conseguiu iniciar'}
+
+    def saved(*path):
+        value = json.loads(settings.read_text()) if settings.exists() else {}
+        for key in path:
+            value = value.get(key, {})
+        return value
+
+    def every():
+        value = session.metadata('bigsound-devices').get('capture')
+        return json.loads(value) if isinstance(value, str) else value
+
+    def canceller_said():
+        told = session.metadata().get('canceller') or {}
+        said = outcomes[(told.get('loaded'), told.get('reason'))]
+        return said if accessible(said, 'label') else None
+
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    wait_for(lambda: any(key.startswith(SOURCE) for key in session.metadata().get('capturing') or {}),
+             'the microphone told')
+    view('input-view')
+    if pressed('Mais ajustes de Microfone interno', 'toggle button'):
+        press('Mais ajustes de Microfone interno', 'toggle button')
+    heading = wait_for(lambda: accessible('Filtros de todos os microfones', 'label'), 'the section')
+    scroll_to(heading)
+    wait_for(lambda: accessible('1 microfone segue estes filtros agora.', 'label'), 'the internal microphone counted')
+    # The microphone's ⌄ closing still shows its own switch for a moment.
+    wait_for(lambda: len(list(accessibles('Filtro de ruído', 'switch'))) == 1, 'the noise filter of the section alone')
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: saved('noise_reduction', 'enabled') is False, 'the noise filter off in the settings')
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: saved('noise_reduction', 'enabled') is True, 'the noise filter on again')
+    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
+    # A row scrolled out of the page is not on screen for AT-SPI.
+    scroll_to(wait_for(lambda: accessible('Equalizador', 'switch'), 'the equalizer'))
+    click(wait_for(lambda: accessible('Faixas do equalizador', 'label'), 'the equalizer bands'))
+    # From the bands' row: down through the bands, then up through the section.
+    with eis_input().Keyboard() as keys:
+        reached = focused_controls(keys, 20) + focused_controls(keys, 50, hold='Shift')
+    print(f'ok - Tab reached {len(set(reached))} controls in the filters of every microphone: {reached}', flush=True)
+    for control in [('switch', 'Filtros dos microfones'), ('switch', 'Filtro de ruído'), ('slider', 'Intensidade'),
+                    ('switch', 'Porta de ruído'), ('slider', 'Intensidade da porta de ruído'),
+                    ('switch', 'Filtro passa-altas'), ('switch', 'Compressor'),
+                    ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador'),
+                    ('slider', 'Equalizador, 1 kHz')]:
+        assert control in reached, (control, reached)
+    for group in (('Econômica', 'Máxima'), ('Natural', 'Podcast', 'Personalizado'),
+                  ('Automático', 'Sempre', 'Desligado')):
+        assert any(name in group for _, name in reached), (group, reached)
+    scroll_to(heading)
+    slider = wait_for(lambda: accessible('Intensidade', 'slider'), 'the noise filter intensity')
+    for percent in (80, 60):
+        slider.get_value_iface().set_current_value(percent)
+    # 60 % of DFN3's 30 dB is 10 log2(1 / (1 - 0.6 (1 - 2^-3))) = 10.7 dB.
+    wait_for(lambda: abs(every()['params']['voice:Attenuation Limit (dB)'] - 10.7) < .1, 'the drag in the shared entry')
+    wait_for(lambda: abs(saved('noise_reduction', 'strength') - .6) < 1e-6, 'the drag in the settings once it rests')
+    press('Podcast', 'radio button')
+    wait_for(lambda: (saved('equalizer', 'preset'), saved('equalizer', 'enabled')) == ('podcast', True),
+             'Podcast in the settings')
+    # The engine's podcast curve gives the 2 kHz band 10 dB.
+    wait_for(lambda: every()['params']['eq7:Gain'] == 10, 'the podcast curve in the shared entry')
+    scroll_to(accessible('Podcast', 'radio button'))
+    press('Desligado', 'radio button')
+    wait_for(lambda: saved('echo_cancel', 'mode') == 'off', 'echo cancellation off in the settings')
+    wait_for(lambda: canceller_said() == 'Parado', 'the canceller stopped, as the row says')
+    press('Automático', 'radio button')
+    wait_for(lambda: saved('echo_cancel', 'mode') == 'auto', 'automatic echo cancellation in the settings')
+    # Automatic never tells `off` while the filters are on: it judges the output.
+    wait_for(lambda: (session.metadata().get('canceller') or {}).get('reason') not in (None, 'off'),
+             'the canceller judged for automatic')
+    said = wait_for(canceller_said, 'the row reading what the canceller does')
+    print(f'ok - echo cancellation Automático reads {said!r} for {session.metadata().get("canceller")}', flush=True)
+    captures = [shot('every-microphone-filters')]
+    scroll_to(heading)
+    # The master switch at the top, the echo cancellation row in view.
+    scroll_to(accessible('Filtros dos microfones', 'switch'))
+    press('Filtros dos microfones', 'switch')
+    wait_for(lambda: saved('mic_bypass') is True, 'every microphone unfiltered in the settings')
+    wait_for(lambda: accessible('Desligado enquanto os filtros dos microfones estão desligados', 'label'),
+             'echo cancellation off with the filters')
+    wait_for(lambda: every()['graph'] == 'original', 'no filter in the shared entry')
+    captures.append(shot('every-microphone-filters-off'))
+    press('Filtros dos microfones', 'switch')
+    wait_for(lambda: saved('mic_bypass') is False, 'the filters on again')
+    press('Natural', 'radio button')
+    wait_for(lambda: (saved('equalizer', 'preset'), saved('equalizer', 'enabled')) == ('flat', False),
+             'Natural in the settings')
+    slider.get_value_iface().set_current_value(100)
+    wait_for(lambda: saved('noise_reduction', 'strength') == 1, 'full strength again')
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
     wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
     return captures
@@ -1369,6 +1491,7 @@ def main(args):
             captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += microphone_chain(gui, work)
+            captures += every_microphone_filters(gui, work)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)

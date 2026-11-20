@@ -524,6 +524,7 @@ def check_canceller(s):
     before = short_sources(s)
     assert microphone_cli(s, 'set', 'echo', 'on').returncode == 0
     assert as_json(s.metadata(DEVICES).get(ECHO_CANCEL))['mode'] == 'on'
+    assert shown_every(s)['echo'] == 'on'
     told_canceller(s, True, 'on', 'the canceller loaded')
     s.assert_no_alsa_path()
     props = s.props_of(CANCELLER)
@@ -675,6 +676,7 @@ def check_filtered_from_capturing(s):
     microphone_cli(s, 'set', 'mic', 'off')
     wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'original'}, 'the microphone unfiltered')
     assert json.loads(microphone_cli(s, 'status').stdout)['mic_running'] is False
+    assert shown_every(s)['mic'] is False
     microphone_cli(s, 'set', 'mic', 'on')
     wait_for(lambda: (s.capturing() or {}).get(MONO_MIC, {}).get('graph') == 'voice', 'the microphone filtered')
     print('Filtered: doctor and status read the default microphone as filtered from capturing')
@@ -727,14 +729,75 @@ def chain_cli(s, *args):
     return result.stdout
 
 
-def own_entry(s, key):
-    """Microphone `key`'s own entry in the mirror, as written: pw-dump prints numbers with 6 digits; None for
-    none."""
-    said = s.run('pw-metadata', '-n', DEVICES, '0', f'capture.{key}')
+def written(s, name):
+    """The mirror's entry `name`, as written: pw-dump prints numbers with 6 digits; None for none."""
+    said = s.run('pw-metadata', '-n', DEVICES, '0', name)
     start = said.find("value:'")
     if start < 0:
         return None
     return json.loads(said[start + len("value:'"):said.rindex("' type:")])
+
+
+def own_entry(s, key):
+    """Microphone `key`'s own entry in the mirror, as written; None for none."""
+    return written(s, f'capture.{key}')
+
+
+def shown_every(s):
+    """What `biglinux-microphone-cli show` prints: the settings every microphone without its own follows."""
+    result = microphone_cli(s, 'show')
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def check_dragged_every(s):
+    """A slider of every microphone's filters dragged as the window drags
+    it: each step's entry, which render prints, written into the shared
+    entry moves the controls of each microphone without its own, loading no
+    graph again; set with two settings then keeps the last step, and show
+    reads it."""
+    loads = graph_loads(s)
+    rendered = None
+    for percent in (90, 70, 50):
+        result = microphone_cli(s, 'render', 'mic-intensity', str(percent))
+        assert result.returncode == 0, result.stderr
+        rendered = json.loads(result.stdout)
+        # Untyped, as the window writes it: pw-dump would round a typed entry's numbers to 6 digits.
+        s.run('pw-metadata', '-n', DEVICES, '0', EVERY, result.stdout.strip())
+        wanted = rendered['params'][ATTENUATION]
+        for name in (MONO_MIC, STEREO_MIC):
+            wait_for(lambda name=name, wanted=wanted: abs(s.controls(name).get(ATTENUATION, 0) - wanted) < 1e-3,
+                     f'{name} at {percent}%')
+    assert graph_loads(s) == loads, f'{graph_loads(s) - loads} graphs loaded while dragging'
+    result = microphone_cli(s, 'set', 'model', 'dfn3', 'mic-intensity', '50')
+    assert result.returncode == 0, result.stderr
+    assert written(s, EVERY) == rendered, (written(s, EVERY), rendered)
+    shown = shown_every(s)
+    assert (shown['chain']['mic-intensity'], shown['chain']['own']) == (50, False), shown
+    refused = microphone_cli(s, 'set', 'mic-intensity', '30', 'model', 'nonsense')
+    assert refused.returncode != 0 and shown_every(s) == shown, 'a refused pair changed the settings'
+    microphone_cli(s, 'set', 'mic-intensity', '100')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'every microphone at full strength again')
+    print(f'Drag of every microphone: 3 steps moved the controls with {graph_loads(s) - loads} graph loads; '
+          'set kept the last, all or none')
+
+
+def check_every_preset(s):
+    """Podcast, as the window applies it, shapes every microphone's
+    equalizer with the engine's podcast curve (oracle: its bands in
+    config/equalizer.rs); Natural takes the equalizer out again."""
+    podcast = [5, 5, 10, 5, 0, 5, 10, 5, 0, -5]
+    result = microphone_cli(s, 'set', 'mic-eq-preset', 'podcast', 'mic-equalizer', 'on')
+    assert result.returncode == 0, result.stderr
+    wait_for(lambda: [s.controls(MONO_MIC).get(f'eq{n}:Gain') for n in range(1, 11)] == podcast,
+             'the podcast curve in the mono microphone')
+    shown = shown_every(s)['chain']
+    assert (shown['mic-equalizer'], shown['mic-eq-preset']) == (True, 'podcast'), shown
+    result = microphone_cli(s, 'set', 'mic-eq-preset', 'flat', 'mic-equalizer', 'off')
+    assert result.returncode == 0, result.stderr
+    wait_for(lambda: all(s.controls(MONO_MIC).get(f'eq{n}:Gain') == 0 for n in range(1, 11)),
+             'a flat equalizer in the mono microphone')
+    print('Preset: Podcast shapes every microphone with its curve, Natural takes it out')
 
 
 def own_entries(s):
@@ -1006,6 +1069,8 @@ def scenario(s):
     check_settings_publish(s)
     check_lock_order(s)
     check_own_chains(s)
+    check_dragged_every(s)
+    check_every_preset(s)
     check_canceller(s)
     check_reference_physical(s)
     check_canceller_auto(s)
