@@ -230,7 +230,10 @@ class Session(routing.AudioSession):
         wait_for(lambda: self.node(NULL), 'null device')
 
     def silence(self, seconds):
-        return write_wav(self.tmp / f'silence-{seconds}.wav', bytes(4 * 48000 * seconds))
+        # Written once: rewriting it truncates the file under a player still
+        # reading it, which then ends and leaves its output suspended.
+        path = self.tmp / f'silence-{seconds}.wav'
+        return path if path.exists() else write_wav(path, bytes(4 * 48000 * seconds))
 
     def pipe_device(self):
         """The pipe device, whose processed output `pipe` reads."""
