@@ -54,6 +54,13 @@ pub const ENTRY_PREFIX: &str = "device.";
 /// `processing.lua` reads when it picks the output's profile in Automático.
 pub const ANSWER_PREFIX: &str = "output.";
 
+/// The [`DEVICES`] entry of the outputs the sound plays on at once,
+/// `{"outputs": [<node.name>, ...], "sync_ms": <ms>}`, absent while it plays
+/// on the output in use alone: `multi-output.lua` links every stream that
+/// follows the output in use to the others too, and delays each output to
+/// the slowest.
+pub const MULTI_OUTPUT: &str = "multi-output";
+
 /// The graph of a device's entry (see [`device_entry`]) for every profile
 /// but Som original: the configuration's `bigsound.filter-graph` with the
 /// impulse responses of the entry's head model at its angle.
@@ -145,6 +152,11 @@ pub fn entry_writes(
             devices.insert(format!("{ANSWER_PREFIX}{}", output.name), said);
         }
     }
+    let together = &adjustments.multi_output;
+    if !together.outputs.is_empty() {
+        let value = serde_json::to_value(together).expect("plain strings and an integer");
+        devices.insert(MULTI_OUTPUT.to_owned(), value);
+    }
     let mut writes = Vec::new();
     for (name, value) in &devices {
         let current = written
@@ -158,7 +170,7 @@ pub fn entry_writes(
         let stale = !devices.contains_key(name)
             && match name.strip_prefix(ENTRY_PREFIX) {
                 Some(key) => adjustments.get(key).is_none(),
-                None => name.starts_with(ANSWER_PREFIX),
+                None => name.starts_with(ANSWER_PREFIX) || name == MULTI_OUTPUT,
             };
         if stale {
             writes.push((name.clone(), None));
@@ -552,6 +564,33 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The outputs played on at once reach the mirror as one entry, which
+    /// goes once they are no more than one; the fine-tune alone writes none.
+    #[test]
+    fn multi_output_entry_follows_files() {
+        let mut adjustments = Adjustments::default();
+        adjustments.multi_output.sync_ms = 40;
+        assert!(entry_writes(&BTreeMap::new(), BTreeMap::new(), &adjustments).is_empty());
+        adjustments.multi_output.outputs = vec!["alsa_output.a".into(), "bluez_output.b.1".into()];
+        let writes = entry_writes(&BTreeMap::new(), BTreeMap::new(), &adjustments);
+        let [(key, Some(value))] = writes.as_slice() else {
+            panic!("one write: {writes:?}");
+        };
+        assert_eq!(key, MULTI_OUTPUT);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(value).unwrap(),
+            serde_json::json!({"outputs": ["alsa_output.a", "bluez_output.b.1"], "sync_ms": 40})
+        );
+        let mut written = BTreeMap::new();
+        publish(&mut written, writes);
+        assert!(entry_writes(&written, BTreeMap::new(), &adjustments).is_empty());
+        adjustments.multi_output.outputs.clear();
+        assert_eq!(
+            entry_writes(&written, BTreeMap::new(), &adjustments),
+            [(MULTI_OUTPUT.to_owned(), None)]
+        );
     }
 
     /// A key belongs to the sink it starts with, alone or before `::` and

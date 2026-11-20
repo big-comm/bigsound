@@ -122,6 +122,28 @@ sync` changes none of it; a WirePlumber restart keeps the remembered browser
 and drops the choices per tab; forgetting the browser unloads the filter. The
 default sink stays the speakers throughout.
 
+A third session covers several outputs at once, with the laptop speakers
+(the default, BigSound's chain) and the pro-audio interface (Som original,
+no graph). With one output no converter holds `sync:Delay (s)`. After
+`bigsound outputs <laptop> <interface>` the application's stream is linked
+to both, the interface's monitor records the tone at its own level (-23.0
+dBFS) while the laptop pipe plays it, and a second program sent to the
+laptop through `target.object` in the default metadata, as the Programs
+page sends one, stays on the laptop alone. The delay oracle is the
+`Latency` params of each sink's input ports in `pw-dump`, at the clock of
+the `settings` metadata: the interface, faster by BigLoud's 77-sample
+lookahead, holds `sync:Delay (s)` = 1.604 ms and the laptop 0. `outputs sync
+20` moves the interface to 21.604 ms, `outputs sync -20` moves the laptop to
+18.396 ms and the interface to 0, and the logs of PipeWire and
+pipewire-pulse (`spa.audioconvert` at info level) count no filter graph
+loaded across both. The interface disconnected leaves the stream on the
+laptop; connected again, it is linked and delayed as before. `outputs
+single` takes the extra links out, both converters log the delay removed,
+and the laptop's chain keeps its controls. Without
+`multi-output.lua` the stream never reaches the second output, and the
+check fails there. Not measured: the delay a real Bluetooth or HDMI output
+adds beyond what its ports report.
+
 No BigSound process stays running: `bigsound sync` exits once it has
 published the files, and `bigsound notify-faults` exits once no plugin
 fault stands. Voz runs no process of its own: WirePlumber hosts the

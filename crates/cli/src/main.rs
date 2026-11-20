@@ -104,6 +104,16 @@ enum Cmd {
         #[command(subcommand)]
         cmd: DeviceCmd,
     },
+    /// Play on several outputs at once, or on the output in use alone
+    #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+    Outputs {
+        #[command(subcommand)]
+        cmd: Option<OutputsCmd>,
+        /// Two outputs or more, each by node.name as `bigsound status`
+        /// prints it in brackets; the output in use plays too
+        #[arg(required = true, num_args = 2..)]
+        names: Vec<String>,
+    },
     /// Correct your headphones with the file autoeq.app exports for their
     /// model (ParametricEQ.txt, Equalizer APO format)
     HeadphoneCorrection {
@@ -283,6 +293,20 @@ enum DeviceCmd {
 }
 
 #[derive(Subcommand, Debug)]
+enum OutputsCmd {
+    /// Play on the output in use alone
+    Single,
+    /// Play the outputs besides the one in use later, or earlier for a
+    /// negative value, by -200 to 200 ms
+    Sync {
+        #[arg(allow_hyphen_values = true)]
+        ms: i32,
+    },
+    /// Print the outputs played on at once and the sync
+    Show,
+}
+
+#[derive(Subcommand, Debug)]
 enum HeadphoneCorrectionCmd {
     /// Play the correction in an Equalizer APO file on the output in use,
     /// or on <DEVICE>; the profile's own equalizer curve stops playing there
@@ -378,6 +402,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Enable => set_enabled(true)?,
         Cmd::Disable => set_enabled(false)?,
         Cmd::Device { cmd } => device(cmd)?,
+        Cmd::Outputs { cmd, names } => outputs(cmd, &names)?,
         Cmd::HeadphoneCorrection { cmd } => headphone_correction(cmd)?,
     }
     Ok(ExitCode::SUCCESS)
@@ -598,6 +623,38 @@ fn device(cmd: DeviceCmd) -> Result<()> {
         DeviceCmd::Dismiss { device } => (device, |output| output.dismissed = true),
     };
     connect()?.change(|files, _, _| change::answer(files, &device, answer))?;
+    Ok(())
+}
+
+/// `outputs`: play on `names` at once, on the output in use alone, move
+/// the others in time, or print what plays.
+fn outputs(cmd: Option<OutputsCmd>, names: &[String]) -> Result<()> {
+    match cmd {
+        None => connect()?.change(|files, _, _| change::play_together(files, names))?,
+        Some(OutputsCmd::Single) => {
+            connect()?.change(|files, _, _| change::play_together(files, &[]))?
+        }
+        Some(OutputsCmd::Sync { ms }) => {
+            connect()?.change(|files, _, _| change::set_sync(files, ms))?
+        }
+        Some(OutputsCmd::Show) => {
+            let together = Files::read()?.adjustments.multi_output;
+            let listening = bigsound_core::sound::read_runtime(CLI)?
+                .as_ref()
+                .and_then(bigsound_core::metadata::Listening::told);
+            if together.outputs.is_empty() {
+                println!("playing on: the output in use alone");
+            } else {
+                println!("playing on: {}", together.outputs.join(", "));
+                let unnamed = listening
+                    .filter(|listening| !together.outputs.iter().any(|name| listening.is_of(name)));
+                if let Some(listening) = unnamed {
+                    println!("also playing on the output in use: {}", listening.key);
+                }
+            }
+            println!("sync: {} ms", together.sync_ms);
+        }
+    }
     Ok(())
 }
 

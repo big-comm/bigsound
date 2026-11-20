@@ -73,8 +73,34 @@ pub struct Output {
     pub dismissed: bool,
 }
 
+/// Most outputs played on at once.
+pub const TOGETHER_LIMIT: usize = 8;
+
+/// The person's fine-tune of the outputs played on at once, in ms.
+pub const SYNC_MS: std::ops::RangeInclusive<i32> = -200..=200;
+
+/// The outputs the sound plays on at once (see [`crate::metadata::MULTI_OUTPUT`]).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MultiOutput {
+    /// `node.name`s, 2 to [`TOGETHER_LIMIT`]; empty plays on the output in
+    /// use alone.
+    #[serde(default)]
+    pub outputs: Vec<String>,
+    /// How much later than the output in use the others play, within
+    /// [`SYNC_MS`]; negative plays them earlier. Kept while empty.
+    #[serde(default)]
+    pub sync_ms: i32,
+}
+
+impl MultiOutput {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The contents of `device-controls.json`: the devices and outputs
-/// remembered, most recent first, at most [`LIMIT`] devices.
+/// remembered, most recent first, at most [`LIMIT`] devices, and the
+/// outputs played on at once.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Adjustments {
     /// Absent in files written before version 1.
@@ -84,6 +110,9 @@ pub struct Adjustments {
     devices: Vec<Adjustment>,
     #[serde(default)]
     outputs: Vec<Output>,
+    /// Absent in files of builds without it, which drop it when they write.
+    #[serde(default, skip_serializing_if = "MultiOutput::is_default")]
+    pub multi_output: MultiOutput,
 }
 
 impl Default for Adjustments {
@@ -92,6 +121,7 @@ impl Default for Adjustments {
             version: VERSION,
             devices: Vec::new(),
             outputs: Vec::new(),
+            multi_output: MultiOutput::default(),
         }
     }
 }
@@ -200,6 +230,15 @@ impl Adjustments {
         let mut adjustments: Self = serde_json::from_slice(bytes)?;
         adjustments.devices.truncate(LIMIT);
         adjustments.outputs.truncate(OUTPUTS_LIMIT);
+        let together = &mut adjustments.multi_output;
+        let mut kept = Vec::new();
+        for name in std::mem::take(&mut together.outputs) {
+            if valid_output_name(&name) && !kept.contains(&name) && kept.len() < TOGETHER_LIMIT {
+                kept.push(name);
+            }
+        }
+        together.outputs = if kept.len() >= 2 { kept } else { Vec::new() };
+        together.sync_ms = together.sync_ms.clamp(*SYNC_MS.start(), *SYNC_MS.end());
         for entry in &mut adjustments.devices {
             let read = std::mem::take(&mut entry.corrections);
             entry.corrections = read.clone().valid_only();
@@ -439,6 +478,59 @@ mod tests {
         let entry = parsed.get("sink0").unwrap();
         assert!(entry.corrections.is_empty());
         assert_eq!(entry.changes["bigbass:mix"], 0.1);
+    }
+
+    /// What a file holds of the outputs played on at once, as read.
+    #[test]
+    fn multi_output_read_within_bounds() {
+        let sinks = |count: usize| (0..count).map(|i| format!("sink{i}")).collect::<Vec<_>>();
+        let named = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        let cases = [
+            ("{}".to_owned(), vec![], 0),
+            (
+                r#"{"multi_output": {"outputs": ["a", "b"], "sync_ms": 30}}"#.to_owned(),
+                named(&["a", "b"]),
+                30,
+            ),
+            (
+                r#"{"multi_output": {"outputs": ["a", "a"], "sync_ms": -30}}"#.to_owned(),
+                vec![],
+                -30,
+            ),
+            (
+                r#"{"multi_output": {"outputs": ["a", "", "b\u0001"]}}"#.to_owned(),
+                vec![],
+                0,
+            ),
+            (
+                r#"{"multi_output": {"outputs": ["a", "b"], "sync_ms": 900}}"#.to_owned(),
+                named(&["a", "b"]),
+                200,
+            ),
+            (
+                r#"{"multi_output": {"outputs": ["a", "b"], "sync_ms": -900}}"#.to_owned(),
+                named(&["a", "b"]),
+                -200,
+            ),
+            (
+                serde_json::json!({"multi_output": {"outputs": sinks(10)}}).to_string(),
+                sinks(TOGETHER_LIMIT),
+                0,
+            ),
+        ];
+        for (json, outputs, sync_ms) in cases {
+            let parsed = Adjustments::parse(json.as_bytes()).unwrap();
+            assert_eq!(parsed.multi_output.outputs, outputs, "{json}");
+            assert_eq!(parsed.multi_output.sync_ms, sync_ms, "{json}");
+            let again = Adjustments::parse(parsed.to_json().as_bytes()).unwrap();
+            assert_eq!(again, parsed, "{json}");
+        }
+        assert!(!Adjustments::default().to_json().contains("multi_output"));
     }
 
     #[test]

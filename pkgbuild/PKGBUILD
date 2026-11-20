@@ -142,12 +142,14 @@ package() {
     ln -s ../lib/biglinux-microphone/launcher.py "${pkgdir}/usr/bin/biglinux-microphone"
 
     # WirePlumber scripts and configuration that run the chain inside the
-    # output devices, link the streams chosen for voice cleanup and reopen
-    # the card of a chosen device that came without ports.
+    # output devices, link the streams chosen for voice cleanup, reopen the
+    # card of a chosen device that came without ports and play on several
+    # outputs at once.
     install -Dm644 -t "${pkgdir}/usr/share/wireplumber/scripts/bigsound" \
         configs/wireplumber/scripts/bigsound/processing.lua \
         configs/wireplumber/scripts/bigsound/voice-cleanup.lua \
-        configs/wireplumber/scripts/bigsound/reopen-chosen.lua
+        configs/wireplumber/scripts/bigsound/reopen-chosen.lua \
+        configs/wireplumber/scripts/bigsound/multi-output.lua
     install -dm755 "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d"
     sed -e "s|__BIG_BASS_SO_PATH__|/usr/lib/ladspa/big_bass.so|g"       \
         -e "s|__BIG_CLARITY_SO_PATH__|/usr/lib/ladspa/big_clarity.so|g" \

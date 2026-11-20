@@ -207,6 +207,38 @@ no perfil pro-audio (`device.profile.pro` no nó), a não ser que a pessoa
 tenha dito que é um fone, e para uma saída que a pessoa disse usar para
 gravar ou transmitir.
 
+## Várias saídas ao mesmo tempo
+
+Tocar em mais de um lugar não cria uma saída virtual. O script
+`bigsound/multi-output.lua` lê a entrada `multi-output` de
+`bigsound-devices`, `{"outputs": [<node.name>...], "sync_ms": <ms>}`, que
+existe enquanto a pessoa escolheu duas saídas ou mais (`multi_output` em
+`device-controls.json`, até 8, com o acerto de −200 a 200 ms). Cada fluxo
+de reprodução que o WirePlumber ligou à saída padrão ganha, do script, um
+link de cada porta para a porta do mesmo canal de cada outra saída
+escolhida. Um fluxo com destino próprio (`target.object` nos metadados
+`default`, que a página Programas e o `state-stream.lua` escrevem, ou nas
+propriedades) fica só no seu destino. Os links acompanham fluxos, saídas e
+a saída padrão; sem a entrada, o script tira só os links que fez.
+
+Enquanto a entrada existe, cada saída que toca junto tem no conversor o
+`delay` embutido do PipeWire (a seção `bigsound.sync-graph`), num lugar
+próprio, `audioconvert.filter-graph.101`, ao lado do grafo do BigSound, que
+continua rodando: carregar o atraso não recarrega a cadeia. O atraso de cada
+saída é a latência da mais lenta menos a sua, lida do parâmetro `Latency`
+das portas de entrada (a latência que vai até o hardware), mais `sync_ms`
+nas saídas que não são a padrão, menos o que todas esperariam, até
+`max-delay` (0,5 s). O script relê a latência quando os parâmetros de uma
+porta mudam, sem temporizador; uma latência ou um `sync_ms` novo muda só o
+controle `Delay (s)`. O `delay` não informa latência própria, então o atraso
+não volta para a conta. Um conversor que o script vê pela primeira vez num
+início do WirePlumber perde um atraso que tenha ficado de antes.
+
+A latência informada é a que o PipeWire conhece: o buffer da placa e o
+atraso do codec Bluetooth que o BlueZ declara. O que a caixa de som ou a TV
+acrescenta depois disso ninguém informa, e é para isso que serve o acerto da
+sincronia.
+
 ## A referência do cancelamento de eco
 
 O cancelamento de eco do filtro de microfone usa como referência o que o
@@ -549,7 +581,7 @@ o plugin na terceira.
 | `~/.config/bigsound/.lock` | a trava que todo programa que muda os arquivos desta pasta segura enquanto muda |
 | `~/.config/bigsound/enabled` | `0` quando a pessoa desligou o processamento |
 | `~/.config/bigsound/profiles/` | presets e perfis próprios |
-| `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, com a correção do fone e o ajuste à audição de cada um, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes |
+| `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, com a correção do fone e o ajuste à audição de cada um, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes, e as saídas que tocam ao mesmo tempo com o acerto da sincronia |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |
 | `~/.local/state/wireplumber/bigsound-devices` | cópia que o WirePlumber guarda dos metadados `bigsound-devices`: `enabled`, a entrada de cada dispositivo, o que a pessoa disse de cada saída, `revision`, e a chave `microphone` com a entrada `capture` de todos os microfones e as entradas `capture.<chave>` de cada um |
