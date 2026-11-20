@@ -1,5 +1,6 @@
 //! What processing does now, as the status card and the sidebar say it
 //! from BigSound's state, and what a failed module leaves undone.
+use crate::report::Fix;
 use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_core::faults::{self, Part};
@@ -66,6 +67,61 @@ impl Running {
     /// Something keeps processing from running, which the banner explains.
     pub fn blocked(self) -> bool {
         matches!(self, Running::NotLoaded | Running::Faulted)
+    }
+}
+
+/// What keeps part of the processing from running, as the banner of
+/// Qualidade do som and Início's state say it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// WirePlumber does not run BigSound's configuration.
+    NotLoaded,
+    /// A failed plugin, by its label, keeps BigSound's graph out of the
+    /// device in use.
+    Device(String),
+    /// A failed plugin, by its label, keeps a microphone's filters out.
+    Microphone(String),
+    /// These modules failed on a device, which plays without them.
+    Modules(Vec<String>),
+}
+
+impl Fault {
+    /// The first of these that holds in `state`.
+    pub fn of(state: &State) -> Option<Self> {
+        if Running::of(state) == Running::NotLoaded {
+            return Some(Fault::NotLoaded);
+        }
+        if let Some(label) = state.device_fault.as_ref().filter(|_| state.enabled) {
+            return Some(Fault::Device(label.clone()));
+        }
+        let microphone = state
+            .microphones
+            .values()
+            .find_map(|microphone| microphone.fault.clone());
+        if let Some(label) = microphone {
+            return Some(Fault::Microphone(label));
+        }
+        (state.enabled && !state.failed_modules.is_empty())
+            .then(|| Fault::Modules(state.failed_modules.clone()))
+    }
+
+    pub fn sentence(&self) -> String {
+        match self {
+            Fault::NotLoaded => tr(
+                "WirePlumber has not loaded BigSound's configuration, so no device is processed.",
+            ),
+            Fault::Device(label) => device_fault(label),
+            Fault::Microphone(label) => microphone_fault(label),
+            Fault::Modules(modules) => modules_failure(modules),
+        }
+    }
+
+    pub fn fix(&self) -> Fix {
+        match self {
+            Fault::NotLoaded => Fix::RestartWirePlumber,
+            Fault::Device(_) | Fault::Microphone(_) => Fix::TryAgain,
+            Fault::Modules(_) => Fix::Reload,
+        }
     }
 }
 

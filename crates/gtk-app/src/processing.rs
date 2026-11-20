@@ -17,7 +17,7 @@ use crate::hearing::Hearing;
 use crate::mixer;
 use crate::presets::Presets;
 use crate::report::Fix;
-use crate::running::{device_fault, microphone_fault, modules_failure, Running};
+use crate::running::{Fault, Running};
 use crate::silence::{self, ProgramName, Said};
 use crate::targets;
 use crate::{icon_tile, n, tr};
@@ -654,23 +654,8 @@ impl Processing {
     /// plugin that keeps BigSound's graph out of the device in use or a
     /// microphone, else the modules that failed, and the action that fixes
     /// it.
-    fn show_banner(&self, state: &State, running: Running) {
-        let microphone = state
-            .microphones
-            .values()
-            .find_map(|microphone| microphone.fault.as_deref());
-        let problem = match (running, &state.device_fault, microphone) {
-            (Running::NotLoaded, _, _) => Some((
-                tr("WirePlumber has not loaded BigSound's configuration, so no device is processed."),
-                Fix::RestartWirePlumber,
-            )),
-            (_, Some(label), _) if state.enabled => Some((device_fault(label), Fix::TryAgain)),
-            (_, _, Some(label)) => Some((microphone_fault(label), Fix::TryAgain)),
-            _ if state.enabled && !state.failed_modules.is_empty() => {
-                Some((modules_failure(&state.failed_modules), Fix::Reload))
-            }
-            _ => None,
-        };
+    fn show_banner(&self, state: &State) {
+        let problem = Fault::of(state).map(|fault| (fault.sentence(), fault.fix()));
         self.banner.set_revealed(problem.is_some());
         self.banner_fix.set(problem.as_ref().map(|(_, fix)| *fix));
         if let Some((title, fix)) = problem {
@@ -729,7 +714,7 @@ impl Processing {
     fn show_card(&self, state: &State) {
         let running = Running::of(state);
         self.running.set(running);
-        self.show_banner(state, running);
+        self.show_banner(state);
         self.status.word.set_text(&running.word(self.all_clear()));
         self.show_problem();
         if running.blocked() {

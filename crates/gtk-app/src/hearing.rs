@@ -64,7 +64,7 @@ pub struct Hearing {
     pub word: gtk::Label,
     /// The question and the reply, which the owner places under the test.
     pub answer: gtk::Box,
-    question: gtk::Box,
+    question: adw::WrapBox,
     yes: gtk::Button,
     no: gtk::Button,
     reply: adw::WrapBox,
@@ -100,16 +100,19 @@ fn test_button() -> (gtk::Button, gtk::Label) {
     (button, word)
 }
 
-/// "Você ouviu o som?" with Sim and Não, large.
-fn question() -> (gtk::Box, gtk::Button, gtk::Button) {
+/// "Você ouviu o som?" with Sim and Não, large; Sim and Não go under the
+/// question where the line is narrow.
+fn question() -> (adw::WrapBox, gtk::Button, gtk::Button) {
     let asked = tr("Did you hear the sound?");
-    let line = gtk::Box::builder()
-        .spacing(12)
+    let line = adw::WrapBox::builder()
+        .child_spacing(12)
+        .line_spacing(6)
         .accessible_role(gtk::AccessibleRole::Group)
         .css_classes(["hearing-question"])
         .visible(false)
         .build();
-    line.update_property(&[gtk::accessible::Property::Label(&asked)]);
+    line.upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(&asked)]);
     line.append(
         &gtk::Label::builder()
             .label(&asked)

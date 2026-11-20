@@ -12,7 +12,7 @@ mod every_microphone;
 mod headphone_correction;
 mod hearing_test;
 mod leveling;
-mod listen_back;
+pub(crate) mod listen_back;
 mod microphone_off;
 mod silent;
 
