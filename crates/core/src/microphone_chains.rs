@@ -121,12 +121,6 @@ pub const DENOISER: &str = "denoiser";
 pub const MODEL: &str = "model";
 /// The noise filter's intensity, 0 to 100.
 pub const INTENSITY: &str = "mic-intensity";
-/// The gate, on or off.
-pub const GATE: &str = "gate";
-/// The gate's intensity, 0 to 100.
-pub const GATE_INTENSITY: &str = "gate-intensity";
-/// The high-pass filter, on or off.
-pub const HIGH_PASS: &str = "hpf";
 /// The compressor, on or off.
 pub const COMPRESSOR: &str = "compressor";
 /// The compressor's intensity, 0 to 100.
@@ -186,12 +180,6 @@ pub struct ChainView {
     pub model: String,
     /// [`INTENSITY`].
     pub mic_intensity: u8,
-    /// [`GATE`].
-    pub gate: bool,
-    /// [`GATE_INTENSITY`].
-    pub gate_intensity: u8,
-    /// [`HIGH_PASS`].
-    pub hpf: bool,
     /// [`COMPRESSOR`].
     pub compressor: bool,
     /// [`COMPRESSOR_INTENSITY`].
@@ -357,7 +345,7 @@ mod tests {
         chains
             .set(
                 "alsa_input.usb::analog-input-mic",
-                chain(json!({ "gate": { "enabled": true } })),
+                chain(json!({ "compressor": { "enabled": true } })),
             )
             .unwrap();
         chains.set("alsa_input.pci", chain(json!({}))).unwrap();
@@ -416,7 +404,9 @@ mod tests {
             chains.set("one more", Chain::new()),
             Err(Error::LimitsExceeded(_))
         ));
-        chains.set("mic0", chain(json!({ "hpf": {} }))).unwrap();
+        chains
+            .set("mic0", chain(json!({ "compressor": {} })))
+            .unwrap();
     }
 
     /// The view's fields are the words of the command line's `set`.
@@ -427,9 +417,6 @@ mod tests {
             DENOISER,
             MODEL,
             INTENSITY,
-            GATE,
-            GATE_INTENSITY,
-            HIGH_PASS,
             COMPRESSOR,
             COMPRESSOR_INTENSITY,
             EQUALIZER,

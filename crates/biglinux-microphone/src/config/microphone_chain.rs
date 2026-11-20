@@ -7,19 +7,14 @@
 use bigsound_core::microphone_chains::{Chain, ChainView, SharedView};
 use serde::{Deserialize, Serialize};
 
-use super::{
-    AppSettings, CompressorConfig, EqualizerConfig, GATE_INTENSITY_MAX, GateConfig, HpfConfig,
-    NoiseReductionConfig,
-};
+use super::{AppSettings, CompressorConfig, EqualizerConfig, NoiseReductionConfig};
 
 /// The chain's sections, as the settings name them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MicrophoneChain {
     pub noise_reduction: NoiseReductionConfig,
-    pub gate: GateConfig,
     pub compressor: CompressorConfig,
-    pub hpf: HpfConfig,
     pub equalizer: EqualizerConfig,
 }
 
@@ -29,9 +24,7 @@ impl MicrophoneChain {
     pub fn of(settings: &AppSettings) -> Self {
         Self {
             noise_reduction: settings.noise_reduction.clone(),
-            gate: settings.gate,
             compressor: settings.compressor,
-            hpf: settings.hpf.clone(),
             equalizer: settings.equalizer.clone(),
         }
     }
@@ -41,9 +34,7 @@ impl MicrophoneChain {
     pub fn over(&self, settings: &AppSettings) -> AppSettings {
         AppSettings {
             noise_reduction: self.noise_reduction.clone(),
-            gate: self.gate,
             compressor: self.compressor,
-            hpf: self.hpf.clone(),
             equalizer: self.equalizer.clone(),
             ..settings.clone()
         }
@@ -73,16 +64,11 @@ impl MicrophoneChain {
     #[must_use]
     pub fn view(&self, own: bool) -> ChainView {
         let percent = |part: f32| (part.clamp(0.0, 1.0) * 100.0).round() as u8;
-        let gate =
-            f32::from(self.gate.intensity.min(GATE_INTENSITY_MAX)) / f32::from(GATE_INTENSITY_MAX);
         ChainView {
             own,
             denoiser: self.noise_reduction.enabled,
             model: self.noise_reduction.model.word().to_owned(),
             mic_intensity: percent(self.noise_reduction.strength),
-            gate: self.gate.enabled,
-            gate_intensity: percent(gate),
-            hpf: self.hpf.enabled,
             compressor: self.compressor.enabled,
             compressor_intensity: percent(self.compressor.intensity),
             mic_equalizer: self.equalizer.enabled,
@@ -117,7 +103,7 @@ mod tests {
     #[test]
     fn chain_round_trips_over_settings() {
         let mut settings = AppSettings::default();
-        settings.gate.enabled = true;
+        settings.compressor.enabled = true;
         settings.equalizer.bands[3] = 4.0;
         settings.noise_reduction.strength = 0.4;
         let chain = MicrophoneChain::of(&settings);
@@ -131,7 +117,7 @@ mod tests {
         };
         global.echo_cancel.mode = crate::config::EchoMode::Always;
         let over = chain.over(&global);
-        assert!(over.gate.enabled && over.mic_bypass);
+        assert!(over.compressor.enabled && over.mic_bypass);
         assert_eq!(over.echo_cancel.mode, crate::config::EchoMode::Always);
         assert_eq!(over.equalizer.bands[3], 4.0);
     }
@@ -139,29 +125,55 @@ mod tests {
     #[test]
     fn parse_refuses_mistyped_fills_missing() {
         let chain = |value: serde_json::Value| value.as_object().unwrap().clone();
-        assert!(MicrophoneChain::parse(&chain(json!({ "gate": { "enabled": "yes" } }))).is_err());
+        assert!(
+            MicrophoneChain::parse(&chain(json!({ "compressor": { "enabled": "yes" } }))).is_err()
+        );
         let partial =
-            MicrophoneChain::parse(&chain(json!({ "hpf": { "enabled": true } }))).unwrap();
-        assert!(partial.hpf.enabled);
-        assert_eq!(partial.gate, GateConfig::default());
+            MicrophoneChain::parse(&chain(json!({ "compressor": { "enabled": true } }))).unwrap();
+        assert!(partial.compressor.enabled);
+        assert_eq!(partial.noise_reduction, NoiseReductionConfig::default());
         let short =
             MicrophoneChain::parse(&chain(json!({ "equalizer": { "bands": [1] } }))).unwrap();
         assert_eq!(short.equalizer.bands.len(), crate::config::EQ_BAND_COUNT);
     }
 
-    /// The view's percentages are what `set` took: the gate's 0..50 scale
-    /// at 25 reads 50, strength 0.4 reads 40.
+    /// A chain saved while the microphone had a high-pass and a volume gate
+    /// reads as the same chain without them.
+    #[test]
+    fn parse_drops_retired_sections() {
+        let compressor = json!({ "enabled": true, "intensity": 0.5 });
+        let saved = json!({
+            "noise_reduction": { "strength": 0.4 },
+            "gate": { "enabled": true, "intensity": 40 },
+            "compressor": compressor,
+            "hpf": { "enabled": true, "frequency": 120.0 },
+        });
+        let without = json!({ "noise_reduction": { "strength": 0.4 }, "compressor": compressor });
+        let parse =
+            |value: serde_json::Value| MicrophoneChain::parse(value.as_object().unwrap()).unwrap();
+        let chain = parse(saved);
+        assert_eq!(chain, parse(without));
+        let kept = chain.to_chain();
+        assert!(!kept.contains_key("gate") && !kept.contains_key("hpf"));
+    }
+
+    /// The view's percentages are what `set` took: compressor 0.25 reads
+    /// 25, strength 0.4 reads 40.
     #[test]
     fn view_reads_in_set_words() {
         let mut chain = MicrophoneChain::default();
-        chain.gate.intensity = 25;
+        chain.compressor.intensity = 0.25;
         chain.noise_reduction.strength = 0.4;
         chain.noise_reduction.model = crate::config::NoiseModel::Dpdfnet;
         let view = chain.view(true);
         assert!(view.own);
         assert_eq!(
-            (view.gate_intensity, view.mic_intensity, view.model.as_str()),
-            (50, 40, "dpdfnet")
+            (
+                view.compressor_intensity,
+                view.mic_intensity,
+                view.model.as_str()
+            ),
+            (25, 40, "dpdfnet")
         );
         assert_eq!(view.mic_eq_bands.len(), crate::config::EQ_BAND_COUNT);
     }
@@ -174,12 +186,12 @@ mod tests {
             mic_bypass: true,
             ..AppSettings::default()
         };
-        settings.gate.enabled = true;
+        settings.compressor.enabled = true;
         for word in bigsound_core::microphone_chains::ECHO_MODES {
             settings.echo_cancel.mode = crate::config::EchoMode::parse(word).unwrap();
             let view = shared_view(&settings);
             assert_eq!((view.mic, view.echo.as_str()), (false, word));
-            assert!(view.chain.gate && !view.chain.own);
+            assert!(view.chain.compressor && !view.chain.own);
         }
         assert!(shared_view(&AppSettings::default()).mic);
     }
