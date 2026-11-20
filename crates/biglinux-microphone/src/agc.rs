@@ -1,14 +1,14 @@
 //! Capture level: short calibration passes, and a daemon bounded by what they found.
 //!
-//! Two jobs, one loop, because both do the same thing — meter the raw source that
+//! Two jobs, one loop, because both do the same thing: meter the raw source that
 //! is being actuated, normalize every observation before it becomes history, and
 //! drive the capture volume through `wpctl` with a readback for every write.
 //!
-//! What they do NOT share is authority. A pass runs for a few seconds while the
-//! person is deliberately speaking into their microphone, so it may move the
+//! What they do not share is authority. A pass runs for a few seconds while the
+//! person is speaking into their microphone on purpose, so it may move the
 //! volume anywhere. The daemon runs all day next to televisions, other people and
 //! open windows, so it may only move inside the window that person calibrated by
-//! speaking close and far — and it exists only for devices where somebody chose
+//! speaking close and far, and it exists only for devices where somebody chose
 //! to draw that window.
 
 mod calibration;
@@ -56,7 +56,7 @@ const WRITE_INTERVAL: Duration = Duration::from_millis(200);
 const SETTLED_FOR: Duration = Duration::from_millis(1500);
 /// However settled it looks, a pass listens at least this long before it may
 /// end. A volume that never had to move is "settled" from the first tick, so
-/// without a floor a pass could finish in about two seconds — on one syllable
+/// without a floor a pass could finish in about two seconds, on one syllable
 /// and the room behind it, which is not a measurement of how somebody talks.
 const MIN_LISTEN: Duration = Duration::from_secs(5);
 /// Voiced audio a pass needs before it believes somebody spoke to it. Half a
@@ -90,7 +90,7 @@ pub struct Outcome {
 }
 
 /// Split of the legacy spectral-shape index. The statistic is a difference of
-/// mean logarithmic band magnitudes, NOT a ratio of integrated band energies.
+/// mean logarithmic band magnitudes, not a ratio of integrated band energies.
 /// Distance, reverberation, microphone direction and EQ can all change it.
 /// It cannot establish identity or reliably distinguish TV from a nearby voice.
 const TILT_SPLIT_HZ: f64 = 2000.0;
@@ -121,7 +121,7 @@ fn tilt_db(frame: &SpectrumFrame, config: &AnalyzerConfig) -> Option<f64> {
 /// The raw floor this controller measures is what the microphone's own converter
 /// produces, not what the chain delivers: with noise reduction on, that hiss is
 /// gone by the time anybody hears it. Vetoing a boost over it blocks every mic
-/// whose converter is noisy — most built-in and webcam microphones.
+/// whose converter is noisy: most built-in and webcam microphones.
 fn noise_ceiling(settings: &AppSettings, metered_filtered: bool) -> Option<f64> {
     // A margin under the level we are aiming for, not a fixed dBFS.
     (!metered_filtered || settings.mic_bypass || !settings.noise_reduction.enabled)
@@ -160,7 +160,7 @@ fn pass_config(base_db: f64, noise_ceiling_dbfs: Option<f64>) -> crate::gain_pol
 enum Wake {
     /// The graph cache changed: a node, a link, the default or a volume.
     Graph,
-    /// `settings.json` was replaced.
+    /// A new `settings.json` was written.
     Settings,
     /// An event from the audio monitor of the given generation.
     Audio(u64, Event),
@@ -459,7 +459,7 @@ impl Daemon<'_> {
     }
 
     /// Re-read the settings when the file changes, and after a calibration.
-    /// Returns false when the device no longer has a usable range, which is the
+    /// Returns false when the device has no usable range left, which is the
     /// daemon's cue to stop rather than an error.
     fn reload_settings(&mut self) -> Result<bool, String> {
         let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
@@ -642,7 +642,7 @@ impl Daemon<'_> {
         let tilt = tilt_db(frame, &self.analyzer);
         let level_at_unity = f64::from(frame.peak_db) - self.controller.applied_db();
         // A missing spectrum cannot satisfy an existing profile. This remains a
-        // heuristic, NOT speaker identification.
+        // heuristic, not speaker identification.
         let admissible = self.voice_profile.is_none_or(|profile| {
             tilt.is_some_and(|tilt| profile.admits(level_at_unity as f32, tilt as f32))
         });
