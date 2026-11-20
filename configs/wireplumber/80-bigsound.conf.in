@@ -418,8 +418,9 @@ bigsound.device-caps = {
 # hpf_pre and hpf are two Butterworth high-passes (24 dB/oct), at 5 Hz
 # while the high-pass is off; voice is the noise model; gate is PipeWire's
 # builtin noisegate, its thresholds at 0 (always open) while the gate is
-# off; eq1 … eq10 are peaking bands at 0 dB while the equalizer is off;
-# bigloud is BigLoud as the compressor (amount 0 is unity) and the peak
+# off. Only the Voz filter, which plays these graphs too, sets the
+# high-pass and the gate: a microphone keeps both open. eq1 … eq10 are
+# peaking bands at 0 dB while the equalizer is off; bigloud is BigLoud as the compressor (amount 0 is unity) and the peak
 # limiter of the microphone app's gain safety. The microphone app renders
 # the controls of what its settings ask (biglinux-microphone's
 # pipeline::capture), and the controls here are what it renders for its

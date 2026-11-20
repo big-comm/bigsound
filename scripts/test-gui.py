@@ -610,13 +610,13 @@ def microphone_chain(gui, work):
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
     click(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
-    wait_for(lambda: accessible('Porta de ruído', 'switch'), 'the gate in the further filters')
+    wait_for(lambda: accessible('Compressor', 'switch'), 'the compressor in the further filters')
     captures = [shot('microphone-chain-follows')]
 
-    press('Porta de ruído', 'switch')
+    press('Compressor', 'switch')
     wait_for(lambda: accessible('Ajustes próprios deste microfone', 'label'), 'its own settings')
     assert kept() == {key}, kept()
-    wait_for(lambda: entry()['params']['gate:Open Threshold'] > 0, 'the gate in its entry')
+    wait_for(lambda: entry()['params']['bigloud:amount'] > 0, 'the compressor in its entry')
     slider = wait_for(lambda: topmost('Intensidade', 'slider'), 'the noise filter intensity')
     for percent in (80, 60, 40):
         slider.get_value_iface().set_current_value(percent)
@@ -632,9 +632,8 @@ def microphone_chain(gui, work):
         assert kept() == set() and entry() is None, (kept(), entry())
         reached = focused_controls(keys, 40)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
-    for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Porta de ruído'),
-                    ('slider', 'Intensidade da porta de ruído'), ('switch', 'Filtro passa-altas'),
-                    ('switch', 'Compressor'), ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador')]:
+    for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Compressor'),
+                    ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
     assert any(name in ('Econômica', 'Máxima') for _, name in reached), reached
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
@@ -847,9 +846,7 @@ def every_microphone_filters(gui, work):
         reached = focused_controls(keys, 20) + focused_controls(keys, 50, hold='Shift')
     print(f'ok - Tab reached {len(set(reached))} controls in the filters of every microphone: {reached}', flush=True)
     for control in [('switch', 'Filtros dos microfones'), ('switch', 'Filtro de ruído'), ('slider', 'Intensidade'),
-                    ('switch', 'Porta de ruído'), ('slider', 'Intensidade da porta de ruído'),
-                    ('switch', 'Filtro passa-altas'), ('switch', 'Compressor'),
-                    ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador'),
+                    ('switch', 'Compressor'), ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador'),
                     ('slider', 'Equalizador, 1 kHz')]:
         assert control in reached, (control, reached)
     for group in (('Econômica', 'Máxima'), ('Natural', 'Podcast', 'Personalizado'),
