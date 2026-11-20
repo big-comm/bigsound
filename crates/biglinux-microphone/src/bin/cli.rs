@@ -263,7 +263,9 @@ COMMANDS:
                     Print one output filter setting in the words set takes
     show            Print, as one JSON object, the settings every microphone
                     without its own chain follows, in the words set takes:
-                    mic, echo and the chain as microphone show prints it
+                    mic, echo, voice-gate of the model chosen,
+                    voice-sensitivity and the chain as microphone show
+                    prints it
     render [<setting> <value>]...
                     Print the capture entry every microphone without its
                     own chain would play with the settings changed,

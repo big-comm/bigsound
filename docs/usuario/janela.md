@@ -320,6 +320,12 @@ quantos têm filtros próprios.
 - **Filtro de ruído** tira o ruído em volta da sua voz. **Qualidade**
   escolhe **Econômica**, que usa menos processador, ou **Máxima**, que
   limpa melhor a voz; **Intensidade** vai de 0 a 100 %.
+- **Ruídos que ainda passam** silencia o ruído que sobra enquanto você não
+  fala. **Detecção de voz** diz com que facilidade ele ouve uma voz, de
+  **Muito sensível**, que mantém vozes baixas e deixa passar mais ruído, a
+  **Muito rigorosa**, que silencia mais ruído e pode cortar palavras ditas
+  em voz baixa. Os dois só valem com o filtro de ruído ligado, e cada
+  qualidade guarda a sua escolha: na **Máxima** ele começa desligado.
 - **Som da voz**: **Natural** deixa o equalizador desligado, **Podcast**
   usa a curva de podcast e **Personalizado** usa as faixas do equalizador
   em **Mais filtros**.
@@ -354,7 +360,8 @@ Depois do conector, o ⌄ de um microfone tem:
   microfone sai ou quando a janela fecha; se parar sozinho, a linha diz
   por quê ("Parou: …").
 - **Filtros deste microfone**, com os mesmos filtros do grupo, menos
-  **Som da voz** e **Cancelamento de eco**, que valem para todos. O
+  **Ruídos que ainda passam**, **Som da voz** e **Cancelamento de eco**,
+  que valem para todos. O
   microfone segue os **Filtros de todos os microfones** até você mudar um
   filtro aqui: a mudança dá a ele filtros próprios, que partem dos de
   todos. A linha diz qual vale ("Segue os filtros de todos os microfones"

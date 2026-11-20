@@ -898,6 +898,52 @@ def every_microphone_filters(gui, work):
     return captures
 
 
+def voice_gate(gui, work):
+    """Ruídos que ainda passam in Filtros de todos os microfones: the switch
+    reaches the model's voice gate in the settings and Detecção de voz,
+    offered only while the gate is on, its sensitivity, by drag in the
+    shared capture entry first (oracle: the file and the entry); both wait
+    while the noise filter is off. Returns the captures."""
+    session = gui.session
+    settings = work / 'config/biglinux-microphone/settings.json'
+    sensitivity = 'voice:Voice sensitivity (1 sensitive, 3 normal, 5 strict)'
+
+    def saved(key):
+        nr = json.loads(settings.read_text()).get('noise_reduction', {}) if settings.exists() else {}
+        return nr.get(key)
+
+    def every():
+        value = session.metadata('bigsound-devices').get('capture')
+        return json.loads(value) if isinstance(value, str) else value
+
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    gui.view('input-view')
+    scroll_to(wait_for(lambda: accessible('Ruídos que ainda passam', 'switch', showing=False), 'the voice gate'))
+    press('Ruídos que ainda passam', 'switch')
+    wait_for(lambda: saved('voice_gate') is False, 'the voice gate off in the settings')
+    wait_for(lambda: not sensitive('Detecção de voz', 'slider'), 'voice detection waits for the gate')
+    press('Ruídos que ainda passam', 'switch')
+    wait_for(lambda: saved('voice_gate') is True, 'the voice gate on again')
+    slider = wait_for(lambda: sensitive('Detecção de voz', 'slider') and accessible('Detecção de voz', 'slider'),
+                      'voice detection offered')
+    for level in (4, 5):
+        slider.get_value_iface().set_current_value(level)
+    wait_for(lambda: every()['params'][sensitivity] == 5, 'the drag in the shared entry')
+    wait_for(lambda: saved('voice_sensitivity') == 5, 'the sensitivity in the settings once it rests')
+    wait_for(lambda: accessible('Muito rigorosa', 'label'), 'the strictest named')
+    captures = [gui.shot('voice-gate')]
+    slider.get_value_iface().set_current_value(3)
+    wait_for(lambda: saved('voice_sensitivity') == 3, 'normal again')
+    scroll_to(accessible('Filtro de ruído', 'switch'))
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: not sensitive('Ruídos que ainda passam', 'switch'), 'the gate waits for the noise filter')
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: sensitive('Ruídos que ainda passam', 'switch'), 'the gate offered again')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    print('ok - Ruídos que ainda passam and Detecção de voz reach the settings and the shared entry', flush=True)
+    return captures
+
+
 def device_format(run, view):
     """Mais ajustes of the speakers, which the programs play on, reads the
     format the private session runs them at, as pw-dump has it."""
@@ -1839,6 +1885,7 @@ def main(args):
             captures += follow_my_voice(gui, work)
             captures += listen_back(gui)
             captures += every_microphone_filters(gui, work)
+            captures += voice_gate(gui, work)
             open_on_input(gui)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)

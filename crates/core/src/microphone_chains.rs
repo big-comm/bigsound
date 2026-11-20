@@ -145,6 +145,14 @@ pub const SWITCH: &str = "mic";
 pub const ECHO: &str = "echo";
 /// The modes of [`ECHO`]: automatic, always and off.
 pub const ECHO_MODES: [&str; 3] = ["auto", "on", "off"];
+/// The noise model's voice gate, on or off: it mutes what is left of the
+/// noise while nobody speaks. Each model keeps its own.
+pub const VOICE_GATE: &str = "voice-gate";
+/// How readily the voice gate hears a voice, from 1, which keeps quiet
+/// voices, to [`VOICE_SENSITIVITY_MAX`], which mutes more noise.
+pub const VOICE_SENSITIVITY: &str = "voice-sensitivity";
+/// The strictest [`VOICE_SENSITIVITY`].
+pub const VOICE_SENSITIVITY_MAX: u8 = 5;
 
 /// The center of each band of the equalizer, in Hz.
 pub const EQUALIZER_BANDS_HZ: [u32; 10] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -191,6 +199,10 @@ pub struct SharedView {
     pub mic: bool,
     /// [`ECHO`].
     pub echo: String,
+    /// [`VOICE_GATE`] of the model chosen.
+    pub voice_gate: bool,
+    /// [`VOICE_SENSITIVITY`].
+    pub voice_sensitivity: u8,
     /// The app's chain, `own` false.
     pub chain: ChainView,
 }

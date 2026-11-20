@@ -20,7 +20,7 @@ pub const VOICE_GATE_DEPTH_MAX: u8 = 60;
 /// Voice gate sensitivity level: 1 keeps the quietest voices and lets more noise
 /// through, 5 mutes more noise and may cut faint words.
 pub const VOICE_SENSITIVITY_DEFAULT: u8 = 3;
-pub const VOICE_SENSITIVITY_MAX: u8 = 5;
+pub use bigsound_core::microphone_chains::VOICE_SENSITIVITY_MAX;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

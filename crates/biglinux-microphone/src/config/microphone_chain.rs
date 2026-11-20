@@ -99,6 +99,10 @@ pub fn shared_view(settings: &AppSettings) -> SharedView {
     SharedView {
         mic: !settings.mic_bypass,
         echo: settings.echo_cancel.mode.word().to_owned(),
+        voice_gate: settings
+            .noise_reduction
+            .voice_gate_for(settings.noise_reduction.model),
+        voice_sensitivity: settings.noise_reduction.voice_sensitivity,
         chain: MicrophoneChain::of(settings).view(false),
     }
 }
@@ -176,5 +180,20 @@ mod tests {
             assert!(view.chain.gate && !view.chain.own);
         }
         assert!(shared_view(&AppSettings::default()).mic);
+    }
+
+    /// Oracle: `set voice-gate` changes the gate of the model chosen only,
+    /// so the view reads the chosen model's.
+    #[test]
+    fn shared_view_reads_the_chosen_models_gate() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.voice_gate = true;
+        settings.noise_reduction.dpdfnet_voice_gate = false;
+        settings.noise_reduction.voice_sensitivity = 4;
+        settings.noise_reduction.model = crate::config::NoiseModel::Dfn3;
+        let view = shared_view(&settings);
+        assert_eq!((view.voice_gate, view.voice_sensitivity), (true, 4));
+        settings.noise_reduction.model = crate::config::NoiseModel::Dpdfnet;
+        assert!(!shared_view(&settings).voice_gate);
     }
 }
