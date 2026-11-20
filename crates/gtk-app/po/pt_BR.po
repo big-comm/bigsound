@@ -2470,3 +2470,9 @@ msgstr "O teste de audição parou"
 
 msgid "Adjusted to your hearing · up to {left} on the left, {right} on the right"
 msgstr "Ajustado à sua audição · até {left} à esquerda, {right} à direita"
+
+msgid "Low"
+msgstr "Baixo"
+
+msgid "Almost too loud"
+msgstr "Quase alto demais"

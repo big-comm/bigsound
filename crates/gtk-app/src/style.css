@@ -137,3 +137,16 @@ list.mixer > label.placeholder, list.mixer > row > label.placeholder { padding: 
 .hearing-question > label { margin-right: 6px; }
 /* "Alto demais": the sound reached full scale, until clicked. */
 button.tool.clip-mark { color: @error_color; }
+
+/* The level meter (meter.rs): the track and its tick take the text color,
+   the fill its zone's, and the word says the zone in the same tone. */
+levelmeter > label { font-weight: 700; }
+levelmeter.size-row > label, levelmeter.size-card > label { font-size: 0.86em; }
+levelmeter.size-page > label { font-size: 1.03em; }
+levelmeter.rest > label { font-weight: normal; opacity: 0.55; }
+levelmeter > .fill { color: var(--success-bg-color); }
+levelmeter.low > .fill, levelmeter.mid > .fill { color: var(--warning-bg-color); }
+levelmeter.high > .fill, levelmeter > .clip { color: var(--error-bg-color); }
+levelmeter.good > label { color: var(--success-color); }
+levelmeter.low > label, levelmeter.mid > label { color: var(--warning-color); }
+levelmeter.high > label { color: var(--error-color); }

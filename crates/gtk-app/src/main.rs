@@ -68,6 +68,7 @@ mod controls;
 mod devices;
 mod head_models;
 mod hearing;
+mod meter;
 mod mixer;
 mod mpris;
 mod naming;
