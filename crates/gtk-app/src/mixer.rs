@@ -3,8 +3,9 @@
 //! Line 1 names what it is, its state and its tools; under it, when the page
 //! gives one, what it plays; then mute, the volume with the sound arriving
 //! drawn inside it, and the typed percentage. Under them, when they apply:
-//! the note above 100 %, one line per channel, and what the page adds (a
-//! prompt, the device's further settings).
+//! what the level means in words, for a microphone, the note above 100 %,
+//! one line per channel, and what the page adds (a prompt, the device's
+//! further settings).
 use crate::controls::{self, Unit};
 use crate::tr;
 use bigsound_audio::{channel_abbreviation, Volume};
@@ -13,6 +14,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Instant;
 
 mod fader;
 mod level;
@@ -25,6 +27,29 @@ pub fn decibels(percent: f64) -> String {
         return "\u{2212}∞ dB".to_owned();
     }
     controls::text(60.0 * (percent / 100.0).log10(), Unit::Db)
+}
+
+/// The level at and under which a microphone's words say there is no
+/// sound, in dBFS.
+const SILENT_DBFS: f64 = -60.0;
+
+/// How fast the level the words read falls back after a peak, in dB per
+/// second: the microphone app's meter, so a word holds between syllables.
+const WORDS_DECAY_DB_PER_SECOND: f64 = 11.76;
+
+/// What a microphone's level of `dbfs` means, by the thresholds of the
+/// microphone app's meter. Full scale has the "Alto demais" mark instead.
+fn level_word(dbfs: f64) -> String {
+    let word = if dbfs <= SILENT_DBFS {
+        "No sound"
+    } else if dbfs < -20.0 {
+        "Sound detected: speak normally"
+    } else if dbfs < -9.0 {
+        "Good level"
+    } else {
+        "Near the limit: lower the microphone volume"
+    };
+    tr(word)
 }
 
 /// A linear peak in dBFS, one decimal: "−12,3", "0,0", "−∞" for silence.
@@ -322,6 +347,12 @@ pub struct Strip {
     mute: gtk::ToggleButton,
     main: Rc<Fader>,
     together: gtk::Label,
+    /// What the level means, under the volume, once the page asks for it
+    /// (see [`Strip::say_level`]).
+    level_word: gtk::Label,
+    /// The level the words read, falling back from each peak, and when it
+    /// was read; `None` while the strip says no words.
+    worded: Cell<Option<(f64, Instant)>>,
     /// What shows in place of the volume's number while something else
     /// moves the volume (see [`Strip::automatic`]).
     automatic: gtk::Label,
@@ -383,6 +414,13 @@ impl Strip {
             mute: mute_button(),
             main: Fader::new(),
             together: together_note(),
+            level_word: gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .visible(false)
+                .css_classes(["caption"])
+                .build(),
+            worded: Cell::new(None),
             automatic: gtk::Label::builder()
                 .visible(false)
                 .valign(gtk::Align::Center)
@@ -434,10 +472,11 @@ impl Strip {
         grid.attach(&self.media, 1, 1, 1, 1);
         grid.attach(&line, 1, 2, 1, 1);
         grid.attach(&self.main.hint, 1, 3, 1, 1);
-        grid.attach(&self.channels, 1, 4, 1, 1);
-        grid.attach(&self.over, 1, 5, 1, 1);
-        grid.attach(&self.below, 1, 6, 1, 1);
-        grid.attach(&self.after, 1, 7, 1, 1);
+        grid.attach(&self.level_word, 1, 4, 1, 1);
+        grid.attach(&self.channels, 1, 5, 1, 1);
+        grid.attach(&self.over, 1, 6, 1, 1);
+        grid.attach(&self.below, 1, 7, 1, 1);
+        grid.attach(&self.after, 1, 8, 1, 1);
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["strip"])
@@ -912,12 +951,41 @@ impl Strip {
         if self.main.overlay.tooltip_text().as_deref() != Some(text.as_str()) {
             self.main.overlay.set_tooltip_text(Some(&text));
         }
+        self.word_level(peak);
+    }
+
+    /// Say under the volume what the level means, as the microphone app's
+    /// meter does, while readings arrive and the strip is not muted.
+    pub fn say_level(&self) {
+        self.worded.set(Some((SILENT_DBFS, Instant::now())));
+    }
+
+    /// Word the reading `peak`, the level falling back from earlier peaks.
+    fn word_level(&self, peak: f32) {
+        let Some((held, at)) = self.worded.get() else {
+            return;
+        };
+        let now = Instant::now();
+        let fallen = held - WORDS_DECAY_DB_PER_SECOND * now.duration_since(at).as_secs_f64();
+        let level = f64::from(bigsound_audio::peak_dbfs(peak))
+            .max(fallen)
+            .max(SILENT_DBFS);
+        self.worded.set(Some((level, now)));
+        let word = level_word(level);
+        if self.level_word.label() != word {
+            self.level_word.set_label(&word);
+        }
+        self.level_word.set_visible(!self.mute.is_active());
     }
 
     /// No reading: nothing drawn, and no peak to say.
     pub fn silence(&self) {
         self.level(0.0);
         self.main.overlay.set_tooltip_text(None);
+        self.level_word.set_visible(false);
+        if self.worded.get().is_some() {
+            self.say_level();
+        }
     }
 }
 
@@ -931,6 +999,24 @@ mod tests {
         assert_eq!(decibels(153.0), "+11.1 dB");
         assert_eq!(decibels(50.0), "\u{2212}18.1 dB");
         assert_eq!(decibels(0.0), "\u{2212}∞ dB");
+    }
+
+    /// Oracle: the thresholds of the microphone app's meter, in dBFS.
+    #[test]
+    fn level_words_follow_the_microphone_app() {
+        let rows = [
+            (-90.0, "No sound"),
+            (-60.0, "No sound"),
+            (-59.9, "Sound detected: speak normally"),
+            (-20.1, "Sound detected: speak normally"),
+            (-20.0, "Good level"),
+            (-9.1, "Good level"),
+            (-9.0, "Near the limit: lower the microphone volume"),
+            (0.0, "Near the limit: lower the microphone volume"),
+        ];
+        for (dbfs, word) in rows {
+            assert_eq!(level_word(dbfs), word, "{dbfs}");
+        }
     }
 
     /// A peak in dBFS. Oracle: 20·log10 by hand, 0.5 being −6.02 dB.

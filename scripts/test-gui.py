@@ -944,6 +944,52 @@ def voice_gate(gui, work):
     return captures
 
 
+def level_words(gui):
+    """A microphone's strip says what its level means while a program
+    records it: a full-scale tone is near the limit, at 50 % (PipeWire's
+    cubic volume, 0.125, −18 dBFS) a good level, at 20 % (−42 dBFS) sound
+    detected; muted or no longer recorded, it says nothing. Oracle: the
+    thresholds of the microphone app's meter. Returns the captures."""
+    session, run = gui.session, gui.run
+    tone = 'alsa_input.fake_tone'
+    words = ('Sem som', 'Som detectado: fale normalmente', 'Bom nível',
+             'Perto do limite: diminua o volume do microfone')
+
+    def said():
+        return next((word for word in words if accessible(word, 'label')), None)
+
+    # A device id is what makes a source a microphone a recorder records
+    # from; no card has this one, so BigSound's script leaves the source be.
+    props = {'factory.name': 'audiotestsrc', 'node.name': tone, 'node.description': 'Microfone de teste',
+             'media.class': 'Audio/Source', 'node.driver': True, 'audio.position': '[ MONO ]', 'device.id': 9999}
+    text = ' '.join(f'{key} = {json.dumps(value)}' for key, value in props.items())
+    run(['pw-cli', 'create-node', 'adapter', '{ ' + text + ' object.linger = true }'])
+    wait_for(lambda: tone in run(['pactl', 'list', 'short', 'sources']), 'the tone source')
+    recorder = session.start(['pw-cat', '--record', '--raw', '--target', tone,
+                              '-P', '{ application.name = "Gravador de teste" }', '/dev/null'], 'tone-recorder')
+    gui.view('input-view')
+    scroll_to(wait_for(lambda: accessible('Volume de Microfone de teste', 'slider', showing=False), 'its strip'))
+    wait_for(lambda: said() == words[3], 'a full-scale tone near the limit')
+    run(['pactl', 'set-source-volume', tone, '50%'])
+    wait_for(lambda: said() == words[2], 'a good level at 50 %')
+    captures = [gui.shot('level-words')]
+    run(['pactl', 'set-source-volume', tone, '20%'])
+    wait_for(lambda: said() == words[1], 'sound detected at 20 %')
+    run(['pactl', 'set-source-mute', tone, '1'])
+    wait_for(lambda: said() is None, 'no words while muted')
+    run(['pactl', 'set-source-mute', tone, '0'])
+    wait_for(lambda: said() == words[1], 'the words back unmuted')
+    recorder.terminate()
+    recorder.wait(timeout=5)
+    wait_for(lambda: said() is None, 'no words once nothing records')
+    node = next(o['id'] for o in json.loads(run(['pw-dump'])) if o.get('type') == 'PipeWire:Interface:Node'
+                and (o.get('info') or {}).get('props', {}).get('node.name') == tone)
+    run(['pw-cli', 'destroy', str(node)])
+    wait_for(lambda: tone not in run(['pactl', 'list', 'short', 'sources']), 'the tone source gone')
+    print('ok - a microphone strip words its level as the microphone app did', flush=True)
+    return captures
+
+
 def device_format(run, view):
     """Mais ajustes of the speakers, which the programs play on, reads the
     format the private session runs them at, as pw-dump has it."""
@@ -1217,6 +1263,11 @@ def prepare(source, target, work, theme):
                                    LC_ALL='pt_BR.UTF-8', LANGUAGE='pt_BR', ADW_DEBUG_COLOR_SCHEME='prefer-' + theme,
                                    GSETTINGS_BACKEND='memory', GTK_USE_PORTAL='0', GIO_USE_VFS='local',
                                    WAYLAND_DISPLAY=str(wayland))
+    # PipeWire maps no factory name to audiotestsrc by itself; level_words makes one.
+    pipewire_dropins = work / 'config/pipewire/pipewire.conf.d'
+    pipewire_dropins.mkdir(parents=True)
+    (pipewire_dropins / '50-test-libs.conf').write_text(
+        'context.spa-libs = { audiotestsrc = audiotestsrc/libspa-audiotestsrc }\n', encoding='utf-8')
     profiles = work / 'config/bigsound/profiles'
     profiles.mkdir(parents=True)
     for f in (source / 'crates/core/data/profiles').glob('*.json'):
@@ -1886,6 +1937,7 @@ def main(args):
             captures += listen_back(gui)
             captures += every_microphone_filters(gui, work)
             captures += voice_gate(gui, work)
+            captures += level_words(gui)
             open_on_input(gui)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)

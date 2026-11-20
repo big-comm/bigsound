@@ -1571,6 +1571,18 @@ msgstr "O som de teste não tocou em {device}."
 msgid "Peak: {level} dBFS"
 msgstr "Pico: {level} dBFS"
 
+msgid "No sound"
+msgstr "Sem som"
+
+msgid "Sound detected: speak normally"
+msgstr "Som detectado: fale normalmente"
+
+msgid "Good level"
+msgstr "Bom nível"
+
+msgid "Near the limit: lower the microphone volume"
+msgstr "Perto do limite: diminua o volume do microfone"
+
 msgid "Too loud"
 msgstr "Alto demais"
 
