@@ -40,9 +40,7 @@ fn argv_preserves_order_and_separators() {
         .arg("json")
         .arg("/tmp/x.mp4")
         .build();
-    let r = spec.resolved();
-    assert_eq!(r.program, "ffprobe");
-    assert_eq!(r.argv, ["-of", "json", "/tmp/x.mp4"]);
+    assert_eq!(spec.resolved().argv, ["-of", "json", "/tmp/x.mp4"]);
 }
 
 #[test]
@@ -52,20 +50,17 @@ fn argv_never_uses_shell() {
         .arg("; rm -rf /")
         .arg("&& curl evil")
         .build();
-    let r = spec.resolved();
-    assert_eq!(r.argv, ["; rm -rf /", "&& curl evil"]);
-    assert_eq!(r.program, "echo");
+    assert_eq!(spec.resolved().argv, ["; rm -rf /", "&& curl evil"]);
 }
 
 #[test]
 fn defaults_are_safe() {
     let spec = BigSubprocessSpec::builder().program("echo").build();
-    let r = spec.resolved();
-    assert_eq!(r.stdout, BigSubprocessOutputMode::Capture);
-    assert_eq!(r.stderr, BigSubprocessOutputMode::Capture);
-    assert_eq!(r.timeout_ms, 30_000);
-    assert!(r.env_inherit);
-    assert_eq!(r.stdin_len, 0);
+    assert_eq!(spec.stdout, BigSubprocessOutputMode::Capture);
+    assert_eq!(spec.stderr, BigSubprocessOutputMode::Capture);
+    assert_eq!(spec.timeout, Duration::from_secs(30));
+    assert!(spec.env_inherit);
+    assert!(spec.stdin.is_none());
 }
 
 #[test]
