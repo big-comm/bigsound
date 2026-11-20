@@ -45,7 +45,9 @@ struct Pass<'a> {
     /// The volume this pass believes it set. `None` means "unknown", which is
     /// never treated as "unchanged".
     expected: Option<f32>,
-    last_audio: Instant,
+    /// When the last frame was taken; `None` until the first, since the
+    /// capture stream can take seconds to be linked on a busy session.
+    last_audio: Option<Instant>,
     last_poll: Instant,
     last_write: Option<Instant>,
     settled_since: Option<Instant>,
@@ -83,7 +85,7 @@ impl<'a> Pass<'a> {
             tilt_n: 0,
             attempted_write: false,
             expected: Some(entry_volume),
-            last_audio: started,
+            last_audio: None,
             last_poll: started,
             last_write: None,
             settled_since: None,
@@ -103,12 +105,15 @@ impl<'a> Pass<'a> {
             let tick = Instant::now();
             // Deadlines run on *all* paths, including Empty/Recovering events.
             if tick >= hard_deadline || (tick >= deadline && self.voiced_s < HEARD_SPEECH_S) {
+                if self.last_audio.is_none() {
+                    return Err("the microphone sent no audio".into());
+                }
                 break;
             }
             if self.cancel.load(Ordering::Relaxed) {
                 return Err("calibration cancelled".into());
             }
-            if self.last_audio.elapsed() >= NO_AUDIO_TIMEOUT {
+            if self.last_audio.is_some_and(|at| at.elapsed() >= NO_AUDIO_TIMEOUT) {
                 return Err("microphone audio stalled for 3 seconds".into());
             }
             if !same_meter(self.watch, self.source, self.meter) {
@@ -185,7 +190,7 @@ impl<'a> Pass<'a> {
         let Some((dt, discontinuity)) = self.clock.take(frame, self.hop_s, Instant::now()) else {
             return Ok(false);
         };
-        self.last_audio = Instant::now();
+        self.last_audio = Some(Instant::now());
         if discontinuity {
             self.controller.interrupt();
             self.settled_since = None;
