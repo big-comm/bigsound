@@ -1,15 +1,15 @@
 //! Entrada's "Filtros de todos os microfones": the microphone app's master
 //! switch, its filters, which every microphone without filters of its own
-//! follows, with ready-made sounds of the voice, echo cancellation, and
-//! how many microphones follow them now.
+//! follows, with the noise model's voice gate, ready-made sounds of the
+//! voice, echo cancellation, and how many microphones follow them now.
 use super::chain::Chain;
-use crate::client::{send, Client, Command};
-use crate::controls::{switch_row, titled_row};
-use crate::tr;
+use crate::client::{drag_chain, send, Client, Command};
+use crate::controls::{slider_row, switch_row, titled_row};
+use crate::{n, tr};
 use bigsound_core::metadata::Hosted;
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, SharedView, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
-    SWITCH,
+    ChainView, Owner, SharedView, DFN3_RECOMMENDED, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS,
+    EQUALIZER_PRESET, SWITCH, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -24,6 +24,15 @@ const NATURAL: &str = "flat";
 const PODCAST: &str = "podcast";
 const CUSTOM: &str = "custom";
 
+/// What each [`VOICE_SENSITIVITY`] is called, from 1.
+const SENSITIVITIES: [&str; VOICE_SENSITIVITY_MAX as usize] = [
+    n("Very sensitive"),
+    n("Sensitive"),
+    n("Normal"),
+    n("Strict"),
+    n("Very strict"),
+];
+
 pub(super) struct EveryMicrophone {
     pub(super) group: adw::PreferencesGroup,
     switch: gtk::Switch,
@@ -31,6 +40,11 @@ pub(super) struct EveryMicrophone {
     echo: adw::ToggleGroup,
     /// What the echo canceller does now, under its modes.
     outcome: gtk::Label,
+    voice_gate: VoiceGate,
+    /// Shown while DFN3 runs tunings set on the command line, with the
+    /// button that restores the recommended ones.
+    tuned: adw::ActionRow,
+    restore: gtk::Button,
     chain: Rc<Chain>,
     updating: Cell<bool>,
     client: Weak<Client>,
@@ -87,6 +101,89 @@ fn outcome_row(modes: &adw::ToggleGroup) -> (adw::PreferencesRow, gtk::Label) {
     (titled_row(&title, &body), outcome)
 }
 
+/// Ruídos que ainda passam: the noise model's voice gate, with how readily
+/// it hears a voice.
+struct VoiceGate {
+    switch: gtk::Switch,
+    row: adw::ActionRow,
+    detection: gtk::Scale,
+    detection_row: adw::PreferencesRow,
+    level: gtk::Label,
+    /// The gate and sensitivity shown last: the slider moves only when
+    /// they change, so a reading during a drag leaves it where it is.
+    shown: Cell<Option<(bool, u8)>>,
+}
+
+impl VoiceGate {
+    fn new() -> Self {
+        let switch = gtk::Switch::new();
+        let row = switch_row(
+            &switch,
+            &tr("Noise that still gets through"),
+            &tr("Mutes leftover noise while you are not talking."),
+        );
+        let detection = crate::scale::page_scale(
+            gtk::Orientation::Horizontal,
+            1.0,
+            f64::from(VOICE_SENSITIVITY_MAX),
+            1.0,
+        );
+        detection.set_digits(0);
+        detection.set_round_digits(0);
+        detection.set_draw_value(false);
+        for level in 1..=VOICE_SENSITIVITY_MAX {
+            detection.add_mark(f64::from(level), gtk::PositionType::Bottom, None);
+        }
+        let title = tr("Voice detection");
+        detection.update_property(&[gtk::accessible::Property::Label(&title)]);
+        let level = gtk::Label::new(None);
+        let detection_row = slider_row(
+            &title,
+            &tr("Sensitive keeps quiet voices and lets more noise through; strict mutes more noise and may cut faint words."),
+            &level,
+            &detection,
+            None,
+        );
+        VoiceGate {
+            switch,
+            row,
+            detection,
+            detection_row,
+            level,
+            shown: Cell::new(None),
+        }
+    }
+
+    /// The sensitivity the slider holds.
+    fn sensitivity(&self) -> u8 {
+        (self.detection.value().round() as u8).clamp(1, VOICE_SENSITIVITY_MAX)
+    }
+
+    /// Name the sensitivity the slider holds, and offer it only while the
+    /// gate is on.
+    fn show_level(&self) {
+        let name = tr(SENSITIVITIES[usize::from(self.sensitivity() - 1)]);
+        self.level.set_text(&name);
+        self.detection
+            .update_property(&[gtk::accessible::Property::ValueText(&name)]);
+        let offered = self.row.is_sensitive() && self.switch.is_active();
+        self.detection_row.set_sensitive(offered);
+        self.detection.set_sensitive(offered);
+    }
+
+    /// Show the gate of `shared`, offered while the noise filter is on.
+    fn show(&self, shared: &SharedView) {
+        self.row.set_sensitive(shared.chain.denoiser);
+        self.switch.set_sensitive(shared.chain.denoiser);
+        let read = (shared.voice_gate, shared.voice_sensitivity);
+        if self.shown.replace(Some(read)) != Some(read) {
+            big_gtk_kit::switch::set_active(&self.switch, read.0);
+            self.detection.set_value(f64::from(read.1));
+        }
+        self.show_level();
+    }
+}
+
 /// A toggle group of `toggles`, each its name and label.
 fn toggle_group(toggles: [(&str, String); 3]) -> adw::ToggleGroup {
     let group = adw::ToggleGroup::builder().css_classes(["small"]).build();
@@ -124,7 +221,30 @@ impl EveryMicrophone {
             (off, gettextrs::pgettext("echo cancellation", "Off")),
         ]);
         let (echo_row, outcome) = outcome_row(&echo);
-        let chain = Chain::of_every(client, &[sound_row.upcast(), echo_row.upcast()]);
+        let voice_gate = VoiceGate::new();
+        let tuned = adw::ActionRow::builder()
+            .title(tr(
+                "Values set on the command line replace the recommended ones for DFN3.",
+            ))
+            .title_lines(0)
+            .activatable(false)
+            .visible(false)
+            .build();
+        let restore = gtk::Button::builder()
+            .label(tr("Back to default"))
+            .valign(gtk::Align::Center)
+            .build();
+        tuned.add_suffix(&restore);
+        let chain = Chain::of_every(
+            client,
+            &[
+                tuned.clone().upcast(),
+                voice_gate.row.clone().upcast(),
+                voice_gate.detection_row.clone().upcast(),
+                sound_row.upcast(),
+                echo_row.upcast(),
+            ],
+        );
         for row in &chain.rows {
             group.add(row);
         }
@@ -135,6 +255,9 @@ impl EveryMicrophone {
             sound,
             echo,
             outcome,
+            voice_gate,
+            tuned,
+            restore,
             chain,
             updating: Cell::new(false),
             client: client.clone(),
@@ -166,6 +289,35 @@ impl EveryMicrophone {
                 shared.write(echo, vec![(ECHO, mode.to_string())]);
             }
         });
+        let shared = Rc::downgrade(self);
+        self.restore.connect_clicked(move |restore| {
+            if let Some(shared) = shared.upgrade() {
+                let sets = DFN3_RECOMMENDED
+                    .iter()
+                    .map(|(word, value)| (*word, (*value).to_owned()))
+                    .collect();
+                shared.write(restore, sets);
+            }
+        });
+        let shared = Rc::downgrade(self);
+        self.voice_gate.switch.connect_active_notify(move |switch| {
+            if let Some(shared) = shared.upgrade() {
+                shared.voice_gate.show_level();
+                let value = if switch.is_active() { "on" } else { "off" };
+                shared.write(switch, vec![(VOICE_GATE, value.to_owned())]);
+            }
+        });
+        let shared = Rc::downgrade(self);
+        self.voice_gate.detection.connect_value_changed(move |_| {
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            shared.voice_gate.show_level();
+            if !shared.updating.get() {
+                let level = shared.voice_gate.sensitivity().to_string();
+                drag_chain(&shared.client, &Owner::Every, VOICE_SENSITIVITY, level);
+            }
+        });
     }
 
     fn write(&self, widget: &impl IsA<gtk::Widget>, sets: Vec<(&'static str, String)>) {
@@ -184,6 +336,8 @@ impl EveryMicrophone {
             self.switch.upcast_ref::<gtk::Widget>(),
             self.sound.upcast_ref(),
             self.echo.upcast_ref(),
+            self.voice_gate.row.upcast_ref(),
+            self.voice_gate.detection_row.upcast_ref(),
         ] {
             widget.set_sensitive(shared.is_some());
         }
@@ -191,6 +345,8 @@ impl EveryMicrophone {
             return;
         };
         self.updating.set(true);
+        self.voice_gate.show(shared);
+        self.tuned.set_visible(shared.dfn3_tuned);
         big_gtk_kit::switch::set_active(&self.switch, shared.mic);
         self.sound.set_active_name(Some(voice_sound(&shared.chain)));
         self.echo.set_active_name(Some(&shared.echo));

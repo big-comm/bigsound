@@ -444,6 +444,9 @@ impl Device {
         let output = page.kind == NodeKind::Sink;
         let node = Rc::new(Cell::new(0));
         let strip = device_strip(&page.audio, &node, output);
+        if !output {
+            strip.say_level();
+        }
         let (radio, tile) = lead(&strip, &page.radios);
         let (clip, hearing) = mark_and_test(&strip, page);
         let (more, more_icon) = more_tool(&strip);

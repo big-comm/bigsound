@@ -54,13 +54,13 @@ impl Key {
             chain::DENOISER => Self::Denoiser,
             "silence-gate" => Self::SilenceGate,
             "silence-curve" => Self::SilenceCurve,
-            "dfn-post-filter" => Self::DfnPostFilter,
-            "dfn-snr-gate" => Self::DfnSnrGate,
-            "dfn-startup-mute" => Self::DfnStartupMute,
+            chain::DFN3_POST_FILTER => Self::DfnPostFilter,
+            chain::DFN3_SNR_GATE => Self::DfnSnrGate,
+            chain::DFN3_STARTUP_MUTE => Self::DfnStartupMute,
             chain::INTENSITY => Self::MicIntensity,
-            "voice-gate" => Self::VoiceGate,
+            chain::VOICE_GATE => Self::VoiceGate,
             "voice-gate-depth" => Self::VoiceGateDepth,
-            "voice-sensitivity" => Self::VoiceSensitivity,
+            chain::VOICE_SENSITIVITY => Self::VoiceSensitivity,
             chain::ECHO => Self::Echo,
             "echo-async-delay" => Self::EchoAsyncDelay,
             "echo-track-delay" => Self::EchoTrackDelay,
@@ -561,4 +561,24 @@ fn not_a_percentage(name: &str, value: &str) -> ExitCode {
     exit_with_error(&format!(
         "set {name}: `{value}` is not a percentage from 0 to 100"
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Oracle: the settings' defaults, which the values BigSound restores
+    /// must land on.
+    #[test]
+    fn dfn3_recommended_restores_defaults() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.min_snr_override_db = Some(-10.0);
+        settings.noise_reduction.post_filter_beta = 0.02;
+        settings.noise_reduction.startup_mute_ms = 0;
+        for (name, value) in chain::DFN3_RECOMMENDED {
+            let key = Key::parse(name).expect("a key set takes");
+            assert!(set_key(key, name, value, &mut settings).is_ok(), "{name}");
+        }
+        assert!(!settings.noise_reduction.dfn3_tuned());
+    }
 }

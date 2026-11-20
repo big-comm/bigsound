@@ -836,8 +836,10 @@ def every_microphone_filters(gui, work):
     wait_for(lambda: saved('noise_reduction', 'enabled') is False, 'the noise filter off in the settings')
     press('Filtro de ruído', 'switch')
     wait_for(lambda: saved('noise_reduction', 'enabled') is True, 'the noise filter on again')
-    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
-    # A row scrolled out of the page is not on screen for AT-SPI.
+    # A row scrolled out of the page is not on screen for AT-SPI, nor
+    # under the pointer.
+    scroll_to(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters'))
+    click(wait_for(lambda: accessible('Mais filtros', 'label'), 'the further filters in view'))
     scroll_to(wait_for(lambda: accessible('Equalizador', 'switch'), 'the equalizer'))
     click(wait_for(lambda: accessible('Faixas do equalizador', 'label'), 'the equalizer bands'))
     # From the bands' row: down through the bands, then up through the section.
@@ -895,6 +897,121 @@ def every_microphone_filters(gui, work):
     wait_for(lambda: saved('noise_reduction', 'strength') == 1, 'full strength again')
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
     wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
+    return captures
+
+
+def voice_gate(gui, work):
+    """Ruídos que ainda passam in Filtros de todos os microfones: the switch
+    reaches the model's voice gate in the settings and Detecção de voz,
+    offered only while the gate is on, its sensitivity, by drag in the
+    shared capture entry first (oracle: the file and the entry); both wait
+    while the noise filter is off. Returns the captures."""
+    session = gui.session
+    settings = work / 'config/biglinux-microphone/settings.json'
+    sensitivity = 'voice:Voice sensitivity (1 sensitive, 3 normal, 5 strict)'
+
+    def saved(key):
+        nr = json.loads(settings.read_text()).get('noise_reduction', {}) if settings.exists() else {}
+        return nr.get(key)
+
+    def every():
+        value = session.metadata('bigsound-devices').get('capture')
+        return json.loads(value) if isinstance(value, str) else value
+
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    gui.view('input-view')
+    scroll_to(wait_for(lambda: accessible('Ruídos que ainda passam', 'switch', showing=False), 'the voice gate'))
+    press('Ruídos que ainda passam', 'switch')
+    wait_for(lambda: saved('voice_gate') is False, 'the voice gate off in the settings')
+    wait_for(lambda: not sensitive('Detecção de voz', 'slider'), 'voice detection waits for the gate')
+    press('Ruídos que ainda passam', 'switch')
+    wait_for(lambda: saved('voice_gate') is True, 'the voice gate on again')
+    slider = wait_for(lambda: sensitive('Detecção de voz', 'slider') and accessible('Detecção de voz', 'slider'),
+                      'voice detection offered')
+    for level in (4, 5):
+        slider.get_value_iface().set_current_value(level)
+    wait_for(lambda: every()['params'][sensitivity] == 5, 'the drag in the shared entry')
+    wait_for(lambda: saved('voice_sensitivity') == 5, 'the sensitivity in the settings once it rests')
+    wait_for(lambda: accessible('Muito rigorosa', 'label'), 'the strictest named')
+    captures = [gui.shot('voice-gate')]
+    slider.get_value_iface().set_current_value(3)
+    wait_for(lambda: saved('voice_sensitivity') == 3, 'normal again')
+    scroll_to(accessible('Filtro de ruído', 'switch'))
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: not sensitive('Ruídos que ainda passam', 'switch'), 'the gate waits for the noise filter')
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: sensitive('Ruídos que ainda passam', 'switch'), 'the gate offered again')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    print('ok - Ruídos que ainda passam and Detecção de voz reach the settings and the shared entry', flush=True)
+    return captures
+
+
+def dfn3_tunings(gui, work):
+    """A DFN3 tuning set on the command line shows its note in Filtros de
+    todos os microfones; Voltar ao padrão there puts every tuning back to
+    the settings' defaults (oracle: the file) and the note goes."""
+    settings = work / 'config/biglinux-microphone/settings.json'
+    note = 'Valores definidos pela linha de comando substituem os recomendados para o DFN3.'
+
+    def tunings():
+        nr = json.loads(settings.read_text()).get('noise_reduction', {})
+        return nr.get('min_snr_override_db'), nr.get('post_filter_beta'), nr.get('startup_mute_ms')
+
+    gui.run([str(gui.session.target / 'biglinux-microphone-cli'), 'set', 'dfn-post-filter', '0.02',
+             'dfn-startup-mute', '0'])
+    gui.view('input-view')
+    scroll_to(wait_for(lambda: accessible(note, 'label', showing=False), 'the note of the tunings'))
+    captures = [gui.shot('dfn3-tunings')]
+    press('Voltar ao padrão', 'button')
+    wait_for(lambda: tunings() == (None, 0, 1000), 'the recommended tunings in the settings')
+    wait_for(lambda: accessible(note, 'label', showing=False) is None, 'the note gone')
+    print('ok - Voltar ao padrão puts the DFN3 tunings back', flush=True)
+    return captures
+
+
+def level_words(gui):
+    """A microphone's strip says what its level means while a program
+    records it: a full-scale tone is near the limit, at 50 % (PipeWire's
+    cubic volume, 0.125, −18 dBFS) a good level, at 20 % (−42 dBFS) sound
+    detected; muted, or once nothing records it, it says nothing. Oracle: the
+    thresholds of the microphone app's meter. Returns the captures."""
+    session, run = gui.session, gui.run
+    tone = 'alsa_input.fake_tone'
+    words = ('Sem som', 'Som detectado: fale normalmente', 'Bom nível',
+             'Perto do limite: diminua o volume do microfone')
+
+    def said():
+        return next((word for word in words if accessible(word, 'label')), None)
+
+    # A device id is what makes a source a microphone a recorder records
+    # from; no card has this one, so BigSound's script leaves the source be.
+    props = {'factory.name': 'audiotestsrc', 'node.name': tone, 'node.description': 'Microfone de teste',
+             'media.class': 'Audio/Source', 'node.driver': True, 'audio.position': '[ MONO ]', 'device.id': 9999}
+    text = ' '.join(f'{key} = {json.dumps(value)}' for key, value in props.items())
+    run(['pw-cli', 'create-node', 'adapter', '{ ' + text + ' object.linger = true }'])
+    wait_for(lambda: tone in run(['pactl', 'list', 'short', 'sources']), 'the tone source')
+    recorder = session.start(['pw-cat', '--record', '--raw', '--target', tone,
+                              '-P', '{ application.name = "Gravador de teste" }', '/dev/null'], 'tone-recorder')
+    gui.view('input-view')
+    scroll_to(wait_for(lambda: accessible('Volume de Microfone de teste', 'slider', showing=False), 'its strip'))
+    wait_for(lambda: said() == words[3], 'a full-scale tone near the limit')
+    run(['pactl', 'set-source-volume', tone, '50%'])
+    wait_for(lambda: said() == words[2], 'a good level at 50 %')
+    captures = [gui.shot('level-words')]
+    run(['pactl', 'set-source-volume', tone, '20%'])
+    wait_for(lambda: said() == words[1], 'sound detected at 20 %')
+    run(['pactl', 'set-source-mute', tone, '1'])
+    wait_for(lambda: said() is None, 'no words while muted')
+    run(['pactl', 'set-source-mute', tone, '0'])
+    wait_for(lambda: said() == words[1], 'the words back unmuted')
+    recorder.terminate()
+    recorder.wait(timeout=5)
+    wait_for(lambda: said() is None, 'no words once nothing records')
+    node = next(o['id'] for o in json.loads(run(['pw-dump'])) if o.get('type') == 'PipeWire:Interface:Node'
+                and (o.get('info') or {}).get('props', {}).get('node.name') == tone)
+    run(['pw-cli', 'destroy', str(node)])
+    wait_for(lambda: tone not in run(['pactl', 'list', 'short', 'sources']), 'the tone source gone')
+    print('ok - a microphone strip words its level as the microphone app did', flush=True)
     return captures
 
 
@@ -1171,6 +1288,11 @@ def prepare(source, target, work, theme):
                                    LC_ALL='pt_BR.UTF-8', LANGUAGE='pt_BR', ADW_DEBUG_COLOR_SCHEME='prefer-' + theme,
                                    GSETTINGS_BACKEND='memory', GTK_USE_PORTAL='0', GIO_USE_VFS='local',
                                    WAYLAND_DISPLAY=str(wayland))
+    # PipeWire maps no factory name to audiotestsrc by itself; level_words makes one.
+    pipewire_dropins = work / 'config/pipewire/pipewire.conf.d'
+    pipewire_dropins.mkdir(parents=True)
+    (pipewire_dropins / '50-test-libs.conf').write_text(
+        'context.spa-libs = { audiotestsrc = audiotestsrc/libspa-audiotestsrc }\n', encoding='utf-8')
     profiles = work / 'config/bigsound/profiles'
     profiles.mkdir(parents=True)
     for f in (source / 'crates/core/data/profiles').glob('*.json'):
@@ -1839,6 +1961,9 @@ def main(args):
             captures += follow_my_voice(gui, work)
             captures += listen_back(gui)
             captures += every_microphone_filters(gui, work)
+            captures += voice_gate(gui, work)
+            captures += dfn3_tunings(gui, work)
+            captures += level_words(gui)
             open_on_input(gui)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)

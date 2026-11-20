@@ -20,7 +20,7 @@ pub const VOICE_GATE_DEPTH_MAX: u8 = 60;
 /// Voice gate sensitivity level: 1 keeps the quietest voices and lets more noise
 /// through, 5 mutes more noise and may cut faint words.
 pub const VOICE_SENSITIVITY_DEFAULT: u8 = 3;
-pub const VOICE_SENSITIVITY_MAX: u8 = 5;
+pub use bigsound_core::microphone_chains::VOICE_SENSITIVITY_MAX;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -440,6 +440,15 @@ impl NoiseReductionConfig {
             f64::from(self.voice_sensitivity.clamp(1, VOICE_SENSITIVITY_MAX)),
         ));
         controls
+    }
+
+    /// Whether a DFN3 tuning only the command line sets is off its default.
+    #[must_use]
+    pub fn dfn3_tuned(&self) -> bool {
+        let recommended = Self::default();
+        self.min_snr_override_db != recommended.min_snr_override_db
+            || self.post_filter_beta.to_bits() != recommended.post_filter_beta.to_bits()
+            || self.startup_mute_ms != recommended.startup_mute_ms
     }
 
     /// Whether `model` runs the voice gate.

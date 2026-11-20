@@ -1571,6 +1571,18 @@ msgstr "O som de teste não tocou em {device}."
 msgid "Peak: {level} dBFS"
 msgstr "Pico: {level} dBFS"
 
+msgid "No sound"
+msgstr "Sem som"
+
+msgid "Sound detected: speak normally"
+msgstr "Som detectado: fale normalmente"
+
+msgid "Good level"
+msgstr "Bom nível"
+
+msgid "Near the limit: lower the microphone volume"
+msgstr "Perto do limite: diminua o volume do microfone"
+
 msgid "Too loud"
 msgstr "Alto demais"
 
@@ -1670,6 +1682,42 @@ msgstr "Som da voz"
 
 msgid "Custom plays the equalizer bands of More filters"
 msgstr "Personalizado usa as faixas do equalizador em Mais filtros"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr ""
+"Valores definidos pela linha de comando substituem os recomendados para o "
+"DFN3."
+
+msgid "Noise that still gets through"
+msgstr "Ruídos que ainda passam"
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "Silencia o ruído que sobra enquanto você não fala."
+
+msgid "Voice detection"
+msgstr "Detecção de voz"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr ""
+"A detecção sensível mantém vozes baixas e deixa passar mais ruído; a "
+"rigorosa silencia mais ruído e pode cortar palavras ditas em voz baixa."
+
+msgid "Very sensitive"
+msgstr "Muito sensível"
+
+msgid "Sensitive"
+msgstr "Sensível"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Strict"
+msgstr "Rigorosa"
+
+msgid "Very strict"
+msgstr "Muito rigorosa"
 
 msgid "Podcast"
 msgstr "Podcast"
