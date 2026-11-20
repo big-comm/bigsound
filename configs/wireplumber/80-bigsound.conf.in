@@ -18,9 +18,9 @@
 #                                                 ├─→ bigspace → bigcross ─┐
 #   device input (FR) → bigbass_r → bigclarity_r ─┘                        │
 #   ┌──────────────────────────────────────────────────────────────────────┘
-#   ├─→ hrtf_l: dry L, natural LL + RL, intense LL + RL ─┐
-#   │                                                    ├─→ bigeq → bigloud → device
-#   └─→ hrtf_r: dry R, natural LR + RR, intense LR + RR ─┘
+#   ├─→ hrtf_l: dry L, natural LL + RL, intense LL + RL ─┐         ┌─→ correction_l ─┐
+#   │                                                    ├─→ bigeq ┤                 ├─→ bigloud → device
+#   └─→ hrtf_r: dry R, natural LR + RR, intense LR + RR ─┘         └─→ correction_r ─┘
 #   (LR: left speaker to right ear, one convolver per path and set; the
 #   dry paths are delayed to where the sets align, so they blend)
 #
@@ -33,6 +33,8 @@
 #                one head model at one angle: natural (neutral centre) or
 #                intense (headphone voicing), blended with the dry sound
 #   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
+#   Correction — the device's headphone correction, one instance per ear
+#                (big_correction, in BigEq's library): flat without one
 #   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
 #
 # The PKGBUILD and install.sh substitute the absolute .so and HRIR paths.
@@ -313,6 +315,56 @@ bigsound.filter-graph = {
         }
         {
             type    = ladspa
+            name    = correction_l
+            plugin  = "__BIG_EQ_SO_PATH__"
+            label   = big_correction
+            control = {
+                "preamp"  = 0.0
+                "1 gain"  = 0.0
+                "2 gain"  = 0.0
+                "3 gain"  = 0.0
+                "4 gain"  = 0.0
+                "5 gain"  = 0.0
+                "6 gain"  = 0.0
+                "7 gain"  = 0.0
+                "8 gain"  = 0.0
+                "9 gain"  = 0.0
+                "10 gain" = 0.0
+                "11 gain" = 0.0
+                "12 gain" = 0.0
+                "13 gain" = 0.0
+                "14 gain" = 0.0
+                "15 gain" = 0.0
+                "16 gain" = 0.0
+            }
+        }
+        {
+            type    = ladspa
+            name    = correction_r
+            plugin  = "__BIG_EQ_SO_PATH__"
+            label   = big_correction
+            control = {
+                "preamp"  = 0.0
+                "1 gain"  = 0.0
+                "2 gain"  = 0.0
+                "3 gain"  = 0.0
+                "4 gain"  = 0.0
+                "5 gain"  = 0.0
+                "6 gain"  = 0.0
+                "7 gain"  = 0.0
+                "8 gain"  = 0.0
+                "9 gain"  = 0.0
+                "10 gain" = 0.0
+                "11 gain" = 0.0
+                "12 gain" = 0.0
+                "13 gain" = 0.0
+                "14 gain" = 0.0
+                "15 gain" = 0.0
+                "16 gain" = 0.0
+            }
+        }
+        {
+            type    = ladspa
             name    = bigloud
             plugin  = "__BIG_LOUD_SO_PATH__"
             label   = big_loud
@@ -355,8 +407,10 @@ bigsound.filter-graph = {
         { output = "hrtf_int_rr:Out"        input = "hrtf_r:In 5"        }
         { output = "hrtf_l:Out"             input = "bigeq:Input_L"      }
         { output = "hrtf_r:Out"             input = "bigeq:Input_R"      }
-        { output = "bigeq:Output_L"         input = "bigloud:Input_L"    }
-        { output = "bigeq:Output_R"         input = "bigloud:Input_R"    }
+        { output = "bigeq:Output_L"         input = "correction_l:Input" }
+        { output = "bigeq:Output_R"         input = "correction_r:Input" }
+        { output = "correction_l:Output"    input = "bigloud:Input_L"    }
+        { output = "correction_r:Output"    input = "bigloud:Input_R"    }
     ]
 
     inputs  = [ "bigbass_l:Input"   "bigbass_r:Input"   ]
@@ -870,6 +924,40 @@ bigsound.profiles = {
             "bigspace:bass_keep_hz": 150.0,
             "bigspace:mix": 1.0,
             "bigspace:width": 1.2,
+            "correction_l:1 gain": 0.0,
+            "correction_l:10 gain": 0.0,
+            "correction_l:11 gain": 0.0,
+            "correction_l:12 gain": 0.0,
+            "correction_l:13 gain": 0.0,
+            "correction_l:14 gain": 0.0,
+            "correction_l:15 gain": 0.0,
+            "correction_l:16 gain": 0.0,
+            "correction_l:2 gain": 0.0,
+            "correction_l:3 gain": 0.0,
+            "correction_l:4 gain": 0.0,
+            "correction_l:5 gain": 0.0,
+            "correction_l:6 gain": 0.0,
+            "correction_l:7 gain": 0.0,
+            "correction_l:8 gain": 0.0,
+            "correction_l:9 gain": 0.0,
+            "correction_l:preamp": 0.0,
+            "correction_r:1 gain": 0.0,
+            "correction_r:10 gain": 0.0,
+            "correction_r:11 gain": 0.0,
+            "correction_r:12 gain": 0.0,
+            "correction_r:13 gain": 0.0,
+            "correction_r:14 gain": 0.0,
+            "correction_r:15 gain": 0.0,
+            "correction_r:16 gain": 0.0,
+            "correction_r:2 gain": 0.0,
+            "correction_r:3 gain": 0.0,
+            "correction_r:4 gain": 0.0,
+            "correction_r:5 gain": 0.0,
+            "correction_r:6 gain": 0.0,
+            "correction_r:7 gain": 0.0,
+            "correction_r:8 gain": 0.0,
+            "correction_r:9 gain": 0.0,
+            "correction_r:preamp": 0.0,
             "hrtf_l:Gain 1": 0.5617979004125045,
             "hrtf_l:Gain 2": 0.0,
             "hrtf_l:Gain 3": 0.0,
@@ -921,6 +1009,40 @@ bigsound.profiles = {
             "bigspace:bass_keep_hz": 150.0,
             "bigspace:mix": 1.0,
             "bigspace:width": 1.15,
+            "correction_l:1 gain": 0.0,
+            "correction_l:10 gain": 0.0,
+            "correction_l:11 gain": 0.0,
+            "correction_l:12 gain": 0.0,
+            "correction_l:13 gain": 0.0,
+            "correction_l:14 gain": 0.0,
+            "correction_l:15 gain": 0.0,
+            "correction_l:16 gain": 0.0,
+            "correction_l:2 gain": 0.0,
+            "correction_l:3 gain": 0.0,
+            "correction_l:4 gain": 0.0,
+            "correction_l:5 gain": 0.0,
+            "correction_l:6 gain": 0.0,
+            "correction_l:7 gain": 0.0,
+            "correction_l:8 gain": 0.0,
+            "correction_l:9 gain": 0.0,
+            "correction_l:preamp": 0.0,
+            "correction_r:1 gain": 0.0,
+            "correction_r:10 gain": 0.0,
+            "correction_r:11 gain": 0.0,
+            "correction_r:12 gain": 0.0,
+            "correction_r:13 gain": 0.0,
+            "correction_r:14 gain": 0.0,
+            "correction_r:15 gain": 0.0,
+            "correction_r:16 gain": 0.0,
+            "correction_r:2 gain": 0.0,
+            "correction_r:3 gain": 0.0,
+            "correction_r:4 gain": 0.0,
+            "correction_r:5 gain": 0.0,
+            "correction_r:6 gain": 0.0,
+            "correction_r:7 gain": 0.0,
+            "correction_r:8 gain": 0.0,
+            "correction_r:9 gain": 0.0,
+            "correction_r:preamp": 0.0,
             "hrtf_l:Gain 1": 0.5617979004125045,
             "hrtf_l:Gain 2": 0.0,
             "hrtf_l:Gain 3": 0.0,
@@ -972,6 +1094,40 @@ bigsound.profiles = {
             "bigspace:bass_keep_hz": 150.0,
             "bigspace:mix": 1.0,
             "bigspace:width": 1.0,
+            "correction_l:1 gain": 0.0,
+            "correction_l:10 gain": 0.0,
+            "correction_l:11 gain": 0.0,
+            "correction_l:12 gain": 0.0,
+            "correction_l:13 gain": 0.0,
+            "correction_l:14 gain": 0.0,
+            "correction_l:15 gain": 0.0,
+            "correction_l:16 gain": 0.0,
+            "correction_l:2 gain": 0.0,
+            "correction_l:3 gain": 0.0,
+            "correction_l:4 gain": 0.0,
+            "correction_l:5 gain": 0.0,
+            "correction_l:6 gain": 0.0,
+            "correction_l:7 gain": 0.0,
+            "correction_l:8 gain": 0.0,
+            "correction_l:9 gain": 0.0,
+            "correction_l:preamp": 0.0,
+            "correction_r:1 gain": 0.0,
+            "correction_r:10 gain": 0.0,
+            "correction_r:11 gain": 0.0,
+            "correction_r:12 gain": 0.0,
+            "correction_r:13 gain": 0.0,
+            "correction_r:14 gain": 0.0,
+            "correction_r:15 gain": 0.0,
+            "correction_r:16 gain": 0.0,
+            "correction_r:2 gain": 0.0,
+            "correction_r:3 gain": 0.0,
+            "correction_r:4 gain": 0.0,
+            "correction_r:5 gain": 0.0,
+            "correction_r:6 gain": 0.0,
+            "correction_r:7 gain": 0.0,
+            "correction_r:8 gain": 0.0,
+            "correction_r:9 gain": 0.0,
+            "correction_r:preamp": 0.0,
             "hrtf_l:Gain 1": 0.5617979004125045,
             "hrtf_l:Gain 2": 0.0,
             "hrtf_l:Gain 3": 0.0,
@@ -1023,6 +1179,40 @@ bigsound.profiles = {
             "bigspace:bass_keep_hz": 100.0,
             "bigspace:mix": 1.0,
             "bigspace:width": 1.0,
+            "correction_l:1 gain": 0.0,
+            "correction_l:10 gain": 0.0,
+            "correction_l:11 gain": 0.0,
+            "correction_l:12 gain": 0.0,
+            "correction_l:13 gain": 0.0,
+            "correction_l:14 gain": 0.0,
+            "correction_l:15 gain": 0.0,
+            "correction_l:16 gain": 0.0,
+            "correction_l:2 gain": 0.0,
+            "correction_l:3 gain": 0.0,
+            "correction_l:4 gain": 0.0,
+            "correction_l:5 gain": 0.0,
+            "correction_l:6 gain": 0.0,
+            "correction_l:7 gain": 0.0,
+            "correction_l:8 gain": 0.0,
+            "correction_l:9 gain": 0.0,
+            "correction_l:preamp": 0.0,
+            "correction_r:1 gain": 0.0,
+            "correction_r:10 gain": 0.0,
+            "correction_r:11 gain": 0.0,
+            "correction_r:12 gain": 0.0,
+            "correction_r:13 gain": 0.0,
+            "correction_r:14 gain": 0.0,
+            "correction_r:15 gain": 0.0,
+            "correction_r:16 gain": 0.0,
+            "correction_r:2 gain": 0.0,
+            "correction_r:3 gain": 0.0,
+            "correction_r:4 gain": 0.0,
+            "correction_r:5 gain": 0.0,
+            "correction_r:6 gain": 0.0,
+            "correction_r:7 gain": 0.0,
+            "correction_r:8 gain": 0.0,
+            "correction_r:9 gain": 0.0,
+            "correction_r:preamp": 0.0,
             "hrtf_l:Gain 1": 0.5617979004125045,
             "hrtf_l:Gain 2": 0.0,
             "hrtf_l:Gain 3": 0.0,
@@ -1074,6 +1264,40 @@ bigsound.profiles = {
             "bigspace:bass_keep_hz": 200.0,
             "bigspace:mix": 1.0,
             "bigspace:width": 1.2,
+            "correction_l:1 gain": 0.0,
+            "correction_l:10 gain": 0.0,
+            "correction_l:11 gain": 0.0,
+            "correction_l:12 gain": 0.0,
+            "correction_l:13 gain": 0.0,
+            "correction_l:14 gain": 0.0,
+            "correction_l:15 gain": 0.0,
+            "correction_l:16 gain": 0.0,
+            "correction_l:2 gain": 0.0,
+            "correction_l:3 gain": 0.0,
+            "correction_l:4 gain": 0.0,
+            "correction_l:5 gain": 0.0,
+            "correction_l:6 gain": 0.0,
+            "correction_l:7 gain": 0.0,
+            "correction_l:8 gain": 0.0,
+            "correction_l:9 gain": 0.0,
+            "correction_l:preamp": 0.0,
+            "correction_r:1 gain": 0.0,
+            "correction_r:10 gain": 0.0,
+            "correction_r:11 gain": 0.0,
+            "correction_r:12 gain": 0.0,
+            "correction_r:13 gain": 0.0,
+            "correction_r:14 gain": 0.0,
+            "correction_r:15 gain": 0.0,
+            "correction_r:16 gain": 0.0,
+            "correction_r:2 gain": 0.0,
+            "correction_r:3 gain": 0.0,
+            "correction_r:4 gain": 0.0,
+            "correction_r:5 gain": 0.0,
+            "correction_r:6 gain": 0.0,
+            "correction_r:7 gain": 0.0,
+            "correction_r:8 gain": 0.0,
+            "correction_r:9 gain": 0.0,
+            "correction_r:preamp": 0.0,
             "hrtf_l:Gain 1": 0.5617979004125045,
             "hrtf_l:Gain 2": 0.0,
             "hrtf_l:Gain 3": 0.0,
@@ -1125,6 +1349,40 @@ bigsound.profiles = {
             "bigspace:bass_keep_hz": 200.0,
             "bigspace:mix": 0.0,
             "bigspace:width": 1.0,
+            "correction_l:1 gain": 0.0,
+            "correction_l:10 gain": 0.0,
+            "correction_l:11 gain": 0.0,
+            "correction_l:12 gain": 0.0,
+            "correction_l:13 gain": 0.0,
+            "correction_l:14 gain": 0.0,
+            "correction_l:15 gain": 0.0,
+            "correction_l:16 gain": 0.0,
+            "correction_l:2 gain": 0.0,
+            "correction_l:3 gain": 0.0,
+            "correction_l:4 gain": 0.0,
+            "correction_l:5 gain": 0.0,
+            "correction_l:6 gain": 0.0,
+            "correction_l:7 gain": 0.0,
+            "correction_l:8 gain": 0.0,
+            "correction_l:9 gain": 0.0,
+            "correction_l:preamp": 0.0,
+            "correction_r:1 gain": 0.0,
+            "correction_r:10 gain": 0.0,
+            "correction_r:11 gain": 0.0,
+            "correction_r:12 gain": 0.0,
+            "correction_r:13 gain": 0.0,
+            "correction_r:14 gain": 0.0,
+            "correction_r:15 gain": 0.0,
+            "correction_r:16 gain": 0.0,
+            "correction_r:2 gain": 0.0,
+            "correction_r:3 gain": 0.0,
+            "correction_r:4 gain": 0.0,
+            "correction_r:5 gain": 0.0,
+            "correction_r:6 gain": 0.0,
+            "correction_r:7 gain": 0.0,
+            "correction_r:8 gain": 0.0,
+            "correction_r:9 gain": 0.0,
+            "correction_r:preamp": 0.0,
             "hrtf_l:Gain 1": 1.0,
             "hrtf_l:Gain 2": 0.0,
             "hrtf_l:Gain 3": 0.0,

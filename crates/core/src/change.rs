@@ -16,7 +16,7 @@ use crate::presets::{
     after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file, unique_name,
     PRESETS_LIMIT,
 };
-use crate::profiles::{adjustment, playing, Profile, ORIGINAL, PROFILE_VERSION};
+use crate::profiles::{adjustment, corrected_base, playing, Profile, ORIGINAL, PROFILE_VERSION};
 use crate::state_files::{
     read_bounded, user_profiles_dir, valid_voice_program, Files, VOICE_PROGRAMS_LIMIT,
 };
@@ -103,9 +103,15 @@ fn remember(
     let base = profiles
         .get(&played.name)
         .ok_or_else(|| Error::Failed(format!("profile '{}' is gone", played.name)))?;
+    let corrections = files
+        .adjustments
+        .get(key)
+        .map(|entry| entry.corrections.clone())
+        .unwrap_or_default();
+    let base = corrected_base(base, &corrections);
     files
         .adjustments
-        .remember(adjustment(key, played, base, chosen));
+        .remember(adjustment(key, played, &base, chosen));
     Ok(())
 }
 

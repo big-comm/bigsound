@@ -116,11 +116,18 @@ impl Reading {
             .played_model
             .clone()
             .unwrap_or_else(|| now.profile.hrtf.model.clone());
+        let corrections = self
+            .files
+            .adjustments
+            .get(&now.key)
+            .map(|entry| entry.corrections.clone())
+            .unwrap_or_default();
         let entry = choice_entry(
             &now.profile.name,
             now.chosen,
             &model,
             &with_defaults(&now.profile.params),
+            &corrections,
         );
         Ok((entry_key(&now.key), entry.to_string()))
     }

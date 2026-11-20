@@ -1,6 +1,7 @@
 //! The controls of BigSound's filter graphs: their public names and the
 //! internal LADSPA controls each sets, defaults, ranges, the depth alias,
 //! and the values a device's graph takes.
+use crate::correction::Channel;
 use big_bass::control::{hrtf, Control};
 use std::collections::HashMap;
 
@@ -273,6 +274,54 @@ pub(crate) fn all_values(controls: &HashMap<String, f64>) -> Vec<(&'static str, 
     values
 }
 
+/// The two instances of the correction label, left and right channel (see
+/// [`crate::correction`]).
+pub const CORRECTION_NODES: [&str; 2] = ["correction_l", "correction_r"];
+
+/// The internal controls of [`CORRECTION_NODES`] for `channels`. Flat, only
+/// each preamp and band gain at 0 dB: the bands settle silent whatever
+/// shape they hold.
+pub(crate) fn correction_values(channels: Option<&[Channel; 2]>) -> Vec<(String, f64)> {
+    use big_eq::correction::{Band, BAND_PORTS, PREAMP_PORT};
+    let port = |node: &str, name: &std::ffi::CStr| {
+        format!("{node}:{}", name.to_str().expect("ASCII port names"))
+    };
+    let mut values = Vec::new();
+    for (side, node) in CORRECTION_NODES.iter().enumerate() {
+        let channel = channels.map(|channels| &channels[side]);
+        values.push((
+            port(node, PREAMP_PORT),
+            channel.map_or(0.0, |channel| channel.preamp_db),
+        ));
+        for (band, [kind, freq, q, gain]) in BAND_PORTS.iter().enumerate() {
+            let Some(channel) = channel else {
+                values.push((port(node, gain), 0.0));
+                continue;
+            };
+            let off = Band::OFF;
+            let (kind_value, freq_value, q_value, gain_value) = match channel.filters.get(band) {
+                Some(filter) => (
+                    filter.kind.control(),
+                    filter.freq_hz,
+                    filter.q,
+                    filter.gain_db,
+                ),
+                None => (
+                    off.kind.control(),
+                    f64::from(off.freq_hz),
+                    f64::from(off.q),
+                    0.0,
+                ),
+            };
+            values.push((port(node, kind), kind_value));
+            values.push((port(node, freq), freq_value));
+            values.push((port(node, q), q_value));
+            values.push((port(node, gain), gain_value));
+        }
+    }
+    values
+}
+
 /// The controls every graph starts from, with `params` over them.
 pub fn with_defaults(params: &HashMap<String, f64>) -> HashMap<String, f64> {
     let mut controls: HashMap<String, f64> = PARAMS
@@ -488,6 +537,8 @@ mod tests {
         for node in ["hrtf_dry_l", "hrtf_dry_r"] {
             wanted.push((format!("{node}:Delay (s)"), dry_delay));
         }
+        // The correction starts flat, as a device without one renders it.
+        wanted.extend(correction_values(None));
         wanted.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(graph, wanted);
         // processing.lua loads the files of the grid's angles, and names

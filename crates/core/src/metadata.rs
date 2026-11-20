@@ -13,7 +13,8 @@
 //! ([`Caps`]); the window writes its Voz choices per stream there.
 
 use crate::adjustments::Adjustments;
-use crate::controls::{all_values, with_defaults};
+use crate::controls::{all_values, correction_values, with_defaults};
+use crate::correction::Corrections;
 use crate::head_model::{Angle, HeadModel};
 use crate::profiles::{restore, Profile, ORIGINAL};
 use crate::state_files::Files;
@@ -65,11 +66,12 @@ pub const ORIGINAL_GRAPH: &str = "original";
 
 /// The entry `processing.lua` applies to the converter of a device (see
 /// [`entry_key`]) that plays `profile` with `controls` (complete, see
-/// [`crate::controls::with_defaults`]) and head model `model`: for Som
-/// original only the graph, [`ORIGINAL_GRAPH`]; for every other profile
-/// [`CHAIN_GRAPH`], the head model and angle whose impulse responses it
-/// loads, and the values of its internal controls. The script holds them
-/// within the bounds of the device's kind (see [`Caps`]).
+/// [`crate::controls::with_defaults`]), head model `model` and
+/// `corrections`: for Som original only the graph, [`ORIGINAL_GRAPH`]; for
+/// every other profile [`CHAIN_GRAPH`], the head model and angle whose
+/// impulse responses it loads, and the values of its internal controls,
+/// the corrections' among them. The script holds them within the bounds of
+/// the device's kind (see [`Caps`]).
 ///
 /// # Panics
 ///
@@ -78,12 +80,17 @@ pub fn device_entry(
     profile: &str,
     model: &HeadModel,
     controls: &HashMap<String, f64>,
+    corrections: &Corrections,
 ) -> serde_json::Value {
     if profile == ORIGINAL {
         return serde_json::json!({ "graph": ORIGINAL_GRAPH });
     }
     let angle = Angle::of(controls);
-    let params: BTreeMap<&str, f64> = all_values(controls).into_iter().collect();
+    let mut params: BTreeMap<String, f64> = all_values(controls)
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect();
+    params.extend(correction_values(corrections.channels().as_ref()));
     serde_json::json!({
         "graph": CHAIN_GRAPH,
         "model": model.id(),
@@ -105,8 +112,9 @@ pub fn choice_entry(
     chosen: bool,
     model: &HeadModel,
     controls: &HashMap<String, f64>,
+    corrections: &Corrections,
 ) -> serde_json::Value {
-    let mut entry = device_entry(profile, model, controls);
+    let mut entry = device_entry(profile, model, controls, corrections);
     if chosen {
         entry["chosen"] = true.into();
     } else {
@@ -179,7 +187,7 @@ fn remembered_entries(
         } else {
             playable(&profile.hrtf.model)
         };
-        let value = choice_entry(&profile.name, chosen, &model, &controls);
+        let value = choice_entry(&profile.name, chosen, &model, &controls, &entry.corrections);
         entries.insert(entry_key(&entry.device), value);
     }
     entries
@@ -514,7 +522,12 @@ mod tests {
         ] {
             let profile = &profiles[name];
             let controls = with_defaults(&profile.params);
-            let entry = device_entry(name, &profile.hrtf.model, &controls);
+            let entry = device_entry(
+                name,
+                &profile.hrtf.model,
+                &controls,
+                &Corrections::default(),
+            );
             assert_eq!(entry["graph"], graph, "{name}");
             let value = |control: &str| entry["params"][control].as_f64();
             let held = value(LIMITER).zip(value("bigloud:ceiling_db"));
@@ -522,7 +535,12 @@ mod tests {
             if name == ORIGINAL {
                 assert_eq!(entry.as_object().unwrap().len(), 1, "{name}");
             } else {
-                assert_eq!(entry["params"].as_object().unwrap().len(), 43, "{name}");
+                // 43 chain controls and the flat correction's preamp and 16 gains per channel.
+                assert_eq!(
+                    entry["params"].as_object().unwrap().len(),
+                    43 + 34,
+                    "{name}"
+                );
                 assert_eq!(
                     (&entry["model"], &entry["azimuth"], &entry["elevation"]),
                     (
@@ -576,6 +594,7 @@ mod tests {
             true,
             &headphones.hrtf.model,
             &with_defaults(&headphones.params),
+            &Corrections::default(),
         );
         let mut written = mirror(&[
             (ENABLED, "true"),
@@ -645,6 +664,50 @@ mod tests {
         assert_eq!(writes, wanted);
     }
 
+    /// A device's correction renders into both correction nodes: every
+    /// band field of its filters, the rest off; without one, only the preamp
+    /// and the gains, at 0 dB.
+    #[test]
+    fn correction_renders_both_channels() {
+        use crate::correction::{Filter, FilterKind, Headphone};
+        let profiles = crate::profiles::bundled_profiles();
+        let profile = &profiles["Headphones"];
+        let controls = with_defaults(&profile.params);
+        let corrections = Corrections {
+            headphone: Some(Headphone {
+                name: "HD 600".into(),
+                preamp_db: -6.2,
+                filters: vec![Filter {
+                    kind: FilterKind::HighShelf,
+                    freq_hz: 10000.0,
+                    q: 0.7,
+                    gain_db: -2.5,
+                }],
+            }),
+        };
+        let entry = device_entry("Headphones", &profile.hrtf.model, &controls, &corrections);
+        let value = |name: &str| entry["params"][name].as_f64();
+        for node in ["correction_l", "correction_r"] {
+            let band = |field: &str| value(&format!("{node}:1 {field}"));
+            assert_eq!(value(&format!("{node}:preamp")), Some(-6.2));
+            assert_eq!(
+                [band("kind"), band("freq"), band("q"), band("gain")],
+                [Some(3.0), Some(10000.0), Some(0.7), Some(-2.5)]
+            );
+            assert_eq!(value(&format!("{node}:2 kind")), Some(0.0));
+            assert_eq!(value(&format!("{node}:16 gain")), Some(0.0));
+        }
+        assert_eq!(entry["params"].as_object().unwrap().len(), 43 + 2 * 65);
+        let flat = device_entry(
+            "Headphones",
+            &profile.hrtf.model,
+            &controls,
+            &Corrections::default(),
+        );
+        assert_eq!(flat["params"]["correction_r:16 gain"].as_f64(), Some(0.0));
+        assert!(flat["params"].get("correction_r:16 kind").is_none());
+    }
+
     /// processing.lua plays a profile Automático picks from the section
     /// `bigsound.profiles` of the WirePlumber configuration while no entry
     /// says otherwise: it holds every bundled profile as [`device_entry`]
@@ -661,7 +724,12 @@ mod tests {
                 .into_values()
                 .map(|profile| {
                     let controls = with_defaults(&profile.params);
-                    let entry = device_entry(&profile.name, &profile.hrtf.model, &controls);
+                    let entry = device_entry(
+                        &profile.name,
+                        &profile.hrtf.model,
+                        &controls,
+                        &Corrections::default(),
+                    );
                     (profile.name, entry)
                 })
                 .collect();

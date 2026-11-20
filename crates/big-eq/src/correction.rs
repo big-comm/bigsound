@@ -11,6 +11,7 @@
 use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
 use big_bass::control::Control;
 use big_bass::smooth::{Smoothed, SteppedRamp};
+use std::ffi::CStr;
 
 pub const BANDS: usize = 16;
 
@@ -24,6 +25,29 @@ pub const Q: Control = Control::new(0.1, 10.0, 0.707);
 pub const GAIN_DB: Control = Control::new(-20.0, 20.0, 0.0);
 /// The gain ahead of the bands, which keeps their boosts from clipping.
 pub const PREAMP_DB: Control = Control::new(-30.0, 12.0, 0.0);
+
+/// The LADSPA port of the preamp.
+pub const PREAMP_PORT: &CStr = c"preamp";
+
+/// The LADSPA ports of each band: kind, frequency, Q and gain.
+pub const BAND_PORTS: [[&CStr; 4]; BANDS] = [
+    [c"1 kind", c"1 freq", c"1 q", c"1 gain"],
+    [c"2 kind", c"2 freq", c"2 q", c"2 gain"],
+    [c"3 kind", c"3 freq", c"3 q", c"3 gain"],
+    [c"4 kind", c"4 freq", c"4 q", c"4 gain"],
+    [c"5 kind", c"5 freq", c"5 q", c"5 gain"],
+    [c"6 kind", c"6 freq", c"6 q", c"6 gain"],
+    [c"7 kind", c"7 freq", c"7 q", c"7 gain"],
+    [c"8 kind", c"8 freq", c"8 q", c"8 gain"],
+    [c"9 kind", c"9 freq", c"9 q", c"9 gain"],
+    [c"10 kind", c"10 freq", c"10 q", c"10 gain"],
+    [c"11 kind", c"11 freq", c"11 q", c"11 gain"],
+    [c"12 kind", c"12 freq", c"12 q", c"12 gain"],
+    [c"13 kind", c"13 freq", c"13 q", c"13 gain"],
+    [c"14 kind", c"14 freq", c"14 q", c"14 gain"],
+    [c"15 kind", c"15 freq", c"15 q", c"15 gain"],
+    [c"16 kind", c"16 freq", c"16 q", c"16 gain"],
+];
 
 /// As BigEq's: coefficients follow a gain ramp every 8 samples.
 const GAIN_UPDATE_SAMPLES: u32 = 8;

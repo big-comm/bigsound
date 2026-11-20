@@ -4,6 +4,10 @@
 //! profile in every control the person left alone. Per output: whether the
 //! person said it is a headphone or something they record or stream with,
 //! or dismissed the question.
+
+// allow-noisy-log: a correction the file holds out of range is said on stderr.
+
+use crate::correction::Corrections;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -39,6 +43,9 @@ pub struct Adjustment {
     /// what Automático picks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<bool>,
+    /// What corrects the device's headphones, whatever profile it plays.
+    #[serde(default, skip_serializing_if = "Corrections::is_empty")]
+    pub corrections: Corrections,
 }
 
 /// An output's `node.name` as what was said of it is kept: 1 to 256
@@ -95,8 +102,13 @@ impl Adjustments {
         self.devices.iter().find(|entry| entry.device == device)
     }
 
-    /// Record `adjustment` as the newest. Returns whether anything changed.
-    pub fn remember(&mut self, adjustment: Adjustment) -> bool {
+    /// Record `adjustment` as the newest, with the corrections the device
+    /// holds (see [`Adjustments::correct`]). Returns whether anything
+    /// changed.
+    pub fn remember(&mut self, mut adjustment: Adjustment) -> bool {
+        if let Some(entry) = self.get(&adjustment.device) {
+            adjustment.corrections = entry.corrections.clone();
+        }
         if self.devices.first() == Some(&adjustment) {
             return false;
         }
@@ -104,6 +116,19 @@ impl Adjustments {
             .retain(|entry| entry.device != adjustment.device);
         self.devices.insert(0, adjustment);
         self.devices.truncate(LIMIT);
+        true
+    }
+
+    /// Set the corrections of device `device`, which is remembered. Returns
+    /// whether anything changed; `false` for a device not remembered.
+    pub fn correct(&mut self, device: &str, corrections: Corrections) -> bool {
+        let Some(entry) = self.devices.iter_mut().find(|entry| entry.device == device) else {
+            return false;
+        };
+        if entry.corrections == corrections {
+            return false;
+        }
+        entry.corrections = corrections;
         true
     }
 
@@ -175,6 +200,17 @@ impl Adjustments {
         let mut adjustments: Self = serde_json::from_slice(bytes)?;
         adjustments.devices.truncate(LIMIT);
         adjustments.outputs.truncate(OUTPUTS_LIMIT);
+        for entry in &mut adjustments.devices {
+            let read = std::mem::take(&mut entry.corrections);
+            entry.corrections = read.clone().valid_only();
+            if entry.corrections != read {
+                eprintln!(
+                    "bigsound: device-controls.json: a correction of '{}' is out of range; \
+                     it is not played",
+                    crate::state::printable(&entry.device)
+                );
+            }
+        }
         if adjustments.version < 1 {
             let (name, release) = crate::controls::FIXED_RELEASE;
             for entry in &mut adjustments.devices {
@@ -218,6 +254,7 @@ mod tests {
             changes: [("bigbass:mix".to_string(), mix)].into(),
             head_model: None,
             chosen: Some(false),
+            corrections: Corrections::default(),
         }
     }
 
@@ -353,6 +390,53 @@ mod tests {
             said("alsa_output.usb-Mic-00.analog-stereo"),
             (false, false, true)
         );
+    }
+
+    fn corrected() -> crate::correction::Corrections {
+        use crate::correction::{Filter, FilterKind, Headphone};
+        crate::correction::Corrections {
+            headphone: Some(Headphone {
+                name: "HD 600".into(),
+                preamp_db: -6.2,
+                filters: vec![Filter {
+                    kind: FilterKind::LowShelf,
+                    freq_hz: 105.0,
+                    q: 0.7,
+                    gain_db: 5.5,
+                }],
+            }),
+        }
+    }
+
+    /// A correction stays with its device when the person changes what the
+    /// device plays, and reads back from the file.
+    #[test]
+    fn correction_survives_other_changes() {
+        let mut adjustments = Adjustments::default();
+        assert!(!adjustments.correct("sink0", corrected()));
+        adjustments.remember(adjustment("sink0", 0.1));
+        assert!(adjustments.correct("sink0", corrected()));
+        assert!(!adjustments.correct("sink0", corrected()));
+        adjustments.remember(adjustment("sink0", 0.2));
+        assert_eq!(adjustments.get("sink0").unwrap().corrections, corrected());
+        let parsed = Adjustments::parse(adjustments.to_json().as_bytes()).unwrap();
+        assert_eq!(parsed, adjustments);
+        assert!(adjustments.correct("sink0", Default::default()));
+        assert!(!adjustments.to_json().contains("corrections"));
+    }
+
+    /// A correction the file holds out of the label's range is not played;
+    /// the rest of the device's entry is.
+    #[test]
+    fn out_of_range_correction_is_dropped() {
+        let mut adjustments = Adjustments::default();
+        adjustments.remember(adjustment("sink0", 0.1));
+        adjustments.correct("sink0", corrected());
+        let json = adjustments.to_json().replace("5.5", "55.0");
+        let parsed = Adjustments::parse(json.as_bytes()).unwrap();
+        let entry = parsed.get("sink0").unwrap();
+        assert!(entry.corrections.is_empty());
+        assert_eq!(entry.changes["bigbass:mix"], 0.1);
     }
 
     #[test]

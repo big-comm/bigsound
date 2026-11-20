@@ -3,7 +3,8 @@
 //! one instance per channel, `correction_l` and `correction_r`.
 
 use big_eq::correction::{
-    Band, CorrectionProcessor, Kind, BANDS, FREQ_HZ, GAIN_DB, KIND, PREAMP_DB, Q,
+    Band, CorrectionProcessor, Kind, BANDS, BAND_PORTS, FREQ_HZ, GAIN_DB, KIND, PREAMP_DB,
+    PREAMP_PORT, Q,
 };
 use ladspa_wrapper::{Descriptor, Plugin, Port, PortTable, Ports};
 use std::ffi::CStr;
@@ -15,7 +16,7 @@ const PORT_AUDIO_IN: usize = 1 + 4 * BANDS;
 const PORT_AUDIO_OUT: usize = PORT_AUDIO_IN + 1;
 const PORT_COUNT: usize = PORT_AUDIO_IN + 2;
 
-/// The ports of one band, named after it.
+/// The ports of one band, named as [`BAND_PORTS`] names them.
 const fn band(names: [&'static CStr; 4]) -> [Port; 4] {
     [
         Port::control(names[0], KIND.min, KIND.max, KIND.default),
@@ -25,36 +26,19 @@ const fn band(names: [&'static CStr; 4]) -> [Port; 4] {
     ]
 }
 
-const BAND_PORTS: [[Port; 4]; BANDS] = [
-    band([c"1 kind", c"1 freq", c"1 q", c"1 gain"]),
-    band([c"2 kind", c"2 freq", c"2 q", c"2 gain"]),
-    band([c"3 kind", c"3 freq", c"3 q", c"3 gain"]),
-    band([c"4 kind", c"4 freq", c"4 q", c"4 gain"]),
-    band([c"5 kind", c"5 freq", c"5 q", c"5 gain"]),
-    band([c"6 kind", c"6 freq", c"6 q", c"6 gain"]),
-    band([c"7 kind", c"7 freq", c"7 q", c"7 gain"]),
-    band([c"8 kind", c"8 freq", c"8 q", c"8 gain"]),
-    band([c"9 kind", c"9 freq", c"9 q", c"9 gain"]),
-    band([c"10 kind", c"10 freq", c"10 q", c"10 gain"]),
-    band([c"11 kind", c"11 freq", c"11 q", c"11 gain"]),
-    band([c"12 kind", c"12 freq", c"12 q", c"12 gain"]),
-    band([c"13 kind", c"13 freq", c"13 q", c"13 gain"]),
-    band([c"14 kind", c"14 freq", c"14 q", c"14 gain"]),
-    band([c"15 kind", c"15 freq", c"15 q", c"15 gain"]),
-    band([c"16 kind", c"16 freq", c"16 q", c"16 gain"]),
-];
-
 const fn port_list() -> [Port; PORT_COUNT] {
     let mut ports = [Port::audio_input(c"Input"); PORT_COUNT];
-    ports[PORT_PREAMP] = Port::control(c"preamp", PREAMP_DB.min, PREAMP_DB.max, PREAMP_DB.default);
-    let mut band = 0;
-    while band < BANDS {
+    ports[PORT_PREAMP] =
+        Port::control(PREAMP_PORT, PREAMP_DB.min, PREAMP_DB.max, PREAMP_DB.default);
+    let mut index = 0;
+    while index < BANDS {
+        let fields = band(BAND_PORTS[index]);
         let mut field = 0;
         while field < 4 {
-            ports[1 + 4 * band + field] = BAND_PORTS[band][field];
+            ports[1 + 4 * index + field] = fields[field];
             field += 1;
         }
-        band += 1;
+        index += 1;
     }
     ports[PORT_AUDIO_OUT] = Port::audio_output(c"Output");
     ports
