@@ -578,42 +578,14 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
         // restored an owned change when it was safe; see volume_restored.
         return exit_with_error("no speech was heard; nothing was saved");
     }
-    let _lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
-        Ok(lock) => lock,
+    let (_lock, settings) = match save_calibration(pass == "position", outcome) {
+        Ok(saved) => saved,
         Err(error) => {
             return exit_with_error(&format!(
                 "calibration settings were not saved: {error}; microphone volume may already have changed"
             ));
         }
     };
-    let mut settings = match AppSettings::load_strict() {
-        Ok(settings) => settings,
-        Err(error) => {
-            return exit_with_error(&format!(
-                "calibration settings were not saved: {error}; microphone volume may already have changed"
-            ));
-        }
-    };
-    let device = settings
-        .mic_calibration
-        .devices
-        .entry(outcome.device.clone())
-        .or_default();
-    if pass == "position" {
-        device.add_place(outcome.volume, outcome.voice);
-    } else {
-        device.start_round(outcome.volume, outcome.voice);
-    }
-    // Save the number, and touch nothing else. A calibration changes no graph
-    // topology, so reconciling the whole graph here tears down and re-routes
-    // playback that has nothing to do with the microphone — measured on this
-    // machine, every pass stopped the route watcher and restarted output units
-    // underneath whatever was playing.
-    if let Err(error) = settings.save() {
-        return exit_with_error(&format!(
-            "calibration settings were not saved: {error}; microphone volume may already have changed"
-        ));
-    }
     // Success becomes visible only after persistence completed.
     println!("{report}");
     drop(completed); // the daemon may resume only after the new range was saved
@@ -621,6 +593,34 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     // while some device has a window for it to work inside.
     run_level_daemon(&settings);
     ExitCode::SUCCESS
+}
+
+/// Record a pass for its microphone, as a further place when `position`, and
+/// return the lock the save was made under so the caller keeps holding it.
+fn save_calibration(
+    position: bool,
+    outcome: &biglinux_microphone::agc::Outcome,
+) -> Result<(biglinux_microphone::config::storage::SettingsLock, AppSettings), String> {
+    let lock = biglinux_microphone::config::storage::SettingsLock::acquire()
+        .map_err(|error| error.to_string())?;
+    let mut settings = AppSettings::load_strict().map_err(|error| error.to_string())?;
+    let device = settings
+        .mic_calibration
+        .devices
+        .entry(outcome.device.clone())
+        .or_default();
+    if position {
+        device.add_place(outcome.volume, outcome.voice);
+    } else {
+        device.start_round(outcome.volume, outcome.voice);
+    }
+    // Save the number, and touch nothing else. A calibration changes no graph
+    // topology, so reconciling the whole graph here tears down and re-routes
+    // playback that has nothing to do with the microphone: on this machine,
+    // every pass stopped the route watcher and restarted output units
+    // underneath whatever was playing.
+    settings.save().map_err(|error| error.to_string())?;
+    Ok((lock, settings))
 }
 
 /// Start the level daemon while some microphone has a window for it to work
