@@ -334,7 +334,7 @@ class AudioSession:
 
     def metadata(self, name='bigsound'):
         """The subject-0 entries of metadata object `name`, each value as pw-dump shows it."""
-        dump = json.loads(self.run('pw-dump', timeout=3))
+        dump = json.loads(self.run('pw-dump'))
         return next(({e['key']: e['value'] for e in o.get('metadata', []) if e['subject'] == 0} for o in dump
                      if o.get('type') == 'PipeWire:Interface:Metadata'
                      and o.get('props', {}).get('metadata.name') == name), {})
@@ -933,7 +933,7 @@ def check_remembered_browser(m, a, b):
 
 def links_into(m, sink):
     """The ids of the links into `sink` and the states of the streams they come from, by node name."""
-    dump = json.loads(m.run('pw-dump', timeout=3))
+    dump = json.loads(m.run('pw-dump'))
     names = {o['id']: o['info']['props'].get('node.name') for o in dump
              if o.get('type') == 'PipeWire:Interface:Node' and o.get('info')}
     states = {o['info']['props'].get('node.name'): o['info']['state'] for o in dump
