@@ -957,11 +957,12 @@ def check_switch(s):
     print('Switch: off and on go through the enabled key of bigsound-devices and the graphs follow it')
 
 
-# A graph at half the gain that WirePlumber did not load, as pw-cli takes a
-# Props object.
-STALE_GRAPH = ('{ params = [ "audioconvert.filter-graph.100" "{ nodes = [ { type = builtin name = stale '
-               'label = mixer control = { \\"Gain 1\\" = 0.5 } } ] inputs = [ \\"stale:In 1\\" ] '
-               'outputs = [ \\"stale:Out\\" ] }" ] }')
+def stale_graph(slot):
+    """A graph at half the gain in `slot` that WirePlumber did not load, as
+    pw-cli takes a Props object."""
+    return (f'{{ params = [ "{slot}" "{{ nodes = [ {{ type = builtin name = stale '
+            'label = mixer control = { \\"Gain 1\\" = 0.5 } } ] inputs = [ \\"stale:In 1\\" ] '
+            'outputs = [ \\"stale:Out\\" ] }" ] }')
 
 
 def check_restart_while_off(s):
@@ -982,7 +983,7 @@ def check_restart_while_off(s):
     s.stop_wireplumber()
     s.start_wireplumber()
     wait_for(lambda: s.plays_unchanged('restart-off'), 'no graph once WirePlumber is back with processing off')
-    s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', STALE_GRAPH)
+    s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', stale_graph(routing.CHAIN_GRAPH))
     assert not s.plays_unchanged('restart-stale-in'), 'a graph WirePlumber did not load plays'
     s.stop_wireplumber()
     s.start_wireplumber()

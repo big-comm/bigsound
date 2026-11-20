@@ -205,9 +205,11 @@
 
 log = Log.open_topic ("s-bigsound")
 
--- An order of its own, so the graphs of node.filter-graph.rules, numbered
--- from 0, never replace it.
-local GRAPH_KEY = "audioconvert.filter-graph.100"
+-- PipeWire keeps a converter's graphs in a table of 9 indexed by order,
+-- 0 to 8, and runs the highest order first; node.filter-graph.rules number
+-- theirs from 0, so the two top orders are this graph's and, above it,
+-- multi-output.lua's delay.
+local GRAPH_KEY = "audioconvert.filter-graph.7"
 local METADATA = "bigsound"
 local ENTRY = "device."
 local ANSWER = "output."

@@ -83,6 +83,10 @@ DFN3_LABEL, DPDFNET_LABEL = 'deep_filter_net3_rs_mono', 'dpdfnet_native_48hr'
 # processing.lua's count of the Voz filter's starts in its canary.
 VOICE_CANARY = 'voice-filter'
 REFERENCE = 'echo-cancel-sink'
+# The converter slots of processing.lua's graph (GRAPH_KEY) and of
+# multi-output.lua's delay (SLOT).
+CHAIN_GRAPH = 'audioconvert.filter-graph.7'
+SYNC_GRAPH = 'audioconvert.filter-graph.8'
 # A voice: a buzz at -28 dBFS under noise at -45 dBFS.
 VOICE_DB, NOISE_DB = -28, -45
 
@@ -1052,6 +1056,8 @@ def voice_scenario(m):
 
 
 SYNC_DELAY = 'sync:Delay (s)'
+# What audioconvert logs as it takes the delay out of a converter.
+SYNC_REMOVED = 'removing filter-graph order:' + SYNC_GRAPH.rpartition('.')[2]
 
 
 def sink_latency(m, device):
@@ -1151,12 +1157,12 @@ def multi_scenario(m):
     wait_for(lambda: delays(.020 - wanted, 0), 'the interface back: the delays as before')
     print('ok - an output that leaves and comes back is linked and delayed again')
 
-    removed = converter_graph_loads(m, 'removing filter-graph order:101')
+    removed = converter_graph_loads(m, SYNC_REMOVED)
     m.cli('outputs', 'single')
     wait_for(lambda: m.targets('test-app') == {LAPTOP}, 'the app plays on the laptop alone again')
     # A suspended converter lists the controls of a graph taken out until it
     # runs again: the logs tell both delays out.
-    wait_for(lambda: converter_graph_loads(m, 'removing filter-graph order:101') == removed + 2
+    wait_for(lambda: converter_graph_loads(m, SYNC_REMOVED) == removed + 2
              and SYNC_DELAY not in m.graph_controls(LAPTOP), 'single output: no delay left')
     assert m.graph_holds(LAPTOP, m.profiles[PROFILE[LAPTOP]]), m.graph_controls(LAPTOP)
     print('ok - single output again: the extra links and the delays gone, the laptop\'s graph kept')

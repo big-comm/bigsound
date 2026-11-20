@@ -30,8 +30,8 @@
 log = Log.open_topic ("s-bigsound-multi")
 
 local ENTRY = "multi-output"
--- Beside processing.lua's audioconvert.filter-graph.100.
-local SLOT = "audioconvert.filter-graph.101"
+-- The order above processing.lua's GRAPH_KEY (see there).
+local SLOT = "audioconvert.filter-graph.8"
 local CONTROL = "sync:Delay (s)"
 -- A rate and quantum for latencies counted in them, while the settings
 -- metadata names none.
