@@ -1031,7 +1031,7 @@ def check_faults_and_doctor(s):
     assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
     for line in (f', PipeWire {pipewire}, WirePlumber ',
                  '\nsystem   ',
-                 'ok       plugins: 8 load and describe their labels',
+                 'ok       plugins: 9 load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',
