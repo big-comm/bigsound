@@ -14,8 +14,6 @@
 //! - [`storage`]: atomic JSON persistence (temp + rename) and a versioned
 //!   forward-migration envelope.
 //! - [`keyring`]: typed secret-store trait and an in-memory test backend.
-//! - [`microdaemon`]: GTK-free versioned frame protocol shared by the small
-//!   per-user daemons that own durable work.
 //!
 //! `big-app-kit` re-exports these modules unchanged, so existing
 //! `big_app_kit::{subprocess, storage, keyring}` paths keep working.
@@ -28,8 +26,6 @@ pub mod human_format;
 pub mod keyring;
 /// Process allocator maintenance (`trim_arenas`).
 pub mod mem;
-/// Shared microdaemon protocol primitives.
-pub mod microdaemon;
 /// POSIX shell single-quoting for shell-command interpolation.
 pub mod shell_quote;
 /// `ssh`/`sftp` argv builders and OpenSSH `ControlMaster` socket helpers.
