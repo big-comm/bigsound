@@ -1003,11 +1003,13 @@ def check_restart_while_off(s):
         return [x for x in left + right if x != 0.0]
     for slot in (LEGACY_CHAIN_GRAPH, LEGACY_SYNC_GRAPH, routing.CHAIN_GRAPH):
         load_stale_graph(s, slot)
-    assert impulses('legacy-in') == [.03125, .03125], 'the three half-gain graphs play'
+    heard = impulses('legacy-in')
+    assert heard == [.03125, .03125], ('the three half-gain graphs play', heard)
     s.stop_wireplumber()
     s.start_wireplumber()
     wait_for(lambda: impulses('legacy-kept') == [.0625, .0625], 'the graph at the current slot taken out')
-    assert impulses('legacy-still') == [.0625, .0625], 'a run after one that saved its slot keeps the legacy ones'
+    heard = impulses('legacy-still')
+    assert heard == [.0625, .0625], ('a run after one that saved its slot keeps the legacy ones', heard)
     s.stop_wireplumber()
     pipewire_state = s.tmp / 'state/wireplumber/bigsound-pipewire'
     lines = pipewire_state.read_text().splitlines(keepends=True)
