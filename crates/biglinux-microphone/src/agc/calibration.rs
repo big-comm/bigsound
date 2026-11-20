@@ -113,7 +113,10 @@ impl<'a> Pass<'a> {
             if self.cancel.load(Ordering::Relaxed) {
                 return Err("calibration cancelled".into());
             }
-            if self.last_audio.is_some_and(|at| at.elapsed() >= NO_AUDIO_TIMEOUT) {
+            if self
+                .last_audio
+                .is_some_and(|at| at.elapsed() >= NO_AUDIO_TIMEOUT)
+            {
                 return Err("microphone audio stalled for 3 seconds".into());
             }
             if !same_meter(self.watch, self.source, self.meter) {
