@@ -185,7 +185,7 @@ mod tests {
     /// Oracle: `set voice-gate` changes the gate of the model chosen only,
     /// so the view reads the chosen model's.
     #[test]
-    fn shared_view_reads_the_chosen_models_gate() {
+    fn shared_view_reads_chosen_gate() {
         let mut settings = AppSettings::default();
         settings.noise_reduction.voice_gate = true;
         settings.noise_reduction.dpdfnet_voice_gate = false;

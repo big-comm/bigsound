@@ -948,7 +948,7 @@ def level_words(gui):
     """A microphone's strip says what its level means while a program
     records it: a full-scale tone is near the limit, at 50 % (PipeWire's
     cubic volume, 0.125, −18 dBFS) a good level, at 20 % (−42 dBFS) sound
-    detected; muted or no longer recorded, it says nothing. Oracle: the
+    detected; muted, or once nothing records it, it says nothing. Oracle: the
     thresholds of the microphone app's meter. Returns the captures."""
     session, run = gui.session, gui.run
     tone = 'alsa_input.fake_tone'
