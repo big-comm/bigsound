@@ -287,9 +287,9 @@ COMMANDS:
                     The microphone follows these settings again
     set <key> <value> [<key> <value>]...
                     Set named settings and apply, all or none. On/off keys: mic,
-                    denoiser, silence-gate, output-voices, equalizer. echo
+                    denoiser, output-voices, equalizer. echo
                     takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
-                    gate-intensity, compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
+                    silence-gate, gate-intensity, compressor-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: hpf, gate, compressor, mic-equalizer.
