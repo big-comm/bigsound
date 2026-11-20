@@ -163,10 +163,11 @@ async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'sta
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The files, the runtime metadata and the microphones' chains, read now.
+/// The files, the runtime metadata and the microphone app's settings, read
+/// now.
 fn read() -> Result<Reading, Error> {
     let mut reading = Reading::read(read_runtime(BIGSOUND)?)?;
-    reading.read_chains();
+    reading.read_microphone_app();
     Ok(reading)
 }
 
@@ -940,6 +941,14 @@ fn import(path: &std::path::Path) -> Result<String, Failure> {
 pub fn send(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>, command: Command) {
     if let Some(client) = client.upgrade() {
         client.send(widget, command);
+    }
+}
+
+/// Read the state again, as something the state does not follow changed
+/// it (see [`Client::refresh`]).
+pub fn refresh(client: &Weak<Client>) {
+    if let Some(client) = client.upgrade() {
+        client.refresh();
     }
 }
 

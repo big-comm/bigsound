@@ -639,6 +639,49 @@ def microphone_chain(gui, work):
     return captures
 
 
+def microphone_calibration(gui, work):
+    """Ajustar volume in the internal microphone's ⌄. The dialog prepares;
+    the fake card's microphone never delivers sound, so the real pass ends
+    in Não foi possível ajustar with the command line's own cause (oracle:
+    the same command run alone) and Tentar de novo. With the stand-in's
+    pass that hears speech, the dialog listens, counting the seconds, with
+    Cancelar, which ends the pass and closes it; run again, it shows the
+    microphone adjusted, and so does the ⌄. Returns the captures."""
+    shot = gui.shot
+    alone = gui.session.call(str(gui.session.target / 'biglinux-microphone-cli'), 'calibrate', 'quick', SOURCE,
+                             timeout=40)
+    assert alone.returncode == 1, (alone.stdout, alone.stderr)
+    cause = alone.stderr.strip().removeprefix('error: ')
+    gui.view('input-view')
+    if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
+        press('Mais ajustes de Microfone interno', 'toggle button')
+    wait_for(lambda: accessible('Ainda não ajustado: faça uma medição para este microfone', 'label'),
+             'the microphone not adjusted yet')
+    scroll_to(wait_for(lambda: accessible('Ajustar o volume de Microfone interno', 'button'), 'Ajustar volume'))
+    press('Ajustar o volume de Microfone interno', 'button')
+    wait_for(lambda: accessible('Ajuste o volume para sua voz', 'label'), 'the dialog prepared')
+    captures = [shot('calibration-prepare')]
+    press('Começar', 'button')
+    wait_for(lambda: accessible('Não foi possível ajustar o microfone', 'label'), 'the pass failed', seconds=40)
+    assert accessible(cause, 'label'), cause
+    print(f'ok - Ajustar volume could not adjust the fake microphone: {cause}', flush=True)
+    captures.append(shot('calibration-failed'))
+    (work / 'heard').touch()
+    press('Tentar de novo', 'button')
+    wait_for(lambda: accessible('1 de 8 segundos', 'label'), 'the seconds counted')
+    captures.append(shot('calibration-listening'))
+    press('Cancelar', 'button')
+    wait_for(lambda: accessible('Fale normalmente', 'label') is None, 'the cancelled pass closed')
+    press('Ajustar o volume de Microfone interno', 'button')
+    press('Começar', 'button')
+    wait_for(lambda: accessible('Seu microfone está ajustado', 'label'), 'the microphone adjusted', seconds=20)
+    captures.append(shot('calibration-adjusted'))
+    press('Concluir', 'button')
+    wait_for(lambda: accessible('Ajustado para sua voz', 'label'), 'the ⌄ reading the pass')
+    press('Mais ajustes de Microfone interno', 'toggle button')
+    return captures
+
+
 def every_microphone_filters(gui, work):
     """Entrada's Filtros de todos os microfones: the microphone app's
     filters, which the internal microphone follows, as the count says; a
@@ -876,6 +919,40 @@ def prepare(source, target, work, theme):
     return session
 
 
+# What the microphone app's command line prints for a pass that heard speech.
+HEARD = json.dumps({'device': SOURCE, 'description': 'Microfone interno', 'volume': 1.2, 'speech_dbfs': -12.0,
+                    'noise_dbfs': -70.0, 'heard_speech': True, 'volume_restored': False})
+
+
+def app_beside_stand_in(target, work):
+    """A copy of the window in `work/bin`, beside every program of `target`
+    but the microphone app's command line, whose stand-in runs the real one
+    unless `work/heard` exists: then `calibrate` listens 8 s and saves a pass
+    that heard speech, as the real one does, which no fake microphone can
+    give it. Returns the window's path."""
+    bin_dir = work / 'bin'
+    bin_dir.mkdir()
+    for program in target.iterdir():
+        if program.name not in ('bigsound-app', 'biglinux-microphone-cli'):
+            (bin_dir / program.name).symlink_to(program)
+    shutil.copy2(target / 'bigsound-app', bin_dir / 'bigsound-app')
+    settings = work / 'config/biglinux-microphone/settings.json'
+    stand_in = bin_dir / 'biglinux-microphone-cli'
+    stand_in.write_text(f'''#!/usr/bin/env python3
+import json, os, sys, time
+if sys.argv[1:2] == ['calibrate'] and os.path.exists({str(work / 'heard')!r}):
+    time.sleep(8)
+    saved = json.load(open({str(settings)!r})) if os.path.exists({str(settings)!r}) else {{}}
+    saved.setdefault('mic_calibration', {{}}).setdefault('devices', {{}})[sys.argv[3]] = {{'volume': 1.2}}
+    json.dump(saved, open({str(settings)!r}, 'w'))
+    print({HEARD!r})
+    sys.exit(0)
+os.execv({str(target / 'biglinux-microphone-cli')!r}, [sys.argv[0], *sys.argv[1:]])
+''', encoding='utf-8')
+    stand_in.chmod(0o755)
+    return bin_dir / 'bigsound-app'
+
+
 def start_app(gui, source, work):
     """Audio with three fake sound cards and the window; returns the app."""
     session, run = gui.session, gui.run
@@ -893,7 +970,7 @@ def start_app(gui, source, work):
     wait_for(lambda: run(['pactl', 'set-default-source', SOURCE]) == '', 'default input')
     wait_for(lambda: 'listening' in session.metadata(), 'BigSound\'s WirePlumber script')
     gui.cli('profile', 'apply', 'BigSound')
-    app = session.start([str(session.target / 'bigsound-app')], 'app')
+    app = session.start([str(app_beside_stand_in(session.target, work))], 'app')
     wait_for(lambda: run(['gapplication', 'action', APP_ID, 'processing-view']) == '', 'GTK window')
     time.sleep(2)
     return app
@@ -1491,6 +1568,7 @@ def main(args):
             captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
             captures += microphone_chain(gui, work)
+            captures += microphone_calibration(gui, work)
             captures += every_microphone_filters(gui, work)
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)

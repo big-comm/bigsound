@@ -80,12 +80,12 @@ impl FrameClock {
     }
 }
 
-/// Volume and mute of the default microphone, from the graph cache. Fails when
-/// the default changed generation or has not reported its `Props` yet.
+/// Volume and mute of the actuated microphone, from the graph cache. Fails
+/// when it changed generation or has not reported its `Props` yet.
 pub(super) fn read_owned(source: &Source, watch: &SourceWatch) -> Result<(f32, bool), String> {
     watch
         .volume_and_mute(source)
-        .ok_or_else(|| "default microphone changed or reported no volume".into())
+        .ok_or_else(|| "the microphone changed or reported no volume".into())
 }
 
 /// How long a `wpctl` write may take to show in the node's `Props`.

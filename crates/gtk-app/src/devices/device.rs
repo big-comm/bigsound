@@ -1,8 +1,9 @@
 //! One output or input in Saída or Entrada: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
-//! an input its filters, the extra delay and, on HDMI, the formats the
-//! receiver decodes).
+//! an input its volume for the person's voice and its filters, the extra
+//! delay and, on HDMI, the formats the receiver decodes).
 use super::chain::Chain;
+use super::leveling::Leveling;
 use super::Devices;
 use crate::audio::Audio;
 use crate::choices::{choices_factory, replace_strings, Choice};
@@ -131,6 +132,8 @@ pub(super) struct Device {
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
     /// "Testar o som", on outputs, shown on the one in use.
     hearing: Option<Rc<Hearing>>,
+    /// The volume of an input for the person's voice.
+    leveling: Option<Rc<Leveling>>,
     /// The filters of an input.
     chain: Option<Rc<Chain>>,
     /// "Alto demais", latched while the page's mark of this device is set.
@@ -453,6 +456,10 @@ impl Device {
             .build();
         list.append(&strip.channels_section());
         list.append(&port);
+        let leveling = (!output).then(|| Leveling::new(&page.client));
+        for row in leveling.iter().flat_map(|leveling| &leveling.rows) {
+            list.append(row);
+        }
         let chain = (!output).then(|| Chain::of_microphone(&page.client));
         for row in chain.iter().flat_map(|chain| &chain.rows) {
             list.append(row);
@@ -488,6 +495,7 @@ impl Device {
             sound_format,
             prompt,
             hearing,
+            leveling,
             chain,
             clip,
             clips: Cell::new(false),
@@ -757,6 +765,10 @@ impl Device {
             hearing.show(graph, in_use.then_some(node));
         }
         let has = self.show_details(graph, node, &naming.name);
+        if let Some(leveling) = &self.leveling {
+            let muted = graph.volume_of(node.id).is_some_and(|volume| volume.muted);
+            leveling.show(&node.name, &naming.name, muted, state);
+        }
         if let Some(chain) = &self.chain {
             chain.show(&node.name, &naming.name, state);
         }

@@ -3,6 +3,7 @@
 use super::session::{FrameClock, WriteResult, actuator_lock, read_owned, same_meter, write_owned};
 use super::*;
 use crate::services::pipewire::SourceWatch;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const NO_AUDIO_TIMEOUT: Duration = Duration::from_secs(3);
 /// A pass lasts seconds while somebody speaks, so it ticks at the frame rate.
@@ -27,6 +28,9 @@ struct Pass<'a> {
     source: &'a Source,
     meter: &'a Source,
     analyzer: &'a AnalyzerConfig,
+    /// Set from outside to end the pass as a failure, which restores the
+    /// volume it found.
+    cancel: &'a AtomicBool,
     controller: SourceController,
     clock: FrameClock,
     hop_s: f64,
@@ -61,6 +65,9 @@ impl Pass<'_> {
             // Deadlines run on *all* paths, including Empty/Recovering events.
             if tick >= hard_deadline || (tick >= deadline && self.voiced_s < HEARD_SPEECH_S) {
                 break;
+            }
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err("calibration cancelled".into());
             }
             if self.last_audio.elapsed() >= NO_AUDIO_TIMEOUT {
                 return Err("microphone audio stalled for 3 seconds".into());
@@ -194,21 +201,29 @@ impl Pass<'_> {
     }
 }
 
-/// Compatibility API for callers that only need a measurement.
+/// Compatibility API for callers that only need a measurement of the default
+/// microphone.
 pub fn calibrate(seconds: f64) -> Result<Outcome, String> {
-    calibrate_held(seconds).map(|completed| completed.outcome)
+    calibrate_held(seconds, None, &AtomicBool::new(false)).map(|completed| completed.outcome)
 }
 
-/// Listen for a bounded duration and keep ownership through the caller's save.
-pub fn calibrate_held(seconds: f64) -> Result<CompletedCalibration, String> {
+/// Listen for a bounded duration to the microphone whose `node.name` is
+/// `microphone`, or to the default one, and keep ownership through the
+/// caller's save. `cancel` set while it listens ends the pass as a failure.
+pub fn calibrate_held(
+    seconds: f64,
+    microphone: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<CompletedCalibration, String> {
     if !seconds.is_finite() || seconds <= 0.0 || seconds > 60.0 {
         return Err("calibration duration must be finite and in (0, 60] seconds".into());
     }
     let owner = actuator_lock(Duration::from_secs(4)).map_err(|e| e.to_string())?;
-    let watch = SourceWatch::start()?;
-    let source = watch
-        .default_source()
-        .ok_or("no unambiguous real default microphone")?;
+    let watch = SourceWatch::start(microphone)?;
+    let source = watch.actuated().ok_or_else(|| match microphone {
+        Some(name) => format!("{name} is no real microphone of this session"),
+        None => "no unambiguous real default microphone".to_owned(),
+    })?;
     let meter = watch
         .meter_source(&source)
         .ok_or("no unambiguous microphone meter")?;
@@ -243,6 +258,7 @@ pub fn calibrate_held(seconds: f64) -> Result<CompletedCalibration, String> {
         source: &source,
         meter: &meter,
         analyzer: &analyzer,
+        cancel,
         controller,
         clock: FrameClock::default(),
         hop_s,

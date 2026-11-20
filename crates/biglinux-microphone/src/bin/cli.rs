@@ -19,6 +19,7 @@
 // allow-noisy-log: what each command prints on stdout is its interface.
 
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
@@ -200,7 +201,7 @@ impl Cmd {
             Self::Settings => dump_settings(),
             Self::Apply => reconcile_saved(),
             Self::ListApps => list_audio_apps(),
-            Self::Calibrate => published(calibrate(args.next())),
+            Self::Calibrate => published(calibrate(args.next(), args.next())),
             Self::LevelRange => published(level_range(args.next(), args.next())),
             Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
@@ -319,12 +320,14 @@ COMMANDS:
     apply           Publish the saved settings to BigSound's WirePlumber
                     script and start or stop the level daemon
     list-apps       Scan the PipeWire graph for routable audio streams
-    calibrate [quick|position]
-                    Level the default microphone while somebody speaks, for a
-                    few seconds, and save where it landed. quick (the default)
+    calibrate [quick|position] [<microphone>]
+                    Level the default microphone, or the one whose node.name
+                    is <microphone>, while somebody speaks, for a few
+                    seconds, and save where it landed. quick (the default)
                     starts a round and sets the everyday volume; position
                     measures another place the same person speaks from and
-                    widens the window the level daemon works inside
+                    widens the window the level daemon works inside. SIGTERM
+                    while it listens cancels it and puts the volume back
     level-range <low%> <high%>|off
                     Draw by hand the range the level daemon may move the capture
                     volume inside, for the default microphone. Two measurements
@@ -513,6 +516,27 @@ fn print_latency(model: Option<String>) -> ExitCode {
 /// say a sentence, short enough that nobody wonders whether it is stuck.
 const CALIBRATION_SECONDS: f64 = 8.0;
 
+/// Set by SIGTERM once [`catch_sigterm`] ran: a command that watches it ends
+/// cleanly, putting back what it changed, instead of dying.
+static TERMINATED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn terminated(_signal: libc::c_int) {
+    TERMINATED.store(true, Ordering::Relaxed);
+}
+
+/// Make SIGTERM set [`TERMINATED`] instead of killing the command.
+fn catch_sigterm() -> &'static AtomicBool {
+    // SAFETY: the handler only stores to an atomic, which is async-signal-safe,
+    // and it is a valid `extern "C" fn(c_int)` for the life of the program.
+    unsafe {
+        libc::signal(
+            libc::SIGTERM,
+            terminated as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        );
+    }
+    &TERMINATED
+}
+
 /// Level this microphone while the person speaks, and write down where it landed.
 ///
 /// Every pass is the same measurement; only what is done with the number
@@ -521,14 +545,19 @@ const CALIBRATION_SECONDS: f64 = 8.0;
 /// speaking from somewhere else, and all it does is widen the window to hold
 /// that place too — which is all the level daemon needs, since it only ever
 /// asks where this microphone is quietest and where it is loudest.
-fn calibrate(pass: Option<String>) -> ExitCode {
+/// `microphone`, a `node.name`, levels that microphone instead of the default.
+fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     let pass = pass.unwrap_or_else(|| "quick".into());
     if !matches!(pass.as_str(), "quick" | "position") {
         return exit_with_error(&format!(
             "calibrate: unknown pass `{pass}`. Use quick or position"
         ));
     }
-    let completed = match biglinux_microphone::agc::calibrate_held(CALIBRATION_SECONDS) {
+    let completed = match biglinux_microphone::agc::calibrate_held(
+        CALIBRATION_SECONDS,
+        microphone.as_deref(),
+        catch_sigterm(),
+    ) {
         Ok(outcome) => outcome,
         Err(error) => return exit_with_error(&error),
     };

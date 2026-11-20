@@ -48,6 +48,7 @@ pub mod heads;
 mod hrir;
 pub mod metadata;
 pub mod microphone_chains;
+pub mod microphone_leveling;
 pub mod presets;
 pub mod profiles;
 mod sofa;

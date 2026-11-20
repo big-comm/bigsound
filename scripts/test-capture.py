@@ -816,6 +816,48 @@ def graph_loads(s):
     return (s.tmp / 'wireplumber.log').read_text(errors='replace').count('loading the BigSound graph')
 
 
+def source_percent(s, name):
+    """The volume pactl reads on source `name`, in percent."""
+    source = next(row for row in json.loads(s.run('pactl', '-f', 'json', 'list', 'sources'))
+                  if row['name'] == name)
+    return int(next(iter(source['volume'].values()))['value_percent'].rstrip('%'))
+
+
+def check_calibration_named(s):
+    """`calibrate quick <node.name>` levels that microphone while another is
+    the default one. A tone is no voice: the pass saves nothing and leaves
+    the volume where it found it (oracle: the settings file and pactl).
+    SIGTERM ends a pass as a failure that puts the volume back, and a name
+    no microphone has is refused."""
+    settings = s.config / 'biglinux-microphone/settings.json'
+
+    def calibrations():
+        saved = json.loads(settings.read_text()) if settings.exists() else {}
+        return saved.get('mic_calibration', {}).get('devices', {})
+
+    default = s.run('pactl', 'get-default-source').strip()
+    s.run('pactl', 'set-default-source', STEREO_MIC)
+    refused = microphone_cli(s, 'calibrate', 'quick', 'qa-no-such-microphone')
+    assert refused.returncode == 1 and 'qa-no-such-microphone is no real microphone' in refused.stderr, \
+        refused.stderr
+    s.run('pactl', 'set-source-volume', MONO_MIC, '40%')
+    before = calibrations()
+    silent = microphone_cli(s, 'calibrate', 'quick', MONO_MIC)
+    assert silent.returncode == 1 and 'no speech was heard' in silent.stderr, (silent.stdout, silent.stderr)
+    report = json.loads(silent.stdout)
+    assert report['device'] == MONO_MIC and report['heard_speech'] is False, report
+    assert calibrations() == before and source_percent(s, MONO_MIC) == 40, (calibrations(), source_percent(s, MONO_MIC))
+    cancelled = s.start([str(s.target / 'biglinux-microphone-cli'), 'calibrate', 'quick', MONO_MIC], 'calibrate')
+    time.sleep(3)
+    cancelled.terminate()
+    assert cancelled.wait(timeout=10) == 1
+    said = (s.tmp / 'calibrate.log').read_text(errors='replace')
+    assert 'error: calibration cancelled' in said, said
+    assert calibrations() == before and source_percent(s, MONO_MIC) == 40
+    s.run('pactl', 'set-default-source', default)
+    print(f'Calibration: {MONO_MIC} measured beside the default one, nothing saved for a tone, SIGTERM cancels')
+
+
 def check_own_chains(s):
     """A microphone with its own chain plays it while another follows the
     app (oracle: each converter's Props); the entries in the mirror are the
@@ -1079,6 +1121,7 @@ def scenario(s):
     check_canceller_fault(s)
     check_canceller_canary(s)
     check_filtered_from_capturing(s)
+    check_calibration_named(s)
     # Last: it restarts the session.
     check_sync_renders_chains(s)
     check_canary(s)
