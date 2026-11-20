@@ -393,6 +393,14 @@ ajuste daria, sem gravar nada: a janela do BigSound a publica a cada passo
 de um controle arrastado e grava quando ele para. Uma mudança no app refaz
 a entrada `capture` e deixa as próprias como estão.
 
+As configurações do app, que todo microfone sem cadeia própria segue, mudam
+pelo `biglinux-microphone-cli set <ajuste> <valor>...`, que aceita vários
+pares e grava todos ou nenhum. `show` as diz nas palavras do `set`: a chave
+geral `mic`, o modo do cancelamento de eco `echo` e a cadeia; `render`
+imprime a entrada `capture` que um ajuste daria, sem gravar nada. A seção
+"Filtros de todos os microfones" da Entrada as usa como o ⌄ de cada
+microfone usa as suas.
+
 Sem `settings.json`, as configurações padrão valem: o filtro DFN3 liga em
 todo microfone, também para quem nunca teve o pacote do filtro. Com a
 redução de ruído e os outros efeitos desligados, a entrada `capture` diz

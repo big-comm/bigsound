@@ -3,9 +3,11 @@
 //! volume of each channel, the socket, on an input its filters, the extra
 //! delay and, on HDMI, the formats the receiver decodes.
 //! Above them, a card that gives no sound here and the profile that would.
-//! Entrada adds what each output plays, for recording.
+//! Entrada adds the filters of every microphone and what each output
+//! plays, for recording.
 mod chain;
 mod device;
+mod every_microphone;
 mod microphone_off;
 mod silent;
 
@@ -20,6 +22,7 @@ use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
 use device::{send, Device};
+use every_microphone::EveryMicrophone;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -254,6 +257,8 @@ pub struct Devices {
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
     /// Entrada's headphone microphones kept off, under the inputs.
     microphones: Option<MicrophonesOff>,
+    /// Entrada's "Filtros de todos os microfones".
+    every_microphone: Option<EveryMicrophone>,
     audio: Weak<Audio>,
     /// Names a program in the reply of "Testar o som".
     pub(super) program_name: ProgramName,
@@ -288,6 +293,11 @@ impl Devices {
         let notices = Notices::new(kind, &Rc::downgrade(audio));
         page.add(&notices.group);
         page.add(&group);
+        // Under the microphones it covers, each of which can have its own.
+        let every_microphone = (!output).then(|| EveryMicrophone::new(client));
+        if let Some(every_microphone) = &every_microphone {
+            page.add(&every_microphone.group);
+        }
 
         let monitors = (!output).then(|| {
             let expander = adw::ExpanderRow::builder()
@@ -315,6 +325,7 @@ impl Devices {
             radios: gtk::CheckButton::new(),
             monitors,
             microphones: (!output).then(|| MicrophonesOff::new(&Rc::downgrade(audio))),
+            every_microphone,
             audio: Rc::downgrade(audio),
             program_name: program_name.clone(),
             client: client.clone(),
@@ -460,8 +471,8 @@ impl Devices {
     }
 
     /// BigSound's state: which output it asks "Parece um fone?" about,
-    /// which plays Som original, what recorders hear, and each microphone's
-    /// filters.
+    /// which plays Som original, what recorders hear, the filters of every
+    /// microphone and each microphone's own.
     pub fn sync(self: &Rc<Self>, state: &State) {
         let shown = |state: &State| {
             (
@@ -472,12 +483,17 @@ impl Devices {
                 state.microphones.clone(),
                 state.chains.clone(),
                 state.chains_error.clone(),
+                state.shared.clone(),
+                state.shared_error.clone(),
             )
         };
         if shown(&self.state.borrow()) == shown(state) {
             return;
         }
         self.state.replace(state.clone());
+        if let Some(every_microphone) = &self.every_microphone {
+            every_microphone.show(state);
+        }
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());
         }

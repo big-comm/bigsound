@@ -17,7 +17,7 @@ mod equalizer;
 mod gain_safety;
 pub use gain_safety::GainSafety;
 mod microphone_chain;
-pub use microphone_chain::MicrophoneChain;
+pub use microphone_chain::{MicrophoneChain, shared_view};
 pub mod noise_model;
 mod output_filter;
 mod paths;

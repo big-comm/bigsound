@@ -453,7 +453,7 @@ impl Device {
             .build();
         list.append(&strip.channels_section());
         list.append(&port);
-        let chain = (!output).then(|| Chain::new(&page.client));
+        let chain = (!output).then(|| Chain::of_microphone(&page.client));
         for row in chain.iter().flat_map(|chain| &chain.rows) {
             list.append(row);
         }

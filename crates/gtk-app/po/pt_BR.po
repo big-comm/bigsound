@@ -1642,3 +1642,22 @@ msgstr "Intensidade do compressor"
 
 msgid "Raises or lowers each band of the voice"
 msgstr "Aumenta ou reduz cada faixa da voz"
+
+msgid "Filters of every microphone"
+msgstr "Filtros de todos os microfones"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "Os microfones sem filtros próprios seguem estes"
+
+msgid "No microphone follows these filters now."
+msgstr "Nenhum microfone segue estes filtros agora."
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "{count} microfone segue estes filtros agora."
+msgstr[1] "{count} microfones seguem estes filtros agora."
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "{count} microfone tem filtros próprios."
+msgstr[1] "{count} microfones têm filtros próprios."

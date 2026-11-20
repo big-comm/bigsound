@@ -43,6 +43,16 @@ impl EchoMode {
             _ => return None,
         })
     }
+
+    /// The word a command line takes for it, as the settings file holds it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Automatic => "auto",
+            Self::Always => "on",
+            Self::Never => "off",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

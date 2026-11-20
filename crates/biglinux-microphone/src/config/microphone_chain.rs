@@ -4,7 +4,7 @@
 //! rest of the settings, echo cancellation and the master switch among
 //! them, stay the app's for every microphone.
 
-use bigsound_core::microphone_chains::{Chain, ChainView};
+use bigsound_core::microphone_chains::{Chain, ChainView, SharedView};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -92,6 +92,17 @@ impl MicrophoneChain {
     }
 }
 
+/// The settings every microphone without its own chain follows, in the
+/// words and values the command line's `set` takes.
+#[must_use]
+pub fn shared_view(settings: &AppSettings) -> SharedView {
+    SharedView {
+        mic: !settings.mic_bypass,
+        echo: settings.echo_cancel.mode.word().to_owned(),
+        chain: MicrophoneChain::of(settings).view(false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +158,23 @@ mod tests {
             (50, 40, "dpdfnet")
         );
         assert_eq!(view.mic_eq_bands.len(), crate::config::EQ_BAND_COUNT);
+    }
+
+    /// Oracle: `set mic off` sets `mic_bypass`, and each echo word `set`
+    /// takes reads back as itself.
+    #[test]
+    fn shared_view_reads_in_set_words() {
+        let mut settings = AppSettings {
+            mic_bypass: true,
+            ..AppSettings::default()
+        };
+        settings.gate.enabled = true;
+        for word in bigsound_core::microphone_chains::ECHO_MODES {
+            settings.echo_cancel.mode = crate::config::EchoMode::parse(word).unwrap();
+            let view = shared_view(&settings);
+            assert_eq!((view.mic, view.echo.as_str()), (false, word));
+            assert!(view.chain.gate && !view.chain.own);
+        }
+        assert!(shared_view(&AppSettings::default()).mic);
     }
 }
