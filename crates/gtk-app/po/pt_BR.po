@@ -1862,3 +1862,44 @@ msgstr "Nada tocou durante o teste"
 
 msgid "The sound service runs no cycles while nothing plays, so there was nothing to time. Play something and measure again."
 msgstr "O serviço de som não roda ciclos enquanto nada toca, então não havia o que cronometrar. Toque algo e meça de novo."
+
+msgid "Where the sound goes"
+msgstr "Por onde o som passa"
+
+msgid "Every path through this computer, from the program to the device"
+msgstr "Cada caminho por este computador, do programa ao dispositivo"
+
+msgid "What you hear"
+msgstr "O que você ouve"
+
+msgid "Sound travels left to right. Anything between the two ends is on the way."
+msgstr "O som vai da esquerda para a direita. O que estiver entre as duas pontas está no caminho."
+
+msgid "What is heard from you"
+msgstr "O que se ouve de você"
+
+msgid "The names the sound server uses"
+msgstr "Os nomes que o servidor de som usa"
+
+msgid "Refresh"
+msgstr "Atualizar"
+
+msgid "The sound server did not answer"
+msgstr "O servidor de som não respondeu"
+
+msgid "There is nothing to draw until it does."
+msgstr "Não há o que mostrar até ele responder."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "{count} coisa está ligada a ele"
+msgstr[1] "{count} coisas estão ligadas a ele"
+
+msgid "Nothing is listening"
+msgstr "Nada está ouvindo"
+
+msgid "Nothing is playing"
+msgstr "Nada está tocando"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Os caminhos aparecem aqui enquanto algo usa o som."

@@ -811,6 +811,20 @@ def stutter_page(gui, app):
     return captures
 
 
+def paths_page(gui):
+    """Por onde o som passa: the window's own reading in words, a sink
+    with what plays into it and the names the server uses; it opens no
+    connection of its own."""
+    report_page('Por onde o som passa')
+    wait_for(lambda: accessible('O que você ouve', 'label') and accessible('Atualizar', 'button'), 'the paths')
+    assert accessible('Os nomes que o servidor de som usa', 'label'), 'the identifiers'
+    captures = [gui.shot('report-paths')]
+    press('Atualizar', 'button')
+    wait_for(lambda: accessible('O que você ouve', 'label'), 'the paths again')
+    press('Voltar', 'button')
+    return captures
+
+
 def diagnostic_report(gui, app):
     """Relatório de diagnóstico in the main menu: bigsound doctor --json said
     in plain words, its summary counting the problems, a row per point to
@@ -853,6 +867,9 @@ def diagnostic_report(gui, app):
     assert accessible('Qualidade do filtro de ruído escolhida', 'list item'), 'the microphone group'
     captures = [shot('report')]
     captures += stutter_page(gui, app)
+    connections = app_connections(gui, app)
+    captures += paths_page(gui)
+    assert app_connections(gui, app) == connections, 'the paths read the window\'s own graph'
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')

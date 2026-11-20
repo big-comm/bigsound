@@ -613,6 +613,7 @@ fn output_focus_action(
 fn menu_actions(
     window: &adw::ApplicationWindow,
     presets: &Rc<Presets>,
+    audio: &Rc<Audio>,
     (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
 ) -> Vec<gio::SimpleAction> {
     let opener = |window: &adw::ApplicationWindow| {
@@ -647,9 +648,10 @@ fn menu_actions(
     // Open while the state cannot be read too, when a diagnosis matters most.
     let report = gio::SimpleAction::new("diagnostic-report", None);
     let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
+    let audio = Rc::downgrade(audio);
     report.connect_activate(move |_, _| {
         if let Some(window) = window_ref.upgrade() {
-            crate::report::open_report(&window, &client, &shown);
+            crate::report::open_report(&window, &client, &shown, &audio);
         }
     });
     window.add_action(&report);
@@ -853,7 +855,7 @@ fn actions(
     let mut actions = view_actions(app, sidebar, navigation);
     actions.push(protection_action(app, sidebar, navigation, &pages.advanced));
     actions.push(output_focus_action(app, sidebar, &pages.outputs));
-    actions.extend(menu_actions(window, &pages.presets, state));
+    actions.extend(menu_actions(window, &pages.presets, &pages.audio, state));
     show_preset_action(window, sidebar, navigation, &pages.processing);
     actions
 }

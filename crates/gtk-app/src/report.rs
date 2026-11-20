@@ -23,6 +23,7 @@ use serde::Deserialize;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+mod paths;
 mod stutter;
 
 /// One check of the doctor.
@@ -382,7 +383,7 @@ enum Verdict {
 /// A finding: what is true, what it means, and an icon for how it reads.
 fn verdict_row(verdict: Verdict, found: &str, meaning: &str) -> adw::ActionRow {
     let (icon, class) = match verdict {
-        Verdict::Good => ("emblem-ok-symbolic", "success"),
+        Verdict::Good => ("object-select-symbolic", "success"),
         Verdict::Bad => ("dialog-warning-symbolic", "warning"),
         Verdict::Note => ("dialog-information-symbolic", "accent"),
     };
@@ -629,6 +630,7 @@ struct Report {
     /// The doctor running and the task that waits for it.
     running: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,
     stutter: Rc<stutter::Stutter>,
+    paths: Rc<paths::Paths>,
 }
 
 impl Report {
@@ -778,12 +780,14 @@ impl Report {
 }
 
 /// Open the report over `parent` and run the doctor for it; its fixes go
-/// through `client`, with the state the window `shown`. Closing the
-/// dialog stops a doctor or a measurement still running.
+/// through `client`, with the state the window `shown`, and its graph
+/// pages draw `audio`'s reading. Closing the dialog stops a doctor or a
+/// measurement still running.
 pub fn open_report(
     parent: &impl IsA<gtk::Widget>,
     client: &Weak<Client>,
     shown: &Rc<RefCell<State>>,
+    audio: &Weak<crate::audio::Audio>,
 ) {
     let report = Rc::new(Report {
         view: View::new(),
@@ -791,11 +795,17 @@ pub fn open_report(
         shown: Rc::downgrade(shown),
         running: RefCell::default(),
         stutter: stutter::Stutter::new(),
+        paths: paths::Paths::new(audio),
     });
     report.view.offer(
         &tr("When the sound cuts out"),
         &tr("Watches the sound for five seconds and says what was late"),
         &report.stutter.page,
+    );
+    report.view.offer(
+        &tr("Where the sound goes"),
+        &tr("Every path through this computer, from the program to the device"),
+        &report.paths.page,
     );
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Diagnostic report"))
