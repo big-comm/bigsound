@@ -23,6 +23,8 @@ use serde::Deserialize;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+mod stutter;
+
 /// One check of the doctor.
 #[derive(Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -368,17 +370,122 @@ fn details() -> (gtk::Expander, gtk::TextView) {
     (expander, text)
 }
 
+/// How a finding of a page reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Verdict {
+    Good,
+    Bad,
+    /// Nothing wrong was seen, with a suspicion worth saying.
+    Note,
+}
+
+/// A finding: what is true, what it means, and an icon for how it reads.
+fn verdict_row(verdict: Verdict, found: &str, meaning: &str) -> adw::ActionRow {
+    let (icon, class) = match verdict {
+        Verdict::Good => ("emblem-ok-symbolic", "success"),
+        Verdict::Bad => ("dialog-warning-symbolic", "warning"),
+        Verdict::Note => ("dialog-information-symbolic", "accent"),
+    };
+    let row = finding_row(found, meaning);
+    row.add_prefix(
+        &gtk::Image::builder()
+            .icon_name(icon)
+            .css_classes([class])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    row
+}
+
+/// A finding still being looked for, with a spinner.
+fn asking(found: &str, meaning: &str) -> adw::ActionRow {
+    let row = finding_row(found, meaning);
+    row.add_prefix(&adw::Spinner::new());
+    row
+}
+
+fn finding_row(found: &str, meaning: &str) -> adw::ActionRow {
+    adw::ActionRow::builder()
+        .title(found)
+        .subtitle(meaning)
+        .use_markup(false)
+        .title_lines(0)
+        .subtitle_lines(0)
+        .subtitle_selectable(true)
+        .activatable(false)
+        .build()
+}
+
+/// One measured fact: what it is, what it means and its value.
+fn fact(title: &str, subtitle: &str, value: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .use_markup(false)
+        .subtitle_lines(0)
+        .activatable(false)
+        .build();
+    row.add_suffix(
+        &gtk::Label::builder()
+            .label(value)
+            .selectable(true)
+            .xalign(1.0)
+            .css_classes(["dimmed", "numeric"])
+            .build(),
+    );
+    row
+}
+
+/// Take every row out of `group`.
+fn clear(group: &adw::PreferencesGroup) {
+    while let Some(row) = group.row(0) {
+        group.remove(&row);
+    }
+}
+
+/// The column every page of the report lays its content in.
+fn column() -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .margin_top(6)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build()
+}
+
+/// A page of the report under its own header, with the way back.
+fn subpage(title: &str, content: &gtk::Box) -> adw::NavigationPage {
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.set_content(Some(
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(content)
+            .build(),
+    ));
+    adw::NavigationPage::builder()
+        .title(title)
+        .child(&toolbar)
+        .build()
+}
+
 /// The dialog's content: "checking" while the doctor runs, then the
-/// summary, the points to check and the technical details, with Copy and
-/// Check again in the header.
+/// summary, the points to check, the ways to the other pages, the
+/// microphone and the technical details, with Copy and Check again in the
+/// header.
 struct View {
-    root: adw::ToolbarView,
+    root: adw::NavigationView,
     pages: gtk::Stack,
     summary: gtk::Label,
     points: gtk::ListBox,
     microphone: adw::PreferencesGroup,
     /// The microphone group's rows, in the order of [`microphone_facts`].
     facts: [adw::ActionRow; 4],
+    /// The rows that open the report's other pages.
+    more: adw::PreferencesGroup,
     details: gtk::Expander,
     text: gtk::TextView,
     copy: gtk::Button,
@@ -446,17 +553,14 @@ impl View {
             .build();
         points.update_property(&[gtk::accessible::Property::Label(&tr("Points to check"))]);
         let (microphone, facts) = microphone_group();
-        let (details, text) = details();
-        let report = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_top(6)
-            .margin_bottom(12)
-            .margin_start(12)
-            .margin_end(12)
+        let more = adw::PreferencesGroup::builder()
+            .title(tr("More checks"))
             .build();
+        let (details, text) = details();
+        let report = column();
         report.append(&summary);
         report.append(&points);
+        report.append(&more);
         report.append(&microphone);
         report.append(&details);
         let scrolled = gtk::ScrolledWindow::builder()
@@ -467,9 +571,16 @@ impl View {
         let pages = gtk::Stack::new();
         pages.add_named(&checking_page(), Some("checking"));
         pages.add_named(&scrolled, Some("report"));
-        let root = adw::ToolbarView::new();
-        root.add_top_bar(&header);
-        root.set_content(Some(&pages));
+        let summary_page = adw::ToolbarView::new();
+        summary_page.add_top_bar(&header);
+        summary_page.set_content(Some(&pages));
+        let root = adw::NavigationView::new();
+        root.add(
+            &adw::NavigationPage::builder()
+                .title(tr("Diagnostic report"))
+                .child(&summary_page)
+                .build(),
+        );
         View {
             root,
             pages,
@@ -477,11 +588,35 @@ impl View {
             points,
             microphone,
             facts,
+            more,
             details,
             text,
             copy,
             again,
         }
+    }
+
+    /// A row of More checks, `title` and what it does, that opens `page`.
+    fn offer(&self, title: &str, subtitle: &str, page: &adw::NavigationPage) {
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .subtitle(subtitle)
+            .use_markup(false)
+            .activatable(true)
+            .build();
+        row.add_suffix(
+            &gtk::Image::builder()
+                .icon_name("go-next-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        let (root, page) = (self.root.downgrade(), page.downgrade());
+        row.connect_activated(move |_| {
+            if let (Some(root), Some(page)) = (root.upgrade(), page.upgrade()) {
+                root.push(&page);
+            }
+        });
+        self.more.add(&row);
     }
 }
 
@@ -493,6 +628,7 @@ struct Report {
     shown: Weak<RefCell<State>>,
     /// The doctor running and the task that waits for it.
     running: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,
+    stutter: Rc<stutter::Stutter>,
 }
 
 impl Report {
@@ -643,7 +779,7 @@ impl Report {
 
 /// Open the report over `parent` and run the doctor for it; its fixes go
 /// through `client`, with the state the window `shown`. Closing the
-/// dialog stops a doctor still running.
+/// dialog stops a doctor or a measurement still running.
 pub fn open_report(
     parent: &impl IsA<gtk::Widget>,
     client: &Weak<Client>,
@@ -654,7 +790,13 @@ pub fn open_report(
         client: client.clone(),
         shown: Rc::downgrade(shown),
         running: RefCell::default(),
+        stutter: stutter::Stutter::new(),
     });
+    report.view.offer(
+        &tr("When the sound cuts out"),
+        &tr("Watches the sound for five seconds and says what was late"),
+        &report.stutter.page,
+    );
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Diagnostic report"))
         .content_width(680)
@@ -680,7 +822,10 @@ pub fn open_report(
         }
     });
     report.run();
-    dialog.connect_closed(move |_| report.stop());
+    dialog.connect_closed(move |_| {
+        report.stop();
+        report.stutter.stop();
+    });
     dialog.present();
 }
 

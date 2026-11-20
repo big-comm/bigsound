@@ -50,7 +50,12 @@ impl Unit {
 /// `value` with the unit's decimals, the locale's decimal separator and a
 /// real minus sign.
 pub fn number(value: f64, unit: Unit) -> String {
-    let digits = unit.decimals();
+    decimal(value, unit.decimals())
+}
+
+/// `value` with `digits` decimals, the locale's decimal separator and a
+/// real minus sign.
+pub fn decimal(value: f64, digits: usize) -> String {
     let mut text = format!("{value:.digits$}");
     // A value that rounds to zero reads without a sign.
     if text

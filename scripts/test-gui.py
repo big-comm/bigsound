@@ -776,11 +776,47 @@ def device_format(run, view):
     press('Mais ajustes de Alto-falantes', 'toggle button')
 
 
-def diagnostic_report(shot):
+def app_connections(gui, app):
+    """The app's own connections to the private PipeWire."""
+    dump = json.loads(gui.run(['pw-dump']))
+    return sum(1 for item in dump if item['type'] == 'PipeWire:Interface:Client'
+               and str(item['info']['props'].get('application.process.id')) == str(app.pid))
+
+
+def report_page(title):
+    """Open the report's page `title` from Mais verificações; a row that
+    opens a page offers a screen reader no action, so the pointer does."""
+    click(wait_for(lambda: accessible(title, 'list item'), title))
+    wait_for(lambda: accessible(title, 'label') and accessible('Voltar', 'button'), title)
+
+
+def stutter_page(gui, app):
+    """Quando o som falha: its watch opens a connection of its own while the
+    page is shown, Voltar closes it at once, and a full window says what was
+    late with the evidence under it."""
+    assert app_connections(gui, app) == 1, 'the window alone'
+    report_page('Quando o som falha')
+    wait_for(lambda: app_connections(gui, app) == 2, 'the watch connecting')
+    press('Voltar', 'button')
+    # Well inside the five seconds the watch would otherwise run.
+    left = time.monotonic()
+    wait_for(lambda: app_connections(gui, app) == 1, 'the watch stopping on Voltar')
+    assert time.monotonic() - left < 3, 'the watch outlived its page'
+    report_page('Quando o som falha')
+    wait_for(lambda: accessible('Medir de novo', 'button'), 'a finding', seconds=20)
+    assert accessible('O que o teste mediu', 'label'), 'the evidence under the finding'
+    assert app_connections(gui, app) == 1, 'the watch closes when its window ends'
+    captures = [gui.shot('report-stutter')]
+    press('Voltar', 'button')
+    return captures
+
+
+def diagnostic_report(gui, app):
     """Relatório de diagnóstico in the main menu: bigsound doctor --json said
     in plain words, its summary counting the problems, a row per point to
-    check, and the doctor's text report behind Ver detalhes técnicos, which
-    Copiar copies."""
+    check, the microphone in use, and the doctor's text report behind Ver
+    detalhes técnicos, which Copiar copies; then each of Mais verificações."""
+    shot = gui.shot
     press('Menu principal', 'toggle button')
     press('Relatório de diagnóstico…', 'button')
 
@@ -814,7 +850,9 @@ def diagnostic_report(shot):
     assert said == expected, (said, text)
     rows = accessible('Pontos para conferir', 'list')
     assert (rows.get_child_count() if rows and problems else 0) == problems, (problems, text)
+    assert accessible('Qualidade do filtro de ruído escolhida', 'list item'), 'the microphone group'
     captures = [shot('report')]
+    captures += stutter_page(gui, app)
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')
@@ -1495,7 +1533,7 @@ def main(args):
             captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
-            captures += diagnostic_report(gui.shot)
+            captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
         except Exception:
