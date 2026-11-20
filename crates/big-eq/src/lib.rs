@@ -7,6 +7,9 @@
 //! samples while a band moves and the filter state carries over, so a change
 //! never steps the output. With every band settled at 0 dB the audio passes
 //! untouched and no filter runs.
+//!
+//! [`correction`] is the per-channel headphone and hearing correction that
+//! runs after it.
 
 pub mod correction;
 
