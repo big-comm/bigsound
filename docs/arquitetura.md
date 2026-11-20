@@ -50,9 +50,21 @@ passa pela cadeia.
   no seu diretório de estado, e o script não mexe em nenhum conversor antes
   de lê-los. Um conversor que o script vê pela primeira vez com o
   processamento desligado, ou num dispositivo em Som original, perde
-  qualquer grafo que o PipeWire tenha guardado de antes. Depois de aplicar,
-  o script diz nos metadados `bigsound`, em `listening`, qual é a saída
-  padrão, pela chave, o grafo que ela tem e o perfil que o Automático
+  qualquer grafo que o PipeWire tenha guardado de antes. O grafo ocupa o
+  lugar `audioconvert.filter-graph.7` do conversor, e o atraso de várias
+  saídas (abaixo) o `audioconvert.filter-graph.8`: o PipeWire guarda as
+  descrições dos grafos de um conversor numa tabela de 9 posições indexada
+  por esse número, de 0 a 8, e roda primeiro o de número maior; as regras
+  `node.filter-graph.rules` do WirePlumber numeram as suas a partir de 0, e
+  o BigSound fica com as duas últimas. Versões anteriores punham o grafo no
+  lugar 100 e o atraso no 101, que um PipeWire com essa tabela escreveria
+  fora dela. O conversor de um nó que o WirePlumber não criou sobrevive a
+  ele, então, enquanto roda o mesmo PipeWire em que uma delas rodou (que
+  aceita esses números, e que o estado do script marca), cada partida do
+  WirePlumber tira os dois lugares de cada conversor na primeira vez que o
+  vê; em outro PipeWire o script nunca os escreve. Depois de
+  aplicar, o script diz nos metadados `bigsound`, em `listening`, qual é a
+  saída padrão, pela chave, o grafo que ela tem e o perfil que o Automático
   escolhe para ela.
 - **O Automático** é decidido pelo script, também sem nenhum programa do BigSound rodando.
   Cada saída toca o perfil da última regra da seção `bigsound.rules` que a
@@ -223,7 +235,7 @@ a saída padrão; sem a entrada, o script tira só os links que fez.
 
 Enquanto a entrada existe, cada saída que toca junto tem no conversor o
 `delay` embutido do PipeWire (a seção `bigsound.sync-graph`), num lugar
-próprio, `audioconvert.filter-graph.101`, ao lado do grafo do BigSound, que
+próprio, `audioconvert.filter-graph.8`, acima do grafo do BigSound, que
 continua rodando: carregar o atraso não recarrega a cadeia. O atraso de cada
 saída é a latência da mais lenta menos a sua, lida do parâmetro `Latency`
 das portas de entrada (a latência que vai até o hardware), mais `sync_ms`

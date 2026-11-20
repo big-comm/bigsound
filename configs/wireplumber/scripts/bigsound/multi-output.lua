@@ -30,8 +30,12 @@
 log = Log.open_topic ("s-bigsound-multi")
 
 local ENTRY = "multi-output"
--- Beside processing.lua's audioconvert.filter-graph.100.
-local SLOT = "audioconvert.filter-graph.101"
+-- The order above processing.lua's GRAPH_KEY (see there).
+local SLOT = "audioconvert.filter-graph.8"
+-- Where earlier releases loaded the delay, taken out of each output once a
+-- run only where processing.lua's state marks this PipeWire as one they ran
+-- with (see its `legacy_graph`); the configuration loads that script first.
+local LEGACY_SLOT = "audioconvert.filter-graph.101"
 local CONTROL = "sync:Delay (s)"
 -- A rate and quantum for latencies counted in them, while the settings
 -- metadata names none.
@@ -44,6 +48,8 @@ if section == nil then
 end
 local sync_graph = section:to_string ()
 local max_delay = section:parse ().nodes [1].config ["max-delay"]
+local last_run = State ("bigsound-pipewire"):load ()
+local legacy_slot = last_run.cookie == tostring (Core.get_info ().cookie) and last_run.legacy == "true"
 
 -- sink serial → { seconds } while its converter holds the delay
 local delayed = {}
@@ -229,6 +235,10 @@ end
 -- out of its converter for nil.
 local function delay (key, sink, seconds)
   local now = delayed [key]
+  if legacy_slot and not seen [key] then
+    log:info (sink, "taking out a delay left at " .. LEGACY_SLOT)
+    set_props (sink, { LEGACY_SLOT, Pod.None () })
+  end
   if seconds == nil then
     if now or not seen [key] then
       set_props (sink, { SLOT, Pod.None () })
