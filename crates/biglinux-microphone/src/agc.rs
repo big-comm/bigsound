@@ -131,14 +131,22 @@ fn noise_ceiling(settings: &AppSettings, metered_filtered: bool) -> Option<f64> 
 /// Analyze at the same 20 Hz cadence as the controller instead of computing
 /// 93.75 spectra/s and discarding most of them. All 2400 new samples still
 /// contribute to peak/RMS safety, even though the FFT window remains 2048.
-fn agc_monitor_config(target: String) -> MonitorConfig {
-    MonitorConfig {
+fn agc_monitor_config(meter: &Source) -> Result<MonitorConfig, String> {
+    Ok(MonitorConfig {
         hop_size: 2400,
         hop_levels: true,
         latency_ms: 50,
-        target,
+        target: meter
+            .object_serial
+            .clone()
+            .ok_or("meter serial unavailable")?,
         ..MonitorConfig::default()
-    }
+    })
+}
+
+/// The audio one analyzed frame of `config` advances, in seconds.
+fn hop_seconds(config: &MonitorConfig) -> f64 {
+    config.hop_size as f64 / f64::from(config.analyzer.sample_rate)
 }
 
 /// The controller settings a pass runs with: a correction bound wide enough to
@@ -305,7 +313,6 @@ struct Daemon<'a> {
     watch: &'a crate::services::pipewire::SourceWatch,
     source: &'a Source,
     meter: &'a Source,
-    analyzer: AnalyzerConfig,
     config: MonitorConfig,
     monitor: AudioMonitor,
     /// Bumped with every monitor, so a late event of a replaced one is dropped.
@@ -313,7 +320,6 @@ struct Daemon<'a> {
     wake: mpsc::Sender<Wake>,
     controller: SourceController,
     clock: session::FrameClock,
-    hop_s: f64,
     metering_filtered: bool,
     voice_profile: Option<VoiceProfile>,
     muted: bool,
@@ -339,18 +345,10 @@ impl Daemon<'_> {
         // The first pass runs at once: a consumer may already be recording.
         let mut first = true;
         loop {
-            let wake = match self.deadline() {
-                _ if std::mem::take(&mut first) => None,
-                Some(deadline) => {
-                    match wakes.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                        Ok(wake) => Some(wake),
-                        Err(mpsc::RecvTimeoutError::Timeout) => None,
-                        Err(mpsc::RecvTimeoutError::Disconnected) => {
-                            return Err("wake-up channel closed".into());
-                        }
-                    }
-                }
-                None => Some(wakes.recv().map_err(|_| "wake-up channel closed")?),
+            let wake = if std::mem::take(&mut first) {
+                None
+            } else {
+                self.next_wake(wakes)?
             };
             let Some(owner) = mutex.try_acquire().map_err(|e| e.to_string())? else {
                 self.yield_to_calibration();
@@ -367,37 +365,51 @@ impl Daemon<'_> {
             self.follow_demand();
             self.enforce_range()?;
             if self.metering {
-                if matches!(wake, Some(Wake::Graph)) {
-                    self.read_source()?;
-                }
-                if self.restart_monitor_if_due() {
-                    match wake {
-                        Some(Wake::Audio(generation, event))
-                            if generation == self.monitor_generation =>
-                        {
-                            self.handle_event(event)?;
-                        }
-                        Some(Wake::AudioClosed(generation))
-                            if generation == self.monitor_generation =>
-                        {
-                            self.schedule_restart();
-                        }
-                        _ => {
-                            if self.clock.stale() {
-                                self.controller.interrupt();
-                                self.clock.reset();
-                            }
-                        }
-                    }
-                    if self.last_audio.elapsed() >= Duration::from_secs(3)
-                        && self.restart_at.is_none()
-                    {
-                        self.schedule_restart();
-                    }
-                }
+                self.follow_meter(wake)?;
             }
             drop(owner);
         }
+    }
+
+    /// Wait for the next wake, or `None` once [`Self::deadline`] passed first.
+    fn next_wake(&self, wakes: &mpsc::Receiver<Wake>) -> Result<Option<Wake>, String> {
+        let Some(deadline) = self.deadline() else {
+            return Ok(Some(wakes.recv().map_err(|_| "wake-up channel closed")?));
+        };
+        match wakes.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(wake) => Ok(Some(wake)),
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err("wake-up channel closed".into()),
+        }
+    }
+
+    /// Act on what the graph and the current monitor reported while metering,
+    /// and restart a monitor that went quiet.
+    fn follow_meter(&mut self, wake: Option<Wake>) -> Result<(), String> {
+        if matches!(wake, Some(Wake::Graph)) {
+            self.read_source()?;
+        }
+        if !self.restart_monitor_if_due() {
+            return Ok(());
+        }
+        match wake {
+            Some(Wake::Audio(generation, event)) if generation == self.monitor_generation => {
+                self.handle_event(event)?;
+            }
+            Some(Wake::AudioClosed(generation)) if generation == self.monitor_generation => {
+                self.schedule_restart();
+            }
+            _ => {
+                if self.clock.stale() {
+                    self.controller.interrupt();
+                    self.clock.reset();
+                }
+            }
+        }
+        if self.last_audio.elapsed() >= Duration::from_secs(3) && self.restart_at.is_none() {
+            self.schedule_restart();
+        }
+        Ok(())
     }
 
     /// When the loop must wake even if nothing arrives: a calibration that may
@@ -627,14 +639,17 @@ impl Daemon<'_> {
     }
 
     fn on_frame(&mut self, frame: &SpectrumFrame) -> Result<(), String> {
-        let Some((dt, discontinuity)) = self.clock.take(frame, self.hop_s, Instant::now()) else {
+        let Some((dt, discontinuity)) =
+            self.clock
+                .take(frame, hop_seconds(&self.config), Instant::now())
+        else {
             return Ok(());
         };
         self.last_audio = Instant::now();
         if discontinuity {
             self.controller.interrupt();
         }
-        let tilt = tilt_db(frame, &self.analyzer);
+        let tilt = tilt_db(frame, &self.config.analyzer);
         let level_at_unity = f64::from(frame.peak_db) - self.controller.applied_db();
         // A missing spectrum cannot satisfy an existing profile. This remains a
         // heuristic, not speaker identification.
@@ -704,6 +719,25 @@ impl Daemon<'_> {
     }
 }
 
+/// A controller held inside the calibrated `(low, high)` window, starting at
+/// `volume`.
+fn window_controller(
+    settings: &AppSettings,
+    volume: f32,
+    (low, high): (f32, f32),
+    metering_filtered: bool,
+) -> Result<SourceController, String> {
+    let mut controller = SourceController::new(
+        volume,
+        f64::from(CALIBRATION_TARGET_DBFS),
+        noise_ceiling(settings, metering_filtered),
+    )?;
+    if !controller.set_window(low, high) {
+        return Err("range contains no writable nonzero volume".into());
+    }
+    Ok(controller)
+}
+
 fn drive(
     watch: &crate::services::pipewire::SourceWatch,
     wake: &mpsc::Sender<Wake>,
@@ -713,7 +747,7 @@ fn drive(
         .actuated()
         .ok_or("no unambiguous real default microphone")?;
     let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
-    let Some((low, high)) = calibration_for(&settings, &source.node_name).and_then(|d| d.window())
+    let Some(window) = calibration_for(&settings, &source.node_name).and_then(|d| d.window())
     else {
         return Ok(());
     };
@@ -722,22 +756,8 @@ fn drive(
         .ok_or("no unambiguous microphone meter")?;
     let metering_filtered = crate::services::mirror::voice_graph_on(&source.node_name);
     let (volume, muted) = session::read_owned(&source, watch)?;
-    let mut controller = SourceController::new(
-        volume,
-        f64::from(CALIBRATION_TARGET_DBFS),
-        noise_ceiling(&settings, metering_filtered),
-    )?;
-    if !controller.set_window(low, high) {
-        return Err("range contains no writable nonzero volume".into());
-    }
-    let config = agc_monitor_config(
-        meter
-            .object_serial
-            .clone()
-            .ok_or("meter serial unavailable")?,
-    );
-    let analyzer = config.analyzer.clone();
-    let hop_s = config.hop_size as f64 / f64::from(config.analyzer.sample_rate);
+    let controller = window_controller(&settings, volume, window, metering_filtered)?;
+    let config = agc_monitor_config(&meter)?;
     let voice_profile = calibration_for(&settings, &source.node_name)
         .and_then(|d| d.voice_profile(metering_filtered));
     let monitor = AudioMonitor::start(config.clone());
@@ -747,14 +767,12 @@ fn drive(
         watch,
         source: &source,
         meter: &meter,
-        analyzer,
         config,
         monitor,
         monitor_generation: 0,
         wake: wake.clone(),
         controller,
         clock: session::FrameClock::default(),
-        hop_s,
         metering_filtered,
         voice_profile,
         muted,
@@ -797,7 +815,7 @@ mod tests {
     /// finished: a webcam left at 30% whose voice arrives at -45 dBFS when the
     /// volume is at 100%. Nothing short of the top is enough for it.
     #[test]
-    fn a_pass_carries_a_weak_microphone_to_the_top_while_somebody_talks() {
+    fn pass_lifts_weak_microphone_while_talking() {
         const DT: f64 = 0.05;
         let base_db = control::wpctl_to_db(0.3);
         let mut policy = GainPolicy::new(None, pass_config(base_db, None)).unwrap();

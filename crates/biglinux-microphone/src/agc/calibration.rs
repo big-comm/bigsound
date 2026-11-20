@@ -63,7 +63,7 @@ impl<'a> Pass<'a> {
         entry_volume: f32,
     ) -> (Self, AudioMonitor) {
         let analyzer = config.analyzer.clone();
-        let hop_s = config.hop_size as f64 / f64::from(config.analyzer.sample_rate);
+        let hop_s = hop_seconds(&config);
         let monitor = AudioMonitor::start(config);
         let started = Instant::now();
         let pass = Pass {
@@ -344,12 +344,7 @@ pub fn calibrate_held(
         noise_ceiling(&settings, metered_filtered),
     )?;
     let base_db = controller.applied_db();
-    let config = agc_monitor_config(
-        meter
-            .object_serial
-            .clone()
-            .ok_or("meter serial unavailable")?,
-    );
+    let config = agc_monitor_config(&meter)?;
     let (mut pass, monitor) = Pass::start(
         &watch,
         &source,
