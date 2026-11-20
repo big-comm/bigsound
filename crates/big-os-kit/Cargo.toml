@@ -27,9 +27,6 @@ libc = "0.2"
 
 [features]
 default = []
-# Compatibility feature for consumers that explicitly opt into shared HTTP
-# policy. The backend uses the system curl binary and adds no Rust HTTP/TLS dep.
-http-client = []
 # Compatibility feature for capture-capable filtering. The backend uses the
 # system v4l2-ctl command and adds no Rust V4L2/bindgen dep.
 webcam-v4l2 = []
