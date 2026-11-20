@@ -613,7 +613,8 @@ def microphone_chain(gui, work):
     wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app')
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
-    click(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
+    scroll_to(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
+    click(topmost('Mais filtros', 'label'))
     wait_for(lambda: accessible('Compressor', 'switch'), 'the compressor in the further filters')
     captures = [shot('microphone-chain-follows')]
 
@@ -826,6 +827,8 @@ def start_test_microphone(gui):
     text = ' '.join(f'{key} = {json.dumps(value)}' for key, value in props.items())
     run(['pw-cli', 'create-node', 'adapter', '{ ' + text + ' object.linger = true }'])
     wait_for(lambda: TONE in run(['pactl', 'list', 'short', 'sources']), 'the tone source')
+    # WirePlumber restores the volume an earlier source of this name had.
+    run(['pactl', 'set-source-volume', TONE, '100%'])
     return gui.session.start(['pw-cat', '--record', '--raw', '--target', TONE,
                               '-P', '{ application.name = "Gravador de teste" }', '/dev/null'], 'tone-recorder')
 
@@ -856,7 +859,7 @@ def speak_tab_order():
         wait_for(lambda: accessible('Falar por', 'label'), 'the list of microphones')
         keys.press('Escape')
         wait_for(lambda: accessible('Falar por', 'label') is None, 'the list closed')
-        reached = [name for _, name in focused_controls(keys, 18)]
+        reached = [name for _, name in focused_controls(keys, 13)]
     print(f'ok - Tab reached on Falar: {reached}', flush=True)
     order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Silenciar Microfone interno',
              'Volume de Microfone interno', 'Ajustar volume para minha voz', 'Ouvir Microfone interno',
@@ -1851,8 +1854,7 @@ def open_row(name):
     """Open the subpage of the row `name`: a row offers a screen reader no
     action, so the pointer opens it, once the page scrolls it into view."""
     row = wait_for(lambda: accessible(name, 'list item'), name)
-    if any(bar.get_value_iface().get_maximum_value() > 0 for bar in accessibles('', 'scroll bar')):
-        scroll_to(row)
+    scroll_to(row)
     click(row)
 
 
@@ -2191,8 +2193,11 @@ def loaded_graph(gui):
 
 def scroll_to(node):
     """Scroll the page so `node` sits near its top: GTK answers no AT-SPI
-    ScrollTo, but a page's scroll bar takes a value."""
-    bar = next(n for n in accessibles('', 'scroll bar') if n.get_value_iface().get_maximum_value() > 0)
+    ScrollTo, but a page's scroll bar takes a value. A page that fits has
+    nothing to scroll."""
+    bar = next((n for n in accessibles('', 'scroll bar') if n.get_value_iface().get_maximum_value() > 0), None)
+    if bar is None:
+        return
     value = bar.get_value_iface()
     target = value.get_current_value() + node.get_extents(Atspi.CoordType.WINDOW).y - 120
     value.set_current_value(min(max(target, 0), value.get_maximum_value()))
