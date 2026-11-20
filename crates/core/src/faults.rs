@@ -103,7 +103,7 @@ pub fn modules(labels: &[String]) -> Vec<String> {
 }
 
 /// A part of the microphone's chain whose plugin writes fault files: not
-/// one of BigSound's own modules.
+/// one of the modules of an output's chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     /// DFN3 or DPDFNet.
@@ -112,6 +112,8 @@ pub enum Part {
     MicrophoneLimiter,
     /// GTCRN, which module-echo-cancel loads.
     EchoCanceller,
+    /// BigDeEsser, which only the microphone's chain holds.
+    DeEsser,
 }
 
 impl Part {
@@ -122,6 +124,7 @@ impl Part {
             "deepfilternet3rsmono" | "dpdfnetnative48hr" => Some(Self::NoiseFilter),
             "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
             "spaaecgtcrn" => Some(Self::EchoCanceller),
+            "bigdeesser" => Some(Self::DeEsser),
             _ => None,
         }
     }
@@ -132,6 +135,7 @@ impl Part {
             Self::NoiseFilter => "the noise filter",
             Self::MicrophoneLimiter => "the microphone limiter",
             Self::EchoCanceller => "the echo canceller",
+            Self::DeEsser => "the de-esser",
         }
     }
 }
@@ -234,6 +238,7 @@ mod tests {
             Part::of("biglinux_lookahead_limiter_mono"),
             Some(Part::MicrophoneLimiter)
         );
+        assert_eq!(Part::of("big_deesser"), Some(Part::DeEsser));
         assert!(describe("big_loud").starts_with("fault: big_loud failed"));
         assert_eq!(Part::of("big_loud"), None);
     }

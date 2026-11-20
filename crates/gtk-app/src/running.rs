@@ -102,6 +102,11 @@ pub fn modules_failure(modules: &[String]) -> String {
                 "The echo canceller failed: the microphone records without echo cancelling.",
             );
         }
+        Some(Part::DeEsser) => {
+            return tr(
+                "The de-esser failed: the microphone records without softening its S sounds.",
+            );
+        }
         None => {}
     }
     match module.as_str() {
@@ -137,6 +142,7 @@ fn module_name(label: &str) -> String {
         Some(Part::NoiseFilter) => return tr("Noise filter"),
         Some(Part::MicrophoneLimiter) => return tr("Microphone limiter"),
         Some(Part::EchoCanceller) => return tr("Echo canceller"),
+        Some(Part::DeEsser) => return tr("De-esser"),
         None => {}
     }
     match faults::module(label).as_str() {
