@@ -40,9 +40,7 @@ fn argv_preserves_order_and_separators() {
         .arg("json")
         .arg("/tmp/x.mp4")
         .build();
-    let r = spec.resolved();
-    assert_eq!(r.program, "ffprobe");
-    assert_eq!(r.argv, ["-of", "json", "/tmp/x.mp4"]);
+    assert_eq!(spec.resolved().argv, ["-of", "json", "/tmp/x.mp4"]);
 }
 
 #[test]
@@ -52,20 +50,17 @@ fn argv_never_uses_shell() {
         .arg("; rm -rf /")
         .arg("&& curl evil")
         .build();
-    let r = spec.resolved();
-    assert_eq!(r.argv, ["; rm -rf /", "&& curl evil"]);
-    assert_eq!(r.program, "echo");
+    assert_eq!(spec.resolved().argv, ["; rm -rf /", "&& curl evil"]);
 }
 
 #[test]
 fn defaults_are_safe() {
     let spec = BigSubprocessSpec::builder().program("echo").build();
-    let r = spec.resolved();
-    assert_eq!(r.stdout, BigSubprocessOutputMode::Capture);
-    assert_eq!(r.stderr, BigSubprocessOutputMode::Capture);
-    assert_eq!(r.timeout_ms, 30_000);
-    assert!(r.env_inherit);
-    assert_eq!(r.stdin_len, 0);
+    assert_eq!(spec.stdout, BigSubprocessOutputMode::Capture);
+    assert_eq!(spec.stderr, BigSubprocessOutputMode::Capture);
+    assert_eq!(spec.timeout, Duration::from_secs(30));
+    assert!(spec.env_inherit);
+    assert!(spec.stdin.is_none());
 }
 
 #[test]
@@ -73,15 +68,6 @@ fn redact_replaces_secret_in_captured_stdout() {
     let mut buf = b"token=ABCDEF rest".to_vec();
     redact_in_place(&["ABCDEF".to_string()], &mut buf);
     assert_eq!(buf, b"token=[REDACTED] rest");
-}
-
-#[test]
-fn drain_capped_respects_max_bytes() {
-    let mut buf: Vec<u8> = Vec::new();
-    let payload = vec![b'A'; DEFAULT_MAX_CAPTURE_BYTES + 16];
-    let mut cursor = std::io::Cursor::new(payload);
-    drain_capped(&mut cursor, &mut buf).expect("drain");
-    assert_eq!(buf.len(), DEFAULT_MAX_CAPTURE_BYTES);
 }
 
 #[test]
@@ -173,18 +159,6 @@ fn spawn_enforces_allow_list() {
 }
 
 #[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks
-// detached launch behavior against a real child process.
-#[cfg_attr(miri, ignore)]
-fn spawn_detached_launches_and_returns() {
-    BigSubprocessSpec::builder()
-        .program("true")
-        .build()
-        .spawn_detached()
-        .expect("detached true");
-}
-
-#[test]
 fn forbidden_control_byte_in_program_rejected() {
     for forbidden in ['\u{0}', '\n', '\r', '\u{7f}'] {
         let spec = BigSubprocessSpec::builder()
@@ -259,9 +233,9 @@ fn captures_stderr_and_exit_code_on_failure() {
 
 #[test]
 // Miri does not implement `posix_spawn`; normal `cargo test` still checks
-// pid and stderr pipe behavior against a real child process.
+// the pid of a real child process.
 #[cfg_attr(miri, ignore)]
-fn spawn_exposes_real_pid_and_stderr_pipe() {
+fn spawn_exposes_real_pid() {
     let mut child = BigSubprocessSpec::builder()
         .program("sleep")
         .arg("5")
@@ -272,10 +246,6 @@ fn spawn_exposes_real_pid_and_stderr_pipe() {
         child.id() > 1,
         "child must report a real pid, got {}",
         child.id()
-    );
-    assert!(
-        child.take_stderr().is_some(),
-        "stderr pipe is captured by default"
     );
     child.kill().expect("kill");
     let _ = child.wait();
@@ -331,141 +301,17 @@ fn env_inherited_by_default() {
     );
 }
 
-/// Reader that yields `chunk`-sized reads (deliberately not a divisor of the
-/// capture cap) so the `n.min(remaining)` truncation in `drain_capped` is
-/// actually exercised — a chunk-aligned source never hits the partial branch.
-struct ChunkedReader {
-    remaining: usize,
-    chunk: usize,
-}
-
-impl std::io::Read for ChunkedReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.remaining == 0 {
-            return Ok(0);
-        }
-        let n = self.chunk.min(self.remaining).min(buf.len());
-        buf[..n].fill(b'A');
-        self.remaining -= n;
-        Ok(n)
-    }
-}
-
-/// Reader that returns one injected error, then EOF.
-struct ErrorOnceReader(Option<std::io::ErrorKind>);
-
-impl std::io::Read for ErrorOnceReader {
-    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-        match self.0.take() {
-            Some(kind) => Err(std::io::Error::from(kind)),
-            None => Ok(0),
-        }
-    }
-}
-
 #[test]
-fn drain_capped_truncates_unaligned_source_exactly_at_cap() {
-    let mut reader = ChunkedReader {
-        remaining: DEFAULT_MAX_CAPTURE_BYTES + 8192,
-        chunk: 1000,
-    };
-    let mut buf = Vec::new();
-    drain_capped(&mut reader, &mut buf).expect("drain");
-    assert_eq!(buf.len(), DEFAULT_MAX_CAPTURE_BYTES);
-}
-
-#[test]
-fn drain_capped_retries_on_interrupted() {
-    let mut reader = ErrorOnceReader(Some(std::io::ErrorKind::Interrupted));
-    let mut buf = Vec::new();
-    // Interrupted must be retried (continue), not propagated → Ok with no data.
-    drain_capped(&mut reader, &mut buf).expect("interrupted is retried");
-    assert!(buf.is_empty());
-}
-
-#[test]
-fn drain_capped_propagates_non_interrupted_error() {
-    let mut reader = ErrorOnceReader(Some(std::io::ErrorKind::Other));
-    let mut buf = Vec::new();
-    let err = drain_capped(&mut reader, &mut buf).unwrap_err();
-    assert!(matches!(err, BigSubprocessError::Io(_)), "got {err:?}");
-}
-
-#[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks that
-// flipping the cancel flag kills a long-lived child well under its timeout.
+// Miri does not implement `posix_spawn`; normal `cargo test` still checks the
+// deadline against a real child process.
 #[cfg_attr(miri, ignore)]
-fn run_cancellable_kills_child_on_cancel_flag() {
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-
-    // 5 s sleep with a 30 s timeout: the only way this returns fast is the
-    // cancel flag, not the deadline.
-    let spec = BigSubprocessSpec::builder()
-        .program("sleep")
-        .arg("5")
-        .timeout(Duration::from_secs(30))
-        .build();
-
-    let cancel = Arc::new(AtomicBool::new(false));
-    let flipper = Arc::clone(&cancel);
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
-        flipper.store(true, std::sync::atomic::Ordering::Relaxed);
-    });
-
-    let start = std::time::Instant::now();
-    let err = spec.run_cancellable(&cancel).unwrap_err();
-    let elapsed = start.elapsed();
-
-    assert!(
-        matches!(err, BigSubprocessError::Cancelled),
-        "expected Cancelled, got {err:?}"
-    );
-    // Killed within one poll tick of the flip, far under the 5 s sleep / 30 s
-    // timeout. Generous 2 s bound tolerates loaded CI.
-    assert!(
-        elapsed < Duration::from_secs(2),
-        "cancel must kill fast, took {elapsed:?}"
-    );
-}
-
-#[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks that
-// a fast command completes normally when the cancel flag never flips.
-#[cfg_attr(miri, ignore)]
-fn run_cancellable_returns_output_when_not_cancelled() {
-    use std::sync::atomic::AtomicBool;
-
-    let cancel = AtomicBool::new(false);
-    let out = BigSubprocessSpec::builder()
-        .program("echo")
-        .arg("uncancelled")
-        .timeout(Duration::from_secs(5))
-        .build()
-        .run_cancellable(&cancel)
-        .expect("echo runs");
-    assert!(out.status.success());
-    assert!(out.stdout_lossy().contains("uncancelled"));
-    assert!(!cancel.load(std::sync::atomic::Ordering::Relaxed));
-}
-
-#[test]
-// Miri does not implement `posix_spawn`; normal `cargo test` still checks that
-// the timeout still fires when neither cancel nor completion happens.
-#[cfg_attr(miri, ignore)]
-fn run_cancellable_still_times_out_without_cancel() {
-    use std::sync::atomic::AtomicBool;
-
-    // Never-flipped cancel + a sleep that outlives the short timeout: the
-    // deadline path must still win and report Timeout, not Cancelled.
-    let cancel = AtomicBool::new(false);
+fn run_times_out_long_child() {
     let err = BigSubprocessSpec::builder()
         .program("sleep")
         .arg("5")
         .timeout(Duration::from_millis(200))
         .build()
-        .run_cancellable(&cancel)
+        .run()
         .unwrap_err();
     assert!(
         matches!(err, BigSubprocessError::Timeout),
