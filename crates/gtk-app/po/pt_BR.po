@@ -1713,3 +1713,193 @@ msgstr "Filtros dos microfones"
 
 msgid "Turns the filters of every microphone on or off, their own and echo cancellation included"
 msgstr "Liga ou desliga os filtros de todos os microfones, também os próprios e o cancelamento de eco"
+
+msgid "Latency is an estimate of processing only; it excludes your device and applications."
+msgstr "A latência é uma estimativa só do processamento; não inclui o seu dispositivo nem os programas."
+
+msgid "Noise filter quality chosen"
+msgstr "Qualidade do filtro de ruído escolhida"
+
+msgid "Noise filter quality in use"
+msgstr "Qualidade do filtro de ruído em uso"
+
+msgid "Estimated latency"
+msgstr "Latência estimada"
+
+msgid "Unknown"
+msgstr "Desconhecida"
+
+msgid "More checks"
+msgstr "Mais verificações"
+
+msgid "When the sound cuts out"
+msgstr "Quando o som falha"
+
+msgid "Watches the sound for five seconds and says what was late"
+msgstr "Observa o som por cinco segundos e diz o que atrasou"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name} está levando mais tempo do que o disponível"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name} não terminou {count} bloco de som a tempo"
+msgstr[1] "{name} não terminou {count} blocos de som a tempo"
+
+msgid "Each block of sound has {period} to be ready, and at its worst this one used {share} of that. It missed {count} block during the test, and a block that arrives late arrives as a gap."
+msgid_plural "Each block of sound has {period} to be ready, and at its worst this one used {share} of that. It missed {count} blocks during the test, and a block that arrives late arrives as a gap."
+msgstr[0] "Cada bloco de som tem {period} para ficar pronto, e no pior momento este usou {share} disso. Ele perdeu {count} bloco durante o teste, e um bloco que chega atrasado chega como uma falha."
+msgstr[1] "Cada bloco de som tem {period} para ficar pronto, e no pior momento este usou {share} disso. Ele perdeu {count} blocos durante o teste, e um bloco que chega atrasado chega como uma falha."
+
+msgid "The connection to {name} is unsteady"
+msgstr "A conexão com {name} está instável"
+
+msgid "Sound arrived late {count} time during the test. Bluetooth shares its band with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural "Sound arrived late {count} times during the test. Bluetooth shares its band with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] "O som chegou atrasado {count} vez durante o teste. O Bluetooth divide a faixa com o Wi-Fi e com fornos de micro-ondas, então a distância e as paredes mudam muito isso."
+msgstr[1] "O som chegou atrasado {count} vezes durante o teste. O Bluetooth divide a faixa com o Wi-Fi e com fornos de micro-ondas, então a distância e as paredes mudam muito isso."
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name} está entregando alguns blocos atrasados"
+
+msgid "The device missed its moment {count} time during the test. Giving it a larger head start costs a little delay and usually stops the clicks."
+msgid_plural "The device missed its moment {count} times during the test. Giving it a larger head start costs a little delay and usually stops the clicks."
+msgstr[0] "O dispositivo perdeu a vez {count} vez durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
+msgstr[1] "O dispositivo perdeu a vez {count} vezes durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
+
+msgid "Nothing was interrupted while we watched"
+msgstr "Nada foi interrompido enquanto observávamos"
+
+msgid "But this computer's sound chip is allowed to power down after {seconds} seconds of quiet, and waking it up costs the start of the next sound. That fits clicks you hear when something begins, and not clicks in the middle."
+msgstr "Mas o chip de som deste computador pode desligar depois de {seconds} segundos de silêncio, e acordá-lo custa o começo do próximo som. Isso combina com estalos ouvidos quando algo começa, não com estalos no meio."
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "O som foi interrompido, e nada aqui diz pelo quê"
+
+msgid "{count} interruption during the test, and no single program or device was behind it. That usually means the whole computer was busy: another program holding the processor, or a disk that stopped answering."
+msgid_plural "{count} interruptions during the test, and no single program or device was behind them. That usually means the whole computer was busy: another program holding the processor, or a disk that stopped answering."
+msgstr[0] "{count} interrupção durante o teste, e nenhum programa ou dispositivo sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
+msgstr[1] "{count} interrupções durante o teste, e nenhum programa ou dispositivo sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
+
+msgid "The sound played without a single interruption"
+msgstr "O som tocou sem nenhuma interrupção"
+
+msgid "Nothing was late during the test. If you hear it happen, run this again while it is happening: a few seconds of the problem is what this needs to see it."
+msgstr "Nada atrasou durante o teste. Se você ouvir a falha, rode o teste de novo enquanto ela acontece: alguns segundos do problema são o que ele precisa para vê-lo."
+
+msgid "Cycles seen"
+msgstr "Ciclos vistos"
+
+msgid "The sound service reported no timings at all during the test"
+msgstr "O serviço de som não informou nenhum tempo durante o teste"
+
+msgid "How long every program below had to be ready"
+msgstr "Quanto tempo cada programa abaixo tinha para ficar pronto"
+
+msgid "It changed while the test ran, so programs below had different amounts"
+msgstr "Mudou durante o teste, então os programas abaixo tiveram tempos diferentes"
+
+msgid "Time available for each block"
+msgstr "Tempo disponível para cada bloco"
+
+msgid "Block size at the end of the test"
+msgstr "Tamanho do bloco no fim do teste"
+
+msgid "Frames per block, and the sampling rate they are played at"
+msgstr "Quadros por bloco, e a taxa de amostragem em que tocam"
+
+msgid "Cycles the sound service itself missed"
+msgstr "Ciclos que o próprio serviço de som perdeu"
+
+msgid "Over {cycles} cycles in {seconds} seconds. Each program below has its own count."
+msgstr "Em {cycles} ciclos em {seconds} segundos. Cada programa abaixo tem a sua própria contagem."
+
+msgid "Busiest the sound got"
+msgstr "O máximo de ocupação do som"
+
+msgid "The share of the available time the whole computer's sound was using"
+msgstr "A parte do tempo disponível que todo o som do computador estava usando"
+
+msgid "Sets the pace for everything else, and was never late"
+msgstr "Dita o ritmo para todo o resto, e nunca atrasou"
+
+msgid "Was late {count} time: the device or the system, not a program"
+msgid_plural "Was late {count} times: the device or the system, not a program"
+msgstr[0] "Atrasou {count} vez: o dispositivo ou o sistema, não um programa"
+msgstr[1] "Atrasou {count} vezes: o dispositivo ou o sistema, não um programa"
+
+msgid "Carried by the pace, and always finished in time"
+msgstr "Segue o ritmo, e sempre terminou a tempo"
+
+msgid "Did not finish in time {count} time"
+msgid_plural "Did not finish in time {count} times"
+msgstr[0] "Não terminou a tempo {count} vez"
+msgstr[1] "Não terminou a tempo {count} vezes"
+
+msgid "Earlier test"
+msgstr "Teste anterior"
+
+msgid "What the test measured"
+msgstr "O que o teste mediu"
+
+msgid "Listening to the sound service…"
+msgstr "Ouvindo o serviço de som…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "Cinco segundos. Toque algo enquanto isso roda, se puder."
+
+msgid "This computer cannot report its sound timings"
+msgstr "Este computador não consegue informar os tempos do som"
+
+msgid "The sound service is not publishing them, so there is nothing to measure: {cause}."
+msgstr "O serviço de som não os publica, então não há o que medir: {cause}."
+
+msgid "Measure again"
+msgstr "Medir de novo"
+
+msgid "Nothing played during the test"
+msgstr "Nada tocou durante o teste"
+
+msgid "The sound service runs no cycles while nothing plays, so there was nothing to time. Play something and measure again."
+msgstr "O serviço de som não roda ciclos enquanto nada toca, então não havia o que cronometrar. Toque algo e meça de novo."
+
+msgid "Where the sound goes"
+msgstr "Por onde o som passa"
+
+msgid "Every path through this computer, from the program to the device"
+msgstr "Cada caminho por este computador, do programa ao dispositivo"
+
+msgid "What you hear"
+msgstr "O que você ouve"
+
+msgid "Sound travels left to right. Anything between the two ends is on the way."
+msgstr "O som vai da esquerda para a direita. O que estiver entre as duas pontas está no caminho."
+
+msgid "What is heard from you"
+msgstr "O que se ouve de você"
+
+msgid "The names the sound server uses"
+msgstr "Os nomes que o servidor de som usa"
+
+msgid "Refresh"
+msgstr "Atualizar"
+
+msgid "The sound server did not answer"
+msgstr "O servidor de som não respondeu"
+
+msgid "There is nothing to draw until it does."
+msgstr "Não há o que mostrar até ele responder."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "{count} coisa está ligada a ele"
+msgstr[1] "{count} coisas estão ligadas a ele"
+
+msgid "Nothing is listening"
+msgstr "Nada está ouvindo"
+
+msgid "Nothing is playing"
+msgstr "Nada está tocando"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Os caminhos aparecem aqui enquanto algo usa o som."

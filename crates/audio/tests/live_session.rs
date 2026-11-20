@@ -161,6 +161,7 @@ fn core_survives_pipewire_restart() {
     settings_and_monitor_writes_land(&audio, &graph, speakers);
     level_and_mute_land(&audio, speakers);
     let (_player, player) = player_pinned(&audio, speakers, hdmi);
+    health_read_and_stopped();
     let graph = player_unpinned(&audio, player, hdmi);
     extension_wires_and_points(&audio, &seen, player, speakers, hdmi);
     extension_undoes_on_leaving(&audio, player, speakers, hdmi);
@@ -573,6 +574,40 @@ fn player_pinned(audio: &AudioConnection, speakers: u32, hdmi: u32) -> (Daemon, 
     target_remembered("test_speakers");
     format_read(audio, speakers);
     (running, player)
+}
+
+/// The Profiler's timings while the player plays: cycles with a driver
+/// pacing them and the speakers among the followers, by their description,
+/// and a stop that ends a long window at once.
+fn health_read_and_stopped() {
+    let (_, signal) = bigsound_audio::stopper();
+    let health = bigsound_audio::watch_health(Duration::from_secs(1), signal)
+        .expect("the private server publishes its Profiler");
+    assert!(health.cycles > 0, "a playing graph runs cycles");
+    assert!(
+        health.nodes.iter().any(|node| node.driver)
+            && health
+                .nodes
+                .iter()
+                .any(|node| !node.driver && node.name == "Test Speakers"),
+        "a driver paces the speakers: {:?}",
+        health.nodes
+    );
+    let (stop, signal) = bigsound_audio::stopper();
+    let started = Instant::now();
+    let watching =
+        std::thread::spawn(move || bigsound_audio::watch_health(Duration::from_secs(60), signal));
+    std::thread::sleep(Duration::from_millis(200));
+    stop.stop();
+    watching
+        .join()
+        .expect("the watch does not panic")
+        .expect("a stopped watch hands back what it saw");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "stopped after {:?}",
+        started.elapsed()
+    );
 }
 
 /// A sink that plays has a format, and it is the one `pw-dump` reads from the

@@ -35,6 +35,8 @@
 //! - `classify`: who is recording, and what;
 //! - `route`: volumes and the card routes that keep them;
 //! - `format`: the sample format, channels and rate a node runs at;
+//! - `health`: the graph's timings over a few seconds, on a connection of
+//!   its own, and what was late and why;
 //! - `profile`: the jobs a card can do;
 //! - `bluetooth_codec`: the codec a Bluetooth card sends its sound in;
 //! - `pod`: the SPA pod shapes every param is written in and read from;
@@ -51,6 +53,7 @@ mod bluetooth_codec;
 mod classify;
 mod format;
 mod graph;
+mod health;
 mod meter;
 mod named_metadata;
 mod pod;
@@ -67,6 +70,10 @@ pub use format::AudioFormat;
 pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
     ProfileSwitch,
+};
+pub use health::{
+    Cause, Health, NodeHealth, StopSignal, StopWatching, cause_of, power_save, stopper,
+    watch as watch_health,
 };
 pub use meter::{CLIP_LEVEL, ClipMarks, peak_dbfs};
 pub use named_metadata::read_metadata;
