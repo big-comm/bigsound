@@ -149,7 +149,7 @@ precisa ser uma que o BigSound já guardou.
 | `bigsound headphone-correction remove [<saída>]` | Esquece a correção. |
 | `bigsound headphone-correction show` | Mostra a correção da saída em uso e o ajuste à audição, se houver. |
 
-O que o arquivo pode ter está em [A janela](janela.md#saídas-de-som-entrada-e-placas-de-som).
+O que o arquivo pode ter está em [A janela](janela.md#saídas-de-som-microfones-e-placas-de-som).
 Um arquivo recusado sai com o código 1 e a linha que o recusou.
 
 ## Destacar a voz

@@ -30,7 +30,7 @@ aberto, ou use **Tentar outro dispositivo**, que abre Trocar.
 
 Uma placa faz um trabalho de cada vez, o perfil, e o perfil decide quais
 saídas e entradas ela oferece. Quando o perfil é o motivo de não haver som,
-Saídas de som e Entrada mostram a placa em **Placas a conferir**, com a causa e um
+Saídas de som e Microfones mostram a placa em **Placas a conferir**, com a causa e um
 botão: **Ligar** numa placa desligada, ou **Usar** seguido do perfil que
 resolve, dito pelo uso ("Usar Alto-falantes e microfone"):
 
@@ -49,7 +49,7 @@ põe um perfil acima do de conversa, e **Usar** desliga o microfone dos
 fones.
 
 Um fone Bluetooth que toca música em alta fidelidade (A2DP) fica com o
-microfone desligado. Ele não aparece em Placas a conferir: Entrada o mostra
+microfone desligado. Ele não aparece em Placas a conferir: Microfones o mostra
 em **Gravar de**, embaixo das entradas, como "Microfone do …" com a linha
 "Desligado para a música tocar melhor" e o botão **Usar este microfone**,
 que põe o fone no perfil de conversa.
