@@ -16,6 +16,8 @@ pub struct Target {
     icons: [&'static str; 2],
     title: &'static str,
     subtitle: &'static str,
+    /// What the Ouvir card of Início says while Automático picks it.
+    automatic: &'static str,
     bluetooth_subtitle: Option<&'static str>,
 }
 
@@ -26,6 +28,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["laptop-symbolic", "computer-symbolic"],
         title: n("Laptop speakers"),
         subtitle: n("Stronger bass and steady volume for small speakers"),
+        automatic: n("Automatic: tuned for laptop speakers"),
         bluetooth_subtitle: None,
     },
     Target {
@@ -33,6 +36,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["audio-headphones-symbolic", "audio-headphones-symbolic"],
         title: n("Headphones"),
         subtitle: n("Sound in front of you, as from speakers"),
+        automatic: n("Automatic: tuned for headphones"),
         bluetooth_subtitle: None,
     },
     Target {
@@ -40,6 +44,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["bluetooth-symbolic", "bluetooth-active-symbolic"],
         title: n("Bluetooth speaker"),
         subtitle: n("More bass and treble, without distortion at full volume"),
+        automatic: n("Automatic: tuned for a Bluetooth speaker"),
         bluetooth_subtitle: None,
     },
     Target {
@@ -47,6 +52,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["tv-symbolic", "video-display-symbolic"],
         title: n("TV or monitor"),
         subtitle: n("Light enhancement that leaves a soundbar or receiver alone"),
+        automatic: n("Automatic: tuned for a TV or monitor"),
         bluetooth_subtitle: None,
     },
     Target {
@@ -54,6 +60,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["audio-speakers-symbolic", "audio-speakers-symbolic"],
         title: n("Speakers"),
         subtitle: n("Balanced enhancement for desktop, USB and other speakers"),
+        automatic: n("Automatic: tuned for speakers"),
         bluetooth_subtitle: None,
     },
     Target {
@@ -61,6 +68,7 @@ pub const TARGETS: [Target; 6] = [
         icons: ["media-optical-cd-audio-symbolic", "media-optical-symbolic"],
         title: n("Original sound (no adjustments)"),
         subtitle: n("BigSound leaves the sound of this device alone; no delay"),
+        automatic: n("Automatic: original sound"),
         // BigSound's configuration keeps the limiter on Bluetooth, which distorts at full
         // volume without it.
         bluetooth_subtitle: Some(n(
@@ -80,6 +88,10 @@ impl Target {
             Some(subtitle) if bluetooth => tr(subtitle),
             _ => tr(self.subtitle),
         }
+    }
+
+    pub fn automatic(&self) -> String {
+        tr(self.automatic)
     }
 
     pub fn icon(&self) -> gio::ThemedIcon {

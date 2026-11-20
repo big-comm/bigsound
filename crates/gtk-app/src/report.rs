@@ -797,11 +797,12 @@ impl Report {
 /// through `client`, with the state the window `shown`, and its graph
 /// pages draw `audio`'s reading, naming a program as `program_name` does.
 /// Closing the dialog stops a doctor or a measurement still running.
+/// `troubleshoot` opens it on "Something sounds wrong".
 pub fn open_report(
     parent: &impl IsA<gtk::Widget>,
     (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
     audio: &Weak<crate::audio::Audio>,
-    program_name: &crate::silence::ProgramName,
+    (program_name, troubleshoot): (&crate::silence::ProgramName, bool),
 ) {
     let view = View::new();
     let stutter = stutter::Stutter::new(client, audio);
@@ -867,12 +868,17 @@ pub fn open_report(
         }
     });
     report.run();
+    let (root, trouble) = (report.view.root.clone(), report.trouble.page.clone());
     dialog.connect_closed(move |_| {
         report.stop();
         report.stutter.stop();
         report.trouble.stop();
     });
     dialog.present();
+    // Under the summary, so Back leads to the rest of the report.
+    if let Some(summary) = root.visible_page().filter(|_| troubleshoot) {
+        root.replace(&[summary, trouble]);
+    }
 }
 
 #[cfg(test)]
