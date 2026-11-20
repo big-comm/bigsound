@@ -23,7 +23,9 @@
 -- params of its input ports report it (doc/dox/internals/latency.dox),
 -- plus "sync_ms" on each extra output, less what all of them would wait,
 -- within the section's max-delay. A latency or sync_ms that changes moves
--- the delays without loading the graph again.
+-- the delays without loading the graph again. PipeWire keeps a converter's
+-- graphs when WirePlumber stops: an output seen for the first time in a run
+-- loses a delay left from before.
 
 log = Log.open_topic ("s-bigsound-multi")
 
@@ -43,7 +45,7 @@ end
 local sync_graph = section:to_string ()
 local max_delay = section:parse ().nodes [1].config ["max-delay"]
 
--- sink serial → { proxy, seconds } while its converter holds the delay
+-- sink serial → { seconds } while its converter holds the delay
 local delayed = {}
 -- sink serials seen in this run, whose leftover delay graph is gone
 local seen = {}

@@ -500,7 +500,10 @@ uma falha de plugin ou a notificação dela dura, parado na espera do inotify
 e do barramento. Fora disso, só o
 systemd observa a pasta de falhas. O script do WirePlumber reage às mudanças desses metadados,
 das rotas das placas e da saída padrão; o único temporizador dele é o dos
-passos dos ganhos da HRTF, que existe só enquanto eles mudam.
+passos dos ganhos da HRTF, que existe só enquanto eles mudam. O
+`multi-output.lua` não tem temporizador: reage aos links, nós e portas que
+aparecem e somem, à saída padrão e aos parâmetros das portas das saídas que
+tocam juntas.
 
 A janela acompanha, no grafo que a sua conexão do `bigsound-audio` já lê,
 `revision` em `bigsound-devices`, `listening` e `device-caps` nos metadados
