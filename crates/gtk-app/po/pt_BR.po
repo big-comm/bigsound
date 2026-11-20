@@ -1670,3 +1670,40 @@ msgstr "Personalizado usa as faixas do equalizador em Mais filtros"
 
 msgid "Podcast"
 msgstr "Podcast"
+
+msgid "Echo cancellation"
+msgstr "Cancelamento de eco"
+
+msgid "Always"
+msgstr "Sempre"
+
+msgid "Checking"
+msgstr "Verificando"
+
+msgid "Running: the microphone can hear the speakers"
+msgstr "Funcionando: o microfone pode ouvir os alto-falantes"
+
+msgid "Running now"
+msgstr "Funcionando agora"
+
+msgid "Off with headphones"
+msgstr "Desligado com fones"
+
+msgid "Not running: no microphone in use"
+msgstr "Parado: nenhum microfone em uso"
+
+msgid "Failed: try again on Sound quality"
+msgstr "Falhou: tente de novo em Qualidade do som"
+
+msgid "Could not start"
+msgstr "Não conseguiu iniciar"
+
+msgid "Not running"
+msgstr "Parado"
+
+msgid "Off while the microphone filters are off"
+msgstr "Desligado enquanto os filtros dos microfones estão desligados"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "Desligado"

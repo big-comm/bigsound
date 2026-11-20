@@ -1,12 +1,14 @@
 //! Entrada's "Filtros de todos os microfones": the microphone app's
 //! filters, which every microphone without filters of its own follows,
-//! with ready-made sounds of the voice, and how many microphones follow
-//! them now.
+//! with ready-made sounds of the voice, echo cancellation, and how many
+//! microphones follow them now.
 use super::chain::Chain;
 use crate::client::{send, Client, Command};
+use crate::controls::titled_row;
 use crate::tr;
+use bigsound_core::metadata::Hosted;
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
+    ChainView, Owner, SharedView, ECHO, ECHO_MODES, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -24,6 +26,9 @@ const CUSTOM: &str = "custom";
 pub(super) struct EveryMicrophone {
     pub(super) group: adw::PreferencesGroup,
     sound: adw::ToggleGroup,
+    echo: adw::ToggleGroup,
+    /// What the echo canceller does now, under its modes.
+    outcome: gtk::Label,
     chain: Rc<Chain>,
     updating: Cell<bool>,
     client: Weak<Client>,
@@ -41,6 +46,43 @@ fn choice_row(title: &str, group: &adw::ToggleGroup) -> adw::ActionRow {
         .update_property(&[gtk::accessible::Property::Label(title)]);
     row.add_suffix(group);
     row
+}
+
+/// Echo cancellation's row: its title and `modes` on one line, and under
+/// them the label of what the canceller does, where a long note cannot
+/// squeeze the modes.
+fn outcome_row(modes: &adw::ToggleGroup) -> (adw::PreferencesRow, gtk::Label) {
+    let title = tr("Echo cancellation");
+    modes.set_valign(gtk::Align::Center);
+    modes
+        .upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label(&title)]);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    line.append(
+        &gtk::Label::builder()
+            .label(&title)
+            .xalign(0.0)
+            .wrap(true)
+            .hexpand(true)
+            .build(),
+    );
+    line.append(modes);
+    let outcome = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(8)
+        .margin_bottom(8)
+        .build();
+    body.append(&line);
+    body.append(&outcome);
+    (titled_row(&title, &body), outcome)
 }
 
 /// A toggle group of `toggles`, each its name and label.
@@ -67,7 +109,14 @@ impl EveryMicrophone {
             custom.set_tooltip(&tr("Custom plays the equalizer bands of More filters"));
         }
         let sound_row = choice_row(&tr("Voice sound"), &sound);
-        let chain = Chain::of_every(client, &[sound_row.upcast()]);
+        let [automatic, always, off] = ECHO_MODES;
+        let echo = toggle_group([
+            (automatic, tr("Automatic")),
+            (always, tr("Always")),
+            (off, gettextrs::pgettext("echo cancellation", "Off")),
+        ]);
+        let (echo_row, outcome) = outcome_row(&echo);
+        let chain = Chain::of_every(client, &[sound_row.upcast(), echo_row.upcast()]);
         for row in &chain.rows {
             group.add(row);
         }
@@ -75,6 +124,8 @@ impl EveryMicrophone {
         let shared = Rc::new(EveryMicrophone {
             group,
             sound,
+            echo,
+            outcome,
             chain,
             updating: Cell::new(false),
             client: client.clone(),
@@ -83,13 +134,19 @@ impl EveryMicrophone {
         shared
     }
 
-    /// What the sound of the voice writes.
+    /// What the sound of the voice and echo cancellation write.
     fn connect(self: &Rc<Self>) {
         let shared = Rc::downgrade(self);
         self.sound.connect_active_name_notify(move |sound| {
             if let (Some(shared), Some(name)) = (shared.upgrade(), sound.active_name()) {
                 let sets = sound_sets(&name, shared.chain.gains());
                 shared.write(sound, sets);
+            }
+        });
+        let shared = Rc::downgrade(self);
+        self.echo.connect_active_name_notify(move |echo| {
+            if let (Some(shared), Some(mode)) = (shared.upgrade(), echo.active_name()) {
+                shared.write(echo, vec![(ECHO, mode.to_string())]);
             }
         });
     }
@@ -100,18 +157,30 @@ impl EveryMicrophone {
         }
     }
 
-    /// Show the app's filters and who follows them, as `state` tells.
+    /// Show the app's filters, who follows them and what the echo
+    /// canceller does, as `state` tells.
     pub(super) fn show(&self, state: &State) {
         self.group.set_description(Some(&description(state)));
         let shared = state.shared.as_ref();
         self.chain.show_view(shared.map(|shared| &shared.chain));
-        self.sound.set_sensitive(shared.is_some());
+        for widget in [
+            self.sound.upcast_ref::<gtk::Widget>(),
+            self.echo.upcast_ref(),
+        ] {
+            widget.set_sensitive(shared.is_some());
+        }
         let Some(shared) = shared else {
             return;
         };
         self.updating.set(true);
         self.sound.set_active_name(Some(voice_sound(&shared.chain)));
+        self.echo.set_active_name(Some(&shared.echo));
         self.updating.set(false);
+        let note = canceller_note(shared, state.canceller.as_ref());
+        self.outcome.set_text(&note);
+        self.echo
+            .upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Description(&note)]);
     }
 }
 
@@ -140,6 +209,26 @@ fn sound_sets(name: &str, gains: String) -> Vec<(&'static str, String)> {
             (EQUALIZER, "on".to_owned()),
         ],
         _ => vec![(EQUALIZER_BANDS, gains), (EQUALIZER, "on".to_owned())],
+    }
+}
+
+/// What the echo canceller does now, as `processing.lua` tells in
+/// `told`, for the settings `shared`.
+fn canceller_note(shared: &SharedView, told: Option<&Hosted>) -> String {
+    if !shared.mic {
+        return tr("Off while the microphone filters are off");
+    }
+    let Some(told) = told else {
+        return tr("Checking");
+    };
+    match (told.loaded, told.reason.as_str()) {
+        (true, "speakers") => tr("Running: the microphone can hear the speakers"),
+        (true, _) => tr("Running now"),
+        (false, "headphones") => tr("Off with headphones"),
+        (false, "no-microphone") => tr("Not running: no microphone in use"),
+        (false, "fault") => tr("Failed: try again on Sound quality"),
+        (false, "failed") => tr("Could not start"),
+        (false, _) => tr("Not running"),
     }
 }
 
@@ -281,6 +370,46 @@ mod tests {
         assert_eq!(
             sound_sets(CUSTOM, "1,2".into())[0],
             (EQUALIZER_BANDS, "1,2".to_owned())
+        );
+    }
+
+    /// Oracle: the reasons `processing.lua` gives in `canceller`, each with
+    /// the owner's words for it.
+    #[test]
+    fn canceller_note_says_the_outcome() {
+        let on = SharedView {
+            mic: true,
+            ..SharedView::default()
+        };
+        let told = |loaded, reason: &str| Hosted {
+            loaded,
+            reason: reason.into(),
+            fault: None,
+        };
+        let rows = [
+            (true, "on", "Running now"),
+            (
+                true,
+                "speakers",
+                "Running: the microphone can hear the speakers",
+            ),
+            (false, "headphones", "Off with headphones"),
+            (false, "off", "Not running"),
+            (false, "no-microphone", "Not running: no microphone in use"),
+            (false, "fault", "Failed: try again on Sound quality"),
+            (false, "failed", "Could not start"),
+        ];
+        for (loaded, reason, said) in rows {
+            assert_eq!(
+                canceller_note(&on, Some(&told(loaded, reason))),
+                said,
+                "{reason}"
+            );
+        }
+        assert_eq!(canceller_note(&on, None), "Checking");
+        assert_eq!(
+            canceller_note(&SharedView::default(), Some(&told(true, "on"))),
+            "Off while the microphone filters are off"
         );
     }
 }

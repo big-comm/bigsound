@@ -496,7 +496,7 @@ pub fn slider_row(
 /// A row of `child` that a screen reader reads as `title`. AdwPreferencesRow
 /// (libadwaita 1.10) keeps its title for search and names nothing after it,
 /// so the row would be read as an empty list item.
-fn titled_row(title: &str, child: &impl IsA<gtk::Widget>) -> adw::PreferencesRow {
+pub(crate) fn titled_row(title: &str, child: &impl IsA<gtk::Widget>) -> adw::PreferencesRow {
     let row = adw::PreferencesRow::builder()
         .title(title)
         .activatable(false)

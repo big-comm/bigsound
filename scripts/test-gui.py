@@ -645,9 +645,17 @@ def every_microphone_filters(gui, work):
     switch and a slider there reach the app's settings.json (oracle: the
     file), the slider's drag the shared capture entry of bigsound-devices
     first; Podcast and Natural set the equalizer as the microphone app
-    does; Tab reaches each control. Returns the captures."""
+    does; the echo cancellation row reads what processing.lua tells of the
+    canceller; Tab reaches each control. Returns the captures."""
     session, view, shot = gui.session, gui.view, gui.shot
     settings = work / 'config/biglinux-microphone/settings.json'
+    # The owner's words for what processing.lua tells of the canceller.
+    outcomes = {(True, 'on'): 'Funcionando agora',
+                (True, 'speakers'): 'Funcionando: o microfone pode ouvir os alto-falantes',
+                (False, 'off'): 'Parado', (False, 'headphones'): 'Desligado com fones',
+                (False, 'no-microphone'): 'Parado: nenhum microfone em uso',
+                (False, 'fault'): 'Falhou: tente de novo em Qualidade do som',
+                (False, 'failed'): 'Não conseguiu iniciar'}
 
     def saved(*path):
         value = json.loads(settings.read_text()) if settings.exists() else {}
@@ -658,6 +666,11 @@ def every_microphone_filters(gui, work):
     def every():
         value = session.metadata('bigsound-devices').get('capture')
         return json.loads(value) if isinstance(value, str) else value
+
+    def canceller_said():
+        told = session.metadata().get('canceller') or {}
+        said = outcomes[(told.get('loaded'), told.get('reason'))]
+        return said if accessible(said, 'label') else None
 
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
     wait_for(lambda: any(key.startswith(SOURCE) for key in session.metadata().get('capturing') or {}),
@@ -688,7 +701,8 @@ def every_microphone_filters(gui, work):
                     ('slider', 'Intensidade do compressor'), ('switch', 'Equalizador'),
                     ('slider', 'Equalizador, 1 kHz')]:
         assert control in reached, (control, reached)
-    for group in (('Econômica', 'Máxima'), ('Natural', 'Podcast', 'Personalizado')):
+    for group in (('Econômica', 'Máxima'), ('Natural', 'Podcast', 'Personalizado'),
+                  ('Automático', 'Sempre', 'Desligado')):
         assert any(name in group for _, name in reached), (group, reached)
     scroll_to(heading)
     slider = wait_for(lambda: accessible('Intensidade', 'slider'), 'the noise filter intensity')
@@ -702,6 +716,17 @@ def every_microphone_filters(gui, work):
              'Podcast in the settings')
     # The engine's podcast curve gives the 2 kHz band 10 dB.
     wait_for(lambda: every()['params']['eq7:Gain'] == 10, 'the podcast curve in the shared entry')
+    scroll_to(accessible('Podcast', 'radio button'))
+    press('Desligado', 'radio button')
+    wait_for(lambda: saved('echo_cancel', 'mode') == 'off', 'echo cancellation off in the settings')
+    wait_for(lambda: canceller_said() == 'Parado', 'the canceller stopped, as the row says')
+    press('Automático', 'radio button')
+    wait_for(lambda: saved('echo_cancel', 'mode') == 'auto', 'automatic echo cancellation in the settings')
+    # Automatic never tells `off` while the filters are on: it judges the output.
+    wait_for(lambda: (session.metadata().get('canceller') or {}).get('reason') not in (None, 'off'),
+             'the canceller judged for automatic')
+    said = wait_for(canceller_said, 'the row reading what the canceller does')
+    print(f'ok - echo cancellation Automático reads {said!r} for {session.metadata().get("canceller")}', flush=True)
     captures = [shot('every-microphone-filters')]
     press('Natural', 'radio button')
     wait_for(lambda: (saved('equalizer', 'preset'), saved('equalizer', 'enabled')) == ('flat', False),

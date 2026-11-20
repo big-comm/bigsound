@@ -485,6 +485,7 @@ impl Devices {
                 state.chains_error.clone(),
                 state.shared.clone(),
                 state.shared_error.clone(),
+                state.canceller.clone(),
             )
         };
         if shown(&self.state.borrow()) == shown(state) {
