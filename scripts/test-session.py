@@ -957,6 +957,10 @@ def check_switch(s):
     print('Switch: off and on go through the enabled key of bigsound-devices and the graphs follow it')
 
 
+# processing.lua's LEGACY_GRAPH_KEY.
+LEGACY_CHAIN_GRAPH = 'audioconvert.filter-graph.100'
+
+
 def stale_graph(slot):
     """A graph at half the gain in `slot` that WirePlumber did not load, as
     pw-cli takes a Props object."""
@@ -988,9 +992,29 @@ def check_restart_while_off(s):
     s.stop_wireplumber()
     s.start_wireplumber()
     assert s.plays_unchanged('restart-stale-out'), 'that graph is taken out once WirePlumber is back'
+
+    def impulses(name):
+        left, right = s.capture_impulses(name)
+        return [x for x in left + right if x != 0.0]
+    for slot in (LEGACY_CHAIN_GRAPH, routing.CHAIN_GRAPH):
+        s.run('pw-cli', 'set-param', str(s.node(PIPE)), 'Props', stale_graph(slot))
+    assert impulses('legacy-in') == [.0625, .0625], 'both half-gain graphs play'
+    s.stop_wireplumber()
+    s.start_wireplumber()
+    wait_for(lambda: impulses('legacy-kept') == [.125, .125], 'the graph at the current slot taken out')
+    assert impulses('legacy-still') == [.125, .125], 'a run after one that saved its slot keeps the legacy one'
+    s.stop_wireplumber()
+    pipewire_state = s.tmp / 'state/wireplumber/bigsound-pipewire'
+    lines = pipewire_state.read_text().splitlines(keepends=True)
+    assert any(line.startswith('graph=') and routing.CHAIN_GRAPH in line for line in lines), lines
+    # As an earlier release leaves it: the cookie alone.
+    pipewire_state.write_text(''.join(line for line in lines if not line.startswith('graph=')))
+    s.start_wireplumber()
+    wait_for(lambda: s.plays_unchanged('legacy-out'), 'the legacy graph taken out after an earlier release ran')
     s.cli('enable')
     wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'processing on again')
-    print('WirePlumber restart with processing off: the pipe device keeps no graph from before')
+    print('WirePlumber restart with processing off: the pipe device keeps no graph from before, and loses one '
+          'at the legacy slot once after a release that loaded there')
 
 
 def check_profiles(s):
