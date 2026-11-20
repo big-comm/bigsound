@@ -100,7 +100,7 @@ ou a linha `microphone` com o plugin, e a janela mostra **Módulo falhou**
 numa faixa que diz qual módulo, com **Tentar de novo**.
 
 Com a janela fechada, a área de trabalho mostra a notificação
-**Qualidade do som**: "Um módulo falhou em um dispositivo: o som dele toca
+**Ouvir**: "Um módulo falhou em um dispositivo: o som dele toca
 sem parte do processamento." Ela vem uma vez por módulo que falha e não se
 repete enquanto a falha continua. Um clique nela abre a janela, e o botão
 **Tentar de novo** apaga as marcas como o da janela. Ela fica enquanto a

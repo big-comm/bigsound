@@ -55,7 +55,7 @@ impl Running {
 }
 
 /// What keeps part of the processing from running, as the banner of
-/// Qualidade do som and Início's state say it.
+/// Ouvir and Início's state say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
     /// WirePlumber does not run BigSound's configuration.

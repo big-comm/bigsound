@@ -44,7 +44,7 @@ const SERVER_PATH: &str = "/org/freedesktop/Notifications";
 /// The window's gettext domain, whose catalog holds the two texts below.
 const TEXT_DOMAIN: &str = "bigsound";
 /// The notification's summary: the window's page that shows the failure.
-const SUMMARY: &str = "Sound quality";
+const SUMMARY: &str = "Listen";
 /// The label of its action that removes the marks: the window's button
 /// that does the same.
 const TRY_AGAIN: &str = "Try again";
