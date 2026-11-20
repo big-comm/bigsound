@@ -1474,18 +1474,136 @@ def start_app(gui, source, work):
     wait_for(lambda: 'listening' in session.metadata(), 'BigSound\'s WirePlumber script')
     gui.cli('profile', 'apply', 'BigSound')
     app = session.start([str(app_beside_stand_in(session.target, work))], 'app')
-    wait_for(lambda: run(['gapplication', 'action', APP_ID, 'processing-view']) == '', 'GTK window')
+    # Ready once the sidebar shows, with no page asked for: it opens on its own.
+    wait_for(lambda: accessible('Início', 'list item'), 'GTK window')
     time.sleep(2)
     return app
+
+
+def home_page(gui, work):
+    """Início, the page the window opens on: the state sentence, the cards
+    naming the devices in use (oracle: pactl's defaults), Trocar changing
+    the output, Melhorar o som and Tirar ruído de fundo changing processing
+    and the microphone app's noise filter (oracle: the files), Ouvir como
+    estou soando starting the listen-back (oracle: pw-dump), a muted output
+    said with its fix, Algo errado opening the report on what sounds wrong,
+    every control named and Tab reaching each. Returns the captures."""
+    run, shot = gui.run, gui.shot
+    settings = work / 'config/biglinux-microphone/settings.json'
+
+    def noise():
+        saved = json.loads(settings.read_text(encoding='utf-8')) if settings.exists() else {}
+        return saved.get('noise_reduction', {}).get('enabled'), saved.get('enabled')
+
+    def checked(name, role):
+        return accessible(name, role).get_state_set().contains(Atspi.StateType.CHECKED)
+
+    def listening():
+        dump = json.loads(run(['pw-dump']))
+        return any(o.get('type') == 'PipeWire:Interface:Node' and o.get('info')
+                   and o['info']['props'].get('node.name') == 'biglinux-mic-monitor' for o in dump)
+
+    wait_for(lambda: accessible('Tudo certo com o som', 'label'), 'the window opens on Início')
+    assert accessible('Estado do processamento', 'list item') is None, 'Qualidade do som out of sight'
+    wait_for(lambda: accessible('Início', 'list item').get_description() == 'Tudo certo', 'Início in the sidebar')
+    wait_for(lambda: accessible('Pronto para tocar em Alto-falantes', 'label'), 'where the sound plays')
+    # The cards name the devices in use, as the graph does.
+    assert run(['pactl', 'get-default-sink']) == SINK and run(['pactl', 'get-default-source']) == SOURCE
+    for name in ('Alto-falantes', 'Realtek ALC257', 'Microfone interno'):
+        assert accessible(name, 'label'), name
+    meter = accessible('Nível do som de Alto-falantes', 'level bar')
+    assert meter.get_description() == 'Nada tocando', meter.get_description()
+    assert accessible('Nível do som de Microfone interno', 'level bar')
+    captures = [shot('home')]
+
+    # Trocar sends the sound to another output, and back.
+    press('Trocar onde o som toca', 'toggle button')
+    press('TV ou monitor', 'radio menu item')
+    wait_for(lambda: run(['pactl', 'get-default-sink']) == HDMI, 'Trocar made the TV the output')
+    wait_for(lambda: accessible('Pronto para tocar em TV ou monitor', 'label'), 'the card follows')
+    press('Trocar onde o som toca', 'toggle button')
+    press('Alto-falantes', 'radio menu item')
+    wait_for(lambda: run(['pactl', 'get-default-sink']) == SINK, 'the speakers again')
+
+    # Melhorar o som is processing on and off.
+    press('Melhorar o som', 'switch')
+    wait_for(lambda: not files(work)['enabled'], 'Melhorar o som turned processing off')
+    wait_for(lambda: accessible('Melhorar o som', 'switch').get_description() == 'Desligado', 'said off')
+    press('Melhorar o som', 'switch')
+    wait_for(lambda: files(work)['enabled'], 'processing on again')
+
+    # Tirar ruído de fundo is the microphone app's noise filter, its
+    # filters turned on with it.
+    before = checked('Tirar ruído de fundo', 'switch')
+    press('Tirar ruído de fundo', 'switch')
+    wait_for(lambda: noise()[0] is (not before) and (before or noise()[1] is True), 'the noise filter changed')
+    wait_for(lambda: checked('Tirar ruído de fundo', 'switch') is not before, 'the switch follows the file')
+    press('Tirar ruído de fundo', 'switch')
+    wait_for(lambda: noise()[0] is before, 'the noise filter back')
+
+    # Ouvir como estou soando plays the microphone back, until pressed again.
+    press('Ouvir Microfone interno', 'toggle button')
+    wait_for(listening, 'the listen-back running')
+    wait_for(lambda: pressed('Ouvir Microfone interno', 'toggle button'), 'the button pressed')
+    press('Ouvir Microfone interno', 'toggle button')
+    wait_for(lambda: not listening(), 'the listen-back stopped')
+
+    # A muted output is said, with its fix in place of the sound test.
+    run(['pactl', 'set-sink-mute', SINK, '1'])
+    wait_for(lambda: accessible('Sem som: Alto-falantes está no mudo', 'label'), 'the muted output said')
+    assert accessible('Início', 'list item').get_description() == 'Sem som: no mudo'
+    assert accessible('Nível do som de Alto-falantes', 'level bar').get_description() == 'No mudo'
+    captures.append(shot('home-muted'))
+    press('Tirar Alto-falantes do mudo', 'button')
+    wait_for(lambda: run(['pactl', 'get-sink-mute', SINK]).endswith('no'), 'Tirar do mudo unmuted them')
+    wait_for(lambda: accessible('Tudo certo com o som', 'label'), 'all good again')
+
+    # A plugin marked failed stops the enhancements; Tentar de novo removes
+    # the mark (oracle: bigsound-devices).
+    gui.session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'fault.big_loud', '1')
+    wait_for(lambda: accessible('As melhorias do som pararam', 'label'), 'the failure said')
+    assert accessible('Início', 'list item').get_description() == 'Melhorias paradas'
+    captures.append(shot('home-fault'))
+    press('Tentar de novo', 'button')
+    wait_for(lambda: 'fault.big_loud' not in gui.session.metadata('bigsound-devices'), 'the mark removed')
+    wait_for(lambda: accessible('Tudo certo com o som', 'label'), 'all good after Tentar de novo')
+
+    # Testar o som plays the tone and asks.
+    press('Testar o som', 'button')
+    wait_for(lambda: accessible('Você ouviu o som?', 'label'), 'the question after the tone')
+    press('Sim, ouvi o som', 'button')
+
+    # From Trocar, Tab reaches every control of the cards in order.
+    with eis_input().Keyboard() as keys:
+        press('Trocar onde o som toca', 'toggle button')
+        wait_for(lambda: accessible('Tocar em', 'label'), 'the list of outputs')
+        keys.press('Escape')
+        wait_for(lambda: accessible('Tocar em', 'label') is None, 'the list closed')
+        reached = [name for _, name in focused_controls(keys, 12)]
+    print(f'ok - Tab reached on Início: {reached}', flush=True)
+    order = ['Silenciar Alto-falantes', 'Volume de Alto-falantes', 'Melhorar o som', 'Testar o som',
+             'Trocar o microfone', 'Silenciar Microfone interno', 'Volume de Microfone interno',
+             'Tirar ruído de fundo', 'Ouvir Microfone interno', 'Algo errado com o som?']
+    assert [name for name in reached if name in order] == order, reached
+
+    # Algo errado opens the report on what sounds wrong.
+    # A row offers a screen reader no action; the pointer opens it.
+    click(wait_for(lambda: accessible('Algo errado com o som?', 'list item'), 'Algo errado'))
+    wait_for(lambda: accessible('O que está acontecendo?', 'label'), 'Algo soa errado from Início')
+    captures.append(shot('home-trouble'))
+    press('Fechar', 'button')
+    wait_for(lambda: accessible('O que está acontecendo?', 'label', showing=False) is None, 'the report closed')
+    return captures
 
 
 def processing_pages(gui):
     """Qualidade do som, Ajustes avançados with its head models,
     Equalizador and a chosen profile; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
+    view('processing-view')
     # Each sidebar row is named after its page, with the page's state as
     # its description, for Tab into the sidebar.
-    for page in ('Qualidade do som', 'Programas', 'Saída', 'Entrada', 'Placas de som'):
+    for page in ('Início', 'Qualidade do som', 'Programas', 'Saída', 'Entrada', 'Placas de som'):
         assert accessible(page, 'list item'), page
     wait_for(lambda: accessible('Placas de som', 'list item').get_description() == '3 placas', 'the cards row described')
     # Nothing plays, and nothing in the graph explains a silence.
@@ -2056,7 +2174,8 @@ def main(args):
         gui = Gui(session, capture, args.theme)
         try:
             app = start_app(gui, source, work)
-            captures = processing_pages(gui)
+            captures = home_page(gui, work)
+            captures += processing_pages(gui)
             captures += som_original(gui)
             captures += no_sound_causes(gui)
             captures += depth_controls(gui)
