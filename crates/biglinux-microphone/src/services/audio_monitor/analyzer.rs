@@ -187,7 +187,7 @@ pub fn rms_dbfs(samples: &[f32]) -> f32 {
     amplitude_to_db(rms)
 }
 
-/// Peak of a time-domain frame in dBFS — the loudest absolute sample.
+/// Peak of a time-domain frame in dBFS: the loudest absolute sample.
 /// Clamped at `-120 dB` for silence.
 #[must_use]
 pub fn peak_dbfs(samples: &[f32]) -> f32 {
@@ -286,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn amplitude_to_db_full_scale_is_zero_db() {
+    fn full_scale_amplitude_is_zero_db() {
         assert!((amplitude_to_db(1.0)).abs() < 1e-6);
     }
 
@@ -299,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn rms_dbfs_full_scale_tone_near_minus_three() {
+    fn full_scale_rms_near_minus_three() {
         // A full-scale square wave has RMS = 1.0 → 0 dBFS.
         let square: Vec<f32> = (0..1024)
             .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
@@ -308,7 +308,7 @@ mod tests {
     }
 
     #[test]
-    fn peak_dbfs_handles_silence_and_full_scale() {
+    fn peak_handles_silence_and_full_scale() {
         let zeros = vec![0.0_f32; 512];
         assert!((peak_dbfs(&zeros) - -120.0).abs() < 1e-6);
 
@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn log_band_boundaries_are_non_overlapping_and_non_decreasing() {
+    fn log_bands_ordered_without_overlap() {
         let configuration = AnalyzerConfig::default();
         let bands = log_band_boundaries(&configuration);
         for window in bands.windows(2) {
@@ -372,7 +372,7 @@ mod tests {
     }
 
     #[test]
-    fn analyzer_detects_strong_tone_in_expected_band() {
+    fn strong_tone_lands_in_expected_band() {
         // Synthesise a 1 kHz sine at sample rate 48 kHz.
         let configuration = AnalyzerConfig {
             fft_size: 2048,
@@ -423,7 +423,7 @@ mod frequency_contracts {
     use super::*;
 
     #[test]
-    fn narrow_low_bands_are_empty_instead_of_shifting_the_scale() {
+    fn narrow_low_bands_stay_empty() {
         let config = AnalyzerConfig::default();
         let ranges = log_band_boundaries(&config);
         assert!(ranges.iter().any(|(lo, hi)| lo == hi));
@@ -441,7 +441,7 @@ mod frequency_contracts {
     }
 
     #[test]
-    fn known_tones_land_in_the_frequency_band_actually_labelled() {
+    fn known_tones_land_in_labelled_band() {
         for rate in [44_100, 48_000] {
             for size in [1024, 2048, 4096] {
                 let config = AnalyzerConfig {

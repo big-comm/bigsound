@@ -13,7 +13,7 @@ use log::debug;
 /// is on, which keeps it out of a session where the user never enabled it.
 pub const AGC_UNIT: &str = "biglinux-microphone-agc.service";
 
-/// Bring `unit` to `running`. Idempotent — systemd treats a `start` on a running
+/// Bring `unit` to `running`. Idempotent: systemd treats a `start` on a running
 /// unit and a `stop` on a stopped one as no-ops.
 pub fn set_unit_running(unit: &str, running: bool) -> io::Result<()> {
     if running {

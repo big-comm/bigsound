@@ -50,7 +50,7 @@ impl EqualizerConfig {
     ///
     /// A `bands` array of the wrong length is not trusted, and the named preset
     /// is what the user last chose, so that is what gets rendered. Both the
-    /// graph and [`Self::shapes_anything`] have to agree on this — deciding the
+    /// graph and [`Self::shapes_anything`] have to agree on this: deciding the
     /// node is pointless from `bands` while the node renders from the preset
     /// would drop somebody's equalizer.
     #[must_use]
@@ -67,8 +67,8 @@ impl EqualizerConfig {
 
     /// Whether this equalizer changes the sound at all.
     ///
-    /// `enabled` with every band at 0 dB is a real state — `"flat"` is one of
-    /// the offered presets — and it is ten biquads computing the identity. It
+    /// `enabled` with every band at 0 dB is a real state (`"flat"` is one of
+    /// the offered presets), and it is ten biquads computing the identity. It
     /// must not be a reason to build the filter chain: somebody who switches
     /// the noise filter off is then left with a filter device in their audio
     /// settings and a loader process, with nothing on screen explaining why.
@@ -78,7 +78,7 @@ impl EqualizerConfig {
     }
 }
 
-// ── Presets ──────────────────────────────────────────────────────────
+// Presets
 
 /// Preset definition: raw band gains indexed with `EQ_BANDS_HZ`.
 struct Preset {
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn presence_preset_emphasises_consonant_clarity_band() {
         // Presence is the broadcast intelligibility curve: the gain
-        // peak must land on 2 kHz / 4 kHz (indices 6 and 7) — that's
+        // peak must land on 2 kHz / 4 kHz (indices 6 and 7): that's
         // where the consonants the user actually wants live. A peak
         // anywhere else means the preset is mislabelled.
         let bands = eq_preset_bands("presence").expect("presence preset exists");
@@ -202,7 +202,7 @@ mod tests {
             peak_idx == 6 || peak_idx == 7,
             "presence peak must sit on 2 kHz or 4 kHz, got index {peak_idx}",
         );
-        // Voice fundamental must be untouched — boosting 125 Hz turns
+        // Voice fundamental must be untouched: boosting 125 Hz turns
         // a presence preset into a generic warmth preset.
         assert!(bands[2].abs() < f32::EPSILON, "125 Hz must stay flat");
         // 16 kHz hiss must not be amplified.

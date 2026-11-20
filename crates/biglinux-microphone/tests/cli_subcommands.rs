@@ -3,7 +3,7 @@
 //! Exercises the read-only subcommands of `biglinux-microphone-cli`
 //! that don't touch the user's PipeWire daemon (`settings`, `get`,
 //! `status`, `help`). Subcommands that talk to
-//! systemd or the live graph are out of scope here — they need a real
+//! systemd or the live graph are out of scope here: they need a real
 //! session bus and are covered by manual / integration runs.
 //!
 //! Each test runs the binary built by `cargo` with a custom
@@ -78,7 +78,7 @@ fn settings_dump_returns_pretty_json() {
 }
 
 #[test]
-fn corrupt_settings_are_reported_without_replacing_them() {
+fn corrupt_settings_reported_and_kept() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("biglinux-microphone/settings.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -91,7 +91,7 @@ fn corrupt_settings_are_reported_without_replacing_them() {
 }
 
 #[test]
-fn status_prints_single_line_json_with_two_booleans() {
+fn status_prints_one_json_line() {
     let dir = tempdir().unwrap();
     let out = run(&["status"], dir.path());
     assert!(out.status.success());
@@ -157,13 +157,13 @@ fn output_loader_commands_are_gone() {
 }
 
 #[test]
-fn writing_eq_bands_or_a_preset_never_switches_the_equalizer_on() {
+fn eq_writes_leave_equalizer_off() {
     // The equalizer is off until somebody asks for it. Sending the sliders'
-    // current position — which the window does whenever a preset is rendered —
+    // current position, which the window does whenever a preset is rendered,
     // must stay a write to `bands`, not a decision to shape the microphone.
     // The value is persisted before the graph is reconciled, and reconciling
-    // needs a PipeWire this harness deliberately does not have — so read the
-    // file rather than the exit status.
+    // needs a PipeWire this harness does not have, so read the file rather
+    // than the exit status.
     let dir = tempdir().unwrap();
     let saved = |dir: &std::path::Path| -> serde_json::Value {
         let raw = std::fs::read_to_string(dir.join("biglinux-microphone/settings.json"))
@@ -186,7 +186,7 @@ fn writing_eq_bands_or_a_preset_never_switches_the_equalizer_on() {
 }
 
 #[test]
-fn eq_rejects_non_finite_gains_without_saving() {
+fn eq_refuses_non_finite_gains() {
     for invalid in ["NaN", "inf", "-inf"] {
         let dir = tempdir().unwrap();
         let value = format!("{invalid},0,0,0,0,0,0,0,0,0");

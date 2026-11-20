@@ -68,7 +68,7 @@ pub struct EchoCancelConfig {
     /// Experimental aligned high-band adaptation controller.
     pub gtcrn_hb_guard: bool,
     /// Experimental, verified-reference routes only. Preserve delayed near-end
-    /// audio after two seconds of exact render silence. NOT double-talk logic.
+    /// audio after two seconds of exact render silence. This is not double-talk logic.
     pub gtcrn_reference_bypass: bool,
 }
 
@@ -77,7 +77,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn empty_json_configuration_falls_back_to_default() {
+    fn empty_json_reads_default() {
         let c: EchoCancelConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(c, EchoCancelConfig::default());
     }
@@ -87,7 +87,7 @@ mod tests {
 mod experimental_defaults {
     use super::*;
     #[test]
-    fn old_settings_do_not_enable_experiments() {
+    fn old_settings_keep_experiments_off() {
         let config: EchoCancelConfig =
             serde_json::from_str(r#"{"enabled":true,"backend":"gtcrn"}"#).unwrap();
         assert!(!config.gtcrn_async_delay && !config.gtcrn_track_delay && !config.gtcrn_hb_guard);

@@ -1,8 +1,8 @@
 //! Get a microphone back when the session is left without one.
 //!
 //! WirePlumber restores the profile a card carried last time. When the device no
-//! longer offers that profile — a webcam whose analog input mapping is gone after
-//! a reboot, a USB interface that enumerated differently — the restore fails and
+//! longer offers that profile (a webcam whose analog input mapping is gone after
+//! a reboot, a USB interface that enumerated differently), the restore fails and
 //! the card stays `off`. If that was the only capture card, the graph then has no
 //! `Audio/Source` at all: the picker is empty, our filter chain has nothing to
 //! filter, and PipeWire hands applications a sink monitor as the default source,
@@ -38,7 +38,7 @@ struct Candidate {
     /// Whether anything is actually plugged into the way in. Measured here: a
     /// desktop codec with an empty microphone jack still offers an "available"
     /// duplex profile, and activating it publishes a source that records silence
-    /// — which then became the system default over a real USB microphone.
+    /// and that source then becomes the system default over a real USB microphone.
     port_backed: bool,
     /// Keeping whatever the card currently plays outranks the profile's own
     /// priority: a microphone must never be recovered by silencing the speakers
@@ -50,7 +50,7 @@ struct Candidate {
 /// Make sure the session has a default microphone; name the device when this
 /// call is what put one there.
 ///
-/// Returns `None` both when nothing was wrong and when nothing could be done —
+/// Returns `None` both when nothing was wrong and when nothing could be done:
 /// the caller's next step is the same either way, and both are already logged.
 pub fn recover_capture() -> Option<String> {
     let mut sources = list_sources().unwrap_or_default();
@@ -87,7 +87,7 @@ pub fn recover_capture() -> Option<String> {
 /// Make the choice stick.
 ///
 /// A card profile change makes WirePlumber re-evaluate its own defaults, and
-/// that evaluation can land after ours and overwrite it — measured here, with a
+/// that evaluation can land after ours and overwrite it. Measured here, with a
 /// sink's name left sitting under `default.audio.source`. So say it again until
 /// the graph agrees, and report the failure rather than a success nobody got.
 fn pin_default(source: &Source) -> bool {
@@ -168,7 +168,7 @@ fn rank(candidate: &Candidate) -> (bool, bool, i64) {
 ///
 /// The question belongs to the card, not to one profile: `pro-audio` lists no
 /// ports at all, so asking per profile let a desktop codec with three empty
-/// jacks pass as a microphone — measured here, it then beat a connected USB
+/// jacks pass as a microphone. Measured here, it then beat a connected USB
 /// microphone and published silence as the system default.
 ///
 /// "Availability unknown" is what a USB capsule reports about itself, and a card
@@ -248,14 +248,14 @@ mod tests {
     }
 
     #[test]
-    fn a_card_left_off_offers_the_profile_that_still_has_an_input() {
+    fn card_left_off_offers_input_profile() {
         let candidate = card_candidate(&webcam()).unwrap();
         assert_eq!(candidate.profile, "pro-audio");
         assert!(candidate.keeps_sinks);
     }
 
     #[test]
-    fn recovering_a_microphone_never_silences_the_speakers_on_that_card() {
+    fn recovery_keeps_card_speakers() {
         let codec = serde_json::json!({
             "name": "alsa_card.pci-codec",
             "active_profile": "output:analog-stereo",
@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unavailable_profile_is_not_a_microphone() {
+    fn unavailable_profile_is_no_microphone() {
         let unplugged = serde_json::json!({
             "name": "alsa_card.pci-codec",
             "active_profile": "output:analog-stereo",
@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn the_card_with_the_best_capture_profile_wins() {
+    fn best_capture_profile_wins() {
         let cards = [
             webcam(),
             serde_json::json!({
@@ -310,10 +310,10 @@ mod tests {
 
     /// Both cards as this machine reports them. The codec's duplex profile is
     /// "available" with an empty microphone jack, outranks everything on
-    /// priority, and was picked over a connected USB microphone — publishing a
+    /// priority, and was picked over a connected USB microphone, publishing a
     /// source that records silence and making it the system default.
     #[test]
-    fn an_empty_microphone_jack_loses_to_a_microphone_that_is_plugged_in() {
+    fn plugged_microphone_beats_empty_jack() {
         let codec = serde_json::json!({
             "name": "alsa_card.pci-0000_00_1f.3",
             "active_profile": "output:analog-stereo",

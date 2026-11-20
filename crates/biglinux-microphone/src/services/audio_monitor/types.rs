@@ -24,7 +24,7 @@ pub struct SpectrumFrame {
     pub bands_db: Vec<f32>,
     /// Full-frame RMS level in dBFS.
     pub rms_db: f32,
-    /// Time-domain peak level in dBFS — the loudest single sample in
+    /// Time-domain peak level in dBFS: the loudest single sample in
     /// the window. Used by the UI meter to show instantaneous peaks
     /// that the RMS averages away.
     pub peak_db: f32,

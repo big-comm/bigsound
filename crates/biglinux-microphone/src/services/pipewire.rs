@@ -7,7 +7,6 @@ mod source_watch;
 mod sources;
 pub(crate) use source_watch::SourceWatch;
 mod types;
-pub mod user_tweaks;
 
 use std::io;
 
@@ -15,14 +14,14 @@ pub use cards::recover_capture;
 pub(crate) use live::{graph_snapshot, live_control};
 pub use module::{AGC_UNIT, set_unit_running};
 pub use sources::{
-    Source, chain_has_consumer, has_capture_consumer, link_dump, preview_quantum,
-    set_default_source, set_source_volume, snapshot as snapshot_sources, source_volume,
+    Source, has_capture_consumer, link_dump, set_default_source, set_source_volume,
+    snapshot as snapshot_sources,
 };
 pub use types::{AppStream, StreamDirection};
 
 /// Enumerate every `Stream/*/Audio` node in the graph via the
-/// standard `pw-cli ls Node` command. Parser intentionally conservative
-/// — it only emits an [`AppStream`] for entries that expose both a
+/// standard `pw-cli ls Node` command. The parser is conservative: it only
+/// emits an [`AppStream`] for entries that expose both a
 /// `media.class` we can route and a numeric id header.
 pub fn current_streams() -> io::Result<Vec<AppStream>> {
     Ok(parse_pw_cli_nodes(&sources::pw_cli_ls_node()?))
@@ -119,19 +118,19 @@ mod parser_tests {
     }
 
     #[test]
-    fn property_value_returns_none_on_unquoted_payload() {
+    fn property_value_refuses_unquoted_payload() {
         let line = "application.name = Firefox";
         assert_eq!(property_value(line, "application.name"), None);
     }
 
     #[test]
-    fn property_value_returns_none_when_key_does_not_match() {
+    fn property_value_needs_matching_key() {
         let line = "media.name = \"x\"";
         assert_eq!(property_value(line, "application.name"), None);
     }
 
     #[test]
-    fn parse_pw_cli_nodes_emits_one_entry_per_stream_node() {
+    fn one_entry_per_stream_node() {
         let parsed = parse_pw_cli_nodes(fixture_with_two_streams());
         assert_eq!(parsed.len(), 2);
 
@@ -148,9 +147,9 @@ mod parser_tests {
     }
 
     #[test]
-    fn parse_pw_cli_nodes_skips_objects_without_stream_media_class() {
+    fn nodes_without_stream_class_skipped() {
         // A bare hardware device (no `Stream/*` media.class) must not be
-        // exposed as an `AppStream` — the routing UI would try to push
+        // exposed as an `AppStream`: the routing UI would try to push
         // metadata against a non-stream node.
         let stdout = "\tid 5, type PipeWire:Interface:Node/3\n\
                       \t\t  application.name = \"alsa\"\n\
@@ -159,12 +158,12 @@ mod parser_tests {
     }
 
     #[test]
-    fn parse_pw_cli_nodes_handles_empty_input() {
+    fn empty_node_listing_is_empty() {
         assert!(parse_pw_cli_nodes("").is_empty());
     }
 
     #[test]
-    fn parse_pw_cli_nodes_recovers_after_garbled_id_line() {
+    fn node_listing_recovers_after_garbled_id() {
         // A non-numeric `id` token must not poison the next valid object.
         let stdout = "\tid not-a-number, type X\n\
                       \tid 21, type PipeWire:Interface:Node/3\n\

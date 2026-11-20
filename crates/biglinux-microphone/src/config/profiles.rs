@@ -1,8 +1,8 @@
 //! Scenarios: a whole set of preferences under a name somebody chose.
 //!
-//! "Live", "meeting", "recording" are not three microphones — they are three
+//! "Live", "meeting", "recording" are not three microphones: they are three
 //! opinions about the same one. So a profile carries the preferences and the
-//! device it would like, and deliberately does NOT carry three things:
+//! device it would like, and on purpose leaves out three things:
 //!
 //! * **the calibration.** `DeviceCalibration` is a measurement of one
 //!   microphone in one room. Letting "live" and "meeting" each remember their
@@ -46,7 +46,7 @@ pub struct Profile {
     /// RFC3339, so a list can be ordered by "what did I touch last".
     pub updated: String,
     /// The microphone this scenario wants, by PipeWire `node.name`. `None`
-    /// means the scenario has no opinion — which is the right answer for
+    /// means the scenario has no opinion, which is the right answer for
     /// "meeting" on a laptop that meets in different rooms.
     pub microphone: Option<String>,
     /// Kept beside the name so a missing device can be named in a sentence
@@ -89,7 +89,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_typed_name_becomes_a_key_that_survives_a_file() {
+    fn typed_name_becomes_durable_key() {
         assert_eq!(ProfilesConfig::slug("Live"), "live");
         assert_eq!(
             ProfilesConfig::slug("  Reunião de equipe "),
@@ -99,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scenario_round_trips_through_the_settings_file() {
+    fn scenario_round_trips_through_settings() {
         let mut config = ProfilesConfig::default();
         config.profiles.insert(
             "live".into(),

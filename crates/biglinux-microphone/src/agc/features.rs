@@ -1,16 +1,16 @@
 //! Level-only speech evidence for a short, deliberate calibration pass.
 //!
 //! This is a peak follower and an energy gate, nothing more. It cannot tell who
-//! is speaking, and it no longer tries: the controller that used it ran all day
-//! and therefore had to defend itself against a television in the next room,
-//! which it did by demanding sustained modulated evidence far above the noise —
-//! evidence an ordinary webcam in an ordinary room never produces, so it learned
-//! nothing and the level never moved.
+//! is speaking and does not try. A controller that runs all day has to defend
+//! itself against a television in the next room, and the sustained modulated
+//! evidence far above the noise it would demand is evidence an ordinary webcam
+//! in an ordinary room never produces, so it would learn nothing and the level
+//! would never move.
 //!
-//! What replaced it asks for a few seconds in which the person is deliberately
-//! talking into their own microphone. Inside that window "somebody is speaking
-//! now" is the only question worth asking, and a peak standing clear of the floor
-//! answers it. Restored from the version that measurably converged in seconds.
+//! A pass asks for a few seconds in which the person talks into their own
+//! microphone on purpose. Inside that window "somebody is speaking now" is the
+//! only question worth asking, and a peak standing clear of the floor answers it.
+//! This converges in seconds.
 
 use std::collections::VecDeque;
 
@@ -49,7 +49,7 @@ impl FeatureExtractor {
     ///
     /// Measured on the webcam this was reported on, with its owner speaking at
     /// their normal distance: peaks at -33 dBFS over a -40 dBFS converter floor.
-    /// Seven decibels. A 12 dB margin does not merely miss that voice — it
+    /// Seven decibels. A 12 dB margin does not merely miss that voice: it
     /// destroys the evidence, because a peak that is not speech lets the floor
     /// leak upward, and the floor then climbs into the voice until nothing can
     /// ever clear the margin again. What separates a voice from a fan at 6 dB is
@@ -63,12 +63,12 @@ impl FeatureExtractor {
     /// Fast attack, slow release: the envelope tracks the sustained speaking peak
     /// rather than each syllable.
     ///
-    /// The attack is fast but NOT instant, and that distinction is the whole
+    /// The attack is fast but not instant, and that distinction is the whole
     /// difference between a pass that works and one that makes things worse. A
     /// door slamming, a cough or a knock on the desk is one frame 20 dB over the
     /// voice; with an instant attack it becomes "the speaking level", and since
     /// the envelope is frozen in silence it stays there for the rest of the pass
-    /// — so the microphone gets turned DOWN to put a door slam at the target.
+    /// and the microphone gets turned down to put a door slam at the target.
     /// At 0.3 s a single 50 ms transient moves the envelope about 3 dB and decays
     /// away, while an actual voice reaches its level inside a second.
     const ATTACK_TAU_S: f64 = 0.3;
@@ -77,7 +77,7 @@ impl FeatureExtractor {
     /// What the converter has to actually deliver before anything is a voice.
     ///
     /// This is tested on the measured peak, at whatever volume is set right now,
-    /// and not in the baseline frame — a microphone at 30% volume presents a
+    /// and not in the baseline frame: a microphone at 30% volume presents a
     /// real voice around -76 dBFS, so a threshold in baseline coordinates either
     /// rejects that voice or lets silence through, depending on where the volume
     /// happened to start.
@@ -86,7 +86,7 @@ impl FeatureExtractor {
     /// -112 dBFS; the same room with somebody talking reads -5 to -24. The
     /// analyzer censors at -120, so the floor it records in a quiet room is a
     /// bound rather than a measurement, and room tone stood 10-22 dB over that
-    /// bound — enough to clear `SPEECH_MARGIN_DB` and be authorized as speech.
+    /// bound, enough to clear `SPEECH_MARGIN_DB` and be authorized as speech.
     /// The journal shows what followed: `p=1.00`, an envelope decaying toward
     /// silence, and the controller chasing it to the ceiling, so a few seconds
     /// of not talking turned the capture up to maximum. Thirty decibels over the
@@ -116,7 +116,7 @@ impl FeatureExtractor {
     const SYLLABIC_HIGH_HZ: f64 = 10.0;
     const MODULATION_AVERAGE_S: f64 = 0.15;
     /// Depth is not enough on its own: switching a machine on is a step, a step
-    /// is broadband, and it lands in this band once — measured here, the onset
+    /// is broadband, and it lands in this band once. Measured here, the onset
     /// of a steady fan read as speech for two and a half seconds, long enough
     /// for a controller to move. What a step does not have is rhythm. Counting
     /// how often the band-passed envelope crosses its own centre measures that
@@ -126,7 +126,7 @@ impl FeatureExtractor {
     /// Crossings are counted over this window rather than smoothed into a rate:
     /// an exponential average cannot tell one crossing from a slow rhythm
     /// without either letting a single step through or taking a second to
-    /// believe a voice — and a voice has to be heard inside a second, because
+    /// believe a voice, and a voice has to be heard inside a second, because
     /// the pass that measures it only lasts five.
     const RATE_WINDOW_S: f64 = 1.0;
     /// Modulation this deep is evidence compatible with speech, not proof.
@@ -136,8 +136,8 @@ impl FeatureExtractor {
     /// filter pair: a stationary machine wandering 1 dB at 0.2 Hz reads 0.02 dB;
     /// speech-shaped modulation reads 1.5 dB at 6 Hz / 8 dB deep, 2.2 dB at
     /// 4 Hz / 12 dB, and 4.2 dB at 2 Hz / 30 dB. The gentlest speech-like
-    /// envelope this project's own fixtures use — 6 dB peak to peak at 1.7 Hz,
-    /// which is far flatter than connected speech — reads 0.87 dB.
+    /// envelope this project's own fixtures use (6 dB peak to peak at 1.7 Hz,
+    /// which is far flatter than connected speech) reads 0.87 dB.
     ///
     /// At 0.35 dB the bar is fifteen times the machine and less than half the
     /// flattest thing anybody has called speech here. It is a ratio, so it says
@@ -183,7 +183,7 @@ impl FeatureExtractor {
         self.modulation_db
     }
 
-    /// How often that modulation changes direction, in Hz — the rhythm.
+    /// How often that modulation changes direction, in Hz: the rhythm.
     pub(super) fn cross_hz(&self) -> f64 {
         self.crossings.len() as f64 / Self::RATE_WINDOW_S
     }
@@ -250,7 +250,7 @@ impl FeatureExtractor {
     }
 
     /// Instant attack to each loud frame, slow release across a bridged gap,
-    /// and frozen in real silence — a pause must never decay the measured level
+    /// and frozen in real silence: a pause must never decay the measured level
     /// into the noise and invite a boost of nothing.
     fn advance_envelope(&mut self, env: f64, peak: f64, dt: f64, active: bool) -> f64 {
         let tau = if peak > env {
@@ -347,7 +347,7 @@ impl FeatureExtractor {
     /// Normalize BEFORE updating any history. `dt` is observed audio time.
     ///
     /// `admissible` is the caller's judgement that this frame could be the voice
-    /// the calibration measured — level and spectral tilt inside what was
+    /// the calibration measured: level and spectral tilt inside what was
     /// observed of it. An inadmissible frame still teaches the floor, because it
     /// is genuinely part of the room; it simply never counts as somebody
     /// speaking, so it cannot move the gain.
@@ -368,17 +368,11 @@ impl FeatureExtractor {
             self.interrupt();
             return self.untrusted(false, true);
         }
-        // Test the analyzer floor BEFORE subtracting gain: -110 measured with +28
+        // Test the analyzer floor before subtracting gain: -110 measured with +28
         // of gain is a valid -138 at baseline. On a raw source, <= -120 means
-        // censored data — an UPPER BOUND on the noise, not silence and not a mute.
+        // censored data: an upper bound on the noise, not silence and not a mute.
         if measured_peak <= -120.0 {
-            let bound = -120.0 - applied_gain;
-            self.noise_floor = Some(self.noise_floor.map_or(bound, |old| old.max(bound)));
-            self.noise_is_bound = true;
-            self.hold_s = 0.0;
-            self.flat_level = None;
-            self.flat_s = 0.0;
-            return self.untrusted(false, false);
+            return self.observe_censored(applied_gain);
         }
         let peak = measured_peak - applied_gain;
         if !peak.is_finite() {
@@ -397,17 +391,7 @@ impl FeatureExtractor {
             && self.sounds_modulated()
             && peak - floor >= Self::SPEECH_MARGIN_DB
             && self.flat_s < Self::FLAT_S;
-        // The hold bridges the gaps between words; it must not bridge a room.
-        // Silence ends the hold outright, so a single tap on the desk buys half
-        // a second of tracking and not a conversation's worth.
-        self.hold_s = if voiced_now {
-            Self::HOLD_S
-        } else if audible && admissible {
-            (self.hold_s - dt).max(0.0)
-        } else {
-            0.0
-        };
-        let active = voiced_now || self.hold_s > 0.0;
+        let active = self.advance_hold(voiced_now, audible && admissible, dt);
 
         let env = self.advance_envelope(env, peak, dt, active);
         let floor = self.advance_floor(floor, peak, dt);
@@ -425,6 +409,32 @@ impl FeatureExtractor {
             unreliable_double_talk: false,
             discontinuity: false,
         }
+    }
+
+    /// A frame at the analyzer floor only bounds the noise from above.
+    fn observe_censored(&mut self, applied_gain: f64) -> Features {
+        let bound = -120.0 - applied_gain;
+        self.noise_floor = Some(self.noise_floor.map_or(bound, |old| old.max(bound)));
+        self.noise_is_bound = true;
+        self.hold_s = 0.0;
+        self.flat_level = None;
+        self.flat_s = 0.0;
+        self.untrusted(false, false)
+    }
+
+    /// Whether the envelope tracks this frame. The hold bridges the gaps between
+    /// words; it must not bridge a room. Silence ends the hold outright, so a
+    /// single tap on the desk buys half a second of tracking and not a
+    /// conversation's worth.
+    fn advance_hold(&mut self, voiced_now: bool, admissible_sound: bool, dt: f64) -> bool {
+        self.hold_s = if voiced_now {
+            Self::HOLD_S
+        } else if admissible_sound {
+            (self.hold_s - dt).max(0.0)
+        } else {
+            0.0
+        };
+        voiced_now || self.hold_s > 0.0
     }
 }
 

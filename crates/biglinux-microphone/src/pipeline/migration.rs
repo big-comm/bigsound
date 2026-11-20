@@ -110,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_symlink_is_not_an_interrupted_migration() {
+    fn backup_symlink_is_no_migration() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("biglinux.conf");
         let backup = dir.path().join("biglinux.conf.biglinux-backup");
@@ -122,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn migration_does_not_follow_symlinks() {
+    fn migration_never_follows_symlinks() {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("personal.conf");
         let link = dir.path().join("biglinux.conf");

@@ -35,6 +35,38 @@ pub fn status(settings: &AppSettings) -> Value {
 /// The control whose value tells whether the denoiser in a graph attenuates.
 const ATTENUATION: &str = "voice:Attenuation Limit (dB)";
 
+/// The settings the microphone in use plays: its own chain when it has one,
+/// and `None` while BigSound's files cannot be read.
+fn played_settings(
+    settings: &AppSettings,
+    key: Option<&str>,
+    chains: Option<&MicrophoneChains>,
+) -> Option<AppSettings> {
+    match (key, chains) {
+        (Some(key), Some(chains)) => super::mirror::microphone_settings(settings, chains, key)
+            .ok()
+            .map(|(played, _)| played.runtime_settings()),
+        (None, Some(_)) => Some(settings.runtime_settings()),
+        (_, None) => None,
+    }
+}
+
+/// Whether the filtered microphone's chain denoises, unless a converter
+/// running its graph reports an attenuation other than the saved one.
+fn denoising(played: &AppSettings, converters: [Option<&Value>; 2]) -> Option<bool> {
+    // A converter reports its graph's controls while it runs: one that
+    // reports another attenuation has not taken the saved choice. The graph
+    // is in the microphone's converter, or the canceller's while it captures
+    // the microphone.
+    let wanted = capture::params(played).get(ATTENUATION).copied();
+    let running = converters
+        .into_iter()
+        .flatten()
+        .find_map(|node| pipewire::live_control(node, ATTENUATION));
+    let stale = matches!((wanted, running), (Some(wanted), Some(running)) if (wanted - running).abs() >= 1e-3);
+    (!stale).then(|| pipeline::ai_node_in_mic_chain(played))
+}
+
 fn status_from_graph(
     settings: &AppSettings,
     graph: Option<&[Value]>,
@@ -61,31 +93,10 @@ fn status_from_graph(
         .zip(capturing.as_ref())
         .and_then(|(name, capturing)| Capturing::of(capturing, name));
     let filtered = told.is_some_and(|(_, told)| told.graph == capture::VOICE_GRAPH);
-    // The microphone in use plays its own chain when it has one; unknown
-    // while BigSound's files cannot be read.
-    let played = match (told, chains) {
-        (Some((key, _)), Some(chains)) => super::mirror::microphone_settings(settings, chains, key)
-            .ok()
-            .map(|(played, _)| played.runtime_settings()),
-        (None, Some(_)) => Some(runtime.clone()),
-        (_, None) => None,
-    };
-    // A converter reports its graph's controls while it runs: one that
-    // reports another attenuation has not taken the saved choice. The graph
-    // is in the microphone's converter, or the canceller's while it captures
-    // the microphone.
-    let wanted = played
-        .as_ref()
-        .and_then(|played| capture::params(played).get(ATTENUATION).copied());
-    let running = [source, node(pipeline::EC_SOURCE_NAME)]
-        .into_iter()
-        .flatten()
-        .find_map(|node| pipewire::live_control(node, ATTENUATION));
-    let stale = matches!((wanted, running), (Some(wanted), Some(running)) if (wanted - running).abs() >= 1e-3);
-    let denoising = (filtered && !stale)
-        .then_some(played.as_ref())
-        .flatten()
-        .map(pipeline::ai_node_in_mic_chain);
+    let played = played_settings(settings, told.map(|(key, _)| key.as_str()), chains);
+    let denoising = filtered
+        .then(|| denoising(played.as_ref()?, [source, node(pipeline::EC_SOURCE_NAME)]))
+        .flatten();
     let model = told
         .and_then(|(_, told)| told.model.as_deref())
         .and_then(NoiseModel::parse)
@@ -135,11 +146,7 @@ fn bigsound_installed() -> bool {
 /// reconcile.
 pub fn apply(settings: &AppSettings) {
     let unit = pipewire::AGC_UNIT;
-    let wanted = settings
-        .mic_calibration
-        .devices
-        .values()
-        .any(|d| d.window().is_some());
+    let wanted = settings.mic_calibration.any_window();
     if let Err(error) = pipewire::set_unit_running(unit, wanted) {
         log::warn!(
             "{unit} could not be {}: {error}",

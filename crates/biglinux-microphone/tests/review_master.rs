@@ -2,7 +2,7 @@ use biglinux_microphone::config::{AppSettings, EchoMode};
 use biglinux_microphone::pipeline::mic_chain_wanted;
 
 #[test]
-fn pausing_and_resuming_does_not_erase_selected_effects() {
+fn pause_resume_keeps_selected_effects() {
     let mut settings = AppSettings::default();
     settings.gate.enabled = true;
     settings.equalizer.enabled = true;

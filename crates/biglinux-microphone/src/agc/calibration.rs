@@ -22,12 +22,12 @@ pub struct CompletedCalibration {
 /// One calibration pass in progress: what it is listening to, and everything it
 /// has learned so far. The accumulators outlive the loop because the outcome,
 /// and the decision whether to restore the entry volume, are read from them
-/// after the pass ends — including when it ended in an error.
+/// after the pass ends, including when it ended in an error.
 struct Pass<'a> {
     watch: &'a SourceWatch,
     source: &'a Source,
     meter: &'a Source,
-    analyzer: &'a AnalyzerConfig,
+    analyzer: AnalyzerConfig,
     /// Set from outside to end the pass as a failure, which restores the
     /// volume it found.
     cancel: &'a AtomicBool,
@@ -45,13 +45,54 @@ struct Pass<'a> {
     /// The volume this pass believes it set. `None` means "unknown", which is
     /// never treated as "unchanged".
     expected: Option<f32>,
-    last_audio: Instant,
+    /// When the last frame was taken; `None` until the first, since the
+    /// capture stream can take seconds to be linked on a busy session.
+    last_audio: Option<Instant>,
     last_poll: Instant,
     last_write: Option<Instant>,
     settled_since: Option<Instant>,
 }
 
-impl Pass<'_> {
+impl<'a> Pass<'a> {
+    /// Start the level monitor on `config` and the pass's clock with it.
+    fn start(
+        watch: &'a SourceWatch,
+        source: &'a Source,
+        meter: &'a Source,
+        cancel: &'a AtomicBool,
+        controller: SourceController,
+        config: MonitorConfig,
+        entry_volume: f32,
+    ) -> (Self, AudioMonitor) {
+        let analyzer = config.analyzer.clone();
+        let hop_s = hop_seconds(&config);
+        let monitor = AudioMonitor::start(config);
+        let started = Instant::now();
+        let pass = Pass {
+            watch,
+            source,
+            meter,
+            analyzer,
+            cancel,
+            controller,
+            clock: FrameClock::default(),
+            hop_s,
+            started,
+            voiced_s: 0.0,
+            speech_dbfs: None,
+            noise_dbfs: -120.0,
+            tilt_sum: 0.0,
+            tilt_n: 0,
+            attempted_write: false,
+            expected: Some(entry_volume),
+            last_audio: None,
+            last_poll: started,
+            last_write: None,
+            settled_since: None,
+        };
+        (pass, monitor)
+    }
+
     /// Listen until the pass is satisfied, times out, or something under it
     /// changes. Returns Err for every reason the measurement cannot be trusted.
     fn listen(
@@ -64,34 +105,26 @@ impl Pass<'_> {
             let tick = Instant::now();
             // Deadlines run on *all* paths, including Empty/Recovering events.
             if tick >= hard_deadline || (tick >= deadline && self.voiced_s < HEARD_SPEECH_S) {
+                if self.last_audio.is_none() {
+                    return Err("the microphone sent no audio".into());
+                }
                 break;
             }
             if self.cancel.load(Ordering::Relaxed) {
                 return Err("calibration cancelled".into());
             }
-            if self.last_audio.elapsed() >= NO_AUDIO_TIMEOUT {
+            if self
+                .last_audio
+                .is_some_and(|at| at.elapsed() >= NO_AUDIO_TIMEOUT)
+            {
                 return Err("microphone audio stalled for 3 seconds".into());
             }
             if !same_meter(self.watch, self.source, self.meter) {
                 return Err("microphone or meter changed during calibration".into());
             }
             self.confirm_nobody_else_moved_it()?;
-            match events.try_recv() {
-                Ok(Event::Frame(frame)) => {
-                    if self.on_frame(&frame)? {
-                        break;
-                    }
-                }
-                Ok(Event::Recovering(message)) => {
-                    self.controller.interrupt();
-                    self.clock.reset();
-                    debug!("level: {message}");
-                }
-                Ok(Event::Fatal(message)) => return Err(format!("monitor failed: {message}")),
-                Err(async_channel::TryRecvError::Closed) => {
-                    return Err("the level monitor stopped".into());
-                }
-                Err(async_channel::TryRecvError::Empty) => {}
+            if self.take_queued(events)? {
+                break;
             }
             std::thread::sleep(TICK.saturating_sub(tick.elapsed()));
         }
@@ -128,13 +161,39 @@ impl Pass<'_> {
         Ok(())
     }
 
+    /// Fold every event queued since the last tick into the pass; true when
+    /// the pass has heard enough. Frames arrive once per hop, as often as the
+    /// loop ticks, so taking one a tick lets a late tick grow a queue whose
+    /// frames all turn stale.
+    fn take_queued(&mut self, events: &async_channel::Receiver<Event>) -> Result<bool, String> {
+        loop {
+            match events.try_recv() {
+                Ok(Event::Frame(frame)) => {
+                    if self.on_frame(&frame)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(Event::Recovering(message)) => {
+                    self.controller.interrupt();
+                    self.clock.reset();
+                    debug!("level: {message}");
+                }
+                Ok(Event::Fatal(message)) => return Err(format!("monitor failed: {message}")),
+                Err(async_channel::TryRecvError::Closed) => {
+                    return Err("the level monitor stopped".into());
+                }
+                Err(async_channel::TryRecvError::Empty) => return Ok(false),
+            }
+        }
+    }
+
     /// Fold one analyzed frame into the pass. Returns true when the pass has
     /// heard enough and the level has stopped moving.
     fn on_frame(&mut self, frame: &SpectrumFrame) -> Result<bool, String> {
         let Some((dt, discontinuity)) = self.clock.take(frame, self.hop_s, Instant::now()) else {
             return Ok(false);
         };
-        self.last_audio = Instant::now();
+        self.last_audio = Some(Instant::now());
         if discontinuity {
             self.controller.interrupt();
             self.settled_since = None;
@@ -150,7 +209,7 @@ impl Pass<'_> {
             // Never count missing audio as additional observed speech.
             self.voiced_s += self.hop_s;
             self.speech_dbfs = Some(step.features.speech_dbfs);
-            if let Some(tilt) = tilt_db(frame, self.analyzer) {
+            if let Some(tilt) = tilt_db(frame, &self.analyzer) {
                 self.tilt_sum += tilt;
                 self.tilt_n += 1;
             }
@@ -199,12 +258,88 @@ impl Pass<'_> {
         self.clock.after_write();
         Ok(true)
     }
+
+    /// Put the entry volume back after a failed pass or one that heard nobody,
+    /// and fold the restoration into the error. Ok(true) means it was restored.
+    fn conclude(&self, result: Result<(), String>, entry_volume: f32) -> Result<bool, String> {
+        let needs_restore = result.is_err() || !self.heard_speech();
+        let restored = if needs_restore && self.attempted_write {
+            restore(self.source, self.watch, entry_volume, self.expected)
+        } else {
+            Ok(false)
+        };
+        if let Err(error) = result {
+            return Err(match restored {
+                Ok(true) => format!("{error}; initial volume restored and verified"),
+                Ok(false) => error,
+                Err(restore_error) => {
+                    format!("{error}; initial volume NOT restored: {restore_error}")
+                }
+            });
+        }
+        restored
+    }
+
+    fn heard_speech(&self) -> bool {
+        self.voiced_s >= HEARD_SPEECH_S
+    }
+
+    /// What a pass that ended without an error found. Voice evidence is
+    /// relative to `base_db`, the controller's gain when the pass started.
+    fn outcome(
+        &self,
+        entry_volume: f32,
+        base_db: f64,
+        metered_filtered: bool,
+        volume_restored: bool,
+    ) -> Outcome {
+        let heard_speech = self.heard_speech();
+        let voice = (heard_speech && self.tilt_n > 0)
+            .then(|| {
+                self.speech_dbfs.map(|level| VoiceEvidence {
+                    dbfs: (level - base_db) as f32,
+                    tilt_db: (self.tilt_sum / f64::from(self.tilt_n)) as f32,
+                    metered_filtered,
+                })
+            })
+            .flatten();
+        let volume = if heard_speech {
+            self.controller.applied_volume()
+        } else {
+            entry_volume
+        };
+        Outcome {
+            device: self.source.node_name.clone(),
+            description: self.source.description.clone(),
+            volume,
+            speech_dbfs: self.speech_dbfs,
+            noise_dbfs: self.noise_dbfs,
+            heard_speech,
+            volume_restored,
+            voice,
+        }
+    }
 }
 
-/// Compatibility API for callers that only need a measurement of the default
-/// microphone.
-pub fn calibrate(seconds: f64) -> Result<Outcome, String> {
-    calibrate_held(seconds, None, &AtomicBool::new(false)).map(|completed| completed.outcome)
+/// The microphone a pass actuates, the source its level is metered from, and
+/// the audible volume it found there.
+fn claim_microphone(
+    watch: &SourceWatch,
+    microphone: Option<&str>,
+) -> Result<(Source, Source, f32), String> {
+    let source = watch.actuated().ok_or_else(|| match microphone {
+        Some(name) => format!("{name} is no real microphone of this session"),
+        None => "no unambiguous real default microphone".to_owned(),
+    })?;
+    let meter = watch
+        .meter_source(&source)
+        .ok_or("no unambiguous microphone meter")?;
+    watch.wait_for_volume(&source, Duration::from_secs(1));
+    let (entry_volume, muted) = read_owned(&source, watch)?;
+    if muted || entry_volume == 0.0 {
+        return Err("the microphone is muted or at zero volume".into());
+    }
+    Ok((source, meter, entry_volume))
 }
 
 /// Listen for a bounded duration to the microphone whose `node.name` is
@@ -220,18 +355,7 @@ pub fn calibrate_held(
     }
     let owner = actuator_lock(Duration::from_secs(4)).map_err(|e| e.to_string())?;
     let watch = SourceWatch::start(microphone)?;
-    let source = watch.actuated().ok_or_else(|| match microphone {
-        Some(name) => format!("{name} is no real microphone of this session"),
-        None => "no unambiguous real default microphone".to_owned(),
-    })?;
-    let meter = watch
-        .meter_source(&source)
-        .ok_or("no unambiguous microphone meter")?;
-    watch.wait_for_volume(&source, Duration::from_secs(1));
-    let (entry_volume, muted) = read_owned(&source, &watch)?;
-    if muted || entry_volume == 0.0 {
-        return Err("the microphone is muted or at zero volume".into());
-    }
+    let (source, meter, entry_volume) = claim_microphone(&watch, microphone)?;
     let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
     let metered_filtered = crate::services::mirror::voice_graph_on(&source.node_name);
     let controller = SourceController::for_calibration(
@@ -240,87 +364,26 @@ pub fn calibrate_held(
         noise_ceiling(&settings, metered_filtered),
     )?;
     let base_db = controller.applied_db();
-    let config = agc_monitor_config(
-        meter
-            .object_serial
-            .clone()
-            .ok_or("meter serial unavailable")?,
-    );
-    let analyzer = config.analyzer.clone();
-    let hop_s = config.hop_size as f64 / f64::from(config.analyzer.sample_rate);
-    let monitor = AudioMonitor::start(config);
-    let events = monitor.events();
-    let started = Instant::now();
-    let deadline = started + Duration::from_secs_f64(seconds);
-    let hard_deadline = deadline + PASS_GRACE;
-    let mut pass = Pass {
-        watch: &watch,
-        source: &source,
-        meter: &meter,
-        analyzer: &analyzer,
+    let config = agc_monitor_config(&meter)?;
+    let (mut pass, monitor) = Pass::start(
+        &watch,
+        &source,
+        &meter,
         cancel,
         controller,
-        clock: FrameClock::default(),
-        hop_s,
-        started,
-        voiced_s: 0.0,
-        speech_dbfs: None,
-        noise_dbfs: -120.0,
-        tilt_sum: 0.0,
-        tilt_n: 0,
-        attempted_write: false,
-        expected: Some(entry_volume),
-        last_audio: started,
-        last_poll: started,
-        last_write: None,
-        settled_since: None,
-    };
+        config,
+        entry_volume,
+    );
+    let events = monitor.events();
+    let deadline = pass.started + Duration::from_secs_f64(seconds);
+    let hard_deadline = deadline + PASS_GRACE;
     monitor.set_active(true);
     let result = pass.listen(&events, deadline, hard_deadline);
     // Synchronous teardown on success AND every error path.
     monitor.shutdown();
-    let heard_speech = pass.voiced_s >= HEARD_SPEECH_S;
-    let needs_restore = result.is_err() || !heard_speech;
-    let restored = if needs_restore && pass.attempted_write {
-        restore(&source, &watch, entry_volume, pass.expected)
-    } else {
-        Ok(false)
-    };
-    if let Err(error) = result {
-        return Err(match restored {
-            Ok(true) => format!("{error}; initial volume restored and verified"),
-            Ok(false) => error,
-            Err(restore_error) => format!("{error}; initial volume NOT restored: {restore_error}"),
-        });
-    }
-    let volume_restored = restored?;
-    let voice = (heard_speech && pass.tilt_n > 0)
-        .then(|| {
-            pass.speech_dbfs.map(|level| VoiceEvidence {
-                dbfs: (level - base_db) as f32,
-                tilt_db: (pass.tilt_sum / f64::from(pass.tilt_n)) as f32,
-                metered_filtered,
-            })
-        })
-        .flatten();
-    let volume = if heard_speech {
-        pass.controller.applied_volume()
-    } else {
-        entry_volume
-    };
-    let (speech_dbfs, noise_dbfs) = (pass.speech_dbfs, pass.noise_dbfs);
-    drop(pass); // releases the borrow of `source`, whose strings the outcome owns
+    let volume_restored = pass.conclude(result, entry_volume)?;
     Ok(CompletedCalibration {
-        outcome: Outcome {
-            device: source.node_name,
-            description: source.description,
-            volume,
-            speech_dbfs,
-            noise_dbfs,
-            heard_speech,
-            volume_restored,
-            voice,
-        },
+        outcome: pass.outcome(entry_volume, base_db, metered_filtered, volume_restored),
         owner,
     })
 }
@@ -349,10 +412,13 @@ fn restore(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+
     #[test]
-    fn invalid_duration_is_rejected_before_any_io() {
+    fn invalid_duration_refused_before_io() {
         for seconds in [f64::NAN, f64::INFINITY, 0.0, -1.0, 61.0] {
-            assert!(super::calibrate(seconds).unwrap_err().contains("duration"));
+            let refused = super::calibrate_held(seconds, None, &AtomicBool::new(false));
+            assert!(matches!(refused, Err(error) if error.contains("duration")));
         }
     }
 }

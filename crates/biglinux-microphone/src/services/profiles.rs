@@ -2,8 +2,8 @@
 //!
 //! Switching a scenario changes a dozen settings at once. Done as a dozen
 //! `set` calls it would write the settings file a dozen times, wake the path
-//! unit a dozen times, and restart the filter chain under whatever is playing
-//! — the same failure that made calibration re-plumb the graph, multiplied.
+//! unit a dozen times, and restart the filter chain under whatever is playing:
+//! the same failure that made calibration re-plumb the graph, multiplied.
 //! So: one lock, one write, one reconcile.
 //!
 //! Saving is the opposite: it writes a section of the settings file and
@@ -253,7 +253,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_timestamp_is_a_date_somebody_can_read() {
+    fn timestamp_is_readable_date() {
         let stamp = now_rfc3339();
         assert_eq!(stamp.len(), 20, "{stamp}");
         assert!(stamp.ends_with('Z'));

@@ -55,6 +55,7 @@ fn renderer_maps_settings_through_loader() {
 /// strength keeps 0.5625 of the noise's loudness (8.3 dB); the gate at 50 of
 /// 50 opens at -30 dBFS, holds 100 ms and releases over 150 ms; BigLoud's
 /// ratio 1 + 5 × amount is the old compressor's 2 + 4 × intensity.
+// shape: declares a view
 fn rows() -> [Row; 9] {
     [
         (

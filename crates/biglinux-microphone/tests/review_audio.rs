@@ -4,7 +4,7 @@ use biglinux_microphone::pipeline::ai_node_in_mic_chain;
 use biglinux_microphone::pipeline::capture::params;
 
 #[test]
-fn standalone_gate_does_not_reenable_a_disabled_denoiser() {
+fn standalone_gate_keeps_denoiser_off() {
     for model in NoiseModel::ALL {
         for denoise in [false, true] {
             for gate in [false, true] {

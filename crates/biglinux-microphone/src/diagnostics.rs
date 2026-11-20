@@ -239,8 +239,8 @@ enum AecReference {
 /// Decide from a `pw-link -l` dump alone, so the rule can be tested.
 ///
 /// Requiring the reference unconditionally made `doctor` fail on an idle
-/// desktop — observed on the maintainer's workstation, every check green except
-/// this one, exit code 1 — and a diagnostic that cries wolf is one people learn
+/// desktop (observed on the maintainer's workstation: every check green except
+/// this one, exit code 1), and a diagnostic that cries wolf is one people learn
 /// to ignore. The reference only exists while something plays.
 fn aec_reference_state(link_dump: &str) -> AecReference {
     let lines: Vec<&str> = link_dump.lines().collect();
@@ -271,7 +271,7 @@ fn aec_reference_state(link_dump: &str) -> AecReference {
     // The routing hook unlinks the reference tap whenever no application is
     // recording, so that playing music does not drag the physical microphone
     // into RUNNING. Demanding the link while that gate is closed made `doctor`
-    // fail on a desktop that was working correctly — observed here with a
+    // fail on a desktop that was working correctly, observed here with a
     // browser playing and nothing recording, and green the moment a recorder
     // appeared.
     if !has_capture_consumer(&lines) {
@@ -389,7 +389,7 @@ echo-cancel-source:capture_MONO
 ";
 
     #[test]
-    fn the_reference_counts_as_linked_from_either_direction_of_the_dump() {
+    fn reference_linked_from_either_direction() {
         assert_eq!(aec_reference_state(MONITOR_LINKED), AecReference::Linked);
         let reversed = "\
 echo-cancel-sink:input_FL
@@ -399,7 +399,7 @@ echo-cancel-sink:input_FL
     }
 
     #[test]
-    fn a_missing_reference_is_only_a_failure_while_something_plays() {
+    fn missing_reference_fails_only_during_playback() {
         assert_eq!(
             aec_reference_state(PLAYING_WITHOUT_REFERENCE),
             AecReference::Missing
@@ -412,7 +412,7 @@ echo-cancel-sink:input_FL
     }
 
     #[test]
-    fn playback_alone_does_not_demand_a_reference_the_hook_refuses_to_link() {
+    fn refused_reference_never_demanded() {
         assert_eq!(
             aec_reference_state(PLAYING_WITHOUT_A_RECORDER),
             AecReference::NothingRecording

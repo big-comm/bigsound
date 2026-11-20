@@ -223,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_naming_a_removed_model_loads_the_default_model_and_keeps_the_rest() {
+    fn removed_model_loads_default_keeps_rest() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
         atomic_write_private(
