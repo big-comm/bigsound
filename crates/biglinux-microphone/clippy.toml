@@ -17,3 +17,27 @@ large-error-threshold = 256
 
 # ── Dependency duplicates (cargo-deny covers this too) ────────────
 allowed-duplicate-crates = []
+
+# This crate links no GTK, so the big-gtk-kit bans do not apply here.
+# big-gtk-kit skip gtk4::prelude::AccessibleExtManual::update_relation: links no GTK
+# big-gtk-kit skip libadwaita::PasswordEntryRow::new: links no GTK
+# big-gtk-kit skip libadwaita::builders::PasswordEntryRowBuilder::build: links no GTK
+# big-gtk-kit skip libadwaita::prelude::AlertDialogExtManual::choose: links no GTK
+# big-gtk-kit skip libadwaita::prelude::AlertDialogExtManual::choose_future: links no GTK
+# big-gtk-kit skip libadwaita::prelude::MessageDialogExtManual::choose: links no GTK
+# big-gtk-kit skip libadwaita::prelude::AdwWindowExt::add_breakpoint: links no GTK
+# big-gtk-kit skip libadwaita::prelude::AdwApplicationWindowExt::add_breakpoint: links no GTK
+# big-gtk-kit skip libadwaita::prelude::AdwDialogExt::add_breakpoint: links no GTK
+# big-gtk-kit skip libadwaita::prelude::BreakpointBinExt::add_breakpoint: links no GTK
+# big-gtk-kit skip gtk4::Switch::set_active: links no GTK
+# big-gtk-kit skip glib::SourceId::remove: links no GTK
+# big-gtk-kit skip libadwaita::AlertDialog::new: links no GTK
+# big-gtk-kit skip libadwaita::AlertDialog::builder: links no GTK
+# big-gtk-kit skip libadwaita::Dialog::new: links no GTK
+# big-gtk-kit skip libadwaita::Dialog::builder: links no GTK
+# big-gtk-kit skip gtk4::DirectoryList::new: links no GTK
+# big-gtk-kit skip gtk4::DirectoryList::builder: links no GTK
+# big-gtk-kit skip gio::Menu::append_section: links no GTK
+# big-gtk-kit skip libadwaita::InlineViewSwitcher: links no GTK
+# big-gtk-kit skip libadwaita::ViewStack: links no GTK
+# big-gtk-kit skip libadwaita::ViewSwitcher: links no GTK
