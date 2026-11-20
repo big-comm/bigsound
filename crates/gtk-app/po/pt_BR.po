@@ -2104,3 +2104,75 @@ msgstr "Nada sobre o som deste computador pode ser conferido até ele responder.
 
 msgid "Pick what you hear, and see what this computer says about it"
 msgstr "Escolha o que você ouve, e veja o que este computador diz sobre isso"
+
+msgid "Give this device more buffering"
+msgstr "Dar mais folga a este aparelho"
+
+msgid "May reduce interruptions, but adds a little delay."
+msgstr "Pode reduzir as interrupções, mas acrescenta um pouco de atraso."
+
+msgid "Keep this device awake"
+msgstr "Manter este aparelho acordado"
+
+msgid "May avoid a pause when sound starts, but uses more power."
+msgstr "Pode evitar uma pausa quando o som começa, mas gasta mais energia."
+
+msgid "BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the diagnostic report."
+msgstr "O BigSound escreve uma regra para {device} nas suas configurações do WirePlumber e reinicia o WirePlumber para usá-la. O som para por um instante: termine chamadas e gravações antes. Você pode remover a regra aqui ou no relatório de diagnóstico."
+
+msgid "Write and restart"
+msgstr "Escrever e reiniciar"
+
+msgid "BigSound removes its rule for {device} from your WirePlumber settings, then restarts WirePlumber. The sound stops for a moment: finish calls and recordings first."
+msgstr "O BigSound remove a regra dele para {device} das suas configurações do WirePlumber e reinicia o WirePlumber. O som para por um instante: termine chamadas e gravações antes."
+
+msgid "Remove and restart"
+msgstr "Remover e reiniciar"
+
+msgid "Restart WirePlumber?"
+msgstr "Reiniciar o WirePlumber?"
+
+msgid "Could not change the rule"
+msgstr "Não deu para mudar a regra"
+
+msgid "The change is saved and takes effect when WirePlumber next starts: {cause}"
+msgstr "A mudança está salva e vale quando o WirePlumber iniciar de novo: {cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "Regras que o BigSound escreveu"
+
+msgid "WirePlumber applies these to the device each names. Removing one undoes it."
+msgstr "O WirePlumber aplica estas regras ao aparelho que cada uma nomeia. Remover uma desfaz o que ela faz."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "Não deu para ler as regras que o BigSound escreveu"
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "Remove the rule for {device}"
+msgstr "Remover a regra de {device}"
+
+msgid "{device}: {cost}"
+msgstr "{device}: {cost}"
+
+msgid "Checking…"
+msgstr "Conferindo…"
+
+msgid "Undo"
+msgstr "Desfazer"
+
+msgid "Try it"
+msgstr "Experimentar"
+
+msgid "Could not check"
+msgstr "Não deu para conferir"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Não deu para ler o arquivo da regra: {cause}"
+
+msgid "The rule is removed, and WirePlumber restarted."
+msgstr "A regra foi removida, e o WirePlumber reiniciou."
+
+msgid "The rule is written, and WirePlumber restarted. Measure again to compare."
+msgstr "A regra foi escrita, e o WirePlumber reiniciou. Meça de novo para comparar."

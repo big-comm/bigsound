@@ -223,3 +223,16 @@ mudo ou em 0 %, e se o nível do microfone está longe do nível da placa.
 Quando há um botão, como **Tirar do mudo**, a resposta muda assim que o
 servidor de som muda. A página lê o que a janela já lê do PipeWire e só
 enquanto está aberta.
+
+**Quando o som falha** observa o som por cinco segundos. Se a saída em uso
+é uma placa de som e atrasou, ele oferece **Dar mais folga a este
+aparelho** (`api.alsa.headroom = 1024`); se nada atrasou mas o chip de som
+pode desligar quando fica em silêncio, oferece **Manter este aparelho
+acordado** (`session.suspend-timeout-seconds = 0`). Depois de perguntar, o
+BigSound escreve a regra num arquivo só dela,
+`~/.config/wireplumber/wireplumber.conf.d/51-bigsound-headroom-<nó>.conf`
+ou `52-bigsound-awake-<nó>.conf`, e reinicia o WirePlumber, o que cala o
+som por um instante. **Desfazer**, ou **Remover** em **Regras que o
+BigSound escreveu** no resumo do relatório, apaga o arquivo e reinicia de
+novo. Um arquivo desses editado à mão deixa de ser do BigSound: ele não o
+muda nem o lista.

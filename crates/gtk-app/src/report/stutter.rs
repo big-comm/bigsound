@@ -3,16 +3,19 @@
 //! what was late, with the evidence under it. Leaving the page or closing
 //! the report stops a watch still running.
 
-use super::{fact, verdict_row, Verdict};
+use super::{fact, rules, verdict_row, Verdict};
+use crate::audio::Audio;
+use crate::client::Client;
 use crate::tr;
 use bigsound_audio::{Cause, Health, StopWatching};
+use bigsound_core::device_rules::{self, Adjustment};
 use gettextrs::ngettext;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 /// Long enough for a stutter every few seconds to land inside it, short
@@ -207,15 +210,22 @@ fn node_rows(health: &Health) -> Vec<adw::ActionRow> {
 pub(super) struct Stutter {
     pub(super) page: adw::NavigationPage,
     finding: adw::PreferencesGroup,
+    /// The rule worth trying for the finding, when there is one.
+    next: adw::PreferencesGroup,
     earlier: adw::PreferencesGroup,
     evidence: adw::PreferencesGroup,
     /// The watch running and the task waiting for it.
     running: RefCell<Option<(StopWatching, glib::JoinHandle<()>)>>,
+    /// Restarts WirePlumber for a rule.
+    client: Weak<Client>,
+    /// The window's reading, for the output in use.
+    audio: Weak<Audio>,
 }
 
 impl Stutter {
-    pub(super) fn new() -> Rc<Self> {
+    pub(super) fn new(client: &Weak<Client>, audio: &Weak<Audio>) -> Rc<Self> {
         let finding = adw::PreferencesGroup::new();
+        let next = adw::PreferencesGroup::builder().visible(false).build();
         let earlier = adw::PreferencesGroup::builder()
             .title(tr("Earlier test"))
             .visible(false)
@@ -226,15 +236,19 @@ impl Stutter {
             .build();
         let column = super::column();
         column.append(&finding);
+        column.append(&next);
         column.append(&earlier);
         column.append(&evidence);
         let page = super::subpage(&tr("When the sound cuts out"), &column);
         let stutter = Rc::new(Stutter {
             page,
             finding,
+            next,
             earlier,
             evidence,
             running: RefCell::default(),
+            client: client.clone(),
+            audio: audio.clone(),
         });
         let weak = Rc::downgrade(&stutter);
         stutter.page.connect_shown(move |_| {
@@ -265,6 +279,8 @@ impl Stutter {
     fn measure(self: &Rc<Self>) {
         self.stop();
         super::clear(&self.finding);
+        super::clear(&self.next);
+        self.next.set_visible(false);
         super::clear(&self.evidence);
         self.evidence.set_visible(false);
         self.finding.add(&super::asking(
@@ -296,6 +312,7 @@ impl Stutter {
             ),
             Ok(health) => {
                 let cause = bigsound_audio::cause_of(health, bigsound_audio::power_save());
+                self.offer_rule(&cause);
                 let (outcome, found, meaning) = words_for(&cause);
                 verdict_row(outcome, &found, &meaning)
             }
@@ -333,6 +350,34 @@ impl Stutter {
             }
             self.evidence.set_visible(true);
         }
+    }
+}
+
+impl Stutter {
+    /// The rule worth trying for `cause` on the output in use, when that is
+    /// a sound card's: more buffering for a device that was late, kept
+    /// awake for one that sleeps when quiet.
+    fn offer_rule(self: &Rc<Self>, cause: &Cause) {
+        let adjustment = match cause {
+            Cause::Device { .. } => Adjustment::Headroom,
+            Cause::PowerSave { .. } => Adjustment::KeepAwake,
+            _ => return,
+        };
+        let Some(audio) = self.audio.upgrade() else {
+            return;
+        };
+        let node = audio
+            .graph()
+            .as_ref()
+            .and_then(|graph| graph.default_sink())
+            .map(|node| node.name.clone());
+        let Some(node) = node.filter(|node| device_rules::offered(node)) else {
+            return;
+        };
+        let device = rules::device_name(&self.audio, &node);
+        let row = rules::rule_row(&self.client, (node, device), adjustment);
+        self.next.add(&row);
+        self.next.set_visible(true);
     }
 }
 

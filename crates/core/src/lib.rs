@@ -18,6 +18,8 @@
 //! - [`state`]: what they show, from the files, what `processing.lua`
 //!   tells and the node of the device in use;
 //! - [`faults`]: the plugins' fault files;
+//! - [`device_rules`]: the WirePlumber rules written for one output at
+//!   the person's request, each in a file of its own;
 //! - [`microphone_chains`]: each microphone's own chain, kept for the
 //!   microphone app, which renders and changes it;
 //! - [`sound`]: the one module that talks to PipeWire, through
@@ -42,6 +44,7 @@ pub mod adjustments;
 pub mod change;
 mod confine;
 pub mod controls;
+pub mod device_rules;
 pub mod faults;
 pub mod head_model;
 pub mod heads;

@@ -825,6 +825,69 @@ def paths_page(gui):
     return captures
 
 
+def answer_alert(heading, response):
+    """Press `response` in the alert headed `heading`: the report under it
+    has a button of the same name."""
+    node = wait_for(lambda: accessible(heading, 'label'), heading)
+    while node is not None:
+        found = next((button for button in accessibles(response, 'button') if is_inside(button, node)), None)
+        if found:
+            assert found.get_action_iface().do_action(0), response
+            return
+        node = node.get_parent()
+    raise AssertionError(f'no {response} in the alert {heading}')
+
+
+def is_inside(node, ancestor):
+    while node is not None:
+        if node == ancestor:
+            return True
+        node = node.get_parent()
+    return False
+
+
+def rule_offered(gui):
+    """A clean watch on a sound chip that powers down offers to keep the
+    output in use awake: Experimentar asks first, then writes one rule file,
+    Desfazer undoes it, and the summary lists it under Regras que o BigSound
+    escreveu with Remover. The private session has no systemd, so each
+    restart is said to have failed and the file stays as changed."""
+    run = gui.run
+    sink = run(['pactl', 'get-default-sink']).strip()
+    rule = gui.session.config / 'wireplumber/wireplumber.conf.d' / f'52-bigsound-awake-{sink}.conf'
+    restart_failed = 'Não deu para reiniciar o WirePlumber'
+    report_page('Quando o som falha')
+    wait_for(lambda: accessible('Medir de novo', 'button'), 'a finding', seconds=20)
+    if accessible('Nada foi interrompido enquanto observávamos', 'label') is None:
+        print('Rule journey not run: this watch did not end on a sleeping sound chip', flush=True)
+        press('Voltar', 'button')
+        return []
+    assert accessible('Manter este aparelho acordado', 'label'), 'the rule offered'
+    press('Experimentar', 'button')
+    wait_for(lambda: accessible('Reiniciar o WirePlumber?', 'label'), 'the question first')
+    assert not rule.exists(), 'written before the answer'
+    captures = [gui.shot('report-rule-ask')]
+    press('Escrever e reiniciar', 'button')
+    answer_alert(restart_failed, 'Fechar')
+    assert f'node.name = "{sink}"' in rule.read_text(encoding='utf-8'), 'the rule for the output in use'
+    wait_for(lambda: accessible('Desfazer', 'button'), 'the rule in force')
+    captures.append(gui.shot('report-rule-written'))
+    press('Voltar', 'button')
+
+    def remove_button():
+        return next((node for node in accessibles(None, 'button')
+                     if node.get_name().startswith('Remover a regra de ')), None)
+
+    wait_for(lambda: accessible('Regras que o BigSound escreveu', 'label') and remove_button(), 'the rule listed')
+    captures.append(gui.shot('report-rules'))
+    assert remove_button().get_action_iface().do_action(0), 'Remover'
+    press('Remover e reiniciar', 'button')
+    answer_alert(restart_failed, 'Fechar')
+    wait_for(lambda: not rule.exists() and accessible('Regras que o BigSound escreveu', 'label') is None,
+             'the rule removed')
+    return captures
+
+
 def trouble_page(gui, app):
     """Algo soa errado: the microphone in use muted from outside is said
     under its symptom with Tirar do mudo, which unmutes it, and the finding
@@ -912,6 +975,7 @@ def diagnostic_report(gui, app):
     captures += paths_page(gui)
     assert app_connections(gui, app) == connections, 'the paths read the window\'s own graph'
     captures += trouble_page(gui, app)
+    captures += rule_offered(gui)
     press('Copiar', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
     press('Fechar', 'button')

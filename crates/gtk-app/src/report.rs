@@ -24,6 +24,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod paths;
+mod rules;
 mod stutter;
 mod trouble;
 
@@ -505,6 +506,8 @@ struct View {
     facts: [adw::ActionRow; 4],
     /// The rows that open the report's other pages.
     more: adw::PreferencesGroup,
+    /// The summary's column, for what a page adds under More checks.
+    column: gtk::Box,
     details: gtk::Expander,
     text: gtk::TextView,
     copy: gtk::Button,
@@ -608,6 +611,7 @@ impl View {
             microphone,
             facts,
             more,
+            column: report,
             details,
             text,
             copy,
@@ -639,12 +643,14 @@ struct Report {
     stutter: Rc<stutter::Stutter>,
     paths: Rc<paths::Paths>,
     trouble: Rc<trouble::Trouble>,
+    rules: Rc<rules::RulesInForce>,
 }
 
 impl Report {
     /// Run the doctor, and show what it gives.
     fn run(self: &Rc<Self>) {
         self.stop();
+        self.rules.fill();
         self.view.pages.set_visible_child_name("checking");
         self.view.again.set_sensitive(false);
         match start_doctor() {
@@ -798,7 +804,7 @@ pub fn open_report(
     program_name: &crate::silence::ProgramName,
 ) {
     let view = View::new();
-    let stutter = stutter::Stutter::new();
+    let stutter = stutter::Stutter::new(client, audio);
     let trouble = trouble::Trouble::new(audio, program_name, (&view.root, &stutter.page));
     let report = Rc::new(Report {
         view,
@@ -808,6 +814,18 @@ pub fn open_report(
         stutter,
         paths: paths::Paths::new(audio),
         trouble,
+        rules: rules::RulesInForce::new(client, audio),
+    });
+    report
+        .view
+        .column
+        .insert_child_after(&report.rules.group, Some(&report.view.more));
+    // Back on a page, where a rule may have changed since.
+    let rules = Rc::downgrade(&report.rules);
+    report.view.root.connect_popped(move |_, _| {
+        if let Some(rules) = rules.upgrade() {
+            rules.fill();
+        }
     });
     report.view.offer(
         &tr("Something sounds wrong"),
