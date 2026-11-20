@@ -120,20 +120,10 @@ impl SourceWatch {
             .is_some_and(|worker| !worker.is_finished())
     }
 
-    /// Connect, and give the first reading up to two seconds; a reading that is
-    /// late is not a failure while the connection is alive.
-    ///
-    /// **For a daemon that keeps the watch.** The AGC used to drop the watch on
-    /// every failed attempt and connect again two seconds later. While
-    /// WirePlumber was starting, that churn left WirePlumber announcing no change
-    /// of the `default` metadata to any client for the rest of its life — the
-    /// desktop's sound card, `pactl subscribe` and `pw-metadata -m` all kept the
-    /// old default output. Measured: four restarts of WirePlumber with the AGC
-    /// running, four sessions with no change events; three with it stopped,
-    /// three with them.
-    ///
-    /// `on_change` runs on the watch's own thread after every change to the
-    /// cache, so a caller can block until there is something to look at.
+    /// Connect for a daemon that keeps the watch, and give the first reading up
+    /// to two seconds; a late reading is not a failure while connected.
+    /// Reconnecting while WirePlumber starts stops it announcing `default` changes.
+    /// `on_change` runs on the watch's thread after every change to the cache.
     pub(crate) fn connect(on_change: impl Fn() + Send + Sync + 'static) -> Result<Self, String> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
@@ -270,63 +260,38 @@ fn serve(shared: &Arc<Shared>, stop: pw::channel::Receiver<()>) -> Result<(), St
     let registry = core.get_registry_rc().map_err(|e| e.to_string())?;
     let boot = Rc::new(RefCell::new(None));
     let _core = watch_core(&core, &boot, shared, &main_loop);
-    let metadata: Rc<RefCell<BTreeMap<u32, Metadata>>> = Rc::new(RefCell::new(BTreeMap::new()));
-    let microphones: Rc<RefCell<BTreeMap<u32, Microphone>>> =
-        Rc::new(RefCell::new(BTreeMap::new()));
-    let global_meta = metadata.clone();
-    let removed_meta = metadata.clone();
-    let global_microphones = microphones.clone();
-    let removed_microphones = microphones.clone();
-    let sync_core = core.clone();
-    let sync_boot = boot.clone();
+    let binder = Binder {
+        registry: registry.clone(),
+        core: core.clone(),
+        boot: boot.clone(),
+        metadata: Rc::new(RefCell::new(BTreeMap::new())),
+        microphones: Rc::new(RefCell::new(BTreeMap::new())),
+    };
+    let _registry = follow_registry(binder, shared, &main_loop);
+    *boot.borrow_mut() = Some(core.sync(0).map_err(|e| e.to_string())?);
+    main_loop.run();
+    Ok(())
+}
+
+/// Keep the cache in step with the registry. A global that leaves the cached
+/// view incomplete marks it not ready and quits the loop.
+fn follow_registry(
+    binder: Binder,
+    shared: &Arc<Shared>,
+    main_loop: &pw::main_loop::MainLoopRc,
+) -> pw::registry::Listener {
+    let registry = binder.registry.clone();
+    let removed_meta = binder.metadata.clone();
+    let removed_microphones = binder.microphones.clone();
     let added = shared.clone();
     let removed = shared.clone();
-    let binder = registry.clone();
     let quit = main_loop.downgrade();
-    let _registry = registry
+    registry
         .add_listener_local()
         .global(move |global| {
             let Some(props) = global.props else { return };
-            // Every branch answers the same question: is the cached view still
-            // whole? A "no" from any of them is handled once, below.
-            let healthy = {
-                let Ok(mut s) = added.state.lock() else {
-                    return;
-                };
-                if global.type_ == pw::types::ObjectType::Node {
-                    let healthy = cache_node(&mut s, global.id, props);
-                    let hardware = s
-                        .nodes
-                        .get(&global.id)
-                        .is_some_and(|(_, hardware)| *hardware);
-                    drop(s); // never hold a cache mutex while binding a proxy
-                    if hardware {
-                        follow_volume(global, &added, &binder, &global_microphones);
-                    }
-                    healthy
-                } else if global.type_ == pw::types::ObjectType::Link {
-                    cache_link(&mut s, global.id, props)
-                } else if global.type_ == pw::types::ObjectType::Metadata
-                    && props.get("metadata.name") == Some("default")
-                {
-                    if s.defaults.len() >= 8 {
-                        false
-                    } else {
-                        s.defaults.insert(global.id, None);
-                        s.ready = false;
-                        drop(s); // never hold a cache mutex while binding a proxy
-                        bind_default_metadata(
-                            global,
-                            &added,
-                            &binder,
-                            &sync_core,
-                            &sync_boot,
-                            &global_meta,
-                        )
-                    }
-                } else {
-                    true
-                }
+            let Some(healthy) = binder.cache_global(global, props, &added) else {
+                return;
             };
             if !healthy {
                 if let Ok(mut s) = added.state.lock() {
@@ -349,10 +314,63 @@ fn serve(shared: &Arc<Shared>, stop: pw::channel::Receiver<()>) -> Result<(), St
             removed_microphones.borrow_mut().remove(&id);
             removed.touch();
         })
-        .register();
-    *boot.borrow_mut() = Some(core.sync(0).map_err(|e| e.to_string())?);
-    main_loop.run();
-    Ok(())
+        .register()
+}
+
+/// What the registry listener binds proxies with, and the proxies it keeps.
+struct Binder {
+    registry: pw::registry::RegistryRc,
+    core: pw::core::CoreRc,
+    boot: Rc<RefCell<Option<pw::spa::utils::result::AsyncSeq>>>,
+    metadata: Rc<RefCell<BTreeMap<u32, Metadata>>>,
+    microphones: Rc<RefCell<BTreeMap<u32, Microphone>>>,
+}
+
+impl Binder {
+    /// Cache a new global and bind what it needs. Every branch answers the
+    /// same question, whether the cached view is still whole; `None` when the
+    /// cache is poisoned.
+    fn cache_global(
+        &self,
+        global: &pw::registry::GlobalObject<&pw::spa::utils::dict::DictRef>,
+        props: &pw::spa::utils::dict::DictRef,
+        shared: &Arc<Shared>,
+    ) -> Option<bool> {
+        let mut s = shared.state.lock().ok()?;
+        if global.type_ == pw::types::ObjectType::Node {
+            let healthy = cache_node(&mut s, global.id, props);
+            let hardware = s
+                .nodes
+                .get(&global.id)
+                .is_some_and(|(_, hardware)| *hardware);
+            drop(s); // never hold a cache mutex while binding a proxy
+            if hardware {
+                follow_volume(global, shared, &self.registry, &self.microphones);
+            }
+            Some(healthy)
+        } else if global.type_ == pw::types::ObjectType::Link {
+            Some(cache_link(&mut s, global.id, props))
+        } else if global.type_ == pw::types::ObjectType::Metadata
+            && props.get("metadata.name") == Some("default")
+        {
+            if s.defaults.len() >= 8 {
+                return Some(false);
+            }
+            s.defaults.insert(global.id, None);
+            s.ready = false;
+            drop(s); // never hold a cache mutex while binding a proxy
+            Some(bind_default_metadata(
+                global,
+                shared,
+                &self.registry,
+                &self.core,
+                &self.boot,
+                &self.metadata,
+            ))
+        } else {
+            Some(true)
+        }
+    }
 }
 
 /// Bind a hardware source and keep its volume and mute in the cache. A node
@@ -573,7 +591,7 @@ mod tests {
         }
     }
     #[test]
-    fn graph_cache_rejects_ambiguous_defaults_and_recycled_generations() {
+    fn cache_refuses_ambiguous_or_recycled_state() {
         let mut s = State {
             ready: true,
             cookie: Some(10),
@@ -609,7 +627,7 @@ mod tests {
         assert_eq!(s.actuated().unwrap().node_id, 3);
     }
     #[test]
-    fn graph_cache_does_not_count_its_own_meter_as_demand() {
+    fn own_meter_never_counts_as_demand() {
         let mut s = State {
             ready: true,
             ..State::default()
@@ -631,7 +649,7 @@ mod tests {
         assert!(!s.has_consumer());
     }
     #[test]
-    fn malformed_or_removed_metadata_never_selects_a_microphone() {
+    fn bad_metadata_never_selects_microphone() {
         assert_eq!(metadata_name(r#"{"name":"mic"}"#), Some("mic".into()));
         for text in ["null", "[]", "{", r#"{"name":""}"#] {
             assert!(metadata_name(text).is_none());

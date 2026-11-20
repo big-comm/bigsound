@@ -14,7 +14,7 @@ pub const APP_ID: &str = "br.com.biglinux.microphone";
 /// Gettext translation domain.
 pub const GETTEXT_PACKAGE: &str = "biglinux-microphone";
 
-/// System data directory shipped by the package — holds the SVG
+/// System data directory shipped by the package: holds the SVG
 /// illustrations the didactic UI cards display next to each control.
 /// XDG_DATA_DIRS is consulted at runtime via [`illustrations_dir`] so
 /// dev runs can override it without an install.

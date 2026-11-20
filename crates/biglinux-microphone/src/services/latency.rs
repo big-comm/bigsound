@@ -9,7 +9,7 @@
 //!
 //! So this reports the stages it can account for, each one saying whether it
 //! was measured and where the figure came from, a total that is explicitly a
-//! sum of those stages, and a list of what is deliberately missing from it.
+//! sum of those stages, and a list of what it leaves out.
 
 use serde::Serialize;
 
@@ -74,7 +74,7 @@ fn frames_to_ms(frames: u32) -> f64 {
 
 /// The cycle the graph is actually running, in frames, from the same profiler
 /// `pw-top` reads. `None` when pw-top is missing, says nothing, or the graph is
-/// idle — none of which is a number to put on a screen.
+/// idle, none of which is a number to put on a screen.
 ///
 /// Every node in a driver group runs the driver's cycle, so the figure is the
 /// graph's, not one node's: pw-top prints it against the driver and leaves the
@@ -145,11 +145,11 @@ fn frames_of(property: &str) -> Option<u32> {
 /// This is `node.latency`: the buffer our chain ASKS the graph for, which is a
 /// request and not an outcome. PipeWire runs one cycle for the whole driver
 /// group, and its size is the smallest request among the active nodes, rounded
-/// to what the driver allows — so another application asking for more, or a
+/// to what the driver allows, so another application asking for more, or a
 /// device that cannot go that low, leaves our nodes running at something else.
 ///
-/// The report used to call this "the same frames pw-top prints", which it is
-/// not: pw-top's QUANT column is the realized cycle. Checked here with the
+/// These are not the frames pw-top prints: its QUANT column is the realized
+/// cycle. Checked here with the
 /// chain up, `node.latency` said 960 frames while pw-top printed 1024 on the
 /// driver and 0 on our own nodes, which are followers. A number whose whole
 /// point is being checkable has to say which of the two it is.
@@ -189,24 +189,12 @@ pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
     )
 }
 
-fn build_report(
-    settings: &AppSettings,
-    requested_model: Option<NoiseModel>,
-    observation: (u32, bool),
-    realized: Option<u32>,
-    canceller_loaded: bool,
-) -> Report {
-    let effective = settings.runtime_settings();
-    let include_ai = requested_model.is_some() || crate::pipeline::ai_node_in_mic_chain(&effective);
-    let model = requested_model.unwrap_or(effective.noise_reduction.model);
-    let (requested_frames, running) = observation;
-    let quantum_frames = realized.unwrap_or(requested_frames);
-    let quantum_ms = frames_to_ms(quantum_frames);
-    let (denoiser_samples, denoiser_source) = model_delay(model);
-
-    let mut stages = vec![Stage {
+/// One buffer cycle of `frames`, saying whether its length was `realized` on
+/// the driver or only requested while the chain was `running`.
+fn capture_buffer_stage(frames: u32, realized: Option<u32>, running: bool) -> Stage {
+    Stage {
         stage: "capture-buffer",
-        ms: quantum_ms,
+        ms: frames_to_ms(frames),
         // One cycle is a planning assumption for a buffer contribution, even
         // when that cycle's length was observed. pw-top is not a latency probe.
         measured: false,
@@ -221,9 +209,50 @@ fn build_report(
                 "one assumed period using configured latency; no live duration was read"
             }
         },
-        frames: Some(quantum_frames),
-    }];
+        frames: Some(frames),
+    }
+}
 
+/// The denoiser's delay for `model`, and the voice gate's hold on top of it
+/// when the gate runs.
+fn push_model_stages(stages: &mut Vec<Stage>, model: NoiseModel, voice_gate: bool) {
+    let (denoiser_samples, denoiser_source) = model_delay(model);
+    stages.push(Stage {
+        // Not a reading of this machine. It is the plugin's own algorithmic
+        // delay, which is a property of the network and not of the computer
+        // running it, but it was measured once, on this project's hardware,
+        // and every figure here has to say which of those it is.
+        stage: "denoiser",
+        ms: denoiser_samples / 48.0,
+        measured: false,
+        source: denoiser_source,
+        frames: None,
+    });
+    if voice_gate {
+        stages.push(Stage {
+            stage: "voice-gate",
+            ms: (VOICE_GATE_TOTAL_SAMPLES - denoiser_samples) / 48.0,
+            measured: false,
+            source: "the voice gate's hold until its detector decides, measured with the plugin at 48 kHz",
+            frames: None,
+        });
+    }
+}
+
+fn build_report(
+    settings: &AppSettings,
+    requested_model: Option<NoiseModel>,
+    observation: (u32, bool),
+    realized: Option<u32>,
+    canceller_loaded: bool,
+) -> Report {
+    let effective = settings.runtime_settings();
+    let include_ai = requested_model.is_some() || crate::pipeline::ai_node_in_mic_chain(&effective);
+    let model = requested_model.unwrap_or(effective.noise_reduction.model);
+    let (requested_frames, running) = observation;
+    let quantum_frames = realized.unwrap_or(requested_frames);
+
+    let mut stages = vec![capture_buffer_stage(quantum_frames, realized, running)];
     if canceller_loaded && !effective.mic_bypass {
         stages.push(Stage {
             stage: "echo-cancel",
@@ -235,27 +264,11 @@ fn build_report(
     }
 
     if include_ai {
-        stages.push(Stage {
-            // Not a reading of this machine. It is the plugin's own algorithmic
-            // delay, which is a property of the network and not of the computer
-            // running it — but it was measured once, on this project's hardware,
-            // and every figure here has to say which of those it is.
-            stage: "denoiser",
-            ms: denoiser_samples / 48.0,
-            measured: false,
-            source: denoiser_source,
-            frames: None,
-        });
-
-        if effective.noise_reduction.voice_gate_for(model) {
-            stages.push(Stage {
-                stage: "voice-gate",
-                ms: (VOICE_GATE_TOTAL_SAMPLES - denoiser_samples) / 48.0,
-                measured: false,
-                source: "the voice gate's hold until its detector decides, measured with the plugin at 48 kHz",
-                frames: None,
-            });
-        }
+        push_model_stages(
+            &mut stages,
+            model,
+            effective.noise_reduction.voice_gate_for(model),
+        );
     }
     Report {
         total_ms: (stages.iter().map(|stage| stage.ms).sum::<f64>() * 10.0).round() / 10.0,
@@ -292,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn every_stage_says_where_its_number_came_from() {
+    fn every_stage_names_its_source() {
         let accounted = report(&AppSettings::default(), Some(NoiseModel::Dfn3));
         assert!(!accounted.stages.is_empty());
         for stage in &accounted.stages {
@@ -313,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn the_voice_gate_brings_every_model_to_the_same_delay() {
+    fn voice_gate_equalizes_model_delay() {
         let mut settings = AppSettings::default();
         settings.noise_reduction.dpdfnet_voice_gate = true;
         let gate_stage = |settings: &AppSettings, model| {
@@ -340,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn the_buffer_stages_quote_the_chains_own_frames_not_pipewires_default() {
+    fn buffer_stages_quote_chain_frames() {
         // No live observation: the fallback must be the chain's requested
         // period, explicitly not a measured buffer delay.
         let requested = frames_of(crate::pipeline::AEC_NODE_LATENCY).expect("chain latency");
@@ -360,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn a_latency_property_is_only_frames_when_it_is_quoted_at_our_rate() {
+    fn latency_frames_need_our_rate() {
         assert_eq!(frames_of("960/48000"), Some(960));
         assert_eq!(frames_of("512/44100"), None);
         assert_eq!(frames_of("0/48000"), None);
@@ -368,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_be_counted_is_listed_rather_than_folded_in() {
+    fn uncountable_delays_listed_separately() {
         let accounted = report(&AppSettings::default(), None);
         assert!(accounted.not_included.len() >= 3);
         assert!(accounted.total_is.contains("not an end-to-end"));
@@ -379,7 +392,7 @@ mod tests {
     /// only the last one counts; followers print zero even while running, which
     /// is why the driver's row is the graph's cycle.
     #[test]
-    fn the_cycle_comes_from_the_last_batch_pw_top_printed() {
+    fn cycle_from_last_pw_top_batch() {
         let dump = "\
 S   ID  QUANT   RATE    WAIT    BUSY   W/Q   B/Q  ERR FORMAT           NAME
 C   29      0      0    ---     ---   ---   ---     0                  Dummy-Driver
@@ -424,7 +437,7 @@ R  249      0      0   0.0us   0.0us  ???   ???     0     F32P 2 48000 + alsa_in
 mod provenance_tests {
     use super::*;
     #[test]
-    fn bypassed_path_does_not_charge_for_inactive_filters() {
+    fn bypassed_path_skips_inactive_filters() {
         let settings = AppSettings {
             mic_bypass: true,
             ..Default::default()
@@ -438,7 +451,7 @@ mod provenance_tests {
         );
     }
     #[test]
-    fn filtered_path_buffers_only_the_capture_period() {
+    fn filtered_path_buffers_capture_period() {
         // The filter runs inside the microphone's converter, in the cycle
         // that captures: no node of its own holds another period.
         let report = build_report(&AppSettings::default(), None, (960, true), Some(512), true);
@@ -461,7 +474,7 @@ mod provenance_tests {
         }
     }
     #[test]
-    fn requested_model_remains_available_as_a_comparison_estimate() {
+    fn requested_model_estimated_for_comparison() {
         let settings = AppSettings {
             mic_bypass: true,
             ..Default::default()

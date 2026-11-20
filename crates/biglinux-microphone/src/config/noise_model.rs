@@ -127,7 +127,7 @@ mod tests {
     use super::NoiseModel;
 
     #[test]
-    fn models_round_trip_as_their_numbers_and_unknown_numbers_read_as_the_default() {
+    fn models_round_trip_unknown_reads_default() {
         for model in NoiseModel::ALL {
             let json = serde_json::to_string(&model).unwrap();
             assert_eq!(serde_json::from_str::<NoiseModel>(&json).unwrap(), model);

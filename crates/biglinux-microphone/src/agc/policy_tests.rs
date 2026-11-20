@@ -15,7 +15,7 @@ fn feature(p: f64) -> Features {
 }
 
 #[test]
-fn physical_ceiling_is_reachable_not_deadband_below_it() {
+fn physical_ceiling_is_reachable() {
     let c = Config {
         target_speech_dbfs: -12.0,
         max_boost_db: 28.627_275_283_179_745,
@@ -30,7 +30,7 @@ fn physical_ceiling_is_reachable_not_deadband_below_it() {
 }
 
 #[test]
-fn untrusted_large_peak_cuts_immediately_with_bounded_slew() {
+fn large_peak_cuts_with_bounded_slew() {
     let c = Config {
         min_digital_db: -50.0,
         fall_ceil_db_per_s: 14.0,
@@ -51,7 +51,7 @@ fn untrusted_large_peak_cuts_immediately_with_bounded_slew() {
 }
 
 #[test]
-fn peak_guard_never_authorizes_boost_or_overrides_manual_hold() {
+fn peak_guard_never_boosts_or_overrides() {
     let mut p = GainPolicy::new(None, Config::default()).unwrap();
     for _ in 0..400 {
         p.update_with_peak_guard(&feature(0.0), 0.05, -60.0, -3.0)
@@ -86,7 +86,7 @@ fn peak_guard_honors_mute_and_discontinuity() {
 }
 
 #[test]
-fn reconciliation_preserves_manual_ownership_and_rejects_nonfinite() {
+fn reconciliation_keeps_manual_refuses_nonfinite() {
     let mut p = GainPolicy::new(None, Config::default()).unwrap();
     p.user_changed_gain();
     p.synchronize_external_gain(3.0).unwrap();
@@ -115,7 +115,7 @@ fn reconciliation_cannot_bypass_hardware_ack_protocol() {
 }
 
 #[test]
-fn invalid_peak_guard_does_not_mutate_policy() {
+fn invalid_peak_guard_leaves_policy() {
     let mut p = GainPolicy::new(None, Config::default()).unwrap();
     assert!(
         p.update_with_peak_guard(&feature(1.0), 0.05, f64::NAN, -3.0)

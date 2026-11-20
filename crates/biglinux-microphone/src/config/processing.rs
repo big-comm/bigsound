@@ -8,7 +8,7 @@
 use crate::config::dynamics::Sc4CompressorControls;
 use serde::{Deserialize, Serialize};
 
-// ── Compressor config + derived parameters ───────────────────────────
+// Compressor config + derived parameters
 
 pub use crate::config::dynamics::COMPRESSOR_INTENSITY_DEFAULT;
 

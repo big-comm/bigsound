@@ -176,7 +176,7 @@ impl SourceController {
     pub(super) fn interrupt(&mut self) {
         self.extractor.interrupt();
         self.policy.interrupt_tracking();
-        // Cancel a correction accumulated against audio that no longer exists.
+        // Cancel a correction accumulated against audio that has gone.
         let _ = self
             .policy
             .synchronize_external_gain(self.applied_db - self.base_db);
@@ -189,11 +189,11 @@ impl SourceController {
     /// Whether it also takes the wheel away depends on where the new volume
     /// landed. Inside the calibrated window it does not: that window is the
     /// daemon's whole licence, a calibration pass writes a volume into it by
-    /// design, and latching there left the controller dead — measured here, one
+    /// design, and latching there left the controller dead. Measured here, one
     /// pass put the level at 19.1 dB and the daemon then sat in `manual_hold`
     /// for every frame that followed, so the gain never came down again until
     /// the unit was restarted. Outside the window there is no evidence at all,
-    /// and somebody who went there deliberately keeps the wheel.
+    /// and somebody who went there on purpose keeps the wheel.
     pub(super) fn external_volume_change(&mut self, volume: f32) -> Result<bool, String> {
         if !valid_volume(volume) {
             self.actuator_fault();
@@ -308,7 +308,7 @@ impl SourceController {
     /// peaks speech statistic and this is an instantaneous sample peak, so every
     /// ordinary vocal crest sat above it: the guard fired constantly and threw
     /// the accumulated boost back to what was already applied. Measured on a
-    /// webcam that needs 300% to be usable — its reference sat 12 dB under the
+    /// webcam that needs 300% to be usable: its reference sat 12 dB under the
     /// target and the volume still hovered, because the boost was discarded
     /// faster than the rate law could accumulate it.
     fn decide(
@@ -372,7 +372,7 @@ impl SourceController {
         // A volume outside the window is not a gain decision, it is a licence
         // being broken, and fixing it needs no evidence at all: the person drew
         // a range and the level is not in it. Waiting for trusted speech meant a
-        // range set by hand did nothing until somebody talked — which reads, and
+        // range set by hand did nothing until somebody talked, which reads, and
         // was reported, as a switch that does not switch anything on.
         let may_write = !self.faulted
             && (tracking

@@ -14,7 +14,7 @@ const ROLE: &str = "BIGMIC_SUBPROCESS_PIPE_ROLE";
 const ENTRY: &str = "inherited_pipe_lifetimes_are_bounded_too";
 
 #[test]
-fn an_explicit_empty_allow_list_denies_execution() {
+fn empty_allow_list_denies_execution() {
     let spec = BigSubprocessSpec::builder()
         .program("true")
         .allow_list(Vec::<String>::new())
@@ -23,7 +23,7 @@ fn an_explicit_empty_allow_list_denies_execution() {
 }
 
 #[test]
-fn a_child_that_never_reads_stdin_cannot_bypass_the_timeout() {
+fn stdin_ignoring_child_still_times_out() {
     let started = Instant::now();
     let result = BigSubprocessSpec::builder()
         .program("sleep")
@@ -37,7 +37,7 @@ fn a_child_that_never_reads_stdin_cannot_bypass_the_timeout() {
 }
 
 #[test]
-fn full_duplex_pipes_do_not_deadlock() {
+fn full_duplex_pipes_never_deadlock() {
     let payload = vec![b'x'; 512 * 1024];
     let result = BigSubprocessSpec::builder()
         .program("cat")
@@ -62,7 +62,7 @@ fn fixture_spec(directory: &Path, mode: &str) -> BigSubprocessSpec {
         .build()
 }
 
-// The subprocess deliberately exits with an unjoined descendant. That is the
+// The subprocess exits with an unjoined descendant on purpose. That is the
 // failure scenario under test, not an application lifecycle recommendation.
 #[allow(clippy::zombie_processes)]
 fn fixture_process(directory: &Path, mode: &str) -> ! {
@@ -160,7 +160,7 @@ fn inherited_pipe_lifetimes_are_bounded_too() {
 }
 
 #[test]
-fn descendant_output_is_not_truncated_after_direct_child_exits() {
+fn descendant_output_survives_child_exit() {
     let directory = tempfile::tempdir().unwrap();
     let result = fixture_spec(directory.path(), "late-output").run().unwrap();
     assert!(result.status.success());
@@ -169,7 +169,7 @@ fn descendant_output_is_not_truncated_after_direct_child_exits() {
 }
 
 #[test]
-fn completed_child_does_not_report_a_spurious_timeout() {
+fn completed_child_reports_no_timeout() {
     let result = BigSubprocessSpec::builder()
         .program("printf")
         .arg("complete")
@@ -182,7 +182,7 @@ fn completed_child_does_not_report_a_spurious_timeout() {
 }
 
 #[test]
-fn oversized_output_is_a_reported_error_not_silent_truncation() {
+fn oversized_output_is_reported_error() {
     let result = BigSubprocessSpec::builder()
         .program("head")
         .args(["-c", "17000000", "/dev/zero"])
@@ -196,7 +196,7 @@ fn oversized_output_is_a_reported_error_not_silent_truncation() {
 }
 
 #[test]
-fn non_utf8_output_cannot_disable_secret_redaction() {
+fn non_utf8_output_keeps_redaction() {
     let result = BigSubprocessSpec::builder()
         .program("printf")
         .arg("\\377 test-token")

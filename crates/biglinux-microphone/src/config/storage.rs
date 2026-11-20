@@ -175,7 +175,7 @@ fn rebase_entry(
 /// Keep unknown schema fields, including fields within retained profiles and
 /// calibrations. Only maps whose keys the known model owns may lose keys:
 /// user-owned maps, and `output_filter`, which refuses unknown fields on load,
-/// so a key it no longer writes was retired by a migration.
+/// so a key it has stopped writing was retired by a migration.
 const OWNED_MAPS: [&str; 3] = [
     "/profiles/profiles",
     "/mic_calibration/devices",
@@ -237,7 +237,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_scenario_somebody_deleted_is_actually_gone() {
+    fn deleted_scenario_stays_gone() {
         // The overlay preserves what a newer version wrote, which means it can
         // never delete a key. For sections whose keys are the person's own
         // data that is not preservation, it is a delete button that does
@@ -287,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn conflicting_edits_are_not_silently_lost() {
+    fn conflicting_edits_are_reported() {
         let base = AppSettings::default();
         let mut ui = base.clone();
         let mut cli = base.clone();
@@ -314,7 +314,7 @@ mod tests {
 
     #[cfg(not(miri))]
     #[test]
-    fn lock_has_a_deadline_and_releases_on_drop() {
+    fn lock_times_out_and_releases() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.lock");
         let first = SettingsLock::at(&path, Duration::ZERO).unwrap();
@@ -324,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn saving_preserves_extension_fields_and_refuses_corrupt_input() {
+    fn save_keeps_extensions_refuses_corruption() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
     }
     #[test]
-    fn three_way_merge_and_rebase_preserve_deletions_not_just_changes() {
+    fn merge_and_rebase_keep_deletions() {
         let base = serde_json::json!({"devices":{"a":1,"b":2},"other":0});
         let local = serde_json::json!({"devices":{"b":2},"other":0});
         let remote = serde_json::json!({"devices":{"a":1,"b":3},"other":4});
@@ -353,7 +353,7 @@ mod tests {
         assert_eq!(rebase_value(&base, &local, &remote), expected);
     }
     #[test]
-    fn deleting_a_concurrently_changed_entry_conflicts_but_null_is_a_value() {
+    fn deleting_changed_entry_conflicts() {
         let base = serde_json::json!({"a":1});
         let local = serde_json::json!({});
         let remote = serde_json::json!({"a":2});
@@ -374,7 +374,7 @@ mod tests {
         );
     }
     #[test]
-    fn saving_keeps_future_schema_fields_inside_retained_calibrations() {
+    fn save_keeps_future_calibration_fields() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, br#"{"mic_calibration":{"future":7,"devices":{"mic":{"volume":1.0,"future":8},"deleted":{"volume":1}}}}"#).unwrap();

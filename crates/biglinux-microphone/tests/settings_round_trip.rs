@@ -1,4 +1,4 @@
-//! Settings persistence — load → mutate → save → load cycles and strict
+//! Settings persistence: load → mutate → save → load cycles and strict
 //! rejection of fields outside the current schema.
 
 use biglinux_microphone::config::{
@@ -70,7 +70,7 @@ fn legacy_dfn3_ll_loads_as_dfn3() {
 }
 
 #[test]
-fn unknown_output_filter_field_rejects_the_document_without_rewriting_it() {
+fn unknown_output_field_refused_unwritten() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
     let raw = r#"{
@@ -105,7 +105,7 @@ fn missing_file_falls_back_to_defaults() {
 }
 
 #[test]
-fn save_does_not_leave_temp_artefact() {
+fn save_leaves_no_temp_file() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
 
@@ -115,7 +115,7 @@ fn save_does_not_leave_temp_artefact() {
 }
 
 #[test]
-fn saved_settings_are_private_and_replace_a_symlink_without_touching_its_target() {
+fn saved_settings_private_symlink_replaced() {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let dir = tempdir().unwrap();
     let victim = dir.path().join("unrelated");
@@ -132,7 +132,7 @@ fn saved_settings_are_private_and_replace_a_symlink_without_touching_its_target(
 }
 
 #[test]
-fn legacy_disabled_echo_remains_explicitly_off_without_rewriting_the_file() {
+fn legacy_echo_stays_off_unwritten() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
     let original = br#"{"echo_cancel":{"enabled":false}}"#;
@@ -165,7 +165,7 @@ fn legacy_output_fields_still_load() {
 /// finds it off, with a note the window shows until they dismiss it, and the
 /// retired switch leaves the file at the next save.
 #[test]
-fn retired_global_output_filter_leaves_a_note() {
+fn retired_output_filter_leaves_note() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
     std::fs::write(

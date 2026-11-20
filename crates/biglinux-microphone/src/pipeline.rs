@@ -90,8 +90,8 @@ fn purge_legacy_services() {
     // `-filters.service` hosted both chains in one pwloader and declares
     // `Conflicts=` against the per-side units, so an enabled copy left by that
     // release stops mic and output the moment it starts. Upgrading cannot
-    // remove the file — a machine that ran that build carries it unowned under
-    // /usr/lib/systemd/user, observed on the maintainer's workstation — but
+    // remove the file (a machine that ran that build carries it unowned under
+    // /usr/lib/systemd/user, observed on the maintainer's workstation), but
     // disabling it defuses the conflict.
     const LEGACY_USER_UNITS: &[&str] = &[
         "biglinux-microphone-echocancel.service",
@@ -174,7 +174,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn legacy_routing_drop_in_is_archived_and_personal_files_kept() {
+    fn legacy_drop_in_archived_personal_kept() {
         let dir = tempdir().unwrap();
         let drop_ins = dir.path().join("wireplumber/wireplumber.conf.d");
         fs::create_dir_all(&drop_ins).unwrap();
@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn retired_unit_links_go_and_others_stay() {
+    fn retired_unit_links_removed_selectively() {
         let dir = tempdir().unwrap();
         let wants = dir.path().join("systemd/user/pipewire.service.wants");
         let default = dir.path().join("systemd/user/default.target.wants");

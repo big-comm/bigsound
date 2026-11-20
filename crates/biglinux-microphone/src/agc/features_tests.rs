@@ -13,18 +13,17 @@ fn voice_peak(i: usize, high: f64) -> f64 {
 }
 
 #[test]
-fn a_voice_over_the_floor_is_speech_within_a_second() {
-    // What the old extractor could not do: a webcam in a normal room. Converter
-    // hiss at -37 dBFS, speech peaking around -19. It used to need half of every
-    // two seconds above 18 dB of contrast and so never authorized anything.
+fn voice_over_floor_heard_quickly() {
+    // A webcam in a normal room: converter hiss at -37 dBFS, speech peaking
+    // around -19. Demanding half of every two seconds above 18 dB of contrast
+    // would never authorize anything here.
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -37.0);
     // Rhythm has to be heard before it can be recognised: the detector needs
     // about three quarters of a second of syllables before it will authorize
     // anything, which is why the count below starts at the second half of the
-    // first second rather than at the first frame. What the original complaint
-    // was about — a voice that never authorized anything at all — is what the
-    // second count asserts.
+    // first second rather than at the first frame. The second count asserts
+    // that the voice authorizes something at all.
     let mut authorized = 0;
     for i in 0..20 {
         if fx
@@ -60,12 +59,12 @@ fn a_voice_over_the_floor_is_speech_within_a_second() {
 }
 
 #[test]
-fn an_empty_room_is_never_speech_however_far_it_stands_over_the_floor() {
+fn empty_room_is_never_speech() {
     // The reported failure, from this workstation's own journal: with nobody
     // talking, the source read about -110 dBFS over a floor censored at -120,
     // which cleared the 6 dB margin. The daemon called it speech (`p=1.00`,
     // `snr=84`), chased the decaying envelope, and walked the capture volume to
-    // its ceiling — so a few seconds of silence turned the microphone up to
+    // its ceiling, so a few seconds of silence turned the microphone up to
     // maximum every time. Silence is not quiet speech; it is not speech.
     let mut fx = FeatureExtractor::new();
     fx.observe(-125.0, 0.0, DT, true); // censored: the floor is an upper bound, not a measurement
@@ -88,10 +87,10 @@ fn an_empty_room_is_never_speech_however_far_it_stands_over_the_floor() {
 }
 
 #[test]
-fn a_quiet_voice_on_a_weak_microphone_still_counts() {
+fn weak_mic_quiet_voice_counts() {
     // The boundary the silence test must not cross: a poor capsule at a low
     // volume, whose own noise the analyzer cannot even see, so the floor is a
-    // bound too — and the whole point of the daemon is to bring that voice up.
+    // bound too, and the whole point of the daemon is to bring that voice up.
     let mut fx = FeatureExtractor::new();
     fx.observe(-125.0, 0.0, DT, true);
     let mut authorized = 0;
@@ -118,9 +117,9 @@ fn modulated(i: usize, mean: f64, depth_db: f64, hz: f64) -> f64 {
 }
 
 #[test]
-fn a_steady_machine_is_not_speech_however_far_over_the_floor_it_sits() {
+fn steady_machine_is_never_speech() {
     // The complaint this answers: background noise moving the gain. A fan, a
-    // fridge or a duct is stationary — it is loud, it clears any margin over the
+    // fridge or a duct is stationary: it is loud, it clears any margin over the
     // floor, and it modulates its own level by almost nothing. Nothing about
     // this test is a property of one room: the signal is defined by its shape.
     let mut fx = FeatureExtractor::new();
@@ -140,7 +139,7 @@ fn a_steady_machine_is_not_speech_however_far_over_the_floor_it_sits() {
 }
 
 #[test]
-fn a_voice_at_the_syllable_rate_is_speech_at_any_level() {
+fn syllable_rate_voice_is_speech() {
     // The same shape at three very different levels, on what could be three
     // different microphones: a level statistic that only works at one of them
     // would be a threshold tuned to somebody's room.
@@ -162,7 +161,7 @@ fn a_voice_at_the_syllable_rate_is_speech_at_any_level() {
 }
 
 #[test]
-fn one_slammed_door_does_not_become_the_speaking_level() {
+fn slammed_door_leaves_speaking_level() {
     // The reported failure: a pass that turned the microphone DOWN. A single
     // frame far above the voice used to be adopted as the speaking level, and
     // the envelope is frozen in silence, so it stayed there for the whole pass.
@@ -189,7 +188,7 @@ fn one_slammed_door_does_not_become_the_speaking_level() {
 }
 
 #[test]
-fn a_gap_between_words_does_not_end_the_speech() {
+fn word_gap_keeps_speech() {
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -60.0);
     // Four seconds, not two: the first three quarters of a second is the
@@ -213,7 +212,7 @@ fn a_gap_between_words_does_not_end_the_speech() {
 }
 
 #[test]
-fn real_silence_freezes_the_level_instead_of_decaying_it() {
+fn real_silence_freezes_level() {
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -60.0);
     for i in 0..40 {
@@ -232,7 +231,7 @@ fn real_silence_freezes_the_level_instead_of_decaying_it() {
 }
 
 #[test]
-fn steady_noise_is_absorbed_into_the_floor_rather_than_mistaken_for_a_voice() {
+fn steady_noise_joins_floor() {
     // A fan that starts is louder than the room, briefly clears the margin, and
     // is then part of the room. It must not hold the pass open indefinitely.
     let mut fx = FeatureExtractor::new();
@@ -251,7 +250,7 @@ fn steady_noise_is_absorbed_into_the_floor_rather_than_mistaken_for_a_voice() {
 }
 
 #[test]
-fn normalize_before_history_even_when_volume_changes() {
+fn normalize_before_history_on_volume_change() {
     // The same acoustic voice at two different capture volumes is one level.
     let mut quiet = FeatureExtractor::new();
     background(&mut quiet, -60.0);
@@ -268,7 +267,7 @@ fn normalize_before_history_even_when_volume_changes() {
 }
 
 #[test]
-fn rebase_moves_the_coordinates_not_the_speaker() {
+fn rebase_moves_only_coordinates() {
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -70.0);
     for i in 0..60 {
@@ -286,7 +285,7 @@ fn rebase_moves_the_coordinates_not_the_speaker() {
 }
 
 #[test]
-fn censored_noise_is_a_finite_bound_and_zero_never_authorizes_boost() {
+fn censored_noise_bounds_without_boost() {
     let mut fx = FeatureExtractor::new();
     // A mic so quiet the analyzer reports its floor as censored: that is an upper
     // bound on the noise at the baseline, not silence and not a mute.
@@ -318,7 +317,7 @@ fn invalid_input_is_fail_closed() {
 }
 
 #[test]
-fn a_muted_source_supplies_no_calibration_evidence() {
+fn muted_source_supplies_no_evidence() {
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -60.0);
     let feature = fx.source_muted();
@@ -360,7 +359,7 @@ fn probe_rate_of_each_shape() {
 }
 
 #[test]
-fn rebase_moves_every_level_history_without_synthetic_modulation() {
+fn rebase_moves_history_without_modulation() {
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -60.0);
     let before = fx.modulation_db();
@@ -371,7 +370,7 @@ fn rebase_moves_every_level_history_without_synthetic_modulation() {
 }
 
 #[test]
-fn a_rejected_speaker_cannot_inherit_the_previous_speech_hold() {
+fn rejected_speaker_inherits_no_hold() {
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -80.0);
     for i in 0..100 {
@@ -384,7 +383,7 @@ fn a_rejected_speaker_cannot_inherit_the_previous_speech_hold() {
 }
 
 #[test]
-fn deliberate_calibration_can_hear_below_the_daemons_absolute_floor() {
+fn calibration_hears_below_daemon_floor() {
     let mut fx = FeatureExtractor::for_calibration();
     fx.observe(-120.0, 0.0, DT, true);
     let mut voiced = 0;

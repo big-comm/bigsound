@@ -3,8 +3,8 @@
 //! Drop-in conf changes under `~/.config/pipewire` and
 //! `~/.config/wireplumber` are read once at process start, so applying
 //! tunables from the GUI requires bouncing the user units. We always
-//! restart the trio together — `pipewire`, `wireplumber`,
-//! `pipewire-pulse` — because they sit on the same socket and depending
+//! restart the trio together (`pipewire`, `wireplumber`,
+//! `pipewire-pulse`), because they sit on the same socket and depending
 //! on which knob the user touched, leaving any of them stale produces
 //! mismatched parameters.
 //!
@@ -17,7 +17,7 @@ use std::io;
 
 use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
-/// User units we restart on every Apply. Order is irrelevant —
+/// User units we restart on every Apply. Order is irrelevant:
 /// `systemctl --user` resolves dependencies internally.
 const UNITS: &[&str] = &["pipewire", "wireplumber", "pipewire-pulse"];
 
