@@ -230,3 +230,9 @@ checkbutton.picker-check { padding: 4px 8px; border-radius: 8px; }
 checkbutton.picker-check:hover { background-color: alpha(currentColor, 0.05); }
 .picker-note { margin: 8px 8px 4px; }
 .picker-actions { margin: 6px 8px 4px; }
+
+/* The text for an AI assistant (assistant.rs): an inset the person reads
+   before copying. */
+.assistant-text { border-radius: 12px; background-color: alpha(currentColor, 0.06); }
+.assistant-text textview { background: none; font-size: 0.9em; }
+.assistant-text textview > text { background: none; }

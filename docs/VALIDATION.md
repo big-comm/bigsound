@@ -618,11 +618,24 @@ filter. At the end the window closes normally with Voz on: its entry goes
 and the filter unloads; a second window killed with Voz on leaves its
 entry until the game's stream ends, when `voice-cleanup.lua` drops it. With the
 programs playing, the speakers' Mais ajustes reads the format their node
-runs at in `pw-dump`. The main menu's Relatório de diagnóstico says
-`bigsound doctor --json` in plain words: a summary that counts the problem
-lines of the text report behind Ver detalhes técnicos (closed at first,
-starting with its `version` and `system` lines), a row per problem, and
-Copiar copies the text.
+runs at in `pw-dump`. The help journeys are in `scripts/gui_help.py`. The
+main menu offers O que está acontecendo?, Relatório para o suporte and
+Sobre after the presets. O que está acontecendo? lists the nine symptoms in
+order, then the two kept; a microphone muted from outside is unmuted from
+its symptom; Testar plays the tone; Medir 5 segundos opens a connection for
+the watch, which closes with the finding or with the dialog, and on a sound
+chip that powers down Experimentar writes one rule file after asking; a row
+with an arrow opens its page and closes the dialog. Relatório para o
+suporte counts and removes that rule, says `bigsound doctor --json` in
+plain words under Detalhes técnicos (a summary that counts the problem
+lines of the text report, a row per problem), and Copiar puts on the
+clipboard, read with `wl-paste`, exactly the text shown. Copiar para um
+assistente de IA, opened from a symptom and from the report, shows a text
+within 6000 characters that carries the symptom and names neither the test
+host, nor its user, nor the home folder; its size is said with the
+locale's grouping, Copiar copies what is shown, and after each dialog
+closes the window has the child processes and the PipeWire connections it
+had before.
 
 The window changes BigSound as the command does, each
 change checked in the files under `~/.config/bigsound` and in

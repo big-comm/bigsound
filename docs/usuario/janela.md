@@ -18,10 +18,14 @@ falhou, na saída ou num microfone, o item de Ouvir mostra um ícone de erro
 no lugar do seu.
 
 O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
-preset…**, **Exportar preset…**, **Relatório de diagnóstico…** e **Sobre o
-BigSound**. O relatório confere a instalação com `bigsound doctor` e diz
-em palavras simples o que achar; está em
-[Diagnóstico](diagnostico.md#relatar-um-problema). Os
+preset…** e **Exportar preset…**; depois **O que está acontecendo?…** e
+**Relatório para o suporte…**; e **Sobre o BigSound**. O primeiro diálogo
+lista sintomas e o que fazer com cada um, e é o que a linha **Algo errado
+com o som?** do Início abre; está em
+[Diagnóstico](diagnostico.md#o-que-está-acontecendo). O relatório confere a
+instalação com `bigsound doctor` para quem ajuda você; está em
+[Relatar um problema](diagnostico.md#relatar-um-problema). Sobre traz, em
+Créditos, os projetos que criaram os modelos dos filtros de voz. Os
 atalhos de teclado estão no [README](../../README.md#uso).
 
 `bigsound-app --input` abre a janela na página **Falar**, ou leva a ela a

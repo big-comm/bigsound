@@ -1,5 +1,6 @@
-//! The WirePlumber rules the report offers for the output in use, and the
-//! list of those in force on its summary. A rule takes effect when
+//! The WirePlumber rules "O som picota ou demora a começar" offers for the
+//! output in use, and the support report's page of those in force. A rule
+//! takes effect when
 //! WirePlumber restarts, which stops the sound for a moment: each change
 //! asks first, then writes or removes the rule and restarts WirePlumber.
 
@@ -16,16 +17,16 @@ use libadwaita::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 
-/// A rule's title and what it costs.
-pub(super) fn words(adjustment: Adjustment) -> (String, String) {
+/// A rule's title and what it does to `device`.
+pub(super) fn words(adjustment: Adjustment, device: &str) -> (String, String) {
     match adjustment {
         Adjustment::Headroom => (
-            tr("Give this device more buffering"),
-            tr("May reduce interruptions, but adds a little delay."),
+            tr("Make the sound steadier (with a little delay)"),
+            tr("More buffer"),
         ),
         Adjustment::KeepAwake => (
-            tr("Keep this device awake"),
-            tr("May avoid a pause when sound starts, but uses more power."),
+            tr("Do not let the speaker switch itself off"),
+            tr("Keeps {device} on between one sound and the next").replace("{device}", device),
         ),
     }
 }
@@ -66,7 +67,7 @@ pub(super) async fn change(
 ) -> Option<bool> {
     let (body, accept) = if wanted {
         (
-            tr("BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the diagnostic report."),
+            tr("BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."),
             tr("Write and restart"),
         )
     } else {
@@ -123,23 +124,32 @@ struct RuleOffer {
 }
 
 impl RuleOffer {
-    /// Read whether the rule is written, and label the button for it.
+    /// Read whether the rule is written, and label the button for it; its
+    /// accessible name adds the rule, which two rows side by side need.
     async fn read(&self) {
         let state = in_force(&self.node, self.adjustment).await;
         let (Some(button), Some(row)) = (self.button.upgrade(), self.row.upgrade()) else {
             return;
         };
         self.written.set(state.as_ref().ok().copied());
-        match state {
-            Ok(true) => button.set_label(&tr("Undo")),
-            Ok(false) => button.set_label(&tr("Try it")),
+        let label = match state {
+            Ok(true) => tr("Undo"),
+            Ok(false) => tr("Try it"),
             Err(cause) => {
-                button.set_label(&tr("Could not check"));
                 row.set_subtitle(
                     &tr("The rule's file could not be read: {cause}").replace("{cause}", &cause),
                 );
+                tr("Could not check")
             }
-        }
+        };
+        button.set_label(&label);
+        // A button names itself after its label by a relation, which
+        // outranks a label.
+        button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        button.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{label}: {}",
+            row.title()
+        ))]);
         button.set_sensitive(self.written.get().is_some());
     }
 
@@ -171,15 +181,12 @@ pub(super) fn rule_row(
     (node, device): (String, String),
     adjustment: Adjustment,
 ) -> adw::ActionRow {
-    let (title, cost) = words(adjustment);
+    let (title, effect) = words(adjustment, &device);
     let row = adw::ActionRow::builder()
         .title(title)
-        .subtitle(
-            tr("{device}: {cost}")
-                .replace("{device}", &device)
-                .replace("{cost}", &cost),
-        )
+        .subtitle(effect)
         .use_markup(false)
+        .title_lines(0)
         .subtitle_lines(0)
         .build();
     let button = gtk::Button::builder()
@@ -207,29 +214,37 @@ pub(super) fn rule_row(
     row
 }
 
-/// The summary's list of the rules in force, each with Remove.
+/// The report's page of the rules in force, each with Remove, and the row
+/// that opens it and counts them.
 pub(super) struct RulesInForce {
-    pub(super) group: adw::PreferencesGroup,
+    pub(super) page: adw::NavigationPage,
+    pub(super) row: adw::ActionRow,
+    group: adw::PreferencesGroup,
     client: Weak<Client>,
     audio: Weak<Audio>,
 }
 
 impl RulesInForce {
     pub(super) fn new(client: &Weak<Client>, audio: &Weak<Audio>) -> Rc<Self> {
+        let title = tr("Rules BigSound wrote");
+        let group = adw::PreferencesGroup::builder()
+            .description(tr(
+                "WirePlumber applies these to the device each names. Removing one undoes it.",
+            ))
+            .build();
+        let column = super::column();
+        column.append(&group);
         Rc::new(RulesInForce {
-            group: adw::PreferencesGroup::builder()
-                .title(tr("Rules BigSound wrote"))
-                .description(tr(
-                    "WirePlumber applies these to the device each names. Removing one undoes it.",
-                ))
-                .visible(false)
-                .build(),
+            page: super::subpage(&title, &column),
+            row: super::leading_row(&title, ""),
+            group,
             client: client.clone(),
             audio: audio.clone(),
         })
     }
 
-    /// Read the rules in force and list them in place of the last reading.
+    /// Read the rules in force, list them in place of the last reading and
+    /// count them on the row.
     pub(super) fn fill(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -241,27 +256,39 @@ impl RulesInForce {
             let rules = match found {
                 Ok(Ok(rules)) => rules,
                 Ok(Err(error)) => {
+                    let unread = tr("The rules BigSound wrote could not be read");
+                    in_force.row.set_subtitle(&unread);
                     in_force.group.add(&super::verdict_row(
                         super::Verdict::Bad,
-                        &tr("The rules BigSound wrote could not be read"),
+                        &unread,
                         &error.to_string(),
                     ));
-                    in_force.group.set_visible(true);
                     return;
                 }
                 Err(_) => Vec::new(),
             };
             for (node, adjustment) in &rules {
-                in_force.group.add(&in_force.row(node, *adjustment));
+                in_force.group.add(&in_force.rule(node, *adjustment));
             }
-            in_force.group.set_visible(!rules.is_empty());
+            let count = if rules.is_empty() {
+                in_force.group.add(&super::finding_row(&tr("None now"), ""));
+                tr("None now")
+            } else {
+                gettextrs::ngettext(
+                    "{count} rule",
+                    "{count} rules",
+                    u32::try_from(rules.len()).unwrap_or(u32::MAX),
+                )
+                .replace("{count}", &rules.len().to_string())
+            };
+            in_force.row.set_subtitle(&count);
         });
     }
 
-    fn row(self: &Rc<Self>, node: &str, adjustment: Adjustment) -> adw::ActionRow {
+    fn rule(self: &Rc<Self>, node: &str, adjustment: Adjustment) -> adw::ActionRow {
         let device = device_name(&self.audio, node);
         let row = adw::ActionRow::builder()
-            .title(words(adjustment).0)
+            .title(words(adjustment, &device).0)
             .subtitle(&device)
             .use_markup(false)
             .subtitle_selectable(true)

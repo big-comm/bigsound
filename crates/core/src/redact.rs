@@ -1,0 +1,473 @@
+//! The redaction every text handed to someone else goes through: what
+//! identifies the person or the machine is taken out, and each removal
+//! leaves a marker in its place, so the reader sees that something was
+//! there.
+
+use std::net::{Ipv4Addr, Ipv6Addr};
+
+/// What identifies the person and the machine in a text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Identity {
+    /// The host name.
+    pub host: String,
+    /// The login name.
+    pub user: String,
+    /// The home directory, without a trailing slash.
+    pub home: String,
+    /// The serial numbers of the devices plugged in.
+    pub serials: Vec<String>,
+}
+
+impl Identity {
+    /// The identity of the session this process runs in, with the serial
+    /// numbers the USB devices give. It reads sysfs: off any main loop.
+    #[must_use]
+    pub fn of_this_session() -> Self {
+        let mut serials = Vec::new();
+        if let Ok(devices) = std::fs::read_dir("/sys/bus/usb/devices") {
+            for device in devices.flatten() {
+                if let Ok(serial) = std::fs::read_to_string(device.path().join("serial")) {
+                    serials.push(serial.trim().to_owned());
+                }
+            }
+        }
+        Identity {
+            host: glib::host_name().to_string(),
+            user: glib::user_name().to_string_lossy().into_owned(),
+            home: glib::home_dir()
+                .to_string_lossy()
+                .trim_end_matches('/')
+                .to_owned(),
+            serials,
+        }
+    }
+}
+
+/// What a removal leaves in its place, in the person's language. A home
+/// directory becomes `~`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Markers {
+    /// For an IPv4 or IPv6 address.
+    pub ip: String,
+    /// For a MAC or Bluetooth address.
+    pub mac: String,
+    /// For the host name.
+    pub host: String,
+    /// For the login name.
+    pub user: String,
+    /// For a serial number.
+    pub serial: String,
+}
+
+/// A removal while the text is still scanned: a private-use character no
+/// later scan matches, replaced by its marker at the end.
+#[derive(Clone, Copy)]
+enum Removed {
+    Ip = 0xE000,
+    Mac,
+    Host,
+    User,
+    Serial,
+}
+
+impl Removed {
+    const ALL: [Removed; 5] = [
+        Removed::Ip,
+        Removed::Mac,
+        Removed::Host,
+        Removed::User,
+        Removed::Serial,
+    ];
+
+    fn placeholder(self) -> char {
+        char::from_u32(self as u32).unwrap_or(char::REPLACEMENT_CHARACTER)
+    }
+}
+
+/// `text` with every match of `found` replaced by `with`. `found` is given
+/// the text and a position, and says how many bytes match from there.
+fn replace_where(text: &str, with: char, found: impl Fn(&str, usize) -> Option<usize>) -> String {
+    let mut replaced = String::with_capacity(text.len());
+    let mut skip_to = 0;
+    for (at, character) in text.char_indices() {
+        if at < skip_to {
+            continue;
+        }
+        match found(text, at).filter(|len| *len > 0) {
+            Some(len) => {
+                replaced.push(with);
+                skip_to = at + len;
+            }
+            None => replaced.push(character),
+        }
+    }
+    replaced
+}
+
+/// The character before position `at`.
+fn before(text: &str, at: usize) -> Option<char> {
+    text.get(..at)?.chars().next_back()
+}
+
+/// The character at position `at`.
+fn at_position(text: &str, at: usize) -> Option<char> {
+    text.get(at..)?.chars().next()
+}
+
+/// A home directory at `at`, where a path starts: `home` itself, or any
+/// `/home/<name>`.
+fn home_len(text: &str, at: usize, home: &str) -> Option<usize> {
+    let rest = text.get(at..)?;
+    let in_path = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.');
+    if before(text, at).is_some_and(in_path) {
+        return None;
+    }
+    if !home.is_empty()
+        && rest.starts_with(home)
+        && !at_position(rest, home.len()).is_some_and(in_path)
+    {
+        return Some(home.len());
+    }
+    let name = rest.strip_prefix("/home/")?;
+    let len = name.find(|c: char| !in_path(c)).unwrap_or(name.len());
+    (len > 0).then_some("/home/".len() + len)
+}
+
+/// A MAC or Bluetooth address at `at`: six or more pairs of hexadecimal
+/// digits joined by `:`, `-` or `_`, as a node name writes them.
+fn mac_len(text: &str, at: usize) -> Option<usize> {
+    if before(text, at).is_some_and(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let bytes = text.get(at..)?.as_bytes();
+    let pair = |from: usize| {
+        bytes
+            .get(from..from + 2)
+            .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+    };
+    if !pair(0) {
+        return None;
+    }
+    let (mut len, mut pairs) = (2, 1);
+    while matches!(bytes.get(len), Some(b':' | b'-' | b'_')) && pair(len + 1) {
+        len += 3;
+        pairs += 1;
+    }
+    let ends = !bytes.get(len).is_some_and(u8::is_ascii_hexdigit);
+    (pairs >= 6 && ends).then_some(len)
+}
+
+/// Whether `candidate` is an address worth removing: any IPv4 or IPv6
+/// address but the loopback and the unspecified one, which say nothing of
+/// the machine.
+fn is_address(candidate: &str) -> bool {
+    if let Ok(address) = candidate.parse::<Ipv4Addr>() {
+        return !(address.is_loopback() || address.is_unspecified());
+    }
+    candidate
+        .parse::<Ipv6Addr>()
+        .is_ok_and(|address| !(address.is_loopback() || address.is_unspecified()))
+}
+
+/// An IP address at `at`: the longest run of its characters that parses as
+/// one and ends at a boundary, so a port or a sentence's full stop stays.
+fn address_len(text: &str, at: usize) -> Option<usize> {
+    if before(text, at).is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | ':')) {
+        return None;
+    }
+    let rest = text.get(at..)?;
+    let run = rest
+        .find(|c: char| !(c.is_ascii_hexdigit() || matches!(c, '.' | ':')))
+        .unwrap_or(rest.len());
+    (1..=run).rev().find(|len| {
+        let bounded = !at_position(rest, *len).is_some_and(char::is_alphanumeric);
+        bounded && rest.get(..*len).is_some_and(is_address)
+    })
+}
+
+/// `word` at `at` as a whole word: `inside` says which characters would
+/// make it part of a longer one.
+fn word_len(
+    text: &str,
+    at: usize,
+    (word, ignore_case): (&str, bool),
+    inside: fn(char) -> bool,
+) -> Option<usize> {
+    let found = text.get(at..)?.get(..word.len())?;
+    let same = if ignore_case {
+        found.eq_ignore_ascii_case(word)
+    } else {
+        found == word
+    };
+    let whole = !before(text, at).is_some_and(inside)
+        && !at_position(text, at + word.len()).is_some_and(inside);
+    (same && whole).then_some(word.len())
+}
+
+/// The value at `at` of a field named for a serial number, as
+/// `device.serial = "…"` or `Serial Number: …` write it.
+fn labeled_serial_len(text: &str, at: usize) -> Option<usize> {
+    let in_value = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.');
+    let label = text
+        .get(..at)?
+        .trim_end_matches(['"', '\'', ' '])
+        .strip_suffix([':', '='])?
+        .trim_end();
+    let tail = label.get(label.floor_char_boundary(label.len().saturating_sub(16))..)?;
+    let tail: String = tail
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '_' | '-' | '.'))
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if !["serial", "serialnumber", "serialno", "serialshort"]
+        .iter()
+        .any(|name| tail.ends_with(name))
+    {
+        return None;
+    }
+    let rest = text.get(at..)?;
+    Some(rest.find(|c: char| !in_value(c)).unwrap_or(rest.len()))
+}
+
+/// `text` without what identifies the person or the machine: home
+/// directories become `~`; MAC, Bluetooth and IP addresses, serial numbers,
+/// the host name and the login name become their marker. The loopback
+/// addresses stay. The login name goes only as a whole word, and the host
+/// name `localhost` stays.
+#[must_use]
+pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
+    let placeholders = Removed::ALL.map(Removed::placeholder);
+    let mut text: String = text.chars().filter(|c| !placeholders.contains(c)).collect();
+    text = replace_where(&text, '~', |text, at| home_len(text, at, &identity.home));
+    text = replace_where(&text, Removed::Mac.placeholder(), mac_len);
+    text = replace_where(&text, Removed::Ip.placeholder(), address_len);
+    let word = |c: char| c.is_alphanumeric();
+    for serial in &identity.serials {
+        // udev writes a serial into a node name with `_` for what it cannot keep.
+        let in_names: String = serial
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        for serial in [serial.as_str(), in_names.as_str()] {
+            // Shorter ones, as "1" or "0000", match what is no serial number.
+            if serial.len() >= 6 {
+                text = replace_where(&text, Removed::Serial.placeholder(), |text, at| {
+                    word_len(text, at, (serial, false), word)
+                });
+            }
+        }
+    }
+    text = replace_where(&text, Removed::Serial.placeholder(), labeled_serial_len);
+    if !identity.host.is_empty() && !identity.host.eq_ignore_ascii_case("localhost") {
+        text = replace_where(&text, Removed::Host.placeholder(), |text, at| {
+            let inside = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
+            word_len(text, at, (&identity.host, true), inside)
+        });
+    }
+    if !identity.user.is_empty() {
+        text = replace_where(&text, Removed::User.placeholder(), |text, at| {
+            let inside = |c: char| c.is_alphanumeric() || c == '_';
+            word_len(text, at, (&identity.user, false), inside)
+        });
+    }
+    for (removed, marker) in [
+        (Removed::Ip, &markers.ip),
+        (Removed::Mac, &markers.mac),
+        (Removed::Host, &markers.host),
+        (Removed::User, &markers.user),
+        (Removed::Serial, &markers.serial),
+    ] {
+        text = text.replace(removed.placeholder(), marker);
+    }
+    text
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn identity() -> Identity {
+        Identity {
+            host: "nave".into(),
+            user: "ana".into(),
+            home: "/home/ana".into(),
+            serials: vec!["797_2020_01_17_45672".into(), "AB12 CD34".into()],
+        }
+    }
+
+    pub(crate) fn markers() -> Markers {
+        Markers {
+            ip: "[IP]".into(),
+            mac: "[MAC]".into(),
+            host: "[host]".into(),
+            user: "[user]".into(),
+            serial: "[serial]".into(),
+        }
+    }
+
+    /// Each row is a text and what is left of it.
+    fn check(table: &[(&str, &str)]) {
+        for (text, left) in table {
+            assert_eq!(redact(text, &identity(), &markers()), *left, "{text}");
+        }
+    }
+
+    /// Oracle: RFC 791 dotted quads; a version or a PCI address is none.
+    #[test]
+    fn ipv4_addresses_removed() {
+        check(&[
+            ("client 192.168.1.20 closed", "client [IP] closed"),
+            ("192.168.1.20:4713 refused", "[IP]:4713 refused"),
+            ("reached 10.0.0.7.", "reached [IP]."),
+            ("mask 10.0.0.7/24", "mask [IP]/24"),
+            (
+                "listening on 127.0.0.1 and 0.0.0.0",
+                "listening on 127.0.0.1 and 0.0.0.0",
+            ),
+            (
+                "PipeWire 1.6.10, kernel 7.2.15-5-big",
+                "PipeWire 1.6.10, kernel 7.2.15-5-big",
+            ),
+            ("hw:0,0 at 0000:00:1f.3", "hw:0,0 at 0000:00:1f.3"),
+            ("999.1.1.1 and 1.2.3.4567", "999.1.1.1 and 1.2.3.4567"),
+        ]);
+    }
+
+    /// Oracle: the text forms of RFC 4291 section 2.2 and RFC 4007's zone.
+    #[test]
+    fn ipv6_addresses_removed() {
+        check(&[
+            ("2001:0db8:85a3:0000:0000:8a2e:0370:7334", "[IP]"),
+            ("peer 2001:db8::1.", "peer [IP]."),
+            ("prefix 2001:db8:: given", "prefix [IP] given"),
+            ("fe80::1ff:fe23:4567:890a%wlan0 up", "[IP]%wlan0 up"),
+            ("[2001:db8::1]:4713", "[[IP]]:4713"),
+            ("::ffff:192.168.0.1", "[IP]"),
+            ("on ::1 and ::", "on ::1 and ::"),
+            (
+                "std::string pw::node at 10:11:12",
+                "std::string pw::node at 10:11:12",
+            ),
+        ]);
+    }
+
+    /// Oracle: IEEE 802 notation with `:` and `-`, and BlueZ's `_` in node
+    /// names and object paths.
+    #[test]
+    fn mac_addresses_removed() {
+        check(&[
+            ("AA:BB:CC:DD:EE:FF", "[MAC]"),
+            ("aa-bb-cc-dd-ee-ff lost", "[MAC] lost"),
+            ("bluez_output.AA_BB_CC_DD_EE_FF.1", "bluez_output.[MAC].1"),
+            (
+                "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF",
+                "/org/bluez/hci0/dev_[MAC]",
+            ),
+            ("00:11:22:33:44:55:66:77", "[MAC]"),
+            ("at 12:34:56", "at 12:34:56"),
+            (
+                "alsa_output.pci-0000_00_1f.3.analog-stereo",
+                "alsa_output.pci-0000_00_1f.3.analog-stereo",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn home_paths_become_tilde() {
+        check(&[
+            (
+                "failed to load /home/ana/.config/pipewire/x.conf: no",
+                "failed to load ~/.config/pipewire/x.conf: no",
+            ),
+            ("HOME=/home/ana", "HOME=~"),
+            ("\"/home/ana\"", "\"~\""),
+            ("file:///home/ana/x.wav", "file://~/x.wav"),
+            ("/home/anabela/x", "~/x"),
+            ("/srv/home/ana/x", "/srv/home/[user]/x"),
+        ]);
+        let elsewhere = Identity {
+            home: "/var/home/ana".into(),
+            ..identity()
+        };
+        assert_eq!(
+            redact("state in /var/home/ana/.local", &elsewhere, &markers()),
+            "state in ~/.local"
+        );
+    }
+
+    #[test]
+    fn user_name_removed_as_word() {
+        check(&[
+            ("/run/media/ana/disk", "/run/media/[user]/disk"),
+            (
+                "session of ana (ana) opened",
+                "session of [user] ([user]) opened",
+            ),
+            (
+                "banana anabela ana_backup Ana",
+                "banana anabela ana_backup Ana",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn host_name_removed_as_word() {
+        check(&[
+            ("nave pipewire[1]: x", "[host] pipewire[1]: x"),
+            ("NAVE.local answered", "[host].local answered"),
+            ("navegador nave-2 nave_x", "navegador nave-2 nave_x"),
+        ]);
+        let local = Identity {
+            host: "localhost".into(),
+            ..identity()
+        };
+        assert_eq!(redact("on localhost", &local, &markers()), "on localhost");
+    }
+
+    /// The serials the devices give, as they are and as udev writes them
+    /// into a node name, and the value of a field named for one.
+    #[test]
+    fn serial_numbers_removed() {
+        check(&[
+            (
+                "alsa_input.usb-Blue_Yeti_797_2020_01_17_45672-00.analog-stereo",
+                "alsa_input.usb-Blue_Yeti_[serial]-00.analog-stereo",
+            ),
+            ("found AB12 CD34", "found [serial]"),
+            ("usb-Maker_AB12_CD34-00", "usb-Maker_[serial]-00"),
+            (
+                "device.serial = \"XYZ-0099\"",
+                "device.serial = \"[serial]\"",
+            ),
+            ("Serial Number: 0042", "Serial Number: [serial]"),
+            ("ID_SERIAL_SHORT=77", "ID_SERIAL_SHORT=[serial]"),
+            ("serial port: opened", "serial port: opened"),
+        ]);
+        let short = Identity {
+            serials: vec!["0000".into()],
+            ..identity()
+        };
+        assert_eq!(
+            redact("pci-0000_00_1f.3", &short, &markers()),
+            "pci-0000_00_1f.3"
+        );
+    }
+
+    /// A marker's own words are not redacted again, and a placeholder
+    /// character in the text cannot pass for a removal.
+    #[test]
+    fn markers_stay_whole() {
+        let named_mac = Identity {
+            host: "mac".into(),
+            ..identity()
+        };
+        let markers = Markers {
+            mac: "[MAC removed]".into(),
+            ..markers()
+        };
+        assert_eq!(
+            redact("aa:bb:cc:dd:ee:ff on mac\u{e001}", &named_mac, &markers),
+            "[MAC removed] on [host]"
+        );
+    }
+}
