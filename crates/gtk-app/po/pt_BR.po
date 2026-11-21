@@ -590,12 +590,6 @@ msgstr "Para gravar, escolha a entrada do programa em Programas"
 msgid "Programs such as OBS can record what plays on each output. Mute an output here so they record silence."
 msgstr "Programas como o OBS podem gravar o que toca em cada saída. Silencie uma saída aqui para que gravem silêncio."
 
-msgid "Open the Microphone app"
-msgstr "Abrir o app Microfone"
-
-msgid "Voice detection, echo cancelling and the microphone test"
-msgstr "Detector de voz, cancelamento de eco e o teste do microfone"
-
 msgid "No sound output"
 msgstr "Nenhuma saída de som"
 
@@ -626,9 +620,6 @@ msgstr "Não deu para aplicar a alteração"
 
 msgid "Could not restart WirePlumber"
 msgstr "Não deu para reiniciar o WirePlumber"
-
-msgid "Could not open the Microphone app"
-msgstr "Não deu para abrir o app Microfone"
 
 msgid "Could not optimize for headphones"
 msgstr "Não deu para otimizar para fones de ouvido"

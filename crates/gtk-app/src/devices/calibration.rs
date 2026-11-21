@@ -1,7 +1,6 @@
 //! Ajustar volume: the dialog in which the microphone app's calibration
-//! pass sets one microphone's volume while the person speaks, as the
-//! microphone app's own window offers it. It runs `calibrate quick` of the
-//! app's command line for that microphone; Cancel, or closing the dialog,
+//! pass sets one microphone's volume while the person speaks. It runs
+//! `calibrate quick` of the app's command line for that microphone; Cancel, or closing the dialog,
 //! sends it SIGTERM, on which the pass puts back the volume it found. A
 //! window that goes while it runs leaves the pass to end by itself, which
 //! saves what it heard or puts the volume back.

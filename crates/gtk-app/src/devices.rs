@@ -18,7 +18,6 @@ mod silent;
 
 use crate::audio::Audio;
 use crate::client::Client;
-use crate::desktop_app;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
 use crate::running;
@@ -28,7 +27,6 @@ use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
 use device::{send, Device};
-use gtk::gio;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -37,10 +35,6 @@ use silent::Notices;
 pub(crate) use silent::{silent_cards, Cause};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-
-/// The BigLinux microphone app: voice detection, echo cancelling and the
-/// microphone test.
-const MICROPHONE_APP: &str = "br.com.biglinux.microphone.desktop";
 
 /// The outputs or inputs a person chooses between: sound cards and
 /// Bluetooth, in the system's order (by card, then by its socket). Filters
@@ -194,34 +188,6 @@ fn row_group(row: &impl IsA<gtk::Widget>) -> adw::PreferencesGroup {
     group
 }
 
-/// The row that opens the BigLinux Microphone app.
-fn microphone_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(tr("Open the Microphone app"))
-        .activatable(true)
-        .tooltip_text(tr(
-            "Voice detection, echo cancelling and the microphone test",
-        ))
-        .build();
-    row.add_prefix(&crate::icon_tile(&gio::ThemedIcon::new(
-        "audio-input-microphone-symbolic",
-    )));
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("send-to-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    row.connect_activated(|row| {
-        desktop_app::launch(
-            row,
-            MICROPHONE_APP,
-            &tr("Could not open the Microphone app"),
-        );
-    });
-    row
-}
-
 /// Saídas de som or Microfones.
 pub struct Devices {
     pub page: adw::PreferencesPage,
@@ -286,9 +252,6 @@ impl Devices {
             page.add(&row_group(&expander));
             (expander, RefCell::new(Vec::new()))
         });
-        if !output && desktop_app::installed(MICROPHONE_APP) {
-            page.add(&row_group(&microphone_row()));
-        }
 
         let devices = Rc::new(Devices {
             page,
