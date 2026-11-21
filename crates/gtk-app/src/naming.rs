@@ -301,14 +301,12 @@ fn plain_analog(mapping: &str) -> bool {
 /// `None` keeps the profile's own name.
 fn output_use(card: &bigsound_audio::Device, mapping: &str) -> Option<String> {
     if plain_analog(mapping) {
-        let form = card.form_factor.as_deref();
-        return Some(match form {
-            // The output of a USB microphone or webcam is its headphone socket.
-            Some("microphone" | "webcam" | "headset" | "headphone") => {
-                gettextrs::pgettext("card mode", "Headphones")
-            }
-            // Which socket plays, speakers or headphones, the port decides.
-            _ => gettextrs::pgettext("card mode", "Sound"),
+        // The output of a USB microphone or webcam is its headphone socket;
+        // elsewhere the port decides whether speakers or headphones play.
+        return Some(if headset_like(card) {
+            gettextrs::pgettext("card mode", "Headphones")
+        } else {
+            gettextrs::pgettext("card mode", "Sound")
         });
     }
     if let Some(rest) = mapping.strip_prefix("hdmi-") {
@@ -347,14 +345,20 @@ fn output_use(card: &bigsound_audio::Device, mapping: &str) -> Option<String> {
     None
 }
 
+/// Whether `card` is a USB microphone, webcam or headset: one microphone and,
+/// at most, a headphone socket, whatever profiles ALSA lists for it.
+fn headset_like(card: &bigsound_audio::Device) -> bool {
+    matches!(
+        card.form_factor.as_deref(),
+        Some("microphone" | "webcam" | "headset" | "headphone")
+    )
+}
+
 /// Whether `profile` is one ALSA makes up for `card`: the digital (IEC958)
 /// output or input its generic USB profiles offer on a microphone, webcam or
 /// headset, which have no digital socket.
 pub fn phantom_profile(card: &bigsound_audio::Device, profile: &Profile) -> bool {
-    matches!(
-        card.form_factor.as_deref(),
-        Some("microphone" | "webcam" | "headset" | "headphone")
-    ) && profile.name.contains("iec958")
+    headset_like(card) && profile.name.contains("iec958")
 }
 
 /// Where `profile` goes in a card's list of modes: off first, then the modes
@@ -430,7 +434,7 @@ fn alsa_use(card: &bigsound_audio::Device, name: &str) -> Option<String> {
     }
     match (output, input) {
         (Some(out), Some(inp)) => {
-            let (out, inp) = (output_use(card, out)?, input_use(inp)?);
+            let (out, inp) = (output_use(card, out)?, input_use(card, inp)?);
             Some(
                 tr("{output} and {input}")
                     .replace("{output}", &out)
@@ -438,21 +442,24 @@ fn alsa_use(card: &bigsound_audio::Device, name: &str) -> Option<String> {
             )
         }
         // A plain analogue output alone leaves the card's microphone off.
-        (Some(out), None) if plain_analog(out) => {
-            output_use(card, out).map(|out| tr("{output}, no microphone").replace("{output}", &out))
-        }
+        (Some(out), None) if plain_analog(out) => Some(if headset_like(card) {
+            tr("Headphones only, no microphone")
+        } else {
+            tr("Sound only, no microphone")
+        }),
         (Some(out), None) => output_use(card, out),
-        (None, Some(inp)) => {
-            input_use(inp).map(|inp| tr("Only {input}, no sound").replace("{input}", &inp))
-        }
+        (None, Some(inp)) => input_use(card, inp)
+            .map(|inp| tr("Only {input}, nothing plays").replace("{input}", &inp)),
         (None, None) => None,
     }
 }
 
-/// What an ALSA input mapping records, in lower case after an output's name:
-/// a card's analogue input is its microphone socket or built-in microphone.
-fn input_use(mapping: &str) -> Option<String> {
-    if mapping.starts_with("analog") {
+/// What an ALSA input mapping of `card` records, in lower case after an
+/// output's name: an analogue input is a microphone socket or a built-in
+/// microphone, and every input of a USB microphone, webcam or headset is its
+/// microphone, the IEC958 one included.
+fn input_use(card: &bigsound_audio::Device, mapping: &str) -> Option<String> {
+    if mapping.starts_with("analog") || headset_like(card) {
         Some(gettextrs::pgettext("card mode", "microphone"))
     } else if mapping.starts_with("iec958") {
         Some(gettextrs::pgettext("card mode", "digital input"))
@@ -655,12 +662,12 @@ mod tests {
             (
                 "pci",
                 profile("output:analog-stereo", "Analog Stereo Output", 1, 0),
-                ("Sound, no microphone", "Analog Stereo Output", ""),
+                ("Sound only, no microphone", "Analog Stereo Output", ""),
             ),
             (
                 "pci",
                 profile("input:analog-stereo", "Analog Stereo Input", 0, 1),
-                ("Only microphone, no sound", "Analog Stereo Input", ""),
+                ("Only microphone, nothing plays", "Analog Stereo Input", ""),
             ),
             (
                 "pci",
@@ -738,7 +745,7 @@ mod tests {
                     1,
                 ),
                 (
-                    "Headphones and digital input",
+                    "Headphones and microphone",
                     "Analog Stereo Output + Digital Stereo (IEC958) Input",
                     "",
                 ),
@@ -760,12 +767,12 @@ mod tests {
             (
                 "usb/webcam",
                 profile("input:analog-mono", "Analog Mono Input", 0, 1),
-                ("Only microphone, no sound", "Analog Mono Input", ""),
+                ("Only microphone, nothing plays", "Analog Mono Input", ""),
             ),
             (
                 "usb",
                 profile("output:analog-stereo", "Analog Stereo Output", 1, 0),
-                ("Sound, no microphone", "Analog Stereo Output", ""),
+                ("Sound only, no microphone", "Analog Stereo Output", ""),
             ),
         ];
         for (bus, profile, (usage, technical, consequence)) in cases {

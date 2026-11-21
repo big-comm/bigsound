@@ -53,10 +53,10 @@ impl ListenBack {
         listen
     }
 
-    /// "Ouvir como estou soando", "Parar de ouvir" while on, with the line
+    /// "Ouvir minha voz", "Parar de ouvir" while on, with the line
     /// that says why it stopped.
     pub(crate) fn button() -> Rc<Self> {
-        Self::button_saying(tr("Hear how I sound"))
+        Self::button_saying(tr("Hear my voice"))
     }
 
     /// The same button as "Ouvir", for a row that says the rest.

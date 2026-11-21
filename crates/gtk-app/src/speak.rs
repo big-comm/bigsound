@@ -1,6 +1,6 @@
 //! Falar, the page of the microphone in use: its card (the microphone with
 //! Trocar, its level and "Detalhes", its volume with mute, "Ajustar volume
-//! para minha voz" and "Ouvir como estou soando"), the card that cleans the
+//! para minha voz" and "Ouvir minha voz"), the card that cleans the
 //! voice (the noise filter, Leve or Alta qualidade, its intensity, and echo
 //! removal), and the ways to Som da voz and Mais opções, which leads on to
 //! Microfones.
@@ -213,12 +213,15 @@ impl Speak {
         );
         let banner = crate::processing::fault_banner();
         banner.set_button_label(Some(&Fix::TryAgain.label()));
-        let page = crate::home::scrolled_column(&[
-            banner.upcast_ref(),
-            card.root.upcast_ref(),
-            cleaning.root.upcast_ref(),
-            way_list(&[&voice_row, &more_row]).upcast_ref(),
-        ]);
+        let page = crate::home::scrolled_column(
+            crate::home::PAGE_TOP,
+            &[
+                banner.upcast_ref(),
+                card.root.upcast_ref(),
+                cleaning.root.upcast_ref(),
+                way_list(&[&voice_row, &more_row]).upcast_ref(),
+            ],
+        );
         let try_again = client.clone();
         banner.connect_button_clicked(move |banner| send(&try_again, banner, Command::ResetFaults));
         let speak = Rc::new(Speak {

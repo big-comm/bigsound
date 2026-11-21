@@ -183,7 +183,7 @@ def muted_microphone_fix(gui, app):
     open_row('Meu microfone não funciona')
     wait_for(unmute_button, 'the muted microphone said')
     assert accessible('Ver o microfone em Falar', 'list item'), 'the way to Falar'
-    assert accessible('Ouvir como estou soando', 'list item'), 'the playback of the microphone'
+    assert accessible('Ouvir minha voz', 'list item'), 'the playback of the microphone'
     captures = [gui.shot('help-trouble-muted')]
     assert unmute_button().get_action_iface().do_action(0), 'Tirar do mudo'
     wait_for(lambda: not muted() and unmute_button() is None, 'the microphone unmuted')

@@ -426,7 +426,7 @@ def devices_page(gui):
     missing = 'Este modo não tem microfone: sua voz não chega às chamadas.'
     internal = 'Áudio interno'
     run(['pw-cli', 'set-param', str(device(internal)['id']), 'Profile', '{ index: 2 }'])
-    wait_for(lambda: accessible('Modo de Áudio interno: Som, sem microfone', 'combo box')
+    wait_for(lambda: accessible('Modo de Áudio interno: Só som, sem microfone', 'combo box')
              and accessible(missing, 'label'), 'the missing microphone said')
     captures.append(gui.shot('devices-no-microphone'))
     assert accessible('Usar Ouvir e falar', 'button') is None, 'the headset offers its microphone too'
@@ -1167,7 +1167,7 @@ def speak_page(gui, work):
     intensity and Remover eco reach the microphone app (oracle: its
     settings.json, its `show` and the shared capture entry of
     bigsound-devices, read as in microphone_chain); Ajustar volume para
-    minha voz opens the calibration and Ouvir como estou soando plays the
+    minha voz opens the calibration and Ouvir minha voz plays the
     microphone back. Som da voz sets the equalizer as the microphone app
     does, and Mais opções reaches the compressor and the filters' master
     switch. Every control is named and Tab reaches each. Returns the
@@ -2161,7 +2161,7 @@ def home_microphone(gui, work):
     """Início's Falar card, after the microphone's own journeys, which leave
     the microphone app's settings as they find them: Tirar ruído de fundo is
     the app's noise filter, its filters turned on with it (oracle: the app's
-    settings.json), and Ouvir como estou soando plays the microphone back
+    settings.json), and Ouvir minha voz plays the microphone back
     until pressed again (oracle: pw-dump). The app's settings go back as
     the journey found them."""
     run = gui.run

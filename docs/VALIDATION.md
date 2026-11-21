@@ -547,7 +547,7 @@ switch, Leve and Alta qualidade, the intensity (by drag in the shared
 capture entry first) and Remover eco reach the microphone app's
 settings.json and its `show`, and Remover eco then reads what
 `processing.lua` tells of the canceller; Ajustar volume para minha voz opens
-the calibration, and Ouvir como estou soando links the listen-back nodes
+the calibration, and Ouvir minha voz links the listen-back nodes
 in `pw-dump` until pressed again. In Som da voz, Podcast writes the podcast
 curve to the settings and the shared entry, Personalizado shows the bands,
 and Natural turns the equalizer off; in Mais opções, Igualar voz alta e

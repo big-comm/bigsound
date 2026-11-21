@@ -172,7 +172,7 @@ indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
 
 ## Falar
 
-![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir como estou soando; Tirar ruído de fundo com Leve, Alta qualidade e Só a minha voz, a intensidade e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
+![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir minha voz; Tirar ruído de fundo com Leve, Alta qualidade e Só a minha voz, a intensidade e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
 
 Falar é a página do microfone em uso. O primeiro cartão diz o nome dele,
 como "Microfone interno", e embaixo "Você fala por este microfone" com o
@@ -191,7 +191,7 @@ programa grava o microfone; parado, diz "Microfone sem uso agora", "No
 mudo" ou "Sem serviço de som". **Detalhes** abre o mesmo analisador de
 Ouvir, com o som do microfone. Depois vêm o volume do microfone, com o
 botão de mudo, **Ajustar volume para minha voz**, que abre
-[Ajustar volume](#ajustar-volume), e **Ouvir como estou soando**, que toca
+[Ajustar volume](#ajustar-volume), e **Ouvir minha voz**, que toca
 o microfone 2 s depois na saída em uso e vira **Parar de ouvir**. Use fones
 de ouvido: nas caixas, o som volta para o microfone.
 
@@ -540,7 +540,7 @@ só tocam e, por último, **Canais separados (avançado)**. Num Bluetooth,
 **Ouvir e falar** e **Só para ouvir**. Nas outras placas, o nome diz o que a
 saída toca e o que a entrada grava: **Som e microfone**, ou **Fone e
 microfone** num microfone USB, webcam ou headset, cuja saída é a do fone;
-**Som, sem microfone**; **Só microfone, sem som**; **Caixas 5.1** e **Caixas
+**Só som, sem microfone**; **Só microfone, nada toca**; **Caixas 5.1** e **Caixas
 7.1**; **Saída digital estéreo** e **Surround 5.1 para receiver**; numa
 saída de vídeo, **Estéreo** e **Surround 5.1**, e **Estéreo, saída 2** na
 segunda saída da placa. Um modo sem nome conhecido mostra o nome técnico. Os

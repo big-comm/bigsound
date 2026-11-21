@@ -36,7 +36,7 @@ enum Answer {
     Leads(String, String, Doing),
     /// "Testar o som" on the output in use.
     TestSound,
-    /// "Ouvir como estou soando".
+    /// "Ouvir minha voz".
     ListenBack,
     /// "Ajustar volume para minha voz".
     AdjustVolume,
@@ -285,7 +285,7 @@ struct InUse {
     test: gtk::Button,
     adjust_row: adw::ActionRow,
     adjust: gtk::Button,
-    /// "Ouvir como estou soando" and the line that says why it stopped.
+    /// "Ouvir minha voz" and the line that says why it stopped.
     listen_rows: Vec<gtk::Widget>,
     listen: Rc<ListenBack>,
     /// The output a test plays on and its name.
@@ -294,7 +294,7 @@ struct InUse {
     microphone: RefCell<Option<(String, String)>>,
 }
 
-/// "Ouvir como estou soando" with `listen`'s button, then the line that
+/// "Ouvir minha voz" with `listen`'s button, then the line that
 /// says why it stopped, a row only while it says something.
 fn listen_rows(listen: &ListenBack) -> Vec<gtk::Widget> {
     let Some((button, said)) = listen.button_parts() else {
@@ -320,7 +320,7 @@ fn listen_rows(listen: &ListenBack) -> Vec<gtk::Widget> {
             row.update_property(&[gtk::accessible::Property::Label(&said.label())]);
         }
     });
-    let row = action_row(&tr("Hear how I sound"), &tr("Use headphones"), button);
+    let row = action_row(&tr("Hear my voice"), &tr("Use headphones"), button);
     vec![row.upcast(), stopped.upcast()]
 }
 

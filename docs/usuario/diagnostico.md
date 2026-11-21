@@ -221,7 +221,7 @@ palavras de quem os sente, um aberto por vez:
 | Sintoma | O que ele abre |
 |---|---|
 | Não ouço som nenhum | o que vale agora (se há saída, se está no mudo ou em 0 %), **Ver onde o som toca e o volume**, que abre Ouvir, e **Testar**, que toca um som curto na saída em uso |
-| Meu microfone não funciona | o que vale agora (se há microfone, se está no mudo ou em 0 %), **Ver o microfone em Falar** e **Ouvir como estou soando** |
+| Meu microfone não funciona | o que vale agora (se há microfone, se está no mudo ou em 0 %), **Ver o microfone em Falar** e **Ouvir minha voz** |
 | Meu microfone está baixo ou distorce | o nível do microfone comparado ao nível da placa, e **Ajustar volume para minha voz** |
 | O som picota ou demora a começar | **Medir 5 segundos** (veja abaixo) |
 | Ouço de um lado só | **Tocar o mesmo som nos dois lados**, que abre Dispositivos em "Todas as saídas em mono" |

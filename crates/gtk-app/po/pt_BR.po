@@ -1319,11 +1319,14 @@ msgstr "entrada digital"
 msgid "{output} and {input}"
 msgstr "{output} e {input}"
 
-msgid "{output}, no microphone"
-msgstr "{output}, sem microfone"
+msgid "Sound only, no microphone"
+msgstr "Só som, sem microfone"
 
-msgid "Only {input}, no sound"
-msgstr "Só {input}, sem som"
+msgid "Headphones only, no microphone"
+msgstr "Só fone, sem microfone"
+
+msgid "Only {input}, nothing plays"
+msgstr "Só {input}, nada toca"
 
 msgctxt "bluetooth codec"
 msgid "High quality"
@@ -2358,8 +2361,8 @@ msgstr "Tirar ruído de fundo"
 msgid "Removes fan, keyboard and other noises."
 msgstr "Remove barulhos do ventilador, teclado e outros."
 
-msgid "Hear how I sound"
-msgstr "Ouvir como estou soando"
+msgid "Hear my voice"
+msgstr "Ouvir minha voz"
 
 msgid "Stop listening"
 msgstr "Parar de ouvir"
