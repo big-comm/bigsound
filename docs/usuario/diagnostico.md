@@ -67,7 +67,7 @@ Uma placa faz um trabalho de cada vez, o perfil, e o perfil decide quais
 saídas e entradas ela oferece. Quando o perfil é o motivo de não haver som,
 Saídas de som e Microfones mostram a placa em **Placas a conferir**, com a causa e um
 botão: **Ligar** numa placa desligada, ou **Usar** seguido do perfil que
-resolve, dito pelo uso ("Usar Alto-falantes e microfone"):
+resolve, dito pelo uso ("Usar Som e microfone"):
 
 | A janela diz | O que acontece |
 |---|---|

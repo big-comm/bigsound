@@ -236,6 +236,49 @@ pub fn plays_and_records(profile: &Profile) -> bool {
     profile.sinks > 0 && profile.sources > 0
 }
 
+/// What a Bluetooth codec, by the name PipeWire gives it ("SBC", "aptX HD",
+/// "LC3-SWB"), is good for; `None` for one this does not know.
+pub fn codec_use(codec: &str) -> Option<String> {
+    let said = if codec.starts_with("LDAC") {
+        gettextrs::pgettext(
+            "bluetooth codec",
+            "Best quality near the headphones; uses more battery",
+        )
+    } else if codec.starts_with("aptX HD") {
+        gettextrs::pgettext("bluetooth codec", "High quality")
+    } else if codec.starts_with("aptX-LL") {
+        gettextrs::pgettext("bluetooth codec", "Little delay, for games and videos")
+    } else if codec.starts_with("FastStream") {
+        gettextrs::pgettext("bluetooth codec", "Little delay, plain sound")
+    } else if codec.starts_with("SBC-XQ") {
+        gettextrs::pgettext(
+            "bluetooth codec",
+            "Better than the standard one; some headphones fail",
+        )
+    } else if codec == "SBC" {
+        gettextrs::pgettext("bluetooth codec", "Standard: works with every headphone")
+    } else if codec.starts_with("aptX") || codec.starts_with("AAC") {
+        gettextrs::pgettext("bluetooth codec", "Good quality")
+    } else if codec == "LC3" {
+        gettextrs::pgettext("bluetooth codec", "Good quality, uses little battery")
+    } else if codec == "mSBC" {
+        gettextrs::pgettext("bluetooth codec", "Voice in calls, good")
+    } else if codec.starts_with("LC3-SWB") {
+        gettextrs::pgettext("bluetooth codec", "Voice in calls, better")
+    } else if codec == "CVSD" {
+        gettextrs::pgettext("bluetooth codec", "Voice in calls, basic")
+    } else {
+        return None;
+    };
+    Some(said)
+}
+
+/// Whether a codec is PipeWire's own Opus, which plays only between two
+/// computers that run PipeWire, so headphones never take it.
+pub fn codec_hidden(codec: &str) -> bool {
+    codec.starts_with("Opus")
+}
+
 /// "5.1" for a mapping ending in "-51", and 5.1 for HDMI's plain surround.
 fn surround_channels(mapping: &str) -> Option<String> {
     let digits = mapping.rsplit('-').next()?;
@@ -248,29 +291,53 @@ fn surround_channels(mapping: &str) -> Option<String> {
     }
 }
 
-/// What an ALSA output mapping plays on, as a person names it, when it
-/// plays alone; `None` keeps the profile's own name.
-fn output_use(mapping: &str) -> Option<String> {
+/// Whether an ALSA output mapping is a card's plain analogue output, which
+/// plays on what the card is built for.
+fn plain_analog(mapping: &str) -> bool {
+    matches!(mapping, "analog-stereo" | "analog-mono")
+}
+
+/// What an ALSA output mapping of `card` plays on, as a person names it;
+/// `None` keeps the profile's own name.
+fn output_use(card: &bigsound_audio::Device, mapping: &str) -> Option<String> {
+    if plain_analog(mapping) {
+        let form = card.form_factor.as_deref();
+        return Some(match form {
+            // The output of a USB microphone or webcam is its headphone socket.
+            Some("microphone" | "webcam" | "headset" | "headphone") => {
+                gettextrs::pgettext("card mode", "Headphones")
+            }
+            // Which socket plays, speakers or headphones, the port decides.
+            _ => gettextrs::pgettext("card mode", "Sound"),
+        });
+    }
     if let Some(rest) = mapping.strip_prefix("hdmi-") {
-        // "hdmi-stereo-extra1" is the card's second HDMI socket.
-        let (layout, socket) = match rest.split_once("-extra") {
+        // The card's title already says it plays on a screen, and a
+        // DisplayPort screen takes the same profile. "hdmi-stereo-extra1" is
+        // the card's second video output.
+        let (layout, output) = match rest.split_once("-extra") {
             Some((layout, extra)) => (layout, extra.parse::<u32>().ok().map(|n| n + 1)),
             None => (rest, None),
         };
-        let said = match (surround_channels(layout), socket) {
-            (None, None) => tr("Stereo over HDMI"),
-            (None, Some(n)) => tr("Stereo over HDMI {number}").replace("{number}", &n.to_string()),
-            (Some(c), None) => tr("{channels} surround over HDMI").replace("{channels}", &c),
-            (Some(c), Some(n)) => tr("{channels} surround over HDMI {number}")
+        let said = match (surround_channels(layout), output) {
+            (None, None) => gettextrs::pgettext("card mode", "Stereo"),
+            (None, Some(n)) => tr("Stereo, output {number}").replace("{number}", &n.to_string()),
+            (Some(c), None) => tr("{channels} surround").replace("{channels}", &c),
+            (Some(c), Some(n)) => tr("{channels} surround, output {number}")
                 .replace("{channels}", &c)
                 .replace("{number}", &n.to_string()),
         };
         return Some(said);
     }
     if mapping.starts_with("iec958") {
+        // Surround over a digital output is encoded, which only a receiver
+        // decodes; AC3 and DTS are two profiles and need two names.
         return Some(match surround_channels(mapping) {
-            Some(c) => tr("{channels} surround over the digital output").replace("{channels}", &c),
-            None => tr("Digital output (optical or coaxial)"),
+            Some(c) if mapping.contains("-dts-") => {
+                tr("{channels} surround for a receiver, other format").replace("{channels}", &c)
+            }
+            Some(c) => tr("{channels} surround for a receiver").replace("{channels}", &c),
+            None => tr("Digital stereo output"),
         });
     }
     if mapping.starts_with("analog-surround") {
@@ -278,6 +345,30 @@ fn output_use(mapping: &str) -> Option<String> {
             .map(|c| tr("{channels} speakers").replace("{channels}", &c));
     }
     None
+}
+
+/// Whether `profile` is one ALSA makes up for `card`: the digital (IEC958)
+/// output or input its generic USB profiles offer on a microphone, webcam or
+/// headset, which have no digital socket.
+pub fn phantom_profile(card: &bigsound_audio::Device, profile: &Profile) -> bool {
+    matches!(
+        card.form_factor.as_deref(),
+        Some("microphone" | "webcam" | "headset" | "headphone")
+    ) && profile.name.contains("iec958")
+}
+
+/// Where `profile` goes in a card's list of modes: off first, then the modes
+/// with a microphone, then those that only play, the separate channels last.
+pub fn profile_rank(profile: &Profile) -> u8 {
+    if profile.name == "off" {
+        0
+    } else if profile.name == "pro-audio" {
+        3
+    } else if profile.sources > 0 {
+        1
+    } else {
+        2
+    }
 }
 
 /// What a card's `profile` is for, in the person's words: a Bluetooth
@@ -289,7 +380,7 @@ pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> Profi
     let technical = profile.description.clone();
     if profile.name == "off" {
         return ProfileNaming {
-            usage: tr("Off (no sound)"),
+            usage: gettextrs::pgettext("card mode", "Off"),
             ..ProfileNaming::default()
         };
     }
@@ -297,7 +388,7 @@ pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> Profi
         let (usage, consequence) = if plays_and_records(profile) {
             (
                 tr("Listening and speaking"),
-                tr("Music loses quality while its microphone records"),
+                tr("For calls; the sound loses quality"),
             )
         } else {
             (tr("Listening only"), tr("Best sound, no microphone"))
@@ -308,7 +399,7 @@ pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> Profi
             consequence,
         };
     }
-    match alsa_use(&profile.name) {
+    match alsa_use(card, &profile.name) {
         Some(usage) => ProfileNaming {
             usage,
             technical,
@@ -321,12 +412,12 @@ pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> Profi
     }
 }
 
-/// What an ALSA card profile such as "output:hdmi-stereo+input:analog-stereo"
-/// is for: what its output plays on and whether it records the microphone.
-/// `None` keeps the profile's own name.
-fn alsa_use(name: &str) -> Option<String> {
+/// What an ALSA profile of `card`, such as
+/// "output:hdmi-stereo+input:analog-stereo", is for: what its output plays on
+/// and what its input records. `None` keeps the profile's own name.
+fn alsa_use(card: &bigsound_audio::Device, name: &str) -> Option<String> {
     if name == "pro-audio" {
-        return Some(tr("Professional mode (every channel apart)"));
+        return Some(tr("Separate channels (advanced)"));
     }
     let mut output = None;
     let mut input = None;
@@ -337,18 +428,36 @@ fn alsa_use(name: &str) -> Option<String> {
             input = Some(mapping);
         }
     }
-    // A card's analogue input is its microphone socket or built-in microphone.
-    let microphone = input.is_some_and(|mapping| mapping.starts_with("analog"));
-    let speakers = |mapping: &str| matches!(mapping, "analog-stereo" | "analog-mono");
     match (output, input) {
-        (Some(out), Some(_)) if microphone && speakers(out) => Some(tr("Speakers and microphone")),
-        (Some(out), Some(_)) if microphone => {
-            output_use(out).map(|said| tr("{output} and microphone").replace("{output}", &said))
+        (Some(out), Some(inp)) => {
+            let (out, inp) = (output_use(card, out)?, input_use(inp)?);
+            Some(
+                tr("{output} and {input}")
+                    .replace("{output}", &out)
+                    .replace("{input}", &inp),
+            )
         }
-        (Some(out), None) if speakers(out) => Some(tr("Speakers only, no microphone")),
-        (Some(out), None) => output_use(out),
-        (None, Some(_)) if microphone => Some(tr("Microphone only, no sound")),
-        _ => None,
+        // A plain analogue output alone leaves the card's microphone off.
+        (Some(out), None) if plain_analog(out) => {
+            output_use(card, out).map(|out| tr("{output}, no microphone").replace("{output}", &out))
+        }
+        (Some(out), None) => output_use(card, out),
+        (None, Some(inp)) => {
+            input_use(inp).map(|inp| tr("Only {input}, no sound").replace("{input}", &inp))
+        }
+        (None, None) => None,
+    }
+}
+
+/// What an ALSA input mapping records, in lower case after an output's name:
+/// a card's analogue input is its microphone socket or built-in microphone.
+fn input_use(mapping: &str) -> Option<String> {
+    if mapping.starts_with("analog") {
+        Some(gettextrs::pgettext("card mode", "microphone"))
+    } else if mapping.starts_with("iec958") {
+        Some(gettextrs::pgettext("card mode", "digital input"))
+    } else {
+        None
     }
 }
 
@@ -436,19 +545,85 @@ mod tests {
         }
     }
 
+    /// Oracle: a USB microphone such as the AKG C44-USB lists ALSA's IEC958
+    /// profiles though it has no digital socket; an internal card's are real.
+    #[test]
+    fn phantom_profiles_and_order() {
+        let microphone = Device {
+            bus: Some("usb".to_owned()),
+            form_factor: Some("microphone".to_owned()),
+            ..Device::default()
+        };
+        let internal = Device {
+            bus: Some("pci".to_owned()),
+            ..Device::default()
+        };
+        let digital = profile("output:iec958-stereo+input:analog-stereo", "", 1, 1);
+        let duplex = profile("output:analog-stereo+input:analog-stereo", "", 1, 1);
+        assert!(phantom_profile(&microphone, &digital));
+        assert!(!phantom_profile(&microphone, &duplex));
+        assert!(!phantom_profile(&internal, &digital));
+        let mut listed = [
+            profile("pro-audio", "", 2, 2),
+            profile("output:analog-stereo", "", 1, 0),
+            duplex,
+            profile("off", "", 0, 0),
+        ];
+        listed.sort_by_key(profile_rank);
+        let names: Vec<&str> = listed.iter().map(|profile| profile.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "off",
+                "output:analog-stereo+input:analog-stereo",
+                "output:analog-stereo",
+                "pro-audio"
+            ]
+        );
+    }
+
+    /// Oracle: the codec names in PipeWire's bluez5 codec plugins; a longer
+    /// name sharing a prefix ("aptX HD", "SBC-XQ", "LC3-SWB") keeps its own use.
+    #[test]
+    fn codecs_named_by_use() {
+        for (codec, said) in [
+            ("SBC", Some("Standard: works with every headphone")),
+            (
+                "SBC-XQ",
+                Some("Better than the standard one; some headphones fail"),
+            ),
+            ("aptX", Some("Good quality")),
+            ("aptX HD", Some("High quality")),
+            ("aptX-LL", Some("Little delay, for games and videos")),
+            (
+                "LDAC",
+                Some("Best quality near the headphones; uses more battery"),
+            ),
+            ("LC3", Some("Good quality, uses little battery")),
+            ("LC3-SWB", Some("Voice in calls, better")),
+            ("mSBC", Some("Voice in calls, good")),
+            ("CVSD", Some("Voice in calls, basic")),
+            ("FastStream", Some("Little delay, plain sound")),
+            ("G722", None),
+        ] {
+            assert_eq!(codec_use(codec).as_deref(), said, "{codec}");
+        }
+    }
+
     /// Oracle: the uses the window names, from what each profile gives.
     #[test]
     fn profiles_named_by_use() {
-        let card = |bus: &str| Device {
-            bus: Some(bus.to_owned()),
-            ..Device::default()
+        // "usb/microphone": the card's bus, then its form factor if it says one.
+        let card = |spec: &str| {
+            let (bus, form) = spec.split_once('/').unwrap_or((spec, ""));
+            Device {
+                bus: Some(bus.to_owned()),
+                form_factor: (!form.is_empty()).then(|| form.to_owned()),
+                ..Device::default()
+            }
         };
         let cases = [
-            (
-                "bluetooth",
-                profile("off", "Off", 0, 0),
-                ("Off (no sound)", "", ""),
-            ),
+            ("bluetooth", profile("off", "Off", 0, 0), ("Off", "", "")),
             (
                 "bluetooth",
                 profile("a2dp-sink", "High Fidelity (A2DP)", 1, 0),
@@ -464,7 +639,7 @@ mod tests {
                 (
                     "Listening and speaking",
                     "Headset (HFP)",
-                    "Music loses quality while its microphone records",
+                    "For calls; the sound loses quality",
                 ),
             ),
             (
@@ -475,17 +650,17 @@ mod tests {
                     1,
                     1,
                 ),
-                ("Speakers and microphone", "Analog Stereo Duplex", ""),
+                ("Sound and microphone", "Analog Stereo Duplex", ""),
             ),
             (
                 "pci",
                 profile("output:analog-stereo", "Analog Stereo Output", 1, 0),
-                ("Speakers only, no microphone", "Analog Stereo Output", ""),
+                ("Sound, no microphone", "Analog Stereo Output", ""),
             ),
             (
                 "pci",
                 profile("input:analog-stereo", "Analog Stereo Input", 0, 1),
-                ("Microphone only, no sound", "Analog Stereo Input", ""),
+                ("Only microphone, no sound", "Analog Stereo Input", ""),
             ),
             (
                 "pci",
@@ -510,7 +685,7 @@ mod tests {
                     0,
                 ),
                 (
-                    "Digital output (optical or coaxial)",
+                    "Digital stereo output",
                     "Digital Stereo (IEC958) Output",
                     "",
                 ),
@@ -518,7 +693,7 @@ mod tests {
             (
                 "pci",
                 profile("output:hdmi-stereo", "Digital Stereo (HDMI)", 1, 0),
-                ("Stereo over HDMI", "Digital Stereo (HDMI)", ""),
+                ("Stereo", "Digital Stereo (HDMI)", ""),
             ),
             (
                 "pci",
@@ -529,7 +704,7 @@ mod tests {
                     0,
                 ),
                 (
-                    "5.1 surround over HDMI 2",
+                    "5.1 surround, output 2",
                     "Digital Surround 5.1 (HDMI 2)",
                     "",
                 ),
@@ -537,12 +712,60 @@ mod tests {
             (
                 "pci",
                 profile("pro-audio", "Pro Audio", 4, 2),
-                ("Professional mode (every channel apart)", "Pro Audio", ""),
+                ("Separate channels (advanced)", "Pro Audio", ""),
             ),
             (
                 "pci",
                 profile("output:multichannel-output", "Multichannel Output", 1, 0),
                 ("Multichannel Output", "", ""),
+            ),
+            (
+                "usb/microphone",
+                profile(
+                    "output:analog-stereo+input:analog-stereo",
+                    "Analog Stereo Duplex",
+                    1,
+                    1,
+                ),
+                ("Headphones and microphone", "Analog Stereo Duplex", ""),
+            ),
+            (
+                "usb/microphone",
+                profile(
+                    "output:analog-stereo+input:iec958-stereo",
+                    "Analog Stereo Output + Digital Stereo (IEC958) Input",
+                    1,
+                    1,
+                ),
+                (
+                    "Headphones and digital input",
+                    "Analog Stereo Output + Digital Stereo (IEC958) Input",
+                    "",
+                ),
+            ),
+            (
+                "usb/microphone",
+                profile(
+                    "output:iec958-stereo+input:analog-stereo",
+                    "Digital Stereo (IEC958) Output + Analog Stereo Input",
+                    1,
+                    1,
+                ),
+                (
+                    "Digital stereo output and microphone",
+                    "Digital Stereo (IEC958) Output + Analog Stereo Input",
+                    "",
+                ),
+            ),
+            (
+                "usb/webcam",
+                profile("input:analog-mono", "Analog Mono Input", 0, 1),
+                ("Only microphone, no sound", "Analog Mono Input", ""),
+            ),
+            (
+                "usb",
+                profile("output:analog-stereo", "Analog Stereo Output", 1, 0),
+                ("Sound, no microphone", "Analog Stereo Output", ""),
             ),
         ];
         for (bus, profile, (usage, technical, consequence)) in cases {

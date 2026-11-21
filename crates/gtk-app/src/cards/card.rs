@@ -5,9 +5,11 @@
 //! Bluetooth card's codec and the switch of its microphone.
 use super::{Cards, BLUETOOTH_MICROPHONE};
 use crate::choices::{dropdown, name_dropdown, replace_strings, Choice};
+use crate::devices::silent::best_profile;
 use crate::home::{advice, feature_line, text};
 use crate::naming::{
-    card_naming, over_a_screen, plays_and_records, profile_naming, show_icon, Naming,
+    card_naming, codec_hidden, codec_use, over_a_screen, phantom_profile, plays_and_records,
+    profile_naming, profile_rank, show_icon, Naming,
 };
 use crate::tr;
 use bigsound_audio::{AudioCommand, Device, GlobalId, Graph, NodeKind, Profile};
@@ -32,6 +34,11 @@ pub(super) struct Card {
     /// The mode in use cannot be used now, and what to check.
     warning: gtk::Box,
     warned: gtk::Label,
+    /// The mode in use has no microphone while no card gives one, and the
+    /// mode that has one.
+    no_microphone: gtk::Box,
+    use_microphone: gtk::Button,
+    microphone_mode: Cell<Option<i32>>,
     /// The way to a screen's formats and speaker test in Saídas de som.
     link: gtk::Button,
     /// What only a Bluetooth card shows.
@@ -40,6 +47,8 @@ pub(super) struct Card {
     codec: gtk::DropDown,
     codecs: gtk::StringList,
     codec_ids: RefCell<Vec<u32>>,
+    /// What each listed codec is good for.
+    codec_choices: Rc<RefCell<Vec<Choice>>>,
     microphone_line: gtk::Box,
     microphone: gtk::Switch,
     microphone_note: gtk::Label,
@@ -150,9 +159,21 @@ impl Card {
         let consequence = text(&["caption", "dim-label"]);
         let (warning, warned) = advice();
         warning.add_css_class("caution");
+        let (no_microphone_line, no_microphone_said) = advice();
+        no_microphone_said.set_text(&tr(
+            "This mode has no microphone: your voice does not reach calls.",
+        ));
+        no_microphone_line.set_visible(true);
+        let use_microphone = gtk::Button::builder().halign(gtk::Align::Start).build();
+        let no_microphone = column(
+            gtk::AccessibleRole::Generic,
+            &[no_microphone_line.upcast_ref(), use_microphone.upcast_ref()],
+        );
+        no_microphone.set_visible(false);
         let link = formats_link();
         let codecs = gtk::StringList::new(&[]);
-        let codec = dropdown(&codecs, &Rc::default());
+        let codec_choices: Rc<RefCell<Vec<Choice>>> = Rc::default();
+        let codec = dropdown(&codecs, &codec_choices);
         let codec_line = codec_line(&codec);
         let (microphone_line, microphone, microphone_note) =
             feature_line(&tr("Turn on the headset's microphone by itself"), "");
@@ -171,6 +192,7 @@ impl Card {
                 head.upcast_ref(),
                 mode_column(&profile, &consequence).upcast_ref(),
                 warning.upcast_ref(),
+                no_microphone.upcast_ref(),
                 link.upcast_ref(),
                 bluetooth.upcast_ref(),
             ],
@@ -191,12 +213,16 @@ impl Card {
             consequence,
             warning,
             warned,
+            no_microphone,
+            use_microphone,
+            microphone_mode: Cell::new(None),
             link,
             bluetooth,
             codec_line,
             codec,
             codecs,
             codec_ids: RefCell::default(),
+            codec_choices,
             microphone_line,
             microphone,
             microphone_note,
@@ -242,6 +268,18 @@ impl Card {
                 });
             }
         });
+        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
+        self.use_microphone.connect_clicked(move |_| {
+            let (Some(card), Some(audio)) = (weak.upgrade(), audio.upgrade()) else {
+                return;
+            };
+            if let Some(profile) = card.microphone_mode.get() {
+                audio.send(AudioCommand::ChooseProfile {
+                    card: card.id.get(),
+                    profile,
+                });
+            }
+        });
         let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
         self.microphone.connect_active_notify(move |switch| {
             let (Some(card), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
@@ -267,6 +305,7 @@ impl Card {
         let naming = card_naming(graph, card);
         self.show_names(&naming);
         self.show_profiles(graph, card, &naming.name);
+        self.show_no_microphone(graph, card);
         // The way to a screen's formats and speaker test, while it has an output.
         self.link.set_visible(
             over_a_screen(graph, card.id)
@@ -278,6 +317,42 @@ impl Card {
         let microphone = self.show_microphone(graph, card, headsets);
         self.bluetooth.set_visible(codecs || microphone);
         self.updating.set(false);
+    }
+
+    /// Warn that a call would not hear the person while the mode in use has
+    /// no microphone and no card gives one, offering the mode of `card` with
+    /// one; a wired card warns before a Bluetooth headset.
+    fn show_no_microphone(&self, graph: &Graph, card: &Device) {
+        let missing = graph.active_profile(card.id).and_then(|active| {
+            let microphone = graph
+                .nodes()
+                .any(|node| node.kind == NodeKind::Source && node.device_id.is_some());
+            let without = graph.profiles_of(card.id).any(|profile| {
+                profile.index == active && profile.sinks > 0 && profile.sources == 0
+            });
+            // A Bluetooth microphone costs the music its quality: a headset
+            // offers its own only when no other card can give one.
+            let wired_instead = card.bus.as_deref() == Some("bluetooth")
+                && graph.cards().any(|other| {
+                    other.bus.as_deref() != Some("bluetooth")
+                        && graph.active_profile(other.id).is_some_and(|other_active| {
+                            best_profile(graph, other.id, other_active, NodeKind::Source).is_some()
+                        })
+                });
+            (without && !microphone && !wired_instead)
+                .then(|| best_profile(graph, card.id, active, NodeKind::Source))
+                .flatten()
+        });
+        self.microphone_mode
+            .set(missing.map(|profile| profile.index));
+        if let Some(profile) = missing {
+            let label =
+                tr("Use {profile}").replace("{profile}", &profile_naming(card, profile).usage);
+            if self.use_microphone.label().as_deref() != Some(label.as_str()) {
+                self.use_microphone.set_label(&label);
+            }
+        }
+        self.no_microphone.set_visible(missing.is_some());
     }
 
     fn show_names(&self, naming: &Naming) {
@@ -298,8 +373,14 @@ impl Card {
     /// The profiles of `card`, named `name`, the active one chosen, with
     /// what it costs and the warning when it cannot be used now.
     fn show_profiles(&self, graph: &Graph, card: &Device, name: &str) {
-        let mut profiles: Vec<&Profile> = graph.profiles_of(card.id).collect();
-        profiles.sort_by_key(|profile| profile.index);
+        let active_index = graph.active_profile(card.id);
+        let mut profiles: Vec<&Profile> = graph
+            .profiles_of(card.id)
+            .filter(|profile| {
+                Some(profile.index) == active_index || !phantom_profile(card, profile)
+            })
+            .collect();
+        profiles.sort_by_key(|profile| (profile_rank(profile), profile.index));
         let mut texts = Vec::new();
         let mut choices = Vec::new();
         for profile in &profiles {
@@ -350,17 +431,31 @@ impl Card {
     /// The Bluetooth codecs of `card`, named `name`, the one in use chosen;
     /// whether there is a choice to show.
     fn show_codecs(&self, graph: &Graph, card: &Device, name: &str) -> bool {
-        let codecs = graph.bluetooth_codecs(card.id);
+        let used = graph.bluetooth_codec(card.id);
+        let codecs: Vec<_> = graph
+            .bluetooth_codecs(card.id)
+            .iter()
+            .filter(|codec| Some(codec.id) == used || !codec_hidden(&codec.description))
+            .collect();
         let names: Vec<String> = codecs
             .iter()
             .map(|codec| codec.description.clone())
             .collect();
+        // The details first: replacing the strings rebinds an open list.
+        self.codec_choices.replace(
+            names
+                .iter()
+                .map(|name| Choice {
+                    available: true,
+                    detail: codec_use(name).unwrap_or_default(),
+                })
+                .collect(),
+        );
         replace_strings(&self.codecs, &names);
         self.codec_ids
             .replace(codecs.iter().map(|codec| codec.id).collect());
-        if let Some(position) = graph
-            .bluetooth_codec(card.id)
-            .and_then(|used| codecs.iter().position(|codec| codec.id == used))
+        if let Some(position) =
+            used.and_then(|used| codecs.iter().position(|codec| codec.id == used))
         {
             self.codec.set_selected(position as u32);
         }

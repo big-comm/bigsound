@@ -8,7 +8,7 @@
 //! reading of the graph shows the card without the cause.
 use super::device::send;
 use crate::audio::Audio;
-use crate::naming::{card_naming, profile_naming, show_icon};
+use crate::naming::{card_naming, phantom_profile, profile_naming, show_icon};
 use crate::tr;
 use bigsound_audio::{AudioCommand, Availability, GlobalId, Graph, NodeKind, Profile};
 use gtk::prelude::*;
@@ -57,20 +57,22 @@ fn gives(profile: &Profile, kind: NodeKind) -> bool {
     }
 }
 
-/// The profile "Usar" switches to: among the card's profiles other than the
-/// active one, those the card offers (available or unknown) that give this
-/// direction, the one the card ranks highest; between equal priorities the
-/// lowest index, so the choice never depends on the order of the readings.
-pub(super) fn best_profile(
+/// The profile "Usar" switches to: the other offered, real profile that gives
+/// this direction and the card ranks highest, the lowest index between equals.
+pub(crate) fn best_profile(
     graph: &Graph,
     card: GlobalId,
     active: i32,
     kind: NodeKind,
 ) -> Option<&Profile> {
+    let device = graph.cards().find(|device| device.id == card);
     graph
         .profiles_of(card)
         .filter(|profile| {
-            profile.index != active && profile.available.worth_offering() && gives(profile, kind)
+            profile.index != active
+                && profile.available.worth_offering()
+                && gives(profile, kind)
+                && !device.is_some_and(|device| phantom_profile(device, profile))
         })
         .min_by_key(|profile| (std::cmp::Reverse(profile.priority), profile.index))
 }

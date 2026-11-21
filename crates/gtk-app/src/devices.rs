@@ -14,7 +14,7 @@ mod hearing_test;
 mod leveling;
 pub(crate) mod listen_back;
 mod microphone_off;
-mod silent;
+pub(crate) mod silent;
 
 use crate::audio::Audio;
 use crate::client::Client;

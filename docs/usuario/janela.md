@@ -535,19 +535,28 @@ interna ("Realtek ALC257"), o nome de um Bluetooth ("WH-1000XM4") ou, numa
 saída de vídeo, a tela e o conector ("AVR-X1700H · HDMI / DisplayPort").
 **Modo · Perfil da placa** é o perfil que decide quais saídas e entradas a
 placa oferece. Os modos aparecem pelo uso, com o nome técnico embaixo na
-lista: num Bluetooth, **Só para ouvir** e **Ouvir e falar**; numa placa
-interna, **Alto-falantes e microfone**, **Só alto-falantes, sem microfone**,
-**Só microfone, sem som**, **Caixas 5.1** ou **Saída digital (óptica ou
-coaxial)**; numa saída de vídeo, **Estéreo pela HDMI** ou **Surround 5.1
-pela HDMI**; em placas que separam cada canal, **Modo profissional (cada
-canal separado)**; em qualquer placa, **Desligada (sem som)**. Um modo sem
-nome conhecido mostra o nome técnico. Um modo que a placa não pode usar
-agora aparece apagado na lista, com "(indisponível)", e não pode ser
-escolhido.
+lista: primeiro **Desligado**, depois os modos com microfone, depois os que
+só tocam e, por último, **Canais separados (avançado)**. Num Bluetooth,
+**Ouvir e falar** e **Só para ouvir**. Nas outras placas, o nome diz o que a
+saída toca e o que a entrada grava: **Som e microfone**, ou **Fone e
+microfone** num microfone USB, webcam ou headset, cuja saída é a do fone;
+**Som, sem microfone**; **Só microfone, sem som**; **Caixas 5.1** e **Caixas
+7.1**; **Saída digital estéreo** e **Surround 5.1 para receiver**; numa
+saída de vídeo, **Estéreo** e **Surround 5.1**, e **Estéreo, saída 2** na
+segunda saída da placa. Um modo sem nome conhecido mostra o nome técnico. Os
+modos digitais que o sistema inventa para microfones USB, webcams e
+headsets, que não têm conector digital, não aparecem. Um modo que a placa
+não pode usar agora aparece apagado na lista, com "(indisponível)", e não
+pode ser escolhido.
 
 - Num Bluetooth, uma linha embaixo do modo diz o que ele custa: "Melhor
-  som, sem microfone" em Só para ouvir, e "A música perde qualidade
-  enquanto o microfone dele grava" em Ouvir e falar.
+  som, sem microfone" em Só para ouvir, e "Para chamadas; o som perde
+  qualidade" em Ouvir e falar.
+- Quando o modo em uso não tem microfone e nenhum outro aparelho tem, o
+  cartão avisa "Este modo não tem microfone: sua voz não chega às
+  chamadas." e oferece o modo com microfone ("Usar Som e microfone"). Só
+  um cartão avisa, e uma placa com fio vem antes do fone Bluetooth, cujo
+  microfone piora a música.
 - Se o modo em uso ficou indisponível, o cartão avisa: "Este modo não está
   disponível agora. Ligue a TV ou o receiver e confira o cabo HDMI." Num
   Bluetooth o aviso manda conectar o fone de novo, e nas outras placas
@@ -555,8 +564,11 @@ escolhido.
 - Numa TV ou monitor com saída, **Formatos do dispositivo e teste das
   caixas, em Saídas de som** abre Mais ajustes daquela saída.
 - Num Bluetooth, **Codec do Bluetooth** escolhe entre os codecs que o fone
-  aceita no modo em uso, e **Ligar o microfone do fone sozinho**
-  (`bluetooth.autoswitch-to-headset-profile`, do WirePlumber) passa o fone
+  aceita no modo em uso, cada um com o que faz embaixo do nome ("Padrão:
+  funciona com todos os fones", "Voz em chamadas, boa"); o Opus, que só
+  funciona entre dois computadores com PipeWire, não aparece, e **Ligar o
+  microfone do fone sozinho** (`bluetooth.autoswitch-to-headset-profile`,
+  do WirePlumber) passa o fone
   para Ouvir e falar "Quando um programa pedir". A chave é uma só: com
   mais de um fone Bluetooth, cada cartão a mostra e a linha diz "em todos
   os fones Bluetooth". Sem um fone Bluetooth com microfone conectado, ela

@@ -224,9 +224,6 @@ msgstr "O modo decide quais saídas e entradas a placa oferece"
 msgid "Best sound, no microphone"
 msgstr "Melhor som, sem microfone"
 
-msgid "Music loses quality while its microphone records"
-msgstr "A música perde qualidade enquanto o microfone dele grava"
-
 msgid "This mode is not available now. Turn on the TV or the receiver and check the HDMI cable."
 msgstr "Este modo não está disponível agora. Ligue a TV ou o receiver e confira o cabo HDMI."
 
@@ -1305,50 +1302,47 @@ msgstr "Ligar"
 msgid "Turn on {card}"
 msgstr "Ligar {card}"
 
-msgid "Off (no sound)"
-msgstr "Desligada (sem som)"
-
 msgid "Listening and speaking"
 msgstr "Ouvir e falar"
 
 msgid "Listening only"
 msgstr "Só para ouvir"
 
-msgid "Speakers and microphone"
-msgstr "Alto-falantes e microfone"
+msgctxt "card mode"
+msgid "microphone"
+msgstr "microfone"
 
-msgid "Speakers only, no microphone"
-msgstr "Só alto-falantes, sem microfone"
+msgctxt "card mode"
+msgid "digital input"
+msgstr "entrada digital"
 
-msgid "Microphone only, no sound"
-msgstr "Só microfone, sem som"
+msgid "{output} and {input}"
+msgstr "{output} e {input}"
 
-msgid "{output} and microphone"
-msgstr "{output} e microfone"
+msgid "{output}, no microphone"
+msgstr "{output}, sem microfone"
+
+msgid "Only {input}, no sound"
+msgstr "Só {input}, sem som"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "Alta qualidade"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "Padrão: funciona com todos os fones"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "Boa qualidade"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "Boa qualidade, gasta pouca bateria"
 
 msgid "{channels} speakers"
 msgstr "Caixas {channels}"
-
-msgid "Digital output (optical or coaxial)"
-msgstr "Saída digital (óptica ou coaxial)"
-
-msgid "{channels} surround over the digital output"
-msgstr "Surround {channels} pela saída digital"
-
-msgid "Stereo over HDMI"
-msgstr "Estéreo pela HDMI"
-
-msgid "Stereo over HDMI {number}"
-msgstr "Estéreo pela HDMI {number}"
-
-msgid "{channels} surround over HDMI"
-msgstr "Surround {channels} pela HDMI"
-
-msgid "{channels} surround over HDMI {number}"
-msgstr "Surround {channels} pela HDMI {number}"
-
-msgid "Professional mode (every channel apart)"
-msgstr "Modo profissional (cada canal separado)"
 
 msgid "Off so the music plays better"
 msgstr "Desligado para a música tocar melhor"
@@ -3043,3 +3037,74 @@ msgstr "Servidor de som"
 
 msgid "Transforms"
 msgstr "Transformadas"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "Desligado"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "Fone"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "Som"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "Estéreo"
+
+msgid "Stereo, output {number}"
+msgstr "Estéreo, saída {number}"
+
+msgid "{channels} surround"
+msgstr "Surround {channels}"
+
+msgid "{channels} surround, output {number}"
+msgstr "Surround {channels}, saída {number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "Surround {channels} para receiver"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "Surround {channels} para receiver, outro formato"
+
+msgid "Digital stereo output"
+msgstr "Saída digital estéreo"
+
+msgid "Separate channels (advanced)"
+msgstr "Canais separados (avançado)"
+
+msgid "For calls; the sound loses quality"
+msgstr "Para chamadas; o som perde qualidade"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr "Este modo não tem microfone: sua voz não chega às chamadas."
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr "Melhor qualidade perto do fone; gasta mais bateria"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "Pouco atraso, para jogos e vídeos"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "Pouco atraso, som simples"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "Melhor que o padrão; alguns fones falham"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "Voz em chamadas, boa"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "Voz em chamadas, melhor"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "Voz em chamadas, básica"

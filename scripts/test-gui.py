@@ -147,7 +147,7 @@ def mixer_pages(run, view, shot):
     wait_for(lambda: any(o['type'].endswith('Node') and o['info']['props'].get('node.name') == HDMI_SURROUND
                          for o in objects()), '5.1 output')
     view('cards-view')
-    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 pela HDMI', 'combo box'), '5.1 mode shown')
+    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1', 'combo box'), '5.1 mode shown')
     captures.append(shot('cards'))
     press('Formatos do dispositivo e teste das caixas, em Saídas de som', 'button')
     wait_for(lambda: accessible('Volume de cada caixa de TV ou monitor', 'switch').get_state_set()
@@ -285,7 +285,7 @@ def settings_and_input(run, view, shot):
     view('cards-view')
     assert accessible('Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só', 'label')
     # Modes named by what they are for; the technical name stays in the list.
-    for profile in ('Modo de Áudio interno: Alto-falantes e microfone',
+    for profile in ('Modo de Áudio interno: Som e microfone',
                     'Modo de Fone Bluetooth: Só para ouvir'):
         wait_for(lambda profile=profile: accessible(profile, 'combo box'), profile)
     for key, name in [('node.features.audio.mono', 'Todas as saídas em mono'),
@@ -325,9 +325,9 @@ def devices_tab_order():
     with eis_input().Keyboard() as keys:
         # A list closed with Escape leaves the focus on its button.
         press(first, 'toggle button')
-        wait_for(lambda: accessible('Desligada (sem som)', 'list item'), 'the list of modes')
+        wait_for(lambda: accessible('Desligado', 'list item'), 'the list of modes')
         keys.press('Escape')
-        wait_for(lambda: accessible('Desligada (sem som)', 'list item') is None, 'the list closed')
+        wait_for(lambda: accessible('Desligado', 'list item') is None, 'the list closed')
         reached = [first] + [name for _, name in focused_controls(keys, 7)]
     print(f'ok - Tab reached on Dispositivos: {reached}', flush=True)
 
@@ -384,7 +384,7 @@ def devices_page(gui):
     choose('Só para ouvir', 'Ouvir e falar')
     wait_for(lambda: profile(headphones) == 2, 'Ouvir e falar chosen from the list')
     wait_for(lambda: accessible('Modo de Fone Bluetooth: Ouvir e falar', 'combo box')
-             and accessible('A música perde qualidade enquanto o microfone dele grava', 'label'),
+             and accessible('Para chamadas; o som perde qualidade', 'label'),
              'what Ouvir e falar costs')
     assert accessible('Melhor som, sem microfone', 'label') is None, 'the line of the other mode'
     captures = [gui.shot('devices-speaking')]
@@ -411,7 +411,7 @@ def devices_page(gui):
     receiver.send_signal(signal.SIGUSR1)
     wait_for(settled, 'the receiver\'s profile at rest with its 5.1 unavailable')
     run(['pw-cli', 'set-param', str(device(tv)['id']), 'Profile', '{ index: 2 }'])
-    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 pela HDMI (indisponível)', 'combo box')
+    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 (indisponível)', 'combo box')
              and accessible(warning, 'label'), 'the unavailable mode warned')
     captures.append(gui.shot('devices-unavailable'))
     receiver.send_signal(signal.SIGUSR1)
@@ -420,6 +420,19 @@ def devices_page(gui):
     wait_for(settled, 'the receiver\'s profile at rest with its 5.1 back')
     run(['pw-cli', 'set-param', str(device(tv)['id']), 'Profile', f'{{ index: {before} }}'])
     wait_for(lambda: profile(tv) == before and settled(), 'the receiver as it was')
+
+    # No card gives a microphone: the internal card, which only plays, says
+    # a call would not hear the person and offers its mode with one.
+    missing = 'Este modo não tem microfone: sua voz não chega às chamadas.'
+    internal = 'Áudio interno'
+    run(['pw-cli', 'set-param', str(device(internal)['id']), 'Profile', '{ index: 2 }'])
+    wait_for(lambda: accessible('Modo de Áudio interno: Som, sem microfone', 'combo box')
+             and accessible(missing, 'label'), 'the missing microphone said')
+    captures.append(gui.shot('devices-no-microphone'))
+    assert accessible('Usar Ouvir e falar', 'button') is None, 'the headset offers its microphone too'
+    press('Usar Som e microfone', 'button')
+    wait_for(lambda: profile(internal) == 1 and accessible(missing, 'label') is None,
+             'the mode with the microphone chosen')
 
     connect = wait_for(lambda: accessible('Conectar um fone Bluetooth…', 'button'), 'the Bluetooth card')
     assert connect.get_description() == 'Abre o Bluetooth do sistema', connect.get_description()
