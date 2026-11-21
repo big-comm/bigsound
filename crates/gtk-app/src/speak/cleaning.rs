@@ -193,10 +193,16 @@ fn voice_on() -> (gtk::Box, gtk::Button, gtk::Button) {
         "Keeps only your voice: other voices near you and the TV are removed.",
     ));
     let button = |label: &str, icon: &str, name: &str, classes: &[&str]| {
-        let content = adw::ButtonContent::builder()
-            .label(label)
-            .icon_name(icon)
-            .build();
+        // Not an AdwButtonContent: it names the button after its label over
+        // the name set here.
+        let content = gtk::Box::builder().spacing(6).build();
+        content.append(
+            &gtk::Image::builder()
+                .icon_name(icon)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        content.append(&gtk::Label::new(Some(label)));
         let button = gtk::Button::builder()
             .child(&content)
             .css_classes(classes)
@@ -284,13 +290,14 @@ impl Cleaning {
             microphone: RefCell::default(),
         });
         cleaning.show_standing();
-        cleaning.connect(&record_again, &delete);
+        cleaning.connect();
+        cleaning.connect_voice(&record_again, &delete);
         cleaning
     }
 
-    /// What the switches, the noise choice, Gravar de novo `again` and
-    /// Apagar minha voz `delete` do.
-    fn connect(self: &Rc<Self>, again: &gtk::Button, delete: &gtk::Button) {
+    /// What Gravar de novo `again`, Gravar a sua voz and Apagar minha voz
+    /// `delete` do.
+    fn connect_voice(self: &Rc<Self>, again: &gtk::Button, delete: &gtk::Button) {
         let weak = Rc::downgrade(self);
         delete.connect_clicked(move |button| {
             let weak = weak.clone();
@@ -310,6 +317,10 @@ impl Cleaning {
                 }
             });
         }
+    }
+
+    /// What the switches and the noise choice do.
+    fn connect(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.noise.connect_active_notify(move |switch| {
             let Some(cleaning) = weak.upgrade() else {
