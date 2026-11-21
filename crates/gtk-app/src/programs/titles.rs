@@ -98,6 +98,41 @@ pub(super) fn titles(node: &Node, player: Option<&Player>) -> (String, String) {
     (name, detail)
 }
 
+/// The players of `streams`: a player several streams share, as a browser's
+/// for all its tabs, keeps its track only on the stream named after it.
+pub(super) fn attributed(streams: &[&Node], players: Vec<Option<Player>>) -> Vec<Option<Player>> {
+    let shared = |bus: &str| {
+        players
+            .iter()
+            .flatten()
+            .filter(|player| player.bus == bus)
+            .count()
+            > 1
+    };
+    let kept: Vec<bool> = streams
+        .iter()
+        .zip(&players)
+        .map(|(node, player)| {
+            player.as_ref().is_none_or(|player| {
+                !shared(&player.bus) || node.media_name.as_deref() == Some(player.title.as_str())
+            })
+        })
+        .collect();
+    players
+        .into_iter()
+        .zip(kept)
+        .map(|(player, kept)| match player {
+            Some(player) if !kept => Some(Player {
+                pid: player.pid,
+                identity: player.identity,
+                icon: player.icon,
+                ..Player::default()
+            }),
+            player => player,
+        })
+        .collect()
+}
+
 /// Streams that would read the same are told apart by a number counted per
 /// program, in list order.
 pub(super) fn numbered(titles: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -165,6 +200,52 @@ mod tests {
                 ("Jogo", ""),
             ]
         );
+    }
+
+    /// Oracle: Chrome publishes one MPRIS player per browser, describing the
+    /// active tab, while each tab plays its own "Playback" stream.
+    #[test]
+    fn shared_player_keeps_no_track() {
+        let chrome = Player {
+            bus: "org.mpris.MediaPlayer2.chromium.instance1".to_owned(),
+            title: "Second video".to_owned(),
+            identity: "Google Chrome".to_owned(),
+            art_url: "https://i.ytimg.com/vi/x/hq.jpg".to_owned(),
+            ..Player::default()
+        };
+        let tabs = [
+            stream("Chromium", "Playback"),
+            stream("Chromium", "Playback"),
+        ];
+        let streams: Vec<&Node> = tabs.iter().collect();
+        let players = attributed(&streams, vec![Some(chrome.clone()), Some(chrome.clone())]);
+        for player in &players {
+            let player = player.as_ref().unwrap();
+            assert_eq!(player.identity, "Google Chrome");
+            assert!(player.title.is_empty() && player.art_url.is_empty() && player.bus.is_empty());
+        }
+        let named = numbered(
+            streams
+                .iter()
+                .zip(&players)
+                .map(|(node, player)| titles(node, player.as_ref()))
+                .collect(),
+        );
+        assert_eq!(named[0].0, "Google Chrome – audio 1");
+        assert_eq!(named[1].0, "Google Chrome – audio 2");
+
+        // One tab playing: its player's track is its own.
+        let alone = attributed(&streams[..1], vec![Some(chrome.clone())]);
+        assert_eq!(alone[0].as_ref().unwrap().title, "Second video");
+        // A stream named after the track keeps it while the other loses it.
+        let titled = [
+            stream("Firefox", "Second video"),
+            stream("Firefox", "Other"),
+        ];
+        let streams: Vec<&Node> = titled.iter().collect();
+        let players = attributed(&streams, vec![Some(chrome.clone()), Some(chrome)]);
+        assert_eq!(players[0].as_ref().unwrap().title, "Second video");
+        assert!(players[1].as_ref().unwrap().title.is_empty());
     }
 
     #[test]

@@ -36,7 +36,7 @@ use route::route_sections;
 use sides::Sides;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use titles::{numbered, program_name, titles};
+use titles::{attributed, numbered, program_name, titles};
 use voice_card::VoiceCard;
 
 /// Whether the voice can be highlighted at all: not without BigSound's
@@ -506,7 +506,10 @@ impl Programs {
         let settings = devices.and_then(VoiceFilter::told);
         self.show_filter((readiness, settings, cleaned));
 
-        let players: Vec<_> = playing.iter().map(|node| self.player_of(node)).collect();
+        let players = attributed(
+            &playing,
+            playing.iter().map(|node| self.player_of(node)).collect(),
+        );
         let named = numbered(
             playing
                 .iter()

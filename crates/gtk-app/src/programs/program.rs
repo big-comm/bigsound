@@ -374,6 +374,8 @@ impl Program {
     /// Play/pause, with a `player`, for the program `name`; previous and
     /// next while it has a list to go through, each usable when it says so.
     fn show_player(&self, player: Option<Player>, name: &str) {
+        // A player kept only for the program's name has no bus to control.
+        let player = player.filter(|player| !player.bus.is_empty());
         self.transport.line.set_visible(player.is_some());
         let listed = player
             .as_ref()
