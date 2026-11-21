@@ -6,8 +6,10 @@ mod recording;
 
 use crate::tr;
 use bigsound_audio::GlobalId;
+use big_gtk_kit::alert::Alert;
 use bigsound_core::microphone_chains::{self, VoicePrint};
-use gtk::prelude::*;
+use libadwaita as adw;
+use libadwaita::prelude::*;
 use gtk::{gio, glib};
 pub(crate) use recording::level;
 use std::rc::Rc;
@@ -86,6 +88,39 @@ pub(crate) fn record(widget: &impl IsA<gtk::Widget>, choice: Choice) {
         glib::spawn_future_local(async move { told(&standing().await) });
     });
     recording::open(widget, choice.microphone, saved, choice.use_it);
+}
+
+/// Ask over `opener` before forgetting the voice, then forget it: every
+/// chain on VoxLock goes back to Leve. A failure says why; `done` runs
+/// after either. Cancelar gives the focus back to `opener`.
+pub(crate) fn delete(opener: &impl IsA<gtk::Widget>, done: impl Fn() + 'static) {
+    let alert = Alert::new(
+        Some(opener),
+        Some(&tr("Delete your voice?")),
+        Some(&tr("BigSound goes back to Light. To use Only my voice again, record your voice once more.")),
+    );
+    alert.add_response("cancel", &tr("Cancel"));
+    alert.add_response("delete", &gettextrs::pgettext("voice print", "Delete"));
+    alert.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    alert.set_default_response(Some("cancel"));
+    alert.set_close_response("cancel");
+    let opener = opener.clone().upcast::<gtk::Widget>();
+    alert.choose(move |response| {
+        if response != "delete" {
+            opener.grab_focus();
+            return;
+        }
+        glib::spawn_future_local(async move {
+            let forgotten = match gio::spawn_blocking(microphone_chains::forget_voice).await {
+                Ok(forgotten) => forgotten.map_err(|error| error.to_string()),
+                Err(_) => Err(tr("The deletion stopped unexpectedly")),
+            };
+            if let Err(cause) = forgotten {
+                crate::show_error(&opener, &tr("Could not delete your voice"), &cause);
+            }
+            done();
+        });
+    });
 }
 
 #[cfg(test)]

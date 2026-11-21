@@ -193,7 +193,7 @@ impl Cleaning {
         choice.append(&quality);
         choice.append(&help_button());
         let (voice_off, voice_off_text) = voice_off();
-        let (voice_on, record_again, _delete) = voice_on();
+        let (voice_on, record_again, delete) = voice_on();
         let (intensity_line, intensity) = intensity(&Rc::downgrade(writer));
         let (echo_line, echo, echo_note) = feature_line(&tr("Remove echo"), "");
         let scope = text(&["dim-label", "caption"]);
@@ -231,12 +231,24 @@ impl Cleaning {
             microphone: RefCell::default(),
         });
         cleaning.show_standing();
-        cleaning.connect(&record_again);
+        cleaning.connect(&record_again, &delete);
         cleaning
     }
 
-    /// What the switches, the noise choice and Gravar de novo `again` do.
-    fn connect(self: &Rc<Self>, again: &gtk::Button) {
+    /// What the switches, the noise choice, Gravar de novo `again` and
+    /// Apagar minha voz `delete` do.
+    fn connect(self: &Rc<Self>, again: &gtk::Button, delete: &gtk::Button) {
+        let weak = Rc::downgrade(self);
+        delete.connect_clicked(move |button| {
+            let weak = weak.clone();
+            voice_print::delete(button, move || {
+                if let Some(cleaning) = weak.upgrade() {
+                    crate::client::refresh(&cleaning.writer.client);
+                    cleaning.check();
+                    cleaning.quality.grab_focus();
+                }
+            });
+        });
         let weak = Rc::downgrade(self);
         again.connect_clicked(move |button| {
             if let Some(choice) = weak.upgrade().and_then(|cleaning| cleaning.choice()) {

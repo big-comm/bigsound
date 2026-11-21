@@ -2840,3 +2840,19 @@ msgstr "O BigSound ouviu pouco da sua voz. Leia o texto em voz alta, perto do mi
 
 msgid "Something went wrong while recording your voice."
 msgstr "Algo deu errado ao gravar a sua voz."
+
+msgid "Delete your voice?"
+msgstr "Apagar a sua voz?"
+
+msgid "BigSound goes back to Light. To use Only my voice again, record your voice once more."
+msgstr "O BigSound volta a usar Leve. Para usar Só a minha voz de novo, grave a sua voz outra vez."
+
+msgid "The deletion stopped unexpectedly"
+msgstr "A exclusão parou sem aviso"
+
+msgid "Could not delete your voice"
+msgstr "Não deu para apagar a sua voz"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "Apagar"
