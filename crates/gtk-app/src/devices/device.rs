@@ -741,7 +741,7 @@ impl Device {
             listen_back.show(&node.name, &naming.name);
         }
         if let Some(chain) = &self.chain {
-            chain.show(&node.name, &naming.name, state);
+            chain.show((node.id, &node.name), &naming.name, state);
         }
         if let Some(correction) = &self.correction {
             correction.show(in_use, &naming.name, state);

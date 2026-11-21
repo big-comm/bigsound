@@ -3,7 +3,7 @@
 //! qualidade, the intensity, and "Juntar os dois lados". They apply to
 //! every program with its voice highlighted.
 use super::card::card_box;
-use super::{quality_group, MODELS};
+use super::{quality_group, MODELS, VOICE_FILTER_MODELS};
 use crate::controls::{titled_slider, Slider, Spec, Unit};
 use crate::home::{feature_line, text};
 use crate::naming::icon;
@@ -166,7 +166,7 @@ impl VoiceCard {
         };
         self.updating.set(true);
         self.quality.set_active_name(
-            MODELS
+            MODELS[..VOICE_FILTER_MODELS]
                 .contains(&settings.model.as_str())
                 .then_some(settings.model.as_str()),
         );

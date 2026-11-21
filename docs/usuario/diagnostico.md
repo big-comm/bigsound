@@ -122,7 +122,9 @@ choice: automatic
 - Com o interruptor do microfone ligado, uma linha `microphone` por
   microfone ALSA diz o que ele grava: `filtered, noise model dfn3`,
   `no filters (original)`, ou `no filters:` com o plugin marcado que tira
-  os filtros.
+  os filtros. Um microfone que escolheu o VoxLock e toca o DFN3 no lugar
+  termina em `in place of voxlock:` com o motivo: o pacote
+  `voxlock-native` não está instalado, ou não há voz gravada.
 
 ## Um módulo falhou
 

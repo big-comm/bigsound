@@ -12,12 +12,14 @@
 mod card;
 mod cleaning;
 mod more;
+pub(crate) mod voice_print;
 mod voice_sound;
 
 use crate::audio::Audio;
 use crate::client::{drag_chain, send, Client, Command};
 use crate::naming::naming;
 use crate::processing::{way_list, way_row};
+use crate::report::Fix;
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, SPECTRUM_BANDS};
 use bigsound_core::metadata::{Capturing, Hosted};
@@ -25,6 +27,7 @@ use bigsound_core::microphone_chains::{ChainView, Owner, SharedView, DENOISER, S
 use bigsound_core::state::State;
 use card::MicrophoneCard;
 use cleaning::Cleaning;
+use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -162,11 +165,15 @@ impl Writer {
     }
 }
 
-/// The microphone in use, as Falar names it: its `node.name` and name.
-type InUse = Option<(String, String)>;
+/// The microphone in use, as Falar names it: its node, `node.name` and
+/// name.
+type InUse = Option<(GlobalId, String, String)>;
 
 pub struct Speak {
     pub page: gtk::ScrolledWindow,
+    /// A failed plugin that keeps the filters out of the microphone in use,
+    /// with Tentar de novo, as Ouvir's banner says it.
+    banner: adw::Banner,
     pub voice_page: adw::PreferencesPage,
     pub more_page: adw::PreferencesPage,
     card: Rc<MicrophoneCard>,
@@ -179,6 +186,8 @@ pub struct Speak {
     /// move only when they change, so a reading during a drag, before the
     /// files have the new value, leaves them where they are.
     shown: RefCell<Option<(Option<MicrophoneChain>, Option<SharedView>)>>,
+    /// The microphone in use the controls show.
+    shown_in_use: RefCell<InUse>,
     state: RefCell<State>,
     audio: Weak<Audio>,
 }
@@ -202,13 +211,19 @@ impl Speak {
             &tr("More options"),
             &tr("When to remove the echo, silence when I'm not speaking, even out loud and quiet speech, and each microphone"),
         );
+        let banner = crate::processing::fault_banner();
+        banner.set_button_label(Some(&Fix::TryAgain.label()));
         let page = crate::home::scrolled_column(&[
+            banner.upcast_ref(),
             card.root.upcast_ref(),
             cleaning.root.upcast_ref(),
             way_list(&[&voice_row, &more_row]).upcast_ref(),
         ]);
+        let try_again = client.clone();
+        banner.connect_button_clicked(move |banner| send(&try_again, banner, Command::ResetFaults));
         let speak = Rc::new(Speak {
             page,
+            banner,
             voice_page: voice.page.clone(),
             more_page: more.page.clone(),
             card,
@@ -218,10 +233,17 @@ impl Speak {
             voice_row,
             writer,
             shown: RefCell::default(),
+            shown_in_use: RefCell::default(),
             state: RefCell::default(),
             audio: weak_audio,
         });
         speak.show(audio.graph().as_ref());
+        let cleaning = Rc::downgrade(&speak.cleaning);
+        speak.page.connect_map(move |_| {
+            if let Some(cleaning) = cleaning.upgrade() {
+                cleaning.check();
+            }
+        });
         speak
     }
 
@@ -230,34 +252,53 @@ impl Speak {
         self.state.replace(state.clone());
         self.card.sync(state);
         if let Some(audio) = self.audio.upgrade() {
-            self.show_chain(audio.graph().as_ref());
+            self.show_chain(audio.graph().as_ref(), true);
         }
     }
 
     /// A reading of the graph, or that PipeWire is away.
     pub fn show(&self, graph: Option<&Graph>) {
         self.card.show(graph);
-        self.show_chain(graph);
+        self.show_chain(graph, false);
     }
 
-    /// The controls of the chain the microphone in use plays.
-    fn show_chain(&self, graph: Option<&Graph>) {
+    /// The controls of the chain the microphone in use plays, left alone
+    /// unless that microphone, its settings or `again` (a new state) say
+    /// otherwise: the last state would undo a change still being written.
+    fn show_chain(&self, graph: Option<&Graph>, again: bool) {
         let in_use: InUse = graph.and_then(|graph| {
             let node = graph.default_source()?;
-            Some((node.name.clone(), naming(graph, node).name))
+            Some((node.id, node.name.clone(), naming(graph, node).name))
         });
         let state = self.state.borrow();
         let chain = in_use
             .as_ref()
-            .and_then(|(name, _)| MicrophoneChain::of(&state, name));
+            .and_then(|(_, name, _)| MicrophoneChain::of(&state, name));
         self.writer.chain.replace(chain.clone());
-        let device = in_use.map(|(_, device)| device);
+        self.cleaning
+            .microphone
+            .replace(in_use.as_ref().map(|(node, name, _)| (*node, name.clone())));
+        let told = in_use
+            .as_ref()
+            .and_then(|(_, name, _)| Capturing::of(&state.microphones, name))
+            .map(|(_, told)| told);
+        self.show_fault(told.and_then(|told| told.fault.as_deref()));
+        let fallback = told.and_then(|told| told.fallback.as_deref());
+        let device = in_use.as_ref().map(|(_, _, device)| device.clone());
         let read = Some((chain.clone(), state.shared.clone()));
         let fresh = *self.shown.borrow() != read;
+        let moved = *self.shown_in_use.borrow() != in_use;
+        if !(again || fresh || moved) {
+            return;
+        }
         self.shown.replace(read);
+        self.shown_in_use.replace(in_use);
         self.writer.updating.set(true);
-        self.cleaning
-            .show(&state, (chain.as_ref(), fresh), device.as_deref());
+        self.cleaning.show(
+            &state,
+            (chain.as_ref(), fresh),
+            (device.as_deref(), fallback),
+        );
         self.voice.show(chain.as_ref(), fresh);
         self.more
             .show(&state, (chain.as_ref(), fresh), device.as_deref());
@@ -268,6 +309,18 @@ impl Speak {
                 .map(|chain| VoiceSound::said(&chain.view))
                 .unwrap_or_default(),
         );
+    }
+
+    /// The banner while the plugin `fault` keeps the filters out of the
+    /// microphone in use; it takes no room otherwise.
+    fn show_fault(&self, fault: Option<&str>) {
+        let said = fault.map(crate::running::microphone_fault);
+        self.banner.set_visible(said.is_some());
+        self.banner.set_revealed(said.is_some());
+        if let Some(said) = said {
+            // A banner's title is markup.
+            self.banner.set_title(&glib::markup_escape_text(&said));
+        }
     }
 
     /// The microphone worth metering while Falar shows: the one in use while
@@ -284,6 +337,7 @@ impl Speak {
     /// A reading of the sound arriving at `node`.
     pub fn level(&self, node: GlobalId, peak: f32) {
         self.card.level(node, peak);
+        voice_print::level(node, peak);
     }
 
     /// A reading of the spectrum of `node`.

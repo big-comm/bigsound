@@ -467,6 +467,13 @@ fn print_status(state: &State) {
             (None, Some(model)) => format!("filtered, noise model {model}"),
             (None, _) => "no filters (original)".to_owned(),
         };
+        let held = match &microphone.fallback {
+            Some(word) => format!(
+                "{held}, in place of voxlock: {}",
+                bigsound_core::metadata::describe_fallback(word)
+            ),
+            None => held,
+        };
         println!(
             "microphone {}: {held}",
             bigsound_core::state::printable(key)

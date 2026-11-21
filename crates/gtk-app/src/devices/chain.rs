@@ -7,12 +7,14 @@
 //! [`crate::speak`]). The microphone app renders and keeps them (see
 //! [`bigsound_core::microphone_chains`]).
 use crate::client::{drag_chain, send, Client, Command};
-use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
+use crate::controls::{slider_row, switch_row, titled_row, Slider, Spec, Unit};
+use crate::speak::voice_print;
 use crate::tr;
+use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
     ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DENOISER,
-    EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL,
+    EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, VOXLOCK,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -50,6 +52,8 @@ pub(super) struct Chain {
     bands: Vec<Rc<Slider>>,
     /// The microphone's key while `processing.lua` tells of it.
     owner: RefCell<Option<Owner>>,
+    /// The microphone: its node and `node.name`.
+    microphone: RefCell<Option<(GlobalId, String)>>,
     /// The chain shown last: the controls move only when it changes, so a
     /// reading of the graph during a drag leaves the slider where it is.
     shown: RefCell<Option<ChainView>>,
@@ -83,16 +87,22 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Leve or Alta qualidade, as Voz offers them.
-fn quality_row() -> (adw::ActionRow, adw::ToggleGroup) {
+/// Leve, Alta qualidade or Só a minha voz, as Falar offers them, under
+/// their title and without the experimental tag: the ⌄'s indent leaves no
+/// room for more in a narrow window.
+fn quality_row() -> (adw::PreferencesRow, adw::ToggleGroup) {
     let title = tr("Quality");
-    let quality = crate::programs::quality_group(&title);
-    let row = adw::ActionRow::builder()
-        .title(&title)
-        .activatable(false)
+    let quality = crate::programs::microphone_quality_group(&title, false);
+    quality.set_halign(gtk::Align::Start);
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["slider-row"])
         .build();
-    row.add_suffix(&quality);
-    (row, quality)
+    body.append(&gtk::Label::builder().label(&title).xalign(0.0).build());
+    body.append(&quality);
+    quality.set_margin_bottom(8);
+    (titled_row(&title, &body), quality)
 }
 
 /// Name `expander` after its title: libadwaita names its header, and a
@@ -270,6 +280,7 @@ impl Chain {
                 amounts,
                 bands,
                 owner: RefCell::new(None),
+                microphone: RefCell::default(),
                 shown: RefCell::default(),
                 updating: Cell::new(false),
                 client: client.clone(),
@@ -290,7 +301,12 @@ impl Chain {
         }
         let chain = Rc::downgrade(self);
         self.quality.connect_active_name_notify(move |quality| {
-            if let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) {
+            let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) else {
+                return;
+            };
+            if model == VOXLOCK && !chain.updating.get() {
+                chain.choose_voxlock(quality);
+            } else {
                 chain.write(quality, MODEL, model.to_string());
             }
         });
@@ -305,6 +321,35 @@ impl Chain {
                 chain.heading.state.grab_focus();
             }
         });
+    }
+
+    /// The person chose Só a minha voz in `quality`: the choice stays on
+    /// the model the chain plays until this computer and a recorded voice
+    /// let it be written.
+    fn choose_voxlock(self: &Rc<Self>, quality: &adw::ToggleGroup) {
+        let model = self.shown.borrow().as_ref().map(|view| view.model.clone());
+        self.updating.set(true);
+        quality.set_active_name(model.as_deref());
+        self.updating.set(false);
+        let (Some(microphone), Some(owner)) = (
+            self.microphone.borrow().clone(),
+            self.owner.borrow().clone(),
+        ) else {
+            return;
+        };
+        let (client, widget) = (self.client.clone(), quality.downgrade());
+        let use_it = Rc::new(move || {
+            if let Some(widget) = widget.upgrade() {
+                let sets = vec![(MODEL, VOXLOCK.to_owned())];
+                send(&client, &widget, Command::Chain(owner.clone(), sets));
+            }
+        });
+        let choice = voice_print::Choice {
+            microphone,
+            use_it,
+            told: Rc::new(|_: &_| {}),
+        };
+        voice_print::choose(quality, choice);
     }
 
     /// A slider of the chain moved to `value`.
@@ -331,9 +376,10 @@ impl Chain {
         }
     }
 
-    /// Show the chain of the microphone `name`, called `device`, as `state`
-    /// tells of it.
-    pub(super) fn show(&self, name: &str, device: &str, state: &State) {
+    /// Show the chain of the microphone `node`, whose `node.name` is
+    /// `name`, called `device`, as `state` tells of it.
+    pub(super) fn show(&self, (node, name): (GlobalId, &str), device: &str, state: &State) {
+        self.microphone.replace(Some((node, name.to_owned())));
         let heading = &self.heading;
         let told = Capturing::of(&state.microphones, name);
         let key = told.map(|(key, _)| key.clone());
@@ -450,6 +496,7 @@ mod tests {
     #[test]
     fn live_note_says_the_graph() {
         let told = |graph: &str, fault: Option<&str>, canceller| Capturing {
+            fallback: None,
             graph: graph.into(),
             model: None,
             fault: fault.map(str::to_owned),

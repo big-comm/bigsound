@@ -357,6 +357,16 @@ pub struct Capturing {
     /// echo is taken out.
     #[serde(default)]
     pub canceller: bool,
+    /// Why `model` is not the one the person chose (see [`FALLBACK`]); a
+    /// value that is no word reads as none.
+    #[serde(default, deserialize_with = "word")]
+    pub fallback: Option<String>,
+}
+
+/// A string, or `None` for any other JSON value.
+fn word<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(value)?;
+    Ok(value.as_str().map(str::to_owned))
 }
 
 impl Capturing {
@@ -381,20 +391,30 @@ impl Capturing {
                 .is_some_and(|route| route.is_empty() || route.starts_with("::"))
         })
     }
-
-    /// Why microphone `key` plays another noise model than the one chosen:
-    /// the [`FALLBACK`] word `runtime` tells for it in [`CAPTURING`];
-    /// `None` for none.
-    pub fn fallback(runtime: &Entries, key: &str) -> Option<String> {
-        let told: serde_json::Value = serde_json::from_str(runtime.get(CAPTURING)?).ok()?;
-        told.get(key)?.get(FALLBACK)?.as_str().map(str::to_owned)
-    }
 }
 
 /// The field of a microphone's entry, which `processing.lua` passes on in
 /// [`CAPTURING`], that says why its model is not the one the person chose:
 /// VoxLock without its plugin or a recorded voice plays DFN3.
 pub const FALLBACK: &str = "fallback";
+
+/// The [`FALLBACK`] of a microphone on VoxLock whose plugin is not installed.
+pub const FALLBACK_PLUGIN_MISSING: &str = "voxlock-plugin-missing";
+
+/// The [`FALLBACK`] of a microphone on VoxLock with no voice recorded.
+pub const FALLBACK_VOICE_MISSING: &str = "voxlock-voice-missing";
+
+/// A [`FALLBACK`] word as the command line and the doctor say it.
+pub fn describe_fallback(word: &str) -> String {
+    match word {
+        FALLBACK_PLUGIN_MISSING => "VoxLock's package, voxlock-native, is not installed".to_owned(),
+        FALLBACK_VOICE_MISSING => {
+            "no voice is recorded for VoxLock; run biglinux-microphone-cli voice-print record <microphone>"
+                .to_owned()
+        }
+        other => crate::state::printable(other),
+    }
+}
 
 /// The [`DEVICES`] entry of what the microphone app asks of the echo
 /// canceller `processing.lua` loads: a JSON object of its `mode`, `auto`,
@@ -542,13 +562,14 @@ mod tests {
                 "alsa_input.b": {"graph": "voice", "model": "dfn3", "fallback": 1},
                 "alsa_input.c": {"graph": "original"}}"#,
         )]);
-        let fallback = |key| Capturing::fallback(&runtime, key);
-        assert_eq!(fallback("alsa_input.a::mic").as_deref(), Some("a-word"));
+        let told = Capturing::told(&runtime);
+        let fallback = |key| told.get(key).and_then(|told| told.fallback.as_deref());
+        assert_eq!(fallback("alsa_input.a::mic"), Some("a-word"));
         for key in ["alsa_input.b", "alsa_input.c", "alsa_input.absent"] {
             assert_eq!(fallback(key), None, "{key}");
         }
-        assert_eq!(Capturing::told(&runtime).len(), 3);
-        assert_eq!(Capturing::fallback(&mirror(&[]), "alsa_input.a::mic"), None);
+        assert_eq!(told.len(), 3);
+        assert!(Capturing::told(&mirror(&[])).is_empty());
     }
 
     /// Som original names no graph and no control to set; every other

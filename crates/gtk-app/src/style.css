@@ -159,7 +159,8 @@ list.home-trouble > row { border-radius: 14px; padding: 4px 6px; }
 .listen-hero .home-device { font-size: 1.5em; }
 .device-prefix { opacity: 0.55; }
 spectrum { color: alpha(currentColor, 0.16); }
-.listen-block toggle-group > toggle { padding-left: 6px; padding-right: 6px; }
+.listen-block toggle-group > toggle,
+toggle-group.noise-choice > toggle { padding-left: 6px; padding-right: 6px; }
 button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px; min-height: 24px; opacity: 0.8; }
 .advice {
   padding: 8px 12px;
@@ -170,6 +171,23 @@ button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px
 .advice.caution { background-color: alpha(var(--warning-bg-color), 0.12); }
 .advice.caution image { color: var(--warning-color); }
 .listen-block { border-radius: 18px; padding: 16px 18px; }
+/* Falar: Só a minha voz, its tag in the accent, the line while it is in use
+   tinted like it, and the recording's warning in bold. */
+.experimental-tag {
+  padding: 0 7px;
+  border-radius: 99px;
+  background-color: alpha(var(--accent-bg-color), 0.14);
+  color: var(--accent-color);
+  font-weight: 700;
+}
+.voice-print-on {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: alpha(var(--accent-bg-color), 0.1);
+}
+.voice-print-off image { opacity: 0.7; }
+.voice-print-quiet { color: var(--warning-color); font-weight: 700; }
+.voice-print-read { padding: 12px 14px; border-radius: 12px; background-color: alpha(currentColor, 0.05); }
 button.listen-line { padding: 6px 2px; font-weight: normal; }
 list.listen-taste { border-radius: 14px; }
 list.listen-taste > row { border-radius: 14px; }

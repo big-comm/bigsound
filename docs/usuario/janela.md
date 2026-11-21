@@ -172,7 +172,7 @@ indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
 
 ## Falar
 
-![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir como estou soando; Tirar ruído de fundo com Leve e Alta qualidade, a intensidade e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
+![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir como estou soando; Tirar ruído de fundo com Leve, Alta qualidade e Só a minha voz, a intensidade e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
 
 Falar é a página do microfone em uso. O primeiro cartão diz o nome dele,
 como "Microfone interno", e embaixo "Você fala por este microfone" com o
@@ -200,20 +200,62 @@ O segundo cartão limpa a voz:
 - **Tirar ruído de fundo** "Remove barulhos do ventilador, teclado e
   outros." Ligá-lo liga também os filtros dos microfones, se estavam
   desligados.
-- **Leve** e **Alta qualidade** escolhem o filtro. O **?** explica: Leve é
-  rápido e tira o barulho comum; Alta qualidade tira mais e usa mais o
-  computador. Em **Detalhes técnicos**, Leve é o DeepFilterNet3 (DFN3) e
-  Alta qualidade o DPDFNet-2 de 48 kHz, que gasta cerca de quatro vezes o
-  processamento do DFN3; o filtro atrasa a voz de 40 a 66 ms.
+- **Leve**, **Alta qualidade** e **Só a minha voz** (experimental)
+  escolhem o filtro. O **?** explica: Leve é rápido e tira o barulho comum;
+  Alta qualidade tira mais e usa mais o computador; Só a minha voz aprende
+  a sua voz e tira as outras, como gente conversando perto ou a TV, e
+  precisa de um computador rápido. Em **Detalhes técnicos**, Leve é o
+  DeepFilterNet3 (cerca de 40 ms de atraso), Alta qualidade o DPDFNet-2 de
+  48 kHz (cerca de 60 ms; uns 5 vezes mais processador) e Só a minha voz o
+  VoxLock (aprende com 3 s da sua voz; cerca de 24 ms de atraso, um núcleo
+  inteiro do processador).
 - **Intensidade**, de 0 a 100 %, diz quanto do ruído sai; menos deixa a voz
-  mais natural. Leve, Alta qualidade e a intensidade só valem com o filtro
-  ligado.
+  mais natural. A escolha do filtro e a intensidade só valem com o filtro
+  ligado. Com Só a minha voz não há intensidade.
 - **Remover eco** liga o cancelamento de eco no modo Automático, ou o
   desliga. Embaixo, uma linha diz o que ele faz agora, como "Funcionando:
   o microfone pode ouvir os alto-falantes" ou "Desligado com fones".
 
 Sem nenhuma configuração sua, Tirar ruído de fundo começa ligado, com Leve
 na intensidade máxima, e Remover eco em Automático.
+
+### Só a minha voz
+
+Só a minha voz precisa do pacote `voxlock-native` e de um computador que
+rode o VoxLock sem atrasar o som. A janela pergunta isso ao
+`biglinux-microphone-cli voice-print show` cada vez que Falar aparece e
+depois de gravar ou apagar a voz; a primeira pergunta depois de instalar
+ou atualizar o pacote mede o processador por alguns segundos. Sem o
+pacote, a escolha fica indisponível com a linha "Só a minha voz: Não
+instalado."; num computador lento demais, com "Só a minha voz: Este
+computador não consegue usar isto sem atrasar o som.".
+
+Escolher Só a minha voz sem uma voz gravada abre **Gravar a sua voz**:
+leia em voz alta, sozinho, o texto do cartão. O medidor mostra o nível,
+a barra enche só enquanto ele ouve voz, até 6 s de voz (20 s no máximo),
+e a linha embaixo diz "Ouvindo sua voz…" ou, em negrito, "Fale um pouco
+mais alto". **Cancelar**, fechar o diálogo ou fechar a janela param a
+gravação e deixam a voz que havia. No fim, "Sua voz foi gravada" traz
+**Usar**, que escolhe Só a minha voz, e **Gravar de novo**. Se ele ouviu
+voz de menos, ou a gravação falhou, a página diz por quê, com **Tentar de
+novo**. A gravação fica só neste computador, em
+`~/.local/share/voxlock-native/voice.f32`. Com uma voz gravada, a escolha
+vale na hora.
+
+Com Só a minha voz em uso, no lugar da intensidade aparece "Mantém só a
+sua voz: outras vozes perto de você e a TV são removidas.", com **Gravar
+de novo** e **Apagar minha voz**. Apagar pergunta antes ("Apagar a sua
+voz?"): o BigSound volta a usar Leve em todos os microfones que usavam
+Só a minha voz, e a voz é apagada.
+
+Se o pacote sai ou a voz some depois da escolha, o microfone toca Leve no
+lugar, e o cartão diz por quê: "O microfone está usando Leve: não há voz
+gravada para Só a minha voz.", com **Gravar a sua voz**, ou "O microfone
+está usando Leve: Só a minha voz não está instalado (o pacote
+voxlock-native).".
+
+Quando um plugin falha e tira os filtros do microfone em uso, uma faixa no
+alto de Falar diz qual, como em Ouvir, com **Tentar de novo**.
 
 Estes controles mudam os filtros que o microfone em uso toca: os de todos
 os microfones, ou os próprios dele, se ele tem. Neste caso, o cartão diz
@@ -555,8 +597,9 @@ Depois do conector, o ⌄ de um microfone tem:
   volta para o microfone. Ele para quando você o desliga, quando o
   microfone sai ou quando a janela fecha; se parar sozinho, a linha diz
   por quê ("Parou: …").
-- **Filtros deste microfone**: **Filtro de ruído**, **Qualidade** (Leve ou
-  Alta qualidade), **Intensidade** e **Mais filtros**, com o
+- **Filtros deste microfone**: **Filtro de ruído**, **Qualidade** (Leve,
+  Alta qualidade ou Só a minha voz, que pergunta e grava a voz como em
+  [Falar](#só-a-minha-voz)), **Intensidade** e **Mais filtros**, com o
   **Compressor**, o **Suavizar o chiado do S** e o **Equalizador** com as
   **Faixas do equalizador**. O microfone segue os filtros de todos os
   microfones até você mudar um filtro aqui: a mudança dá a ele filtros

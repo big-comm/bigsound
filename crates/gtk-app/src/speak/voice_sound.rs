@@ -210,8 +210,8 @@ fn sound_sets(name: &str, gains: String) -> Vec<(&'static str, String)> {
 mod tests {
     use super::*;
 
-    /// Oracle: the microphone app's window, which shows Natural for an
-    /// equalizer off or flat and Custom for any preset it does not offer.
+    /// Natural for an equalizer off or flat, Personalizado for any preset
+    /// Som da voz does not offer.
     #[test]
     fn voice_sound_reads_the_equalizer() {
         let chain = |on: bool, preset: &str| ChainView {
