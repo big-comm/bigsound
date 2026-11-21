@@ -137,8 +137,10 @@ pub struct Cards {
 
 impl Cards {
     pub fn new(audio: &Rc<Audio>, open_output: impl Fn(GlobalId) + 'static) -> Rc<Self> {
+        // Every card as tall as the tallest, so the grid reads as one set.
         let grid = gtk::Grid::builder()
             .column_homogeneous(true)
+            .row_homogeneous(true)
             .column_spacing(12)
             .row_spacing(12)
             .build();
@@ -149,11 +151,14 @@ impl Cards {
             empty.append(button);
         }
         let (mono_list, mono) = mono_row();
-        let page = scrolled_column(&[
-            grid.upcast_ref(),
-            empty.upcast_ref(),
-            mono_list.upcast_ref(),
-        ]);
+        let page = scrolled_column(
+            crate::home::PAGE_TOP,
+            &[
+                grid.upcast_ref(),
+                empty.upcast_ref(),
+                mono_list.upcast_ref(),
+            ],
+        );
         let cards = Rc::new(Cards {
             page,
             grid,

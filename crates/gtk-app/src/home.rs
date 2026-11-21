@@ -430,7 +430,11 @@ impl Home {
         cards.append(&input.root);
         let header = Header::new();
         let home = Rc::new(Home {
-            page: scrolled_column(&[header.root.upcast_ref(), cards.upcast_ref(), &trouble_row()]),
+            // Início has no title in its header bar, so its status starts close under it.
+            page: scrolled_column(
+                4,
+                &[header.root.upcast_ref(), cards.upcast_ref(), &trouble_row()],
+            ),
             cards,
             header,
             output,
@@ -889,12 +893,16 @@ pub(crate) fn empty_card(icon: &str) -> (gtk::Box, gtk::Label, gtk::Label) {
     (card, title, about)
 }
 
-/// The page: `parts` one under the other, at most 880 px wide, scrolled.
-pub(crate) fn scrolled_column(parts: &[&gtk::Widget]) -> gtk::ScrolledWindow {
+/// How far under the header bar a page's content starts.
+pub(crate) const PAGE_TOP: i32 = 22;
+
+/// The page: `parts` one under the other, at most 880 px wide, scrolled,
+/// `top` pixels under the header bar.
+pub(crate) fn scrolled_column(top: i32, parts: &[&gtk::Widget]) -> gtk::ScrolledWindow {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(18)
-        .margin_top(22)
+        .margin_top(top)
         .margin_bottom(28)
         .margin_start(24)
         .margin_end(24)

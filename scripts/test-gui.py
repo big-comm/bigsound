@@ -2211,21 +2211,23 @@ def open_row(name):
 
 def listen_card(gui):
     """Ouvir's first card: the output in use (oracle: pactl's default)
-    with its model, the spectrum and the meter at rest, and Detalhes,
-    closed, opening the analyzer and closing it again."""
+    with its model and the meter at rest, and Detalhes, closed, opening the
+    spectrum and the analyzer and closing them again."""
     assert gui.run(['pactl', 'get-default-sink']) == SINK
     for name in ('Tocando em:', 'Alto-falantes', 'Realtek ALC257'):
         assert accessible(name, 'label'), name
     meter = accessible('Nível do som de Alto-falantes', 'level bar')
     assert meter.get_description() == 'Nada tocando', meter.get_description()
-    assert accessible('Espectro do som que toca', 'image'), 'the spectrum'
-    analyzer = 'Analisador do som que toca'
-    assert accessible(analyzer, 'image') is None, 'Detalhes starts closed'
+    spectrum, analyzer = 'Espectro do som que toca', 'Analisador do som que toca'
+    assert accessible(spectrum, 'image') is None and accessible(analyzer, 'image') is None, \
+        'Detalhes starts closed'
     opened = 'Esconder os detalhes do analisador'
     press('Mostrar os detalhes do analisador: dB, régua e frequências', 'toggle button')
-    wait_for(lambda: accessible(analyzer, 'image') and pressed(opened, 'toggle button'), 'Detalhes opens it')
+    wait_for(lambda: accessible(spectrum, 'image') and accessible(analyzer, 'image')
+             and pressed(opened, 'toggle button'), 'Detalhes opens them')
     press(opened, 'toggle button')
-    wait_for(lambda: accessible(analyzer, 'image') is None, 'Detalhes closes it')
+    wait_for(lambda: accessible(spectrum, 'image') is None and accessible(analyzer, 'image') is None,
+             'Detalhes closes them')
     assert accessible('Melhorar o som', 'switch') and accessible('Tipo de som', 'button')
 
 

@@ -430,7 +430,7 @@ impl Details {
         content.append(&icon);
         let button = gtk::ToggleButton::builder()
             .child(&content)
-            .halign(gtk::Align::End)
+            .valign(gtk::Align::Center)
             .css_classes(["flat", "listen-details"])
             .build();
         let (revealer_ref, analyzer_ref) = (revealer.downgrade(), analyzer.downgrade());
@@ -462,6 +462,15 @@ impl Details {
     /// Whether the analyzer shows, and so takes readings.
     pub fn open(&self) -> bool {
         self.revealer.reveals_child()
+    }
+
+    /// The `meter` with "Detalhes" at the end of its line.
+    pub fn beside(&self, meter: &impl IsA<gtk::Widget>) -> gtk::Box {
+        meter.set_hexpand(true);
+        let line = gtk::Box::builder().spacing(8).build();
+        line.append(meter);
+        line.append(&self.button);
+        line
     }
 }
 

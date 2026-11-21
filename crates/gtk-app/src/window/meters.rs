@@ -79,6 +79,10 @@ impl Meters {
         self.home.silence_except(only(view.page == Some(HOME_PAGE)));
         self.programs.follow_players(programs_shown);
         audio.watch(nodes);
-        audio.watch_spectrum(listened.or(spoken.filter(|_| self.speak.details_open())));
+        audio.watch_spectrum(
+            listened
+                .filter(|_| self.hero.details_open())
+                .or(spoken.filter(|_| self.speak.details_open())),
+        );
     }
 }

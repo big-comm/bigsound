@@ -197,7 +197,6 @@ impl Card {
                 bluetooth.upcast_ref(),
             ],
         );
-        root.set_valign(gtk::Align::Start);
         root.add_css_class("card");
         root.add_css_class("home-card");
         let card = Rc::new(Card {

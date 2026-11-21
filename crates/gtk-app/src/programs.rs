@@ -351,14 +351,17 @@ impl Programs {
         let voice_card = VoiceCard::new(link);
         let recording_head = section_head(&tr("Recording"));
         let recording = card_list();
-        let scrolled = crate::home::scrolled_column(&[
-            empty.upcast_ref(),
-            playing_head.upcast_ref(),
-            playing.upcast_ref(),
-            voice_card.root.upcast_ref(),
-            recording_head.upcast_ref(),
-            recording.upcast_ref(),
-        ]);
+        let scrolled = crate::home::scrolled_column(
+            crate::home::PAGE_TOP,
+            &[
+                empty.upcast_ref(),
+                playing_head.upcast_ref(),
+                playing.upcast_ref(),
+                voice_card.root.upcast_ref(),
+                recording_head.upcast_ref(),
+                recording.upcast_ref(),
+            ],
+        );
         let programs = Rc::new(Programs {
             page: adw::BreakpointBin::builder()
                 .width_request(360)

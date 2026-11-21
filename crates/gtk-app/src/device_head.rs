@@ -220,10 +220,12 @@ fn names(
     (names, prefix, name, model)
 }
 
-/// Trocar and the list it opens: its pages, the page of one place and, for
-/// outputs, the check boxes of several.
+/// The device's names as one large dropdown, `names` and an arrow, and the
+/// list it opens: its pages, the page of one place and, for outputs, the
+/// check boxes of several.
 fn picker(
     output: bool,
+    names: &gtk::Box,
 ) -> (
     gtk::MenuButton,
     gtk::Popover,
@@ -248,11 +250,21 @@ fn picker(
         .has_arrow(false)
         .css_classes(["device-picker"])
         .build();
+    let face = gtk::Box::builder().spacing(8).build();
+    face.append(names);
+    face.append(
+        &gtk::Image::builder()
+            .icon_name("pan-down-symbolic")
+            .valign(gtk::Align::Center)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
     let change = gtk::MenuButton::builder()
-        .label(tr("Change"))
-        .always_show_arrow(true)
+        .child(&face)
         .popover(&popover)
+        .hexpand(true)
         .valign(gtk::Align::Center)
+        .css_classes(["device-select"])
         .build();
     change.update_property(&[gtk::accessible::Property::Label(&if output {
         tr("Change where the sound plays")
@@ -306,10 +318,9 @@ impl DeviceHead {
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         let (names, prefix, name, model) = names(overline, output);
-        let (change, popover, pages, choices, several) = picker(output);
+        let (change, popover, pages, choices, several) = picker(output, &names);
         let root = gtk::Box::builder().spacing(12).build();
         root.append(&tile);
-        root.append(&names);
         root.append(&change);
         let head = Rc::new(DeviceHead {
             root,

@@ -228,11 +228,17 @@ impl Hero {
         held.set_text(&tr("Bluetooth: the maximum volume is limited and the sound arrives a little late. To play or record live, use a cable."));
         held.set_visible(false);
         let advice = advice();
+        // The spectrum's bars are part of the details, shown with the analyzer.
+        spectrum.set_visible(false);
+        details
+            .button
+            .bind_property("active", &spectrum, "visible")
+            .sync_create()
+            .build();
         let root = card(&[
             head.root.upcast_ref::<gtk::Widget>(),
+            details.beside(&meter).upcast_ref(),
             spectrum.upcast_ref(),
-            meter.upcast_ref(),
-            details.button.upcast_ref(),
             details.revealer.upcast_ref(),
             problem.upcast_ref(),
             advice.upcast_ref(),
@@ -507,13 +513,23 @@ impl Hero {
         }
     }
 
+    /// "Detalhes", whose spectrum and analyzer need readings while open.
+    pub fn details(&self) -> &gtk::ToggleButton {
+        &self.details.button
+    }
+
+    /// Whether the spectrum and the analyzer show.
+    pub fn details_open(&self) -> bool {
+        self.details.open()
+    }
+
     /// A reading of the spectrum of `node`.
     pub fn spectrum(&self, node: GlobalId, bands: &[f32; SPECTRUM_BANDS]) {
         if self.metered.get() != Some(node) {
             return;
         }
-        self.spectrum.take(bands);
         if self.details.open() {
+            self.spectrum.take(bands);
             self.details.analyzer.take_bands(bands);
         }
     }

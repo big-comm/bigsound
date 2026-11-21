@@ -202,12 +202,15 @@ impl Pages {
     /// Melhorar o som and Som envolvente, and the way to Ajustar ao meu
     /// gosto.
     fn listen_page(&self) -> gtk::ScrolledWindow {
-        crate::home::scrolled_column(&[
-            self.hero.root.upcast_ref(),
-            self.processing.prompts.upcast_ref(),
-            self.processing.cards.upcast_ref(),
-            self.processing.taste_row.upcast_ref(),
-        ])
+        crate::home::scrolled_column(
+            crate::home::PAGE_TOP,
+            &[
+                self.hero.root.upcast_ref(),
+                self.processing.prompts.upcast_ref(),
+                self.processing.cards.upcast_ref(),
+                self.processing.taste_row.upcast_ref(),
+            ],
+        )
     }
 
     /// Ouvir and its subpages, and Falar and its.
@@ -1078,9 +1081,11 @@ fn follow_pages(
         (&content, &content_page),
         &meters,
     );
-    // Falar's analyzer reads the microphone's spectrum only while it shows.
+    // Each analyzer reads its spectrum only while its details show.
     let details = meters.clone();
     pages.speak.details().connect_toggled(move |_| details());
+    let details = meters.clone();
+    pages.hero.details().connect_toggled(move |_| details());
     pages.follow_levels(sidebar);
     pages.follow_graph((&cards, client), &items, shown, &meters);
     pages.narrow_breakpoint(window, &cards);

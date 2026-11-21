@@ -1,6 +1,6 @@
 //! Falar's first card: the microphone in use with Trocar, its level with
 //! the word at the right, "Detalhes" with the analyzer, its volume with
-//! mute, "Ajustar volume para minha voz" and "Ouvir como estou soando".
+//! mute, "Ajustar volume para minha voz" and "Ouvir minha voz".
 use crate::analyzer::Details;
 use crate::audio::Audio;
 use crate::client::Client;
@@ -66,8 +66,7 @@ impl MicrophoneCard {
             .build();
         root.update_property(&[gtk::accessible::Property::Label(&tr("Microphone in use"))]);
         root.append(&head.root);
-        root.append(&meter);
-        root.append(&details.button);
+        root.append(&details.beside(&meter));
         root.append(&details.revealer);
         root.append(&volume.root);
         root.append(&actions);
