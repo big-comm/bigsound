@@ -2,7 +2,7 @@
 //! Alta qualidade, the "?" that tells them apart in plain words first, the
 //! filter's intensity, and "Remover eco" with what echo removal does now.
 use super::{canceller_note, echo_off, switch_word, MicrophoneChain, Writer};
-use crate::controls::{Slider, Spec, Unit};
+use crate::controls::{titled_slider, Slider, Spec, Unit};
 use crate::home::{feature_line, text};
 use crate::tr;
 use bigsound_core::microphone_chains::{ECHO, INTENSITY, MODEL, SWITCH};
@@ -87,20 +87,7 @@ fn intensity(writer: &Weak<Writer>) -> (gtk::Box, Rc<Slider>) {
             writer.drag(INTENSITY, slider.scale.value().round().to_string());
         }
     });
-    let title = text(&[]);
-    title.set_text(&tr("Intensity"));
-    title.set_hexpand(true);
-    let header = gtk::Box::builder().spacing(12).build();
-    header.append(&title);
-    header.append(&slider.value);
-    let line = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .build();
-    line.append(&header);
-    line.append(&slider.scale);
-    line.append(&slider.hint);
-    (line, slider)
+    (titled_slider(&tr("Intensity"), &slider), slider)
 }
 
 impl Cleaning {
