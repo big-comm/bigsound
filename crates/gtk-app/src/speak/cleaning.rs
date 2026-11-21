@@ -7,7 +7,7 @@ use super::voice_print::{self, Choice, Standing};
 use super::{canceller_note, echo_off, switch_word, MicrophoneChain, Writer};
 use crate::client::{send, Command};
 use crate::controls::{titled_slider, Slider, Spec, Unit};
-use crate::home::{feature_line, text};
+use crate::home::{advice, feature_line, text};
 use crate::tr;
 use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{FALLBACK_PLUGIN_MISSING, FALLBACK_VOICE_MISSING};
@@ -147,22 +147,10 @@ fn voice_off() -> (gtk::Box, gtk::Label) {
 /// Why the microphone plays Leve in place of Só a minha voz, with Gravar a
 /// sua voz, hidden.
 fn fallback() -> (gtk::Box, gtk::Label, gtk::Button) {
-    let line = gtk::Box::builder()
-        .spacing(10)
-        .visible(false)
-        .css_classes(["advice", "caution"])
-        .build();
-    line.append(
-        &gtk::Image::builder()
-            .icon_name("dialog-warning-symbolic")
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    let said = text(&[]);
+    let (line, said) = advice();
+    line.add_css_class("caution");
     said.set_hexpand(true);
     said.set_selectable(true);
-    line.append(&said);
     let record = gtk::Button::builder()
         .label(tr("Record your voice"))
         .valign(gtk::Align::Center)
