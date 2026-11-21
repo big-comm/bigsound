@@ -69,6 +69,20 @@ pub fn decimal(value: f64, digits: usize) -> String {
         .replace('-', "\u{2212}")
 }
 
+/// `count` with its thousands grouped as the language writes them.
+pub fn grouped(count: usize) -> String {
+    let separator = gettextrs::pgettext("thousands separator", ",");
+    let digits = count.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push_str(&separator);
+        }
+        text.push(digit);
+    }
+    text
+}
+
 /// `value` as it reads beside its control: a gain in dB takes a plus sign.
 pub fn text(value: f64, unit: Unit) -> String {
     let bare = number(value, unit);
@@ -705,6 +719,20 @@ mod tests {
         assert_eq!(text(1.2, Unit::Times), "1.20×");
         assert_eq!(text(3.0, Unit::KHz), "3.0 kHz");
         assert_eq!(text(55.0, Unit::Plain), "55");
+    }
+
+    #[test]
+    fn thousands_grouped() {
+        let cases = [
+            (0, "0"),
+            (999, "999"),
+            (1457, "1,457"),
+            (100_000, "100,000"),
+            (1_000_000, "1,000,000"),
+        ];
+        for (count, text) in cases {
+            assert_eq!(grouped(count), text);
+        }
     }
 
     #[test]

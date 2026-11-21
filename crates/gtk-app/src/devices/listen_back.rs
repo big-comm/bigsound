@@ -23,7 +23,7 @@ fn warning() -> String {
 /// own.
 enum Control {
     Switch(gtk::Switch),
-    Button(gtk::ToggleButton, gtk::Label),
+    Button(gtk::ToggleButton, gtk::Label, String),
 }
 
 pub(crate) struct ListenBack {
@@ -56,11 +56,20 @@ impl ListenBack {
     /// "Ouvir como estou soando", "Parar de ouvir" while on, with the line
     /// that says why it stopped.
     pub(crate) fn button() -> Rc<Self> {
+        Self::button_saying(tr("Hear how I sound"))
+    }
+
+    /// The same button as "Ouvir", for a row that says the rest.
+    pub(crate) fn short_button() -> Rc<Self> {
+        Self::button_saying(tr("Listen"))
+    }
+
+    fn button_saying(off: String) -> Rc<Self> {
         let button = gtk::ToggleButton::builder()
             .child(
                 &adw::ButtonContent::builder()
                     .icon_name("audio-headphones-symbolic")
-                    .label(tr("Hear how I sound"))
+                    .label(&off)
                     .build(),
             )
             .halign(gtk::Align::Start)
@@ -73,7 +82,7 @@ impl ListenBack {
             .visible(false)
             .css_classes(["dim-label", "caption"])
             .build();
-        let control = Control::Button(button.clone(), said);
+        let control = Control::Button(button.clone(), said, off);
         let listen = Self::with(adw::ActionRow::new(), control);
         let weak = Rc::downgrade(&listen);
         button.connect_toggled(move |button| {
@@ -99,18 +108,22 @@ impl ListenBack {
     /// to place.
     pub(crate) fn button_parts(&self) -> Option<(&gtk::ToggleButton, &gtk::Label)> {
         match &self.control {
-            Control::Button(button, said) => Some((button, said)),
+            Control::Button(button, said, _) => Some((button, said)),
             Control::Switch(_) => None,
         }
     }
 
     fn label_button(&self, button: &gtk::ToggleButton) {
-        if let Some(content) = button.child().and_downcast::<adw::ButtonContent>() {
-            content.set_label(&if button.is_active() {
-                tr("Stop listening")
-            } else {
-                tr("Hear how I sound")
-            });
+        let (Control::Button(_, _, off), Some(content)) = (
+            &self.control,
+            button.child().and_downcast::<adw::ButtonContent>(),
+        ) else {
+            return;
+        };
+        if button.is_active() {
+            content.set_label(&tr("Stop listening"));
+        } else {
+            content.set_label(off);
         }
     }
 
@@ -133,7 +146,7 @@ impl ListenBack {
             Control::Switch(_) => self
                 .row
                 .set_subtitle(&said.map_or_else(warning, str::to_owned)),
-            Control::Button(_, line) => {
+            Control::Button(_, line, _) => {
                 line.set_visible(said.is_some());
                 line.set_text(said.unwrap_or_default());
             }
@@ -143,7 +156,7 @@ impl ListenBack {
     fn control(&self) -> &gtk::Widget {
         match &self.control {
             Control::Switch(switch) => switch.upcast_ref(),
-            Control::Button(button, _) => button.upcast_ref(),
+            Control::Button(button, ..) => button.upcast_ref(),
         }
     }
 
@@ -168,7 +181,7 @@ impl ListenBack {
         self.updating.set(true);
         match &self.control {
             Control::Switch(switch) => big_gtk_kit::switch::set_active(switch, active),
-            Control::Button(button, _) => {
+            Control::Button(button, ..) => {
                 button.set_active(active);
                 self.label_button(button);
             }

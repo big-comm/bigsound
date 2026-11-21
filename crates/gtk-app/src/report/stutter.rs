@@ -1,9 +1,10 @@
-//! "When the sound cuts out": the report's page that watches the graph's
-//! timings for a few seconds while it is shown, then says in one sentence
-//! what was late, with the evidence under it. Leaving the page or closing
-//! the report stops a watch still running.
+//! "O som picota ou demora a começar": the measurement under that symptom.
+//! "Medir 5 segundos" watches the graph's timings for five seconds, then
+//! says in one sentence what was late and, where a rule for the output in
+//! use may help, offers the two corrections to try. Closing the dialog
+//! stops a watch still running.
 
-use super::{fact, rules, verdict_row, Verdict};
+use super::{finding_row, rules, Verdict};
 use crate::audio::Audio;
 use crate::client::Client;
 use crate::tr;
@@ -118,102 +119,60 @@ fn words_for(cause: &Cause) -> (Verdict, String, String) {
     }
 }
 
-/// The rows of what the test measured: the clock everything worked against,
-/// then the nodes that ran, the most interrupted first.
-fn evidence_rows(health: &Health) -> Vec<adw::ActionRow> {
-    if health.cycles == 0 {
-        return vec![fact(
-            &tr("Cycles seen"),
-            &tr("The sound service reported no timings at all during the test"),
-            "0",
-        )];
-    }
-    let mut rows = Vec::new();
-    if let Some((low, high)) = health.period_ms {
-        let steady = (high - low).abs() < 0.05;
-        let (subtitle, value) = if steady {
+/// What a watch ended on, in words, and the cause when it timed anything.
+fn said(watched: &Result<Health, String>) -> ((Verdict, String, String), Option<Cause>) {
+    match watched {
+        Ok(health) if health.cycles == 0 => (
             (
-                tr("How long every program below had to be ready"),
-                milliseconds(high),
-            )
-        } else {
+                Verdict::Note,
+                tr("Nothing played during the test"),
+                tr("The sound service runs no cycles while nothing plays, so there was nothing to time. Play something and measure again."),
+            ),
+            None,
+        ),
+        Ok(health) => {
+            let cause = bigsound_audio::cause_of(health, bigsound_audio::power_save());
+            (words_for(&cause), Some(cause))
+        }
+        Err(cause) => (
             (
-                tr("It changed while the test ran, so programs below had different amounts"),
-                format!("{} – {}", milliseconds(low), milliseconds(high)),
-            )
-        };
-        rows.push(fact(
-            &tr("Time available for each block"),
-            &subtitle,
-            &value,
-        ));
+                Verdict::Bad,
+                tr("This computer cannot report its sound timings"),
+                tr("The sound service is not publishing them, so there is nothing to measure: {cause}.")
+                    .replace("{cause}", cause),
+            ),
+            None,
+        ),
     }
-    if let (Some(quantum), Some(rate)) = (health.quantum, health.rate) {
-        rows.push(fact(
-            &tr("Block size at the end of the test"),
-            &tr("Frames per block, and the sampling rate they are played at"),
-            &format!("{quantum} @ {rate} Hz"),
-        ));
-    }
-    rows.push(fact(
-        &tr("Cycles the sound service itself missed"),
-        &tr("Over {cycles} cycles in {seconds} seconds. Each program below has its own count.")
-            .replace("{cycles}", &health.cycles.to_string())
-            .replace("{seconds}", &health.window.as_secs().to_string()),
-        &health.xruns.to_string(),
-    ));
-    rows.push(fact(
-        &tr("Busiest the sound got"),
-        &tr("The share of the available time the whole computer's sound was using"),
-        &percent(f64::from(health.load)),
-    ));
-    rows.extend(node_rows(health));
-    rows
 }
 
-/// A row for each node that ran, the most interrupted first, and not forty
-/// of them.
-fn node_rows(health: &Health) -> Vec<adw::ActionRow> {
-    let mut rows = Vec::new();
-    for node in health.nodes.iter().take(8) {
-        let Some(busy) = node.worst_busy else {
-            continue;
-        };
-        let share = node
-            .worst_busy_ratio
-            .map(|ratio| format!(" ({})", percent(ratio)))
-            .unwrap_or_default();
-        let subtitle = match (node.driver, node.xruns) {
-            (true, 0) => tr("Sets the pace for everything else, and was never late"),
-            (true, count) => counted(
-                "Was late {count} time: the device or the system, not a program",
-                "Was late {count} times: the device or the system, not a program",
-                count,
-            ),
-            (false, 0) => tr("Carried by the pace, and always finished in time"),
-            (false, count) => counted(
-                "Did not finish in time {count} time",
-                "Did not finish in time {count} times",
-                count,
-            ),
-        };
-        rows.push(fact(
-            &node.name,
-            &subtitle,
-            &format!("{}{share}", milliseconds(busy as f64 / 1e6)),
-        ));
+/// The corrections worth trying for `cause`: both rules for a device that
+/// was late or sleeps when quiet, none for what a rule cannot change.
+fn corrections(cause: &Cause) -> &'static [Adjustment] {
+    match cause {
+        Cause::Device { .. } | Cause::PowerSave { .. } => {
+            &[Adjustment::KeepAwake, Adjustment::Headroom]
+        }
+        Cause::Processing { .. }
+        | Cause::Bluetooth { .. }
+        | Cause::Unattributed { .. }
+        | Cause::Nothing => &[],
     }
-    rows
 }
 
-/// The page, and the watch it runs while shown.
+/// The rows under the symptom, and the watch they run.
 pub(super) struct Stutter {
-    pub(super) page: adw::NavigationPage,
-    finding: adw::PreferencesGroup,
-    /// The rule worth trying for the finding, when there is one.
-    next: adw::PreferencesGroup,
-    earlier: adw::PreferencesGroup,
-    evidence: adw::PreferencesGroup,
+    expander: adw::ExpanderRow,
+    /// What to do, then what the watch found.
+    finding: adw::ActionRow,
+    /// The spinner or the verdict's icon before the finding.
+    mark: RefCell<Option<gtk::Widget>>,
+    measure: gtk::Button,
+    /// The row that holds the button, named after it: GTK names no row
+    /// after its content.
+    measure_row: gtk::ListBoxRow,
+    /// The corrections offered for the finding shown.
+    offered: RefCell<Vec<adw::ActionRow>>,
     /// The watch running and the task waiting for it.
     running: RefCell<Option<(StopWatching, glib::JoinHandle<()>)>>,
     /// Restarts WirePlumber for a rule.
@@ -223,51 +182,57 @@ pub(super) struct Stutter {
 }
 
 impl Stutter {
-    pub(super) fn new(client: &Weak<Client>, audio: &Weak<Audio>) -> Rc<Self> {
-        let finding = adw::PreferencesGroup::new();
-        let next = adw::PreferencesGroup::builder().visible(false).build();
-        let earlier = adw::PreferencesGroup::builder()
-            .title(tr("Earlier test"))
-            .visible(false)
+    /// The measurement's rows, added to `expander`.
+    pub(super) fn new(
+        expander: &adw::ExpanderRow,
+        client: &Weak<Client>,
+        audio: &Weak<Audio>,
+    ) -> Rc<Self> {
+        let finding = finding_row(
+            &tr("Leave what usually fails playing. BigSound measures for 5 seconds."),
+            "",
+        );
+        let measure = gtk::Button::builder()
+            .child(
+                &adw::ButtonContent::builder()
+                    .icon_name("media-playback-start-symbolic")
+                    .build(),
+            )
+            .halign(gtk::Align::Start)
+            .margin_top(8)
+            .margin_bottom(8)
+            .margin_start(12)
+            .css_classes(["suggested-action"])
             .build();
-        let evidence = adw::PreferencesGroup::builder()
-            .title(tr("What the test measured"))
-            .visible(false)
+        let measure_row = gtk::ListBoxRow::builder()
+            .child(&measure)
+            .activatable(false)
+            .focusable(false)
             .build();
-        let column = super::column();
-        column.append(&finding);
-        column.append(&next);
-        column.append(&earlier);
-        column.append(&evidence);
-        let page = super::subpage(&tr("When the sound cuts out"), &column);
+        expander.add_row(&finding);
+        expander.add_row(&measure_row);
         let stutter = Rc::new(Stutter {
-            page,
+            expander: expander.clone(),
             finding,
-            next,
-            earlier,
-            evidence,
+            mark: RefCell::default(),
+            measure,
+            measure_row,
+            offered: RefCell::default(),
             running: RefCell::default(),
             client: client.clone(),
             audio: audio.clone(),
         });
+        stutter.label_measure(&tr("Measure 5 seconds"));
         let weak = Rc::downgrade(&stutter);
-        stutter.page.connect_shown(move |_| {
+        stutter.measure.connect_clicked(move |_| {
             if let Some(stutter) = weak.upgrade() {
-                super::clear(&stutter.earlier);
-                stutter.earlier.set_visible(false);
                 stutter.measure();
-            }
-        });
-        let weak = Rc::downgrade(&stutter);
-        stutter.page.connect_hidden(move |_| {
-            if let Some(stutter) = weak.upgrade() {
-                stutter.stop();
             }
         });
         stutter
     }
 
-    /// Stop a watch still running: what it saw never reaches the page.
+    /// Stop a watch still running: what it saw never reaches the rows.
     pub(super) fn stop(&self) {
         if let Some((stop, task)) = self.running.take() {
             stop.stop();
@@ -275,18 +240,41 @@ impl Stutter {
         }
     }
 
+    /// Label the button `label`, and its row for a screen reader.
+    fn label_measure(&self, label: &str) {
+        if let Some(content) = self.measure.child().and_downcast::<adw::ButtonContent>() {
+            content.set_label(label);
+        }
+        self.measure_row
+            .update_property(&[gtk::accessible::Property::Label(label)]);
+    }
+
+    /// Put `mark` before the finding, in place of the one shown.
+    fn mark(&self, mark: gtk::Widget) {
+        self.finding.add_prefix(&mark);
+        if let Some(shown) = self.mark.replace(Some(mark)) {
+            self.finding.remove(&shown);
+        }
+    }
+
+    /// Take the corrections of the last finding away.
+    fn clear_offered(&self) {
+        for row in self.offered.take() {
+            self.expander.remove(&row);
+        }
+    }
+
     /// Watch the graph for [`WINDOW`] on a worker, then show what it saw.
     fn measure(self: &Rc<Self>) {
         self.stop();
-        super::clear(&self.finding);
-        super::clear(&self.next);
-        self.next.set_visible(false);
-        super::clear(&self.evidence);
-        self.evidence.set_visible(false);
-        self.finding.add(&super::asking(
-            &tr("Listening to the sound service…"),
-            &tr("Five seconds. Play something while this runs, if you can."),
+        self.clear_offered();
+        self.mark(adw::Spinner::new().upcast());
+        self.finding
+            .set_title(&tr("Listening to the sound service…"));
+        self.finding.set_subtitle(&tr(
+            "Five seconds. Play something while this runs, if you can.",
         ));
+        self.measure.set_sensitive(false);
         let (stop, signal) = bigsound_audio::stopper();
         let weak = Rc::downgrade(self);
         let task = glib::spawn_future_local(async move {
@@ -295,74 +283,37 @@ impl Stutter {
                 .unwrap_or_else(|_| Err(String::from("the test did not finish")));
             if let Some(stutter) = weak.upgrade() {
                 stutter.running.replace(None);
-                stutter.show(watched);
+                stutter.show(&watched);
             }
         });
         self.running.replace(Some((stop, task)));
     }
 
-    /// Show the finding, offer to measure again, and fill the evidence.
-    fn show(self: &Rc<Self>, watched: Result<Health, String>) {
-        super::clear(&self.finding);
-        let row = match &watched {
-            Ok(health) if health.cycles == 0 => verdict_row(
-                Verdict::Note,
-                &tr("Nothing played during the test"),
-                &tr("The sound service runs no cycles while nothing plays, so there was nothing to time. Play something and measure again."),
-            ),
-            Ok(health) => {
-                let cause = bigsound_audio::cause_of(health, bigsound_audio::power_save());
-                self.offer_rule(&cause);
-                let (outcome, found, meaning) = words_for(&cause);
-                verdict_row(outcome, &found, &meaning)
-            }
-            Err(cause) => verdict_row(
-                Verdict::Bad,
-                &tr("This computer cannot report its sound timings"),
-                &tr("The sound service is not publishing them, so there is nothing to measure: {cause}.")
-                    .replace("{cause}", cause),
-            ),
-        };
-        let again = gtk::Button::builder()
-            .label(tr("Measure again"))
-            .valign(gtk::Align::Center)
-            .build();
-        row.add_suffix(&again);
-        let weak = Rc::downgrade(self);
-        let finding = row.downgrade();
-        again.connect_clicked(move |again| {
-            if let (Some(stutter), Some(finding)) = (weak.upgrade(), finding.upgrade()) {
-                finding.remove(again);
-                stutter.finding.remove(&finding);
-                super::clear(&stutter.earlier);
-                stutter.earlier.add(&finding);
-                stutter.earlier.set_visible(true);
-                stutter.measure();
-                // The pressed button is gone; the focus stays on its finding.
-                finding.grab_focus();
-            }
-        });
-        self.finding.add(&row);
-        crate::announce(&row, &row.title());
-        if let Ok(health) = watched {
-            for row in evidence_rows(&health) {
-                self.evidence.add(&row);
-            }
-            self.evidence.set_visible(true);
+    /// Show the finding, offer its corrections and to measure again.
+    fn show(&self, watched: &Result<Health, String>) {
+        let ((verdict, found, meaning), cause) = said(watched);
+        let (icon, class) = verdict.icon();
+        self.mark(
+            gtk::Image::builder()
+                .icon_name(icon)
+                .css_classes([class])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build()
+                .upcast(),
+        );
+        self.finding.set_title(&found);
+        self.finding.set_subtitle(&meaning);
+        self.label_measure(&tr("Measure again"));
+        self.measure.set_sensitive(true);
+        if let Some(cause) = cause {
+            self.offer(corrections(&cause));
         }
+        crate::announce(&self.measure, &found);
     }
-}
 
-impl Stutter {
-    /// The rule worth trying for `cause` on the output in use, when that is
-    /// a sound card's: more buffering for a device that was late, kept
-    /// awake for one that sleeps when quiet.
-    fn offer_rule(self: &Rc<Self>, cause: &Cause) {
-        let adjustment = match cause {
-            Cause::Device { .. } => Adjustment::Headroom,
-            Cause::PowerSave { .. } => Adjustment::KeepAwake,
-            _ => return,
-        };
+    /// A row for each of `adjustments` on the output in use, when that is a
+    /// sound card's.
+    fn offer(&self, adjustments: &[Adjustment]) {
         let Some(audio) = self.audio.upgrade() else {
             return;
         };
@@ -375,9 +326,14 @@ impl Stutter {
             return;
         };
         let device = rules::device_name(&self.audio, &node);
-        let row = rules::rule_row(&self.client, (node, device), adjustment);
-        self.next.add(&row);
-        self.next.set_visible(true);
+        let mut offered = Vec::new();
+        for adjustment in adjustments {
+            let names = (node.clone(), device.clone());
+            let row = rules::rule_row(&self.client, names, *adjustment);
+            self.expander.add_row(&row);
+            offered.push(row);
+        }
+        self.offered.replace(offered);
     }
 }
 
@@ -425,5 +381,19 @@ mod tests {
                 "{found} {meaning}"
             );
         }
+    }
+
+    /// A rule is offered only where one can change what was found.
+    #[test]
+    fn corrections_fit_the_cause() {
+        let both = [Adjustment::KeepAwake, Adjustment::Headroom];
+        let late = Cause::Device {
+            name: String::from("x"),
+            xruns: 2,
+        };
+        assert_eq!(corrections(&late), both);
+        assert_eq!(corrections(&Cause::PowerSave { seconds: 10 }), both);
+        assert!(corrections(&Cause::Unattributed { xruns: 1 }).is_empty());
+        assert!(corrections(&Cause::Nothing).is_empty());
     }
 }

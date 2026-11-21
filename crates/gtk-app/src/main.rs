@@ -60,7 +60,9 @@
 //!   entry and started, as the desktop's Bluetooth settings are;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   said in plain words with its fixes, its text behind an expander to
-//!   copy.
+//!   copy;
+//! - `assistant`: "Copiar para um assistente de IA", the text about this
+//!   computer's sound that a person pastes into an AI site.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -73,6 +75,7 @@ use std::rc::Rc;
 mod advanced;
 mod analyzer;
 mod angle;
+mod assistant;
 mod audio;
 mod cards;
 mod choices;
@@ -305,12 +308,105 @@ fn icon_tile(icon: &impl IsA<gio::Icon>) -> gtk::Image {
         .build()
 }
 
+/// A credit: the project, what BigSound uses it for and, where it applies,
+/// who made it, with the link the About dialog opens.
+fn credit(project: &str, role: &str, authors: &str, link: &str) -> String {
+    if authors.is_empty() {
+        format!("{project}: {role} {link}")
+    } else {
+        format!("{project}: {role} · {authors} {link}")
+    }
+}
+
+/// The projects behind the voice filters, as the packages BigSound depends
+/// on name them in their NOTICE; VoxLock comes from an optional package.
+fn voice_filter_credits() -> Vec<String> {
+    vec![
+        credit(
+            "DeepFilterNet3",
+            &tr("Remove noise, Light"),
+            "Hendrik Schröter, Tobias Rosenkranz, Alberto N. Escalante-B., Andreas Maier",
+            "https://github.com/Rikorose/DeepFilterNet",
+        ),
+        credit(
+            "DPDFNet-2 48 kHz HR",
+            &tr("Remove noise, High quality"),
+            "Daniel Rika, Nino Sapir, Ido Gus (Ceva)",
+            "https://github.com/ceva-ip/DPDFNet",
+        ),
+        credit(
+            "GTCRN-AEC (LocalVQE)",
+            &tr("Remove echo"),
+            &tr("localai-org; GTCRN architecture by Xiaobin Rong and colleagues"),
+            "https://github.com/localai-org/LocalVQE",
+        ),
+        credit(
+            "Silero VAD 6.2.3",
+            &tr("Silence when I'm not speaking"),
+            "Silero Team",
+            "https://github.com/snakers4/silero-vad",
+        ),
+        credit(
+            "VoxLock",
+            &tr("Only my voice, when its optional package is installed"),
+            "Arbaz Siddiqui",
+            "https://github.com/arbazsiddiqui/voxlock",
+        ),
+        credit(
+            "speech-enhancement-native",
+            &tr("Engines that run the models"),
+            "BigLinux",
+            "https://github.com/biglinux/speech-enhancement-native",
+        ),
+    ]
+}
+
+/// The licenses of the models and measurements the packages ship, as their
+/// license files state them.
+fn add_legal_sections(about: &adw::AboutDialog) {
+    let either = "MIT or Apache-2.0";
+    for (title, copyright, license, text) in [
+        (
+            "DeepFilterNet3",
+            Some("© 2021 Hendrik Schröter"),
+            gtk::License::Custom,
+            Some(either),
+        ),
+        ("DPDFNet-2", None, gtk::License::Apache20, None),
+        ("LocalVQE (GTCRN-AEC)", None, gtk::License::Apache20, None),
+        (
+            "Silero VAD",
+            Some("© 2020-present Silero Team"),
+            gtk::License::MitX11,
+            None,
+        ),
+        ("VoxLock", None, gtk::License::Apache20, None),
+        (
+            "speech-enhancement-native",
+            Some("© 2026 BigLinux"),
+            gtk::License::Custom,
+            Some(either),
+        ),
+        (
+            "SADIE II",
+            Some("© 2018 University of York"),
+            gtk::License::Apache20,
+            None,
+        ),
+    ] {
+        about.add_legal_section(title, copyright, license, text);
+    }
+}
+
 /// The standard libadwaita About dialog, built once per window and
 /// presented again: each build leaves memory behind. Contents declared
 /// here travel with the binary so the dialog matches the version the user
 /// is actually running, regardless of how the package was assembled.
 fn about_dialog() -> adw::AboutDialog {
-    let comments = tr("System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose.");
+    let comments = [
+        tr("System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose."),
+        tr("The voice cleaning uses models created and published by the projects in the credits. Thank you to those who made them."),
+    ];
 
     let about = adw::AboutDialog::builder()
         .application_name("BigSound")
@@ -321,10 +417,22 @@ fn about_dialog() -> adw::AboutDialog {
         .license_type(gtk::License::Gpl30)
         .website("https://communitybig.org")
         .issue_url("https://github.com/big-comm/bigsound/issues")
-        .comments(&comments)
+        .comments(comments.join("\n\n"))
         .build();
 
     // Credit sections appear in insertion order; translation is listed last.
+    let filters = voice_filter_credits();
+    let filters: Vec<&str> = filters.iter().map(String::as_str).collect();
+    about.add_credit_section(Some(&tr("Voice filters")), &filters);
+    about.add_credit_section(
+        Some(&tr("Enveloping sound")),
+        &[&credit(
+            "SADIE II",
+            &tr("Head measurements"),
+            "AudioLab, University of York",
+            "https://www.york.ac.uk/sadie-project/database.html",
+        )],
+    );
     about.add_credit_section(
         Some(&tr("DSP techniques")),
         &[
@@ -332,22 +440,34 @@ fn about_dialog() -> adw::AboutDialog {
             "Aphex / BBE — exciter topology (BigClarity)",
             "Benjamin Bauer (1961) — stereo crossfeed (BigCross)",
             "Robert Bristow-Johnson — RBJ biquad cookbook (all filters)",
-            "SADIE II, University of York — KU100 and KEMAR HRTF measurements (Apache-2.0)",
         ],
     );
     about.add_credit_section(
         Some(&tr("Built on")),
         &[
-            "PipeWire — modern Linux audio server",
-            "GTK 4 + libadwaita — Adwaita-styled UI",
-            "zbus — async D-Bus for Rust",
-            "Rust",
+            &credit(
+                "PipeWire, WirePlumber",
+                &tr("Sound server"),
+                "",
+                "https://pipewire.org",
+            ),
+            &credit(
+                "libmysofa",
+                &tr("SOFA files"),
+                "",
+                "https://github.com/hoene/libmysofa",
+            ),
+            &credit("FFTW", &tr("Transforms"), "", "https://www.fftw.org"),
+            "GTK 4, libadwaita https://gtk.org",
+            "zbus https://github.com/dbus2/zbus",
+            "Rust https://www.rust-lang.org",
         ],
     );
     // Translator credits added as a regular section so it doesn't get
     // pinned to the top of the Credits page by libadwaita's special
     // handling of `set_translator_credits`. Empty single-line section.
     about.add_credit_section(Some(&tr("Translation")), &["BigCommunity Team"]);
+    add_legal_sections(&about);
     about
 }
 

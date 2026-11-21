@@ -176,6 +176,53 @@ ou `problem`. O comando termina com código 1 quando encontra um problema; a
 [referência da linha de comando](linha-de-comando.md#código-de-saída)
 lista os códigos.
 
+## O que está acontecendo?
+
+**O que está acontecendo?…**, no menu principal, e a linha **Algo errado
+com o som?** do Início abrem um diálogo para o que só você percebe; o que o
+BigSound detecta sozinho já aparece no Início. Ele lista sintomas com as
+palavras de quem os sente, um aberto por vez:
+
+| Sintoma | O que ele abre |
+|---|---|
+| Não ouço som nenhum | o que vale agora (se há saída, se está no mudo ou em 0 %), **Ver onde o som toca e o volume**, que abre Ouvir, e **Testar**, que toca um som curto na saída em uso |
+| Meu microfone não funciona | o que vale agora (se há microfone, se está no mudo ou em 0 %), **Ver o microfone em Falar** e **Ouvir como estou soando** |
+| Meu microfone está baixo ou distorce | o nível do microfone comparado ao nível da placa, e **Ajustar volume para minha voz** |
+| O som picota ou demora a começar | **Medir 5 segundos** (veja abaixo) |
+| Ouço de um lado só | **Tocar o mesmo som nos dois lados**, que abre Dispositivos em "Todas as saídas em mono" |
+| Um programa está sem som | **Ver o programa em Programas** |
+| O fone Bluetooth soa mal | **Ver o modo do fone em Dispositivos** |
+| A TV ou o monitor (HDMI) não aparece | **Ver o modo da placa em Dispositivos** |
+| O som parou depois de suspender o computador | **Reiniciar o serviço de som**, que reinicia o WirePlumber: os programas param de tocar por um instante |
+| O som sai no lugar errado | a explicação e o caminho para Programas |
+| O volume está baixo mesmo em 100 % | a explicação e o caminho para o volume em Ouvir |
+
+Quando há um botão, como **Tirar do mudo**, a resposta muda assim que o
+servidor de som muda. O diálogo lê o que a janela já lê do PipeWire e só
+enquanto está aberto. Uma linha com seta abre a página da janela e fecha o
+diálogo.
+
+**Medir 5 segundos** observa o som por cinco segundos; deixe tocar o que
+costuma falhar. Depois ele diz numa frase o que atrasou. Se a saída em uso
+é uma placa de som que atrasou, ou cujo chip pode desligar quando fica em
+silêncio, ele oferece duas correções, cada uma com **Experimentar**:
+
+- **Não deixar a caixa desligar sozinha**
+  (`session.suspend-timeout-seconds = 0`);
+- **Deixar o som mais firme (com um pouco de atraso)**
+  (`api.alsa.headroom = 1024`).
+
+Depois de perguntar, o BigSound escreve a regra num arquivo só dela,
+`~/.config/wireplumber/wireplumber.conf.d/52-bigsound-awake-<nó>.conf` ou
+`51-bigsound-headroom-<nó>.conf`, e reinicia o WirePlumber, o que cala o
+som por um instante. **Desfazer**, ou **Remover** em **Regras que o
+BigSound escreveu** no relatório para o suporte, apaga o arquivo e reinicia
+de novo. Um arquivo desses editado à mão deixa de ser do BigSound: ele não
+o muda nem o lista. Fechar o diálogo interrompe uma medição em curso.
+
+No fim, **Nada disso resolveu?** leva a [Pedir ajuda a uma
+IA](#pedir-ajuda-a-uma-ia).
+
 ## Relatar um problema
 
 Abra uma issue em <https://github.com/big-comm/bigsound/issues> com o modelo
@@ -188,14 +235,24 @@ bigsound doctor
 journalctl --user -u bigsound-sync -u bigsound-faults -n 50
 ```
 
-Sem terminal, **Relatório de diagnóstico…** no menu principal da janela
+Sem terminal, **Relatório para o suporte…** no menu principal da janela
 roda `bigsound doctor --json`, as mesmas conferências num objeto que a
 janela lê (veja [O relatório em
-JSON](linha-de-comando.md#o-relatório-em-json)). Enquanto ele confere, uns 2
-segundos e até uns 11, a janela continua respondendo. O diálogo mostra em
-cima **Tudo certo com o som** ou quantos pontos há para conferir ("2
-pontos para conferir") e, embaixo, cada ponto numa frase em português.
-Quando a janela tem como resolver, a frase vem com um botão:
+JSON](linha-de-comando.md#o-relatório-em-json)). O diálogo abre com
+**Copiar** no cabeçalho e três linhas:
+
+- **Por onde o som passa** escreve cada caminho, do programa até a caixa ou
+  o fone, com os nomes que o servidor de som usa.
+- **Regras que o BigSound escreveu** diz quantas há ("Nenhuma agora", "1
+  regra") e lista cada uma com **Remover**, que pergunta, apaga o arquivo da
+  regra e reinicia o WirePlumber.
+- **Detalhes técnicos** traz o que o doutor achou. Enquanto ele confere, uns
+  2 segundos e até uns 11, a janela continua respondendo. A página mostra em
+  cima **Tudo certo com o som** ou quantos pontos há para conferir ("2
+  pontos para conferir"), cada ponto numa frase em português, o microfone em
+  uso e, embaixo, o relatório em texto, igual ao de `bigsound doctor`.
+
+Quando a janela tem como resolver um ponto, a frase vem com um botão:
 
 | Conferência | O botão |
 |---|---|
@@ -209,32 +266,39 @@ depois de reiniciado, e uma conferência feita antes disso ainda mostra o
 problema. Uma conferência que a janela não conhece aparece com a linha do
 doutor, em inglês.
 
-O relatório em texto, igual ao de `bigsound doctor`, fica em **Ver detalhes
-técnicos**, e **Copiar** o leva para a área de transferência. Os dois
-mostram a sua pasta pessoal como `~`, então o texto pode ser colado numa
-issue sem o seu nome de usuário. Se o doutor não roda, ou termina de outro
-jeito, o diálogo diz por quê e abre os detalhes. Fechar o diálogo antes do
-fim interrompe a conferência.
+**Copiar** leva o relatório em texto para a área de transferência,
+exatamente como os Detalhes técnicos o mostram. Antes de aparecer, o texto
+perde o que identifica você ou a máquina, como o texto para a IA, abaixo.
+Se o doutor não roda, ou termina de outro jeito, a página diz por quê.
+Fechar o diálogo antes do fim interrompe a conferência.
 
-Em **Mais verificações**, **Algo soa errado** lista sintomas com as
-palavras de quem os sente ("Não ouço som nenhum", "Meu microfone não
-funciona"). Abrir um mostra o que fazer e leva à página da janela que
-resolve; três deles dizem o que vale para este computador agora: se há
-saída e se ela está no mudo ou em 0 %, se há microfone e se ele está no
-mudo ou em 0 %, e se o nível do microfone está longe do nível da placa.
-Quando há um botão, como **Tirar do mudo**, a resposta muda assim que o
-servidor de som muda. A página lê o que a janela já lê do PipeWire e só
-enquanto está aberta.
+### Pedir ajuda a uma IA
 
-**Quando o som falha** observa o som por cinco segundos. Se a saída em uso
-é uma placa de som e atrasou, ele oferece **Dar mais folga a este
-dispositivo** (`api.alsa.headroom = 1024`); se nada atrasou mas o chip de som
-pode desligar quando fica em silêncio, oferece **Manter este dispositivo
-acordado** (`session.suspend-timeout-seconds = 0`). Depois de perguntar, o
-BigSound escreve a regra num arquivo só dela,
-`~/.config/wireplumber/wireplumber.conf.d/51-bigsound-headroom-<nó>.conf`
-ou `52-bigsound-awake-<nó>.conf`, e reinicia o WirePlumber, o que cala o
-som por um instante. **Desfazer**, ou **Remover** em **Regras que o
-BigSound escreveu** no resumo do relatório, apaga o arquivo e reinicia de
-novo. Um arquivo desses editado à mão deixa de ser do BigSound: ele não o
-muda nem o lista.
+**Pedir ajuda a uma IA**, no fim de "O que está acontecendo?", e a linha
+**Sem ninguém para ajudar agora?** do relatório abrem **Copiar para um
+assistente de IA**. O diálogo monta um texto para colar num site de IA e o
+mostra inteiro antes de copiar: o pedido, o que você percebe (o sintoma
+aberto em "O que está acontecendo?", quando veio de lá), o sistema e as
+versões, os pontos do diagnóstico com problema, os dispositivos (a saída e
+a entrada padrão, o modo de cada placa, a taxa e o quantum), o estado das
+unidades (`pipewire`, `pipewire-pulse`, `wireplumber` e as do BigSound), as
+falhas de plugin e as últimas linhas de aviso e erro do journal do PipeWire
+e do WirePlumber desde que o computador ligou.
+
+O texto tem no máximo 6000 caracteres, para caber numa conversa; quando
+passa disso, as linhas mais antigas do journal saem primeiro. Antes de
+aparecer, saem dele:
+
+| O que sai | O que fica no lugar |
+|---|---|
+| endereços IPv4 e IPv6 | `[IP removido]` |
+| endereços MAC e Bluetooth, também dentro de nomes como `bluez_output.AA_BB_…` | `[MAC removido]` |
+| o nome do computador | `[computador]` |
+| o seu nome de usuário | `[usuário]` |
+| a sua pasta pessoal, e a de qualquer usuário em `/home` | `~` |
+| números de série de dispositivos | `[número de série removido]` |
+
+**Copiar** copia exatamente o que está na tela e vira **Copiado**. O
+BigSound não envia nada a lugar nenhum: a área de transferência é a única
+saída, e quem cola o texto no site é você. O doutor, o `systemctl` e o
+`journalctl` rodam só enquanto o diálogo está aberto.

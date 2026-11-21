@@ -33,6 +33,8 @@ for catalog in microphone/po/*.po; do
 done
 python3 scripts/microphone/validate-translations.py \
     --report "$evidence_dir/microphone-translations.json" >/dev/null
+desktop-file-validate crates/gtk-app/data/com.bigcommunity.BigSound.desktop
+appstreamcli validate --no-net crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml
 python3 -m pytest -q -p no:cacheprovider scripts/microphone/test_release_tools.py \
     | tee "$evidence_dir/microphone-release-tools.txt"
 if command -v lizard >/dev/null && command -v jscpd >/dev/null; then

@@ -298,6 +298,11 @@ impl Cards {
         self.updating.set(false);
     }
 
+    /// Put the focus on "Todas as saídas em mono".
+    pub fn focus_mono(&self) {
+        self.mono.grab_focus();
+    }
+
     /// "3 conectados", for the sidebar.
     pub fn summary(graph: &Graph) -> String {
         let count = graph.cards().count();
