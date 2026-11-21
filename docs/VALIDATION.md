@@ -637,6 +637,29 @@ locale's grouping, Copiar copies what is shown, and after each dialog
 closes the window has the child processes and the PipeWire connections it
 had before.
 
+Início's service states are in `scripts/gui_service.py`, which
+`python3 scripts/gui_service.py` also runs alone with test-gui.py's
+options. A stand-in for the user's systemd owns `org.freedesktop.systemd1`
+on the hidden session bus for those journeys only: it answers Subscribe
+and RestartUnit, asks the test to restart the process it started for each
+unit, and ends each job with JobRemoved, "failed" for PipeWire and
+"dependency" for the others when told to fail. WirePlumber started with
+BigSound's drop-in emptied (which also hides an installed copy) shows "As
+melhorias não foram carregadas", and Reiniciar o serviço de som restarts
+`pipewire.service`, `pipewire-pulse.service` and `wireplumber.service` in
+that order. WirePlumber killed three times shows the loop with its count,
+both meters and Falar's sidebar row "Instável" and the sound test
+insensitive; the button reads "Reiniciando o serviço de som…" and waits
+while the restart runs; one more kill shows "Reiniciar não resolveu", whose
+Pedir ajuda a uma IA opens the text that counts WirePlumber's departures;
+the state ends once WirePlumber has run for a minute. PipeWire stopped
+shows "O serviço de som parou", both meters "Sem serviço de som" and "—"
+under the other pages (read as "Sem serviço de som"); a failed restart
+shows systemd's results; the window recovers after Reiniciar and after
+PipeWire comes back by itself, and opened with PipeWire stopped it says so
+on Início instead of the settings page. The window then has the child
+processes and PipeWire connections it had before.
+
 The window changes BigSound as the command does, each
 change checked in the files under `~/.config/bigsound` and in
 `bigsound-devices` as `pw-dump` shows it: Grave dragged through 18 values
