@@ -7,7 +7,6 @@
 use crate::client::{refresh, Client};
 use crate::tr;
 use big_gtk_kit::dialog::{Dialog, WeakDialog};
-use bigsound_core::tool;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -76,7 +75,7 @@ fn text(text: &str, classes: &[&str], centered: bool) -> gtk::Label {
 }
 
 /// An icon `name` of 64 pixels, `class` its color.
-fn big_icon(name: &str, class: &str) -> gtk::Image {
+pub(crate) fn big_icon(name: &str, class: &str) -> gtk::Image {
     gtk::Image::builder()
         .icon_name(name)
         .pixel_size(64)
@@ -317,7 +316,7 @@ pub(crate) fn open(
 
 /// The dialog's content: its header over `pages`, which scroll when the
 /// window is short.
-fn content(pages: &gtk::Stack) -> adw::ToolbarView {
+pub(crate) fn content(pages: &gtk::Stack) -> adw::ToolbarView {
     let clamp = adw::Clamp::builder().maximum_size(520).child(pages).build();
     let scrolled = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -333,15 +332,8 @@ fn content(pages: &gtk::Stack) -> adw::ToolbarView {
 /// Start `calibrate quick` of the microphone app's command line for
 /// `microphone`.
 fn start_pass(microphone: &str) -> Result<gio::Subprocess, String> {
-    let program = tool::beside(tool::MICROPHONE_CLI).map_err(|error| error.to_string())?;
-    let argv = [
-        program.as_os_str(),
-        "calibrate".as_ref(),
-        "quick".as_ref(),
-        microphone.as_ref(),
-    ];
     let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE;
-    gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())
+    crate::microphone_cli(&["calibrate", "quick", microphone], flags)
 }
 
 /// What `pass` did, once it ended.

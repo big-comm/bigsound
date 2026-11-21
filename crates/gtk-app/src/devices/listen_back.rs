@@ -6,7 +6,6 @@
 //! included.
 use crate::controls::switch_row;
 use crate::tr;
-use bigsound_core::tool;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -181,17 +180,8 @@ impl ListenBack {
     fn start(self: &Rc<Self>) {
         self.stop();
         let microphone = self.microphone.borrow().clone();
-        let started = tool::beside(tool::MICROPHONE_CLI)
-            .map_err(|error| error.to_string())
-            .and_then(|program| {
-                let argv = [
-                    program.as_os_str(),
-                    "listen-back".as_ref(),
-                    microphone.as_ref(),
-                ];
-                let flags = gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDERR_PIPE;
-                gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())
-            });
+        let flags = gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDERR_PIPE;
+        let started = crate::microphone_cli(&["listen-back", &microphone], flags);
         let command = match started {
             Ok(command) => command,
             Err(cause) => return self.stopped(&cause),

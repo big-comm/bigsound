@@ -2790,8 +2790,53 @@ msgstr "Este computador não consegue usar isto sem atrasar o som"
 msgid "Only my voice: {reason}."
 msgstr "Só a minha voz: {reason}."
 
-msgid "No voice is recorded yet: choose Only my voice on Speak to record it"
-msgstr "Nenhuma voz gravada ainda: escolha Só a minha voz em Falar para gravá-la"
-
 msgid "Could not use Only my voice"
 msgstr "Não deu para usar Só a minha voz"
+
+msgid "Record your voice"
+msgstr "Gravar a sua voz"
+
+msgid "BigSound learns your voice to remove the others. Read aloud, alone, for about 8 seconds."
+msgstr "O BigSound aprende a sua voz para tirar as outras. Leia em voz alta, sozinho, por cerca de 8 segundos."
+
+msgid "“Today is a beautiful day. I will read this text calmly, in my usual voice, so the computer learns how I speak.”"
+msgstr "“Hoje o dia está bonito. Vou ler este texto com calma, na minha voz de sempre, para o computador aprender como eu falo.”"
+
+msgid "Waiting for your voice"
+msgstr "Esperando a sua voz"
+
+msgid "Level of your voice"
+msgstr "Nível da sua voz"
+
+msgid "Recorded voice"
+msgstr "Voz gravada"
+
+msgid "Getting the microphone ready…"
+msgstr "Preparando o microfone…"
+
+msgid "Your voice was recorded"
+msgstr "Sua voz foi gravada"
+
+msgid "From now on, only your voice gets through. The recording stays on this computer only."
+msgstr "A partir de agora, só a sua voz passa. A gravação fica só neste computador."
+
+msgid "Use"
+msgstr "Usar"
+
+msgid "Use Only my voice"
+msgstr "Usar Só a minha voz"
+
+msgid "Your voice was not recorded"
+msgstr "Sua voz não foi gravada"
+
+msgid "Speak a little louder"
+msgstr "Fale um pouco mais alto"
+
+msgid "Listening to your voice…"
+msgstr "Ouvindo sua voz…"
+
+msgid "BigSound heard too little of your voice. Read the text aloud, close to the microphone, and try again."
+msgstr "O BigSound ouviu pouco da sua voz. Leia o texto em voz alta, perto do microfone, e tente de novo."
+
+msgid "Something went wrong while recording your voice."
+msgstr "Algo deu errado ao gravar a sua voz."

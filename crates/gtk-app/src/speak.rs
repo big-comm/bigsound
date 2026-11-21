@@ -163,8 +163,9 @@ impl Writer {
     }
 }
 
-/// The microphone in use, as Falar names it: its `node.name` and name.
-type InUse = Option<(String, String)>;
+/// The microphone in use, as Falar names it: its node, `node.name` and
+/// name.
+type InUse = Option<(GlobalId, String, String)>;
 
 pub struct Speak {
     pub page: gtk::ScrolledWindow,
@@ -252,14 +253,19 @@ impl Speak {
     fn show_chain(&self, graph: Option<&Graph>) {
         let in_use: InUse = graph.and_then(|graph| {
             let node = graph.default_source()?;
-            Some((node.name.clone(), naming(graph, node).name))
+            Some((node.id, node.name.clone(), naming(graph, node).name))
         });
         let state = self.state.borrow();
         let chain = in_use
             .as_ref()
-            .and_then(|(name, _)| MicrophoneChain::of(&state, name));
+            .and_then(|(_, name, _)| MicrophoneChain::of(&state, name));
         self.writer.chain.replace(chain.clone());
-        let device = in_use.map(|(_, device)| device);
+        self.cleaning.microphone.replace(
+            in_use
+                .as_ref()
+                .map(|(node, name, _)| (*node, name.clone())),
+        );
+        let device = in_use.map(|(_, _, device)| device);
         let read = Some((chain.clone(), state.shared.clone()));
         let fresh = *self.shown.borrow() != read;
         self.shown.replace(read);
@@ -292,6 +298,7 @@ impl Speak {
     /// A reading of the sound arriving at `node`.
     pub fn level(&self, node: GlobalId, peak: f32) {
         self.card.level(node, peak);
+        voice_print::level(node, peak);
     }
 
     /// A reading of the spectrum of `node`.

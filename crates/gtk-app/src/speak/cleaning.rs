@@ -3,12 +3,14 @@
 //! words first, the filter's intensity, or, while Só a minha voz is the
 //! model, what it does with Gravar de novo and Apagar minha voz, and
 //! "Remover eco" with what echo removal does now.
-use super::voice_print;
+use super::voice_print::{self, Choice, Standing};
 use super::{canceller_note, echo_off, switch_word, MicrophoneChain, Writer};
+use crate::client::{send, Command};
 use crate::controls::{titled_slider, Slider, Spec, Unit};
 use crate::home::{feature_line, text};
 use crate::tr;
 use bigsound_core::microphone_chains::{VoicePrint, ECHO, INTENSITY, MODEL, SWITCH, VOXLOCK};
+use bigsound_audio::GlobalId;
 use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
@@ -38,8 +40,10 @@ pub(super) struct Cleaning {
     scope: gtk::Label,
     writer: Rc<Writer>,
     /// Whether Só a minha voz can be chosen here, once asked.
-    standing: RefCell<Option<Result<VoicePrint, String>>>,
+    standing: RefCell<Option<Standing>>,
     asking: Cell<bool>,
+    /// The microphone in use: its node and `node.name`.
+    pub(super) microphone: RefCell<Option<(GlobalId, String)>>,
 }
 
 /// A line of the "?": `name` in bold, then what it is.
@@ -189,7 +193,7 @@ impl Cleaning {
         choice.append(&quality);
         choice.append(&help_button());
         let (voice_off, voice_off_text) = voice_off();
-        let (voice_on, _record_again, _delete) = voice_on();
+        let (voice_on, record_again, _delete) = voice_on();
         let (intensity_line, intensity) = intensity(&Rc::downgrade(writer));
         let (echo_line, echo, echo_note) = feature_line(&tr("Remove echo"), "");
         let scope = text(&["dim-label", "caption"]);
@@ -224,13 +228,21 @@ impl Cleaning {
             writer: writer.clone(),
             standing: RefCell::default(),
             asking: Cell::new(false),
+            microphone: RefCell::default(),
         });
         cleaning.show_standing();
-        cleaning.connect();
+        cleaning.connect(&record_again);
         cleaning
     }
 
-    fn connect(self: &Rc<Self>) {
+    /// What the switches, the noise choice and Gravar de novo `again` do.
+    fn connect(self: &Rc<Self>, again: &gtk::Button) {
+        let weak = Rc::downgrade(self);
+        again.connect_clicked(move |button| {
+            if let Some(choice) = weak.upgrade().and_then(|cleaning| cleaning.choice()) {
+                voice_print::record(button, choice);
+            }
+        });
         let weak = Rc::downgrade(self);
         self.noise.connect_active_notify(move |switch| {
             let Some(cleaning) = weak.upgrade() else {
@@ -273,21 +285,50 @@ impl Cleaning {
     /// The person chose `model` in `quality`. Só a minha voz is written
     /// only with a voice recorded; otherwise the choice goes back to the
     /// model the chain plays.
-    fn chosen(&self, quality: &adw::ToggleGroup, model: &str) {
+    fn chosen(self: &Rc<Self>, quality: &adw::ToggleGroup, model: &str) {
         if model != VOXLOCK || self.writer.updating.get() {
             self.writer.chain(quality, vec![(MODEL, model.to_owned())]);
             return;
         }
-        let Some(standing) = self.standing.borrow().clone() else {
-            return;
-        };
-        if matches!(&standing, Ok(VoicePrint { voice: true, .. })) {
+        let recorded = matches!(
+            self.standing.borrow().as_ref(),
+            Some(Ok(VoicePrint { voice: true, .. }))
+        );
+        if recorded {
             self.writer
                 .chain(quality, vec![(MODEL, VOXLOCK.to_owned())]);
             return;
         }
         self.show_model();
-        voice_print::choose(quality, &standing, || {});
+        if let Some(choice) = self.choice() {
+            voice_print::choose(quality, choice);
+        }
+    }
+
+    /// Só a minha voz for the microphone in use and the chain it plays now;
+    /// `None` while either is unknown.
+    fn choice(self: &Rc<Self>) -> Option<Choice> {
+        let microphone = self.microphone.borrow().clone()?;
+        let owner = self.writer.owner()?;
+        let (client, quality) = (self.writer.client.clone(), self.quality.downgrade());
+        let use_it = Rc::new(move || {
+            if let Some(quality) = quality.upgrade() {
+                let sets = vec![(MODEL, VOXLOCK.to_owned())];
+                send(&client, &quality, Command::Chain(owner.clone(), sets));
+            }
+        });
+        let weak = Rc::downgrade(self);
+        let told = Rc::new(move |standing: &Standing| {
+            if let Some(cleaning) = weak.upgrade() {
+                cleaning.standing.replace(Some(standing.clone()));
+                cleaning.show_standing();
+            }
+        });
+        Some(Choice {
+            microphone,
+            use_it,
+            told,
+        })
     }
 
     /// The model the chain plays, chosen again without writing it.

@@ -16,7 +16,7 @@ use bigsound_core::microphone_chains::{
     EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, VOXLOCK,
 };
 use bigsound_core::state::State;
-use gtk::glib;
+use bigsound_audio::GlobalId;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -52,6 +52,8 @@ pub(super) struct Chain {
     bands: Vec<Rc<Slider>>,
     /// The microphone's key while `processing.lua` tells of it.
     owner: RefCell<Option<Owner>>,
+    /// The microphone: its node and `node.name`.
+    microphone: RefCell<Option<(GlobalId, String)>>,
     /// The chain shown last: the controls move only when it changes, so a
     /// reading of the graph during a drag leaves the slider where it is.
     shown: RefCell<Option<ChainView>>,
@@ -272,6 +274,7 @@ impl Chain {
                 amounts,
                 bands,
                 owner: RefCell::new(None),
+                microphone: RefCell::default(),
                 shown: RefCell::default(),
                 updating: Cell::new(false),
                 client: client.clone(),
@@ -322,15 +325,25 @@ impl Chain {
         self.updating.set(true);
         quality.set_active_name(model.as_deref());
         self.updating.set(false);
-        let (chain, quality) = (Rc::downgrade(self), quality.clone());
-        glib::spawn_future_local(async move {
-            let standing = voice_print::standing().await;
-            voice_print::choose(&quality, &standing, || {
-                if let Some(chain) = chain.upgrade() {
-                    chain.write(&quality, MODEL, VOXLOCK.to_owned());
-                }
-            });
+        let (Some(microphone), Some(owner)) = (
+            self.microphone.borrow().clone(),
+            self.owner.borrow().clone(),
+        ) else {
+            return;
+        };
+        let (client, widget) = (self.client.clone(), quality.downgrade());
+        let use_it = Rc::new(move || {
+            if let Some(widget) = widget.upgrade() {
+                let sets = vec![(MODEL, VOXLOCK.to_owned())];
+                send(&client, &widget, Command::Chain(owner.clone(), sets));
+            }
         });
+        let choice = voice_print::Choice {
+            microphone,
+            use_it,
+            told: Rc::new(|_: &_| {}),
+        };
+        voice_print::choose(quality, choice);
     }
 
     /// A slider of the chain moved to `value`.
@@ -357,9 +370,10 @@ impl Chain {
         }
     }
 
-    /// Show the chain of the microphone `name`, called `device`, as `state`
-    /// tells of it.
-    pub(super) fn show(&self, name: &str, device: &str, state: &State) {
+    /// Show the chain of the microphone `node`, whose `node.name` is
+    /// `name`, called `device`, as `state` tells of it.
+    pub(super) fn show(&self, (node, name): (GlobalId, &str), device: &str, state: &State) {
+        self.microphone.replace(Some((node, name.to_owned())));
         let heading = &self.heading;
         let told = Capturing::of(&state.microphones, name);
         let key = told.map(|(key, _)| key.clone());

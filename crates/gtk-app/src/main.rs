@@ -266,6 +266,16 @@ fn announce(widget: &impl IsA<gtk::Widget>, text: &str) {
         .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
 }
 
+/// Start the microphone app's command line beside this program with
+/// `args`, its pipes as `flags` ask; the caller waits for it.
+fn microphone_cli(args: &[&str], flags: gio::SubprocessFlags) -> Result<gio::Subprocess, String> {
+    let program = bigsound_core::tool::beside(bigsound_core::tool::MICROPHONE_CLI)
+        .map_err(|error| error.to_string())?;
+    let mut argv: Vec<&std::ffi::OsStr> = vec![program.as_os_str()];
+    argv.extend(args.iter().map(std::ffi::OsStr::new));
+    gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())
+}
+
 /// A file dialog titled `title` for the files `filter` takes, opening in
 /// Downloads, where a preset or a SOFA file from elsewhere usually lands.
 fn file_dialog(title: &str, filter: &gtk::FileFilter) -> gtk::FileDialog {

@@ -1,14 +1,34 @@
 //! Só a minha voz, the noise model VoxLock that keeps only the voice the
 //! person recorded: whether this computer can use it, and choosing it on
-//! Falar or in a microphone's ⌄ on Microfones.
+//! Falar or in a microphone's ⌄ on Microfones, which records the voice
+//! first when none is.
+mod recording;
+
 use crate::tr;
+use bigsound_audio::GlobalId;
 use bigsound_core::microphone_chains::{self, VoicePrint};
-use gtk::gio;
 use gtk::prelude::*;
+use gtk::{gio, glib};
+pub(crate) use recording::level;
+use std::rc::Rc;
+
+/// Whether VoxLock can be chosen here, or why that could not be asked.
+pub(crate) type Standing = Result<VoicePrint, String>;
+
+/// What choosing Só a minha voz needs of the page that offers it.
+#[derive(Clone)]
+pub(crate) struct Choice {
+    /// The microphone a voice is recorded from: its node and `node.name`.
+    pub(crate) microphone: (GlobalId, String),
+    /// Writes VoxLock as the model.
+    pub(crate) use_it: Rc<dyn Fn()>,
+    /// Gets each answer to whether VoxLock can be chosen here.
+    pub(crate) told: Rc<dyn Fn(&Standing)>,
+}
 
 /// Whether VoxLock can be chosen here, asked off the main loop: the first
 /// time after the plugin changes takes seconds.
-pub(crate) async fn standing() -> Result<VoicePrint, String> {
+pub(crate) async fn standing() -> Standing {
     match gio::spawn_blocking(microphone_chains::voice_print).await {
         Ok(read) => read.map_err(|error| error.to_string()),
         Err(_) => Err(tr("The check stopped unexpectedly")),
@@ -17,7 +37,7 @@ pub(crate) async fn standing() -> Result<VoicePrint, String> {
 
 /// Why Só a minha voz cannot be chosen, after "Só a minha voz:"; `None`
 /// once this computer can use it, recorded voice or not.
-pub(crate) fn unavailable(standing: &Result<VoicePrint, String>) -> Option<String> {
+pub(crate) fn unavailable(standing: &Standing) -> Option<String> {
     match standing {
         Err(cause) => Some(tr("Could not check this computer: {cause}").replace("{cause}", cause)),
         Ok(standing) if !standing.installed => Some(tr("Not installed")),
@@ -37,23 +57,35 @@ pub(crate) fn unavailable_line(reason: &str) -> String {
     tr("Only my voice: {reason}.").replace("{reason}", reason)
 }
 
-/// Choose VoxLock over `widget` with `standing` known: `use_it` writes it
-/// when a voice is recorded; otherwise the person hears why not.
-pub(crate) fn choose(
-    widget: &impl IsA<gtk::Widget>,
-    standing: &Result<VoicePrint, String>,
-    use_it: impl FnOnce(),
-) {
-    let reason = match (unavailable(standing), standing) {
-        (Some(reason), _) => reason,
-        (None, Ok(VoicePrint { voice: true, .. })) => return use_it(),
-        (None, _) => tr("No voice is recorded yet: choose Only my voice on Speak to record it"),
-    };
-    crate::show_error(
-        widget,
-        &tr("Could not use Only my voice"),
-        &unavailable_line(&reason),
-    );
+/// Choose VoxLock over `widget`, asking first whether it can be used: it
+/// is written when a voice is recorded, "Gravar a sua voz" opens when none
+/// is, otherwise the person hears why not.
+pub(crate) fn choose(widget: &impl IsA<gtk::Widget>, choice: Choice) {
+    let widget = widget.clone().upcast::<gtk::Widget>();
+    glib::spawn_future_local(async move {
+        let standing = standing().await;
+        (choice.told)(&standing);
+        match (unavailable(&standing), &standing) {
+            (Some(reason), _) => crate::show_error(
+                &widget,
+                &tr("Could not use Only my voice"),
+                &unavailable_line(&reason),
+            ),
+            (None, Ok(VoicePrint { voice: true, .. })) => (choice.use_it)(),
+            (None, _) => record(&widget, choice),
+        }
+    });
+}
+
+/// Open "Gravar a sua voz" over `widget` for `choice`; once a voice is
+/// saved, whether VoxLock can be chosen is asked again.
+pub(crate) fn record(widget: &impl IsA<gtk::Widget>, choice: Choice) {
+    let told = choice.told.clone();
+    let saved = Rc::new(move || {
+        let told = told.clone();
+        glib::spawn_future_local(async move { told(&standing().await) });
+    });
+    recording::open(widget, choice.microphone, saved, choice.use_it);
 }
 
 #[cfg(test)]
