@@ -826,6 +826,14 @@ fn menu_actions(
         });
         window.add_action(&report);
     }
+    let assistant = gio::SimpleAction::new("ask-assistant", None);
+    let (window_ref, audio) = (window.downgrade(), Rc::downgrade(&pages.audio));
+    assistant.connect_activate(move |_, _| {
+        if let Some(window) = window_ref.upgrade() {
+            crate::assistant::open(&window, &audio, None);
+        }
+    });
+    window.add_action(&assistant);
     actions
 }
 

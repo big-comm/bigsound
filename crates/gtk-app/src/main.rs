@@ -60,7 +60,9 @@
 //!   entry and started, as the desktop's Bluetooth settings are;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   said in plain words with its fixes, its text behind an expander to
-//!   copy.
+//!   copy;
+//! - `assistant`: "Copiar para um assistente de IA", the text about this
+//!   computer's sound that a person pastes into an AI site.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -73,6 +75,7 @@ use std::rc::Rc;
 mod advanced;
 mod analyzer;
 mod angle;
+mod assistant;
 mod audio;
 mod cards;
 mod choices;

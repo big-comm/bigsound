@@ -2756,3 +2756,113 @@ msgid "{count} recording"
 msgid_plural "{count} recording"
 msgstr[0] "{count} gravando"
 msgstr[1] "{count} gravando"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr "."
+
+msgid "[IP removed]"
+msgstr "[IP removido]"
+
+msgid "[MAC removed]"
+msgstr "[MAC removido]"
+
+msgid "[computer]"
+msgstr "[computador]"
+
+msgid "[user]"
+msgstr "[usuário]"
+
+msgid "[serial number removed]"
+msgstr "[número de série removido]"
+
+msgid "Devices: the sound server did not answer"
+msgstr "Dispositivos: o servidor de som não respondeu"
+
+msgid "none"
+msgstr "nenhum"
+
+msgid "Default output: {device}"
+msgstr "Saída padrão: {device}"
+
+msgid "Default input: {device}"
+msgstr "Entrada padrão: {device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}, modo \"{mode}\""
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "Taxa {rate} Hz, quantum {quantum}"
+
+msgid "unknown"
+msgstr "desconhecido"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}, kernel {kernel}"
+
+msgid "Points with a problem: none"
+msgstr "Pontos com problema: nenhum"
+
+msgid "Points with a problem"
+msgstr "Pontos com problema"
+
+msgid "Units"
+msgstr "Unidades"
+
+msgid "Units: systemd did not say"
+msgstr "Unidades: o systemd não informou"
+
+msgid "Units: could not be read ({cause})"
+msgstr "Unidades: não deu para ler ({cause})"
+
+msgid "BigSound plugin faults: none"
+msgstr "Falhas de plugin do BigSound: nenhuma"
+
+msgid "BigSound plugin faults"
+msgstr "Falhas de plugin do BigSound"
+
+msgid "This session's journal: no warning or error"
+msgstr "Journal desta sessão: nenhum aviso ou erro"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "Journal desta sessão: não deu para ler ({cause})"
+
+msgid "Analyze this and suggest solutions step by step. I am not technical: say what to click or type at each step."
+msgstr "Analise e sugira soluções passo a passo. Não sou técnico: diga o que clicar ou digitar em cada passo."
+
+msgid "What I notice: {symptom}."
+msgstr "O que eu percebo: {symptom}."
+
+msgid "Preparing the text…"
+msgstr "Preparando o texto…"
+
+msgid "Text for the AI assistant"
+msgstr "Texto para o assistente de IA"
+
+msgid "Paste this text into an AI site to get suggestions. Check it first: this is exactly what will be copied."
+msgstr "Cole este texto num site de IA para receber sugestões. Confira antes: é exatamente isto que vai ser copiado."
+
+msgid "Removed: IP and MAC addresses, the computer's and the user's name, the home folder (it became ~), serial numbers."
+msgstr "Retirado: endereços IP e MAC, nome do computador e do usuário, pasta pessoal (virou ~), números de série."
+
+msgid "it did not answer in time"
+msgstr "ele não respondeu a tempo"
+
+msgid "The text could not be prepared."
+msgstr "Não deu para preparar o texto."
+
+msgid "Copy for an AI assistant"
+msgstr "Copiar para um assistente de IA"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural "This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] "Journal desta sessão, avisos e erros (última {count} linha)"
+msgstr[1] "Journal desta sessão, avisos e erros (últimas {count} linhas)"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count} caractere · cabe numa conversa"
+msgstr[1] "{count} caracteres · cabe numa conversa"
