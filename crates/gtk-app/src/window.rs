@@ -735,6 +735,27 @@ fn protection_action(
     action
 }
 
+/// Dispositivos with the focus on "Todas as saídas em mono", where "Ouço de
+/// um lado só" leads.
+fn mono_action(window: &adw::ApplicationWindow, sidebar: &adw::Sidebar, cards: &Rc<Cards>) {
+    let action = gio::SimpleAction::new("mono-view", None);
+    let (sidebar, cards) = (sidebar.downgrade(), Rc::downgrade(cards));
+    action.connect_activate(move |_, _| {
+        let Some(sidebar) = sidebar.upgrade() else {
+            return;
+        };
+        sidebar.set_selected(CARDS_PAGE);
+        // Once the page is laid out, so the focus scrolls it into view.
+        let cards = cards.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(cards) = cards.upgrade() {
+                cards.focus_mono();
+            }
+        });
+    });
+    window.add_action(&action);
+}
+
 /// Ouvir with the focus where an action that opens it leads: the parameter
 /// is one of the `silence::FOCUS_*` places. The volume of the output in use
 /// and Trocar are on Ouvir itself, the cards to check in Saídas de som.
@@ -813,18 +834,22 @@ fn menu_actions(
     });
     window.add_action(&about);
     // Open while the state cannot be read too, when a diagnosis matters
-    // most; "troubleshoot" opens it on Something sounds wrong.
+    // most; "troubleshoot" is "O que está acontecendo?".
     for (name, troubleshoot) in [("diagnostic-report", false), ("troubleshoot", true)] {
-        let report = gio::SimpleAction::new(name, None);
+        let help = gio::SimpleAction::new(name, None);
         let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
         let (audio, program_name) = (Rc::downgrade(&pages.audio), pages.program_name.clone());
-        report.connect_activate(move |_, _| {
-            if let Some(window) = window_ref.upgrade() {
-                let named = (&program_name, troubleshoot);
-                crate::report::open_report(&window, (&client, &shown), &audio, named);
+        help.connect_activate(move |_, _| {
+            let Some(window) = window_ref.upgrade() else {
+                return;
+            };
+            if troubleshoot {
+                crate::report::open_trouble(&window, &client, &audio, &program_name);
+            } else {
+                crate::report::open_report(&window, (&client, &shown), &audio);
             }
         });
-        window.add_action(&report);
+        window.add_action(&help);
     }
     let assistant = gio::SimpleAction::new("ask-assistant", None);
     let (window_ref, audio) = (window.downgrade(), Rc::downgrade(&pages.audio));
@@ -1043,6 +1068,7 @@ fn follow_pages(
     pages.follow_levels(sidebar);
     pages.follow_graph((&cards, client), &items, shown, &meters);
     pages.narrow_breakpoint(window, &cards);
+    mono_action(window, sidebar, &cards);
     (navigations, items, content_page)
 }
 

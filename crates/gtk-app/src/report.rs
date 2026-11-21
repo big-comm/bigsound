@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 pub(crate) mod doctor;
+mod findings;
 mod paths;
 mod rules;
 mod stutter;
@@ -22,6 +23,7 @@ mod trouble;
 
 pub use doctor::Fix;
 use doctor::{doctor_outcome, microphone_facts, point, start_doctor, Check, Outcome};
+pub use trouble::open as open_trouble;
 
 /// What the dialog shows while the doctor runs.
 fn checking_page() -> gtk::Box {
@@ -72,13 +74,20 @@ enum Verdict {
     Note,
 }
 
+impl Verdict {
+    /// Its icon and the style class that colors it.
+    fn icon(self) -> (&'static str, &'static str) {
+        match self {
+            Verdict::Good => ("object-select-symbolic", "success"),
+            Verdict::Bad => ("dialog-warning-symbolic", "warning"),
+            Verdict::Note => ("dialog-information-symbolic", "accent"),
+        }
+    }
+}
+
 /// A finding: what is true, what it means, and an icon for how it reads.
 fn verdict_row(verdict: Verdict, found: &str, meaning: &str) -> adw::ActionRow {
-    let (icon, class) = match verdict {
-        Verdict::Good => ("object-select-symbolic", "success"),
-        Verdict::Bad => ("dialog-warning-symbolic", "warning"),
-        Verdict::Note => ("dialog-information-symbolic", "accent"),
-    };
+    let (icon, class) = verdict.icon();
     let row = finding_row(found, meaning);
     row.add_prefix(
         &gtk::Image::builder()
@@ -330,9 +339,7 @@ struct Report {
     shown: Weak<RefCell<State>>,
     /// The doctor running and the task that waits for it.
     running: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,
-    stutter: Rc<stutter::Stutter>,
     paths: Rc<paths::Paths>,
-    trouble: Rc<trouble::Trouble>,
     rules: Rc<rules::RulesInForce>,
 }
 
@@ -485,26 +492,19 @@ impl Report {
 
 /// Open the report over `parent` and run the doctor for it; its fixes go
 /// through `client`, with the state the window `shown`, and its graph
-/// pages draw `audio`'s reading, naming a program as `program_name` does.
-/// Closing the dialog stops a doctor or a measurement still running.
-/// `troubleshoot` opens it on "Something sounds wrong".
+/// pages draw `audio`'s reading. Closing the dialog stops a doctor still
+/// running.
 pub fn open_report(
     parent: &impl IsA<gtk::Widget>,
     (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
     audio: &Weak<crate::audio::Audio>,
-    (program_name, troubleshoot): (&crate::silence::ProgramName, bool),
 ) {
-    let view = View::new();
-    let stutter = stutter::Stutter::new(client, audio);
-    let trouble = trouble::Trouble::new(audio, program_name, (&view.root, &stutter.page));
     let report = Rc::new(Report {
-        view,
+        view: View::new(),
         client: client.clone(),
         shown: Rc::downgrade(shown),
         running: RefCell::default(),
-        stutter,
         paths: paths::Paths::new(audio),
-        trouble,
         rules: rules::RulesInForce::new(client, audio),
     });
     report
@@ -518,16 +518,6 @@ pub fn open_report(
             rules.fill();
         }
     });
-    report.view.offer(
-        &tr("Something sounds wrong"),
-        &tr("Pick what you hear, and see what this computer says about it"),
-        &report.trouble.page,
-    );
-    report.view.offer(
-        &tr("When the sound cuts out"),
-        &tr("Watches the sound for five seconds and says what was late"),
-        &report.stutter.page,
-    );
     report.view.offer(
         &tr("Where the sound goes"),
         &tr("Every path through this computer, from the program to the device"),
@@ -558,15 +548,6 @@ pub fn open_report(
         }
     });
     report.run();
-    let (root, trouble) = (report.view.root.clone(), report.trouble.page.clone());
-    dialog.connect_closed(move |_| {
-        report.stop();
-        report.stutter.stop();
-        report.trouble.stop();
-    });
+    dialog.connect_closed(move |_| report.stop());
     dialog.present();
-    // Under the summary, so Back leads to the rest of the report.
-    if let Some(summary) = root.visible_page().filter(|_| troubleshoot) {
-        root.replace(&[summary, trouble]);
-    }
 }

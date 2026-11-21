@@ -1,5 +1,6 @@
-//! The WirePlumber rules the report offers for the output in use, and the
-//! list of those in force on its summary. A rule takes effect when
+//! The WirePlumber rules "O som picota ou demora a começar" offers for the
+//! output in use, and the support report's page of those in force. A rule
+//! takes effect when
 //! WirePlumber restarts, which stops the sound for a moment: each change
 //! asks first, then writes or removes the rule and restarts WirePlumber.
 
@@ -16,16 +17,16 @@ use libadwaita::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 
-/// A rule's title and what it costs.
-pub(super) fn words(adjustment: Adjustment) -> (String, String) {
+/// A rule's title and what it does to `device`.
+pub(super) fn words(adjustment: Adjustment, device: &str) -> (String, String) {
     match adjustment {
         Adjustment::Headroom => (
-            tr("Give this device more buffering"),
-            tr("May reduce interruptions, but adds a little delay."),
+            tr("Make the sound steadier (with a little delay)"),
+            tr("More buffer"),
         ),
         Adjustment::KeepAwake => (
-            tr("Keep this device awake"),
-            tr("May avoid a pause when sound starts, but uses more power."),
+            tr("Do not let the speaker switch itself off"),
+            tr("Keeps {device} on between one sound and the next").replace("{device}", device),
         ),
     }
 }
@@ -66,7 +67,7 @@ pub(super) async fn change(
 ) -> Option<bool> {
     let (body, accept) = if wanted {
         (
-            tr("BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the diagnostic report."),
+            tr("BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."),
             tr("Write and restart"),
         )
     } else {
@@ -123,23 +124,32 @@ struct RuleOffer {
 }
 
 impl RuleOffer {
-    /// Read whether the rule is written, and label the button for it.
+    /// Read whether the rule is written, and label the button for it; its
+    /// accessible name adds the rule, which two rows side by side need.
     async fn read(&self) {
         let state = in_force(&self.node, self.adjustment).await;
         let (Some(button), Some(row)) = (self.button.upgrade(), self.row.upgrade()) else {
             return;
         };
         self.written.set(state.as_ref().ok().copied());
-        match state {
-            Ok(true) => button.set_label(&tr("Undo")),
-            Ok(false) => button.set_label(&tr("Try it")),
+        let label = match state {
+            Ok(true) => tr("Undo"),
+            Ok(false) => tr("Try it"),
             Err(cause) => {
-                button.set_label(&tr("Could not check"));
                 row.set_subtitle(
                     &tr("The rule's file could not be read: {cause}").replace("{cause}", &cause),
                 );
+                tr("Could not check")
             }
-        }
+        };
+        button.set_label(&label);
+        // A button names itself after its label by a relation, which
+        // outranks a label.
+        button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        button.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{label}: {}",
+            row.title()
+        ))]);
         button.set_sensitive(self.written.get().is_some());
     }
 
@@ -171,15 +181,12 @@ pub(super) fn rule_row(
     (node, device): (String, String),
     adjustment: Adjustment,
 ) -> adw::ActionRow {
-    let (title, cost) = words(adjustment);
+    let (title, effect) = words(adjustment, &device);
     let row = adw::ActionRow::builder()
         .title(title)
-        .subtitle(
-            tr("{device}: {cost}")
-                .replace("{device}", &device)
-                .replace("{cost}", &cost),
-        )
+        .subtitle(effect)
         .use_markup(false)
+        .title_lines(0)
         .subtitle_lines(0)
         .build();
     let button = gtk::Button::builder()
@@ -261,7 +268,7 @@ impl RulesInForce {
     fn row(self: &Rc<Self>, node: &str, adjustment: Adjustment) -> adw::ActionRow {
         let device = device_name(&self.audio, node);
         let row = adw::ActionRow::builder()
-            .title(words(adjustment).0)
+            .title(words(adjustment, &device).0)
             .subtitle(&device)
             .use_markup(false)
             .subtitle_selectable(true)
