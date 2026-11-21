@@ -41,7 +41,7 @@ from gui_atspi import (
     unnamed_controls,
     wait_for,
 )
-from gui_help import help_dialogs
+from gui_help import answer_alert, help_dialogs
 
 APP_ID = 'com.bigcommunity.BigSound'
 SINK = 'alsa_output.fake_internal.analog-stereo'
