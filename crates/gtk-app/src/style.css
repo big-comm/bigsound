@@ -82,15 +82,9 @@ editablelabel.numeric:hover > stack > label { background-color: alpha(currentCol
 .eq-legend { margin: 0 2px; }
 
 /* The mixer strip: the lead (radio, icon) beside its lines, the name and
-   the tools on the first, what it plays under it when the page says, then
-   mute, volume and number. */
+   the tools on the first, then mute, volume and number. */
 .strip-grid { padding: 4px 12px 6px; }
 .strip-lead .icon-tile { min-width: 32px; min-height: 32px; border-radius: 8px; }
-/* Programas: the programs' icons and covers are 40 px, Sons do sistema's
-   tile with them. */
-.strip-lead .icon-tile.large { min-width: 40px; min-height: 40px; border-radius: 10px; }
-.strip-lead image.cover { border-radius: 6px; }
-.strip-media { margin-bottom: 2px; }
 .strip-tag { font-size: 0.82em; font-weight: 700; color: @accent_color; }
 button.tool { min-height: 30px; padding: 0 8px; font-weight: 700; }
 button.tool:checked, button.tool.playing { background-color: alpha(@accent_bg_color, 0.15); color: @accent_color; }
@@ -104,7 +98,6 @@ button.mute { min-width: 30px; min-height: 30px; padding: 0; }
 .channels { margin: 4px 0; }
 .channels .channel-name { min-width: 120px; font-size: 0.91em; }
 .strip-below { margin: 2px 0 4px; font-weight: 700; }
-.strip-below .voice-route { font-weight: normal; }
 /* What ⌄ opens: a shade darker, the rows starting at the name's edge. */
 list.strip-details { background-color: alpha(currentColor, 0.03); border-top: 1px solid alpha(currentColor, 0.08); }
 list.strip-details > row { padding-left: 78px; background: none; }
@@ -113,14 +106,7 @@ list.strip-details .formats, list.strip-details .channels-section { padding: 10p
 .card-row { padding: 6px 12px; min-height: 38px; }
 .card-extra { padding: 4px 0 4px 56px; }
 .card-extra button.link { padding: 0; }
-/* Voz on is filled: the filter's effect cannot be seen, so the button
-   carries it. A program sent away from the device in use is tinted. */
-button.tool.voice:checked { background-color: @accent_bg_color; color: @accent_fg_color; }
-menubutton.route > button { min-height: 30px; padding: 0 8px; font-weight: 700; }
-menubutton.route.pinned > button { color: @accent_color; }
-list.mixer > label.placeholder, list.mixer > row > label.placeholder { padding: 14px 12px; }
-.voice-header { margin: 0 2px; }
-.voice-filter { padding: 10px 12px; }
+list.mixer > label.placeholder { padding: 14px 12px; }
 /* Placas a conferir: the card, why it gives no sound, and Usar under it. */
 .notice-row { padding: 12px; }
 .notice-link { margin-top: 6px; padding: 0; }
@@ -198,6 +184,28 @@ analyzer > .good { color: var(--success-bg-color); }
 analyzer > .mid { color: var(--warning-bg-color); }
 analyzer > .high { color: var(--error-bg-color); }
 analyzer > .peak { color: alpha(currentColor, 0.85); }
+
+/* Programas (programs.rs): a card per program, the same card as the other
+   pages' in a row's height. "→ TV", for a program sent away from the output
+   in use, takes the accent; the cover has the corners of an icon; a
+   recording's dot and word are the one red of the page. */
+.program-section { margin: 0 4px -6px; }
+.program-card { border-radius: 18px; padding: 12px 14px; }
+.program-card image.cover { border-radius: 6px; }
+menubutton.route > button { min-height: 30px; padding: 0 8px; font-weight: 700; }
+menubutton.route.pinned > button { color: var(--accent-color); }
+button.media-play { min-width: 44px; min-height: 44px; }
+.recording-dot {
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: 5px;
+  margin: 4px;
+  background-color: var(--error-bg-color);
+  box-shadow: 0 0 0 4px alpha(var(--error-bg-color), 0.2);
+}
+.recording-word { font-weight: 700; color: var(--error-color); }
+.program-empty { border-radius: 18px; padding: 48px 32px; }
+.program-empty .icon-tile { min-width: 64px; min-height: 64px; border-radius: 18px; }
 
 /* Trocar's list: the outputs, then the check boxes of several places. */
 popover.device-picker > contents { min-width: 340px; padding: 6px; }

@@ -1,11 +1,10 @@
 //! The mixer strip: the one row every volume of the app is drawn with.
 //!
-//! Line 1 names what it is, its state and its tools; under it, when the page
-//! gives one, what it plays; then mute, the volume with the sound arriving
-//! drawn inside it, and the typed percentage. Under them, when they apply:
-//! what the level means in words, for a microphone, the note above 100 %,
-//! one line per channel, and what the page adds (a prompt, the device's
-//! further settings).
+//! Line 1 names what it is, its state and its tools; then mute, the volume
+//! with the sound arriving drawn inside it, and the typed percentage. Under
+//! them, when they apply: what the level means in words, for a microphone,
+//! the note above 100 %, one line per channel, and what the page adds (a
+//! prompt, the device's further settings).
 use crate::controls::{self, Unit};
 use crate::tr;
 use bigsound_audio::{channel_abbreviation, Volume};
@@ -87,7 +86,7 @@ pub fn channel_name(position: u32, stereo: bool, index: usize) -> String {
 
 /// Whether `positions` is plain stereo, where the channels read as left and
 /// right rather than front left and front right.
-fn stereo(positions: &[u32]) -> bool {
+pub(crate) fn stereo(positions: &[u32]) -> bool {
     positions
         .iter()
         .map(|position| channel_abbreviation(*position))
@@ -194,16 +193,6 @@ pub fn tool(icon: &str, word: &str, word_first: bool) -> (gtk::ToggleButton, gtk
     (button, label)
 }
 
-/// What a strip plays, under its name: hidden until the page gives it.
-fn media_line() -> gtk::Label {
-    gtk::Label::builder()
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .visible(false)
-        .css_classes(["dim-label", "strip-media"])
-        .build()
-}
-
 /// The line a page adds under the strip, such as "Parece um fone?": hidden
 /// until the page fills it.
 fn page_line() -> gtk::Box {
@@ -246,18 +235,18 @@ fn together_note() -> gtk::Label {
 /// How the channels' own volumes are named, by their count: each side of a
 /// stereo device, each speaker of a surround output, each channel of
 /// anything else.
-struct PerChannel {
-    title: String,
+pub(crate) struct PerChannel {
+    pub(crate) title: String,
     /// The tool's word.
     word: String,
     /// The switch's or the tool's accessible name, with `{name}`.
-    of: String,
+    pub(crate) of: String,
     /// What shows in place of the volume.
     note: String,
 }
 
 /// The names of `count` channels' own volumes; `speakers` for an output.
-fn per_channel(count: usize, speakers: bool) -> PerChannel {
+pub(crate) fn per_channel(count: usize, speakers: bool) -> PerChannel {
     if count == 2 {
         PerChannel {
             title: tr("Volume of each side"),
@@ -328,8 +317,6 @@ pub struct Strip {
     /// The name without the detail, as `name` holds both.
     name_text: RefCell<String>,
     head: gtk::Box,
-    /// What it plays, on a line of its own under the name.
-    media: gtk::Label,
     pub tag: gtk::Label,
     pub tools: gtk::Box,
     /// Whether each channel has its own volume: a tool of the first line,
@@ -399,7 +386,6 @@ impl Strip {
                 .build(),
             name_text: RefCell::default(),
             head: gtk::Box::builder().spacing(6).build(),
-            media: media_line(),
             tag: in_use_tag(),
             tools: gtk::Box::builder()
                 .spacing(2)
@@ -449,8 +435,8 @@ impl Strip {
         strip
     }
 
-    /// Lay the parts out: the lead beside the name line, the media line and
-    /// the volume line, then the hint, the channels, the note above 100 %, the page's
+    /// Lay the parts out: the lead beside the name line and the volume
+    /// line, then the hint, the channels, the note above 100 %, the page's
     /// line, and the details under them all.
     fn assemble(&self) {
         self.tools.append(&self.split);
@@ -467,16 +453,15 @@ impl Strip {
             .column_spacing(12)
             .css_classes(["strip-grid"])
             .build();
-        grid.attach(&self.lead, 0, 0, 1, 3);
+        grid.attach(&self.lead, 0, 0, 1, 2);
         grid.attach(&self.head, 1, 0, 1, 1);
-        grid.attach(&self.media, 1, 1, 1, 1);
-        grid.attach(&line, 1, 2, 1, 1);
-        grid.attach(&self.main.hint, 1, 3, 1, 1);
-        grid.attach(&self.level_word, 1, 4, 1, 1);
-        grid.attach(&self.channels, 1, 5, 1, 1);
-        grid.attach(&self.over, 1, 6, 1, 1);
-        grid.attach(&self.below, 1, 7, 1, 1);
-        grid.attach(&self.after, 1, 8, 1, 1);
+        grid.attach(&line, 1, 1, 1, 1);
+        grid.attach(&self.main.hint, 1, 2, 1, 1);
+        grid.attach(&self.level_word, 1, 3, 1, 1);
+        grid.attach(&self.channels, 1, 4, 1, 1);
+        grid.attach(&self.over, 1, 5, 1, 1);
+        grid.attach(&self.below, 1, 6, 1, 1);
+        grid.attach(&self.after, 1, 7, 1, 1);
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["strip"])
@@ -560,26 +545,6 @@ impl Strip {
         self.main
             .name(&tr("Volume of {name}").replace("{name}", label));
         self.name_lines();
-    }
-
-    /// What the strip plays, `text`, on its own line under the name, cut at
-    /// the end with the whole of it in its tooltip and in the row's
-    /// accessible description; no line for the empty text.
-    pub fn media(&self, text: &str) {
-        if self.media.text() == text {
-            return;
-        }
-        self.media.set_text(text);
-        self.media.set_visible(!text.is_empty());
-        if text.is_empty() {
-            self.media.set_tooltip_text(None);
-            self.row
-                .reset_property(gtk::AccessibleProperty::Description);
-        } else {
-            self.media.set_tooltip_text(Some(text));
-            self.row
-                .update_property(&[gtk::accessible::Property::Description(text)]);
-        }
     }
 
     pub fn name(&self) -> String {
