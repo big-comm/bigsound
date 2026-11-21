@@ -270,11 +270,9 @@ impl Speak {
             .as_ref()
             .and_then(|(_, name, _)| MicrophoneChain::of(&state, name));
         self.writer.chain.replace(chain.clone());
-        self.cleaning.microphone.replace(
-            in_use
-                .as_ref()
-                .map(|(node, name, _)| (*node, name.clone())),
-        );
+        self.cleaning
+            .microphone
+            .replace(in_use.as_ref().map(|(node, name, _)| (*node, name.clone())));
         let told = in_use
             .as_ref()
             .and_then(|(_, name, _)| Capturing::of(&state.microphones, name))
@@ -286,8 +284,11 @@ impl Speak {
         let fresh = *self.shown.borrow() != read;
         self.shown.replace(read);
         self.writer.updating.set(true);
-        self.cleaning
-            .show(&state, (chain.as_ref(), fresh), (device.as_deref(), fallback));
+        self.cleaning.show(
+            &state,
+            (chain.as_ref(), fresh),
+            (device.as_deref(), fallback),
+        );
         self.voice.show(chain.as_ref(), fresh);
         self.more
             .show(&state, (chain.as_ref(), fresh), device.as_deref());

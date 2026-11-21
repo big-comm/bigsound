@@ -370,9 +370,8 @@ pub struct VoicePrint {
 /// [`Error::Failed`] when the command line fails or prints no such answer.
 pub fn voice_print() -> Result<VoicePrint, Error> {
     let printed = run(&["voice-print", "show"], VOICE_PRINT_TIMEOUT)?;
-    serde_json::from_slice(&printed).map_err(|e| {
-        Error::Failed(format!("{} voice-print show: {e}", tool::MICROPHONE_CLI))
-    })
+    serde_json::from_slice(&printed)
+        .map_err(|e| Error::Failed(format!("{} voice-print show: {e}", tool::MICROPHONE_CLI)))
 }
 
 /// Forget the recorded voice; every chain on [`VOXLOCK`] chooses `dfn3`

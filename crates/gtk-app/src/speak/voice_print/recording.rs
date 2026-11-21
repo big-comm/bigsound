@@ -219,7 +219,9 @@ fn saved_page() -> (gtk::Box, gtk::Button, gtk::Button) {
     body.append(&calibration::big_icon("object-select-symbolic", "success"));
     body.append(&centered(&tr("Your voice was recorded"), &["title-2"]));
     body.append(&centered(
-        &tr("From now on, only your voice gets through. The recording stays on this computer only."),
+        &tr(
+            "From now on, only your voice gets through. The recording stays on this computer only.",
+        ),
         &["dim-label"],
     ));
     let use_it = pill(&tr("Use"), &["suggested-action"]);
@@ -497,7 +499,10 @@ mod tests {
         assert_eq!(lines.push(b"{\"step\":"), Some(vec![]));
         assert_eq!(
             lines.push(b"\"preparing\"}\n{\"a\":1}\n{"),
-            Some(vec![b"{\"step\":\"preparing\"}\n".to_vec(), b"{\"a\":1}\n".to_vec()])
+            Some(vec![
+                b"{\"step\":\"preparing\"}\n".to_vec(),
+                b"{\"a\":1}\n".to_vec()
+            ])
         );
         let long = vec![b'x'; LINE_LIMIT + 1];
         assert_eq!(Lines::default().push(&long), None);

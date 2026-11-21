@@ -10,13 +10,13 @@ use crate::client::{drag_chain, send, Client, Command};
 use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
 use crate::speak::voice_print;
 use crate::tr;
+use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
     ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DENOISER,
     EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, VOXLOCK,
 };
 use bigsound_core::state::State;
-use bigsound_audio::GlobalId;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;

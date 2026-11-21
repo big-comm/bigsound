@@ -5,12 +5,12 @@
 mod recording;
 
 use crate::tr;
-use bigsound_audio::GlobalId;
 use big_gtk_kit::alert::Alert;
+use bigsound_audio::GlobalId;
 use bigsound_core::microphone_chains::{self, VoicePrint};
+use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use gtk::{gio, glib};
 pub(crate) use recording::level;
 use std::rc::Rc;
 
@@ -105,7 +105,9 @@ pub(crate) fn delete(opener: &impl IsA<gtk::Widget>, done: impl Fn() + 'static) 
     let alert = Alert::new(
         Some(opener),
         Some(&tr("Delete your voice?")),
-        Some(&tr("BigSound goes back to Light. To use Only my voice again, record your voice once more.")),
+        Some(&tr(
+            "BigSound goes back to Light. To use Only my voice again, record your voice once more.",
+        )),
     );
     alert.add_response("cancel", &tr("Cancel"));
     alert.add_response("delete", &gettextrs::pgettext("voice print", "Delete"));
