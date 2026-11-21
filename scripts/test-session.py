@@ -1066,9 +1066,11 @@ def check_faults_and_doctor(s):
     # The private server's version, as the header names it.
     pipewire = s.run('pipewire', '--version').split()[-1]
     assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
+    # VoxLock's plugin comes from an optional package: it counts only where installed.
+    plugins = 10 + Path('/usr/lib/ladspa/libvoxlock.so').exists()
     for line in (f', PipeWire {pipewire}, WirePlumber ',
                  '\nsystem   ',
-                 'ok       plugins: 10 load and describe their labels',
+                 f'ok       plugins: {plugins} load and describe their labels',
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',

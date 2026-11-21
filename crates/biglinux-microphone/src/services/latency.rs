@@ -61,6 +61,10 @@ fn model_delay(model: NoiseModel) -> (f64, &'static str) {
             2880.0,
             "native DPDFNet-2 48 kHz HR plugin, 2880 samples declared and measured at 48 kHz; live build not verified",
         ),
+        NoiseModel::Voxlock => (
+            1725.0,
+            "native VoxLock plugin, 1725 samples declared on its latency port at 48 kHz; live build not verified",
+        ),
     }
 }
 
@@ -267,7 +271,8 @@ fn build_report(
         push_model_stages(
             &mut stages,
             model,
-            effective.noise_reduction.voice_gate_for(model),
+            // VoxLock's gate listens to the microphone ahead of its own delay.
+            model != NoiseModel::Voxlock && effective.noise_reduction.voice_gate_for(model),
         );
     }
     Report {

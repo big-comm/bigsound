@@ -14,6 +14,7 @@
 //! | `show`         | Print the settings every microphone follows in the words `set` takes |
 //! | `render`       | Print the entry every microphone would play with settings changed |
 //! | `microphone`   | Show, render, set or reset one microphone's own chain |
+//! | `voice-print`  | VoxLock's recorded voice and whether VoxLock can run here |
 //! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
 
 // allow-noisy-log: what each command prints on stdout is its interface.
@@ -27,11 +28,13 @@ use biglinux_microphone::pipeline;
 use biglinux_microphone::services::pipewire::{
     AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
 };
-use biglinux_microphone::services::{listen_back, mirror};
+use biglinux_microphone::services::{listen_back, mirror, voice_print};
 
 #[path = "cli/keys.rs"]
 mod keys;
 use keys::{Key, named_pairs, set_key};
+#[path = "cli/voice_print.rs"]
+mod voice_print_words;
 
 /// Subcommand parsed from `argv[1]`. Keeping the dispatch in an enum
 /// (rather than a 16-arm string match) lets `clippy::match_same_arms`
@@ -56,6 +59,7 @@ enum Cmd {
     Show,
     Render,
     Microphone,
+    VoicePrint,
     Status,
     Doctor,
     Repair,
@@ -85,6 +89,7 @@ impl Cmd {
             "show" => Self::Show,
             "render" => Self::Render,
             "microphone" => Self::Microphone,
+            "voice-print" => Self::VoicePrint,
             "status" => Self::Status,
             "doctor" => Self::Doctor,
             "models" => Self::Models,
@@ -118,6 +123,10 @@ impl Cmd {
             Self::Show => show_shared(),
             Self::Render => render_shared(&args.collect::<Vec<_>>()),
             Self::Microphone => microphone(args.next(), args.collect()),
+            Self::VoicePrint => {
+                let verb = args.next();
+                voice_print_words::voice_print(verb.as_deref(), &args.collect::<Vec<_>>())
+            }
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
             Self::Repair => repair(),
@@ -290,11 +299,38 @@ COMMANDS:
                     mic-eq-bands, as set takes them
     microphone reset <key>
                     The microphone follows these settings again
+    voice-print show
+                    Print, as one JSON object, whether model voxlock can be
+                    chosen here: installed (the voxlock-native package),
+                    realtime with cpu_seconds_per_minute, the CPU seconds one
+                    thread takes per minute of audio, against realtime_limit,
+                    and voice (one is recorded). The first call after the
+                    package is installed or updated measures for a few
+                    seconds; error says why a measurement did not run
+    voice-print record <microphone>
+                    Record the voice VoxLock keeps from the microphone whose
+                    node.name is <microphone>, without its filters, until it
+                    holds 6 s of voice or 20 s passed, and save it for the
+                    owner alone. Prints one JSON line per step: preparing,
+                    listening (voice_seconds of wanted_seconds,
+                    elapsed_seconds of limit_seconds, too_quiet) twice a
+                    second, then saved or failed with its cause. Under 3 s
+                    of voice fails as voice-too-short (exit code 13);
+                    SIGTERM or standard input closing cancels (14). Either
+                    way the voice is as it was
+    voice-print delete
+                    Remove the recorded voice; the chains that chose
+                    voxlock, the shared one and each microphone's own,
+                    choose dfn3 first
     set <key> <value> [<key> <value>]...
                     Set named settings and apply, all or none. On/off keys: mic,
                     denoiser, output-voices, equalizer. echo
                     takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
-                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
+                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3, dpdfnet or voxlock (VoxLock, which keeps the one
+                    voice recorded for it and ignores mic-intensity; refused with exit
+                    code 10 without the voxlock-native package, 11 on a computer
+                    that does not run it in real time, 12 before a voice is
+                    recorded, see voice-print). voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: compressor, deesser, mic-equalizer.
@@ -349,8 +385,14 @@ fn reported(code: ExitCode, publish: Result<(), bigsound_core::Error>) -> ExitCo
 }
 
 fn exit_with_error(message: &str) -> ExitCode {
+    exit_with(1, message)
+}
+
+/// `message` on the error line and exit code `code`, for a cause a caller
+/// tells apart from the other failures, which exit with 1.
+fn exit_with(code: u8, message: &str) -> ExitCode {
     eprintln!("error: {message}");
-    ExitCode::FAILURE
+    ExitCode::from(code)
 }
 
 /// How long `autostart`, which its unit runs as WirePlumber starts, waits
@@ -770,7 +812,10 @@ fn render_shared(pairs: &[String]) -> ExitCode {
             return code;
         }
     }
-    println!("{}", pipeline::capture::every_microphone(&settings));
+    println!(
+        "{}",
+        pipeline::capture::every_microphone(&settings, voice_print::missing())
+    );
     ExitCode::SUCCESS
 }
 
@@ -804,7 +849,10 @@ fn microphone(verb: Option<String>, args: Vec<String>) -> ExitCode {
                 mirror::change_chain(key, change)
             } else {
                 mirror::changed_settings(key, change).map(|(settings, _)| {
-                    println!("{}", pipeline::capture::every_microphone(&settings));
+                    println!(
+                        "{}",
+                        pipeline::capture::every_microphone(&settings, voice_print::missing())
+                    );
                 })
             }
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-//! The two native denoisers the microphone and output chains can run.
+//! The native denoisers the microphone and output chains can run, and
+//! VoxLock, which keeps one recorded voice and only a microphone runs.
 
 use std::path::Path;
 
@@ -28,12 +29,16 @@ pub enum NoiseModel {
     Dfn3 = 11,
     /// DPDFNet-2 48 kHz HR (W8A16): the heaviest; keeps its own quiet floor.
     Dpdfnet = 13,
+    /// VoxLock: keeps the voice recorded in the voice file and removes other
+    /// voices with the noise. A microphone's model only, from an optional package.
+    Voxlock = 14,
 }
 
 impl From<u8> for NoiseModel {
     fn from(value: u8) -> Self {
         match value {
             13 => Self::Dpdfnet,
+            14 => Self::Voxlock,
             _ => Self::Dfn3,
         }
     }
@@ -46,6 +51,7 @@ impl From<NoiseModel> for u8 {
 }
 
 impl NoiseModel {
+    /// The denoisers, which the microphones and the Voz filter both run.
     pub const ALL: [Self; 2] = [Self::Dfn3, Self::Dpdfnet];
 
     /// Whether the plugin is DeepFilterNet3, which has the SNR gate, silence
@@ -61,19 +67,24 @@ impl NoiseModel {
         match self {
             Self::Dfn3 => "dfn3",
             Self::Dpdfnet => "dpdfnet",
+            Self::Voxlock => "voxlock",
         }
     }
 
+    /// The model `word` names, VoxLock included.
     #[must_use]
     pub fn parse(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|model| model.word() == word)
+        Self::ALL
+            .into_iter()
+            .chain([Self::Voxlock])
+            .find(|model| model.word() == word)
     }
 
     /// Audio port names of the plugin.
     #[must_use]
     pub fn attenuation_ports(self) -> (&'static str, &'static str) {
         match self {
-            Self::Dpdfnet => ("Input", "Output"),
+            Self::Dpdfnet | Self::Voxlock => ("Input", "Output"),
             Self::Dfn3 => ("Audio In", "Audio Out"),
         }
     }
@@ -84,6 +95,7 @@ impl NoiseModel {
     /// leave a fifth on DPDFNet. Full strength is the model's cap: 30 dB for
     /// DFN3, 48 dB for DPDFNet. Past it the model only erases the soft
     /// parts of words it takes for noise; the voice gate mutes pauses.
+    /// VoxLock has no such cap: 0 at any strength.
     #[must_use]
     pub fn attenuation_db(self, strength: f32) -> f64 {
         let strength = if strength.is_nan() {
@@ -94,6 +106,7 @@ impl NoiseModel {
         let full_db = match self {
             Self::Dfn3 => 30.0,
             Self::Dpdfnet => 48.0,
+            Self::Voxlock => 0.0,
         };
         let full_loudness = 2.0_f64.powf(-full_db / 10.0);
         let loudness = 1.0 - f64::from(strength) * (1.0 - full_loudness);
@@ -112,6 +125,7 @@ impl NoiseModel {
                 "/usr/lib/ladspa/libdpdfnet_native.so",
                 "dpdfnet_native_48hr",
             ),
+            Self::Voxlock => ("/usr/lib/ladspa/libvoxlock.so", "voxlock_native_raw"),
         }
     }
 
@@ -140,5 +154,19 @@ mod tests {
                 NoiseModel::Dfn3
             );
         }
+    }
+
+    /// VoxLock is 14 in the settings and `voxlock` on the command line, and
+    /// no denoiser of [`NoiseModel::ALL`], which the Voz filter chooses from.
+    #[test]
+    fn voxlock_round_trips_outside_all() {
+        let json = serde_json::to_string(&NoiseModel::Voxlock).unwrap();
+        assert_eq!(json, "14");
+        assert_eq!(
+            serde_json::from_str::<NoiseModel>(&json).unwrap(),
+            NoiseModel::Voxlock
+        );
+        assert_eq!(NoiseModel::parse("voxlock"), Some(NoiseModel::Voxlock));
+        assert!(!NoiseModel::ALL.contains(&NoiseModel::Voxlock));
     }
 }

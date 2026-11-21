@@ -35,6 +35,7 @@ depends=(
     'gtcrn-aec-native'
 )
 optdepends=(
+    'voxlock-native: microphone model that keeps only the recorded voice of its owner'
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
     'inotify-tools: instant Plasma applet sync with the microphone window'
     'plasma-workspace: Plasma 6 system tray applet'
