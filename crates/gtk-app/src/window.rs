@@ -521,7 +521,8 @@ fn new_window(
         .title("BigSound")
         .icon_name(APP_ID)
         .default_width(1000)
-        .default_height(720)
+        // A 1280x720 screen, the smallest supported, keeps room for a panel.
+        .default_height(640)
         .width_request(770)
         .height_request(400)
         .build();

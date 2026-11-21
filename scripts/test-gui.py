@@ -2862,7 +2862,8 @@ def check_captures(gui, captures, app, work):
         data = path.read_bytes()
         assert data[:8] == b'\x89PNG\r\n\x1a\n', path
         width, height = struct.unpack('>II', data[16:24])
-        assert width >= 1200 and height >= 1000, (path, width, height)
+        # The smallest screen BigSound supports is 1280x720.
+        assert width >= 1280 and height >= 720, (path, width, height)
         digests.append(hashlib.sha256(data).hexdigest())
     assert len(set(digests)) == len(digests), 'Pages and profiles must look different'
     assert gui.cli('profile', 'active') == 'BigSound'

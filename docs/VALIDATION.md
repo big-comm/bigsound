@@ -455,8 +455,10 @@ The maintainers start that session with `gui-run`, a wrapper from their own
 tooling that BigSound does not ship. It starts a headless compositor, a
 private `dbus-daemon` with an AT-SPI bus, and sets both variables. With
 another headless compositor, start the same buses and export
-`GUI_SESSION_RUNTIME` yourself; only the `gui-run` setup is tested. Inside the
-session, at scale 2 and 2400x1600 pixels:
+`GUI_SESSION_RUNTIME` yourself; only the `gui-run` setup is tested. The suite
+runs at 1280x720 pixels and scale 1, the smallest screen BigSound supports, so
+every journey also proves the window fits it; the README screenshots come from
+a run at scale 2 and 2400x1600. Inside the session:
 
 ```bash
 cargo build --release --workspace --locked
