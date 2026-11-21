@@ -3,12 +3,24 @@
 Quando o som não parece processado, ou a janela não mostra os controles,
 estes passos dizem onde está o problema.
 
+## O serviço de som parou
+
+Se o PipeWire, que leva o som dos programas até as caixas e os fones, não
+está rodando, o Início diz **O serviço de som parou**, os cartões ficam
+apagados com "Sem serviço de som" e as outras páginas mostram "—" na
+lista. **Reiniciar o serviço de som** reinicia o PipeWire, o
+pipewire-pulse e o WirePlumber pelo systemd do seu usuário, como
+`systemctl --user restart pipewire.service pipewire-pulse.service
+wireplumber.service`; enquanto isso o botão diz **Reiniciando o serviço de
+som…**, e uma falha aparece com a palavra do systemd. Quando o PipeWire
+volta, pelo botão ou sozinho, a janela volta junto, sem precisar abrir de
+novo.
+
 ## A janela não lê as configurações
 
-Se a janela não consegue ler as configurações do BigSound ou o servidor de
-som, ela mostra **Não deu para ler as configurações do BigSound** no lugar
-dos controles, com o motivo e o botão **Tentar de novo**. Os controles
-voltam sozinhos quando o servidor de som volta.
+Se a janela não consegue ler as configurações do BigSound, ela mostra
+**Não deu para ler as configurações do BigSound** no lugar dos controles,
+com o motivo e o botão **Tentar de novo**.
 
 ## Não sai som
 
@@ -191,7 +203,7 @@ palavras de quem os sente, um aberto por vez:
 | Um programa está sem som | **Ver o programa em Programas** |
 | O fone Bluetooth soa mal | **Ver o modo do fone em Dispositivos** |
 | A TV ou o monitor (HDMI) não aparece | **Ver o modo da placa em Dispositivos** |
-| O som parou depois de suspender o computador | **Reiniciar o serviço de som**, que reinicia o WirePlumber: os programas param de tocar por um instante |
+| O som parou depois de suspender o computador | **Reiniciar o serviço de som**, que reinicia o PipeWire, o pipewire-pulse e o WirePlumber: os programas param de tocar por um instante |
 | O som sai no lugar errado | a explicação e o caminho para Programas |
 | O volume está baixo mesmo em 100 % | a explicação e o caminho para o volume em Ouvir |
 

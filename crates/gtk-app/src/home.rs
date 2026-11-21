@@ -28,8 +28,16 @@ use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+
+/// What the header's button does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Repair {
+    /// Restart PipeWire, pipewire-pulse and WirePlumber.
+    Restart,
+    Fix(Fix),
+}
 
 /// How the sound is, the first of these that holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,11 +81,11 @@ impl Situation {
     }
 
     /// What repairs it from the header, with the button's label.
-    fn repair(&self) -> Option<(Fix, String)> {
-        let restart = || (Fix::RestartWirePlumber, tr("Restart the sound service"));
+    fn repair(&self) -> Option<(Repair, String)> {
+        let restart = || (Repair::Restart, tr("Restart the sound service"));
         match self {
             Situation::ServiceStopped | Situation::Fault(Fault::NotLoaded) => Some(restart()),
-            Situation::Fault(fault) => Some((fault.fix(), fault.fix().label())),
+            Situation::Fault(fault) => Some((Repair::Fix(fault.fix()), fault.fix().label())),
             _ => None,
         }
     }
@@ -233,7 +241,9 @@ impl Header {
         }
     }
 
-    fn show(&self, situation: &Situation, phrase: &str, meaning: &str) {
+    /// Say `situation` in `phrase` and `meaning`; while `restarting` the
+    /// sound service, its button says so and waits.
+    fn show(&self, situation: &Situation, (phrase, meaning): (&str, &str), restarting: bool) {
         for tone in ["tone-checking", "tone-good", "tone-warning", "tone-error"] {
             set_class(&self.root, tone, situation.tone() == tone);
         }
@@ -250,10 +260,17 @@ impl Header {
         self.meaning.set_visible(!meaning.is_empty());
         let repair = situation.repair();
         self.repair.set_visible(repair.is_some());
-        if let Some((_, label)) = repair {
+        if let Some((repair, label)) = repair {
+            let waiting = restarting && repair == Repair::Restart;
+            let label = if waiting {
+                tr("Restarting the sound service…")
+            } else {
+                label
+            };
             if let Some(content) = self.repair.child().and_downcast::<adw::ButtonContent>() {
                 content.set_label(&label);
             }
+            self.repair.set_sensitive(!waiting);
         }
         self.root.update_property(&[
             gtk::accessible::Property::Label(phrase),
@@ -273,6 +290,8 @@ pub struct Home {
     /// The fix of a silence, in place of the sound test.
     fix: gtk::Button,
     listen: Rc<ListenBack>,
+    /// "Reiniciar o serviço de som" runs.
+    restarting: Cell<bool>,
     situation: RefCell<Situation>,
     said: RefCell<Option<Said>>,
     /// The nodes the window meters while Início shows.
@@ -323,6 +342,7 @@ impl Home {
             hearing,
             fix,
             listen,
+            restarting: Cell::new(false),
             situation: RefCell::new(Situation::Checking),
             said: RefCell::default(),
             metered: RefCell::default(),
@@ -388,23 +408,41 @@ impl Home {
 
     /// The header's action: restart the sound service, or the fault's fix;
     /// a failure shows over `button`.
-    fn repair(&self, button: &gtk::Button) {
-        let (Some((fix, _)), Some(client)) =
+    fn repair(self: &Rc<Self>, button: &gtk::Button) {
+        let (Some((repair, _)), Some(client)) =
             (self.situation.borrow().repair(), self.client.upgrade())
         else {
             return;
         };
         let enabled = self.state.borrow().enabled;
-        let button = button.clone();
+        let (button, home) = (button.clone(), Rc::downgrade(self));
+        if repair == Repair::Restart {
+            self.restarting.set(true);
+            self.show_again();
+        }
         glib::spawn_future_local(async move {
-            if let Err(error) = fix.apply(&client, enabled).await {
-                crate::show_error(
-                    &button,
-                    &tr("Could not apply the change"),
-                    &crate::cause(&error),
-                );
+            let (title, done) = match repair {
+                Repair::Restart => (
+                    tr("Could not restart the sound service"),
+                    client.restart_sound_service().await,
+                ),
+                Repair::Fix(fix) => (tr("Could not apply the change"), fix.apply(&client, enabled).await),
+            };
+            if let Some(home) = home.upgrade().filter(|_| repair == Repair::Restart) {
+                home.restarting.set(false);
+                home.show_again();
+            }
+            if let Err(error) = done {
+                crate::show_error(&button, &title, &crate::cause(&error));
             }
         });
+    }
+
+    /// Show the last reading again.
+    fn show_again(&self) {
+        if let Some(audio) = self.audio.upgrade() {
+            self.show(audio.graph().as_ref());
+        }
     }
 
     /// A reading of the graph, or that PipeWire is away.
@@ -447,7 +485,8 @@ impl Home {
             self.hearing.reset();
         }
         let (phrase, meaning) = self.words(&situation, said.as_ref(), graph);
-        self.header.show(&situation, &phrase, &meaning);
+        self.header
+            .show(&situation, (&phrase, &meaning), self.restarting.get());
         self.show_cards(&situation, said.as_ref());
         self.situation.replace(situation);
         self.said.replace(said);
@@ -783,17 +822,17 @@ mod tests {
 
     #[test]
     fn repairs_by_cause() {
-        let restart = Some(Fix::RestartWirePlumber);
+        let restart = Some(Repair::Restart);
         let fix = |situation: Situation| situation.repair().map(|(fix, _)| fix);
         assert_eq!(fix(Situation::ServiceStopped), restart);
         assert_eq!(fix(Situation::Fault(Fault::NotLoaded)), restart);
         assert_eq!(
             fix(Situation::Fault(Fault::Device("big_loud".into()))),
-            Some(Fix::TryAgain)
+            Some(Repair::Fix(Fix::TryAgain))
         );
         assert_eq!(
             fix(Situation::Fault(Fault::Modules(vec!["bigeq".into()]))),
-            Some(Fix::Reload)
+            Some(Repair::Fix(Fix::Reload))
         );
         assert_eq!(fix(Situation::Good), None);
         assert_eq!(fix(Situation::Checking), None);

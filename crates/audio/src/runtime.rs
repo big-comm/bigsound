@@ -344,6 +344,9 @@ pub enum AudioCommand {
     /// type. Logged and dropped when the connection has no extension, or
     /// while there is no server.
     Extension(Box<dyn std::any::Any + Send>),
+    /// Dial the server now, instead of at the end of the wait between two
+    /// tries, after something started it again. Nothing while connected.
+    Reconnect,
     /// Stop the thread. Sent for you when the connection is dropped.
     Shutdown,
 }
@@ -666,6 +669,12 @@ pub(crate) fn run(
                 building.extend(|extension, connected| extension.shutting_down(connected));
                 stopping.set(true);
                 mainloop.quit();
+            }
+            AudioCommand::Reconnect => {
+                // Ends the wait in `stay_connected`, which dials at once.
+                if building.core.borrow().is_none() {
+                    mainloop.quit();
+                }
             }
             AudioCommand::Extension(own) => building.extension_command(own),
             AudioCommand::Roundtrip => building.roundtrip(),

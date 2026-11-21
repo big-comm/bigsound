@@ -2227,6 +2227,15 @@ msgstr "O PipeWire, que leva o som dos programas até as caixas e os fones, não
 msgid "Restart the sound service"
 msgstr "Reiniciar o serviço de som"
 
+msgid "Restarting the sound service…"
+msgstr "Reiniciando o serviço de som…"
+
+msgid "Could not restart the sound service"
+msgstr "Não deu para reiniciar o serviço de som"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "O systemd não terminou em {seconds} segundos"
+
 msgid "The enhancements were not loaded"
 msgstr "As melhorias não foram carregadas"
 

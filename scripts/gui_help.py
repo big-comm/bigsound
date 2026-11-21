@@ -25,6 +25,7 @@ TROUBLE_TITLE = 'O que está acontecendo?'
 TROUBLE_INTRO = 'Escolha o que você percebe. O que o BigSound detecta sozinho já aparece no Início.'
 REPORT_INTRO = 'Copie e envie a quem está ajudando você. Endereços, nomes e números de série saem antes de copiar.'
 RESTART_FAILED = 'Não deu para reiniciar o WirePlumber'
+SERVICE_RESTART_FAILED = 'Não deu para reiniciar o serviço de som'
 KEEP_AWAKE = 'Não deixar a caixa desligar sozinha'
 HEADROOM = 'Deixar o som mais firme (com um pouco de atraso)'
 ASSISTANT_TITLE = 'Copiar para um assistente de IA'
@@ -211,7 +212,7 @@ def sound_test_and_restart(gui):
     wait_for(tone, 'the tone plays on the speakers')
     open_row('O som parou depois de suspender o computador')
     press('Reiniciar o serviço de som', 'button')
-    answer_alert(RESTART_FAILED, 'Fechar')
+    answer_alert(SERVICE_RESTART_FAILED, 'Fechar')
     return captures
 
 
