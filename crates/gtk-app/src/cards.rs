@@ -13,6 +13,7 @@ use bigsound_audio::{AudioCommand, GlobalId, Graph};
 use card::{has_microphone, Card};
 use gtk::prelude::*;
 use libadwaita as adw;
+use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -200,10 +201,16 @@ impl Cards {
         }
     }
 
-    /// Put the cards in the grid, "Conectar um fone Bluetooth…" last.
+    /// Put the cards in the grid, "Conectar um fone Bluetooth…" last, each
+    /// in a cell as tall as its row: Tab orders the grid's children by
+    /// their middles, which cards of different heights would take out of
+    /// the reading order.
     fn place(&self) {
-        while let Some(child) = self.grid.first_child() {
-            self.grid.remove(&child);
+        while let Some(cell) = self.grid.first_child() {
+            if let Some(cell) = cell.downcast_ref::<adw::Bin>() {
+                cell.set_child(gtk::Widget::NONE);
+            }
+            self.grid.remove(&cell);
         }
         let cards = self.cards.borrow();
         let placed = cards
@@ -213,7 +220,8 @@ impl Cards {
         let columns = self.columns.get();
         let (mut column, mut row) = (0, 0);
         for widget in placed {
-            self.grid.attach(widget, column, row, 1, 1);
+            let cell = adw::Bin::builder().child(widget).build();
+            self.grid.attach(&cell, column, row, 1, 1);
             column += 1;
             if column == columns {
                 (column, row) = (0, row + 1);

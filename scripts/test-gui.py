@@ -308,6 +308,41 @@ def settings_and_input(run, view, shot):
     return [shot('input')]
 
 
+def devices_tab_order():
+    """From the mode of the first card, Tab reaches every control of
+    Dispositivos: the cards in reading order, though their heights differ,
+    a card's mode before what is under it, Conectar um fone Bluetooth…
+    after the cards and Todas as saídas em mono last."""
+    def top_left(node):
+        box = node.get_extents(Atspi.CoordType.WINDOW)
+        return box.y, box.x
+
+    modes = [node for node in accessibles(None, 'toggle button') if node.get_name().startswith('Modo de ')]
+    reading = [node.get_name() for node in sorted(modes, key=top_left)]
+    first = reading[0]
+    with eis_input().Keyboard() as keys:
+        # A list closed with Escape leaves the focus on its button.
+        press(first, 'toggle button')
+        wait_for(lambda: accessible('Desligada (sem som)', 'list item'), 'the list of modes')
+        keys.press('Escape')
+        wait_for(lambda: accessible('Desligada (sem som)', 'list item') is None, 'the list closed')
+        reached = [first] + [name for _, name in focused_controls(keys, 7)]
+    print(f'ok - Tab reached on Dispositivos: {reached}', flush=True)
+
+    def place(control):
+        found = [index for index, name in enumerate(reached) if name.startswith(control)]
+        assert found, (control, reached)
+        return found[0]
+
+    assert [name for name in reached if name.startswith('Modo de ')] == reading, (reading, reached)
+    assert (place('Modo de Fone Bluetooth') < place('Codec de Fone Bluetooth')
+            < place('Ligar o microfone do fone sozinho')), reached
+    assert place('Modo de TV ou monitor') < place('Formatos do dispositivo e teste das caixas'), reached
+    last = max(place('Modo de Áudio interno'), place('Ligar o microfone do fone sozinho'),
+               place('Formatos do dispositivo e teste das caixas'))
+    assert last < place('Conectar um fone Bluetooth…') < place('Todas as saídas em mono'), reached
+
+
 def devices_page(gui):
     """Dispositivos: a card per sound card, counted in the sidebar, each
     named with its model. The headphones' modes read by what they are for
@@ -356,6 +391,7 @@ def devices_page(gui):
              'Só para ouvir chosen from the list')
     # One Bluetooth card: the switch's line names no other.
     assert accessible('Quando um programa pedir. A música perde qualidade enquanto ele grava', 'label')
+    devices_tab_order()
 
     tv = 'TU116 High Definition Audio Controller'
     before = profile(tv)
