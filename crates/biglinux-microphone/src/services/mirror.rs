@@ -65,7 +65,7 @@ fn published(files: &Files, written: &Entries) -> Result<Vec<(String, Option<Str
         written,
         &load_settings()?,
         &chains_of(&files.microphone_chains)?,
-        crate::voice_print::missing(),
+        super::voice_print::missing(),
     ))
 }
 

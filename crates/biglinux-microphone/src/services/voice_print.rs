@@ -4,11 +4,17 @@
 //! (`voxlock-native`), reads `voxlock-native/voice.f32` under the data home,
 //! raw f32 little-endian 16 kHz mono of 3 to 30 s, and, finding none, learns
 //! whoever speaks first: so a microphone plays VoxLock only while both are
-//! there (see [`missing`]).
+//! there (see [`missing`]), and choosing it also asks a CPU that separates
+//! faster than the audio arrives (see [`realtime`]).
 
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+
 use crate::config::NoiseModel;
+use crate::pipeline::capture::Missing;
+
+pub mod realtime;
 
 /// The voice file's sample rate.
 pub const RATE: usize = 16_000;
@@ -36,24 +42,6 @@ pub fn recorded(path: &Path) -> bool {
     })
 }
 
-/// What a microphone that chose VoxLock lacks to play it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Missing {
-    Plugin,
-    Voice,
-}
-
-impl Missing {
-    /// The word its capture entry, and `capturing` after it, tell it by.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Plugin => "voxlock-plugin-missing",
-            Self::Voice => "voxlock-voice-missing",
-        }
-    }
-}
-
 /// What VoxLock lacks on this account now; `None` while its plugin and a
 /// voice are there.
 #[must_use]
@@ -64,5 +52,41 @@ pub fn missing() -> Option<Missing> {
         None
     } else {
         Some(Missing::Voice)
+    }
+}
+
+/// Whether VoxLock can be chosen here, as `voice-print show` prints it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Standing {
+    /// The plugin's file is installed.
+    pub installed: bool,
+    /// This CPU separates in real time; `None` without the plugin.
+    pub realtime: Option<bool>,
+    /// The measured cost (see [`realtime::measured`]); `None` while unmeasured.
+    pub cpu_seconds_per_minute: Option<f64>,
+    /// The most that cost may be for `realtime`.
+    pub realtime_limit: f64,
+    /// A voice is recorded.
+    pub voice: bool,
+    /// Why the cost could not be measured.
+    pub error: Option<String>,
+}
+
+/// [`Standing`] now. The first call after the plugin is installed or
+/// updated runs the measurement, which takes a few seconds.
+#[must_use]
+pub fn standing() -> Standing {
+    let installed = NoiseModel::Voxlock.plugin_available();
+    let measured = installed.then(realtime::measured);
+    let cost = measured
+        .as_ref()
+        .and_then(|cost| cost.as_ref().ok().copied());
+    Standing {
+        installed,
+        realtime: installed.then(|| cost.is_some_and(|cost| cost <= realtime::REALTIME_LIMIT)),
+        cpu_seconds_per_minute: cost,
+        realtime_limit: realtime::REALTIME_LIMIT,
+        voice: voice_file().is_some_and(|path| recorded(&path)),
+        error: measured.and_then(Result::err),
     }
 }

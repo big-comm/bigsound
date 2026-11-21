@@ -23,3 +23,6 @@ pub mod reconcile;
 pub mod latency;
 pub mod preview;
 pub mod profiles;
+
+/// VoxLock's recorded voice and whether VoxLock can run here.
+pub mod voice_print;

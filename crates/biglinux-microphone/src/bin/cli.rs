@@ -14,6 +14,7 @@
 //! | `show`         | Print the settings every microphone follows in the words `set` takes |
 //! | `render`       | Print the entry every microphone would play with settings changed |
 //! | `microphone`   | Show, render, set or reset one microphone's own chain |
+//! | `voice-print`  | VoxLock's recorded voice and whether VoxLock can run here |
 //! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
 
 // allow-noisy-log: what each command prints on stdout is its interface.
@@ -27,12 +28,13 @@ use biglinux_microphone::pipeline;
 use biglinux_microphone::services::pipewire::{
     AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
 };
-use biglinux_microphone::services::{listen_back, mirror};
-use biglinux_microphone::voice_print;
+use biglinux_microphone::services::{listen_back, mirror, voice_print};
 
 #[path = "cli/keys.rs"]
 mod keys;
 use keys::{Key, named_pairs, set_key};
+#[path = "cli/voice_print.rs"]
+mod voice_print_words;
 
 /// Subcommand parsed from `argv[1]`. Keeping the dispatch in an enum
 /// (rather than a 16-arm string match) lets `clippy::match_same_arms`
@@ -57,6 +59,7 @@ enum Cmd {
     Show,
     Render,
     Microphone,
+    VoicePrint,
     Status,
     Doctor,
     Repair,
@@ -86,6 +89,7 @@ impl Cmd {
             "show" => Self::Show,
             "render" => Self::Render,
             "microphone" => Self::Microphone,
+            "voice-print" => Self::VoicePrint,
             "status" => Self::Status,
             "doctor" => Self::Doctor,
             "models" => Self::Models,
@@ -119,6 +123,10 @@ impl Cmd {
             Self::Show => show_shared(),
             Self::Render => render_shared(&args.collect::<Vec<_>>()),
             Self::Microphone => microphone(args.next(), args.collect()),
+            Self::VoicePrint => {
+                let verb = args.next();
+                voice_print_words::voice_print(verb.as_deref(), &args.collect::<Vec<_>>())
+            }
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
             Self::Repair => repair(),
@@ -291,6 +299,14 @@ COMMANDS:
                     mic-eq-bands, as set takes them
     microphone reset <key>
                     The microphone follows these settings again
+    voice-print show
+                    Print, as one JSON object, whether model voxlock can be
+                    chosen here: installed (the voxlock-native package),
+                    realtime with cpu_seconds_per_minute, the CPU seconds one
+                    thread takes per minute of audio, against realtime_limit,
+                    and voice (one is recorded). The first call after the
+                    package is installed or updated measures for a few
+                    seconds; error says why a measurement did not run
     set <key> <value> [<key> <value>]...
                     Set named settings and apply, all or none. On/off keys: mic,
                     denoiser, output-voices, equalizer. echo

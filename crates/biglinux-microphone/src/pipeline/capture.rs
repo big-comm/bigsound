@@ -42,10 +42,28 @@ use crate::config::{
     AppSettings, CompressorConfig, DeEsserConfig, EQ_BANDS_HZ, EchoMode, GainSafety, GateConfig,
     MicrophoneChain, NoiseModel,
 };
-use crate::voice_print::Missing;
 
 /// The graph of BigSound's filters, in an entry's `graph`.
 pub const VOICE_GRAPH: &str = "voice";
+
+/// What a microphone that chose VoxLock lacks to play it (see
+/// [`crate::services::voice_print::missing`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missing {
+    Plugin,
+    Voice,
+}
+
+impl Missing {
+    /// The word its capture entry, and `capturing` after it, tell it by.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Plugin => "voxlock-plugin-missing",
+            Self::Voice => "voxlock-voice-missing",
+        }
+    }
+}
 
 /// One octave between equalizer bands, as the old chain had them.
 const EQ_Q: f64 = 1.41;
