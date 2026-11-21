@@ -5,7 +5,8 @@
  * Bluetooth card's codec), and a null sink or source per profile device,
  * named after the card by device.id and card.profile.device. Writes are kept
  * and read back, so a test sees what the app asked for in pw-dump. No sound
- * reaches any hardware.
+ * reaches any hardware. SIGUSR1 makes the card's last profile unavailable, as
+ * a receiver turned off does, and a second one brings it back.
  *
  *   fake-card internal|hdmi|bluetooth|ports [portless|recording]
  *
@@ -13,6 +14,7 @@
  * which needs PipeWire's context.spa-libs to map audiotestsrc; a
  * null-audio-sink made a source fails to start.
  */
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -134,6 +136,7 @@ struct card {
 	struct level levels[4];
 	uint32_t codec;
 	struct pw_proxy *nodes[2];
+	bool last_unavailable;    /* the last profile cannot be used now */
 	bool portless;            /* the nodes made next have no ports */
 	bool recording;           /* the sources are audiotestsrc nodes */
 };
@@ -164,15 +167,18 @@ static bool in_profile(const struct socket *socket, int profile)
 	return false;
 }
 
-static struct spa_pod *build_profile(struct spa_pod_builder *b, uint32_t id, int index, const struct profile *p)
+static struct spa_pod *build_profile(struct spa_pod_builder *b, struct card *card, uint32_t id, int index)
 {
+	const struct profile *p = &card->kind->profiles[index];
+	bool available = !(card->last_unavailable && index == card->kind->n_profiles - 1);
 	struct spa_pod_frame f[3];
 	spa_pod_builder_push_object(b, &f[0], SPA_TYPE_OBJECT_ParamProfile, id);
 	spa_pod_builder_add(b,
 		SPA_PARAM_PROFILE_index, SPA_POD_Int(index),
 		SPA_PARAM_PROFILE_name, SPA_POD_String(p->name),
 		SPA_PARAM_PROFILE_description, SPA_POD_String(p->description),
-		SPA_PARAM_PROFILE_available, SPA_POD_Id(SPA_PARAM_AVAILABILITY_yes),
+		SPA_PARAM_PROFILE_available,
+		SPA_POD_Id(available ? SPA_PARAM_AVAILABILITY_yes : SPA_PARAM_AVAILABILITY_no),
 		SPA_PARAM_PROFILE_priority, SPA_POD_Int(index == 0 ? 0 : 100 - index), 0);
 	spa_pod_builder_prop(b, SPA_PARAM_PROFILE_classes, 0);
 	spa_pod_builder_push_struct(b, &f[1]);
@@ -270,12 +276,12 @@ static int card_enum_params(void *object, int seq, uint32_t id, uint32_t start, 
 		case SPA_PARAM_EnumProfile:
 			if (index >= (uint32_t)k->n_profiles)
 				return 0;
-			param = build_profile(&b, id, index, &k->profiles[index]);
+			param = build_profile(&b, card, id, index);
 			break;
 		case SPA_PARAM_Profile:
 			if (index > 0)
 				return 0;
-			param = build_profile(&b, id, card->profile, &k->profiles[card->profile]);
+			param = build_profile(&b, card, id, card->profile);
 			break;
 		case SPA_PARAM_EnumRoute:
 			if (index >= (uint32_t)k->n_sockets)
@@ -526,6 +532,13 @@ static void on_bound(void *data, uint32_t global)
 
 static const struct pw_proxy_events PROXY_EVENTS = { PW_VERSION_PROXY_EVENTS, .bound = on_bound };
 
+static void on_availability_signal(void *data, int signal_number SPA_UNUSED)
+{
+	struct card *card = data;
+	card->last_unavailable = !card->last_unavailable;
+	emit_info(card, false, 1u << 0 | 1u << 1);
+}
+
 int main(int argc, char *argv[])
 {
 	static struct card card;
@@ -583,6 +596,7 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 	card.sockets_up = pw_loop_add_timer(pw_main_loop_get_loop(card.loop), on_sockets_up, &card);
+	pw_loop_add_signal(pw_main_loop_get_loop(card.loop), SIGUSR1, on_availability_signal, &card);
 	pw_proxy_add_listener(card.proxy, &card.proxy_listener, &PROXY_EVENTS, &card);
 	pw_main_loop_run(card.loop);
 	return 0;
