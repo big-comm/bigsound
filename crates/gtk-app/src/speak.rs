@@ -186,6 +186,8 @@ pub struct Speak {
     /// move only when they change, so a reading during a drag, before the
     /// files have the new value, leaves them where they are.
     shown: RefCell<Option<(Option<MicrophoneChain>, Option<SharedView>)>>,
+    /// The microphone in use the controls show.
+    shown_in_use: RefCell<InUse>,
     state: RefCell<State>,
     audio: Weak<Audio>,
 }
@@ -231,6 +233,7 @@ impl Speak {
             voice_row,
             writer,
             shown: RefCell::default(),
+            shown_in_use: RefCell::default(),
             state: RefCell::default(),
             audio: weak_audio,
         });
@@ -249,18 +252,20 @@ impl Speak {
         self.state.replace(state.clone());
         self.card.sync(state);
         if let Some(audio) = self.audio.upgrade() {
-            self.show_chain(audio.graph().as_ref());
+            self.show_chain(audio.graph().as_ref(), true);
         }
     }
 
     /// A reading of the graph, or that PipeWire is away.
     pub fn show(&self, graph: Option<&Graph>) {
         self.card.show(graph);
-        self.show_chain(graph);
+        self.show_chain(graph, false);
     }
 
-    /// The controls of the chain the microphone in use plays.
-    fn show_chain(&self, graph: Option<&Graph>) {
+    /// The controls of the chain the microphone in use plays, left alone
+    /// unless that microphone, its settings or `again` (a new state) say
+    /// otherwise: the last state would undo a change still being written.
+    fn show_chain(&self, graph: Option<&Graph>, again: bool) {
         let in_use: InUse = graph.and_then(|graph| {
             let node = graph.default_source()?;
             Some((node.id, node.name.clone(), naming(graph, node).name))
@@ -279,10 +284,15 @@ impl Speak {
             .map(|(_, told)| told);
         self.show_fault(told.and_then(|told| told.fault.as_deref()));
         let fallback = told.and_then(|told| told.fallback.as_deref());
-        let device = in_use.map(|(_, _, device)| device);
+        let device = in_use.as_ref().map(|(_, _, device)| device.clone());
         let read = Some((chain.clone(), state.shared.clone()));
         let fresh = *self.shown.borrow() != read;
+        let moved = *self.shown_in_use.borrow() != in_use;
+        if !(again || fresh || moved) {
+            return;
+        }
         self.shown.replace(read);
+        self.shown_in_use.replace(in_use);
         self.writer.updating.set(true);
         self.cleaning.show(
             &state,
