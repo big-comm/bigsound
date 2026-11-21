@@ -307,6 +307,21 @@ COMMANDS:
                     and voice (one is recorded). The first call after the
                     package is installed or updated measures for a few
                     seconds; error says why a measurement did not run
+    voice-print record <microphone>
+                    Record the voice VoxLock keeps from the microphone whose
+                    node.name is <microphone>, without its filters, until it
+                    holds 6 s of voice or 20 s passed, and save it for the
+                    owner alone. Prints one JSON line per step: preparing,
+                    listening (voice_seconds of wanted_seconds,
+                    elapsed_seconds of limit_seconds, too_quiet) twice a
+                    second, then saved or failed with its cause. Under 3 s
+                    of voice fails as voice-too-short (exit code 13);
+                    SIGTERM or standard input closing cancels (14). Either
+                    way the voice is as it was
+    voice-print delete
+                    Remove the recorded voice; the chains that chose
+                    voxlock, the shared one and each microphone's own,
+                    choose dfn3 first
     set <key> <value> [<key> <value>]...
                     Set named settings and apply, all or none. On/off keys: mic,
                     denoiser, output-voices, equalizer. echo

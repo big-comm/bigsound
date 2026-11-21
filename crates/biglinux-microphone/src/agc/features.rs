@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 
 use crate::gain_policy::Features;
 
-pub(super) struct FeatureExtractor {
+pub(crate) struct FeatureExtractor {
     noise_floor: Option<f64>,
     // Deliberate calibration may inspect any non-censored signal. The daemon
     // retains its conservative existing audibility floor until hardware VAD
@@ -153,7 +153,7 @@ impl FeatureExtractor {
     const FLAT_S: f64 = 2.0;
     const FLAT_TOLERANCE_DB: f64 = 1.0;
 
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             noise_floor: None,
             audibility_floor: Self::SILENCE_DBFS,
@@ -351,7 +351,7 @@ impl FeatureExtractor {
     /// observed of it. An inadmissible frame still teaches the floor, because it
     /// is genuinely part of the room; it simply never counts as somebody
     /// speaking, so it cannot move the gain.
-    pub(super) fn observe(
+    pub(crate) fn observe(
         &mut self,
         measured_peak: f64,
         applied_gain: f64,

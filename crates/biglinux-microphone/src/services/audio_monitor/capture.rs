@@ -65,7 +65,7 @@ fn spec(sample_rate: u32, target: &str, latency_ms: u32) -> BigSubprocessSpec {
         other => other,
     };
     BigSubprocessSpec::builder()
-        .program("/usr/bin/pw-cat")
+        .program(crate::services::PW_CAT)
         .args([
             "--record",
             "-",
@@ -85,7 +85,7 @@ fn spec(sample_rate: u32, target: &str, latency_ms: u32) -> BigSubprocessSpec {
         ])
         .stdout(BigSubprocessOutputMode::Capture)
         .stderr(BigSubprocessOutputMode::Null)
-        .allow_list(["/usr/bin/pw-cat"])
+        .allow_list([crate::services::PW_CAT])
         .build()
 }
 

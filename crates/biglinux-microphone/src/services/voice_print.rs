@@ -11,10 +11,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::config::NoiseModel;
+use crate::config::storage::SettingsLock;
+use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline::capture::Missing;
 
 pub mod realtime;
+pub mod recording;
 
 /// The voice file's sample rate.
 pub const RATE: usize = 16_000;
@@ -53,6 +55,48 @@ pub fn missing() -> Option<Missing> {
     } else {
         Some(Missing::Voice)
     }
+}
+
+/// `settings` without VoxLock as the model every microphone follows; true
+/// when that changed them.
+fn forget_voxlock(settings: &mut AppSettings) -> bool {
+    let chose = settings.noise_reduction.model == NoiseModel::Voxlock;
+    if chose {
+        settings.noise_reduction.model = NoiseModel::Dfn3;
+    }
+    chose
+}
+
+/// Remove the voice file `path`; one that is not there is removed already.
+fn remove_voice(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Forget the voice. First every chain that chose VoxLock chooses DFN3, the
+/// one every microphone follows and each microphone's own, and that is
+/// published; the file goes last, as a graph still on VoxLock without it
+/// would keep whoever speaks next.
+///
+/// # Errors
+///
+/// When the settings cannot be changed or published: the voice is kept.
+/// When the file cannot be removed.
+pub fn delete() -> Result<(), String> {
+    let path = voice_file().ok_or("no data directory holds a voice")?;
+    {
+        // Released before publishing: the settings' lock and BigSound's never nest.
+        let _lock = SettingsLock::acquire().map_err(|e| e.to_string())?;
+        let mut settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
+        if forget_voxlock(&mut settings) {
+            settings.save().map_err(|e| e.to_string())?;
+        }
+    }
+    super::mirror::chains_without_voxlock()
+        .map_err(|e| format!("the voice is kept, as the microphones could not be told: {e}"))?;
+    remove_voice(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Whether VoxLock can be chosen here, as `voice-print show` prints it.
@@ -182,6 +226,28 @@ mod tests {
                 "{standing:?}"
             );
         }
+    }
+
+    /// Deleting the voice moves the shared model off VoxLock and leaves
+    /// any other choice alone; the file goes, and going twice is no error.
+    #[test]
+    fn deleted_voice_leaves_no_voxlock() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.model = NoiseModel::Voxlock;
+        settings.noise_reduction.strength = 0.4;
+        assert!(forget_voxlock(&mut settings));
+        assert_eq!(settings.noise_reduction.model, NoiseModel::Dfn3);
+        assert!((settings.noise_reduction.strength - 0.4).abs() < f32::EPSILON);
+        settings.noise_reduction.model = NoiseModel::Dpdfnet;
+        assert!(!forget_voxlock(&mut settings));
+        assert_eq!(settings.noise_reduction.model, NoiseModel::Dpdfnet);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("voice.f32");
+        std::fs::write(&path, [0_u8; 8]).unwrap();
+        remove_voice(&path).unwrap();
+        assert!(!path.exists());
+        remove_voice(&path).unwrap();
     }
 
     /// A voice is a file of whole samples, 3 to 30 s of them.

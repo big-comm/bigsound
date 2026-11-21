@@ -17,8 +17,8 @@ use bigsound_core::microphone_chains::{Chain, MicrophoneChains};
 use bigsound_core::sound::Sound;
 use bigsound_core::state_files::Files;
 
-use crate::config::{APP_ID, AppSettings, MicrophoneChain};
-use crate::pipeline::capture;
+use crate::config::{APP_ID, AppSettings, MicrophoneChain, NoiseModel};
+use crate::pipeline::capture::{self, Missing};
 
 /// The microphone app on PipeWire.
 pub const IDENTITY: Identity = Identity {
@@ -67,6 +67,68 @@ fn published(files: &Files, written: &Entries) -> Result<Vec<(String, Option<Str
         &chains_of(&files.microphone_chains)?,
         super::voice_print::missing(),
     ))
+}
+
+/// A chain that plays no filter.
+fn unfiltered() -> MicrophoneChain {
+    let mut chain = MicrophoneChain::default();
+    chain.noise_reduction.enabled = false;
+    chain
+}
+
+/// Publish the microphones' keys as [`publish_mirror`] does, for while a
+/// voice is recorded: the microphone whose key is `recorded` plays no
+/// filter, and no microphone plays VoxLock, so that its graphs load anew at
+/// the publish that follows the recording, which is when the plugin reads
+/// the voice.
+///
+/// # Errors
+///
+/// Those of [`publish_mirror`].
+pub fn publish_for_voice_recording(recorded: Option<&str>) -> Result<(), Error> {
+    Sound::connect(IDENTITY)?.change_mirror(|files, written| {
+        let mut chains = chains_of(&files.microphone_chains)?;
+        if let Some(key) = recorded {
+            chains.insert(key.to_owned(), unfiltered());
+        }
+        Ok(capture::capture_writes(
+            written,
+            &load_settings()?,
+            &chains,
+            Some(Missing::Voice),
+        ))
+    })
+}
+
+/// Each chain of `chains` that chose VoxLock chooses DFN3, the rest of it
+/// as it was.
+fn without_voxlock(chains: &mut MicrophoneChains) -> Result<(), Error> {
+    let mut changed = Vec::new();
+    for (key, chain) in chains.iter() {
+        let mut chain = chain_of(key, chain)?;
+        if chain.noise_reduction.model == NoiseModel::Voxlock {
+            chain.noise_reduction.model = NoiseModel::Dfn3;
+            changed.push((key.clone(), chain.to_chain()));
+        }
+    }
+    for (key, chain) in changed {
+        chains.set(&key, chain)?;
+    }
+    Ok(())
+}
+
+/// Every microphone's own chain that chose VoxLock chooses DFN3, and the
+/// microphones' keys are published, under the lock of BigSound's files.
+///
+/// # Errors
+///
+/// Those of [`Sound::connect`] and [`Sound::change_with`]: nothing changed
+/// then.
+pub fn chains_without_voxlock() -> Result<(), Error> {
+    Sound::connect(IDENTITY)?.change_with(
+        |files, _, _| without_voxlock(&mut files.microphone_chains),
+        published,
+    )
 }
 
 fn load_settings() -> Result<AppSettings, Error> {
@@ -177,4 +239,49 @@ pub fn voice_graph_on(name: &str) -> bool {
     };
     Capturing::of(&Capturing::told(&runtime), name)
         .is_some_and(|(_, told)| told.graph == capture::VOICE_GRAPH)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Deleting the voice moves each own chain on VoxLock to DFN3 and keeps
+    /// its other choices; chains on another model stay as they were.
+    #[test]
+    fn deleted_voice_leaves_no_voxlock_chain() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.model = NoiseModel::Voxlock;
+        settings.noise_reduction.strength = 0.4;
+        settings.compressor.enabled = true;
+        let voxlock = MicrophoneChain::of(&settings);
+        settings.noise_reduction.model = NoiseModel::Dpdfnet;
+        let dpdfnet = MicrophoneChain::of(&settings);
+        let mut chains = MicrophoneChains::default();
+        chains.set("alsa_input.a::mic", voxlock.to_chain()).unwrap();
+        chains.set("alsa_input.b", dpdfnet.to_chain()).unwrap();
+
+        without_voxlock(&mut chains).unwrap();
+        let kept = chains_of(&chains).unwrap();
+        let mut dfn3 = voxlock.clone();
+        dfn3.noise_reduction.model = NoiseModel::Dfn3;
+        assert_eq!(kept["alsa_input.a::mic"], dfn3);
+        assert_eq!(kept["alsa_input.b"], dpdfnet);
+    }
+
+    /// While a voice is recorded its microphone plays no filter, whatever
+    /// the settings ask, and a microphone on VoxLock plays DFN3.
+    #[test]
+    fn recording_takes_filters_out() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.model = NoiseModel::Voxlock;
+        settings.compressor.enabled = true;
+        let recorded =
+            capture::every_microphone(&unfiltered().over(&settings), Some(Missing::Voice));
+        assert_eq!(
+            recorded,
+            serde_json::json!({ "graph": bigsound_core::metadata::ORIGINAL_GRAPH })
+        );
+        let other = capture::every_microphone(&settings, Some(Missing::Voice));
+        assert_eq!(other["model"], "dfn3");
+    }
 }
