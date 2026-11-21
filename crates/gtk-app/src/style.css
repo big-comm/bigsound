@@ -137,7 +137,7 @@ levelmeter.high > label { color: var(--error-color); }
 .home-phrase { font-size: 1.77em; font-weight: 800; }
 .home-status.tone-warning .home-phrase { color: var(--warning-color); }
 .home-status.tone-error .home-phrase { color: var(--error-color); }
-button.home-repair { margin-top: 8px; }
+.home-repair { margin-top: 8px; }
 .home-card { border-radius: 18px; padding: 18px 20px 20px; }
 .home-card.tone-warning { box-shadow: inset 0 0 0 2px var(--warning-bg-color), 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }
 .home-card.tone-error { box-shadow: inset 0 0 0 2px var(--error-bg-color), 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%); }

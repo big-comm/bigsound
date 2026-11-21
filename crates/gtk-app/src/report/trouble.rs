@@ -260,7 +260,7 @@ fn restart_row(client: &Weak<Client>) -> adw::ActionRow {
         };
         button.set_sensitive(false);
         glib::spawn_future_local(async move {
-            let restarted = client.restart_wireplumber().await;
+            let restarted = client.restart_sound_service().await;
             button.set_sensitive(true);
             match restarted {
                 Ok(()) => {
@@ -269,7 +269,7 @@ fn restart_row(client: &Weak<Client>) -> adw::ActionRow {
                 }
                 Err(error) => crate::show_error(
                     &button,
-                    &tr("Could not restart WirePlumber"),
+                    &tr("Could not restart the sound service"),
                     &crate::cause(&error),
                 ),
             }

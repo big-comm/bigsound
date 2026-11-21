@@ -3,12 +3,47 @@
 Quando o som não parece processado, ou a janela não mostra os controles,
 estes passos dizem onde está o problema.
 
+## O serviço de som parou
+
+Se o PipeWire, que leva o som dos programas até as caixas e os fones, não
+está rodando, o Início diz **O serviço de som parou**, os cartões ficam
+apagados com "Sem serviço de som" e as outras páginas mostram só um traço
+na lista. **Reiniciar o serviço de som** reinicia o PipeWire, o
+pipewire-pulse e o WirePlumber pelo systemd do seu usuário, como
+`systemctl --user restart pipewire.service pipewire-pulse.service
+wireplumber.service`; enquanto isso o botão diz **Reiniciando o serviço de
+som…**, e uma falha aparece com a palavra do systemd. Quando o PipeWire
+volta, pelo botão ou sozinho, a janela volta junto, sem precisar abrir de
+novo.
+
+## O serviço de som está reiniciando sem parar
+
+Quando o WirePlumber, que escolhe onde o som toca, cai 3 vezes ou mais em
+um minuto, o Início diz **O serviço de som está reiniciando sem parar**,
+com quantas vezes ele caiu no último minuto. Os cartões dizem "Instável" no
+lugar do nível, o volume, a melhoria e o teste ficam esperando, e a lista
+diz "Serviço de som instável" no Início e "Instável" ao lado do microfone
+em Falar. A janela vê o WirePlumber sair e voltar pelo próprio PipeWire,
+sem consultar nada de tempos em tempos. **Reiniciar o serviço de som**
+reinicia os três serviços. Se depois disso ele continua caindo, o Início
+diz **Reiniciar não resolveu**, com **Reiniciar de novo** e **Pedir ajuda
+a uma IA**, que abre o texto para um assistente de IA (veja
+[Relatar um problema](#relatar-um-problema)). O aviso some quando o
+WirePlumber fica um minuto inteiro sem cair.
+
+## As melhorias não foram carregadas
+
+Se o WirePlumber roda sem a configuração do BigSound, o Início diz **As
+melhorias não foram carregadas**: o som sai sem melhorias e a voz não pode
+ser destacada. É o mesmo ponto que `bigsound doctor` mostra em
+`wireplumber.configuration`. **Reiniciar o serviço de som** reinicia os
+três serviços, e o WirePlumber lê a configuração de novo.
+
 ## A janela não lê as configurações
 
-Se a janela não consegue ler as configurações do BigSound ou o servidor de
-som, ela mostra **Não deu para ler as configurações do BigSound** no lugar
-dos controles, com o motivo e o botão **Tentar de novo**. Os controles
-voltam sozinhos quando o servidor de som volta.
+Se a janela não consegue ler as configurações do BigSound, ela mostra
+**Não deu para ler as configurações do BigSound** no lugar dos controles,
+com o motivo e o botão **Tentar de novo**.
 
 ## Não sai som
 
@@ -193,7 +228,7 @@ palavras de quem os sente, um aberto por vez:
 | Um programa está sem som | **Ver o programa em Programas** |
 | O fone Bluetooth soa mal | **Ver o modo do fone em Dispositivos** |
 | A TV ou o monitor (HDMI) não aparece | **Ver o modo da placa em Dispositivos** |
-| O som parou depois de suspender o computador | **Reiniciar o serviço de som**, que reinicia o WirePlumber: os programas param de tocar por um instante |
+| O som parou depois de suspender o computador | **Reiniciar o serviço de som**, que reinicia o PipeWire, o pipewire-pulse e o WirePlumber: os programas param de tocar por um instante |
 | O som sai no lugar errado | a explicação e o caminho para Programas |
 | O volume está baixo mesmo em 100 % | a explicação e o caminho para o volume em Ouvir |
 
@@ -274,11 +309,13 @@ Fechar o diálogo antes do fim interrompe a conferência.
 
 ### Pedir ajuda a uma IA
 
-**Pedir ajuda a uma IA**, no fim de "O que está acontecendo?", e a linha
-**Sem ninguém para ajudar agora?** do relatório abrem **Copiar para um
-assistente de IA**. O diálogo monta um texto para colar num site de IA e o
-mostra inteiro antes de copiar: o pedido, o que você percebe (o sintoma
-aberto em "O que está acontecendo?", quando veio de lá), o sistema e as
+**Pedir ajuda a uma IA**, no fim de "O que está acontecendo?" e no Início
+quando reiniciar não resolveu, e a linha **Sem ninguém para ajudar
+agora?** do relatório abrem **Copiar para um assistente de IA**. O diálogo
+monta um texto para colar num site de IA e o mostra inteiro antes de
+copiar: o pedido, o que você percebe (o sintoma aberto em "O que está
+acontecendo?", quando veio de lá), quantas vezes o WirePlumber caiu no
+último minuto, quando caiu, o sistema e as
 versões, os pontos do diagnóstico com problema, os dispositivos (a saída e
 a entrada padrão, o modo de cada placa, a taxa e o quantum), o estado das
 unidades (`pipewire`, `pipewire-pulse`, `wireplumber` e as do BigSound), as

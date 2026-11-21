@@ -196,6 +196,9 @@ fn names(
             .build()
     });
     let name = text(&["home-device"]);
+    // A name breaks between words only, so its column is never narrower
+    // than its longest word.
+    name.set_wrap_mode(gtk::pango::WrapMode::Word);
     let model = text(&["dim-label", "home-model"]);
     let title = gtk::Box::builder().spacing(6).build();
     if let Some(prefix) = &prefix {
