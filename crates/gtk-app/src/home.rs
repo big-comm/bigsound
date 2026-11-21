@@ -581,10 +581,13 @@ impl Home {
     }
 
     /// The sidebar's subtitle of Início, and whether its icon shows an
-    /// error.
+    /// error: not for the enhancements not loaded, which the sound plays
+    /// on without.
     pub fn summary(&self) -> (String, bool) {
         let situation = self.situation.borrow();
-        (situation.summary(), situation.tone() == "tone-error")
+        let error = situation.tone() == "tone-error"
+            && *situation != Situation::Fault(Fault::NotLoaded);
+        (situation.summary(), error)
     }
 
     /// The nodes worth metering while Início shows: the output in use while

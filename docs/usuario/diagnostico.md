@@ -16,6 +16,14 @@ som…**, e uma falha aparece com a palavra do systemd. Quando o PipeWire
 volta, pelo botão ou sozinho, a janela volta junto, sem precisar abrir de
 novo.
 
+## As melhorias não foram carregadas
+
+Se o WirePlumber roda sem a configuração do BigSound, o Início diz **As
+melhorias não foram carregadas**: o som sai sem melhorias e a voz não pode
+ser destacada. É o mesmo ponto que `bigsound doctor` mostra em
+`wireplumber.configuration`. **Reiniciar o serviço de som** reinicia os
+três serviços, e o WirePlumber lê a configuração de novo.
+
 ## A janela não lê as configurações
 
 Se a janela não consegue ler as configurações do BigSound, ela mostra
