@@ -10,7 +10,7 @@
 //! read it says it is checking.
 mod card;
 
-use crate::audio::{Audio, BIGSOUND};
+use crate::audio::{Audio, Departures, BIGSOUND, DEPARTURES_WINDOW};
 use crate::client::{send, Client, Command};
 use crate::devices::{self, listen_back::ListenBack};
 use crate::hearing::Hearing;
@@ -30,6 +30,63 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
+
+/// What the header's button does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Repair {
+    /// Restart PipeWire, pipewire-pulse and WirePlumber.
+    Restart,
+    Fix(Fix),
+}
+
+/// How many times WirePlumber leaves within [`DEPARTURES_WINDOW`] before
+/// Início says it restarts in a loop: one crash is a crash, three in a
+/// minute is a loop systemd keeps feeding.
+const LOOP_DEPARTURES: usize = 3;
+
+/// WirePlumber restarting in a loop, from when Início says so until it has
+/// run for [`DEPARTURES_WINDOW`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Restarting {
+    /// The most departures within the window it has seen.
+    count: usize,
+    /// The departures counted when a restart from Início ended.
+    restarted: Option<u64>,
+}
+
+impl Restarting {
+    /// The loop as `departures` show it at `now`, after `before`.
+    fn follow(before: Option<Self>, departures: &Departures, now: Instant) -> Option<Self> {
+        let recent = departures.recent(now);
+        match before {
+            None => (recent >= LOOP_DEPARTURES).then_some(Restarting {
+                count: recent,
+                restarted: None,
+            }),
+            Some(_)
+                if departures
+                    .up_for(now)
+                    .is_some_and(|up| up >= DEPARTURES_WINDOW) =>
+            {
+                None
+            }
+            Some(before) => Some(Restarting {
+                count: before.count.max(recent),
+                ..before
+            }),
+        }
+    }
+
+    /// Início's situation for it, with `total` departures counted so far.
+    fn situation(self, total: u64) -> Situation {
+        if self.restarted.is_some_and(|at| total > at) {
+            Situation::StillRestarting
+        } else {
+            Situation::Restarting(self.count)
+        }
+    }
+}
 
 /// How the sound is, the first of these that holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +95,11 @@ enum Situation {
     Checking,
     /// PipeWire does not answer.
     ServiceStopped,
+    /// WirePlumber left this many times within a minute (see
+    /// [`Restarting`]).
+    Restarting(usize),
+    /// It went on leaving after a restart from Início.
+    StillRestarting,
     Fault(Fault),
     Silent(Silence),
     Good,
@@ -45,14 +107,18 @@ enum Situation {
 
 impl Situation {
     /// From BigSound's `state` and the reading of the graph, `None` while
-    /// PipeWire is away; `heard` once the graph was read or found away.
-    fn of(state: &State, graph: Option<&Graph>, heard: bool) -> Self {
+    /// PipeWire is away; `heard` once the graph was read or found away;
+    /// `looping` while WirePlumber restarts in a loop.
+    fn of(state: &State, graph: Option<&Graph>, heard: bool, looping: Option<Self>) -> Self {
         if !heard {
             return Situation::Checking;
         }
         let Some(graph) = graph else {
             return Situation::ServiceStopped;
         };
+        if let Some(looping) = looping {
+            return looping;
+        }
         if !silence::described(graph) {
             return Situation::Checking;
         }
@@ -62,22 +128,33 @@ impl Situation {
         silence::silence(graph).map_or(Situation::Good, Situation::Silent)
     }
 
+    /// WirePlumber restarts in a loop: the cards' devices come and go.
+    fn unstable(&self) -> bool {
+        matches!(self, Situation::Restarting(_) | Situation::StillRestarting)
+    }
+
     /// The CSS class of its tone.
     fn tone(&self) -> &'static str {
         match self {
             Situation::Checking => "tone-checking",
             Situation::Good => "tone-good",
             Situation::Silent(_) => "tone-warning",
-            Situation::ServiceStopped | Situation::Fault(_) => "tone-error",
+            Situation::ServiceStopped
+            | Situation::Restarting(_)
+            | Situation::StillRestarting
+            | Situation::Fault(_) => "tone-error",
         }
     }
 
     /// What repairs it from the header, with the button's label.
-    fn repair(&self) -> Option<(Fix, String)> {
-        let restart = || (Fix::RestartWirePlumber, tr("Restart the sound service"));
+    fn repair(&self) -> Option<(Repair, String)> {
+        let restart = || (Repair::Restart, tr("Restart the sound service"));
         match self {
-            Situation::ServiceStopped | Situation::Fault(Fault::NotLoaded) => Some(restart()),
-            Situation::Fault(fault) => Some((fault.fix(), fault.fix().label())),
+            Situation::ServiceStopped
+            | Situation::Restarting(_)
+            | Situation::Fault(Fault::NotLoaded) => Some(restart()),
+            Situation::StillRestarting => Some((Repair::Restart, tr("Restart again"))),
+            Situation::Fault(fault) => Some((Repair::Fix(fault.fix()), fault.fix().label())),
             _ => None,
         }
     }
@@ -87,6 +164,7 @@ impl Situation {
         match self {
             Situation::Checking => tr("Checking…"),
             Situation::ServiceStopped => tr("Sound service stopped"),
+            Situation::Restarting(_) | Situation::StillRestarting => tr("Sound service unstable"),
             Situation::Fault(Fault::NotLoaded) => tr("Enhancements not loaded"),
             Situation::Fault(Fault::Microphone(_)) => tr("Voice enhancements stopped"),
             Situation::Fault(_) => tr("Enhancements stopped"),
@@ -180,6 +258,8 @@ struct Header {
     phrase: gtk::Label,
     meaning: gtk::Label,
     repair: gtk::Button,
+    /// "Pedir ajuda a uma IA", once restarting did not help.
+    ask: gtk::Button,
 }
 
 impl Header {
@@ -206,8 +286,24 @@ impl Header {
                     .icon_name("view-refresh-symbolic")
                     .build(),
             )
-            .css_classes(["suggested-action", "home-repair"])
+            .css_classes(["suggested-action"])
             .build();
+        let ask = gtk::Button::builder()
+            .child(
+                &adw::ButtonContent::builder()
+                    .icon_name("edit-copy-symbolic")
+                    .label(tr("Ask an AI for help"))
+                    .build(),
+            )
+            .action_name("win.ask-assistant")
+            .visible(false)
+            .build();
+        let actions = gtk::Box::builder()
+            .spacing(8)
+            .css_classes(["home-repair"])
+            .build();
+        actions.append(&repair);
+        actions.append(&ask);
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
@@ -215,7 +311,7 @@ impl Header {
             .build();
         lines.append(&phrase);
         lines.append(&meaning);
-        lines.append(&repair);
+        lines.append(&actions);
         let root = gtk::Box::builder()
             .spacing(14)
             .accessible_role(gtk::AccessibleRole::Status)
@@ -230,10 +326,13 @@ impl Header {
             phrase,
             meaning,
             repair,
+            ask,
         }
     }
 
-    fn show(&self, situation: &Situation, phrase: &str, meaning: &str) {
+    /// Say `situation` in `phrase` and `meaning`; while `restarting` the
+    /// sound service, its button says so and waits.
+    fn show(&self, situation: &Situation, (phrase, meaning): (&str, &str), restarting: bool) {
         for tone in ["tone-checking", "tone-good", "tone-warning", "tone-error"] {
             set_class(&self.root, tone, situation.tone() == tone);
         }
@@ -248,12 +347,21 @@ impl Header {
         self.phrase.set_text(phrase);
         self.meaning.set_text(meaning);
         self.meaning.set_visible(!meaning.is_empty());
+        self.ask
+            .set_visible(*situation == Situation::StillRestarting);
         let repair = situation.repair();
         self.repair.set_visible(repair.is_some());
-        if let Some((_, label)) = repair {
+        if let Some((repair, label)) = repair {
+            let waiting = restarting && repair == Repair::Restart;
+            let label = if waiting {
+                tr("Restarting the sound service…")
+            } else {
+                label
+            };
             if let Some(content) = self.repair.child().and_downcast::<adw::ButtonContent>() {
                 content.set_label(&label);
             }
+            self.repair.set_sensitive(!waiting);
         }
         self.root.update_property(&[
             gtk::accessible::Property::Label(phrase),
@@ -273,8 +381,13 @@ pub struct Home {
     /// The fix of a silence, in place of the sound test.
     fix: gtk::Button,
     listen: Rc<ListenBack>,
-    /// The graph was read, or found away.
-    heard: Cell<bool>,
+    /// "Reiniciar o serviço de som" runs.
+    restarting: Cell<bool>,
+    /// WirePlumber restarting in a loop, while Início says so.
+    looping: Cell<Option<Restarting>>,
+    /// Ends the loop's state once WirePlumber has run for a minute; armed
+    /// only while that state shows and WirePlumber runs.
+    calm: RefCell<Option<glib::SourceId>>,
     situation: RefCell<Situation>,
     said: RefCell<Option<Said>>,
     /// The nodes the window meters while Início shows.
@@ -325,7 +438,9 @@ impl Home {
             hearing,
             fix,
             listen,
-            heard: Cell::new(false),
+            restarting: Cell::new(false),
+            looping: Cell::new(None),
+            calm: RefCell::default(),
             situation: RefCell::new(Situation::Checking),
             said: RefCell::default(),
             metered: RefCell::default(),
@@ -391,28 +506,95 @@ impl Home {
 
     /// The header's action: restart the sound service, or the fault's fix;
     /// a failure shows over `button`.
-    fn repair(&self, button: &gtk::Button) {
-        let (Some((fix, _)), Some(client)) =
+    fn repair(self: &Rc<Self>, button: &gtk::Button) {
+        let (Some((repair, _)), Some(client)) =
             (self.situation.borrow().repair(), self.client.upgrade())
         else {
             return;
         };
         let enabled = self.state.borrow().enabled;
-        let button = button.clone();
+        let (button, home) = (button.clone(), Rc::downgrade(self));
+        if repair == Repair::Restart {
+            self.restarting.set(true);
+            self.show_again();
+        }
         glib::spawn_future_local(async move {
-            if let Err(error) = fix.apply(&client, enabled).await {
-                crate::show_error(
-                    &button,
-                    &tr("Could not apply the change"),
-                    &crate::cause(&error),
-                );
+            let (title, done) = match repair {
+                Repair::Restart => (
+                    tr("Could not restart the sound service"),
+                    client.restart_sound_service().await,
+                ),
+                Repair::Fix(fix) => (
+                    tr("Could not apply the change"),
+                    fix.apply(&client, enabled).await,
+                ),
+            };
+            if let Some(home) = home.upgrade().filter(|_| repair == Repair::Restart) {
+                home.restarting.set(false);
+                if done.is_ok() {
+                    home.restarted();
+                }
+                home.show_again();
+            }
+            if let Err(error) = done {
+                crate::show_error(&button, &title, &crate::cause(&error));
             }
         });
     }
 
+    /// A restart from Início ended: a WirePlumber that leaves from now on
+    /// was not fixed by it.
+    fn restarted(&self) {
+        let Some(audio) = self.audio.upgrade() else {
+            return;
+        };
+        let total = audio.departures().total();
+        self.looping
+            .set(self.looping.get().map(|looping| Restarting {
+                restarted: Some(total),
+                ..looping
+            }));
+    }
+
+    /// The loop WirePlumber restarts in now, as Início's situation; the
+    /// timeout that ends it armed while WirePlumber runs.
+    fn follow_loop(&self) -> Option<Situation> {
+        let audio = self.audio.upgrade()?;
+        let departures = audio.departures();
+        let now = Instant::now();
+        let looping = Restarting::follow(self.looping.get(), &departures, now);
+        self.looping.set(looping);
+        if let Some(source) = self.calm.take() {
+            big_gtk_kit::source::remove(source);
+        }
+        if let (Some(_), Some(up)) = (looping, departures.up_for(now)) {
+            // A little past the minute, so the reading it asks for finds it over.
+            let left = DEPARTURES_WINDOW.saturating_sub(up) + Duration::from_millis(50);
+            let audio = Rc::downgrade(&audio);
+            let source = glib::timeout_add_local_once(left, move || {
+                if let Some(audio) = audio.upgrade() {
+                    audio.repeat();
+                }
+            });
+            self.calm.replace(Some(source));
+        }
+        looping.map(|looping| looping.situation(departures.total()))
+    }
+
+    /// WirePlumber restarts in a loop, which the sidebar says of Falar too.
+    pub fn unstable(&self) -> bool {
+        self.situation.borrow().unstable()
+    }
+
+    /// Show the last reading again.
+    fn show_again(&self) {
+        if let Some(audio) = self.audio.upgrade() {
+            self.show(audio.graph().as_ref());
+        }
+    }
+
     /// A reading of the graph, or that PipeWire is away.
     pub fn show_graph(&self, graph: Option<&Graph>) {
-        self.heard.set(true);
         self.show(graph);
     }
 
@@ -427,7 +609,9 @@ impl Home {
     }
 
     fn show(&self, graph: Option<&Graph>) {
-        let situation = Situation::of(&self.state.borrow(), graph, self.heard.get());
+        let heard = self.audio.upgrade().is_some_and(|audio| audio.heard());
+        let looping = self.follow_loop();
+        let situation = Situation::of(&self.state.borrow(), graph, heard, looping);
         let said = match (&situation, graph) {
             (Situation::Silent(silence), Some(graph)) => {
                 Some(silence.say(graph, &*self.program_name))
@@ -450,7 +634,8 @@ impl Home {
             self.hearing.reset();
         }
         let (phrase, meaning) = self.words(&situation, said.as_ref(), graph);
-        self.header.show(&situation, &phrase, &meaning);
+        self.header
+            .show(&situation, (&phrase, &meaning), self.restarting.get());
         self.show_cards(&situation, said.as_ref());
         self.situation.replace(situation);
         self.said.replace(said);
@@ -469,6 +654,19 @@ impl Home {
             Situation::ServiceStopped => (
                 tr("The sound service stopped"),
                 tr("PipeWire, which carries the sound from programs to the speakers and headphones, is not running. Nothing plays or records now."),
+            ),
+            Situation::Restarting(count) => (
+                tr("The sound service keeps restarting"),
+                gettextrs::ngettext(
+                    "WirePlumber, which chooses where the sound plays, went down {count} time in the last minute. The sound may cut out or disappear.",
+                    "WirePlumber, which chooses where the sound plays, went down {count} times in the last minute. The sound may cut out or disappear.",
+                    u32::try_from(*count).unwrap_or(u32::MAX),
+                )
+                .replace("{count}", &count.to_string()),
+            ),
+            Situation::StillRestarting => (
+                tr("Restarting did not help"),
+                tr("WirePlumber keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."),
             ),
             Situation::Fault(Fault::NotLoaded) => (
                 tr("The enhancements were not loaded"),
@@ -508,6 +706,9 @@ impl Home {
             situation,
             Situation::ServiceStopped | Situation::Checking
         ));
+        for card in [&self.output, &self.input] {
+            card.hold(situation.unstable());
+        }
         let state = self.state.borrow();
         let fault = match situation {
             Situation::Fault(fault) => Some(fault),
@@ -545,16 +746,23 @@ impl Home {
     }
 
     /// The sidebar's subtitle of Início, and whether its icon shows an
-    /// error.
+    /// error: not for the enhancements not loaded, which the sound plays
+    /// on without.
     pub fn summary(&self) -> (String, bool) {
         let situation = self.situation.borrow();
-        (situation.summary(), situation.tone() == "tone-error")
+        let error = situation.tone() == "tone-error"
+            && !situation.unstable()
+            && *situation != Situation::Fault(Fault::NotLoaded);
+        (situation.summary(), error)
     }
 
     /// The nodes worth metering while Início shows: the output in use while
     /// something plays into it, and the microphone in use while a program
     /// records it, neither muted.
     pub fn metered(&self, graph: &Graph) -> Vec<(GlobalId, bool)> {
+        if self.situation.borrow().unstable() {
+            return Vec::new();
+        }
         let output = self
             .output
             .node()
@@ -576,14 +784,16 @@ impl Home {
     }
 
     fn rest_meters(&self) {
-        let stopped = *self.situation.borrow() == Situation::ServiceStopped;
+        let situation = self.situation.borrow();
         let metered = self.metered.borrow();
         for (card, idle) in [
             (&self.output, tr("Nothing playing")),
             (&self.input, tr("Microphone not in use now")),
         ] {
-            let word = if stopped {
+            let word = if *situation == Situation::ServiceStopped {
                 tr("No sound service")
+            } else if situation.unstable() {
+                tr("Unstable")
             } else if card.muted() && card.node().is_some() {
                 tr("Muted")
             } else if card.node().is_some_and(|node| metered.contains(&node)) {
@@ -762,15 +972,27 @@ mod tests {
             configuration_loaded: false,
             ..loaded()
         };
-        assert_eq!(Situation::of(&loaded(), None, false), Situation::Checking);
         assert_eq!(
-            Situation::of(&not_loaded, None, true),
+            Situation::of(&loaded(), None, false, None),
+            Situation::Checking
+        );
+        assert_eq!(
+            Situation::of(&not_loaded, None, true, None),
             Situation::ServiceStopped
         );
         // A reading with no node described is one still arriving.
         assert_eq!(
-            Situation::of(&not_loaded, Some(&graph), true),
+            Situation::of(&not_loaded, Some(&graph), true, None),
             Situation::Checking
+        );
+        let looping = Some(Situation::Restarting(3));
+        assert_eq!(
+            Situation::of(&not_loaded, None, true, looping.clone()),
+            Situation::ServiceStopped
+        );
+        assert_eq!(
+            Situation::of(&not_loaded, Some(&graph), true, looping),
+            Situation::Restarting(3)
         );
         let microphone = State {
             failed_modules: vec!["bigeq".into()],
@@ -786,19 +1008,67 @@ mod tests {
 
     #[test]
     fn repairs_by_cause() {
-        let restart = Some(Fix::RestartWirePlumber);
+        let restart = Some(Repair::Restart);
         let fix = |situation: Situation| situation.repair().map(|(fix, _)| fix);
         assert_eq!(fix(Situation::ServiceStopped), restart);
+        assert_eq!(fix(Situation::Restarting(3)), restart);
+        assert_eq!(fix(Situation::StillRestarting), restart);
         assert_eq!(fix(Situation::Fault(Fault::NotLoaded)), restart);
         assert_eq!(
             fix(Situation::Fault(Fault::Device("big_loud".into()))),
-            Some(Fix::TryAgain)
+            Some(Repair::Fix(Fix::TryAgain))
         );
         assert_eq!(
             fix(Situation::Fault(Fault::Modules(vec!["bigeq".into()]))),
-            Some(Fix::Reload)
+            Some(Repair::Fix(Fix::Reload))
         );
         assert_eq!(fix(Situation::Good), None);
         assert_eq!(fix(Situation::Checking), None);
+    }
+
+    /// The brief's rule: three departures within a minute start the loop,
+    /// which ends once WirePlumber has run for a minute, and turns into
+    /// "Reiniciar não resolveu" when it leaves after a restart.
+    #[test]
+    fn loop_starts_and_ends() {
+        let start = Instant::now();
+        let mut departures = Departures::default();
+        let mut step = |looping: Option<Restarting>, running: bool, second: u64| {
+            let now = start + Duration::from_secs(second);
+            departures.see(Some(running), now);
+            (
+                Restarting::follow(looping, &departures, now),
+                departures.total(),
+            )
+        };
+        let mut looping = step(None, true, 0).0;
+        for second in [10, 20] {
+            looping = step(looping, false, second).0;
+            assert_eq!(looping, None);
+            looping = step(looping, true, second + 1).0;
+        }
+        let (seen, total) = step(looping, false, 30);
+        assert_eq!(
+            seen.map(|seen| seen.situation(total)),
+            Some(Situation::Restarting(3))
+        );
+        let (up, total) = step(seen, true, 31);
+        let restarted = up.map(|up| Restarting {
+            restarted: Some(total),
+            ..up
+        });
+        assert_eq!(
+            restarted.map(|looping| looping.situation(total)),
+            Some(Situation::Restarting(3))
+        );
+        let (still, total) = step(restarted, false, 40);
+        assert_eq!(
+            still.map(|still| still.situation(total)),
+            Some(Situation::StillRestarting)
+        );
+        let (up, _) = step(still, true, 41);
+        let (almost, _) = step(up, true, 100);
+        assert!(almost.is_some(), "59 s up");
+        assert_eq!(step(almost, true, 101).0, None);
     }
 }

@@ -57,6 +57,8 @@ const SPEAK: &[&str] = &["speak"];
 const MICROPHONES: &[&str] = &["speak", "speak-more", "microphones"];
 /// The icon of a sidebar item whose page shows a fault.
 const FAULT_ICON: &str = "dialog-error-symbolic";
+/// The subtitle of a page with nothing to say while PipeWire is away.
+const NO_SERVICE: &str = "—";
 
 /// A page of the content side: its header bar with the primary menu, and
 /// `top` under the header; the page's title in the header when `titled`.
@@ -428,7 +430,6 @@ impl Pages {
             speak.show(graph);
             programs.show(graph);
             cards.show(graph);
-            let unavailable = tr("No sound server");
             match graph {
                 Some(graph) => {
                     programs_item.set_subtitle(Some(&Programs::summary(graph)));
@@ -438,7 +439,7 @@ impl Pages {
                 }
                 None => {
                     for item in [&programs_item, &input_item, &cards_item] {
-                        item.set_subtitle(Some(&unavailable));
+                        item.set_subtitle(Some(NO_SERVICE));
                     }
                     processing.set_device_line(None);
                 }
@@ -447,6 +448,14 @@ impl Pages {
             advanced.show_device(&processing.device_name(&shown.borrow()));
             home.show_graph(graph);
             show_home_item(&home_item, &home);
+            let microphone = graph
+                .filter(|_| home.unstable())
+                .and_then(|graph| Some(naming::naming(graph, graph.default_source()?).short));
+            if let Some(microphone) = microphone {
+                input_item.set_subtitle(Some(
+                    &tr("{device} · unstable").replace("{device}", &microphone),
+                ));
+            }
             meters();
         });
     }
@@ -568,7 +577,7 @@ fn show_listen_item(
     state: &State,
 ) {
     let subtitle = match graph {
-        None => tr("No sound server"),
+        None => NO_SERVICE.to_owned(),
         Some(_) if hero.places() >= 2 => {
             let count = u32::try_from(hero.places()).unwrap_or(u32::MAX);
             gettextrs::ngettext("{count} place", "{count} places", count)
@@ -577,7 +586,8 @@ fn show_listen_item(
         Some(graph) => outputs.summary(graph),
     };
     item.set_subtitle(Some(&subtitle));
-    let fault = Fault::of(state).is_some();
+    // Without PipeWire there is no runtime to read, which is Início's to say.
+    let fault = graph.is_some() && Fault::of(state).is_some();
     item.set_icon_name(Some(if fault { FAULT_ICON } else { LISTEN_ICON }));
 }
 
@@ -615,11 +625,16 @@ fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 5]) {
         // Weak: the row holds its item.
         let row = row.downgrade();
         item.connect_subtitle_notify(move |item| {
-            if let Some(row) = row.upgrade() {
-                row.update_property(&[gtk::accessible::Property::Description(
-                    &item.subtitle().unwrap_or_default(),
-                )]);
-            }
+            let Some(row) = row.upgrade() else {
+                return;
+            };
+            let subtitle = item.subtitle().unwrap_or_default();
+            let said = if subtitle == NO_SERVICE {
+                tr("No sound service")
+            } else {
+                subtitle.to_string()
+            };
+            row.update_property(&[gtk::accessible::Property::Description(&said)]);
         });
     }
 }

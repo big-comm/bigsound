@@ -204,6 +204,11 @@ fn removing_unheld_id_changes_nothing() {
     graph.set_route_settings(Some(30));
     assert!(graph.remove(30));
     assert!(graph.system_sounds().is_none());
+    // WirePlumber leaving takes its `sm-settings` with it, which is news.
+    graph.set_session_manager(31);
+    assert!(graph.session_manager_running());
+    assert!(graph.remove(31));
+    assert!(!graph.session_manager_running());
 }
 
 /// **The metadata decides where a stream was told to play.** A client sets

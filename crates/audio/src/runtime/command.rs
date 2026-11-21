@@ -100,7 +100,10 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         | AudioCommand::SetSystemSoundsChannels { .. } => {}
         // Taken by the loop before they reach here: they need the command
         // by value, or the loop itself.
-        AudioCommand::Extension(_) | AudioCommand::Roundtrip | AudioCommand::Shutdown => {}
+        AudioCommand::Extension(_)
+        | AudioCommand::Roundtrip
+        | AudioCommand::Reconnect
+        | AudioCommand::Shutdown => {}
     }
 }
 
@@ -186,6 +189,7 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::SetMetadata { .. }
         | AudioCommand::Roundtrip
         | AudioCommand::Extension(_)
+        | AudioCommand::Reconnect
         | AudioCommand::Shutdown => return None,
     })
 }

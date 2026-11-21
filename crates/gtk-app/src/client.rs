@@ -11,7 +11,8 @@
 //! being dragged writes the entry of the device in use into the mirror at
 //! once, so the sound follows it, and the files once it rests. A status
 //! page stands in for the controls until the first reading, and while none
-//! can be had.
+//! can be had. While PipeWire is away the files alone are read, and the
+//! pages say there is no sound service.
 // allow-noisy-log: a watch that cannot start is said on stderr, which the session keeps.
 
 use crate::audio::{Audio, BIGSOUND};
@@ -42,6 +43,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::task::{Poll, Waker};
 use std::time::Duration;
+use zbus::export::futures_core::Stream;
 
 /// Most writes waiting at once; more means the changes have stopped
 /// finishing.
@@ -166,6 +168,8 @@ pub enum Failure {
     State(Error),
     /// The session bus's, restarting WirePlumber through systemd.
     Bus(zbus::Error),
+    /// systemd's word on a restart that did not end well.
+    Restart(String),
 }
 
 impl From<Error> for Failure {
@@ -197,9 +201,10 @@ async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'sta
 }
 
 /// The files, the runtime metadata and the microphone app's settings, read
-/// now.
-fn read() -> Result<Reading, Error> {
-    let mut reading = Reading::read(read_runtime(BIGSOUND)?)?;
+/// now; while PipeWire is `away`, the files alone, with no runtime to read.
+fn read(away: bool) -> Result<Reading, Error> {
+    let runtime = if away { None } else { read_runtime(BIGSOUND)? };
+    let mut reading = Reading::read(runtime)?;
     reading.read_microphone_app();
     Ok(reading)
 }
@@ -211,12 +216,13 @@ struct Done {
 }
 
 /// Make the change `job` holds, a burst of [`Command::Set`] or one other
-/// command, under the files' lock, then read the state again. Blocks.
-fn change(job: Vec<Command>) -> Done {
+/// command, under the files' lock, then read the state again, the files
+/// alone while PipeWire is `away`. Blocks.
+fn change(job: Vec<Command>, away: bool) -> Done {
     let changed = Sound::connect(BIGSOUND).and_then(|mut sound| apply(&mut sound, job));
     Done {
         changed,
-        reading: read(),
+        reading: read(away),
     }
 }
 
@@ -583,6 +589,11 @@ impl Client {
     /// changed, which the state shows.
     pub fn follow(self: &Rc<Self>, graph: Option<&Graph>) {
         let Some(graph) = graph else {
+            // PipeWire went: the files are all there is to read. Its return
+            // is a change of what the graph says, which reads it all again.
+            if self.followed.replace(None).is_some() || self.reading.borrow().is_none() {
+                self.refresh();
+            }
             return;
         };
         let followed = Followed::of(graph);
@@ -603,9 +614,10 @@ impl Client {
         let request = self.requests.get() + 1;
         self.requests.set(request);
         self.refreshed.set(request);
+        let away = self.away();
         let client = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let reading = off_main_loop(read).await;
+            let reading = off_main_loop(move || read(away)).await;
             if client.requests.get() == request {
                 client.take(reading);
             } else if client.refreshed.get() == request {
@@ -626,10 +638,20 @@ impl Client {
             Err(error) => {
                 self.reading.replace(None);
                 self.confirmed.replace(None);
+                // PipeWire not answering before the window's own connection
+                // said whether it is there: that word reads the state again.
+                if self.audio.upgrade().is_some_and(|audio| !audio.heard()) {
+                    return;
+                }
                 self.ui()
                     .show(Some(Notice::Unreadable(crate::cause(&error.into()))));
             }
         }
+    }
+
+    /// The window's connection says PipeWire is away.
+    fn away(&self) -> bool {
+        self.audio.upgrade().is_some_and(|audio| audio.away())
     }
 
     /// No write is waiting, running or being dragged.
@@ -868,7 +890,8 @@ impl Client {
             }
             for (job, completed) in coalesce(batch, Command::slider) {
                 let tuned = job.iter().any(|command| command.slider().is_some());
-                let done = off_main_loop(move || change(job)).await;
+                let away = self.away();
+                let done = off_main_loop(move || change(job, away)).await;
                 self.finish(completed, tuned, done);
             }
         }
@@ -928,7 +951,8 @@ impl Client {
     pub async fn call(&self, commands: Vec<Command>) -> Result<(), Failure> {
         self.settled().await;
         for command in commands {
-            let done = off_main_loop(move || change(vec![command])).await;
+            let away = self.away();
+            let done = off_main_loop(move || change(vec![command], away)).await;
             self.requests.set(self.requests.get() + 1);
             self.confirmed.replace(None);
             self.take(done.reading);
@@ -962,7 +986,18 @@ impl Client {
     /// Restart WirePlumber through systemd. The state that follows comes
     /// as the graph shows BigSound's metadata again.
     pub async fn restart_wireplumber(&self) -> Result<(), Failure> {
-        Ok(systemd_restart_wireplumber().await?)
+        restart_units(&[WIREPLUMBER]).await
+    }
+
+    /// Restart PipeWire, pipewire-pulse and WirePlumber through systemd,
+    /// then dial PipeWire at once: the window's connection would otherwise
+    /// wait out its pause between tries.
+    pub async fn restart_sound_service(&self) -> Result<(), Failure> {
+        restart_units(&SOUND_SERVICE).await?;
+        if let Some(audio) = self.audio.upgrade() {
+            audio.send(AudioCommand::Reconnect);
+        }
+        Ok(())
     }
 }
 
@@ -970,22 +1005,85 @@ impl Client {
 /// runs through systemd.
 pub const RESTART_WIREPLUMBER: &str = "systemctl --user restart wireplumber.service";
 
-/// Restart the person's WirePlumber, which loads BigSound's configuration,
-/// through their systemd user manager on the session bus: nothing
-/// privileged. systemd queues the restart: WirePlumber runs again a moment
-/// later. Awaited on the main context; zbus's helper thread does the I/O.
-async fn systemd_restart_wireplumber() -> zbus::Result<()> {
-    zbus::Connection::session()
-        .await?
+const WIREPLUMBER: &str = "wireplumber.service";
+
+/// The units "Reiniciar o serviço de som" restarts, in the order
+/// `systemctl --user restart` takes them.
+const SOUND_SERVICE: [&str; 3] = ["pipewire.service", "pipewire-pulse.service", WIREPLUMBER];
+
+/// How long systemd may take to restart the units before the restart is
+/// said to have failed.
+const RESTART_PATIENCE: Duration = Duration::from_secs(30);
+
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
+const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
+
+/// Restart `units` and wait for systemd to finish; a unit that did not
+/// start again is the failure, with systemd's word for it.
+async fn restart_units(units: &[&str]) -> Result<(), Failure> {
+    match glib::future_with_timeout(RESTART_PATIENCE, systemd_restart(units)).await {
+        Err(_) => Err(Failure::Restart(
+            tr("systemd did not finish within {seconds} seconds")
+                .replace("{seconds}", &RESTART_PATIENCE.as_secs().to_string()),
+        )),
+        Ok(Err(error)) => Err(Failure::Bus(error)),
+        Ok(Ok(failed)) if failed.is_empty() => Ok(()),
+        Ok(Ok(failed)) => Err(Failure::Restart(failed.join(", "))),
+    }
+}
+
+/// Restart the person's `units` in order through their systemd user manager,
+/// as `systemctl --user restart` does; the units whose job did not end
+/// "done", each with systemd's result.
+async fn systemd_restart(units: &[&str]) -> zbus::Result<Vec<String>> {
+    let connection = zbus::Connection::session().await?;
+    let ended = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(SYSTEMD)
+        .interface(SYSTEMD_MANAGER)
+        .member("JobRemoved")
+        .build()?;
+    let mut ended = zbus::MessageStream::for_match_rule(ended, &connection, None).await?;
+    // systemd sends job signals only once a client subscribed.
+    connection
         .call_method(
-            Some("org.freedesktop.systemd1"),
-            "/org/freedesktop/systemd1",
-            Some("org.freedesktop.systemd1.Manager"),
-            "RestartUnit",
-            &("wireplumber.service", "replace"),
+            Some(SYSTEMD),
+            SYSTEMD_PATH,
+            Some(SYSTEMD_MANAGER),
+            "Subscribe",
+            &(),
         )
         .await?;
-    Ok(())
+    let mut jobs = Vec::new();
+    for unit in units {
+        let reply = connection
+            .call_method(
+                Some(SYSTEMD),
+                SYSTEMD_PATH,
+                Some(SYSTEMD_MANAGER),
+                "RestartUnit",
+                &(*unit, "replace"),
+            )
+            .await?;
+        jobs.push(reply.body().deserialize::<zbus::OwnedObjectPath>()?);
+    }
+    let mut failed = Vec::new();
+    while !jobs.is_empty() {
+        let message = poll_fn(|cx| std::pin::Pin::new(&mut ended).poll_next(cx))
+            .await
+            .ok_or_else(|| zbus::Error::Failure("the session bus closed".into()))??;
+        let (_, job, unit, result) = message
+            .body()
+            .deserialize::<(u32, zbus::OwnedObjectPath, String, String)>()?;
+        if let Some(at) = jobs.iter().position(|each| *each == job) {
+            jobs.swap_remove(at);
+            if result != "done" {
+                failed.push(format!("{unit}: {result}"));
+            }
+        }
+    }
+    Ok(failed)
 }
 
 /// The preset file of `name`, or of the settings in use named
@@ -1066,11 +1164,11 @@ pub fn drag_chain(client: &Weak<Client>, owner: &Owner, word: &'static str, valu
 pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {
     let widget = widget.clone().upcast::<gtk::Widget>();
     glib::spawn_future_local(async move {
-        if let Err(error) = systemd_restart_wireplumber().await {
+        if let Err(error) = restart_units(&[WIREPLUMBER]).await {
             show_error(
                 &widget,
                 &tr("Could not restart WirePlumber"),
-                &crate::cause(&error.into()),
+                &crate::cause(&error),
             );
         }
     });

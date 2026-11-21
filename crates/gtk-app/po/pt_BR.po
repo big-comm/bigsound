@@ -693,9 +693,6 @@ msgstr "Menu principal"
 msgid "Advanced settings"
 msgstr "Ajustes avançados"
 
-msgid "No sound server"
-msgstr "Sem servidor de som"
-
 msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"
@@ -2230,6 +2227,41 @@ msgstr "O PipeWire, que leva o som dos programas até as caixas e os fones, não
 msgid "Restart the sound service"
 msgstr "Reiniciar o serviço de som"
 
+msgid "Restarting the sound service…"
+msgstr "Reiniciando o serviço de som…"
+
+msgid "Could not restart the sound service"
+msgstr "Não deu para reiniciar o serviço de som"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "O systemd não terminou em {seconds} segundos"
+
+msgid "Restart again"
+msgstr "Reiniciar de novo"
+
+msgid "Sound service unstable"
+msgstr "Serviço de som instável"
+
+msgid "The sound service keeps restarting"
+msgstr "O serviço de som está reiniciando sem parar"
+
+msgid "WirePlumber, which chooses where the sound plays, went down {count} time in the last minute. The sound may cut out or disappear."
+msgid_plural "WirePlumber, which chooses where the sound plays, went down {count} times in the last minute. The sound may cut out or disappear."
+msgstr[0] "O WirePlumber, que escolhe onde o som toca, caiu {count} vez no último minuto. O som pode cortar ou sumir."
+msgstr[1] "O WirePlumber, que escolhe onde o som toca, caiu {count} vezes no último minuto. O som pode cortar ou sumir."
+
+msgid "Restarting did not help"
+msgstr "Reiniciar não resolveu"
+
+msgid "WirePlumber keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."
+msgstr "O WirePlumber continua caindo depois de reiniciar. Peça ajuda: o BigSound prepara um resumo sem dados pessoais."
+
+msgid "Unstable"
+msgstr "Instável"
+
+msgid "{device} · unstable"
+msgstr "{device} · Instável"
+
 msgid "The enhancements were not loaded"
 msgstr "As melhorias não foram carregadas"
 
@@ -2775,6 +2807,11 @@ msgstr "Nada disso resolveu?"
 
 msgid "Ask an AI for help"
 msgstr "Pedir ajuda a uma IA"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural "BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] "O BigSound viu o WirePlumber cair {count} vez no último minuto."
+msgstr[1] "O BigSound viu o WirePlumber cair {count} vezes no último minuto."
 
 msgid "Pick what you notice. What BigSound detects by itself already shows on Home."
 msgstr "Escolha o que você percebe. O que o BigSound detecta sozinho já aparece no Início."

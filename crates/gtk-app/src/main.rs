@@ -176,6 +176,7 @@ fn cause(error: &client::Failure) -> String {
         .replace("{seconds}", &waited.as_secs().to_string()),
         client::Failure::State(error) => error.to_string(),
         client::Failure::Bus(error) => bus_cause(error),
+        client::Failure::Restart(word) => word.clone(),
     }
 }
 

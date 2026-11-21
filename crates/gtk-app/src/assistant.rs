@@ -21,7 +21,7 @@ use gtk::{gio, glib};
 use libadwaita as adw;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long the doctor may take before the text goes without it.
 const DOCTOR_PATIENCE: Duration = Duration::from_secs(20);
@@ -188,9 +188,10 @@ fn read_here(gathered: &Gathered) -> (Vec<Section>, Vec<String>) {
 }
 
 /// What the text is made of: the request, the `symptom` the person chose,
-/// then what the doctor, the graph and this machine say.
+/// how many times WirePlumber left the graph in the last minute
+/// (`departures`), then what the doctor, the graph and this machine say.
 fn draft(
-    symptom: Option<&str>,
+    (symptom, departures): (Option<&str>, usize),
     outcome: &Outcome,
     graph: Option<&Graph>,
     gathered: &Gathered,
@@ -200,6 +201,16 @@ fn draft(
     )];
     if let Some(symptom) = symptom {
         opening.push(tr("What I notice: {symptom}.").replace("{symptom}", symptom));
+    }
+    if departures > 0 {
+        opening.push(
+            ngettext(
+                "BigSound saw WirePlumber go down {count} time in the last minute.",
+                "BigSound saw WirePlumber go down {count} times in the last minute.",
+                u32::try_from(departures).unwrap_or(u32::MAX),
+            )
+            .replace("{count}", &departures.to_string()),
+        );
     }
     let mut sections = diagnosed(outcome);
     sections.push(devices(graph));
@@ -376,9 +387,12 @@ impl Assistant {
                 return;
             };
             let audio = audio.upgrade();
+            let departures = audio
+                .as_ref()
+                .map_or(0, |audio| audio.departures().recent(Instant::now()));
             let graph = audio.as_ref().map(|audio| audio.graph());
             let graph = graph.as_ref().and_then(|graph| graph.as_ref());
-            let draft = draft(symptom.as_deref(), &outcome, graph, &gathered);
+            let draft = draft((symptom.as_deref(), departures), &outcome, graph, &gathered);
             let text = compose(&draft, &journal_title, &gathered.identity, &markers());
             assistant.show(&text, true);
         });
@@ -484,7 +498,7 @@ mod tests {
             journal: Err(ToolError::Exit("no journal".into())),
             ..gathered(&[])
         };
-        let draft = draft(None, &failed, None, &unread);
+        let draft = draft((None, 0), &failed, None, &unread);
         assert_eq!(draft.opening.len(), 1);
         assert_eq!(
             titles(&draft),
@@ -497,7 +511,7 @@ mod tests {
             ]
         );
         assert!(draft.journal.is_empty());
-        let quiet = super::draft(None, &failed, None, &gathered(&[]));
+        let quiet = super::draft((None, 0), &failed, None, &gathered(&[]));
         assert_eq!(
             titles(&quiet)[2..],
             [
@@ -535,8 +549,12 @@ mod tests {
             faults: vec!["big_loud".into()],
             ..gathered(&["pipewire: active (running)"])
         };
-        let draft = draft(Some("No sound"), &failed, Some(&graph), &read);
+        let draft = draft((Some("No sound"), 4), &failed, Some(&graph), &read);
         assert_eq!(draft.opening[1], "What I notice: No sound.");
+        assert_eq!(
+            draft.opening[2],
+            "BigSound saw WirePlumber go down 4 times in the last minute."
+        );
         let devices = &draft.sections[1];
         assert_eq!(devices.title, "Devices");
         assert_eq!(
