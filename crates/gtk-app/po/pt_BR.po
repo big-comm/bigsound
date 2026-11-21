@@ -1215,7 +1215,7 @@ msgid "The sound server does not find part of BigSound's processing."
 msgstr "O servidor de som não encontra uma parte do processamento do BigSound."
 
 msgid "The pipewire-audio package is missing, so no device is processed."
-msgstr "Falta o pacote pipewire-audio, então nenhum aparelho é processado."
+msgstr "Falta o pacote pipewire-audio, então nenhuma saída de som é processada."
 
 msgid "The BigSound service did not answer."
 msgstr "O serviço do BigSound não respondeu."
@@ -1230,22 +1230,22 @@ msgid "Part of the processing failed, and the sound plays without it."
 msgstr "Uma parte do processamento falhou, e o som toca sem ela."
 
 msgid "The device in use plays without BigSound's adjustments."
-msgstr "O aparelho em uso toca sem os ajustes do BigSound."
+msgstr "A saída em uso toca sem os ajustes do BigSound."
 
 msgid "Some settings did not reach a sound device."
-msgstr "Alguns ajustes não chegaram a um aparelho de som."
+msgstr "Alguns ajustes não chegaram a um dispositivo de som."
 
 msgid "Whether the device in use plays through BigSound could not be checked."
-msgstr "Não deu para conferir se o aparelho em uso toca pelo BigSound."
+msgstr "Não deu para conferir se a saída em uso toca pelo BigSound."
 
 msgid "The device in use plays the original sound, yet BigSound's processing still runs on it."
-msgstr "O aparelho em uso toca o som original, mas o processamento do BigSound ainda roda nele."
+msgstr "A saída em uso toca o som original, mas o processamento do BigSound ainda roda nela."
 
 msgid "Whether the sound breaks up could not be measured."
 msgstr "Não deu para medir se o som está falhando."
 
 msgid "The sound of a device breaks up now."
-msgstr "O som de um aparelho está falhando agora."
+msgstr "O som de um dispositivo está falhando agora."
 
 msgid "The diagnostic did not run: {cause}"
 msgstr "O diagnóstico não rodou: {cause}"
@@ -2029,7 +2029,7 @@ msgid "I cannot hear any sound"
 msgstr "Não ouço som nenhum"
 
 msgid "Sound stops at the first thing in its way, so the order matters: the device, then whether it is muted, then the program's own volume."
-msgstr "O som para na primeira coisa no caminho, então a ordem importa: o aparelho, depois se está no mudo, depois o volume do próprio programa."
+msgstr "O som para na primeira coisa no caminho, então a ordem importa: a saída, depois se ela está no mudo, depois o volume do próprio programa."
 
 msgid "Where the sound comes out"
 msgstr "Por onde o som sai"
@@ -2086,7 +2086,7 @@ msgid "HDMI or DisplayPort does not appear"
 msgstr "HDMI ou DisplayPort não aparece"
 
 msgid "A screen offers sound only while it is on and awake, and a card can be in a mode that leaves its digital sockets out. Both make the device vanish from the list rather than fail."
-msgstr "Uma tela só oferece som enquanto está ligada e acordada, e uma placa pode estar num modo que deixa as saídas digitais de fora. As duas coisas fazem o aparelho sumir da lista em vez de falhar."
+msgstr "Uma tela só oferece som enquanto está ligada e acordada, e uma placa pode estar num modo que deixa as saídas digitais de fora. As duas coisas fazem a saída sumir da lista em vez de falhar."
 
 msgid "Each card and the mode it is in"
 msgstr "Cada placa e o modo em que está"
@@ -2095,13 +2095,13 @@ msgid "The volume is too low even at 100%"
 msgstr "O volume está baixo mesmo em 100 %"
 
 msgid "The volume of the device in use"
-msgstr "O volume do aparelho em uso"
+msgstr "O volume da saída em uso"
 
 msgid "The sound stopped after suspending"
 msgstr "O som parou depois de suspender"
 
 msgid "The card comes back before the programs holding it notice, and a program can be left playing into a device that is no longer the same one. Choosing the output again is usually enough."
-msgstr "A placa volta antes que os programas que a usam percebam, e um programa pode ficar tocando para um aparelho que já não é o mesmo. Escolher a saída de novo costuma bastar."
+msgstr "A placa volta antes que os programas que a usam percebam, e um programa pode ficar tocando para uma saída que já não é a mesma. Escolher a saída de novo costuma bastar."
 
 msgid "Choose the output again"
 msgstr "Escolher a saída de novo"
@@ -2110,7 +2110,7 @@ msgid "The sound takes a moment to start"
 msgstr "O som demora um instante para começar"
 
 msgid "Devices are allowed to sleep to save power, and waking one costs the beginning of the first sound. Measuring what was late tells whether the device was asleep."
-msgstr "Os aparelhos podem dormir para economizar energia, e acordar um custa o começo do primeiro som. Medir o que atrasou diz se o aparelho estava dormindo."
+msgstr "As saídas de som podem dormir para economizar energia, e acordar uma custa o começo do primeiro som. Medir o que atrasou diz se a saída estava dormindo."
 
 msgid "What is happening?"
 msgstr "O que está acontecendo?"
@@ -2131,13 +2131,13 @@ msgid "Pick what you hear, and see what this computer says about it"
 msgstr "Escolha o que você ouve, e veja o que este computador diz sobre isso"
 
 msgid "Give this device more buffering"
-msgstr "Dar mais folga a este aparelho"
+msgstr "Dar mais folga a este dispositivo"
 
 msgid "May reduce interruptions, but adds a little delay."
 msgstr "Pode reduzir as interrupções, mas acrescenta um pouco de atraso."
 
 msgid "Keep this device awake"
-msgstr "Manter este aparelho acordado"
+msgstr "Manter este dispositivo acordado"
 
 msgid "May avoid a pause when sound starts, but uses more power."
 msgstr "Pode evitar uma pausa quando o som começa, mas gasta mais energia."
@@ -2167,7 +2167,7 @@ msgid "Rules BigSound wrote"
 msgstr "Regras que o BigSound escreveu"
 
 msgid "WirePlumber applies these to the device each names. Removing one undoes it."
-msgstr "O WirePlumber aplica estas regras ao aparelho que cada uma nomeia. Remover uma desfaz o que ela faz."
+msgstr "O WirePlumber aplica estas regras ao dispositivo que cada uma nomeia. Remover uma desfaz o que ela faz."
 
 msgid "The rules BigSound wrote could not be read"
 msgstr "Não deu para ler as regras que o BigSound escreveu"

@@ -226,8 +226,8 @@ enquanto está aberta.
 
 **Quando o som falha** observa o som por cinco segundos. Se a saída em uso
 é uma placa de som e atrasou, ele oferece **Dar mais folga a este
-aparelho** (`api.alsa.headroom = 1024`); se nada atrasou mas o chip de som
-pode desligar quando fica em silêncio, oferece **Manter este aparelho
+dispositivo** (`api.alsa.headroom = 1024`); se nada atrasou mas o chip de som
+pode desligar quando fica em silêncio, oferece **Manter este dispositivo
 acordado** (`session.suspend-timeout-seconds = 0`). Depois de perguntar, o
 BigSound escreve a regra num arquivo só dela,
 `~/.config/wireplumber/wireplumber.conf.d/51-bigsound-headroom-<nó>.conf`

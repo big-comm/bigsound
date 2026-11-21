@@ -1523,7 +1523,7 @@ def rule_offered(gui):
         print('Rule journey not run: this watch did not end on a sleeping sound chip', flush=True)
         press('Voltar', 'button')
         return []
-    assert accessible('Manter este aparelho acordado', 'label'), 'the rule offered'
+    assert accessible('Manter este dispositivo acordado', 'label'), 'the rule offered'
     press('Experimentar', 'button')
     wait_for(lambda: accessible('Reiniciar o WirePlumber?', 'label'), 'the question first')
     assert not rule.exists(), 'written before the answer'
