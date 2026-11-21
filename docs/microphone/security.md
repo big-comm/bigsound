@@ -9,7 +9,7 @@ Use GitHub's private security reporting for this repository when available. If p
 Include:
 
 - affected version/commit;
-- distribution and Python/PipeWire/WirePlumber versions;
+- distribution and PipeWire/WirePlumber versions;
 - reproduction steps;
 - expected versus actual behavior;
 - whether microphone audio, command execution, permissions or package integrity are involved.
@@ -19,11 +19,8 @@ Include:
 Changes deserve extra review when they touch:
 
 - subprocess execution or executable resolution;
-- `/usr/bin` launchers and Python import paths;
 - temporary audio files;
 - PipeWire module arguments;
 - systemd unit hardening;
 - settings-file ownership/atomic replacement;
 - plugin/shared-library discovery.
-
-The production Python launcher runs in isolated mode (`python3 -I`) and loads application code only from the package-owned private directory. Do not weaken this to make local development imports more convenient.

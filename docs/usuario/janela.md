@@ -461,8 +461,6 @@ controles:
   agora. Quem grava uma saída recebe o som antes do BigSound: com o
   processamento ligado, a faixa diz "sem os ajustes do BigSound", menos na
   saída em uso que toca o Som original.
-- **Abrir o app Microfone** aparece quando o aplicativo de microfone do
-  BigLinux está instalado.
 
 **Placas a conferir** aparece acima da lista, em Saídas de som e em
 Microfones, quando

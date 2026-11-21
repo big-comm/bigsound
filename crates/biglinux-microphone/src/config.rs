@@ -48,8 +48,8 @@ pub use equalizer::{
 };
 pub use output_filter::{OutputChannelMode, OutputFilterSettings};
 pub use paths::{
-    APP_DATA_DIR, APP_ID, EQ_BANDS_HZ, GETTEXT_PACKAGE, app_id, app_version, config_dir,
-    gettext_package, illustrations_dir, settings_file, xdg_config_home,
+    APP_ID, EQ_BANDS_HZ, GETTEXT_PACKAGE, app_id, app_version, config_dir, gettext_package,
+    settings_file, xdg_config_home,
 };
 pub use processing::{CompressorConfig, DeEsserConfig};
 pub use profiles::{Profile, ProfileAudio, ProfilesConfig};
