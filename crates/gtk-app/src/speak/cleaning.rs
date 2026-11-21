@@ -334,6 +334,7 @@ impl Cleaning {
             let chain = writer.chain.borrow().clone();
             if let (Some(chain), false) = (chain, writer.updating.get()) {
                 chain.write_noise(&writer.client, switch, switch.is_active());
+                cleaning.offer_noise_controls(switch.is_active());
             }
         });
         let weak = Rc::downgrade(self);
@@ -458,6 +459,15 @@ impl Cleaning {
             .set_text(line.as_deref().unwrap_or_default());
     }
 
+    /// The quality and the intensity usable while the noise filter is `on`,
+    /// from the switch's click on: they wait for no write. Each control, so a
+    /// screen reader hears them unavailable too.
+    fn offer_noise_controls(&self, on: bool) {
+        self.quality.set_sensitive(on);
+        self.intensity.scale.set_sensitive(on);
+        self.intensity.value.set_sensitive(on);
+    }
+
     /// Show the noise filter of `chain`, the one the microphone in use,
     /// called `device`, plays, why it plays Leve in its place when the
     /// engine's `fallback` says, and echo removal as `state` tells; the
@@ -470,11 +480,7 @@ impl Cleaning {
     ) {
         self.noise.set_sensitive(chain.is_some());
         let noise_on = chain.is_some_and(MicrophoneChain::noise_on);
-        // Each control, so a screen reader hears them unavailable too; the
-        // "?" explains the choice either way.
-        self.quality.set_sensitive(noise_on);
-        self.intensity.scale.set_sensitive(noise_on);
-        self.intensity.value.set_sensitive(noise_on);
+        self.offer_noise_controls(noise_on);
         big_gtk_kit::switch::set_active(&self.noise, noise_on);
         let voxlock = chain.is_some_and(|chain| chain.view.model == VOXLOCK);
         let fallback = fallback.filter(|_| voxlock && noise_on);
