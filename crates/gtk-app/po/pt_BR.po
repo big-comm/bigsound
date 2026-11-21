@@ -675,9 +675,6 @@ msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"
 
-msgid "No program playing"
-msgstr "Nenhum programa tocando"
-
 #, rust-format
 msgid "{count} playing"
 msgid_plural "{count} playing"
@@ -994,9 +991,6 @@ msgstr "Este dispositivo toca o som original."
 msgid "In use · Original sound"
 msgstr "Em uso · Som original"
 
-msgid "Playing now"
-msgstr "Tocando agora"
-
 msgid "Intensity"
 msgstr "Intensidade"
 
@@ -1009,20 +1003,8 @@ msgstr "Microfones"
 msgid "What plays"
 msgstr "O que toca"
 
-msgid "No program playing sound"
-msgstr "Nenhum programa tocando som"
-
-msgid "System sounds"
-msgstr "Sons do sistema"
-
-msgid "Alerts and notices of the desktop"
-msgstr "Avisos e alertas da área de trabalho"
-
 msgid "Highlight the voice"
 msgstr "Destacar a voz"
-
-msgid "Reduces noise, music and background sounds in the programs with Voice on. Quality, intensity and mono apply to every program with its voice highlighted."
-msgstr "Reduz ruído, música e sons de fundo nos programas com o botão Voz ligado. Qualidade, intensidade e mono valem para todos os programas com voz destacada."
 
 msgid "Quality"
 msgstr "Qualidade"
@@ -1054,17 +1036,11 @@ msgstr "Intensidade do destaque de voz dos programas"
 msgid "Settings of the voice highlighting of the programs"
 msgstr "Ajustes do destaque de voz dos programas"
 
-msgid "Programs listening to the microphone or recording the sound"
-msgstr "Programas ouvindo o microfone ou gravando o som"
-
 msgid "Unknown program"
 msgstr "Programa desconhecido"
 
 msgid "{program} – audio {number}"
 msgstr "{program} – áudio {number}"
-
-msgid "No program recording"
-msgstr "Nenhum programa gravando"
 
 msgid "The voice filter failed, so the voice cannot be highlighted."
 msgstr "O filtro de voz falhou, então a voz não pode ser destacada."
@@ -1080,9 +1056,6 @@ msgstr "Reduz ruído e sons de fundo em {programs}"
 
 msgid "Voice"
 msgstr "Voz"
-
-msgid "Reduces noise, music and background sounds in this program"
-msgstr "Reduz ruído, música e sons de fundo neste programa"
 
 msgid "{media} · Paused"
 msgstr "{media} · Pausado"
@@ -1117,68 +1090,8 @@ msgstr "Destaca a voz em todas as abas do {program}, agora e nas próximas vezes
 msgid "Always highlight the voice in {program}"
 msgstr "Sempre destacar a voz no {program}"
 
-msgid "Highlights the voice in {program} every time it plays"
-msgstr "Destaca a voz no {program} sempre que ele tocar"
-
-msgid "Voice on"
-msgstr "Voz ligada"
-
-msgid "Input of {program}"
-msgstr "Entrada de {program}"
-
-msgid "Records from {device}"
-msgstr "Grava de {device}"
-
-msgid "Output of {program}"
-msgstr "Saída de {program}"
-
-msgid "Plays on {device}"
-msgstr "Toca em {device}"
-
-msgid "Plays on {device}, through the voice filter on the device in use"
-msgstr "Toca em {device}, pelo filtro de voz no dispositivo em uso"
-
-msgid "Output of {program}: {device}, through the voice filter on the device in use"
-msgstr "Saída de {program}: {device}, pelo filtro de voz no dispositivo em uso"
-
-msgid "Plays on {device}, the device in use"
-msgstr "Toca em {device}, o dispositivo em uso"
-
-msgid "Output of {program}: {device}, the device in use"
-msgstr "Saída de {program}: {device}, o dispositivo em uso"
-
-msgid "Records from {device}, the device in use"
-msgstr "Grava de {device}, o dispositivo em uso"
-
-msgid "Input of {program}: {device}, the device in use"
-msgstr "Entrada de {program}: {device}, o dispositivo em uso"
-
-msgid "Plays on {device}, chosen for {program}"
-msgstr "Toca em {device}, escolhido para o {program}"
-
-msgid "Output of {program}: {device}, chosen for {program}"
-msgstr "Saída de {program}: {device}, escolhido para o {program}"
-
-msgid "Records from {device}, chosen for {program}"
-msgstr "Grava de {device}, escolhido para o {program}"
-
-msgid "Input of {program}: {device}, chosen for {program}"
-msgstr "Entrada de {program}: {device}, escolhido para o {program}"
-
-msgid "Output of {program}: {device}"
-msgstr "Saída de {program}: {device}"
-
-msgid "Input of {program}: {device}"
-msgstr "Entrada de {program}: {device}"
-
 msgid "None"
 msgstr "Nenhum"
-
-msgid "Volume of this recording: how much {program} hears of what plays"
-msgstr "Volume desta gravação: quanto o {program} ouve do que toca"
-
-msgid "Volume of this recording: how much {program} hears of you"
-msgstr "Volume desta gravação: quanto o {program} ouve de você"
 
 msgid "Cards to check"
 msgstr "Placas a conferir"
@@ -1331,18 +1244,6 @@ msgstr "Mais ajustes: formato em uso"
 msgid "Format in use on {device}: {format}"
 msgstr "Formato em uso em {device}: {format}"
 
-#, rust-format
-msgid "{count} using the microphone"
-msgid_plural "{count} using the microphone"
-msgstr[0] "{count} usando o microfone"
-msgstr[1] "{count} usando o microfone"
-
-#, rust-format
-msgid "{count} recording the sound"
-msgid_plural "{count} recording the sound"
-msgstr[0] "{count} gravando o som"
-msgstr[1] "{count} gravando o som"
-
 msgid "Listening to {microphone}"
 msgstr "Ouvindo o {microphone}"
 
@@ -1425,7 +1326,7 @@ msgid "Join both sides"
 msgstr "Juntar os dois lados"
 
 msgid "With the voice highlighted, it plays on the device in use"
-msgstr "Com a voz destacada, toca no aparelho em uso"
+msgstr "Com a voz destacada, toca na saída em uso"
 
 msgid "Do you record or stream with this device?"
 msgstr "Você usa este dispositivo para gravar ou transmitir?"
@@ -2766,3 +2667,63 @@ msgstr "Todos os microfones"
 
 msgid "Each microphone's volume, connector, volume for your voice and own filters, and the sound that plays, for recording"
 msgstr "O volume, o conector, o volume para sua voz e os filtros próprios de cada microfone, e o som que toca, para gravação"
+
+msgid "Playing"
+msgstr "Tocando"
+
+msgid "Recording"
+msgstr "Gravando"
+
+msgid "Silent"
+msgstr "Em silêncio"
+
+msgid "Computer alerts"
+msgstr "Avisos do computador"
+
+msgid "Alerts and notifications"
+msgstr "Alertas e notificações"
+
+msgid "Open: {name}"
+msgstr "Abrir: {name}"
+
+msgid "Collapse: {name}"
+msgstr "Recolher: {name}"
+
+msgid "→ {device}"
+msgstr "→ {device}"
+
+msgid "Play on: {device}"
+msgstr "Tocar em: {device}"
+
+msgid "Playing on: {device}"
+msgstr "Tocando em: {device}"
+
+msgid "Change where {program} plays"
+msgstr "Trocar onde {program} toca"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "Tira ruído e música de fundo · Filtro de voz"
+
+msgid "Always in this program"
+msgstr "Sempre neste programa"
+
+msgid "Highlights the voice every time it plays"
+msgstr "Destaca a voz sempre que ele tocar"
+
+msgid "Record from: {device}"
+msgstr "Gravar de: {device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr "Volume desta gravação · Quanto o {program} ouve do que toca"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "Volume desta gravação · Quanto o {program} ouve de você"
+
+msgid "Programs show here when they play or record sound, each with its volume and where it plays."
+msgstr "Os programas aparecem aqui quando tocam ou gravam som, cada um com seu volume e onde ele toca."
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count} gravando"
+msgstr[1] "{count} gravando"

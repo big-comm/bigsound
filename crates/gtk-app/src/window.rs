@@ -471,13 +471,9 @@ impl Pages {
         );
         let words = |shown: bool| {
             let pages = [Rc::downgrade(&self.outputs), Rc::downgrade(&self.inputs)];
-            let programs = Rc::downgrade(&self.programs);
             move |_: &adw::Breakpoint| {
                 for page in pages.iter().filter_map(Weak::upgrade) {
                     page.set_words(shown);
-                }
-                if let Some(programs) = programs.upgrade() {
-                    programs.set_words(shown);
                 }
             }
         };

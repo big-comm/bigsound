@@ -1,5 +1,6 @@
-//! The volume of one device on a card: mute, the scale and its number, which
-//! write to the device they show. Início's cards and Ouvir hold them.
+//! The volume of one device or program on a card: mute, the scale and its
+//! number, which write to the node they show, or through their owner for a
+//! volume that is no node's. Início's cards, Ouvir and Programas hold them.
 use crate::audio::Audio;
 use crate::mixer;
 use bigsound_audio::{AudioCommand, GlobalId, Volume};
@@ -7,24 +8,52 @@ use gtk::prelude::*;
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
 
+/// What the person changed on the line.
+pub enum Change {
+    Volume(f64),
+    Muted(bool),
+}
+
 pub struct VolumeLine {
     pub root: gtk::Box,
     pub mute: gtk::ToggleButton,
     pub scale: gtk::Scale,
     percent: gtk::Label,
-    /// The device shown; `None` without one.
-    node: Cell<Option<GlobalId>>,
+    /// The node shown; `None` without one.
+    node: Rc<Cell<Option<GlobalId>>>,
     output: bool,
     muted: Cell<bool>,
     /// Set while the line shows a value, which it then does not write.
     updating: Cell<bool>,
-    audio: Weak<Audio>,
+    write: Box<dyn Fn(Change)>,
 }
 
 impl VolumeLine {
-    /// The volume of an output when `output`, else of an input; its writes
-    /// go to `audio`.
+    /// The volume of an output or a program when `output`, else of an
+    /// input; its writes go to the node shown, through `audio`.
     pub fn new(output: bool, audio: &Weak<Audio>) -> Rc<Self> {
+        let node = Rc::new(Cell::new(None));
+        let (audio, shown) = (audio.clone(), node.clone());
+        Self::build(output, node, move |change| {
+            if let (Some(audio), Some(node)) = (audio.upgrade(), shown.get()) {
+                audio.send(match change {
+                    Change::Volume(percent) => AudioCommand::SetVolume { node, percent },
+                    Change::Muted(muted) => AudioCommand::SetMuted { node, muted },
+                });
+            }
+        })
+    }
+
+    /// A volume that is no node's, which `write` writes.
+    pub fn writing(output: bool, write: impl Fn(Change) + 'static) -> Rc<Self> {
+        Self::build(output, Rc::default(), write)
+    }
+
+    fn build(
+        output: bool,
+        node: Rc<Cell<Option<GlobalId>>>,
+        write: impl Fn(Change) + 'static,
+    ) -> Rc<Self> {
         let mute = gtk::ToggleButton::builder()
             .valign(gtk::Align::Center)
             .css_classes(["flat", "circular"])
@@ -47,11 +76,11 @@ impl VolumeLine {
             mute,
             scale,
             percent,
-            node: Cell::new(None),
+            node,
             output,
             muted: Cell::new(false),
             updating: Cell::new(false),
-            audio: audio.clone(),
+            write: Box::new(write),
         });
         line.connect();
         line.mute_icon();
@@ -68,10 +97,7 @@ impl VolumeLine {
             line.percent.set_text(&shown);
             scale.update_property(&[gtk::accessible::Property::ValueText(&shown)]);
             if !line.updating.get() {
-                line.write(|node| AudioCommand::SetVolume {
-                    node,
-                    percent: scale.value(),
-                });
+                (line.write)(Change::Volume(scale.value()));
             }
         });
         let weak = Rc::downgrade(self);
@@ -81,18 +107,9 @@ impl VolumeLine {
             };
             line.mute_icon();
             if !line.updating.get() {
-                line.write(|node| AudioCommand::SetMuted {
-                    node,
-                    muted: mute.is_active(),
-                });
+                (line.write)(Change::Muted(mute.is_active()));
             }
         });
-    }
-
-    fn write(&self, command: impl FnOnce(GlobalId) -> AudioCommand) {
-        if let (Some(audio), Some(node)) = (self.audio.upgrade(), self.node.get()) {
-            audio.send(command(node));
-        }
     }
 
     fn mute_icon(&self) {
@@ -115,7 +132,7 @@ impl VolumeLine {
         self.muted.get()
     }
 
-    /// Name the mute and the scale after the device, `name`.
+    /// Name the mute and the scale after what they change, `name`.
     pub fn name(&self, name: &str) {
         let names = [
             (
@@ -131,7 +148,8 @@ impl VolumeLine {
         }
     }
 
-    /// Show device `node` with `volume`, unless the person holds the scale.
+    /// Show `volume`, of `node` when it is a node's, unless the person holds
+    /// the scale.
     pub fn show(&self, node: Option<GlobalId>, volume: Option<&Volume>) {
         self.node.set(node);
         self.mute.set_sensitive(volume.is_some());

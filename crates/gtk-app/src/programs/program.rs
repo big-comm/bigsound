@@ -1,25 +1,27 @@
-//! One program in Programas: a playing or recording stream as a mixer strip.
-//! Its lead is the program's icon, or the cover of what its media player
-//! plays when the player names a local file for it. Its tools are previous,
-//! play/pause and next when a media player matches it, where it plays
-//! (or records from), Voz on a playing one and Cada lado; with Voz on, the
-//! mark under it remembers Voz for the program, and it stays while the
-//! program is remembered.
+//! One playing program in Programas, as a card. Its lead is the program's
+//! icon, or the cover of what its media player plays when the player names
+//! a local file for it. Closed, it shows "→ TV" only while the program
+//! plays away from the output in use. Open, it says where the program plays
+//! with Trocar, the media player's previous, play/pause and next, "Destacar
+//! a voz", which sends it through the voice filter, and "Sempre neste
+//! programa", which remembers that for the program.
+use super::card::{Card, LEAD_SIZE};
 use super::cover::Covers;
+use super::route::{self, RouteMenu, Section};
+use super::sides::Sides;
 use super::titles::program_icons;
-use super::{send_audio, Choice, Programs, Section, StreamVoice};
-use crate::audio::Audio;
-use crate::mixer::{self, Strip, Write};
+use super::{send_audio, Programs, StreamVoice};
+use crate::home::{feature_line, text};
 use crate::mpris::{Control, Player};
-use crate::naming::{icon, naming, show_icon, Naming};
+use crate::naming::show_icon;
 use crate::tr;
 use crate::voice::{send, VoiceCommand};
-use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
-use bigsound_core::voice::FILTER_SINK;
+use crate::volume_line::VolumeLine;
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 /// Programs that play a stream per tab, whose mark names every tab.
 const BROWSERS: [&str; 12] = [
@@ -37,10 +39,7 @@ const BROWSERS: [&str; 12] = [
     "zen",
 ];
 
-/// The side of a program's icon or cover, in logical pixels.
-const LEAD_SIZE: i32 = 40;
-
-/// The track whose cover a strip shows or waits for: its player, the
+/// The track whose cover a card shows or waits for: its player, the
 /// cover's URI, its title and album.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Track {
@@ -50,52 +49,63 @@ struct Track {
     album: String,
 }
 
-/// Where a stream's sound goes, as its button shows it.
-struct Place {
-    naming: Naming,
-    /// Pinned to a device other than the one in use.
-    pinned_away: bool,
-    /// Follows the device in use.
-    follows: bool,
-}
-
-/// How a device reads on a program's button: a sink a recording reads is
-/// what that output plays.
-pub(super) fn device_naming(graph: &Graph, device: &Node, recording: bool) -> Naming {
-    let mut naming = naming(graph, device);
-    if recording && device.kind == NodeKind::Sink {
-        naming.name = tr("What plays on {device}").replace("{device}", &naming.name);
-        naming.short = tr("What plays on {device}").replace("{device}", &naming.short);
-    }
-    naming
-}
-
-pub(super) struct Program {
-    pub(super) strip: Rc<Strip>,
-    pub(super) node: Rc<Cell<GlobalId>>,
-    recording: bool,
-    audio: Weak<Audio>,
-    icon: gtk::Image,
-    /// The media player's previous, play/pause and next.
+/// The media player's previous, play/pause and next, hidden until a player
+/// matches the program.
+struct Transport {
+    line: gtk::Box,
     previous: gtk::Button,
     play: gtk::Button,
     next: gtk::Button,
-    route: gtk::MenuButton,
-    route_icon: gtk::Image,
-    route_word: gtk::Label,
-    /// The route menu: its items, each with the node it chooses and its
-    /// tick, the sections they show, and the node chosen.
-    popover: gtk::Popover,
-    items: gtk::Box,
-    choices: RefCell<Vec<(String, gtk::Button, gtk::Image)>>,
-    sections: RefCell<Vec<Section>>,
-    chosen: RefCell<String>,
-    /// Voz and its word, on a playing program.
-    voice: Option<(gtk::ToggleButton, gtk::Label)>,
-    keep: gtk::CheckButton,
-    keep_label: gtk::Label,
-    /// Why the output button waits while the voice filter plays the stream.
+}
+
+impl Transport {
+    fn new() -> Self {
+        let button = |icon: &str| {
+            gtk::Button::builder()
+                .icon_name(icon)
+                .valign(gtk::Align::Center)
+                .css_classes(["circular"])
+                .build()
+        };
+        let previous = button("media-skip-backward-symbolic");
+        let play = button("media-playback-start-symbolic");
+        play.add_css_class("media-play");
+        let next = button("media-skip-forward-symbolic");
+        let line = gtk::Box::builder()
+            .spacing(14)
+            .halign(gtk::Align::Center)
+            .visible(false)
+            .build();
+        line.append(&previous);
+        line.append(&play);
+        line.append(&next);
+        Transport {
+            line,
+            previous,
+            play,
+            next,
+        }
+    }
+}
+
+pub(super) struct Program {
+    pub(super) card: Rc<Card>,
+    pub(super) node: Rc<Cell<GlobalId>>,
+    icon: gtk::Image,
+    /// "→ TV", on the closed card, and the words on it.
+    away: Rc<RouteMenu>,
+    away_word: gtk::Label,
+    /// "Tocando em: Alto-falantes", and Trocar beside it.
+    place: gtk::Label,
+    change: Rc<RouteMenu>,
+    /// Why Trocar waits while the voice filter plays the stream.
     filtered_note: gtk::Label,
+    transport: Transport,
+    voice: gtk::Switch,
+    /// "Sempre neste programa": its line, its switch and what it does.
+    keep_line: gtk::Box,
+    keep: gtk::Switch,
+    keep_note: gtk::Label,
     /// The stream's `object.serial` and BigSound's name for its program.
     serial: Cell<Option<u64>>,
     program: RefCell<String>,
@@ -106,225 +116,126 @@ pub(super) struct Program {
     cover: gtk::Image,
     covers: Rc<Covers>,
     track: RefCell<Track>,
-    /// The device a recording reads, for its level.
-    pub(super) source: Cell<Option<GlobalId>>,
     updating: Cell<bool>,
 }
 
-/// The tooltip and the accessible name of the route button for `place`,
-/// with `{device}` and `{program}` to fill; only a playing stream goes
-/// through the voice filter, `filtered`.
-fn route_words(recording: bool, filtered: bool, place: &Place) -> (String, String) {
-    match (recording, filtered, place.follows, place.pinned_away) {
-        (_, true, _, _) => (
-            tr("Plays on {device}, through the voice filter on the device in use"),
-            tr("Output of {program}: {device}, through the voice filter on the device in use"),
-        ),
-        (false, _, true, _) => (
-            tr("Plays on {device}, the device in use"),
-            tr("Output of {program}: {device}, the device in use"),
-        ),
-        (true, _, true, _) => (
-            tr("Records from {device}, the device in use"),
-            tr("Input of {program}: {device}, the device in use"),
-        ),
-        (false, _, _, true) => (
-            tr("Plays on {device}, chosen for {program}"),
-            tr("Output of {program}: {device}, chosen for {program}"),
-        ),
-        (true, _, _, true) => (
-            tr("Records from {device}, chosen for {program}"),
-            tr("Input of {program}: {device}, chosen for {program}"),
-        ),
-        (false, ..) => (tr("Plays on {device}"), tr("Output of {program}: {device}")),
-        (true, ..) => (
-            tr("Records from {device}"),
-            tr("Input of {program}: {device}"),
-        ),
-    }
-}
-
-/// The strip of the stream `node` holds, which writes through `audio`.
-fn program_strip(audio: &Weak<Audio>, node: &Rc<Cell<GlobalId>>) -> Rc<Strip> {
-    let (audio, node) = (audio.clone(), node.clone());
-    Strip::new(false, move |write| {
-        let node = node.get();
-        send_audio(
-            &audio,
-            match write {
-                Write::Volume(percent) => AudioCommand::SetVolume { node, percent },
-                Write::Muted(muted) => AudioCommand::SetMuted { node, muted },
-                Write::Channels(channels) => AudioCommand::SetChannels { node, channels },
-                Write::Test(_) => return,
-            },
-        );
-    })
-}
-
-/// The tool that says where a stream plays or records from and opens the
-/// menu of where else: the button, its icon and word, the menu and the box
-/// of its items.
-fn route_button() -> (
-    gtk::MenuButton,
-    gtk::Image,
-    gtk::Label,
-    gtk::Popover,
-    gtk::Box,
-) {
-    let icon = gtk::Image::new();
-    let word = gtk::Label::new(None);
-    let content = gtk::Box::builder().spacing(4).build();
-    content.append(&icon);
-    content.append(&word);
-    content.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
-    let items = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .build();
-    let popover = gtk::Popover::builder()
-        .child(&items)
-        .has_arrow(false)
-        .css_classes(["menu"])
-        .build();
-    let button = gtk::MenuButton::builder()
-        .child(&content)
-        .popover(&popover)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "tool", "route"])
-        .build();
-    (button, icon, word, popover, items)
-}
-
-/// One of the media player's buttons, hidden until a player matches.
-fn transport_button(icon: &str) -> gtk::Button {
-    gtk::Button::builder()
-        .icon_name(icon)
-        .valign(gtk::Align::Center)
-        .visible(false)
-        .css_classes(["flat", "tool"])
-        .build()
-}
-
-/// Voz, the tool that sends a playing stream through the voice filter, and
-/// its word, which `strip` hides in a narrow window.
-fn voice_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Label) {
-    let (button, word) = mixer::tool("user-available-symbolic", &tr("Voice"), false);
-    if let Some(image) = button
-        .child()
-        .and_then(|content| content.first_child())
-        .and_downcast::<gtk::Image>()
-    {
-        image.set_from_gicon(&icon(&[
-            "view-conversation-balloon-symbolic",
-            "user-available-symbolic",
-        ]));
-    }
-    button.add_css_class("voice");
-    button.update_property(&[gtk::accessible::Property::Description(&tr(
-        "Reduces noise, music and background sounds in this program",
-    ))]);
-    strip.add_word(&word);
-    (button, word)
-}
-
 /// The program's icon and, hidden until it is read, the cover of what it
-/// plays, both in `strip`'s lead.
-fn lead_images(strip: &Strip) -> (gtk::Image, gtk::Image) {
+/// plays, both in `lead`.
+fn lead_images(lead: &gtk::Box) -> (gtk::Image, gtk::Image) {
     let icon = gtk::Image::builder()
         .pixel_size(LEAD_SIZE)
-        .valign(gtk::Align::Center)
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    strip.lead.append(&icon);
+    lead.append(&icon);
     let cover = gtk::Image::builder()
         .pixel_size(LEAD_SIZE)
-        .valign(gtk::Align::Center)
         .visible(false)
         .overflow(gtk::Overflow::Hidden)
         .css_classes(["cover"])
         .accessible_role(gtk::AccessibleRole::Img)
         .build();
-    strip.lead.append(&cover);
+    lead.append(&cover);
     (icon, cover)
 }
 
-/// The lines under a playing program's strip while Voz acts on it: the
-/// mark that remembers Voz for the program, with its label, and why the
-/// output button waits while the voice filter plays it.
-fn voice_lines(strip: &Strip) -> (gtk::CheckButton, gtk::Label, gtk::Label) {
-    let keep_label = gtk::Label::new(None);
-    let keep = gtk::CheckButton::builder().child(&keep_label).build();
-    let filtered_note = gtk::Label::builder()
-        .label(tr(
-            "With the voice highlighted, it plays on the device in use",
-        ))
-        .xalign(0.0)
-        .wrap(true)
-        .css_classes(["caption", "dim-label", "voice-route"])
+/// "→ TV": the button of the closed card and the words on it.
+fn away_button() -> (gtk::MenuButton, gtk::Label) {
+    let word = gtk::Label::new(None);
+    let button = gtk::MenuButton::builder()
+        .child(&word)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "route", "pinned"])
         .build();
-    let below = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
+    (button, word)
+}
+
+/// "Tocando em: …" with Trocar at its end: the line, its words and the
+/// button.
+fn place_line() -> (gtk::Box, gtk::Label, gtk::MenuButton) {
+    let place = text(&[]);
+    place.set_hexpand(true);
+    let change = gtk::MenuButton::builder()
+        .label(tr("Change"))
+        .always_show_arrow(true)
+        .valign(gtk::Align::Center)
         .build();
-    below.append(&keep);
-    below.append(&filtered_note);
-    strip.below.append(&below);
-    (keep, keep_label, filtered_note)
+    let line = gtk::Box::builder().spacing(10).build();
+    line.append(&place);
+    line.append(&change);
+    (line, place, change)
+}
+
+/// The menu `button` opens, of where the stream held in `node` can play.
+fn route_menu(
+    page: &Programs,
+    node: &Rc<Cell<GlobalId>>,
+    button: gtk::MenuButton,
+) -> Rc<RouteMenu> {
+    let (audio, node) = (page.audio.clone(), node.clone());
+    RouteMenu::new(button, move |device| {
+        route::send(&audio, node.get(), device, false);
+    })
 }
 
 impl Program {
-    pub(super) fn new(page: &Rc<Programs>, recording: bool) -> Rc<Self> {
+    // shape: declares a view
+    pub(super) fn new(page: &Rc<Programs>) -> Rc<Self> {
         let node = Rc::new(Cell::new(0));
-        let strip = program_strip(&page.audio, &node);
-        let (lead, cover) = lead_images(&strip);
+        let (audio, stream) = (page.audio.clone(), node.clone());
+        let sides = Sides::new(move |channels| {
+            let node = stream.get();
+            send_audio(&audio, AudioCommand::SetChannels { node, channels });
+        });
+        let card = Card::new(VolumeLine::new(true, &page.audio), sides);
+        card.set_narrow(page.narrow.get());
+        let (icon, cover) = lead_images(&card.lead);
 
-        let previous = transport_button("media-skip-backward-symbolic");
-        let play = transport_button("media-playback-start-symbolic");
-        let next = transport_button("media-skip-forward-symbolic");
-        let (route, route_icon, route_word, popover, items) = route_button();
-        let voice = (!recording).then(|| voice_tool(&strip));
-        // Previous, play/pause, next, the route and Voz before Canais.
-        let tools = [&previous, &play, &next].map(|button| button.upcast_ref::<gtk::Widget>());
-        let voice_button = voice.as_ref().map(|(button, _)| button.upcast_ref());
-        for tool in tools
-            .into_iter()
-            .chain([route.upcast_ref()])
-            .chain(voice_button)
-            .rev()
-        {
-            strip.tools.insert_child_after(tool, None::<&gtk::Widget>);
+        let (away, away_word) = away_button();
+        card.tools.append(&away);
+        let (where_line, place, change) = place_line();
+        let filtered_note = text(&["caption", "dim-label"]);
+        filtered_note.set_text(&tr(
+            "With the voice highlighted, it plays on the device in use",
+        ));
+        let transport = Transport::new();
+        let (voice_line, voice, _) = feature_line(
+            &tr("Highlight the voice"),
+            &tr("Removes noise and background music · Voice filter"),
+        );
+        let (keep_line, keep, keep_note) = feature_line(&tr("Always in this program"), "");
+        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+        let parts: [&gtk::Widget; 6] = [
+            where_line.upcast_ref(),
+            filtered_note.upcast_ref(),
+            transport.line.upcast_ref(),
+            separator.upcast_ref(),
+            voice_line.upcast_ref(),
+            keep_line.upcast_ref(),
+        ];
+        for part in parts.into_iter().rev() {
+            card.open.prepend(part);
         }
-        strip.set_words(page.words.get());
-
-        let (keep, keep_label, filtered_note) = voice_lines(&strip);
 
         let program = Rc::new(Program {
-            strip,
+            away: route_menu(page, &node, away),
+            away_word,
+            change: route_menu(page, &node, change),
+            card,
             node,
-            recording,
-            audio: page.audio.clone(),
-            icon: lead,
-            previous,
-            play,
-            next,
-            route,
-            route_icon,
-            route_word,
-            popover,
-            items,
-            choices: RefCell::default(),
-            sections: RefCell::default(),
-            chosen: RefCell::default(),
-            voice,
-            keep,
-            keep_label,
+            icon,
+            place,
             filtered_note,
+            transport,
+            voice,
+            keep_line,
+            keep,
+            keep_note,
             serial: Cell::new(None),
             program: RefCell::default(),
             player: RefCell::default(),
             cover,
             covers: page.covers.clone(),
             track: RefCell::default(),
-            source: Cell::new(None),
             updating: Cell::new(false),
         });
         program.connect(page);
@@ -333,9 +244,9 @@ impl Program {
 
     fn connect(self: &Rc<Self>, page: &Rc<Programs>) {
         for (button, control) in [
-            (&self.previous, Control::Previous),
-            (&self.play, Control::PlayPause),
-            (&self.next, Control::Next),
+            (&self.transport.previous, Control::Previous),
+            (&self.transport.play, Control::PlayPause),
+            (&self.transport.next, Control::Next),
         ] {
             let (weak, players) = (Rc::downgrade(self), Rc::downgrade(&page.players));
             button.connect_clicked(move |_| {
@@ -349,23 +260,22 @@ impl Program {
             });
         }
 
-        if let Some((voice, _)) = &self.voice {
-            let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
-            voice.connect_toggled(move |voice| {
-                let (Some(program), Some(page)) = (weak.upgrade(), page_weak.upgrade()) else {
-                    return;
-                };
-                program.voice_shown();
-                let Some(serial) = program.serial.get().filter(|_| !program.updating.get()) else {
-                    return;
-                };
-                let on = voice.is_active();
-                send(&page.voice, voice, VoiceCommand::Stream(serial, on));
-            });
-        }
+        let (weak, link) = (Rc::downgrade(self), page.voice.clone());
+        self.voice.connect_active_notify(move |voice| {
+            let Some(program) = weak.upgrade() else {
+                return;
+            };
+            if let Some(serial) = program.serial.get().filter(|_| !program.updating.get()) {
+                send(
+                    &link,
+                    voice,
+                    VoiceCommand::Stream(serial, voice.is_active()),
+                );
+            }
+        });
 
         let (weak, link) = (Rc::downgrade(self), page.voice.clone());
-        self.keep.connect_toggled(move |keep| {
+        self.keep.connect_active_notify(move |keep| {
             let Some(program) = weak.upgrade() else {
                 return;
             };
@@ -377,71 +287,39 @@ impl Program {
                 send(&link, keep, VoiceCommand::Program(name, true));
                 return;
             }
-            // Forgetting the program keeps Voz as it is for this stream.
-            let voiced = program
-                .voice
-                .as_ref()
-                .is_some_and(|(voice, _)| voice.is_active());
-            if let Some(serial) = program.serial.get().filter(|_| voiced) {
+            // Forgetting the program keeps the voice as it is for this stream.
+            if let Some(serial) = program.serial.get().filter(|_| program.voice.is_active()) {
                 send(&link, keep, VoiceCommand::Stream(serial, true));
             }
             send(&link, keep, VoiceCommand::Program(name, false));
         });
     }
 
-    /// Show the stream `node` of `graph` under `titles`, with its `voice`.
+    /// Show the stream `node` of `graph` under `titles`, with its `voice`
+    /// and the `sections` of where it can play.
     pub(super) fn show(
         self: &Rc<Self>,
         graph: &Graph,
         node: &Node,
-        voice: &StreamVoice,
-        player: Option<Player>,
+        (voice, player): (&StreamVoice, Option<Player>),
         titles: &(String, String),
+        sections: &[Section],
     ) {
         self.updating.set(true);
         self.node.set(node.id);
         self.serial.set(node.serial);
         let (name, detail) = titles;
-        let label = if self.recording {
-            tr("recording of {program}").replace("{program}", name)
-        } else {
-            name.clone()
-        };
-        self.strip.titles(name, "", &label);
-        self.strip.show(graph.volume_of(node.id));
+        self.card.titles(name, detail, name);
+        let volume = graph.volume_of(node.id);
+        self.card.volume.show(Some(node.id), volume);
+        self.card.sides.show(volume, name);
         show_icon(&self.icon, &program_icons(node, player.as_ref()));
         self.show_track(player.as_ref());
         self.show_player(player, name);
-        let filtered = self.show_route(graph, node, name);
-        if self.recording {
-            self.show_listening(graph, name);
-        } else {
-            self.strip.media(detail);
-        }
-        self.show_voice(voice, name, filtered);
+        let filtered = route::filtered(graph, node);
+        self.show_route(graph, node, (name, filtered), sections);
+        self.show_voice(voice, name);
         self.updating.set(false);
-    }
-
-    /// What a recording by the program `name` listens to, on the line under
-    /// its name: the microphone, or what an output plays.
-    fn show_listening(&self, graph: &Graph, name: &str) {
-        let source = self.source.get().and_then(|source| graph.node(source));
-        let monitor = source.is_some_and(|source| source.kind == NodeKind::Sink);
-        let line = source.map_or_else(String::new, |source| {
-            let device = naming(graph, source).name;
-            if monitor {
-                tr("Recording what plays on {device}").replace("{device}", &device)
-            } else {
-                tr("Listening to {microphone}").replace("{microphone}", &device)
-            }
-        });
-        self.strip.media(&line);
-        let about = if monitor {
-            tr("Volume of this recording: how much {program} hears of what plays")
-        } else {
-            tr("Volume of this recording: how much {program} hears of you")
-        };
-        self.strip.about(&about.replace("{program}", name));
     }
 
     /// The cover of what `player` plays in place of the icon, once read;
@@ -496,18 +374,18 @@ impl Program {
     /// Play/pause, with a `player`, for the program `name`; previous and
     /// next while it has a list to go through, each usable when it says so.
     fn show_player(&self, player: Option<Player>, name: &str) {
-        self.play.set_visible(player.is_some());
+        self.transport.line.set_visible(player.is_some());
         let listed = player
             .as_ref()
             .is_some_and(|player| player.can_go_previous || player.can_go_next);
         for (button, can, text) in [
             (
-                &self.previous,
+                &self.transport.previous,
                 player.as_ref().is_some_and(|player| player.can_go_previous),
                 tr("Previous track in {program}"),
             ),
             (
-                &self.next,
+                &self.transport.next,
                 player.as_ref().is_some_and(|player| player.can_go_next),
                 tr("Next track in {program}"),
             ),
@@ -524,284 +402,102 @@ impl Program {
             } else {
                 ("media-playback-start-symbolic", tr("Play {program}"))
             };
-            self.play.set_icon_name(icon);
+            let play = &self.transport.play;
+            play.set_icon_name(icon);
             let verb = verb.replace("{program}", name);
-            self.play.set_tooltip_text(Some(&verb));
-            self.play
-                .update_property(&[gtk::accessible::Property::Label(&verb)]);
+            play.set_tooltip_text(Some(&verb));
+            play.update_property(&[gtk::accessible::Property::Label(&verb)]);
         }
         self.player.replace(player.map(|player| player.bus));
     }
 
-    /// Voz of the stream, `voice`, the mark that remembers it for the
-    /// program `name`, and why the output button waits while the stream
-    /// plays `filtered` through the voice filter.
-    fn show_voice(&self, voice: &StreamVoice, name: &str, filtered: bool) {
+    /// Where the program `name` plays now, "→ TV" while that is not the
+    /// output in use, and the menus of where else it can; a `filtered`
+    /// stream plays through the voice filter, and Trocar waits.
+    fn show_route(
+        self: &Rc<Self>,
+        graph: &Graph,
+        node: &Node,
+        (name, filtered): (&str, bool),
+        sections: &[Section],
+    ) {
+        let (place, chosen) = route::place(graph, node, false, filtered);
+        let away = place.as_ref().filter(|place| place.away);
+        self.card.tools.set_visible(away.is_some());
+        if let Some(place) = away {
+            let button = &self.away.button;
+            let word = tr("→ {device}").replace("{device}", &place.naming.short);
+            if self.away_word.text() != word {
+                self.away_word.set_text(&word);
+            }
+            let said = tr("Play on: {device}").replace("{device}", &place.naming.name);
+            button.set_tooltip_text(Some(&said));
+            button.update_property(&[gtk::accessible::Property::Label(&said)]);
+        }
+        let device = place
+            .as_ref()
+            .map_or_else(|| tr("None"), |place| place.naming.name.clone());
+        let said = glib::markup_escape_text(&tr("Playing on: {device}")).replace(
+            "{device}",
+            &format!("<b>{}</b>", glib::markup_escape_text(&device)),
+        );
+        if self.place.label() != said {
+            self.place.set_markup(&said);
+        }
+        self.change.set_usable(!filtered && place.is_some());
+        self.change
+            .button
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Change where {program} plays").replace("{program}", name),
+            )]);
+        self.filtered_note.set_visible(filtered);
+        self.away.show(sections, &chosen);
+        self.change.show(sections, &chosen);
+    }
+
+    /// "Destacar a voz" of the stream, as `voice` says, and "Sempre neste
+    /// programa", which remembers it for the program `name`.
+    fn show_voice(&self, voice: &StreamVoice, name: &str) {
         let StreamVoice {
             usable,
             program,
             cleaned,
             remembered,
         } = voice.clone();
-        if let Some((button, _)) = &self.voice {
-            button.set_sensitive(usable && !program.is_empty() && self.serial.get().is_some());
-            button.set_active(cleaned);
-            self.voice_shown();
-            let label = tr("Highlight the voice in {program}").replace("{program}", name);
-            button.update_property(&[gtk::accessible::Property::Label(&label)]);
-            button.set_tooltip_text(Some(&format!(
-                "{}\n{}",
-                tr("Highlight the voice"),
-                tr("Reduces noise, music and background sounds in this program")
-            )));
+        self.voice
+            .set_sensitive(usable && !program.is_empty() && self.serial.get().is_some());
+        big_gtk_kit::switch::set_active(&self.voice, cleaned);
+        self.voice
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("Highlight the voice in {program}").replace("{program}", name),
+            )]);
+        let browser = BROWSERS.contains(&program.as_str());
+        let (label, note) = if browser {
+            (
+                tr("Always highlight the voice in every tab of {program}"),
+                tr("Highlights the voice in every tab of {program}, now and next time"),
+            )
+        } else {
+            (
+                tr("Always highlight the voice in {program}"),
+                tr("Highlights the voice every time it plays"),
+            )
+        };
+        let note = note.replace("{program}", name);
+        if self.keep_note.text() != note {
+            self.keep_note.set_text(&note);
         }
-        // While the program is remembered the mark stays, so it can be
-        // forgotten even with Voz off or unusable.
-        let keeps = !self.recording && !program.is_empty() && (usable && cleaned || remembered);
-        if keeps {
-            let browser = BROWSERS.contains(&program.as_str());
-            let (text, tip) = if browser {
-                (
-                    tr("Always highlight the voice in every tab of {program}"),
-                    tr("Highlights the voice in every tab of {program}, now and next time"),
-                )
-            } else {
-                (
-                    tr("Always highlight the voice in {program}"),
-                    tr("Highlights the voice in {program} every time it plays"),
-                )
-            };
-            self.keep_label.set_text(&text.replace("{program}", name));
-            self.keep
-                .set_tooltip_text(Some(&tip.replace("{program}", name)));
-            self.keep.set_active(remembered);
-        }
-        self.keep.set_visible(keeps);
-        self.filtered_note.set_visible(filtered);
-        self.strip.below.set_visible(keeps || filtered);
+        self.keep.update_property(&[
+            gtk::accessible::Property::Label(&label.replace("{program}", name)),
+            gtk::accessible::Property::Description(&note),
+        ]);
+        // While the program is remembered the switch stays usable, so it can
+        // be forgotten even with the voice plain or the filter unusable. The
+        // switch too, so a screen reader hears it unavailable.
+        let keeps = !program.is_empty() && (usable && cleaned || remembered);
+        self.keep_line.set_sensitive(keeps);
+        self.keep.set_sensitive(keeps);
+        big_gtk_kit::switch::set_active(&self.keep, remembered);
         self.program.replace(program);
-    }
-
-    /// "Voz ligada", filled, while the voice is highlighted.
-    fn voice_shown(&self) {
-        if let Some((button, word)) = &self.voice {
-            word.set_text(&if button.is_active() {
-                tr("Voice on")
-            } else {
-                tr("Voice")
-            });
-        }
-    }
-
-    /// Where it plays or records from now, on its button, and the menu of
-    /// where else it can; whether it plays through the voice filter.
-    fn show_route(&self, graph: &Graph, node: &Node, name: &str) -> bool {
-        let in_use = if self.recording {
-            graph.default_source()
-        } else {
-            graph.default_sink()
-        };
-        let pinned = graph.pinned_to(node.id).and_then(|id| graph.node(id));
-        // Voz plays the stream through the filter, which plays on the device
-        // in use, wherever the stream was sent.
-        let filtered = !self.recording
-            && graph.links_out_of(node.id).any(|link| {
-                graph
-                    .node(link.input_node)
-                    .is_some_and(|sink| sink.name == FILTER_SINK)
-            });
-        let place = match (pinned.filter(|_| !filtered), in_use) {
-            (Some(device), in_use) => Some(Place {
-                naming: device_naming(graph, device, self.recording),
-                pinned_away: in_use.is_none_or(|in_use| in_use.id != device.id),
-                follows: false,
-            }),
-            (None, Some(in_use)) => Some(Place {
-                naming: device_naming(graph, in_use, self.recording),
-                pinned_away: false,
-                follows: true,
-            }),
-            (None, None) => None,
-        };
-        self.source.set(
-            self.recording
-                .then(|| pinned.or(in_use).map(|node| node.id))
-                .flatten(),
-        );
-        crate::processing::set_class(
-            &self.route,
-            "pinned",
-            place.as_ref().is_some_and(|place| place.pinned_away),
-        );
-        self.route.set_sensitive(!filtered && place.is_some());
-        self.show_place(place.as_ref(), filtered, name);
-        self.chosen
-            .replace(pinned.map(|device| device.name.clone()).unwrap_or_default());
-        self.ticks();
-        filtered
-    }
-
-    /// The route button for `place`, where the program `name` plays or
-    /// records from, `filtered` through the voice filter.
-    fn show_place(&self, place: Option<&Place>, filtered: bool, name: &str) {
-        match place {
-            Some(place) => {
-                let naming = &place.naming;
-                show_icon(&self.route_icon, naming.icons);
-                self.route_word.set_text(&naming.short);
-                let (tip, label) = route_words(self.recording, filtered, place);
-                let named = if naming
-                    .name
-                    .to_lowercase()
-                    .contains(&naming.short.to_lowercase())
-                {
-                    naming.name.clone()
-                } else {
-                    format!("{} ({})", naming.short, naming.name)
-                };
-                self.route.set_tooltip_text(Some(
-                    &tip.replace("{device}", &naming.name)
-                        .replace("{program}", name),
-                ));
-                self.route
-                    .update_property(&[gtk::accessible::Property::Label(
-                        &label.replace("{device}", &named).replace("{program}", name),
-                    )]);
-            }
-            None => {
-                self.route_icon.set_icon_name(None);
-                self.route_word.set_text(&tr("None"));
-                self.route.set_tooltip_text(None);
-                let what = if self.recording {
-                    tr("Input of {program}")
-                } else {
-                    tr("Output of {program}")
-                };
-                self.route
-                    .update_property(&[gtk::accessible::Property::Label(
-                        &what.replace("{program}", name),
-                    )]);
-            }
-        }
-    }
-
-    /// The route menu's choices, rebuilt only when they change.
-    pub(super) fn show_choices(self: &Rc<Self>, sections: &[Section]) {
-        if *self.sections.borrow() == sections {
-            return;
-        }
-        while let Some(child) = self.items.first_child() {
-            self.items.remove(&child);
-        }
-        let mut choices = Vec::new();
-        for (heading, section) in sections.iter().filter(|(_, section)| !section.is_empty()) {
-            if !choices.is_empty() {
-                self.items
-                    .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-            }
-            if let Some(heading) = heading {
-                self.items.append(
-                    &gtk::Label::builder()
-                        .label(heading)
-                        .xalign(0.0)
-                        .css_classes(["menu-heading", "caption-heading", "dim-label"])
-                        .build(),
-                );
-            }
-            for choice in section {
-                let (button, tick) = self.choice(choice);
-                self.items.append(&button);
-                choices.push((choice.node.clone(), button, tick));
-            }
-        }
-        self.choices.replace(choices);
-        self.sections.replace(sections.to_vec());
-        self.ticks();
-    }
-
-    /// One item of the route menu, a radio item to a screen reader: GTK
-    /// 4.24 gives the items of a menu model no accessible name.
-    fn choice(self: &Rc<Self>, choice: &Choice) -> (gtk::Button, gtk::Image) {
-        let content = gtk::Box::builder().spacing(8).build();
-        let image = gtk::Image::builder()
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        if !choice.icons.is_empty() {
-            image.set_from_gicon(&icon(choice.icons));
-        }
-        content.append(&image);
-        content.append(
-            &gtk::Label::builder()
-                .label(&choice.label)
-                .xalign(0.0)
-                .hexpand(true)
-                .build(),
-        );
-        let tick = gtk::Image::builder()
-            .icon_name("object-select-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        content.append(&tick);
-        let button = gtk::Button::builder()
-            .accessible_role(gtk::AccessibleRole::MenuItemRadio)
-            .child(&content)
-            .css_classes(["flat", "menu-item"])
-            .build();
-        button.update_property(&[gtk::accessible::Property::Label(&choice.label)]);
-        let (weak, node) = (Rc::downgrade(self), choice.node.clone());
-        button.connect_clicked(move |_| {
-            if let Some(program) = weak.upgrade() {
-                program.popover.popdown();
-                program.choose(&node);
-            }
-        });
-        (button, tick)
-    }
-
-    /// Send the program to the device named `node`, or back to the device in
-    /// use for the empty name.
-    fn choose(&self, node: &str) {
-        let Some(audio) = self.audio.upgrade() else {
-            return;
-        };
-        let device = if node.is_empty() {
-            None
-        } else {
-            let graph = audio.graph();
-            let found = graph.as_ref().and_then(|graph| {
-                graph
-                    .nodes()
-                    .find(|each| each.kind.is_device() && each.name == node)
-                    .map(|each| each.id)
-            });
-            match found {
-                Some(id) => Some(id),
-                None => return,
-            }
-        };
-        let stream = self.node.get();
-        audio.send(if self.recording {
-            AudioCommand::RecordFrom { stream, device }
-        } else {
-            AudioCommand::PlayOn { stream, device }
-        });
-    }
-
-    /// The tick on the choice in force.
-    fn ticks(&self) {
-        let chosen = self.chosen.borrow();
-        for (node, button, tick) in self.choices.borrow().iter() {
-            let on = *node == *chosen;
-            tick.set_opacity(if on { 1.0 } else { 0.0 });
-            button.update_state(&[gtk::accessible::State::Checked(if on {
-                gtk::AccessibleTristate::True
-            } else {
-                gtk::AccessibleTristate::False
-            })]);
-        }
-    }
-
-    pub(super) fn set_words(&self, shown: bool) {
-        self.strip.set_words(shown);
     }
 }
