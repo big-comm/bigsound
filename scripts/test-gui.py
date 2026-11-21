@@ -147,7 +147,7 @@ def mixer_pages(run, view, shot):
     wait_for(lambda: any(o['type'].endswith('Node') and o['info']['props'].get('node.name') == HDMI_SURROUND
                          for o in objects()), '5.1 output')
     view('cards-view')
-    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 digital (HDMI)', 'combo box'), '5.1 mode shown')
+    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 pela HDMI', 'combo box'), '5.1 mode shown')
     captures.append(shot('cards'))
     press('Formatos do dispositivo e teste das caixas, em Saídas de som', 'button')
     wait_for(lambda: accessible('Volume de cada caixa de TV ou monitor', 'switch').get_state_set()
@@ -411,7 +411,7 @@ def devices_page(gui):
     receiver.send_signal(signal.SIGUSR1)
     wait_for(settled, 'the receiver\'s profile at rest with its 5.1 unavailable')
     run(['pw-cli', 'set-param', str(device(tv)['id']), 'Profile', '{ index: 2 }'])
-    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 digital (HDMI) (indisponível)', 'combo box')
+    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 pela HDMI (indisponível)', 'combo box')
              and accessible(warning, 'label'), 'the unavailable mode warned')
     captures.append(gui.shot('devices-unavailable'))
     receiver.send_signal(signal.SIGUSR1)

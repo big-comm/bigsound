@@ -1317,6 +1317,39 @@ msgstr "Só para ouvir"
 msgid "Speakers and microphone"
 msgstr "Alto-falantes e microfone"
 
+msgid "Speakers only, no microphone"
+msgstr "Só alto-falantes, sem microfone"
+
+msgid "Microphone only, no sound"
+msgstr "Só microfone, sem som"
+
+msgid "{output} and microphone"
+msgstr "{output} e microfone"
+
+msgid "{channels} speakers"
+msgstr "Caixas {channels}"
+
+msgid "Digital output (optical or coaxial)"
+msgstr "Saída digital (óptica ou coaxial)"
+
+msgid "{channels} surround over the digital output"
+msgstr "Surround {channels} pela saída digital"
+
+msgid "Stereo over HDMI"
+msgstr "Estéreo pela HDMI"
+
+msgid "Stereo over HDMI {number}"
+msgstr "Estéreo pela HDMI {number}"
+
+msgid "{channels} surround over HDMI"
+msgstr "Surround {channels} pela HDMI"
+
+msgid "{channels} surround over HDMI {number}"
+msgstr "Surround {channels} pela HDMI {number}"
+
+msgid "Professional mode (every channel apart)"
+msgstr "Modo profissional (cada canal separado)"
+
 msgid "Off so the music plays better"
 msgstr "Desligado para a música tocar melhor"
 

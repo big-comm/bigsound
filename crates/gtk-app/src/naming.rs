@@ -236,10 +236,55 @@ pub fn plays_and_records(profile: &Profile) -> bool {
     profile.sinks > 0 && profile.sources > 0
 }
 
+/// "5.1" for a mapping ending in "-51", and 5.1 for HDMI's plain surround.
+fn surround_channels(mapping: &str) -> Option<String> {
+    let digits = mapping.rsplit('-').next()?;
+    match digits.as_bytes() {
+        [front @ b'0'..=b'9', back @ b'0'..=b'9'] => {
+            Some(format!("{}.{}", char::from(*front), char::from(*back)))
+        }
+        _ if mapping.ends_with("surround") => Some("5.1".to_owned()),
+        _ => None,
+    }
+}
+
+/// What an ALSA output mapping plays on, as a person names it, when it
+/// plays alone; `None` keeps the profile's own name.
+fn output_use(mapping: &str) -> Option<String> {
+    if let Some(rest) = mapping.strip_prefix("hdmi-") {
+        // "hdmi-stereo-extra1" is the card's second HDMI socket.
+        let (layout, socket) = match rest.split_once("-extra") {
+            Some((layout, extra)) => (layout, extra.parse::<u32>().ok().map(|n| n + 1)),
+            None => (rest, None),
+        };
+        let said = match (surround_channels(layout), socket) {
+            (None, None) => tr("Stereo over HDMI"),
+            (None, Some(n)) => tr("Stereo over HDMI {number}").replace("{number}", &n.to_string()),
+            (Some(c), None) => tr("{channels} surround over HDMI").replace("{channels}", &c),
+            (Some(c), Some(n)) => tr("{channels} surround over HDMI {number}")
+                .replace("{channels}", &c)
+                .replace("{number}", &n.to_string()),
+        };
+        return Some(said);
+    }
+    if mapping.starts_with("iec958") {
+        return Some(match surround_channels(mapping) {
+            Some(c) => tr("{channels} surround over the digital output").replace("{channels}", &c),
+            None => tr("Digital output (optical or coaxial)"),
+        });
+    }
+    if mapping.starts_with("analog-surround") {
+        return surround_channels(mapping)
+            .map(|c| tr("{channels} speakers").replace("{channels}", &c));
+    }
+    None
+}
+
 /// What a card's `profile` is for, in the person's words: a Bluetooth
-/// profile by whether it records, an analogue output and input by what they
-/// are, a card off as off. Any other profile keeps its own name. Profile
-/// names, which are not translated, decide.
+/// profile by whether it records, an ALSA profile by what its output plays
+/// on and whether it records the microphone, a card off as off. Any other
+/// profile keeps its own name. Profile names, which are not translated,
+/// decide.
 pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> ProfileNaming {
     let technical = profile.description.clone();
     if profile.name == "off" {
@@ -263,16 +308,47 @@ pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> Profi
             consequence,
         };
     }
-    if profile.name.starts_with("output:analog") && profile.name.contains("+input:analog") {
-        return ProfileNaming {
-            usage: tr("Speakers and microphone"),
+    match alsa_use(&profile.name) {
+        Some(usage) => ProfileNaming {
+            usage,
             technical,
             ..ProfileNaming::default()
-        };
+        },
+        None => ProfileNaming {
+            usage: technical,
+            ..ProfileNaming::default()
+        },
     }
-    ProfileNaming {
-        usage: technical,
-        ..ProfileNaming::default()
+}
+
+/// What an ALSA card profile such as "output:hdmi-stereo+input:analog-stereo"
+/// is for: what its output plays on and whether it records the microphone.
+/// `None` keeps the profile's own name.
+fn alsa_use(name: &str) -> Option<String> {
+    if name == "pro-audio" {
+        return Some(tr("Professional mode (every channel apart)"));
+    }
+    let mut output = None;
+    let mut input = None;
+    for part in name.split('+') {
+        if let Some(mapping) = part.strip_prefix("output:") {
+            output = Some(mapping);
+        } else if let Some(mapping) = part.strip_prefix("input:") {
+            input = Some(mapping);
+        }
+    }
+    // A card's analogue input is its microphone socket or built-in microphone.
+    let microphone = input.is_some_and(|mapping| mapping.starts_with("analog"));
+    let speakers = |mapping: &str| matches!(mapping, "analog-stereo" | "analog-mono");
+    match (output, input) {
+        (Some(out), Some(_)) if microphone && speakers(out) => Some(tr("Speakers and microphone")),
+        (Some(out), Some(_)) if microphone => {
+            output_use(out).map(|said| tr("{output} and microphone").replace("{output}", &said))
+        }
+        (Some(out), None) if speakers(out) => Some(tr("Speakers only, no microphone")),
+        (Some(out), None) => output_use(out),
+        (None, Some(_)) if microphone => Some(tr("Microphone only, no sound")),
+        _ => None,
     }
 }
 
@@ -403,8 +479,70 @@ mod tests {
             ),
             (
                 "pci",
+                profile("output:analog-stereo", "Analog Stereo Output", 1, 0),
+                ("Speakers only, no microphone", "Analog Stereo Output", ""),
+            ),
+            (
+                "pci",
+                profile("input:analog-stereo", "Analog Stereo Input", 0, 1),
+                ("Microphone only, no sound", "Analog Stereo Input", ""),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:analog-surround-51+input:analog-stereo",
+                    "Analog Surround 5.1 Output + Analog Stereo Input",
+                    1,
+                    1,
+                ),
+                (
+                    "5.1 speakers and microphone",
+                    "Analog Surround 5.1 Output + Analog Stereo Input",
+                    "",
+                ),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:iec958-stereo",
+                    "Digital Stereo (IEC958) Output",
+                    1,
+                    0,
+                ),
+                (
+                    "Digital output (optical or coaxial)",
+                    "Digital Stereo (IEC958) Output",
+                    "",
+                ),
+            ),
+            (
+                "pci",
                 profile("output:hdmi-stereo", "Digital Stereo (HDMI)", 1, 0),
-                ("Digital Stereo (HDMI)", "", ""),
+                ("Stereo over HDMI", "Digital Stereo (HDMI)", ""),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:hdmi-surround-extra1",
+                    "Digital Surround 5.1 (HDMI 2)",
+                    1,
+                    0,
+                ),
+                (
+                    "5.1 surround over HDMI 2",
+                    "Digital Surround 5.1 (HDMI 2)",
+                    "",
+                ),
+            ),
+            (
+                "pci",
+                profile("pro-audio", "Pro Audio", 4, 2),
+                ("Professional mode (every channel apart)", "Pro Audio", ""),
+            ),
+            (
+                "pci",
+                profile("output:multichannel-output", "Multichannel Output", 1, 0),
+                ("Multichannel Output", "", ""),
             ),
         ];
         for (bus, profile, (usage, technical, consequence)) in cases {

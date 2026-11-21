@@ -534,11 +534,16 @@ Cada cartão tem o ícone, o nome e, embaixo, o modelo: o chip de uma placa
 interna ("Realtek ALC257"), o nome de um Bluetooth ("WH-1000XM4") ou, numa
 saída de vídeo, a tela e o conector ("AVR-X1700H · HDMI / DisplayPort").
 **Modo · Perfil da placa** é o perfil que decide quais saídas e entradas a
-placa oferece. Os modos mais comuns aparecem pelo uso, com o nome técnico
-embaixo na lista: num Bluetooth, **Só para ouvir** e **Ouvir e falar**;
-numa placa interna, **Alto-falantes e microfone**; em qualquer placa,
-**Desligada (sem som)**. Um modo que a placa não pode usar agora aparece
-apagado na lista, com "(indisponível)", e não pode ser escolhido.
+placa oferece. Os modos aparecem pelo uso, com o nome técnico embaixo na
+lista: num Bluetooth, **Só para ouvir** e **Ouvir e falar**; numa placa
+interna, **Alto-falantes e microfone**, **Só alto-falantes, sem microfone**,
+**Só microfone, sem som**, **Caixas 5.1** ou **Saída digital (óptica ou
+coaxial)**; numa saída de vídeo, **Estéreo pela HDMI** ou **Surround 5.1
+pela HDMI**; em placas que separam cada canal, **Modo profissional (cada
+canal separado)**; em qualquer placa, **Desligada (sem som)**. Um modo sem
+nome conhecido mostra o nome técnico. Um modo que a placa não pode usar
+agora aparece apagado na lista, com "(indisponível)", e não pode ser
+escolhido.
 
 - Num Bluetooth, uma linha embaixo do modo diz o que ele custa: "Melhor
   som, sem microfone" em Só para ouvir, e "A música perde qualidade
