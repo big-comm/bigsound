@@ -55,7 +55,9 @@
 //! - `scale`: every slider, which leaves the mouse wheel to the page
 //!   unless it has the focus;
 //! - `programs`, `mpris`: Programas and what media players say they play;
-//! - `devices`, `cards`: Saídas de som and Microfones, and Placas de som;
+//! - `devices`, `cards`: Saídas de som and Microfones, and Dispositivos;
+//! - `desktop_app`: a program installed on the system, found by its desktop
+//!   entry and started, as the desktop's Bluetooth settings are;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   said in plain words with its fixes, its text behind an expander to
 //!   copy.
@@ -76,6 +78,7 @@ mod cards;
 mod choices;
 mod client;
 mod controls;
+mod desktop_app;
 mod device_head;
 mod devices;
 mod head_models;

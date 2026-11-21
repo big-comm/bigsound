@@ -18,6 +18,7 @@ mod silent;
 
 use crate::audio::Audio;
 use crate::client::Client;
+use crate::desktop_app;
 use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
 use crate::running;
@@ -27,8 +28,8 @@ use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
 use device::{send, Device};
+use gtk::gio;
 use gtk::prelude::*;
-use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use microphone_off::MicrophonesOff;
@@ -40,21 +41,6 @@ use std::rc::{Rc, Weak};
 /// The BigLinux microphone app: voice detection, echo cancelling and the
 /// microphone test.
 const MICROPHONE_APP: &str = "br.com.biglinux.microphone.desktop";
-
-/// Whether the microphone app is installed: its desktop file in an XDG data
-/// directory, without parsing every installed one.
-fn microphone_installed() -> bool {
-    std::iter::once(glib::user_data_dir())
-        .chain(glib::system_data_dirs())
-        .any(|dir| dir.join("applications").join(MICROPHONE_APP).is_file())
-}
-
-/// The microphone app, when it is installed.
-pub(crate) fn microphone_app() -> Option<gio::AppInfo> {
-    gio::AppInfo::all()
-        .into_iter()
-        .find(|app| app.id().as_deref() == Some(MICROPHONE_APP))
-}
 
 /// The outputs or inputs a person chooses between: sound cards and
 /// Bluetooth, in the system's order (by card, then by its socket). Filters
@@ -227,17 +213,11 @@ fn microphone_row() -> adw::ActionRow {
             .build(),
     );
     row.connect_activated(|row| {
-        let Some(app) = microphone_app() else {
-            return;
-        };
-        let context = WidgetExt::display(row).app_launch_context();
-        if let Err(error) = app.launch(&[], Some(&context)) {
-            crate::show_error(
-                row,
-                &tr("Could not open the Microphone app"),
-                error.message(),
-            );
-        }
+        desktop_app::launch(
+            row,
+            MICROPHONE_APP,
+            &tr("Could not open the Microphone app"),
+        );
     });
     row
 }
@@ -306,7 +286,7 @@ impl Devices {
             page.add(&row_group(&expander));
             (expander, RefCell::new(Vec::new()))
         });
-        if !output && microphone_installed() {
+        if !output && desktop_app::installed(MICROPHONE_APP) {
             page.add(&row_group(&microphone_row()));
         }
 
