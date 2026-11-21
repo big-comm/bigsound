@@ -35,18 +35,24 @@
 //!   sink, the metadata entries that say so, and what WirePlumber tells of
 //!   the filter;
 //! - [`tool`]: every program started and read, bounded in time and output;
+//! - [`redact`]: what identifies the person or the machine, taken out of a
+//!   text before it is handed to someone else;
+//! - [`assistant`]: the text a person copies into an AI assistant, with
+//!   the units and the journal read for it;
 //! - `sofa`, `hrir`, `confine` (private): reading a SOFA file, building
 //!   the Natural and Intense impulse responses from it, and the Landlock
 //!   confinement of the thread that parses it.
 //!
 //! Outside [`sound`], nothing here talks to PipeWire, and nothing talks to
 //! D-Bus or GTK. Programs start only through [`tool`] (`pw-dump` and
-//! `pw-top` for the doctor, the microphone app's command line for the
+//! `pw-top` for the doctor, `systemctl` and `journalctl` for the assistant's
+//! text, the microphone app's command line for the
 //! Voz filter's settings and the microphones' chains) and as the confined child that builds a head model
 //! (see [`heads`]). bigsound-audio, the graph crate other programs link,
 //! never depends on this one.
 
 pub mod adjustments;
+pub mod assistant;
 pub mod change;
 mod confine;
 pub mod controls;
@@ -62,6 +68,7 @@ pub mod microphone_chains;
 pub mod microphone_leveling;
 pub mod presets;
 pub mod profiles;
+pub mod redact;
 mod sofa;
 pub mod sound;
 pub mod state;
