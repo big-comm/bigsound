@@ -25,15 +25,16 @@ else
 fi
 scripts/test-install.sh | tee "$evidence_dir/install.txt"
 msgfmt --check -o "$evidence_dir/pt_BR.mo" crates/gtk-app/po/pt_BR.po
-# The microphone window and applet keep their own domain: every catalog is
-# checked alone, the reviewed ones in LINGUAS against the sources too.
+# The Plasma applet and the microphone filter keep their own domain: every
+# catalog is checked alone, the reviewed ones in LINGUAS against the sources
+# too.
 for catalog in microphone/po/*.po; do
     msgfmt --check -o /dev/null "$catalog"
 done
 python3 scripts/microphone/validate-translations.py \
     --report "$evidence_dir/microphone-translations.json" >/dev/null
-desktop-file-validate microphone/app/data/br.com.biglinux.microphone.desktop
-appstreamcli validate --no-net microphone/app/data/br.com.biglinux.microphone.metainfo.xml
+python3 -m pytest -q -p no:cacheprovider scripts/microphone/test_release_tools.py \
+    | tee "$evidence_dir/microphone-release-tools.txt"
 if command -v lizard >/dev/null && command -v jscpd >/dev/null; then
     lizard crates/biglinux-microphone/src/ -l rust -C 25 -w
     jscpd --min-lines 50 --min-tokens 100 --threshold 5 --reporters console --silent \
@@ -43,12 +44,6 @@ else
 fi
 # The Plasma applet's reading of the filter's status.
 node --test microphone/applet/plasmoid_status.test.cjs
-# The microphone window, rendered in a hidden X server with its backend
-# stubbed. The leak check of the About page fails in the imported tree and is
-# left out until it is fixed.
-scripts/microphone/test-ui.sh \
-    --deselect tests/test_window_resources.py::test_closed_windows_finalize_with_all_pages \
-    | tee "$evidence_dir/microphone-window.txt"
 if [[ "${BIGSOUND_TEST_SESSION:-0}" == 1 ]]; then
     python3 scripts/test-session.py "$target_dir/release" | tee "$evidence_dir/session.txt"
     python3 scripts/test-routing.py "$target_dir/release" | tee "$evidence_dir/routing.txt"
