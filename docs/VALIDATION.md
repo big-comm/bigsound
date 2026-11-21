@@ -498,8 +498,9 @@ Saídas de som with the 5.1 channels and a test tone playing, with the
 internal card off and answering Não to Testar o som, Ouvir's Trocar with the
 check boxes of several places and Ouvir playing on two, Microfones with the
 headphone microphone kept off, Microfones, Falar, its "?", its Trocar, with
-Detalhes open, Som da voz in Personalizado and Mais opções, Programas with two programs playing
-and one recording, with a program sent to the TV, and with Voz on, the
+Detalhes open, Som da voz in Personalizado and Mais opções, Programas with nothing playing, with two
+programs playing and one recording, with a program sent to the TV and its card open, and with the voice
+highlighted, the
 diagnostic report with its technical details open, Ajustar ao meu gosto
 with a preset saved in the window, and the alert of a change refused while
 another program holds the files' lock.
@@ -576,20 +577,32 @@ outside, Saídas de som names the cause, kept out of the focus chain, and Ligar
 restores the duplex profile, the best one, until its sink is back and the
 cause gone; Microfones offers the microphone of the Bluetooth headphones in
 A2DP among its inputs, and Usar este microfone puts them in the call
-profile. On Programas, with a media player on the session bus that plays
-from a child process, `pw-cat` streams for a game and a recorder: a
-program's volume and mute on its stream, Sons do sistema in WirePlumber's
-`route-settings`, the game sent to the TV and back to the device in use and
-the recorder to what the speakers play (the target in the metadata and the
-link, its line saying what it listens to, never a file, and the sidebar
-counting who uses the microphone), the player matched to its stream and named after its MPRIS identity, its
-media line (title, artist and album), the local cover shown and an http one
-refused, previous, play/pause and next reaching the player, the strip wider
-than the old 600 px page, and Voz: the game linked to the filter sink with
-the window's entry for it and the filter loaded, the remember
-mark saving the game in `voice-programs.json` and `bigsound-devices` and
-forgetting it, the filter's quality written and shown back, Voz turned off
-(the filter unloaded) and on again with its button, and the game out of the
+profile. On Programas, with nothing playing: the card Nada tocando, the
+sidebar saying the same, no section named and Avisos do computador kept.
+Then, with a media player on the session bus that plays from a child
+process and `pw-cat` streams for a game and a recorder: a card for each
+under Tocando and Gravando, the sidebar counting "2 tocando · 1 gravando",
+a card's meter at rest in silence, reading a tone near full scale and
+resting muted, and the card gone with its program; a program's volume and
+mute on its stream, Avisos do computador in WirePlumber's `route-settings`;
+no destination on a closed card while its program plays on the output in
+use, Trocar in the open card sending the game to the TV (the target in the
+metadata and the link), "Tocar em: TV ou monitor" then on the closed card,
+whose menu sends it back to the device in use; in the open card, Sempre
+neste programa waiting for Destacar a voz, Volume de cada lado writing one
+side of the stream, Tab reaching every control of the cards in order and
+the arrows moving a volume; the recorder sent to what the speakers play
+(its line saying what it listens to, never a file, and its volume on its
+stream); the player matched to its stream and named after its MPRIS
+identity, what it plays beside the name (title, artist and album), the
+local cover shown and an http one refused, previous, play/pause and next
+in the open card reaching the player, the card wider than the old 600 px
+page, and Destacar a voz: the game linked to the filter sink with the
+window's entry for it and the filter loaded, Trocar waiting meanwhile, the
+card of the filter's settings shown only then, Sempre neste programa saving
+the game in `voice-programs.json` and `bigsound-devices` and forgetting it,
+the filter's quality written and shown back, the voice turned off (the
+filter unloaded) and on again with its switch, and the game out of the
 filter. At the end the window closes normally with Voz on: its entry goes
 and the filter unloads; a second window killed with Voz on leaves its
 entry until the game's stream ends, when `voice-cleanup.lua` drops it. With the
@@ -648,8 +661,11 @@ second and draws nothing while the level holds; with a level that moves,
 the bar redraws at the frame rate, about 8 % of one core here. On another
 page, or with the window minimized, no meter exists and the cost is back to
 the idle figures. On Programas with nothing playing, the window draws no
-frames and its threads switch three times a minute, none of them the
-PipeWire thread, while the media players are followed.
+frames and its threads switch at most three times a minute, none of them
+the PipeWire thread, while the media players are followed. With a program
+playing silence or a steady tone and another recording, the cards' meters
+wake the main thread 25 times a second and draw no frame while the level
+holds; on another page they wake it no more.
 
 Ouvir meters the output in use and analyzes its spectrum only while the
 page shows and something plays. Measured the same way over 30 s with a
