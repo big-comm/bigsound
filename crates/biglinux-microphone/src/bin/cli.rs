@@ -6,11 +6,8 @@
 //! |---------|--------|
 //! | *(none)* / `settings` | Dump current settings as JSON |
 //! | `apply`        | Publish the settings to BigSound's WirePlumber script |
-//! | `list-apps`    | Scan the PipeWire graph for routable audio streams |
 //! | `autostart`    | Reconcile graph with saved settings (login hook) |
-//! | `toggle-mic`   | Flip the master noise-reduction toggle and re-apply |
 //! | `set`          | Set named settings to given values and re-apply |
-//! | `get`          | Print one output filter setting in the words `set` takes |
 //! | `show`         | Print the settings every microphone follows in the words `set` takes |
 //! | `render`       | Print the entry every microphone would play with settings changed |
 //! | `microphone`   | Show, render, set or reset one microphone's own chain |
@@ -25,9 +22,7 @@ use std::time::Duration;
 
 use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
-use biglinux_microphone::services::pipewire::{
-    AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
-};
+use biglinux_microphone::services::pipewire::{AGC_UNIT, recover_capture, snapshot_sources};
 use biglinux_microphone::services::{listen_back, mirror, voice_print};
 
 #[path = "cli/keys.rs"]
@@ -44,27 +39,20 @@ enum Cmd {
     Help,
     Settings,
     Apply,
-    ListApps,
     Calibrate,
     LevelRange,
     ListenBack,
-    Latency,
     Profile,
-    RecoverMic,
     Autostart,
     Agc,
-    ToggleMic,
     Set,
-    Get,
     Show,
     Render,
     Microphone,
     VoicePrint,
     Status,
     Doctor,
-    Repair,
     Models,
-    EqPresets,
     PreviewQuantum,
 }
 
@@ -74,18 +62,13 @@ impl Cmd {
             "--help" | "-h" | "help" => Self::Help,
             "settings" => Self::Settings,
             "apply" => Self::Apply,
-            "list-apps" => Self::ListApps,
             "calibrate" => Self::Calibrate,
             "level-range" => Self::LevelRange,
             "listen-back" => Self::ListenBack,
-            "latency" => Self::Latency,
             "profile" => Self::Profile,
-            "recover-mic" => Self::RecoverMic,
             "autostart" => Self::Autostart,
             "agc" => Self::Agc,
-            "toggle-mic" => Self::ToggleMic,
             "set" => Self::Set,
-            "get" => Self::Get,
             "show" => Self::Show,
             "render" => Self::Render,
             "microphone" => Self::Microphone,
@@ -93,9 +76,7 @@ impl Cmd {
             "status" => Self::Status,
             "doctor" => Self::Doctor,
             "models" => Self::Models,
-            "eq-presets" => Self::EqPresets,
             "preview-quantum" => Self::PreviewQuantum,
-            "repair" => Self::Repair,
             _ => return None,
         })
     }
@@ -108,18 +89,13 @@ impl Cmd {
             }
             Self::Settings => dump_settings(),
             Self::Apply => reconcile_saved(),
-            Self::ListApps => list_audio_apps(),
             Self::Calibrate => published(calibrate(args.next(), args.next())),
             Self::LevelRange => published(level_range(&args.collect::<Vec<_>>())),
             Self::ListenBack => listen_back(args.next()),
-            Self::Latency => print_latency(args.next()),
             Self::Profile => profile(args.next(), args.next()),
-            Self::RecoverMic => recover_mic(),
             Self::Autostart => autostart(),
             Self::Agc => biglinux_microphone::agc::run(),
-            Self::ToggleMic => published(toggle_mic()),
             Self::Set => published(set_settings(&args.collect::<Vec<_>>())),
-            Self::Get => get_one(args.next()),
             Self::Show => show_shared(),
             Self::Render => render_shared(&args.collect::<Vec<_>>()),
             Self::Microphone => microphone(args.next(), args.collect()),
@@ -129,9 +105,7 @@ impl Cmd {
             }
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
-            Self::Repair => repair(),
             Self::Models => print_models(),
-            Self::EqPresets => print_eq_presets(),
             Self::PreviewQuantum => biglinux_microphone::services::preview::run_child(args.next()),
         }
     }
@@ -191,18 +165,6 @@ fn print_models() -> ExitCode {
     }
 }
 
-/// Print the equalizer preset ids as a JSON array, so a UI can populate its
-/// preset picker from the same source of truth `set eq-preset` validates against.
-fn print_eq_presets() -> ExitCode {
-    match serde_json::to_string(&biglinux_microphone::config::eq_preset_ids()) {
-        Ok(json) => {
-            println!("{json}");
-            ExitCode::SUCCESS
-        }
-        Err(error) => exit_with_error(&format!("eq-presets: {error}")),
-    }
-}
-
 fn main() -> ExitCode {
     env_logger::init_from_env(env_logger::Env::new().filter("BIGLINUX_MICROPHONE_LOG"));
     // Messages only: the output sink is named in the caller's language.
@@ -233,7 +195,6 @@ COMMANDS:
     settings        Dump persisted settings as JSON (default)
     apply           Publish the saved settings to BigSound's WirePlumber
                     script and start or stop the level daemon
-    list-apps       Scan the PipeWire graph for routable audio streams
     calibrate [quick|position] [<microphone>]
                     Level the default microphone, or the one whose node.name
                     is <microphone>, while somebody speaks, for a few
@@ -253,24 +214,14 @@ COMMANDS:
                     through the output in use two seconds late, until
                     standard input closes or SIGTERM arrives. On speakers
                     the microphone hears itself: use headphones
-    latency [model] What the microphone path costs, stage by stage, with the
-                    provenance of every figure and a list of what no cheap
-                    measurement can see
     profile list|save <name>|apply <name>|delete <name>
                     Scenarios: a whole set of preferences under a name. A
                     scenario remembers the microphone it wants but never a
                     calibration, which is a measurement rather than a choice
-    recover-mic     Activate a capture profile and a default microphone when
-                    the session has none; prints the device it restored
     models          Print one JSON row per noise model: plugin, label,
                     sample rate and whether that plugin is installed
-    eq-presets      Print the equalizer preset ids as a JSON array
     autostart       Retire what older releases left, then apply (runs at
                     each start of WirePlumber via the systemd user unit)
-    toggle-mic      Flip the master mic noise-reduction switch and apply;
-                    the switch also turns BigSound's voice filter off
-    get output-model|output-intensity|output-channels
-                    Print one output filter setting in the words set takes
     show            Print, as one JSON object, the settings every microphone
                     without its own chain follows, in the words set takes:
                     mic, echo, voice-gate of the model chosen,
@@ -334,8 +285,8 @@ COMMANDS:
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: compressor, deesser, mic-equalizer.
-                    mic-eq-preset (mic) and eq-preset (output) take one
-                    of the names from the eq-presets command.
+                    mic-eq-preset (mic) and eq-preset (output) take a
+                    preset's name; another word is refused with the names.
                     BigSound's voice filter keeps its own output-model,
                     output-intensity (0 to 100) and output-channels
                     (stereo or mono); they apply without disconnecting
@@ -343,7 +294,6 @@ COMMANDS:
     status          Print one-line JSON with current enable flags
     doctor          Run end-to-end diagnostics (use this when the GUI
                     toggle does nothing on a freshly-installed system)
-    repair          The same as apply.
     help            Show this message",
         version = env!("CARGO_PKG_VERSION"),
     );
@@ -458,29 +408,6 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
             exit_with_error(&format!("profile {verb}: needs a name"))
         }
         _ => exit_with_error("profile: use list, save, apply or delete"),
-    }
-}
-
-/// What the microphone path costs, stage by stage, as JSON.
-///
-/// With a model name, the figure that model *would* contribute, so a picker
-/// can label each option with a real number without switching to it first.
-fn print_latency(model: Option<String>) -> ExitCode {
-    let model = match model
-        .as_deref()
-        .map(biglinux_microphone::config::NoiseModel::parse)
-    {
-        Some(Some(model)) => Some(model),
-        Some(None) => return exit_with_error("latency: unknown model"),
-        None => None,
-    };
-    let report = biglinux_microphone::services::latency::report(&AppSettings::load(), model);
-    match serde_json::to_string(&report) {
-        Ok(json) => {
-            println!("{json}");
-            ExitCode::SUCCESS
-        }
-        Err(error) => exit_with_error(&error.to_string()),
     }
 }
 
@@ -681,66 +608,6 @@ fn listen_back(microphone: Option<String>) -> ExitCode {
     }
 }
 
-/// Bring a capture device back and print the one that answered, for the GUI's
-/// "no microphone found" path. Silent success when a microphone was already
-/// there; failure is a machine with no usable capture hardware at all.
-fn recover_mic() -> ExitCode {
-    match recover_capture() {
-        Some(description) => {
-            println!("{description}");
-            ExitCode::SUCCESS
-        }
-        None => ExitCode::SUCCESS,
-    }
-}
-
-/// Flip the mic master. Off cascades through every mic-side flag so
-/// the Plasma applet (which has no fine-grained controls) actually
-/// stops the mic loader instead of leaving it alive on
-/// `echo_cancel`/`stereo` defaults. On only re-enables `noise_reduction`
-/// and the user can re-enable individual sub-filters from the GUI.
-fn toggle_mic() -> ExitCode {
-    let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
-        Ok(guard) => guard,
-        Err(error) => return exit_with_error(&error.to_string()),
-    };
-    let mut settings = match AppSettings::load_strict() {
-        Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
-    };
-    let enabled = !pipeline::mic_chain_wanted(&settings);
-    settings.set_microphone_enabled(enabled);
-    match apply_settings(&mut settings) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => exit_with_error(&error),
-    }
-}
-
-/// Print one output filter setting in the words `set` takes for it.
-fn get_one(key: Option<String>) -> ExitCode {
-    let settings = match AppSettings::load_strict() {
-        Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
-    };
-    let output = &settings.output_filter;
-    match key.as_deref().and_then(Key::parse) {
-        Some(Key::OutputModel) => println!("{}", output.noise_reduction.model.word()),
-        Some(Key::OutputIntensity) => {
-            println!("{}", (output.noise_reduction.strength * 100.0).round());
-        }
-        Some(Key::OutputChannels) => println!("{}", channel_word(output.channel_mode)),
-        _ => return exit_with_error("get: use output-model, output-intensity or output-channels"),
-    }
-    ExitCode::SUCCESS
-}
-
-fn channel_word(mode: biglinux_microphone::config::OutputChannelMode) -> &'static str {
-    match mode {
-        biglinux_microphone::config::OutputChannelMode::Stereo => "stereo",
-        biglinux_microphone::config::OutputChannelMode::Mono => "mono",
-    }
-}
-
 /// Set the named settings of `pairs` and bring the graph in line with
 /// them, all or none.
 ///
@@ -919,51 +786,6 @@ fn print_status() -> ExitCode {
     let result = biglinux_microphone::services::reconcile::status(&settings);
     println!("{result}");
     ExitCode::SUCCESS
-}
-
-/// Query the current PipeWire nodes, then print and exit.
-fn list_audio_apps() -> ExitCode {
-    let mut collected = match current_streams() {
-        Ok(streams) => streams,
-        Err(error) => return exit_with_error(&format!("list-apps: {error}")),
-    };
-
-    collected.sort_by(|a, b| {
-        a.application_name
-            .cmp(&b.application_name)
-            .then(a.node_id.cmp(&b.node_id))
-    });
-    print_streams(&collected);
-    ExitCode::SUCCESS
-}
-
-/// What `apply` does, under the name the window's repair action runs.
-fn repair() -> ExitCode {
-    reconcile_saved()
-}
-
-fn print_streams(streams: &[biglinux_microphone::services::pipewire::AppStream]) {
-    if streams.is_empty() {
-        println!("no audio streams found");
-        return;
-    }
-    println!(
-        "{:>6}  {:<12}  {:<30}  TITLE",
-        "NODE", "DIRECTION", "APPLICATION",
-    );
-    for s in streams {
-        let dir = match s.direction {
-            StreamDirection::Playback => "playback",
-            StreamDirection::Capture => "capture",
-        };
-        let title = s.media_name.as_deref().unwrap_or("-");
-        let app = if s.application_name.is_empty() {
-            "(unnamed)"
-        } else {
-            s.application_name.as_str()
-        };
-        println!("{:>6}  {dir:<12}  {app:<30}  {title}", s.node_id);
-    }
 }
 
 fn apply_settings(settings: &mut AppSettings) -> Result<(), String> {

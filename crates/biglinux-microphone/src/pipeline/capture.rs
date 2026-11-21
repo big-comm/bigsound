@@ -91,8 +91,7 @@ pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
         || (!settings.mic_bypass && settings.echo_cancel.mode != EchoMode::Never)
 }
 
-/// Tear down every microphone setting in one go, for the master switch and
-/// the Plasma applet's `toggle-mic`.
+/// Tear down every microphone setting in one go, for the master switch.
 pub fn cascade_mic_off(settings: &mut AppSettings) {
     settings.noise_reduction.enabled = false;
     settings.echo_cancel.mode = EchoMode::Never;

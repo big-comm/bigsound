@@ -131,7 +131,7 @@ pub const DEESSER: &str = "deesser";
 pub const DEESSER_INTENSITY: &str = "deesser-intensity";
 /// The equalizer, on or off.
 pub const EQUALIZER: &str = "mic-equalizer";
-/// The equalizer's preset, by the names `eq-presets` prints.
+/// The equalizer's preset, by a name of the engine's `eq_preset_ids`.
 pub const EQUALIZER_PRESET: &str = "mic-eq-preset";
 /// The equalizer's ten gains in dB, separated by commas.
 pub const EQUALIZER_BANDS: &str = "mic-eq-bands";

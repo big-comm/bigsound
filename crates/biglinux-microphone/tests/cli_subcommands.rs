@@ -1,7 +1,7 @@
 //! CLI subcommand integration tests.
 //!
 //! Exercises the read-only subcommands of `biglinux-microphone-cli`
-//! that don't touch the user's PipeWire daemon (`settings`, `get`,
+//! that don't touch the user's PipeWire daemon (`settings`,
 //! `status`, `help`). Subcommands that talk to
 //! systemd or the live graph are out of scope here: they need a real
 //! session bus and are covered by manual / integration runs.
@@ -42,7 +42,7 @@ fn help_subcommand_lists_known_commands() {
     let out = run(&["help"], dir.path());
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
-    for cmd in ["settings", "apply", "toggle-mic", "status", "doctor"] {
+    for cmd in ["settings", "apply", "set", "status", "doctor"] {
         assert!(text.contains(cmd), "help missing `{cmd}`:\n{text}");
     }
 }
@@ -95,31 +95,6 @@ fn status_prints_one_json_line() {
     assert!(line.starts_with('{') && line.ends_with('}'));
     assert!(line.contains("\"mic_enabled\":"));
     assert!(line.contains("\"output_enabled\":"));
-}
-
-/// The voice filter's settings, in the words `set` takes, which BigSound's
-/// `voice status` shows from the mirror.
-#[test]
-fn output_get_reads_set_words() {
-    let dir = tempdir().unwrap();
-    let path = dir.path().join("biglinux-microphone/settings.json");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(
-        &path,
-        r#"{"output_filter":{"channel_mode":"mono",
-            "noise_reduction":{"model":13,"strength":0.35}}}"#,
-    )
-    .unwrap();
-    for (key, value) in [
-        ("output-model", "dpdfnet"),
-        ("output-intensity", "35"),
-        ("output-channels", "mono"),
-    ] {
-        let out = run(&["get", key], dir.path());
-        assert!(out.status.success());
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), value);
-    }
-    assert!(!run(&["get", "model"], dir.path()).status.success());
 }
 
 /// The microphone's filters run in its own converter: no loader chain is
