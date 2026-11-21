@@ -223,9 +223,9 @@ fn saved_page() -> (gtk::Box, gtk::Button, gtk::Button) {
         &["dim-label"],
     ));
     let use_it = pill(&tr("Use"), &["suggested-action"]);
-    use_it.set_tooltip_text(Some(&tr("Use Only my voice")));
+    super::named(&use_it, &tr("Use Only my voice"));
     let again = pill(&tr("Record again"), &[]);
-    again.set_tooltip_text(Some(&tr("Record your voice again")));
+    super::named(&again, &tr("Record your voice again"));
     let buttons = gtk::Box::builder()
         .spacing(12)
         .halign(gtk::Align::Center)

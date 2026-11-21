@@ -192,16 +192,17 @@ fn voice_on() -> (gtk::Box, gtk::Button, gtk::Button) {
     about.set_text(&tr(
         "Keeps only your voice: other voices near you and the TV are removed.",
     ));
-    let button = |label: &str, icon: &str, tip: &str, classes: &[&str]| {
+    let button = |label: &str, icon: &str, name: &str, classes: &[&str]| {
         let content = adw::ButtonContent::builder()
             .label(label)
             .icon_name(icon)
             .build();
-        gtk::Button::builder()
+        let button = gtk::Button::builder()
             .child(&content)
-            .tooltip_text(tip)
             .css_classes(classes)
-            .build()
+            .build();
+        voice_print::named(&button, name);
+        button
     };
     let record_again = button(
         &tr("Record again"),

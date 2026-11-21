@@ -59,6 +59,14 @@ pub(crate) fn unavailable_line(reason: &str) -> String {
     tr("Only my voice: {reason}.").replace("{reason}", reason)
 }
 
+/// Name `button` `name` for a screen reader, longer than its label: GTK
+/// names a button after its label by a relation that outranks its own name.
+pub(crate) fn named(button: &gtk::Button, name: &str) {
+    button.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button.set_tooltip_text(Some(name));
+}
+
 /// Choose VoxLock over `widget`, asking first whether it can be used: it
 /// is written when a voice is recorded, "Gravar a sua voz" opens when none
 /// is, otherwise the person hears why not.
