@@ -493,7 +493,9 @@ loud, with Detalhes open and quieter, Ouvir with Som original chosen, with
 the speakers muted and asking whether a USB output records, Ajustes
 avançados, Equalizador, Tipo de som after a profile is chosen, Ajustes
 avançados with Quantidade changed and with the angles moved, Saídas de som,
-Saídas de som with the HDMI device's Mais ajustes open, Placas de som,
+Saídas de som with the HDMI device's Mais ajustes open, Dispositivos, with the
+headphones in Ouvir e falar, with the receiver's mode unavailable and with no
+sound card,
 Saídas de som with the 5.1 channels and a test tone playing, with the
 internal card off and answering Não to Testar o som, Ouvir's Trocar with the
 check boxes of several places and Ouvir playing on two, Microfones with the
@@ -570,7 +572,16 @@ change, the formats read back, a profile changed outside reaching the
 dropdown, the HDMI link opening Mais ajustes with Volume de cada caixa on (the
 section absent from the strip and from Mais ajustes before it opens), a test tone linked
 to the rear left channel alone, and both WirePlumber settings written and
-restored. With the 5.1 channels open, the mouse wheel over a volume scrolls
+restored. On Dispositivos the sidebar counts the three cards, each card
+reads its model, the headphones' Só para ouvir and Ouvir e falar are chosen
+from their list with the pointer and change the card's profile, each with
+the line of what it costs, the receiver's 5.1 warns inside its card while
+it is in use and unavailable (`fake-card` makes its last profile unavailable
+on SIGUSR1), and Conectar um fone Bluetooth… starts the launcher the
+harness installs under the desktop entry of Plasma's Bluetooth settings. A
+last window, with the fake cards stopped, shows Nenhum conectado and the
+empty card with the Bluetooth button, and another one, whose data
+directories hold no such desktop entry, shows it without. With the 5.1 channels open, the mouse wheel over a volume scrolls
 the page and leaves the volume, and after a click on the slider moves the
 volume and not the page. With the internal card set to its Off profile from
 outside, Saídas de som names the cause, kept out of the focus chain, and Ligar
@@ -630,11 +641,12 @@ It also checks window survival, distinct views, profile
 synchronization and absence of GTK critical errors. All child processes are
 stopped on exit.
 
-GTK 4.24 gives a radio, a check box, a dropdown's list items and an
-`AdwExpanderRow` no accessible action, so choosing a device, ticking a
-format, picking a profile, codec or socket, the monitor strips inside the
-collapsed expander, and the remember mark under a program are checked with
-real pointer and keyboard input in a hidden session, by hand.
+GTK 4.24 gives a radio, a check box and an `AdwExpanderRow` no accessible
+action, and a dropdown's list item one that chooses nothing, so choosing a
+device, ticking a format, picking a codec or socket, the monitor strips
+inside the collapsed expander, and the remember mark under a program are
+checked with real pointer and keyboard input in a hidden session, by hand.
+The test picks a card's mode in Dispositivos with the real pointer.
 
 The audio crate's own test runs against the private session of
 `scripts/audio-session.sh`. It is ignored by default, so a plain `cargo test`
@@ -665,15 +677,17 @@ frames and its threads switch at most three times a minute, none of them
 the PipeWire thread, while the media players are followed. With a program
 playing silence or a steady tone and another recording, the cards' meters
 wake the main thread 25 times a second and draw no frame while the level
-holds; on another page they wake it no more.
+holds; on another page they wake it no more. On Dispositivos, which has no
+meter, the window draws no frame and uses no CPU time in a minute, and its
+threads switch three times, none of them the PipeWire thread.
 
 Ouvir meters the output in use and analyzes its spectrum only while the
 page shows and something plays. Measured the same way over 30 s with a
 release build, a chord of 17 sines from 80 Hz to 8 kHz playing, at a load of
 15 to 40: Ouvir 2.8 % of one core (the main thread 2.5 %, the realtime
 thread that runs the FFT 0.23 %), with Detalhes open 4.5 %, Início with its
-meter alone 1.8 % (0.10 % on the realtime thread), Placas de som 0.03 %;
-Ouvir with nothing playing 0 % and no wakeups.
+meter alone 1.8 % (0.10 % on the realtime thread), a page without a meter
+0.03 %; Ouvir with nothing playing 0 % and no wakeups.
 
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.

@@ -70,7 +70,7 @@ Mudar o ângulo das caixas de outro dispositivo não mexe num dispositivo em
 Som original.
 
 Em **Automático**, uma placa no perfil pro-audio (o perfil das interfaces
-de áudio, em Placas de som) toca em Som original. Uma saída USB que não se
+de áudio, em Dispositivos) toca em Som original. Uma saída USB que não se
 declara fone nem caixa, e que nenhum perfil reconhece, como uma interface de
 áudio ou um microfone USB com saída de fone, continua processada, e a
 janela pergunta uma vez: **Você usa este dispositivo para gravar ou
