@@ -270,6 +270,27 @@ impl Slider {
     }
 }
 
+/// `title`, the value of `slider` at the right, over the slider.
+pub(crate) fn titled_slider(title: &str, slider: &Slider) -> gtk::Box {
+    let name = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .hexpand(true)
+        .wrap(true)
+        .build();
+    let header = gtk::Box::builder().spacing(12).build();
+    header.append(&name);
+    header.append(&slider.value);
+    let line = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    line.append(&header);
+    line.append(&slider.scale);
+    line.append(&slider.hint);
+    line
+}
+
 /// The "From 0 to 100" under a number being typed, or what is wrong with it.
 fn range_hint(range: (f64, f64), unit: Unit, typed: Option<f64>) -> (String, bool) {
     let (min, max) = (text(range.0, unit), text(range.1, unit));

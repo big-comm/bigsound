@@ -1,8 +1,8 @@
 # Destacar a voz
 
-**Voz**, na faixa de um programa em **Programas**, tira o ruído de fundo das
-vozes só naquele programa ou aba do navegador: uma aula, uma chamada, um
-podcast. O restante do som toca como está.
+**Destacar a voz**, no cartão aberto de um programa em **Programas**, tira
+o ruído de fundo das vozes só naquele programa ou aba do navegador: uma
+aula, uma chamada, um podcast. O restante do som toca como está.
 
 ## Quando o filtro não pode rodar
 
@@ -17,30 +17,31 @@ voltar.
 
 ## Um som ou um programa inteiro
 
-Ligada, **Voz** fica preenchida na cor de destaque e vale para aquele som
-enquanto ele toca e a janela do BigSound está aberta. As outras abas do
-mesmo navegador continuam como estão. Fechar a janela desfaz as escolhas
-por som.
+Ligada, a chave **Destacar a voz** vale para aquele som enquanto ele toca e
+a janela do BigSound está aberta. As outras abas do mesmo navegador
+continuam como estão. Fechar a janela desfaz as escolhas por som.
 
-A marca embaixo da faixa ("Sempre destacar a voz no Spotify", "Sempre
-destacar a voz em todas as abas do Chromium") lembra o programa. Todos os sons dele passam pelo filtro, agora e
-sempre que ele tocar, inclusive depois de reiniciar o computador. Desmarcar
-esquece o programa. Os programas lembrados ficam em
-`~/.config/bigsound/voice-programs.json`.
+A chave **Sempre neste programa**, logo abaixo, lembra o programa; num
+navegador, ela vale para todas as abas. Todos os sons dele passam pelo
+filtro, agora e sempre que ele tocar, inclusive depois de reiniciar o
+computador. Desligar a chave esquece o programa. Ela fica disponível
+enquanto a voz está destacada ou o programa está lembrado. Os programas
+lembrados ficam em `~/.config/bigsound/voice-programs.json`.
 
-Com **Voz** ligada, o programa toca pelo filtro no dispositivo em uso, e o
-botão de saída fica indisponível até você desligá-la; a faixa diz "Com a
-voz destacada, toca no aparelho em uso".
+Com a voz destacada, o programa toca pelo filtro na saída em uso, e
+**Trocar** fica indisponível até você desligar a chave; o cartão diz "Com a
+voz destacada, toca na saída em uso".
 
 ## Ajustes do filtro
 
-Enquanto algum programa usa o filtro, o grupo **Destacar a voz** mostra os
-ajustes dele, que valem para todos os programas:
+Enquanto algum programa usa o filtro, o cartão **Destacar a voz**, depois
+dos cartões de Tocando, diz quais programas e mostra os ajustes do filtro,
+que valem para todos eles:
 
 - **Qualidade**: Leve (modelo DFN3) ou Alta qualidade (DPDFNet).
+- **Intensidade**: de 0 a 100 %.
 - **Juntar os dois lados**: o filtro trabalha em mono, com metade do
   processamento, ou em estéreo.
-- **Intensidade**: de 0 a 100 %.
 
 O aplicativo de microfone guarda esses ajustes, separados dos ajustes do
 microfone. A voz do microfone se ajusta no próprio aplicativo de microfone.

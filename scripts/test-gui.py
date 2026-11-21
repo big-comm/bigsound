@@ -303,15 +303,26 @@ def settings_and_input(run, view, shot):
     return [shot('input')]
 
 
-def programs_page(run, view, shot, start, work):
-    """Programas: programs playing and recording, each action the person
-    takes on them, and what it did to the private graph."""
+def switched_on(name):
+    node = accessible(name, 'switch')
+    return node is not None and node.get_state_set().contains(Atspi.StateType.CHECKED)
+
+
+def programs_page(gui, work):
+    """Programas: "Nada tocando" with nothing playing or recording, then a
+    card per program, each action the person takes on them, and what it did
+    to the private graph. Returns the captures."""
+    run, view, shot, start = gui.run, gui.view, gui.shot, gui.session.start
+
     def objects():
         return json.loads(run(['pw-dump']))
 
     def node(name, key='node.name'):
         return next(o for o in objects() if o['type'].endswith('Node')
                     and o['info']['props'].get(key) == name)
+
+    def levels(stream):
+        return node(stream, 'application.name')['info']['params']['Props'][0]['channelVolumes']
 
     def target(stream):
         """Where the default metadata tells `stream` to play or record."""
@@ -354,27 +365,33 @@ def programs_page(run, view, shot, start, work):
                         return entry['value']
         return None
 
-    def named_like(prefix, role):
-        def found():
-            desktop = Atspi.get_desktop(0)
-            stack = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
-            while stack:
-                each = stack.pop()
-                if each is None:
-                    continue
-                if each.get_role_name() == role and (each.get_name() or '').startswith(prefix):
-                    return each.get_name()
-                stack.extend(each.get_child_at_index(i) for i in range(each.get_child_count()))
-            return None
-        return wait_for(found, prefix)
-
     def choose(button, item):
         press(button, 'toggle button')
         press(item, 'radio menu item')
 
+    def subtitle():
+        return accessible('Programas', 'list item').get_description()
+
+    def away():
+        """What the destination buttons of the closed cards say."""
+        return [button.get_name() for button in accessibles(None, 'toggle button')
+                if (button.get_name() or '').startswith('Tocar em: ')]
+
+    def level(name):
+        return accessible(f'Nível do som de {name}', 'level bar').get_description()
+
+    # Nothing plays or records: the empty card, and the alerts' volume kept.
+    view('programs-view')
+    nothing = 'Os programas aparecem aqui quando tocam ou gravam som, cada um com seu volume e onde ele toca.'
+    wait_for(lambda: accessible(nothing, 'label'), 'the empty card')
+    wait_for(lambda: subtitle() == 'Nada tocando', 'the programs row with nothing playing')
+    assert accessible('Tocando', 'label') is None and accessible('Gravando', 'label') is None, 'a section with no program'
+    assert accessible('Volume de Avisos do computador', 'slider'), 'the alerts with nothing playing'
+    captures = [shot('programs-empty')]
+
     # A player whose stream plays from its child, a game with no player and
     # a program recording the microphone. The stream names itself after its
-    # binary, so the strip takes the player's own name, Rádio.
+    # binary, so the card takes the player's own name, Rádio.
     player = Path(__file__).with_name('fake-media-player.py')
     cover, calls = work / 'capa.png', work / 'player-calls.log'
     write_cover(cover)
@@ -385,63 +402,137 @@ def programs_page(run, view, shot, start, work):
     start(['pw-cat', '--playback', '-P',
            '{ application.name = "Jogo" application.process.binary = "jogo" media.name = "Fase 1" }'] + zero, 'game')
     start(['pw-cat', '--record', '--raw', '-P', '{ application.name = "Gravador" }', '/dev/null'], 'recorder')
-    view('programs-view')
     wait_for(lambda: accessible('Volume de Jogo', 'slider') and accessible('Volume de Rádio', 'slider')
-             and accessible('Volume de gravação do Gravador', 'slider'), 'program strips')
-    wait_for(lambda: accessible('Pausar Rádio', 'button'), 'the player matched to its stream')
-    assert accessible('Volume de Sons do sistema', 'slider')
-    # The track on a line of its own, and the local cover in place of the
-    # icon.
-    wait_for(lambda: accessible('Faixa de teste — Banda · Álbum de teste', 'label'), 'the media line')
+             and accessible('Volume de gravação do Gravador', 'slider'), 'program cards')
+    assert accessible(nothing, 'label') is None, 'the empty card with programs playing'
+    # Gravando names its section and marks the recording's card.
+    assert accessible('Tocando', 'label') and len(list(accessibles('Gravando', 'label'))) == 2
+    # What plays beside the name, and the local cover in place of the icon.
+    wait_for(lambda: accessible('Rádio · Faixa de teste — Banda · Álbum de teste', 'label'), 'what the player plays')
     wait_for(lambda: accessible('Capa de Álbum de teste', 'image'), 'the local cover')
+    assert accessible('Jogo · Fase 1', 'label'), 'what the game plays'
     # The page widens with the window past the 600 px of a settings page.
-    strip = accessible('Rádio', 'list item').get_extents(Atspi.CoordType.WINDOW)
-    assert strip.width > 640, ('strip width', strip.width)
+    card = accessible('Rádio', 'grouping').get_extents(Atspi.CoordType.WINDOW)
+    assert card.width > 640, ('card width', card.width)
     # A recording says what it listens to, never the file it writes.
     wait_for(lambda: accessible('Ouvindo o Microfone interno', 'label'), 'what the recorder listens to')
     assert not any('/dev/null' in (label.get_name() or '') for label in accessibles(None, 'label'))
-    wait_for(lambda: accessible('Programas', 'list item').get_description() == '2 tocando · 1 usando o microfone',
-             'the programs row counts the microphone')
-    captures = [shot('programs')]
+    assert accessible('Volume desta gravação · Quanto o Gravador ouve de você', 'label'), 'what the recording volume is for'
+    wait_for(lambda: subtitle() == '2 tocando · 1 gravando', 'the programs row counts who plays and who records')
+    captures.append(shot('programs'))
+
+    # A card's meter: silence at rest, a tone near full scale, and muted.
+    wait_for(lambda: level('Jogo') == 'Em silêncio' and level('Avisos do computador') == 'Em silêncio',
+             'the meters of what plays nothing')
+    tone = work / 'program-tone.wav'
+    write_tone(tone)
+    bell = start(['pw-cat', '--playback', '-P', '{ application.name = "Sino" }', str(tone)], 'bell')
+    wait_for(lambda: level('Sino') in ('Alto demais', 'Quase alto demais'), 'the tone on its card\'s meter')
+    wait_for(lambda: subtitle() == '3 tocando · 1 gravando', 'the programs row counts the third')
+    press('Silenciar Sino', 'toggle button')
+    wait_for(lambda: level('Sino') == 'No mudo', 'a muted program\'s meter')
+    bell.terminate()
+    bell.wait(timeout=5)
+    wait_for(lambda: accessible('Volume de Sino', 'slider') is None and subtitle() == '2 tocando · 1 gravando',
+             'the card gone with its program')
 
     # A program's volume and mute land on its stream.
     accessible('Volume de Jogo', 'slider').get_value_iface().set_current_value(50)
-    wait_for(lambda: all(abs(level - 0.125) < 0.01 for level in
-                         node('Jogo', 'application.name')['info']['params']['Props'][0]['channelVolumes']), 'game at 50%')
+    wait_for(lambda: all(abs(each - 0.125) < 0.01 for each in levels('Jogo')), 'game at 50%')
     press('Silenciar Jogo', 'toggle button')
     wait_for(lambda: node('Jogo', 'application.name')['info']['params']['Props'][0]['mute'], 'game muted')
     press('Silenciar Jogo', 'toggle button')
-    # Sons do sistema: the level WirePlumber gives every notification.
-    accessible('Volume de Sons do sistema', 'slider').get_value_iface().set_current_value(40)
+    # Avisos do computador: the level WirePlumber gives every notification.
+    accessible('Volume de Avisos do computador', 'slider').get_value_iface().set_current_value(40)
     wait_for(lambda: (system_sounds() or {}).get('volumes') and all(
-        abs(level - 0.064) < 0.01 for level in system_sounds()['volumes']), 'system sounds at 40%')
+        abs(each - 0.064) < 0.01 for each in system_sounds()['volumes']), 'the alerts at 40%')
 
-    # Where a program plays, and where a recording records from.
-    choose(named_like('Saída de Jogo:', 'toggle button'), 'TV ou monitor')
+    # Where a program plays. On the output in use the closed card shows no
+    # destination; the open card says where, and Trocar sends it elsewhere.
+    assert away() == [], away()
+    assert accessible('Destacar a voz em Jogo', 'switch') is None, 'the card open at first'
+    press('Abrir: Jogo', 'button')
+    wait_for(lambda: accessible('Tocando em: Alto-falantes', 'label'), 'the open card says where it plays')
+    choose('Trocar onde Jogo toca', 'TV ou monitor')
     wait_for(lambda: target('Jogo') == serial_of(tv()) and linked_to('Jogo', tv()), 'game on the TV')
-    wait_for(lambda: accessible('Saída de Jogo: TV ou monitor, escolhido para o Jogo', 'toggle button'),
-             'the button names the TV')
+    wait_for(lambda: away() == ['Tocar em: TV ou monitor'] and accessible('Tocando em: TV ou monitor', 'label'),
+             'the closed card names the TV')
     captures.append(shot('programs-route'))
-    choose('Saída de Jogo: TV ou monitor, escolhido para o Jogo', 'Sempre o dispositivo em uso (agora Alto-falantes)')
+    choose('Tocar em: TV ou monitor', 'Sempre o dispositivo em uso (agora Alto-falantes)')
     wait_for(lambda: target('Jogo') == '-1' and linked_to('Jogo', SINK), 'game following the device in use')
-    choose(named_like('Entrada de Gravador', 'toggle button'), 'O que toca em Alto-falantes (sem os ajustes do BigSound)')
+    wait_for(lambda: away() == [], 'no destination on the output in use')
+
+    # The open card's switches: Sempre neste programa waits for Destacar a voz.
+    for said in ('Tira ruído e música de fundo · Filtro de voz', 'Destaca a voz sempre que ele tocar'):
+        assert accessible(said, 'label'), said
+    assert accessible('Destacar a voz em Jogo', 'switch') and not switched_on('Destacar a voz em Jogo')
+    assert accessible('Sempre destacar a voz no Jogo', 'switch') and not sensitive('Sempre destacar a voz no Jogo', 'switch')
+    # Volume de cada lado: one volume per side, on the stream.
+    press('Volume de cada lado de Jogo', 'switch')
+    wait_for(lambda: accessible('Esquerdo: Jogo', 'slider') and accessible('Direito: Jogo', 'slider'), 'a volume per side')
+    accessible('Esquerdo: Jogo', 'slider').get_value_iface().set_current_value(20)
+    wait_for(lambda: abs(levels('Jogo')[0] - 0.008) < 0.002 and abs(levels('Jogo')[1] - 0.125) < 0.01,
+             'the left side at 20%')
+    accessible('Esquerdo: Jogo', 'slider').get_value_iface().set_current_value(50)
+    wait_for(lambda: all(abs(each - 0.125) < 0.01 for each in levels('Jogo')), 'both sides at 50% again')
+    press('Volume de cada lado de Jogo', 'switch')
+    wait_for(lambda: accessible('Esquerdo: Jogo', 'slider') is None, 'the sides closed')
+    programs_tab_order(lambda: levels('radio'))
+    press('Recolher: Jogo', 'button')
+    wait_for(lambda: accessible('Destacar a voz em Jogo', 'switch') is None and accessible('Abrir: Jogo', 'button'),
+             'the card closed')
+
+    # Where a recording records from, and how much it hears.
+    choose('Gravar de: Microfone interno', 'O que toca em Alto-falantes (sem os ajustes do BigSound)')
     wait_for(lambda: target('Gravador') == serial_of(SINK) and records_from('Gravador', SINK),
              'recording what the speakers play')
-    wait_for(lambda: accessible('Gravando o que toca em Alto-falantes', 'label'), 'the recording line follows')
-    wait_for(lambda: accessible('Programas', 'list item').get_description() == '2 tocando · 1 gravando o som',
-             'the programs row counts the sound recorded')
+    wait_for(lambda: accessible('Gravando o que toca em Alto-falantes', 'label')
+             and accessible('Gravar de: O que toca em Alto-falantes', 'toggle button')
+             and accessible('Volume desta gravação · Quanto o Gravador ouve do que toca', 'label'),
+             'the recording\'s card follows')
+    accessible('Volume de gravação do Gravador', 'slider').get_value_iface().set_current_value(50)
+    wait_for(lambda: all(abs(each - 0.125) < 0.01 for each in levels('Gravador')), 'the recording at 50%')
+    assert subtitle() == '2 tocando · 1 gravando', subtitle()
 
     media_player_controls(calls)
     return captures
 
 
+def programs_tab_order(radio_levels):
+    """From Trocar in the open card of Jogo, Tab reaches every control under
+    it in the order they show, and the arrows move the volume it stops on:
+    Rádio's, read with `radio_levels`."""
+    order = ['Destacar a voz em Jogo', 'Volume de cada lado de Jogo', 'Silenciar Rádio', 'Volume de Rádio',
+             'Abrir: Rádio', 'Silenciar Avisos do computador', 'Volume de Avisos do computador',
+             'Abrir: Avisos do computador', 'Gravar de: Microfone interno', 'Silenciar gravação do Gravador',
+             'Volume de gravação do Gravador', 'Volume de cada lado de gravação do Gravador']
+    reached = []
+    with eis_input().Keyboard() as keys:
+        press('Trocar onde Jogo toca', 'toggle button')
+        wait_for(lambda: accessible('TV ou monitor', 'radio menu item'), 'the list of outputs')
+        keys.press('Escape')
+        wait_for(lambda: accessible('TV ou monitor', 'radio menu item') is None, 'the list closed')
+        for _ in range(len(order) + 2):
+            reached += [name for _, name in focused_controls(keys, 1)]
+            if reached[-1:] == ['Volume de Rádio']:
+                keys.press('Right')
+                wait_for(lambda: all(abs(each - 1.01 ** 3) < 0.005 for each in radio_levels()), 'Right raises the volume')
+                keys.press('Left')
+                wait_for(lambda: all(abs(each - 1) < 0.005 for each in radio_levels()), 'Left lowers it back')
+    print(f'ok - Tab reached on Programas: {reached}', flush=True)
+    assert [name for name in reached if name in order] == order, reached
+
+
 def media_player_controls(calls):
-    """MPRIS on the Rádio strip: the next track, whose cover is on the web
-    and is not fetched, and back; then pausing the player. `calls` is the
-    fake player's log of the methods called."""
+    """MPRIS in the open card of Rádio: the next track, whose cover is on
+    the web and is not fetched, and back; then pausing the player. `calls`
+    is the fake player's log of the methods called."""
+    assert accessible('Pausar Rádio', 'button') is None, 'the media buttons on the closed card'
+    press('Abrir: Rádio', 'button')
+    wait_for(lambda: accessible('Pausar Rádio', 'button'), 'the player matched to its stream')
     assert not accessible('Faixa anterior em Rádio', 'button').get_state_set().contains(Atspi.StateType.SENSITIVE)
     press('Próxima faixa em Rádio', 'button')
-    wait_for(lambda: accessible('Segunda faixa — Banda · Ao vivo', 'label'), 'the next track')
+    wait_for(lambda: accessible('Rádio · Segunda faixa — Banda · Ao vivo', 'label'), 'the next track')
     assert calls.read_text(encoding='utf-8').split() == ['Next']
     wait_for(lambda: accessible('Capa de Álbum de teste', 'image') is None, 'the icon for a web cover')
     assert accessible('Capa de Ao vivo', 'image') is None
@@ -449,8 +540,11 @@ def media_player_controls(calls):
     wait_for(lambda: accessible('Capa de Álbum de teste', 'image'), 'the local cover again')
     press('Pausar Rádio', 'button')
     wait_for(lambda: accessible('Tocar Rádio', 'button'), 'the player paused')
-    wait_for(lambda: accessible('Faixa de teste — Banda · Álbum de teste · Pausado', 'label'), 'paused on the media line')
+    wait_for(lambda: accessible('Rádio · Faixa de teste — Banda · Álbum de teste · Pausado', 'label'),
+             'paused beside the name')
     assert calls.read_text(encoding='utf-8').split() == ['Next', 'Previous', 'PlayPause']
+    press('Recolher: Rádio', 'button')
+    wait_for(lambda: accessible('Tocar Rádio', 'button') is None, 'the card of Rádio closed')
 
 
 def linked_to(run, stream, sink):
@@ -481,54 +575,68 @@ def game_serial(run):
 
 
 def voice_on_program(gui, work):
-    """Voz on Programas: the game through the
-    voice filter, the filter's settings, the program remembered and
-    forgotten, and Voz turned off, on and off again. The oracles are what
-    processing.lua tells, pw-dump's metadata and links, and the files."""
+    """Destacar a voz in the open card of the game: the game through the
+    voice filter, the filter's settings in their card, the program
+    remembered and forgotten, and the voice turned off, on and off again.
+    The oracles are what processing.lua tells, pw-dump's metadata and links,
+    and the files."""
     run, shot, session = gui.run, gui.shot, gui.session
     programs = work / 'config/bigsound/voice-programs.json'
     # The microphone app's request for the filter, as each start of
     # WirePlumber publishes it.
     gui.cli('sync')
-    press('Destacar a voz em Jogo', 'toggle button')
+    highlight, always = 'Destacar a voz em Jogo', 'Sempre destacar a voz no Jogo'
+    settings = 'Ajustes do destaque de voz dos programas'
+    press('Abrir: Jogo', 'button')
+    # The filter's settings show only while a program has its voice highlighted.
+    assert accessible(settings, 'grouping') is None, 'the filter settings with no voice highlighted'
+    wait_for(lambda: sensitive(highlight, 'switch'), 'Destacar a voz offered')
+    press(highlight, 'switch')
     wait_for(lambda: linked_to(run, 'Jogo', 'output-biglinux'), 'the game in the voice filter')
     stream = f'voice.stream.{game_serial(run)}'
     wait_for(lambda: gui.session.voice_entries('bigsound') == {stream: '1'}, 'the window\'s choice for the game')
     wait_for(lambda: filter_loaded(session), 'the filter loaded for the game')
-    wait_for(lambda: accessible('Sempre destacar a voz no Jogo', 'check box'), 'the mark that remembers Voz')
-    # The output button waits while the filter plays the game, and says why.
-    assert accessible('Com a voz destacada, toca no aparelho em uso', 'label'), 'why the output waits'
-    assert accessible('Juntar os dois lados no filtro', 'check box'), 'the filter in mono, in plain words'
-    wait_for(lambda: accessible('Ajustes do destaque de voz dos programas', 'list'), 'the filter settings')
+    wait_for(lambda: switched_on(highlight) and sensitive(always, 'switch'), 'Sempre neste programa offered')
+    # Trocar waits while the filter plays the game, and the card says why.
+    wait_for(lambda: accessible('Com a voz destacada, toca na saída em uso', 'label'), 'why Trocar waits')
+    assert not sensitive('Trocar onde Jogo toca', 'toggle button'), 'Trocar with the voice highlighted'
+    wait_for(lambda: accessible(settings, 'grouping'), 'the filter settings')
+    assert accessible('Juntar os dois lados no filtro', 'switch'), 'the filter in mono, in plain words'
+    assert accessible('Reduz ruído e sons de fundo em Jogo', 'label'), 'the programs the filter cleans'
+    assert accessible('Intensidade do destaque de voz dos programas', 'slider'), 'the intensity of the filter'
     press('Alta qualidade', 'radio button')
     wait_for(lambda: (told(session, 'bigsound-devices', 'voice-filter') or {}).get('model') == 'dpdfnet',
              'the filter at Alta qualidade')
     # What the microphone app publishes comes back to the page.
     wait_for(lambda: accessible('Alta qualidade', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
              'Alta qualidade shown')
+    scroll_to(accessible(settings, 'grouping'))
     captures = [shot('programs-voice')]
 
     # Remembered: saved, in the mirror for voice-cleanup.lua; forgotten: gone
     # from both, the filter kept for the game's own choice.
-    click(accessible('Sempre destacar a voz no Jogo', 'check box'))
+    press(always, 'switch')
     wait_for(lambda: json.loads(programs.read_text())['programs'] == ['jogo']
              and gui.session.voice_entries('bigsound-devices') == {'voice.program.jogo': '1'}, 'the game remembered')
-    click(accessible('Sempre destacar a voz no Jogo', 'check box'))
+    wait_for(lambda: switched_on(always), 'Sempre neste programa on')
+    press(always, 'switch')
     wait_for(lambda: json.loads(programs.read_text())['programs'] == []
              and gui.session.voice_entries('bigsound-devices') == {}, 'the game forgotten')
     assert filter_loaded(session) and linked_to(run, 'Jogo', 'output-biglinux')
 
     # Voz off: nothing wants the filter, and WirePlumber unloads it.
-    press('Destacar a voz em Jogo', 'toggle button')
-    wait_for(lambda: not pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz off')
+    press(highlight, 'switch')
+    wait_for(lambda: not switched_on(highlight), 'Voz off')
     wait_for(lambda: not filter_loaded(session)
              and gui.session.voice_entries('bigsound') == {stream: '0'}, 'the filter unloaded with Voz off')
-    press('Destacar a voz em Jogo', 'toggle button')
-    wait_for(lambda: pressed('Destacar a voz em Jogo', 'toggle button'), 'Voz back on')
+    wait_for(lambda: accessible(settings, 'grouping') is None and not sensitive(always, 'switch'),
+             'the settings gone and Sempre neste programa waiting')
+    press(highlight, 'switch')
+    wait_for(lambda: switched_on(highlight), 'Voz back on')
     wait_for(lambda: filter_loaded(session) and linked_to(run, 'Jogo', 'output-biglinux'), 'Voz back on')
-    press('Destacar a voz em Jogo', 'toggle button')
+    press(highlight, 'switch')
     wait_for(lambda: not linked_to(run, 'Jogo', 'output-biglinux'), 'the game out of the filter')
-    press('Destacar a voz em Jogo', 'toggle button')
+    press(highlight, 'switch')
     wait_for(lambda: linked_to(run, 'Jogo', 'output-biglinux'), 'the game in the filter, to close the window with')
     return captures
 
@@ -550,9 +658,10 @@ def voice_on_leaving(gui, work, app):
     print('ok - bigsound-app --input opens the window on Falar', flush=True)
     # The views act once the window has read the state: ask until Programas shows.
     wait_for(lambda: run(['gapplication', 'action', APP_ID, 'programs-view']) == ''
-             and accessible('Destacar a voz em Jogo', 'toggle button'), 'Programas in the window again')
-    wait_for(lambda: sensitive('Destacar a voz em Jogo', 'toggle button'), 'Voz offered again')
-    press('Destacar a voz em Jogo', 'toggle button')
+             and accessible('Abrir: Jogo', 'button'), 'Programas in the window again')
+    press('Abrir: Jogo', 'button')
+    wait_for(lambda: sensitive('Destacar a voz em Jogo', 'switch'), 'Voz offered again')
+    press('Destacar a voz em Jogo', 'switch')
     stream = f'voice.stream.{game_serial(run)}'
     wait_for(lambda: gui.session.voice_entries('bigsound') == {stream: '1'}, 'the new window\'s choice')
     killed.kill()
@@ -2564,7 +2673,7 @@ def main(args):
             captures += level_words(gui)
             captures += home_microphone(gui, work)
             open_on_input(gui)
-            captures += programs_page(gui.run, gui.view, gui.shot, session.start, work)
+            captures += programs_page(gui, work)
             captures += voice_on_program(gui, work)
             device_format(gui.run, gui.view)
             captures += headphone_correction(gui, work)

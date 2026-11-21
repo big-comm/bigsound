@@ -1,54 +1,54 @@
-//! Programas: every program playing or recording as a mixer strip, in the
-//! order they started, with Sons do sistema at the end of Tocando agora.
-//! Voz sends a playing program through the noise filter WirePlumber hosts,
-//! whose settings Destacar a voz shows while a program uses it.
+//! Programas: a card for every program playing, in the order they started,
+//! with "Avisos do computador" at the end of Tocando, and a card for every
+//! program recording under Gravando; "Nada tocando" while there is neither.
+//! "Destacar a voz" sends a playing program through the noise filter
+//! WirePlumber hosts, whose settings show in a card of their own while a
+//! program uses it.
+mod card;
 mod cover;
 mod program;
+mod recorder;
+mod route;
+mod sides;
 mod titles;
+mod voice_card;
 
 use crate::audio::Audio;
 use crate::client::{Client, Command};
-use crate::controls::{number_label, text, typed_number, Unit};
-use crate::mixer::{Strip, Write};
 use crate::mpris::{Player, Players};
-use crate::naming::{icon, naming};
-use crate::running;
+use crate::naming::icon;
 use crate::tr;
-use crate::voice::{send, VoiceCommand, VoiceLink};
-use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, Origin};
+use crate::voice::VoiceLink;
+use crate::volume_line::{Change, VolumeLine};
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, NodeState, Volume};
 use bigsound_core::metadata::{VoiceFilter, DEVICES};
 use bigsound_core::state::State;
 use bigsound_core::voice::{self, readiness, Readiness};
+use card::{show_level, Card};
 use cover::Covers;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
-use libadwaita::prelude::*;
-use program::{device_naming, Program};
+use program::Program;
+use recorder::Recorder;
+use route::route_sections;
+use sides::Sides;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use titles::{numbered, program_name, titles};
+use voice_card::VoiceCard;
 
-/// One choice of a route menu: its label, its icons, and the node name it
-/// sends the program to; the empty name follows the device in use.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Choice {
-    label: String,
-    icons: &'static [&'static str],
-    node: String,
-}
-
-/// Whether Voz can act at all: not without BigSound's WirePlumber
-/// configuration. A choice made while the filter is off or refused waits
-/// for it.
+/// Whether the voice can be highlighted at all: not without BigSound's
+/// WirePlumber configuration. A choice made while the filter is off or
+/// refused waits for it.
 fn voice_usable(readiness: &Readiness) -> bool {
     *readiness != Readiness::NotLoaded
 }
 
-/// Voz of one playing stream, as its strip shows it.
+/// "Destacar a voz" of one playing stream, as its card shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct StreamVoice {
-    /// Voz can act (see [`voice_usable`]).
+    /// The voice can be highlighted (see [`voice_usable`]).
     usable: bool,
     /// What identifies its program (see [`voice::program`]); empty for
     /// none.
@@ -59,88 +59,9 @@ pub(crate) struct StreamVoice {
     remembered: bool,
 }
 
-/// What Programas shows of Voz beside the strips: what it can do, the
-/// filter's settings, and the programs whose voice is highlighted.
+/// What Programas shows of the voice filter beside the cards: what it can
+/// do, its settings, and the programs whose voice is highlighted.
 type VoiceShown = (Readiness, Option<VoiceFilter>, Vec<String>);
-
-/// One section of a route menu: its heading and its choices.
-type Section = (Option<String>, Vec<Choice>);
-
-/// The choices of a route menu for `nodes`, each named by the label `what`
-/// gives it, with `{device}`, or by its name alone. Two devices of one kind
-/// read apart by their product.
-fn device_choices(
-    graph: &Graph,
-    nodes: &[&Node],
-    what: impl Fn(&Node) -> Option<String>,
-) -> Vec<Choice> {
-    let namings: Vec<_> = nodes.iter().map(|node| naming(graph, node)).collect();
-    nodes
-        .iter()
-        .zip(&namings)
-        .map(|(node, naming)| {
-            let twin = namings
-                .iter()
-                .filter(|other| other.name == naming.name)
-                .count()
-                > 1;
-            let name = if twin && !naming.detail.is_empty() {
-                format!("{} · {}", naming.name, naming.detail)
-            } else {
-                naming.name.clone()
-            };
-            Choice {
-                label: what(node)
-                    .map_or_else(|| name.clone(), |what| what.replace("{device}", &name)),
-                icons: naming.icons,
-                node: node.name.clone(),
-            }
-        })
-        .collect()
-}
-
-/// The choices of the route menu of a playing or a recording program, with
-/// BigSound's `state`.
-fn route_sections(graph: &Graph, state: &State, recording: bool) -> Vec<Section> {
-    let in_use = if recording {
-        graph.default_source()
-    } else {
-        graph.default_sink()
-    };
-    let follow = in_use.map(|in_use| Choice {
-        label: tr("Always the device in use (now {device})")
-            .replace("{device}", &device_naming(graph, in_use, recording).name),
-        icons: &[],
-        node: String::new(),
-    });
-    let mut sections: Vec<Section> = vec![(None, follow.into_iter().collect())];
-    if recording {
-        let inputs = crate::devices::devices(graph, NodeKind::Source);
-        sections.push((
-            Some(tr("Microphones")),
-            device_choices(graph, &inputs, |_| None),
-        ));
-        let outputs: Vec<&Node> = crate::devices::devices(graph, NodeKind::Sink)
-            .into_iter()
-            .filter(|sink| graph.has_monitor(sink.id))
-            .collect();
-        let what = |output: &Node| {
-            Some(if running::recorded_unprocessed(state, &output.name) {
-                tr("What plays on {device} (without BigSound's adjustments)")
-            } else {
-                tr("What plays on {device}")
-            })
-        };
-        sections.push((
-            Some(tr("What plays")),
-            device_choices(graph, &outputs, what),
-        ));
-    } else {
-        let outputs = crate::devices::devices(graph, NodeKind::Sink);
-        sections.push((None, device_choices(graph, &outputs, |_| None)));
-    }
-    sections
-}
 
 /// The filter models, as the microphone app names them, and what they are
 /// called here: Leve, Alta qualidade.
@@ -152,22 +73,30 @@ fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
     }
 }
 
-/// The programs playing: their own streams, without the filters and
-/// loopbacks that play what others played, BigSound's own nodes, or
-/// notification sounds, which Sons do sistema stands for. Oldest first.
+/// Whether `node` plays an alert or a notification of the desktop.
+fn alert(node: &Node) -> bool {
+    node.media_role.as_deref().is_some_and(|role| {
+        role.eq_ignore_ascii_case("notification") || role.eq_ignore_ascii_case("event")
+    })
+}
+
+/// The streams programs play, without the filters and loopbacks that play
+/// what others played and BigSound's own nodes.
+fn playback_streams(graph: &Graph) -> impl Iterator<Item = &Node> {
+    graph.nodes().filter(|node| {
+        node.kind == NodeKind::PlaybackStream
+            && node.described
+            && node.client_id.is_some()
+            && node.link_group.is_none()
+            && !node.is_ours(&crate::audio::BIGSOUND)
+    })
+}
+
+/// The programs playing, without the alerts, which "Avisos do computador"
+/// stands for. Oldest first.
 pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
-    let mut found: Vec<&Node> = graph
-        .nodes()
-        .filter(|node| {
-            node.kind == NodeKind::PlaybackStream
-                && node.described
-                && node.client_id.is_some()
-                && node.link_group.is_none()
-                && !node.is_ours(&crate::audio::BIGSOUND)
-                && !node.media_role.as_deref().is_some_and(|role| {
-                    role.eq_ignore_ascii_case("notification") || role.eq_ignore_ascii_case("event")
-                })
-        })
+    let mut found: Vec<&Node> = playback_streams(graph)
+        .filter(|node| !alert(node))
         .collect();
     found.sort_by_key(|node| (node.serial.unwrap_or(u64::MAX), node.id));
     found
@@ -184,231 +113,150 @@ fn recording(graph: &Graph) -> Vec<&Node> {
     found
 }
 
-/// How wide the sections grow with the window, in logical pixels: a
-/// strip's media line needs more room than a settings page's 600.
-const PAGE_WIDTH: i32 = 1000;
-/// Below this width the sections take all of it.
-const PAGE_TIGHTENING: i32 = 700;
+/// The page's width, in logical pixels, under which a card's volume takes
+/// a line of its own.
+const NARROW: &str = "max-width: 710sp";
 
-pub struct Programs {
-    pub page: gtk::ScrolledWindow,
-    /// Why Voz cannot act, when it cannot.
-    pub banner: adw::Banner,
-    playing: gtk::ListBox,
-    nothing_playing: gtk::ListBoxRow,
-    recording: gtk::ListBox,
-    playing_strips: RefCell<Vec<Rc<Program>>>,
-    recording_strips: RefCell<Vec<Rc<Program>>>,
-    system: Rc<Strip>,
-    voice_group: adw::PreferencesGroup,
-    voice_about: gtk::Label,
-    quality: adw::ToggleGroup,
-    mono: gtk::CheckButton,
-    intensity: gtk::Adjustment,
-    /// BigSound's state as last shown: what recorders of each output hear.
-    state: RefCell<State>,
-    /// Voz as shown last beside the strips.
-    voice_shown: RefCell<Option<VoiceShown>>,
-    players: Rc<Players>,
-    covers: Rc<Covers>,
-    audio: Weak<Audio>,
-    /// BigSound's state, whose fault marks Try again resets.
-    client: Weak<Client>,
-    voice: Weak<VoiceLink>,
-    words: Cell<bool>,
-    updating: Cell<bool>,
+/// A card of one of the page's lists: the stream it shows and its widget.
+trait Listed {
+    fn node(&self) -> &Cell<GlobalId>;
+    fn root(&self) -> &gtk::Box;
 }
 
-/// The scrolled page and the column its sections go in, centered and
-/// widening with the window up to [`PAGE_WIDTH`].
-fn page_column() -> (gtk::ScrolledWindow, gtk::Box) {
-    let column = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(24)
-        .margin_top(24)
-        .margin_bottom(24)
-        .margin_start(12)
-        .margin_end(12)
-        .build();
-    let clamp = adw::Clamp::builder()
-        .maximum_size(PAGE_WIDTH)
-        .tightening_threshold(PAGE_TIGHTENING)
-        .child(&column)
-        .build();
-    let page = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&clamp)
-        .build();
-    (page, column)
-}
+impl Listed for Program {
+    fn node(&self) -> &Cell<GlobalId> {
+        &self.node
+    }
 
-/// A mixer list with an accessible name.
-fn mixer_list(name: &str) -> gtk::ListBox {
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "mixer"])
-        .build();
-    list.update_property(&[gtk::accessible::Property::Label(name)]);
-    list
-}
-
-/// Sons do sistema: the strip of the desktop's alerts and notices.
-fn system_strip(audio: &Rc<Audio>) -> Rc<Strip> {
-    let audio = Rc::downgrade(audio);
-    let system = Strip::new(false, move |write| {
-        send_audio(
-            &audio,
-            match write {
-                Write::Volume(percent) => AudioCommand::SetSystemSoundsVolume { percent },
-                Write::Muted(muted) => AudioCommand::SetSystemSoundsMuted { muted },
-                Write::Channels(channels) => AudioCommand::SetSystemSoundsChannels { channels },
-                Write::Test(_) => return,
-            },
-        );
-    });
-    system.lead.append(
-        &gtk::Image::builder()
-            .gicon(&icon(&["preferences-system-notifications-symbolic"]))
-            .pixel_size(20)
-            .valign(gtk::Align::Center)
-            .css_classes(["icon-tile", "large"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    system.titles(&tr("System sounds"), "", &tr("System sounds"));
-    system.about(&tr("Alerts and notices of the desktop"));
-    system
-}
-
-/// Tocando agora: its group, its list, and the row that says nothing plays,
-/// with Sons do sistema at the end.
-fn playing_group(system: &Strip) -> (adw::PreferencesGroup, gtk::ListBox, gtk::ListBoxRow) {
-    let group = adw::PreferencesGroup::builder()
-        .title(tr("Playing now"))
-        .build();
-    let playing = mixer_list(&tr("Playing now"));
-    let nothing = tr("No program playing sound");
-    let nothing_playing = gtk::ListBoxRow::builder()
-        .activatable(false)
-        .focusable(false)
-        .child(
-            &gtk::Label::builder()
-                .label(&nothing)
-                .wrap(true)
-                .css_classes(["dim-label", "placeholder"])
-                .build(),
-        )
-        .build();
-    nothing_playing.update_property(&[gtk::accessible::Property::Label(&nothing)]);
-    playing.append(&nothing_playing);
-    playing.append(&system.row);
-    group.add(&playing);
-    (group, playing, nothing_playing)
-}
-
-/// The programs listening to the microphone or recording the sound: their
-/// group and their list.
-fn recording_group() -> (adw::PreferencesGroup, gtk::ListBox) {
-    let title = tr("Programs listening to the microphone or recording the sound");
-    let group = adw::PreferencesGroup::builder().title(&title).build();
-    let recording = mixer_list(&title);
-    recording.set_placeholder(Some(
-        &gtk::Label::builder()
-            .label(tr("No program recording"))
-            .wrap(true)
-            .css_classes(["dim-label", "placeholder"])
-            .build(),
-    ));
-    group.add(&recording);
-    (group, recording)
-}
-
-/// The settings of Destacar a voz, shown once while a program uses the
-/// filter: its group, the line that says which programs, and the quality,
-/// mono and intensity.
-struct VoiceSettings {
-    group: adw::PreferencesGroup,
-    about: gtk::Label,
-    quality: adw::ToggleGroup,
-    mono: gtk::CheckButton,
-    intensity: gtk::Adjustment,
-}
-
-fn voice_settings() -> VoiceSettings {
-    let group = adw::PreferencesGroup::builder().visible(false).build();
-    let (header, about) = voice_header();
-    group.add(&header);
-    let (quality_box, quality) = quality_toggles();
-    let mono = gtk::CheckButton::with_label(&tr("Join both sides"));
-    let mono_tip = tr("Joins both sides into one and uses half the processing");
-    mono.set_tooltip_text(Some(&mono_tip));
-    mono.update_property(&[
-        gtk::accessible::Property::Label(&tr("Join both sides in the filter")),
-        gtk::accessible::Property::Description(&mono_tip),
-    ]);
-    let (intensity_box, intensity) = intensity_line();
-    let line = adw::WrapBox::builder()
-        .child_spacing(18)
-        .line_spacing(8)
-        .css_classes(["voice-filter"])
-        .build();
-    line.append(&quality_box);
-    line.append(&mono);
-    line.append(&intensity_box);
-    let filter = mixer_list(&tr("Settings of the voice highlighting of the programs"));
-    filter.remove_css_class("mixer");
-    let row = gtk::ListBoxRow::builder()
-        .activatable(false)
-        .focusable(false)
-        .child(&line)
-        .build();
-    row.update_property(&[gtk::accessible::Property::Label(&tr("Highlight the voice"))]);
-    filter.append(&row);
-    group.add(&filter);
-    VoiceSettings {
-        group,
-        about,
-        quality,
-        mono,
-        intensity,
+    fn root(&self) -> &gtk::Box {
+        &self.card.root
     }
 }
 
-/// "Destacar a voz" and, under it, the line that says which programs.
-fn voice_header() -> (gtk::Box, gtk::Label) {
-    let heading = gtk::Box::builder().spacing(6).build();
-    heading.append(
+impl Listed for Recorder {
+    fn node(&self) -> &Cell<GlobalId> {
+        &self.node
+    }
+
+    fn root(&self) -> &gtk::Box {
+        &self.root
+    }
+}
+
+/// Cards at the top of `list` for `nodes`, in that order, reusing those
+/// still there; `new` makes one.
+fn rebuild<T: Listed>(
+    cards: &RefCell<Vec<Rc<T>>>,
+    list: &gtk::Box,
+    nodes: &[&Node],
+    new: impl Fn() -> Rc<T>,
+) {
+    let ids: Vec<GlobalId> = nodes.iter().map(|node| node.id).collect();
+    let shown: Vec<GlobalId> = cards.borrow().iter().map(|c| c.node().get()).collect();
+    if shown == ids {
+        return;
+    }
+    let mut old: Vec<Rc<T>> = cards.borrow_mut().drain(..).collect();
+    for card in &old {
+        list.remove(card.root());
+    }
+    let mut last: Option<gtk::Box> = None;
+    for id in ids {
+        let card = match old.iter().position(|card| card.node().get() == id) {
+            Some(index) => old.remove(index),
+            None => {
+                let card = new();
+                card.node().set(id);
+                card
+            }
+        };
+        list.insert_child_after(card.root(), last.as_ref());
+        last = Some(card.root().clone());
+        cards.borrow_mut().push(card);
+    }
+}
+
+/// The name of a section over its cards.
+fn section_head(name: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(name)
+        .xalign(0.0)
+        .visible(false)
+        .css_classes(["heading", "program-section"])
+        .build()
+}
+
+/// The cards of a section, one under the other.
+fn card_list() -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .build()
+}
+
+/// The card shown while no program plays or records: its title and what
+/// it says under it.
+fn empty_card() -> (gtk::Box, gtk::Label, gtk::Label) {
+    let tile = gtk::Image::builder()
+        .icon_name("view-app-grid-symbolic")
+        .pixel_size(32)
+        .halign(gtk::Align::Center)
+        .css_classes(["icon-tile", "accent-tile"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    let title = gtk::Label::builder()
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .css_classes(["title-2"])
+        .build();
+    let about = gtk::Label::builder()
+        .wrap(true)
+        .max_width_chars(48)
+        .halign(gtk::Align::Center)
+        .justify(gtk::Justification::Center)
+        .css_classes(["dim-label"])
+        .build();
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .css_classes(["card", "program-empty"])
+        .build();
+    card.append(&tile);
+    card.append(&title);
+    card.append(&about);
+    (card, title, about)
+}
+
+/// "Avisos do computador": the card of the desktop's alerts and
+/// notifications, whose volume WirePlumber gives each of them.
+fn system_card(audio: &Rc<Audio>) -> Rc<Card> {
+    let writes = Rc::downgrade(audio);
+    let volume = VolumeLine::writing(true, move |change| {
+        send_audio(
+            &writes,
+            match change {
+                Change::Volume(percent) => AudioCommand::SetSystemSoundsVolume { percent },
+                Change::Muted(muted) => AudioCommand::SetSystemSoundsMuted { muted },
+            },
+        );
+    });
+    let writes = Rc::downgrade(audio);
+    let sides = Sides::new(move |channels| {
+        send_audio(&writes, AudioCommand::SetSystemSoundsChannels { channels });
+    });
+    let card = Card::new(volume, sides);
+    card.lead.append(
         &gtk::Image::builder()
-            .gicon(&icon(&[
-                "view-conversation-balloon-symbolic",
-                "user-available-symbolic",
-            ]))
+            .gicon(&icon(&["preferences-system-notifications-symbolic"]))
+            .pixel_size(20)
+            .halign(gtk::Align::Center)
+            .css_classes(["icon-tile", "small"])
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );
-    heading.append(
-        &gtk::Label::builder()
-            .label(tr("Highlight the voice"))
-            .xalign(0.0)
-            .css_classes(["heading"])
-            .build(),
-    );
-    let about = gtk::Label::builder()
-        .xalign(0.0)
-        .wrap(true)
-        .css_classes(["dim-label"])
-        .build();
-    let header = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .css_classes(["voice-header"])
-        .tooltip_text(tr(
-            "Reduces noise, music and background sounds in the programs with Voice on. Quality, intensity and mono apply to every program with its voice highlighted.",
-        ))
-        .build();
-    header.append(&heading);
-    header.append(&about);
-    (header, about)
+    let name = tr("Computer alerts");
+    card.titles(&name, &tr("Alerts and notifications"), &name);
+    card
 }
 
 /// Each filter model, the quality it reads as and what that quality does.
@@ -450,89 +298,77 @@ pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
     quality
 }
 
-/// Qualidade: Leve or Alta qualidade, after its label.
-fn quality_toggles() -> (gtk::Box, adw::ToggleGroup) {
-    let quality = quality_group(&tr("Quality of the voice highlighting of the programs"));
-    let line = gtk::Box::builder().spacing(8).build();
-    line.append(&gtk::Label::new(Some(&tr("Quality"))));
-    line.append(&quality);
-    (line, quality)
-}
-
-/// Intensidade: the slider and the typed percentage, and their value.
-fn intensity_line() -> (gtk::Box, gtk::Adjustment) {
-    let intensity = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 0.0);
-    let scale = crate::scale::page_scale(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
-    scale.set_adjustment(&intensity);
-    scale.set_draw_value(false);
-    scale.set_hexpand(true);
-    scale.set_width_request(120);
-    scale.set_valign(gtk::Align::Center);
-    let name = tr("Intensity of the voice highlighting of the programs");
-    scale.update_property(&[gtk::accessible::Property::Label(&name)]);
-    let value = number_label();
-    value.set_valign(gtk::Align::Center);
-    value.add_css_class("strip-value");
-    let hint = gtk::Revealer::new();
-    hint.set_halign(gtk::Align::End);
-    typed_number((0.0, 100.0), 1.0, Unit::Percent, &value, &hint, &intensity);
-    let (shown_value, shown_scale) = (value.downgrade(), scale.downgrade());
-    let shown = move |adjustment: &gtk::Adjustment| {
-        let (Some(value), Some(scale)) = (shown_value.upgrade(), shown_scale.upgrade()) else {
-            return;
-        };
-        let percent = text(adjustment.value(), Unit::Percent);
-        if !value.is_editing() {
-            value.set_text(&percent);
-        }
-        value.update_property(&[gtk::accessible::Property::Label(
-            &tr("{title}, in {unit}: {value}")
-                .replace("{title}", &name)
-                .replace("{unit}", &tr("percent"))
-                .replace("{value}", &percent),
-        )]);
-        scale.update_property(&[gtk::accessible::Property::ValueText(&percent)]);
-    };
-    shown(&intensity);
-    intensity.connect_value_changed(shown);
-    let line = gtk::Box::builder().spacing(8).hexpand(true).build();
-    line.append(&gtk::Label::new(Some(&tr("Intensity"))));
-    line.append(&scale);
-    let number = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .valign(gtk::Align::Center)
-        .build();
-    number.append(&value);
-    number.append(&hint);
-    line.append(&number);
-    (line, intensity)
+pub struct Programs {
+    pub page: adw::BreakpointBin,
+    /// Why the voice cannot be highlighted, when it cannot.
+    pub banner: adw::Banner,
+    /// "Nada tocando", its title and what it says under it.
+    empty: gtk::Box,
+    empty_title: gtk::Label,
+    empty_about: gtk::Label,
+    /// Tocando: its name, the programs' cards and "Avisos do computador".
+    playing_head: gtk::Label,
+    playing: gtk::Box,
+    programs: RefCell<Vec<Rc<Program>>>,
+    system: Rc<Card>,
+    /// The alerts playing, whose level "Avisos do computador" shows.
+    alerts: RefCell<Vec<GlobalId>>,
+    /// Gravando: its name and the recording programs' cards.
+    recording_head: gtk::Label,
+    recording: gtk::Box,
+    recorders: RefCell<Vec<Rc<Recorder>>>,
+    voice_card: Rc<VoiceCard>,
+    /// BigSound's state as last shown: what recorders of each output hear.
+    state: RefCell<State>,
+    /// The voice filter as shown last beside the cards.
+    voice_shown: RefCell<Option<VoiceShown>>,
+    players: Rc<Players>,
+    covers: Rc<Covers>,
+    audio: Weak<Audio>,
+    /// BigSound's state, whose fault marks Try again resets.
+    client: Weak<Client>,
+    voice: Weak<VoiceLink>,
+    /// Whether the page is too narrow for a card's volume beside its name.
+    narrow: Cell<bool>,
 }
 
 impl Programs {
     pub fn new(audio: &Rc<Audio>, (client, link): (&Weak<Client>, &Weak<VoiceLink>)) -> Rc<Self> {
-        let (page, column) = page_column();
-        let system = system_strip(audio);
-        let (group, playing, nothing_playing) = playing_group(&system);
-        column.append(&group);
-        let voice = voice_settings();
-        column.append(&voice.group);
-        let (group, recording) = recording_group();
-        column.append(&group);
-
+        let (empty, empty_title, empty_about) = empty_card();
+        let system = system_card(audio);
+        let playing_head = section_head(&tr("Playing"));
+        let playing = card_list();
+        playing.append(&system.root);
+        let voice_card = VoiceCard::new(link);
+        let recording_head = section_head(&tr("Recording"));
+        let recording = card_list();
+        let scrolled = crate::home::scrolled_column(&[
+            empty.upcast_ref(),
+            playing_head.upcast_ref(),
+            playing.upcast_ref(),
+            voice_card.root.upcast_ref(),
+            recording_head.upcast_ref(),
+            recording.upcast_ref(),
+        ]);
         let programs = Rc::new(Programs {
-            page,
+            page: adw::BreakpointBin::builder()
+                .width_request(360)
+                .height_request(200)
+                .child(&scrolled)
+                .build(),
             banner: adw::Banner::new(""),
+            empty,
+            empty_title,
+            empty_about,
+            playing_head,
             playing,
-            nothing_playing,
-            recording,
-            playing_strips: RefCell::default(),
-            recording_strips: RefCell::default(),
+            programs: RefCell::default(),
             system,
-            voice_group: voice.group,
-            voice_about: voice.about,
-            quality: voice.quality,
-            mono: voice.mono,
-            intensity: voice.intensity,
+            alerts: RefCell::default(),
+            recording_head,
+            recording,
+            recorders: RefCell::default(),
+            voice_card,
             state: RefCell::default(),
             voice_shown: RefCell::default(),
             players: Players::new(),
@@ -540,8 +376,7 @@ impl Programs {
             audio: Rc::downgrade(audio),
             client: client.clone(),
             voice: link.clone(),
-            words: Cell::new(true),
-            updating: Cell::new(false),
+            narrow: Cell::new(false),
         });
         programs.connect();
         programs.show(audio.graph().as_ref());
@@ -549,47 +384,20 @@ impl Programs {
     }
 
     fn connect(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.quality.connect_active_name_notify(move |quality| {
-            let Some(page) = weak.upgrade() else {
-                return;
-            };
-            if let Some(model) = quality.active_name().filter(|_| !page.updating.get()) {
-                send(
-                    &page.voice,
-                    quality,
-                    VoiceCommand::Setting("model", model.into()),
-                );
+        let breakpoint = adw::Breakpoint::new(
+            adw::BreakpointCondition::parse(NARROW).expect("a literal condition parses"),
+        );
+        let narrow = |narrow: bool| {
+            let weak = Rc::downgrade(self);
+            move |_: &adw::Breakpoint| {
+                if let Some(page) = weak.upgrade() {
+                    page.set_narrow(narrow);
+                }
             }
-        });
-        let weak = Rc::downgrade(self);
-        self.mono.connect_toggled(move |mono| {
-            let Some(page) = weak.upgrade() else {
-                return;
-            };
-            if !page.updating.get() {
-                let channels = if mono.is_active() { "mono" } else { "stereo" };
-                send(
-                    &page.voice,
-                    mono,
-                    VoiceCommand::Setting("channels", channels.into()),
-                );
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.intensity.connect_value_changed(move |intensity| {
-            let Some(page) = weak.upgrade() else {
-                return;
-            };
-            if !page.updating.get() {
-                let percent = intensity.value().round().to_string();
-                send(
-                    &page.voice,
-                    &page.page,
-                    VoiceCommand::Setting("intensity", percent),
-                );
-            }
-        });
+        };
+        breakpoint.connect_apply(narrow(true));
+        breakpoint.connect_unapply(narrow(false));
+        big_gtk_kit::breakpoint::add(&self.page, breakpoint);
         self.connect_banner();
         let weak = Rc::downgrade(self);
         self.players.connect_changed(move || {
@@ -601,8 +409,7 @@ impl Programs {
         });
     }
 
-    /// The banner's button: reset the fault marks, restart WirePlumber, or
-    /// open the microphone app, whose switch turns the filter off.
+    /// The banner's button: reset the fault marks, or restart WirePlumber.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.banner.connect_button_clicked(move |banner| {
@@ -626,6 +433,19 @@ impl Programs {
         });
     }
 
+    /// The cards' volumes beside their names, or under them in a `narrow`
+    /// page.
+    fn set_narrow(&self, narrow: bool) {
+        self.narrow.set(narrow);
+        for program in self.programs.borrow().iter() {
+            program.card.set_narrow(narrow);
+        }
+        self.system.set_narrow(narrow);
+        for recorder in self.recorders.borrow().iter() {
+            recorder.set_narrow(narrow);
+        }
+    }
+
     /// Show a reading of the graph, or that there is none.
     pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
         let state = self.state.borrow().clone();
@@ -633,11 +453,15 @@ impl Programs {
             Some(graph) => (playing(graph), recording(graph)),
             None => (Vec::new(), Vec::new()),
         };
-        self.rebuild(&self.playing_strips, &self.playing, &playing, false);
-        self.rebuild(&self.recording_strips, &self.recording, &recording, true);
-        self.nothing_playing.set_visible(playing.is_empty());
+        rebuild(&self.programs, &self.playing, &playing, || {
+            Program::new(self)
+        });
+        rebuild(&self.recorders, &self.recording, &recording, || {
+            Recorder::new(self)
+        });
+        self.show_sections(graph.is_some(), playing.is_empty(), recording.is_empty());
         let Some(graph) = graph else {
-            self.system.show(None);
+            self.show_system(None);
             return;
         };
         let link = self.voice.upgrade();
@@ -672,71 +496,90 @@ impl Programs {
         };
         let settings = devices.and_then(VoiceFilter::told);
         self.show_filter((readiness, settings, cleaned));
-        let sections = [
-            route_sections(graph, &state, false),
-            route_sections(graph, &state, true),
-        ];
-        for (strips, nodes, sections) in [
-            (&self.playing_strips, &playing, &sections[0]),
-            (&self.recording_strips, &recording, &sections[1]),
-        ] {
-            let players: Vec<_> = nodes.iter().map(|node| self.player_of(node)).collect();
-            let recording = std::ptr::eq(strips, &self.recording_strips);
-            let titles = numbered(
-                nodes
-                    .iter()
-                    .zip(&players)
-                    .map(|(node, player)| {
-                        // A recording's own title is often the file it
-                        // writes; its line says what it listens to instead.
-                        if recording {
-                            (program_name(node, player.as_ref()), String::new())
-                        } else {
-                            titles(node, player.as_ref())
-                        }
-                    })
-                    .collect(),
+
+        let players: Vec<_> = playing.iter().map(|node| self.player_of(node)).collect();
+        let named = numbered(
+            playing
+                .iter()
+                .zip(&players)
+                .map(|(node, player)| titles(node, player.as_ref()))
+                .collect(),
+        );
+        let sections = route_sections(graph, &state, false);
+        for (((program, node), player), titles) in self
+            .programs
+            .borrow()
+            .iter()
+            .zip(&playing)
+            .zip(players)
+            .zip(&named)
+        {
+            program.show(
+                graph,
+                node,
+                (&stream_voice(node), player),
+                titles,
+                &sections,
             );
-            for (((program, node), player), titles) in
-                strips.borrow().iter().zip(nodes).zip(players).zip(&titles)
-            {
-                program.show(graph, node, &stream_voice(node), player, titles);
-                program.show_choices(sections);
-            }
         }
-        self.system.show(graph.system_sounds().as_ref());
+        self.show_recorders(graph, &state, &recording);
+        self.show_system(graph.system_sounds().as_ref());
     }
 
-    /// Strips for `nodes`, reusing those still there, in that order.
-    fn rebuild(
-        self: &Rc<Self>,
-        strips: &RefCell<Vec<Rc<Program>>>,
-        list: &gtk::ListBox,
-        nodes: &[&Node],
-        recording: bool,
-    ) {
-        let ids: Vec<GlobalId> = nodes.iter().map(|node| node.id).collect();
-        let shown: Vec<GlobalId> = strips.borrow().iter().map(|p| p.node.get()).collect();
-        if shown == ids {
-            return;
+    /// The cards of the programs `recording`, each named after its program:
+    /// a recording's own title is often the file it writes.
+    fn show_recorders(self: &Rc<Self>, graph: &Graph, state: &State, recording: &[&Node]) {
+        let players: Vec<_> = recording.iter().map(|node| self.player_of(node)).collect();
+        let named = numbered(
+            recording
+                .iter()
+                .zip(&players)
+                .map(|(node, player)| (program_name(node, player.as_ref()), String::new()))
+                .collect(),
+        );
+        let sections = route_sections(graph, state, true);
+        for (((recorder, node), player), (name, _)) in self
+            .recorders
+            .borrow()
+            .iter()
+            .zip(recording)
+            .zip(&players)
+            .zip(&named)
+        {
+            recorder.show(graph, node, (name, player.as_ref()), &sections);
         }
-        let mut old: Vec<Rc<Program>> = strips.borrow_mut().drain(..).collect();
-        for program in &old {
-            list.remove(&program.strip.row);
+    }
+
+    /// The sections' names while a program plays or records, else "Nada
+    /// tocando", or that the sound service stopped while not `heard`.
+    fn show_sections(&self, heard: bool, none_playing: bool, none_recording: bool) {
+        let nothing = none_playing && none_recording;
+        self.empty.set_visible(nothing);
+        self.playing_head.set_visible(!nothing);
+        self.recording_head.set_visible(!none_recording);
+        self.recording.set_visible(!none_recording);
+        let (title, about) = if heard {
+            (
+                tr("Nothing playing"),
+                tr("Programs show here when they play or record sound, each with its volume and where it plays."),
+            )
+        } else {
+            (tr("The sound service stopped"), String::new())
+        };
+        if self.empty_title.text() != title {
+            self.empty_title.set_text(&title);
+            self.empty_about.set_text(&about);
+            self.empty_about.set_visible(!about.is_empty());
         }
-        for (position, id) in ids.iter().enumerate() {
-            let program = match old.iter().position(|program| program.node.get() == *id) {
-                Some(index) => old.remove(index),
-                None => {
-                    let program = Program::new(self, recording);
-                    program.node.set(*id);
-                    program
-                }
-            };
-            // Before the placeholder and Sons do sistema in Tocando agora.
-            list.insert(&program.strip.row, position as i32);
-            strips.borrow_mut().push(program);
-        }
+    }
+
+    /// The volume WirePlumber gives every alert; `None` while it keeps
+    /// none.
+    fn show_system(&self, volume: Option<&Volume>) {
+        self.system.volume.show(None, volume);
+        self.system.sides.show(volume, &tr("Computer alerts"));
+        self.system
+            .set_openable(volume.is_some_and(|volume| volume.channels.len() > 1));
     }
 
     /// BigSound's state: what recorders of each output hear.
@@ -750,39 +593,24 @@ impl Programs {
         }
     }
 
-    /// Voz beside the strips, when it differs from what is shown: why it
-    /// cannot act, and the settings of the filter while a program playing
+    /// The voice filter beside the cards, when it differs from what is
+    /// shown: why it cannot act, and its settings while a program playing
     /// has its voice highlighted.
     fn show_filter(&self, shown: VoiceShown) {
         if self.voice_shown.borrow().as_ref() == Some(&shown) {
             return;
         }
-        let (readiness, status, cleaned) = &shown;
-        self.updating.set(true);
+        let (readiness, settings, cleaned) = &shown;
         self.show_voice_banner(readiness);
-        self.voice_group
-            .set_visible(voice_usable(readiness) && !cleaned.is_empty() && status.is_some());
-        self.voice_about
-            .set_text(&if *readiness == Readiness::Starting {
-                tr("Starting the voice filter")
-            } else {
-                tr("Reduces noise and background sounds in {programs}")
-                    .replace("{programs}", &cleaned.join(", "))
-            });
-        if let Some(status) = status {
-            self.quality.set_active_name(
-                MODELS
-                    .contains(&status.model.as_str())
-                    .then_some(status.model.as_str()),
-            );
-            self.mono.set_active(status.channels == "mono");
-            self.intensity.set_value(f64::from(status.intensity));
-        }
-        self.updating.set(false);
+        self.voice_card.show(
+            voice_usable(readiness) && !cleaned.is_empty() && settings.is_some(),
+            (*readiness == Readiness::Starting, cleaned),
+            settings.as_ref(),
+        );
         self.voice_shown.replace(Some(shown));
     }
 
-    /// Why Voz cannot act, with the action that fixes it.
+    /// Why the voice cannot be highlighted, with the action that fixes it.
     fn show_voice_banner(&self, readiness: &Readiness) {
         let (message, action) = match readiness {
             Readiness::NotLoaded => (
@@ -812,7 +640,7 @@ impl Programs {
             .of_process(pid, node.media_name.as_deref().unwrap_or_default())
     }
 
-    /// What the program playing `node` is called, as its strip names it.
+    /// What the program playing `node` is called, as its card names it.
     pub fn name_of(&self, node: &Node) -> String {
         program_name(node, self.player_of(node).as_ref())
     }
@@ -826,21 +654,30 @@ impl Programs {
         }
     }
 
-    /// The nodes worth metering while this page shows: the programs playing
-    /// now, and the devices the recordings read.
+    /// The nodes worth metering while this page shows: the programs and
+    /// the alerts playing now, and the devices the recordings read.
     pub fn metered(&self, graph: &Graph) -> Vec<(GlobalId, bool)> {
-        let mut nodes: Vec<(GlobalId, bool)> = Vec::new();
-        for program in self.playing_strips.borrow().iter() {
-            let node = program.node.get();
-            if graph
+        let running = |node: GlobalId| {
+            graph
                 .node(node)
-                .is_some_and(|node| node.state == bigsound_audio::NodeState::Running)
-            {
-                nodes.push((node, false));
-            }
-        }
-        for program in self.recording_strips.borrow().iter() {
-            let Some(source) = program.source.get() else {
+                .is_some_and(|node| node.state == NodeState::Running)
+        };
+        let alerts: Vec<GlobalId> = playback_streams(graph)
+            .filter(|node| alert(node) && node.state == NodeState::Running)
+            .map(|node| node.id)
+            .collect();
+        let mut nodes: Vec<(GlobalId, bool)> = self
+            .programs
+            .borrow()
+            .iter()
+            .map(|program| program.node.get())
+            .filter(|node| running(*node))
+            .chain(alerts.iter().copied())
+            .map(|node| (node, false))
+            .collect();
+        self.alerts.replace(alerts);
+        for recorder in self.recorders.borrow().iter() {
+            let Some(source) = recorder.source.get() else {
                 continue;
             };
             let sink = graph
@@ -855,87 +692,56 @@ impl Programs {
 
     /// A reading of the sound arriving at `node`.
     pub fn level(&self, node: GlobalId, peak: f32) {
-        for program in self.playing_strips.borrow().iter() {
+        for program in self.programs.borrow().iter() {
             if program.node.get() == node {
-                program.strip.level(peak);
+                show_level(&program.card.meter, &program.card.volume, Some(peak));
             }
         }
-        for program in self.recording_strips.borrow().iter() {
-            if program.source.get() == Some(node) {
-                program.strip.level(peak);
+        if self.alerts.borrow().contains(&node) {
+            show_level(&self.system.meter, &self.system.volume, Some(peak));
+        }
+        for recorder in self.recorders.borrow().iter() {
+            if recorder.source.get() == Some(node) {
+                show_level(&recorder.meter, &recorder.volume, Some(peak));
             }
         }
     }
 
-    /// Clear the levels of the strips not in `metered`.
+    /// Rest the meters of the cards not in `metered`.
     pub fn silence_except(&self, metered: &[(GlobalId, bool)]) {
         let is_metered = |node: GlobalId| metered.iter().any(|(each, _)| *each == node);
-        for program in self.playing_strips.borrow().iter() {
+        for program in self.programs.borrow().iter() {
             if !is_metered(program.node.get()) {
-                program.strip.silence();
+                show_level(&program.card.meter, &program.card.volume, None);
             }
         }
-        for program in self.recording_strips.borrow().iter() {
-            if !program.source.get().is_some_and(is_metered) {
-                program.strip.silence();
+        if !self.alerts.borrow().iter().copied().any(is_metered) {
+            show_level(&self.system.meter, &self.system.volume, None);
+        }
+        for recorder in self.recorders.borrow().iter() {
+            if !recorder.source.get().is_some_and(is_metered) {
+                show_level(&recorder.meter, &recorder.volume, None);
             }
         }
     }
 
-    /// Show the tools' words, or only their icons in a narrow window.
-    pub fn set_words(&self, shown: bool) {
-        self.words.set(shown);
-        for program in self
-            .playing_strips
-            .borrow()
-            .iter()
-            .chain(self.recording_strips.borrow().iter())
-        {
-            program.set_words(shown);
-        }
-        self.system.set_words(shown);
-    }
-
-    /// What the sidebar says: "5 playing · 1 using the microphone", and how
-    /// many record the sound that plays.
+    /// What the sidebar says: "2 tocando · 1 gravando", or "Nada tocando".
     pub fn summary(graph: &Graph) -> String {
-        let recordings = graph.recordings(&crate::audio::BIGSOUND);
-        let listening = recordings
-            .iter()
-            .filter(|recording| matches!(recording.origin, Origin::Microphone(_)))
-            .count();
-        let counted = |count: usize, text: String| text.replace("{count}", &count.to_string());
+        let counted = |count: usize, one: &str, many: &str| {
+            let forms = u32::try_from(count).unwrap_or(u32::MAX);
+            gettextrs::ngettext(one, many, forms).replace("{count}", &count.to_string())
+        };
         let mut parts = Vec::new();
         let playing = playing(graph).len();
         if playing > 0 {
-            parts.push(counted(
-                playing,
-                gettextrs::ngettext("{count} playing", "{count} playing", playing as u32),
-            ));
+            parts.push(counted(playing, "{count} playing", "{count} playing"));
         }
-        if listening > 0 {
-            parts.push(counted(
-                listening,
-                gettextrs::ngettext(
-                    "{count} using the microphone",
-                    "{count} using the microphone",
-                    listening as u32,
-                ),
-            ));
-        }
-        let recording = recordings.len() - listening;
+        let recording = recording(graph).len();
         if recording > 0 {
-            parts.push(counted(
-                recording,
-                gettextrs::ngettext(
-                    "{count} recording the sound",
-                    "{count} recording the sound",
-                    recording as u32,
-                ),
-            ));
+            parts.push(counted(recording, "{count} recording", "{count} recording"));
         }
         if parts.is_empty() {
-            tr("No program playing")
+            tr("Nothing playing")
         } else {
             parts.join(" · ")
         }
