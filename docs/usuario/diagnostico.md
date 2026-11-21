@@ -307,11 +307,13 @@ Fechar o diálogo antes do fim interrompe a conferência.
 
 ### Pedir ajuda a uma IA
 
-**Pedir ajuda a uma IA**, no fim de "O que está acontecendo?", e a linha
-**Sem ninguém para ajudar agora?** do relatório abrem **Copiar para um
-assistente de IA**. O diálogo monta um texto para colar num site de IA e o
-mostra inteiro antes de copiar: o pedido, o que você percebe (o sintoma
-aberto em "O que está acontecendo?", quando veio de lá), o sistema e as
+**Pedir ajuda a uma IA**, no fim de "O que está acontecendo?" e no Início
+quando reiniciar não resolveu, e a linha **Sem ninguém para ajudar
+agora?** do relatório abrem **Copiar para um assistente de IA**. O diálogo
+monta um texto para colar num site de IA e o mostra inteiro antes de
+copiar: o pedido, o que você percebe (o sintoma aberto em "O que está
+acontecendo?", quando veio de lá), quantas vezes o WirePlumber caiu no
+último minuto, quando caiu, o sistema e as
 versões, os pontos do diagnóstico com problema, os dispositivos (a saída e
 a entrada padrão, o modo de cada placa, a taxa e o quantum), o estado das
 unidades (`pipewire`, `pipewire-pulse`, `wireplumber` e as do BigSound), as

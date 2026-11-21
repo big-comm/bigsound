@@ -2808,6 +2808,11 @@ msgstr "Nada disso resolveu?"
 msgid "Ask an AI for help"
 msgstr "Pedir ajuda a uma IA"
 
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural "BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] "O BigSound viu o WirePlumber cair {count} vez no último minuto."
+msgstr[1] "O BigSound viu o WirePlumber cair {count} vezes no último minuto."
+
 msgid "Pick what you notice. What BigSound detects by itself already shows on Home."
 msgstr "Escolha o que você percebe. O que o BigSound detecta sozinho já aparece no Início."
 
