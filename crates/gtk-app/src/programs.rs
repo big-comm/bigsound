@@ -194,8 +194,9 @@ fn card_list() -> gtk::Box {
         .build()
 }
 
-/// The card shown while no program plays or records.
-fn empty_card() -> gtk::Box {
+/// The card shown while no program plays or records: its title and what
+/// it says under it.
+fn empty_card() -> (gtk::Box, gtk::Label, gtk::Label) {
     let tile = gtk::Image::builder()
         .icon_name("view-app-grid-symbolic")
         .pixel_size(32)
@@ -204,13 +205,11 @@ fn empty_card() -> gtk::Box {
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
     let title = gtk::Label::builder()
-        .label(tr("Nothing playing"))
         .wrap(true)
         .justify(gtk::Justification::Center)
         .css_classes(["title-2"])
         .build();
     let about = gtk::Label::builder()
-        .label(tr("Programs show here when they play or record sound, each with its volume and where it plays."))
         .wrap(true)
         .max_width_chars(48)
         .halign(gtk::Align::Center)
@@ -225,7 +224,7 @@ fn empty_card() -> gtk::Box {
     card.append(&tile);
     card.append(&title);
     card.append(&about);
-    card
+    (card, title, about)
 }
 
 /// "Avisos do computador": the card of the desktop's alerts and
@@ -303,8 +302,10 @@ pub struct Programs {
     pub page: adw::BreakpointBin,
     /// Why the voice cannot be highlighted, when it cannot.
     pub banner: adw::Banner,
-    /// "Nada tocando".
+    /// "Nada tocando", its title and what it says under it.
     empty: gtk::Box,
+    empty_title: gtk::Label,
+    empty_about: gtk::Label,
     /// Tocando: its name, the programs' cards and "Avisos do computador".
     playing_head: gtk::Label,
     playing: gtk::Box,
@@ -333,7 +334,7 @@ pub struct Programs {
 
 impl Programs {
     pub fn new(audio: &Rc<Audio>, (client, link): (&Weak<Client>, &Weak<VoiceLink>)) -> Rc<Self> {
-        let empty = empty_card();
+        let (empty, empty_title, empty_about) = empty_card();
         let system = system_card(audio);
         let playing_head = section_head(&tr("Playing"));
         let playing = card_list();
@@ -357,6 +358,8 @@ impl Programs {
                 .build(),
             banner: adw::Banner::new(""),
             empty,
+            empty_title,
+            empty_about,
             playing_head,
             playing,
             programs: RefCell::default(),
@@ -456,7 +459,7 @@ impl Programs {
         rebuild(&self.recorders, &self.recording, &recording, || {
             Recorder::new(self)
         });
-        self.show_sections(playing.is_empty(), recording.is_empty());
+        self.show_sections(graph.is_some(), playing.is_empty(), recording.is_empty());
         let Some(graph) = graph else {
             self.show_system(None);
             return;
@@ -548,13 +551,26 @@ impl Programs {
     }
 
     /// The sections' names while a program plays or records, else "Nada
-    /// tocando".
-    fn show_sections(&self, none_playing: bool, none_recording: bool) {
+    /// tocando", or that the sound service stopped while not `heard`.
+    fn show_sections(&self, heard: bool, none_playing: bool, none_recording: bool) {
         let nothing = none_playing && none_recording;
         self.empty.set_visible(nothing);
         self.playing_head.set_visible(!nothing);
         self.recording_head.set_visible(!none_recording);
         self.recording.set_visible(!none_recording);
+        let (title, about) = if heard {
+            (
+                tr("Nothing playing"),
+                tr("Programs show here when they play or record sound, each with its volume and where it plays."),
+            )
+        } else {
+            (tr("The sound service stopped"), String::new())
+        };
+        if self.empty_title.text() != title {
+            self.empty_title.set_text(&title);
+            self.empty_about.set_text(&about);
+            self.empty_about.set_visible(!about.is_empty());
+        }
     }
 
     /// The volume WirePlumber gives every alert; `None` while it keeps
