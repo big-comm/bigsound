@@ -34,8 +34,7 @@ use crate::services::audio_monitor::{
 use crate::services::pipewire::Source;
 
 use control::{SourceController, volume_changed};
-#[cfg(test)]
-use features::FeatureExtractor;
+pub(crate) use features::FeatureExtractor;
 
 /// How often the daemon checks whether a calibration pass has released the
 /// capture volume. Only while a pass holds it; otherwise nothing wakes the

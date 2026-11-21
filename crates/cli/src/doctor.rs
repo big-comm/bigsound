@@ -237,6 +237,20 @@ fn hosts(dump: &[serde_json::Value]) -> Vec<(&'static str, u64)> {
     hosts
 }
 
+/// VoxLock's plugin, which an optional package ships: without its file the
+/// drop-in's graph of it is never asked for, and that is no problem.
+const OPTIONAL_PLUGIN: &str = "/usr/lib/ladspa/libvoxlock.so";
+
+/// `plugins` without the optional one while its file is not there, as
+/// `exists` tells.
+fn without_absent_optional(
+    mut plugins: Vec<(String, String)>,
+    exists: impl Fn(&Path) -> bool,
+) -> Vec<(String, String)> {
+    plugins.retain(|(path, _)| path != OPTIONAL_PLUGIN || exists(Path::new(path)));
+    plugins
+}
+
 fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json::Value]>) {
     const ID: &str = "plugins.load";
     let Ok(text) = std::fs::read_to_string(drop_in) else {
@@ -248,7 +262,7 @@ fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json:
         );
         return;
     };
-    let plugins = plugins(&text);
+    let plugins = without_absent_optional(plugins(&text), Path::exists);
     if plugins.is_empty() {
         report.problem(ID, "plugins: the drop-in names none", json!({"count": 0}));
         return;
@@ -564,8 +578,14 @@ mod tests {
                 "/usr/lib/ladspa/libdpdfnet_native.so".to_owned(),
                 "dpdfnet_native_48hr".to_owned(),
             ),
+            (OPTIONAL_PLUGIN.to_owned(), "voxlock_native_raw".to_owned()),
         ];
-        assert_eq!(found.len(), 10);
+        assert_eq!(found.len(), 11);
+        // VoxLock's package is optional: only its plugin may be absent.
+        assert_eq!(without_absent_optional(found.clone(), |_| true), found);
+        let without = without_absent_optional(found.clone(), |_| false);
+        assert_eq!(without.len(), 10);
+        assert!(without.iter().all(|pair| pair.0 != OPTIONAL_PLUGIN));
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
         assert!(found.contains(&("__BIG_EQ_SO_PATH__".into(), "big_correction".into())));
         assert!(found

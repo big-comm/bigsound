@@ -23,10 +23,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use super::PW_CAT;
 use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 
 const PIPEWIRE: &str = "/usr/bin/pipewire";
-const PW_CAT: &str = "/usr/bin/pw-cat";
 
 /// How often the readers are checked while the input stays open.
 const CHECK: Duration = Duration::from_secs(1);

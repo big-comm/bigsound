@@ -234,6 +234,7 @@ mod tests {
         assert!(setting("channels", "mono").is_ok());
         for (name, value) in [
             ("model", "rnnoise"),
+            ("model", "voxlock"),
             ("intensity", "101"),
             ("intensity", "-1"),
             ("intensity", "50.5"),

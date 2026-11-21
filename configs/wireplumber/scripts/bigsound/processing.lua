@@ -95,7 +95,8 @@
 --   capture.<key> = <entry>
 --   <entry> = { "graph": "voice" | "original", "model": <model>,
 --               "params": { "<node>:<control>": <value>, ... },
---               "canceller": { "<node>:<control>": <value>, ... } }
+--               "canceller": { "<node>:<control>": <value>, ... },
+--               "fallback": <word> }
 --
 -- The microphone app writes these from its settings, under the lock of
 -- BigSound's files. "voice" loads the section's graph of the model (its
@@ -111,9 +112,11 @@
 --
 --   capturing = { "<key>": { "graph": "voice" | "original",
 --                            "model": <model>, "fault": <label>,
---                            "canceller": true }, ... }
+--                            "canceller": true, "fallback": <word> }, ... }
 --
--- where "canceller" says the echo canceller's converter holds the graph.
+-- where "canceller" says the echo canceller's converter holds the graph,
+-- and "fallback" is the entry's: why its model is not the one the person
+-- chose (VoxLock without its plugin or a recorded voice plays DFN3).
 --
 -- The script hosts the echo canceller, libpipewire-module-echo-cancel
 -- loaded inside WirePlumber with the "bigsound.echo-cancel" section's
@@ -379,6 +382,8 @@ local nodes = {}
 local held = {}
 -- serial → the label of the failed plugin that keeps a node's graph out
 local refused = {}
+-- serial → the `fallback` word of the entry a microphone plays
+local fallbacks = {}
 -- graph text → the labels of its LADSPA plugins
 local labels_cache = {}
 -- serial → the timeout of a crossfade running on that node
@@ -912,6 +917,7 @@ end
 -- loaded.
 local function apply_microphone (key)
   refused [key] = nil
+  fallbacks [key] = nil
   local on = devices:get (SWITCH) == "1"
   local holder = on and holder_of (key) or key
   if held [key] and (not on or holder ~= key) then
@@ -926,6 +932,11 @@ local function apply_microphone (key)
   end
   if refused [key] then
     model, text = nil, nil
+  end
+  -- The entry is text a file holds: only a short word is taken from it.
+  local word = text and entry and entry.fallback
+  if type (word) == "string" and #word <= 64 then
+    fallbacks [key] = word
   end
   local params = params_of (entry)
   if holder ~= key and entry then
@@ -1011,7 +1022,8 @@ local function publish_capturing (source)
         local holder = holder_of (serial)
         local now = held [holder]
         microphones [node.key] = now and { graph = VOICE, model = now.graph,
-                                           canceller = holder ~= serial or nil }
+                                           canceller = holder ~= serial or nil,
+                                           fallback = fallbacks [serial] }
             or { graph = ORIGINAL, fault = refused [serial] }
       end
     end
@@ -1496,6 +1508,7 @@ changed ("node-removed", { output ("node-removed"), reference ("node-removed"), 
   unseen [key] = nil
   held [key] = nil
   refused [key] = nil
+  fallbacks [key] = nil
   sync (event:get_source ())
 end)
 

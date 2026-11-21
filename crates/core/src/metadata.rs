@@ -381,7 +381,20 @@ impl Capturing {
                 .is_some_and(|route| route.is_empty() || route.starts_with("::"))
         })
     }
+
+    /// Why microphone `key` plays another noise model than the one chosen:
+    /// the [`FALLBACK`] word `runtime` tells for it in [`CAPTURING`];
+    /// `None` for none.
+    pub fn fallback(runtime: &Entries, key: &str) -> Option<String> {
+        let told: serde_json::Value = serde_json::from_str(runtime.get(CAPTURING)?).ok()?;
+        told.get(key)?.get(FALLBACK)?.as_str().map(str::to_owned)
+    }
 }
+
+/// The field of a microphone's entry, which `processing.lua` passes on in
+/// [`CAPTURING`], that says why its model is not the one the person chose:
+/// VoxLock without its plugin or a recorded voice plays DFN3.
+pub const FALLBACK: &str = "fallback";
 
 /// The [`DEVICES`] entry of what the microphone app asks of the echo
 /// canceller `processing.lua` loads: a JSON object of its `mode`, `auto`,
@@ -517,6 +530,25 @@ mod tests {
                 None => written.remove(&key),
             };
         }
+    }
+
+    /// A microphone's fallback is read by its key, and only a word counts.
+    #[test]
+    fn capturing_tells_fallback_by_key() {
+        let runtime = mirror(&[(
+            CAPTURING,
+            r#"{"alsa_input.a::mic": {"graph": "voice", "model": "dfn3",
+                 "fallback": "a-word"},
+                "alsa_input.b": {"graph": "voice", "model": "dfn3", "fallback": 1},
+                "alsa_input.c": {"graph": "original"}}"#,
+        )]);
+        let fallback = |key| Capturing::fallback(&runtime, key);
+        assert_eq!(fallback("alsa_input.a::mic").as_deref(), Some("a-word"));
+        for key in ["alsa_input.b", "alsa_input.c", "alsa_input.absent"] {
+            assert_eq!(fallback(key), None, "{key}");
+        }
+        assert_eq!(Capturing::told(&runtime).len(), 3);
+        assert_eq!(Capturing::fallback(&mirror(&[]), "alsa_input.a::mic"), None);
     }
 
     /// Som original names no graph and no control to set; every other

@@ -76,6 +76,13 @@ GTCRN_LABEL = 'spa_aec_gtcrn'
 GTCRN_MARK = f'fault.{GTCRN_LABEL}'
 SNR_GATE = 'voice:Min SNR gate (dB)'
 VOICE_SINK = 'output-biglinux'
+# VoxLock, from the optional voxlock-native package.
+VOXLOCK_PLUGIN = Path('/usr/lib/ladspa/libvoxlock.so')
+VOXLOCK_LABEL = 'voxlock_native_raw'
+VOXLOCK_MARK = f'fault.{VOXLOCK_LABEL}'
+# A control only VoxLock's graph has.
+RAW_LEAD = 'voice:Raw lead (samples)'
+VOICE_MISSING = 'voxlock-voice-missing'
 
 
 class Session(routing.AudioSession):
@@ -84,8 +91,10 @@ class Session(routing.AudioSession):
     def __init__(self, target, root, tmp):
         self.plugins_file = tmp / 'test-plugins.bin'
         # processing.lua's info lines say each graph it loads (see graph_loads).
+        # The cache holds VoxLock's measurement: never the person's own.
         super().__init__(target, root, tmp, LADSPA_PATH=f'{tmp}:{target}:/usr/lib/ladspa',
-                         TEST_PLUGINS_FILE=str(self.plugins_file), WIREPLUMBER_DEBUG='s-bigsound:4')
+                         TEST_PLUGINS_FILE=str(self.plugins_file), WIREPLUMBER_DEBUG='s-bigsound:4',
+                         XDG_CACHE_HOME=str(tmp / 'cache'))
         self.plugin = tmp / 'test-plugins.so'
         self.run('cc', '-std=gnu11', '-O2', '-shared', '-fPIC', '-o', str(self.plugin),
                  str(root / 'scripts/test-plugins.c'), timeout=60)
@@ -908,6 +917,144 @@ def check_listen_back(s):
     print(f'Listen back: {MONO_MIC} delayed into {sink}, gone when its input closes and on SIGTERM')
 
 
+def record_voice(s, cancel=False):
+    """`voice-print record` of the pipe microphone, its input held open as a
+    window holds it: the exit status, the steps it printed, and what
+    capturing told of the microphone while it listened. With `cancel`,
+    SIGTERM once it listens."""
+    command = [str(s.target / 'biglinux-microphone-cli'), 'voice-print', 'record', PIPE_MIC]
+    steps, told = [], None
+    with open(s.tmp / 'voice-print.log', 'ab') as log, \
+            subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                             encoding='utf-8') as recording:
+        for line in recording.stdout:
+            steps.append(json.loads(line))
+            if steps[-1]['step'] == 'listening' and told is None:
+                told = (s.capturing() or {}).get(PIPE_MIC)
+                if cancel:
+                    recording.terminate()
+        status = recording.wait(timeout=30)
+    return status, steps, told
+
+
+def voxlock_voice_recorded(s, voice):
+    """Record the voice into `voice` and return its seconds: the pipe
+    microphone unfiltered while it listens, the file whole and the owner's
+    alone; a cancelled recording then leaves it as it is."""
+    status, steps, told = record_voice(s)
+    assert status == 0 and steps[0] == {'step': 'preparing'} and steps[-1]['step'] == 'saved', (status, steps[-3:])
+    listened = [step for step in steps if step['step'] == 'listening']
+    assert listened and told == {'graph': 'original'}, (told, steps[:3])
+    seconds = steps[-1]['voice_seconds']
+    assert 3 <= seconds <= 6 and listened[-1]['elapsed_seconds'] <= 20, steps[-2:]
+    assert voice.stat().st_size == round(seconds * 16000) * 4, (voice.stat().st_size, seconds)
+    assert (voice.stat().st_mode & 0o777, voice.parent.stat().st_mode & 0o777) == (0o600, 0o700)
+    assert [entry.name for entry in voice.parent.iterdir()] == ['voice.f32']
+    kept = voice.read_bytes()
+    status, steps, _ = record_voice(s, cancel=True)
+    assert status == 14 and steps[-1] == {'step': 'failed', 'cause': 'cancelled'}, (status, steps[-2:])
+    assert voice.read_bytes() == kept and [entry.name for entry in voice.parent.iterdir()] == ['voice.f32']
+    return seconds
+
+
+def voxlock_refused_then_back(s, voice):
+    """With the pipe microphone on VoxLock: a mark of its plugin leaves the
+    microphones unfiltered until reset-faults, and with the voice file out
+    of its place DFN3 plays and capturing says why."""
+    s.set_entry(VOXLOCK_MARK, 1)
+    refused = {'graph': 'original', 'fault': VOXLOCK_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == refused, 'capturing tells the VoxLock fault')
+    wait_for(lambda: not s.controls(PIPE_MIC) and not s.controls(MONO_MIC), 'no microphone on the marked plugin')
+    assert s.cli('reset-faults') == VOXLOCK_LABEL
+    wait_for(lambda: RAW_LEAD in s.controls(PIPE_MIC), "VoxLock's graph back after the reset")
+
+    aside = s.tmp / 'voice.aside'
+    voice.rename(aside)
+    assert microphone_cli(s, 'apply').returncode == 0
+    assert (every_entry(s)['model'], every_entry(s)['fallback']) == ('dfn3', VOICE_MISSING), every_entry(s)
+    missing = {'graph': 'voice', 'model': 'dfn3', 'fallback': VOICE_MISSING}
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == missing, 'capturing tells the missing voice')
+    wait_for(lambda: s.controls(PIPE_MIC).get(ATTENUATION) is not None, 'DFN3 in place of VoxLock')
+    aside.rename(voice)
+    assert microphone_cli(s, 'apply').returncode == 0
+
+
+def voxlock_voice_deleted(s, voice):
+    """With every microphone on VoxLock and the mono one on its own chain
+    of it: `voice-print delete` moves both to dfn3, the own chain's other
+    choices kept, and removes the file."""
+    chain_cli(s, 'set', MONO_MIC, 'model', 'voxlock', 'compressor', 'on')
+    deleted = microphone_cli(s, 'voice-print', 'delete')
+    assert deleted.returncode == 0 and not voice.exists(), deleted.stderr
+    shown = json.loads(chain_cli(s, 'show', MONO_MIC))[MONO_MIC]
+    assert (shown_every(s)['chain']['model'], shown['model'], shown['own'], shown['compressor']) == \
+        ('dfn3', 'dfn3', True, True), (shown_every(s), shown)
+    for name in (PIPE_MIC, MONO_MIC):
+        wait_for(lambda name=name: (s.capturing() or {}).get(name) == {'graph': 'voice', 'model': 'dfn3'},
+                 f'{name} back on DFN3')
+    chain_cli(s, 'reset', MONO_MIC)
+
+
+def check_voxlock(s):
+    """VoxLock, model `voxlock`, from the voice to a fault. Without a voice
+    the choice is refused; `voice-print record` hears the pipe microphone's
+    buzz with its filters out and saves it for the owner alone (oracle: the
+    file's mode and size, 16 kHz f32), and a cancelled one leaves it. The
+    model then loads VoxLock's graph in mono and stereo microphones
+    (oracle: a control only that plugin has, in each converter's Props). A
+    mark of its plugin keeps the graph out until reset-faults; without the
+    voice file DFN3 plays and capturing says why; `voice-print delete`
+    moves every chain back to dfn3 and removes the file."""
+    if not VOXLOCK_PLUGIN.exists():
+        print(f'VoxLock: skipped, {VOXLOCK_PLUGIN} is not installed (the optional package voxlock-native)')
+        return
+    echo = shown_every(s)['echo']
+    assert microphone_cli(s, 'set', 'echo', 'off', 'mic', 'on', 'denoiser', 'on', 'model', 'dfn3').returncode == 0
+    dfn3 = {'graph': 'voice', 'model': 'dfn3'}
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == dfn3, 'the pipe microphone on DFN3')
+    standing = json.loads(microphone_cli(s, 'voice-print', 'show').stdout)
+    assert standing['installed'] is True and standing['voice'] is False, standing
+    if not standing['realtime']:
+        microphone_cli(s, 'set', 'echo', echo)
+        print(f'VoxLock: skipped, this computer does not run it in real time: {standing}')
+        return
+    refused = microphone_cli(s, 'set', 'model', 'voxlock')
+    assert refused.returncode == 12 and 'voxlock-no-voice' in refused.stderr, (refused.returncode, refused.stderr)
+    assert shown_every(s)['chain']['model'] == 'dfn3'
+
+    voice = s.tmp / 'data/voxlock-native/voice.f32'
+    seconds = voxlock_voice_recorded(s, voice)
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == dfn3, 'the filters back after the recording')
+
+    # A converter reports its graph's controls only once it ran, and the
+    # recorders of earlier checks may be gone.
+    recorders = [s.start(['pw-record', '--target', name, os.devnull], f'recorder-voxlock-{name}')
+                 for name in (MONO_MIC, STEREO_MIC)]
+    for name in (MONO_MIC, STEREO_MIC):
+        wait_for(lambda name=name: s.node_state(name) == 'running', f'{name} running')
+    chosen = microphone_cli(s, 'set', 'model', 'voxlock', 'mic-intensity', '50')
+    assert chosen.returncode == 0, chosen.stderr
+    voxlock = {'graph': 'voice', 'model': 'voxlock'}
+    for name in (PIPE_MIC, MONO_MIC, STEREO_MIC):
+        wait_for(lambda name=name: (s.capturing() or {}).get(name) == voxlock, f'{name} on VoxLock')
+        wait_for(lambda name=name: RAW_LEAD in s.controls(name), f"VoxLock's graph in {name}")
+        assert ATTENUATION not in s.controls(name), s.controls(name)
+    assert 'mixdown:Gain 1' in s.controls(STEREO_MIC) and 'mixdown:Gain 1' not in s.controls(MONO_MIC)
+
+    voxlock_refused_then_back(s, voice)
+    wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == voxlock, 'VoxLock again with the voice back')
+
+    voxlock_voice_deleted(s, voice)
+    for recorder in recorders:
+        recorder.terminate()
+        recorder.wait(timeout=5)
+    assert microphone_cli(s, 'set', 'echo', echo, 'mic-intensity', '100').returncode == 0
+    wait_for(lambda: not s.canary_counts(), 'every start counted clean')
+    print(f'VoxLock: {seconds:.1f} s of voice recorded unfiltered and kept private, a cancelled recording left it; '
+          'the model loaded its graph in mono and stereo, a mark refused it, a missing voice played DFN3 with '
+          'its reason, delete moved the chains back to dfn3')
+
+
 def calibrations(s):
     """What the microphone app's settings keep of each microphone's calibration, by node.name."""
     settings = s.config / 'biglinux-microphone/settings.json'
@@ -1241,6 +1388,7 @@ def scenario(s):
     check_calibration_named(s)
     check_level_range_named(s)
     check_listen_back(s)
+    check_voxlock(s)
     # Last: it restarts the session.
     check_sync_renders_chains(s)
     check_canary(s)

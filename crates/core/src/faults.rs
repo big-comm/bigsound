@@ -106,7 +106,7 @@ pub fn modules(labels: &[String]) -> Vec<String> {
 /// one of the modules of an output's chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
-    /// DFN3 or DPDFNet.
+    /// DFN3, DPDFNet or VoxLock.
     NoiseFilter,
     /// The look-ahead limiter of the microphone's chain.
     MicrophoneLimiter,
@@ -121,7 +121,9 @@ impl Part {
     /// [`modules`] makes of it; `None` for any other plugin.
     pub fn of(name: &str) -> Option<Self> {
         match module(name).as_str() {
-            "deepfilternet3rsmono" | "dpdfnetnative48hr" => Some(Self::NoiseFilter),
+            "deepfilternet3rsmono" | "dpdfnetnative48hr" | "voxlocknativeraw" => {
+                Some(Self::NoiseFilter)
+            }
             "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
             "spaaecgtcrn" => Some(Self::EchoCanceller),
             "bigdeesser" => Some(Self::DeEsser),
@@ -234,6 +236,7 @@ mod tests {
              unprocessed; no graph loads it until `bigsound reset-faults`"
         );
         assert_eq!(Part::of("dpdfnetnative48hr"), Some(Part::NoiseFilter));
+        assert_eq!(Part::of("voxlock_native_raw"), Some(Part::NoiseFilter));
         assert_eq!(
             Part::of("biglinux_lookahead_limiter_mono"),
             Some(Part::MicrophoneLimiter)

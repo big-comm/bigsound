@@ -168,6 +168,30 @@ na janela, e vale enquanto ela está aberta.
 
 [Destacar a voz](destacar-a-voz.md) explica o filtro.
 
+## Só a minha voz
+
+O modelo `voxlock` do filtro de ruído do microfone mantém só a voz gravada
+para ele. Ele vem do pacote opcional `voxlock-native`, e quem o escolhe e
+grava a voz é o `biglinux-microphone-cli`, o comando do aplicativo de
+microfone. O filtro dos programas, acima, não o aceita.
+
+| Comando | O que faz |
+|---|---|
+| `biglinux-microphone-cli voice-print show` | Diz, em JSON, se o modelo pode ser escolhido: `installed` (o pacote), `realtime` com `cpu_seconds_per_minute` (segundos de CPU por minuto de som, medidos uma vez por versão do pacote; a primeira chamada leva alguns segundos) e `realtime_limit`, `voice` (há voz gravada) e `error` (por que a medida não rodou). |
+| `biglinux-microphone-cli voice-print record <microfone>` | Grava a voz do microfone com aquele `node.name`, sem os filtros dele, até ter 6 s de voz ou passarem 20 s. Imprime uma linha JSON por passo: `preparing`, `listening` (`voice_seconds`, `wanted_seconds`, `elapsed_seconds`, `limit_seconds`, `too_quiet`), e no fim `saved` ou `failed` com `cause`. Um SIGTERM ou a entrada padrão fechada cancela. |
+| `biglinux-microphone-cli voice-print delete` | Apaga a voz gravada; antes, os microfones que usavam `voxlock` voltam para `dfn3`. |
+| `biglinux-microphone-cli set model voxlock` | Escolhe o modelo para todo microfone sem ajustes próprios; `microphone set <chave> model voxlock`, para um só. A intensidade não vale para ele. |
+
+Os códigos de saída próprios destes comandos:
+
+| Código | Quando |
+|---|---|
+| 10 | `set model voxlock` sem o pacote `voxlock-native` (`voxlock-not-installed`). |
+| 11 | `set model voxlock` num computador que não roda o modelo em tempo real (`voxlock-not-realtime`). |
+| 12 | `set model voxlock` sem voz gravada (`voxlock-no-voice`). |
+| 13 | `voice-print record` ouviu menos de 3 s de voz até o limite (`voice-too-short`); a voz anterior fica. |
+| 14 | `voice-print record` foi cancelado (`cancelled`); a voz anterior fica. |
+
 ## O relatório em JSON
 
 `bigsound doctor --json` faz as mesmas conferências e imprime, no fim, um

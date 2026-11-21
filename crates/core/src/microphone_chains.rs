@@ -117,7 +117,7 @@ impl MicrophoneChains {
 /// The words of the microphone app's `set` for the chain, each a field of
 /// [`ChainView`]: the noise filter, on or off.
 pub const DENOISER: &str = "denoiser";
-/// The noise model, `dfn3` or `dpdfnet`.
+/// The noise model, `dfn3`, `dpdfnet` or, for a microphone only, `voxlock`.
 pub const MODEL: &str = "model";
 /// The noise filter's intensity, 0 to 100.
 pub const INTENSITY: &str = "mic-intensity";
