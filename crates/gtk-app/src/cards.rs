@@ -80,6 +80,11 @@ impl Card {
                 .build(),
             updating: Cell::new(false),
         });
+        // The link's words wrap, so the page fits the window's minimum width.
+        if let Some(words) = card.link.child().and_downcast::<gtk::Label>() {
+            words.set_wrap(true);
+            words.set_xalign(0.0);
+        }
         card.assemble();
         card.connect(page);
         card
