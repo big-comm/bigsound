@@ -4,7 +4,7 @@
 # entries are removed so retired UI copy does not accumulate indefinitely.
 set -eu
 
-# The microphone part of the repository: its po/, app/ and applet/.
+# The microphone part of the repository: its po/ and applet/.
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../../microphone" && pwd -P)
 cd "$repo_root"
 
@@ -18,42 +18,29 @@ done
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
 
-python_sources="$tmp_dir/python-files"
 qml_sources="$tmp_dir/qml-files"
 rust_sources="$tmp_dir/rust-files"
-grep -v '^[[:space:]]*#' po/POTFILES.in | grep -v '^[[:space:]]*$' | grep '\.py$' > "$python_sources" || :
 grep -v '^[[:space:]]*#' po/POTFILES.in | grep -v '^[[:space:]]*$' | grep '\.qml$' > "$qml_sources" || :
 grep -v '^[[:space:]]*#' po/POTFILES.in | grep -v '^[[:space:]]*$' | grep '\.rs$' > "$rust_sources" || :
 
-[ -s "$python_sources" ] || {
-    printf '%s\n' 'POTFILES.in contains no Python sources' >&2
+[ -s "$qml_sources" ] || {
+    printf '%s\n' 'POTFILES.in contains no QML sources' >&2
     exit 1
 }
 
 # Paths in POTFILES.in are repository-controlled and intentionally contain no
 # shell whitespace. Keeping the list there makes extraction inputs reviewable.
+# i18nd(domain, message): the translatable argument is number 2.
 # shellcheck disable=SC2046
 xgettext \
-    --language=Python \
+    --language=JavaScript \
     --from-code=UTF-8 \
-    --keyword=_ \
+    --keyword=i18nd:2 \
     --package-name=biglinux-noise-reduction-pipewire \
     --package-version=5.0.0 \
     --copyright-holder='BigLinux Team' \
     --output="$tmp_dir/messages.pot" \
-    $(cat "$python_sources")
-
-if [ -s "$qml_sources" ]; then
-    # i18nd(domain, message): the translatable argument is number 2.
-    # shellcheck disable=SC2046
-    xgettext \
-        --language=JavaScript \
-        --from-code=UTF-8 \
-        --keyword=i18nd:2 \
-        --join-existing \
-        --output="$tmp_dir/messages.pot" \
-        $(cat "$qml_sources")
-fi
+    $(cat "$qml_sources")
 
 if [ -s "$rust_sources" ]; then
     # glib's dgettext(domain, message): the translatable argument is number 2.
