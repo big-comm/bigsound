@@ -132,15 +132,22 @@ fn main_pkgbuild_installs_wireplumber_files() {
     ] {
         assert!(docs.join(document).is_file(), "{document} is not installed");
     }
-    // The front-end's own copy of big_gtk_kit, stylesheet included.
-    let kit = package.join("usr/lib/biglinux-microphone/big_gtk_kit");
-    assert!(kit.join("__init__.py").is_file());
-    assert!(kit.join("tooltip.css").is_file());
-    assert!(
-        package
-            .join("usr/share/licenses/bigsound/LICENSE.big-gtk-kit")
-            .is_file()
-    );
+    // The paths of the Python microphone window earlier packages owned: an
+    // upgrade removes them only while package() installs none.
+    for retired in [
+        "usr/bin/biglinux-microphone",
+        "usr/lib/biglinux-microphone",
+        "usr/share/biglinux-microphone",
+        "usr/share/applications/br.com.biglinux.microphone.desktop",
+        "usr/share/metainfo/br.com.biglinux.microphone.metainfo.xml",
+        "usr/share/icons/hicolor/scalable/apps/br.com.biglinux.microphone.svg",
+        "usr/share/licenses/bigsound/LICENSE.big-gtk-kit",
+    ] {
+        assert!(
+            package.join(retired).symlink_metadata().is_err(),
+            "package() installs {retired}"
+        );
+    }
     // Nothing of the package hooks into pacman transactions.
     assert!(!package.join("usr/share/libalpm").exists());
 }

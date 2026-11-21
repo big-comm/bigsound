@@ -12,24 +12,17 @@ depends=(
     'glibc'
     'libgcc'
     'glib2'
+    'cairo'
     'hicolor-icon-theme'
     # bigsound reads SOFA files and builds head models from them.
     'libmysofa'
     'fftw'
-    # The microphone filter: its units, the plugins of its chain, and the
-    # Python window with what it draws and plays with.
+    # The microphone filter: its units and the plugins of its chain.
     'systemd'
     'swh-plugins'
-    'python'
-    'python-gobject'
-    'python-numpy'
-    'python-cairo'
-    'cairo'
-    # pactl, for the window's microphone list.
-    'libpulse'
     'libpipewire'
-    # speech-enhancement-native ships the three denoisers the window offers
-    # and the echo canceller. The voice gate needs the plugins with port 19.
+    # speech-enhancement-native ships the microphone filter's denoisers and
+    # the echo canceller. The voice gate needs the plugins with port 19.
     'deepfilternet3-native>=26.10.06'
     'dpdfnet-native'
     'gtcrn-aec-native'
@@ -37,7 +30,7 @@ depends=(
 optdepends=(
     'voxlock-native: microphone model that keeps only the recorded voice of its owner'
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
-    'inotify-tools: instant Plasma applet sync with the microphone window'
+    'inotify-tools: the Plasma applet follows at once a change made in BigSound or on the command line'
     'plasma-workspace: Plasma 6 system tray applet'
     'qt6-declarative: QML runtime for the Plasma 6 system tray applet'
     'kirigami: Plasma 6 system tray applet styling'
@@ -125,22 +118,9 @@ package() {
     # Binaries
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
-    # The microphone filter's command line and the probe;
-    # and the probe; first, so a missing one stops before the window's files.
+    # The microphone filter's command line and the probe.
     install -Dm755 -t "${pkgdir}/usr/bin" "${_release}/biglinux-microphone-cli" \
         "${_release}/biglinux-microphone-probe"
-
-    # The microphone window is pure Python, kept outside the versioned
-    # site-packages so a Python minor upgrade does not strand it; the launcher
-    # runs with -I and adds only this directory to sys.path.
-    local _window="${pkgdir}/usr/lib/biglinux-microphone"
-    install -d "$_window"
-    cp -a microphone/app/biglinux_microphone microphone/app/big_gtk_kit "$_window/"
-    find "$_window" -type d -name __pycache__ -prune -exec rm -rf '{}' +
-    find "$_window" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
-    find "$_window/biglinux_microphone" -type f -name '*.py' -exec chmod 0644 '{}' +
-    install -Dm755 microphone/app/launcher.py "$_window/launcher.py"
-    ln -s ../lib/biglinux-microphone/launcher.py "${pkgdir}/usr/bin/biglinux-microphone"
 
     # WirePlumber scripts and configuration that run the chain inside the
     # output devices, link the streams chosen for voice cleanup, reopen the
@@ -206,16 +186,7 @@ package() {
     install -Dm644 crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg \
         "${pkgdir}/usr/share/icons/hicolor/symbolic/apps/com.bigcommunity.BigSound-symbolic.svg"
 
-    # The microphone window's entry, icon and didactic illustrations, and the
-    # Plasma applet with the status icons it shows.
-    install -Dm644 -t "${pkgdir}/usr/share/applications" \
-        microphone/app/data/br.com.biglinux.microphone.desktop
-    install -Dm644 -t "${pkgdir}/usr/share/metainfo" \
-        microphone/app/data/br.com.biglinux.microphone.metainfo.xml
-    install -Dm644 -t "${pkgdir}/usr/share/icons/hicolor/scalable/apps" \
-        microphone/app/data/br.com.biglinux.microphone.svg
-    install -Dm644 -t "${pkgdir}/usr/share/biglinux-microphone/illustrations" \
-        microphone/app/data/illustrations/*.svg
+    # The microphone filter's Plasma applet with the status icons it shows.
     install -Dm644 -t "${pkgdir}/usr/share/icons/hicolor/scalable/status" \
         microphone/applet/icons/*.svg
     local _applet="${pkgdir}/usr/share/plasma/plasmoids/br.com.biglinux.micnoise"
@@ -230,8 +201,8 @@ package() {
         install -d "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
         msgfmt "$po" -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/bigsound.mo"
     done
-    # The microphone window and applet keep their own domain; LINGUAS lists
-    # the reviewed catalogs that ship.
+    # The microphone filter and its applet keep their own domain; LINGUAS
+    # lists the reviewed catalogs that ship.
     while read -r lang; do
         install -d "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
         msgfmt --check "microphone/po/${lang}.po" \
@@ -243,12 +214,10 @@ package() {
     install -d "${pkgdir}/usr/share/doc/${pkgname}/microphone"
     cp -a docs/microphone/. "${pkgdir}/usr/share/doc/${pkgname}/microphone/"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
-    # MIT code the microphone filter carries: model contracts it ported, the
-    # Python window's copy of big-gtk-kit and the filter's subprocess module.
+    # MIT code the microphone filter carries: model contracts it ported and
+    # its subprocess module.
     install -Dm644 crates/biglinux-microphone/LICENSE-MIT \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
-    install -Dm644 microphone/app/big_gtk_kit/LICENSE \
-        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.big-gtk-kit"
     install -Dm644 crates/biglinux-microphone/src/subprocess/LICENSE \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.subprocess"
 }
