@@ -2862,8 +2862,8 @@ def check_captures(gui, captures, app, work):
 
 
 def every_journey(gui, app, work):
-    """The whole suite, from the window just opened; returns the captures
-    and the window, which a journey may open again."""
+    """The journeys on the window just opened, until it closes; returns the
+    captures."""
     captures = home_page(gui, work)
     captures += output_level(gui, work)
     captures += listen_pages(gui)
@@ -2900,8 +2900,7 @@ def every_journey(gui, app, work):
     captures += hearing_test(gui, work)
     captures += play_together(gui, work)
     captures += help_dialogs(gui, app)
-    service, app = service_states(gui, app, work, lambda: launch_window(gui, work))
-    return captures + service, app
+    return captures
 
 
 def main(args, journeys=None):
@@ -2923,9 +2922,15 @@ def main(args, journeys=None):
             if journeys is not None:
                 captures, app = journeys(gui, app, work, lambda: launch_window(gui, work))
                 return check_captures(gui, captures, app, work)
-            captures, app = every_journey(gui, app, work)
-            check_captures(gui, captures, app, work)
+            captures = every_journey(gui, app, work)
             voice_on_leaving(gui, work, app)
+            # Restarting the sound service ends the session's streams, which
+            # voice_on_leaving needs, so the service states come after it.
+            captures_after, app = service_states(gui, launch_window(gui, work), work,
+                                                 lambda: launch_window(gui, work))
+            check_captures(gui, captures + captures_after, app, work)
+            press('Fechar', 'button')
+            app.wait(timeout=30)
             devices_empty(gui, work)
         except Exception:
             for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'app.log', 'app-killed.log']:
