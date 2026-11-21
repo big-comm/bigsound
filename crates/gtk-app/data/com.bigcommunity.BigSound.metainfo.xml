@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>com.bigcommunity.BigSound</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-or-later AND Apache-2.0</project_license>
+  <project_license>GPL-3.0-or-later AND Apache-2.0 AND MIT</project_license>
   <name>BigSound</name>
   <summary>Enhance the sound of your speakers and headphones</summary>
   <developer id="com.bigcommunity">
@@ -11,18 +11,20 @@
   <description>
     <p>
       BigSound improves the sound of the speakers or headphones chosen in the system sound
-      menu: richer bass on small speakers, clearer treble, a wider or more natural stereo
-      image, and steadier, louder playback. It processes all system audio, and each kind of
-      output device gets a profile tuned for it when you switch to it.
+      menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider
+      or more natural stereo image, steadier playback, and a voice without background noise
+      or echo before any program records it. Each kind of output device gets a profile tuned
+      for it when you switch to it.
     </p>
     <p>Features:</p>
     <ul>
+      <li>A home page that says whether the sound works and offers the fix when it does not</li>
       <li>Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization</li>
-      <li>A six-band equalizer and a compressor with a true-peak limiter</li>
-      <li>Six optimizations, one for each kind of output device, and presets of your own to save, export and import</li>
-      <li>An automatic choice for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device</li>
-      <li>Processing that can be turned off at any moment, with the sound playing</li>
-      <li>Voice cleanup for chosen programs and browser tabs, with the BigLinux microphone app's noise filter</li>
+      <li>A six-band equalizer, headphone correction and a compressor with a true-peak limiter</li>
+      <li>An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own</li>
+      <li>Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice</li>
+      <li>Volume, output and voice cleanup for each program and browser tab</li>
+      <li>A symptom guide and a summary without personal data to paste into an AI assistant</li>
     </ul>
   </description>
   <launchable type="desktop-id">com.bigcommunity.BigSound.desktop</launchable>
@@ -31,12 +33,16 @@
   <url type="vcs-browser">https://github.com/big-comm/bigsound</url>
   <screenshots>
     <screenshot type="default">
-      <caption>The processed device, the active profile and quick adjustments</caption>
+      <caption>Whether the sound works, with the output and the microphone in use</caption>
+      <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/home-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Listening: the output in use, its profile and quick adjustments</caption>
       <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/main-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Advanced settings by module</caption>
-      <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/advanced-light.png</image>
+      <caption>Speaking: the microphone, its noise removal and echo cancellation</caption>
+      <image>https://raw.githubusercontent.com/big-comm/bigsound/main/assets/screenshots/speak-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Programs playing and recording, each with its volume, device and voice highlighting</caption>
