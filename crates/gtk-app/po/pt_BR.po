@@ -682,7 +682,7 @@ msgid "DSP techniques"
 msgstr "Técnicas de DSP"
 
 msgid "Built on"
-msgstr "Construído com"
+msgstr "Construído sobre"
 
 msgid "Translation"
 msgstr "Tradução"
@@ -2831,3 +2831,33 @@ msgid "{count} rule"
 msgid_plural "{count} rules"
 msgstr[0] "{count} regra"
 msgstr[1] "{count} regras"
+
+msgid "Remove noise, Light"
+msgstr "Tirar ruído, Leve"
+
+msgid "Remove noise, High quality"
+msgstr "Tirar ruído, Alta qualidade"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr "localai-org; arquitetura GTCRN de Xiaobin Rong e colegas"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "Só a minha voz, quando o pacote opcional dela está instalado"
+
+msgid "Engines that run the models"
+msgstr "Motores que rodam os modelos"
+
+msgid "The voice cleaning uses models created and published by the projects in the credits. Thank you to those who made them."
+msgstr "A limpeza da voz usa modelos criados e publicados pelos projetos nos créditos. Obrigado a quem os fez."
+
+msgid "Voice filters"
+msgstr "Filtros de voz"
+
+msgid "Head measurements"
+msgstr "Medições de cabeça"
+
+msgid "Sound server"
+msgstr "Servidor de som"
+
+msgid "Transforms"
+msgstr "Transformadas"
