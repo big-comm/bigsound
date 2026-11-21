@@ -2,12 +2,11 @@
 
 ## Processes and ownership
 
-A Python GTK4/libadwaita window, one Rust library (`biglinux_microphone`) and
-two Rust entry points:
+One Rust library (`biglinux_microphone`) and two entry points. BigSound's
+window (`crates/gtk-app`) and the Plasma applet run the first:
 
 | Program | Responsibility |
 | --- | --- |
-| `biglinux-microphone` | Python window (`microphone/app/biglinux_microphone`), its live meter and tasks |
 | `biglinux-microphone-cli` | Settings mutations, diagnostics, reconciliation and the level daemon |
 | `biglinux-microphone-probe` | Diagnostic measurements |
 
@@ -27,8 +26,8 @@ transaction and does not by itself solve concurrent read-modify-write.
 
 ## Applying changes
 
-`biglinux-microphone-cli set` saves a setting and applies it; the window and the
-applet both go through it. `biglinux-microphone.service` reconciles at each
+`biglinux-microphone-cli set` saves a setting and applies it; BigSound's window
+and the applet both go through it. `biglinux-microphone.service` reconciles at each
 start of WirePlumber; it publishes the settings and starts or stops the level
 daemon. Failures propagate to callers. `biglinux-microphone-cli microphone
 show|render|set|reset <key>` reads and changes one microphone's own chain,
@@ -58,11 +57,9 @@ listening and measurement tests remain necessary.
 
 ## Interface and lifecycle
 
-See [architecture.md](architecture.md) for the window: blocking
-backend work runs on a worker with generation guards, rendering never writes
-settings, and closing the window releases its monitor without requiring a
-healthy audio server. The Plasma applet reads the status when it loads, when
-`settings.json` changes, after an action and when its popup opens.
+The window is BigSound's page Falar, described in
+`docs/usuario/janela.md`. The Plasma applet reads the status when it loads,
+when `settings.json` changes, after an action and when its popup opens.
 
 ## Monitoring and subprocesses
 
@@ -78,20 +75,19 @@ frames give it something to do. It reads volume and mute from the microphone's
 
 ## Dependencies and translation
 
-Native target: Rust >= 1.98.1, Python 3 with PyGObject, GTK >= 4.22,
-libadwaita >= 1.9, PipeWire >= 1.4, WirePlumber >= 0.5, systemd user services,
-the speech-enhancement-native plugins and the SWH LADSPA plugins.
+Native target: Rust >= 1.98.1, PipeWire >= 1.4, WirePlumber >= 0.5, systemd
+user services, the speech-enhancement-native plugins and the SWH LADSPA
+plugins.
 
-The gettext domain is `biglinux-microphone`. Python `_()` calls and QML
-`i18nd` calls share the catalog. Extraction coverage is checked independently of
+The gettext domain is `biglinux-microphone`. The applet's QML `i18nd` calls
+and the engine's `dgettext` call share the catalog. Extraction coverage is checked independently of
 PO syntax and translation completeness.
 
 ## Tests and evidence
 
-BigSound's `scripts/validate.sh` runs the portable gates. Under
-`scripts/microphone/`, run `test-ui.sh` for the window in a headless session,
-BigSound's `scripts/test-capture.py` and `scripts/test-routing.py` for the
-graphs, the echo canceller and the voice filter with WirePlumber in a private
-session, and `test-miri.sh` for the selected pure data-model tests. No
+BigSound's `scripts/validate.sh` runs the portable gates. Run BigSound's
+`scripts/test-capture.py` and `scripts/test-routing.py` for the graphs, the
+echo canceller and the voice filter with WirePlumber in a private session,
+and `scripts/microphone/test-miri.sh` for the selected pure data-model tests. No
 passing test constitutes an acoustic benchmark or an accessibility/visual-design
 certification.

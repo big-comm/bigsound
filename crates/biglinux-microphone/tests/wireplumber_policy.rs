@@ -126,9 +126,8 @@ fn main_pkgbuild_installs_wireplumber_files() {
     let docs = package.join("usr/share/doc/bigsound/microphone");
     for document in [
         "architecture.md",
-        "guia-rapido.pt_BR.md",
         "support.md",
-        "screenshots/home.png",
+        "research/denoise-decision.md",
     ] {
         assert!(docs.join(document).is_file(), "{document} is not installed");
     }

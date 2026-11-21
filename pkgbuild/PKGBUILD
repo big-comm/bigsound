@@ -210,7 +210,7 @@ package() {
     done < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' microphone/po/LINGUAS)
 
     install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
-    # The microphone filter's documents, with their screenshots and research.
+    # The microphone filter's documents, with their research.
     install -d "${pkgdir}/usr/share/doc/${pkgname}/microphone"
     cp -a docs/microphone/. "${pkgdir}/usr/share/doc/${pkgname}/microphone/"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

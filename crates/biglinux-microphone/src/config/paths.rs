@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 pub const EQ_BANDS_HZ: [u32; 10] = bigsound_core::microphone_chains::EQUALIZER_BANDS_HZ;
 
-/// D-Bus / desktop application identifier.
+/// The `application.id` the engine's PipeWire streams carry.
 pub const APP_ID: &str = "br.com.biglinux.microphone";
 
 /// Gettext translation domain.

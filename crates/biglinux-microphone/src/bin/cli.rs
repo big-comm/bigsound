@@ -775,7 +775,7 @@ fn show_chains(keys: &[String]) -> ExitCode {
     }
 }
 
-/// One-line JSON for the window and the Plasma applet: saved settings, the
+/// One-line JSON for the Plasma applet: saved settings, the
 /// running endpoints, whether BigSound sends a program through its voice
 /// filter (`output_enabled`) and whether BigSound is installed.
 fn print_status() -> ExitCode {
