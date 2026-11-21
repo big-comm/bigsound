@@ -695,46 +695,23 @@ impl Programs {
         }
     }
 
-    /// What the sidebar says: "5 playing · 1 using the microphone", and how
-    /// many record the sound that plays.
+    /// What the sidebar says: "2 tocando · 1 gravando", or "Nada tocando".
     pub fn summary(graph: &Graph) -> String {
-        let recordings = graph.recordings(&crate::audio::BIGSOUND);
-        let listening = recordings
-            .iter()
-            .filter(|recording| matches!(recording.origin, bigsound_audio::Origin::Microphone(_)))
-            .count();
-        let counted = |count: usize, text: String| text.replace("{count}", &count.to_string());
+        let counted = |count: usize, one: &str, many: &str| {
+            let forms = u32::try_from(count).unwrap_or(u32::MAX);
+            gettextrs::ngettext(one, many, forms).replace("{count}", &count.to_string())
+        };
         let mut parts = Vec::new();
         let playing = playing(graph).len();
         if playing > 0 {
-            parts.push(counted(
-                playing,
-                gettextrs::ngettext("{count} playing", "{count} playing", playing as u32),
-            ));
+            parts.push(counted(playing, "{count} playing", "{count} playing"));
         }
-        if listening > 0 {
-            parts.push(counted(
-                listening,
-                gettextrs::ngettext(
-                    "{count} using the microphone",
-                    "{count} using the microphone",
-                    listening as u32,
-                ),
-            ));
-        }
-        let recording = recordings.len() - listening;
+        let recording = recording(graph).len();
         if recording > 0 {
-            parts.push(counted(
-                recording,
-                gettextrs::ngettext(
-                    "{count} recording the sound",
-                    "{count} recording the sound",
-                    recording as u32,
-                ),
-            ));
+            parts.push(counted(recording, "{count} recording", "{count} recording"));
         }
         if parts.is_empty() {
-            tr("No program playing")
+            tr("Nothing playing")
         } else {
             parts.join(" · ")
         }

@@ -2723,16 +2723,7 @@ msgid "Programs show here when they play or record sound, each with its volume a
 msgstr "Os programas aparecem aqui quando tocam ou gravam som, cada um com seu volume e onde ele toca."
 
 #, rust-format
-msgid "{count} using the microphone"
-msgid_plural "{count} using the microphone"
-msgstr[0] "{count} usando o microfone"
-msgstr[1] "{count} usando o microfone"
-
-#, rust-format
-msgid "{count} recording the sound"
-msgid_plural "{count} recording the sound"
-msgstr[0] "{count} gravando o som"
-msgstr[1] "{count} gravando o som"
-
-msgid "No program playing"
-msgstr "Nenhum programa tocando"
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count} gravando"
+msgstr[1] "{count} gravando"
