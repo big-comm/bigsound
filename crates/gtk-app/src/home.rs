@@ -28,7 +28,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 /// How the sound is, the first of these that holds.
@@ -273,8 +273,6 @@ pub struct Home {
     /// The fix of a silence, in place of the sound test.
     fix: gtk::Button,
     listen: Rc<ListenBack>,
-    /// The graph was read, or found away.
-    heard: Cell<bool>,
     situation: RefCell<Situation>,
     said: RefCell<Option<Said>>,
     /// The nodes the window meters while Início shows.
@@ -325,7 +323,6 @@ impl Home {
             hearing,
             fix,
             listen,
-            heard: Cell::new(false),
             situation: RefCell::new(Situation::Checking),
             said: RefCell::default(),
             metered: RefCell::default(),
@@ -412,7 +409,6 @@ impl Home {
 
     /// A reading of the graph, or that PipeWire is away.
     pub fn show_graph(&self, graph: Option<&Graph>) {
-        self.heard.set(true);
         self.show(graph);
     }
 
@@ -427,7 +423,8 @@ impl Home {
     }
 
     fn show(&self, graph: Option<&Graph>) {
-        let situation = Situation::of(&self.state.borrow(), graph, self.heard.get());
+        let heard = self.audio.upgrade().is_some_and(|audio| audio.heard());
+        let situation = Situation::of(&self.state.borrow(), graph, heard);
         let said = match (&situation, graph) {
             (Situation::Silent(silence), Some(graph)) => {
                 Some(silence.say(graph, &*self.program_name))

@@ -33,6 +33,8 @@ pub struct Audio {
     connection: AudioConnection,
     /// The last reading; `None` before the first and while PipeWire is away.
     graph: RefCell<Option<Graph>>,
+    /// A reading came, or the word that PipeWire is away.
+    heard: Cell<bool>,
     on_graph: RefCell<Option<GraphListener>>,
     followers: RefCell<Vec<Weak<GraphFollower>>>,
     on_level: RefCell<Option<LevelListener>>,
@@ -48,6 +50,7 @@ impl Audio {
         let audio = Rc::new(Audio {
             connection: AudioConnection::spawn(BIGSOUND),
             graph: RefCell::default(),
+            heard: Cell::new(false),
             on_graph: RefCell::default(),
             followers: RefCell::default(),
             on_level: RefCell::default(),
@@ -64,11 +67,13 @@ impl Audio {
                 };
                 match event {
                     AudioEvent::Graph(graph) => {
+                        audio.heard.set(true);
                         audio.graph.replace(Some(graph));
                         audio.announce();
                     }
                     AudioEvent::Unavailable { reason } => {
                         eprintln!("bigsound-app: PipeWire unavailable: {reason}");
+                        audio.heard.set(true);
                         audio.graph.replace(None);
                         audio.watching.borrow_mut().clear();
                         audio.spectrum.set(None);
@@ -138,6 +143,16 @@ impl Audio {
 
     pub fn graph(&self) -> Ref<'_, Option<Graph>> {
         self.graph.borrow()
+    }
+
+    /// A reading came, or the word that PipeWire is away.
+    pub fn heard(&self) -> bool {
+        self.heard.get()
+    }
+
+    /// PipeWire said it is away, and has not come back.
+    pub fn away(&self) -> bool {
+        self.heard.get() && self.graph.borrow().is_none()
     }
 
     pub fn send(&self, command: AudioCommand) {

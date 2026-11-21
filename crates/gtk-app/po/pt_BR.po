@@ -693,9 +693,6 @@ msgstr "Menu principal"
 msgid "Advanced settings"
 msgstr "Ajustes avançados"
 
-msgid "No sound server"
-msgstr "Sem servidor de som"
-
 msgctxt "processing"
 msgid "Off"
 msgstr "Desligado"

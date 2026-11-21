@@ -11,7 +11,8 @@
 //! being dragged writes the entry of the device in use into the mirror at
 //! once, so the sound follows it, and the files once it rests. A status
 //! page stands in for the controls until the first reading, and while none
-//! can be had.
+//! can be had. While PipeWire is away the files alone are read, and the
+//! pages say there is no sound service.
 // allow-noisy-log: a watch that cannot start is said on stderr, which the session keeps.
 
 use crate::audio::{Audio, BIGSOUND};
@@ -197,9 +198,14 @@ async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'sta
 }
 
 /// The files, the runtime metadata and the microphone app's settings, read
-/// now.
-fn read() -> Result<Reading, Error> {
-    let mut reading = Reading::read(read_runtime(BIGSOUND)?)?;
+/// now; while PipeWire is `away`, the files alone, with no runtime to read.
+fn read(away: bool) -> Result<Reading, Error> {
+    let runtime = if away {
+        None
+    } else {
+        read_runtime(BIGSOUND)?
+    };
+    let mut reading = Reading::read(runtime)?;
     reading.read_microphone_app();
     Ok(reading)
 }
@@ -211,12 +217,13 @@ struct Done {
 }
 
 /// Make the change `job` holds, a burst of [`Command::Set`] or one other
-/// command, under the files' lock, then read the state again. Blocks.
-fn change(job: Vec<Command>) -> Done {
+/// command, under the files' lock, then read the state again, the files
+/// alone while PipeWire is `away`. Blocks.
+fn change(job: Vec<Command>, away: bool) -> Done {
     let changed = Sound::connect(BIGSOUND).and_then(|mut sound| apply(&mut sound, job));
     Done {
         changed,
-        reading: read(),
+        reading: read(away),
     }
 }
 
@@ -583,6 +590,11 @@ impl Client {
     /// changed, which the state shows.
     pub fn follow(self: &Rc<Self>, graph: Option<&Graph>) {
         let Some(graph) = graph else {
+            // PipeWire went: the files are all there is to read. Its return
+            // is a change of what the graph says, which reads it all again.
+            if self.followed.replace(None).is_some() || self.reading.borrow().is_none() {
+                self.refresh();
+            }
             return;
         };
         let followed = Followed::of(graph);
@@ -603,9 +615,10 @@ impl Client {
         let request = self.requests.get() + 1;
         self.requests.set(request);
         self.refreshed.set(request);
+        let away = self.away();
         let client = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let reading = off_main_loop(read).await;
+            let reading = off_main_loop(move || read(away)).await;
             if client.requests.get() == request {
                 client.take(reading);
             } else if client.refreshed.get() == request {
@@ -626,10 +639,20 @@ impl Client {
             Err(error) => {
                 self.reading.replace(None);
                 self.confirmed.replace(None);
+                // PipeWire not answering before the window's own connection
+                // said whether it is there: that word reads the state again.
+                if self.audio.upgrade().is_some_and(|audio| !audio.heard()) {
+                    return;
+                }
                 self.ui()
                     .show(Some(Notice::Unreadable(crate::cause(&error.into()))));
             }
         }
+    }
+
+    /// The window's connection says PipeWire is away.
+    fn away(&self) -> bool {
+        self.audio.upgrade().is_some_and(|audio| audio.away())
     }
 
     /// No write is waiting, running or being dragged.
@@ -868,7 +891,8 @@ impl Client {
             }
             for (job, completed) in coalesce(batch, Command::slider) {
                 let tuned = job.iter().any(|command| command.slider().is_some());
-                let done = off_main_loop(move || change(job)).await;
+                let away = self.away();
+                let done = off_main_loop(move || change(job, away)).await;
                 self.finish(completed, tuned, done);
             }
         }
@@ -928,7 +952,8 @@ impl Client {
     pub async fn call(&self, commands: Vec<Command>) -> Result<(), Failure> {
         self.settled().await;
         for command in commands {
-            let done = off_main_loop(move || change(vec![command])).await;
+            let away = self.away();
+            let done = off_main_loop(move || change(vec![command], away)).await;
             self.requests.set(self.requests.get() + 1);
             self.confirmed.replace(None);
             self.take(done.reading);
