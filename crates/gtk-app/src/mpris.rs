@@ -114,10 +114,7 @@ fn desktop_entry(name: &str) -> Option<&str> {
 /// The theme icon of the installed desktop entry `entry`. Reads the
 /// desktop files: off the main loop.
 fn desktop_icon(entry: &str) -> Option<String> {
-    let id = format!("{entry}.desktop");
-    let app = gio::AppInfo::all()
-        .into_iter()
-        .find(|app| app.id().is_some_and(|each| each == id))?;
+    let app = crate::desktop_app::app(&format!("{entry}.desktop"))?;
     let icon = app.icon()?.downcast::<gio::ThemedIcon>().ok()?;
     icon.names().first().map(|name| line(name))
 }

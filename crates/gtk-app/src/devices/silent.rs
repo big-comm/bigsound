@@ -125,7 +125,7 @@ pub(crate) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
             found.push(Silent {
                 card: card.id,
                 cause,
-                fix: best.map(|best| (best.index, profile_naming(card, best).0)),
+                fix: best.map(|best| (best.index, profile_naming(card, best).usage)),
             });
         }
     }
@@ -265,9 +265,9 @@ impl Notice {
                 self.fix.reset_property(gtk::AccessibleProperty::Label);
             }
             let what = if silent.cause == Cause::CallQuality {
-                tr("Puts {card} on {profile}, without the microphone. Change it back in Sound cards at any time.")
+                tr("Puts {card} on {profile}, without the microphone. Change it back in Devices at any time.")
             } else {
-                tr("Puts {card} on {profile}. Change it back in Sound cards at any time.")
+                tr("Puts {card} on {profile}. Change it back in Devices at any time.")
             };
             let what = what
                 .replace("{card}", &naming.name)
@@ -282,7 +282,7 @@ impl Notice {
 }
 
 /// "Placas a conferir": a row per card that needs another profile in this
-/// direction, and the way to Placas de som.
+/// direction, and the way to Dispositivos.
 pub(super) struct Notices {
     pub(super) group: adw::PreferencesGroup,
     list: gtk::ListBox,
@@ -303,7 +303,7 @@ impl Notices {
         list.update_property(&[gtk::accessible::Property::Label(&tr("Cards to check"))]);
         group.add(&list);
         let link = gtk::Button::builder()
-            .label(tr("Every profile of each card, in Sound cards"))
+            .label(tr("Every mode of each card, in Devices"))
             .halign(gtk::Align::Start)
             .action_name("app.cards-view")
             .css_classes(["link", "notice-link"])

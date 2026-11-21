@@ -54,7 +54,7 @@ em **Gravar de**, embaixo das entradas, como "Microfone do …" com a linha
 "Desligado para a música tocar melhor" e o botão **Usar este microfone**,
 que põe o fone no perfil de conversa.
 
-A troca é a mesma do seletor de Placas de som: vale na hora e volta por
+A troca é a mesma do modo de um cartão em Dispositivos: vale na hora e volta por
 lá. A linha some só quando o PipeWire mostra o perfil novo. Uma placa
 desligada que não tem perfil disponível com som, como a de vídeo sem tela
 ligada, não aparece: não há o que oferecer.
@@ -226,8 +226,8 @@ enquanto está aberta.
 
 **Quando o som falha** observa o som por cinco segundos. Se a saída em uso
 é uma placa de som e atrasou, ele oferece **Dar mais folga a este
-aparelho** (`api.alsa.headroom = 1024`); se nada atrasou mas o chip de som
-pode desligar quando fica em silêncio, oferece **Manter este aparelho
+dispositivo** (`api.alsa.headroom = 1024`); se nada atrasou mas o chip de som
+pode desligar quando fica em silêncio, oferece **Manter este dispositivo
 acordado** (`session.suspend-timeout-seconds = 0`). Depois de perguntar, o
 BigSound escreve a regra num arquivo só dela,
 `~/.config/wireplumber/wireplumber.conf.d/51-bigsound-headroom-<nó>.conf`

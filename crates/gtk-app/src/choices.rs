@@ -84,18 +84,48 @@ pub fn replace_strings(list: &gtk::StringList, texts: &[String]) {
     }
 }
 
+/// What a dropdown's button shows: the choice's name, cut where the button
+/// is narrower than it. GTK's own label there never shrinks, which makes the
+/// longest name the least width of the page.
+fn shown_factory() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+            let name = gtk::Label::builder()
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            item.set_child(Some(&name));
+        }
+    });
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let text = item
+            .item()
+            .and_downcast::<gtk::StringObject>()
+            .map(|text| text.string())
+            .unwrap_or_default();
+        if let Some(name) = item.child().and_downcast::<gtk::Label>() {
+            name.set_text(&text);
+        }
+    });
+    factory
+}
+
 /// A dropdown over `model` whose unavailable choices cannot be picked.
 pub fn dropdown(model: &gtk::StringList, choices: &Rc<RefCell<Vec<Choice>>>) -> gtk::DropDown {
     let dropdown = gtk::DropDown::builder()
         .model(model)
+        .factory(&shown_factory())
         .valign(gtk::Align::Center)
-        .css_classes(["flat"])
         .build();
     dropdown.set_list_factory(Some(&choices_factory(choices)));
     dropdown
 }
 
-/// Name a dropdown "Perfil de Áudio interno: Estéreo analógico duplex": what
+/// Name a dropdown "Modo de Áudio interno: Estéreo analógico duplex": what
 /// it chooses, then the choice it shows. GTK names its button after the
 /// choice alone, by a relation that outranks a label, so that goes first.
 pub fn name_dropdown(dropdown: &gtk::DropDown, what: &str) {

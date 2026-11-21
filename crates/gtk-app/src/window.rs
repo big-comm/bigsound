@@ -37,7 +37,7 @@ const PAGES: [(&str, &str, &str); 5] = [
     ("listen", n("Listen"), LISTEN_ICON),
     ("speak", n("Speak"), "audio-input-microphone-symbolic"),
     ("programs", n("Programs"), "view-app-grid-symbolic"),
-    ("cards", n("Sound cards"), "audio-card-symbolic"),
+    ("cards", n("Devices"), "audio-card-symbolic"),
 ];
 const HOME_PAGE: u32 = 0;
 const LISTEN_PAGE: u32 = 1;
@@ -269,7 +269,7 @@ impl Pages {
         Navigations { listen, speak }
     }
 
-    /// Placas de som, whose link to a screen's formats opens the card's
+    /// Dispositivos, whose link to a screen's formats opens the card's
     /// output in Saídas de som.
     fn cards(&self, sidebar: &adw::Sidebar, navigation: &adw::NavigationView) -> Rc<Cards> {
         let (sidebar, navigation, outputs, audio) = (
@@ -452,9 +452,9 @@ impl Pages {
     }
 
     /// Below 840 px the tools of the strips keep their icons and lose their
-    /// words, the names take the room, and the cards of Início and Ouvir
-    /// stack.
-    fn narrow_breakpoint(&self, window: &adw::ApplicationWindow) {
+    /// words, the names take the room, the cards of Início and Ouvir stack,
+    /// and those of Dispositivos take one column.
+    fn narrow_breakpoint(&self, window: &adw::ApplicationWindow, cards: &Rc<Cards>) {
         let breakpoint = adw::Breakpoint::new(
             adw::BreakpointCondition::parse("max-width: 839px")
                 .expect("a literal condition parses"),
@@ -469,16 +469,20 @@ impl Pages {
             "orientation",
             Some(&gtk::Orientation::Vertical.to_value()),
         );
-        let words = |shown: bool| {
+        let narrow = |narrow: bool| {
             let pages = [Rc::downgrade(&self.outputs), Rc::downgrade(&self.inputs)];
+            let cards = Rc::downgrade(cards);
             move |_: &adw::Breakpoint| {
                 for page in pages.iter().filter_map(Weak::upgrade) {
-                    page.set_words(shown);
+                    page.set_words(!narrow);
+                }
+                if let Some(cards) = cards.upgrade() {
+                    cards.set_narrow(narrow);
                 }
             }
         };
-        breakpoint.connect_apply(words(false));
-        breakpoint.connect_unapply(words(true));
+        breakpoint.connect_apply(narrow(true));
+        breakpoint.connect_unapply(narrow(false));
         big_gtk_kit::breakpoint::add(window, breakpoint);
     }
 }
@@ -531,7 +535,7 @@ fn new_window(
 /// The sidebar's items, in the order of [`PAGES`]. A sidebar item takes an
 /// icon by name only. A fault shows in place of the icon: a suffix would
 /// take the room of the title. Início has a section of its own above the
-/// pages of the sound, and Placas de som one under them.
+/// pages of the sound, and Dispositivos one under them.
 fn sidebar_items(sidebar: &adw::Sidebar) -> [adw::SidebarItem; 5] {
     let sections = [(); 3].map(|()| adw::SidebarSection::new());
     let items = PAGES.map(|(name, title, icon)| {
@@ -1030,7 +1034,7 @@ fn follow_pages(
     pages.speak.details().connect_toggled(move |_| details());
     pages.follow_levels(sidebar);
     pages.follow_graph((&cards, client), &items, shown, &meters);
-    pages.narrow_breakpoint(window);
+    pages.narrow_breakpoint(window, &cards);
     (navigations, items, content_page)
 }
 

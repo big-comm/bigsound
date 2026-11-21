@@ -135,7 +135,7 @@ passa pela cadeia.
   BigLoud) processam o som dentro do PipeWire. A HRTF usa o convolver e o
   mixer embutidos do PipeWire.
 - **bigsound-app** lê e muda o estado como a linha de comando. As páginas
-  Programas, Saída, Entrada e Placas de som leem e escrevem os volumes e
+  Programas, Saída, Entrada e Dispositivos leem e escrevem os volumes e
   destinos direto no PipeWire, pelo crate `bigsound-audio`. Um arquivo SOFA
   é montado fora do laço principal, pelo mesmo processo filho da linha de
   comando.

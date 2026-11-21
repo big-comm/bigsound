@@ -96,7 +96,7 @@ pub enum Fix {
     Unmute(GlobalId),
     /// Open Ouvir with the focus on one of the `FOCUS_*` places.
     Output(&'static str),
-    /// Open Placas de som.
+    /// Open Dispositivos.
     Cards,
 }
 
@@ -150,8 +150,8 @@ impl Silence {
         match self {
             Silence::NoOutput => Said {
                 sentence: tr("No sound device found"),
-                action: tr("See sound cards"),
-                action_name: tr("See sound cards"),
+                action: tr("See the devices"),
+                action_name: tr("See the devices"),
                 fix: Fix::Cards,
             },
             Silence::CardOff(card, cause) => {

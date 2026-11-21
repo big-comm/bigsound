@@ -37,20 +37,7 @@ struct Place {
 
 /// "Alto demais: pode distorcer.", with what to do about it.
 fn advice() -> gtk::Box {
-    let line = gtk::Box::builder()
-        .spacing(8)
-        .visible(false)
-        .accessible_role(gtk::AccessibleRole::Status)
-        .css_classes(["listen-advice"])
-        .build();
-    line.append(
-        &gtk::Image::builder()
-            .icon_name("dialog-warning-symbolic")
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    let said = text(&[]);
+    let (line, said) = crate::home::advice();
     said.set_markup(&format!(
         "<b>{}</b> {}",
         glib::markup_escape_text(&tr("Too loud: it may distort.")),
@@ -58,7 +45,6 @@ fn advice() -> gtk::Box {
             "Turn it down here and up on the receiver or the speaker."
         )),
     ));
-    line.append(&said);
     line
 }
 

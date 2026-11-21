@@ -221,28 +221,59 @@ fn usb_naming(card: &bigsound_audio::Device, output: bool) -> Naming {
     }
 }
 
-/// What a card's `profile` is for, in the person's words, and its own
-/// technical name as the detail: a Bluetooth profile by whether it records,
-/// an analogue output and input by what they are, a card off as off. Any
-/// other profile keeps its own name, without a detail. Profile names, which
-/// are not translated, decide.
-pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> (String, String) {
+/// How a card's profile reads: what it is for, its own technical name where
+/// the use replaces it, and what choosing it costs, each empty for none.
+#[derive(Debug, Default, PartialEq)]
+pub struct ProfileNaming {
+    pub usage: String,
+    pub technical: String,
+    pub consequence: String,
+}
+
+/// Whether a Bluetooth card's `profile` plays and records at once, which
+/// costs the music its quality.
+pub fn plays_and_records(profile: &Profile) -> bool {
+    profile.sinks > 0 && profile.sources > 0
+}
+
+/// What a card's `profile` is for, in the person's words: a Bluetooth
+/// profile by whether it records, an analogue output and input by what they
+/// are, a card off as off. Any other profile keeps its own name. Profile
+/// names, which are not translated, decide.
+pub fn profile_naming(card: &bigsound_audio::Device, profile: &Profile) -> ProfileNaming {
     let technical = profile.description.clone();
     if profile.name == "off" {
-        return (tr("Off (no sound)"), String::new());
+        return ProfileNaming {
+            usage: tr("Off (no sound)"),
+            ..ProfileNaming::default()
+        };
     }
     if card.bus.as_deref() == Some("bluetooth") && profile.sinks > 0 {
-        let usage = if profile.sources > 0 {
-            tr("Conversation (with microphone, simpler sound)")
+        let (usage, consequence) = if plays_and_records(profile) {
+            (
+                tr("Listening and speaking"),
+                tr("Music loses quality while its microphone records"),
+            )
         } else {
-            tr("Music (best sound, no microphone)")
+            (tr("Listening only"), tr("Best sound, no microphone"))
         };
-        return (usage, technical);
+        return ProfileNaming {
+            usage,
+            technical,
+            consequence,
+        };
     }
     if profile.name.starts_with("output:analog") && profile.name.contains("+input:analog") {
-        return (tr("Speakers and microphone"), technical);
+        return ProfileNaming {
+            usage: tr("Speakers and microphone"),
+            technical,
+            ..ProfileNaming::default()
+        };
     }
-    (technical, String::new())
+    ProfileNaming {
+        usage: technical,
+        ..ProfileNaming::default()
+    }
 }
 
 /// How a card reads: what it is, then the product or chip behind it.
@@ -269,7 +300,7 @@ pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
             .filter(|chip| !chip.is_empty() && chip != "USB Mixer")
             .unwrap_or_default()
     } else {
-        card.description.clone()
+        screen_played_on(graph, card.id).unwrap_or_else(|| card.description.clone())
     };
     Naming {
         short: name.clone(),
@@ -277,6 +308,23 @@ pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
         detail,
         icons,
     }
+}
+
+/// What the display adapter `card` plays on, the screen's own name and its
+/// socket: "AVR-X1700H · HDMI / DisplayPort". `None` for another card, and
+/// while it has no output.
+fn screen_played_on(graph: &Graph, card: GlobalId) -> Option<String> {
+    if !over_a_screen(graph, card) {
+        return None;
+    }
+    let output = graph
+        .nodes()
+        .find(|node| node.device_id == Some(card) && node.kind == NodeKind::Sink)?;
+    let socket = graph
+        .route_of(output.id)
+        .map(|route| route.description.clone());
+    let parts: Vec<String> = screen_named(output).into_iter().chain(socket).collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 /// The device line of the status card: "Alto-falantes do notebook · Realtek
@@ -323,19 +371,24 @@ mod tests {
             (
                 "bluetooth",
                 profile("off", "Off", 0, 0),
-                ("Off (no sound)", ""),
+                ("Off (no sound)", "", ""),
             ),
             (
                 "bluetooth",
                 profile("a2dp-sink", "High Fidelity (A2DP)", 1, 0),
-                ("Music (best sound, no microphone)", "High Fidelity (A2DP)"),
+                (
+                    "Listening only",
+                    "High Fidelity (A2DP)",
+                    "Best sound, no microphone",
+                ),
             ),
             (
                 "bluetooth",
                 profile("headset-head-unit", "Headset (HFP)", 1, 1),
                 (
-                    "Conversation (with microphone, simpler sound)",
+                    "Listening and speaking",
                     "Headset (HFP)",
+                    "Music loses quality while its microphone records",
                 ),
             ),
             (
@@ -346,18 +399,22 @@ mod tests {
                     1,
                     1,
                 ),
-                ("Speakers and microphone", "Analog Stereo Duplex"),
+                ("Speakers and microphone", "Analog Stereo Duplex", ""),
             ),
             (
                 "pci",
                 profile("output:hdmi-stereo", "Digital Stereo (HDMI)", 1, 0),
-                ("Digital Stereo (HDMI)", ""),
+                ("Digital Stereo (HDMI)", "", ""),
             ),
         ];
-        for (bus, profile, (usage, technical)) in cases {
+        for (bus, profile, (usage, technical, consequence)) in cases {
             assert_eq!(
                 profile_naming(&card(bus), &profile),
-                (usage.to_owned(), technical.to_owned()),
+                ProfileNaming {
+                    usage: usage.to_owned(),
+                    technical: technical.to_owned(),
+                    consequence: consequence.to_owned(),
+                },
                 "{}",
                 profile.name
             );

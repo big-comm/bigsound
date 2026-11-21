@@ -1,11 +1,16 @@
-//! The Placas de som page: each sound card with the profile that decides
-//! which outputs and inputs it offers, a Bluetooth card's codec, and the two
-//! WirePlumber settings that apply to every device.
+//! The Dispositivos page: a card for every sound card, in two columns
+//! where the window is wide enough, each with the mode that decides which
+//! outputs and inputs it offers; a last card that opens the desktop's
+//! Bluetooth settings; "Nenhum dispositivo de som" while there is no card;
+//! and under them the WirePlumber setting that plays every output in mono.
+mod card;
+
 use crate::audio::Audio;
-use crate::choices::{dropdown, name_dropdown, replace_strings, Choice};
-use crate::naming::{card_naming, icon, over_a_screen, profile_naming};
+use crate::desktop_app;
+use crate::home::{empty_card, scrolled_column, text};
 use crate::tr;
-use bigsound_audio::{AudioCommand, GlobalId, Graph, NodeKind};
+use bigsound_audio::{AudioCommand, GlobalId, Graph};
+use card::{has_microphone, Card};
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -14,251 +19,116 @@ use std::rc::{Rc, Weak};
 
 const MONO: &str = "node.features.audio.mono";
 const BLUETOOTH_MICROPHONE: &str = "bluetooth.autoswitch-to-headset-profile";
+/// The desktop entries that open a desktop's Bluetooth settings: Plasma's
+/// module, Blueman and GNOME's panel, which starts only in GNOME.
+const BLUETOOTH_SETTINGS: [&str; 3] = [
+    "kcm_bluetooth.desktop",
+    "blueman-manager.desktop",
+    "gnome-bluetooth-panel.desktop",
+];
 
-/// One card: its row with the profile, and a line under it for a Bluetooth
-/// card's codec or the way to a screen's formats in Saídas de som.
-struct Card {
-    id: Cell<GlobalId>,
-    /// One row per card, named after it, so a screen reader reads the card
-    /// and the line under it as one item.
-    row: gtk::ListBoxRow,
-    title: gtk::Label,
-    subtitle: gtk::Label,
-    tile: gtk::Image,
-    profile: gtk::DropDown,
-    profiles: gtk::StringList,
-    /// Each listed profile's index, whether it is available and its
-    /// technical name.
-    profile_indices: RefCell<Vec<i32>>,
-    profile_choices: Rc<RefCell<Vec<Choice>>>,
-    /// The codec, or the way to a screen's formats in Saídas de som.
-    line: gtk::Box,
-    codec_line: gtk::Box,
-    codec: gtk::DropDown,
-    codecs: gtk::StringList,
-    codec_ids: RefCell<Vec<u32>>,
-    link: gtk::Button,
-    updating: Cell<bool>,
+/// The installed desktop entry that opens the Bluetooth settings, if any.
+fn bluetooth_settings() -> Option<&'static str> {
+    BLUETOOTH_SETTINGS
+        .into_iter()
+        .find(|entry| desktop_app::installed(entry))
 }
 
-impl Card {
-    fn new(page: &Rc<Cards>) -> Rc<Self> {
-        let profiles = gtk::StringList::new(&[]);
-        let profile_choices: Rc<RefCell<Vec<Choice>>> = Rc::default();
-        let codecs = gtk::StringList::new(&[]);
-        let card = Rc::new(Card {
-            id: Cell::new(0),
-            row: gtk::ListBoxRow::builder()
-                .activatable(false)
-                .focusable(false)
-                .build(),
-            title: gtk::Label::builder().xalign(0.0).wrap(true).build(),
-            subtitle: gtk::Label::builder()
-                .xalign(0.0)
-                .wrap(true)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-            tile: gtk::Image::builder()
-                .pixel_size(22)
-                .valign(gtk::Align::Center)
-                .css_classes(["icon-tile"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-            profile: dropdown(&profiles, &profile_choices),
-            profiles,
-            profile_indices: RefCell::default(),
-            profile_choices,
-            line: gtk::Box::builder().css_classes(["card-extra"]).build(),
-            codec_line: gtk::Box::builder().spacing(12).build(),
-            codec: dropdown(&codecs, &Rc::default()),
-            codecs,
-            codec_ids: RefCell::default(),
-            link: gtk::Button::builder()
-                .label(tr("Receiver formats and speaker test, in Sound outputs"))
-                .halign(gtk::Align::Start)
-                .css_classes(["link"])
-                .build(),
-            updating: Cell::new(false),
-        });
-        card.assemble();
-        card.connect(page);
-        card
-    }
+/// Open the desktop's Bluetooth settings, `entry`, when `button` is
+/// clicked.
+fn open_bluetooth(button: &gtk::Button, entry: &'static str) {
+    button.connect_clicked(move |button| {
+        desktop_app::launch(button, entry, &tr("Could not open the Bluetooth settings"));
+    });
+}
 
-    /// Put the parts in the row: the head with the profile, then the codec
-    /// or the link under it.
-    fn assemble(&self) {
-        let titles = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .valign(gtk::Align::Center)
-            .hexpand(true)
-            .build();
-        titles.append(&self.title);
-        titles.append(&self.subtitle);
-        let head = gtk::Box::builder().spacing(12).build();
-        head.append(&self.tile);
-        head.append(&titles);
-        head.append(&self.profile);
-        self.codec_line.append(
-            &gtk::Label::builder()
-                .label(tr("Codec"))
-                .css_classes(["caption-heading"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
+/// "Conectar um fone Bluetooth…", the last card of the grid.
+fn connect_card(entry: &'static str) -> gtk::Button {
+    let title = text(&["heading"]);
+    title.set_text(&tr("Connect Bluetooth headphones…"));
+    title.set_justify(gtk::Justification::Center);
+    title.set_xalign(0.5);
+    let about = text(&["caption", "dim-label"]);
+    about.set_text(&tr("Opens the system's Bluetooth"));
+    about.set_justify(gtk::Justification::Center);
+    about.set_xalign(0.5);
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+    content.append(
+        &gtk::Image::builder()
+            .icon_name("bluetooth-symbolic")
+            .halign(gtk::Align::Center)
+            .css_classes(["icon-tile", "small"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    content.append(&title);
+    content.append(&about);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(gtk::Align::Start)
+        .css_classes(["flat", "connect-card"])
+        .build();
+    button.update_property(&[
+        gtk::accessible::Property::Label(&title.text()),
+        gtk::accessible::Property::Description(&about.text()),
+    ]);
+    open_bluetooth(&button, entry);
+    button
+}
+
+/// The button of the empty card that opens the Bluetooth settings.
+fn connect_button(entry: &'static str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(
+            &adw::ButtonContent::builder()
+                .icon_name("bluetooth-symbolic")
+                .label(tr("Connect Bluetooth headphones…"))
                 .build(),
-        );
-        self.codec_line.append(&self.codec);
-        self.line.append(&self.codec_line);
-        self.line.append(&self.link);
-        let body = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["card-row"])
-            .build();
-        body.append(&head);
-        body.append(&self.line);
-        self.row.set_child(Some(&body));
-    }
+        )
+        .halign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    open_bluetooth(&button, entry);
+    button
+}
 
-    fn connect(self: &Rc<Self>, page: &Rc<Cards>) {
-        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
-        self.profile.connect_selected_notify(move |dropdown| {
-            let Some(card) = weak.upgrade() else {
-                return;
-            };
-            if card.updating.get() {
-                return;
-            }
-            let index = card
-                .profile_indices
-                .borrow()
-                .get(dropdown.selected() as usize)
-                .copied();
-            if let (Some(profile), Some(audio)) = (index, audio.upgrade()) {
-                audio.send(AudioCommand::ChooseProfile {
-                    card: card.id.get(),
-                    profile,
-                });
-            }
-        });
-        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
-        self.codec.connect_selected_notify(move |dropdown| {
-            let Some(card) = weak.upgrade() else {
-                return;
-            };
-            if card.updating.get() {
-                return;
-            }
-            let id = card
-                .codec_ids
-                .borrow()
-                .get(dropdown.selected() as usize)
-                .copied();
-            if let (Some(codec), Some(audio)) = (id, audio.upgrade()) {
-                audio.send(AudioCommand::SetBluetoothCodec {
-                    card: card.id.get(),
-                    codec,
-                });
-            }
-        });
-        let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
-        self.link.connect_clicked(move |_| {
-            if let (Some(card), Some(page)) = (weak.upgrade(), page_weak.upgrade()) {
-                (page.open_output)(card.id.get());
-            }
-        });
-    }
-
-    fn show(&self, graph: &Graph, card: &bigsound_audio::Device) {
-        self.updating.set(true);
-        self.id.set(card.id);
-        let naming = card_naming(graph, card);
-        self.title.set_text(&naming.name);
-        self.subtitle.set_text(&naming.detail);
-        self.subtitle.set_visible(!naming.detail.is_empty());
-        self.row
-            .update_property(&[gtk::accessible::Property::Label(&naming.name)]);
-        self.tile.set_from_gicon(&icon(naming.icons));
-        self.show_profiles(graph, card, &naming.name);
-        let codecs = self.show_codecs(graph, card, &naming.name);
-        // The way to a screen's formats and speaker test, while it has an output.
-        let screen = over_a_screen(graph, card.id)
-            && graph
-                .nodes()
-                .any(|node| node.device_id == Some(card.id) && node.kind == NodeKind::Sink);
-        self.link.set_visible(screen);
-        self.line.set_visible(codecs || screen);
-        self.updating.set(false);
-    }
-
-    /// The profiles of `card`, named `name`, the active one chosen.
-    fn show_profiles(&self, graph: &Graph, card: &bigsound_audio::Device, name: &str) {
-        let mut profiles: Vec<_> = graph.profiles_of(card.id).collect();
-        profiles.sort_by_key(|profile| profile.index);
-        let mut texts = Vec::new();
-        let mut choices = Vec::new();
-        for profile in &profiles {
-            let (usage, technical) = profile_naming(card, profile);
-            let available = profile.available.worth_offering();
-            texts.push(if available {
-                usage
-            } else {
-                tr("{profile} (unavailable)").replace("{profile}", &usage)
-            });
-            choices.push(Choice {
-                available,
-                detail: technical,
-            });
-        }
-        let indices: Vec<i32> = profiles.iter().map(|profile| profile.index).collect();
-        // The details first: replacing the strings rebinds an open list.
-        self.profile_choices.replace(choices);
-        replace_strings(&self.profiles, &texts);
-        self.profile_indices.replace(indices.clone());
-        if let Some(position) = graph
-            .active_profile(card.id)
-            .and_then(|active| indices.iter().position(|index| *index == active))
-        {
-            self.profile.set_selected(position as u32);
-        }
-        self.profile.set_visible(!profiles.is_empty());
-        name_dropdown(
-            &self.profile,
-            &tr("Profile of {card}").replace("{card}", name),
-        );
-    }
-
-    /// The Bluetooth codecs of `card`, named `name`, the one in use chosen;
-    /// whether there is a choice to show.
-    fn show_codecs(&self, graph: &Graph, card: &bigsound_audio::Device, name: &str) -> bool {
-        let codecs = graph.bluetooth_codecs(card.id);
-        let names: Vec<String> = codecs
-            .iter()
-            .map(|codec| codec.description.clone())
-            .collect();
-        replace_strings(&self.codecs, &names);
-        self.codec_ids
-            .replace(codecs.iter().map(|codec| codec.id).collect());
-        if let Some(position) = graph
-            .bluetooth_codec(card.id)
-            .and_then(|used| codecs.iter().position(|codec| codec.id == used))
-        {
-            self.codec.set_selected(position as u32);
-        }
-        name_dropdown(&self.codec, &tr("Codec of {card}").replace("{card}", name));
-        let choice = codecs.len() > 1;
-        self.codec_line.set_visible(choice);
-        choice
-    }
+/// "Todas as saídas em mono", in a list of its own under the cards.
+fn mono_row() -> (gtk::ListBox, adw::SwitchRow) {
+    let mono = adw::SwitchRow::builder()
+        .title(tr("All outputs in mono"))
+        .subtitle(tr(
+            "Both sides play the same sound; useful for whoever hears with one ear only",
+        ))
+        .build();
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    list.append(&mono);
+    (list, mono)
 }
 
 pub struct Cards {
-    pub page: adw::PreferencesPage,
-    list: gtk::ListBox,
-    placeholder: gtk::Label,
+    pub page: gtk::ScrolledWindow,
+    grid: gtk::Grid,
     cards: RefCell<Vec<Rc<Card>>>,
-    everything: adw::PreferencesGroup,
+    /// "Conectar um fone Bluetooth…"; none without a program that opens the
+    /// desktop's Bluetooth settings.
+    connect: Option<gtk::Button>,
+    /// How many columns the grid has: two, or one in a narrow window.
+    columns: Cell<i32>,
+    /// The card shown while there is no sound card, and its Bluetooth
+    /// button.
+    empty: gtk::Box,
+    empty_title: gtk::Label,
+    empty_about: gtk::Label,
+    empty_connect: Option<gtk::Button>,
+    mono_list: gtk::ListBox,
     mono: adw::SwitchRow,
-    bluetooth_microphone: adw::SwitchRow,
     audio: Weak<Audio>,
     updating: Cell<bool>,
     /// Open the further settings of a card's output in Saídas de som.
@@ -267,90 +137,125 @@ pub struct Cards {
 
 impl Cards {
     pub fn new(audio: &Rc<Audio>, open_output: impl Fn(GlobalId) + 'static) -> Rc<Self> {
-        let page = adw::PreferencesPage::new();
-        let group = adw::PreferencesGroup::builder().title(tr("Cards")).build();
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list", "cards"])
+        let grid = gtk::Grid::builder()
+            .column_homogeneous(true)
+            .column_spacing(12)
+            .row_spacing(12)
             .build();
-        list.update_property(&[gtk::accessible::Property::Description(&tr(
-            "The profile decides which outputs and inputs each card offers",
-        ))]);
-        let placeholder = gtk::Label::builder()
-            .wrap(true)
-            .css_classes(["dim-label", "placeholder"])
-            .build();
-        list.set_placeholder(Some(&placeholder));
-        group.add(&list);
-        page.add(&group);
-
+        let settings = bluetooth_settings();
+        let (empty, empty_title, empty_about) = empty_card("audio-card-symbolic");
+        let empty_connect = settings.map(connect_button);
+        if let Some(button) = &empty_connect {
+            empty.append(button);
+        }
+        let (mono_list, mono) = mono_row();
+        let page = scrolled_column(&[
+            grid.upcast_ref(),
+            empty.upcast_ref(),
+            mono_list.upcast_ref(),
+        ]);
         let cards = Rc::new(Cards {
             page,
-            list,
-            placeholder,
+            grid,
             cards: RefCell::default(),
-            everything: adw::PreferencesGroup::builder()
-                .title(tr("All devices"))
-                .build(),
-            mono: adw::SwitchRow::builder()
-                .title(tr("All outputs in mono"))
-                .subtitle(tr(
-                    "Both sides play the same sound; useful for whoever hears with one ear only",
-                ))
-                .build(),
-            bluetooth_microphone: adw::SwitchRow::builder()
-                .title(tr("Turn on the Bluetooth microphone by itself"))
-                .subtitle(tr("Sound quality drops while it records"))
-                .tooltip_text(tr(
-                    "When a program records, the headphones switch to the call profile",
-                ))
-                .build(),
+            connect: settings.map(connect_card),
+            columns: Cell::new(2),
+            empty,
+            empty_title,
+            empty_about,
+            empty_connect,
+            mono_list,
+            mono,
             audio: Rc::downgrade(audio),
             updating: Cell::new(false),
             open_output: Box::new(open_output),
         });
-        cards.everything.add(&cards.mono);
-        cards.everything.add(&cards.bluetooth_microphone);
-        cards.page.add(&cards.everything);
-        cards.connect_settings();
+        let weak = Rc::downgrade(&cards);
+        cards.mono.connect_active_notify(move |row| {
+            if let Some(cards) = weak.upgrade() {
+                if !cards.updating.get() {
+                    cards.write_setting(MONO, row.is_active());
+                }
+            }
+        });
         cards.show(audio.graph().as_ref());
         cards
     }
 
-    /// The switches of All devices write their WirePlumber settings.
-    fn connect_settings(self: &Rc<Self>) {
-        for (row, key) in [
-            (&self.mono, MONO),
-            (&self.bluetooth_microphone, BLUETOOTH_MICROPHONE),
-        ] {
-            let weak = Rc::downgrade(self);
-            row.connect_active_notify(move |row| {
-                let Some(cards) = weak.upgrade() else {
-                    return;
-                };
-                if let (false, Some(audio)) = (cards.updating.get(), cards.audio.upgrade()) {
-                    audio.send(AudioCommand::SetSetting {
-                        key: key.to_owned(),
-                        value: row.is_active(),
-                    });
-                }
+    /// Write WirePlumber's setting `key`.
+    fn write_setting(&self, key: &str, value: bool) {
+        if let Some(audio) = self.audio.upgrade() {
+            audio.send(AudioCommand::SetSetting {
+                key: key.to_owned(),
+                value,
             });
         }
     }
 
-    pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
-        let Some(graph) = graph else {
-            self.placeholder.set_text(&tr(
-                "The sound server is not answering. BigSound tries again on its own.",
-            ));
-            for card in self.cards.borrow_mut().drain(..) {
-                self.list.remove(&card.row);
+    /// The cards side by side in two columns, or one under the other when
+    /// `narrow`.
+    pub fn set_narrow(&self, narrow: bool) {
+        let columns = if narrow { 1 } else { 2 };
+        if self.columns.replace(columns) != columns {
+            self.place();
+        }
+    }
+
+    /// Put the cards in the grid, "Conectar um fone Bluetooth…" last, each
+    /// in a cell as tall as its row: Tab orders the grid's children by
+    /// their middles, which cards of different heights would take out of
+    /// the reading order.
+    fn place(&self) {
+        while let Some(cell) = self.grid.first_child() {
+            if let Some(cell) = cell.downcast_ref::<adw::Bin>() {
+                cell.set_child(gtk::Widget::NONE);
             }
-            self.everything.set_visible(false);
-            return;
+            self.grid.remove(&cell);
+        }
+        let cards = self.cards.borrow();
+        let placed = cards
+            .iter()
+            .map(|card| card.root.upcast_ref::<gtk::Widget>())
+            .chain(self.connect.iter().map(|button| button.upcast_ref()));
+        let columns = self.columns.get();
+        let (mut column, mut row) = (0, 0);
+        for widget in placed {
+            let cell = adw::Bin::builder().child(widget).build();
+            self.grid.attach(&cell, column, row, 1, 1);
+            column += 1;
+            if column == columns {
+                (column, row) = (0, row + 1);
+            }
+        }
+    }
+
+    /// Show the empty card in place of the grid: without a `graph` the
+    /// sound service stopped, with one there is no sound card.
+    fn show_empty(&self, heard: bool) {
+        let (title, about) = if heard {
+            (
+                tr("No sound device"),
+                tr("The computer found no sound card, speaker or headphones. Connect speakers, headphones or Bluetooth headphones."),
+            )
+        } else {
+            (
+                tr("The sound service stopped"),
+                tr("The sound server is not answering. BigSound tries again on its own."),
+            )
         };
-        self.placeholder.set_text(&tr("No sound card"));
-        let mut found: Vec<&bigsound_audio::Device> = graph.cards().collect();
+        if self.empty_title.text() != title {
+            self.empty_title.set_text(&title);
+            self.empty_about.set_text(&about);
+        }
+        if let Some(button) = &self.empty_connect {
+            button.set_visible(heard);
+        }
+    }
+
+    pub fn show(self: &Rc<Self>, graph: Option<&Graph>) {
+        let mut found: Vec<&bigsound_audio::Device> = graph
+            .map(|graph| graph.cards().collect())
+            .unwrap_or_default();
         found.sort_by_key(|card| card.id);
         let ids: Vec<GlobalId> = found.iter().map(|card| card.id).collect();
         let shown: Vec<GlobalId> = self
@@ -361,44 +266,49 @@ impl Cards {
             .collect();
         if shown != ids {
             let mut old: Vec<Rc<Card>> = self.cards.borrow_mut().drain(..).collect();
-            for card in &old {
-                self.list.remove(&card.row);
-            }
             for id in &ids {
                 let card = match old.iter().position(|card| card.id.get() == *id) {
                     Some(index) => old.remove(index),
                     None => Card::new(self),
                 };
-                self.list.append(&card.row);
                 self.cards.borrow_mut().push(card);
             }
+            self.place();
         }
+        self.grid.set_visible(!found.is_empty());
+        self.empty.set_visible(found.is_empty());
+        self.show_empty(graph.is_some());
+        let Some(graph) = graph else {
+            self.mono_list.set_visible(false);
+            return;
+        };
+        let headsets = found
+            .iter()
+            .filter(|card| has_microphone(graph, card))
+            .count();
         for (card, device) in self.cards.borrow().iter().zip(&found) {
-            card.show(graph, device);
+            card.show(graph, device, headsets);
         }
-
         self.updating.set(true);
-        for (row, key) in [
-            (&self.mono, MONO),
-            (&self.bluetooth_microphone, BLUETOOTH_MICROPHONE),
-        ] {
-            let setting = graph.setting(key);
-            row.set_visible(setting.is_some());
-            if let Some(on) = setting {
-                if row.is_active() != on {
-                    row.set_active(on);
-                }
-            }
+        let mono = graph.setting(MONO);
+        self.mono_list.set_visible(mono.is_some());
+        if let Some(on) = mono.filter(|on| self.mono.is_active() != *on) {
+            self.mono.set_active(on);
         }
-        self.everything
-            .set_visible(self.mono.get_visible() || self.bluetooth_microphone.get_visible());
         self.updating.set(false);
     }
 
-    /// "4 placas", for the sidebar.
+    /// "3 conectados", for the sidebar.
     pub fn summary(graph: &Graph) -> String {
         let count = graph.cards().count();
-        gettextrs::ngettext("{count} card", "{count} cards", count as u32)
-            .replace("{count}", &count.to_string())
+        if count == 0 {
+            return tr("None connected");
+        }
+        gettextrs::ngettext(
+            "{count} connected",
+            "{count} connected",
+            u32::try_from(count).unwrap_or(u32::MAX),
+        )
+        .replace("{count}", &count.to_string())
     }
 }

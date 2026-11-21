@@ -11,7 +11,7 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 | Ouvir | onde o som toca e o volume, ou em quantos lugares | Notebook · 72%, 2 lugares |
 | Falar | o microfone em uso e o volume | Mic. interno · 100% |
 | Programas | quantos programas tocam, usam o microfone e gravam o som | 2 tocando · 1 usando o microfone |
-| Placas de som | quantas placas de som existem | 3 placas |
+| Dispositivos | quantas placas de som e fones Bluetooth estão conectados | 3 conectados |
 
 Acima delas fica **Início**, que diz como está o som. Enquanto um plugin
 falhou, na saída ou num microfone, o item de Ouvir mostra um ícone de erro
@@ -83,7 +83,7 @@ distorcer.** Abaixe aqui e aumente no receiver ou na caixa de som."
 
 Depois vêm o volume da saída em uso, com o botão de mudo, e **Testar o
 som**, que "Toca um som curto, em volume moderado" e pergunta **Você ouviu
-o som?** (veja [Saídas de som](#saídas-de-som-microfones-e-placas-de-som)).
+o som?** (veja [Saídas de som](#saídas-de-som-e-microfones)).
 Num Bluetooth, uma linha diz: "Bluetooth: o volume máximo é limitado e o
 som chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo."
 
@@ -93,7 +93,7 @@ já lê do servidor de som:
 
 | O cartão diz | Quando | O botão |
 |---|---|---|
-| Nenhum dispositivo de som encontrado | não há placa de som nem Bluetooth que toque, e nenhuma placa daria som em outro perfil | **Ver placas de som** abre Placas de som |
+| Nenhum dispositivo de som encontrado | não há placa de som nem Bluetooth que toque, e nenhuma placa daria som em outro perfil | **Ver os dispositivos** abre Dispositivos |
 | Sem som: a placa de som … está desligada / agora só grava | não há saída, e o perfil da placa é o motivo | **Conferir a placa de som** leva ao botão que resolve em Placas a conferir |
 | Sem som: nada está conectado onde … toca | a placa diz que nada está ligado para o perfil da saída em uso, como um HDMI sem tela | **Conferir a placa de som** |
 | Sem som: … está no mudo | a saída em uso está no mudo | **Tirar do mudo** |
@@ -178,7 +178,7 @@ modelo.
 o nome e o modelo; o em uso tem a marca. Escolher um passa a gravar dele.
 Com dois microfones ou mais, a lista termina em **Usar vários microfones
 juntos…**, que abre **Microfones**, onde cada um tem o seu volume e os
-seus ajustes (veja [Microfones](#saídas-de-som-microfones-e-placas-de-som)).
+seus ajustes (veja [Microfones](#saídas-de-som-e-microfones)).
 O mesmo Trocar fica no cartão Falar do Início.
 
 Embaixo do nome fica o medidor, com a palavra à direita: "Bom nível",
@@ -355,7 +355,7 @@ o player diz:
 Sem player, o cartão mostra ao lado do nome o título que o próprio programa
 dá ao som, quando ele dá um.
 
-## Saídas de som, Microfones e Placas de som
+## Saídas de som e Microfones
 
 Estas páginas fazem o que o pavucontrol faz. Todo volume é a mesma faixa:
 nome e detalhe do aparelho, "Em uso", as ferramentas e, embaixo, o mudo, a
@@ -469,26 +469,61 @@ Microfones, quando
 o perfil de uma placa é o motivo de ela não dar som ali, ou de dar som pior
 do que poderia; com a lista vazia também. Cada linha diz a placa e a causa,
 e **Ligar** ou **Usar** troca a placa para o perfil que resolve. A troca
-vale na hora e pode ser desfeita em Placas de som; a linha some quando o
-PipeWire mostra o perfil novo. As causas e a escolha do perfil estão em
-[Diagnóstico](diagnostico.md#sem-som-numa-saída-ou-entrada).
-
-**Placas de som** tem o perfil de cada placa, o codec do Bluetooth, o
-caminho para os formatos e o teste das caixas de uma TV. Os perfis mais
-comuns aparecem pelo uso, com o nome técnico embaixo na lista: num
-Bluetooth, **Música (melhor som, sem microfone)** e **Conversa (com
-microfone, som mais simples)**; numa placa interna, **Alto-falantes e
-microfone**; em qualquer placa, **Desligada (sem som)**. Duas configurações
-do WirePlumber valem para todos os dispositivos:
-
-- **Todas as saídas em mono** (`node.features.audio.mono`): os dois lados
-  tocam o mesmo som, útil para quem ouve de um ouvido só.
-- **Ligar o microfone do Bluetooth sozinho**
-  (`bluetooth.autoswitch-to-headset-profile`).
+vale na hora e pode ser desfeita em [Dispositivos](#dispositivos); a linha
+some quando o PipeWire mostra o perfil novo. As causas e a escolha do
+perfil estão em [Diagnóstico](diagnostico.md#sem-som-numa-saída-ou-entrada).
 
 O nível do som só é medido nas faixas da página à vista, numa saída que
 toca ou numa entrada que algum programa grava. Com a janela escondida ou
 minimizada, ou em outra página, nada é medido.
+
+## Dispositivos
+
+![Página Dispositivos: os cartões de Fone Bluetooth com o codec e a chave do microfone, Áudio interno, TV ou monitor e Conectar um fone Bluetooth, e Todas as saídas em mono](../../assets/screenshots/devices-light.png)
+
+Dispositivos mostra um cartão para cada placa de som e cada fone ou caixa
+Bluetooth, em duas colunas, ou numa só com a janela abaixo de 840 px. O
+item da barra lateral conta os cartões: "3 conectados", "1 conectado" ou
+"Nenhum conectado".
+
+Cada cartão tem o ícone, o nome e, embaixo, o modelo: o chip de uma placa
+interna ("Realtek ALC257"), o nome de um Bluetooth ("WH-1000XM4") ou, numa
+saída de vídeo, a tela e o conector ("AVR-X1700H · HDMI / DisplayPort").
+**Modo · Perfil da placa** é o perfil que decide quais saídas e entradas a
+placa oferece. Os modos mais comuns aparecem pelo uso, com o nome técnico
+embaixo na lista: num Bluetooth, **Só para ouvir** e **Ouvir e falar**;
+numa placa interna, **Alto-falantes e microfone**; em qualquer placa,
+**Desligada (sem som)**. Um modo que a placa não pode usar agora aparece
+apagado na lista, com "(indisponível)", e não pode ser escolhido.
+
+- Num Bluetooth, uma linha embaixo do modo diz o que ele custa: "Melhor
+  som, sem microfone" em Só para ouvir, e "A música perde qualidade
+  enquanto o microfone dele grava" em Ouvir e falar.
+- Se o modo em uso ficou indisponível, o cartão avisa: "Este modo não está
+  disponível agora. Ligue a TV ou o receiver e confira o cabo HDMI." Num
+  Bluetooth o aviso manda conectar o fone de novo, e nas outras placas
+  conferir o cabo; nos dois casos, ou escolher outro modo.
+- Numa TV ou monitor com saída, **Formatos do dispositivo e teste das
+  caixas, em Saídas de som** abre Mais ajustes daquela saída.
+- Num Bluetooth, **Codec do Bluetooth** escolhe entre os codecs que o fone
+  aceita no modo em uso, e **Ligar o microfone do fone sozinho**
+  (`bluetooth.autoswitch-to-headset-profile`, do WirePlumber) passa o fone
+  para Ouvir e falar "Quando um programa pedir". A chave é uma só: com
+  mais de um fone Bluetooth, cada cartão a mostra e a linha diz "em todos
+  os fones Bluetooth". Sem um fone Bluetooth com microfone conectado, ela
+  não aparece.
+
+O último cartão, **Conectar um fone Bluetooth…**, "Abre o Bluetooth do
+sistema": o módulo Bluetooth do Plasma, o Blueman ou o painel do GNOME, o
+primeiro que estiver instalado. Sem nenhum deles, o cartão não aparece.
+
+Sem placa de som e sem Bluetooth, a página mostra **Nenhum dispositivo de
+som**, "O computador não encontrou placa de som, caixa nem fone. Conecte
+caixas, fones ou um fone Bluetooth.", com o mesmo botão do Bluetooth.
+
+Embaixo dos cartões, **Todas as saídas em mono**
+(`node.features.audio.mono`, do WirePlumber) faz os dois lados tocarem o
+mesmo som, útil para quem ouve de um ouvido só.
 
 ## Os filtros do microfone
 

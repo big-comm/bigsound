@@ -15,6 +15,7 @@ import json
 import math
 import os
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -50,6 +51,10 @@ TONE = 'alsa_input.fake_tone'
 
 
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
+# The desktop entry of Plasma's Bluetooth settings, which the session installs as a
+# launcher that leaves this file.
+BLUETOOTH_SETTINGS = 'kcm_bluetooth.desktop'
+BLUETOOTH_OPENED = 'bluetooth-opened'
 
 
 def write_cover(path):
@@ -66,7 +71,7 @@ def write_cover(path):
 
 
 def mixer_pages(run, view, shot):
-    """Saída, Entrada and Placas de som: each action the person takes, and
+    """Saída, Entrada and Dispositivos: each action the person takes, and
     what it did to the private graph."""
     def objects():
         return json.loads(run(['pw-dump']))
@@ -133,14 +138,14 @@ def mixer_pages(run, view, shot):
     captures.append(shot('output-more'))
     press('Mais ajustes de TV ou monitor', 'toggle button')
 
-    # Another program puts the receiver in 5.1; its link in Placas de som
+    # Another program puts the receiver in 5.1; its link in Dispositivos
     # opens Mais ajustes and the six channels, and each channel plays a tone.
     tv_card = card(tv)['id']
     run(['pw-cli', 'set-param', str(tv_card), 'Profile', '{ index: 2 }'])
     wait_for(lambda: any(o['type'].endswith('Node') and o['info']['props'].get('node.name') == HDMI_SURROUND
                          for o in objects()), '5.1 output')
     view('cards-view')
-    wait_for(lambda: accessible('Perfil de TV ou monitor: Surround 5.1 digital (HDMI)', 'combo box'), '5.1 profile shown')
+    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 digital (HDMI)', 'combo box'), '5.1 mode shown')
     captures.append(shot('cards'))
     press('Formatos do dispositivo e teste das caixas, em Saídas de som', 'button')
     wait_for(lambda: accessible('Volume de cada caixa de TV ou monitor', 'switch').get_state_set()
@@ -265,7 +270,7 @@ def no_sound_fix(run, view, shot):
 
 
 def settings_and_input(run, view, shot):
-    """Placas de som' settings for every device, written to WirePlumber's
+    """Dispositivos' settings of WirePlumber, written to WirePlumber's
     own, and Microfones."""
     def setting(key):
         for o in json.loads(run(['pw-dump'])):
@@ -277,12 +282,12 @@ def settings_and_input(run, view, shot):
 
     view('cards-view')
     assert accessible('Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só', 'label')
-    # Profiles named by what they are for; the technical name stays in the list.
-    for profile in ('Perfil de Áudio interno: Alto-falantes e microfone',
-                    'Perfil de Fone Bluetooth: Música (melhor som, sem microfone)'):
+    # Modes named by what they are for; the technical name stays in the list.
+    for profile in ('Modo de Áudio interno: Alto-falantes e microfone',
+                    'Modo de Fone Bluetooth: Só para ouvir'):
         wait_for(lambda profile=profile: accessible(profile, 'combo box'), profile)
     for key, name in [('node.features.audio.mono', 'Todas as saídas em mono'),
-                      ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do Bluetooth sozinho')]:
+                      ('bluetooth.autoswitch-to-headset-profile', 'Ligar o microfone do fone sozinho')]:
         before = setting(key)
         press(name, 'switch')
         wait_for(lambda key=key, before=before: setting(key) is (not before), name)
@@ -301,6 +306,166 @@ def settings_and_input(run, view, shot):
     wait_for(lambda: accessible('Alto-falantes · sem os ajustes do BigSound', 'label'),
              'the speakers recorded without the adjustments')
     return [shot('input')]
+
+
+def devices_tab_order():
+    """From the mode of the first card, Tab reaches every control of
+    Dispositivos: the cards in reading order, though their heights differ,
+    a card's mode before what is under it, Conectar um fone Bluetooth…
+    after the cards and Todas as saídas em mono last."""
+    def top_left(node):
+        box = node.get_extents(Atspi.CoordType.WINDOW)
+        return box.y, box.x
+
+    modes = [node for node in accessibles(None, 'toggle button') if node.get_name().startswith('Modo de ')]
+    reading = [node.get_name() for node in sorted(modes, key=top_left)]
+    first = reading[0]
+    with eis_input().Keyboard() as keys:
+        # A list closed with Escape leaves the focus on its button.
+        press(first, 'toggle button')
+        wait_for(lambda: accessible('Desligada (sem som)', 'list item'), 'the list of modes')
+        keys.press('Escape')
+        wait_for(lambda: accessible('Desligada (sem som)', 'list item') is None, 'the list closed')
+        reached = [first] + [name for _, name in focused_controls(keys, 7)]
+    print(f'ok - Tab reached on Dispositivos: {reached}', flush=True)
+
+    def place(control):
+        found = [index for index, name in enumerate(reached) if name.startswith(control)]
+        assert found, (control, reached)
+        return found[0]
+
+    assert [name for name in reached if name.startswith('Modo de ')] == reading, (reading, reached)
+    assert (place('Modo de Fone Bluetooth') < place('Codec de Fone Bluetooth')
+            < place('Ligar o microfone do fone sozinho')), reached
+    assert place('Modo de TV ou monitor') < place('Formatos do dispositivo e teste das caixas'), reached
+    last = max(place('Modo de Áudio interno'), place('Ligar o microfone do fone sozinho'),
+               place('Formatos do dispositivo e teste das caixas'))
+    assert last < place('Conectar um fone Bluetooth…') < place('Todas as saídas em mono'), reached
+
+
+def devices_page(gui):
+    """Dispositivos: a card per sound card, counted in the sidebar, each
+    named with its model. The headphones' modes read by what they are for
+    and what they cost, and one chosen from the list changes the card's
+    profile (oracle: pw-dump). The receiver's 5.1, which fake-card's SIGUSR1
+    makes unavailable, warns inside its card while it is the mode in use.
+    The last card starts the Bluetooth launcher `prepare` installed.
+    Returns the captures."""
+    run, session = gui.run, gui.session
+
+    def device(description):
+        return next(o for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Device')
+                    and o['info']['props'].get('device.description') == description)
+
+    def profile(description):
+        return device(description)['info']['params']['Profile'][0]['index']
+
+    def choose(shown, mode):
+        """Open the headphones' list of modes, which shows `shown`, and
+        pick `mode` with the pointer: the action a list item offers a
+        screen reader chooses nothing."""
+        press(f'Modo de Fone Bluetooth: {shown}', 'toggle button')
+        item = wait_for(lambda: accessible(mode, 'list item'), mode)
+        time.sleep(.5)
+        click(item)
+
+    gui.view('cards-view')
+    assert accessible('Dispositivos', 'list item').get_description() == '3 conectados'
+    for name, model in [('Áudio interno', 'Realtek ALC257'), ('Fone Bluetooth', 'WH-1000XM4'),
+                        ('TV ou monitor', 'AVR-X1700H · HDMI / DisplayPort')]:
+        wait_for(lambda name=name, model=model: accessible(name, 'grouping').get_description() == model, name)
+    assert all(accessible(caption, 'label') for caption in ('Modo · Perfil da placa', 'Codec do Bluetooth'))
+
+    headphones = 'WH-1000XM4'
+    wait_for(lambda: profile(headphones) == 1 and accessible('Melhor som, sem microfone', 'label'),
+             'what Só para ouvir gives')
+    choose('Só para ouvir', 'Ouvir e falar')
+    wait_for(lambda: profile(headphones) == 2, 'Ouvir e falar chosen from the list')
+    wait_for(lambda: accessible('Modo de Fone Bluetooth: Ouvir e falar', 'combo box')
+             and accessible('A música perde qualidade enquanto o microfone dele grava', 'label'),
+             'what Ouvir e falar costs')
+    assert accessible('Melhor som, sem microfone', 'label') is None, 'the line of the other mode'
+    captures = [gui.shot('devices-speaking')]
+    choose('Ouvir e falar', 'Só para ouvir')
+    wait_for(lambda: profile(headphones) == 1 and accessible('Modo de Fone Bluetooth: Só para ouvir', 'combo box'),
+             'Só para ouvir chosen from the list')
+    # One Bluetooth card: the switch's line names no other.
+    assert accessible('Quando um programa pedir. A música perde qualidade enquanto ele grava', 'label')
+    devices_tab_order()
+
+    tv = 'TU116 High Definition Audio Controller'
+    before = profile(tv)
+    receiver = next(child for child in session.children if child.args[1:] == ['hdmi'] and child.poll() is None)
+    warning = 'Este modo não está disponível agora. Ligue a TV ou o receiver e confira o cabo HDMI.'
+    assert accessible(warning, 'label') is None, 'the warning over a mode the card can use'
+
+    def settled():
+        """The receiver's profile at rest: WirePlumber may choose another
+        when the list of profiles changes."""
+        first = profile(tv)
+        time.sleep(1)
+        return profile(tv) == first
+
+    receiver.send_signal(signal.SIGUSR1)
+    wait_for(settled, 'the receiver\'s profile at rest with its 5.1 unavailable')
+    run(['pw-cli', 'set-param', str(device(tv)['id']), 'Profile', '{ index: 2 }'])
+    wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1 digital (HDMI) (indisponível)', 'combo box')
+             and accessible(warning, 'label'), 'the unavailable mode warned')
+    captures.append(gui.shot('devices-unavailable'))
+    receiver.send_signal(signal.SIGUSR1)
+    wait_for(lambda: accessible(warning, 'label') is None, 'the warning gone with the mode available again')
+    assert not any('(indisponível)' in node.get_name() for node in accessibles(None, 'combo box'))
+    wait_for(settled, 'the receiver\'s profile at rest with its 5.1 back')
+    run(['pw-cli', 'set-param', str(device(tv)['id']), 'Profile', f'{{ index: {before} }}'])
+    wait_for(lambda: profile(tv) == before and settled(), 'the receiver as it was')
+
+    connect = wait_for(lambda: accessible('Conectar um fone Bluetooth…', 'button'), 'the Bluetooth card')
+    assert connect.get_description() == 'Abre o Bluetooth do sistema', connect.get_description()
+    press('Conectar um fone Bluetooth…', 'button')
+    wait_for(lambda: (session.tmp / BLUETOOTH_OPENED).exists(), 'the Bluetooth settings started')
+    print('ok - Dispositivos: the modes of the headphones, the unavailable mode and the Bluetooth settings',
+          flush=True)
+    return captures
+
+
+def devices_empty(gui, work):
+    """No sound card left: "Nenhum conectado" in the sidebar and the card
+    "Nenhum dispositivo de som", with its Bluetooth button only where a
+    launcher is installed. The second window finds none: the session's own
+    is removed, and its system data directory is /usr/share without
+    `applications`."""
+    session = gui.session
+    for card in [child for child in session.children
+                 if child.args[0].endswith('fake-card') and child.poll() is None]:
+        card.terminate()
+        card.wait(timeout=5)
+
+    def window(env):
+        """A window on Dispositivos; returns whether the empty card offers
+        Bluetooth, the window closed again."""
+        app = session.start([str(session.target / 'bigsound-app')], 'app-empty', env)
+        wait_for(lambda: gui.run(['gapplication', 'action', APP_ID, 'cards-view']) == ''
+                 and accessible('Nenhum dispositivo de som', 'label'), 'the empty card')
+        assert accessible('Dispositivos', 'list item').get_description() == 'Nenhum conectado'
+        assert accessible('O computador não encontrou placa de som, caixa nem fone. '
+                          'Conecte caixas, fones ou um fone Bluetooth.', 'label')
+        gui.shot('devices-empty' if env is None else 'devices-empty-no-bluetooth')
+        offered = accessible('Conectar um fone Bluetooth…', 'button') is not None
+        press('Fechar', 'button')
+        app.wait(timeout=30)
+        return offered
+
+    assert window(None), 'the Bluetooth button with a launcher installed'
+    (work / 'data/applications' / BLUETOOTH_SETTINGS).unlink()
+    shared = work / 'share'
+    shared.mkdir()
+    for entry in Path('/usr/share').iterdir():
+        if entry.name != 'applications':
+            (shared / entry.name).symlink_to(entry)
+    assert not window(dict(session.env, XDG_DATA_DIRS=str(shared))), 'the Bluetooth button without a launcher'
+    text = (work / 'app-empty.log').read_text(errors='replace')
+    assert not any(level in text for level in ('CRITICAL', 'ERROR', 'Gtk-WARNING', 'Adwaita-WARNING')), text[-1000:]
+    print('ok - no sound card: the empty card, with Bluetooth only where a launcher is installed', flush=True)
 
 
 def switched_on(name):
@@ -1523,7 +1688,7 @@ def rule_offered(gui):
         print('Rule journey not run: this watch did not end on a sleeping sound chip', flush=True)
         press('Voltar', 'button')
         return []
-    assert accessible('Manter este aparelho acordado', 'label'), 'the rule offered'
+    assert accessible('Manter este dispositivo acordado', 'label'), 'the rule offered'
     press('Experimentar', 'button')
     wait_for(lambda: accessible('Reiniciar o WirePlumber?', 'label'), 'the question first')
     assert not rule.exists(), 'written before the answer'
@@ -1671,7 +1836,8 @@ class Gui:
 
 def prepare(source, target, work, theme):
     """The private session for the app: audio, XDG directories, BigSound's
-    profiles, its catalog and its icons. Its
+    profiles, its catalog and its icons, and a launcher under the desktop
+    entry of Plasma's Bluetooth settings. Its
     file dialogs open in `work/Downloads`."""
     for d in ('config', 'data', 'cache', 'state', 'Downloads'):
         (work / d).mkdir(mode=0o700)
@@ -1693,6 +1859,10 @@ def prepare(source, target, work, theme):
     profiles.mkdir(parents=True)
     for f in (source / 'crates/core/data/profiles').glob('*.json'):
         shutil.copyfile(f, profiles / f.name)
+    launcher = work / 'data/applications' / BLUETOOTH_SETTINGS
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    launcher.write_text('[Desktop Entry]\nType=Application\nName=Bluetooth\nNoDisplay=true\n'
+                        f'Exec=touch {work / BLUETOOTH_OPENED}\n', encoding='utf-8')
     catalog = work / 'data/locale/pt_BR/LC_MESSAGES/bigsound.mo'
     catalog.parent.mkdir(parents=True)
     subprocess.run(['msgfmt', '--check', '-o', str(catalog), str(source / 'crates/gtk-app/po/pt_BR.po')], check=True)
@@ -2012,11 +2182,11 @@ def listen_pages(gui):
     view('listen-view')
     # Each sidebar row is named after its page, with the page's state as
     # its description, for Tab into the sidebar.
-    for page in ('Início', 'Ouvir', 'Falar', 'Programas', 'Placas de som'):
+    for page in ('Início', 'Ouvir', 'Falar', 'Programas', 'Dispositivos'):
         assert accessible(page, 'list item'), page
-    for page in ('Qualidade do som', 'Saída', 'Entrada'):
+    for page in ('Qualidade do som', 'Saída', 'Entrada', 'Placas de som'):
         assert accessible(page, 'list item') is None, page
-    wait_for(lambda: accessible('Placas de som', 'list item').get_description() == '3 placas', 'the cards row described')
+    wait_for(lambda: accessible('Dispositivos', 'list item').get_description() == '3 conectados', 'the cards counted')
     wait_for(lambda: accessible('Ouvir', 'list item').get_description().startswith('Alto-falantes · '),
              'the Ouvir row names the output in use')
     listen_card(gui)
@@ -2663,6 +2833,7 @@ def main(args):
             captures += sound_test(gui)
             captures += recording_question(gui)
             captures += settings_and_input(gui.run, gui.view, gui.shot)
+            captures += devices_page(gui)
             captures += microphone_chain(gui, work)
             captures += microphone_calibration(gui, work)
             captures += follow_my_voice(gui, work)
@@ -2682,6 +2853,7 @@ def main(args):
             captures += diagnostic_report(gui, app)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
+            devices_empty(gui, work)
         except Exception:
             for name in ['pipewire.log', 'wireplumber.log', 'pipewire-pulse.log', 'app.log', 'app-killed.log']:
                 file = work / name
