@@ -42,6 +42,7 @@ from gui_atspi import (
     wait_for,
 )
 from gui_help import help_dialogs
+from gui_service import service_states
 
 APP_ID = 'com.bigcommunity.BigSound'
 SINK = 'alsa_output.fake_internal.analog-stereo'
@@ -1701,6 +1702,15 @@ os.execv({str(target / 'biglinux-microphone-cli')!r}, [sys.argv[0], *sys.argv[1:
     return bin_dir / 'bigsound-app'
 
 
+def launch_window(gui, work):
+    """The window beside its stand-in, once its sidebar shows; returns it."""
+    app = gui.session.start([str(work / 'bin/bigsound-app')], 'app')
+    # Ready once the sidebar shows, with no page asked for: it opens on its own.
+    wait_for(lambda: accessible('Início', 'list item'), 'GTK window')
+    time.sleep(2)
+    return app
+
+
 def start_app(gui, source, work):
     """Audio with three fake sound cards and the window; returns the app."""
     session, run = gui.session, gui.run
@@ -1718,11 +1728,8 @@ def start_app(gui, source, work):
     wait_for(lambda: run(['pactl', 'set-default-source', SOURCE]) == '', 'default input')
     wait_for(lambda: 'listening' in session.metadata(), 'BigSound\'s WirePlumber script')
     gui.cli('profile', 'apply', 'BigSound')
-    app = session.start([str(app_beside_stand_in(session.target, work))], 'app')
-    # Ready once the sidebar shows, with no page asked for: it opens on its own.
-    wait_for(lambda: accessible('Início', 'list item'), 'GTK window')
-    time.sleep(2)
-    return app
+    app_beside_stand_in(session.target, work)
+    return launch_window(gui, work)
 
 
 def home_failure(gui):
@@ -2595,7 +2602,51 @@ def check_captures(gui, captures, app, work):
     print('GTK/Wayland capture and page/profile synchronization completed.', flush=True)
 
 
-def main(args):
+def every_journey(gui, app, work):
+    """The whole suite, from the window just opened; returns the captures
+    and the window, which a journey may open again."""
+    captures = home_page(gui, work)
+    captures += output_level(gui, work)
+    captures += listen_pages(gui)
+    captures += som_original(gui)
+    captures += no_sound_causes(gui)
+    captures += depth_controls(gui)
+    captures += window_changes(gui, work)
+    captures += refusal(gui, work)
+    captures += plugin_faults(gui)
+    fault_after_try_again(gui)
+    captures += sofa_in_window(gui, work)
+    captures += mixer_pages(gui.run, gui.view, gui.shot)
+    wheel_over_slider()
+    captures += no_sound_fix(gui.run, gui.view, gui.shot)
+    captures += sound_test(gui)
+    captures += recording_question(gui)
+    captures += settings_and_input(gui.run, gui.view, gui.shot)
+    captures += devices_page(gui)
+    captures += microphone_chain(gui, work)
+    captures += microphone_calibration(gui, work)
+    captures += follow_my_voice(gui, work)
+    captures += listen_back(gui)
+    captures += speak_page(gui, work)
+    captures += voice_gate(gui, work)
+    captures += dfn3_tunings(gui, work)
+    captures += level_words(gui)
+    captures += home_microphone(gui, work)
+    open_on_input(gui)
+    captures += programs_page(gui, work)
+    captures += voice_on_program(gui, work)
+    device_format(gui.run, gui.view)
+    captures += headphone_correction(gui, work)
+    captures += hearing_test(gui, work)
+    captures += play_together(gui, work)
+    captures += help_dialogs(gui, app)
+    service, app = service_states(gui, app, work, lambda: launch_window(gui, work))
+    return captures + service, app
+
+
+def main(args, journeys=None):
+    """Run `journeys(gui, app, work, launch)`, which returns the captures
+    and the window, or the whole suite, in the hidden session."""
     if not os.environ.get('WAYLAND_DISPLAY') or not os.environ.get('GUI_SESSION_RUNTIME'):
         raise SystemExit('Run inside a hidden Wayland session; see docs/VALIDATION.md, '
                          'Native high-resolution GUI captures')
@@ -2609,41 +2660,10 @@ def main(args):
         gui = Gui(session, capture, args.theme)
         try:
             app = start_app(gui, source, work)
-            captures = home_page(gui, work)
-            captures += output_level(gui, work)
-            captures += listen_pages(gui)
-            captures += som_original(gui)
-            captures += no_sound_causes(gui)
-            captures += depth_controls(gui)
-            captures += window_changes(gui, work)
-            captures += refusal(gui, work)
-            captures += plugin_faults(gui)
-            fault_after_try_again(gui)
-            captures += sofa_in_window(gui, work)
-            captures += mixer_pages(gui.run, gui.view, gui.shot)
-            wheel_over_slider()
-            captures += no_sound_fix(gui.run, gui.view, gui.shot)
-            captures += sound_test(gui)
-            captures += recording_question(gui)
-            captures += settings_and_input(gui.run, gui.view, gui.shot)
-            captures += devices_page(gui)
-            captures += microphone_chain(gui, work)
-            captures += microphone_calibration(gui, work)
-            captures += follow_my_voice(gui, work)
-            captures += listen_back(gui)
-            captures += speak_page(gui, work)
-            captures += voice_gate(gui, work)
-            captures += dfn3_tunings(gui, work)
-            captures += level_words(gui)
-            captures += home_microphone(gui, work)
-            open_on_input(gui)
-            captures += programs_page(gui, work)
-            captures += voice_on_program(gui, work)
-            device_format(gui.run, gui.view)
-            captures += headphone_correction(gui, work)
-            captures += hearing_test(gui, work)
-            captures += play_together(gui, work)
-            captures += help_dialogs(gui, app)
+            if journeys is not None:
+                captures, app = journeys(gui, app, work, lambda: launch_window(gui, work))
+                return check_captures(gui, captures, app, work)
+            captures, app = every_journey(gui, app, work)
             check_captures(gui, captures, app, work)
             voice_on_leaving(gui, work, app)
             devices_empty(gui, work)
@@ -2657,11 +2677,15 @@ def main(args):
             session.close()
 
 
-if __name__ == '__main__':
+def parse_args():
     parser = argparse.ArgumentParser()
     root = Path(__file__).resolve().parents[1]
     parser.add_argument('--source', default=str(root))
     parser.add_argument('--target', default=str(root / 'target/release'))
     parser.add_argument('--capture', default=str(root / 'validation-output/gui'))
     parser.add_argument('--theme', choices=('light', 'dark'), default='light')
-    main(parser.parse_args())
+    return parser.parse_args()
+
+
+if __name__ == '__main__':
+    main(parse_args())
