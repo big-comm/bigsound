@@ -586,7 +586,8 @@ fn show_listen_item(
         Some(graph) => outputs.summary(graph),
     };
     item.set_subtitle(Some(&subtitle));
-    let fault = Fault::of(state).is_some();
+    // Without PipeWire there is no runtime to read, which is Início's to say.
+    let fault = graph.is_some() && Fault::of(state).is_some();
     item.set_icon_name(Some(if fault { FAULT_ICON } else { LISTEN_ICON }));
 }
 

@@ -1168,7 +1168,7 @@ pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {
             show_error(
                 &widget,
                 &tr("Could not restart WirePlumber"),
-                &crate::cause(&error.into()),
+                &crate::cause(&error),
             );
         }
     });
