@@ -1314,6 +1314,177 @@ def speak_page(gui, work):
     return captures
 
 
+def recording_runs():
+    """Whether a `voice-print record` runs, by the command lines in /proc."""
+    for entry in Path('/proc').iterdir():
+        try:
+            argv = (entry / 'cmdline').read_bytes().split(b'\0')
+        except OSError:
+            continue
+        if b'voice-print' in argv and b'record' in argv:
+            return True
+    return False
+
+
+def falar_again(gui):
+    """Falar shown anew, which asks again whether VoxLock can be chosen."""
+    gui.view('home-view')
+    speak_view(gui)
+
+
+def only_my_voice(gui, work):
+    """Só a minha voz, the third noise choice on Falar, with VoxLock's words
+    from the stand-in (see VOXLOCK_STAND_IN). Not installed and not real
+    time leave it insensitive with the reason. Chosen without a voice, it
+    opens Gravar a sua voz: Fale um pouco mais alto while too quiet, Ouvindo
+    sua voz… after, and Cancelar ends the command (oracle: its own record of
+    the end, and /proc) and closes the dialog. Again, it records the voice;
+    Usar asks the command line for `set model voxlock` (oracle: the
+    stand-in's record of it), and Falar shows what VoxLock keeps without
+    Intensidade. A voice too short fails with Tentar de novo. A `fallback`
+    in the microphone's capture entry, which processing.lua passes on, says
+    the microphone uses Leve and offers Gravar a sua voz. Apagar minha voz
+    asks first: Cancelar keeps the voice, Apagar forgets it and Leve is
+    chosen again (oracle: the microphone app's `show`). Returns the
+    captures."""
+    session, run, shot = gui.session, gui.run, gui.shot
+    standing_file, chosen = work / 'voice-print.json', work / 'voxlock-chosen'
+    microphone_app = str(session.target / 'biglinux-microphone-cli')
+
+    def standing(**changes):
+        standing_file.write_text(json.dumps({**VOICE_PRINT, **changes}), encoding='utf-8')
+
+    def flag(name, on):
+        path = work / name
+        if on:
+            path.touch()
+        else:
+            path.unlink(missing_ok=True)
+
+    def ended():
+        path = work / 'record-ended'
+        return path.read_text(encoding='utf-8') if path.exists() else None
+
+    def offered():
+        return sensitive('Só a minha voz', 'radio button')
+
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    key = wait_for(lambda: next(k for k in session.metadata().get('capturing') or {} if k.startswith(SOURCE)),
+                   'the microphone told')
+    speak_view(gui)
+    wait_for(offered, 'Só a minha voz offered')
+    assert accessible('Só a minha voz', 'radio button').get_description() != '', 'its tooltip read as its description'
+
+    unavailable = [({'installed': False, 'realtime': None}, 'Não instalado', 'speak-voice-missing'),
+                   ({'realtime': False}, 'Este computador não consegue usar isto sem atrasar o som',
+                    'speak-voice-slow')]
+    gui.view('microphones-view')
+    if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
+        press('Mais ajustes de Microfone interno', 'toggle button')
+    scroll_to(wait_for(lambda: accessible('Qualidade', 'label', showing=False), 'the quality of the ⌄'))
+    assert {node.get_name() for node in accessibles(None, 'radio button')} >= {'Leve', 'Alta qualidade',
+                                                                                'Só a minha voz'}
+    captures = [shot('microphone-quality')]
+    press('Mais ajustes de Microfone interno', 'toggle button')
+    speak_view(gui)
+    for changes, reason, name in unavailable:
+        standing(**changes)
+        falar_again(gui)
+        said = f'Só a minha voz: {reason}.'
+        wait_for(lambda said=said: accessible(said, 'label'), f'the reason: {reason}')
+        assert not offered(), f'Só a minha voz insensitive: {reason}'
+        captures.append(shot(name))
+    standing()
+    falar_again(gui)
+    wait_for(offered, 'Só a minha voz offered again')
+
+    # Recording, too quiet, then hearing a voice, cancelled.
+    flag('quiet', True)
+    flag('hold', True)
+    press('Só a minha voz', 'radio button')
+    wait_for(lambda: accessible('Fale um pouco mais alto', 'status bar'), 'too quiet said')
+    assert accessible('Voz gravada', 'progress bar'), 'the voice held as a progress bar'
+    captures.append(shot('voice-record-quiet'))
+    flag('quiet', False)
+    wait_for(lambda: accessible('Ouvindo sua voz…', 'status bar'), 'the voice heard')
+    wait_for(lambda: accessible('Voz gravada', 'progress bar').get_value_iface().get_current_value() > .5,
+             'the voice held filling the bar')
+    captures.append(shot('voice-record-listening'))
+    press('Cancelar', 'button')
+    wait_for(lambda: accessible('Gravar a sua voz', 'label') is None, 'the cancelled recording closed')
+    wait_for(lambda: ended() == 'cancelled' and not recording_runs(), 'the command cancelled and gone')
+    assert not chosen.exists() and not json.loads(standing_file.read_text())['voice']
+    assert accessible('Leve', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED), 'Leve kept'
+
+    # Recorded, then used.
+    flag('hold', False)
+    press('Só a minha voz', 'radio button')
+    wait_for(lambda: accessible('Sua voz foi gravada', 'label'), 'the voice recorded')
+    # A dialog animates to the height of its new page.
+    time.sleep(1)
+    captures.append(shot('voice-recorded'))
+    press('Usar Só a minha voz', 'button')
+    wait_for(lambda: chosen.exists(), 'Usar asked for VoxLock')
+    keeps = 'Mantém só a sua voz: outras vozes perto de você e a TV são removidas.'
+    wait_for(lambda: accessible(keeps, 'label'), 'what VoxLock keeps said')
+    assert accessible('Intensidade do filtro de ruído', 'slider') is None, 'no intensity for VoxLock'
+    wait_for(lambda: accessible('Só a minha voz', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
+             'Só a minha voz chosen')
+    captures.append(shot('speak-voice-on'))
+
+    # Too short, then again.
+    flag('short', True)
+    press('Gravar a sua voz de novo', 'button')
+    wait_for(lambda: accessible('Sua voz não foi gravada', 'label'), 'the voice too short')
+    assert ended() == 'voice-too-short'
+    time.sleep(1)
+    captures.append(shot('voice-record-short'))
+    flag('short', False)
+    press('Tentar de novo', 'button')
+    wait_for(lambda: accessible('Sua voz foi gravada', 'label'), 'recorded on trying again')
+    with eis_input().Keyboard() as keys:
+        keys.press('Escape')
+    wait_for(lambda: accessible('Sua voz foi gravada', 'label') is None, 'the dialog closed')
+
+    # Leve in place of VoxLock, as the engine says it.
+    def entry():
+        value = session.metadata('bigsound-devices').get('capture')
+        return json.loads(value) if isinstance(value, str) else value
+
+    def told():
+        return (session.metadata().get('capturing') or {}).get(key, {}).get('fallback')
+
+    rendered = wait_for(entry, 'the shared capture entry')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'capture',
+                json.dumps({**rendered, 'fallback': 'voxlock-voice-missing'}))
+    wait_for(lambda: told() == 'voxlock-voice-missing', 'processing.lua passing the fallback on')
+    said = 'O microfone está usando Leve: não há voz gravada para Só a minha voz.'
+    wait_for(lambda: accessible(said, 'label'), 'the fallback said')
+    assert accessible('Gravar a sua voz', 'button'), 'the action that fixes it'
+    assert accessible(keeps, 'label') is None, 'no claim that VoxLock runs'
+    captures.append(shot('speak-voice-fallback'))
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'capture', json.dumps(rendered))
+    wait_for(lambda: told() is None and accessible(keeps, 'label'), 'the fallback gone')
+
+    # Apagar minha voz, cancelled, then confirmed.
+    press('Apagar a gravação da sua voz', 'button')
+    wait_for(lambda: accessible('Apagar a sua voz?', 'label'), 'the confirmation')
+    captures.append(shot('voice-delete'))
+    answer_alert('Apagar a sua voz?', 'Cancelar')
+    wait_for(lambda: accessible('Apagar a sua voz?', 'label') is None, 'the confirmation closed')
+    assert chosen.exists() and json.loads(standing_file.read_text())['voice'], 'Cancelar keeps the voice'
+    press('Apagar a gravação da sua voz', 'button')
+    answer_alert('Apagar a sua voz?', 'Apagar')
+    wait_for(lambda: not chosen.exists() and not json.loads(standing_file.read_text())['voice'], 'the voice forgotten')
+    wait_for(lambda: accessible('Leve', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
+             'Leve chosen again')
+    assert json.loads(run([microphone_app, 'show']))['chain']['model'] == 'dfn3'
+    wait_for(lambda: accessible('Intensidade do filtro de ruído', 'slider'), 'the intensity back')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    print('ok - Só a minha voz: unavailable, recorded, cancelled, used, too short, fallback and deleted', flush=True)
+    return captures
+
+
 def voice_gate(gui, work):
     """Silenciar quando não falo in Falar's Mais opções: the switch reaches
     the model's voice gate in the settings and Detecção de voz, offered only
@@ -1874,9 +2045,92 @@ def prepare(source, target, work, theme):
     return session
 
 
+# What `voice-print show` prints on a computer that runs VoxLock, no voice
+# recorded yet.
+VOICE_PRINT = {'installed': True, 'realtime': True, 'cpu_seconds_per_minute': 24.0, 'realtime_limit': 48.0,
+               'voice': False, 'error': None}
+
 # What the microphone app's command line prints for a pass that heard speech.
 HEARD = json.dumps({'device': SOURCE, 'description': 'Microfone interno', 'volume': 1.2, 'speech_dbfs': -12.0,
                     'noise_dbfs': -70.0, 'heard_speech': True, 'volume_restored': False})
+
+
+# The stand-in's VoxLock words, which answer from files in @WORK@ (the flags
+# work/quiet, work/hold and work/short steer `record`) and leave the rest to @REAL@.
+VOXLOCK_STAND_IN = r'''
+WORK, REAL = '@WORK@', '@REAL@'
+standing_file, chosen = os.path.join(WORK, 'voice-print.json'), os.path.join(WORK, 'voxlock-chosen')
+args = sys.argv[1:]
+
+
+def keep(standing):
+    json.dump(standing, open(standing_file + '.new', 'w'))
+    os.replace(standing_file + '.new', standing_file)
+
+
+def record():
+    import signal
+    import threading
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append('signal'))
+    threading.Thread(target=lambda: (sys.stdin.read(), stop.append('input')), daemon=True).start()
+
+    def step(**line):
+        print(json.dumps(line), flush=True)
+
+    def ended(cause, code):
+        open(os.path.join(WORK, 'record-ended'), 'w').write(cause)
+        sys.exit(code)
+
+    step(step='preparing')
+    voice = 0.0
+    for line in range(120):
+        if stop:
+            step(step='failed', cause='cancelled')
+            ended('cancelled', 14)
+        quiet = os.path.exists(os.path.join(WORK, 'quiet'))
+        held = os.path.exists(os.path.join(WORK, 'hold')) and voice >= 4
+        if not quiet and not held:
+            voice += 0.5
+        step(step='listening', voice_seconds=voice, wanted_seconds=6.0, elapsed_seconds=line / 2,
+             limit_seconds=20.0, too_quiet=quiet)
+        if os.path.exists(os.path.join(WORK, 'short')) and voice >= 2:
+            step(step='failed', cause='voice-too-short', voice_seconds=voice)
+            ended('voice-too-short', 13)
+        if voice >= 6:
+            standing = json.load(open(standing_file))
+            standing['voice'] = True
+            keep(standing)
+            step(step='saved', voice_seconds=voice)
+            ended('saved', 0)
+        time.sleep(.5)
+    ended('timeout', 1)
+
+
+if os.path.exists(standing_file):
+    if args == ['voice-print', 'show']:
+        print(open(standing_file).read())
+        sys.exit(0)
+    if args[:2] == ['voice-print', 'record'] and len(args) == 3:
+        record()
+    if args == ['voice-print', 'delete']:
+        standing = json.load(open(standing_file))
+        standing['voice'] = False
+        keep(standing)
+        if os.path.exists(chosen):
+            os.remove(chosen)
+    if args[:2] == ['set', 'model'] and len(args) == 3:
+        if args[2] == 'voxlock':
+            open(chosen, 'w').write('every')
+            sys.exit(0)
+        if os.path.exists(chosen):
+            os.remove(chosen)
+    if args == ['show'] and os.path.exists(chosen):
+        shown = json.loads(subprocess.run([REAL, 'show'], capture_output=True, text=True, check=True).stdout)
+        shown['chain']['model'] = 'voxlock'
+        print(json.dumps(shown))
+        sys.exit(0)
+'''
 
 
 def app_beside_stand_in(target, work):
@@ -1884,7 +2138,9 @@ def app_beside_stand_in(target, work):
     but the microphone app's command line, whose stand-in runs the real one
     unless `work/heard` exists: then `calibrate` listens 20 s and saves a pass
     that heard speech, as the real one does, which no fake microphone can
-    give it. Returns the window's path."""
+    give it. VoxLock's words take their answers from `work` (see
+    VOXLOCK_STAND_IN): no fake microphone holds a voice, and the plugin may
+    not be installed. Returns the window's path."""
     bin_dir = work / 'bin'
     bin_dir.mkdir()
     for program in target.iterdir():
@@ -1893,8 +2149,11 @@ def app_beside_stand_in(target, work):
     shutil.copy2(target / 'bigsound-app', bin_dir / 'bigsound-app')
     settings = work / 'config/biglinux-microphone/settings.json'
     stand_in = bin_dir / 'biglinux-microphone-cli'
+    voxlock = VOXLOCK_STAND_IN.replace('@WORK@', str(work)).replace('@REAL@', str(target / 'biglinux-microphone-cli'))
+    (work / 'voice-print.json').write_text(json.dumps(VOICE_PRINT), encoding='utf-8')
     stand_in.write_text(f'''#!/usr/bin/env python3
-import json, os, sys, time
+import json, os, subprocess, sys, time
+{voxlock}
 if sys.argv[1:2] == ['calibrate'] and os.path.exists({str(work / 'heard')!r}):
     time.sleep(20)
     saved = json.load(open({str(settings)!r})) if os.path.exists({str(settings)!r}) else {{}}
@@ -2839,6 +3098,7 @@ def main(args):
             captures += follow_my_voice(gui, work)
             captures += listen_back(gui)
             captures += speak_page(gui, work)
+            captures += only_my_voice(gui, work)
             captures += voice_gate(gui, work)
             captures += dfn3_tunings(gui, work)
             captures += level_words(gui)
