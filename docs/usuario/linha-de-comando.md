@@ -152,7 +152,7 @@ precisa ser uma que o BigSound já guardou.
 O que o arquivo pode ter está em [A janela](janela.md#saídas-de-som-e-microfones).
 Um arquivo recusado sai com o código 1 e a linha que o recusou.
 
-## Destacar a voz
+## Voz mais clara
 
 Lembrar ou esquecer um programa liga ou desliga, no mesmo comando, o filtro
 de voz: ele fica ligado enquanto algum programa é
@@ -166,7 +166,7 @@ na janela, e vale enquanto ela está aberta.
 | `bigsound voice forget <programa>` | Esquece o programa; o WirePlumber descarrega o filtro se nada mais o quer. |
 | `bigsound voice set <ajuste> <valor>` | Muda um ajuste do filtro: `model dfn3\|dpdfnet`, `intensity 0..100` ou `channels stereo\|mono`. |
 
-[Destacar a voz](destacar-a-voz.md) explica o filtro.
+[Voz mais clara](voz-mais-clara.md) explica o filtro.
 
 ## Só a minha voz
 

@@ -1,4 +1,4 @@
-//! "Volume de cada lado" of a card in Programas: its switch and, while it
+//! "Volume de cada lado" of a card in Programas: its toggle and, while it
 //! is on, one volume per channel. The card's own volume keeps the balance
 //! they set.
 use crate::controls::{Slider, Spec, Unit};
@@ -11,10 +11,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub(super) struct Sides {
-    /// The switch and the lines; hidden for one channel, which has no side.
+    /// The toggle and the lines; hidden for one channel, which has no side.
     pub(super) root: gtk::Box,
-    title: gtk::Label,
-    switch: gtk::Switch,
+    /// "Volume de cada lado", which its owner may place elsewhere.
+    pub(super) toggle: gtk::ToggleButton,
     lines: gtk::Grid,
     sliders: RefCell<Vec<Rc<Slider>>>,
     /// The channel positions and whose volumes the lines were built for.
@@ -29,18 +29,18 @@ impl Sides {
     /// The volumes of each side, which `write` writes as linear levels, one
     /// per channel.
     pub(super) fn new(write: impl Fn(Vec<f32>) + 'static) -> Rc<Self> {
-        let title = text(&[]);
-        title.set_hexpand(true);
-        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
-        let head = gtk::Box::builder().spacing(12).build();
-        head.append(&title);
-        head.append(&switch);
+        // A child label, so the accessible name can say whose sides they are.
+        let toggle = gtk::ToggleButton::builder()
+            .child(&gtk::Label::new(None))
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Center)
+            .build();
         let lines = gtk::Grid::builder()
             .column_spacing(10)
             .visible(false)
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
-        switch
+        toggle
             .bind_property("active", &lines, "visible")
             .sync_create()
             .build();
@@ -49,12 +49,11 @@ impl Sides {
             .spacing(6)
             .visible(false)
             .build();
-        root.append(&head);
+        root.append(&toggle);
         root.append(&lines);
         Rc::new(Sides {
             root,
-            title,
-            switch,
+            toggle,
             lines,
             sliders: RefCell::default(),
             built: RefCell::default(),
@@ -68,6 +67,7 @@ impl Sides {
     pub(super) fn show(&self, volume: Option<&Volume>, name: &str) {
         let channels = volume.map_or(&[][..], |volume| &volume.channels);
         self.root.set_visible(channels.len() > 1);
+        self.toggle.set_visible(channels.len() > 1);
         let positions = match volume {
             Some(volume) if volume.positions.len() == channels.len() => volume.positions.clone(),
             _ => vec![0; channels.len()],
@@ -94,8 +94,10 @@ impl Sides {
             self.lines.remove(&child);
         }
         let named = mixer::per_channel(positions.len(), false);
-        self.title.set_text(&named.title);
-        self.switch
+        if let Some(label) = self.toggle.child().and_downcast::<gtk::Label>() {
+            label.set_text(&named.title);
+        }
+        self.toggle
             .update_property(&[gtk::accessible::Property::Label(
                 &named.of.replace("{name}", name),
             )]);

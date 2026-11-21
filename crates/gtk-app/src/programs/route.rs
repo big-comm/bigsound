@@ -115,8 +115,6 @@ pub(super) fn route_sections(graph: &Graph, state: &State, recording: bool) -> V
 pub(super) struct Place {
     pub(super) device: GlobalId,
     pub(super) naming: Naming,
-    /// Chosen for the program, and not the device in use.
-    pub(super) away: bool,
 }
 
 /// Whether the playing stream `node` goes through the voice filter, which
@@ -144,19 +142,10 @@ pub(super) fn place(
         graph.default_sink()
     };
     let pinned = graph.pinned_to(node.id).and_then(|id| graph.node(id));
-    let place = match (pinned.filter(|_| !filtered), in_use) {
-        (Some(device), in_use) => Some(Place {
-            device: device.id,
-            naming: device_naming(graph, device, recording),
-            away: in_use.is_none_or(|in_use| in_use.id != device.id),
-        }),
-        (None, Some(in_use)) => Some(Place {
-            device: in_use.id,
-            naming: device_naming(graph, in_use, recording),
-            away: false,
-        }),
-        (None, None) => None,
-    };
+    let place = pinned.filter(|_| !filtered).or(in_use).map(|device| Place {
+        device: device.id,
+        naming: device_naming(graph, device, recording),
+    });
     let chosen = pinned.map(|device| device.name.clone()).unwrap_or_default();
     (place, chosen)
 }

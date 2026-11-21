@@ -61,7 +61,7 @@ Para compilar e instalar a partir do código, veja
    qualidade** ou **Só a minha voz**, que grava a sua voz uma vez e deixa
    passar só ela.
 6. Em **Programas**, mude o volume e o dispositivo de cada programa, e ligue
-   **Destacar a voz** para limpar a voz de um programa ou aba.
+   **Voz mais clara** para limpar a voz de um programa ou aba.
 7. Em **Dispositivos**, veja as placas de som e os fones Bluetooth, com
    perfis e codecs.
 
@@ -102,7 +102,7 @@ Os guias descrevem cada parte em detalhe:
 - [A janela, página por página](docs/usuario/janela.md)
 - [Perfis e presets](docs/usuario/perfis-e-presets.md): otimização por
   dispositivo, profundidade, modelo de cabeça, arquivos SOFA e presets
-- [Destacar a voz](docs/usuario/destacar-a-voz.md)
+- [Voz mais clara](docs/usuario/voz-mais-clara.md)
 - [Diagnóstico](docs/usuario/diagnostico.md): quando o som falha
 - [O filtro do microfone](docs/microphone/README.md), por dentro
 

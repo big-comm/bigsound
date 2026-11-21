@@ -565,79 +565,75 @@ lugares", with a volume for each and Acertar a sincronia, whose +40 ms
 reaches the file, and the sidebar says "2 lugares"; Voltar a um lugar só
 plays on the speakers alone again and keeps the sync.
 
-On the mixer
-pages it acts through
-AT-SPI, as a screen reader does, and checks each effect in `pw-dump`: the
-volume of a socket at 120 % and the note above 100 %, its mute, its extra
-delay in 10 ms steps, the device-in-use radio following an outside default
-change, the formats read back, a profile changed outside reaching the
-dropdown, the HDMI link opening Mais ajustes with Volume de cada caixa on (the
-section absent from the strip and from Mais ajustes before it opens), a test tone linked
-to the rear left channel alone, and both WirePlumber settings written and
-restored. On Dispositivos the sidebar counts the three cards, each card
-reads its model, the headphones' Só para ouvir and Ouvir e falar are chosen
-from their list with the pointer and change the card's profile, each with
-the line of what it costs, the receiver's 5.1 warns inside its card while
-it is in use and unavailable (`fake-card` makes its last profile unavailable
-on SIGUSR1), and Conectar um fone Bluetooth… starts the launcher the
-harness installs under the desktop entry of Plasma's Bluetooth settings. A
-last window, with the fake cards stopped, shows Nenhum conectado and the
-empty card with the Bluetooth button, and another one, whose data
-directories hold no such desktop entry, shows it without. With the 5.1 channels open, the mouse wheel over a volume scrolls
-the page and leaves the volume, and after a click on the slider moves the
-volume and not the page. With the internal card set to its Off profile from
-outside, Saídas de som names the cause, kept out of the focus chain, and Ligar
-restores the duplex profile, the best one, until its sink is back and the
-cause gone; Microfones offers the microphone of the Bluetooth headphones in
-A2DP among its inputs, and Usar este microfone puts them in the call
-profile. On Programas, with nothing playing: the card Nada tocando, the
-sidebar saying the same, no section named and Avisos do computador kept.
-Then, with a media player on the session bus that plays from a child
-process and `pw-cat` streams for a game and a recorder: a card for each
-under Tocando and Gravando, the sidebar counting "2 tocando · 1 gravando",
-a card's meter at rest in silence, reading a tone near full scale and
-resting muted, and the card gone with its program; a program's volume and
-mute on its stream, Avisos do computador in WirePlumber's `route-settings`;
-no destination on a closed card while its program plays on the output in
-use, Trocar in the open card sending the game to the TV (the target in the
-metadata and the link), "Tocar em: TV ou monitor" then on the closed card,
-whose menu sends it back to the device in use; in the open card, Sempre
-neste programa waiting for Destacar a voz, Volume de cada lado writing one
-side of the stream, Tab reaching every control of the cards in order and
-the arrows moving a volume; the recorder sent to what the speakers play
-(its line saying what it listens to, never a file, and its volume on its
-stream); the player matched to its stream and named after its MPRIS
-identity, what it plays beside the name (title, artist and album), the
-local cover shown and an http one refused, previous, play/pause and next
-in the open card reaching the player, the card wider than the old 600 px
-page, and Destacar a voz: the game linked to the filter sink with the
-window's entry for it and the filter loaded, Trocar waiting meanwhile, the
-card of the filter's settings shown only then, Sempre neste programa saving
+On the mixer pages it acts through AT-SPI, as a screen reader does, and
+checks each effect in `pw-dump`: the volume of a socket at 120 % and the
+note above 100 %, its mute, its extra delay in 10 ms steps, the
+device-in-use radio following an outside default change, the formats read
+back, a profile changed outside reaching the dropdown, the HDMI link opening
+Mais ajustes with Volume de cada caixa on (the section absent from the strip
+and from Mais ajustes before it opens), a test tone linked to the rear left
+channel alone, and both WirePlumber settings written and restored. On
+Dispositivos the sidebar counts the three cards, each card reads its model,
+the headphones' Só para ouvir and Ouvir e falar are chosen from their list
+with the pointer and change the card's profile, each with the line of what
+it costs, the receiver's 5.1 warns inside its card while it is in use and
+unavailable (`fake-card` makes its last profile unavailable on SIGUSR1), and
+Conectar um fone Bluetooth… starts the launcher the harness installs under
+the desktop entry of Plasma's Bluetooth settings. A last window, with the
+fake cards stopped, shows Nenhum conectado and the empty card with the
+Bluetooth button, and another one, whose data directories hold no such
+desktop entry, shows it without. With the 5.1 channels open, the mouse wheel
+over a volume scrolls the page and leaves the volume, and after a click on
+the slider moves the volume and not the page. With the internal card set to
+its Off profile from outside, Saídas de som names the cause, kept out of the
+focus chain, and Ligar restores the duplex profile, the best one, until its
+sink is back and the cause gone; Microfones offers the microphone of the
+Bluetooth headphones in A2DP among its inputs, and Usar este microfone puts
+them in the call profile. On Programas, with nothing playing: the card Nada
+tocando, the sidebar saying the same, no section named and Avisos do
+computador kept. Then, with a media player on the session bus that plays
+from a child process and `pw-cat` streams for a game and a recorder: a card
+for each under Tocando and Gravando, the sidebar counting "2 tocando · 1
+gravando", a card's meter at rest in silence, reading a tone near full scale
+and resting muted, and the card gone with its program; a program's volume
+and mute on its stream, Avisos do computador in WirePlumber's
+`route-settings`; "Tocando em" under each program's row sending the game to
+the TV (the target in the metadata and the link) and back to the device in
+use; Ligar sempre neste programa hidden until Voz mais clara is on, Volume
+de cada lado writing one side of the stream, Tab reaching every control of
+the cards in order and the arrows moving a volume; the recorder sent to what
+the speakers play (its line saying what it listens to, never a file, and its
+volume on its stream); the player matched to its stream and named after its
+MPRIS identity, what it plays beside the name (title, artist and album), the
+local cover shown and an http one refused, previous, play/pause and next in
+the open card reaching the player, the card wider than the old 600 px page,
+and Voz mais clara: the game linked to the filter sink with the window's
+entry for it and the filter loaded, Trocar waiting meanwhile, the card of
+the filter's settings shown only then, Ligar sempre neste programa saving
 the game in `voice-programs.json` and `bigsound-devices` and forgetting it,
 the filter's quality written and shown back, the voice turned off (the
 filter unloaded) and on again with its switch, and the game out of the
 filter. At the end the window closes normally with Voz on: its entry goes
-and the filter unloads; a second window killed with Voz on leaves its
-entry until the game's stream ends, when `voice-cleanup.lua` drops it. With the
+and the filter unloads; a second window killed with Voz on leaves its entry
+until the game's stream ends, when `voice-cleanup.lua` drops it. With the
 programs playing, the speakers' Mais ajustes reads the format their node
 runs at in `pw-dump`. The help journeys are in `scripts/gui_help.py`. The
-main menu offers O que está acontecendo?, Relatório para o suporte and
-Sobre after the presets. O que está acontecendo? lists the nine symptoms in
-order, then the two kept; a microphone muted from outside is unmuted from
-its symptom; Testar plays the tone; Medir 5 segundos opens a connection for
-the watch, which closes with the finding or with the dialog, and on a sound
-chip that powers down Experimentar writes one rule file after asking; a row
-with an arrow opens its page and closes the dialog. Relatório para o
-suporte counts and removes that rule, says `bigsound doctor --json` in
-plain words under Detalhes técnicos (a summary that counts the problem
-lines of the text report, a row per problem), and Copiar puts on the
-clipboard, read with `wl-paste`, exactly the text shown. Copiar para um
-assistente de IA, opened from a symptom and from the report, shows a text
-within 6000 characters that carries the symptom and names neither the test
-host, nor its user, nor the home folder; its size is said with the
-locale's grouping, Copiar copies what is shown, and after each dialog
-closes the window has the child processes and the PipeWire connections it
-had before.
+main menu offers O que está acontecendo?, Relatório para o suporte and Sobre
+after the presets. O que está acontecendo? lists the nine symptoms in order,
+then the two kept; a microphone muted from outside is unmuted from its
+symptom; Testar plays the tone; Medir 5 segundos opens a connection for the
+watch, which closes with the finding or with the dialog, and on a sound chip
+that powers down Experimentar writes one rule file after asking; a row with
+an arrow opens its page and closes the dialog. Relatório para o suporte
+counts and removes that rule, says `bigsound doctor --json` in plain words
+under Detalhes técnicos (a summary that counts the problem lines of the text
+report, a row per problem), and Copiar puts on the clipboard, read with
+`wl-paste`, exactly the text shown. Copiar para um assistente de IA, opened
+from a symptom and from the report, shows a text within 6000 characters that
+carries the symptom and names neither the test host, nor its user, nor the
+home folder; its size is said with the locale's grouping, Copiar copies what
+is shown, and after each dialog closes the window has the child processes
+and the PipeWire connections it had before.
 
 Início's service states are in `scripts/gui_home_states.py`, which
 `python3 scripts/gui_home_states.py` also runs alone with test-gui.py's

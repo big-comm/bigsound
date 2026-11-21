@@ -1,10 +1,10 @@
 //! One playing program in Programas, as a card. Its lead is the program's
 //! icon, or the cover of what its media player plays when the player names
-//! a local file for it. Closed, it shows "→ TV" only while the program
-//! plays away from the output in use. Open, it says where the program plays
-//! with Trocar, the media player's previous, play/pause and next, "Destacar
-//! a voz", which sends it through the voice filter, and "Sempre neste
-//! programa", which remembers that for the program.
+//! a local file for it. Under it, "Tocando em" opens where else it can
+//! play, the media player's previous, play/pause and next follow, "Voz mais
+//! clara" sends it through the voice filter, and "Volume de cada lado" opens
+//! a volume per channel; "Ligar sempre neste programa", which remembers the
+//! clearer voice for the program, shows while it is on.
 use super::card::{Card, LEAD_SIZE};
 use super::cover::Covers;
 use super::route::{self, RouteMenu, Section};
@@ -92,16 +92,13 @@ pub(super) struct Program {
     pub(super) card: Rc<Card>,
     pub(super) node: Rc<Cell<GlobalId>>,
     icon: gtk::Image,
-    /// "→ TV", on the closed card, and the words on it.
-    away: Rc<RouteMenu>,
-    away_word: gtk::Label,
-    /// "Tocando em: Alto-falantes", and Trocar beside it.
+    /// "Tocando em: Alto-falantes", the dropdown of where it can play.
     place: gtk::Label,
     change: Rc<RouteMenu>,
-    /// Why Trocar waits while the voice filter plays the stream.
+    /// Why the dropdown waits while the voice filter plays the stream.
     filtered_note: gtk::Label,
     transport: Transport,
-    voice: gtk::Switch,
+    voice: gtk::ToggleButton,
     /// "Sempre neste programa": its line, its switch and what it does.
     keep_line: gtk::Box,
     keep: gtk::Switch,
@@ -138,29 +135,28 @@ fn lead_images(lead: &gtk::Box) -> (gtk::Image, gtk::Image) {
     (icon, cover)
 }
 
-/// "→ TV": the button of the closed card and the words on it.
-fn away_button() -> (gtk::MenuButton, gtk::Label) {
-    let word = gtk::Label::new(None);
-    let button = gtk::MenuButton::builder()
-        .child(&word)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "route", "pinned"])
-        .build();
-    (button, word)
-}
-
-/// "Tocando em: …" with Trocar at its end: the line, its words and the
-/// button.
+/// The line under a program's row: "Tocando em: …" as a dropdown of where
+/// it can play, its words, and then its toggles.
 fn place_line() -> (gtk::Box, gtk::Label, gtk::MenuButton) {
     let place = text(&[]);
-    place.set_hexpand(true);
+    place.set_wrap(false);
+    place.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let face = gtk::Box::builder().spacing(6).build();
+    face.append(&place);
+    face.append(
+        &gtk::Image::builder()
+            .icon_name("pan-down-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
     let change = gtk::MenuButton::builder()
-        .label(tr("Change"))
-        .always_show_arrow(true)
+        .child(&face)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
         .valign(gtk::Align::Center)
+        .css_classes(["flat", "route"])
         .build();
-    let line = gtk::Box::builder().spacing(10).build();
-    line.append(&place);
+    let line = gtk::Box::builder().spacing(8).build();
     line.append(&change);
     (line, place, change)
 }
@@ -190,35 +186,31 @@ impl Program {
         card.set_narrow(page.narrow.get());
         let (icon, cover) = lead_images(&card.lead);
 
-        let (away, away_word) = away_button();
-        card.tools.append(&away);
-        let (where_line, place, change) = place_line();
-        let filtered_note = text(&["caption", "dim-label"]);
-        filtered_note.set_text(&tr(
-            "With the voice highlighted, it plays on the device in use",
-        ));
         let transport = Transport::new();
-        let (voice_line, voice, _) = feature_line(
-            &tr("Highlight the voice"),
-            &tr("Removes noise and background music · Voice filter"),
-        );
-        let (keep_line, keep, keep_note) = feature_line(&tr("Always in this program"), "");
-        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
-        let parts: [&gtk::Widget; 6] = [
-            where_line.upcast_ref(),
-            filtered_note.upcast_ref(),
-            transport.line.upcast_ref(),
-            separator.upcast_ref(),
-            voice_line.upcast_ref(),
-            keep_line.upcast_ref(),
-        ];
-        for part in parts.into_iter().rev() {
-            card.open.prepend(part);
-        }
+        let (where_line, place, change) = place_line();
+        // The media buttons share the line whose words can shorten, so the
+        // card fits the narrowest window.
+        where_line.append(&transport.line);
+        // A child label, so the accessible name can say which program it is.
+        let voice = gtk::ToggleButton::builder()
+            .child(&gtk::Label::new(Some(&tr("Clearer voice"))))
+            .tooltip_text(tr("Removes noise and background music · Voice filter"))
+            .valign(gtk::Align::Center)
+            .build();
+        where_line.append(&voice);
+        // "Volume de cada lado" sits on the line; what it opens stays below.
+        card.sides.root.remove(&card.sides.toggle);
+        where_line.append(&card.sides.toggle);
+        card.set_openable(false);
+        let filtered_note = text(&["caption", "dim-label"]);
+        filtered_note.set_text(&tr("With the clearer voice, it plays on the device in use"));
+        let (keep_line, keep, keep_note) =
+            feature_line(&tr("Turn on every time in this program"), "");
+        card.add_line(&where_line);
+        card.add_line(&filtered_note);
+        card.add_line(&keep_line);
 
         let program = Rc::new(Program {
-            away: route_menu(page, &node, away),
-            away_word,
             change: route_menu(page, &node, change),
             card,
             node,
@@ -271,6 +263,13 @@ impl Program {
                     voice,
                     VoiceCommand::Stream(serial, voice.is_active()),
                 );
+            }
+        });
+
+        let card = Rc::downgrade(&self.card);
+        self.card.sides.toggle.connect_toggled(move |toggle| {
+            if let Some(card) = card.upgrade() {
+                card.set_open(toggle.is_active());
             }
         });
 
@@ -413,9 +412,8 @@ impl Program {
         self.player.replace(player.map(|player| player.bus));
     }
 
-    /// Where the program `name` plays now, "→ TV" while that is not the
-    /// output in use, and the menus of where else it can; a `filtered`
-    /// stream plays through the voice filter, and Trocar waits.
+    /// Where the program `name` plays now and the menu of where else it can;
+    /// a `filtered` stream plays through the voice filter, and the menu waits.
     fn show_route(
         self: &Rc<Self>,
         graph: &Graph,
@@ -424,18 +422,6 @@ impl Program {
         sections: &[Section],
     ) {
         let (place, chosen) = route::place(graph, node, false, filtered);
-        let away = place.as_ref().filter(|place| place.away);
-        self.card.tools.set_visible(away.is_some());
-        if let Some(place) = away {
-            let button = &self.away.button;
-            let word = tr("→ {device}").replace("{device}", &place.naming.short);
-            if self.away_word.text() != word {
-                self.away_word.set_text(&word);
-            }
-            let said = tr("Play on: {device}").replace("{device}", &place.naming.name);
-            button.set_tooltip_text(Some(&said));
-            button.update_property(&[gtk::accessible::Property::Label(&said)]);
-        }
         let device = place
             .as_ref()
             .map_or_else(|| tr("None"), |place| place.naming.name.clone());
@@ -453,7 +439,6 @@ impl Program {
                 &tr("Change where {program} plays").replace("{program}", name),
             )]);
         self.filtered_note.set_visible(filtered);
-        self.away.show(sections, &chosen);
         self.change.show(sections, &chosen);
     }
 
@@ -468,21 +453,23 @@ impl Program {
         } = voice.clone();
         self.voice
             .set_sensitive(usable && !program.is_empty() && self.serial.get().is_some());
-        big_gtk_kit::switch::set_active(&self.voice, cleaned);
+        if self.voice.is_active() != cleaned {
+            self.voice.set_active(cleaned);
+        }
         self.voice
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Highlight the voice in {program}").replace("{program}", name),
+                &tr("Clearer voice in {program}").replace("{program}", name),
             )]);
         let browser = BROWSERS.contains(&program.as_str());
         let (label, note) = if browser {
             (
-                tr("Always highlight the voice in every tab of {program}"),
-                tr("Highlights the voice in every tab of {program}, now and next time"),
+                tr("Turn on the clearer voice every time in every tab of {program}"),
+                tr("Clears the voice in every tab of {program}, now and next time"),
             )
         } else {
             (
-                tr("Always highlight the voice in {program}"),
-                tr("Highlights the voice every time it plays"),
+                tr("Turn on the clearer voice every time in {program}"),
+                tr("Clears the voice every time it plays"),
             )
         };
         let note = note.replace("{program}", name);
@@ -497,6 +484,9 @@ impl Program {
         // be forgotten even with the voice plain or the filter unusable. The
         // switch too, so a screen reader hears it unavailable.
         let keeps = !program.is_empty() && (usable && cleaned || remembered);
+        // Remembering is offered once the voice is clearer, and stays while
+        // remembered so it can be forgotten.
+        self.keep_line.set_visible(cleaned || remembered);
         self.keep_line.set_sensitive(keeps);
         self.keep.set_sensitive(keeps);
         big_gtk_kit::switch::set_active(&self.keep, remembered);

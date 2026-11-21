@@ -40,7 +40,7 @@ fn head() -> (gtk::Box, gtk::Label) {
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
     let title = text(&["heading"]);
-    title.set_text(&tr("Highlight the voice"));
+    title.set_text(&tr("Clearer voice"));
     let about = text(&["dim-label", "caption"]);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)

@@ -1,6 +1,6 @@
-# Destacar a voz
+# Voz mais clara
 
-**Destacar a voz**, no cartão aberto de um programa em **Programas**, tira
+**Voz mais clara**, no cartão de um programa em **Programas**, tira
 o ruído de fundo das vozes só naquele programa ou aba do navegador: uma
 aula, uma chamada, um podcast. O restante do som toca como está.
 
@@ -17,24 +17,24 @@ voltar.
 
 ## Um som ou um programa inteiro
 
-Ligada, a chave **Destacar a voz** vale para aquele som enquanto ele toca e
+Ligado, o botão **Voz mais clara** vale para aquele som enquanto ele toca e
 a janela do BigSound está aberta. As outras abas do mesmo navegador
 continuam como estão. Fechar a janela desfaz as escolhas por som.
 
-A chave **Sempre neste programa**, logo abaixo, lembra o programa; num
-navegador, ela vale para todas as abas. Todos os sons dele passam pelo
-filtro, agora e sempre que ele tocar, inclusive depois de reiniciar o
-computador. Desligar a chave esquece o programa. Ela fica disponível
-enquanto a voz está destacada ou o programa está lembrado. Os programas
-lembrados ficam em `~/.config/bigsound/voice-programs.json`.
+Com ele ligado aparece a chave **Ligar sempre neste programa**, que lembra o
+programa; num navegador, ela vale para todas as abas. Todos os sons dele
+passam pelo filtro, agora e sempre que ele tocar, inclusive depois de
+reiniciar o computador. Desligar a chave esquece o programa. Ela fica
+disponível enquanto a voz está mais clara ou o programa está lembrado. Os
+programas lembrados ficam em `~/.config/bigsound/voice-programs.json`.
 
-Com a voz destacada, o programa toca pelo filtro na saída em uso, e
-**Trocar** fica indisponível até você desligar a chave; o cartão diz "Com a
-voz destacada, toca na saída em uso".
+Com a voz mais clara, o programa toca pelo filtro na saída em uso, e
+**Tocando em** fica indisponível até você desligar o botão; o cartão diz
+"Com a voz mais clara, toca na saída em uso".
 
 ## Ajustes do filtro
 
-Enquanto algum programa usa o filtro, o cartão **Destacar a voz**, depois
+Enquanto algum programa usa o filtro, o cartão **Voz mais clara**, depois
 dos cartões de Tocando, diz quais programas e mostra os ajustes do filtro,
 que valem para todos eles:
 

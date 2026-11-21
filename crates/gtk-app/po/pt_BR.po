@@ -657,7 +657,7 @@ msgid "Could not load the SOFA file"
 msgstr "Não deu para carregar o arquivo SOFA"
 
 msgid "WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."
-msgstr "O WirePlumber não carregou a configuração do BigSound, então a voz não pode ser destacada."
+msgstr "O WirePlumber não carregou a configuração do BigSound, então não dá para deixar a voz mais clara."
 
 msgid "Restart WirePlumber"
 msgstr "Reiniciar o WirePlumber"
@@ -1013,8 +1013,8 @@ msgstr "Microfones"
 msgid "What plays"
 msgstr "O que toca"
 
-msgid "Highlight the voice"
-msgstr "Destacar a voz"
+msgid "Clearer voice"
+msgstr "Voz mais clara"
 
 msgid "Quality"
 msgstr "Qualidade"
@@ -1032,7 +1032,7 @@ msgid "Cleans the voice better"
 msgstr "Limpa melhor a voz"
 
 msgid "Quality of the voice highlighting of the programs"
-msgstr "Qualidade do destaque de voz dos programas"
+msgstr "Qualidade da voz mais clara dos programas"
 
 msgid "Joins both sides into one and uses half the processing"
 msgstr "Junta os dois lados num só e usa metade do processamento"
@@ -1041,10 +1041,10 @@ msgid "Join both sides in the filter"
 msgstr "Juntar os dois lados no filtro"
 
 msgid "Intensity of the voice highlighting of the programs"
-msgstr "Intensidade do destaque de voz dos programas"
+msgstr "Intensidade da voz mais clara dos programas"
 
 msgid "Settings of the voice highlighting of the programs"
-msgstr "Ajustes do destaque de voz dos programas"
+msgstr "Ajustes da voz mais clara dos programas"
 
 msgid "Unknown program"
 msgstr "Programa desconhecido"
@@ -1053,10 +1053,10 @@ msgid "{program} – audio {number}"
 msgstr "{program} – áudio {number}"
 
 msgid "The voice filter failed, so the voice cannot be highlighted."
-msgstr "O filtro de voz falhou, então a voz não pode ser destacada."
+msgstr "O filtro de voz falhou, então não dá para deixar a voz mais clara."
 
 msgid "The voice filter did not start, so the voice cannot be highlighted."
-msgstr "O filtro de voz não iniciou, então a voz não pode ser destacada."
+msgstr "O filtro de voz não iniciou, então não dá para deixar a voz mais clara."
 
 msgid "Starting the voice filter"
 msgstr "Iniciando o filtro de voz"
@@ -1088,17 +1088,17 @@ msgstr "Capa de {media}"
 msgid "Play {program}"
 msgstr "Tocar {program}"
 
-msgid "Highlight the voice in {program}"
-msgstr "Destacar a voz em {program}"
+msgid "Clearer voice in {program}"
+msgstr "Voz mais clara em {program}"
 
-msgid "Always highlight the voice in every tab of {program}"
-msgstr "Sempre destacar a voz em todas as abas do {program}"
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr "Ligar sempre a voz mais clara em todas as abas do {program}"
 
-msgid "Highlights the voice in every tab of {program}, now and next time"
-msgstr "Destaca a voz em todas as abas do {program}, agora e nas próximas vezes"
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr "Deixa a voz mais clara em todas as abas do {program}, agora e nas próximas vezes"
 
-msgid "Always highlight the voice in {program}"
-msgstr "Sempre destacar a voz no {program}"
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "Ligar sempre a voz mais clara no {program}"
 
 msgid "None"
 msgstr "Nenhum"
@@ -1175,10 +1175,10 @@ msgid "An old copy of BigSound's processing script hides the current one."
 msgstr "Uma cópia antiga do script de processamento do BigSound esconde o atual."
 
 msgid "The script that highlights the voice is not installed."
-msgstr "O script que destaca a voz não está instalado."
+msgstr "O script da voz mais clara não está instalado."
 
 msgid "An old copy of the script that highlights the voice hides the current one."
-msgstr "Uma cópia antiga do script que destaca a voz esconde o atual."
+msgstr "Uma cópia antiga do script da voz mais clara esconde o atual."
 
 msgid "An old copy of BigSound's configuration hides the current one."
 msgstr "Uma cópia antiga da configuração do BigSound esconde a atual."
@@ -1362,8 +1362,8 @@ msgstr "Usar o microfone do {device}"
 msgid "Join both sides"
 msgstr "Juntar os dois lados"
 
-msgid "With the voice highlighted, it plays on the device in use"
-msgstr "Com a voz destacada, toca na saída em uso"
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "Com a voz mais clara, toca na saída em uso"
 
 msgid "Do you record or stream with this device?"
 msgstr "Você usa este dispositivo para gravar ou transmitir?"
@@ -2284,7 +2284,7 @@ msgid "The enhancements were not loaded"
 msgstr "As melhorias não foram carregadas"
 
 msgid "WirePlumber started without BigSound's configuration. The sound plays without enhancements and voices cannot be highlighted."
-msgstr "O WirePlumber iniciou sem a configuração do BigSound. O som sai sem melhorias e a voz não pode ser destacada."
+msgstr "O WirePlumber iniciou sem a configuração do BigSound. O som sai sem melhorias e não dá para deixar a voz mais clara."
 
 msgid "The sound enhancements stopped"
 msgstr "As melhorias do som pararam"
@@ -2605,11 +2605,11 @@ msgstr "Trocar onde {program} toca"
 msgid "Removes noise and background music · Voice filter"
 msgstr "Tira ruído e música de fundo · Filtro de voz"
 
-msgid "Always in this program"
-msgstr "Sempre neste programa"
+msgid "Turn on every time in this program"
+msgstr "Ligar sempre neste programa"
 
-msgid "Highlights the voice every time it plays"
-msgstr "Destaca a voz sempre que ele tocar"
+msgid "Clears the voice every time it plays"
+msgstr "Deixa a voz mais clara sempre que ele tocar"
 
 msgid "Record from: {device}"
 msgstr "Gravar de: {device}"

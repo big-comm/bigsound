@@ -280,7 +280,7 @@ devolve ao perfil em que estava. Nenhum dos dois é salvo, então o
 WirePlumber nunca guarda a placa desligada. Uma placa com portas não é
 tocada.
 
-## Destacar a voz
+## Voz mais clara
 
 Nenhum processo do BigSound fica rodando para o **Voz**. As regras moram no
 `bigsound-core` (`voice`), que a janela e o comando usam:
@@ -391,7 +391,7 @@ com processos e ajustes próprios:
   filtro de voz traduzem pelo domínio `biglinux-microphone`, separado do
   `bigsound`.
 - **O Voz** usa o filtro de voz que o `processing.lua` carrega (veja
-  "Destacar a voz"), com a chave geral do filtro de microfone ligada ou
+  "Voz mais clara"), com a chave geral do filtro de microfone ligada ou
   não.
 
 Os ajustes ficam em `~/.config/biglinux-microphone`. A

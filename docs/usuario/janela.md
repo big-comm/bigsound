@@ -342,31 +342,29 @@ a página mostra o cartão **Nada tocando**, e Avisos do computador continua
 embaixo dele. Na barra lateral, Programas diz quantos tocam e quantos
 gravam: "2 tocando · 1 gravando".
 
-Um cartão de Tocando tem, numa linha:
+Um cartão de Tocando tem, na primeira linha:
 
 - o ícone e o nome do programa, e ao lado do nome o que ele toca;
 - embaixo do nome, o medidor do som dele com a palavra do nível ("Bom
   nível", "Alto demais"), "Em silêncio" quando nada soa e "No mudo" quando
   o programa está no mudo;
-- o destino, como "→ TV", só quando o programa toca num lugar que não é a
-  saída em uso;
-- o mudo, o volume com a porcentagem e a seta que abre o cartão.
+- o mudo e o volume com a porcentagem.
+
+E na segunda:
+
+- **Tocando em: Alto-falantes**, que abre o menu de onde o programa toca.
+  O menu começa por "Sempre o dispositivo em uso", o padrão.
+- Os botões do player de mídia, quando um combina com o programa (veja
+  abaixo).
+- **Voz mais clara**, que liga o filtro de voz só naquele programa; com
+  ele ligado aparece **Ligar sempre neste programa** (veja
+  [Voz mais clara](voz-mais-clara.md)).
+- **Volume de cada lado** (ou **de cada canal**), num som de dois lados ou
+  mais: mostra um volume para cada lado, com a porcentagem que aceita
+  digitação. O volume do cartão mantém a diferença entre os lados.
 
 Numa janela estreita o volume passa para uma linha própria, embaixo do
 nome.
-
-Aberto, o cartão mostra:
-
-- **Tocando em: Alto-falantes** e **Trocar**, com o menu de onde o programa
-  toca. O menu começa por "Sempre o dispositivo em uso", o padrão; o botão
-  de destino do cartão fechado abre o mesmo menu.
-- Os botões do player de mídia, quando um combina com o programa (veja
-  abaixo).
-- **Destacar a voz** e **Sempre neste programa** (veja
-  [Destacar a voz](destacar-a-voz.md)).
-- **Volume de cada lado** (ou **de cada canal**), num som de dois lados ou
-  mais: a chave mostra um volume para cada lado, com a porcentagem que
-  aceita digitação. O volume do cartão mantém a diferença entre os lados.
 
 O cartão de **Avisos do computador** é o volume com que começa todo som de
 aviso e de notificação. O medidor dele mostra o aviso que toca.

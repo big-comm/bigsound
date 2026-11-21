@@ -59,8 +59,6 @@ pub(super) struct Card {
     pub(super) volume: Rc<VolumeLine>,
     arrow: gtk::Button,
     revealer: gtk::Revealer,
-    /// What the open card shows, over the volume of each side.
-    pub(super) open: gtk::Box,
     pub(super) sides: Rc<Sides>,
     /// Whose card it is, in the arrow's name.
     label: RefCell<String>,
@@ -79,20 +77,18 @@ fn name_column(title: &gtk::Label, meter: &Meter) -> gtk::Box {
     column
 }
 
-/// What the arrow opens, closed: its revealer and the box of its parts,
-/// `sides` the last of them.
-fn open_part(sides: &Sides) -> (gtk::Revealer, gtk::Box) {
+/// What the arrow opens, closed: the volume of each side, `sides`.
+fn open_part(sides: &Sides) -> gtk::Revealer {
     let open = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .margin_top(GAP)
         .build();
     open.append(&sides.root);
-    let revealer = gtk::Revealer::builder()
+    gtk::Revealer::builder()
         .transition_type(gtk::RevealerTransitionType::SlideDown)
         .child(&open)
-        .build();
-    (revealer, open)
+        .build()
 }
 
 impl Card {
@@ -120,7 +116,7 @@ impl Card {
         row.append(&tools);
         row.append(&volume.root);
         row.append(&arrow);
-        let (revealer, open) = open_part(&sides);
+        let revealer = open_part(&sides);
         let root = card_box();
         // A closed card ends at its row: the open part brings its own gap.
         root.set_spacing(0);
@@ -136,7 +132,6 @@ impl Card {
             volume,
             arrow,
             revealer,
-            open,
             sides,
             label: RefCell::default(),
         });
@@ -187,8 +182,15 @@ impl Card {
         self.set_open(self.revealer.reveals_child());
     }
 
+    /// Put `line` under the card's row, after the lines put before it and
+    /// over what the arrow opens.
+    pub(super) fn add_line(&self, line: &impl IsA<gtk::Widget>) {
+        self.root
+            .insert_child_after(line, self.revealer.prev_sibling().as_ref());
+    }
+
     /// Open or close the card, the arrow saying which it does next.
-    fn set_open(&self, open: bool) {
+    pub(super) fn set_open(&self, open: bool) {
         self.revealer.set_reveal_child(open);
         self.arrow.set_icon_name(if open {
             "pan-up-symbolic"
