@@ -42,7 +42,7 @@ from gui_atspi import (
     wait_for,
 )
 from gui_help import help_dialogs
-from gui_service import service_states
+from gui_home_states import service_states
 
 APP_ID = 'com.bigcommunity.BigSound'
 SINK = 'alsa_output.fake_internal.analog-stereo'

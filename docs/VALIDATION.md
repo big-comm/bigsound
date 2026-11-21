@@ -637,8 +637,8 @@ locale's grouping, Copiar copies what is shown, and after each dialog
 closes the window has the child processes and the PipeWire connections it
 had before.
 
-Início's service states are in `scripts/gui_service.py`, which
-`python3 scripts/gui_service.py` also runs alone with test-gui.py's
+Início's service states are in `scripts/gui_home_states.py`, which
+`python3 scripts/gui_home_states.py` also runs alone with test-gui.py's
 options. A stand-in for the user's systemd owns `org.freedesktop.systemd1`
 on the hidden session bus for those journeys only: it answers Subscribe
 and RestartUnit, asks the test to restart the process it started for each
@@ -653,7 +653,7 @@ insensitive; the button reads "Reiniciando o serviço de som…" and waits
 while the restart runs; one more kill shows "Reiniciar não resolveu", whose
 Pedir ajuda a uma IA opens the text that counts WirePlumber's departures;
 the state ends once WirePlumber has run for a minute. PipeWire stopped
-shows "O serviço de som parou", both meters "Sem serviço de som" and "—"
+shows "O serviço de som parou", both meters "Sem serviço de som" and a dash
 under the other pages (read as "Sem serviço de som"); a failed restart
 shows systemd's results; the window recovers after Reiniciar and after
 PipeWire comes back by itself, and opened with PipeWire stopped it says so

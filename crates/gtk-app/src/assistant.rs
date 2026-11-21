@@ -392,12 +392,7 @@ impl Assistant {
                 .map_or(0, |audio| audio.departures().recent(Instant::now()));
             let graph = audio.as_ref().map(|audio| audio.graph());
             let graph = graph.as_ref().and_then(|graph| graph.as_ref());
-            let draft = draft(
-                (symptom.as_deref(), departures),
-                &outcome,
-                graph,
-                &gathered,
-            );
+            let draft = draft((symptom.as_deref(), departures), &outcome, graph, &gathered);
             let text = compose(&draft, &journal_title, &gathered.identity, &markers());
             assistant.show(&text, true);
         });

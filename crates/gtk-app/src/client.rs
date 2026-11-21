@@ -39,11 +39,11 @@ use libadwaita as adw;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::future::poll_fn;
-use zbus::export::futures_core::Stream;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::task::{Poll, Waker};
 use std::time::Duration;
+use zbus::export::futures_core::Stream;
 
 /// Most writes waiting at once; more means the changes have stopped
 /// finishing.
@@ -203,11 +203,7 @@ async fn off_main_loop<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'sta
 /// The files, the runtime metadata and the microphone app's settings, read
 /// now; while PipeWire is `away`, the files alone, with no runtime to read.
 fn read(away: bool) -> Result<Reading, Error> {
-    let runtime = if away {
-        None
-    } else {
-        read_runtime(BIGSOUND)?
-    };
+    let runtime = if away { None } else { read_runtime(BIGSOUND)? };
     let mut reading = Reading::read(runtime)?;
     reading.read_microphone_app();
     Ok(reading)
@@ -1037,11 +1033,9 @@ async fn restart_units(units: &[&str]) -> Result<(), Failure> {
     }
 }
 
-/// Restart the person's `units`, in order, through their systemd user
-/// manager on the session bus, as `systemctl --user restart` does: nothing
-/// privileged. Waits for each restart job to end; the units whose job did
-/// not end "done", each with systemd's result. Awaited on the main context;
-/// zbus's helper thread does the I/O.
+/// Restart the person's `units` in order through their systemd user manager,
+/// as `systemctl --user restart` does; the units whose job did not end
+/// "done", each with systemd's result.
 async fn systemd_restart(units: &[&str]) -> zbus::Result<Vec<String>> {
     let connection = zbus::Connection::session().await?;
     let ended = zbus::MatchRule::builder()
@@ -1053,7 +1047,13 @@ async fn systemd_restart(units: &[&str]) -> zbus::Result<Vec<String>> {
     let mut ended = zbus::MessageStream::for_match_rule(ended, &connection, None).await?;
     // systemd sends job signals only once a client subscribed.
     connection
-        .call_method(Some(SYSTEMD), SYSTEMD_PATH, Some(SYSTEMD_MANAGER), "Subscribe", &())
+        .call_method(
+            Some(SYSTEMD),
+            SYSTEMD_PATH,
+            Some(SYSTEMD_MANAGER),
+            "Subscribe",
+            &(),
+        )
         .await?;
     let mut jobs = Vec::new();
     for unit in units {

@@ -3,7 +3,7 @@ BigSound's configuration, WirePlumber restarting in a loop, PipeWire stopped
 while the window is open and before it opens. "Reiniciar o serviço de som"
 reaches a stand-in for the person's systemd on the hidden session bus, which
 restarts the private session's processes. test-gui.py runs them in its hidden
-session; `python3 scripts/gui_service.py` runs them alone, with test-gui.py's
+session; `python3 scripts/gui_home_states.py` runs them alone, with test-gui.py's
 options."""
 import importlib.util
 import re
@@ -54,7 +54,7 @@ link.connect(sys.argv[1])
 replies = link.makefile('r', encoding='utf-8')
 
 
-class Manager(dbus.service.Object):
+class Restarts(dbus.service.Object):
     def __init__(self):
         super().__init__(bus, '/org/freedesktop/systemd1')
         self.jobs, self.next = {}, 1
@@ -76,7 +76,7 @@ class Manager(dbus.service.Object):
         pass
 
 
-manager = Manager()
+manager = Restarts()
 
 
 def answered(*_):
@@ -135,10 +135,13 @@ class Systemd:
     """The stand-in on the session bus, and the test's side of its socket,
     which restarts the units asked for. With `fail`, PipeWire's restart
     ends "failed" and the others "dependency", as systemd ends the jobs of
-    units bound to it, and nothing is touched."""
+    units bound to it, and nothing is touched. A restart waits while
+    `going` is clear."""
 
     def __init__(self, gui, work):
         self.session, self.work, self.fail, self.asked, self.error = gui.session, work, False, [], None
+        self.going = threading.Event()
+        self.going.set()
         path = work / 'systemd.sock'
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(str(path))
@@ -166,6 +169,7 @@ class Systemd:
 
     def restart(self, unit):
         session, work = self.session, self.work
+        self.going.wait(timeout=30)
         if self.fail:
             return 'failed' if unit == 'pipewire.service' else 'dependency'
         if unit == 'pipewire.service':
@@ -239,7 +243,7 @@ def not_loaded(gui, systemd):
     return captures
 
 
-def restart_loop(gui, app):
+def restart_loop(gui, app, systemd):
     """WirePlumber killed three times in a row: the loop said with its
     count, the cards and the sidebar "Instável", the test waiting; a
     restart that does not hold turns it into "Reiniciar não resolveu",
@@ -257,9 +261,11 @@ def restart_loop(gui, app):
     assert not sensitive('Testar o som em Alto-falantes', 'button'), 'the test waits'
     assert accessible('Pedir ajuda a uma IA', 'button') is None
     captures = [gui.shot('home-unstable')]
+    systemd.going.clear()
     press(RESTART, 'button')
     wait_for(lambda: accessible(RESTARTING, 'button'), 'the button saying the restart')
     assert not sensitive(RESTARTING, 'button'), 'the button waits for the restart'
+    systemd.going.set()
     wait_for(lambda: accessible(LOOPING, 'label') and accessible(RESTART, 'button'), 'the restart done', seconds=40)
     session.kill_wireplumber()
     wait_for(lambda: accessible(STILL_LOOPING, 'label'), STILL_LOOPING)
@@ -337,7 +343,7 @@ def service_states(gui, app, work, launch):
         gui.idle_children = children(app)
         connections = app_connections(gui, app)
         captures += not_loaded(gui, systemd)
-        captures += restart_loop(gui, app)
+        captures += restart_loop(gui, app, systemd)
         captures += pipewire_stopped(gui, systemd, work)
         wait_for(lambda: children(app) == gui.idle_children, 'the child processes as before')
         wait_for(lambda: app_connections(gui, app) == connections, 'the PipeWire connections as before')

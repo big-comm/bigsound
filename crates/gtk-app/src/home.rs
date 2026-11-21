@@ -524,7 +524,10 @@ impl Home {
                     tr("Could not restart the sound service"),
                     client.restart_sound_service().await,
                 ),
-                Repair::Fix(fix) => (tr("Could not apply the change"), fix.apply(&client, enabled).await),
+                Repair::Fix(fix) => (
+                    tr("Could not apply the change"),
+                    fix.apply(&client, enabled).await,
+                ),
             };
             if let Some(home) = home.upgrade().filter(|_| repair == Repair::Restart) {
                 home.restarting.set(false);
@@ -546,10 +549,11 @@ impl Home {
             return;
         };
         let total = audio.departures().total();
-        self.looping.set(self.looping.get().map(|looping| Restarting {
-            restarted: Some(total),
-            ..looping
-        }));
+        self.looping
+            .set(self.looping.get().map(|looping| Restarting {
+                restarted: Some(total),
+                ..looping
+            }));
     }
 
     /// The loop WirePlumber restarts in now, as Início's situation; the
@@ -1032,7 +1036,10 @@ mod tests {
         let mut step = |looping: Option<Restarting>, running: bool, second: u64| {
             let now = start + Duration::from_secs(second);
             departures.see(Some(running), now);
-            (Restarting::follow(looping, &departures, now), departures.total())
+            (
+                Restarting::follow(looping, &departures, now),
+                departures.total(),
+            )
         };
         let mut looping = step(None, true, 0).0;
         for second in [10, 20] {
@@ -1041,15 +1048,24 @@ mod tests {
             looping = step(looping, true, second + 1).0;
         }
         let (seen, total) = step(looping, false, 30);
-        assert_eq!(seen.map(|seen| seen.situation(total)), Some(Situation::Restarting(3)));
+        assert_eq!(
+            seen.map(|seen| seen.situation(total)),
+            Some(Situation::Restarting(3))
+        );
         let (up, total) = step(seen, true, 31);
         let restarted = up.map(|up| Restarting {
             restarted: Some(total),
             ..up
         });
-        assert_eq!(restarted.map(|looping| looping.situation(total)), Some(Situation::Restarting(3)));
+        assert_eq!(
+            restarted.map(|looping| looping.situation(total)),
+            Some(Situation::Restarting(3))
+        );
         let (still, total) = step(restarted, false, 40);
-        assert_eq!(still.map(|still| still.situation(total)), Some(Situation::StillRestarting));
+        assert_eq!(
+            still.map(|still| still.situation(total)),
+            Some(Situation::StillRestarting)
+        );
         let (up, _) = step(still, true, 41);
         let (almost, _) = step(up, true, 100);
         assert!(almost.is_some(), "59 s up");

@@ -7,8 +7,8 @@ estes passos dizem onde está o problema.
 
 Se o PipeWire, que leva o som dos programas até as caixas e os fones, não
 está rodando, o Início diz **O serviço de som parou**, os cartões ficam
-apagados com "Sem serviço de som" e as outras páginas mostram "—" na
-lista. **Reiniciar o serviço de som** reinicia o PipeWire, o
+apagados com "Sem serviço de som" e as outras páginas mostram só um traço
+na lista. **Reiniciar o serviço de som** reinicia o PipeWire, o
 pipewire-pulse e o WirePlumber pelo systemd do seu usuário, como
 `systemctl --user restart pipewire.service pipewire-pulse.service
 wireplumber.service`; enquanto isso o botão diz **Reiniciando o serviço de
