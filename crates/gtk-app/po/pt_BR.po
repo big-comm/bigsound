@@ -2464,8 +2464,8 @@ msgstr "Você fala por este microfone"
 msgid "You speak through this microphone · {model}"
 msgstr "Você fala por este microfone · {model}"
 
-msgid "Use several microphones together…"
-msgstr "Usar vários microfones juntos…"
+msgid "Adjust each microphone…"
+msgstr "Ajustar cada microfone…"
 
 msgid "Microphone in use"
 msgstr "Microfone em uso"

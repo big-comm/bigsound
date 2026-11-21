@@ -2,7 +2,7 @@
 //! product, and Trocar with the list it opens. The list of outputs ends in
 //! "Tocar em mais de um lugar ao mesmo tempo…", which turns it into check
 //! boxes and plays on every output checked once there are two; the list of
-//! microphones in "Usar vários microfones juntos…", which opens Microfones.
+//! microphones in "Ajustar cada microfone…", which opens Microfones.
 //! Início's cards, Ouvir and Falar hold one.
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
@@ -557,7 +557,7 @@ impl DeviceHead {
         let label = if self.kind == NodeKind::Sink {
             tr("Play on more than one place at once…")
         } else {
-            tr("Use several microphones together…")
+            tr("Adjust each microphone…")
         };
         let content = gtk::Box::builder().spacing(10).build();
         content.append(

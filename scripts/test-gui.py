@@ -1214,7 +1214,7 @@ def speak_page(gui, work):
     run(['pactl', 'set-source-volume', TONE, '50%'])
     press('Trocar o microfone', 'toggle button')
     wait_for(lambda: accessible('Microfone de teste', 'radio menu item'), 'the test microphone offered')
-    assert accessible('Usar vários microfones juntos…', 'button'), 'the way to several microphones'
+    assert accessible('Ajustar cada microfone…', 'button'), 'the way to each microphone'
     captures.append(shot('speak-change'))
     press('Microfone de teste', 'radio menu item')
     wait_for(lambda: run(['pactl', 'get-default-source']) == TONE, 'Trocar made the test microphone the one in use')
@@ -1226,7 +1226,7 @@ def speak_page(gui, work):
     press('Esconder os detalhes do analisador', 'toggle button')
     wait_for(lambda: accessible('Analisador do som do microfone', 'image') is None, 'Detalhes closes it')
     press('Trocar o microfone', 'toggle button')
-    press('Usar vários microfones juntos…', 'button')
+    press('Ajustar cada microfone…', 'button')
     wait_for(lambda: accessible('Usar Microfone de teste', 'radio button')
              and accessible('Usar Microfone interno', 'radio button'), 'Microfones with every microphone')
     view('input-view')

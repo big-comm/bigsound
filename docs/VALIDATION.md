@@ -538,9 +538,9 @@ Detalhes, the mute, the volume, Ajustar volume para minha voz, Ouvir como
 estou soando, Tirar ruído de fundo, Leve or Alta qualidade, the "?", the
 intensity, Remover eco, Som da voz and Mais opções in that order. A test
 source a recorder records, at 50 % (−18 dBFS), is offered by Trocar with
-Usar vários microfones juntos…; choosing it makes it `pactl`'s default
+Ajustar cada microfone…; choosing it makes it `pactl`'s default
 source, its meter says "Bom nível", Detalhes opens and closes the analyzer,
-and Usar vários microfones juntos… opens Microfones with both. The noise
+and Ajustar cada microfone… opens Microfones with both. The noise
 switch, Leve and Alta qualidade, the intensity (by drag in the shared
 capture entry first) and Remover eco reach the microphone app's
 settings.json and its `show`, and Remover eco then reads what
