@@ -476,7 +476,11 @@ microfone usa as suas.
 
 O volume de cada microfone também é do app, que o guarda pelo `node.name`.
 `biglinux-microphone-cli calibrate [quick|position] [<node.name>]` ouve a
-pessoa falar por alguns segundos e grava o volume em que o microfone ficou:
+pessoa falar até ouvir 3 segundos de voz, com o filtro de ruído em 100 % e o
+detector de voz ligados só durante a medição, e grava o volume em que o
+microfone ficou; enquanto ouve, imprime uma linha
+`{"step":"listening","voice_seconds":…,"wanted_seconds":3.0}` a cada décimo
+de segundo de voz:
 `quick`, o padrão, começa uma rodada e acerta o volume do dia a dia;
 `position` mede outro lugar de onde a mesma pessoa fala e alarga a faixa em
 que o nível automático trabalha. Um SIGTERM durante a medição a cancela e

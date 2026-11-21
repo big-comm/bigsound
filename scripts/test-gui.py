@@ -941,7 +941,7 @@ def microphone_calibration(gui, work):
     the fake card's microphone never delivers sound, so the real pass ends
     in Não foi possível ajustar with the command line's own cause (oracle:
     the same command run alone) and Tentar de novo. With the stand-in's
-    pass that hears speech, the dialog listens, counting the seconds, with
+    pass that hears speech, the dialog listens, its bar filling with it, with
     Cancelar, which ends the pass and closes it; run again, it shows the
     microphone adjusted, and so does the ⌄. Returns the captures."""
     shot = gui.shot
@@ -972,10 +972,11 @@ def microphone_calibration(gui, work):
     captures.append(shot('calibration-failed'))
     (work / 'heard').touch()
     press('Tentar de novo', 'button')
-    wait_for(lambda: accessible('1 de 8 segundos', 'label'), 'the seconds counted')
+    wait_for(lambda: abs(accessible('Voz ouvida', 'progress bar').get_value_iface().get_current_value() - 0.4) < 0.01,
+             'the bar filled with the speech heard')
     captures.append(shot('calibration-listening'))
     press('Cancelar', 'button')
-    wait_for(lambda: accessible('Fale normalmente', 'label') is None, 'the cancelled pass closed')
+    wait_for(lambda: accessible('Continue falando', 'label') is None, 'the cancelled pass closed')
     press('Ajustar o volume de Microfone interno', 'button')
     press('Começar', 'button')
     wait_for(lambda: accessible('Seu microfone está ajustado', 'label'), 'the microphone adjusted', seconds=40)
@@ -1927,8 +1928,9 @@ if os.path.exists(standing_file):
 def app_beside_stand_in(target, work):
     """A copy of the window in `work/bin`, beside every program of `target`
     but the microphone app's command line, whose stand-in runs the real one
-    unless `work/heard` exists: then `calibrate` listens 20 s and saves a pass
-    that heard speech, as the real one does, which no fake microphone can
+    unless `work/heard` exists: then `calibrate` tells 1.2 s of the 3 s of
+    speech it wants, listens 20 s and saves a pass that heard speech, as the
+    real one does, which no fake microphone can
     give it. VoxLock's words take their answers from `work` (see
     VOXLOCK_STAND_IN): no fake microphone holds a voice, and the plugin may
     not be installed. Returns the window's path."""
@@ -1946,7 +1948,9 @@ def app_beside_stand_in(target, work):
 import json, os, subprocess, sys, time
 {voxlock}
 if sys.argv[1:2] == ['calibrate'] and os.path.exists({str(work / 'heard')!r}):
+    print(json.dumps({{'step': 'listening', 'voice_seconds': 1.2, 'wanted_seconds': 3.0}}), flush=True)
     time.sleep(20)
+    print(json.dumps({{'step': 'listening', 'voice_seconds': 3.0, 'wanted_seconds': 3.0}}), flush=True)
     saved = json.load(open({str(settings)!r})) if os.path.exists({str(settings)!r}) else {{}}
     saved.setdefault('mic_calibration', {{}}).setdefault('devices', {{}})[sys.argv[3]] = {{'volume': 1.2}}
     json.dump(saved, open({str(settings)!r}, 'w'))

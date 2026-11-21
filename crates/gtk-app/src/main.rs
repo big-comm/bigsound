@@ -27,6 +27,8 @@
 //!   BigSound's state and PipeWire's graph reach them;
 //! - `client`: BigSound's state read, followed and changed, the writes
 //!   queued, and the status page;
+//! - `command_lines`: the lines a command of the microphone app prints
+//!   while it runs, read as they arrive;
 //! - `voice`: Voz's writes, run in order off the main loop, and the
 //!   choices per stream the window removes when it closes;
 //! - `home`: Início, the page the window opens on: how the sound is, with
@@ -80,6 +82,7 @@ mod audio;
 mod cards;
 mod choices;
 mod client;
+mod command_lines;
 mod controls;
 mod desktop_app;
 mod device_head;

@@ -169,12 +169,6 @@ fn recorder(microphone: &str) -> BigSubprocessSpec {
         .build()
 }
 
-/// The key BigSound's script gives `microphone`, when it handles it.
-fn script_key(microphone: &str) -> Option<String> {
-    let runtime = bigsound_core::sound::read_runtime(mirror::IDENTITY).ok()??;
-    Capturing::of(&Capturing::told(&runtime), microphone).map(|(key, _)| key.clone())
-}
-
 /// Wait until the script tells that `microphone` holds no graph.
 fn wait_unfiltered(microphone: &str) -> Result<(), String> {
     let deadline = Instant::now() + UNFILTERED_WITHIN;
@@ -280,7 +274,7 @@ pub fn record(
         ));
     }
     let voice = super::voice_file().ok_or("no data directory to keep the voice in")?;
-    let key = script_key(microphone);
+    let key = mirror::script_key(microphone);
     let recorded = mirror::publish_for_voice_recording(key.as_deref())
         .map_err(|e| e.to_string())
         .and_then(|()| match key {

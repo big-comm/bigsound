@@ -1647,8 +1647,8 @@ msgstr "Ainda não ajustado: faça uma medição para este microfone"
 msgid "Adjust the volume for your voice"
 msgstr "Ajuste o volume para sua voz"
 
-msgid "Speak normally for a few seconds. The program will set the volume for this microphone."
-msgstr "Fale normalmente por alguns segundos. O programa ajustará o volume deste microfone."
+msgid "Talk normally, and keep talking until the bar fills. The program will set the volume for this microphone."
+msgstr "Fale normalmente e continue falando até a barra encher. O programa vai ajustar o volume deste microfone."
 
 msgid "Speak at the volume and distance you normally use in calls and recordings."
 msgstr "Fale com o volume e a distância que costuma usar em chamadas e gravações."
@@ -1656,22 +1656,8 @@ msgstr "Fale com o volume e a distância que costuma usar em chamadas e gravaç�
 msgid "Start"
 msgstr "Começar"
 
-msgid "Speak normally"
-msgstr "Fale normalmente"
-
-msgid "The program is listening to your voice to set the ideal volume for this microphone."
-msgstr "O programa está ouvindo sua voz para ajustar o volume deste microfone."
-
 msgid "Listening to your voice"
 msgstr "Ouvindo sua voz"
-
-msgid "Almost done, keep talking"
-msgstr "Quase pronto, continue falando"
-
-msgid "{elapsed} of {total} second"
-msgid_plural "{elapsed} of {total} seconds"
-msgstr[0] "{elapsed} de {total} segundo"
-msgstr[1] "{elapsed} de {total} segundos"
 
 msgid "Speak at the volume and distance you normally use."
 msgstr "Fale com o volume e a distância que costuma usar."
@@ -3108,3 +3094,15 @@ msgstr "Voz em chamadas, melhor"
 msgctxt "bluetooth codec"
 msgid "Voice in calls, basic"
 msgstr "Voz em chamadas, básica"
+
+msgid "Keep talking"
+msgstr "Continue falando"
+
+msgid "The bar fills while you talk. Only your voice counts: the noise filter and the voice detector are on while the volume is set."
+msgstr "A barra enche enquanto você fala. Só a sua voz conta: o filtro de ruído e o detector de voz ficam ligados enquanto o volume é ajustado."
+
+msgid "Voice heard"
+msgstr "Voz ouvida"
+
+msgid "Setting the volume…"
+msgstr "Ajustando o volume…"

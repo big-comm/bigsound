@@ -2,6 +2,7 @@
 //! It shares the daemon's controller/ACK path; silence never causes a blind lift.
 use super::session::{FrameClock, WriteResult, actuator_lock, read_owned, same_meter, write_owned};
 use super::*;
+use crate::services::mirror;
 use crate::services::pipewire::SourceWatch;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -31,6 +32,8 @@ struct Pass<'a> {
     /// Set from outside to end the pass as a failure, which restores the
     /// volume it found.
     cancel: &'a AtomicBool,
+    /// Told the seconds of speech heard each time they grow.
+    heard: &'a dyn Fn(f64),
     controller: SourceController,
     clock: FrameClock,
     hop_s: f64,
@@ -59,7 +62,7 @@ impl<'a> Pass<'a> {
         watch: &'a SourceWatch,
         source: &'a Source,
         meter: &'a Source,
-        cancel: &'a AtomicBool,
+        (cancel, heard): (&'a AtomicBool, &'a dyn Fn(f64)),
         controller: SourceController,
         config: MonitorConfig,
         entry_volume: f32,
@@ -74,6 +77,7 @@ impl<'a> Pass<'a> {
             meter,
             analyzer,
             cancel,
+            heard,
             controller,
             clock: FrameClock::default(),
             hop_s,
@@ -209,6 +213,7 @@ impl<'a> Pass<'a> {
         if trusted {
             // Never count missing audio as additional observed speech.
             self.voiced_s += self.hop_s;
+            (self.heard)(self.voiced_s);
             self.speech_dbfs = Some(step.features.speech_dbfs);
             if let Some(tilt) = tilt_db(frame, &self.analyzer) {
                 self.tilt_sum += tilt;
@@ -221,8 +226,7 @@ impl<'a> Pass<'a> {
         } else {
             self.settled_since.get_or_insert_with(Instant::now);
         }
-        Ok(self.voiced_s >= HEARD_SPEECH_S
-            && self.started.elapsed() >= MIN_LISTEN
+        Ok(self.voiced_s >= WANTED_VOICE_S
             && self
                 .settled_since
                 .is_some_and(|at| at.elapsed() >= SETTLED_FOR))
@@ -345,11 +349,17 @@ fn claim_microphone(
 
 /// Listen for a bounded duration to the microphone whose `node.name` is
 /// `microphone`, or to the default one, and keep ownership through the
-/// caller's save. `cancel` set while it listens ends the pass as a failure.
+/// caller's save. `cancel` set while it listens ends the pass as a failure;
+/// `heard` is told the seconds of speech heard as they grow.
+///
+/// The voice alone sets the level: for the pass the microphone plays its
+/// noise filter at full strength with the voice gate, and its own chain
+/// again after it, however the pass ends.
 pub fn calibrate_held(
     seconds: f64,
     microphone: Option<&str>,
     cancel: &AtomicBool,
+    heard: &dyn Fn(f64),
 ) -> Result<CompletedCalibration, String> {
     if !seconds.is_finite() || seconds <= 0.0 || seconds > 60.0 {
         return Err("calibration duration must be finite and in (0, 60] seconds".into());
@@ -357,20 +367,46 @@ pub fn calibrate_held(
     let owner = actuator_lock(Duration::from_secs(4)).map_err(|e| e.to_string())?;
     let watch = SourceWatch::start(microphone)?;
     let (source, meter, entry_volume) = claim_microphone(&watch, microphone)?;
+    let key = mirror::script_key(&source.node_name);
+    if let Some(key) = &key {
+        mirror::publish_for_calibration(key).map_err(|e| e.to_string())?;
+    }
+    let measured = measure(
+        seconds,
+        (&watch, &source, &meter),
+        entry_volume,
+        (cancel, heard),
+    );
+    if key.is_some() {
+        mirror::publish_mirror().map_err(|e| {
+            format!("the microphone's own settings were not put back after calibration: {e}")
+        })?;
+    }
+    let outcome = measured?;
+    Ok(CompletedCalibration { outcome, owner })
+}
+
+/// One pass on `source`, read on `meter`, from `entry_volume`.
+fn measure(
+    seconds: f64,
+    (watch, source, meter): (&SourceWatch, &Source, &Source),
+    entry_volume: f32,
+    (cancel, heard): (&AtomicBool, &dyn Fn(f64)),
+) -> Result<Outcome, String> {
     let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
-    let metered_filtered = crate::services::mirror::voice_graph_on(&source.node_name);
+    let metered_filtered = mirror::voice_graph_on(&source.node_name);
     let controller = SourceController::for_calibration(
         entry_volume,
         f64::from(CALIBRATION_TARGET_DBFS),
         noise_ceiling(&settings, metered_filtered),
     )?;
     let base_db = controller.applied_db();
-    let config = agc_monitor_config(&meter)?;
+    let config = agc_monitor_config(meter)?;
     let (mut pass, monitor) = Pass::start(
-        &watch,
-        &source,
-        &meter,
-        cancel,
+        watch,
+        source,
+        meter,
+        (cancel, heard),
         controller,
         config,
         entry_volume,
@@ -383,10 +419,7 @@ pub fn calibrate_held(
     // Synchronous teardown on success AND every error path.
     monitor.shutdown();
     let volume_restored = pass.conclude(result, entry_volume)?;
-    Ok(CompletedCalibration {
-        outcome: pass.outcome(entry_volume, base_db, metered_filtered, volume_restored),
-        owner,
-    })
+    Ok(pass.outcome(entry_volume, base_db, metered_filtered, volume_restored))
 }
 
 fn restore(
@@ -418,7 +451,7 @@ mod tests {
     #[test]
     fn invalid_duration_refused_before_io() {
         for seconds in [f64::NAN, f64::INFINITY, 0.0, -1.0, 61.0] {
-            let refused = super::calibrate_held(seconds, None, &AtomicBool::new(false));
+            let refused = super::calibrate_held(seconds, None, &AtomicBool::new(false), &|_| {});
             assert!(matches!(refused, Err(error) if error.contains("duration")));
         }
     }

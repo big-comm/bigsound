@@ -452,10 +452,25 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
             "calibrate: unknown pass `{pass}`. Use quick or position"
         ));
     }
+    // Each tenth of a second of speech heard, as a line the window fills
+    // its bar from.
+    let told = std::cell::Cell::new(0.0);
+    let heard = |seconds: f64| {
+        let tenths = (seconds * 10.0).floor() / 10.0;
+        if tenths > told.get() {
+            told.set(tenths);
+            let wanted = biglinux_microphone::agc::WANTED_VOICE_S;
+            println!(
+                "{}",
+                serde_json::json!({"step": "listening", "voice_seconds": tenths.min(wanted), "wanted_seconds": wanted})
+            );
+        }
+    };
     let completed = match biglinux_microphone::agc::calibrate_held(
         CALIBRATION_SECONDS,
         microphone.as_deref(),
         catch_sigterm(),
+        &heard,
     ) {
         Ok(outcome) => outcome,
         Err(error) => return exit_with_error(&error),

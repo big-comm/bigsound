@@ -629,9 +629,12 @@ Depois do conector, o ⌄ de um microfone tem:
 ### Ajustar volume
 
 **Ajustar volume** mede a sua voz e acerta o volume daquele microfone.
-Clique em **Começar** e fale normalmente, na altura e na distância de
-sempre, por uns 8 segundos, enquanto a barra avança. No fim aparece "Seu
-microfone está ajustado", com **Concluir** e **Ajustar novamente**. Se a
-medição não ouviu uma voz, aparece "Não foi possível ajustar o microfone",
-com o motivo e **Tentar de novo**. **Cancelar**, ou fechar o diálogo,
-interrompe a medição e devolve o volume de antes.
+Clique em **Começar** e continue falando, na altura e na distância de
+sempre, até a barra encher: ela só avança enquanto você fala, e enche com 3
+segundos de voz. Durante a medição o filtro de ruído fica em 100 % e o
+detector de voz ligado, para que só a sua voz conte; no fim o microfone
+volta aos seus ajustes. Aparece então "Seu microfone está ajustado", com
+**Concluir** e **Ajustar novamente**. Se a medição não ouviu uma voz,
+aparece "Não foi possível ajustar o microfone", com o motivo e **Tentar de
+novo**. **Cancelar**, ou fechar o diálogo, interrompe a medição e devolve o
+volume e os ajustes de antes.

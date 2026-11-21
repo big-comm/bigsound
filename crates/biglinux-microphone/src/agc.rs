@@ -53,11 +53,11 @@ const WRITE_INTERVAL: Duration = Duration::from_millis(200);
 /// A pass ends early once the volume has stopped moving for this long. Nobody
 /// should stand there talking at a finished job.
 const SETTLED_FOR: Duration = Duration::from_millis(1500);
-/// However settled it looks, a pass listens at least this long before it may
-/// end. A volume that never had to move is "settled" from the first tick, so
-/// without a floor a pass could finish in about two seconds, on one syllable
-/// and the room behind it, which is not a measurement of how somebody talks.
-const MIN_LISTEN: Duration = Duration::from_secs(5);
+/// However settled it looks, a pass hears this much speech before it may end:
+/// a volume that never had to move is "settled" from the first tick, and one
+/// syllable with the room behind it is no measurement of how somebody talks.
+/// The window shows it filling as the person speaks.
+pub const WANTED_VOICE_S: f64 = 3.0;
 /// Voiced audio a pass needs before it believes somebody spoke to it. Half a
 /// second of real speech; a door closing is shorter, and a whole pass of nothing
 /// never reaches it.

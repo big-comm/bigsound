@@ -1,6 +1,7 @@
 //! Ajustar volume: the dialog in which the microphone app's calibration
-//! pass sets one microphone's volume while the person speaks. It runs
-//! `calibrate quick` of the app's command line for that microphone; Cancel, or closing the dialog,
+//! pass sets one microphone's volume while the person speaks, its bar
+//! filling with the speech the pass hears. It runs `calibrate quick` of the
+//! app's command line for that microphone; Cancel, or closing the dialog,
 //! sends it SIGTERM, on which the pass puts back the volume it found. A
 //! window that goes while it runs leaves the pass to end by itself, which
 //! saves what it heard or puts the volume back.
@@ -13,10 +14,6 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-
-/// How long the pass listens before it may give up on hearing anybody: the
-/// `CALIBRATION_SECONDS` of the microphone app's command line.
-const PASS_SECONDS: u32 = 8;
 
 /// The pages, by name.
 const PREPARE: &str = "prepare";
@@ -31,7 +28,6 @@ struct Calibration {
     start: gtk::Button,
     hearing: gtk::Label,
     progress: gtk::ProgressBar,
-    time: gtk::Label,
     cancel: gtk::Button,
     done: gtk::Button,
     cause: gtk::Label,
@@ -41,9 +37,6 @@ struct Calibration {
     client: Weak<Client>,
     /// The pass running, with the task that waits for it.
     pass: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,
-    /// The second tick, only while the pass listens.
-    tick: RefCell<Option<glib::SourceId>>,
-    elapsed: Cell<u32>,
     cancelling: Cell<bool>,
 }
 
@@ -89,17 +82,6 @@ fn tip(title: &str) -> gtk::Label {
     text(title, &["dim-label", "caption-heading"], true)
 }
 
-/// "%(elapsed)d of %(total)d seconds", as the microphone app says it.
-fn seconds_text(elapsed: u32) -> String {
-    gettextrs::ngettext(
-        "{elapsed} of {total} second",
-        "{elapsed} of {total} seconds",
-        PASS_SECONDS,
-    )
-    .replace("{elapsed}", &elapsed.to_string())
-    .replace("{total}", &PASS_SECONDS.to_string())
-}
-
 /// Before the pass: what it does, the microphone, and Start.
 fn prepare_page(device: &str) -> (gtk::Box, gtk::Button) {
     let body = page(14);
@@ -109,7 +91,7 @@ fn prepare_page(device: &str) -> (gtk::Box, gtk::Button) {
         false,
     ));
     body.append(&text(
-        &tr("Speak normally for a few seconds. The program will set the volume for this microphone."),
+        &tr("Talk normally, and keep talking until the bar fills. The program will set the volume for this microphone."),
         &["dim-label"],
         false,
     ));
@@ -137,31 +119,21 @@ fn prepare_page(device: &str) -> (gtk::Box, gtk::Button) {
     (body, start)
 }
 
-/// While the pass listens: the seconds gone and Cancel.
-fn listening_page() -> (
-    gtk::Box,
-    gtk::Label,
-    gtk::ProgressBar,
-    gtk::Label,
-    gtk::Button,
-) {
+/// While the pass listens: the speech it heard so far and Cancel.
+fn listening_page() -> (gtk::Box, gtk::Label, gtk::ProgressBar, gtk::Button) {
     let body = page(12);
-    body.append(&text(&tr("Speak normally"), &["title-1"], true));
+    body.append(&text(&tr("Keep talking"), &["title-1"], true));
     body.append(&text(
-        &tr("The program is listening to your voice to set the ideal volume for this microphone."),
+        &tr("The bar fills while you talk. Only your voice counts: the noise filter and the voice detector are on while the volume is set."),
         &["dim-label"],
         true,
     ));
     body.append(&big_icon("audio-input-microphone-symbolic", "accent"));
-    let hearing = text(&tr("Listening to your voice"), &["heading"], true);
+    let hearing = text(&tr("Waiting for your voice"), &["heading"], true);
     body.append(&hearing);
     let progress = gtk::ProgressBar::new();
-    progress.update_property(&[gtk::accessible::Property::Label(&tr(
-        "Listening to your voice",
-    ))]);
+    progress.update_property(&[gtk::accessible::Property::Label(&tr("Voice heard"))]);
     body.append(&progress);
-    let time = text(&seconds_text(0), &["dim-label", "numeric"], true);
-    body.append(&time);
     body.append(&tip(&tr(
         "Speak at the volume and distance you normally use.",
     )));
@@ -171,7 +143,7 @@ fn listening_page() -> (
         .css_classes(["pill"])
         .build();
     body.append(&cancel);
-    (body, hearing, progress, time, cancel)
+    (body, hearing, progress, cancel)
 }
 
 /// After a pass that set the volume: Done and Adjust again.
@@ -273,7 +245,7 @@ pub(crate) fn open(
     client: &Weak<Client>,
 ) {
     let (prepare, start) = prepare_page(device);
-    let (listening, hearing, progress, time, cancel) = listening_page();
+    let (listening, hearing, progress, cancel) = listening_page();
     let (adjusted, done, again) = adjusted_page();
     let (failed, cause, try_again) = failed_page();
     let pages = gtk::Stack::builder().vhomogeneous(false).build();
@@ -297,7 +269,6 @@ pub(crate) fn open(
         start,
         hearing,
         progress,
-        time,
         cancel,
         done,
         cause,
@@ -305,8 +276,6 @@ pub(crate) fn open(
         microphone: microphone.to_owned(),
         client: client.clone(),
         pass: RefCell::default(),
-        tick: RefCell::default(),
-        elapsed: Cell::new(0),
         cancelling: Cell::new(false),
     });
     calibration.connect(&again);
@@ -336,16 +305,44 @@ fn start_pass(microphone: &str) -> Result<gio::Subprocess, String> {
     crate::microphone_cli(&["calibrate", "quick", microphone], flags)
 }
 
-/// What `pass` did, once it ended.
-async fn pass_outcome(pass: gio::Subprocess) -> Result<(), String> {
-    match pass.communicate_utf8_future(None).await {
-        Ok((stdout, stderr)) => outcome(
-            pass.is_successful(),
-            stdout.as_deref().unwrap_or_default(),
-            stderr.as_deref().unwrap_or_default(),
-        ),
-        Err(error) => Err(error.message().to_owned()),
+/// The seconds of speech a `listening` line of `calibrate` tells heard, of
+/// the seconds it wants; `None` for its report and anything else.
+fn heard(line: &[u8]) -> Option<(f64, f64)> {
+    let told: serde_json::Value = serde_json::from_slice(line).ok()?;
+    if told["step"] != "listening" {
+        return None;
     }
+    Some((
+        told["voice_seconds"].as_f64()?,
+        told["wanted_seconds"].as_f64()?,
+    ))
+}
+
+/// What `pass` did, once it ended, each speech heard shown on `calibration`
+/// meanwhile.
+async fn pass_outcome(calibration: Weak<Calibration>, pass: gio::Subprocess) -> Result<(), String> {
+    let mut report = Vec::new();
+    let whole = crate::command_lines::read_lines(&pass, |line| match heard(line) {
+        Some((voice, wanted)) => {
+            if let Some(calibration) = calibration.upgrade() {
+                calibration.show_heard(voice, wanted);
+            }
+        }
+        None => report = line.to_vec(),
+    })
+    .await;
+    if !whole {
+        pass.send_signal(libc::SIGTERM);
+    }
+    let said = crate::command_lines::read_stderr(&pass).await;
+    pass.wait_future()
+        .await
+        .map_err(|error| error.message().to_owned())?;
+    outcome(
+        pass.is_successful(),
+        &String::from_utf8_lossy(&report),
+        &said,
+    )
 }
 
 impl Calibration {
@@ -382,27 +379,15 @@ impl Calibration {
         self.cancelling.set(false);
         self.cancel.set_label(&tr("Cancel"));
         self.cancel.set_sensitive(true);
-        self.elapsed.set(0);
-        self.show_elapsed();
+        self.progress.set_fraction(0.0);
+        self.hearing.set_text(&tr("Waiting for your voice"));
         self.pages.set_visible_child_name(LISTENING);
         self.cancel.grab_focus();
-        let weak = Rc::downgrade(self);
-        let tick = glib::timeout_add_seconds_local(1, move || {
-            let Some(calibration) = weak.upgrade() else {
-                return glib::ControlFlow::Break;
-            };
-            calibration
-                .elapsed
-                .set((calibration.elapsed.get() + 1).min(PASS_SECONDS));
-            calibration.show_elapsed();
-            glib::ControlFlow::Continue
-        });
-        self.tick.replace(Some(tick));
         let weak = Rc::downgrade(self);
         let task = glib::spawn_future_local({
             let pass = pass.clone();
             async move {
-                let result = pass_outcome(pass).await;
+                let result = pass_outcome(weak.clone(), pass).await;
                 if let Some(calibration) = weak.upgrade() {
                     calibration.pass.replace(None);
                     calibration.finished(result);
@@ -412,15 +397,12 @@ impl Calibration {
         self.pass.replace(Some((task, pass)));
     }
 
-    /// The seconds the pass has listened, and when it is almost over.
-    fn show_elapsed(&self) {
-        let elapsed = self.elapsed.get();
-        self.progress
-            .set_fraction((f64::from(elapsed) / f64::from(PASS_SECONDS)).min(0.97));
-        self.time.set_text(&seconds_text(elapsed));
+    /// The `voice` seconds of speech the pass heard, of the `wanted` ones.
+    fn show_heard(&self, voice: f64, wanted: f64) {
+        self.progress.set_fraction((voice / wanted).clamp(0.0, 1.0));
         if !self.cancelling.get() {
-            self.hearing.set_text(&if elapsed + 1 >= PASS_SECONDS {
-                tr("Almost done, keep talking")
+            self.hearing.set_text(&if voice >= wanted {
+                tr("Setting the volume…")
             } else {
                 tr("Listening to your voice")
             });
@@ -443,9 +425,6 @@ impl Calibration {
 
     /// The pass ended with `result`.
     fn finished(&self, result: Result<(), String>) {
-        if let Some(tick) = self.tick.take() {
-            big_gtk_kit::source::remove(tick);
-        }
         if result.is_ok() {
             refresh(&self.client);
         } else if self.cancelling.get() {
@@ -482,6 +461,18 @@ impl Calibration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Oracle: the lines `calibrate` prints while it listens, as
+    /// biglinux-microphone-cli writes them, and its report, which is none.
+    #[test]
+    fn speech_heard_read() {
+        let line = br#"{"step":"listening","voice_seconds":1.2,"wanted_seconds":3.0}"#;
+        assert_eq!(heard(line), Some((1.2, 3.0)));
+        let report =
+            br#"{"device":"mic","volume":1.4,"heard_speech":true,"volume_restored":false}"#;
+        assert_eq!(heard(report), None);
+        assert_eq!(heard(b"not json"), None);
+    }
 
     /// Each exit of `calibrate` against what the dialog shows. Oracle: the
     /// command line prints its report and exits 0 only once it saved a

@@ -100,6 +100,47 @@ pub fn publish_for_voice_recording(recorded: Option<&str>) -> Result<(), Error> 
     })
 }
 
+/// The key BigSound's script gives `microphone`, a `node.name`, when it
+/// handles it.
+#[must_use]
+pub fn script_key(microphone: &str) -> Option<String> {
+    let runtime = bigsound_core::sound::read_runtime(IDENTITY).ok()??;
+    Capturing::of(&Capturing::told(&runtime), microphone).map(|(key, _)| key.clone())
+}
+
+/// Publish the microphones' keys as [`publish_mirror`] does, for while the
+/// microphone whose key is `calibrated` is calibrated: its noise filter on
+/// at full strength with the voice gate, so the level measured is the voice
+/// alone. Only the mirror changes, and the next publish puts its chain back.
+///
+/// # Errors
+///
+/// Those of [`publish_mirror`].
+pub fn publish_for_calibration(calibrated: &str) -> Result<(), Error> {
+    Sound::connect(IDENTITY)?.change_mirror(|files, written| {
+        let settings = load_settings()?;
+        let mut chains = chains_of(&files.microphone_chains)?;
+        let (played, _) = microphone_settings(&settings, &files.microphone_chains, calibrated)?;
+        let mut chain = MicrophoneChain::of(&played);
+        let noise = &mut chain.noise_reduction;
+        noise.enabled = true;
+        // VoxLock keeps one voice, which a first calibration may not have.
+        if noise.model == NoiseModel::Voxlock {
+            noise.model = NoiseModel::Dfn3;
+        }
+        noise.strength = 1.0;
+        noise.voice_gate = true;
+        noise.dpdfnet_voice_gate = true;
+        chains.insert(calibrated.to_owned(), chain);
+        Ok(capture::capture_writes(
+            written,
+            &settings,
+            &chains,
+            super::voice_print::missing(),
+        ))
+    })
+}
+
 /// Each chain of `chains` that chose VoxLock chooses DFN3, the rest of it
 /// as it was.
 fn without_voxlock(chains: &mut MicrophoneChains) -> Result<(), Error> {

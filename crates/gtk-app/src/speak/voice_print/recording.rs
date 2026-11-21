@@ -17,12 +17,6 @@ use serde::Deserialize;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-/// The longest line of the command's output taken: its steps are short.
-const LINE_LIMIT: usize = 4096;
-
-/// What is read of the command's stderr.
-const STDERR_LIMIT: usize = 64 * 1024;
-
 /// The pages, by name.
 const LISTENING: &str = "listening";
 const SAVED: &str = "saved";
@@ -55,29 +49,6 @@ enum Ended {
     /// It failed: what to tell the person, and the command's own words to
     /// copy, when it said any.
     Failed(String, Option<String>),
-}
-
-/// The complete lines of output that arrive in pieces.
-#[derive(Default)]
-struct Lines {
-    pending: Vec<u8>,
-}
-
-impl Lines {
-    /// The lines `bytes` complete; `None` once a line passes
-    /// [`LINE_LIMIT`].
-    fn push(&mut self, bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
-        self.pending.extend_from_slice(bytes);
-        let mut lines = Vec::new();
-        while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
-            let line: Vec<u8> = self.pending.drain(..=end).collect();
-            if line.len() > LINE_LIMIT {
-                return None;
-            }
-            lines.push(line);
-        }
-        (self.pending.len() <= LINE_LIMIT).then_some(lines)
-    }
 }
 
 /// The step `line` tells, `None` for a line that is no step.
@@ -308,40 +279,23 @@ pub(crate) fn open(
 /// Read what `process` tells until it exits, each step shown while
 /// `recording` is open, and how it ended.
 async fn follow(recording: Weak<Recording>, process: gio::Subprocess) -> Ended {
-    let mut lines = Lines::default();
     let mut last = None;
-    if let Some(stdout) = process.stdout_pipe() {
-        loop {
-            let bytes = match stdout
-                .read_bytes_future(LINE_LIMIT, glib::Priority::DEFAULT)
-                .await
-            {
-                Ok(bytes) if !bytes.is_empty() => bytes,
-                _ => break,
-            };
-            let Some(complete) = lines.push(&bytes) else {
-                if let Some(recording) = recording.upgrade() {
-                    recording.stop();
-                }
-                last = None;
-                break;
-            };
-            for told in complete.iter().filter_map(|line| step(line)) {
-                if let Some(recording) = recording.upgrade() {
-                    recording.show_step(&told);
-                }
-                last = Some(told);
+    let whole = crate::command_lines::read_lines(&process, |line| {
+        if let Some(told) = step(line) {
+            if let Some(recording) = recording.upgrade() {
+                recording.show_step(&told);
             }
+            last = Some(told);
         }
+    })
+    .await;
+    if !whole {
+        if let Some(recording) = recording.upgrade() {
+            recording.stop();
+        }
+        last = None;
     }
-    let said = match process.stderr_pipe() {
-        Some(pipe) => pipe
-            .read_bytes_future(STDERR_LIMIT, glib::Priority::DEFAULT)
-            .await
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default(),
-        None => String::new(),
-    };
+    let said = crate::command_lines::read_stderr(&process).await;
     // Its exit status; an error here leaves the outcome to what it printed.
     let _ = process.wait_future().await;
     ended(last.as_ref(), process.is_successful(), &said)
@@ -494,29 +448,6 @@ impl Drop for Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Lines arrive whole whatever the pieces; one past the limit, ended or
-    /// not, stops the reading.
-    #[test]
-    fn lines_split_and_capped() {
-        let mut lines = Lines::default();
-        assert_eq!(lines.push(b"{\"step\":"), Some(vec![]));
-        assert_eq!(
-            lines.push(b"\"preparing\"}\n{\"a\":1}\n{"),
-            Some(vec![
-                b"{\"step\":\"preparing\"}\n".to_vec(),
-                b"{\"a\":1}\n".to_vec()
-            ])
-        );
-        let long = vec![b'x'; LINE_LIMIT + 1];
-        assert_eq!(Lines::default().push(&long), None);
-        let mut ended = long.clone();
-        ended.push(b'\n');
-        assert_eq!(Lines::default().push(&ended), None);
-        let mut at_limit = vec![b'x'; LINE_LIMIT - 1];
-        at_limit.push(b'\n');
-        assert_eq!(Lines::default().push(&at_limit), Some(vec![at_limit]));
-    }
 
     /// Oracle: the steps `voice-print record` prints, as its reference in
     /// docs/usuario/linha-de-comando.md lists them; anything else is no
