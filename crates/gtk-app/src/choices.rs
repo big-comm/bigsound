@@ -120,13 +120,12 @@ pub fn dropdown(model: &gtk::StringList, choices: &Rc<RefCell<Vec<Choice>>>) -> 
         .model(model)
         .factory(&shown_factory())
         .valign(gtk::Align::Center)
-        .css_classes(["flat"])
         .build();
     dropdown.set_list_factory(Some(&choices_factory(choices)));
     dropdown
 }
 
-/// Name a dropdown "Perfil de Áudio interno: Estéreo analógico duplex": what
+/// Name a dropdown "Modo de Áudio interno: Estéreo analógico duplex": what
 /// it chooses, then the choice it shows. GTK names its button after the
 /// choice alone, by a relation that outranks a label, so that goes first.
 pub fn name_dropdown(dropdown: &gtk::DropDown, what: &str) {

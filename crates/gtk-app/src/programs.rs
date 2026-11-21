@@ -194,39 +194,6 @@ fn card_list() -> gtk::Box {
         .build()
 }
 
-/// The card shown while no program plays or records: its title and what
-/// it says under it.
-fn empty_card() -> (gtk::Box, gtk::Label, gtk::Label) {
-    let tile = gtk::Image::builder()
-        .icon_name("view-app-grid-symbolic")
-        .pixel_size(32)
-        .halign(gtk::Align::Center)
-        .css_classes(["icon-tile", "accent-tile"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    let title = gtk::Label::builder()
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .css_classes(["title-2"])
-        .build();
-    let about = gtk::Label::builder()
-        .wrap(true)
-        .max_width_chars(48)
-        .halign(gtk::Align::Center)
-        .justify(gtk::Justification::Center)
-        .css_classes(["dim-label"])
-        .build();
-    let card = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .css_classes(["card", "program-empty"])
-        .build();
-    card.append(&tile);
-    card.append(&title);
-    card.append(&about);
-    (card, title, about)
-}
-
 /// "Avisos do computador": the card of the desktop's alerts and
 /// notifications, whose volume WirePlumber gives each of them.
 fn system_card(audio: &Rc<Audio>) -> Rc<Card> {
@@ -334,7 +301,7 @@ pub struct Programs {
 
 impl Programs {
     pub fn new(audio: &Rc<Audio>, (client, link): (&Weak<Client>, &Weak<VoiceLink>)) -> Rc<Self> {
-        let (empty, empty_title, empty_about) = empty_card();
+        let (empty, empty_title, empty_about) = crate::home::empty_card("view-app-grid-symbolic");
         let system = system_card(audio);
         let playing_head = section_head(&tr("Playing"));
         let playing = card_list();

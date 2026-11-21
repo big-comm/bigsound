@@ -625,6 +625,60 @@ fn sound_test(
     (hearing, fix)
 }
 
+/// A tinted block of advice inside a card, hidden until it applies: the
+/// block, read as a status, and its words.
+pub(crate) fn advice() -> (gtk::Box, gtk::Label) {
+    let line = gtk::Box::builder()
+        .spacing(8)
+        .visible(false)
+        .accessible_role(gtk::AccessibleRole::Status)
+        .css_classes(["advice"])
+        .build();
+    line.append(
+        &gtk::Image::builder()
+            .icon_name("dialog-warning-symbolic")
+            .valign(gtk::Align::Start)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let said = text(&[]);
+    line.append(&said);
+    (line, said)
+}
+
+/// The card a page shows in place of its cards while it has none: the tile
+/// of `icon`, its title and what it says under it.
+pub(crate) fn empty_card(icon: &str) -> (gtk::Box, gtk::Label, gtk::Label) {
+    let tile = gtk::Image::builder()
+        .icon_name(icon)
+        .pixel_size(32)
+        .halign(gtk::Align::Center)
+        .css_classes(["icon-tile", "accent-tile"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    let title = gtk::Label::builder()
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .css_classes(["title-2"])
+        .build();
+    let about = gtk::Label::builder()
+        .wrap(true)
+        .max_width_chars(48)
+        .halign(gtk::Align::Center)
+        .justify(gtk::Justification::Center)
+        .css_classes(["dim-label"])
+        .build();
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .css_classes(["card", "empty-card"])
+        .build();
+    card.append(&tile);
+    card.append(&title);
+    card.append(&about);
+    (card, title, about)
+}
+
 /// The page: `parts` one under the other, at most 880 px wide, scrolled.
 pub(crate) fn scrolled_column(parts: &[&gtk::Widget]) -> gtk::ScrolledWindow {
     let column = gtk::Box::builder()

@@ -206,26 +206,68 @@ msgstr "Microfone USB"
 msgid "TV or monitor"
 msgstr "TV ou monitor"
 
-msgid "Codec"
-msgstr "Codec"
-
 msgid "{profile} (unavailable)"
 msgstr "{profile} (indisponível)"
 
-msgid "Profile of {card}"
-msgstr "Perfil de {card}"
+msgid "Mode of {card}"
+msgstr "Modo de {card}"
 
 msgid "Codec of {card}"
 msgstr "Codec de {card}"
 
-msgid "Cards"
-msgstr "Placas"
+msgid "Mode · Card profile"
+msgstr "Modo · Perfil da placa"
 
-msgid "The profile decides which outputs and inputs each card offers"
-msgstr "O perfil decide quais saídas e entradas cada placa oferece"
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "O modo decide quais saídas e entradas a placa oferece"
 
-msgid "All devices"
-msgstr "Todos os dispositivos"
+msgid "Best sound, no microphone"
+msgstr "Melhor som, sem microfone"
+
+msgid "Music loses quality while its microphone records"
+msgstr "A música perde qualidade enquanto o microfone dele grava"
+
+msgid "This mode is not available now. Turn on the TV or the receiver and check the HDMI cable."
+msgstr "Este modo não está disponível agora. Ligue a TV ou o receiver e confira o cabo HDMI."
+
+msgid "This mode is not available now. Connect the headphones again, or choose another mode."
+msgstr "Este modo não está disponível agora. Conecte o fone de novo ou escolha outro modo."
+
+msgid "This mode is not available now. Check that the cable is plugged in, or choose another mode."
+msgstr "Este modo não está disponível agora. Confira se o cabo está conectado ou escolha outro modo."
+
+msgid "Bluetooth codec"
+msgstr "Codec do Bluetooth"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr "Quando um programa pedir. A música perde qualidade enquanto ele grava"
+
+msgid "When a program asks for it, on every Bluetooth headset. Music loses quality while it records"
+msgstr "Quando um programa pedir, em todos os fones Bluetooth. A música perde qualidade enquanto ele grava"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "Conectar um fone Bluetooth…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "Abre o Bluetooth do sistema"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "Não foi possível abrir o Bluetooth do sistema"
+
+msgid "No sound device"
+msgstr "Nenhum dispositivo de som"
+
+msgid "The computer found no sound card, speaker or headphones. Connect speakers, headphones or Bluetooth headphones."
+msgstr "O computador não encontrou placa de som, caixa nem fone. Conecte caixas, fones ou um fone Bluetooth."
+
+msgid "None connected"
+msgstr "Nenhum conectado"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "{count} conectado"
+msgstr[1] "{count} conectados"
 
 msgid "All outputs in mono"
 msgstr "Todas as saídas em mono"
@@ -233,26 +275,11 @@ msgstr "Todas as saídas em mono"
 msgid "Both sides play the same sound; useful for whoever hears with one ear only"
 msgstr "Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só"
 
-msgid "Turn on the Bluetooth microphone by itself"
-msgstr "Ligar o microfone do Bluetooth sozinho"
-
-msgid "Sound quality drops while it records"
-msgstr "A qualidade do som cai enquanto ele grava"
-
-msgid "When a program records, the headphones switch to the call profile"
-msgstr "Quando um programa grava, o fone muda para o perfil de chamada"
+msgid "Turn on the headset's microphone by itself"
+msgstr "Ligar o microfone do fone sozinho"
 
 msgid "The sound server is not answering. BigSound tries again on its own."
 msgstr "O servidor de som não está respondendo. O BigSound tenta de novo sozinho."
-
-msgid "No sound card"
-msgstr "Nenhuma placa de som"
-
-#, rust-format
-msgid "{count} card"
-msgid_plural "{count} cards"
-msgstr[0] "{count} placa"
-msgstr[1] "{count} placas"
 
 # === State ===
 msgid "Reading BigSound's settings"
@@ -587,9 +614,8 @@ msgstr "{device} · sem som"
 msgid "Programs"
 msgstr "Programas"
 
-
-msgid "Sound cards"
-msgstr "Placas de som"
+msgid "Devices"
+msgstr "Dispositivos"
 
 # === Error messages ===
 msgid "Close"
@@ -1096,17 +1122,17 @@ msgstr "Nenhum"
 msgid "Cards to check"
 msgstr "Placas a conferir"
 
-msgid "Every profile of each card, in Sound cards"
-msgstr "Todos os perfis de cada placa, em Placas de som"
+msgid "Every mode of each card, in Devices"
+msgstr "Todos os modos de cada placa, em Dispositivos"
 
 msgid "Use {profile}"
 msgstr "Usar {profile}"
 
-msgid "Puts {card} on {profile}. Change it back in Sound cards at any time."
-msgstr "Põe {card} no perfil {profile}. Dá para voltar em Placas de som quando quiser."
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr "Põe {card} no modo {profile}. Dá para voltar em Dispositivos quando quiser."
 
-msgid "Puts {card} on {profile}, without the microphone. Change it back in Sound cards at any time."
-msgstr "Põe {card} no perfil {profile}, sem o microfone. Dá para voltar em Placas de som quando quiser."
+msgid "Puts {card} on {profile}, without the microphone. Change it back in Devices at any time."
+msgstr "Põe {card} no modo {profile}, sem o microfone. Dá para voltar em Dispositivos quando quiser."
 
 msgid "This sound output is off."
 msgstr "Esta saída de som está desligada."
@@ -1301,11 +1327,11 @@ msgstr "Ligar {card}"
 msgid "Off (no sound)"
 msgstr "Desligada (sem som)"
 
-msgid "Conversation (with microphone, simpler sound)"
-msgstr "Conversa (com microfone, som mais simples)"
+msgid "Listening and speaking"
+msgstr "Ouvir e falar"
 
-msgid "Music (best sound, no microphone)"
-msgstr "Música (melhor som, sem microfone)"
+msgid "Listening only"
+msgstr "Só para ouvir"
 
 msgid "Speakers and microphone"
 msgstr "Alto-falantes e microfone"
@@ -1358,8 +1384,8 @@ msgstr "Tirar {name} do mudo"
 msgid "No sound device found"
 msgstr "Nenhum dispositivo de som encontrado"
 
-msgid "See sound cards"
-msgstr "Ver placas de som"
+msgid "See the devices"
+msgstr "Ver os dispositivos"
 
 msgid "No sound: the sound card {card} is off"
 msgstr "Sem som: a placa de som {card} está desligada"
