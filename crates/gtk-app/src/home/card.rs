@@ -131,6 +131,14 @@ impl Card {
         self.updating.set(false);
     }
 
+    /// Keep the volume, the enhancement and the actions out of reach while
+    /// `held`: the device may be gone the next moment. Trocar stays.
+    pub(super) fn hold(&self, held: bool) {
+        for part in [&self.volume.root, &self.feature, &self.actions] {
+            part.set_sensitive(!held);
+        }
+    }
+
     /// Outline the card in `tone`, "tone-warning" or "tone-error", when its
     /// part is the cause.
     pub(super) fn outline(&self, tone: Option<&str>) {

@@ -931,10 +931,7 @@ fn read_global(
             }
             false
         }
-        ObjectType::Metadata => {
-            watch_metadata(building, core, registry, global, props);
-            false
-        }
+        ObjectType::Metadata => watch_metadata(building, core, registry, global, props),
         _ => false,
     }
 }
@@ -942,16 +939,21 @@ fn read_global(
 /// There is more than one metadata object; the defaults live in the one called
 /// "default", the session manager's settings in two more, and the others are
 /// read as they are (see [`Graph::metadata`](crate::Graph::metadata)).
+/// Whether the graph changed: `sm-settings` arriving says WirePlumber runs.
 fn watch_metadata(
     building: &Rc<Building>,
     core: &pw::core::CoreRc,
     registry: &pw::registry::RegistryRc,
     global: &pw::registry::GlobalObject<&DictRef>,
     props: &DictRef,
-) {
+) -> bool {
     match props.get("metadata.name") {
         Some("default") => watch_defaults(building, core, registry, global),
-        Some("sm-settings") => watch_settings(building, core, registry, global),
+        Some("sm-settings") => {
+            building.graph.borrow_mut().set_session_manager(global.id);
+            watch_settings(building, core, registry, global);
+            return true;
+        }
         Some("route-settings") => watch_route_settings(building, core, registry, global),
         Some("persistent-sm-settings") => {
             hold_metadata(building, registry, global, "persistent-sm-settings");
@@ -959,6 +961,7 @@ fn watch_metadata(
         Some(name) => watch_named_metadata(building, core, registry, global, name),
         None => {}
     }
+    false
 }
 
 fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metadata::Metadata)) {

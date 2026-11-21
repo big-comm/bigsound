@@ -448,6 +448,14 @@ impl Pages {
             advanced.show_device(&processing.device_name(&shown.borrow()));
             home.show_graph(graph);
             show_home_item(&home_item, &home);
+            let microphone = graph
+                .filter(|_| home.unstable())
+                .and_then(|graph| Some(naming::naming(graph, graph.default_source()?).short));
+            if let Some(microphone) = microphone {
+                input_item.set_subtitle(Some(
+                    &tr("{device} · unstable").replace("{device}", &microphone),
+                ));
+            }
             meters();
         });
     }

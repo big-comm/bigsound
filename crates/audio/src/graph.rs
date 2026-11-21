@@ -364,6 +364,9 @@ pub struct Graph {
     /// The `route-settings` metadata, where the session manager keeps the
     /// level it gives every new notification sound; `None` when it keeps none.
     route_settings: Option<GlobalId>,
+    /// WirePlumber's `sm-settings` metadata, which goes with the process
+    /// that made it; `None` while no session manager of that kind runs.
+    session_manager: Option<GlobalId>,
     /// That level, once it has been stored.
     system_sounds: Option<Volume>,
     /// The sound server's own version, from the core's info.
@@ -673,6 +676,18 @@ impl Graph {
         }
     }
 
+    /// Note WirePlumber's `sm-settings` metadata, object `id`.
+    pub(crate) fn set_session_manager(&mut self, id: GlobalId) {
+        self.session_manager = Some(id);
+    }
+
+    /// Whether WirePlumber runs: its `sm-settings` metadata is in the
+    /// graph. Each time it leaves, a reading without it follows.
+    #[must_use]
+    pub fn session_manager_running(&self) -> bool {
+        self.session_manager.is_some()
+    }
+
     /// Note the stored level of notification sounds; `None` forgets it.
     pub(crate) fn set_system_sounds(&mut self, volume: Option<Volume>) {
         self.system_sounds = volume;
@@ -770,6 +785,7 @@ impl Graph {
                 + graph.bluetooth_codec.len()
                 + graph.named_metadata.len()
                 + usize::from(graph.route_settings.is_some())
+                + usize::from(graph.session_manager.is_some())
         };
         let before = held(self);
         self.nodes.remove(&id);
@@ -790,6 +806,9 @@ impl Graph {
         self.bluetooth_codec.remove(&id);
         if self.route_settings == Some(id) {
             self.set_route_settings(None);
+        }
+        if self.session_manager == Some(id) {
+            self.session_manager = None;
         }
         // A node that goes away takes its ports and links with it. PipeWire does
         // send the removals, but not always before the next question is asked,

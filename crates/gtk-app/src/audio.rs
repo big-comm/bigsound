@@ -13,7 +13,9 @@ use bigsound_audio::{
 };
 use gtk::glib;
 use std::cell::{Cell, Ref, RefCell};
+use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 
 /// How BigSound names itself in the graph. The recording lists use it to tell
 /// its own meters from somebody else's recorder.
@@ -29,12 +31,72 @@ pub type GraphFollower = dyn Fn(Option<&Graph>);
 type LevelListener = Box<dyn Fn(GlobalId, f32)>;
 type SpectrumListener = Box<dyn Fn(GlobalId, &[f32; SPECTRUM_BANDS])>;
 
+/// How far back [`Departures::recent`] counts.
+pub const DEPARTURES_WINDOW: Duration = Duration::from_secs(60);
+
+/// WirePlumber leaving the graph, as the readings show it.
+#[derive(Debug, Default)]
+pub struct Departures {
+    /// When it left, the oldest first, none older than [`DEPARTURES_WINDOW`]
+    /// at the last reading.
+    times: VecDeque<Instant>,
+    /// Every departure since the window opened.
+    total: u64,
+    /// Whether the last reading had it; `None` without a reading.
+    running: Option<bool>,
+    /// Since when it runs, while it does.
+    up_since: Option<Instant>,
+}
+
+impl Departures {
+    /// A reading at `now` with WirePlumber `running`, `None` while PipeWire
+    /// is away: PipeWire going takes WirePlumber with it, which is not
+    /// WirePlumber leaving.
+    pub(crate) fn see(&mut self, running: Option<bool>, now: Instant) {
+        if self.running == Some(true) && running == Some(false) {
+            self.times.push_back(now);
+            self.total += 1;
+        }
+        if running != Some(true) {
+            self.up_since = None;
+        } else if self.up_since.is_none() {
+            self.up_since = Some(now);
+        }
+        self.running = running;
+        while self
+            .times
+            .front()
+            .is_some_and(|left| now.duration_since(*left) > DEPARTURES_WINDOW)
+        {
+            self.times.pop_front();
+        }
+    }
+
+    /// How many times it left within [`DEPARTURES_WINDOW`] before `now`.
+    pub fn recent(&self, now: Instant) -> usize {
+        self.times
+            .iter()
+            .filter(|left| now.duration_since(**left) <= DEPARTURES_WINDOW)
+            .count()
+    }
+
+    pub fn total(&self) -> u64 {
+        self.total
+    }
+
+    /// How long it has been running at `now`; `None` while it is not.
+    pub fn up_for(&self, now: Instant) -> Option<Duration> {
+        self.up_since.map(|since| now.duration_since(since))
+    }
+}
+
 pub struct Audio {
     connection: AudioConnection,
     /// The last reading; `None` before the first and while PipeWire is away.
     graph: RefCell<Option<Graph>>,
     /// A reading came, or the word that PipeWire is away.
     heard: Cell<bool>,
+    departures: RefCell<Departures>,
     on_graph: RefCell<Option<GraphListener>>,
     followers: RefCell<Vec<Weak<GraphFollower>>>,
     on_level: RefCell<Option<LevelListener>>,
@@ -51,6 +113,7 @@ impl Audio {
             connection: AudioConnection::spawn(BIGSOUND),
             graph: RefCell::default(),
             heard: Cell::new(false),
+            departures: RefCell::default(),
             on_graph: RefCell::default(),
             followers: RefCell::default(),
             on_level: RefCell::default(),
@@ -67,12 +130,17 @@ impl Audio {
                 };
                 match event {
                     AudioEvent::Graph(graph) => {
+                        audio
+                            .departures
+                            .borrow_mut()
+                            .see(Some(graph.session_manager_running()), Instant::now());
                         audio.heard.set(true);
                         audio.graph.replace(Some(graph));
                         audio.announce();
                     }
                     AudioEvent::Unavailable { reason } => {
                         eprintln!("bigsound-app: PipeWire unavailable: {reason}");
+                        audio.departures.borrow_mut().see(None, Instant::now());
                         audio.heard.set(true);
                         audio.graph.replace(None);
                         audio.watching.borrow_mut().clear();
@@ -155,6 +223,16 @@ impl Audio {
         self.heard.get() && self.graph.borrow().is_none()
     }
 
+    pub fn departures(&self) -> Ref<'_, Departures> {
+        self.departures.borrow()
+    }
+
+    /// Hand the last reading to every listener again: something they show
+    /// beside the graph changed.
+    pub fn repeat(&self) {
+        self.announce();
+    }
+
     pub fn send(&self, command: AudioCommand) {
         self.connection.send(command);
     }
@@ -219,6 +297,32 @@ mod tests {
             muted,
             positions: Vec::new(),
         }
+    }
+
+    /// WirePlumber leaving between two readings that have PipeWire counts;
+    /// PipeWire going away does not, and the minute is counted back from
+    /// the time asked.
+    #[test]
+    fn departures_counted() {
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let mut departures = Departures::default();
+        departures.see(Some(false), at(0));
+        assert_eq!((departures.total(), departures.up_for(at(0))), (0, None));
+        departures.see(Some(true), at(1));
+        departures.see(Some(false), at(2));
+        departures.see(Some(true), at(3));
+        departures.see(None, at(4));
+        departures.see(Some(false), at(5));
+        departures.see(Some(true), at(6));
+        departures.see(Some(false), at(30));
+        departures.see(Some(true), at(31));
+        assert_eq!(departures.total(), 2);
+        assert_eq!(departures.recent(at(31)), 2);
+        assert_eq!(departures.up_for(at(40)), Some(Duration::from_secs(9)));
+        assert_eq!(departures.recent(at(63)), 1);
+        departures.see(Some(true), at(91));
+        assert_eq!((departures.recent(at(91)), departures.total()), (0, 2));
     }
 
     /// Oracle: PipeWire's channel volumes are linear gains, the cube of the

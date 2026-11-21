@@ -16,6 +16,21 @@ som…**, e uma falha aparece com a palavra do systemd. Quando o PipeWire
 volta, pelo botão ou sozinho, a janela volta junto, sem precisar abrir de
 novo.
 
+## O serviço de som está reiniciando sem parar
+
+Quando o WirePlumber, que escolhe onde o som toca, cai 3 vezes ou mais em
+um minuto, o Início diz **O serviço de som está reiniciando sem parar**,
+com quantas vezes ele caiu no último minuto. Os cartões dizem "Instável" no
+lugar do nível, o volume, a melhoria e o teste ficam esperando, e a lista
+diz "Serviço de som instável" no Início e "Instável" ao lado do microfone
+em Falar. A janela vê o WirePlumber sair e voltar pelo próprio PipeWire,
+sem consultar nada de tempos em tempos. **Reiniciar o serviço de som**
+reinicia os três serviços. Se depois disso ele continua caindo, o Início
+diz **Reiniciar não resolveu**, com **Reiniciar de novo** e **Pedir ajuda
+a uma IA**, que abre o texto para um assistente de IA (veja
+[Relatar um problema](#relatar-um-problema)). O aviso some quando o
+WirePlumber fica um minuto inteiro sem cair.
+
 ## As melhorias não foram carregadas
 
 Se o WirePlumber roda sem a configuração do BigSound, o Início diz **As

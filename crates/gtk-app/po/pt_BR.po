@@ -2236,6 +2236,32 @@ msgstr "Não deu para reiniciar o serviço de som"
 msgid "systemd did not finish within {seconds} seconds"
 msgstr "O systemd não terminou em {seconds} segundos"
 
+msgid "Restart again"
+msgstr "Reiniciar de novo"
+
+msgid "Sound service unstable"
+msgstr "Serviço de som instável"
+
+msgid "The sound service keeps restarting"
+msgstr "O serviço de som está reiniciando sem parar"
+
+msgid "WirePlumber, which chooses where the sound plays, went down {count} time in the last minute. The sound may cut out or disappear."
+msgid_plural "WirePlumber, which chooses where the sound plays, went down {count} times in the last minute. The sound may cut out or disappear."
+msgstr[0] "O WirePlumber, que escolhe onde o som toca, caiu {count} vez no último minuto. O som pode cortar ou sumir."
+msgstr[1] "O WirePlumber, que escolhe onde o som toca, caiu {count} vezes no último minuto. O som pode cortar ou sumir."
+
+msgid "Restarting did not help"
+msgstr "Reiniciar não resolveu"
+
+msgid "WirePlumber keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."
+msgstr "O WirePlumber continua caindo depois de reiniciar. Peça ajuda: o BigSound prepara um resumo sem dados pessoais."
+
+msgid "Unstable"
+msgstr "Instável"
+
+msgid "{device} · unstable"
+msgstr "{device} · Instável"
+
 msgid "The enhancements were not loaded"
 msgstr "As melhorias não foram carregadas"
 
