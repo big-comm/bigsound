@@ -1,8 +1,9 @@
 //! `biglinux-microphone`: AI-powered microphone noise reduction for PipeWire.
 //!
 //! This crate exposes the domain logic (settings model, filter-chain generator,
-//! PipeWire graph manipulation, audio monitor) used by both the GTK4 GUI
-//! (`biglinux-microphone`) and the CLI (`biglinux-microphone-cli`).
+//! PipeWire graph manipulation, audio monitor) behind the command line
+//! (`biglinux-microphone-cli`), which BigSound's window and the Plasma
+//! applet run, and behind `bigsound doctor`.
 //!
 //! `subprocess` runs every program the crate starts, by argv within a
 //! timeout; it is MIT-licensed, with the text in `src/subprocess/LICENSE`.

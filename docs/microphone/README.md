@@ -1,12 +1,12 @@
 # Filter noise — AI Noise Reduction for PipeWire
 
-![The Filter noise window](screenshots/home.png)
-
 BigSound's microphone filter cleans the voice before any program records it.
-A GTK4/libadwaita window and a Plasma 6 system-tray applet share one
+BigSound's window (page **Falar**), a Plasma 6 system-tray applet and the
+command line change one
 `$XDG_CONFIG_HOME/biglinux-microphone/settings.json` (default: `~/.config`)
-and refresh when that file changes. Concurrent writes use a stable lock and
-conflict-aware merging; saved intent is distinct from the observed audio graph.
+through `biglinux-microphone-cli`.
+Concurrent writes use a stable lock and conflict-aware merging; saved intent
+is distinct from the observed audio graph.
 
 ## Features
 
@@ -36,9 +36,9 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
   model and intensity. Mono by default, which halves the processing;
   stereo keeps the channel separation.
 
-### Visualization & monitoring
-- **Spectrum analyzer** — 30 visual bands, bounded updates and an accessible level reading
-- **Headphone monitor** — hear the processed signal with adjustable delay
+### Monitoring
+- **Listen back**: `listen-back` plays the processed microphone two seconds
+  late, for headphones
 - **Live parameter updates** — switching an effect or moving a slider changes
   the controls of the graph inside the microphone, so a call keeps its
   microphone; a new denoiser model loads that model's graph, and the voice
@@ -47,15 +47,15 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
 ### User experience
 - **No virtual device** — the filters run inside each microphone, which stays
   the device programs record from
-- **Plasma 6 applet** — toggle the microphone filter from the system tray with
-  bidirectional sync against the GTK window
+- **Plasma 6 applet**: toggle the microphone filter from the system tray; it
+  follows a change made in BigSound or on the command line, and its
+  "Open settings…" opens BigSound on Falar
 - **Persistent settings** — `serde`-backed JSON, atomic writes
 
 ## Requirements
 
 ### Runtime
 - Linux with PipeWire **>= 1.4**, WirePlumber **>= 0.5**, and systemd user services
-- GTK4 **>= 4.22**, libadwaita **>= 1.9**, Python 3 with PyGObject, NumPy and pycairo
 - `deepfilternet3-native` and `dpdfnet-native` (the three denoisers and the
   output limiter)
 - `gtcrn-aec-native` (echo cancellation)
@@ -68,28 +68,26 @@ conflict-aware merging; saved intent is distinct from the observed audio graph.
 ## Build & Run
 
 The engine is the `biglinux-microphone` crate of BigSound's workspace
-(`crates/biglinux-microphone`); the window and the applet live under
-`microphone/` at the repository root.
+(`crates/biglinux-microphone`); the applet and the catalogs live under
+`microphone/` at the repository root, and the window is BigSound's
+(`crates/gtk-app`).
 
 ```bash
-cargo build --release -p biglinux-microphone   # the three Rust programs, into target/release/
+cargo build --release -p biglinux-microphone   # the two programs, into target/release/
 ```
 
 | Program | Role |
 |---|---|
-| `biglinux-microphone`          | GTK4/libadwaita window, in Python (`microphone/app/biglinux_microphone`) |
 | `biglinux-microphone-cli`      | Headless control + diagnostics (`crates/biglinux-microphone/src/bin/cli.rs`) |
 | `biglinux-microphone-probe`    | PipeWire diagnostics probe (`crates/biglinux-microphone/src/bin/probe.rs`) |
 
 ```bash
-PATH="$PWD/target/release:$PATH" PYTHONPATH=microphone/app python3 -m biglinux_microphone
 target/release/biglinux-microphone-cli doctor   # environment diagnostics
 ```
 
 The `bigsound` package (`pkgbuild/PKGBUILD`) installs the programs, the
-window under `/usr/lib/biglinux-microphone`, the systemd user units, the
-plasmoid, the WirePlumber policy and the catalogs listed in
-`microphone/po/LINGUAS`.
+systemd user units, the plasmoid, the WirePlumber policy and the catalogs
+listed in `microphone/po/LINGUAS`.
 
 `biglinux-microphone.service` runs `biglinux-microphone-cli autostart` at each
 start of WirePlumber to apply the saved settings; afterwards the command that
@@ -99,10 +97,11 @@ WirePlumber.
 
 ## Choosing settings
 
-Start with the simple view and the recommended DFN3 model. Advanced controls are optional;
-master bypass preserves individual preferences. Buffer previews are reversible,
-and expert affinity/memory policies are opt-in. See the
-[Portuguese quick guide](guia-rapido.pt_BR.md) for practical choices.
+Start with the recommended DFN3 model; the master switch pauses the filters
+and keeps each preference. BigSound's window guide,
+[Falar](../usuario/janela.md#falar) and
+[Os filtros do microfone](../usuario/janela.md#os-filtros-do-microfone),
+describes each control.
 
 ## Source ownership
 
@@ -115,9 +114,8 @@ module, which runs the programs the filter starts, such as `pw-dump` and
 ## Contributing
 
 - BigSound's gate, `scripts/validate.sh`, runs the engine's checks; see
-  BigSound's `CONTRIBUTING.md`. `scripts/microphone/test-ui.sh` runs the
-  window's tests alone in a hidden X server.
-- Source language is English. Translatable UI strings flow through
+  BigSound's `CONTRIBUTING.md`.
+- Source language is English. The applet's strings and the sink's name flow through
   gettext: `microphone/po/` is the only translation source of truth. Refresh
   the catalog with `scripts/microphone/update-translations.sh` after touching
   user-facing text.
@@ -136,8 +134,6 @@ module, which runs the programs the filter starts, such as `pw-dump` and
 | `agc/`      | Calibration passes and the level daemon |
 | `bin/`      | The two Rust entrypoints (`cli`, `probe`) |
 
-The window lives in `microphone/app/biglinux_microphone` (Python, GTK4/libadwaita).
-
 ## License for our configuration interface
 
 GNU General Public License v3.0 - see BigSound's `LICENSE` for details.
@@ -146,4 +142,3 @@ GNU General Public License v3.0 - see BigSound's `LICENSE` for details.
 
 - [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) - Full-band neural denoiser (DFN3 backend)
 - [PipeWire](https://pipewire.org/) - Modern audio server
-- [GTK4](https://gtk.org/) / [Libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/) - UI framework

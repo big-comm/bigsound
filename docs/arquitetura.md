@@ -336,7 +336,7 @@ O filtro de ruído do microfone vive no mesmo repositório e no mesmo pacote,
 com processos e ajustes próprios:
 
 ```text
- Filtrar ruídos (Python)   applet do Plasma   bigsound voice / Voz
+ janela do BigSound        applet do Plasma   bigsound voice / Voz
           │                       │                    │
           └──────────► biglinux-microphone-cli ◄───────┘
                        (ajustes do microfone e do
@@ -383,18 +383,18 @@ com processos e ajustes próprios:
   grava desse microfone grava do `echo-cancel-source`, e o `processing.lua`
   põe o grafo do microfone no conversor dele, depois do cancelamento: um
   grafo por microfone, num nó só.
-- **A janela Filtrar ruídos** é Python com GTK4 e libadwaita, instalada em
-  `/usr/lib/biglinux-microphone` fora do `site-packages` da versão do
-  Python, e lê e muda tudo pelo `biglinux-microphone-cli`. A janela e o
-  applet traduzem pelo domínio `biglinux-microphone`, separado do
+- **A janela é a do BigSound**: a página **Falar** e o ⌄ de cada
+  microfone leem e mudam tudo pelo `biglinux-microphone-cli` que está ao
+  lado do programa. O applet do Plasma roda o mesmo comando (`status` e
+  `set mic on|off`), e o **Abrir ajustes…** dele roda `bigsound-app
+  --input`, que abre a janela em Falar. O applet e o nome da saída do
+  filtro de voz traduzem pelo domínio `biglinux-microphone`, separado do
   `bigsound`.
 - **O Voz** usa o filtro de voz que o `processing.lua` carrega (veja
-  "Destacar a voz"); a chave geral do filtro de microfone desliga os dois.
+  "Destacar a voz"), com a chave geral do filtro de microfone ligada ou
+  não.
 
-O filtro chega ao BigSound por etapas. A janela Python fica até a página
-**Entrada** do BigSound cobrir cada tarefa dela, e o
-`biglinux-microphone-cli` fica até a janela sair. Os ajustes ficam em
-`~/.config/biglinux-microphone` em todas as etapas. A
+Os ajustes ficam em `~/.config/biglinux-microphone`. A
 [documentação do filtro](microphone/README.md) descreve cada parte.
 
 ## O laço de dados dos microfones
@@ -661,4 +661,3 @@ o plugin na terceira.
 | `~/.config/biglinux-microphone/settings.json` | ajustes do filtro de microfone |
 | `~/.local/share/voxlock-native/voice.f32` | a voz gravada para o modelo `voxlock`, só do dono; o plugin do `voxlock-native` a lê |
 | `~/.cache/biglinux-microphone/voxlock-speed.json` | a medida de tempo real do VoxLock neste computador, refeita quando o plugin muda |
-| `/usr/share/biglinux-microphone/` | as ilustrações da janela do microfone e os argumentos do loopback estável |

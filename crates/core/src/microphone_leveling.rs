@@ -125,7 +125,7 @@ mod tests {
 
     /// Oracle: the microphone app's own reading of a pass, a volume above
     /// zero, and of a range, both bounds within 0 to 3 and apart once
-    /// rounded to percent (`calibration_window` of its Python window).
+    /// rounded to percent.
     #[test]
     fn leveling_read_from_settings() {
         let printed = br#"{"mic_calibration":{"devices":{

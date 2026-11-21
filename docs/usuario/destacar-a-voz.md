@@ -6,11 +6,11 @@ aula, uma chamada, um podcast. O restante do som toca como está.
 
 ## Quando o filtro não pode rodar
 
-O filtro usa os mesmos modelos que tiram o ruído do microfone, e a chave
-geral de **Redução de ruído** do aplicativo de microfone desliga os dois.
-Com ela desligada, uma faixa no topo de **Programas** diz isso, com o botão
-**Abrir o app Microfone**. Se um módulo do filtro falhou, a faixa diz isso,
-com o botão **Tentar de novo**; se o filtro não iniciou, com o botão
+O filtro usa os mesmos modelos que tiram o ruído do microfone, e roda
+mesmo com os filtros do microfone desligados. Quando ele não pode rodar,
+uma faixa no topo de **Programas** diz por quê: se um módulo do filtro
+falhou, com o botão **Tentar de novo**; se o filtro não iniciou, ou o
+WirePlumber não carregou a configuração do BigSound, com o botão
 **Reiniciar o WirePlumber**. Em todos os casos as escolhas ficam guardadas,
 e os sons escolhidos tocam sem limpeza no dispositivo em uso até o filtro
 voltar.
@@ -43,8 +43,9 @@ que valem para todos eles:
 - **Juntar os dois lados**: o filtro trabalha em mono, com metade do
   processamento, ou em estéreo.
 
-O aplicativo de microfone guarda esses ajustes, separados dos ajustes do
-microfone. A voz do microfone se ajusta no próprio aplicativo de microfone.
+O filtro de microfone guarda esses ajustes em
+`~/.config/biglinux-microphone`, separados dos ajustes do microfone. A voz
+do microfone se ajusta em [Falar](janela.md#falar).
 
 ## Quando o filtro roda
 

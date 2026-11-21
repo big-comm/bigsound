@@ -10,7 +10,7 @@ A passing compilation is not evidence that ignored tests were executed.
 cargo fmt --all --check
 cargo clippy -p biglinux-microphone --all-targets --all-features --locked -- -D warnings
 cargo test -p biglinux-microphone --locked -- --test-threads=1
-scripts/microphone/test-ui.sh
+python3 -m pytest -q scripts/microphone/test_release_tools.py
 node --test microphone/applet/plasmoid_status.test.cjs
 python3 scripts/microphone/validate-translations.py
 ```
@@ -22,14 +22,6 @@ every other test passes. Point `TMPDIR` at an executable path — for example
 
 The workspace's floor is Rust 1.98.1, the version BigLinux ships; keep the
 strict Clippy gate clean on it as well as on newer toolchains.
-
-## GTK and libadwaita contracts
-
-Install Xvfb, xauth, Python 3 with PyGObject and pytest, and a usable font.
-`test-ui.sh` runs `microphone/app/tests` under `xvfb-run` with the X11
-backend, the Cairo renderer, the C locale and a throwaway `XDG_CONFIG_HOME`.
-The tests stub the backend, so nothing touches PipeWire, systemd or the
-developer's devices. Its arguments go to pytest.
 
 ## Graphs and routing with WirePlumber
 
@@ -50,5 +42,3 @@ need independent acceptance. The CI policy is not release certification.
 ## Primary references
 
 - Cargo test selection: https://doc.rust-lang.org/cargo/commands/cargo-test.html
-- Libadwaita initialization: https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/initialization.html
-- GTK threading: https://docs.gtk.org/gtk4/section-threading.html

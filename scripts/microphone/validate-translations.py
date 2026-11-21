@@ -68,22 +68,11 @@ def run(argv: list[str], root: Path) -> None:
 def extract(root: Path, destination: Path) -> dict:
     files = [line.strip() for line in (root / "po/POTFILES.in").read_text().splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
-    missing = []
-    for path in (root / "app/biglinux_microphone").rglob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "_"
-               for n in ast.walk(tree)) and path.relative_to(root).as_posix() not in files:
-            missing.append(path.relative_to(root).as_posix())
-    if missing:
-        raise ValueError(f"Translatable files missing from POTFILES.in: {missing}")
     common = ["xgettext", "--from-code=UTF-8", "--output=" + str(destination)]
-    python = [f for f in files if f.endswith(".py")]
     qml = [f for f in files if f.endswith(".qml")]
-    if not python:
-        raise ValueError("POTFILES.in contains no Python inputs")
-    run(common + ["--language=Python", "--keyword=_", *python], root)
-    if qml:
-        run(common + ["--language=JavaScript", "--keyword=i18nd:2", "--join-existing", *qml], root)
+    if not qml:
+        raise ValueError("POTFILES.in contains no QML inputs")
+    run(common + ["--language=JavaScript", "--keyword=i18nd:2", *qml], root)
     rust = [f for f in files if f.endswith(".rs")]
     if rust:
         run(common + ["--language=Rust", "--keyword=dgettext:2", "--join-existing", *rust], root)
@@ -145,7 +134,7 @@ def validate(root: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    # The microphone part of the repository: its po/, app/ and applet/.
+    # The microphone part of the repository: its po/ and applet/.
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2] / "microphone")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()

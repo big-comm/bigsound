@@ -107,17 +107,46 @@ fn main_pkgbuild_installs_wireplumber_files() {
         catalog.starts_with(&[0xde, 0x12, 0x04, 0x95])
             || catalog.starts_with(&[0x95, 0x04, 0x12, 0xde])
     );
+    // Only the catalogs LINGUAS lists ship.
+    let shipped = fs::read_dir(package.join("usr/share/locale"))
+        .unwrap()
+        .filter(|locale| {
+            let catalog = locale.as_ref().unwrap().path();
+            catalog.join("LC_MESSAGES/biglinux-microphone.mo").is_file()
+        })
+        .count();
+    assert_eq!(shipped, 1);
+    for binary in ["biglinux-microphone-cli", "biglinux-microphone-probe"] {
+        assert_eq!(
+            fs::read(package.join("usr/bin").join(binary)).unwrap(),
+            b"fixture\n",
+            "package() did not install {binary} as built"
+        );
+    }
     let docs = package.join("usr/share/doc/bigsound/microphone");
-    assert!(docs.join("architecture.md").is_file());
-    // The front-end's own copy of big_gtk_kit, stylesheet included.
-    let kit = package.join("usr/lib/biglinux-microphone/big_gtk_kit");
-    assert!(kit.join("__init__.py").is_file());
-    assert!(kit.join("tooltip.css").is_file());
-    assert!(
-        package
-            .join("usr/share/licenses/bigsound/LICENSE.big-gtk-kit")
-            .is_file()
-    );
+    for document in [
+        "architecture.md",
+        "support.md",
+        "research/denoise-decision.md",
+    ] {
+        assert!(docs.join(document).is_file(), "{document} is not installed");
+    }
+    // The paths of the Python microphone window earlier packages owned: an
+    // upgrade removes them only while package() installs none.
+    for retired in [
+        "usr/bin/biglinux-microphone",
+        "usr/lib/biglinux-microphone",
+        "usr/share/biglinux-microphone",
+        "usr/share/applications/br.com.biglinux.microphone.desktop",
+        "usr/share/metainfo/br.com.biglinux.microphone.metainfo.xml",
+        "usr/share/icons/hicolor/scalable/apps/br.com.biglinux.microphone.svg",
+        "usr/share/licenses/bigsound/LICENSE.big-gtk-kit",
+    ] {
+        assert!(
+            package.join(retired).symlink_metadata().is_err(),
+            "package() installs {retired}"
+        );
+    }
     // Nothing of the package hooks into pacman transactions.
     assert!(!package.join("usr/share/libalpm").exists());
 }

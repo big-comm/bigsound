@@ -8,17 +8,11 @@ use std::path::PathBuf;
 
 pub const EQ_BANDS_HZ: [u32; 10] = bigsound_core::microphone_chains::EQUALIZER_BANDS_HZ;
 
-/// D-Bus / desktop application identifier.
+/// The `application.id` the engine's PipeWire streams carry.
 pub const APP_ID: &str = "br.com.biglinux.microphone";
 
 /// Gettext translation domain.
 pub const GETTEXT_PACKAGE: &str = "biglinux-microphone";
-
-/// System data directory shipped by the package: holds the SVG
-/// illustrations the didactic UI cards display next to each control.
-/// XDG_DATA_DIRS is consulted at runtime via [`illustrations_dir`] so
-/// dev runs can override it without an install.
-pub const APP_DATA_DIR: &str = "/usr/share/biglinux-microphone";
 
 /// `$XDG_CONFIG_HOME`, else `$HOME/.config`. A process with neither has no
 /// configuration of its own to read or write, and stops here rather than
@@ -56,27 +50,4 @@ pub fn app_id() -> &'static str {
 #[must_use]
 pub fn gettext_package() -> &'static str {
     GETTEXT_PACKAGE
-}
-
-/// Directory holding the didactic SVG illustrations.
-///
-/// Resolution order:
-/// 1. `BIGLINUX_MICROPHONE_DATA_DIR` env var (dev override).
-/// 2. Each entry of `XDG_DATA_DIRS` joined with
-///    `biglinux-microphone/illustrations` until one exists.
-/// 3. The compiled-in [`APP_DATA_DIR`] fallback.
-#[must_use]
-pub fn illustrations_dir() -> PathBuf {
-    if let Some(dev) = std::env::var_os("BIGLINUX_MICROPHONE_DATA_DIR") {
-        return PathBuf::from(dev).join("illustrations");
-    }
-    if let Some(xdg) = std::env::var_os("XDG_DATA_DIRS") {
-        for entry in std::env::split_paths(&xdg) {
-            let candidate = entry.join("biglinux-microphone").join("illustrations");
-            if candidate.exists() {
-                return candidate;
-            }
-        }
-    }
-    PathBuf::from(APP_DATA_DIR).join("illustrations")
 }

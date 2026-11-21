@@ -5,7 +5,7 @@ O comando `bigsound` faz o trabalho sozinho: lê e grava os arquivos em
 `bigsound-devices` que o script do WirePlumber aplica nas saídas. Ele
 precisa do PipeWire e do WirePlumber com a configuração do BigSound, e não
 de um serviço do BigSound; `bigsound voice set` chama também o
-`biglinux-microphone-cli` do aplicativo de microfone, que guarda os ajustes
+`biglinux-microphone-cli` do filtro de microfone, que guarda os ajustes
 do filtro. Tudo o que ele muda vale
 na hora e aparece também na janela. `bigsound --help` e
 `bigsound <comando> --help` mostram a ajuda em inglês.
@@ -155,7 +155,7 @@ Um arquivo recusado sai com o código 1 e a linha que o recusou.
 ## Destacar a voz
 
 Lembrar ou esquecer um programa liga ou desliga, no mesmo comando, o filtro
-do aplicativo de microfone: ele fica ligado enquanto algum programa é
+de voz: ele fica ligado enquanto algum programa é
 lembrado ou algum som é escolhido na janela. Um som só, uma aba, se escolhe
 na janela, e vale enquanto ela está aberta.
 
@@ -172,7 +172,7 @@ na janela, e vale enquanto ela está aberta.
 
 O modelo `voxlock` do filtro de ruído do microfone mantém só a voz gravada
 para ele. Ele vem do pacote opcional `voxlock-native`, e quem o escolhe e
-grava a voz é o `biglinux-microphone-cli`, o comando do aplicativo de
+grava a voz é o `biglinux-microphone-cli`, o comando do filtro de
 microfone. O filtro dos programas, acima, não o aceita.
 
 | Comando | O que faz |

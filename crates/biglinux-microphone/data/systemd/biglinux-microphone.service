@@ -9,8 +9,8 @@ StartLimitIntervalSec=0
 
 [Service]
 # Reconcile at each start of WirePlumber, then leave. Later changes are applied
-# by the command that saves them (`biglinux-microphone-cli set`, the window and
-# the applet all go through it). The reconciler starts the AGC and the route
+# by the command that saves them (`biglinux-microphone-cli set`, BigSound's
+# window and the applet all go through it). The reconciler starts the AGC and the route
 # observer when their features are on; with every filter off, nothing of ours
 # stays resident.
 Type=oneshot

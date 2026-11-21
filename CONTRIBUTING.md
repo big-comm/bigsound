@@ -21,14 +21,13 @@ Este guia diz como compilar, validar e enviar uma alteração ao BigSound. A
 - gettext, pkgconf e git.
 - As bibliotecas que o BigSound usa: PipeWire 1.6.10, WirePlumber 0.5.18,
   GTK 4.22, libadwaita 1.9, libmysofa e FFTW.
-- Para os testes do filtro de microfone: Python com PyGObject, numpy, cairo e
-  pytest, o Xvfb, o desktop-file-utils, o appstream e o Node.js.
+- Para os testes: Python com PyGObject e pytest, e o Node.js.
 
 No BigLinux:
 
 ```sh
 sudo pacman -S --needed rust clang gettext pkgconf git pipewire wireplumber gtk4 libadwaita libmysofa fftw \
-    python-gobject python-numpy python-cairo python-pytest xorg-server-xvfb desktop-file-utils appstream nodejs
+    python-gobject python-pytest nodejs
 ```
 
 ## Validar uma alteração
@@ -47,13 +46,11 @@ O script roda, nesta ordem:
    (`BIGSOUND_STRESS_SECONDS` muda a duração);
 6. `bash -n` e ShellCheck nos scripts e na receita do pacote;
 7. `msgfmt --check` na tradução do BigSound e em cada catálogo do filtro de
-   microfone, um por vez, e `scripts/microphone/validate-translations.py`,
-   que confere os catálogos revisados (`microphone/po/LINGUAS`) com o código;
-8. `desktop-file-validate` e `appstreamcli validate` na entrada e no
-   metainfo da janela do microfone, e o lizard e o jscpd no código do
-   filtro, quando estão instalados;
-9. o teste do applet do Plasma (`node --test`) e os testes da janela do
-   microfone (`scripts/microphone/test-ui.sh`, num servidor X oculto);
+   microfone, um por vez, `scripts/microphone/validate-translations.py`,
+   que confere os catálogos revisados (`microphone/po/LINGUAS`) com o código,
+   e os testes das ferramentas de `scripts/microphone` (pytest);
+8. o lizard e o jscpd no código do filtro, quando estão instalados;
+9. o teste do applet do Plasma (`node --test`);
 10. `cargo audit --deny warnings` e `cargo deny check`, quando estão
     instalados.
 
@@ -185,10 +182,9 @@ O filtro de microfone tem mais partes fora dos crates:
 
 | Pasta | O que é dela |
 |---|---|
-| `microphone/app` | A janela **Filtrar ruídos**, em Python com GTK4 e libadwaita, com o lançador, os testes, a entrada `.desktop`, o metainfo, o ícone e as ilustrações. Fica até a página **Entrada** do BigSound cobrir cada tarefa dela |
 | `microphone/applet` | O applet da bandeja do Plasma, os ícones de estado e o teste dele |
-| `microphone/po` | Os catálogos do domínio `biglinux-microphone`, da janela e do applet, separados dos do BigSound; `LINGUAS` lista os revisados, que o pacote instala |
-| `scripts/microphone` | Os testes da janela, do grafo e do roteamento do filtro, as ferramentas de tradução e a bancada de medida dos modelos (`calibrate/`, com um crate próprio fora do workspace) |
+| `microphone/po` | Os catálogos do domínio `biglinux-microphone`, do applet e do nome da saída do filtro de voz, separados dos do BigSound; `LINGUAS` lista os revisados, que o pacote instala |
+| `scripts/microphone` | As ferramentas de tradução com os testes delas, o Miri do filtro e a bancada de medida dos modelos (`calibrate/`, com um crate próprio fora do workspace) |
 | `docs/microphone` | A documentação do filtro |
 
 Para atualizar os catálogos do microfone depois de mudar um texto, rode
