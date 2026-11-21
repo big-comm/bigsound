@@ -504,6 +504,62 @@ Com a chave desligada, o script não mexe no conversor de nenhum microfone, a
 não ser para tirar um grafo que ele mesmo pôs. Ele diz em `capturing`, nos
 metadados `bigsound`, o que cada microfone tem.
 
+## Só a minha voz (VoxLock)
+
+`voxlock` é um terceiro modelo de ruído, só dos microfones: o plugin
+`voxlock_native_raw` do pacote opcional `voxlock-native`, que mantém a voz
+de uma pessoa e tira as outras vozes junto com o ruído. O grafo `voxlock` de
+`bigsound.capture-graphs` o põe onde ficam o DFN3 e o DPDFNet, com a entrada
+`Raw` ligada ao microfone como ele chega: é nela que a porta de voz do
+plugin escuta, baixa as pausas e deixa a rede descansar. O plugin não tem
+limite de atenuação, então a intensidade (`mic-intensity`) não chega a ele,
+e não tem como deixar o som passar: com o filtro de ruído desligado e outro
+filtro ligado, toca o grafo do DFN3 a 0 dB. O filtro **Voz** dos programas
+recusa o modelo.
+
+A voz fica em `~/.local/share/voxlock-native/voice.f32` (f32 cru, 16 kHz,
+mono, de 3 a 30 s), que o plugin lê quando uma instância começa; sem o
+arquivo ele aprenderia quem falasse primeiro. Por isso o
+`biglinux-microphone-cli set model voxlock` (e o `microphone set <chave>
+model voxlock`) recusa, com a causa na linha de erro e um código de saída
+próprio, sem o pacote (`voxlock-not-installed`, 10), num computador que não
+separa em tempo real (`voxlock-not-realtime`, 11) e sem voz gravada
+(`voxlock-no-voice`, 12). Uma configuração que já diz `voxlock` sem o plugin
+ou sem a voz toca o DFN3, e a entrada do microfone diz o motivo em
+`fallback` (`voxlock-plugin-missing` ou `voxlock-voice-missing`), que o
+script repete em `capturing` e o `status` do aplicativo mostra em
+`model_fallback`. Uma versão sem o modelo lê o número 14 do `settings.json`
+como DFN3.
+
+`voice-print show` diz, em JSON, se o modelo pode ser escolhido: `installed`,
+`realtime` com `cpu_seconds_per_minute` e `realtime_limit`, `voice` e
+`error`. O tempo real é medido uma vez, fora do áudio: o `voxlock-isolate`
+do pacote separa 6 s de ruído numa thread, e o tempo de CPU dele, lido de
+`/proc`, vira segundos de CPU por minuto de som; até 48 conta como tempo
+real. O número fica em `~/.cache/biglinux-microphone/voxlock-speed.json`
+com o tamanho e a data do plugin, e uma atualização do pacote mede de novo.
+
+`voice-print record <node.name>` grava a voz daquele microfone, sem os
+filtros dele: durante a gravação a entrada do microfone diz `original` e
+nenhum microfone toca o VoxLock, e a publicação que vem depois carrega os
+grafos de novo, que é quando o plugin lê a voz nova. O `pw-cat` entrega o
+som a 16 kHz, e ficam os trechos de 50 ms em que a medida de fala da
+calibração ouve alguém falando (o pico pelo menos 6 dB acima do ruído, com o
+ritmo de sílabas); um ruído constante nunca conta, mas outra pessoa ou uma
+TV contam como voz. Ele para com 6 s de voz ou 20 s de som, imprime uma
+linha JSON por passo (`preparing`, `listening` com `voice_seconds`,
+`wanted_seconds`, `elapsed_seconds`, `limit_seconds` e `too_quiet`, depois
+`saved` ou `failed` com `cause`) e troca o arquivo de uma vez, só para o
+dono (0600, pasta 0700), sem seguir link. Menos de 3 s de voz falha como
+`voice-too-short` (13); um SIGTERM ou a entrada padrão fechada cancela
+(`cancelled`, 14); nos dois casos a voz anterior fica. `voice-print delete`
+passa para `dfn3` as cadeias que escolheram `voxlock`, a de todos e a de
+cada microfone, publica e só então apaga o arquivo.
+
+Uma falha do plugin segue o caminho das outras: a marca
+`fault.voxlock_native_raw`, o microfone sem filtro e **Tentar de novo**. O
+`bigsound doctor` não conta o plugin que falta como problema.
+
 ## Nada roda enquanto nada muda
 
 A linha de comando roda só enquanto faz o que pediram, e `bigsound sync`
@@ -603,4 +659,6 @@ o plugin na terceira.
 | `/usr/share/bigsound/profiles/` | perfis incluídos no pacote |
 | `/usr/share/bigsound/hrir/` | respostas ao impulso da KU100 e da KEMAR |
 | `~/.config/biglinux-microphone/settings.json` | ajustes do filtro de microfone |
+| `~/.local/share/voxlock-native/voice.f32` | a voz gravada para o modelo `voxlock`, só do dono; o plugin do `voxlock-native` a lê |
+| `~/.cache/biglinux-microphone/voxlock-speed.json` | a medida de tempo real do VoxLock neste computador, refeita quando o plugin muda |
 | `/usr/share/biglinux-microphone/` | as ilustrações da janela do microfone e os argumentos do loopback estável |
