@@ -451,13 +451,12 @@ impl NoiseReductionConfig {
             || self.startup_mute_ms != recommended.startup_mute_ms
     }
 
-    /// Whether `model` runs the voice gate.
+    /// Whether `model` runs the voice gate. VoxLock follows DFN3's choice.
     #[must_use]
     pub fn voice_gate_for(&self, model: NoiseModel) -> bool {
-        if model.is_dfn3() {
-            self.voice_gate
-        } else {
-            self.dpdfnet_voice_gate
+        match model {
+            NoiseModel::Dfn3 | NoiseModel::Voxlock => self.voice_gate,
+            NoiseModel::Dpdfnet => self.dpdfnet_voice_gate,
         }
     }
 

@@ -564,8 +564,12 @@ mod tests {
                 "/usr/lib/ladspa/libdpdfnet_native.so".to_owned(),
                 "dpdfnet_native_48hr".to_owned(),
             ),
+            (
+                "/usr/lib/ladspa/libvoxlock.so".to_owned(),
+                "voxlock_native_raw".to_owned(),
+            ),
         ];
-        assert_eq!(found.len(), 10);
+        assert_eq!(found.len(), 11);
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
         assert!(found.contains(&("__BIG_EQ_SO_PATH__".into(), "big_correction".into())));
         assert!(found

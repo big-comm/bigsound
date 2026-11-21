@@ -27,3 +27,6 @@ pub mod gain_policy;
 
 /// Automatic mic-level control loop (off-RT; drives the policy + source volume).
 pub mod agc;
+
+/// VoxLock's recorded voice and whether VoxLock can run here.
+pub mod voice_print;

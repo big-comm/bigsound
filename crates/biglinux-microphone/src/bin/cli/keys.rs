@@ -3,7 +3,7 @@
 
 use std::process::ExitCode;
 
-use biglinux_microphone::config::AppSettings;
+use biglinux_microphone::config::{AppSettings, NoiseModel};
 use bigsound_core::microphone_chains as chain;
 
 use super::exit_with_error;
@@ -203,11 +203,11 @@ fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -
             None => return Set::Rejected(not_a_percentage(name, value)),
         },
         // The microphone's model; the output filter keeps its own.
-        Key::Model => match biglinux_microphone::config::NoiseModel::parse(value) {
+        Key::Model => match NoiseModel::parse(value) {
             Some(model) => settings.noise_reduction.model = model,
             None => {
                 return Set::Rejected(exit_with_error(&format!(
-                    "set {name}: `{value}` is not one of dfn3, dpdfnet"
+                    "set {name}: `{value}` is not one of dfn3, dpdfnet, voxlock"
                 )));
             }
         },
@@ -219,12 +219,12 @@ fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -
 fn set_voice_gate(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
         Key::VoiceGate => match on_or_off(value) {
-            // Each model keeps its own choice: the gate is off on DPDFNet until
-            // asked for.
-            Some(on) if settings.noise_reduction.model.is_dfn3() => {
-                settings.noise_reduction.voice_gate = on;
+            // DPDFNet keeps its own choice, off until asked for; VoxLock
+            // follows DFN3's.
+            Some(on) if settings.noise_reduction.model == NoiseModel::Dpdfnet => {
+                settings.noise_reduction.dpdfnet_voice_gate = on;
             }
-            Some(on) => settings.noise_reduction.dpdfnet_voice_gate = on,
+            Some(on) => settings.noise_reduction.voice_gate = on,
             None => return Set::Rejected(not_a_switch(name, value)),
         },
         Key::VoiceGateDepth => match value.parse::<u8>() {
@@ -373,7 +373,11 @@ fn set_echo(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Se
 /// choice, so none of these loads it.
 fn set_output_filter(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
-        Key::OutputModel => match biglinux_microphone::config::NoiseModel::parse(value) {
+        // The denoisers only: VoxLock keeps the voice of the microphone's owner.
+        Key::OutputModel => match NoiseModel::ALL
+            .into_iter()
+            .find(|model| model.word() == value)
+        {
             Some(model) => settings.output_filter.noise_reduction.model = model,
             None => {
                 return Set::Rejected(exit_with_error(&format!(

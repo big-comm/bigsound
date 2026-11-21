@@ -33,7 +33,7 @@ type Row = (
 #[test]
 fn renderer_maps_settings_through_loader() {
     for (case, bytes, wanted, model) in rows() {
-        let entry = every_microphone(&load(bytes).unwrap());
+        let entry = every_microphone(&load(bytes).unwrap(), None);
         match model {
             Some(model) => {
                 assert_eq!(entry["graph"], VOICE_GRAPH, "{case}");
@@ -265,7 +265,7 @@ fn writes_bring_mirror_in_line() {
         ),
         ("alsa_input.absent".to_owned(), kept(json!({}))),
     ]);
-    let writes = capture_writes(&written, &settings, &chains);
+    let writes = capture_writes(&written, &settings, &chains, None);
     let keys: Vec<(&str, bool)> = writes
         .iter()
         .map(|(key, value)| (key.as_str(), value.is_some()))
@@ -290,8 +290,8 @@ fn writes_bring_mirror_in_line() {
         .collect();
     let wanted: Vec<String> = chains.keys().map(|key| microphone_key(key)).collect();
     assert_eq!(own, wanted.iter().collect::<Vec<_>>());
-    assert!(capture_writes(&written, &settings, &chains).is_empty());
-    let none = capture_writes(&written, &settings, &BTreeMap::new());
+    assert!(capture_writes(&written, &settings, &chains, None).is_empty());
+    let none = capture_writes(&written, &settings, &BTreeMap::new(), None);
     assert_eq!(
         applied(written, none)
             .keys()
@@ -337,14 +337,17 @@ fn own_chain_renders_as_global() {
             gain_safety: through_global.gain_safety,
             ..AppSettings::default()
         };
-        let own = every_microphone(&kept(chain).over(&app));
-        assert_eq!(own, every_microphone(&through_global), "{case}");
+        let own = every_microphone(&kept(chain).over(&app), None);
+        assert_eq!(own, every_microphone(&through_global, None), "{case}");
     }
     let off = AppSettings {
         mic_bypass: true,
         ..AppSettings::default()
     };
-    let own = every_microphone(&kept(json!({ "compressor": { "enabled": true } })).over(&off));
+    let own = every_microphone(
+        &kept(json!({ "compressor": { "enabled": true } })).over(&off),
+        None,
+    );
     assert_eq!(
         own,
         json!({ "graph": ORIGINAL_GRAPH }),
@@ -366,10 +369,10 @@ fn graph_texts_start_at_rendered_defaults() {
         .and_then(|(_, rest)| rest.split_once("\n}\n"))
         .expect("the capture graphs")
         .0;
-    for (model, number) in [("dfn3", 11), ("dpdfnet", 13)] {
+    for (model, number) in [("dfn3", 11), ("dpdfnet", 13), ("voxlock", 14)] {
         let settings: AppSettings =
             serde_json::from_value(json!({ "noise_reduction": { "model": number } })).unwrap();
-        let rendered = every_microphone(&settings);
+        let rendered = every_microphone(&settings, None);
         let mut wanted: BTreeMap<String, f64> = rendered["params"]
             .as_object()
             .unwrap()
@@ -444,7 +447,7 @@ fn canceller_softens_snr_gate() {
         let mut settings = AppSettings::default();
         settings.noise_reduction.voice_gate = voice_gate;
         settings.noise_reduction.silence_depth = depth;
-        let entry = every_microphone(&settings);
+        let entry = every_microphone(&settings, None);
         assert_eq!(param(&entry, MIN_SNR_GATE), alone, "{depth}");
         assert_eq!(
             entry["canceller"],
@@ -454,7 +457,7 @@ fn canceller_softens_snr_gate() {
     }
     let mut dpdfnet = AppSettings::default();
     dpdfnet.noise_reduction.model = crate::config::NoiseModel::Dpdfnet;
-    assert_eq!(every_microphone(&dpdfnet)["canceller"], json!({}));
+    assert_eq!(every_microphone(&dpdfnet, None)["canceller"], json!({}));
 }
 
 /// The canceller is asked the saved mode, `off` while the master switch is
@@ -510,6 +513,101 @@ fn master_switch_and_each_effect() {
     flat.equalizer.enabled = true;
     flat.equalizer.bands = vec![0.0; crate::config::EQ_BAND_COUNT];
     assert!(!filter_wanted(&flat), "a flat equalizer shapes nothing");
+}
+
+/// Oracle: the ports of `voxlock_native_raw` (speech-enhancement-native,
+/// docs/voxlock.md): a voice gate depth and sensitivity, no attenuation
+/// limit, so the strength moves nothing.
+#[test]
+fn voxlock_takes_gate_without_strength() {
+    let mut settings = AppSettings::default();
+    settings.noise_reduction.model = NoiseModel::Voxlock;
+    let entry = every_microphone(&settings, None);
+    assert_eq!(entry["model"], "voxlock");
+    assert_eq!(entry.get(FALLBACK), None);
+    let voice: Vec<(&str, f64)> = entry["params"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(key, _)| key.starts_with("voice:"))
+        .map(|(key, value)| (key.as_str(), value.as_f64().unwrap()))
+        .collect();
+    assert_eq!(
+        voice,
+        [
+            ("voice:Voice gate depth (dB)", 40.0),
+            (
+                "voice:Voice sensitivity (1 sensitive, 3 normal, 5 strict)",
+                3.0
+            ),
+        ]
+    );
+    assert_eq!(entry["canceller"], json!({}));
+    settings.noise_reduction.strength = 0.3;
+    assert_eq!(every_microphone(&settings, None), entry);
+    settings.noise_reduction.voice_gate = false;
+    let open = every_microphone(&settings, None);
+    assert_eq!(param(&open, "voice:Voice gate depth (dB)"), 0.0);
+}
+
+/// VoxLock without its plugin or a voice plays DFN3 and says which is
+/// missing; with the noise filter off DFN3 passes through in its place,
+/// which is no fallback; no other model tells one.
+#[test]
+fn voxlock_falls_back_to_dfn3() {
+    let mut settings = AppSettings::default();
+    settings.noise_reduction.model = NoiseModel::Voxlock;
+    for (missing, word) in [
+        (Missing::Plugin, "voxlock-plugin-missing"),
+        (Missing::Voice, "voxlock-voice-missing"),
+    ] {
+        let entry = every_microphone(&settings, Some(missing));
+        assert_eq!(entry["model"], "dfn3", "{word}");
+        assert_eq!(entry[FALLBACK], word);
+        assert_eq!(param(&entry, "voice:Attenuation Limit (dB)"), 30.0);
+    }
+    let mut dfn3 = settings.clone();
+    dfn3.noise_reduction.model = NoiseModel::Dfn3;
+    assert_eq!(
+        every_microphone(&dfn3, Some(Missing::Voice)),
+        every_microphone(&dfn3, None)
+    );
+
+    settings.noise_reduction.enabled = false;
+    settings.compressor.enabled = true;
+    for missing in [None, Some(Missing::Voice)] {
+        let idle = every_microphone(&settings, missing);
+        assert_eq!(idle["model"], "dfn3");
+        assert_eq!(idle.get(FALLBACK), None);
+        assert_eq!(param(&idle, "voice:Attenuation Limit (dB)"), 0.0);
+    }
+
+    settings.noise_reduction.enabled = true;
+    let chains = BTreeMap::from([("alsa_input.own".to_owned(), MicrophoneChain::of(&settings))]);
+    let writes = capture_writes(
+        &BTreeMap::new(),
+        &AppSettings::default(),
+        &chains,
+        Some(Missing::Voice),
+    );
+    let fallbacks: Vec<(&str, Option<String>)> = writes
+        .iter()
+        .filter(|(key, _)| key.starts_with(EVERY_MICROPHONE))
+        .map(|(key, value)| {
+            let entry: Value = serde_json::from_str(value.as_deref().unwrap()).unwrap();
+            (key.as_str(), entry[FALLBACK].as_str().map(str::to_owned))
+        })
+        .collect();
+    assert_eq!(
+        fallbacks,
+        [
+            ("capture", None),
+            (
+                "capture.alsa_input.own",
+                Some("voxlock-voice-missing".to_owned())
+            ),
+        ]
+    );
 }
 
 /// Explicit bands win over the preset's name; without ten bands the named

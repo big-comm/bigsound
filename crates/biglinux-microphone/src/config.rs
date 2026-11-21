@@ -156,6 +156,10 @@ impl AppSettings {
         let mut settings: Self = serde_json::from_value(value)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         settings.ui.output_filter_notice |= retired_global_filter;
+        // The Voz filter runs the denoisers only.
+        if settings.output_filter.noise_reduction.model == NoiseModel::Voxlock {
+            settings.output_filter.noise_reduction.model = NoiseModel::default();
+        }
         settings.equalizer.normalize();
         settings.output_filter.equalizer.normalize();
         settings.window = settings.window.sanitized();
@@ -240,6 +244,37 @@ mod tests {
         let settings = AppSettings::load_from_strict(&path).unwrap();
         assert_eq!(settings.noise_reduction.model, NoiseModel::default());
         assert!((settings.noise_reduction.strength - 0.5).abs() < f32::EPSILON);
+    }
+
+    /// VoxLock is saved as 14 for the microphone and one microphone's own
+    /// chain, and a Voz filter that names it loads as the default denoiser.
+    #[test]
+    fn voxlock_saved_for_microphones_only() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        atomic_write_private(
+            &path,
+            br#"{"noise_reduction":{"model":14},
+                "output_filter":{"noise_reduction":{"model":14}}}"#,
+        )
+        .unwrap();
+        let settings = AppSettings::load_from_strict(&path).unwrap();
+        assert_eq!(settings.noise_reduction.model, NoiseModel::Voxlock);
+        assert_eq!(
+            settings.output_filter.noise_reduction.model,
+            NoiseModel::Dfn3
+        );
+        settings.save_to(&path).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["noise_reduction"]["model"], 14);
+        assert_eq!(AppSettings::load_from_strict(&path).unwrap(), settings);
+
+        let chain = MicrophoneChain::of(&settings);
+        let kept = chain.to_chain();
+        assert_eq!(kept["noise_reduction"]["model"], 14);
+        assert_eq!(MicrophoneChain::parse(&kept).unwrap(), chain);
+        assert_eq!(chain.view(true).model, "voxlock");
     }
 
     #[test]

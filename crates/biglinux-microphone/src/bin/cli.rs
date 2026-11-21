@@ -28,6 +28,7 @@ use biglinux_microphone::services::pipewire::{
     AGC_UNIT, StreamDirection, current_streams, recover_capture, snapshot_sources,
 };
 use biglinux_microphone::services::{listen_back, mirror};
+use biglinux_microphone::voice_print;
 
 #[path = "cli/keys.rs"]
 mod keys;
@@ -294,7 +295,8 @@ COMMANDS:
                     Set named settings and apply, all or none. On/off keys: mic,
                     denoiser, output-voices, equalizer. echo
                     takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
-                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3 or dpdfnet. voice-gate is on/off for the chosen model and
+                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3, dpdfnet or voxlock (VoxLock, which keeps the one
+                    voice recorded for it and ignores mic-intensity). voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: compressor, deesser, mic-equalizer.
@@ -770,7 +772,10 @@ fn render_shared(pairs: &[String]) -> ExitCode {
             return code;
         }
     }
-    println!("{}", pipeline::capture::every_microphone(&settings));
+    println!(
+        "{}",
+        pipeline::capture::every_microphone(&settings, voice_print::missing())
+    );
     ExitCode::SUCCESS
 }
 
@@ -804,7 +809,10 @@ fn microphone(verb: Option<String>, args: Vec<String>) -> ExitCode {
                 mirror::change_chain(key, change)
             } else {
                 mirror::changed_settings(key, change).map(|(settings, _)| {
-                    println!("{}", pipeline::capture::every_microphone(&settings));
+                    println!(
+                        "{}",
+                        pipeline::capture::every_microphone(&settings, voice_print::missing())
+                    );
                 })
             }
         }
