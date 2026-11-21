@@ -1176,8 +1176,8 @@ def speak_page(gui, work):
     settings = work / 'config/biglinux-microphone/settings.json'
     microphone_app = str(session.target / 'biglinux-microphone-cli')
     # The owner's words for what processing.lua tells of the canceller.
-    outcomes = {(True, 'on'): 'Funcionando agora',
-                (True, 'speakers'): 'Funcionando: o microfone pode ouvir os alto-falantes',
+    outcomes = {(True, 'on'): 'Quem está na chamada não ouve a própria voz de volta',
+                (True, 'speakers'): 'Quem está na chamada não ouve a própria voz de volta',
                 (False, 'off'): 'Parado', (False, 'headphones'): 'Desligado com fones',
                 (False, 'no-microphone'): 'Parado: nenhum microfone em uso',
                 (False, 'fault'): 'Falhou: tente de novo em Ouvir',

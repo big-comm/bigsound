@@ -1597,11 +1597,8 @@ msgstr "Sempre"
 msgid "Checking"
 msgstr "Verificando"
 
-msgid "Running: the microphone can hear the speakers"
-msgstr "Funcionando: o microfone pode ouvir os alto-falantes"
-
-msgid "Running now"
-msgstr "Funcionando agora"
+msgid "People on the call do not hear their own voice back"
+msgstr "Quem está na chamada não ouve a própria voz de volta"
 
 msgid "Off with headphones"
 msgstr "Desligado com fones"

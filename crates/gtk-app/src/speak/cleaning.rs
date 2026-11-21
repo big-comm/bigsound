@@ -242,6 +242,16 @@ impl Cleaning {
             &tr("Remove background noise"),
             &tr("Removes fan, keyboard and other noises."),
         );
+        // The card's main switch stands out with the tile of what it cleans.
+        noise_line.prepend(
+            &gtk::Image::builder()
+                .icon_name("microphone-sensitivity-high-symbolic")
+                .pixel_size(20)
+                .valign(gtk::Align::Start)
+                .css_classes(["icon-tile", "accent-tile", "small"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
         let quality = crate::programs::microphone_quality_group(&tr("Noise filter quality"), true);
         // The "?" moves under the choice where the window is too narrow for both.
         let choice = adw::WrapBox::builder()

@@ -213,8 +213,8 @@ O segundo cartão limpa a voz:
   mais natural. A escolha do filtro e a intensidade só valem com o filtro
   ligado. Com Só a minha voz não há intensidade.
 - **Remover eco** liga o cancelamento de eco no modo Automático, ou o
-  desliga. Embaixo, uma linha diz o que ele faz agora, como "Funcionando:
-  o microfone pode ouvir os alto-falantes" ou "Desligado com fones".
+  desliga. Embaixo, uma linha diz o que ele faz agora: ligado, "Quem está
+  na chamada não ouve a própria voz de volta"; ou "Desligado com fones".
 
 Sem nenhuma configuração sua, Tirar ruído de fundo começa ligado, com Leve
 na intensidade máxima, e Remover eco em Automático.

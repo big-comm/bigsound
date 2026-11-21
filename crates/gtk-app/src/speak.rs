@@ -104,8 +104,7 @@ fn canceller_note(shared: &SharedView, told: Option<&Hosted>) -> String {
         return tr("Checking");
     };
     match (told.loaded, told.reason.as_str()) {
-        (true, "speakers") => tr("Running: the microphone can hear the speakers"),
-        (true, _) => tr("Running now"),
+        (true, _) => tr("People on the call do not hear their own voice back"),
         (false, "headphones") => tr("Off with headphones"),
         (false, "no-microphone") => tr("Not running: no microphone in use"),
         (false, "fault") => tr("Failed: try again on Listen"),
@@ -378,11 +377,15 @@ mod tests {
             fault: None,
         };
         let rows = [
-            (true, "on", "Running now"),
+            (
+                true,
+                "on",
+                "People on the call do not hear their own voice back",
+            ),
             (
                 true,
                 "speakers",
-                "Running: the microphone can hear the speakers",
+                "People on the call do not hear their own voice back",
             ),
             (false, "headphones", "Off with headphones"),
             (false, "off", "Not running"),
