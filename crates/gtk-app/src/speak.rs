@@ -236,9 +236,8 @@ impl Speak {
         });
         speak.show(audio.graph().as_ref());
         let cleaning = Rc::downgrade(&speak.cleaning);
-        let first = Cell::new(true);
         speak.page.connect_map(move |_| {
-            if let (true, Some(cleaning)) = (first.replace(false), cleaning.upgrade()) {
+            if let Some(cleaning) = cleaning.upgrade() {
                 cleaning.check();
             }
         });
