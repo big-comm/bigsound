@@ -84,6 +84,48 @@ fn mode_column(profile: &gtk::DropDown, consequence: &gtk::Label) -> gtk::Box {
     column
 }
 
+/// `parts` one under the other, with the gap between the parts of a card;
+/// a screen reader reads the column as `role`.
+fn column(role: gtk::AccessibleRole, parts: &[&gtk::Widget]) -> gtk::Box {
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .accessible_role(role)
+        .build();
+    for part in parts {
+        column.append(*part);
+    }
+    column
+}
+
+/// The way to a screen's formats and speaker test in Saídas de som, its
+/// words on as many lines as the card needs.
+fn formats_link() -> gtk::Button {
+    let link = gtk::Button::builder()
+        .label(tr("Receiver formats and speaker test, in Sound outputs"))
+        .halign(gtk::Align::Start)
+        .css_classes(["link", "card-link"])
+        .build();
+    if let Some(words) = link.child().and_downcast::<gtk::Label>() {
+        words.set_wrap(true);
+        words.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+        words.set_xalign(0.0);
+    }
+    link
+}
+
+/// "Codec do Bluetooth" with its choice, `codec`, at the end of the line.
+fn codec_line(codec: &gtk::DropDown) -> gtk::Box {
+    codec.add_css_class("flat");
+    let name = text(&[]);
+    name.set_text(&tr("Bluetooth codec"));
+    name.set_hexpand(true);
+    let line = gtk::Box::builder().spacing(10).build();
+    line.append(&name);
+    line.append(codec);
+    line
+}
+
 /// What to check when the mode in use of `card` cannot be used now.
 fn unavailable_advice(graph: &Graph, card: &Device) -> String {
     if over_a_screen(graph, card.id) {
@@ -96,6 +138,7 @@ fn unavailable_advice(graph: &Graph, card: &Device) -> String {
 }
 
 impl Card {
+    // shape: declares a view
     pub(super) fn new(page: &Rc<Cards>) -> Rc<Self> {
         let (head, tile, title, model) = head();
         let profiles = gtk::StringList::new(&[]);
@@ -107,46 +150,34 @@ impl Card {
         let consequence = text(&["caption", "dim-label"]);
         let (warning, warned) = advice();
         warning.add_css_class("caution");
-        let link = gtk::Button::builder()
-            .label(tr("Receiver formats and speaker test, in Sound outputs"))
-            .halign(gtk::Align::Start)
-            .css_classes(["link", "card-link"])
-            .build();
-        if let Some(words) = link.child().and_downcast::<gtk::Label>() {
-            words.set_wrap(true);
-            words.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
-            words.set_xalign(0.0);
-        }
+        let link = formats_link();
         let codecs = gtk::StringList::new(&[]);
         let codec = dropdown(&codecs, &Rc::default());
-        codec.add_css_class("flat");
-        let codec_name = text(&[]);
-        codec_name.set_text(&tr("Bluetooth codec"));
-        codec_name.set_hexpand(true);
-        let codec_line = gtk::Box::builder().spacing(10).build();
-        codec_line.append(&codec_name);
-        codec_line.append(&codec);
+        let codec_line = codec_line(&codec);
         let (microphone_line, microphone, microphone_note) =
             feature_line(&tr("Turn on the headset's microphone by itself"), "");
-        let bluetooth = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
-        bluetooth.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        bluetooth.append(&codec_line);
-        bluetooth.append(&microphone_line);
-        let root = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Group)
-            .css_classes(["card", "home-card"])
-            .build();
-        root.append(&head);
-        root.append(&mode_column(&profile, &consequence));
-        root.append(&warning);
-        root.append(&link);
-        root.append(&bluetooth);
+        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+        let bluetooth = column(
+            gtk::AccessibleRole::Generic,
+            &[
+                separator.upcast_ref(),
+                codec_line.upcast_ref(),
+                microphone_line.upcast_ref(),
+            ],
+        );
+        let root = column(
+            gtk::AccessibleRole::Group,
+            &[
+                head.upcast_ref(),
+                mode_column(&profile, &consequence).upcast_ref(),
+                warning.upcast_ref(),
+                link.upcast_ref(),
+                bluetooth.upcast_ref(),
+            ],
+        );
+        root.set_valign(gtk::Align::Start);
+        root.add_css_class("card");
+        root.add_css_class("home-card");
         let card = Rc::new(Card {
             id: Cell::new(0),
             root,
@@ -175,20 +206,25 @@ impl Card {
         card
     }
 
-    fn connect(self: &Rc<Self>, page: &Rc<Cards>) {
-        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
-        self.profile.connect_selected_notify(move |dropdown| {
-            let Some(card) = weak.upgrade() else {
-                return;
-            };
-            if card.updating.get() {
-                return;
+    /// Call `chosen` with the card and the position the person picks in
+    /// `dropdown`, and not when the card itself shows a value there.
+    fn on_choice(
+        self: &Rc<Self>,
+        dropdown: &gtk::DropDown,
+        chosen: impl Fn(&Card, usize) + 'static,
+    ) {
+        let weak = Rc::downgrade(self);
+        dropdown.connect_selected_notify(move |dropdown| {
+            if let Some(card) = weak.upgrade().filter(|card| !card.updating.get()) {
+                chosen(&card, dropdown.selected() as usize);
             }
-            let index = card
-                .profile_indices
-                .borrow()
-                .get(dropdown.selected() as usize)
-                .copied();
+        });
+    }
+
+    fn connect(self: &Rc<Self>, page: &Rc<Cards>) {
+        let audio = page.audio.clone();
+        self.on_choice(&self.profile, move |card, position| {
+            let index = card.profile_indices.borrow().get(position).copied();
             if let (Some(profile), Some(audio)) = (index, audio.upgrade()) {
                 audio.send(AudioCommand::ChooseProfile {
                     card: card.id.get(),
@@ -196,19 +232,9 @@ impl Card {
                 });
             }
         });
-        let (weak, audio) = (Rc::downgrade(self), page.audio.clone());
-        self.codec.connect_selected_notify(move |dropdown| {
-            let Some(card) = weak.upgrade() else {
-                return;
-            };
-            if card.updating.get() {
-                return;
-            }
-            let id = card
-                .codec_ids
-                .borrow()
-                .get(dropdown.selected() as usize)
-                .copied();
+        let audio = page.audio.clone();
+        self.on_choice(&self.codec, move |card, position| {
+            let id = card.codec_ids.borrow().get(position).copied();
             if let (Some(codec), Some(audio)) = (id, audio.upgrade()) {
                 audio.send(AudioCommand::SetBluetoothCodec {
                     card: card.id.get(),
