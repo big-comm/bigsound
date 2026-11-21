@@ -12,6 +12,7 @@
 mod card;
 mod cleaning;
 mod more;
+pub(crate) mod voice_print;
 mod voice_sound;
 
 use crate::audio::Audio;
@@ -222,6 +223,13 @@ impl Speak {
             audio: weak_audio,
         });
         speak.show(audio.graph().as_ref());
+        let cleaning = Rc::downgrade(&speak.cleaning);
+        let first = Cell::new(true);
+        speak.page.connect_map(move |_| {
+            if let (true, Some(cleaning)) = (first.replace(false), cleaning.upgrade()) {
+                cleaning.check();
+            }
+        });
         speak
     }
 

@@ -22,6 +22,7 @@ use crate::voice::VoiceLink;
 use crate::volume_line::{Change, VolumeLine};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, NodeState, Volume};
 use bigsound_core::metadata::{VoiceFilter, DEVICES};
+use bigsound_core::microphone_chains::VOXLOCK;
 use bigsound_core::state::State;
 use bigsound_core::voice::{self, readiness, Readiness};
 use card::{show_level, Card};
@@ -63,9 +64,13 @@ pub(crate) struct StreamVoice {
 /// do, its settings, and the programs whose voice is highlighted.
 type VoiceShown = (Readiness, Option<VoiceFilter>, Vec<String>);
 
-/// The filter models, as the microphone app names them, and what they are
-/// called here: Leve, Alta qualidade.
-const MODELS: [&str; 2] = ["dfn3", "dpdfnet"];
+/// The noise models, as the microphone app names them, and what they are
+/// called here: Leve, Alta qualidade, Só a minha voz.
+const MODELS: [&str; 3] = ["dfn3", "dpdfnet", VOXLOCK];
+
+/// How many of [`MODELS`] the Voz filter offers: VoxLock is a
+/// microphone's alone.
+const VOICE_FILTER_MODELS: usize = 2;
 
 fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
     if let Some(audio) = audio.upgrade() {
@@ -226,11 +231,16 @@ fn system_card(audio: &Rc<Audio>) -> Rc<Card> {
     card
 }
 
-/// Each filter model, the quality it reads as and what that quality does.
-fn qualities() -> [(&'static str, String, String); 2] {
+/// Each noise model, the quality it reads as and what that quality does.
+fn qualities() -> [(&'static str, String, String); 3] {
     [
         (MODELS[0], tr("Light"), tr("Uses less processing")),
         (MODELS[1], tr("High quality"), tr("Cleans the voice better")),
+        (
+            MODELS[2],
+            tr("Only my voice"),
+            tr("Experimental: keeps only your voice"),
+        ),
     ]
 }
 
@@ -243,26 +253,55 @@ pub(crate) fn quality_name(model: &str) -> Option<String> {
         .map(|(_, name, _)| name)
 }
 
-/// Leve or Alta qualidade, each toggle named by its model, the group by
-/// `name` for a screen reader.
-pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
+/// The first `count` of [`MODELS`], each toggle named by its model, the
+/// group by `name` for a screen reader; VoxLock's carries its experimental
+/// tag.
+fn quality_toggles(name: &str, count: usize) -> adw::ToggleGroup {
     let quality = adw::ToggleGroup::builder()
         .css_classes(["small"])
         .valign(gtk::Align::Center)
         .build();
-    for (model, label, tip) in qualities() {
-        quality.add(
-            adw::Toggle::builder()
-                .name(model)
-                .label(label)
-                .tooltip(tip)
-                .build(),
-        );
+    for (model, label, tip) in qualities().into_iter().take(count) {
+        let toggle = adw::Toggle::builder()
+            .name(model)
+            .label(&label)
+            .tooltip(tip)
+            .build();
+        if model == VOXLOCK {
+            toggle.set_child(Some(&experimental(&label)));
+        }
+        quality.add(toggle);
     }
     quality
         .upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label(name)]);
     quality
+}
+
+/// `label` with a small "experimental" tag after it.
+fn experimental(label: &str) -> gtk::Box {
+    let line = gtk::Box::builder().spacing(8).build();
+    line.append(&gtk::Label::new(Some(label)));
+    line.append(
+        &gtk::Label::builder()
+            .label(tr("experimental"))
+            .valign(gtk::Align::Center)
+            .css_classes(["experimental-tag", "caption"])
+            .build(),
+    );
+    line
+}
+
+/// Leve or Alta qualidade, as the Voz filter offers them, the group named
+/// `name`.
+pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
+    quality_toggles(name, VOICE_FILTER_MODELS)
+}
+
+/// Leve, Alta qualidade or Só a minha voz, as a microphone offers them,
+/// the group named `name`.
+pub(crate) fn microphone_quality_group(name: &str) -> adw::ToggleGroup {
+    quality_toggles(name, MODELS.len())
 }
 
 pub struct Programs {

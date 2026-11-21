@@ -338,6 +338,54 @@ pub fn reset(key: &str) -> Result<(), Error> {
     run(&[COMMAND, "reset", key], CHANGE_TIMEOUT).map(drop)
 }
 
+/// The noise model that keeps only the recorded voice of the person.
+pub const VOXLOCK: &str = "voxlock";
+
+/// How long `voice-print show` may take: its first call after the plugin
+/// is installed or updated measures the CPU for a few seconds.
+const VOICE_PRINT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Whether [`VOXLOCK`] can be chosen here, as `voice-print show` tells it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct VoicePrint {
+    /// The plugin's package is installed.
+    #[serde(default)]
+    pub installed: bool,
+    /// This CPU runs the plugin in real time; `None` without the plugin.
+    #[serde(default)]
+    pub realtime: Option<bool>,
+    /// A voice is recorded.
+    #[serde(default)]
+    pub voice: bool,
+    /// Why the CPU could not be measured.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Whether VoxLock can be chosen here. It blocks for seconds the first
+/// time after the plugin changes.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the command line fails or prints no such answer.
+pub fn voice_print() -> Result<VoicePrint, Error> {
+    let printed = run(&["voice-print", "show"], VOICE_PRINT_TIMEOUT)?;
+    serde_json::from_slice(&printed).map_err(|e| {
+        Error::Failed(format!("{} voice-print show: {e}", tool::MICROPHONE_CLI))
+    })
+}
+
+/// Forget the recorded voice; every chain on [`VOXLOCK`] chooses `dfn3`
+/// first.
+///
+/// # Errors
+///
+/// [`Error::Failed`] with the command line's reason when it refuses or
+/// fails.
+pub fn forget_voice() -> Result<(), Error> {
+    run(&["voice-print", "delete"], CHANGE_TIMEOUT).map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

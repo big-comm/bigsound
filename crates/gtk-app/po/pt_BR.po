@@ -2622,9 +2622,6 @@ msgstr "Qualidade do filtro de ruído"
 msgid "Noise filter intensity"
 msgstr "Intensidade do filtro de ruído"
 
-msgid "What Light and High quality are"
-msgstr "O que é Leve e Alta qualidade"
-
 msgid "Which to choose?"
 msgstr "Qual escolher?"
 
@@ -2636,9 +2633,6 @@ msgstr "tira mais, usa mais o computador."
 
 msgid "Technical details"
 msgstr "Detalhes técnicos"
-
-msgid "Light uses DeepFilterNet3 (DFN3). High quality uses DPDFNet-2 at 48 kHz, which takes about four times the processing of DFN3. The filter delays the voice by 40 to 66 ms."
-msgstr "Leve usa o DeepFilterNet3 (DFN3). Alta qualidade usa o DPDFNet-2 de 48 kHz, que gasta cerca de quatro vezes o processamento do DFN3. O filtro atrasa a voz de 40 a 66 ms."
 
 msgid "Remove echo"
 msgstr "Remover eco"
@@ -2744,3 +2738,60 @@ msgid "{count} recording"
 msgid_plural "{count} recording"
 msgstr[0] "{count} gravando"
 msgstr[1] "{count} gravando"
+
+msgid "Only my voice"
+msgstr "Só a minha voz"
+
+msgid "Experimental: keeps only your voice"
+msgstr "Experimental: mantém só a sua voz"
+
+msgid "experimental"
+msgstr "experimental"
+
+msgid "{name} (experimental): learns your voice and removes the others, like people talking nearby or the TV. Needs a fast computer."
+msgstr "{name} (experimental): aprende a sua voz e tira as outras, como gente conversando perto ou a TV. Precisa de um computador rápido."
+
+msgid "Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing). Only my voice uses VoxLock (learns from 3 s of your voice; about 24 ms of delay, a whole processor core)."
+msgstr "Leve usa o DeepFilterNet3 (cerca de 40 ms de atraso). Alta qualidade usa o DPDFNet-2 de 48 kHz (cerca de 60 ms; uns 5 vezes mais processador). Só a minha voz usa o VoxLock (aprende com 3 s da sua voz; cerca de 24 ms de atraso, um núcleo inteiro do processador)."
+
+msgid "What Light, High quality and Only my voice are"
+msgstr "O que é Leve, Alta qualidade e Só a minha voz"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr "Mantém só a sua voz: outras vozes perto de você e a TV são removidas."
+
+msgid "Record again"
+msgstr "Gravar de novo"
+
+msgid "Record your voice again"
+msgstr "Gravar a sua voz de novo"
+
+msgid "Delete my voice"
+msgstr "Apagar minha voz"
+
+msgid "Delete the recording of your voice"
+msgstr "Apagar a gravação da sua voz"
+
+msgid "The check stopped unexpectedly"
+msgstr "A verificação parou sem aviso"
+
+msgid "Could not check this computer: {cause}"
+msgstr "Não deu para verificar este computador: {cause}"
+
+msgid "Not installed"
+msgstr "Não instalado"
+
+msgid "Could not measure this computer: {error}"
+msgstr "Não deu para medir este computador: {error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr "Este computador não consegue usar isto sem atrasar o som"
+
+msgid "Only my voice: {reason}."
+msgstr "Só a minha voz: {reason}."
+
+msgid "No voice is recorded yet: choose Only my voice on Speak to record it"
+msgstr "Nenhuma voz gravada ainda: escolha Só a minha voz em Falar para gravá-la"
+
+msgid "Could not use Only my voice"
+msgstr "Não deu para usar Só a minha voz"

@@ -8,13 +8,15 @@
 //! [`bigsound_core::microphone_chains`]).
 use crate::client::{drag_chain, send, Client, Command};
 use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
+use crate::speak::voice_print;
 use crate::tr;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
     ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DENOISER,
-    EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL,
+    EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, VOXLOCK,
 };
 use bigsound_core::state::State;
+use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -83,10 +85,10 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Leve or Alta qualidade, as Voz offers them.
+/// Leve, Alta qualidade or Só a minha voz, as Falar offers them.
 fn quality_row() -> (adw::ActionRow, adw::ToggleGroup) {
     let title = tr("Quality");
-    let quality = crate::programs::quality_group(&title);
+    let quality = crate::programs::microphone_quality_group(&title);
     let row = adw::ActionRow::builder()
         .title(&title)
         .activatable(false)
@@ -290,7 +292,12 @@ impl Chain {
         }
         let chain = Rc::downgrade(self);
         self.quality.connect_active_name_notify(move |quality| {
-            if let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) {
+            let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) else {
+                return;
+            };
+            if model == VOXLOCK && !chain.updating.get() {
+                chain.choose_voxlock(quality);
+            } else {
                 chain.write(quality, MODEL, model.to_string());
             }
         });
@@ -304,6 +311,25 @@ impl Chain {
                 send(&chain.client, button, Command::ChainDefault(key));
                 chain.heading.state.grab_focus();
             }
+        });
+    }
+
+    /// The person chose Só a minha voz in `quality`: the choice stays on
+    /// the model the chain plays until this computer and a recorded voice
+    /// let it be written.
+    fn choose_voxlock(self: &Rc<Self>, quality: &adw::ToggleGroup) {
+        let model = self.shown.borrow().as_ref().map(|view| view.model.clone());
+        self.updating.set(true);
+        quality.set_active_name(model.as_deref());
+        self.updating.set(false);
+        let (chain, quality) = (Rc::downgrade(self), quality.clone());
+        glib::spawn_future_local(async move {
+            let standing = voice_print::standing().await;
+            voice_print::choose(&quality, &standing, || {
+                if let Some(chain) = chain.upgrade() {
+                    chain.write(&quality, MODEL, VOXLOCK.to_owned());
+                }
+            });
         });
     }
 

@@ -1137,7 +1137,7 @@ def speak_tab_order():
     print(f'ok - Tab reached on Falar: {reached}', flush=True)
     order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Silenciar Microfone interno',
              'Volume de Microfone interno', 'Ajustar volume para minha voz', 'Ouvir Microfone interno',
-             'Tirar ruído de fundo', 'O que é Leve e Alta qualidade', 'Intensidade do filtro de ruído',
+             'Tirar ruído de fundo', 'O que é Leve, Alta qualidade e Só a minha voz', 'Intensidade do filtro de ruído',
              'Remover eco', 'Som da voz', 'Mais opções']
     assert [name for name in reached if name in order] == order, reached
     assert any(name in ('Leve', 'Alta qualidade') for name in reached), reached
@@ -1199,7 +1199,7 @@ def speak_page(gui, work):
     wait_for(lambda: accessible('Natural: sua voz como ela é', 'label'), 'Som da voz says the sound')
     captures = [shot('speak')]
     speak_tab_order()
-    press('O que é Leve e Alta qualidade', 'toggle button')
+    press('O que é Leve, Alta qualidade e Só a minha voz', 'toggle button')
     wait_for(lambda: accessible('Qual escolher?', 'label'), 'the ? in plain words')
     assert accessible('Detalhes técnicos', 'label', showing=False) is None, 'the models named in their own line'
     captures.append(shot('speak-help'))
