@@ -90,3 +90,116 @@ pub fn standing() -> Standing {
         error: measured.and_then(Result::err),
     }
 }
+
+/// Why VoxLock cannot be chosen here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unready {
+    NotInstalled,
+    NotRealtime,
+    NoVoice,
+}
+
+impl Unready {
+    /// The cause, as the command line names it on its error line.
+    #[must_use]
+    pub fn cause(self) -> &'static str {
+        match self {
+            Self::NotInstalled => "voxlock-not-installed",
+            Self::NotRealtime => "voxlock-not-realtime",
+            Self::NoVoice => "voxlock-no-voice",
+        }
+    }
+
+    /// The command line's exit code for it, apart from 1 for any other failure.
+    #[must_use]
+    pub fn exit_code(self) -> u8 {
+        match self {
+            Self::NotInstalled => 10,
+            Self::NotRealtime => 11,
+            Self::NoVoice => 12,
+        }
+    }
+}
+
+impl Standing {
+    /// What keeps VoxLock from being chosen, the first of: no plugin, a CPU
+    /// that is not known to run it in real time, no voice. Without a voice
+    /// the plugin would keep whoever speaks first.
+    #[must_use]
+    pub fn unready(&self) -> Option<Unready> {
+        if !self.installed {
+            Some(Unready::NotInstalled)
+        } else if self.realtime != Some(true) {
+            Some(Unready::NotRealtime)
+        } else if !self.voice {
+            Some(Unready::NoVoice)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each thing VoxLock lacks refuses with a cause and an exit code of its
+    /// own, the plugin first, then the CPU, then the voice.
+    #[test]
+    fn unready_names_first_lack() {
+        let standing = |installed, realtime, voice| Standing {
+            installed,
+            realtime,
+            cpu_seconds_per_minute: None,
+            realtime_limit: realtime::REALTIME_LIMIT,
+            voice,
+            error: None,
+        };
+        let rows = [
+            (
+                standing(false, None, false),
+                Some(("voxlock-not-installed", 10)),
+            ),
+            (
+                standing(true, Some(false), true),
+                Some(("voxlock-not-realtime", 11)),
+            ),
+            (
+                standing(true, Some(false), false),
+                Some(("voxlock-not-realtime", 11)),
+            ),
+            (
+                standing(true, Some(true), false),
+                Some(("voxlock-no-voice", 12)),
+            ),
+            (standing(true, Some(true), true), None),
+        ];
+        for (standing, wanted) in rows {
+            let unready = standing.unready();
+            assert_eq!(
+                unready.map(|unready| (unready.cause(), unready.exit_code())),
+                wanted,
+                "{standing:?}"
+            );
+        }
+    }
+
+    /// A voice is a file of whole samples, 3 to 30 s of them.
+    #[test]
+    fn recorded_takes_plugin_lengths() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("voice.f32");
+        assert!(!recorded(&path));
+        for (bytes, wanted) in [
+            (SHORTEST * 4 - 4, false),
+            (SHORTEST * 4, true),
+            (SHORTEST * 4 + 2, false),
+            (LONGEST * 4, true),
+            (LONGEST * 4 + 4, false),
+        ] {
+            std::fs::write(&path, vec![0_u8; bytes]).unwrap();
+            assert_eq!(recorded(&path), wanted, "{bytes} bytes");
+        }
+        assert!(!recorded(dir.path()));
+    }
+}

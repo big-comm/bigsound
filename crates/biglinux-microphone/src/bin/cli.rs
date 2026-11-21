@@ -312,7 +312,10 @@ COMMANDS:
                     denoiser, output-voices, equalizer. echo
                     takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
                     silence-gate, compressor-intensity, deesser-intensity. model takes dfn3, dpdfnet or voxlock (VoxLock, which keeps the one
-                    voice recorded for it and ignores mic-intensity). voice-gate is on/off for the chosen model and
+                    voice recorded for it and ignores mic-intensity; refused with exit
+                    code 10 without the voxlock-native package, 11 on a computer
+                    that does not run it in real time, 12 before a voice is
+                    recorded, see voice-print). voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: compressor, deesser, mic-equalizer.
@@ -367,8 +370,14 @@ fn reported(code: ExitCode, publish: Result<(), bigsound_core::Error>) -> ExitCo
 }
 
 fn exit_with_error(message: &str) -> ExitCode {
+    exit_with(1, message)
+}
+
+/// `message` on the error line and exit code `code`, for a cause a caller
+/// tells apart from the other failures, which exit with 1.
+fn exit_with(code: u8, message: &str) -> ExitCode {
     eprintln!("error: {message}");
-    ExitCode::FAILURE
+    ExitCode::from(code)
 }
 
 /// How long `autostart`, which its unit runs as WirePlumber starts, waits
