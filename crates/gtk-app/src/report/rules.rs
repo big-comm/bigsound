@@ -214,29 +214,37 @@ pub(super) fn rule_row(
     row
 }
 
-/// The summary's list of the rules in force, each with Remove.
+/// The report's page of the rules in force, each with Remove, and the row
+/// that opens it and counts them.
 pub(super) struct RulesInForce {
-    pub(super) group: adw::PreferencesGroup,
+    pub(super) page: adw::NavigationPage,
+    pub(super) row: adw::ActionRow,
+    group: adw::PreferencesGroup,
     client: Weak<Client>,
     audio: Weak<Audio>,
 }
 
 impl RulesInForce {
     pub(super) fn new(client: &Weak<Client>, audio: &Weak<Audio>) -> Rc<Self> {
+        let title = tr("Rules BigSound wrote");
+        let group = adw::PreferencesGroup::builder()
+            .description(tr(
+                "WirePlumber applies these to the device each names. Removing one undoes it.",
+            ))
+            .build();
+        let column = super::column();
+        column.append(&group);
         Rc::new(RulesInForce {
-            group: adw::PreferencesGroup::builder()
-                .title(tr("Rules BigSound wrote"))
-                .description(tr(
-                    "WirePlumber applies these to the device each names. Removing one undoes it.",
-                ))
-                .visible(false)
-                .build(),
+            page: super::subpage(&title, &column),
+            row: super::leading_row(&title, ""),
+            group,
             client: client.clone(),
             audio: audio.clone(),
         })
     }
 
-    /// Read the rules in force and list them in place of the last reading.
+    /// Read the rules in force, list them in place of the last reading and
+    /// count them on the row.
     pub(super) fn fill(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
@@ -248,24 +256,36 @@ impl RulesInForce {
             let rules = match found {
                 Ok(Ok(rules)) => rules,
                 Ok(Err(error)) => {
+                    let unread = tr("The rules BigSound wrote could not be read");
+                    in_force.row.set_subtitle(&unread);
                     in_force.group.add(&super::verdict_row(
                         super::Verdict::Bad,
-                        &tr("The rules BigSound wrote could not be read"),
+                        &unread,
                         &error.to_string(),
                     ));
-                    in_force.group.set_visible(true);
                     return;
                 }
                 Err(_) => Vec::new(),
             };
             for (node, adjustment) in &rules {
-                in_force.group.add(&in_force.row(node, *adjustment));
+                in_force.group.add(&in_force.rule(node, *adjustment));
             }
-            in_force.group.set_visible(!rules.is_empty());
+            let count = if rules.is_empty() {
+                in_force.group.add(&super::finding_row(&tr("None now"), ""));
+                tr("None now")
+            } else {
+                gettextrs::ngettext(
+                    "{count} rule",
+                    "{count} rules",
+                    u32::try_from(rules.len()).unwrap_or(u32::MAX),
+                )
+                .replace("{count}", &rules.len().to_string())
+            };
+            in_force.row.set_subtitle(&count);
         });
     }
 
-    fn row(self: &Rc<Self>, node: &str, adjustment: Adjustment) -> adw::ActionRow {
+    fn rule(self: &Rc<Self>, node: &str, adjustment: Adjustment) -> adw::ActionRow {
         let device = device_name(&self.audio, node);
         let row = adw::ActionRow::builder()
             .title(words(adjustment, &device).0)

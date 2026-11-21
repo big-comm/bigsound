@@ -1154,9 +1154,6 @@ msgstr "O que está acontecendo?…"
 msgid "Support report…"
 msgstr "Relatório para o suporte…"
 
-msgid "Diagnostic report"
-msgstr "Relatório de diagnóstico"
-
 msgid "Copy"
 msgstr "Copiar"
 
@@ -1176,12 +1173,6 @@ msgstr[1] "{count} pontos para conferir"
 
 msgid "Points to check"
 msgstr "Pontos para conferir"
-
-msgid "See technical details"
-msgstr "Ver detalhes técnicos"
-
-msgid "Copies the technical details"
-msgstr "Copia os detalhes técnicos"
 
 msgid "Check again"
 msgstr "Conferir de novo"
@@ -1757,9 +1748,6 @@ msgstr "Latência estimada"
 msgid "Unknown"
 msgstr "Desconhecida"
 
-msgid "More checks"
-msgstr "Mais verificações"
-
 msgid "{name} is taking longer than the time available"
 msgstr "{name} está levando mais tempo do que o disponível"
 
@@ -1832,9 +1820,6 @@ msgstr "O serviço de som não roda ciclos enquanto nada toca, então não havia
 
 msgid "Where the sound goes"
 msgstr "Por onde o som passa"
-
-msgid "Every path through this computer, from the program to the device"
-msgstr "Cada caminho por este computador, do programa ao dispositivo"
 
 msgid "What you hear"
 msgstr "O que você ouve"
@@ -2811,3 +2796,38 @@ msgstr "Não deixar a caixa desligar sozinha"
 
 msgid "Keeps {device} on between one sound and the next"
 msgstr "Mantém {device} ligado entre um som e outro"
+
+msgid "Support report"
+msgstr "Relatório para o suporte"
+
+msgid "Copy the report"
+msgstr "Copiar o relatório"
+
+msgid "Copy it and send it to whoever is helping you. Addresses, names and serial numbers leave before it is copied."
+msgstr "Copie e envie a quem está ajudando você. Endereços, nomes e números de série saem antes de copiar."
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "Cada caminho, do programa até a caixa ou o fone"
+
+msgid "None now"
+msgstr "Nenhuma agora"
+
+msgid "Versions, modules and original messages"
+msgstr "Versões, módulos e mensagens originais"
+
+msgid "No one to help right now?"
+msgstr "Sem ninguém para ajudar agora?"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "Pedir ajuda a uma IA, com um resumo sem dados pessoais"
+
+msgid "Text of the support report"
+msgstr "Texto do relatório para o suporte"
+
+msgid "this session could not be read"
+msgstr "não deu para ler esta sessão"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count} regra"
+msgstr[1] "{count} regras"

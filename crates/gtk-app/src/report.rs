@@ -1,11 +1,15 @@
-//! The diagnostic report: `bigsound doctor --json`, run beside the window
-//! without holding it up, in a dialog that says in plain words whether the
-//! sound is all right and, per problem, what is wrong and the action that
-//! fixes it. The doctor's own English report, as `bigsound doctor` prints
-//! it, waits behind "Ver detalhes técnicos", to copy into a bug report.
+//! The two dialogs of the main menu that help with a problem. "O que está
+//! acontecendo?" (`trouble`) is for the person. "Relatório para o suporte",
+//! here, is for whoever helps them: where the sound goes, the rules
+//! BigSound wrote, and the technical details, which are what `bigsound
+//! doctor` found in plain words with its fixes, over the doctor's own
+//! English report. Copiar copies that report with what identifies the
+//! person or the machine taken out, as the text for an AI assistant has it.
+use crate::audio::Audio;
 use crate::client::Client;
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
+use bigsound_core::redact::{redact, Identity};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -44,11 +48,11 @@ fn checking_page() -> gtk::Box {
     checking
 }
 
-/// The technical report behind its expander, read only.
-fn details() -> (gtk::Expander, gtk::TextView) {
+/// The doctor's text report, read only.
+fn report_text() -> gtk::TextView {
     let text = gtk::TextView::builder()
         .editable(false)
-        .cursor_visible(false)
+        .accepts_tab(false)
         .monospace(true)
         .wrap_mode(gtk::WrapMode::WordChar)
         .top_margin(8)
@@ -57,12 +61,10 @@ fn details() -> (gtk::Expander, gtk::TextView) {
         .right_margin(8)
         .css_classes(["card"])
         .build();
-    text.update_property(&[gtk::accessible::Property::Label(&tr("Diagnostic report"))]);
-    let expander = gtk::Expander::builder()
-        .label(tr("See technical details"))
-        .child(&text)
-        .build();
-    (expander, text)
+    text.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Text of the support report",
+    ))]);
+    text
 }
 
 /// How a finding of a page reads.
@@ -191,25 +193,18 @@ fn subpage(title: &str, content: &gtk::Box) -> adw::NavigationPage {
         .build()
 }
 
-/// The dialog's content: "checking" while the doctor runs, then the
-/// summary, the points to check, the ways to the other pages, the
-/// microphone and the technical details, with Copy and Check again in the
-/// header.
-struct View {
-    root: adw::NavigationView,
+/// "Detalhes técnicos": "checking" while the doctor runs, then the summary,
+/// the points to check, the microphone and the doctor's text, with Check
+/// again in the header.
+struct Details {
+    page: adw::NavigationPage,
     pages: gtk::Stack,
     summary: gtk::Label,
     points: gtk::ListBox,
     microphone: adw::PreferencesGroup,
     /// The microphone group's rows, in the order of [`microphone_facts`].
     facts: [adw::ActionRow; 4],
-    /// The rows that open the report's other pages.
-    more: adw::PreferencesGroup,
-    /// The summary's column, for what a page adds under More checks.
-    column: gtk::Box,
-    details: gtk::Expander,
     text: gtk::TextView,
-    copy: gtk::Button,
     again: gtk::Button,
 }
 
@@ -241,27 +236,14 @@ fn microphone_group() -> (adw::PreferencesGroup, [adw::ActionRow; 4]) {
     (group, facts)
 }
 
-/// The dialog's header bar with Copy and Check again, both waiting for a
-/// report.
-fn header() -> (adw::HeaderBar, gtk::Button, gtk::Button) {
-    let copy = gtk::Button::builder()
-        .label(tr("Copy"))
-        .tooltip_text(tr("Copies the technical details"))
-        .sensitive(false)
-        .build();
-    let again = gtk::Button::builder()
-        .label(tr("Check again"))
-        .sensitive(false)
-        .build();
-    let header = adw::HeaderBar::new();
-    header.pack_start(&copy);
-    header.pack_start(&again);
-    (header, copy, again)
-}
-
-impl View {
+impl Details {
     fn new() -> Self {
-        let (header, copy, again) = header();
+        let again = gtk::Button::builder()
+            .label(tr("Check again"))
+            .sensitive(false)
+            .build();
+        let header = adw::HeaderBar::new();
+        header.pack_end(&again);
         let summary = gtk::Label::builder()
             .xalign(0.0)
             .wrap(true)
@@ -274,66 +256,128 @@ impl View {
             .build();
         points.update_property(&[gtk::accessible::Property::Label(&tr("Points to check"))]);
         let (microphone, facts) = microphone_group();
-        let more = adw::PreferencesGroup::builder()
-            .title(tr("More checks"))
-            .build();
-        let (details, text) = details();
+        let text = report_text();
         let report = column();
         report.append(&summary);
         report.append(&points);
-        report.append(&more);
         report.append(&microphone);
-        report.append(&details);
-        let scrolled = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .child(&report)
-            .build();
+        report.append(&text);
         let pages = gtk::Stack::new();
         pages.add_named(&checking_page(), Some("checking"));
-        pages.add_named(&scrolled, Some("report"));
-        let summary_page = adw::ToolbarView::new();
-        summary_page.add_top_bar(&header);
-        summary_page.set_content(Some(&pages));
-        let root = adw::NavigationView::new();
-        root.add(
-            &adw::NavigationPage::builder()
-                .title(tr("Diagnostic report"))
-                .child(&summary_page)
+        pages.add_named(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .vexpand(true)
+                .child(&report)
                 .build(),
+            Some("report"),
         );
-        View {
-            root,
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&header);
+        view.set_content(Some(&pages));
+        Details {
+            page: adw::NavigationPage::builder()
+                .title(tr("Technical details"))
+                .child(&view)
+                .build(),
             pages,
             summary,
             points,
             microphone,
             facts,
-            more,
-            column: report,
-            details,
             text,
-            copy,
             again,
         }
     }
+}
 
-    /// A row of More checks, `title` and what it does, that opens `page`.
-    fn offer(&self, title: &str, subtitle: &str, page: &adw::NavigationPage) {
-        let row = leading_row(title, subtitle);
+/// The report's first page: Copiar in the header, what the report is for,
+/// the rows that open its pages and the way to the text for an AI.
+struct Front {
+    root: adw::NavigationView,
+    copy: gtk::Button,
+    copy_content: adw::ButtonContent,
+    /// The rows that open the report's pages.
+    pages: gtk::ListBox,
+    assistant: adw::ActionRow,
+}
+
+/// A boxed list of the report's first page.
+fn boxed_list() -> gtk::ListBox {
+    gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build()
+}
+
+impl Front {
+    fn new() -> Self {
+        let copy_content = adw::ButtonContent::builder()
+            .icon_name("edit-copy-symbolic")
+            .label(tr("Copy"))
+            .build();
+        let copy = gtk::Button::builder()
+            .child(&copy_content)
+            .sensitive(false)
+            .css_classes(["suggested-action"])
+            .build();
+        // A button's content names it by a relation, which outranks a label.
+        copy.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        copy.update_property(&[gtk::accessible::Property::Label(&tr("Copy the report"))]);
+        let header = adw::HeaderBar::new();
+        header.pack_start(&copy);
+        let intro = gtk::Label::builder()
+            .label(tr("Copy it and send it to whoever is helping you. Addresses, names and serial numbers leave before it is copied."))
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["dimmed"])
+            .build();
+        let pages = boxed_list();
+        let assistant = leading_row(
+            &tr("No one to help right now?"),
+            &tr("Ask an AI for help, with a summary without personal data"),
+        );
+        let last = boxed_list();
+        last.append(&assistant);
+        let front = column();
+        front.append(&intro);
+        front.append(&pages);
+        front.append(&last);
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&header);
+        view.set_content(Some(&front));
+        let root = adw::NavigationView::new();
+        root.add(
+            &adw::NavigationPage::builder()
+                .title(tr("Support report"))
+                .child(&view)
+                .build(),
+        );
+        Front {
+            root,
+            copy,
+            copy_content,
+            pages,
+            assistant,
+        }
+    }
+
+    /// `row` in the list of pages, opening `page`.
+    fn offer(&self, row: &adw::ActionRow, page: &adw::NavigationPage) {
         let (root, page) = (self.root.downgrade(), page.downgrade());
         row.connect_activated(move |_| {
             if let (Some(root), Some(page)) = (root.upgrade(), page.upgrade()) {
                 root.push(&page);
             }
         });
-        self.more.add(&row);
+        self.pages.append(row);
     }
 }
 
 /// The dialog and the run of the doctor it shows.
 struct Report {
-    view: View,
+    front: Front,
+    details: Details,
     client: Weak<Client>,
     /// The state the window shows, which Recarregar keeps on or off.
     shown: Weak<RefCell<State>>,
@@ -344,31 +388,48 @@ struct Report {
 }
 
 impl Report {
-    /// Run the doctor, and show what it gives.
+    /// Run the doctor, and show what it gives, redacted for this session.
     fn run(self: &Rc<Self>) {
         self.stop();
         self.rules.fill();
-        self.view.pages.set_visible_child_name("checking");
-        self.view.again.set_sensitive(false);
+        self.details.pages.set_visible_child_name("checking");
+        self.details.again.set_sensitive(false);
+        self.front.copy.set_sensitive(false);
         match start_doctor() {
             Ok(doctor) => {
                 let weak = Rc::downgrade(self);
                 let task = glib::spawn_future_local({
                     let doctor = doctor.clone();
                     async move {
+                        let identity = gio::spawn_blocking(Identity::of_this_session);
                         let outcome = doctor_outcome(doctor).await;
-                        if let Some(report) = weak.upgrade() {
-                            report.running.replace(None);
-                            report.show(outcome);
+                        let identity = identity.await;
+                        let Some(report) = weak.upgrade() else {
+                            return;
+                        };
+                        report.running.replace(None);
+                        match identity {
+                            Ok(identity) => report.show(outcome, &identity),
+                            // Without it nothing can be redacted: no text.
+                            Err(_) => report.show(
+                                Outcome::Failed {
+                                    cause: tr("this session could not be read"),
+                                    text: String::new(),
+                                },
+                                &Identity::default(),
+                            ),
                         }
                     }
                 });
                 self.running.replace(Some((task, doctor)));
             }
-            Err(cause) => self.show(Outcome::Failed {
-                cause,
-                text: String::new(),
-            }),
+            Err(cause) => self.show(
+                Outcome::Failed {
+                    cause,
+                    text: String::new(),
+                },
+                &Identity::default(),
+            ),
         }
     }
 
@@ -380,20 +441,21 @@ impl Report {
         }
     }
 
-    /// Show what the doctor gave, and say it to a screen reader.
-    fn show(self: &Rc<Self>, outcome: Outcome) {
-        let view = &self.view;
-        while let Some(row) = view.points.first_child() {
-            view.points.remove(&row);
+    /// Show what the doctor gave, its text without what `identity` names,
+    /// and say it to a screen reader when the details are in view.
+    fn show(self: &Rc<Self>, outcome: Outcome, identity: &Identity) {
+        let details = &self.details;
+        while let Some(row) = details.points.first_child() {
+            details.points.remove(&row);
         }
         let (summary, text, failed) = match outcome {
             Outcome::Report(doctor) => {
                 for check in doctor.points() {
-                    view.points.append(&self.point_row(check));
+                    details.points.append(&self.point_row(check));
                 }
                 let facts = microphone_facts(&doctor);
-                view.microphone.set_visible(facts.is_some());
-                for (row, fact) in view.facts.iter().zip(facts.unwrap_or_default()) {
+                details.microphone.set_visible(facts.is_some());
+                for (row, fact) in details.facts.iter().zip(facts.unwrap_or_default()) {
                     row.set_subtitle(&fact);
                 }
                 let summary = if doctor.problems == 0 {
@@ -409,7 +471,7 @@ impl Report {
                 (summary, doctor.text(), false)
             }
             Outcome::Failed { cause, text } => {
-                view.microphone.set_visible(false);
+                details.microphone.set_visible(false);
                 (
                     tr("The diagnostic did not run: {cause}").replace("{cause}", &cause),
                     text,
@@ -417,19 +479,22 @@ impl Report {
                 )
             }
         };
-        view.points.set_visible(view.points.first_child().is_some());
-        crate::processing::set_class(&view.summary, "error", failed);
-        view.summary.set_text(&summary);
-        view.text.buffer().set_text(&text);
-        view.details.set_visible(!text.is_empty());
-        // What did not run is all in the details.
-        view.details.set_expanded(failed);
-        view.copy.set_sensitive(!text.is_empty());
-        view.copy.set_label(&tr("Copy"));
-        view.again.set_sensitive(true);
-        view.pages.set_visible_child_name("report");
-        view.again.grab_focus();
-        crate::announce(&view.again, &summary);
+        let text = redact(&text, identity, &crate::assistant::markers());
+        details
+            .points
+            .set_visible(details.points.first_child().is_some());
+        crate::processing::set_class(&details.summary, "error", failed);
+        details.summary.set_text(&summary);
+        details.text.buffer().set_text(&text);
+        details.text.set_visible(!text.is_empty());
+        self.front.copy.set_sensitive(!text.is_empty());
+        self.front.copy_content.set_label(&tr("Copy"));
+        details.again.set_sensitive(true);
+        details.pages.set_visible_child_name("report");
+        if self.front.root.visible_page().as_ref() == Some(&details.page) {
+            details.again.grab_focus();
+            crate::announce(&details.again, &summary);
+        }
     }
 
     /// A row of the points to check: the problem in plain words, and the
@@ -488,65 +553,81 @@ impl Report {
             }
         });
     }
+
+    /// Copy exactly what the technical details show.
+    fn copy(&self) {
+        let buffer = self.details.text.buffer();
+        let shown = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+        self.front.copy.clipboard().set_text(&shown);
+        self.front.copy_content.set_label(&tr("Copied"));
+        crate::announce(&self.front.copy, &tr("Copied"));
+    }
+
+    /// The rows of the first page and what each opens.
+    fn connect(self: &Rc<Self>, audio: &Weak<Audio>) {
+        let front = &self.front;
+        let paths = leading_row(
+            &tr("Where the sound goes"),
+            &tr("Each path, from the program to the speaker or the headphones"),
+        );
+        front.offer(&paths, &self.paths.page);
+        front.offer(&self.rules.row, &self.rules.page);
+        let details = leading_row(
+            &tr("Technical details"),
+            &tr("Versions, modules and original messages"),
+        );
+        front.offer(&details, &self.details.page);
+        let audio = audio.clone();
+        front
+            .assistant
+            .connect_activated(move |row| crate::assistant::open(row, &audio, None));
+        // Back on the first page, where a rule may have changed since.
+        let rules = Rc::downgrade(&self.rules);
+        front.root.connect_popped(move |_, _| {
+            if let Some(rules) = rules.upgrade() {
+                rules.fill();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        front.copy.connect_clicked(move |_| {
+            if let Some(report) = weak.upgrade() {
+                report.copy();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.details.again.connect_clicked(move |_| {
+            if let Some(report) = weak.upgrade() {
+                report.run();
+            }
+        });
+    }
 }
 
-/// Open the report over `parent` and run the doctor for it; its fixes go
-/// through `client`, with the state the window `shown`, and its graph
-/// pages draw `audio`'s reading. Closing the dialog stops a doctor still
-/// running.
+/// Open "Relatório para o suporte" over `parent` and run the doctor for
+/// it; its fixes go through `client`, with the state the window `shown`,
+/// and its graph pages draw `audio`'s reading. Closing the dialog stops a
+/// doctor still running.
 pub fn open_report(
     parent: &impl IsA<gtk::Widget>,
     (client, shown): (&Weak<Client>, &Rc<RefCell<State>>),
-    audio: &Weak<crate::audio::Audio>,
+    audio: &Weak<Audio>,
 ) {
     let report = Rc::new(Report {
-        view: View::new(),
+        front: Front::new(),
+        details: Details::new(),
         client: client.clone(),
         shown: Rc::downgrade(shown),
         running: RefCell::default(),
         paths: paths::Paths::new(audio),
         rules: rules::RulesInForce::new(client, audio),
     });
-    report
-        .view
-        .column
-        .insert_child_after(&report.rules.group, Some(&report.view.more));
-    // Back on a page, where a rule may have changed since.
-    let rules = Rc::downgrade(&report.rules);
-    report.view.root.connect_popped(move |_, _| {
-        if let Some(rules) = rules.upgrade() {
-            rules.fill();
-        }
-    });
-    report.view.offer(
-        &tr("Where the sound goes"),
-        &tr("Every path through this computer, from the program to the device"),
-        &report.paths.page,
-    );
+    report.connect(audio);
     let dialog = Dialog::builder(Some(parent))
-        .title(tr("Diagnostic report"))
-        .content_width(680)
-        .content_height(560)
-        .child(&report.view.root)
+        .title(tr("Support report"))
+        .content_width(520)
+        .content_height(520)
+        .child(&report.front.root)
         .build();
-    let text = report.view.text.downgrade();
-    report.view.copy.connect_clicked(move |copy| {
-        if let Some(text) = text.upgrade() {
-            let buffer = text.buffer();
-            copy.clipboard().set_text(&buffer.text(
-                &buffer.start_iter(),
-                &buffer.end_iter(),
-                false,
-            ));
-            copy.set_label(&tr("Copied"));
-        }
-    });
-    let weak = Rc::downgrade(&report);
-    report.view.again.connect_clicked(move |_| {
-        if let Some(report) = weak.upgrade() {
-            report.run();
-        }
-    });
     report.run();
     dialog.connect_closed(move |_| report.stop());
     dialog.present();
