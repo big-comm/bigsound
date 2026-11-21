@@ -287,51 +287,73 @@ otimização. Em Ajustes avançados, a linha Equalizador diz "Da otimização",
 
 ## Programas
 
-![Página Programas: Jogo, Rádio com a capa e a faixa que toca, Sons do sistema e um gravador](../../assets/screenshots/programs-light.png)
+![Página Programas: os cartões de Jogo, de Rádio com a capa e a faixa que toca e de Avisos do computador, e o de um gravador](../../assets/screenshots/programs-light.png)
 
-**Tocando agora** tem uma faixa por programa que toca, na ordem em que
-começaram, e **Sons do sistema** no fim. **Programas ouvindo o microfone
-ou gravando o som** tem uma faixa por programa que grava, e a linha embaixo
-do nome diz o que ele ouve: "Ouvindo o Microfone interno" ou "Gravando o
-que toca em Alto-falantes". A página se alarga com a janela até cerca de
-1000 pixels.
+**Tocando** tem um cartão por programa que toca, na ordem em que começaram,
+e **Avisos do computador** no fim. **Gravando** aparece quando algum
+programa grava, com um cartão para cada um. Sem nada tocando nem gravando,
+a página mostra o cartão **Nada tocando**, e Avisos do computador continua
+embaixo dele. Na barra lateral, Programas diz quantos tocam e quantos
+gravam: "2 tocando · 1 gravando".
 
-Cada faixa tem o ícone e o nome do programa, a linha do que ele toca logo
-abaixo do nome, o volume com o nível do som, o mudo, a porcentagem que
-aceita digitação e, num som de dois lados ou mais, **Cada lado** (ou
-**Cada canal**), que dá a cada lado o seu volume:
+Um cartão de Tocando tem, numa linha:
 
-- A faixa de um programa que toca tem o botão de saída, com o nome curto do
-  dispositivo onde ele toca, e **Voz** (veja
+- o ícone e o nome do programa, e ao lado do nome o que ele toca;
+- embaixo do nome, o medidor do som dele com a palavra do nível ("Bom
+  nível", "Alto demais"), "Em silêncio" quando nada soa e "No mudo" quando
+  o programa está no mudo;
+- o destino, como "→ TV", só quando o programa toca num lugar que não é a
+  saída em uso;
+- o mudo, o volume com a porcentagem e a seta que abre o cartão.
+
+Numa janela estreita o volume passa para uma linha própria, embaixo do
+nome.
+
+Aberto, o cartão mostra:
+
+- **Tocando em: Alto-falantes** e **Trocar**, com o menu de onde o programa
+  toca. O menu começa por "Sempre o dispositivo em uso", o padrão; o botão
+  de destino do cartão fechado abre o mesmo menu.
+- Os botões do player de mídia, quando um combina com o programa (veja
+  abaixo).
+- **Destacar a voz** e **Sempre neste programa** (veja
   [Destacar a voz](destacar-a-voz.md)).
-- A faixa de um programa que grava tem o botão de entrada, com os
-  microfones e "O que toca em …" para cada saída; com o processamento
-  ligado, essa escolha diz "(sem os ajustes do BigSound)", porque a
-  gravação recebe o som antes do processamento. A saída em uso que toca o
-  Som original não tem essa nota: quem a grava ouve o que ela toca.
+- **Volume de cada lado** (ou **de cada canal**), num som de dois lados ou
+  mais: a chave mostra um volume para cada lado, com a porcentagem que
+  aceita digitação. O volume do cartão mantém a diferença entre os lados.
 
-O menu do botão de saída ou entrada começa por "Sempre o dispositivo em
-uso", o padrão. Um programa preso a outro dispositivo fica com o botão
-tingido.
+O cartão de **Avisos do computador** é o volume com que começa todo som de
+aviso e de notificação. O medidor dele mostra o aviso que toca.
 
-Quando um player de mídia (MPRIS) combina com o programa, a faixa usa o que
+O cartão de um programa que grava tem o nome, o que ele ouve ("Ouvindo o
+Microfone interno" ou "Gravando o que toca em Alto-falantes"), o ponto
+vermelho com "Gravando" e o medidor do som que ele recebe. Embaixo:
+
+- **Gravar de**, com os microfones e "O que toca em …" para cada saída; com
+  o processamento ligado, essa escolha diz "(sem os ajustes do BigSound)",
+  porque a gravação recebe o som antes do processamento. A saída em uso que
+  toca o Som original não tem essa nota: quem a grava ouve o que ela toca.
+- **Volume desta gravação**, com o mudo, que diz quanto o programa ouve de
+  você ou do que toca.
+- **Volume de cada lado**, como nos cartões de Tocando.
+
+Quando um player de mídia (MPRIS) combina com o programa, o cartão usa o que
 o player diz:
 
-- A linha embaixo do nome mostra título — artista · álbum, as partes que o
-  player informa, e "· Pausado" quando pausado. Uma linha longa termina em
-  "…"; parar o ponteiro sobre ela mostra o texto inteiro.
+- Ao lado do nome aparecem o título, o artista e o álbum, as partes que o
+  player informa, e "· Pausado" quando pausado. Um texto longo termina em
+  "…"; parar o ponteiro sobre ele mostra o texto inteiro.
 - No lugar do ícone aparece a capa do álbum, quando o player aponta um
-  arquivo do computador. Uma capa na internet não é baixada: a faixa fica
+  arquivo do computador. Uma capa na internet não é baixada: o cartão fica
   com o ícone do programa.
-- Quando o programa se apresenta só com o nome do executável, a faixa usa o
-  nome e o ícone que o player dá a si mesmo.
-- Os botões de faixa anterior, tocar ou pausar e próxima faixa ficam antes
-  do botão de saída. Anterior e próxima aparecem quando o player tem uma
-  lista para percorrer, e ficam apagados quando não há faixa para onde ir.
+- Quando o programa se apresenta só com o nome do executável, o cartão usa
+  o nome e o ícone que o player dá a si mesmo.
+- O cartão aberto tem os botões de faixa anterior, tocar ou pausar e
+  próxima faixa. Anterior e próxima aparecem quando o player tem uma lista
+  para percorrer, e ficam apagados quando não há faixa para onde ir.
 
-Sem player, a linha mostra o título que o próprio programa dá ao som, quando
-ele dá um. **Sons do sistema** é o volume com que começa todo som de aviso
-da área de trabalho.
+Sem player, o cartão mostra ao lado do nome o título que o próprio programa
+dá ao som, quando ele dá um.
 
 ## Saídas de som, Microfones e Placas de som
 
