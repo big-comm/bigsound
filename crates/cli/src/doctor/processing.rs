@@ -71,6 +71,7 @@ fn check_microphones(report: &mut Report, state: &State) {
             "graph": microphone.graph,
             "model": microphone.model,
             "fault": microphone.fault,
+            "fallback": microphone.fallback,
         });
         let key = printable(key);
         match (&microphone.fault, &microphone.model) {
@@ -82,11 +83,16 @@ fn check_microphones(report: &mut Report, state: &State) {
                 ),
                 values,
             ),
-            (None, Some(model)) => report.ok(
-                ID,
-                &format!("microphone {key}: filtered, noise model {model}"),
-                values,
-            ),
+            (None, Some(model)) => {
+                let text = match &microphone.fallback {
+                    Some(word) => format!(
+                        "microphone {key}: filtered, noise model {model} in place of voxlock: {}",
+                        bigsound_core::metadata::describe_fallback(word)
+                    ),
+                    None => format!("microphone {key}: filtered, noise model {model}"),
+                };
+                report.ok(ID, &text, values);
+            }
             (None, None) => report.ok(
                 ID,
                 &format!("microphone {key}: original sound, without filters"),
@@ -476,7 +482,8 @@ mod tests {
 
     /// A plugin mark that keeps the graph out of the device in use, even
     /// one that has not played, is `device.fault`; each microphone is a
-    /// `microphone.capturing`, a problem while a mark keeps its filters out.
+    /// `microphone.capturing`, a problem while a mark keeps its filters out
+    /// and fine, with the reason, while it plays DFN3 in place of VoxLock.
     #[test]
     fn fault_marks_reported() {
         let mut state = healthy();
@@ -485,6 +492,7 @@ mod tests {
         state.microphones = serde_json::from_value(serde_json::json!({
             "alsa_input.a::analog-input-mic": {"graph": "original", "fault": "deep_filter_net3_rs_mono"},
             "alsa_input.b": {"graph": "voice", "model": "dfn3"},
+            "alsa_input.c": {"graph": "voice", "model": "dfn3", "fallback": "voxlock-voice-missing"},
         }))
         .unwrap();
         state.voice_filter = serde_json::from_value(serde_json::json!(
@@ -512,6 +520,7 @@ mod tests {
                 ("device.fault", "problem"),
                 ("microphone.capturing", "problem"),
                 ("microphone.capturing", "ok"),
+                ("microphone.capturing", "ok"),
                 ("voice.filter", "problem"),
             ]
         );
@@ -522,7 +531,8 @@ mod tests {
         assert_eq!(
             json["checks"][2]["values"],
             serde_json::json!({"microphone": "alsa_input.a::analog-input-mic",
-                "graph": "original", "model": null, "fault": "deep_filter_net3_rs_mono"})
+                "graph": "original", "model": null, "fault": "deep_filter_net3_rs_mono",
+                "fallback": null})
         );
         assert!(
             report.lines[2].contains("the noise filter")
@@ -531,8 +541,18 @@ mod tests {
             report.lines
         );
         assert_eq!(json["checks"][3]["values"]["model"], "dfn3");
-        assert_eq!(json["checks"][4]["values"]["fault"], "dpdfnet_native_48hr");
-        assert!(report.lines[4].contains("refused"), "{:?}", report.lines);
+        assert_eq!(
+            json["checks"][4]["values"]["fallback"],
+            "voxlock-voice-missing"
+        );
+        assert!(
+            report.lines[4].contains("in place of voxlock")
+                && report.lines[4].contains("voice-print record"),
+            "{:?}",
+            report.lines
+        );
+        assert_eq!(json["checks"][5]["values"]["fault"], "dpdfnet_native_48hr");
+        assert!(report.lines[5].contains("refused"), "{:?}", report.lines);
     }
 
     /// A pw-dump with two processed outputs whose `bigbass_l:mix` is

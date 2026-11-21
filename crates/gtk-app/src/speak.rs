@@ -19,6 +19,7 @@ use crate::audio::Audio;
 use crate::client::{drag_chain, send, Client, Command};
 use crate::naming::naming;
 use crate::processing::{way_list, way_row};
+use crate::report::Fix;
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, SPECTRUM_BANDS};
 use bigsound_core::metadata::{Capturing, Hosted};
@@ -26,6 +27,7 @@ use bigsound_core::microphone_chains::{ChainView, Owner, SharedView, DENOISER, S
 use bigsound_core::state::State;
 use card::MicrophoneCard;
 use cleaning::Cleaning;
+use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -169,6 +171,9 @@ type InUse = Option<(GlobalId, String, String)>;
 
 pub struct Speak {
     pub page: gtk::ScrolledWindow,
+    /// A failed plugin that keeps the filters out of the microphone in use,
+    /// with Tentar de novo, as Ouvir's banner says it.
+    banner: adw::Banner,
     pub voice_page: adw::PreferencesPage,
     pub more_page: adw::PreferencesPage,
     card: Rc<MicrophoneCard>,
@@ -204,13 +209,19 @@ impl Speak {
             &tr("More options"),
             &tr("When to remove the echo, silence when I'm not speaking, even out loud and quiet speech, and each microphone"),
         );
+        let banner = crate::processing::fault_banner();
+        banner.set_button_label(Some(&Fix::TryAgain.label()));
         let page = crate::home::scrolled_column(&[
+            banner.upcast_ref(),
             card.root.upcast_ref(),
             cleaning.root.upcast_ref(),
             way_list(&[&voice_row, &more_row]).upcast_ref(),
         ]);
+        let try_again = client.clone();
+        banner.connect_button_clicked(move |banner| send(&try_again, banner, Command::ResetFaults));
         let speak = Rc::new(Speak {
             page,
+            banner,
             voice_page: voice.page.clone(),
             more_page: more.page.clone(),
             card,
@@ -265,13 +276,19 @@ impl Speak {
                 .as_ref()
                 .map(|(node, name, _)| (*node, name.clone())),
         );
+        let told = in_use
+            .as_ref()
+            .and_then(|(_, name, _)| Capturing::of(&state.microphones, name))
+            .map(|(_, told)| told);
+        self.show_fault(told.and_then(|told| told.fault.as_deref()));
+        let fallback = told.and_then(|told| told.fallback.as_deref());
         let device = in_use.map(|(_, _, device)| device);
         let read = Some((chain.clone(), state.shared.clone()));
         let fresh = *self.shown.borrow() != read;
         self.shown.replace(read);
         self.writer.updating.set(true);
         self.cleaning
-            .show(&state, (chain.as_ref(), fresh), device.as_deref());
+            .show(&state, (chain.as_ref(), fresh), (device.as_deref(), fallback));
         self.voice.show(chain.as_ref(), fresh);
         self.more
             .show(&state, (chain.as_ref(), fresh), device.as_deref());
@@ -282,6 +299,18 @@ impl Speak {
                 .map(|chain| VoiceSound::said(&chain.view))
                 .unwrap_or_default(),
         );
+    }
+
+    /// The banner while the plugin `fault` keeps the filters out of the
+    /// microphone in use; it takes no room otherwise.
+    fn show_fault(&self, fault: Option<&str>) {
+        let said = fault.map(crate::running::microphone_fault);
+        self.banner.set_visible(said.is_some());
+        self.banner.set_revealed(said.is_some());
+        if let Some(said) = said {
+            // A banner's title is markup.
+            self.banner.set_title(&glib::markup_escape_text(&said));
+        }
     }
 
     /// The microphone worth metering while Falar shows: the one in use while

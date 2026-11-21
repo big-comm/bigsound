@@ -9,6 +9,7 @@ use crate::client::{send, Command};
 use crate::controls::{titled_slider, Slider, Spec, Unit};
 use crate::home::{feature_line, text};
 use crate::tr;
+use bigsound_core::metadata::{FALLBACK_PLUGIN_MISSING, FALLBACK_VOICE_MISSING};
 use bigsound_core::microphone_chains::{VoicePrint, ECHO, INTENSITY, MODEL, SWITCH, VOXLOCK};
 use bigsound_audio::GlobalId;
 use bigsound_core::state::State;
@@ -32,6 +33,11 @@ pub(super) struct Cleaning {
     /// While Só a minha voz is the model: what it does, with Gravar de novo
     /// and Apagar minha voz.
     voice_on: gtk::Box,
+    /// While the microphone plays Leve in place of Só a minha voz: why,
+    /// with Gravar a sua voz when a voice is what it lacks.
+    fallback: gtk::Box,
+    fallback_text: gtk::Label,
+    record: gtk::Button,
     intensity_line: gtk::Box,
     intensity: Rc<Slider>,
     echo: gtk::Switch,
@@ -138,6 +144,47 @@ fn voice_off() -> (gtk::Box, gtk::Label) {
     (line, said)
 }
 
+/// Why the microphone plays Leve in place of Só a minha voz, with Gravar a
+/// sua voz, hidden.
+fn fallback() -> (gtk::Box, gtk::Label, gtk::Button) {
+    let line = gtk::Box::builder()
+        .spacing(10)
+        .visible(false)
+        .css_classes(["advice", "caution"])
+        .build();
+    line.append(
+        &gtk::Image::builder()
+            .icon_name("dialog-warning-symbolic")
+            .valign(gtk::Align::Start)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let said = text(&[]);
+    said.set_hexpand(true);
+    said.set_selectable(true);
+    line.append(&said);
+    let record = gtk::Button::builder()
+        .label(tr("Record your voice"))
+        .valign(gtk::Align::Center)
+        .build();
+    line.append(&record);
+    (line, said, record)
+}
+
+/// Why a microphone on Só a minha voz plays Leve, as the engine's
+/// `fallback` word names it.
+fn fallback_note(word: &str) -> String {
+    match word {
+        FALLBACK_VOICE_MISSING => {
+            tr("The microphone is using Light: no voice is recorded for Only my voice.")
+        }
+        FALLBACK_PLUGIN_MISSING => tr(
+            "The microphone is using Light: Only my voice is not installed (the voxlock-native package).",
+        ),
+        other => tr("The microphone is using Light: {reason}").replace("{reason}", other),
+    }
+}
+
 /// What Só a minha voz does, with Gravar de novo and Apagar minha voz,
 /// hidden.
 fn voice_on() -> (gtk::Box, gtk::Button, gtk::Button) {
@@ -194,6 +241,7 @@ impl Cleaning {
         choice.append(&help_button());
         let (voice_off, voice_off_text) = voice_off();
         let (voice_on, record_again, delete) = voice_on();
+        let (fallback, fallback_text, record) = fallback();
         let (intensity_line, intensity) = intensity(&Rc::downgrade(writer));
         let (echo_line, echo, echo_note) = feature_line(&tr("Remove echo"), "");
         let scope = text(&["dim-label", "caption"]);
@@ -209,6 +257,7 @@ impl Cleaning {
         root.append(&choice);
         root.append(&voice_off);
         root.append(&voice_on);
+        root.append(&fallback);
         root.append(&intensity_line);
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         root.append(&echo_line);
@@ -220,6 +269,9 @@ impl Cleaning {
             voice_off,
             voice_off_text,
             voice_on,
+            fallback,
+            fallback_text,
+            record,
             intensity_line,
             intensity,
             echo,
@@ -249,12 +301,14 @@ impl Cleaning {
                 }
             });
         });
-        let weak = Rc::downgrade(self);
-        again.connect_clicked(move |button| {
-            if let Some(choice) = weak.upgrade().and_then(|cleaning| cleaning.choice()) {
-                voice_print::record(button, choice);
-            }
-        });
+        for button in [again, &self.record] {
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |button| {
+                if let Some(choice) = weak.upgrade().and_then(|cleaning| cleaning.choice()) {
+                    voice_print::record(button, choice);
+                }
+            });
+        }
         let weak = Rc::downgrade(self);
         self.noise.connect_active_notify(move |switch| {
             let Some(cleaning) = weak.upgrade() else {
@@ -389,13 +443,14 @@ impl Cleaning {
     }
 
     /// Show the noise filter of `chain`, the one the microphone in use,
-    /// called `device`, plays, and echo removal as `state` tells; the
+    /// called `device`, plays, why it plays Leve in its place when the
+    /// engine's `fallback` says, and echo removal as `state` tells; the
     /// intensity moves when the settings are `fresh`.
     pub(super) fn show(
         &self,
         state: &State,
         (chain, fresh): (Option<&MicrophoneChain>, bool),
-        device: Option<&str>,
+        (device, fallback): (Option<&str>, Option<&str>),
     ) {
         self.noise.set_sensitive(chain.is_some());
         let noise_on = chain.is_some_and(MicrophoneChain::noise_on);
@@ -406,7 +461,13 @@ impl Cleaning {
         self.intensity.value.set_sensitive(noise_on);
         big_gtk_kit::switch::set_active(&self.noise, noise_on);
         let voxlock = chain.is_some_and(|chain| chain.view.model == VOXLOCK);
-        self.voice_on.set_visible(voxlock);
+        let fallback = fallback.filter(|_| voxlock && noise_on);
+        self.voice_on.set_visible(voxlock && fallback.is_none());
+        self.fallback.set_visible(fallback.is_some());
+        self.fallback_text
+            .set_text(&fallback.map(fallback_note).unwrap_or_default());
+        self.record
+            .set_visible(fallback == Some(FALLBACK_VOICE_MISSING));
         self.intensity_line.set_visible(!voxlock);
         if let Some(chain) = chain {
             self.quality.set_active_name(Some(&chain.view.model));

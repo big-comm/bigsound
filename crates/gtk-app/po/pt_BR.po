@@ -2856,3 +2856,12 @@ msgstr "Não deu para apagar a sua voz"
 msgctxt "voice print"
 msgid "Delete"
 msgstr "Apagar"
+
+msgid "The microphone is using Light: no voice is recorded for Only my voice."
+msgstr "O microfone está usando Leve: não há voz gravada para Só a minha voz."
+
+msgid "The microphone is using Light: Only my voice is not installed (the voxlock-native package)."
+msgstr "O microfone está usando Leve: Só a minha voz não está instalado (o pacote voxlock-native)."
+
+msgid "The microphone is using Light: {reason}"
+msgstr "O microfone está usando Leve: {reason}"

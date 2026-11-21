@@ -88,7 +88,6 @@ fn status_from_graph(
     let microphone = graph.and_then(crate::services::microphone::selected_source_name);
     let source = microphone.as_deref().and_then(node);
     let props = source.map(|node| &node["info"]["props"]);
-    let entries = told;
     let told = microphone
         .as_deref()
         .zip(capturing.as_ref())
@@ -120,7 +119,7 @@ fn status_from_graph(
             .or_else(|| props["object.serial"].as_str().map(str::to_owned))),
         "effective_model": if denoising == Some(true) { model } else { None },
         // Why that model is not the one chosen: VoxLock lacks its plugin or a voice.
-        "model_fallback": told.zip(entries).and_then(|((key, _), entries)| Capturing::fallback(entries, key)),
+        "model_fallback": told.and_then(|(_, told)| told.fallback.as_deref()),
         "denoising": denoising,
         "bigsound_installed": bigsound_installed(),
     })

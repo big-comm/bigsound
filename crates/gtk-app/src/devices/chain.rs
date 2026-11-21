@@ -490,6 +490,7 @@ mod tests {
     #[test]
     fn live_note_says_the_graph() {
         let told = |graph: &str, fault: Option<&str>, canceller| Capturing {
+            fallback: None,
             graph: graph.into(),
             model: None,
             fault: fault.map(str::to_owned),

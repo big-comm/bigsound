@@ -263,7 +263,7 @@ fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) 
 }
 
 /// The banner of what keeps processing from running, with its fix.
-fn fault_banner() -> adw::Banner {
+pub(crate) fn fault_banner() -> adw::Banner {
     let banner = adw::Banner::builder().css_classes(["error"]).build();
     banner.set_button_style(adw::BannerButtonStyle::Suggested);
     banner
