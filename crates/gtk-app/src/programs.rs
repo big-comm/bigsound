@@ -310,6 +310,8 @@ pub struct Programs {
     playing: gtk::Box,
     programs: RefCell<Vec<Rc<Program>>>,
     system: Rc<Card>,
+    /// The alerts playing, whose level "Avisos do computador" shows.
+    alerts: RefCell<Vec<GlobalId>>,
     /// Gravando: its name and the recording programs' cards.
     recording_head: gtk::Label,
     recording: gtk::Box,
@@ -359,6 +361,7 @@ impl Programs {
             playing,
             programs: RefCell::default(),
             system,
+            alerts: RefCell::default(),
             recording_head,
             recording,
             recorders: RefCell::default(),
@@ -635,22 +638,28 @@ impl Programs {
         }
     }
 
-    /// The nodes worth metering while this page shows: the programs
-    /// playing now, and the devices the recordings read.
+    /// The nodes worth metering while this page shows: the programs and
+    /// the alerts playing now, and the devices the recordings read.
     pub fn metered(&self, graph: &Graph) -> Vec<(GlobalId, bool)> {
         let running = |node: GlobalId| {
             graph
                 .node(node)
                 .is_some_and(|node| node.state == NodeState::Running)
         };
+        let alerts: Vec<GlobalId> = playback_streams(graph)
+            .filter(|node| alert(node) && node.state == NodeState::Running)
+            .map(|node| node.id)
+            .collect();
         let mut nodes: Vec<(GlobalId, bool)> = self
             .programs
             .borrow()
             .iter()
             .map(|program| program.node.get())
             .filter(|node| running(*node))
+            .chain(alerts.iter().copied())
             .map(|node| (node, false))
             .collect();
+        self.alerts.replace(alerts);
         for recorder in self.recorders.borrow().iter() {
             let Some(source) = recorder.source.get() else {
                 continue;
@@ -672,6 +681,9 @@ impl Programs {
                 show_level(&program.card.meter, &program.card.volume, Some(peak));
             }
         }
+        if self.alerts.borrow().contains(&node) {
+            show_level(&self.system.meter, &self.system.volume, Some(peak));
+        }
         for recorder in self.recorders.borrow().iter() {
             if recorder.source.get() == Some(node) {
                 show_level(&recorder.meter, &recorder.volume, Some(peak));
@@ -687,7 +699,9 @@ impl Programs {
                 show_level(&program.card.meter, &program.card.volume, None);
             }
         }
-        show_level(&self.system.meter, &self.system.volume, None);
+        if !self.alerts.borrow().iter().copied().any(is_metered) {
+            show_level(&self.system.meter, &self.system.volume, None);
+        }
         for recorder in self.recorders.borrow().iter() {
             if !recorder.source.get().is_some_and(is_metered) {
                 show_level(&recorder.meter, &recorder.volume, None);
