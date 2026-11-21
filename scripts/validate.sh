@@ -15,7 +15,7 @@ for shell_source in scripts/*.sh scripts/microphone/*.sh pkgbuild/PKGBUILD pkgbu
     bash -n "$shell_source"
 done
 if command -v shellcheck >/dev/null; then
-    shellcheck scripts/*.sh scripts/microphone/*.sh
+    shellcheck scripts/*.sh scripts/microphone/*.sh crates/gtk-app/data/biglinux-microphone
     shellcheck --shell=bash pkgbuild/bigsound.install
     # makepkg provides the package metadata and srcdir/pkgdir variables,
     # and runs each function with errexit, so a failed cd stops it.

@@ -118,6 +118,7 @@ package() {
     # Binaries
     install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
     install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
+    install -Dm755 crates/gtk-app/data/biglinux-microphone "${pkgdir}/usr/bin/biglinux-microphone"
     # The microphone filter's command line and the probe.
     install -Dm755 -t "${pkgdir}/usr/bin" "${_release}/biglinux-microphone-cli" \
         "${_release}/biglinux-microphone-probe"

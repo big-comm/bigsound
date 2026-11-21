@@ -131,10 +131,16 @@ fn main_pkgbuild_installs_wireplumber_files() {
     ] {
         assert!(docs.join(document).is_file(), "{document} is not installed");
     }
-    // The paths of the Python microphone window earlier packages owned: an
-    // upgrade removes them only while package() installs none.
+    // The old window's command stays, opening Falar, for launchers that still
+    // run it.
+    let launcher = package.join("usr/bin/biglinux-microphone");
+    assert_eq!(
+        fs::metadata(launcher).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    // The other paths of the Python microphone window earlier packages owned:
+    // an upgrade removes them only while package() installs none.
     for retired in [
-        "usr/bin/biglinux-microphone",
         "usr/lib/biglinux-microphone",
         "usr/share/biglinux-microphone",
         "usr/share/applications/br.com.biglinux.microphone.desktop",

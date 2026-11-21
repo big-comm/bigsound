@@ -1,0 +1,4 @@
+#!/bin/sh
+# The microphone window is BigSound's Falar page; launchers that still run the
+# old command open it there.
+exec /usr/bin/bigsound-app --input
