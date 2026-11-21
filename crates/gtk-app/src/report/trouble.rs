@@ -9,7 +9,7 @@ use super::findings::{
     why_no_microphone, why_silence, why_the_gain_is_wrong, Doing, Finding, Fix, Question,
 };
 use super::stutter::Stutter;
-use super::{asking, leading_row, verdict_row, Verdict};
+use super::{asking, icon_button, leading_row, verdict_row, Verdict};
 use crate::audio::{Audio, GraphFollower};
 use crate::client::Client;
 use crate::devices::calibration;
@@ -313,21 +313,20 @@ fn listen_rows(listen: &ListenBack) -> Vec<gtk::Widget> {
     said.bind_property("visible", &stopped, "visible")
         .sync_create()
         .build();
+    // GTK names no row after its content.
+    let row = stopped.downgrade();
+    said.connect_label_notify(move |said| {
+        if let Some(row) = row.upgrade() {
+            row.update_property(&[gtk::accessible::Property::Label(&said.label())]);
+        }
+    });
     let row = action_row(&tr("Hear how I sound"), &tr("Use headphones"), button);
     vec![row.upcast(), stopped.upcast()]
 }
 
 impl InUse {
     fn new(audio: &Weak<Audio>, client: &Weak<Client>) -> Rc<Self> {
-        let test = gtk::Button::builder()
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("media-playback-start-symbolic")
-                    .label(tr("Test"))
-                    .build(),
-            )
-            .valign(gtk::Align::Center)
-            .build();
+        let (test, _) = icon_button("media-playback-start-symbolic", &tr("Test"));
         let adjust = gtk::Button::builder()
             .label(tr("Adjust"))
             .valign(gtk::Align::Center)

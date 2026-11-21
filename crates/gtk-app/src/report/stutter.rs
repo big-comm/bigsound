@@ -168,6 +168,9 @@ pub(super) struct Stutter {
     /// The spinner or the verdict's icon before the finding.
     mark: RefCell<Option<gtk::Widget>>,
     measure: gtk::Button,
+    /// The row that holds the button, named after it: GTK names no row
+    /// after its content.
+    measure_row: gtk::ListBoxRow,
     /// The corrections offered for the finding shown.
     offered: RefCell<Vec<adw::ActionRow>>,
     /// The watch running and the task waiting for it.
@@ -193,7 +196,6 @@ impl Stutter {
             .child(
                 &adw::ButtonContent::builder()
                     .icon_name("media-playback-start-symbolic")
-                    .label(tr("Measure 5 seconds"))
                     .build(),
             )
             .halign(gtk::Align::Start)
@@ -202,24 +204,25 @@ impl Stutter {
             .margin_start(12)
             .css_classes(["suggested-action"])
             .build();
+        let measure_row = gtk::ListBoxRow::builder()
+            .child(&measure)
+            .activatable(false)
+            .focusable(false)
+            .build();
         expander.add_row(&finding);
-        expander.add_row(
-            &gtk::ListBoxRow::builder()
-                .child(&measure)
-                .activatable(false)
-                .focusable(false)
-                .build(),
-        );
+        expander.add_row(&measure_row);
         let stutter = Rc::new(Stutter {
             expander: expander.clone(),
             finding,
             mark: RefCell::default(),
             measure,
+            measure_row,
             offered: RefCell::default(),
             running: RefCell::default(),
             client: client.clone(),
             audio: audio.clone(),
         });
+        stutter.label_measure(&tr("Measure 5 seconds"));
         let weak = Rc::downgrade(&stutter);
         stutter.measure.connect_clicked(move |_| {
             if let Some(stutter) = weak.upgrade() {
@@ -235,6 +238,15 @@ impl Stutter {
             stop.stop();
             task.abort();
         }
+    }
+
+    /// Label the button `label`, and its row for a screen reader.
+    fn label_measure(&self, label: &str) {
+        if let Some(content) = self.measure.child().and_downcast::<adw::ButtonContent>() {
+            content.set_label(label);
+        }
+        self.measure_row
+            .update_property(&[gtk::accessible::Property::Label(label)]);
     }
 
     /// Put `mark` before the finding, in place of the one shown.
@@ -291,9 +303,7 @@ impl Stutter {
         );
         self.finding.set_title(&found);
         self.finding.set_subtitle(&meaning);
-        if let Some(content) = self.measure.child().and_downcast::<adw::ButtonContent>() {
-            content.set_label(&tr("Measure again"));
-        }
+        self.label_measure(&tr("Measure again"));
         self.measure.set_sensitive(true);
         if let Some(cause) = cause {
             self.offer(corrections(&cause));

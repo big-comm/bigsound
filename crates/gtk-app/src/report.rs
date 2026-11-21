@@ -159,6 +159,26 @@ fn column() -> gtk::Box {
         .build()
 }
 
+/// A button showing `icon` before `label`, and the label, for a button the
+/// caller names for a screen reader: an `AdwButtonContent` names its button
+/// after its own label again each time it enters a window.
+fn icon_button(icon: &str, label: &str) -> (gtk::Button, gtk::Label) {
+    let word = gtk::Label::new(Some(label));
+    let content = gtk::Box::builder().spacing(6).build();
+    content.append(
+        &gtk::Image::builder()
+            .icon_name(icon)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    content.append(&word);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(gtk::Align::Center)
+        .build();
+    (button, word)
+}
+
 /// A row that leads somewhere else: `title`, what is there, and the arrow.
 fn leading_row(title: &str, subtitle: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
@@ -244,10 +264,12 @@ impl Details {
             .build();
         let header = adw::HeaderBar::new();
         header.pack_end(&again);
+        // A focused label selects all its text: the pointer selects in it.
         let summary = gtk::Label::builder()
             .xalign(0.0)
             .wrap(true)
             .selectable(true)
+            .focusable(false)
             .css_classes(["title-3"])
             .build();
         let points = gtk::ListBox::builder()
@@ -296,7 +318,7 @@ impl Details {
 struct Front {
     root: adw::NavigationView,
     copy: gtk::Button,
-    copy_content: adw::ButtonContent,
+    copy_word: gtk::Label,
     /// The rows that open the report's pages.
     pages: gtk::ListBox,
     assistant: adw::ActionRow,
@@ -312,17 +334,9 @@ fn boxed_list() -> gtk::ListBox {
 
 impl Front {
     fn new() -> Self {
-        let copy_content = adw::ButtonContent::builder()
-            .icon_name("edit-copy-symbolic")
-            .label(tr("Copy"))
-            .build();
-        let copy = gtk::Button::builder()
-            .child(&copy_content)
-            .sensitive(false)
-            .css_classes(["suggested-action"])
-            .build();
-        // A button's content names it by a relation, which outranks a label.
-        copy.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        let (copy, copy_word) = icon_button("edit-copy-symbolic", &tr("Copy"));
+        copy.set_sensitive(false);
+        copy.add_css_class("suggested-action");
         copy.update_property(&[gtk::accessible::Property::Label(&tr("Copy the report"))]);
         let header = adw::HeaderBar::new();
         header.pack_start(&copy);
@@ -356,7 +370,7 @@ impl Front {
         Front {
             root,
             copy,
-            copy_content,
+            copy_word,
             pages,
             assistant,
         }
@@ -372,6 +386,19 @@ impl Front {
         });
         self.pages.append(row);
     }
+}
+
+/// What heads the technical details of a report that found `problems`.
+fn summary(problems: usize) -> String {
+    if problems == 0 {
+        return tr("All good with the sound");
+    }
+    gettextrs::ngettext(
+        "{count} point to check",
+        "{count} points to check",
+        u32::try_from(problems).unwrap_or(u32::MAX),
+    )
+    .replace("{count}", &problems.to_string())
 }
 
 /// The dialog and the run of the doctor it shows.
@@ -458,17 +485,7 @@ impl Report {
                 for (row, fact) in details.facts.iter().zip(facts.unwrap_or_default()) {
                     row.set_subtitle(&fact);
                 }
-                let summary = if doctor.problems == 0 {
-                    tr("All good with the sound")
-                } else {
-                    gettextrs::ngettext(
-                        "{count} point to check",
-                        "{count} points to check",
-                        u32::try_from(doctor.problems).unwrap_or(u32::MAX),
-                    )
-                    .replace("{count}", &doctor.problems.to_string())
-                };
-                (summary, doctor.text(), false)
+                (summary(doctor.problems), doctor.text(), false)
             }
             Outcome::Failed { cause, text } => {
                 details.microphone.set_visible(false);
@@ -488,7 +505,10 @@ impl Report {
         details.text.buffer().set_text(&text);
         details.text.set_visible(!text.is_empty());
         self.front.copy.set_sensitive(!text.is_empty());
-        self.front.copy_content.set_label(&tr("Copy"));
+        self.front.copy_word.set_text(&tr("Copy"));
+        self.front
+            .copy
+            .update_property(&[gtk::accessible::Property::Label(&tr("Copy the report"))]);
         details.again.set_sensitive(true);
         details.pages.set_visible_child_name("report");
         if self.front.root.visible_page().as_ref() == Some(&details.page) {
@@ -559,7 +579,10 @@ impl Report {
         let buffer = self.details.text.buffer();
         let shown = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
         self.front.copy.clipboard().set_text(&shown);
-        self.front.copy_content.set_label(&tr("Copied"));
+        self.front.copy_word.set_text(&tr("Copied"));
+        self.front
+            .copy
+            .update_property(&[gtk::accessible::Property::Label(&tr("Copied"))]);
         crate::announce(&self.front.copy, &tr("Copied"));
     }
 
@@ -625,7 +648,7 @@ pub fn open_report(
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Support report"))
         .content_width(520)
-        .content_height(520)
+        .content_height(430)
         .child(&report.front.root)
         .build();
     report.run();
