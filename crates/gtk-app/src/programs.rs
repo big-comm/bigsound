@@ -255,8 +255,8 @@ pub(crate) fn quality_name(model: &str) -> Option<String> {
 
 /// The first `count` of [`MODELS`], each toggle named by its model, the
 /// group by `name` for a screen reader; VoxLock's carries its experimental
-/// tag.
-fn quality_toggles(name: &str, count: usize) -> adw::ToggleGroup {
+/// tag when `tagged`, and says it in its tooltip either way.
+fn quality_toggles(name: &str, count: usize, tagged: bool) -> adw::ToggleGroup {
     let quality = adw::ToggleGroup::builder()
         .css_classes(["small"])
         .valign(gtk::Align::Center)
@@ -267,7 +267,7 @@ fn quality_toggles(name: &str, count: usize) -> adw::ToggleGroup {
             .label(&label)
             .tooltip(tip)
             .build();
-        if model == VOXLOCK {
+        if model == VOXLOCK && tagged {
             toggle.set_child(Some(&experimental(&label)));
         }
         quality.add(toggle);
@@ -295,13 +295,16 @@ fn experimental(label: &str) -> gtk::Box {
 /// Leve or Alta qualidade, as the Voz filter offers them, the group named
 /// `name`.
 pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
-    quality_toggles(name, VOICE_FILTER_MODELS)
+    quality_toggles(name, VOICE_FILTER_MODELS, false)
 }
 
 /// Leve, Alta qualidade or Só a minha voz, as a microphone offers them,
-/// the group named `name`.
-pub(crate) fn microphone_quality_group(name: &str) -> adw::ToggleGroup {
-    quality_toggles(name, MODELS.len())
+/// the group named `name`; Só a minha voz with its experimental tag when
+/// `tagged`.
+pub(crate) fn microphone_quality_group(name: &str, tagged: bool) -> adw::ToggleGroup {
+    let quality = quality_toggles(name, MODELS.len(), tagged);
+    quality.add_css_class("noise-choice");
+    quality
 }
 
 pub struct Programs {

@@ -7,7 +7,7 @@
 //! [`crate::speak`]). The microphone app renders and keeps them (see
 //! [`bigsound_core::microphone_chains`]).
 use crate::client::{drag_chain, send, Client, Command};
-use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
+use crate::controls::{slider_row, switch_row, titled_row, Slider, Spec, Unit};
 use crate::speak::voice_print;
 use crate::tr;
 use bigsound_audio::GlobalId;
@@ -87,16 +87,22 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Leve, Alta qualidade or Só a minha voz, as Falar offers them.
-fn quality_row() -> (adw::ActionRow, adw::ToggleGroup) {
+/// Leve, Alta qualidade or Só a minha voz, as Falar offers them, under
+/// their title and without the experimental tag: the ⌄'s indent leaves no
+/// room for more in a narrow window.
+fn quality_row() -> (adw::PreferencesRow, adw::ToggleGroup) {
     let title = tr("Quality");
-    let quality = crate::programs::microphone_quality_group(&title);
-    let row = adw::ActionRow::builder()
-        .title(&title)
-        .activatable(false)
+    let quality = crate::programs::microphone_quality_group(&title, false);
+    quality.set_halign(gtk::Align::Start);
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["slider-row"])
         .build();
-    row.add_suffix(&quality);
-    (row, quality)
+    body.append(&gtk::Label::builder().label(&title).xalign(0.0).build());
+    body.append(&quality);
+    quality.set_margin_bottom(8);
+    (titled_row(&title, &body), quality)
 }
 
 /// Name `expander` after its title: libadwaita names its header, and a

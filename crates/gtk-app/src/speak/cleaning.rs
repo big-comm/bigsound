@@ -242,8 +242,12 @@ impl Cleaning {
             &tr("Remove background noise"),
             &tr("Removes fan, keyboard and other noises."),
         );
-        let quality = crate::programs::microphone_quality_group(&tr("Noise filter quality"));
-        let choice = gtk::Box::builder().spacing(10).build();
+        let quality = crate::programs::microphone_quality_group(&tr("Noise filter quality"), true);
+        // The "?" moves under the choice where the window is too narrow for both.
+        let choice = adw::WrapBox::builder()
+            .child_spacing(10)
+            .line_spacing(8)
+            .build();
         choice.append(&quality);
         choice.append(&help_button());
         let (voice_off, voice_off_text) = voice_off();

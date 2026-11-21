@@ -155,6 +155,7 @@ fn page() -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)
+        .valign(gtk::Align::Center)
         .margin_top(6)
         .margin_bottom(18)
         .margin_start(18)
@@ -267,13 +268,16 @@ pub(crate) fn open(
     let (listening, meter, progress, hearing, cancel) = listening_page();
     let (saved_body, use_button, again) = saved_page();
     let (failed, cause, detail, try_again) = failed_page();
-    let pages = gtk::Stack::builder().vhomogeneous(false).build();
+    let pages = gtk::Stack::new();
     pages.add_named(&listening, Some(LISTENING));
     pages.add_named(&saved_body, Some(SAVED));
     pages.add_named(&failed, Some(FAILED));
     let dialog = Dialog::builder(Some(parent))
         .title(tr("Record your voice"))
         .content_width(480)
+        // About the listening page's height: the dialog does not follow its
+        // pages' heights as they change, and the shorter ones center in it.
+        .content_height(380)
         .child(&calibration::content(&pages))
         .build();
     let recording = Rc::new(Recording {
