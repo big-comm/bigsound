@@ -1,11 +1,10 @@
 //! One volume of a strip: the scale with the sound arriving drawn in it,
 //! and the typed percentage.
 use super::level::Band;
-use super::{decibels, held, percent_text, MAX};
-use crate::controls::{number_label, typed_number, Unit};
+use super::{decibels, held, muted_text, percent_text, volume_number, MAX};
 use crate::tr;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// One volume: the scale with its level, and the typed percentage.
@@ -17,6 +16,8 @@ pub(super) struct Fader {
     pub(super) overlay: gtk::Overlay,
     /// What the scale is called, for its accessible names.
     name: RefCell<String>,
+    /// The number says "Mudo" in place of the percentage.
+    muted: Cell<bool>,
 }
 
 impl Fader {
@@ -27,19 +28,10 @@ impl Fader {
         scale.set_valign(gtk::Align::Center);
         scale.add_css_class("volume");
         scale.add_mark(100.0, gtk::PositionType::Top, None);
-        let value = number_label();
-        value.set_valign(gtk::Align::Center);
-        value.add_css_class("strip-value");
         let hint = gtk::Revealer::new();
         hint.set_halign(gtk::Align::End);
-        typed_number(
-            (0.0, MAX),
-            1.0,
-            Unit::Percent,
-            &value,
-            &hint,
-            &scale.adjustment(),
-        );
+        let value = volume_number(&hint, &scale.adjustment());
+        value.add_css_class("strip-value");
         let band = Band::new(&scale);
         let overlay = gtk::Overlay::builder()
             .child(&scale)
@@ -54,10 +46,18 @@ impl Fader {
             band,
             overlay,
             name: RefCell::default(),
+            muted: Cell::new(false),
         });
         let weak = Rc::downgrade(&fader);
         fader.scale.connect_value_changed(move |_| {
             if let Some(fader) = weak.upgrade() {
+                fader.describe();
+            }
+        });
+        // Runs after the typed number has set the scale and written its text.
+        let weak = Rc::downgrade(&fader);
+        fader.value.connect_editing_notify(move |value| {
+            if let Some(fader) = weak.upgrade().filter(|_| !value.is_editing()) {
                 fader.describe();
             }
         });
@@ -69,10 +69,12 @@ impl Fader {
     fn describe(&self) {
         let percent = self.scale.value();
         let shown = percent_text(percent);
+        let muted = self.muted.get();
         if !self.value.is_editing() {
-            self.value.set_text(&shown);
+            self.value
+                .set_text(&if muted { muted_text() } else { shown.clone() });
         }
-        crate::processing::set_class(&self.value, "warning", percent > 100.0);
+        crate::processing::set_class(&self.value, "warning", muted || percent > 100.0);
         self.value.set_tooltip_text(Some(
             &tr("Click to type · {decibels}").replace("{decibels}", &decibels(percent)),
         ));
@@ -96,6 +98,13 @@ impl Fader {
         self.scale
             .update_property(&[gtk::accessible::Property::Label(name)]);
         self.describe();
+    }
+
+    /// Say "Mudo" in place of the percentage while `muted`.
+    pub(super) fn set_muted(&self, muted: bool) {
+        if self.muted.replace(muted) != muted {
+            self.describe();
+        }
     }
 
     /// Show `percent` unless the person is moving the scale.

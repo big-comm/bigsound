@@ -67,18 +67,18 @@ pub(super) async fn change(
 ) -> Option<bool> {
     let (body, accept) = if wanted {
         (
-            tr("BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."),
+            tr("BigSound writes a rule for {device} in the sound service's settings, then restarts the sound service to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."),
             tr("Write and restart"),
         )
     } else {
         (
-            tr("BigSound removes its rule for {device} from your WirePlumber settings, then restarts WirePlumber. The sound stops for a moment: finish calls and recordings first."),
+            tr("BigSound removes its rule for {device} from the sound service's settings, then restarts the sound service. The sound stops for a moment: finish calls and recordings first."),
             tr("Remove and restart"),
         )
     };
     let alert = Alert::new(
         Some(widget),
-        Some(&tr("Restart WirePlumber?")),
+        Some(&tr("Restart the sound service?")),
         Some(&body.replace("{device}", device)),
     );
     alert.add_response("cancel", &tr("Cancel"));
@@ -102,8 +102,8 @@ pub(super) async fn change(
     if let Err(error) = client.restart_wireplumber().await {
         crate::show_error(
             widget,
-            &tr("Could not restart WirePlumber"),
-            &tr("The change is saved and takes effect when WirePlumber next starts: {cause}")
+            &tr("Could not restart the sound service"),
+            &tr("The change is saved and takes effect when the sound service next starts: {cause}")
                 .replace("{cause}", &crate::cause(&error)),
         );
         return Some(false);
@@ -165,9 +165,9 @@ impl RuleOffer {
         self.read().await;
         if changed == Some(true) {
             let said = if was {
-                tr("The rule is removed, and WirePlumber restarted.")
+                tr("The rule is removed, and the sound service restarted.")
             } else {
-                tr("The rule is written, and WirePlumber restarted. Measure again to compare.")
+                tr("The rule is written, and the sound service restarted. Measure again to compare.")
             };
             crate::announce(&button, &said);
         }
@@ -229,7 +229,7 @@ impl RulesInForce {
         let title = tr("Rules BigSound wrote");
         let group = adw::PreferencesGroup::builder()
             .description(tr(
-                "WirePlumber applies these to the device each names. Removing one undoes it.",
+                "The sound service applies these to the device each names. Removing one undoes it.",
             ))
             .build();
         let column = super::column();

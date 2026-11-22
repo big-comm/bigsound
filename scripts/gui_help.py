@@ -24,8 +24,7 @@ KEPT_SYMPTOMS = ['O som sai no lugar errado', 'O volume está baixo mesmo em 100
 TROUBLE_TITLE = 'O que está acontecendo?'
 TROUBLE_INTRO = 'Escolha o que você percebe. O que o BigSound detecta sozinho já aparece no Início.'
 REPORT_INTRO = 'Copie e envie a quem está ajudando você. Endereços, nomes e números de série saem antes de copiar.'
-RESTART_FAILED = 'Não deu para reiniciar o WirePlumber'
-SERVICE_RESTART_FAILED = 'Não deu para reiniciar o serviço de som'
+SERVICE_RESTART_FAILED = 'Não foi possível reiniciar o serviço de som'
 KEEP_AWAKE = 'Não deixar a caixa desligar sozinha'
 HEADROOM = 'Deixar o som mais firme (com um pouco de atraso)'
 ASSISTANT_TITLE = 'Copiar para um assistente de IA'
@@ -150,10 +149,10 @@ def open_from_menu(item, shows):
 
 
 def main_menu(gui):
-    """The menu offers the presets, the two ways to get help and Sobre, and
+    """The menu offers the profiles, the two ways to get help and Sobre, and
     calls nothing a diagnosis."""
     press('Menu principal', 'toggle button')
-    items = ['Salvar como preset…', 'Importar preset…', 'Exportar preset…', 'O que está acontecendo?…',
+    items = ['Salvar como perfil…', 'Importar perfil…', 'Exportar perfil…', 'O que está acontecendo?…',
              'Relatório para o suporte…', 'Sobre o BigSound']
     found = [wait_for(lambda item=item: accessible(item, 'button'), item) for item in items]
     assert [box(node).y for node in found] == sorted(box(node).y for node in found), 'the menu in order'
@@ -166,7 +165,7 @@ def main_menu(gui):
 
 def muted_microphone_fix(gui, app):
     """Under "Meu microfone não funciona", the microphone muted from outside
-    is said with Tirar do mudo, which unmutes it, and the finding follows
+    is said with Ativar o som, which unmutes it, and the finding follows
     the window's reading without a connection of its own."""
     run = gui.run
     microphone = run(['pactl', 'get-default-source']).strip()
@@ -176,7 +175,7 @@ def muted_microphone_fix(gui, app):
 
     def unmute_button():
         return next((node for node in accessibles(None, 'button')
-                     if node.get_name().startswith('Tirar ') and node.get_name().endswith(' do mudo')), None)
+                     if node.get_name().startswith('Ativar o som de ')), None)
 
     connections = app_connections(gui, app)
     run(['pactl', 'set-source-mute', microphone, '1'])
@@ -185,7 +184,7 @@ def muted_microphone_fix(gui, app):
     assert accessible('Ver o microfone em Falar', 'list item'), 'the way to Falar'
     assert accessible('Ouvir minha voz', 'list item'), 'the playback of the microphone'
     captures = [gui.shot('help-trouble-muted')]
-    assert unmute_button().get_action_iface().do_action(0), 'Tirar do mudo'
+    assert unmute_button().get_action_iface().do_action(0), 'Ativar o som'
     wait_for(lambda: not muted() and unmute_button() is None, 'the microphone unmuted')
     wait_for(lambda: any(node.get_name().endswith(' está ouvindo') for node in accessibles(None, 'label')),
              'the finding following the unmute')
@@ -246,10 +245,10 @@ def measurement(gui, app):
     for name in try_it:
         wait_for(lambda name=name: accessible(name, 'button'), name)
     press(try_it[0], 'button')
-    wait_for(lambda: accessible('Reiniciar o WirePlumber?', 'label'), 'the question first')
+    wait_for(lambda: accessible('Reiniciar o serviço de som?', 'label'), 'the question first')
     assert not rule.exists(), 'written before the answer'
     press('Escrever e reiniciar', 'button')
-    answer_alert(RESTART_FAILED, 'Fechar')
+    answer_alert(SERVICE_RESTART_FAILED, 'Fechar')
     assert f'node.name = "{sink}"' in rule.read_text(encoding='utf-8'), 'the rule for the output in use'
     wait_for(lambda: accessible(f'Desfazer: {KEEP_AWAKE}', 'button'), 'the rule in force')
     captures.append(gui.shot('help-trouble-rule'))
@@ -388,7 +387,7 @@ def paths_page(gui, app):
     connections = app_connections(gui, app)
     report_page('Por onde o som passa')
     wait_for(lambda: accessible('O que você ouve', 'label') and accessible('Atualizar', 'button'), 'the paths')
-    assert accessible('Os nomes que o servidor de som usa', 'label'), 'the identifiers'
+    assert accessible('Os nomes que o serviço de som usa', 'label'), 'the identifiers'
     captures = [gui.shot('help-support-paths')]
     press('Atualizar', 'button')
     wait_for(lambda: accessible('O que você ouve', 'label'), 'the paths again')
@@ -412,7 +411,7 @@ def rules_page(gui, rule):
     captures = [gui.shot('help-support-rules')]
     assert remove_button().get_action_iface().do_action(0), 'Remover'
     press('Remover e reiniciar', 'button')
-    answer_alert(RESTART_FAILED, 'Fechar')
+    answer_alert(SERVICE_RESTART_FAILED, 'Fechar')
     wait_for(lambda: not rule.exists() and remove_button() is None, 'the rule removed')
     press('Voltar', 'button')
     wait_for(lambda: accessible(REPORT_INTRO, 'label'), 'the report\'s first page again')

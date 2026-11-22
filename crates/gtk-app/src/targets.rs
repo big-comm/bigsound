@@ -66,13 +66,13 @@ pub const TARGETS: [Target; 6] = [
     Target {
         profile: ORIGINAL,
         icons: ["media-optical-cd-audio-symbolic", "media-optical-symbolic"],
-        title: n("Original sound (no adjustments)"),
+        title: n("Original sound (no enhancements)"),
         subtitle: n("BigSound leaves the sound of this device alone; no delay"),
         automatic: n("Automatic: original sound"),
         // BigSound's configuration keeps the limiter on Bluetooth, which distorts at full
         // volume without it.
         bluetooth_subtitle: Some(n(
-            "No adjustments; only Bluetooth's protection against distortion stays",
+            "No enhancements; only Bluetooth's protection against distortion stays",
         )),
     },
 ];

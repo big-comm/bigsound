@@ -23,7 +23,6 @@ from gui_help import (
     children,
 )
 
-ALL_GOOD = 'Tudo certo com o som'
 NOT_LOADED = 'As melhorias não foram carregadas'
 LOOPING = 'O serviço de som está reiniciando sem parar'
 STILL_LOOPING = 'Reiniciar não resolveu'
@@ -215,8 +214,10 @@ def meters_say(word):
 
 
 def back_to_good(seconds=40):
-    wait_for(lambda: accessible(ALL_GOOD, 'label'), ALL_GOOD, seconds=seconds)
-    wait_described('Início', 'list item', 'Tudo certo')
+    """Início all good: said in the sidebar, with no sentence on the page."""
+    wait_for(lambda: described('Início', 'list item', 'Tudo certo'), 'Tudo certo', seconds=seconds)
+    for sentence in (NOT_LOADED, LOOPING, STILL_LOOPING, STOPPED):
+        wait_for(lambda sentence=sentence: accessible(sentence, 'label') is None, f'{sentence} gone')
 
 
 def not_loaded(gui, systemd):
@@ -325,7 +326,7 @@ def stopped_at_start(gui, app, work, launch):
     stop_pipewire(session, work)
     app = launch()
     wait_for(lambda: accessible(STOPPED, 'label'), STOPPED, seconds=30)
-    assert accessible('Não deu para ler as configurações do BigSound', 'label') is None
+    assert accessible('Não foi possível ler as configurações do BigSound', 'label') is None
     press(RESTART, 'button')
     back_to_good()
     return app

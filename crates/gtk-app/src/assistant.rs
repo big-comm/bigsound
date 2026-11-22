@@ -37,7 +37,7 @@ pub(crate) fn markers() -> Markers {
     }
 }
 
-/// A device as the pages name it, with the name the sound server uses.
+/// A device as the pages name it, with the name the sound service uses.
 fn device_words(graph: &Graph, node: &Node) -> String {
     let Naming { name, detail, .. } = naming(graph, node);
     if detail.is_empty() {
@@ -52,7 +52,7 @@ fn device_words(graph: &Graph, node: &Node) -> String {
 fn devices(graph: Option<&Graph>) -> Section {
     let Some(graph) = graph else {
         return Section {
-            title: tr("Devices: the sound server did not answer"),
+            title: tr("Devices: the sound service did not answer"),
             lines: Vec::new(),
         };
     };
@@ -504,7 +504,7 @@ mod tests {
             titles(&draft),
             [
                 "The diagnostic did not run: it ended with status 2",
-                "Devices: the sound server did not answer",
+                "Devices: the sound service did not answer",
                 "Units: could not be read (no answer within 5 s)",
                 "BigSound plugin faults: none",
                 "This session's journal: could not be read (no journal)",

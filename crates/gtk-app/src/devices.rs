@@ -133,7 +133,7 @@ impl Monitor {
         let who = recorded_by(graph, node.id);
         let mut details = Vec::new();
         if unprocessed {
-            details.push(tr("without BigSound's adjustments"));
+            details.push(tr("without BigSound's enhancements"));
         }
         if !who.is_empty() {
             details.push(tr("Recorded now by {programs}").replace("{programs}", &who.join(", ")));
@@ -280,7 +280,7 @@ impl Devices {
         let output = self.kind == NodeKind::Sink;
         let Some(graph) = graph else {
             self.placeholder.set_text(&tr(
-                "The sound server is not answering. BigSound tries again on its own.",
+                "The sound service is not answering. BigSound tries again on its own.",
             ));
             self.rebuild(&[]);
             self.notices.show(None);

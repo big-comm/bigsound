@@ -1,8 +1,10 @@
 //! The volume of one device or program on a card: mute, the scale and its
-//! number, which write to the node they show, or through their owner for a
-//! volume that is no node's. Início's cards, Ouvir and Programas hold them.
+//! number, which can be typed and says "Mudo" while muted. They write to the
+//! node they show, or through their owner for a volume that is no node's.
+//! Início's cards, Ouvir and Programas hold them.
 use crate::audio::Audio;
 use crate::mixer;
+use crate::processing::set_class;
 use bigsound_audio::{AudioCommand, GlobalId, Volume};
 use gtk::prelude::*;
 use std::cell::Cell;
@@ -18,7 +20,7 @@ pub struct VolumeLine {
     pub root: gtk::Box,
     pub mute: gtk::ToggleButton,
     pub scale: gtk::Scale,
-    percent: gtk::Label,
+    percent: gtk::EditableLabel,
     /// The node shown; `None` without one.
     node: Rc<Cell<Option<GlobalId>>>,
     output: bool,
@@ -62,15 +64,18 @@ impl VolumeLine {
         scale.set_hexpand(true);
         scale.set_draw_value(false);
         scale.add_css_class("volume");
-        let percent = gtk::Label::builder()
-            .xalign(1.0)
-            .width_chars(4)
-            .css_classes(["numeric"])
+        let hint = gtk::Revealer::builder().halign(gtk::Align::End).build();
+        let percent = mixer::volume_number(&hint, &scale.adjustment());
+        let line = gtk::Box::builder().spacing(10).build();
+        line.append(&mute);
+        line.append(&scale);
+        line.append(&percent);
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .hexpand(true)
             .build();
-        let root = gtk::Box::builder().spacing(10).hexpand(true).build();
-        root.append(&mute);
-        root.append(&scale);
-        root.append(&percent);
+        root.append(&line);
+        root.append(&hint);
         let line = Rc::new(VolumeLine {
             root,
             mute,
@@ -84,6 +89,7 @@ impl VolumeLine {
         });
         line.connect();
         line.mute_icon();
+        line.show_number();
         line
     }
 
@@ -93,9 +99,7 @@ impl VolumeLine {
             let Some(line) = weak.upgrade() else {
                 return;
             };
-            let shown = mixer::percent_text(scale.value());
-            line.percent.set_text(&shown);
-            scale.update_property(&[gtk::accessible::Property::ValueText(&shown)]);
+            line.show_number();
             if !line.updating.get() {
                 (line.write)(Change::Volume(scale.value()));
             }
@@ -106,10 +110,33 @@ impl VolumeLine {
                 return;
             };
             line.mute_icon();
+            line.show_number();
             if !line.updating.get() {
                 (line.write)(Change::Muted(mute.is_active()));
             }
         });
+        // Runs after the typed number has set the scale and written its text.
+        let weak = Rc::downgrade(self);
+        self.percent.connect_editing_notify(move |percent| {
+            if let Some(line) = weak.upgrade().filter(|_| !percent.is_editing()) {
+                line.show_number();
+            }
+        });
+    }
+
+    /// The number: the scale's percentage, or "Mudo" in the warning color
+    /// while muted; left alone while the person types it.
+    fn show_number(&self) {
+        let shown = mixer::percent_text(self.scale.value());
+        self.scale
+            .update_property(&[gtk::accessible::Property::ValueText(&shown)]);
+        if self.percent.is_editing() {
+            return;
+        }
+        let muted = self.mute.is_active();
+        set_class(&self.percent, "warning", muted);
+        self.percent
+            .set_text(&if muted { mixer::muted_text() } else { shown });
     }
 
     fn mute_icon(&self) {
@@ -140,6 +167,10 @@ impl VolumeLine {
                 crate::tr("Mute {name}"),
             ),
             (self.scale.upcast_ref(), crate::tr("Volume of {name}")),
+            (
+                self.percent.upcast_ref(),
+                crate::tr("Volume of {name}, in percent"),
+            ),
         ];
         for (widget, label) in names {
             widget.update_property(&[gtk::accessible::Property::Label(
@@ -164,8 +195,7 @@ impl VolumeLine {
             self.mute.set_active(volume.muted);
         }
         self.mute_icon();
-        self.percent
-            .set_text(&mixer::percent_text(self.scale.value()));
+        self.show_number();
         self.updating.set(false);
     }
 }

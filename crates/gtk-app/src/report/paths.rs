@@ -149,7 +149,7 @@ impl Paths {
             .title(tr("What is heard from you"))
             .build();
         let identity = adw::PreferencesGroup::builder()
-            .title(tr("The names the sound server uses"))
+            .title(tr("The names the sound service uses"))
             .build();
         let refresh = gtk::Button::builder()
             .label(tr("Refresh"))
@@ -193,7 +193,7 @@ impl Paths {
         let Some(graph) = reading.as_ref().and_then(|graph| graph.as_ref()) else {
             self.playback.add(&verdict_row(
                 Verdict::Bad,
-                &tr("The sound server did not answer"),
+                &tr("The sound service did not answer"),
                 &tr("There is nothing to draw until it does."),
             ));
             self.capture.set_visible(false);

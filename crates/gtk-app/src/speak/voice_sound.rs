@@ -1,15 +1,17 @@
-//! Som da voz: Natural, Podcast or Personalizado, a line that says what the
-//! one chosen does, and in Personalizado the bands of the equalizer. Each
-//! is a preset of the microphone app's equalizer on the chain the
-//! microphone in use plays.
+//! Falar's card Som da voz: Natural, Podcast or Personalizado, a line that
+//! says what the one chosen does, and in Personalizado the bands of the
+//! equalizer under it. Each is a preset of the microphone app's equalizer
+//! on the chain the microphone in use plays.
 use super::{MicrophoneChain, Writer};
-use crate::controls::Slider;
-use crate::devices::chain::{amount_row, band_sliders, gains};
+use crate::controls::{titled_slider, Slider};
+use crate::devices::chain::{band_name, band_sliders, gains};
+use crate::home::text;
 use crate::tr;
-use bigsound_core::microphone_chains::{ChainView, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_PRESET};
+use bigsound_core::microphone_chains::{
+    ChainView, EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_PRESET,
+};
 use gtk::prelude::*;
 use libadwaita as adw;
-use libadwaita::prelude::*;
 use std::rc::Rc;
 
 /// The ready-made sounds of the voice the microphone app offers, by the
@@ -18,13 +20,11 @@ const NATURAL: &str = "flat";
 const PODCAST: &str = "podcast";
 const CUSTOM: &str = "custom";
 
-/// A sound of the voice: its preset, its label, what it does, and the
-/// line Falar's row says of it.
+/// A sound of the voice: its preset, its label and what it does.
 struct Sound {
     name: &'static str,
     label: String,
     about: String,
-    line: String,
 }
 
 /// The sounds of the voice, in the order they are offered.
@@ -34,19 +34,16 @@ fn sounds() -> [Sound; 3] {
             name: NATURAL,
             label: tr("Natural"),
             about: tr("Your voice as it is"),
-            line: tr("Natural: your voice as it is"),
         },
         Sound {
             name: PODCAST,
             label: tr("Podcast"),
             about: tr("More body and brightness, as on the radio"),
-            line: tr("Podcast: more body and brightness, as on the radio"),
         },
         Sound {
             name: CUSTOM,
             label: tr("Custom"),
             about: tr("Adjusted by you in the bands below"),
-            line: tr("Custom: adjusted by you"),
         },
     ]
 }
@@ -57,10 +54,11 @@ fn sound(name: &str) -> Option<Sound> {
 }
 
 pub(super) struct VoiceSound {
-    pub(super) page: adw::PreferencesPage,
+    pub(super) root: gtk::Box,
     sound: adw::ToggleGroup,
     about: gtk::Label,
-    bands_group: adw::PreferencesGroup,
+    /// The equalizer's bands, shown in Personalizado.
+    bands_box: gtk::Box,
     bands: Vec<Rc<Slider>>,
 }
 
@@ -82,36 +80,38 @@ impl VoiceSound {
         sound
             .upcast_ref::<gtk::Widget>()
             .update_property(&[gtk::accessible::Property::Label(&title)]);
-        let about = gtk::Label::builder()
-            .wrap(true)
-            .justify(gtk::Justification::Center)
-            .css_classes(["caption", "dim-label"])
+        let heading = text(&["heading"]);
+        heading.set_text(&title);
+        let about = text(&["caption", "dim-label"]);
+        // Each band writes all ten gains, which only the card holds.
+        let bands = band_sliders(|| |_: &Slider| {});
+        let bands_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .visible(false)
+            .accessible_role(gtk::AccessibleRole::Group)
             .build();
-        let column = gtk::Box::builder()
+        bands_box.update_property(&[gtk::accessible::Property::Label(&tr("Equalizer"))]);
+        // The card names the equalizer once; each band shows its frequency.
+        for (band, hz) in bands.iter().zip(EQUALIZER_BANDS_HZ) {
+            bands_box.append(&titled_slider(&band_name(hz), band));
+        }
+        let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(10)
+            .accessible_role(gtk::AccessibleRole::Group)
+            .css_classes(["card", "listen-block"])
             .build();
-        column.append(&sound);
-        column.append(&about);
-        let group = adw::PreferencesGroup::builder().title(&title).build();
-        group.add(&column);
-        // Each band writes all ten gains, which only the page holds.
-        let bands = band_sliders(|| |_: &Slider| {});
-        let bands_group = adw::PreferencesGroup::builder()
-            .title(tr("Equalizer bands"))
-            .visible(false)
-            .build();
-        for band in &bands {
-            bands_group.add(&amount_row(band));
-        }
-        let page = adw::PreferencesPage::new();
-        page.add(&group);
-        page.add(&bands_group);
+        root.update_property(&[gtk::accessible::Property::Label(&title)]);
+        root.append(&heading);
+        root.append(&sound);
+        root.append(&about);
+        root.append(&bands_box);
         let voice = Rc::new(VoiceSound {
-            page,
+            root,
             sound,
             about,
-            bands_group,
+            bands_box,
             bands,
         });
         voice.connect(writer);
@@ -146,13 +146,13 @@ impl VoiceSound {
         self.sound
             .upcast_ref::<gtk::Widget>()
             .update_property(&[gtk::accessible::Property::Description(&about)]);
-        self.bands_group.set_visible(name == CUSTOM);
+        self.bands_box.set_visible(name == CUSTOM);
     }
 
     /// Show the sound of `chain`, the one the microphone in use plays; the
     /// bands move when it is `fresh`.
     pub(super) fn show(&self, chain: Option<&MicrophoneChain>, fresh: bool) {
-        self.page.set_sensitive(chain.is_some());
+        self.root.set_sensitive(chain.is_some());
         let Some(chain) = chain else {
             return;
         };
@@ -168,13 +168,6 @@ impl VoiceSound {
                 band.scale.set_value(gain);
             }
         }
-    }
-
-    /// The row's line on Falar: the sound `view` plays and what it does.
-    pub(super) fn said(view: &ChainView) -> String {
-        sound(voice_sound(view))
-            .map(|sound| sound.line)
-            .unwrap_or_default()
     }
 }
 

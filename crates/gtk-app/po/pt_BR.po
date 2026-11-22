@@ -74,8 +74,8 @@ msgstr "Da otimização"
 msgid "Custom"
 msgstr "Personalizado"
 
-msgid "Save as preset…"
-msgstr "Salvar como preset…"
+msgid "Save as profile…"
+msgstr "Salvar como perfil…"
 
 msgid "Bass boost"
 msgstr "Reforço de grave"
@@ -95,29 +95,29 @@ msgstr "Estéreo"
 msgid "Depth"
 msgstr "Profundidade"
 
-msgid "Head model (HRTF)"
-msgstr "Modelo de cabeça (HRTF)"
+msgid "Depth simulation (HRTF)"
+msgstr "Simulação de profundidade (HRTF)"
 
 msgid "Own file: {name}"
 msgstr "Arquivo próprio: {name}"
 
-msgid "Load SOFA file…"
-msgstr "Carregar arquivo SOFA…"
+msgid "Load your head measurements (SOFA)…"
+msgstr "Carregar medições da sua cabeça (SOFA)…"
 
-msgid "Load SOFA file"
-msgstr "Carregar arquivo SOFA"
+msgid "Load your head measurements (SOFA)"
+msgstr "Carregar medições da sua cabeça (SOFA)"
 
-msgid "SOFA files"
-msgstr "Arquivos SOFA"
+msgid "Head measurements (SOFA)"
+msgstr "Medições da cabeça (SOFA)"
 
-msgid "“{file}” is not a file on this computer. Choose a SOFA file saved here."
-msgstr "“{file}” não é um arquivo deste computador. Escolha um arquivo SOFA salvo aqui."
+msgid "“{file}” is not a file on this computer. Choose a head measurements file (SOFA) saved here."
+msgstr "“{file}” não é um arquivo deste computador. Escolha um arquivo de medições da cabeça (SOFA) salvo aqui."
 
-msgid "Building the head model from “{file}”…"
-msgstr "Montando o modelo de cabeça a partir de “{file}”…"
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "Preparando a simulação de profundidade a partir de “{file}”…"
 
-msgid "Head model “{file}” in use"
-msgstr "Modelo de cabeça “{file}” em uso"
+msgid "Your head measurements “{file}” in use"
+msgstr "Medições da sua cabeça “{file}” em uso"
 
 msgid "Measurements used in Natural and Intense. Changing it pauses the sound for a moment."
 msgstr "Medições usadas em Natural e Intensa. Ao trocar, o som pausa por um instante."
@@ -170,8 +170,8 @@ msgstr "Teto e recuperação valem com a proteção ligada"
 msgid "Equalizer, {band}"
 msgstr "Equalizador, {band}"
 
-msgid "Equalizer bands"
-msgstr "Faixas do equalizador"
+msgid "Adjust equalizer"
+msgstr "Ajustar o equalizador"
 
 msgid "Back to default"
 msgstr "Voltar ao padrão"
@@ -212,11 +212,11 @@ msgstr "{profile} (indisponível)"
 msgid "Mode of {card}"
 msgstr "Modo de {card}"
 
-msgid "Codec of {card}"
-msgstr "Codec de {card}"
+msgid "Wireless sound quality of {card}"
+msgstr "Qualidade do som sem fio de {card}"
 
-msgid "Mode · Card profile"
-msgstr "Modo · Perfil da placa"
+msgid "Sound card mode"
+msgstr "Modo da placa de som"
 
 msgid "The mode decides which outputs and inputs the card offers"
 msgstr "O modo decide quais saídas e entradas a placa oferece"
@@ -233,8 +233,8 @@ msgstr "Este modo não está disponível agora. Conecte o fone de novo ou escolh
 msgid "This mode is not available now. Check that the cable is plugged in, or choose another mode."
 msgstr "Este modo não está disponível agora. Confira se o cabo está conectado ou escolha outro modo."
 
-msgid "Bluetooth codec"
-msgstr "Codec do Bluetooth"
+msgid "Wireless sound quality (codec)"
+msgstr "Qualidade do som sem fio (codec)"
 
 msgid "When a program asks for it. Music loses quality while it records"
 msgstr "Quando um programa pedir. A música perde qualidade enquanto ele grava"
@@ -252,7 +252,7 @@ msgid "Could not open the Bluetooth settings"
 msgstr "Não foi possível abrir o Bluetooth do sistema"
 
 msgid "No sound device"
-msgstr "Nenhum dispositivo de som"
+msgstr "Nenhum aparelho de som"
 
 msgid "The computer found no sound card, speaker or headphones. Connect speakers, headphones or Bluetooth headphones."
 msgstr "O computador não encontrou placa de som, caixa nem fone. Conecte caixas, fones ou um fone Bluetooth."
@@ -275,18 +275,18 @@ msgstr "Os dois lados tocam o mesmo som; útil para quem ouve de um ouvido só"
 msgid "Turn on the headset's microphone by itself"
 msgstr "Ligar o microfone do fone sozinho"
 
-msgid "The sound server is not answering. BigSound tries again on its own."
-msgstr "O servidor de som não está respondendo. O BigSound tenta de novo sozinho."
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr "O serviço de som não está respondendo. O BigSound tenta de novo sozinho."
 
 # === State ===
 msgid "Reading BigSound's settings"
 msgstr "Lendo as configurações do BigSound"
 
 msgid "Could not read BigSound's settings"
-msgstr "Não deu para ler as configurações do BigSound"
+msgstr "Não foi possível ler as configurações do BigSound"
 
-msgid "BigSound reads its settings and the sound server to adjust the sound."
-msgstr "O BigSound lê as suas configurações e o servidor de som para ajustar o som."
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr "O BigSound lê suas configurações e o serviço de som para ajustar o som."
 
 msgid "Try again"
 msgstr "Tentar de novo"
@@ -295,10 +295,10 @@ msgid "BigSound has not finished the earlier changes. Try again once it does."
 msgstr "O BigSound ainda não terminou as alterações anteriores. Tente de novo quando terminar."
 
 msgid "No sound card or Bluetooth device is in use: the system output is something else, so nothing changed."
-msgstr "Nenhuma placa de som ou dispositivo Bluetooth está em uso: a saída do sistema é outra, então nada mudou."
+msgstr "Nenhuma placa de som ou aparelho Bluetooth está em uso: a saída do sistema é outra, então nada mudou."
 
-msgid "WirePlumber is not running BigSound's configuration, so nothing changed. Restart WirePlumber to load it."
-msgstr "O WirePlumber não está rodando a configuração do BigSound, então nada mudou. Reinicie o WirePlumber para carregá-la."
+msgid "The sound service is not running BigSound's configuration, so nothing changed. Restart the sound service to load it."
+msgstr "O serviço de som não está usando a configuração do BigSound, então nada mudou. Reinicie o serviço de som para carregá-la."
 
 msgid "{file} was saved by a newer BigSound, which this one does not change, so nothing changed."
 msgstr "{file} foi salvo por um BigSound mais novo, que este não altera, então nada mudou."
@@ -309,62 +309,62 @@ msgstr "Outro programa está alterando as configurações do BigSound há {secon
 msgid "Stopped"
 msgstr "Parado"
 
-msgid "WirePlumber has not loaded BigSound's configuration, so no device is processed."
-msgstr "O WirePlumber não carregou a configuração do BigSound, então nenhum dispositivo é processado."
+msgid "The sound service has not loaded BigSound's configuration, so no device is processed."
+msgstr "O serviço de som não carregou a configuração do BigSound, então nenhum aparelho é processado."
 
-msgid "{modules} failed on a device: its sound plays without them."
-msgstr "{modules} falharam em um dispositivo: o som dele toca sem eles."
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr "{modules} pararam de funcionar em um aparelho: o som dele toca sem eles."
 
-msgid "Bass failed on a device: its sound plays without the recreated bass."
-msgstr "O grave falhou em um dispositivo: o som dele toca sem o grave recriado."
+msgid "Bass stopped working on a device: its sound plays without the recreated bass."
+msgstr "O grave parou de funcionar em um aparelho: o som dele toca sem o grave recriado."
 
-msgid "Clarity failed on a device: its sound plays without the added brightness."
-msgstr "A clareza falhou em um dispositivo: o som dele toca sem o brilho acrescentado."
+msgid "Clarity stopped working on a device: its sound plays without the added brightness."
+msgstr "A clareza parou de funcionar em um aparelho: o som dele toca sem o brilho acrescentado."
 
-msgid "Stereo width failed on a device: its sound plays without widening."
-msgstr "A largura do estéreo falhou em um dispositivo: o som dele toca sem a abertura dos lados."
+msgid "Stereo width stopped working on a device: its sound plays without widening."
+msgstr "A largura do estéreo parou de funcionar em um aparelho: o som dele toca sem a abertura dos lados."
 
-msgid "Depth failed on a device: its sound plays without depth."
-msgstr "A profundidade falhou em um dispositivo: o som dele toca sem profundidade."
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr "A profundidade parou de funcionar em um aparelho: o som dele toca sem profundidade."
 
-msgid "The equalizer failed on a device: its sound plays without equalization."
-msgstr "O equalizador falhou em um dispositivo: o som dele toca sem equalização."
+msgid "The equalizer stopped working on a device: its sound plays without equalization."
+msgstr "O equalizador parou de funcionar em um aparelho: o som dele toca sem equalização."
 
-msgid "The limiter failed on a device: its sound plays without protection."
-msgstr "O limitador falhou em um dispositivo: o som dele toca sem proteção."
+msgid "Clipping protection stopped working on a device: its sound plays without protection."
+msgstr "A proteção contra estouro parou de funcionar em um aparelho: o som dele toca sem proteção."
 
-msgid "A module failed on a device: its sound plays without part of the processing."
-msgstr "Um módulo falhou em um dispositivo: o som dele toca sem parte do processamento."
+msgid "An enhancement stopped working on a device: its sound plays without it."
+msgstr "Uma das melhorias parou de funcionar em um aparelho: o som dele toca sem ela."
 
-msgid "The noise filter failed on a microphone: it records without noise reduction."
-msgstr "O filtro de ruído falhou em um microfone: ele grava sem redução de ruído."
+msgid "The noise filter stopped working on a microphone: it records without noise reduction."
+msgstr "O filtro de ruído parou de funcionar em um microfone: ele grava sem redução de ruído."
 
-msgid "The microphone limiter failed: the microphone records without protection."
-msgstr "O limitador do microfone falhou: o microfone grava sem proteção."
+msgid "The microphone's clipping protection stopped working: the microphone records without protection."
+msgstr "A proteção contra estouro do microfone parou de funcionar: o microfone grava sem proteção."
 
-msgid "The echo canceller failed: the microphone records without echo cancelling."
-msgstr "O cancelador de eco falhou: o microfone grava sem cancelar o eco."
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr "A remoção de eco parou de funcionar: o microfone grava com o eco."
 
-msgid "The de-esser failed: the microphone records without softening its S sounds."
-msgstr "O de-esser falhou: o microfone grava sem suavizar o chiado do S."
+msgid "Softening harsh S sounds stopped working: the microphone records without it."
+msgstr "A suavização do chiado do S parou de funcionar: o microfone grava sem ela."
 
 msgid "Noise filter"
 msgstr "Filtro de ruído"
 
-msgid "Microphone limiter"
-msgstr "Limitador do microfone"
+msgid "Microphone's clipping protection"
+msgstr "Proteção contra estouro do microfone"
 
-msgid "Echo canceller"
-msgstr "Cancelador de eco"
+msgid "Echo removal"
+msgstr "Remoção de eco"
 
-msgid "Unknown module"
-msgstr "Módulo desconhecido"
+msgid "One of the enhancements"
+msgstr "Uma das melhorias"
 
-msgid "{module} failed, so the device in use plays without BigSound's processing until you try again."
-msgstr "{module} falhou, então o dispositivo em uso toca sem o processamento do BigSound até você tentar de novo."
+msgid "{module} stopped working, so the device in use plays without BigSound's enhancements until you try again."
+msgstr "{module} parou de funcionar, então o aparelho em uso toca sem as melhorias do BigSound até você tentar de novo."
 
-msgid "{module} failed, so the microphone records without its filters until you try again."
-msgstr "{module} falhou, então o microfone grava sem os filtros até você tentar de novo."
+msgid "{module} stopped working, so the microphone records without its filters until you try again."
+msgstr "{module} parou de funcionar, então o microfone grava sem os filtros até você tentar de novo."
 
 msgid "hertz"
 msgstr "hertz"
@@ -479,7 +479,7 @@ msgid "Microphone"
 msgstr "Microfone"
 
 msgid "More settings"
-msgstr "Mais ajustes"
+msgstr "Mais configurações"
 
 msgid "Connector"
 msgstr "Conector"
@@ -496,14 +496,14 @@ msgstr "Sincronizar com a imagem"
 msgid "Delays or advances the sound to match the picture"
 msgstr "Atrasa ou adianta o som para acompanhar a imagem"
 
-msgid "PCM always passes"
-msgstr "PCM sempre passa"
+msgid "Regular sound (PCM) always passes"
+msgstr "Som comum (PCM) sempre passa"
 
 msgid "Formats the receiver decodes"
-msgstr "Formatos que o dispositivo decodifica"
+msgstr "Formatos que o aparelho decodifica"
 
 msgid "They pass straight to the receiver, without conversion"
-msgstr "Passam direto para o dispositivo, sem conversão"
+msgstr "Passam direto para o aparelho, sem conversão"
 
 msgid "Looks like headphones?"
 msgstr "Parece um fone?"
@@ -527,22 +527,22 @@ msgid "Formats {device} decodes"
 msgstr "Formatos que {device} decodifica"
 
 msgid "More settings: connector"
-msgstr "Mais ajustes: conector"
+msgstr "Mais configurações: conector"
 
 msgid "More settings: delay"
-msgstr "Mais ajustes: atraso"
+msgstr "Mais configurações: atraso"
 
 msgid "More settings: connector and delay"
-msgstr "Mais ajustes: conector e atraso"
+msgstr "Mais configurações: conector e atraso"
 
 msgid "More settings: delay and formats"
-msgstr "Mais ajustes: atraso e formatos"
+msgstr "Mais configurações: atraso e formatos"
 
 msgid "More settings: connector, delay and formats"
-msgstr "Mais ajustes: conector, atraso e formatos"
+msgstr "Mais configurações: conector, atraso e formatos"
 
 msgid "More settings of {device}"
-msgstr "Mais ajustes de {device}"
+msgstr "Mais configurações de {device}"
 
 msgid "{device} was recognized as a Bluetooth speaker."
 msgstr "{device} foi reconhecido como caixa Bluetooth."
@@ -572,10 +572,10 @@ msgid "Output in use"
 msgstr "Saída em uso"
 
 msgid "Programs play on the device in use, unless you choose another in Programs"
-msgstr "Os programas tocam no dispositivo em uso, a não ser que você escolha outro em Programas"
+msgstr "Os programas tocam no aparelho em uso, a não ser que você escolha outro em Programas"
 
 msgid "Programs record from the device in use, unless you choose another in Programs"
-msgstr "Os programas gravam do dispositivo em uso, a não ser que você escolha outro em Programas"
+msgstr "Os programas gravam do aparelho em uso, a não ser que você escolha outro em Programas"
 
 msgid "The sound that plays, for recording"
 msgstr "O som que toca, para gravação"
@@ -584,7 +584,7 @@ msgid "To record it, choose the program's input in Programs"
 msgstr "Para gravar, escolha a entrada do programa em Programas"
 
 msgid "Programs such as OBS can record what plays on each output. Mute an output here so they record silence."
-msgstr "Programas como o OBS podem gravar o que toca em cada saída. Silencie uma saída aqui para que gravem silêncio."
+msgstr "Programas como o OBS podem gravar o que toca em cada saída. Deixe uma saída no mudo aqui para que gravem silêncio."
 
 msgid "No sound output"
 msgstr "Nenhuma saída de som"
@@ -612,62 +612,56 @@ msgid "Close"
 msgstr "Fechar"
 
 msgid "Could not apply the change"
-msgstr "Não deu para aplicar a alteração"
-
-msgid "Could not restart WirePlumber"
-msgstr "Não deu para reiniciar o WirePlumber"
+msgstr "Não foi possível aplicar a alteração"
 
 msgid "Could not optimize for headphones"
-msgstr "Não deu para otimizar para fones de ouvido"
+msgstr "Não foi possível otimizar para fones de ouvido"
 
 msgid "{uri} is not a file on this computer."
 msgstr "{uri} não é um arquivo deste computador."
 
-msgid "Could not save the preset"
-msgstr "Não deu para salvar o preset"
+msgid "Could not save the profile"
+msgstr "Não foi possível salvar o perfil"
 
-msgid "Could not rename the preset"
-msgstr "Não deu para renomear o preset"
+msgid "Could not rename the profile"
+msgstr "Não foi possível renomear o perfil"
 
 msgid "Delete “{name}”?"
 msgstr "Excluir “{name}”?"
 
 msgid "Its settings are lost."
-msgstr "Os ajustes dele se perdem."
+msgstr "As configurações dele se perdem."
 
-msgid "Could not delete the preset"
-msgstr "Não deu para excluir o preset"
+msgid "Could not delete the profile"
+msgstr "Não foi possível excluir o perfil"
 
 msgid "Could not read “{file}”."
-msgstr "Não deu para ler “{file}”."
+msgstr "Não foi possível ler “{file}”."
 
-msgid "“{file}” is not a preset BigSound can use."
-msgstr "“{file}” não é um preset que o BigSound consiga usar."
+msgid "“{file}” is not a profile BigSound can use."
+msgstr "“{file}” não é um perfil que o BigSound consiga usar."
 
-msgid "Could not import the preset"
-msgstr "Não deu para importar o preset"
+msgid "Could not import the profile"
+msgstr "Não foi possível importar o perfil"
 
-msgid "Could not export the preset"
-msgstr "Não deu para exportar o preset"
+msgid "Could not export the profile"
+msgstr "Não foi possível exportar o perfil"
 
-msgid "“{file}” is not a SOFA file of head measurements BigSound can use."
-msgstr "“{file}” não é um arquivo SOFA de medições de cabeça que o BigSound consiga usar."
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr "“{file}” não é um arquivo de medições da cabeça (SOFA) que o BigSound consiga usar."
 
-msgid "Could not load the SOFA file"
-msgstr "Não deu para carregar o arquivo SOFA"
+msgid "Could not load the head measurements"
+msgstr "Não foi possível carregar as medições da cabeça"
 
-msgid "WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."
-msgstr "O WirePlumber não carregou a configuração do BigSound, então não dá para deixar a voz mais clara."
-
-msgid "Restart WirePlumber"
-msgstr "Reiniciar o WirePlumber"
+msgid "The sound service has not loaded BigSound's configuration, so the voice cannot be highlighted."
+msgstr "O serviço de som não carregou a configuração do BigSound, então não dá para deixar a voz mais clara."
 
 msgid "System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose."
-msgstr "Processamento de áudio para todo o sistema, do BigCommunity. Uma cadeia de DSP em Rust roda dentro do dispositivo de saída em uso: harmônicos de grave e agudo, largura do estéreo, profundidade para caixas e fones, um equalizador de seis faixas e um limitador de picos, ajustados para alto-falantes de notebook, fones de ouvido, Bluetooth, TV e caixas de som. Também limpa as vozes dos programas que você escolher."
+msgstr "Processamento de áudio para todo o sistema, do BigCommunity. Uma cadeia de DSP em Rust roda dentro do aparelho de saída em uso: harmônicos de grave e agudo, largura do estéreo, profundidade para caixas e fones, um equalizador de seis faixas e um limitador de picos, ajustados para alto-falantes de notebook, fones de ouvido, Bluetooth, TV e caixas de som. Também limpa as vozes dos programas que você escolher."
 
 # === About dialog credit section titles ===
-msgid "DSP techniques"
-msgstr "Técnicas de DSP"
+msgid "Sound processing techniques (DSP)"
+msgstr "Técnicas de processamento de som (DSP)"
 
 msgid "Built on"
 msgstr "Construído sobre"
@@ -679,7 +673,7 @@ msgid "Main menu"
 msgstr "Menu principal"
 
 msgid "Advanced settings"
-msgstr "Ajustes avançados"
+msgstr "Configurações avançadas"
 
 msgctxt "processing"
 msgid "Off"
@@ -743,7 +737,7 @@ msgid "Volume of each side"
 msgstr "Volume de cada lado"
 
 msgid "Mute"
-msgstr "Silenciar"
+msgstr "Mudo"
 
 msgid "One volume for each channel"
 msgstr "Um volume para cada canal"
@@ -752,7 +746,7 @@ msgid "Above 100%, the sound may distort."
 msgstr "Acima de 100%, o som pode distorcer."
 
 msgid "Mute {name}"
-msgstr "Silenciar {name}"
+msgstr "Mudo de {name}"
 
 msgid "Volume of each side of {name}"
 msgstr "Volume de cada lado de {name}"
@@ -790,58 +784,58 @@ msgstr "Exportar…"
 msgid "Delete"
 msgstr "Excluir"
 
-msgid "Import preset…"
-msgstr "Importar preset…"
+msgid "Import profile…"
+msgstr "Importar perfil…"
 
-msgid "Export preset…"
-msgstr "Exportar preset…"
+msgid "Export profile…"
+msgstr "Exportar perfil…"
 
 # === Slider subtitles ===
 # === Tooltips ===
 msgid "About BigSound"
 msgstr "Sobre o BigSound"
 
-msgid "Give the preset a name"
-msgstr "Dê um nome ao preset"
+msgid "Give the profile a name"
+msgstr "Dê um nome ao perfil"
 
-msgid "A preset with this name already exists"
-msgstr "Já existe um preset com esse nome"
+msgid "A profile with this name already exists"
+msgstr "Já existe um perfil com esse nome"
 
-msgid "My preset {number}"
-msgstr "Meu preset {number}"
+msgid "My profile {number}"
+msgstr "Meu perfil {number}"
 
-msgid "Preset name"
-msgstr "Nome do preset"
+msgid "Profile name"
+msgstr "Nome do perfil"
 
 msgid "Cancel"
 msgstr "Cancelar"
 
-msgid "Save as preset"
-msgstr "Salvar como preset"
+msgid "Save as profile"
+msgstr "Salvar como perfil"
 
-msgid "Keeps the optimization, the depth, the quick and advanced settings, the equalizer and the head model. Volumes and devices are left out."
-msgstr "Guarda a otimização, a profundidade, os ajustes rápidos e avançados, o equalizador e o modelo de cabeça. Volumes e dispositivos ficam de fora."
+msgid "Keeps the optimization, the depth, the quick and advanced settings, the equalizer and the depth simulation. Volumes and devices are left out."
+msgstr "Guarda a otimização, a profundidade, as configurações rápidas e avançadas, o equalizador e a simulação de profundidade. Volumes e aparelhos ficam de fora."
 
 msgid "Save"
 msgstr "Salvar"
 
-msgid "Preset “{name}” saved and in use on {device}"
-msgstr "Preset “{name}” salvo e em uso em {device}"
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr "Perfil “{name}” salvo e em uso em {device}"
 
-msgid "Rename preset"
-msgstr "Renomear preset"
+msgid "Rename profile"
+msgstr "Renomear perfil"
 
 msgid "Rename"
 msgstr "Renomear"
 
-msgid "BigSound presets"
-msgstr "Presets do BigSound"
+msgid "BigSound profiles"
+msgstr "Perfis do BigSound"
 
-msgid "Import preset"
-msgstr "Importar preset"
+msgid "Import profile"
+msgstr "Importar perfil"
 
-msgid "“{name}” imported to My presets"
-msgstr "“{name}” importado para Meus presets"
+msgid "“{name}” imported to My profiles"
+msgstr "“{name}” importado para Meus perfis"
 
 msgid "Choose another"
 msgstr "Escolher outro"
@@ -849,14 +843,14 @@ msgstr "Escolher outro"
 msgid "Open on the Speak page"
 msgstr "Abrir na página Falar"
 
-msgid "Export preset"
-msgstr "Exportar preset"
+msgid "Export profile"
+msgstr "Exportar perfil"
 
 msgid "What to export"
 msgstr "O que exportar"
 
 msgid "Current settings"
-msgstr "Ajustes atuais"
+msgstr "Configurações atuais"
 
 msgid "Export"
 msgstr "Exportar"
@@ -896,7 +890,7 @@ msgid "Reload"
 msgstr "Recarregar"
 
 msgid "You changed these settings."
-msgstr "Você mudou estes ajustes."
+msgstr "Você mudou estas configurações."
 
 msgid "Bluetooth: the maximum volume is limited and the sound arrives a little late. To play or record live, use a cable."
 msgstr "Bluetooth: o volume máximo é limitado e o som chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo."
@@ -904,8 +898,8 @@ msgstr "Bluetooth: o volume máximo é limitado e o som chega um pouco atrasado.
 msgid "Recognized as a Bluetooth speaker"
 msgstr "Reconhecido como caixa Bluetooth"
 
-msgid "Turn processing on to choose the optimization and the other settings."
-msgstr "Ligue o processamento para escolher a otimização e os outros ajustes."
+msgid "Turn on Improve the sound to choose the optimization and the other settings."
+msgstr "Ligue Melhorar o som para escolher a otimização e as outras configurações."
 
 msgid "Automatic"
 msgstr "Automático"
@@ -917,13 +911,13 @@ msgid "How to choose the optimization"
 msgstr "Como escolher a otimização"
 
 msgid "Remembered for each device"
-msgstr "Lembrado para cada dispositivo"
+msgstr "Lembrado para cada aparelho"
 
 msgid "Optimized for"
 msgstr "Otimizado para"
 
-msgid "My presets"
-msgstr "Meus presets"
+msgid "My profiles"
+msgstr "Meus perfis"
 
 msgid "Enveloping sound"
 msgstr "Som envolvente"
@@ -938,7 +932,7 @@ msgid "Amount of depth"
 msgstr "Quantidade de profundidade"
 
 msgid "Quick adjustments"
-msgstr "Ajustes rápidos"
+msgstr "Configurações rápidas"
 
 # === Slider titles ===
 msgid "Bass"
@@ -959,11 +953,11 @@ msgstr "Um compressor: evita que anúncios e cenas gritem"
 msgid "Options of {preset}"
 msgstr "Opções de {preset}"
 
-msgid "Preset saved by you"
-msgstr "Preset salvo por você"
+msgid "Profile saved by you"
+msgstr "Perfil salvo por você"
 
 msgid "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu."
-msgstr "A saída do sistema não é uma placa de som nem um dispositivo Bluetooth. Escolha um no menu de som do sistema."
+msgstr "A saída do sistema não é uma placa de som nem um aparelho Bluetooth. Escolha um no menu de som do sistema."
 
 msgid "Back to the default of {target}"
 msgstr "Voltar ao padrão de {target}"
@@ -983,20 +977,20 @@ msgstr "Realce leve, sem atrapalhar soundbar ou receiver"
 msgid "Balanced enhancement for desktop, USB and other speakers"
 msgstr "Realce equilibrado para caixas de mesa, USB e outras"
 
-msgid "Original sound (no adjustments)"
-msgstr "Som original (sem ajustes)"
+msgid "Original sound (no enhancements)"
+msgstr "Som original (sem melhorias)"
 
 msgid "BigSound leaves the sound of this device alone; no delay"
-msgstr "O BigSound não mexe no som deste dispositivo; sem atraso"
+msgstr "O BigSound não mexe no som deste aparelho; sem atraso"
 
-msgid "No adjustments; only Bluetooth's protection against distortion stays"
-msgstr "Sem ajustes; fica só a proteção do Bluetooth contra distorção"
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr "Sem melhorias; fica só a proteção do Bluetooth contra distorção"
 
-msgid "No adjustments on this device, by your choice."
-msgstr "Sem ajustes neste dispositivo, por sua escolha."
+msgid "No enhancements on this device, by your choice."
+msgstr "Sem melhorias neste aparelho, por sua escolha."
 
 msgid "This device plays the original sound."
-msgstr "Este dispositivo toca o som original."
+msgstr "Este aparelho toca o som original."
 
 msgid "In use · Original sound"
 msgstr "Em uso · Som original"
@@ -1005,7 +999,7 @@ msgid "Intensity"
 msgstr "Intensidade"
 
 msgid "Always the device in use (now {device})"
-msgstr "Sempre o dispositivo em uso (agora {device})"
+msgstr "Sempre o aparelho em uso (agora {device})"
 
 msgid "Microphones"
 msgstr "Microfones"
@@ -1044,7 +1038,7 @@ msgid "Intensity of the voice highlighting of the programs"
 msgstr "Intensidade da voz mais clara dos programas"
 
 msgid "Settings of the voice highlighting of the programs"
-msgstr "Ajustes da voz mais clara dos programas"
+msgstr "Configurações da voz mais clara dos programas"
 
 msgid "Unknown program"
 msgstr "Programa desconhecido"
@@ -1052,8 +1046,8 @@ msgstr "Programa desconhecido"
 msgid "{program} – audio {number}"
 msgstr "{program} – áudio {number}"
 
-msgid "The voice filter failed, so the voice cannot be highlighted."
-msgstr "O filtro de voz falhou, então não dá para deixar a voz mais clara."
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr "O filtro de voz parou de funcionar, então não dá para deixar a voz mais clara."
 
 msgid "The voice filter did not start, so the voice cannot be highlighted."
 msgstr "O filtro de voz não iniciou, então não dá para deixar a voz mais clara."
@@ -1086,7 +1080,7 @@ msgid "Cover of {media}"
 msgstr "Capa de {media}"
 
 msgid "Play {program}"
-msgstr "Tocar {program}"
+msgstr "Reproduzir {program}"
 
 msgid "Clearer voice in {program}"
 msgstr "Voz mais clara em {program}"
@@ -1160,18 +1154,18 @@ msgid "Points to check"
 msgstr "Pontos para conferir"
 
 msgid "Check again"
-msgstr "Conferir de novo"
+msgstr "Verificar de novo"
 
 msgid "Your home folder is not set, so your own copies of the configuration were not checked."
-msgstr "A sua pasta pessoal não está definida, então as suas cópias da configuração não foram conferidas."
+msgstr "A pasta Meus arquivos não está definida, então suas cópias da configuração não foram conferidas."
 
 msgid "BigSound's configuration is not installed."
 msgstr "A configuração do BigSound não está instalada."
 
-msgid "BigSound's processing script is not installed."
+msgid "BigSound's enhancements script is not installed."
 msgstr "O script de processamento do BigSound não está instalado."
 
-msgid "An old copy of BigSound's processing script hides the current one."
+msgid "An old copy of BigSound's enhancements script hides the current one."
 msgstr "Uma cópia antiga do script de processamento do BigSound esconde o atual."
 
 msgid "The script that highlights the voice is not installed."
@@ -1183,14 +1177,14 @@ msgstr "Uma cópia antiga do script da voz mais clara esconde o atual."
 msgid "An old copy of BigSound's configuration hides the current one."
 msgstr "Uma cópia antiga da configuração do BigSound esconde a atual."
 
-msgid "The sound server did not answer."
-msgstr "O servidor de som não respondeu."
+msgid "The sound service did not answer."
+msgstr "O serviço de som não respondeu."
 
-msgid "Part of BigSound's processing does not load."
-msgstr "Uma parte do processamento do BigSound não carrega."
+msgid "Part of BigSound's enhancements do not load."
+msgstr "Uma parte das melhorias do BigSound não carrega."
 
-msgid "The sound server does not find part of BigSound's processing."
-msgstr "O servidor de som não encontra uma parte do processamento do BigSound."
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "O serviço de som não encontra uma parte das melhorias do BigSound."
 
 msgid "The pipewire-audio package is missing, so no device is processed."
 msgstr "Falta o pacote pipewire-audio, então nenhuma saída de som é processada."
@@ -1201,29 +1195,29 @@ msgstr "O serviço do BigSound não respondeu."
 msgid "The BigSound service running is out of date."
 msgstr "O serviço do BigSound em execução está desatualizado."
 
-msgid "The sound server did not take BigSound's last change."
-msgstr "O servidor de som não aceitou a última mudança do BigSound."
+msgid "The sound service did not take BigSound's last change."
+msgstr "O serviço de som não aceitou a última mudança do BigSound."
 
-msgid "Part of the processing failed, and the sound plays without it."
-msgstr "Uma parte do processamento falhou, e o som toca sem ela."
+msgid "One of the enhancements stopped working, and the sound plays without it."
+msgstr "Uma das melhorias parou de funcionar, e o som toca sem ela."
 
-msgid "The device in use plays without BigSound's adjustments."
-msgstr "A saída em uso toca sem os ajustes do BigSound."
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "A saída em uso toca sem as melhorias do BigSound."
 
 msgid "Some settings did not reach a sound device."
-msgstr "Alguns ajustes não chegaram a um dispositivo de som."
+msgstr "Algumas configurações não chegaram a um aparelho de som."
 
 msgid "Whether the device in use plays through BigSound could not be checked."
-msgstr "Não deu para conferir se a saída em uso toca pelo BigSound."
+msgstr "Não foi possível conferir se a saída em uso toca pelo BigSound."
 
-msgid "The device in use plays the original sound, yet BigSound's processing still runs on it."
-msgstr "A saída em uso toca o som original, mas o processamento do BigSound ainda roda nela."
+msgid "The device in use plays the original sound, yet BigSound's enhancements still run on it."
+msgstr "A saída em uso toca o som original, mas as melhorias do BigSound ainda rodam nela."
 
 msgid "Whether the sound breaks up could not be measured."
-msgstr "Não deu para medir se o som está falhando."
+msgstr "Não foi possível medir se o som está falhando."
 
 msgid "The sound of a device breaks up now."
-msgstr "O som de um dispositivo está falhando agora."
+msgstr "O som de um aparelho está falhando agora."
 
 msgid "The diagnostic did not run: {cause}"
 msgstr "O diagnóstico não rodou: {cause}"
@@ -1243,7 +1237,7 @@ msgstr[0] "{count} canal"
 msgstr[1] "{count} canais"
 
 msgid "More settings: format in use"
-msgstr "Mais ajustes: formato em uso"
+msgstr "Mais configurações: formato em uso"
 
 msgid "Format in use on {device}: {format}"
 msgstr "Formato em uso em {device}: {format}"
@@ -1254,14 +1248,14 @@ msgstr "Ouvindo o {microphone}"
 msgid "Recording what plays on {device}"
 msgstr "Gravando o que toca em {device}"
 
-msgid "What plays on {device} (without BigSound's adjustments)"
-msgstr "O que toca em {device} (sem os ajustes do BigSound)"
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "O que toca em {device} (sem as melhorias do BigSound)"
 
-msgid "without BigSound's adjustments"
-msgstr "sem os ajustes do BigSound"
+msgid "without BigSound's enhancements"
+msgstr "sem as melhorias do BigSound"
 
 msgid "Brings quiet speech and loud scenes to a similar volume"
-msgstr "Deixa falas baixas e cenas altas num volume parecido"
+msgstr "Deixa falas baixas e cenas barulhentas num volume parecido"
 
 msgid "none, nothing playing"
 msgstr "nenhum, nada tocando"
@@ -1366,10 +1360,10 @@ msgid "With the clearer voice, it plays on the device in use"
 msgstr "Com a voz mais clara, toca na saída em uso"
 
 msgid "Do you record or stream with this device?"
-msgstr "Você usa este dispositivo para gravar ou transmitir?"
+msgstr "Você usa este aparelho para gravar ou transmitir?"
 
 msgid "Recognized as a USB device"
-msgstr "Reconhecido como dispositivo USB"
+msgstr "Reconhecido como aparelho USB"
 
 msgid "Use the original sound"
 msgstr "Usar som original"
@@ -1384,19 +1378,19 @@ msgid "{device}: plays the original sound"
 msgstr "{device}: toca o som original"
 
 msgid "Could not use the original sound"
-msgstr "Não deu para usar o som original"
+msgstr "Não foi possível usar o som original"
 
 msgid "Unmute"
-msgstr "Tirar do mudo"
+msgstr "Ativar o som"
 
 msgid "Unmute {name}"
-msgstr "Tirar {name} do mudo"
+msgstr "Ativar o som de {name}"
 
 msgid "No sound device found"
-msgstr "Nenhum dispositivo de som encontrado"
+msgstr "Nenhum aparelho de som encontrado"
 
 msgid "See the devices"
-msgstr "Ver os dispositivos"
+msgstr "Ver os aparelhos"
 
 msgid "No sound: the sound card {card} is off"
 msgstr "Sem som: a placa de som {card} está desligada"
@@ -1447,7 +1441,7 @@ msgid "The computer is playing on {device} at {percent}%. Check that the TV, the
 msgstr "O computador está tocando em {device} a {percent} %. Veja se a TV, a caixa ou o fone está ligado e com o volume aberto."
 
 msgid "Try another device"
-msgstr "Tentar outro dispositivo"
+msgstr "Tentar outro aparelho"
 
 msgid "The test sound did not play on {device}."
 msgstr "O som de teste não tocou em {device}."
@@ -1489,16 +1483,16 @@ msgid "Follows the filters of every microphone"
 msgstr "Segue os filtros de todos os microfones"
 
 msgid "This microphone's own settings"
-msgstr "Ajustes próprios deste microfone"
+msgstr "Configurações próprias deste microfone"
 
 msgid "BigSound's filters do not reach this microphone"
 msgstr "Os filtros do BigSound não chegam a este microfone"
 
 msgid "Could not read the settings: {error}"
-msgstr "Não foi possível ler os ajustes: {error}"
+msgstr "Não foi possível ler as configurações: {error}"
 
 msgid "Reading the settings"
-msgstr "Lendo os ajustes"
+msgstr "Lendo as configurações"
 
 msgid "The filters run after echo cancellation"
 msgstr "Os filtros rodam depois do cancelamento de eco"
@@ -1512,17 +1506,14 @@ msgstr "Tira o ruído em volta da sua voz"
 msgid "More filters"
 msgstr "Mais filtros"
 
-msgid "Compressor, de-esser and equalizer"
-msgstr "Compressor, de-esser e equalizador"
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "Igualar a voz, suavizar o chiado do S e equalizador"
 
 msgid "Compressor"
 msgstr "Compressor"
 
-msgid "Evens out loud and quiet speech"
-msgstr "Aproxima a fala forte da fala baixa"
-
-msgid "Compressor intensity"
-msgstr "Intensidade do compressor"
+msgid "How much to even out (compressor)"
+msgstr "Quanto igualar (compressor)"
 
 msgid "Soften harsh S sounds"
 msgstr "Suavizar o chiado do S"
@@ -1530,8 +1521,8 @@ msgstr "Suavizar o chiado do S"
 msgid "De-esser"
 msgstr "De-esser"
 
-msgid "De-esser intensity"
-msgstr "Intensidade do de-esser"
+msgid "How much to soften (de-esser)"
+msgstr "Quanto suavizar (de-esser)"
 
 msgid "Raises or lowers each band of the voice"
 msgstr "Aumenta ou reduz cada faixa da voz"
@@ -1636,7 +1627,7 @@ msgid "Adjust the volume of {device}"
 msgstr "Ajustar o volume de {device}"
 
 msgid "Unmute the microphone to adjust its volume"
-msgstr "Tire o microfone do mudo para ajustar o volume"
+msgstr "Ative o som do microfone para ajustar o volume"
 
 msgid "Adjusted for your voice"
 msgstr "Ajustado para sua voz"
@@ -1675,25 +1666,25 @@ msgid "Ready to use"
 msgstr "Pronto para usar"
 
 msgid "You can test your voice or finish now."
-msgstr "Você pode testar sua voz ou concluir agora."
+msgstr "Você pode testar sua voz ou terminar agora."
 
 msgid "Done"
-msgstr "Concluir"
+msgstr "Pronto"
 
 msgid "Adjust again"
-msgstr "Ajustar novamente"
+msgstr "Ajustar de novo"
 
 msgid "I could not adjust the microphone"
 msgstr "Não foi possível ajustar o microfone"
 
 msgid "Check that the right microphone is selected and try again while speaking normally."
-msgstr "Confira se o microfone certo está selecionado e tente novamente, falando normalmente."
+msgstr "Confira se o microfone certo está escolhido e tente de novo, falando normalmente."
 
 msgid "The microphone app stopped without saying why"
-msgstr "O aplicativo do microfone parou sem dizer por quê"
+msgstr "O programa do microfone parou sem dizer por quê"
 
 msgid "The microphone app printed no result"
-msgstr "O aplicativo do microfone não deu resultado"
+msgstr "O programa do microfone não deu resultado"
 
 msgid "Follow my voice"
 msgstr "Seguir minha voz"
@@ -1708,7 +1699,7 @@ msgid "Apply volume limits"
 msgstr "Aplicar limites de volume"
 
 msgid "Moves the volume with your voice, between two limits"
-msgstr "Move o volume com a sua voz, entre dois limites"
+msgstr "Move o volume com sua voz, entre dois limites"
 
 msgid "Adjust the volume first"
 msgstr "Ajuste o volume primeiro"
@@ -1735,7 +1726,7 @@ msgid "Stopped: {cause}"
 msgstr "Parou: {cause}"
 
 msgid "Latency is an estimate of processing only; it excludes your device and applications."
-msgstr "A latência é uma estimativa só do processamento; não inclui o seu dispositivo nem os programas."
+msgstr "A latência é uma estimativa só do processamento; não inclui seu aparelho nem os programas."
 
 msgid "Noise filter quality chosen"
 msgstr "Qualidade do filtro de ruído escolhida"
@@ -1775,8 +1766,8 @@ msgstr "{name} está entregando alguns blocos atrasados"
 
 msgid "The device missed its moment {count} time during the test. Giving it a larger head start costs a little delay and usually stops the clicks."
 msgid_plural "The device missed its moment {count} times during the test. Giving it a larger head start costs a little delay and usually stops the clicks."
-msgstr[0] "O dispositivo perdeu a vez {count} vez durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
-msgstr[1] "O dispositivo perdeu a vez {count} vezes durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
+msgstr[0] "O aparelho perdeu a vez {count} vez durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
+msgstr[1] "O aparelho perdeu a vez {count} vezes durante o teste. Dar a ele mais folga custa um pouco de atraso e costuma acabar com os estalos."
 
 msgid "Nothing was interrupted while we watched"
 msgstr "Nada foi interrompido enquanto observávamos"
@@ -1789,8 +1780,8 @@ msgstr "O som foi interrompido, e nada aqui diz pelo quê"
 
 msgid "{count} interruption during the test, and no single program or device was behind it. That usually means the whole computer was busy: another program holding the processor, or a disk that stopped answering."
 msgid_plural "{count} interruptions during the test, and no single program or device was behind them. That usually means the whole computer was busy: another program holding the processor, or a disk that stopped answering."
-msgstr[0] "{count} interrupção durante o teste, e nenhum programa ou dispositivo sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
-msgstr[1] "{count} interrupções durante o teste, e nenhum programa ou dispositivo sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
+msgstr[0] "{count} interrupção durante o teste, e nenhum programa ou aparelho sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
+msgstr[1] "{count} interrupções durante o teste, e nenhum programa ou aparelho sozinho causou isso. Em geral, o computador inteiro estava ocupado: outro programa segurando o processador, ou um disco que parou de responder."
 
 msgid "The sound played without a single interruption"
 msgstr "O som tocou sem nenhuma interrupção"
@@ -1831,14 +1822,14 @@ msgstr "O som vai da esquerda para a direita. O que estiver entre as duas pontas
 msgid "What is heard from you"
 msgstr "O que se ouve de você"
 
-msgid "The names the sound server uses"
-msgstr "Os nomes que o servidor de som usa"
+msgid "The names the sound service uses"
+msgstr "Os nomes que o serviço de som usa"
 
 msgid "Refresh"
 msgstr "Atualizar"
 
-msgid "The sound server did not answer"
-msgstr "O servidor de som não respondeu"
+msgid "The sound service did not answer"
+msgstr "O serviço de som não respondeu"
 
 msgid "There is nothing to draw until it does."
 msgstr "Não há o que mostrar até ele responder."
@@ -1977,35 +1968,35 @@ msgstr "Olhando este computador…"
 msgid "Nothing about this computer's sound can be checked until it does."
 msgstr "Nada sobre o som deste computador pode ser conferido até ele responder."
 
-msgid "BigSound writes a rule for {device} in your WirePlumber settings, then restarts WirePlumber to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."
-msgstr "O BigSound escreve uma regra para {device} nas suas configurações do WirePlumber e reinicia o WirePlumber para usá-la. O som para por um instante: termine chamadas e gravações antes. Você pode remover a regra aqui ou no relatório para o suporte."
+msgid "BigSound writes a rule for {device} in the sound service's settings, then restarts the sound service to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."
+msgstr "O BigSound escreve uma regra para {device} nas configurações do serviço de som e reinicia o serviço de som para usá-la. O som para por um instante: termine chamadas e gravações antes. Você pode remover a regra aqui ou no relatório para o suporte."
 
 msgid "Write and restart"
 msgstr "Escrever e reiniciar"
 
-msgid "BigSound removes its rule for {device} from your WirePlumber settings, then restarts WirePlumber. The sound stops for a moment: finish calls and recordings first."
-msgstr "O BigSound remove a regra dele para {device} das suas configurações do WirePlumber e reinicia o WirePlumber. O som para por um instante: termine chamadas e gravações antes."
+msgid "BigSound removes its rule for {device} from the sound service's settings, then restarts the sound service. The sound stops for a moment: finish calls and recordings first."
+msgstr "O BigSound remove a regra dele para {device} das configurações do serviço de som e reinicia o serviço de som. O som para por um instante: termine chamadas e gravações antes."
 
 msgid "Remove and restart"
 msgstr "Remover e reiniciar"
 
-msgid "Restart WirePlumber?"
-msgstr "Reiniciar o WirePlumber?"
+msgid "Restart the sound service?"
+msgstr "Reiniciar o serviço de som?"
 
 msgid "Could not change the rule"
-msgstr "Não deu para mudar a regra"
+msgstr "Não foi possível mudar a regra"
 
-msgid "The change is saved and takes effect when WirePlumber next starts: {cause}"
-msgstr "A mudança está salva e vale quando o WirePlumber iniciar de novo: {cause}"
+msgid "The change is saved and takes effect when the sound service next starts: {cause}"
+msgstr "A mudança está salva e vale quando o serviço de som iniciar de novo: {cause}"
 
 msgid "Rules BigSound wrote"
 msgstr "Regras que o BigSound escreveu"
 
-msgid "WirePlumber applies these to the device each names. Removing one undoes it."
-msgstr "O WirePlumber aplica estas regras ao dispositivo que cada uma nomeia. Remover uma desfaz o que ela faz."
+msgid "The sound service applies these to the device each names. Removing one undoes it."
+msgstr "O serviço de som aplica estas regras ao aparelho que cada uma nomeia. Remover uma desfaz o que ela faz."
 
 msgid "The rules BigSound wrote could not be read"
-msgstr "Não deu para ler as regras que o BigSound escreveu"
+msgstr "Não foi possível ler as regras que o BigSound escreveu"
 
 msgid "Remove"
 msgstr "Remover"
@@ -2023,16 +2014,16 @@ msgid "Try it"
 msgstr "Experimentar"
 
 msgid "Could not check"
-msgstr "Não deu para conferir"
+msgstr "Não foi possível conferir"
 
 msgid "The rule's file could not be read: {cause}"
-msgstr "Não deu para ler o arquivo da regra: {cause}"
+msgstr "Não foi possível ler o arquivo da regra: {cause}"
 
-msgid "The rule is removed, and WirePlumber restarted."
-msgstr "A regra foi removida, e o WirePlumber reiniciou."
+msgid "The rule is removed, and the sound service restarted."
+msgstr "A regra foi removida, e o serviço de som reiniciou."
 
-msgid "The rule is written, and WirePlumber restarted. Measure again to compare."
-msgstr "A regra foi escrita, e o WirePlumber reiniciou. Meça de novo para comparar."
+msgid "The rule is written, and the sound service restarted. Measure again to compare."
+msgstr "A regra foi escrita, e o serviço de som reiniciou. Meça de novo para comparar."
 
 msgid "Import the ParametricEQ.txt file that autoeq.app makes for your headphone model"
 msgstr "Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone"
@@ -2069,8 +2060,8 @@ msgstr "Tocar a correção de fone em {device}"
 msgid "Remove the headphone correction of {device}"
 msgstr "Remover a correção de fone de {device}"
 
-msgid "Equalizer APO files"
-msgstr "Arquivos do Equalizer APO"
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "Correções de fone (Equalizer APO)"
 
 msgid "Import a headphone correction"
 msgstr "Importar uma correção de fone"
@@ -2133,7 +2124,7 @@ msgid "I hear it"
 msgstr "Estou ouvindo"
 
 msgid "This is not a medical exam: it evens out what each ear hears through these headphones, and does not measure your hearing."
-msgstr "Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones e não mede a sua audição."
+msgstr "Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones e não mede sua audição."
 
 msgid "Left ear · {frequency}"
 msgstr "Ouvido esquerdo · {frequency}"
@@ -2204,29 +2195,14 @@ msgstr "Sem som: no mudo"
 msgid "All good"
 msgstr "Tudo certo"
 
-msgid "Checking the sound…"
-msgstr "Conferindo o som…"
-
-msgid "Ready to play on {device}"
-msgstr "Pronto para tocar em {device}"
-
-msgid "Playing on {device}"
-msgstr "Tocando em {device}"
-
-msgid "Ready to play on {device}; {program} hears {microphone}"
-msgstr "Pronto para tocar em {device}; {program} ouve {microphone}"
-
-msgid "Playing on {device}; {program} hears {microphone}"
-msgstr "Tocando em {device}; {program} ouve {microphone}"
-
 msgid "{program} is playing, but nothing comes out"
 msgstr "{program} está tocando, mas nada sai"
 
 msgid "The sound service stopped"
 msgstr "O serviço de som parou"
 
-msgid "PipeWire, which carries the sound from programs to the speakers and headphones, is not running. Nothing plays or records now."
-msgstr "O PipeWire, que leva o som dos programas até as caixas e os fones, não está rodando. Nada toca nem grava agora."
+msgid "Nothing carries the sound from programs to the speakers and headphones now, so nothing plays or records."
+msgstr "Nada leva o som dos programas até as caixas e os fones agora, então nada toca nem grava."
 
 msgid "Restart the sound service"
 msgstr "Reiniciar o serviço de som"
@@ -2235,7 +2211,7 @@ msgid "Restarting the sound service…"
 msgstr "Reiniciando o serviço de som…"
 
 msgid "Could not restart the sound service"
-msgstr "Não deu para reiniciar o serviço de som"
+msgstr "Não foi possível reiniciar o serviço de som"
 
 msgid "systemd did not finish within {seconds} seconds"
 msgstr "O systemd não terminou em {seconds} segundos"
@@ -2249,16 +2225,16 @@ msgstr "Serviço de som instável"
 msgid "The sound service keeps restarting"
 msgstr "O serviço de som está reiniciando sem parar"
 
-msgid "WirePlumber, which chooses where the sound plays, went down {count} time in the last minute. The sound may cut out or disappear."
-msgid_plural "WirePlumber, which chooses where the sound plays, went down {count} times in the last minute. The sound may cut out or disappear."
-msgstr[0] "O WirePlumber, que escolhe onde o som toca, caiu {count} vez no último minuto. O som pode cortar ou sumir."
-msgstr[1] "O WirePlumber, que escolhe onde o som toca, caiu {count} vezes no último minuto. O som pode cortar ou sumir."
+msgid "The sound service went down {count} time in the last minute. The sound may cut out or disappear."
+msgid_plural "The sound service went down {count} times in the last minute. The sound may cut out or disappear."
+msgstr[0] "O serviço de som caiu {count} vez no último minuto. O som pode cortar ou sumir."
+msgstr[1] "O serviço de som caiu {count} vezes no último minuto. O som pode cortar ou sumir."
 
 msgid "Restarting did not help"
 msgstr "Reiniciar não resolveu"
 
-msgid "WirePlumber keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."
-msgstr "O WirePlumber continua caindo depois de reiniciar. Peça ajuda: o BigSound prepara um resumo sem dados pessoais."
+msgid "The sound service keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."
+msgstr "O serviço de som continua caindo depois de reiniciar. Peça ajuda: o BigSound prepara um resumo sem dados pessoais."
 
 msgid "Unstable"
 msgstr "Instável"
@@ -2269,8 +2245,8 @@ msgstr "{device} · Instável"
 msgid "The enhancements were not loaded"
 msgstr "As melhorias não foram carregadas"
 
-msgid "WirePlumber started without BigSound's configuration. The sound plays without enhancements and voices cannot be highlighted."
-msgstr "O WirePlumber iniciou sem a configuração do BigSound. O som sai sem melhorias e não dá para deixar a voz mais clara."
+msgid "The sound service started without BigSound's configuration. The sound plays without enhancements and voices cannot be highlighted."
+msgstr "O serviço de som iniciou sem a configuração do BigSound. O som sai sem melhorias e não dá para deixar a voz mais clara."
 
 msgid "The sound enhancements stopped"
 msgstr "As melhorias do som pararam"
@@ -2309,7 +2285,7 @@ msgid "Microphone not in use now"
 msgstr "Microfone sem uso agora"
 
 msgid "Muted"
-msgstr "No mudo"
+msgstr "Mudo"
 
 msgid "No sound service"
 msgstr "Sem serviço de som"
@@ -2377,7 +2353,7 @@ msgid "Show the analyzer's details: dB, ruler and frequencies"
 msgstr "Mostrar os detalhes do analisador: dB, régua e frequências"
 
 msgid "Hide the analyzer's details"
-msgstr "Esconder os detalhes do analisador"
+msgstr "Ocultar os detalhes do analisador"
 
 msgid "Too loud: it may distort."
 msgstr "Alto demais: pode distorcer."
@@ -2387,9 +2363,6 @@ msgstr "Abaixe aqui e aumente no receiver ou na caixa de som."
 
 msgid "{list} and {last}"
 msgstr "{list} e {last}"
-
-msgid "Spectrum of the sound that plays"
-msgstr "Espectro do som que toca"
 
 msgid "Where the sound plays"
 msgstr "Onde o som toca"
@@ -2415,7 +2388,7 @@ msgid "Check the sound card"
 msgstr "Conferir a placa de som"
 
 msgid "Receiver formats and speaker test, in Sound outputs"
-msgstr "Formatos do dispositivo e teste das caixas, em Saídas de som"
+msgstr "Formatos do aparelho e teste das caixas, em Saídas de som"
 
 msgid "Type of sound"
 msgstr "Tipo de som"
@@ -2434,11 +2407,11 @@ msgstr[1] "{count} lugares"
 msgid "More bass, clear voices and steady volume"
 msgstr "Mais grave, vozes claras e volume firme"
 
-msgid "Bass, clarity, equalizer, presets and more options"
-msgstr "Grave, clareza, equalizador, presets e mais opções"
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "Grave, clareza, equalizador, perfis e mais opções"
 
-msgid "Six bands, from 100 Hz to 12 kHz"
-msgstr "Seis faixas, de 100 Hz a 12 kHz"
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "Seis pontos, de 100 Hz a 12 kHz"
 
 msgid "Bass boost, clarity, stereo, depth and protection"
 msgstr "Reforço de grave, clareza, estéreo, profundidade e proteção"
@@ -2456,16 +2429,16 @@ msgid "Choose the type: speakers, headphones, TV…"
 msgstr "Escolher o tipo: caixas de som, fones, TV…"
 
 msgid "Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Listen."
-msgstr "Há dispositivos, mas nenhum está escolhido, então um programa que pede as caixas de som não recebe nada. Escolha um em Ouvir."
+msgstr "Há aparelhos, mas nenhum está escolhido, então um programa que pede as caixas de som não recebe nada. Escolha um em Ouvir."
 
 msgid "Choose an output"
 msgstr "Escolher a saída"
 
 msgid "A program remembers where it was last playing, even after that device is gone. Listen sets the usual device; Programs sets the exception."
-msgstr "Um programa lembra onde tocou por último, mesmo depois que aquele dispositivo saiu. Ouvir define o dispositivo de sempre; Programas define a exceção."
+msgstr "Um programa lembra onde tocou por último, mesmo depois que aquele aparelho saiu. Ouvir define o aparelho de sempre; Programas define a exceção."
 
 msgid "Some recordings are simply quiet, and some devices are. The volume in Listen goes past 100% for those, at the cost of distortion at the top."
-msgstr "Algumas gravações são simplesmente baixas, e alguns dispositivos também. O volume em Ouvir passa de 100 % para esses casos, ao custo de distorção no topo."
+msgstr "Algumas gravações são simplesmente baixas, e alguns aparelhos também. O volume em Ouvir passa de 100 % para esses casos, ao custo de distorção no topo."
 
 msgid "Analyzer of the sound that plays"
 msgstr "Analisador do som que toca"
@@ -2522,20 +2495,11 @@ msgstr "Quando remover o eco, silenciar quando não falo, igualar voz alta e bai
 msgid "Your voice as it is"
 msgstr "Sua voz como ela é"
 
-msgid "Natural: your voice as it is"
-msgstr "Natural: sua voz como ela é"
-
 msgid "More body and brightness, as on the radio"
 msgstr "Mais corpo e brilho, como no rádio"
 
-msgid "Podcast: more body and brightness, as on the radio"
-msgstr "Podcast: mais corpo e brilho, como no rádio"
-
 msgid "Adjusted by you in the bands below"
 msgstr "Ajustado por você nas faixas abaixo"
-
-msgid "Custom: adjusted by you"
-msgstr "Personalizado: ajustado por você"
 
 msgid "Even out loud and quiet speech"
 msgstr "Igualar voz alta e baixa"
@@ -2565,7 +2529,7 @@ msgid "Silent"
 msgstr "Em silêncio"
 
 msgid "Computer alerts"
-msgstr "Avisos do computador"
+msgstr "Notificações do computador"
 
 msgid "Alerts and notifications"
 msgstr "Alertas e notificações"
@@ -2619,46 +2583,37 @@ msgid "Only my voice"
 msgstr "Só a minha voz"
 
 msgid "Experimental: keeps only your voice"
-msgstr "Experimental: mantém só a sua voz"
+msgstr "Experimental: mantém só sua voz"
 
 msgid "experimental"
 msgstr "experimental"
 
-msgid "{name} (experimental): learns your voice and removes the others, like people talking nearby or the TV. Needs a fast computer."
-msgstr "{name} (experimental): aprende a sua voz e tira as outras, como gente conversando perto ou a TV. Precisa de um computador rápido."
-
-msgid "Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing). Only my voice uses VoxLock (learns from 3 s of your voice; about 24 ms of delay, a whole processor core)."
-msgstr "Leve usa o DeepFilterNet3 (cerca de 40 ms de atraso). Alta qualidade usa o DPDFNet-2 de 48 kHz (cerca de 60 ms; uns 5 vezes mais processador). Só a minha voz usa o VoxLock (aprende com 3 s da sua voz; cerca de 24 ms de atraso, um núcleo inteiro do processador)."
-
-msgid "What Light, High quality and Only my voice are"
-msgstr "O que é Leve, Alta qualidade e Só a minha voz"
-
 msgid "Keeps only your voice: other voices near you and the TV are removed."
-msgstr "Mantém só a sua voz: outras vozes perto de você e a TV são removidas."
+msgstr "Mantém só sua voz: outras vozes perto de você e a TV são removidas."
 
 msgid "Record again"
 msgstr "Gravar de novo"
 
 msgid "Record your voice again"
-msgstr "Gravar a sua voz de novo"
+msgstr "Gravar sua voz de novo"
 
 msgid "Delete my voice"
-msgstr "Apagar minha voz"
+msgstr "Excluir minha voz"
 
 msgid "Delete the recording of your voice"
-msgstr "Apagar a gravação da sua voz"
+msgstr "Excluir a gravação da sua voz"
 
 msgid "The check stopped unexpectedly"
 msgstr "A verificação parou sem aviso"
 
 msgid "Could not check this computer: {cause}"
-msgstr "Não deu para verificar este computador: {cause}"
+msgstr "Não foi possível verificar este computador: {cause}"
 
 msgid "Not installed"
 msgstr "Não instalado"
 
 msgid "Could not measure this computer: {error}"
-msgstr "Não deu para medir este computador: {error}"
+msgstr "Não foi possível medir este computador: {error}"
 
 msgid "This computer cannot use this without delaying the sound"
 msgstr "Este computador não consegue usar isto sem atrasar o som"
@@ -2667,19 +2622,19 @@ msgid "Only my voice: {reason}."
 msgstr "Só a minha voz: {reason}."
 
 msgid "Could not use Only my voice"
-msgstr "Não deu para usar Só a minha voz"
+msgstr "Não foi possível usar Só a minha voz"
 
 msgid "Record your voice"
-msgstr "Gravar a sua voz"
+msgstr "Gravar sua voz"
 
 msgid "BigSound learns your voice to remove the others. Read aloud, alone, for about 8 seconds."
-msgstr "O BigSound aprende a sua voz para tirar as outras. Leia em voz alta, sozinho, por cerca de 8 segundos."
+msgstr "O BigSound aprende sua voz para tirar as outras. Leia em voz alta, sozinho, por cerca de 8 segundos."
 
 msgid "“Today is a beautiful day. I will read this text calmly, in my usual voice, so the computer learns how I speak.”"
 msgstr "“Hoje o dia está bonito. Vou ler este texto com calma, na minha voz de sempre, para o computador aprender como eu falo.”"
 
 msgid "Waiting for your voice"
-msgstr "Esperando a sua voz"
+msgstr "Esperando sua voz"
 
 msgid "Level of your voice"
 msgstr "Nível da sua voz"
@@ -2694,7 +2649,7 @@ msgid "Your voice was recorded"
 msgstr "Sua voz foi gravada"
 
 msgid "From now on, only your voice gets through. The recording stays on this computer only."
-msgstr "A partir de agora, só a sua voz passa. A gravação fica só neste computador."
+msgstr "A partir de agora, só sua voz passa. A gravação fica só neste computador."
 
 msgid "Use"
 msgstr "Usar"
@@ -2715,23 +2670,23 @@ msgid "BigSound heard too little of your voice. Read the text aloud, close to th
 msgstr "O BigSound ouviu pouco da sua voz. Leia o texto em voz alta, perto do microfone, e tente de novo."
 
 msgid "Something went wrong while recording your voice."
-msgstr "Algo deu errado ao gravar a sua voz."
+msgstr "Algo deu errado ao gravar sua voz."
 
 msgid "Delete your voice?"
-msgstr "Apagar a sua voz?"
+msgstr "Excluir sua voz?"
 
 msgid "BigSound goes back to Light. To use Only my voice again, record your voice once more."
-msgstr "O BigSound volta a usar Leve. Para usar Só a minha voz de novo, grave a sua voz outra vez."
+msgstr "O BigSound volta a usar Leve. Para usar Só a minha voz de novo, grave sua voz outra vez."
 
 msgid "The deletion stopped unexpectedly"
 msgstr "A exclusão parou sem aviso"
 
 msgid "Could not delete your voice"
-msgstr "Não deu para apagar a sua voz"
+msgstr "Não foi possível excluir sua voz"
 
 msgctxt "voice print"
 msgid "Delete"
-msgstr "Apagar"
+msgstr "Excluir"
 
 msgid "The microphone is using Light: no voice is recorded for Only my voice."
 msgstr "O microfone está usando Leve: não há voz gravada para Só a minha voz."
@@ -2761,8 +2716,8 @@ msgstr "[usuário]"
 msgid "[serial number removed]"
 msgstr "[número de série removido]"
 
-msgid "Devices: the sound server did not answer"
-msgstr "Dispositivos: o servidor de som não respondeu"
+msgid "Devices: the sound service did not answer"
+msgstr "Dispositivos: o serviço de som não respondeu"
 
 msgid "none"
 msgstr "nenhum"
@@ -2801,7 +2756,7 @@ msgid "Units: systemd did not say"
 msgstr "Unidades: o systemd não informou"
 
 msgid "Units: could not be read ({cause})"
-msgstr "Unidades: não deu para ler ({cause})"
+msgstr "Unidades: não foi possível ler ({cause})"
 
 msgid "BigSound plugin faults: none"
 msgstr "Falhas de plugin do BigSound: nenhuma"
@@ -2813,7 +2768,7 @@ msgid "This session's journal: no warning or error"
 msgstr "Journal desta sessão: nenhum aviso ou erro"
 
 msgid "This session's journal: could not be read ({cause})"
-msgstr "Journal desta sessão: não deu para ler ({cause})"
+msgstr "Journal desta sessão: não foi possível ler ({cause})"
 
 msgid "Analyze this and suggest solutions step by step. I am not technical: say what to click or type at each step."
 msgstr "Analise e sugira soluções passo a passo. Não sou técnico: diga o que clicar ou digitar em cada passo."
@@ -2837,7 +2792,7 @@ msgid "it did not answer in time"
 msgstr "ele não respondeu a tempo"
 
 msgid "The text could not be prepared."
-msgstr "Não deu para preparar o texto."
+msgstr "Não foi possível preparar o texto."
 
 msgid "Copy for an AI assistant"
 msgstr "Copiar para um assistente de IA"
@@ -2883,7 +2838,7 @@ msgid "Play the same sound on both sides"
 msgstr "Tocar o mesmo som nos dois lados"
 
 msgid "Opens Devices at that setting"
-msgstr "Abre Dispositivos nesse ajuste"
+msgstr "Abre Dispositivos nessa configuração"
 
 msgid "See the program in Programs"
 msgstr "Ver o programa em Programas"
@@ -2987,7 +2942,7 @@ msgid "Text of the support report"
 msgstr "Texto do relatório para o suporte"
 
 msgid "this session could not be read"
-msgstr "não deu para ler esta sessão"
+msgstr "não foi possível ler esta sessão"
 
 msgid "{count} rule"
 msgid_plural "{count} rules"
@@ -3019,7 +2974,7 @@ msgid "Head measurements"
 msgstr "Medições de cabeça"
 
 msgid "Sound server"
-msgstr "Servidor de som"
+msgstr "Serviço de som"
 
 msgid "Transforms"
 msgstr "Transformadas"
@@ -3099,10 +3054,32 @@ msgid "Keep talking"
 msgstr "Continue falando"
 
 msgid "The bar fills while you talk. Only your voice counts: the noise filter and the voice detector are on while the volume is set."
-msgstr "A barra enche enquanto você fala. Só a sua voz conta: o filtro de ruído e o detector de voz ficam ligados enquanto o volume é ajustado."
+msgstr "A barra enche enquanto você fala. Só sua voz conta: o filtro de ruído e o detector de voz ficam ligados enquanto o volume é ajustado."
 
 msgid "Voice heard"
 msgstr "Voz ouvida"
 
 msgid "Setting the volume…"
 msgstr "Ajustando o volume…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "Mudo"
+
+msgid "Volume of {name}, in percent"
+msgstr "Volume de {name}, em porcentagem"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "Acertar a sincronia, em milissegundos"
+
+msgid "degrees"
+msgstr "graus"
+
+msgid "What Light and High quality are"
+msgstr "O que é Leve e Alta qualidade"
+
+msgid "Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr "Leve usa o DeepFilterNet3 (cerca de 40 ms de atraso). Alta qualidade usa o DPDFNet-2 de 48 kHz (cerca de 60 ms; uns 5 vezes mais processador)."
+
+msgid "Only my voice removes it too"
+msgstr "Só a minha voz também tira o ruído"

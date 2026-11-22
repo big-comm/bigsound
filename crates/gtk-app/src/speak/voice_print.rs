@@ -68,7 +68,7 @@ pub(crate) fn named(button: &gtk::Button, name: &str) {
 }
 
 /// Choose VoxLock over `widget`, asking first whether it can be used: it
-/// is written when a voice is recorded, "Gravar a sua voz" opens when none
+/// is written when a voice is recorded, "Gravar sua voz" opens when none
 /// is, otherwise the person hears why not.
 pub(crate) fn choose(widget: &impl IsA<gtk::Widget>, choice: Choice) {
     let widget = widget.clone().upcast::<gtk::Widget>();
@@ -87,7 +87,7 @@ pub(crate) fn choose(widget: &impl IsA<gtk::Widget>, choice: Choice) {
     });
 }
 
-/// Open "Gravar a sua voz" over `widget` for `choice`; once a voice is
+/// Open "Gravar sua voz" over `widget` for `choice`; once a voice is
 /// saved, whether VoxLock can be chosen is asked again.
 pub(crate) fn record(widget: &impl IsA<gtk::Widget>, choice: Choice) {
     let told = choice.told.clone();

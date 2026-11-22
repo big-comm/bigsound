@@ -234,13 +234,16 @@ impl More {
                 tr("Even out loud and quiet speech"),
                 tr("Compressor"),
             ),
-            (COMPRESSOR_INTENSITY, tr("Compressor intensity")),
+            (
+                COMPRESSOR_INTENSITY,
+                tr("How much to even out (compressor)"),
+            ),
             &weak,
             &voice,
         );
         let deesser = Filter::new(
             (DEESSER, tr("Soften harsh S sounds"), tr("De-esser")),
-            (DEESSER_INTENSITY, tr("De-esser intensity")),
+            (DEESSER_INTENSITY, tr("How much to soften (de-esser)")),
             &weak,
             &voice,
         );

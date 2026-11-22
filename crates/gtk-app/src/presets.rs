@@ -64,9 +64,9 @@ pub fn tile_menu() -> gtk::Popover {
 pub fn main_menu() -> gtk::Popover {
     menu(&[
         &[
-            (tr("Save as preset…"), "win.save-preset"),
-            (tr("Import preset…"), "win.import-preset"),
-            (tr("Export preset…"), "win.export-preset"),
+            (tr("Save as profile…"), "win.save-preset"),
+            (tr("Import profile…"), "win.import-preset"),
+            (tr("Export profile…"), "win.export-preset"),
         ],
         &[
             (tr("What is happening?…"), "win.troubleshoot"),
@@ -81,9 +81,9 @@ pub fn main_menu() -> gtk::Popover {
 fn name_problem(state: &State, name: &str, except: &str) -> Option<String> {
     let name = name.trim();
     if name.is_empty() {
-        Some(tr("Give the preset a name"))
+        Some(tr("Give the profile a name"))
     } else if name != except && state.profiles.iter().any(|taken| taken == name) {
-        Some(tr("A preset with this name already exists"))
+        Some(tr("A profile with this name already exists"))
     } else {
         None
     }
@@ -97,7 +97,7 @@ fn name_field(name: &str) -> (gtk::Box, gtk::Entry, gtk::Label) {
         .max_length(64)
         .activates_default(true)
         .build();
-    entry.update_property(&[gtk::accessible::Property::Label(&tr("Preset name"))]);
+    entry.update_property(&[gtk::accessible::Property::Label(&tr("Profile name"))]);
     let problem = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
@@ -194,7 +194,7 @@ fn export_choices(names: &[String]) -> (gtk::Box, Vec<(Option<String>, gtk::Chec
 /// The first "My preset N" no profile takes.
 fn next_name(state: &State) -> String {
     (1..)
-        .map(|n| tr("My preset {number}").replace("{number}", &n.to_string()))
+        .map(|n| tr("My profile {number}").replace("{number}", &n.to_string()))
         .find(|name| !state.profiles.contains(name))
         .expect("a free number")
 }
@@ -297,9 +297,9 @@ impl Presets {
         let widget = opener.downgrade();
         self.ask_name(
             opener,
-            &tr("Save as preset"),
+            &tr("Save as profile"),
             Some(&tr(
-                "Keeps the optimization, the depth, the quick and advanced settings, the equalizer and the head model. Volumes and devices are left out.",
+                "Keeps the optimization, the depth, the quick and advanced settings, the equalizer and the depth simulation. Volumes and devices are left out.",
             )),
             &name,
             &tr("Save"),
@@ -318,13 +318,13 @@ impl Presets {
                             // The tile of the preset shows it chosen.
                             announce(
                                 &widget,
-                                &tr("Preset “{name}” saved and in use on {device}")
+                                &tr("Profile “{name}” saved and in use on {device}")
                                     .replace("{name}", &name)
                                     .replace("{device}", &device),
                             );
                         }
                         Err(error) => {
-                            show_error(&widget, &tr("Could not save the preset"), &cause(&error));
+                            show_error(&widget, &tr("Could not save the profile"), &cause(&error));
                         }
                     }
                 });
@@ -338,7 +338,7 @@ impl Presets {
         let previous = old.to_string();
         self.ask_name(
             opener,
-            &tr("Rename preset"),
+            &tr("Rename profile"),
             None,
             old,
             &tr("Rename"),
@@ -354,7 +354,7 @@ impl Presets {
                         .call(vec![Command::RenameProfile(previous, name)])
                         .await
                     {
-                        show_error(&widget, &tr("Could not rename the preset"), &cause(&error));
+                        show_error(&widget, &tr("Could not rename the profile"), &cause(&error));
                     }
                 });
             },
@@ -392,7 +392,7 @@ impl Presets {
             };
             glib::spawn_future_local(async move {
                 if let Err(error) = client.call(vec![Command::DeleteProfile(name)]).await {
-                    show_error(&window, &tr("Could not delete the preset"), &cause(&error));
+                    show_error(&window, &tr("Could not delete the profile"), &cause(&error));
                 }
             });
         });
@@ -401,7 +401,7 @@ impl Presets {
     /// A file dialog for preset files.
     fn file_dialog(title: &str) -> gtk::FileDialog {
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some(&tr("BigSound presets")));
+        filter.set_name(Some(&tr("BigSound profiles")));
         filter.add_pattern(PATTERN);
         crate::file_dialog(title, &filter)
     }
@@ -414,7 +414,7 @@ impl Presets {
         let presets = Rc::downgrade(self);
         let opener = opener.clone();
         glib::spawn_future_local(async move {
-            let dialog = Self::file_dialog(&tr("Import preset"));
+            let dialog = Self::file_dialog(&tr("Import profile"));
             let file = dialog.open_future(Some(&window)).await;
             opener.grab_focus();
             let (Ok(file), Some(presets)) = (file, presets.upgrade()) else {
@@ -442,11 +442,11 @@ impl Presets {
                     .expect("the window has the show-preset action"),
                 Err(error) if error.refused() => {
                     let body =
-                        tr("“{file}” is not a preset BigSound can use.").replace("{file}", &shown);
+                        tr("“{file}” is not a profile BigSound can use.").replace("{file}", &shown);
                     presets.refuse(&opener, &body, &cause(&error));
                 }
                 Err(error) => {
-                    show_error(&opener, &tr("Could not import the preset"), &cause(&error))
+                    show_error(&opener, &tr("Could not import the profile"), &cause(&error))
                 }
             }
         });
@@ -459,7 +459,7 @@ impl Presets {
         let again = opener.downgrade();
         refuse_file(
             opener,
-            &tr("Could not import the preset"),
+            &tr("Could not import the profile"),
             body,
             reason,
             move || {
@@ -477,7 +477,7 @@ impl Presets {
         if names.is_empty() {
             return self.export(None, opener);
         }
-        let alert = Alert::new(Some(opener), Some(&tr("Export preset")), None);
+        let alert = Alert::new(Some(opener), Some(&tr("Export profile")), None);
         let (field, choices) = export_choices(&names);
         let first = choices.first().map(|(_, check)| check.clone());
         alert.set_extra_child(Some(&field));
@@ -522,7 +522,7 @@ impl Presets {
         let opener = opener.clone();
         glib::spawn_future_local(async move {
             let shown = name.clone().unwrap_or_else(|| tr("Current settings"));
-            let dialog = Self::file_dialog(&tr("Export preset"));
+            let dialog = Self::file_dialog(&tr("Export profile"));
             dialog.set_initial_name(Some(&format!("{shown}{EXTENSION}")));
             let file = dialog.save_future(Some(&window)).await;
             opener.grab_focus();
@@ -532,7 +532,7 @@ impl Presets {
             let Some(path) = file.path() else {
                 let reason =
                     tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri());
-                return show_error(&opener, &tr("Could not export the preset"), &reason);
+                return show_error(&opener, &tr("Could not export the profile"), &reason);
             };
             // The settings in use take their name in the file from the window,
             // in the person's language; a preset keeps its own.
@@ -555,7 +555,7 @@ impl Presets {
                     );
                 }
                 Err(error) => {
-                    show_error(&opener, &tr("Could not export the preset"), &cause(&error));
+                    show_error(&opener, &tr("Could not export the profile"), &cause(&error));
                 }
             }
         });

@@ -103,7 +103,6 @@ mod running;
 mod scale;
 mod silence;
 mod speak;
-mod spectrum;
 mod targets;
 mod voice;
 mod volume_line;
@@ -167,7 +166,7 @@ fn cause(error: &client::Failure) -> String {
             "No sound card or Bluetooth device is in use: the system output is something else, so nothing changed.",
         ),
         client::Failure::State(Error::NotLoaded) => tr(
-            "WirePlumber is not running BigSound's configuration, so nothing changed. Restart WirePlumber to load it.",
+            "The sound service is not running BigSound's configuration, so nothing changed. Restart the sound service to load it.",
         ),
         client::Failure::State(Error::Newer { path, .. }) => tr(
             "{file} was saved by a newer BigSound, which this one does not change, so nothing changed.",
@@ -438,7 +437,7 @@ fn about_dialog() -> adw::AboutDialog {
         )],
     );
     about.add_credit_section(
-        Some(&tr("DSP techniques")),
+        Some(&tr("Sound processing techniques (DSP)")),
         &[
             "Aarts/Larsen — psychoacoustic bass synthesis (BigBass)",
             "Aphex / BBE — exciter topology (BigClarity)",
@@ -457,7 +456,7 @@ fn about_dialog() -> adw::AboutDialog {
             ),
             &credit(
                 "libmysofa",
-                &tr("SOFA files"),
+                &tr("Head measurements (SOFA)"),
                 "",
                 "https://github.com/hoene/libmysofa",
             ),
@@ -530,11 +529,11 @@ mod tests {
     #[test]
     fn cause_drops_the_error_name() {
         let refused = zbus::Error::FDO(Box::new(zbus::fdo::Error::InvalidArgs(
-            "not a BigSound preset: the file is not UTF-8 text".into(),
+            "not a BigSound profile: the file is not UTF-8 text".into(),
         )));
         assert_eq!(
             cause(&refused.into()),
-            "not a BigSound preset: the file is not UTF-8 text"
+            "not a BigSound profile: the file is not UTF-8 text"
         );
         let failed = zbus::Error::FDO(Box::new(zbus::fdo::Error::ZBus(zbus::Error::Failure(
             "no reply".into(),

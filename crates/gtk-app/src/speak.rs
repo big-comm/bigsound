@@ -1,9 +1,9 @@
 //! Falar, the page of the microphone in use: its card (the microphone with
 //! Trocar, its level and "Detalhes", its volume with mute, "Ajustar volume
 //! para minha voz" and "Ouvir minha voz"), the card that cleans the
-//! voice (the noise filter, Leve or Alta qualidade, its intensity, and echo
-//! removal), and the ways to Som da voz and Mais opções, which leads on to
-//! Microfones.
+//! voice (the noise filter, Leve or Alta qualidade, its intensity, Só a
+//! minha voz and echo removal), the card of Som da voz, and the way to Mais
+//! opções, which leads on to Microfones.
 //!
 //! The controls change the chain the microphone in use plays: its own when
 //! it has one, else every microphone's (see [`MicrophoneChain`]). Echo
@@ -23,14 +23,15 @@ use crate::report::Fix;
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, SPECTRUM_BANDS};
 use bigsound_core::metadata::{Capturing, Hosted};
-use bigsound_core::microphone_chains::{ChainView, Owner, SharedView, DENOISER, SWITCH};
+use bigsound_core::microphone_chains::{
+    ChainView, Owner, SharedView, DENOISER, MODEL, SWITCH, VOXLOCK,
+};
 use bigsound_core::state::State;
 use card::MicrophoneCard;
 use cleaning::Cleaning;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
-use libadwaita::prelude::*;
 use more::More;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -68,19 +69,28 @@ impl MicrophoneChain {
     }
 
     /// Turn its noise filter on or off, the app's filters on with it when
-    /// they are off.
+    /// they are off, and play `model` when one is given.
     pub(crate) fn write_noise(
         &self,
         client: &Weak<Client>,
         widget: &impl IsA<gtk::Widget>,
         on: bool,
+        model: Option<&str>,
     ) {
         if on && !self.filters_on {
             let every = Command::Chain(Owner::Every, vec![(SWITCH, switch_word(true))]);
             send(client, widget, every);
         }
-        let sets = vec![(DENOISER, switch_word(on))];
+        let mut sets = vec![(DENOISER, switch_word(on))];
+        if let Some(model) = model {
+            sets.push((MODEL, model.to_owned()));
+        }
         send(client, widget, Command::Chain(self.owner.clone(), sets));
+    }
+
+    /// Whether Só a minha voz plays: the noise filter on with VoxLock.
+    pub(crate) fn only_my_voice(&self) -> bool {
+        self.noise_on() && self.view.model == VOXLOCK
     }
 }
 
@@ -173,13 +183,11 @@ pub struct Speak {
     /// A failed plugin that keeps the filters out of the microphone in use,
     /// with Tentar de novo, as Ouvir's banner says it.
     banner: adw::Banner,
-    pub voice_page: adw::PreferencesPage,
     pub more_page: adw::PreferencesPage,
     card: Rc<MicrophoneCard>,
     cleaning: Rc<Cleaning>,
     voice: Rc<VoiceSound>,
     more: Rc<More>,
-    voice_row: adw::ActionRow,
     writer: Rc<Writer>,
     /// The chain and every microphone's settings shown last: the sliders
     /// move only when they change, so a reading during a drag, before the
@@ -203,7 +211,6 @@ impl Speak {
         let cleaning = Cleaning::new(&writer);
         let voice = VoiceSound::new(&writer);
         let more = More::new(&writer);
-        let voice_row = way_row("voice-sound", None, &tr("Voice sound"), "");
         let more_row = way_row(
             "speak-more",
             None,
@@ -218,7 +225,8 @@ impl Speak {
                 banner.upcast_ref(),
                 card.root.upcast_ref(),
                 cleaning.root.upcast_ref(),
-                way_list(&[&voice_row, &more_row]).upcast_ref(),
+                voice.root.upcast_ref(),
+                way_list(&[&more_row]).upcast_ref(),
             ],
         );
         let try_again = client.clone();
@@ -226,13 +234,11 @@ impl Speak {
         let speak = Rc::new(Speak {
             page,
             banner,
-            voice_page: voice.page.clone(),
             more_page: more.page.clone(),
             card,
             cleaning,
             voice,
             more,
-            voice_row,
             writer,
             shown: RefCell::default(),
             shown_in_use: RefCell::default(),
@@ -305,12 +311,6 @@ impl Speak {
         self.more
             .show(&state, (chain.as_ref(), fresh), device.as_deref());
         self.writer.updating.set(false);
-        self.voice_row.set_subtitle(
-            &chain
-                .as_ref()
-                .map(|chain| VoiceSound::said(&chain.view))
-                .unwrap_or_default(),
-        );
     }
 
     /// The banner while the plugin `fault` keeps the filters out of the

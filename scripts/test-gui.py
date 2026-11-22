@@ -114,17 +114,17 @@ def mixer_pages(run, view, shot):
     wait_for(lambda: all(abs(level - 1.2 ** 3) < 0.01 for level in route(tv, 'hdmi-output-0')['channelVolumes']), 'TV at 120%')
     wait_for(lambda: accessible('Proteção contra estouro', 'button')
              and accessible('Acima de 100%, o som pode distorcer.', 'label'), 'the note above 100%')
-    press('Silenciar TV ou monitor', 'toggle button')
+    press('Mudo de TV ou monitor', 'toggle button')
     wait_for(lambda: route(tv, 'hdmi-output-0')['mute'], 'TV muted')
-    press('Silenciar TV ou monitor', 'toggle button')
+    press('Mudo de TV ou monitor', 'toggle button')
     wait_for(lambda: not route(tv, 'hdmi-output-0')['mute'], 'TV unmuted')
     accessible('Volume de TV ou monitor', 'slider').get_value_iface().set_current_value(100)
-    # Mais ajustes: the volume of each side, first, the formats the receiver
+    # Mais configurações: the volume of each side, first, the formats the receiver
     # decodes and the extra delay. The strip keeps one button.
     each_side = 'Volume de cada lado de TV ou monitor'
-    assert accessible(each_side, 'switch') is None, 'each side shows before Mais ajustes'
-    press('Mais ajustes de TV ou monitor', 'toggle button')
-    wait_for(lambda: accessible(each_side, 'switch'), 'each side in Mais ajustes')
+    assert accessible(each_side, 'switch') is None, 'each side shows before Mais configurações'
+    press('Mais configurações de TV ou monitor', 'toggle button')
+    wait_for(lambda: accessible(each_side, 'switch'), 'each side in Mais configurações')
     assert accessible('Volume de cada lado', 'list item'), 'the section named by the channels'
     assert accessible(each_side, 'toggle button', showing=False) is None, 'a channels tool on the strip'
     # A check box has no accessible action either: the receiver's formats are
@@ -138,10 +138,10 @@ def mixer_pages(run, view, shot):
         press('Aumentar o atraso', 'button')
         wait_for(lambda delay=delay: route(tv, 'hdmi-output-0')['latencyOffsetNsec'] == delay, 'delay of 10 ms more')
     captures.append(shot('output-more'))
-    press('Mais ajustes de TV ou monitor', 'toggle button')
+    press('Mais configurações de TV ou monitor', 'toggle button')
 
     # Another program puts the receiver in 5.1; its link in Dispositivos
-    # opens Mais ajustes and the six channels, and each channel plays a tone.
+    # opens Mais configurações and the six channels, and each channel plays a tone.
     tv_card = card(tv)['id']
     run(['pw-cli', 'set-param', str(tv_card), 'Profile', '{ index: 2 }'])
     wait_for(lambda: any(o['type'].endswith('Node') and o['info']['props'].get('node.name') == HDMI_SURROUND
@@ -149,10 +149,10 @@ def mixer_pages(run, view, shot):
     view('cards-view')
     wait_for(lambda: accessible('Modo de TV ou monitor: Surround 5.1', 'combo box'), '5.1 mode shown')
     captures.append(shot('cards'))
-    press('Formatos do dispositivo e teste das caixas, em Saídas de som', 'button')
+    press('Formatos do aparelho e teste das caixas, em Saídas de som', 'button')
     wait_for(lambda: accessible('Volume de cada caixa de TV ou monitor', 'switch').get_state_set()
              .contains(Atspi.StateType.CHECKED), 'channels split')
-    assert pressed('Mais ajustes de TV ou monitor', 'toggle button')
+    assert pressed('Mais configurações de TV ou monitor', 'toggle button')
     press('Testar Traseiro esquerdo de TV ou monitor', 'button')
     wait_for(lambda: tone() == {('RL', HDMI_SURROUND)}, 'tone on the rear left only')
     captures.append(shot('output-test'))
@@ -206,7 +206,7 @@ def wheel_over_slider():
         wait_for(settled, 'the page at rest')
 
         # Back where the first volume was in view. GTK 4.24 reports a
-        # channel's slider in Mais ajustes about 100 px left of where it is
+        # channel's slider in Mais configurações about 100 px left of where it is
         # drawn, so the pointer goes to a device's volume.
         page.set_current_value(scrolled)
         wait_for(settled, 'the page at rest')
@@ -305,7 +305,7 @@ def settings_and_input(run, view, shot):
     outputs = wait_for(lambda: accessible('O som que toca, para gravação', 'label'), 'what the outputs play')
     scroll_to(outputs)
     click(outputs)
-    wait_for(lambda: accessible('Alto-falantes · sem os ajustes do BigSound', 'label'),
+    wait_for(lambda: accessible('Alto-falantes · sem as melhorias do BigSound', 'label'),
              'the speakers recorded without the adjustments')
     return [shot('input')]
 
@@ -337,11 +337,11 @@ def devices_tab_order():
         return found[0]
 
     assert [name for name in reached if name.startswith('Modo de ')] == reading, (reading, reached)
-    assert (place('Modo de Fone Bluetooth') < place('Codec de Fone Bluetooth')
+    assert (place('Modo de Fone Bluetooth') < place('Qualidade do som sem fio de Fone Bluetooth')
             < place('Ligar o microfone do fone sozinho')), reached
-    assert place('Modo de TV ou monitor') < place('Formatos do dispositivo e teste das caixas'), reached
+    assert place('Modo de TV ou monitor') < place('Formatos do aparelho e teste das caixas'), reached
     last = max(place('Modo de Áudio interno'), place('Ligar o microfone do fone sozinho'),
-               place('Formatos do dispositivo e teste das caixas'))
+               place('Formatos do aparelho e teste das caixas'))
     assert last < place('Conectar um fone Bluetooth…') < place('Todas as saídas em mono'), reached
 
 
@@ -376,7 +376,7 @@ def devices_page(gui):
     for name, model in [('Áudio interno', 'Realtek ALC257'), ('Fone Bluetooth', 'WH-1000XM4'),
                         ('TV ou monitor', 'AVR-X1700H · HDMI / DisplayPort')]:
         wait_for(lambda name=name, model=model: accessible(name, 'grouping').get_description() == model, name)
-    assert all(accessible(caption, 'label') for caption in ('Modo · Perfil da placa', 'Codec do Bluetooth'))
+    assert all(accessible(caption, 'label') for caption in ('Modo da placa de som', 'Qualidade do som sem fio (codec)'))
 
     headphones = 'WH-1000XM4'
     wait_for(lambda: profile(headphones) == 1 and accessible('Melhor som, sem microfone', 'label'),
@@ -445,7 +445,7 @@ def devices_page(gui):
 
 def devices_empty(gui, work):
     """No sound card left: "Nenhum conectado" in the sidebar and the card
-    "Nenhum dispositivo de som", with its Bluetooth button only where a
+    "Nenhum aparelho de som", with its Bluetooth button only where a
     launcher is installed. The second window finds none: the session's own
     is removed, and its system data directory is /usr/share without
     `applications`."""
@@ -460,7 +460,7 @@ def devices_empty(gui, work):
         Bluetooth, the window closed again."""
         app = session.start([str(session.target / 'bigsound-app')], 'app-empty', env)
         wait_for(lambda: gui.run(['gapplication', 'action', APP_ID, 'cards-view']) == ''
-                 and accessible('Nenhum dispositivo de som', 'label'), 'the empty card')
+                 and accessible('Nenhum aparelho de som', 'label'), 'the empty card')
         assert accessible('Dispositivos', 'list item').get_description() == 'Nenhum conectado'
         assert accessible('O computador não encontrou placa de som, caixa nem fone. '
                           'Conecte caixas, fones ou um fone Bluetooth.', 'label')
@@ -561,7 +561,7 @@ def programs_page(gui, work):
     wait_for(lambda: accessible(nothing, 'label'), 'the empty card')
     wait_for(lambda: subtitle() == 'Nada tocando', 'the programs row with nothing playing')
     assert accessible('Tocando', 'label') is None and accessible('Gravando', 'label') is None, 'a section with no program'
-    assert accessible('Volume de Avisos do computador', 'slider'), 'the alerts with nothing playing'
+    assert accessible('Volume de Notificações do computador', 'slider'), 'the alerts with nothing playing'
     captures = [shot('programs-empty')]
 
     # A player whose stream plays from its child, a game with no player and
@@ -597,15 +597,15 @@ def programs_page(gui, work):
     captures.append(shot('programs'))
 
     # A card's meter: silence at rest, a tone near full scale, and muted.
-    wait_for(lambda: level('Jogo') == 'Em silêncio' and level('Avisos do computador') == 'Em silêncio',
+    wait_for(lambda: level('Jogo') == 'Em silêncio' and level('Notificações do computador') == 'Em silêncio',
              'the meters of what plays nothing')
     tone = work / 'program-tone.wav'
     write_tone(tone)
     bell = start(['pw-cat', '--playback', '-P', '{ application.name = "Sino" }', str(tone)], 'bell')
     wait_for(lambda: level('Sino') in ('Alto demais', 'Quase alto demais'), 'the tone on its card\'s meter')
     wait_for(lambda: subtitle() == '3 tocando · 1 gravando', 'the programs row counts the third')
-    press('Silenciar Sino', 'toggle button')
-    wait_for(lambda: level('Sino') == 'No mudo', 'a muted program\'s meter')
+    press('Mudo de Sino', 'toggle button')
+    wait_for(lambda: level('Sino') == 'Mudo', 'a muted program\'s meter')
     bell.terminate()
     bell.wait(timeout=5)
     wait_for(lambda: accessible('Volume de Sino', 'slider') is None and subtitle() == '2 tocando · 1 gravando',
@@ -614,11 +614,11 @@ def programs_page(gui, work):
     # A program's volume and mute land on its stream.
     accessible('Volume de Jogo', 'slider').get_value_iface().set_current_value(50)
     wait_for(lambda: all(abs(each - 0.125) < 0.01 for each in levels('Jogo')), 'game at 50%')
-    press('Silenciar Jogo', 'toggle button')
+    press('Mudo de Jogo', 'toggle button')
     wait_for(lambda: node('Jogo', 'application.name')['info']['params']['Props'][0]['mute'], 'game muted')
-    press('Silenciar Jogo', 'toggle button')
-    # Avisos do computador: the level WirePlumber gives every notification.
-    accessible('Volume de Avisos do computador', 'slider').get_value_iface().set_current_value(40)
+    press('Mudo de Jogo', 'toggle button')
+    # Notificações do computador: the level WirePlumber gives every notification.
+    accessible('Volume de Notificações do computador', 'slider').get_value_iface().set_current_value(40)
     wait_for(lambda: (system_sounds() or {}).get('volumes') and all(
         abs(each - 0.064) < 0.01 for each in system_sounds()['volumes']), 'the alerts at 40%')
 
@@ -629,7 +629,7 @@ def programs_page(gui, work):
     wait_for(lambda: target('Jogo') == serial_of(tv()) and linked_to('Jogo', tv()), 'game on the TV')
     wait_for(lambda: accessible('Tocando em: TV ou monitor', 'label'), 'the card names the TV')
     captures.append(shot('programs-route'))
-    choose('Trocar onde Jogo toca', 'Sempre o dispositivo em uso (agora Alto-falantes)')
+    choose('Trocar onde Jogo toca', 'Sempre o aparelho em uso (agora Alto-falantes)')
     wait_for(lambda: target('Jogo') == '-1' and linked_to('Jogo', SINK), 'game following the device in use')
     wait_for(lambda: accessible('Tocando em: Alto-falantes', 'label'), 'the device in use named again')
 
@@ -650,7 +650,7 @@ def programs_page(gui, work):
     programs_tab_order(lambda: levels('radio'))
 
     # Where a recording records from, and how much it hears.
-    choose('Gravar de: Microfone interno', 'O que toca em Alto-falantes (sem os ajustes do BigSound)')
+    choose('Gravar de: Microfone interno', 'O que toca em Alto-falantes (sem as melhorias do BigSound)')
     wait_for(lambda: target('Gravador') == serial_of(SINK) and records_from('Gravador', SINK),
              'recording what the speakers play')
     wait_for(lambda: accessible('Gravando o que toca em Alto-falantes', 'label')
@@ -669,12 +669,13 @@ def programs_tab_order(radio_levels):
     """From where Jogo plays, Tab reaches every control under it in the
     order they show, and the arrows move the volume it stops on: Rádio's,
     read with `radio_levels`."""
-    order = ['Voz mais clara em Jogo', 'Volume de cada lado de Jogo', 'Silenciar Rádio', 'Volume de Rádio',
-             'Trocar onde Rádio toca', 'Pausar Rádio', 'Próxima faixa em Rádio', 'Voz mais clara em Rádio',
-             'Volume de cada lado de Rádio',
-             'Silenciar Avisos do computador', 'Volume de Avisos do computador',
-             'Abrir: Avisos do computador', 'Gravar de: Microfone interno', 'Silenciar gravação do Gravador',
-             'Volume de gravação do Gravador', 'Volume de cada lado de gravação do Gravador']
+    order = ['Voz mais clara em Jogo', 'Volume de cada lado de Jogo', 'Mudo de Rádio', 'Volume de Rádio',
+             'Volume de Rádio, em porcentagem', 'Trocar onde Rádio toca', 'Pausar Rádio', 'Próxima faixa em Rádio',
+             'Voz mais clara em Rádio', 'Volume de cada lado de Rádio',
+             'Mudo de Notificações do computador', 'Volume de Notificações do computador',
+             'Volume de Notificações do computador, em porcentagem', 'Abrir: Notificações do computador',
+             'Gravar de: Microfone interno', 'Mudo de gravação do Gravador', 'Volume de gravação do Gravador',
+             'Volume de gravação do Gravador, em porcentagem', 'Volume de cada lado de gravação do Gravador']
     reached = []
     with eis_input().Keyboard() as keys:
         press('Trocar onde Jogo toca', 'toggle button')
@@ -706,7 +707,7 @@ def media_player_controls(calls):
     press('Faixa anterior em Rádio', 'button')
     wait_for(lambda: accessible('Capa de Álbum de teste', 'image'), 'the local cover again')
     press('Pausar Rádio', 'button')
-    wait_for(lambda: accessible('Tocar Rádio', 'button'), 'the player paused')
+    wait_for(lambda: accessible('Reproduzir Rádio', 'button'), 'the player paused')
     wait_for(lambda: accessible('Rádio · Faixa de teste — Banda · Álbum de teste · Pausado', 'label'),
              'paused beside the name')
     assert calls.read_text(encoding='utf-8').split() == ['Next', 'Previous', 'PlayPause']
@@ -751,7 +752,7 @@ def voice_on_program(gui, work):
     # WirePlumber publishes it.
     gui.cli('sync')
     highlight, always = 'Voz mais clara em Jogo', 'Ligar sempre a voz mais clara no Jogo'
-    settings = 'Ajustes da voz mais clara dos programas'
+    settings = 'Configurações da voz mais clara dos programas'
     # The filter's settings show only while a program has its voice clearer.
     assert accessible(settings, 'grouping') is None, 'the filter settings with no voice clearer'
     wait_for(lambda: sensitive(highlight, 'toggle button'), 'Voz mais clara offered')
@@ -882,17 +883,17 @@ def microphone_chain(gui, work):
     key = wait_for(lambda: next(k for k in session.metadata().get('capturing') or {} if k.startswith(SOURCE)),
                    'the microphone told')
     view('microphones-view')
-    press('Mais ajustes de Microfone interno', 'toggle button')
+    press('Mais configurações de Microfone interno', 'toggle button')
     wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app')
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
     scroll_to(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
     click(topmost('Mais filtros', 'label'))
-    wait_for(lambda: accessible('Compressor', 'switch'), 'the compressor in the further filters')
+    wait_for(lambda: accessible('Igualar voz alta e baixa', 'switch'), 'the compressor in the further filters')
     captures = [shot('microphone-chain-follows')]
 
-    press('Compressor', 'switch')
-    wait_for(lambda: accessible('Ajustes próprios deste microfone', 'label'), 'its own settings')
+    press('Igualar voz alta e baixa', 'switch')
+    wait_for(lambda: accessible('Configurações próprias deste microfone', 'label'), 'its own settings')
     assert kept() == {key}, kept()
     wait_for(lambda: entry()['params']['bigloud:amount'] > 0, 'the compressor in its entry')
     # The de-esser's 50 % is -30 dBFS at 5.5:1 and its 100 % -40 dBFS at
@@ -900,7 +901,7 @@ def microphone_chain(gui, work):
     scroll_to(wait_for(lambda: topmost('Suavizar o chiado do S', 'switch', showing=False), 'the de-esser'))
     press('Suavizar o chiado do S', 'switch')
     wait_for(lambda: entry()['params']['deesser:ratio'] == 5.5, 'the de-esser in its entry')
-    deesser = wait_for(lambda: topmost('Intensidade do de-esser', 'slider'), 'the de-esser intensity')
+    deesser = wait_for(lambda: topmost('Quanto suavizar (de-esser)', 'slider'), 'the de-esser intensity')
     for percent in (70, 100):
         deesser.get_value_iface().set_current_value(percent)
     wait_for(lambda: (entry()['params']['deesser:threshold_db'], entry()['params']['deesser:ratio']) == (-40, 8),
@@ -925,9 +926,9 @@ def microphone_chain(gui, work):
         assert kept() == set() and entry() is None, (kept(), entry())
         reached = focused_controls(keys, 44)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
-    for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Compressor'),
-                    ('slider', 'Intensidade do compressor'), ('switch', 'Suavizar o chiado do S'),
-                    ('slider', 'Intensidade do de-esser'), ('switch', 'Equalizador')]:
+    for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Igualar voz alta e baixa'),
+                    ('slider', 'Quanto igualar (compressor)'), ('switch', 'Suavizar o chiado do S'),
+                    ('slider', 'Quanto suavizar (de-esser)'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
     assert any(name in ('Leve', 'Alta qualidade') for _, name in reached), reached
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
@@ -954,8 +955,8 @@ def microphone_calibration(gui, work):
               'microphone or meter changed during calibration', 'microphone audio stalled for 3 seconds')
     assert alone.stderr.strip().removeprefix('error: ') in causes, alone.stderr
     gui.view('microphones-view')
-    if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
-        press('Mais ajustes de Microfone interno', 'toggle button')
+    if not pressed('Mais configurações de Microfone interno', 'toggle button'):
+        press('Mais configurações de Microfone interno', 'toggle button')
     wait_for(lambda: accessible('Ainda não ajustado: faça uma medição para este microfone', 'label'),
              'the microphone not adjusted yet')
     scroll_to(wait_for(lambda: accessible('Ajustar o volume de Microfone interno', 'button'), 'Ajustar volume'))
@@ -981,7 +982,7 @@ def microphone_calibration(gui, work):
     press('Começar', 'button')
     wait_for(lambda: accessible('Seu microfone está ajustado', 'label'), 'the microphone adjusted', seconds=40)
     captures.append(shot('calibration-adjusted'))
-    press('Concluir', 'button')
+    press('Pronto', 'button')
     wait_for(lambda: accessible('Ajustado para sua voz', 'label'), 'the ⌄ reading the pass')
     return captures
 
@@ -1016,7 +1017,7 @@ def follow_my_voice(gui, work):
     press('Seguir minha voz', 'switch')
     wait_for(lambda: kept() == (None, None), 'the range dropped')
     wait_for(lambda: accessible('Automático, 80–150%', 'label') is None, 'the strip with its volume again')
-    press('Mais ajustes de Microfone interno', 'toggle button')
+    press('Mais configurações de Microfone interno', 'toggle button')
     return captures
 
 
@@ -1037,8 +1038,8 @@ def listen_back(gui):
         return set(names.values()) & every, links
 
     gui.view('microphones-view')
-    if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
-        press('Mais ajustes de Microfone interno', 'toggle button')
+    if not pressed('Mais configurações de Microfone interno', 'toggle button'):
+        press('Mais configurações de Microfone interno', 'toggle button')
     scroll_to(wait_for(lambda: accessible('Ouvir Microfone interno', 'switch', showing=False), 'Ouvir o microfone'))
     press('Ouvir Microfone interno', 'switch')
     wait_for(lambda: graph()[0] == every, 'the listen-back nodes')
@@ -1133,12 +1134,12 @@ def speak_tab_order():
         wait_for(lambda: accessible('Falar por', 'label'), 'the list of microphones')
         keys.press('Escape')
         wait_for(lambda: accessible('Falar por', 'label') is None, 'the list closed')
-        reached = [name for _, name in focused_controls(keys, 13)]
+        reached = [name for _, name in focused_controls(keys, 18)]
     print(f'ok - Tab reached on Falar: {reached}', flush=True)
-    order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Silenciar Microfone interno',
-             'Volume de Microfone interno', 'Ajustar volume para minha voz', 'Ouvir Microfone interno',
-             'Tirar ruído de fundo', 'O que é Leve, Alta qualidade e Só a minha voz', 'Intensidade do filtro de ruído',
-             'Remover eco', 'Som da voz', 'Mais opções']
+    order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Mudo de Microfone interno',
+             'Volume de Microfone interno', 'Volume de Microfone interno, em porcentagem',
+             'Ajustar volume para minha voz', 'Ouvir Microfone interno', 'Tirar ruído de fundo',
+             'O que é Leve e Alta qualidade', 'Intensidade do filtro de ruído', 'Remover eco', 'Mais opções']
     assert [name for name in reached if name in order] == order, reached
     assert any(name in ('Leve', 'Alta qualidade') for name in reached), reached
 
@@ -1153,10 +1154,10 @@ def speak_page(gui, work):
     settings.json, its `show` and the shared capture entry of
     bigsound-devices, read as in microphone_chain); Ajustar volume para
     minha voz opens the calibration and Ouvir minha voz plays the
-    microphone back. Som da voz sets the equalizer as the microphone app
-    does, and Mais opções reaches the compressor and the filters' master
-    switch. Every control is named and Tab reaches each. Returns the
-    captures."""
+    microphone back. Som da voz, a card of Falar, sets the equalizer as the
+    microphone app does, and Mais opções reaches the compressor and the
+    filters' master switch. Every control is named and Tab reaches each.
+    Returns the captures."""
     session, run, view, shot = gui.session, gui.run, gui.view, gui.shot
     settings = work / 'config/biglinux-microphone/settings.json'
     microphone_app = str(session.target / 'biglinux-microphone-cli')
@@ -1196,10 +1197,10 @@ def speak_page(gui, work):
     meter = accessible('Nível do som de Microfone interno', 'level bar')
     assert meter.get_description() == 'Microfone sem uso agora', meter.get_description()
     assert accessible('Analisador do som do microfone', 'image') is None, 'Detalhes starts closed'
-    wait_for(lambda: accessible('Natural: sua voz como ela é', 'label'), 'Som da voz says the sound')
+    wait_for(lambda: accessible('Sua voz como ela é', 'label', showing=False), 'Som da voz says the sound')
     captures = [shot('speak')]
     speak_tab_order()
-    press('O que é Leve, Alta qualidade e Só a minha voz', 'toggle button')
+    press('O que é Leve e Alta qualidade', 'toggle button')
     wait_for(lambda: accessible('Qual escolher?', 'label'), 'the ? in plain words')
     assert accessible('Detalhes técnicos', 'label', showing=False) is None, 'the models named in their own line'
     captures.append(shot('speak-help'))
@@ -1221,7 +1222,7 @@ def speak_page(gui, work):
     press('Mostrar os detalhes do analisador: dB, régua e frequências', 'toggle button')
     wait_for(lambda: accessible('Analisador do som do microfone', 'image'), 'Detalhes opens the analyzer')
     captures.append(shot('speak-details'))
-    press('Esconder os detalhes do analisador', 'toggle button')
+    press('Ocultar os detalhes do analisador', 'toggle button')
     wait_for(lambda: accessible('Analisador do som do microfone', 'image') is None, 'Detalhes closes it')
     press('Trocar o microfone', 'toggle button')
     press('Ajustar cada microfone…', 'button')
@@ -1278,8 +1279,7 @@ def speak_page(gui, work):
     wait_for(lambda: not listening_back(run), 'the listen-back stopped')
 
     # Som da voz.
-    open_row('Som da voz')
-    wait_for(lambda: accessible('Sua voz como ela é', 'label'), 'Som da voz')
+    scroll_to(wait_for(lambda: accessible('Natural', 'radio button', showing=False), 'Som da voz'))
     press('Podcast', 'radio button')
     wait_for(lambda: (saved('equalizer', 'preset'), saved('equalizer', 'enabled')) == ('podcast', True),
              'Podcast in the settings')
@@ -1287,6 +1287,7 @@ def speak_page(gui, work):
     wait_for(lambda: every()['params']['eq7:Gain'] == 10, 'the podcast curve in the shared entry')
     press('Personalizado', 'radio button')
     wait_for(lambda: accessible('Equalizador, 1 kHz', 'slider'), 'the bands in Personalizado')
+    scroll_to(accessible('Natural', 'radio button'))
     captures.append(shot('speak-voice-sound'))
     press('Natural', 'radio button')
     wait_for(lambda: (saved('equalizer', 'preset'), saved('equalizer', 'enabled')) == ('flat', False),
@@ -1333,19 +1334,19 @@ def falar_again(gui):
 
 
 def only_my_voice(gui, work):
-    """Só a minha voz, the third noise choice on Falar, with VoxLock's words
-    from the stand-in (see VOXLOCK_STAND_IN). Not installed and not real
-    time leave it insensitive with the reason. Chosen without a voice, it
-    opens Gravar a sua voz: Fale um pouco mais alto while too quiet, Ouvindo
+    """Só a minha voz, the switch on Falar under Tirar ruído de fundo, with
+    VoxLock's words from the stand-in (see VOXLOCK_STAND_IN). Not installed
+    and not real time leave it insensitive with the reason. Turned on
+    without a voice, it opens Gravar sua voz: Fale um pouco mais alto while too quiet, Ouvindo
     sua voz… after, and Cancelar ends the command (oracle: its own record of
     the end, and /proc) and closes the dialog. Again, it records the voice;
-    Usar asks the command line for `set model voxlock` (oracle: the
-    stand-in's record of it), and Falar shows what VoxLock keeps without
-    Intensidade. A voice too short fails with Tentar de novo. A `fallback`
+    Usar asks the command line for the noise filter on VoxLock (oracle: the
+    stand-in's record of it), and Falar shows Só a minha voz on, Tirar ruído
+    de fundo off and Intensidade waiting. A voice too short fails with Tentar de novo. A `fallback`
     in the microphone's capture entry, which processing.lua passes on, says
-    the microphone uses Leve and offers Gravar a sua voz. Apagar minha voz
-    asks first: Cancelar keeps the voice, Apagar forgets it and Leve is
-    chosen again (oracle: the microphone app's `show`). Returns the
+    the microphone uses Leve and offers Gravar sua voz. Excluir minha voz
+    asks first: Cancelar keeps the voice, Excluir forgets it and Leve plays
+    again (oracle: the microphone app's `show`). Returns the
     captures."""
     session, run, shot = gui.session, gui.run, gui.shot
     standing_file, chosen = work / 'voice-print.json', work / 'voxlock-chosen'
@@ -1366,26 +1367,29 @@ def only_my_voice(gui, work):
         return path.read_text(encoding='utf-8') if path.exists() else None
 
     def offered():
-        return sensitive('Só a minha voz', 'radio button')
+        return sensitive('Só a minha voz', 'switch')
+
+    def on(name):
+        return accessible(name, 'switch').get_state_set().contains(Atspi.StateType.CHECKED)
 
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
     key = wait_for(lambda: next(k for k in session.metadata().get('capturing') or {} if k.startswith(SOURCE)),
                    'the microphone told')
     speak_view(gui)
     wait_for(offered, 'Só a minha voz offered')
-    assert accessible('Só a minha voz', 'radio button').get_description() != '', 'its tooltip read as its description'
+    assert accessible('Só a minha voz', 'switch').get_description() != '', 'what it does read as its description'
 
     unavailable = [({'installed': False, 'realtime': None}, 'Não instalado', 'speak-voice-missing'),
                    ({'realtime': False}, 'Este computador não consegue usar isto sem atrasar o som',
                     'speak-voice-slow')]
     gui.view('microphones-view')
-    if not pressed('Mais ajustes de Microfone interno', 'toggle button'):
-        press('Mais ajustes de Microfone interno', 'toggle button')
+    if not pressed('Mais configurações de Microfone interno', 'toggle button'):
+        press('Mais configurações de Microfone interno', 'toggle button')
     scroll_to(wait_for(lambda: accessible('Qualidade', 'label', showing=False), 'the quality of the ⌄'))
     assert {node.get_name() for node in accessibles(None, 'radio button')} >= {'Leve', 'Alta qualidade',
                                                                                 'Só a minha voz'}
     captures = [shot('microphone-quality')]
-    press('Mais ajustes de Microfone interno', 'toggle button')
+    press('Mais configurações de Microfone interno', 'toggle button')
     speak_view(gui)
     for changes, reason, name in unavailable:
         standing(**changes)
@@ -1401,7 +1405,7 @@ def only_my_voice(gui, work):
     # Recording, too quiet, then hearing a voice, cancelled.
     flag('quiet', True)
     flag('hold', True)
-    press('Só a minha voz', 'radio button')
+    press('Só a minha voz', 'switch')
     wait_for(lambda: accessible('Fale um pouco mais alto', 'status bar'), 'too quiet said')
     assert accessible('Voz gravada', 'progress bar'), 'the voice held as a progress bar'
     captures.append(shot('voice-record-quiet'))
@@ -1411,30 +1415,31 @@ def only_my_voice(gui, work):
              'the voice held filling the bar')
     captures.append(shot('voice-record-listening'))
     press('Cancelar', 'button')
-    wait_for(lambda: accessible('Gravar a sua voz', 'label') is None, 'the cancelled recording closed')
+    wait_for(lambda: accessible('Gravar sua voz', 'label') is None, 'the cancelled recording closed')
     wait_for(lambda: ended() == 'cancelled' and not recording_runs(), 'the command cancelled and gone')
     assert not chosen.exists() and not json.loads(standing_file.read_text())['voice']
     assert accessible('Leve', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED), 'Leve kept'
+    switches = (on('Só a minha voz'), on('Tirar ruído de fundo'))
+    assert switches == (False, True), ('the switches as they were', switches)
 
     # Recorded, then used.
     flag('hold', False)
-    press('Só a minha voz', 'radio button')
+    press('Só a minha voz', 'switch')
     wait_for(lambda: accessible('Sua voz foi gravada', 'label'), 'the voice recorded')
     # A dialog animates to the height of its new page.
     time.sleep(1)
     captures.append(shot('voice-recorded'))
     press('Usar Só a minha voz', 'button')
     wait_for(lambda: chosen.exists(), 'Usar asked for VoxLock')
-    keeps = 'Mantém só a sua voz: outras vozes perto de você e a TV são removidas.'
-    wait_for(lambda: accessible(keeps, 'label'), 'what VoxLock keeps said')
-    assert accessible('Intensidade do filtro de ruído', 'slider') is None, 'no intensity for VoxLock'
-    wait_for(lambda: accessible('Só a minha voz', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
-             'Só a minha voz chosen')
+    again = 'Gravar sua voz de novo'
+    wait_for(lambda: on('Só a minha voz') and accessible(again, 'button'), 'Só a minha voz on')
+    wait_for(lambda: not on('Tirar ruído de fundo'), 'Tirar ruído de fundo off in its place')
+    assert not sensitive('Intensidade do filtro de ruído', 'slider'), 'no intensity for VoxLock'
     captures.append(shot('speak-voice-on'))
 
     # Too short, then again.
     flag('short', True)
-    press('Gravar a sua voz de novo', 'button')
+    press(again, 'button')
     wait_for(lambda: accessible('Sua voz não foi gravada', 'label'), 'the voice too short')
     assert ended() == 'voice-too-short'
     time.sleep(1)
@@ -1460,26 +1465,41 @@ def only_my_voice(gui, work):
     wait_for(lambda: told() == 'voxlock-voice-missing', 'processing.lua passing the fallback on')
     said = 'O microfone está usando Leve: não há voz gravada para Só a minha voz.'
     wait_for(lambda: accessible(said, 'label'), 'the fallback said')
-    assert accessible('Gravar a sua voz', 'button'), 'the action that fixes it'
-    assert accessible(keeps, 'label') is None, 'no claim that VoxLock runs'
+    assert accessible('Gravar sua voz', 'button'), 'the action that fixes it'
+    assert accessible(again, 'button') is None, 'no claim that VoxLock runs'
     captures.append(shot('speak-voice-fallback'))
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'capture', json.dumps(rendered))
-    wait_for(lambda: told() is None and accessible(keeps, 'label'), 'the fallback gone')
+    wait_for(lambda: told() is None and accessible(again, 'button'), 'the fallback gone')
 
-    # Apagar minha voz, cancelled, then confirmed.
-    press('Apagar a gravação da sua voz', 'button')
-    wait_for(lambda: accessible('Apagar a sua voz?', 'label'), 'the confirmation')
+    # Off, the noise filter stops on Leve; Tirar ruído de fundo plays Leve,
+    # and Só a minha voz, with its voice recorded, takes its place at once.
+    def shown():
+        chain = json.loads(run([microphone_app, 'show']))['chain']
+        return chain['denoiser'], chain['model']
+
+    press('Só a minha voz', 'switch')
+    wait_for(lambda: not chosen.exists() and shown() == (False, 'dfn3'), 'the noise filter off on Leve')
+    wait_for(lambda: not on('Só a minha voz') and not on('Tirar ruído de fundo'), 'both switches off')
+    press('Tirar ruído de fundo', 'switch')
+    wait_for(lambda: shown() == (True, 'dfn3') and on('Tirar ruído de fundo'), 'Leve on')
+    press('Só a minha voz', 'switch')
+    wait_for(lambda: chosen.exists() and on('Só a minha voz') and not on('Tirar ruído de fundo'),
+             'Só a minha voz in place of Leve')
+
+    # Excluir minha voz, cancelled, then confirmed.
+    press('Excluir a gravação da sua voz', 'button')
+    wait_for(lambda: accessible('Excluir sua voz?', 'label'), 'the confirmation')
     captures.append(shot('voice-delete'))
-    answer_alert('Apagar a sua voz?', 'Cancelar')
-    wait_for(lambda: accessible('Apagar a sua voz?', 'label') is None, 'the confirmation closed')
+    answer_alert('Excluir sua voz?', 'Cancelar')
+    wait_for(lambda: accessible('Excluir sua voz?', 'label') is None, 'the confirmation closed')
     assert chosen.exists() and json.loads(standing_file.read_text())['voice'], 'Cancelar keeps the voice'
-    press('Apagar a gravação da sua voz', 'button')
-    answer_alert('Apagar a sua voz?', 'Apagar')
+    press('Excluir a gravação da sua voz', 'button')
+    answer_alert('Excluir sua voz?', 'Excluir')
     wait_for(lambda: not chosen.exists() and not json.loads(standing_file.read_text())['voice'], 'the voice forgotten')
-    wait_for(lambda: accessible('Leve', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED),
-             'Leve chosen again')
+    wait_for(lambda: on('Tirar ruído de fundo') and not on('Só a minha voz'), 'Leve plays again')
+    assert accessible('Leve', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED)
     assert json.loads(run([microphone_app, 'show']))['chain']['model'] == 'dfn3'
-    wait_for(lambda: accessible('Intensidade do filtro de ruído', 'slider'), 'the intensity back')
+    wait_for(lambda: sensitive('Intensidade do filtro de ruído', 'slider'), 'the intensity back')
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
     print('ok - Só a minha voz: unavailable, recorded, cancelled, used, too short, fallback and deleted', flush=True)
     return captures
@@ -1592,7 +1612,7 @@ def level_words(gui):
 
 
 def device_format(run, view):
-    """Mais ajustes of the speakers, which the programs play on, reads the
+    """Mais configurações of the speakers, which the programs play on, reads the
     format the private session runs them at, as pw-dump has it."""
     def shown():
         node = next(o for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Node')
@@ -1611,14 +1631,14 @@ def device_format(run, view):
         return text if accessible(f'Formato em uso em Alto-falantes: {text}', 'label') else None
 
     view('output-view')
-    press('Mais ajustes de Alto-falantes', 'toggle button')
+    press('Mais configurações de Alto-falantes', 'toggle button')
     expected = wait_for(matched, "the speakers' format")
     assert expected != 'nenhum, nada tocando', 'the speakers play, so they run at a format'
-    press('Mais ajustes de Alto-falantes', 'toggle button')
+    press('Mais configurações de Alto-falantes', 'toggle button')
 
 
 def headphone_correction(gui, work):
-    """Corrigir meu fone in Mais ajustes of the speakers, the output in use:
+    """Corrigir meu fone in Mais configurações of the speakers, the output in use:
     a correction imported for them shows what it applies, its switch keeps
     it without playing it, and its button removes it, each in the files."""
     def kept():
@@ -1627,10 +1647,10 @@ def headphone_correction(gui, work):
         return entry.get('corrections', {}).get('headphone')
 
     gui.view('output-view')
-    press('Mais ajustes de Alto-falantes', 'toggle button')
+    press('Mais configurações de Alto-falantes', 'toggle button')
     invitation = 'Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
     wait_for(lambda: accessible('Corrigir meu fone', 'label') and accessible(invitation, 'label'),
-             'Corrigir meu fone in Mais ajustes')
+             'Corrigir meu fone in Mais configurações')
     assert accessible('Importar uma correção de fone para Alto-falantes', 'button')
     apo = work / 'Test Phones ParametricEQ.txt'
     apo.write_text('Preamp: -6 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6 dB Q 0.7\n'
@@ -1643,7 +1663,7 @@ def headphone_correction(gui, work):
              and accessible('Correção para Test Phones guardada, desligada', 'label'), 'the correction turned off')
     press('Remover a correção de fone de Alto-falantes', 'button')
     wait_for(lambda: kept() is None and accessible(invitation, 'label'), 'the correction removed')
-    press('Mais ajustes de Alto-falantes', 'toggle button')
+    press('Mais configurações de Alto-falantes', 'toggle button')
     return captures
 
 
@@ -1675,12 +1695,12 @@ def hearing_test(gui, work):
 
     played = entry()['params']['hrtf_l:Gain 1']
     gui.view('output-view')
-    press('Mais ajustes de Alto-falantes', 'toggle button')
-    wait_for(lambda: accessible('Ajustar à minha audição', 'label'), 'Ajustar à minha audição in Mais ajustes')
+    press('Mais configurações de Alto-falantes', 'toggle button')
+    wait_for(lambda: accessible('Ajustar à minha audição', 'label'), 'Ajustar à minha audição in Mais configurações')
     press('Testar minha audição com Alto-falantes', 'button')
     wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog')
     assert accessible('Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones '
-                      'e não mede a sua audição.', 'label')
+                      'e não mede sua audição.', 'label')
     captures = [gui.shot('hearing-test-intro')]
     press('Começar o teste', 'button')
     wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0 and entry()['params']['bigloud:amount'] == 0,
@@ -1714,7 +1734,7 @@ def hearing_test(gui, work):
     wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == played, 'the chain as the files hold it')
     press('Remover o ajuste à audição de Alto-falantes', 'button')
     wait_for(lambda: kept() is None, 'the hearing correction removed')
-    press('Mais ajustes de Alto-falantes', 'toggle button')
+    press('Mais configurações de Alto-falantes', 'toggle button')
     return captures
 
 
@@ -1762,7 +1782,8 @@ def play_together(gui, work):
     wait_for(lambda: accessible('Ouvir', 'list item').get_description() == '2 lugares', 'the sidebar says 2 places')
     captures.append(gui.shot('listen-several'))
     accessible('Acertar a sincronia', 'slider').get_value_iface().set_current_value(40)
-    wait_for(lambda: kept().get('sync_ms') == 40 and accessible('+40 ms', 'label'), 'the sync kept')
+    sync = accessible('Acertar a sincronia, em milissegundos', 'text')
+    wait_for(lambda: kept().get('sync_ms') == 40 and Atspi.Text.get_text(sync, 0, -1) == '+40 ms', 'the sync kept')
     press('Trocar onde o som toca', 'toggle button')
     press('Voltar a um lugar só', 'button')
     wait_for(lambda: not kept().get('outputs') and accessible('Tocando em 2 lugares', 'label') is None
@@ -1911,8 +1932,11 @@ if os.path.exists(standing_file):
         keep(standing)
         if os.path.exists(chosen):
             os.remove(chosen)
-    if args[:2] == ['set', 'model'] and len(args) == 3:
-        if args[2] == 'voxlock':
+    # `set` takes word and value pairs; Só a minha voz sets the model with the
+    # noise filter on.
+    sets = dict(zip(args[1::2], args[2::2])) if args[:1] == ['set'] and len(args) % 2 else {}
+    if 'model' in sets:
+        if sets['model'] == 'voxlock':
             open(chosen, 'w').write('every')
             sys.exit(0)
         if os.path.exists(chosen):
@@ -2007,7 +2031,8 @@ def home_failure(gui):
     wait_for(lambda: 'fault.big_loud' not in session.metadata('bigsound-devices'), 'the mark removed')
     wait_for(lambda: loaded_graph(gui) == chain and 'fault' not in session.metadata()['listening'],
              'the chain back in the speakers')
-    wait_for(lambda: accessible('Tudo certo com o som', 'label'), 'all good after Tentar de novo')
+    wait_for(lambda: accessible('Início', 'list item').get_description() == 'Tudo certo', 'all good after Tentar de novo')
+    assert accessible('As melhorias do som pararam', 'label') is None, 'the sentence gone'
     return capture
 
 
@@ -2051,12 +2076,12 @@ def output_level(gui, work):
         press(details, 'toggle button')
         wait_for(lambda: accessible('Analisador do som que toca', 'image'), 'the analyzer')
         captures.append(gui.shot('listen-details'))
-        press('Esconder os detalhes do analisador', 'toggle button')
+        press('Ocultar os detalhes do analisador', 'toggle button')
         run(['pactl', 'set-sink-volume', SINK, '30%'])
         wait_for(lambda: said({'Bom nível'}), 'a good level at 30 %')
         captures.append(gui.shot('listen-playing'))
         run(['pactl', 'set-sink-mute', SINK, '1'])
-        wait_for(lambda: said({'No mudo'}), 'the meters at rest while muted')
+        wait_for(lambda: said({'Mudo'}), 'the meters at rest while muted')
     finally:
         run(['pactl', 'set-sink-mute', SINK, '0'])
         run(['pactl', 'set-sink-volume', SINK, before])
@@ -2073,26 +2098,46 @@ def home_tab_order():
         wait_for(lambda: accessible('Tocar em', 'label'), 'the list of outputs')
         keys.press('Escape')
         wait_for(lambda: accessible('Tocar em', 'label') is None, 'the list closed')
-        reached = [name for _, name in focused_controls(keys, 12)]
+        reached = [name for _, name in focused_controls(keys, 14)]
     print(f'ok - Tab reached on Início: {reached}', flush=True)
-    order = ['Silenciar Alto-falantes', 'Volume de Alto-falantes', 'Melhorar o som', 'Testar o som',
-             'Trocar o microfone', 'Silenciar Microfone interno', 'Volume de Microfone interno',
-             'Tirar ruído de fundo', 'Ouvir Microfone interno', 'Algo errado com o som?']
+    order = ['Mudo de Alto-falantes', 'Volume de Alto-falantes', 'Volume de Alto-falantes, em porcentagem',
+             'Melhorar o som', 'Testar o som', 'Trocar o microfone', 'Mudo de Microfone interno',
+             'Volume de Microfone interno', 'Volume de Microfone interno, em porcentagem', 'Tirar ruído de fundo',
+             'Ouvir Microfone interno', 'Algo errado com o som?']
     assert [name for name in reached if name in order] == order, reached
 
 
+def type_volume(name, percent):
+    """Type `percent` in the volume number of `name` from the keyboard: Tab
+    from Trocar reaches the number past mute and the slider, Enter edits it,
+    Enter applies it."""
+    number = wait_for(lambda: accessible(f'Volume de {name}, em porcentagem', 'text'), 'the volume number')
+    with eis_input().Keyboard() as keys:
+        press('Trocar onde o som toca', 'toggle button')
+        wait_for(lambda: accessible('Tocar em', 'label'), 'the list of outputs')
+        keys.press('Escape')
+        wait_for(lambda: accessible('Tocar em', 'label') is None, 'the list closed')
+        for _ in range(3):
+            keys.press('Tab')
+        assert number.get_state_set().contains(Atspi.StateType.FOCUSED), 'Tab reaches the number'
+        keys.press('Return')
+        assert number.get_editable_text_iface().set_text_contents(str(percent))
+        keys.press('Return')
+
+
 def home_page(gui, work):
-    """Início, the page the window opens on: the state sentence, the cards
-    naming the devices in use (oracle: pactl's defaults), Trocar changing
-    the output, a failed plugin and a muted output said with their fixes,
-    Melhorar o som changing processing (oracle: the files), Algo errado
-    opening the report on what sounds wrong, every control named and Tab
-    reaching each. Returns the captures."""
+    """Início, the page the window opens on: no sentence while all is good,
+    the cards naming the devices in use (oracle: pactl's defaults), Trocar
+    changing the output, the volume typed in its number (oracle: pactl), a
+    failed plugin and a muted output said with their fixes and the number
+    saying Mudo, Melhorar o som changing processing (oracle: the files),
+    Algo errado opening the report on what sounds wrong, every control named
+    and Tab reaching each. Returns the captures."""
     run, shot = gui.run, gui.shot
-    wait_for(lambda: accessible('Tudo certo com o som', 'label'), 'the window opens on Início')
+    wait_for(lambda: accessible('Início', 'list item').get_description() == 'Tudo certo', 'the window opens on Início')
     assert accessible('Tocando em:', 'label') is None, 'Ouvir out of sight'
-    wait_for(lambda: accessible('Início', 'list item').get_description() == 'Tudo certo', 'Início in the sidebar')
-    wait_for(lambda: accessible('Pronto para tocar em Alto-falantes', 'label'), 'where the sound plays')
+    assert accessible('Tudo certo com o som', 'label') is None, 'no sentence while all is good'
+    wait_for(lambda: accessible('Volume de Alto-falantes, em porcentagem', 'text'), 'where the sound plays')
     # The cards name the devices in use, as the graph does.
     assert run(['pactl', 'get-default-sink']) == SINK and run(['pactl', 'get-default-source']) == SOURCE
     for name in ('Alto-falantes', 'Realtek ALC257', 'Microfone interno'):
@@ -2106,10 +2151,14 @@ def home_page(gui, work):
     press('Trocar onde o som toca', 'toggle button')
     press('TV ou monitor', 'radio menu item')
     wait_for(lambda: run(['pactl', 'get-default-sink']) == HDMI, 'Trocar made the TV the output')
-    wait_for(lambda: accessible('Pronto para tocar em TV ou monitor', 'label'), 'the card follows')
+    wait_for(lambda: accessible('Volume de TV ou monitor, em porcentagem', 'text'), 'the card follows')
     press('Trocar onde o som toca', 'toggle button')
     press('Alto-falantes', 'radio menu item')
     wait_for(lambda: run(['pactl', 'get-default-sink']) == SINK, 'the speakers again')
+    volume = run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip()
+    type_volume('Alto-falantes', 35)
+    wait_for(lambda: run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip() == '35%', 'the typed volume')
+    run(['pactl', 'set-sink-volume', SINK, volume])
     captures.append(home_failure(gui))
 
     # Melhorar o som is processing on and off.
@@ -2123,11 +2172,15 @@ def home_page(gui, work):
     run(['pactl', 'set-sink-mute', SINK, '1'])
     wait_for(lambda: accessible('Sem som: Alto-falantes está no mudo', 'label'), 'the muted output said')
     assert accessible('Início', 'list item').get_description() == 'Sem som: no mudo'
-    assert accessible('Nível do som de Alto-falantes', 'level bar').get_description() == 'No mudo'
+    assert accessible('Nível do som de Alto-falantes', 'level bar').get_description() == 'Mudo'
+    number = accessible('Volume de Alto-falantes, em porcentagem', 'text')
+    wait_for(lambda: Atspi.Text.get_text(number, 0, -1) == 'Mudo', 'the number says Mudo')
     captures.append(shot('home-muted'))
-    press('Tirar Alto-falantes do mudo', 'button')
-    wait_for(lambda: run(['pactl', 'get-sink-mute', SINK]).endswith('no'), 'Tirar do mudo unmuted them')
-    wait_for(lambda: accessible('Tudo certo com o som', 'label'), 'all good again')
+    press('Ativar o som de Alto-falantes', 'button')
+    wait_for(lambda: run(['pactl', 'get-sink-mute', SINK]).endswith('no'), 'Ativar o som unmuted them')
+    wait_for(lambda: accessible('Início', 'list item').get_description() == 'Tudo certo', 'all good again')
+    wait_for(lambda: accessible('Sem som: Alto-falantes está no mudo', 'label') is None, 'the sentence gone')
+    assert Atspi.Text.get_text(number, 0, -1).endswith('%'), 'the number back to the volume'
 
     # Testar o som plays the tone and asks.
     press('Testar o som', 'button')
@@ -2200,22 +2253,19 @@ def open_row(name):
 def listen_card(gui):
     """Ouvir's first card: the output in use (oracle: pactl's default)
     with its model and the meter at rest, and Detalhes, closed, opening the
-    spectrum and the analyzer and closing them again."""
+    analyzer and closing it again."""
     assert gui.run(['pactl', 'get-default-sink']) == SINK
     for name in ('Tocando em:', 'Alto-falantes', 'Realtek ALC257'):
         assert accessible(name, 'label'), name
     meter = accessible('Nível do som de Alto-falantes', 'level bar')
     assert meter.get_description() == 'Nada tocando', meter.get_description()
-    spectrum, analyzer = 'Espectro do som que toca', 'Analisador do som que toca'
-    assert accessible(spectrum, 'image') is None and accessible(analyzer, 'image') is None, \
-        'Detalhes starts closed'
-    opened = 'Esconder os detalhes do analisador'
+    analyzer = 'Analisador do som que toca'
+    assert accessible(analyzer, 'image') is None, 'Detalhes starts closed'
+    opened = 'Ocultar os detalhes do analisador'
     press('Mostrar os detalhes do analisador: dB, régua e frequências', 'toggle button')
-    wait_for(lambda: accessible(spectrum, 'image') and accessible(analyzer, 'image')
-             and pressed(opened, 'toggle button'), 'Detalhes opens them')
+    wait_for(lambda: accessible(analyzer, 'image') and pressed(opened, 'toggle button'), 'Detalhes opens it')
     press(opened, 'toggle button')
-    wait_for(lambda: accessible(spectrum, 'image') is None and accessible(analyzer, 'image') is None,
-             'Detalhes closes them')
+    wait_for(lambda: accessible(analyzer, 'image') is None, 'Detalhes closes it')
     assert accessible('Melhorar o som', 'switch') and accessible('Tipo de som', 'button')
 
 
@@ -2227,10 +2277,10 @@ def listen_tab_order():
         wait_for(lambda: accessible('Tocar em', 'label'), 'the list of outputs')
         keys.press('Escape')
         wait_for(lambda: accessible('Tocar em', 'label') is None, 'the list closed')
-        reached = [name for _, name in focused_controls(keys, 10)]
+        reached = [name for _, name in focused_controls(keys, 11)]
     print(f'ok - Tab reached on Ouvir: {reached}', flush=True)
-    order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Silenciar Alto-falantes',
-             'Volume de Alto-falantes', 'Testar o som', 'Melhorar o som', 'Tipo de som', 'Intensa',
+    order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Mudo de Alto-falantes',
+             'Volume de Alto-falantes', 'Volume de Alto-falantes, em porcentagem', 'Testar o som', 'Melhorar o som', 'Tipo de som', 'Intensa',
              'Ajustar ao meu gosto']
     assert [name for name in reached if name in order] == order, reached
 
@@ -2238,7 +2288,7 @@ def listen_tab_order():
 def listen_pages(gui):
     """Ouvir, which holds what Qualidade do som and Saída held: the
     sidebar's rows, the first card, Tipo de som, Ajustar ao meu gosto with
-    its way to each output, Ajustes avançados with its head models,
+    its way to each output, Configurações avançadas with its head models,
     Equalizador and a chosen profile; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
     view('listen-view')
@@ -2262,10 +2312,10 @@ def listen_pages(gui):
     captures.append(shot('listen-kind'))
     view('listen-view')
     open_row('Ajustar ao meu gosto')
-    wait_for(lambda: accessible('Ajustes rápidos', 'label'), 'Ajustar ao meu gosto')
+    wait_for(lambda: accessible('Configurações rápidas', 'label'), 'Ajustar ao meu gosto')
     # Volume uniforme says what it does; "compressor" only in its tooltip.
-    assert accessible('Deixa falas baixas e cenas altas num volume parecido', 'label', showing=False)
-    for row in ('Equalizador', 'Ajustes avançados'):
+    assert accessible('Deixa falas baixas e cenas barulhentas num volume parecido', 'label', showing=False)
+    for row in ('Equalizador', 'Configurações avançadas'):
         assert accessible(row, 'list item'), row
     captures.append(shot('listen-taste'))
     open_row('Saídas de som')
@@ -2275,8 +2325,8 @@ def listen_pages(gui):
     wait_for(lambda: accessible('Valem para Alto-falantes · Realtek ALC257. Os grupos seguem a ordem em que o som '
                                 'passa por eles.', 'label'), 'the device named as Ouvir names it')
     captures.append(shot('advanced'))
-    # Modelo de cabeça shows the model the device plays.
-    assert accessible('Modelo de cabeça (HRTF)', 'combo box')
+    # Simulação de profundidade shows the model the device plays.
+    assert accessible('Simulação de profundidade (HRTF)', 'combo box')
     cli('head-model', 'KEMAR')
     wait_for(lambda: accessible('KEMAR', 'label'), 'KEMAR shown')
     cli('head-model', 'Neumann KU100')
@@ -2316,12 +2366,12 @@ def choose_in_dialog(title, file):
 
 
 def open_sofa_dialog():
-    """Choose Carregar arquivo SOFA… in Modelo de cabeça, which opens the
+    """Choose Carregar medições da sua cabeça (SOFA)… in Simulação de profundidade, which opens the
     file dialog instead of being chosen."""
-    combo = wait_for(lambda: accessible('Modelo de cabeça (HRTF)', 'combo box'), 'Modelo de cabeça')
+    combo = wait_for(lambda: accessible('Simulação de profundidade (HRTF)', 'combo box'), 'Simulação de profundidade')
     scroll_to(combo)
     click(combo)
-    click(wait_for(lambda: next(accessibles('Carregar arquivo SOFA…', 'list item')), 'Carregar arquivo SOFA…'))
+    click(wait_for(lambda: next(accessibles('Carregar medições da sua cabeça (SOFA)…', 'list item')), 'Carregar medições da sua cabeça (SOFA)…'))
 
 
 def sofa_in_window(gui, work):
@@ -2345,15 +2395,15 @@ def sofa_in_window(gui, work):
     store = work / 'data/bigsound/hrtf'
     view('advanced-view')
     open_sofa_dialog()
-    choose_in_dialog('Carregar arquivo SOFA', 'danificado.sofa')
-    wait_for(lambda: accessible('“danificado.sofa” não é um arquivo SOFA de medições de cabeça que o BigSound '
+    choose_in_dialog('Carregar medições da sua cabeça (SOFA)', 'danificado.sofa')
+    wait_for(lambda: accessible('“danificado.sofa” não é um arquivo de medições da cabeça (SOFA) que o BigSound '
                                 'consiga usar.', 'label'), 'the damaged file refused')
-    assert accessible('Não deu para carregar o arquivo SOFA', 'label'), 'the alert\'s title'
+    assert accessible('Não foi possível carregar as medições da cabeça', 'label'), 'the alert\'s title'
     captures = [gui.shot('sofa-refused')]
     assert not store.exists() or not any(store.iterdir()), sorted(store.iterdir())
     press('Escolher outro', 'button')
-    choose_in_dialog('Carregar arquivo SOFA', 'minha-cabeca.sofa')
-    building = 'Montando o modelo de cabeça a partir de “minha-cabeca.sofa”…'
+    choose_in_dialog('Carregar medições da sua cabeça (SOFA)', 'minha-cabeca.sofa')
+    building = 'Preparando a simulação de profundidade a partir de “minha-cabeca.sofa”…'
     wait_for(lambda: accessible(building, 'label'), 'the row says it is building')
     # The window answers while the builder works: the row is read again.
     started = time.monotonic()
@@ -2377,17 +2427,17 @@ def som_original(gui):
     cli, view, shot = gui.cli, gui.view, gui.shot
     view('listen-view')
     cli('profile', 'apply', 'original')
-    original = 'Sem ajustes neste dispositivo, por sua escolha.'
+    original = 'Sem melhorias neste aparelho, por sua escolha.'
     wait_for(lambda: accessible(original, 'label')
              and accessible('Melhorar o som', 'switch').get_description() == original, 'Melhorar o som says it')
     assert not sensitive('Som envolvente', 'grouping'), 'Som envolvente waits'
     press('Tipo de som', 'button')
-    waits = 'Este dispositivo toca o som original.'
+    waits = 'Este aparelho toca o som original.'
     wait_for(lambda: accessible(waits, 'label'), 'why the settings wait')
     # The tile is chosen, with the words of a device that is not Bluetooth.
     tile = next(node for role in ('list item', 'grid cell', 'table cell')
-                for node in accessibles('Som original (sem ajustes)', role, showing=False))
-    assert tile.get_description() == 'O BigSound não mexe no som deste dispositivo; sem atraso', tile.get_description()
+                for node in accessibles('Som original (sem melhorias)', role, showing=False))
+    assert tile.get_description() == 'O BigSound não mexe no som deste aparelho; sem atraso', tile.get_description()
     assert tile.get_state_set().contains(Atspi.StateType.SELECTED), 'the tile chosen'
     captures = [shot('listen-original')]
     view('listen-view')
@@ -2395,9 +2445,9 @@ def som_original(gui):
     wait_for(lambda: accessible(waits, 'label'), 'why the sliders wait')
     for name in ('Grave', 'Clareza', 'Volume uniforme'):
         assert not sensitive(name, 'slider'), name
-    assert not sensitive('Ajustes avançados', 'list item'), 'Ajustes avançados'
+    assert not sensitive('Configurações avançadas', 'list item'), 'Configurações avançadas'
     # A preset keeps the adjustments, and Som original has none.
-    assert not menu_offers('Salvar como preset…'), 'Salvar como preset… under Som original'
+    assert not menu_offers('Salvar como perfil…'), 'Salvar como perfil… under Som original'
     view('output-view')
     wait_for(lambda: accessible('Em uso · Som original', 'label'), 'the Saídas de som tag')
     view('listen-view')
@@ -2407,7 +2457,7 @@ def som_original(gui):
     open_row('Ajustar ao meu gosto')
     wait_for(lambda: sensitive('Grave', 'slider') and accessible(waits, 'label') is None,
              'the sliders back with BigSound')
-    assert menu_offers('Salvar como preset…'), 'Salvar como preset… back with BigSound'
+    assert menu_offers('Salvar como perfil…'), 'Salvar como perfil… back with BigSound'
     return captures
 
 
@@ -2424,7 +2474,7 @@ def menu_offers(item):
 
 def no_sound_causes(gui):
     """The speakers muted and at 0 % from outside: Ouvir's first card says
-    why there is no sound with its action, Tirar do mudo unmutes them, and
+    why there is no sound with its action, Ativar o som unmutes them, and
     Mostrar o volume gives the focus to their volume."""
     run, view, shot = gui.run, gui.view, gui.shot
 
@@ -2435,12 +2485,12 @@ def no_sound_causes(gui):
     run(['pactl', 'set-sink-mute', SINK, '1'])
     wait_for(lambda: accessible('Sem som: Alto-falantes está no mudo', 'label'), 'the speakers muted, said')
     assert accessible('Ouvir', 'list item').get_description() == 'Alto-falantes · sem som'
-    assert accessible('Nível do som de Alto-falantes', 'level bar').get_description() == 'No mudo'
+    assert accessible('Nível do som de Alto-falantes', 'level bar').get_description() == 'Mudo'
     assert accessible('Testar o som', 'button'), 'the sound test on the card'
     captures = [shot('listen-muted')]
-    press('Tirar Alto-falantes do mudo', 'button')
+    press('Ativar o som de Alto-falantes', 'button')
     wait_for(lambda: not muted() and accessible('Sem som: Alto-falantes está no mudo', 'label') is None,
-             'Tirar do mudo unmuted the speakers')
+             'Ativar o som unmuted the speakers')
     before = run(['pactl', 'get-sink-volume', SINK]).split('/')[1].strip()
     run(['pactl', 'set-sink-volume', SINK, '0%'])
     # The number and its unit stay on one line.
@@ -2458,7 +2508,7 @@ def sound_test(gui):
     """Testar o som on the speakers in Saídas de som: a tone stream plays on them,
     then "Você ouviu o som?". Sim puts the test back at rest; Não, with
     nothing in the graph to explain it, says what the computer does, and
-    Tentar outro dispositivo opens Trocar on Ouvir."""
+    Tentar outro aparelho opens Trocar on Ouvir."""
     run, view, shot = gui.run, gui.view, gui.shot
 
     def tone():
@@ -2485,7 +2535,7 @@ def sound_test(gui):
                                    and node.get_name().endswith(honest)), None), 'the honest reply')
     assert reply
     captures = [shot('output-test-sound')]
-    press('Tentar outro dispositivo', 'button')
+    press('Tentar outro aparelho', 'button')
     wait_for(lambda: accessible('TV ou monitor', 'radio menu item'), 'Trocar open on Ouvir, to try another output')
     press('Trocar onde o som toca', 'toggle button')
     wait_for(lambda: accessible('TV ou monitor', 'radio menu item') is None, 'Trocar closed')
@@ -2504,14 +2554,14 @@ def recording_question(gui):
     wait_for(lambda: usb in run(['pactl', 'list', 'short', 'sinks']), 'the USB output')
     run(['pactl', 'set-default-sink', usb])
     view('listen-view')
-    question = 'Você usa este dispositivo para gravar ou transmitir?'
+    question = 'Você usa este aparelho para gravar ou transmitir?'
     wait_for(lambda: accessible(question, 'label'), 'the recording question')
     captures = [shot('listen-recording')]
     press('Usar som original em Microfone USB', 'button')
     wait_for(lambda: 'profile: original' in cli('status') and accessible(question, 'label') is None,
              'the answer plays Som original')
     wait_for(lambda: accessible('Melhorar o som', 'switch').get_description()
-             == 'Sem ajustes neste dispositivo, por sua escolha.', 'Melhorar o som says Som original')
+             == 'Sem melhorias neste aparelho, por sua escolha.', 'Melhorar o som says Som original')
     cli('device', 'unset', usb)
     run(['pactl', 'set-default-sink', SINK])
     node = next(o['id'] for o in json.loads(run(['pw-dump'])) if o['type'].endswith('Node')
@@ -2547,7 +2597,7 @@ def scroll_to(node):
 
 def depth_controls(gui):
     """Som envolvente on the first page; Quantidade, Abertura and Altura in
-    Ajustes avançados: each writes its control, an angle reloads the
+    Configurações avançadas: each writes its control, an angle reloads the
     device's graph at that angle, the three wait for Natural or Intensa,
     and Voltar ao padrão brings all three back; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
@@ -2577,11 +2627,11 @@ def depth_controls(gui):
     view('advanced-view')
     slider('Quantidade de profundidade').get_value_iface().set_current_value(75)
     wait_for(lambda: control('bighrtf:amount') == .75, 'Quantidade written')
-    scroll_to(accessible('Modelo de cabeça (HRTF)', 'combo box'))
+    scroll_to(accessible('Simulação de profundidade (HRTF)', 'combo box'))
     captures = [shot('depth-amount')]
     view('listen-view')
     open_row('Ajustar ao meu gosto')
-    wait_for(lambda: accessible('Você mudou estes ajustes.', 'label'), 'Você mudou estes ajustes.')
+    wait_for(lambda: accessible('Você mudou estas configurações.', 'label'), 'Você mudou estas configurações.')
     view('listen-view')
     # Suave plays no HRTF: Quantidade and the angles wait for a voicing.
     cli('set', 'depth', '1')
@@ -2602,7 +2652,7 @@ def depth_controls(gui):
     stop('Altura', ELEVATIONS, -15)
     wait_for(lambda: control('bighrtf:elevation') == -15 and loaded_graph(gui) == 'Neumann KU100@60,-15',
              'the graph at 60° and −15°')
-    scroll_to(accessible('Modelo de cabeça (HRTF)', 'combo box'))
+    scroll_to(accessible('Simulação de profundidade (HRTF)', 'combo box'))
     captures.append(shot('advanced-angles'))
     view('listen-view')
     open_row('Ajustar ao meu gosto')
@@ -2612,7 +2662,7 @@ def depth_controls(gui):
     assert restore.get_action_iface().do_action(0), 'Voltar ao padrão'
     wait_for(lambda: [control(name) for name in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation')]
              == [.5, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Voltar ao padrão')
-    wait_for(lambda: accessible('Você mudou estes ajustes.', 'label') is None, 'the profile as it is')
+    wait_for(lambda: accessible('Você mudou estas configurações.', 'label') is None, 'the profile as it is')
     return captures
 
 
@@ -2675,11 +2725,11 @@ def drag_bass(gui, work):
 
 
 def preset_journey(gui, work):
-    """A preset of the settings in use, saved and played, renamed, then
+    """A profile of the settings in use, saved and played, renamed, then
     deleted. Returns the capture of the page with it playing."""
     cli = gui.cli
-    press('Salvar como preset…', 'button')
-    set_text('Nome do preset', 'Meu teste')
+    press('Salvar como perfil…', 'button')
+    set_text('Nome do perfil', 'Meu teste')
     press('Salvar', 'button')
     wait_for(lambda: 'Meu teste' in files(work)['presets']
              and files(work)['speakers'].get('profile') == 'Meu teste'
@@ -2690,7 +2740,7 @@ def preset_journey(gui, work):
     press('Tipo de som', 'button')
     press('Opções de Meu teste', 'toggle button')
     press('Renomear…', 'button')
-    set_text('Nome do preset', 'Meu som')
+    set_text('Nome do perfil', 'Meu som')
     press('Renomear', 'button')
     wait_for(lambda: list(files(work)['presets']) == ['Meu som']
              and files(work)['speakers'].get('profile') == 'Meu som', 'the preset renamed')
@@ -2774,7 +2824,7 @@ def plugin_faults(gui):
     chain = wait_for(lambda: loaded_graph(gui), 'the speakers\' chain')
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'fault.big_loud', '1')
     wait_for(lambda: session.metadata().get('listening', {}).get('fault') == 'big_loud', 'the chain kept out')
-    said = ('Proteção contra estouro falhou, então o dispositivo em uso toca sem o processamento do BigSound '
+    said = ('Proteção contra estouro parou de funcionar, então o aparelho em uso toca sem as melhorias do BigSound '
             'até você tentar de novo.')
     wait_for(lambda: accessible(said, 'label'), 'the banner names the module')
     wait_for(lambda: accessible('Melhorar o som', 'switch').get_description() == 'Parado',
@@ -2796,7 +2846,7 @@ def plugin_faults(gui):
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', f'fault.{noise_filter}', '1')
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
     wait_for(lambda: microphone() == {'graph': 'original', 'fault': noise_filter}, 'the microphone kept unfiltered')
-    said = 'Filtro de ruído falhou, então o microfone grava sem os filtros até você tentar de novo.'
+    said = 'Filtro de ruído parou de funcionar, então o microfone grava sem os filtros até você tentar de novo.'
     wait_for(lambda: accessible(said, 'label'), 'the banner names the microphone\'s module')
     time.sleep(1)
     captures.append(shot('fault-microphone'))
@@ -2823,7 +2873,7 @@ def fault_after_try_again(gui):
     folder = session.runtime / 'bigsound/faults'
     folder.mkdir(parents=True, exist_ok=True)
     notifier = session.start([str(session.target / 'bigsound'), 'notify-faults'], 'notify-faults')
-    said = ('Proteção contra estouro falhou, então o dispositivo em uso toca sem o processamento do BigSound '
+    said = ('Proteção contra estouro parou de funcionar, então o aparelho em uso toca sem as melhorias do BigSound '
             'até você tentar de novo.')
     try:
         for failure in (1, 2):

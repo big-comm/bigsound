@@ -87,12 +87,12 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Leve, Alta qualidade or Só a minha voz, as Falar offers them, under
-/// their title and without the experimental tag: the ⌄'s indent leaves no
-/// room for more in a narrow window.
+/// Leve, Alta qualidade or Só a minha voz under their title, without the
+/// experimental tag: the ⌄'s indent leaves no room for more in a narrow
+/// window.
 fn quality_row() -> (adw::PreferencesRow, adw::ToggleGroup) {
     let title = tr("Quality");
-    let quality = crate::programs::microphone_quality_group(&title, false);
+    let quality = crate::programs::microphone_quality_group(&title);
     quality.set_halign(gtk::Align::Start);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -154,8 +154,8 @@ fn sliders(chain: &Weak<Chain>) -> (Vec<Rc<Slider>>, Vec<Rc<Slider>>) {
     };
     let amounts = vec![
         slider(INTENSITY, "Intensity"),
-        slider(COMPRESSOR_INTENSITY, "Compressor intensity"),
-        slider(DEESSER_INTENSITY, "De-esser intensity"),
+        slider(COMPRESSOR_INTENSITY, "How much to even out (compressor)"),
+        slider(DEESSER_INTENSITY, "How much to soften (de-esser)"),
     ];
     let bands = band_sliders(|| {
         let chain = chain.clone();
@@ -211,7 +211,7 @@ fn more_filters(
 ) -> adw::ExpanderRow {
     let more = adw::ExpanderRow::builder()
         .title(tr("More filters"))
-        .subtitle(tr("Compressor, de-esser and equalizer"))
+        .subtitle(tr("Even out speech, soften harsh S sounds and equalizer"))
         .build();
     named(&more);
     let switch = |toggle: &Toggle, title: &str, subtitle: &str| {
@@ -219,8 +219,8 @@ fn more_filters(
     };
     more.add_row(&switch(
         &toggles[1],
+        "Even out loud and quiet speech",
         "Compressor",
-        "Evens out loud and quiet speech",
     ));
     more.add_row(&amount_row(&amounts[1]));
     more.add_row(&switch(&toggles[2], "Soften harsh S sounds", "De-esser"));
@@ -231,7 +231,7 @@ fn more_filters(
         "Raises or lowers each band of the voice",
     ));
     let band_rows = adw::ExpanderRow::builder()
-        .title(tr("Equalizer bands"))
+        .title(tr("Adjust equalizer"))
         .build();
     named(&band_rows);
     for band in bands {
@@ -467,7 +467,7 @@ impl Chain {
 }
 
 /// A band's center as its slider names it: "31 Hz", "1 kHz".
-fn band_name(hz: u32) -> String {
+pub(crate) fn band_name(hz: u32) -> String {
     if hz >= 1000 {
         format!("{} kHz", hz / 1000)
     } else {
@@ -513,7 +513,7 @@ mod tests {
         );
         assert!(
             live_note(&told("original", Some("dpdfnet_native_48hr"), false))
-                .is_some_and(|note| note.starts_with("Noise filter failed"))
+                .is_some_and(|note| note.starts_with("Noise filter stopped working"))
         );
     }
 

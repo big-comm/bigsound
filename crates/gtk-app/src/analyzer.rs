@@ -7,7 +7,6 @@
 //! a peak held falls as readings come.
 use crate::controls::{decimal, text, Unit};
 use crate::meter::{fraction, Reading, Shown, Zone, FLOOR_DB};
-use crate::spectrum::settle;
 use crate::tr;
 use bigsound_audio::{SPECTRUM_BANDS, SPECTRUM_FLOOR_DB, SPECTRUM_HIGH_HZ, SPECTRUM_LOW_HZ};
 use gtk::gsk;
@@ -47,6 +46,21 @@ fn frequency_text(hz: f32) -> String {
 /// Where `hz` falls along the bars, 0 to 1.
 fn frequency_fraction(hz: f32) -> f32 {
     (hz / SPECTRUM_LOW_HZ).ln() / (SPECTRUM_HIGH_HZ / SPECTRUM_LOW_HZ).ln()
+}
+
+/// How far a band falls at each reading, in dB: about 25 a second.
+const FALL_DB: f32 = 2.5;
+
+/// Band levels as shown: each rises to a new reading at once and falls
+/// [`FALL_DB`] at a time; whether anything changed.
+fn settle(shown: &mut [f32; SPECTRUM_BANDS], bands: &[f32; SPECTRUM_BANDS]) -> bool {
+    let mut changed = false;
+    for (shown, band) in shown.iter_mut().zip(bands) {
+        let next = band.max(*shown - FALL_DB);
+        changed |= (next - *shown).abs() > f32::EPSILON;
+        *shown = next;
+    }
+    changed
 }
 
 /// A band level in dBFS as the linear peak [`Reading`] takes.
@@ -501,6 +515,26 @@ mod tests {
         let (low, high) = spectrum_band_hz(15);
         let at = frequency_fraction((low * high).sqrt());
         assert!((at - 15.5 / 30.0).abs() < 1e-3, "band 15 centered at {at}");
+    }
+
+    #[test]
+    fn bars_rise_then_fall() {
+        let mut shown = [-60.0; SPECTRUM_BANDS];
+        let mut loud = [-60.0; SPECTRUM_BANDS];
+        loud[3] = -20.0;
+        assert!(settle(&mut shown, &loud));
+        assert_eq!(shown[3], -20.0);
+        let quiet = [-60.0; SPECTRUM_BANDS];
+        assert!(settle(&mut shown, &quiet));
+        assert_eq!(shown[3], -20.0 - FALL_DB);
+        for _ in 0..40 {
+            settle(&mut shown, &quiet);
+        }
+        assert_eq!(shown, quiet);
+        assert!(
+            !settle(&mut shown, &quiet),
+            "a steady reading draws nothing"
+        );
     }
 
     #[test]

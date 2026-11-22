@@ -3,9 +3,10 @@
 //! the impulse responses the device's graph loads, so a change reloads the
 //! graph and the sound pauses for about a second. The slider applies its
 //! angle once let go, or once keys or a screen reader stop moving it, and
-//! shows it loading while BigSound takes the new angle.
+//! shows it loading while BigSound takes the new angle. An angle typed in
+//! its number goes to the nearest stop.
 use crate::client::{Client, Command};
-use crate::controls::{number, slider_row, Unit};
+use crate::controls::{number, number_label, slider_row, typed_number, Unit};
 use crate::{mixer, tr};
 use big_bass::control::hrtf;
 use bigsound_core::state::State;
@@ -50,7 +51,11 @@ pub struct Angle {
     /// The angles the slider stops at, ascending; its value is an index.
     grid: &'static [f64],
     scale: gtk::Scale,
-    value: gtk::Label,
+    /// The angle in degrees, which the number types; the slider follows it
+    /// to the nearest stop.
+    degrees: gtk::Adjustment,
+    value: gtk::EditableLabel,
+    title: String,
     spinner: adw::Spinner,
     /// The angle the files hold.
     applied: Cell<f64>,
@@ -77,11 +82,18 @@ impl Angle {
             gtk::accessible::Property::Label(title),
             gtk::accessible::Property::Description(subtitle),
         ]);
-        let value = gtk::Label::builder()
-            .width_chars(4)
-            .xalign(1.0)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
+        let (first, last) = (
+            grid.first().copied().unwrap_or_default(),
+            grid.last().copied().unwrap_or_default(),
+        );
+        let degrees = gtk::Adjustment::new(first, first, last, 1.0, 10.0, 0.0);
+        let value = number_label();
+        value.set_valign(gtk::Align::Center);
+        let hint = gtk::Revealer::builder().halign(gtk::Align::End).build();
+        typed_number((first, last), 1.0, Unit::Plain, &value, &hint, &degrees);
+        // Room for the degree sign.
+        value.set_width_chars(value.width_chars() + 1);
+        value.set_max_width_chars(value.width_chars());
         let loading = tr("Loading the sound at the new angle");
         let spinner = adw::Spinner::builder()
             .visible(false)
@@ -93,13 +105,15 @@ impl Angle {
         let end = gtk::Box::builder().spacing(6).build();
         end.append(&spinner);
         end.append(&value);
-        let row = slider_row(title, subtitle, &end, &scale, None);
+        let row = slider_row(title, subtitle, &end, &scale, Some(&hint));
         let angle = Rc::new(Angle {
             row,
             param,
             grid,
             scale,
+            degrees,
             value,
+            title: title.to_owned(),
             spinner,
             applied: Cell::new(f64::NAN),
             writing: Cell::new(false),
@@ -122,6 +136,19 @@ impl Angle {
             // A drag applies once let go.
             if !angle.updating.get() && !mixer::held(scale) {
                 angle.wait_to_apply();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.degrees.connect_value_changed(move |degrees| {
+            if let Some(angle) = weak.upgrade() {
+                angle.move_to(degrees.value());
+            }
+        });
+        // Runs after the typed number has set the angle and written its text.
+        let weak = Rc::downgrade(self);
+        self.value.connect_editing_notify(move |value| {
+            if let Some(angle) = weak.upgrade().filter(|_| !value.is_editing()) {
+                angle.describe();
             }
         });
         let weak = Rc::downgrade(self);
@@ -153,11 +180,31 @@ impl Angle {
         }
     }
 
+    /// Move the slider to the stop nearest `angle`, which then applies as
+    /// a key's move does.
+    fn move_to(&self, angle: f64) {
+        let nearest = hrtf::snap(self.grid, angle);
+        if let Some(index) = self.grid.iter().position(|stop| *stop == nearest) {
+            self.scale.set_value(index as f64);
+        }
+    }
+
     fn describe(&self) {
-        let shown = degrees(self.angle());
-        self.value.set_text(&shown);
+        let angle = self.angle();
+        self.degrees.set_value(angle);
+        let shown = degrees(angle);
         self.scale
             .update_property(&[gtk::accessible::Property::ValueText(&shown)]);
+        self.value
+            .update_property(&[gtk::accessible::Property::Label(
+                &tr("{title}, in {unit}: {value}")
+                    .replace("{title}", &self.title)
+                    .replace("{unit}", &tr("degrees"))
+                    .replace("{value}", &shown),
+            )]);
+        if !self.value.is_editing() {
+            self.value.set_text(&shown);
+        }
     }
 
     /// Apply the angle once the slider rests for [`SETTLE`].

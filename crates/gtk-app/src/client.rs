@@ -404,7 +404,7 @@ impl Ui {
                 Some("dialog-warning-symbolic"),
                 tr("Could not read BigSound's settings"),
                 Some(tr(
-                    "BigSound reads its settings and the sound server to adjust the sound.",
+                    "BigSound reads its settings and the sound service to adjust the sound.",
                 )),
                 Some(error),
             ),
@@ -1167,7 +1167,7 @@ pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {
         if let Err(error) = restart_units(&[WIREPLUMBER]).await {
             show_error(
                 &widget,
-                &tr("Could not restart WirePlumber"),
+                &tr("Could not restart the sound service"),
                 &crate::cause(&error),
             );
         }

@@ -620,7 +620,7 @@ impl Trouble {
             let finding = match graph {
                 None => Finding {
                     verdict: Verdict::Bad,
-                    found: tr("The sound server did not answer"),
+                    found: tr("The sound service did not answer"),
                     meaning: tr(
                         "Nothing about this computer's sound can be checked until it does.",
                     ),

@@ -1,4 +1,4 @@
-//! Ajustes avançados and its Equalizador page: every control of the chain
+//! Configurações avançadas and its Equalizador page: every control of the chain
 //! a person tunes, in the order the sound passes through them.
 use crate::angle::Angle;
 use crate::client::{send, Client, Command};
@@ -174,7 +174,7 @@ fn intro_group(
         .child(
             &adw::ButtonContent::builder()
                 .icon_name("document-save-symbolic")
-                .label(tr("Save as preset…"))
+                .label(tr("Save as profile…"))
                 .build(),
         )
         .valign(gtk::Align::Center)
@@ -719,7 +719,7 @@ impl Equalizer {
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
         card.append(&overlay);
-        card.update_property(&[gtk::accessible::Property::Label(&tr("Equalizer bands"))]);
+        card.update_property(&[gtk::accessible::Property::Label(&tr("Equalizer"))]);
         let actions = gtk::Box::builder()
             .spacing(8)
             .halign(gtk::Align::End)

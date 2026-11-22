@@ -1,5 +1,5 @@
 //! Programas: a card for every program playing, in the order they started,
-//! with "Avisos do computador" at the end of Tocando, and a card for every
+//! with "Notificações do computador" at the end of Tocando, and a card for every
 //! program recording under Gravando; "Nada tocando" while there is neither.
 //! "Destacar a voz" sends a playing program through the noise filter
 //! WirePlumber hosts, whose settings show in a card of their own while a
@@ -64,9 +64,12 @@ pub(crate) struct StreamVoice {
 /// do, its settings, and the programs whose voice is highlighted.
 type VoiceShown = (Readiness, Option<VoiceFilter>, Vec<String>);
 
+/// Leve's model, the noise filter's first.
+pub(crate) const LIGHT: &str = "dfn3";
+
 /// The noise models, as the microphone app names them, and what they are
 /// called here: Leve, Alta qualidade, Só a minha voz.
-const MODELS: [&str; 3] = ["dfn3", "dpdfnet", VOXLOCK];
+const MODELS: [&str; 3] = [LIGHT, "dpdfnet", VOXLOCK];
 
 /// How many of [`MODELS`] the Voz filter offers: VoxLock is a
 /// microphone's alone.
@@ -97,7 +100,7 @@ fn playback_streams(graph: &Graph) -> impl Iterator<Item = &Node> {
     })
 }
 
-/// The programs playing, without the alerts, which "Avisos do computador"
+/// The programs playing, without the alerts, which "Notificações do computador"
 /// stands for. Oldest first.
 pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
     let mut found: Vec<&Node> = playback_streams(graph)
@@ -199,7 +202,7 @@ fn card_list() -> gtk::Box {
         .build()
 }
 
-/// "Avisos do computador": the card of the desktop's alerts and
+/// "Notificações do computador": the card of the desktop's alerts and
 /// notifications, whose volume WirePlumber gives each of them.
 fn system_card(audio: &Rc<Audio>) -> Rc<Card> {
     let writes = Rc::downgrade(audio);
@@ -254,23 +257,21 @@ pub(crate) fn quality_name(model: &str) -> Option<String> {
 }
 
 /// The first `count` of [`MODELS`], each toggle named by its model, the
-/// group by `name` for a screen reader; VoxLock's carries its experimental
-/// tag when `tagged`, and says it in its tooltip either way.
-fn quality_toggles(name: &str, count: usize, tagged: bool) -> adw::ToggleGroup {
+/// group by `name` for a screen reader; VoxLock's says it is experimental
+/// in its tooltip.
+fn quality_toggles(name: &str, count: usize) -> adw::ToggleGroup {
     let quality = adw::ToggleGroup::builder()
         .css_classes(["small"])
         .valign(gtk::Align::Center)
         .build();
     for (model, label, tip) in qualities().into_iter().take(count) {
-        let toggle = adw::Toggle::builder()
-            .name(model)
-            .label(&label)
-            .tooltip(tip)
-            .build();
-        if model == VOXLOCK && tagged {
-            toggle.set_child(Some(&experimental(&label)));
-        }
-        quality.add(toggle);
+        quality.add(
+            adw::Toggle::builder()
+                .name(model)
+                .label(&label)
+                .tooltip(tip)
+                .build(),
+        );
     }
     quality
         .upcast_ref::<gtk::Widget>()
@@ -279,9 +280,9 @@ fn quality_toggles(name: &str, count: usize, tagged: bool) -> adw::ToggleGroup {
 }
 
 /// `label` with a small "experimental" tag after it.
-fn experimental(label: &str) -> gtk::Box {
+pub(crate) fn experimental(label: &gtk::Label) -> gtk::Box {
     let line = gtk::Box::builder().spacing(8).build();
-    line.append(&gtk::Label::new(Some(label)));
+    line.append(label);
     line.append(
         &gtk::Label::builder()
             .label(tr("experimental"))
@@ -295,14 +296,13 @@ fn experimental(label: &str) -> gtk::Box {
 /// Leve or Alta qualidade, as the Voz filter offers them, the group named
 /// `name`.
 pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
-    quality_toggles(name, VOICE_FILTER_MODELS, false)
+    quality_toggles(name, VOICE_FILTER_MODELS)
 }
 
-/// Leve, Alta qualidade or Só a minha voz, as a microphone offers them,
-/// the group named `name`; Só a minha voz with its experimental tag when
-/// `tagged`.
-pub(crate) fn microphone_quality_group(name: &str, tagged: bool) -> adw::ToggleGroup {
-    let quality = quality_toggles(name, MODELS.len(), tagged);
+/// Leve, Alta qualidade or Só a minha voz, as a microphone's ⌄ offers
+/// them, the group named `name`.
+pub(crate) fn microphone_quality_group(name: &str) -> adw::ToggleGroup {
+    let quality = quality_toggles(name, MODELS.len());
     quality.add_css_class("noise-choice");
     quality
 }
@@ -315,12 +315,12 @@ pub struct Programs {
     empty: gtk::Box,
     empty_title: gtk::Label,
     empty_about: gtk::Label,
-    /// Tocando: its name, the programs' cards and "Avisos do computador".
+    /// Tocando: its name, the programs' cards and "Notificações do computador".
     playing_head: gtk::Label,
     playing: gtk::Box,
     programs: RefCell<Vec<Rc<Program>>>,
     system: Rc<Card>,
-    /// The alerts playing, whose level "Avisos do computador" shows.
+    /// The alerts playing, whose level "Notificações do computador" shows.
     alerts: RefCell<Vec<GlobalId>>,
     /// Gravando: its name and the recording programs' cards.
     recording_head: gtk::Label,
@@ -629,16 +629,16 @@ impl Programs {
     fn show_voice_banner(&self, readiness: &Readiness) {
         let (message, action) = match readiness {
             Readiness::NotLoaded => (
-                tr("WirePlumber has not loaded BigSound's configuration, so the voice cannot be highlighted."),
-                Some(tr("Restart WirePlumber")),
+                tr("The sound service has not loaded BigSound's configuration, so the voice cannot be highlighted."),
+                Some(tr("Restart the sound service")),
             ),
             Readiness::Fault(_) => (
-                tr("The voice filter failed, so the voice cannot be highlighted."),
+                tr("The voice filter stopped working, so the voice cannot be highlighted."),
                 Some(tr("Try again")),
             ),
             Readiness::Failed => (
                 tr("The voice filter did not start, so the voice cannot be highlighted."),
-                Some(tr("Restart WirePlumber")),
+                Some(tr("Restart the sound service")),
             ),
             Readiness::Running | Readiness::Starting | Readiness::Idle => (String::new(), None),
         };

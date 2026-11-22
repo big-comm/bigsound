@@ -204,7 +204,7 @@ impl Targets {
         auto_row.add_prefix(&auto_icon);
         let (list, tiles) = target_tiles();
         let presets_box = tile_box();
-        presets_box.update_property(&[gtk::accessible::Property::Label(&tr("My presets"))]);
+        presets_box.update_property(&[gtk::accessible::Property::Label(&tr("My profiles"))]);
         presets_box.set_visible(false);
         let targets = Targets {
             group: adw::PreferencesGroup::builder()
@@ -220,7 +220,7 @@ impl Targets {
             tiles,
             list,
             presets_head: gtk::Label::builder()
-                .label(tr("My presets"))
+                .label(tr("My profiles"))
                 .xalign(0.0)
                 .css_classes(["heading", "presets-head"])
                 .visible(false)

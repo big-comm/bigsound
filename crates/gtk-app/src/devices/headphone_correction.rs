@@ -163,7 +163,7 @@ impl HeadphoneCorrection {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some(&tr("Equalizer APO files")));
+            filter.set_name(Some(&tr("Headphone corrections (Equalizer APO)")));
             filter.add_suffix("txt");
             let dialog = crate::file_dialog(&tr("Import a headphone correction"), &filter);
             let file = dialog.open_future(Some(&window)).await;

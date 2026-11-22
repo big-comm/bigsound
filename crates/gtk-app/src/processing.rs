@@ -69,7 +69,7 @@ fn enhance_note(running: Running) -> String {
         Running::NoDevice => tr(
             "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.",
         ),
-        Running::Original => tr("No adjustments on this device, by your choice."),
+        Running::Original => tr("No enhancements on this device, by your choice."),
         Running::NotLoaded | Running::Faulted => tr("Stopped"),
     }
 }
@@ -120,7 +120,7 @@ pub struct Processing {
     /// The sliders of the page: "You changed these settings." waits for their handle
     /// to be let go.
     scales: Vec<gtk::Scale>,
-    /// The rows into Ajustes avançados and the equalizer, unavailable while
+    /// The rows into Configurações avançadas and the equalizer, unavailable while
     /// Som original plays.
     advanced: [adw::ActionRow; 2],
     /// Whether the settings differ from the optimization's.
@@ -165,7 +165,7 @@ pub fn info_note(text: &str) -> gtk::Box {
 /// The note that the settings wait for processing to be on.
 fn off_note() -> adw::PreferencesGroup {
     let note = info_note(&tr(
-        "Turn processing on to choose the optimization and the other settings.",
+        "Turn on Improve the sound to choose the optimization and the other settings.",
     ));
     // A hidden group keeps no room between its neighbours.
     let group = adw::PreferencesGroup::builder().visible(false).build();
@@ -182,7 +182,7 @@ pub fn original_note() -> gtk::Box {
 }
 
 /// Som envolvente: its card, the four values and the line that describes
-/// the one chosen. Quantidade is in Ajustes avançados, with the angles.
+/// the one chosen. Quantidade is in Configurações avançadas, with the angles.
 fn surround_card() -> (gtk::Box, adw::ToggleGroup, gtk::Label) {
     let title = tr("Enveloping sound");
     let depth = adw::ToggleGroup::new();
@@ -226,7 +226,7 @@ fn surround_card() -> (gtk::Box, adw::ToggleGroup, gtk::Label) {
     (card, depth, hint)
 }
 
-/// Ajustes rápidos: Bass, Clarity and Even volume, and their sliders.
+/// Configurações rápidas: Bass, Clarity and Even volume, and their sliders.
 fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) {
     let quick = adw::PreferencesGroup::builder()
         .title(tr("Quick adjustments"))
@@ -313,7 +313,7 @@ fn taste_row() -> gtk::ListBox {
         "taste",
         None,
         &tr("Adjust to my taste"),
-        &tr("Bass, clarity, equalizer, presets and more options"),
+        &tr("Bass, clarity, equalizer, profiles and more options"),
     )])
 }
 
@@ -330,7 +330,7 @@ fn adjusted_group() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
             .build()
     };
     let restore = action("edit-undo-symbolic", &tr("Back to default"));
-    let save = action("document-save-symbolic", &tr("Save as preset…"));
+    let save = action("document-save-symbolic", &tr("Save as profile…"));
     let line = adw::WrapBox::builder()
         .child_spacing(8)
         .line_spacing(6)
@@ -350,14 +350,14 @@ fn adjusted_group() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
     (group, restore, save)
 }
 
-/// The rows of Ajustar ao meu gosto into the equalizer, Ajustes avançados
+/// The rows of Ajustar ao meu gosto into the equalizer, Configurações avançadas
 /// and each output.
 fn more_group() -> (adw::PreferencesGroup, [adw::ActionRow; 2]) {
     let equalizer = way_row(
         "equalizer",
         Some(&targets::equalizer_icon()),
         &tr("Equalizer"),
-        &tr("Six bands, from 100 Hz to 12 kHz"),
+        &tr("Six points, from 100 Hz to 12 kHz"),
     );
     let advanced = way_row(
         "advanced",
@@ -630,7 +630,7 @@ impl Processing {
                 name,
                 &gio::ThemedIcon::new(targets::PRESET_ICON),
                 name,
-                &tr("Preset saved by you"),
+                &tr("Profile saved by you"),
                 Some(menu.upcast_ref()),
             );
             tile.child.insert_action_group(
@@ -863,7 +863,7 @@ impl Processing {
         tile.child.grab_focus();
         crate::announce(
             &tile.child,
-            &tr("“{name}” imported to My presets").replace("{name}", &name),
+            &tr("“{name}” imported to My profiles").replace("{name}", &name),
         );
     }
 }

@@ -1,16 +1,17 @@
-//! Início, the page the window opens on: how the sound is, in one sentence
-//! with the action that fixes it, then a card for where the sound plays
+//! Início, the page the window opens on: what is wrong with the sound, in
+//! one sentence with the action that fixes it, then a card for where the sound plays
 //! (Ouvir) and one for the microphone in use (Falar), each with its level,
 //! its volume, the switch of its enhancement and its test, and the way to
 //! the troubleshooting of the report.
 //!
 //! The sentence comes from what the other pages already read: whether
 //! PipeWire answers, what keeps processing from running
-//! ([`Fault`]) and why there is no sound ([`silence`]). Until the graph is
-//! read it says it is checking.
+//! ([`Fault`]) and why there is no sound ([`silence`]). While all is good,
+//! or the graph is not read yet, there is no sentence and the cards speak.
 mod card;
+mod header;
 
-use crate::audio::{Audio, Departures, BIGSOUND, DEPARTURES_WINDOW};
+use crate::audio::{Audio, Departures, DEPARTURES_WINDOW};
 use crate::client::{send, Client, Command};
 use crate::devices::{self, listen_back::ListenBack};
 use crate::hearing::Hearing;
@@ -21,11 +22,12 @@ use crate::running::{Fault, Running};
 use crate::silence::{self, ProgramName, Said, Silence};
 use crate::speak;
 use crate::tr;
-use bigsound_audio::{GlobalId, Graph, Node, NodeKind};
+use bigsound_audio::{GlobalId, Graph, NodeKind};
 use bigsound_core::state::State;
 use card::Card;
 use gtk::glib;
 use gtk::prelude::*;
+use header::Header;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -175,35 +177,6 @@ impl Situation {
     }
 }
 
-/// What the header says when all is good: where the sound plays, and which
-/// program records which microphone.
-fn all_good(graph: &Graph, program_name: &dyn Fn(&Node) -> String) -> String {
-    let Some(output) = graph.default_sink() else {
-        return String::new();
-    };
-    let device = naming(graph, output).name;
-    let playing = !crate::programs::playing(graph).is_empty();
-    let recording = graph
-        .recordings(&BIGSOUND)
-        .into_iter()
-        .find_map(|recording| {
-            let source = graph.node(recording.from?)?;
-            let program = graph.node(recording.id).map_or(recording.who, program_name);
-            Some((program, naming(graph, source).name))
-        });
-    let sentence = match (playing, &recording) {
-        (true, Some(_)) => tr("Playing on {device}; {program} hears {microphone}"),
-        (false, Some(_)) => tr("Ready to play on {device}; {program} hears {microphone}"),
-        (true, None) => tr("Playing on {device}"),
-        (false, None) => tr("Ready to play on {device}"),
-    };
-    let (program, microphone) = recording.unwrap_or_default();
-    sentence
-        .replace("{device}", &device)
-        .replace("{program}", &program)
-        .replace("{microphone}", &microphone)
-}
-
 /// What "Melhorar o som" says under it: off, stopped, or what it is tuned
 /// for.
 fn improvement(state: &State) -> String {
@@ -247,127 +220,6 @@ pub(crate) fn feature_line(feature: &str, note: &str) -> (gtk::Box, gtk::Switch,
     line.append(&words);
     line.append(&switch);
     (line, switch, note_label)
-}
-
-/// The sentence at the top: its badge, the phrase, what it means and the
-/// action that repairs it.
-struct Header {
-    root: gtk::Box,
-    icon: gtk::Image,
-    spinner: adw::Spinner,
-    phrase: gtk::Label,
-    meaning: gtk::Label,
-    repair: gtk::Button,
-    /// "Pedir ajuda a uma IA", once restarting did not help.
-    ask: gtk::Button,
-}
-
-impl Header {
-    fn new() -> Self {
-        let icon = gtk::Image::builder()
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        let spinner = adw::Spinner::new();
-        let badge = gtk::Box::builder()
-            .valign(gtk::Align::Start)
-            .halign(gtk::Align::Center)
-            .css_classes(["home-badge"])
-            .build();
-        badge.append(&icon);
-        badge.append(&spinner);
-        let phrase = text(&["home-phrase"]);
-        phrase.set_selectable(true);
-        let meaning = text(&["dim-label"]);
-        meaning.set_selectable(true);
-        let repair = gtk::Button::builder()
-            .halign(gtk::Align::Start)
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("view-refresh-symbolic")
-                    .build(),
-            )
-            .css_classes(["suggested-action"])
-            .build();
-        let ask = gtk::Button::builder()
-            .child(
-                &adw::ButtonContent::builder()
-                    .icon_name("edit-copy-symbolic")
-                    .label(tr("Ask an AI for help"))
-                    .build(),
-            )
-            .action_name("win.ask-assistant")
-            .visible(false)
-            .build();
-        let actions = gtk::Box::builder()
-            .spacing(8)
-            .css_classes(["home-repair"])
-            .build();
-        actions.append(&repair);
-        actions.append(&ask);
-        let lines = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .hexpand(true)
-            .build();
-        lines.append(&phrase);
-        lines.append(&meaning);
-        lines.append(&actions);
-        let root = gtk::Box::builder()
-            .spacing(14)
-            .accessible_role(gtk::AccessibleRole::Status)
-            .css_classes(["home-status"])
-            .build();
-        root.append(&badge);
-        root.append(&lines);
-        Header {
-            root,
-            icon,
-            spinner,
-            phrase,
-            meaning,
-            repair,
-            ask,
-        }
-    }
-
-    /// Say `situation` in `phrase` and `meaning`; while `restarting` the
-    /// sound service, its button says so and waits.
-    fn show(&self, situation: &Situation, (phrase, meaning): (&str, &str), restarting: bool) {
-        for tone in ["tone-checking", "tone-good", "tone-warning", "tone-error"] {
-            set_class(&self.root, tone, situation.tone() == tone);
-        }
-        let checking = *situation == Situation::Checking;
-        self.spinner.set_visible(checking);
-        self.icon.set_visible(!checking);
-        self.icon.set_icon_name(Some(match situation.tone() {
-            "tone-warning" => "dialog-warning-symbolic",
-            "tone-error" => "dialog-error-symbolic",
-            _ => "object-select-symbolic",
-        }));
-        self.phrase.set_text(phrase);
-        self.meaning.set_text(meaning);
-        self.meaning.set_visible(!meaning.is_empty());
-        self.ask
-            .set_visible(*situation == Situation::StillRestarting);
-        let repair = situation.repair();
-        self.repair.set_visible(repair.is_some());
-        if let Some((repair, label)) = repair {
-            let waiting = restarting && repair == Repair::Restart;
-            let label = if waiting {
-                tr("Restarting the sound service…")
-            } else {
-                label
-            };
-            if let Some(content) = self.repair.child().and_downcast::<adw::ButtonContent>() {
-                content.set_label(&label);
-            }
-            self.repair.set_sensitive(!waiting);
-        }
-        self.root.update_property(&[
-            gtk::accessible::Property::Label(phrase),
-            gtk::accessible::Property::Description(meaning),
-        ]);
-    }
 }
 
 pub struct Home {
@@ -430,9 +282,8 @@ impl Home {
         cards.append(&input.root);
         let header = Header::new();
         let home = Rc::new(Home {
-            // Início has no title in its header bar, so its status starts close under it.
             page: scrolled_column(
-                4,
+                PAGE_TOP,
                 &[header.root.upcast_ref(), cards.upcast_ref(), &trouble_row()],
             ),
             cards,
@@ -496,7 +347,7 @@ impl Home {
         };
         let chain = speak::MicrophoneChain::of(&self.state.borrow(), &name);
         if let Some(chain) = chain {
-            chain.write_noise(&self.client, switch, switch.is_active());
+            chain.write_noise(&self.client, switch, switch.is_active(), None);
         }
     }
 
@@ -637,44 +488,50 @@ impl Home {
         } else {
             self.hearing.reset();
         }
-        let (phrase, meaning) = self.words(&situation, said.as_ref(), graph);
-        self.header
-            .show(&situation, (&phrase, &meaning), self.restarting.get());
+        let words = self.words(&situation, said.as_ref(), graph);
+        self.header.show(
+            &situation,
+            words
+                .as_ref()
+                .map(|(phrase, meaning)| (phrase.as_str(), meaning.as_str())),
+            self.restarting.get(),
+        );
         self.show_cards(&situation, said.as_ref());
         self.situation.replace(situation);
         self.said.replace(said);
         self.rest_meters();
     }
 
-    /// The header's phrase and what it means.
+    /// The header's phrase and what it means; `None` while there is
+    /// nothing wrong to say.
     fn words(
         &self,
         situation: &Situation,
         said: Option<&Said>,
         graph: Option<&Graph>,
-    ) -> (String, String) {
-        match situation {
-            Situation::Checking => (tr("Checking the sound…"), String::new()),
+    ) -> Option<(String, String)> {
+        let words = match situation {
+            Situation::Checking | Situation::Good => return None,
             Situation::ServiceStopped => (
                 tr("The sound service stopped"),
-                tr("PipeWire, which carries the sound from programs to the speakers and headphones, is not running. Nothing plays or records now."),
+                tr("Nothing carries the sound from programs to the speakers and headphones now, so nothing plays or records."),
             ),
             Situation::Restarting(count) => (
                 tr("The sound service keeps restarting"),
                 gettextrs::ngettext(
-                    "WirePlumber, which chooses where the sound plays, went down {count} time in the last minute. The sound may cut out or disappear.",
-                    "WirePlumber, which chooses where the sound plays, went down {count} times in the last minute. The sound may cut out or disappear.",
+                    "The sound service went down {count} time in the last minute. The sound may cut out or disappear.",
+                    "The sound service went down {count} times in the last minute. The sound may cut out or disappear.",
                     u32::try_from(*count).unwrap_or(u32::MAX),
                 )
                 .replace("{count}", &count.to_string()),
             ),
             Situation::StillRestarting => (
                 tr("Restarting did not help"),
-                tr("WirePlumber keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."),
+                tr("The sound service keeps going down after restarting. Ask for help: BigSound prepares a summary without personal data."),
             ),
             Situation::Fault(Fault::NotLoaded) => (
                 tr("The enhancements were not loaded"),
-                tr("WirePlumber started without BigSound's configuration. The sound plays without enhancements and voices cannot be highlighted."),
+                tr("The sound service started without BigSound's configuration. The sound plays without enhancements and voices cannot be highlighted."),
             ),
             Situation::Fault(Fault::Microphone(_)) => (
                 tr("The voice enhancements stopped"),
@@ -695,11 +552,8 @@ impl Home {
                 });
                 (said.map(|said| said.sentence.clone()).unwrap_or_default(), meaning)
             }
-            Situation::Good => (
-                tr("All good with the sound"),
-                graph.map_or_else(String::new, |graph| all_good(graph, &*self.program_name)),
-            ),
-        }
+        };
+        Some(words)
     }
 
     /// The cards: dimmed without a sound service, the part at fault

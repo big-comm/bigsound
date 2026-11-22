@@ -256,11 +256,6 @@ impl Pages {
                 content_view(&self.speak.page, None, true),
             ),
             (
-                "voice-sound",
-                tr("Voice sound"),
-                content_view(&self.speak.voice_page, None, true),
-            ),
-            (
                 "speak-more",
                 tr("More options"),
                 content_view(&self.speak.more_page, None, true),
@@ -723,7 +718,7 @@ fn view_actions(
     actions
 }
 
-/// "Proteção contra estouro" under a volume past 100 %: Ajustes avançados,
+/// "Proteção contra estouro" under a volume past 100 %: Configurações avançadas,
 /// scrolled to the protection, with the focus on its switch.
 fn protection_action(
     app: &adw::Application,

@@ -129,11 +129,9 @@ levelmeter.high > label { color: var(--error-color); }
    the one place its tone colors; then the cards, outlined in the tone of
    the part at fault. */
 .home-badge { min-width: 40px; min-height: 40px; border-radius: 20px; margin-top: 2px; }
-.home-badge > image, .home-badge > spinner { margin: 10px; }
-.home-status.tone-good .home-badge { background-color: alpha(var(--success-bg-color), 0.16); color: var(--success-color); }
+.home-badge > image { margin: 10px; }
 .home-status.tone-warning .home-badge { background-color: alpha(var(--warning-bg-color), 0.18); color: var(--warning-color); }
 .home-status.tone-error .home-badge { background-color: alpha(var(--error-bg-color), 0.14); color: var(--error-color); }
-.home-status.tone-checking .home-badge { background-color: alpha(currentColor, 0.06); }
 .home-phrase { font-size: 1.77em; font-weight: 800; }
 .home-status.tone-warning .home-phrase { color: var(--warning-color); }
 .home-status.tone-error .home-phrase { color: var(--error-color); }
@@ -154,13 +152,11 @@ list.home-trouble { border-radius: 14px; }
 list.home-trouble > row { border-radius: 14px; padding: 4px 6px; }
 .home-trouble row label.title { font-weight: 700; }
 
-/* Ouvir: the first card leads with where the sound plays; the spectrum stays
-   neutral under it, so the meter's colors and the volume's blue are the only
-   ones; the cards under it are the same card. */
+/* Ouvir: the first card leads with where the sound plays; the cards under it
+   are the same card. */
 .listen-hero { padding: 20px 22px 22px; }
 .listen-hero .home-device { font-size: 1.5em; }
 .device-prefix { opacity: 0.55; }
-spectrum { color: alpha(currentColor, 0.16); }
 .listen-block toggle-group > toggle,
 toggle-group.noise-choice > toggle { padding-left: 6px; padding-right: 6px; }
 button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px; min-height: 24px; opacity: 0.8; }
@@ -173,19 +169,14 @@ button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px
 .advice.caution { background-color: alpha(var(--warning-bg-color), 0.12); }
 .advice.caution image { color: var(--warning-color); }
 .listen-block { border-radius: 18px; padding: 16px 18px; }
-/* Falar: Só a minha voz, its tag in the accent, the line while it is in use
-   tinted like it, and the recording's warning in bold. */
+/* Falar: Só a minha voz, its tag in the accent, and the recording's warning
+   in bold. */
 .experimental-tag {
   padding: 0 7px;
   border-radius: 99px;
   background-color: alpha(var(--accent-bg-color), 0.14);
   color: var(--accent-color);
   font-weight: 700;
-}
-.voice-print-on {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background-color: alpha(var(--accent-bg-color), 0.1);
 }
 .voice-print-off image { opacity: 0.7; }
 .voice-print-quiet { color: var(--warning-color); font-weight: 700; }

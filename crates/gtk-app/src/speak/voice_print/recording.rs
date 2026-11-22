@@ -1,4 +1,4 @@
-//! "Gravar a sua voz": the dialog in which the microphone app's
+//! "Gravar sua voz": the dialog in which the microphone app's
 //! `voice-print record` learns the person's voice from one microphone,
 //! with its level, the seconds of voice it holds out of those it wants,
 //! and Cancelar; then Usar or Gravar de novo, or why it failed with Tentar
@@ -228,7 +228,7 @@ fn failed_page() -> (gtk::Box, gtk::Label, gtk::Label, gtk::Button) {
     (body, cause, detail, again)
 }
 
-/// Open "Gravar a sua voz" over `parent` and record `microphone`, its node
+/// Open "Gravar sua voz" over `parent` and record `microphone`, its node
 /// and `node.name`. `saved` runs once a voice is saved; Usar runs `use_it`.
 pub(crate) fn open(
     parent: &impl IsA<gtk::Widget>,

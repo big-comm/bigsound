@@ -78,11 +78,11 @@ fn head() -> (gtk::Box, gtk::Image, gtk::Label, gtk::Label) {
     (head, tile, title, model)
 }
 
-/// "Modo · Perfil da placa" over the mode's dropdown and what the mode
+/// "Modo da placa de som" over the mode's dropdown and what the mode
 /// costs.
 fn mode_column(profile: &gtk::DropDown, consequence: &gtk::Label) -> gtk::Box {
     let caption = text(&["caption", "dim-label"]);
-    caption.set_text(&tr("Mode · Card profile"));
+    caption.set_text(&tr("Sound card mode"));
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
@@ -123,11 +123,11 @@ fn formats_link() -> gtk::Button {
     link
 }
 
-/// "Codec do Bluetooth" with its choice, `codec`, at the end of the line.
+/// "Qualidade do som sem fio (codec)" with its choice, `codec`, at the end of the line.
 fn codec_line(codec: &gtk::DropDown) -> gtk::Box {
     codec.add_css_class("flat");
     let name = text(&[]);
-    name.set_text(&tr("Bluetooth codec"));
+    name.set_text(&tr("Wireless sound quality (codec)"));
     name.set_hexpand(true);
     let line = gtk::Box::builder().spacing(10).build();
     line.append(&name);
@@ -458,7 +458,10 @@ impl Card {
         {
             self.codec.set_selected(position as u32);
         }
-        name_dropdown(&self.codec, &tr("Codec of {card}").replace("{card}", name));
+        name_dropdown(
+            &self.codec,
+            &tr("Wireless sound quality of {card}").replace("{card}", name),
+        );
         let choice = codecs.len() > 1;
         self.codec_line.set_visible(choice);
         choice

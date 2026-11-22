@@ -1,11 +1,12 @@
-//! Ouvir's first card: where the sound plays with Trocar, the spectrum of
-//! what plays over its level meter, "Detalhes" with the analyzer, why there
+//! Ouvir's first card: where the sound plays with Trocar, its level meter,
+//! "Detalhes" with the analyzer, why there
 //! is no sound with its fix, the advice when it is too loud, and the volume
 //! with mute and "Testar o som". While the sound plays on several outputs
 //! it shows a volume for each and "Acertar a sincronia".
 use crate::analyzer::Details;
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
+use crate::controls::{number_label, typed_number, Unit};
 use crate::device_head::DeviceHead;
 use crate::devices;
 use crate::hearing::Hearing;
@@ -14,7 +15,6 @@ use crate::meter::{Meter, Size};
 use crate::naming::{naming, show_icon};
 use crate::running::Running;
 use crate::silence::{self, ProgramName, Said};
-use crate::spectrum::Spectrum;
 use crate::tr;
 use crate::volume_line::VolumeLine;
 use bigsound_audio::{GlobalId, Graph, NodeKind, SPECTRUM_BANDS};
@@ -79,8 +79,9 @@ fn sync_text(ms: i32) -> String {
     tr("{ms} ms").replace("{ms}", &format!("{ms:+}"))
 }
 
-/// "Acertar a sincronia": its line, its slider and the value it shows.
-fn sync_line() -> (gtk::Box, gtk::Scale, gtk::Label) {
+/// "Acertar a sincronia": its line, its slider and the value it shows,
+/// which can be typed.
+fn sync_line() -> (gtk::Box, gtk::Scale, gtk::EditableLabel) {
     let scale = crate::scale::page_scale(
         gtk::Orientation::Horizontal,
         f64::from(*SYNC_MS.start()),
@@ -95,11 +96,24 @@ fn sync_line() -> (gtk::Box, gtk::Scale, gtk::Label) {
         gtk::accessible::Property::Label(&tr("Fix the sync")),
         gtk::accessible::Property::Description(&about),
     ]);
-    let value = gtk::Label::builder()
-        .width_chars(7)
-        .xalign(1.0)
-        .css_classes(["numeric"])
-        .build();
+    let hint = gtk::Revealer::builder().halign(gtk::Align::End).build();
+    let value = number_label();
+    value.set_valign(gtk::Align::Center);
+    let (min, max) = (f64::from(*SYNC_MS.start()), f64::from(*SYNC_MS.end()));
+    typed_number(
+        (min, max),
+        10.0,
+        Unit::Ms,
+        &value,
+        &hint,
+        &scale.adjustment(),
+    );
+    // Room for the sign the shown value takes.
+    value.set_width_chars(value.width_chars() + 1);
+    value.set_max_width_chars(value.width_chars());
+    value.update_property(&[gtk::accessible::Property::Label(&tr(
+        "Fix the sync, in milliseconds",
+    ))]);
     let title = text(&[]);
     title.set_text(&tr("Fix the sync"));
     title.set_hexpand(false);
@@ -114,6 +128,7 @@ fn sync_line() -> (gtk::Box, gtk::Scale, gtk::Label) {
         .spacing(2)
         .build();
     line.append(&slider);
+    line.append(&hint);
     line.append(&note);
     (line, scale, value)
 }
@@ -132,7 +147,7 @@ fn joined(places: &[String]) -> String {
 /// The volume of each place and "Acertar a sincronia", hidden until the
 /// sound plays on several: the part, the box of the places, the sync's
 /// slider and its value.
-fn several_places() -> (gtk::Box, gtk::Box, gtk::Scale, gtk::Label) {
+fn several_places() -> (gtk::Box, gtk::Box, gtk::Scale, gtk::EditableLabel) {
     let places = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
@@ -173,7 +188,6 @@ fn card(parts: &[&gtk::Widget]) -> gtk::Box {
 pub struct Hero {
     pub root: gtk::Box,
     head: Rc<DeviceHead>,
-    spectrum: Spectrum,
     meter: Meter,
     details: Details,
     advice: gtk::Box,
@@ -189,7 +203,7 @@ pub struct Hero {
     places_box: gtk::Box,
     places: RefCell<Vec<Place>>,
     sync_scale: gtk::Scale,
-    sync_value: gtk::Label,
+    sync_value: gtk::EditableLabel,
     /// What Bluetooth does to the sound.
     held: gtk::Label,
     said: RefCell<Option<Said>>,
@@ -213,7 +227,6 @@ impl Hero {
     pub fn new(audio: &Rc<Audio>, client: &Weak<Client>, program_name: &ProgramName) -> Rc<Self> {
         let weak_audio = Rc::downgrade(audio);
         let head = DeviceHead::new(NodeKind::Sink, None, (&weak_audio, client));
-        let spectrum = Spectrum::new(&tr("Spectrum of the sound that plays"));
         let meter = Meter::new(Size::Page, &tr("Nothing playing"));
         let details = Details::new(&tr("Analyzer of the sound that plays"));
         let (problem, problem_text, fix) = problem_line();
@@ -228,17 +241,9 @@ impl Hero {
         held.set_text(&tr("Bluetooth: the maximum volume is limited and the sound arrives a little late. To play or record live, use a cable."));
         held.set_visible(false);
         let advice = advice();
-        // The spectrum's bars are part of the details, shown with the analyzer.
-        spectrum.set_visible(false);
-        details
-            .button
-            .bind_property("active", &spectrum, "visible")
-            .sync_create()
-            .build();
         let root = card(&[
             head.root.upcast_ref::<gtk::Widget>(),
             details.beside(&meter).upcast_ref(),
-            spectrum.upcast_ref(),
             details.revealer.upcast_ref(),
             problem.upcast_ref(),
             advice.upcast_ref(),
@@ -250,7 +255,6 @@ impl Hero {
         let hero = Rc::new(Hero {
             root,
             head,
-            spectrum,
             meter,
             details,
             advice,
@@ -302,12 +306,30 @@ impl Hero {
             // Whole steps of the scale: f64 to i32 within SYNC_MS.
             #[expect(clippy::cast_possible_truncation, reason = "a value within SYNC_MS")]
             let ms = scale.value().round() as i32;
-            hero.sync_value.set_text(&sync_text(ms));
-            scale.update_property(&[gtk::accessible::Property::ValueText(&sync_text(ms))]);
+            hero.show_sync(ms);
             if !hero.updating.get() {
                 client::send(&hero.client, scale, Command::Sync(ms));
             }
         });
+        // Runs after the typed number has set the scale and written its text.
+        let weak = Rc::downgrade(self);
+        self.sync_value.connect_editing_notify(move |value| {
+            let Some(hero) = weak.upgrade().filter(|_| !value.is_editing()) else {
+                return;
+            };
+            #[expect(clippy::cast_possible_truncation, reason = "a value within SYNC_MS")]
+            hero.show_sync(hero.sync_scale.value().round() as i32);
+        });
+    }
+
+    /// The sync shown as `ms`, unless the person types it.
+    fn show_sync(&self, ms: i32) {
+        let shown = sync_text(ms);
+        self.sync_scale
+            .update_property(&[gtk::accessible::Property::ValueText(&shown)]);
+        if !self.sync_value.is_editing() {
+            self.sync_value.set_text(&shown);
+        }
     }
 
     /// The outputs BigSound's `state` plays on together, its sync, and what
@@ -320,7 +342,7 @@ impl Hero {
         if (self.sync_scale.value() - f64::from(ms)).abs() >= 0.5 {
             self.sync_scale.set_value(f64::from(ms));
         }
-        self.sync_value.set_text(&sync_text(ms));
+        self.show_sync(ms);
         self.updating.set(false);
         self.held.set_visible(
             matches!(
@@ -478,7 +500,7 @@ impl Hero {
             .filter(|node| graph.is_in_use(*node) && !self.volume.muted())
     }
 
-    /// The meter, the spectrum and the analyzer rest unless `node` is
+    /// The meter and the analyzer rest unless `node` is
     /// metered, saying why.
     pub fn meter(&self, node: Option<GlobalId>) {
         self.metered.set(node);
@@ -493,7 +515,6 @@ impl Hero {
             tr("Nothing playing")
         };
         self.meter.rest(&word);
-        self.spectrum.rest();
         self.details.analyzer.rest();
         self.advice.set_visible(false);
     }
@@ -513,12 +534,12 @@ impl Hero {
         }
     }
 
-    /// "Detalhes", whose spectrum and analyzer need readings while open.
+    /// "Detalhes", whose analyzer needs readings while open.
     pub fn details(&self) -> &gtk::ToggleButton {
         &self.details.button
     }
 
-    /// Whether the spectrum and the analyzer show.
+    /// Whether the analyzer shows.
     pub fn details_open(&self) -> bool {
         self.details.open()
     }
@@ -529,7 +550,6 @@ impl Hero {
             return;
         }
         if self.details.open() {
-            self.spectrum.take(bands);
             self.details.analyzer.take_bands(bands);
         }
     }

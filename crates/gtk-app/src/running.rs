@@ -92,7 +92,7 @@ impl Fault {
     pub fn sentence(&self) -> String {
         match self {
             Fault::NotLoaded => tr(
-                "WirePlumber has not loaded BigSound's configuration, so no device is processed.",
+                "The sound service has not loaded BigSound's configuration, so no device is processed.",
             ),
             Fault::Device(label) => device_fault(label),
             Fault::Microphone(label) => microphone_fault(label),
@@ -125,54 +125,60 @@ pub fn recorded_unprocessed(state: &State, device: &str) -> bool {
 pub fn modules_failure(modules: &[String]) -> String {
     let [module] = modules else {
         let names: Vec<String> = modules.iter().map(|module| module_name(module)).collect();
-        return tr("{modules} failed on a device: its sound plays without them.")
+        return tr("{modules} stopped working on a device: its sound plays without them.")
             .replace("{modules}", &names.join(", "));
     };
     match Part::of(module) {
         Some(Part::NoiseFilter) => {
             return tr(
-                "The noise filter failed on a microphone: it records without noise reduction.",
+                "The noise filter stopped working on a microphone: it records without noise reduction.",
             );
         }
         Some(Part::MicrophoneLimiter) => {
-            return tr("The microphone limiter failed: the microphone records without protection.");
+            return tr("The microphone's clipping protection stopped working: the microphone records without protection.");
         }
         Some(Part::EchoCanceller) => {
-            return tr(
-                "The echo canceller failed: the microphone records without echo cancelling.",
-            );
+            return tr("Echo removal stopped working: the microphone records with its echo.");
         }
         Some(Part::DeEsser) => {
             return tr(
-                "The de-esser failed: the microphone records without softening its S sounds.",
+                "Softening harsh S sounds stopped working: the microphone records without it.",
             );
         }
         None => {}
     }
     match module.as_str() {
-        "bigbass" => tr("Bass failed on a device: its sound plays without the recreated bass."),
-        "bigclarity" => {
-            tr("Clarity failed on a device: its sound plays without the added brightness.")
+        "bigbass" => {
+            tr("Bass stopped working on a device: its sound plays without the recreated bass.")
         }
-        "bigspace" => tr("Stereo width failed on a device: its sound plays without widening."),
-        "bigcross" => tr("Depth failed on a device: its sound plays without depth."),
-        "bigeq" => tr("The equalizer failed on a device: its sound plays without equalization."),
-        "bigloud" => tr("The limiter failed on a device: its sound plays without protection."),
-        _ => tr("A module failed on a device: its sound plays without part of the processing."),
+        "bigclarity" => tr(
+            "Clarity stopped working on a device: its sound plays without the added brightness.",
+        ),
+        "bigspace" => {
+            tr("Stereo width stopped working on a device: its sound plays without widening.")
+        }
+        "bigcross" => tr("Depth stopped working on a device: its sound plays without depth."),
+        "bigeq" => {
+            tr("The equalizer stopped working on a device: its sound plays without equalization.")
+        }
+        "bigloud" => tr(
+            "Clipping protection stopped working on a device: its sound plays without protection.",
+        ),
+        _ => tr("An enhancement stopped working on a device: its sound plays without it."),
     }
 }
 
 /// What the failed plugin `label` leaves undone while its mark keeps
 /// BigSound's graph out of the device in use, until Try again resets it.
 pub fn device_fault(label: &str) -> String {
-    tr("{module} failed, so the device in use plays without BigSound's processing until you try again.")
+    tr("{module} stopped working, so the device in use plays without BigSound's enhancements until you try again.")
         .replace("{module}", &module_name(label))
 }
 
 /// What the failed plugin `label` leaves undone while its mark keeps a
 /// microphone's filters out, until Try again resets it.
 pub fn microphone_fault(label: &str) -> String {
-    tr("{module} failed, so the microphone records without its filters until you try again.")
+    tr("{module} stopped working, so the microphone records without its filters until you try again.")
         .replace("{module}", &module_name(label))
 }
 
@@ -180,9 +186,9 @@ pub fn microphone_fault(label: &str) -> String {
 fn module_name(label: &str) -> String {
     match Part::of(label) {
         Some(Part::NoiseFilter) => return tr("Noise filter"),
-        Some(Part::MicrophoneLimiter) => return tr("Microphone limiter"),
-        Some(Part::EchoCanceller) => return tr("Echo canceller"),
-        Some(Part::DeEsser) => return tr("De-esser"),
+        Some(Part::MicrophoneLimiter) => return tr("Microphone's clipping protection"),
+        Some(Part::EchoCanceller) => return tr("Echo removal"),
+        Some(Part::DeEsser) => return tr("Soften harsh S sounds"),
         None => {}
     }
     match faults::module(label).as_str() {
@@ -192,7 +198,7 @@ fn module_name(label: &str) -> String {
         "bigcross" => tr("Depth"),
         "bigeq" => tr("Equalizer"),
         "bigloud" => tr("Clipping protection"),
-        _ => tr("Unknown module"),
+        _ => tr("One of the enhancements"),
     }
 }
 
@@ -325,17 +331,16 @@ mod tests {
     fn marks_name_the_module() {
         assert_eq!(
             device_fault("big_loud"),
-            "Clipping protection failed, so the device in use plays without BigSound's \
-             processing until you try again."
+            "Clipping protection stopped working, so the device in use plays without \
+             BigSound's enhancements until you try again."
         );
         assert_eq!(
             microphone_fault("deep_filter_net3_rs_mono"),
-            "Noise filter failed, so the microphone records without its filters until you \
-             try again."
+            "Noise filter stopped working, so the microphone records without its filters \
+             until you try again."
         );
-        assert!(
-            microphone_fault("biglinux_lookahead_limiter_mono").starts_with("Microphone limiter ")
-        );
+        assert!(microphone_fault("biglinux_lookahead_limiter_mono")
+            .starts_with("Microphone's clipping protection "));
     }
 
     #[test]
@@ -348,23 +353,23 @@ mod tests {
         };
         assert_eq!(
             modules_failure(&modules(&["bigloud"])),
-            "The limiter failed on a device: its sound plays without protection."
+            "Clipping protection stopped working on a device: its sound plays without protection."
         );
         assert_eq!(
             modules_failure(&modules(&["bigeq", "bigloud"])),
-            "Equalizer, Clipping protection failed on a device: its sound plays without them."
+            "Equalizer, Clipping protection stopped working on a device: its sound plays without them."
         );
         assert_eq!(
             modules_failure(&modules(&["spaaecgtcrn"])),
-            "The echo canceller failed: the microphone records without echo cancelling."
+            "Echo removal stopped working: the microphone records with its echo."
         );
         assert_eq!(
             modules_failure(&modules(&["deepfilternet3rsmono", "spaaecgtcrn"])),
-            "Noise filter, Echo canceller failed on a device: its sound plays without them."
+            "Noise filter, Echo removal stopped working on a device: its sound plays without them."
         );
         assert_eq!(
             modules_failure(&modules(&["unknown"])),
-            "A module failed on a device: its sound plays without part of the processing."
+            "An enhancement stopped working on a device: its sound plays without it."
         );
     }
 }

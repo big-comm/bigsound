@@ -1,4 +1,4 @@
-//! The Modelo de cabeça row of Ajustes avançados: the bundled head models
+//! The Simulação de profundidade row of Configurações avançadas: the bundled head models
 //! and the SOFA files loaded, and loading another one.
 use crate::client::{send, Client, Command};
 use crate::tr;
@@ -10,8 +10,8 @@ use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-/// The Modelo de cabeça row: the bundled head models, the SOFA files
-/// loaded, and, after a separator, "Load SOFA file…", which opens a file
+/// The Simulação de profundidade row: the bundled head models, the SOFA files
+/// loaded, and, after a separator, "Load your head measurements (SOFA)…", which opens a file
 /// dialog instead of being chosen.
 pub struct HeadModels {
     pub row: adw::ComboRow,
@@ -30,7 +30,7 @@ impl HeadModels {
     pub fn new(client: &Weak<Client>, updating: &Rc<Cell<bool>>) -> Rc<Self> {
         let labels = gtk::StringList::new(&[]);
         let row = adw::ComboRow::builder()
-            .title(tr("Head model (HRTF)"))
+            .title(tr("Depth simulation (HRTF)"))
             .subtitle(head_model_subtitle())
             .model(&labels)
             .factory(&head_model_factory(None))
@@ -82,7 +82,7 @@ impl HeadModels {
                     _ => name.clone(),
                 })
                 .collect();
-            labels.push(tr("Load SOFA file…"));
+            labels.push(tr("Load your head measurements (SOFA)…"));
             let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
             self.labels.splice(0, self.labels.n_items(), &labels);
             *self.ids.borrow_mut() = ids;
@@ -114,9 +114,9 @@ impl HeadModels {
             return;
         }
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some(&tr("SOFA files")));
+        filter.set_name(Some(&tr("Head measurements (SOFA)")));
         filter.add_suffix("sofa");
-        let dialog = crate::file_dialog(&tr("Load SOFA file"), &filter);
+        let dialog = crate::file_dialog(&tr("Load your head measurements (SOFA)"), &filter);
         let models = Rc::clone(self);
         glib::spawn_future_local(async move {
             let file = dialog.open_future(Some(&window)).await;
@@ -137,7 +137,7 @@ impl HeadModels {
         // The builder reads the file by its path.
         let Some(path) = file.path() else {
             return self.refuse(
-                &tr("“{file}” is not a file on this computer. Choose a SOFA file saved here.")
+                &tr("“{file}” is not a file on this computer. Choose a head measurements file (SOFA) saved here.")
                     .replace("{file}", &shown),
                 &file.uri(),
             );
@@ -146,25 +146,25 @@ impl HeadModels {
             return;
         };
         self.loading.set(true);
-        self.tell(&tr("Building the head model from “{file}”…").replace("{file}", &shown));
+        self.tell(&tr("Preparing the depth simulation from “{file}”…").replace("{file}", &shown));
         let loaded = client.call(vec![Command::LoadHeadModel(path)]).await;
         self.loading.set(false);
         self.row.set_subtitle(&head_model_subtitle());
         match loaded {
             Ok(_) => crate::announce(
                 &self.row,
-                &tr("Head model “{file}” in use").replace("{file}", &shown),
+                &tr("Your head measurements “{file}” in use").replace("{file}", &shown),
             ),
             Err(error) if error.refused() => {
                 self.refuse(
-                    &tr("“{file}” is not a SOFA file of head measurements BigSound can use.")
+                    &tr("“{file}” is not a head measurements file (SOFA) BigSound can use.")
                         .replace("{file}", &shown),
                     &crate::cause(&error),
                 );
             }
             Err(error) => crate::show_error(
                 &self.row,
-                &tr("Could not load the SOFA file"),
+                &tr("Could not load the head measurements"),
                 &crate::cause(&error),
             ),
         }
@@ -176,7 +176,7 @@ impl HeadModels {
         let models = Rc::downgrade(self);
         crate::refuse_file(
             self.row.upcast_ref(),
-            &tr("Could not load the SOFA file"),
+            &tr("Could not load the head measurements"),
             body,
             reason,
             move || {

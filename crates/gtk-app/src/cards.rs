@@ -1,7 +1,7 @@
 //! The Dispositivos page: a card for every sound card, in two columns
 //! where the window is wide enough, each with the mode that decides which
 //! outputs and inputs it offers; a last card that opens the desktop's
-//! Bluetooth settings; "Nenhum dispositivo de som" while there is no card;
+//! Bluetooth settings; "Nenhum aparelho de som" while there is no card;
 //! and under them the WirePlumber setting that plays every output in mono.
 mod card;
 
@@ -245,7 +245,7 @@ impl Cards {
         } else {
             (
                 tr("The sound service stopped"),
-                tr("The sound server is not answering. BigSound tries again on its own."),
+                tr("The sound service is not answering. BigSound tries again on its own."),
             )
         };
         if self.empty_title.text() != title {

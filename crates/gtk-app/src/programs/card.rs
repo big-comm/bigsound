@@ -1,7 +1,7 @@
 //! The card of something that plays in Programas: its icon or cover, its
 //! name and what it plays over its level, its volume with mute, and the
 //! arrow that opens what its owner puts under them, the volume of each side
-//! last. A program's card and "Avisos do computador" are built on it.
+//! last. A program's card and "Notificações do computador" are built on it.
 use super::sides::Sides;
 use crate::meter::{Meter, Size, FLOOR_DB};
 use crate::tr;

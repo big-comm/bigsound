@@ -95,7 +95,7 @@ pub(super) fn route_sections(graph: &Graph, state: &State, recording: bool) -> V
             .collect();
         let what = |output: &Node| {
             Some(if running::recorded_unprocessed(state, &output.name) {
-                tr("What plays on {device} (without BigSound's adjustments)")
+                tr("What plays on {device} (without BigSound's enhancements)")
             } else {
                 tr("What plays on {device}")
             })

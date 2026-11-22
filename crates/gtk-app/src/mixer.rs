@@ -64,6 +64,26 @@ pub fn percent_text(percent: f64) -> String {
     controls::text(percent.round(), Unit::Percent)
 }
 
+/// What the volume number says while muted, in place of its percentage.
+pub fn muted_text() -> String {
+    gettextrs::pgettext("volume", "Muted")
+}
+
+/// The volume number of `adjustment`, typed from 0 to [`MAX`] with the
+/// range in `hint`, as wide as it is when it says [`muted_text`].
+pub fn volume_number(hint: &gtk::Revealer, adjustment: &gtk::Adjustment) -> gtk::EditableLabel {
+    let value = controls::number_label();
+    value.set_valign(gtk::Align::Center);
+    controls::typed_number((0.0, MAX), 1.0, Unit::Percent, &value, hint, adjustment);
+    let chars = muted_text()
+        .chars()
+        .count()
+        .max(percent_text(MAX).chars().count()) as i32;
+    value.set_width_chars(chars);
+    value.set_max_width_chars(chars);
+    value
+}
+
 /// What a person calls a channel, from its PipeWire position. Stereo says
 /// left and right; a surround layout says which front, rear or side.
 pub fn channel_name(position: u32, stereo: bool, index: usize) -> String {
@@ -493,6 +513,7 @@ impl Strip {
         self.mute.connect_toggled(move |mute| {
             if let Some(strip) = weak.upgrade() {
                 strip.mute_icon();
+                strip.main.set_muted(mute.is_active());
                 if !strip.updating.get() {
                     (strip.write)(Write::Muted(mute.is_active()));
                 }

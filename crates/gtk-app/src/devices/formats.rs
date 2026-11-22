@@ -59,7 +59,7 @@ pub(super) fn formats_row() -> (
         if codec == Iec958Codec::Pcm {
             check.set_active(true);
             check.set_sensitive(false);
-            check.set_tooltip_text(Some(&tr("PCM always passes")));
+            check.set_tooltip_text(Some(&tr("Regular sound (PCM) always passes")));
         }
         checks.append(&check);
         formats.push((codec, check));
