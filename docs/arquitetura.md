@@ -78,7 +78,7 @@ passa pela cadeia.
   perfil, e depois o script toca o perfil que as regras escolhem agora.
 - **Os arquivos em `~/.config/bigsound`** guardam o estado: o processamento
   ligado ou não, o que cada dispositivo toca e o que a pessoa disse de cada
-  saída, os presets e os programas de **Voz**. Os metadados
+  saída, os perfis seus e os programas de **Voz**. Os metadados
   `bigsound-devices` são o espelho deles para o script: `enabled`, a
   entrada de cada dispositivo em que a pessoa deixou um ajuste ou uma
   escolha (no máximo os 16 de `device-controls.json`: o grafo, o modelo de
@@ -88,7 +88,7 @@ passa pela cadeia.
   entrada toca o que o Automático escolhe.
 - **bigsound-core** é a biblioteca com o estado do BigSound que não
   depende de um serviço: lê e grava os arquivos de `~/.config/bigsound`,
-  valida perfis e presets, dá o valor de cada controle, monta a entrada de
+  valida os perfis, incluídos e seus, dá o valor de cada controle, monta a entrada de
   cada dispositivo e diz o que escrever ou apagar em `bigsound-devices`.
   Só o módulo `sound` fala com o PipeWire, pela conexão do
   `bigsound-audio`; o `bigsound-audio` não depende do `bigsound-core`, e
@@ -655,7 +655,7 @@ o plugin na terceira.
 |---|---|
 | `~/.config/bigsound/.lock` | a trava que todo programa que muda os arquivos desta pasta segura enquanto muda |
 | `~/.config/bigsound/enabled` | `0` quando a pessoa desligou o processamento |
-| `~/.config/bigsound/profiles/` | presets e perfis próprios |
+| `~/.config/bigsound/profiles/` | os perfis seus e os próprios em arquivo |
 | `~/.config/bigsound/device-controls.json` | ajustes por dispositivo, dos 16 mais recentes, com a correção do fone e o ajuste à audição de cada um, e o que a pessoa disse de cada saída (fone, aparelho para gravar, pergunta dispensada), das 32 mais recentes, e as saídas que tocam ao mesmo tempo com o acerto da sincronia |
 | `~/.config/bigsound/voice-programs.json` | programas lembrados em **Voz** |
 | `~/.local/share/bigsound/hrtf/<sha256>/` | modelos de cabeça montados de arquivos SOFA |

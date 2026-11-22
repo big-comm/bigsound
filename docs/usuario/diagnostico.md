@@ -42,7 +42,7 @@ três serviços, e o WirePlumber lê a configuração de novo.
 ## A janela não lê as configurações
 
 Se a janela não consegue ler as configurações do BigSound, ela mostra
-**Não deu para ler as configurações do BigSound** no lugar dos controles,
+**Não foi possível ler as configurações do BigSound** no lugar dos controles,
 com o motivo e o botão **Tentar de novo**.
 
 ## Não sai som
@@ -59,7 +59,7 @@ cartão de Ouvir ou na faixa da saída em uso em Saídas de som: ele toca um som
 curto, em volume moderado, e pergunta **Você ouviu o som?**. Se você
 responde **Não** e o computador não vê motivo nenhum, ele está mesmo
 tocando: confira a TV, a caixa ou o fone, se estão ligados e com o volume
-aberto, ou use **Tentar outro dispositivo**, que abre Trocar.
+aberto, ou use **Tentar outro aparelho**, que abre Trocar.
 
 ## Sem som numa saída ou entrada
 
@@ -71,23 +71,23 @@ resolve, dito pelo uso ("Usar Som e microfone"):
 
 | A janela diz | O que acontece |
 |---|---|
-| Esta saída de som está desligada. / Esta entrada de som está desligada. | o perfil não dá saída nem entrada |
-| Agora ela só grava, então não toca som. / Agora ela só toca, então não grava som. | o perfil dá só a outra direção |
-| Está no modo de conversa, então o som fica mais simples. | um Bluetooth no perfil de chamada (HSP/HFP), visto de Saídas de som |
-| Nada está conectado onde ela toca agora. | a placa diz que nada está ligado para o perfil, como um HDMI sem tela |
+| Esta saída de som está desligada. / Esta entrada de som está desligada. | o modo da placa não dá saída nem entrada |
+| Agora ela só grava, então não toca som. / Agora ela só toca, então não grava som. | o modo da placa dá só a outra direção |
+| Está no modo de conversa, então o som fica mais simples. | um Bluetooth no modo de chamada (HSP/HFP), visto de Saídas de som |
+| Nada está conectado onde ela toca agora. | a placa diz que nada está ligado para o modo, como um HDMI sem tela |
 
-**Ligar** e **Usar** escolhem, entre os outros perfis da placa que estão
+**Ligar** e **Usar** escolhem, entre os outros modos da placa que estão
 disponíveis e dão som naquela direção, o que a própria placa põe em
 primeiro (a maior prioridade); entre dois com a mesma prioridade, o de
 menor número. No Bluetooth em conversa, a linha aparece só quando a placa
-põe um perfil acima do de conversa, e **Usar** desliga o microfone dos
+põe um modo acima do de conversa, e **Usar** desliga o microfone dos
 fones.
 
 Um fone Bluetooth que toca música em alta fidelidade (A2DP) fica com o
 microfone desligado. Ele não aparece em Placas a conferir: Microfones o mostra
 em **Gravar de**, embaixo das entradas, como "Microfone do …" com a linha
 "Desligado para a música tocar melhor" e o botão **Usar este microfone**,
-que põe o fone no perfil de conversa.
+que põe o fone no modo de conversa.
 
 A troca é a mesma do modo de um cartão em Dispositivos: vale na hora e volta por
 lá. A linha some só quando o PipeWire mostra o perfil novo. Uma placa
@@ -232,8 +232,8 @@ palavras de quem os sente, um aberto por vez:
 | O som sai no lugar errado | a explicação e o caminho para Programas |
 | O volume está baixo mesmo em 100 % | a explicação e o caminho para o volume em Ouvir |
 
-Quando há um botão, como **Tirar do mudo**, a resposta muda assim que o
-servidor de som muda. O diálogo lê o que a janela já lê do PipeWire e só
+Quando há um botão, como **Ativar o som**, a resposta muda assim que o
+serviço de som muda. O diálogo lê o que a janela já lê do PipeWire e só
 enquanto está aberto. Uma linha com seta abre a página da janela e fecha o
 diálogo.
 
@@ -277,7 +277,7 @@ JSON](linha-de-comando.md#o-relatório-em-json)). O diálogo abre com
 **Copiar** no cabeçalho e três linhas:
 
 - **Por onde o som passa** escreve cada caminho, do programa até a caixa ou
-  o fone, com os nomes que o servidor de som usa.
+  o fone, com os nomes que o serviço de som usa.
 - **Regras que o BigSound escreveu** diz quantas há ("Nenhuma agora", "1
   regra") e lista cada uma com **Remover**, que pergunta, apaga o arquivo da
   regra e reinicia o WirePlumber.
@@ -292,10 +292,10 @@ Quando a janela tem como resolver um ponto, a frase vem com um botão:
 | Conferência | O botão |
 |---|---|
 | `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
-| `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o WirePlumber** |
+| `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o serviço de som** |
 | `device.fault` e `microphone.capturing` | **Tentar de novo** apaga as marcas dos plugins que falharam, e os grafos carregam de novo |
 
-Depois do botão a janela confere de novo; **Conferir de novo** também roda
+Depois do botão a janela confere de novo; **Verificar de novo** também roda
 a conferência outra vez. O WirePlumber leva um instante para voltar
 depois de reiniciado, e uma conferência feita antes disso ainda mostra o
 problema. Uma conferência que a janela não conhece aparece com a linha do

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The largest SOFA file accepted, as `docs/usuario/perfis-e-presets.md`
+/// The largest SOFA file accepted, as `docs/usuario/perfis.md`
 /// states it: 64 MiB.
 const FILE_LIMIT: u64 = 64 << 20;
 

@@ -40,7 +40,7 @@ o perfil recusam.
 | `bigsound set <nome> <valor>` | Muda um controle; o valor é um número. Um valor fora da faixa é recusado. |
 | `bigsound head-model` | Mostra o modelo de cabeça da HRTF em uso. |
 | `bigsound head-model <modelo>` | Toca outro modelo: `"Neumann KU100"`, `KEMAR` ou `sofa:` seguido do SHA-256 de um arquivo SOFA já carregado. Um modelo guardado por uma versão antiga, sem os conjuntos de todos os ângulos, ganha esses conjuntos antes de tocar. O som pausa por um instante. |
-| `bigsound head-model load <arquivo.sofa>` | Guarda um arquivo SOFA (até 64 MiB), monta os conjuntos dele num processo à parte e confinado e o toca no dispositivo em uso; mostra o modelo, `sofa:` seguido do SHA-256. Um arquivo que não serve é recusado e nada dele fica guardado. Veja [Medições da sua cabeça](perfis-e-presets.md#medições-da-sua-cabeça-sofa). |
+| `bigsound head-model load <arquivo.sofa>` | Guarda um arquivo SOFA (até 64 MiB), monta os conjuntos dele num processo à parte e confinado e o toca no dispositivo em uso; mostra o modelo, `sofa:` seguido do SHA-256. Um arquivo que não serve é recusado e nada dele fica guardado. Veja [Medições da sua cabeça](perfis.md#medições-da-sua-cabeça-sofa). |
 
 ```sh
 bigsound set bigloud:amount 0.5
@@ -51,7 +51,7 @@ bigsound head-model KEMAR
 
 `depth` vai de 0 a 3 (Desligado, Suave, Natural, Intensa), e as faixas do
 equalizador (`bigeq:low`, `300`, `1k`, `3k`, `6k`, `high`) vão de −12 a
-12 dB. [Perfis e presets](perfis-e-presets.md#profundidade) explica cada
+12 dB. [Perfis](perfis.md#profundidade) explica cada
 valor de `depth`.
 
 A espacialização (HRTF) tem quatro controles:
@@ -76,27 +76,27 @@ bigsound set bighrtf:azimuth 60
 bigsound set bighrtf:elevation 15
 ```
 
-## Perfis e presets
+## Perfis
 
 | Comando | O que faz |
 |---|---|
-| `bigsound profile list` | Lista o nome de todos os perfis e presets. |
+| `bigsound profile list` | Lista o nome de todos os perfis, os incluídos e os seus. |
 | `bigsound profile show <nome>` | Mostra o JSON de um perfil. |
-| `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. `original` é o Som original, sem a cadeia do BigSound (veja [Som original](perfis-e-presets.md#som-original)). |
+| `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. `original` é o Som original, sem a cadeia do BigSound (veja [Som original](perfis.md#som-original)). |
 | `bigsound profile auto` | Volta o dispositivo em uso ao Automático. |
 | `bigsound profile active` | Mostra o perfil que o dispositivo em uso toca. |
-| `bigsound profile save <nome>` | Guarda os ajustes em uso como preset, sem escolhê-lo para o dispositivo: o perfil escolhido continua o mesmo até `bigsound profile apply <nome>`. Na janela, salvar também aplica. Um preset de mesmo nome é substituído. |
-| `bigsound profile rename <antigo> <novo>` | Renomeia um preset. |
-| `bigsound profile import <arquivo>` | Adiciona o preset que um arquivo contém e mostra o nome que ele recebeu. Um preset que leva um arquivo SOFA que ainda não está neste computador guarda o arquivo e monta os conjuntos dele; um que só cita um arquivo SOFA que não está aqui é recusado. |
-| `bigsound profile export <nome> <arquivo>` | Grava um perfil ou preset num arquivo de preset, com o arquivo SOFA do modelo de cabeça, para `profile import` neste ou em outro computador. |
-| `bigsound profile export --current [--name <nome>] <arquivo>` | Grava os ajustes em uso, sem precisar salvá-los antes como preset. No arquivo, o preset se chama `<nome>`, ou `Current settings` sem `--name`; a janela usa "Ajustes atuais". |
-| `bigsound profile delete <nome>` | Apaga um preset. Os perfis incluídos não se apagam. |
+| `bigsound profile save <nome>` | Guarda os ajustes em uso como um perfil seu, sem escolhê-lo para o dispositivo: o perfil escolhido continua o mesmo até `bigsound profile apply <nome>`. Na janela, salvar também aplica. Um perfil seu de mesmo nome é substituído. |
+| `bigsound profile rename <antigo> <novo>` | Renomeia um perfil seu. |
+| `bigsound profile import <arquivo>` | Adiciona o perfil que um arquivo contém e mostra o nome que ele recebeu. Um perfil que leva um arquivo SOFA que ainda não está neste computador guarda o arquivo e monta os conjuntos dele; um que só cita um arquivo SOFA que não está aqui é recusado. |
+| `bigsound profile export <nome> <arquivo>` | Grava um perfil num arquivo, com o arquivo SOFA do modelo de cabeça, para `profile import` neste ou em outro computador. |
+| `bigsound profile export --current [--name <nome>] <arquivo>` | Grava os ajustes em uso, sem precisar salvá-los antes como perfil. No arquivo, o perfil se chama `<nome>`, ou `Current settings` sem `--name`; a janela usa "Configurações atuais". |
+| `bigsound profile delete <nome>` | Exclui um perfil seu. Os perfis incluídos não se excluem. |
 
 `profile export` só cria um arquivo novo: se o arquivo já existe, mesmo como
 link simbólico, ele recusa e não muda nada. Com `--force` ele substitui o
 arquivo de uma vez só, então uma falha deixa o antigo inteiro. O arquivo
 novo pode ser lido por todos (permissão 0644 menos a `umask`), como qualquer
-documento: um preset não guarda nada secreto.
+documento: um perfil não guarda nada secreto.
 
 ```sh
 bigsound profile export Rock ~/rock.bigsound.json

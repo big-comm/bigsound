@@ -13,12 +13,16 @@ esquerda fica a lista de páginas, cada uma com o seu estado embaixo do nome:
 | Programas | quantos programas tocam, usam o microfone e gravam o som | 2 tocando · 1 usando o microfone |
 | Dispositivos | quantas placas de som e fones Bluetooth estão conectados | 3 conectados |
 
-Acima delas fica **Início**, que diz como está o som. Enquanto um plugin
+Acima delas fica **Início**, com um cartão para onde o som toca e outro
+para o microfone em uso. Quando algo está errado, como o serviço de som
+parado, um plugin que falhou ou a saída no mudo, uma frase no alto diz o
+quê, com o botão que resolve; com tudo certo, a frase não aparece e a
+barra lateral diz "Tudo certo". Enquanto um plugin
 falhou, na saída ou num microfone, o item de Ouvir mostra um ícone de erro
 no lugar do seu.
 
-O menu principal (☰, ou `F10`) tem **Salvar como preset…**, **Importar
-preset…** e **Exportar preset…**; depois **O que está acontecendo?…** e
+O menu principal (☰, ou `F10`) tem **Salvar como perfil…**, **Importar
+perfil…** e **Exportar perfil…**; depois **O que está acontecendo?…** e
 **Relatório para o suporte…**; e **Sobre o BigSound**. O primeiro diálogo
 lista sintomas e o que fazer com cada um, e é o que a linha **Algo errado
 com o som?** do Início abre; está em
@@ -31,6 +35,11 @@ atalhos de teclado estão no [README](../../README.md#uso).
 `bigsound-app --input` abre a janela na página **Falar**, ou leva a ela a
 janela que já está aberta. É o que **Abrir configurações…**, no applet do
 filtro de microfone na bandeja do Plasma, faz.
+
+Todo número ao lado de uma barra aceita digitação: clique nele, ou chegue
+a ele com `Tab` e aperte `Enter`, digite o valor e confirme com `Enter`;
+`Esc` desiste. Embaixo aparece a faixa aceita ("De 0% a 153%"). Um volume
+no mudo diz **Mudo** no lugar da porcentagem, na cor de aviso.
 
 A roda do mouse sobre uma barra rola a página, para que descer por uma
 página de volumes não mude o que passa embaixo do ponteiro. A barra só
@@ -48,7 +57,7 @@ controles voltam ao que as configurações guardam.
 
 ## Ouvir
 
-![Página Ouvir: tocando em Alto-falantes, o espectro e o medidor com Bom nível, o volume com Testar o som, Melhorar o som, Som envolvente e Ajustar ao meu gosto](../../assets/screenshots/main-light.png)
+![Página Ouvir: tocando em Alto-falantes, o medidor com Bom nível, o volume com Testar o som, Melhorar o som, Som envolvente e Ajustar ao meu gosto](../../assets/screenshots/main-light.png)
 
 Ouvir junta onde o som toca e como ele soa. O primeiro cartão diz
 **Tocando em:** e o nome da saída em uso, com o modelo embaixo.
@@ -73,16 +82,15 @@ você mandou para uma saída em Programas continua só nela. A
 [linha de comando](linha-de-comando.md#tocar-em-mais-de-um-lugar-ao-mesmo-tempo)
 diz como o atraso entre as saídas é medido.
 
-Embaixo do nome ficam barras baixas e neutras com o espectro do que toca,
-de 60 Hz a 10,5 kHz, e o medidor de nível com a palavra à direita: "Bom
+Embaixo do nome fica o medidor de nível com a palavra à direita: "Bom
 nível", "Baixo", "Quase alto demais" ou "Alto demais". O medidor lê o som
-depois do volume da saída. Parado, ele diz "Nada tocando", "No mudo" ou
-"Sem serviço de som". Os dois só são medidos enquanto a página está à
-vista e algo toca; a janela escondida ou minimizada não mede nada.
+depois do volume da saída. Parado, ele diz "Nada tocando", "Mudo" ou
+"Sem serviço de som". Ele só mede enquanto a página está à vista e algo
+toca; a janela escondida ou minimizada não mede nada.
 **Detalhes** abre o analisador: **Agora / Pico** em dB, a barra de nível
-com a régua de −50 a −10 dB, uma barra por faixa com o pico que ela
-segurou, as linhas de −20, −40 e −60 dB e as frequências embaixo. Ele abre
-fechado. Com o som perto do máximo, o cartão avisa: "**Alto demais: pode
+com a régua de −50 a −10 dB, uma barra por faixa de 60 Hz a 10,5 kHz com o
+pico que ela segurou, as linhas de −20, −40 e −60 dB e as frequências
+embaixo. Ele abre fechado. Com o som perto do máximo, o cartão avisa: "**Alto demais: pode
 distorcer.** Abaixe aqui e aumente no receiver ou na caixa de som."
 
 Depois vêm o volume da saída em uso, com o botão de mudo, e **Testar o
@@ -93,16 +101,16 @@ som chega um pouco atrasado. Para tocar ou gravar ao vivo, use cabo."
 
 Quando o computador vê por que não há som, o cartão diz o motivo numa
 linha, com um botão que resolve. A janela confere, nesta ordem, o que ela
-já lê do servidor de som:
+já lê do serviço de som:
 
 | O cartão diz | Quando | O botão |
 |---|---|---|
-| Nenhum dispositivo de som encontrado | não há placa de som nem Bluetooth que toque, e nenhuma placa daria som em outro perfil | **Ver os dispositivos** abre Dispositivos |
-| Sem som: a placa de som … está desligada / agora só grava | não há saída, e o perfil da placa é o motivo | **Conferir a placa de som** leva ao botão que resolve em Placas a conferir |
-| Sem som: nada está conectado onde … toca | a placa diz que nada está ligado para o perfil da saída em uso, como um HDMI sem tela | **Conferir a placa de som** |
-| Sem som: … está no mudo | a saída em uso está no mudo | **Tirar do mudo** |
+| Nenhum aparelho de som encontrado | não há placa de som nem Bluetooth que toque, e nenhuma placa daria som em outro modo | **Ver os aparelhos** abre Dispositivos |
+| Sem som: a placa de som … está desligada / agora só grava | não há saída, e o modo da placa é o motivo | **Conferir a placa de som** leva ao botão que resolve em Placas a conferir |
+| Sem som: nada está conectado onde … toca | a placa diz que nada está ligado para o modo da saída em uso, como um HDMI sem tela | **Conferir a placa de som** |
+| Sem som: … está no mudo | a saída em uso está no mudo | **Ativar o som** |
 | Sem som: o volume está em 0 % | o volume da saída em uso é 0 % | **Mostrar o volume** põe o foco no volume |
-| … está no mudo | o único programa que toca está no mudo | **Tirar do mudo** tira o programa do mudo |
+| … está no mudo | o único programa que toca está no mudo | **Ativar o som** tira o programa do mudo |
 
 Uma saída padrão que não é placa de som nem Bluetooth, como um filtro, não
 é conferida. A linha some assim que o motivo deixa de valer.
@@ -114,12 +122,12 @@ dispositivo para gravar ou transmitir?**, com **Usar som original** e um
 botão para dispensar a pergunta; as duas respostas ficam lembradas para o
 dispositivo.
 
-**Melhorar o som** liga e desliga o processamento do BigSound em todos os
+**Melhorar o som** liga e desliga as melhorias do BigSound em todos os
 dispositivos. Embaixo dele, uma linha diz o que ele faz agora:
 
 - **Mais grave, vozes claras e volume firme**: o dispositivo em uso toca
   pelo BigSound, ou começa a tocar com o primeiro som.
-- **Sem ajustes neste dispositivo, por sua escolha.**: você escolheu Som
+- **Sem melhorias neste aparelho, por sua escolha.**: você escolheu Som
   original para o dispositivo em uso.
 - **Desligado**: o som toca sem processamento.
 - **Parado**: o WirePlumber está sem a configuração do BigSound, e a linha
@@ -133,46 +141,46 @@ dispositivos. Embaixo dele, uma linha diz o que ele faz agora:
 **Otimizado para** fica em **Automático**, a escolha para o tipo de
 dispositivo reconhecido, ou em **Escolher**. **Escolher** mostra seis
 ladrilhos (Alto-falantes do notebook, Fones de ouvido, Caixa Bluetooth, TV
-ou monitor, Caixas de som e **Som original (sem ajustes)**) e os seus
-**Meus presets**. O Automático também pode escolher Som original, como numa
-interface de áudio; a linha dele diz então "Som original (sem ajustes)".
-Cada preset tem um menu ⋮, também aberto pelo clique direito, com
+ou monitor, Caixas de som e **Som original (sem melhorias)**) e os seus
+**Meus perfis**. O Automático também pode escolher Som original, como numa
+interface de áudio; a linha dele diz então "Som original (sem melhorias)".
+Cada perfil seu tem um menu ⋮, também aberto pelo clique direito, com
 Renomear…, Exportar… e Excluir. Excluir pergunta antes, porque os ajustes do
-preset se perdem e não há como desfazer.
+perfil se perdem e não há como desfazer.
 
-Em **Som original (sem ajustes)**, "O BigSound não mexe no som deste
-dispositivo; sem atraso". Num Bluetooth o ladrilho diz "Sem ajustes; fica
+Em **Som original (sem melhorias)**, "O BigSound não mexe no som deste
+dispositivo; sem atraso". Num Bluetooth o ladrilho diz "Sem melhorias; fica
 só a proteção do Bluetooth contra distorção". Enquanto o dispositivo em uso
 toca o som original, Saídas de som marca a faixa dele com **Em uso · Som
-original**, e Som envolvente, Ajustes rápidos, Ajustes avançados e o
+original**, e Som envolvente, Configurações rápidas, Configurações avançadas e o
 Equalizador ficam indisponíveis com a nota "Este dispositivo toca o som
 original.": o BigSound recusa mudá-los. Escolha outro ladrilho para voltar
 a ajustar o som. O que o Som original faz está em
-[Perfis e presets](perfis-e-presets.md#som-original).
+[Perfis](perfis.md#som-original).
 
 **Som envolvente** escolhe Desligado, Suave, Natural ou Intensa, e a linha
 embaixo dos botões diz o que a escolha faz. A **Quantidade** de cada
-escolha fica em Ajustes avançados.
+escolha fica em Configurações avançadas.
 
 **Ajustar ao meu gosto** abre a página dos ajustes finos:
 
-- **Você mudou estes ajustes.** aparece quando algum controle difere da
-  otimização, com **Voltar ao padrão** e **Salvar como preset…**.
-- Os **Ajustes rápidos** são Grave, Clareza e **Volume uniforme**, que
-  deixa falas baixas e cenas altas num volume parecido (é um compressor).
+- **Você mudou estas configurações.** aparece quando algum controle difere da
+  otimização, com **Voltar ao padrão** e **Salvar como perfil…**.
+- Os **Configurações rápidas** são Grave, Clareza e **Volume uniforme**, que
+  deixa falas baixas e cenas barulhentas num volume parecido (é um compressor).
   O número de cada um vai de 0 a 100 e diz quanto do efeito entra; não é
   uma porcentagem do volume. Cada barra marca o valor da otimização em
   uso, e o número ao lado aceita digitação.
-- **Mais opções** leva ao **Equalizador**, aos **Ajustes avançados** e a
+- **Mais opções** leva ao **Equalizador**, aos **Configurações avançadas** e a
   **Saídas de som**.
 
 Com o processamento desligado, Tipo de som e Som envolvente ficam
 indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
-[Perfis e presets](perfis-e-presets.md).
+[Perfis](perfis.md).
 
 ## Falar
 
-![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir minha voz; Tirar ruído de fundo com Leve, Alta qualidade e Só a minha voz, a intensidade e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
+![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir minha voz; Tirar ruído de fundo com Leve e Alta qualidade e a intensidade, Só a minha voz e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
 
 Falar é a página do microfone em uso. O primeiro cartão diz o nome dele,
 como "Microfone interno", e embaixo "Você fala por este microfone" com o
@@ -195,23 +203,27 @@ botão de mudo, **Ajustar volume para minha voz**, que abre
 o microfone 2 s depois na saída em uso e vira **Parar de ouvir**. Use fones
 de ouvido: nas caixas, o som volta para o microfone.
 
-O segundo cartão limpa a voz:
+O segundo cartão limpa a voz, com um interruptor para cada filtro:
 
 - **Tirar ruído de fundo** "Remove barulhos do ventilador, teclado e
   outros." Ligá-lo liga também os filtros dos microfones, se estavam
   desligados.
-- **Leve**, **Alta qualidade** e **Só a minha voz** (experimental)
-  escolhem o filtro. O **?** explica: Leve é rápido e tira o barulho comum;
-  Alta qualidade tira mais e usa mais o computador; Só a minha voz aprende
-  a sua voz e tira as outras, como gente conversando perto ou a TV, e
-  precisa de um computador rápido. Em **Detalhes técnicos**, Leve é o
-  DeepFilterNet3 (cerca de 40 ms de atraso), Alta qualidade o DPDFNet-2 de
-  48 kHz (cerca de 60 ms; uns 5 vezes mais processador) e Só a minha voz o
-  VoxLock (aprende com 3 s da sua voz; cerca de 24 ms de atraso, um núcleo
-  inteiro do processador).
+- **Leve** e **Alta qualidade** escolhem o filtro. O **?** explica: Leve é
+  rápido e tira o barulho comum; Alta qualidade tira mais e usa mais o
+  computador. Em **Detalhes técnicos**, Leve é o DeepFilterNet3 (cerca de
+  40 ms de atraso) e Alta qualidade o DPDFNet-2 de 48 kHz (cerca de 60 ms;
+  uns 5 vezes mais processador).
 - **Intensidade**, de 0 a 100 %, diz quanto do ruído sai; menos deixa a voz
   mais natural. A escolha do filtro e a intensidade só valem com o filtro
-  ligado. Com Só a minha voz não há intensidade.
+  ligado.
+- **Só a minha voz** (experimental) "Mantém só a sua voz: outras vozes perto
+  de você e a TV são removidas." Ele usa o VoxLock (aprende com 3 s da sua
+  voz; cerca de 24 ms de atraso, um núcleo inteiro do processador) no lugar
+  de Leve ou Alta qualidade, por isso os dois interruptores nunca ficam
+  ligados juntos: ligar um desliga o outro, e Tirar ruído de fundo diz "Só
+  a minha voz também tira o ruído". Desligar Só a minha voz desliga o
+  filtro de ruído, que guarda Leve ou Alta qualidade para quando você o
+  ligar de novo.
 - **Remover eco** liga o cancelamento de eco no modo Automático, ou o
   desliga. Embaixo, uma linha diz o que ele faz agora: ligado, "Quem está
   na chamada não ouve a própria voz de volta"; ou "Desligado com fones".
@@ -226,31 +238,30 @@ rode o VoxLock sem atrasar o som. A janela pergunta isso ao
 `biglinux-microphone-cli voice-print show` cada vez que Falar aparece e
 depois de gravar ou apagar a voz; a primeira pergunta depois de instalar
 ou atualizar o pacote mede o processador por alguns segundos. Sem o
-pacote, a escolha fica indisponível com a linha "Só a minha voz: Não
+pacote, o interruptor fica indisponível com a linha "Só a minha voz: Não
 instalado."; num computador lento demais, com "Só a minha voz: Este
 computador não consegue usar isto sem atrasar o som.".
 
-Escolher Só a minha voz sem uma voz gravada abre **Gravar a sua voz**:
+Ligar Só a minha voz sem uma voz gravada abre **Gravar sua voz**:
 leia em voz alta, sozinho, o texto do cartão. O medidor mostra o nível,
 a barra enche só enquanto ele ouve voz, até 6 s de voz (20 s no máximo),
 e a linha embaixo diz "Ouvindo sua voz…" ou, em negrito, "Fale um pouco
 mais alto". **Cancelar**, fechar o diálogo ou fechar a janela param a
 gravação e deixam a voz que havia. No fim, "Sua voz foi gravada" traz
-**Usar**, que escolhe Só a minha voz, e **Gravar de novo**. Se ele ouviu
+**Usar**, que liga Só a minha voz, e **Gravar de novo**. Se ele ouviu
 voz de menos, ou a gravação falhou, a página diz por quê, com **Tentar de
 novo**. A gravação fica só neste computador, em
-`~/.local/share/voxlock-native/voice.f32`. Com uma voz gravada, a escolha
-vale na hora.
+`~/.local/share/voxlock-native/voice.f32`. Com uma voz gravada, o
+interruptor vale na hora.
 
-Com Só a minha voz em uso, no lugar da intensidade aparece "Mantém só a
-sua voz: outras vozes perto de você e a TV são removidas.", com **Gravar
-de novo** e **Apagar minha voz**. Apagar pergunta antes ("Apagar a sua
+Com Só a minha voz em uso, embaixo dele aparecem **Gravar de novo** e
+**Excluir minha voz**. Excluir pergunta antes ("Excluir a sua
 voz?"): o BigSound volta a usar Leve em todos os microfones que usavam
 Só a minha voz, e a voz é apagada.
 
 Se o pacote sai ou a voz some depois da escolha, o microfone toca Leve no
 lugar, e o cartão diz por quê: "O microfone está usando Leve: não há voz
-gravada para Só a minha voz.", com **Gravar a sua voz**, ou "O microfone
+gravada para Só a minha voz.", com **Gravar sua voz**, ou "O microfone
 está usando Leve: Só a minha voz não está instalado (o pacote
 voxlock-native).".
 
@@ -261,11 +272,10 @@ Estes controles mudam os filtros que o microfone em uso toca: os de todos
 os microfones, ou os próprios dele, se ele tem. Neste caso, o cartão diz
 "Só para …, que tem filtros próprios".
 
-**Som da voz** abre a escolha entre **Natural** ("Sua voz como ela é", o
-equalizador desligado), **Podcast** ("Mais corpo e brilho, como no
-rádio") e **Personalizado**, que mostra as dez faixas do equalizador, de
-−40 a +40 dB. A linha em Falar diz a escolha, como "Natural: sua voz como
-ela é".
+O cartão **Som da voz** escolhe entre **Natural** ("Sua voz como ela é",
+o equalizador desligado), **Podcast** ("Mais corpo e brilho, como no
+rádio") e **Personalizado**, que mostra embaixo as dez faixas do
+equalizador, de −40 a +40 dB.
 
 **Mais opções** reúne o resto:
 
@@ -289,9 +299,9 @@ ela é".
   e o cancelamento de eco.
 - **Microfones** abre a lista dos microfones, descrita abaixo.
 
-## Ajustes avançados
+## Configurações avançadas
 
-![Ajustes avançados: Reforço de grave, Clareza e Estéreo com seus controles](../../assets/screenshots/advanced-light.png)
+![Configurações avançadas: Reforço de grave, Clareza e Estéreo com seus controles](../../assets/screenshots/advanced-light.png)
 
 Os controles aparecem na ordem em que o som passa por eles:
 
@@ -306,39 +316,40 @@ Os controles aparecem na ordem em que o som passa por eles:
 As barras de valor contínuo marcam o valor da otimização em uso, e o número
 delas aceita digitação.
 
-O grupo **Profundidade** tem o **Modelo de cabeça (HRTF)**, a
+O grupo **Profundidade** tem a **Simulação de profundidade (HRTF)**, a
 **Quantidade**, de 0 a 100 % (50 % por padrão), que diz quanto o som sai de
 dentro da cabeça, misturando o som direto com o das caixas virtuais, e a
 **Abertura** e a **Altura** das caixas virtuais. Abertura e Altura param só
 nos ângulos medidos e mostram o ângulo em graus ("47°"). O ângulo vale
 quando você solta a barra, ou meio segundo depois da última seta do
-teclado; enquanto o som carrega no ângulo novo, cerca de um segundo, um
-indicador gira ao lado do número. Com a profundidade em Desligado ou Suave,
+teclado; um ângulo digitado vai para o ângulo medido mais perto. Enquanto
+o som carrega no ângulo novo, cerca de um segundo, um indicador gira ao
+lado do número. Com a profundidade em Desligado ou Suave,
 as três barras ficam indisponíveis e o grupo diz que valem com Natural ou
 Intensa. O que cada
 uma faz ao som está em
-[Perfis e presets](perfis-e-presets.md#profundidade).
+[Perfis](perfis.md#profundidade).
 
 ## Equalizador
 
-![Equalizador: seis faixas de 100 Hz a 12 kHz em 0 dB, com Plano e Voltar ao padrão](../../assets/screenshots/equalizer-light.png)
+![Equalizador: seis pontos de 100 Hz a 12 kHz em 0 dB, com Plano e Voltar ao padrão](../../assets/screenshots/equalizer-light.png)
 
-Seis faixas, de 100 Hz a 12 kHz, sobre a curva da soma delas. A curva é
+Seis pontos, de 100 Hz a 12 kHz, sobre a curva da soma deles. A curva é
 calculada com os mesmos filtros que tocam o som, a 48 kHz, e a legenda diz
 de quanto a quanto ela vai.
 
 **Plano** zera as faixas, e **Voltar ao padrão** volta ao equalizador da
-otimização. Em Ajustes avançados, a linha Equalizador diz "Da otimização",
+otimização. Em Configurações avançadas, a linha Equalizador diz "Da otimização",
 "Plano" ou "Personalizado".
 
 ## Programas
 
-![Página Programas: os cartões de Jogo, de Rádio com a capa e a faixa que toca e de Avisos do computador, e o de um gravador](../../assets/screenshots/programs-light.png)
+![Página Programas: os cartões de Jogo, de Rádio com a capa e a faixa que toca e de Notificações do computador, e o de um gravador](../../assets/screenshots/programs-light.png)
 
 **Tocando** tem um cartão por programa que toca, na ordem em que começaram,
-e **Avisos do computador** no fim. **Gravando** aparece quando algum
+e **Notificações do computador** no fim. **Gravando** aparece quando algum
 programa grava, com um cartão para cada um. Sem nada tocando nem gravando,
-a página mostra o cartão **Nada tocando**, e Avisos do computador continua
+a página mostra o cartão **Nada tocando**, e Notificações do computador continua
 embaixo dele. Na barra lateral, Programas diz quantos tocam e quantos
 gravam: "2 tocando · 1 gravando".
 
@@ -346,7 +357,7 @@ Um cartão de Tocando tem, na primeira linha:
 
 - o ícone e o nome do programa, e ao lado do nome o que ele toca;
 - embaixo do nome, o medidor do som dele com a palavra do nível ("Bom
-  nível", "Alto demais"), "Em silêncio" quando nada soa e "No mudo" quando
+  nível", "Alto demais"), "Em silêncio" quando nada soa e "Mudo" quando
   o programa está no mudo;
 - o mudo e o volume com a porcentagem.
 
@@ -366,7 +377,7 @@ E na segunda:
 Numa janela estreita o volume passa para uma linha própria, embaixo do
 nome.
 
-O cartão de **Avisos do computador** é o volume com que começa todo som de
+O cartão de **Notificações do computador** é o volume com que começa todo som de
 aviso e de notificação. O medidor dele mostra o aviso que toca.
 
 O cartão de um programa que grava tem o nome, o que ele ouve ("Ouvindo o
@@ -374,7 +385,7 @@ Microfone interno" ou "Gravando o que toca em Alto-falantes"), o ponto
 vermelho com "Gravando" e o medidor do som que ele recebe. Embaixo:
 
 - **Gravar de**, com os microfones e "O que toca em …" para cada saída; com
-  o processamento ligado, essa escolha diz "(sem os ajustes do BigSound)",
+  o processamento ligado, essa escolha diz "(sem as melhorias do BigSound)",
   porque a gravação recebe o som antes do processamento. A saída em uso que
   toca o Som original não tem essa nota: quem a grava ouve o que ela toca.
 - **Volume desta gravação**, com o mudo, que diz quanto o programa ouve de
@@ -433,9 +444,9 @@ ordem do sistema:
   vê, com o botão que resolve (a mesma lista do primeiro cartão de
   Ouvir); se ela não vê nenhum, diz que o computador está tocando naquela
   saída e em que volume, e pede para conferir se a TV, a caixa ou o fone
-  está ligado e com o volume aberto, com **Tentar outro dispositivo**,
+  está ligado e com o volume aberto, com **Tentar outro aparelho**,
   que abre Trocar em Ouvir.
-- **Mais ajustes** abre, primeiro, **Volume de cada lado** (num aparelho
+- **Mais configurações** abre, primeiro, **Volume de cada lado** (num aparelho
   de dois canais) ou **Volume de cada caixa** (num de mais canais, como um
   5.1); um aparelho de um canal só não tem essa parte. Ligada, ela dá um
   volume a cada canal do perfil atual, e numa saída cada canal tem
@@ -447,7 +458,7 @@ ordem do sistema:
   **Formato em uso**, em que o PipeWire abriu o aparelho, como "2 canais,
   48 kHz, S32LE"; um aparelho que ninguém usa fica suspenso e mostra
   "nenhum, nada tocando". Microfones tem a mesma linha.
-- Na saída em uso, **Mais ajustes** tem também **Corrigir meu fone** e
+- Na saída em uso, **Mais configurações** tem também **Corrigir meu fone** e
   **Ajustar à minha audição**, descritos abaixo.
 - Um Bluetooth reconhecido como caixa pergunta "Parece um fone?".
 - Tocar em mais de um lugar ao mesmo tempo fica em Trocar, em
@@ -496,14 +507,14 @@ controles:
 
 - Um fone Bluetooth que toca música tem o microfone desligado para a música
   tocar melhor; ele aparece embaixo das entradas, como "Microfone do …",
-  com **Usar este microfone**, que põe o fone no perfil de conversa.
+  com **Usar este microfone**, que põe o fone no modo de conversa.
 - O ⌄ de cada microfone cuida do volume para a sua voz e dos filtros só
   daquele microfone; está em
   [Os filtros do microfone](#os-filtros-do-microfone).
 - **O som que toca, para gravação** tem uma faixa por saída. O volume e o
   mudo dela valem só para quem grava aquela saída, e a faixa diz quem grava
   agora. Quem grava uma saída recebe o som antes do BigSound: com o
-  processamento ligado, a faixa diz "sem os ajustes do BigSound", menos na
+  processamento ligado, a faixa diz "sem as melhorias do BigSound", menos na
   saída em uso que toca o Som original.
 
 **Placas a conferir** aparece acima da lista, em Saídas de som e em
@@ -531,8 +542,8 @@ item da barra lateral conta os cartões: "3 conectados", "1 conectado" ou
 Cada cartão tem o ícone, o nome e, embaixo, o modelo: o chip de uma placa
 interna ("Realtek ALC257"), o nome de um Bluetooth ("WH-1000XM4") ou, numa
 saída de vídeo, a tela e o conector ("AVR-X1700H · HDMI / DisplayPort").
-**Modo · Perfil da placa** é o perfil que decide quais saídas e entradas a
-placa oferece. Os modos aparecem pelo uso, com o nome técnico embaixo na
+**Modo da placa de som** decide quais saídas e entradas a placa
+oferece. Os modos aparecem pelo uso, com o nome técnico embaixo na
 lista: primeiro **Desligado**, depois os modos com microfone, depois os que
 só tocam e, por último, **Canais separados (avançado)**. Num Bluetooth,
 **Ouvir e falar** e **Só para ouvir**. Nas outras placas, o nome diz o que a
@@ -559,9 +570,9 @@ pode ser escolhido.
   disponível agora. Ligue a TV ou o receiver e confira o cabo HDMI." Num
   Bluetooth o aviso manda conectar o fone de novo, e nas outras placas
   conferir o cabo; nos dois casos, ou escolher outro modo.
-- Numa TV ou monitor com saída, **Formatos do dispositivo e teste das
-  caixas, em Saídas de som** abre Mais ajustes daquela saída.
-- Num Bluetooth, **Codec do Bluetooth** escolhe entre os codecs que o fone
+- Numa TV ou monitor com saída, **Formatos do aparelho e teste das
+  caixas, em Saídas de som** abre Mais configurações daquela saída.
+- Num Bluetooth, **Qualidade do som sem fio (codec)** escolhe entre os codecs que o fone
   aceita no modo em uso, cada um com o que faz embaixo do nome ("Padrão:
   funciona com todos os fones", "Voz em chamadas, boa"); o Opus, que só
   funciona entre dois computadores com PipeWire, não aparece, e **Ligar o
@@ -615,15 +626,15 @@ Depois do conector, o ⌄ de um microfone tem:
 - **Filtros deste microfone**: **Filtro de ruído**, **Qualidade** (Leve,
   Alta qualidade ou Só a minha voz, que pergunta e grava a voz como em
   [Falar](#só-a-minha-voz)), **Intensidade** e **Mais filtros**, com o
-  **Compressor**, o **Suavizar o chiado do S** e o **Equalizador** com as
-  **Faixas do equalizador**. O microfone segue os filtros de todos os
+  **Igualar voz alta e baixa**, o **Suavizar o chiado do S** e o **Equalizador** com
+  **Ajustar o equalizador**. O microfone segue os filtros de todos os
   microfones até você mudar um filtro aqui: a mudança dá a ele filtros
   próprios, que partem dos de todos, e Falar passa a mudar os dele. A linha diz qual vale ("Segue os filtros de todos os microfones"
-  ou "Ajustes próprios deste microfone"), e **Voltar ao padrão** faz o
+  ou "Configurações próprias deste microfone"), e **Voltar ao padrão** faz o
   microfone seguir os de todos de novo. Uma nota diz quando o microfone
   grava de outro jeito: "Os filtros rodam depois do cancelamento de eco",
   "Grava sem filtros" ou a falha que o deixou sem filtros. Num microfone
-  que os filtros não alcançam, como um num perfil pro-audio, a linha diz
+  que os filtros não alcançam, como um num modo pro-audio, a linha diz
   "Os filtros do BigSound não chegam a este microfone".
 
 ### Ajustar volume
@@ -634,7 +645,7 @@ sempre, até a barra encher: ela só avança enquanto você fala, e enche com 3
 segundos de voz. Durante a medição o filtro de ruído fica em 100 % e o
 detector de voz ligado, para que só a sua voz conte; no fim o microfone
 volta aos seus ajustes. Aparece então "Seu microfone está ajustado", com
-**Concluir** e **Ajustar novamente**. Se a medição não ouviu uma voz,
+**Pronto** e **Ajustar de novo**. Se a medição não ouviu uma voz,
 aparece "Não foi possível ajustar o microfone", com o motivo e **Tentar de
 novo**. **Cancelar**, ou fechar o diálogo, interrompe a medição e devolve o
 volume e os ajustes de antes.

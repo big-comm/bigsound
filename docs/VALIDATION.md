@@ -492,10 +492,10 @@ installed one.
 It captures its GTK views per theme at 2× scale through the application's
 actions: Ouvir, Tipo de som and Ajustar ao meu gosto, Ouvir playing a tone
 loud, with Detalhes open and quieter, Ouvir with Som original chosen, with
-the speakers muted and asking whether a USB output records, Ajustes
-avançados, Equalizador, Tipo de som after a profile is chosen, Ajustes
-avançados with Quantidade changed and with the angles moved, Saídas de som,
-Saídas de som with the HDMI device's Mais ajustes open, Dispositivos, with the
+the speakers muted and asking whether a USB output records, Configurações
+avançadas, Equalizador, Tipo de som after a profile is chosen, Configurações
+avançadas with Quantidade changed and with the angles moved, Saídas de som,
+Saídas de som with the HDMI device's Mais configurações open, Dispositivos, with the
 headphones in Ouvir e falar, with the receiver's mode unavailable and with no
 sound card,
 Saídas de som with the 5.1 channels and a test tone playing, with the
@@ -511,21 +511,22 @@ another program holds the files' lock.
 
 A 1 kHz tone near full scale plays on the speakers: at 100 % the meters of
 Início and Ouvir say "Alto demais" or "Quase alto demais", at 30 % "Bom
-nível", and muted "No mudo", so they read the sound after the output's
+nível", and muted "Mudo", so they read the sound after the output's
 volume. On Ouvir, the first card names the output in use as `pactl` has
 it, the meter rests with "Nada tocando", Detalhes opens and closes the
-analyzer, and Tab from Trocar reaches Detalhes, the volume, Testar o som,
+analyzer, and Tab from Trocar reaches Detalhes, the volume and its number,
+Testar o som,
 Melhorar o som, Tipo de som, Som envolvente and Ajustar ao meu gosto in
 that order. Som original applied from the command line selects its tile,
 says itself under Melhorar o som and in the Saídas de som tag, and leaves
-Som envolvente, Grave, Clareza, Volume uniforme and the way to Ajustes
-avançados insensitive, until BigSound is applied again. The speakers muted
-with `pactl` make the card say why, with Testar o som, and its Tirar do
-mudo unmutes them in PipeWire; at 0 % its Mostrar o volume gives the focus
+Som envolvente, Grave, Clareza, Volume uniforme and the way to Configurações
+avançadas insensitive, until BigSound is applied again. The speakers muted
+with `pactl` make the card say why, with Testar o som, and its Ativar o
+som unmutes them in PipeWire; at 0 % its Mostrar o volume gives the focus
 to their volume. In Saídas de som, Testar o som links a `bigsound.test-tone`
 stream to the speakers, then asks "Você ouviu o som?": Sim puts it at rest,
 Não says what the computer plays and at what volume, and Tentar outro
-dispositivo opens Trocar on Ouvir. A null sink with `device.bus = usb` made
+aparelho opens Trocar on Ouvir. A null sink with `device.bus = usb` made
 the default asks whether it records, and Usar som original plays Som
 original on it. The "Alto demais" mark of Saídas de som is not driven here:
 the fake cards' sources give silence, and a virtual source fed full scale
@@ -536,9 +537,10 @@ On Falar, opened by `input-view` and by `bigsound-app --input` on a window
 already open and on a new one, the first card names the microphone in use
 as `pactl` has it, with "Você fala por este microfone" and the model, the
 meter rests with "Microfone sem uso agora", and Tab from Trocar reaches
-Detalhes, the mute, the volume, Ajustar volume para minha voz, Ouvir como
-estou soando, Tirar ruído de fundo, Leve or Alta qualidade, the "?", the
-intensity, Remover eco, Som da voz and Mais opções in that order. A test
+Detalhes, the mute, the volume and its number, Ajustar volume para minha
+voz, Ouvir como estou soando, Tirar ruído de fundo, Leve or Alta
+qualidade, the "?", the intensity, Remover eco, Som da voz and Mais
+opções in that order. A test
 source a recorder records, at 50 % (−18 dBFS), is offered by Trocar with
 Ajustar cada microfone…; choosing it makes it `pactl`'s default
 source, its meter says "Bom nível", Detalhes opens and closes the analyzer,
@@ -548,7 +550,7 @@ capture entry first) and Remover eco reach the microphone app's
 settings.json and its `show`, and Remover eco then reads what
 `processing.lua` tells of the canceller; Ajustar volume para minha voz opens
 the calibration, and Ouvir minha voz links the listen-back nodes
-in `pw-dump` until pressed again. In Som da voz, Podcast writes the podcast
+in `pw-dump` until pressed again. In the Som da voz card, Podcast writes the podcast
 curve to the settings and the shared entry, Personalizado shows the bands,
 and Natural turns the equalizer off; in Mais opções, Igualar voz alta e
 baixa and Filtros dos microfones reach the settings and the shared entry,
@@ -570,8 +572,8 @@ checks each effect in `pw-dump`: the volume of a socket at 120 % and the
 note above 100 %, its mute, its extra delay in 10 ms steps, the
 device-in-use radio following an outside default change, the formats read
 back, a profile changed outside reaching the dropdown, the HDMI link opening
-Mais ajustes with Volume de cada caixa on (the section absent from the strip
-and from Mais ajustes before it opens), a test tone linked to the rear left
+Mais configurações with Volume de cada caixa on (the section absent from the strip
+and from Mais configurações before it opens), a test tone linked to the rear left
 channel alone, and both WirePlumber settings written and restored. On
 Dispositivos the sidebar counts the three cards, each card reads its model,
 the headphones' Só para ouvir and Ouvir e falar are chosen from their list
@@ -590,13 +592,13 @@ focus chain, and Ligar restores the duplex profile, the best one, until its
 sink is back and the cause gone; Microfones offers the microphone of the
 Bluetooth headphones in A2DP among its inputs, and Usar este microfone puts
 them in the call profile. On Programas, with nothing playing: the card Nada
-tocando, the sidebar saying the same, no section named and Avisos do
+tocando, the sidebar saying the same, no section named and Notificações do
 computador kept. Then, with a media player on the session bus that plays
 from a child process and `pw-cat` streams for a game and a recorder: a card
 for each under Tocando and Gravando, the sidebar counting "2 tocando · 1
 gravando", a card's meter at rest in silence, reading a tone near full scale
 and resting muted, and the card gone with its program; a program's volume
-and mute on its stream, Avisos do computador in WirePlumber's
+and mute on its stream, Notificações do computador in WirePlumber's
 `route-settings`; "Tocando em" under each program's row sending the game to
 the TV (the target in the metadata and the link) and back to the device in
 use; Ligar sempre neste programa hidden until Voz mais clara is on, Volume
@@ -616,7 +618,7 @@ filter unloaded) and on again with its switch, and the game out of the
 filter. At the end the window closes normally with Voz on: its entry goes
 and the filter unloads; a second window killed with Voz on leaves its entry
 until the game's stream ends, when `voice-cleanup.lua` drops it. With the
-programs playing, the speakers' Mais ajustes reads the format their node
+programs playing, the speakers' Mais configurações reads the format their node
 runs at in `pw-dump`. The help journeys are in `scripts/gui_help.py`. The
 main menu offers O que está acontecendo?, Relatório para o suporte and Sobre
 after the presets. O que está acontecendo? lists the nine symptoms in order,

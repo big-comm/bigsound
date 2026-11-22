@@ -7,7 +7,7 @@ Os guias de uso, a arquitetura e as verificações do BigSound.
 | Documento | Responde |
 |---|---|
 | [usuario/janela.md](usuario/janela.md) | O que cada página e controle da janela faz, o filtro de ruído do microfone incluído |
-| [usuario/perfis-e-presets.md](usuario/perfis-e-presets.md) | Como o perfil é escolhido, profundidade, modelo de cabeça, SOFA e presets |
+| [usuario/perfis.md](usuario/perfis.md) | Como o perfil é escolhido, profundidade, modelo de cabeça, SOFA e os seus perfis |
 | [usuario/voz-mais-clara.md](usuario/voz-mais-clara.md) | Como limpar a voz de um programa ou aba |
 | [usuario/diagnostico.md](usuario/diagnostico.md) | O que fazer quando o som não é processado |
 | [usuario/linha-de-comando.md](usuario/linha-de-comando.md) | Todos os comandos de `bigsound` e os códigos de saída |

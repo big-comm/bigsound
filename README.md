@@ -49,24 +49,24 @@ Para compilar e instalar a partir do código, veja
 
 1. Use o som normalmente. Com o processamento ligado, o padrão, o dispositivo
    em uso já toca pelo BigSound.
-2. Abra **BigSound** no menu de aplicativos. O **Início** diz se está tudo
-   certo com o som. Quando algo impede o som, como o aparelho no mudo, o
-   volume em 0 % ou o serviço de som parado, ele diz o motivo e oferece o
-   botão que resolve.
+2. Abra **BigSound** no menu de aplicativos. Quando algo impede o som, como
+   o aparelho no mudo, o volume em 0 % ou o serviço de som parado, o
+   **Início** diz o motivo no alto e oferece o botão que resolve; com tudo
+   certo, a barra lateral diz "Tudo certo".
 3. Troque de alto-falante ou fone no menu de som do sistema ou em **Trocar**,
    no Início. O BigSound aplica o perfil do novo dispositivo na hora.
 4. Em **Ouvir**, ajuste o resultado, o equalizador e a correção do seu fone,
-   e guarde tudo com **Salvar como preset…** no menu principal.
-5. Em **Falar**, escolha o microfone e o filtro de ruído: **Leve**, **Alta
-   qualidade** ou **Só a minha voz**, que grava a sua voz uma vez e deixa
-   passar só ela.
+   e guarde tudo com **Salvar como perfil…** no menu principal.
+5. Em **Falar**, escolha o microfone e o filtro de ruído, **Leve** ou **Alta
+   qualidade**, ou ligue **Só a minha voz**, que grava a sua voz uma vez e
+   deixa passar só ela.
 6. Em **Programas**, mude o volume e o dispositivo de cada programa, e ligue
    **Voz mais clara** para limpar a voz de um programa ou aba.
 7. Em **Dispositivos**, veja as placas de som e os fones Bluetooth, com
    perfis e codecs.
 
 Para gravar ou transmitir com um aparelho, escolha **Som original (sem
-ajustes)** em **Otimizado para**, em Ouvir: o BigSound deixa o som daquele
+melhorias)** em **Otimizado para**, em Ouvir: o BigSound deixa o som daquele
 aparelho como está, sem atraso. Para ouvir sem processamento, desligue
 **Melhorar o som**.
 
@@ -100,8 +100,8 @@ do microfone sem abrir a janela.
 Os guias descrevem cada parte em detalhe:
 
 - [A janela, página por página](docs/usuario/janela.md)
-- [Perfis e presets](docs/usuario/perfis-e-presets.md): otimização por
-  dispositivo, profundidade, modelo de cabeça, arquivos SOFA e presets
+- [Perfis](docs/usuario/perfis.md): otimização por
+  dispositivo, profundidade, modelo de cabeça, arquivos SOFA e os seus perfis
 - [Voz mais clara](docs/usuario/voz-mais-clara.md)
 - [Diagnóstico](docs/usuario/diagnostico.md): quando o som falha
 - [O filtro do microfone](docs/microphone/README.md), por dentro

@@ -140,6 +140,28 @@ guarda a tradução para o português do Brasil. Ao mudar ou acrescentar uma
 mensagem na janela, atualize a entrada correspondente no `.po`; o
 `validate.sh` confere o arquivo com `msgfmt --check`.
 
+As palavras da tela seguem as do BigLinux, comuns ao bigdesktop, aos
+reprodutores e aos conversores: a seção "Words on screen" de
+`docs/reference/glossary.md`, no repositório do bigdesktop, com a lista de
+cada idioma em `docs/reference/words-on-screen/`. Vale a palavra do dia a
+dia com celular, TV e aparelho de som: "Mudo", "Configurações", "Perfil",
+"Não foi possível…". Uma palavra que falta lá entra lá antes de chegar à
+tela. Os termos só do BigSound:
+
+| Conceito | Inglês | pt_BR | Regra |
+|---|---|---|---|
+| Perfil de uma placa no PipeWire | Sound card mode | Modo da placa de som | "Perfil" é o ajuste pronto de som |
+| Ligar o processamento | Improve the sound | Melhorar o som | |
+| O que o BigSound faz no som | Enhancements | Melhorias | "Processamento" só para o uso do processador e a latência |
+| Tocar sem o processamento | Original sound (no enhancements) | Som original (sem melhorias) | |
+| Profundidade das caixas virtuais | Enveloping sound | Som envolvente | |
+| Modelo de cabeça das caixas virtuais | Depth simulation (HRTF) | Simulação de profundidade (HRTF) | |
+| Arquivo SOFA | Your head measurements (SOFA) | Medições da sua cabeça (SOFA) | |
+| Filtro de ruído do microfone | Remove background noise | Tirar ruído de fundo | Leve / Alta qualidade |
+| VoxLock | Only my voice | Só a minha voz | Nunca ligado junto com Tirar ruído de fundo |
+| Cancelamento de eco | Remove echo | Remover eco | "Remover" no sentido de tirar |
+| Porta de voz do microfone | Silence when I'm not speaking | Silenciar quando não falo | "Silenciar" só aqui; o volume usa "Mudo" |
+
 ## Idioma da documentação
 
 - O README e os guias em `docs/usuario/` são em português do Brasil, com

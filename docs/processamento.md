@@ -105,7 +105,7 @@ compressão. O limitador continua como proteção, com teto de 0 dBTP e
 recuperação de 10 ms. Os outros perfis de dispositivo também usam Intensa,
 com o equalizador plano; Studio Reference deixa a espacialização desligada.
 Todos os perfis incluídos usam metade de HRTF e metade de som direto
-(quantidade 0,5), a 47° e na altura 0°. Um preset salvo antes desses
+(quantidade 0,5), a 47° e na altura 0°. Um perfil salvo antes desses
 controles toca como tocava: Natural a 30°, Intensa a 47°, na altura 0° e
 com a HRTF inteira.
 

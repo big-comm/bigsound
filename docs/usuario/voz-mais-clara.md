@@ -11,7 +11,7 @@ mesmo com os filtros do microfone desligados. Quando ele não pode rodar,
 uma faixa no topo de **Programas** diz por quê: se um módulo do filtro
 falhou, com o botão **Tentar de novo**; se o filtro não iniciou, ou o
 WirePlumber não carregou a configuração do BigSound, com o botão
-**Reiniciar o WirePlumber**. Em todos os casos as escolhas ficam guardadas,
+**Reiniciar o serviço de som**. Em todos os casos as escolhas ficam guardadas,
 e os sons escolhidos tocam sem limpeza no dispositivo em uso até o filtro
 voltar.
 

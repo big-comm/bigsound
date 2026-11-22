@@ -1,4 +1,4 @@
-# Perfis e presets
+# Perfis
 
 Um perfil é o conjunto de ajustes que o BigSound aplica a um dispositivo:
 grave, clareza, largura, profundidade, equalizador, volume e proteção. Este
@@ -37,13 +37,13 @@ O processamento não recupera o que o codec do Bluetooth descartou.
 | Caixa Bluetooth | `bluetooth` | Bluetooth |
 | TV ou monitor | `tv` | HDMI / TV |
 | Caixas de som, e o que nenhum outro reconhece | `caixas` | BigSound |
-| Som original (sem ajustes) | `original` | original |
+| Som original (sem melhorias) | `original` | original |
 
 A coluna Perfil traz os nomes que a linha de comando usa; a janela mostra a
 coluna Otimizado para.
 
 Studio Reference (`base` `neutro`) continua disponível na linha de comando
-(`bigsound profile apply "Studio Reference"`) e como base de presets, mas
+(`bigsound profile apply "Studio Reference"`) e como base de perfis seus, mas
 não aparece mais entre as opções da janela. Ele deixa todos os módulos
 neutros, com a espacialização e o limitador desligados, dentro da cadeia:
 o som sai igual, atrasado em 3,7 ms (176 amostras a 48 kHz). Um dispositivo
@@ -51,7 +51,7 @@ que você já tinha deixado em Studio Reference continua nele.
 
 ## Som original
 
-**Som original (sem ajustes)**, o perfil `original`, tira a cadeia do
+**Som original (sem melhorias)**, o perfil `original`, tira a cadeia do
 BigSound do dispositivo: nada é somado ao som e nada o atrasa. O que o
 programa toca chega à placa amostra por amostra, só com o volume do
 sistema. Num dispositivo Bluetooth fica só o limitador, com o teto em
@@ -69,7 +69,7 @@ dispositivo de novo, uma vez: o som para por cerca de um décimo de segundo.
 Mudar o ângulo das caixas de outro dispositivo não mexe num dispositivo em
 Som original.
 
-Em **Automático**, uma placa no perfil pro-audio (o perfil das interfaces
+Em **Automático**, uma placa no modo pro-audio (o modo das interfaces
 de áudio, em Dispositivos) toca em Som original. Uma saída USB que não se
 declara fone nem caixa, e que nenhum perfil reconhece, como uma interface de
 áudio ou um microfone USB com saída de fone, continua processada, e a
@@ -114,12 +114,12 @@ abertura nem na altura.
 
 Com Natural ou Intensa, três controles ajustam a HRTF:
 
-- **Quantidade** (em Ajustes avançados, no grupo Profundidade), de 0 a
+- **Quantidade** (em Configurações avançadas, no grupo Profundidade), de 0 a
   100 %: mistura o som direto com o das caixas virtuais. Em 100 % só as
   caixas tocam e o som sai mais de dentro da cabeça; abaixo disso o som
   direto volta aos poucos, e o palco fica mais perto dos ouvidos, com
   menos coloração. Muda na hora, sem pausa.
-- **Abertura** (em Ajustes avançados, no grupo Profundidade): o ângulo das
+- **Abertura** (em Configurações avançadas, no grupo Profundidade): o ângulo das
   caixas virtuais para cada lado da frente, de 15° a 90°. A barra para só
   nos pontos medidos: 15°, 20°, 25°, 30°, 35°, 40°, 45°, 47° e de 5 em 5
   até 90°. Mais aberto, o palco fica mais largo; mais fechado, o som se
@@ -137,21 +137,21 @@ segundo depois da última tecla, e mostra um indicador de carregamento até o
 grafo tocar no ângulo novo. Com Desligado ou Suave, Abertura e Altura ficam
 indisponíveis, com uma linha que explica por quê.
 
-## Modelo de cabeça
+## Simulação de profundidade (HRTF)
 
 A HRTF simula as caixas com medições feitas numa cabeça artificial. Há duas,
-do banco SADIE II: a Neumann KU100 (o padrão) e a KEMAR. Escolha em Ajustes
-avançados ou com `bigsound head-model KEMAR`.
+do banco SADIE II: a Neumann KU100 (o padrão) e a KEMAR. Escolha em Configurações
+avançadas ou com `bigsound head-model KEMAR`.
 
 Trocar de modelo carrega de novo o grafo do dispositivo, então o som pausa
-por um instante. O modelo faz parte do perfil: um preset o guarda pelo
+por um instante. O modelo faz parte do perfil: um perfil seu o guarda pelo
 nome, e um perfil sem modelo toca a KU100.
 
 ## Medições da sua cabeça (SOFA)
 
 Você também pode usar medições da própria cabeça, ou de outra, num arquivo
-SOFA (AES69, `SimpleFreeFieldHRIR`, até 64 MiB). Use **Carregar arquivo
-SOFA…** na lista de modelos de cabeça, ou
+SOFA (AES69, `SimpleFreeFieldHRIR`, até 64 MiB). Use **Carregar medições da sua cabeça
+(SOFA)…** na lista da **Simulação de profundidade (HRTF)**, ou
 `bigsound head-model load <arquivo.sofa>` no terminal.
 
 O BigSound lê o arquivo num processo à parte, com limite de memória e de
@@ -169,19 +169,19 @@ Um modelo guardado por uma versão antiga do BigSound, sem os conjuntos de
 todos os ângulos, ganha esses conjuntos quando você o escolhe de novo.
 
 O perfil guarda o modelo como `"hrtf": {"sofa": {"name", "sha256"}}`. Um
-preset exportado leva o próprio arquivo SOFA dentro dele, em base64. Ao
-importar o preset em outro computador, o BigSound grava o arquivo e monta os
+perfil exportado leva o próprio arquivo SOFA dentro dele, em base64. Ao
+importar o perfil em outro computador, o BigSound grava o arquivo e monta os
 conjuntos de novo.
 
-## Presets
+## Meus perfis
 
-**Salvar como preset…** guarda os ajustes do momento com qualquer nome de
-até 64 caracteres. O preset lembra o tipo de dispositivo em uso no campo
+**Salvar como perfil…** guarda os ajustes do momento com qualquer nome de
+até 64 caracteres. O perfil lembra o tipo de dispositivo em uso no campo
 `base`.
 
-O arquivo de um preset é `~/.config/bigsound/profiles/99-user-<nome>.json`,
+O arquivo de um perfil seu é `~/.config/bigsound/profiles/99-user-<nome>.json`,
 com o nome em minúsculas, só letras e números ligados por `-`. O nome
-exibido fica dentro do JSON. Importar um preset com um nome que já existe
+exibido fica dentro do JSON. Importar um perfil com um nome que já existe
 acrescenta " (2)".
 
 ```sh
@@ -204,7 +204,7 @@ editar um arquivo nela, publique o perfil para os dispositivos que o tocam:
 bigsound sync
 ```
 
-Só os arquivos `99-user-*.json` aparecem em **Meus presets**. Um perfil com
+Só os arquivos `99-user-*.json` aparecem em **Meus perfis**. Um perfil com
 outro nome de arquivo aparece em `bigsound profile list` e se aplica com
 `bigsound profile apply`.
 
@@ -252,11 +252,11 @@ outro, o dispositivo toca o perfil do Automático sem os ajustes.
 O BigSound lembra os 16 dispositivos ajustados mais recentemente, em
 `~/.config/bigsound/device-controls.json`. Só as diferenças em relação ao
 perfil são guardadas, então os outros controles acompanham as atualizações
-do perfil. Para usar um ajuste em outros dispositivos, salve-o como preset.
+do perfil. Para usar um ajuste em outros dispositivos, salve-o como perfil.
 
-## Presets de versões anteriores
+## Perfis de versões anteriores
 
-Um preset guarda a versão do formato em `version`. Um preset de versão
+Um perfil seu guarda a versão do formato em `version`. Um de versão
 anterior carrega convertido para o formato atual:
 
 - O atraso do crossfeed guardado como atraso total perde o atraso do filtro
@@ -265,4 +265,4 @@ anterior carrega convertido para o formato atual:
   equalizador plano.
 - Sem `bigloud:release_ms`, a recuperação é 50 ms; sem `bigloud:limiter`, o
   limitador fica ligado.
-- Sem `base`, o preset conta como `caixas`.
+- Sem `base`, o perfil conta como `caixas`.
