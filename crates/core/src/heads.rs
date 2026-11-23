@@ -598,6 +598,55 @@ mod tests {
         paths
     }
 
+    /// Oracle: a model is keyed by a SHA-256 in lowercase hex, 64 digits
+    /// (FIPS 180-4); its key is joined to the models' directory, so
+    /// anything else, a path above all, finds nothing.
+    #[test]
+    fn model_keys_are_sha256_hex() {
+        let models = std::env::temp_dir().join(format!("bigsound-keys-{}", std::process::id()));
+        let key = "a1".repeat(32);
+        std::fs::create_dir_all(models.join(&key)).unwrap();
+        std::fs::write(models.join(&key).join("head.sofa"), b"sofa").unwrap();
+        std::fs::write(models.join(&key).join("name"), b"mine.sofa").unwrap();
+        assert!(valid_sha256(&key));
+        assert_eq!(
+            find_in(&models, &key).map(|sofa| sofa.name),
+            Some("mine.sofa".into())
+        );
+        let nested = format!("{key}/../{key}");
+        for bad in [
+            "",
+            "../../etc",
+            &"A1".repeat(32),
+            &key[1..],
+            &format!("{key}0"),
+            &nested,
+        ] {
+            assert!(!valid_sha256(bad), "{bad}");
+            assert_eq!(find_in(&models, bad), None, "{bad}");
+        }
+        std::fs::remove_dir_all(models).unwrap();
+    }
+
+    #[test]
+    fn addable_files_are_bounded_and_named() {
+        let big = vec![0_u8; FILE_LIMIT + 1];
+        for name in ["minha cabeça.sofa", "..", &"x".repeat(NAME_LIMIT)] {
+            assert!(check_addable(name, &big[..FILE_LIMIT]).is_ok(), "{name}");
+        }
+        assert!(check_addable("head.sofa", &big).is_err(), "past the limit");
+        for name in [
+            "",
+            "  ",
+            "a/b",
+            "a\nb",
+            "tab\t",
+            &"x".repeat(NAME_LIMIT + 1),
+        ] {
+            assert!(check_addable(name, b"sofa").is_err(), "{name:?}");
+        }
+    }
+
     /// The sets built from the SADIE II files make-hrir.py builds the
     /// bundled ones from match those files at every angle of the grid,
     /// moved to the same dry delay. The SOFA files are 36 MB each and stay

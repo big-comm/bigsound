@@ -353,6 +353,7 @@ mod tests {
         assert_eq!(slug("a/b\\c∕d"), "a-b-c-d");
         assert_eq!(slug("★ ★"), "preset");
         assert_eq!(slug("QA Mix"), "qa-mix");
+        assert_eq!(slug(&"a".repeat(80)), "a".repeat(64));
         let long = slug(&"á".repeat(64));
         assert!(long.len() <= 64 && long.chars().all(|c| c == 'á'), "{long}");
     }
@@ -459,15 +460,40 @@ mod tests {
         assert_eq!(HeadModel::Own { sofa }.id(), format!("sofa:{sha256}"));
         json["hrtf"]["sofa"]["data"] = "b3RoZXIgYnl0ZXM=".into();
         assert!(parse_preset(&json.to_string()).is_err(), "other bytes");
-        json["hrtf"]["sofa"]["sha256"] = "../../etc".into();
+        let mut named_only = json.clone();
+        named_only["hrtf"]["sofa"]
+            .as_object_mut()
+            .unwrap()
+            .remove("data");
         assert!(
-            parse_preset(&json.to_string()).is_err(),
-            "a path for sha256"
+            parse_preset(&named_only.to_string()).is_ok(),
+            "a known model, no data"
         );
+        for (field, bad) in [
+            ("sha256", "../../etc"),
+            ("name", "a/b"),
+            ("name", "a\u{1b}b"),
+        ] {
+            let mut hostile = named_only.clone();
+            hostile["hrtf"]["sofa"][field] = bad.into();
+            assert!(
+                parse_preset(&hostile.to_string()).is_err(),
+                "{field} {bad:?}"
+            );
+        }
+    }
+
+    /// The preset `preset_json` makes, with `description`.
+    fn described(description: &str) -> String {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&preset_json("Described", 5, Some("tv"))).unwrap();
+        value["description"] = description.into();
+        value.to_string()
     }
 
     #[test]
     fn import_rejects_invalid_presets() {
+        assert!(parse_preset(&described(&"d".repeat(1024))).is_ok());
         let mut out_of_range: serde_json::Value =
             serde_json::from_str(&preset_json("Loud", 5, Some("tv"))).unwrap();
         out_of_range["params"]["bigloud:release_ms"] = 500.0.into();
@@ -487,6 +513,8 @@ mod tests {
             (preset_json("Car", 5, Some("carro")), None),
             (preset_json(" Mine", 5, Some("tv")), None),
             (preset_json("a\u{0}b", 5, Some("tv")), None),
+            (described(&"d".repeat(1025)), None),
+            (described("line\nbreak"), None),
             (out_of_range.to_string(), Some("bigloud:release_ms")),
             (missing.to_string(), Some("bigloud:release_ms")),
             (unknown.to_string(), Some("bigloud:mystery")),
