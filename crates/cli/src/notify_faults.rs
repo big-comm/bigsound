@@ -30,7 +30,7 @@ use bigsound_audio::Identity;
 use bigsound_core::faults;
 use bigsound_core::sound::Sound;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
@@ -57,9 +57,8 @@ const BODY: &str = "An enhancement stopped working on a device: its sound plays 
 /// How long `systemd-run` may take to ask the user manager for the window.
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Read the catalog of the locale the session runs in: the one in the
-/// user's data directory (where `scripts/install.sh` puts it) when it holds
-/// a language of the locale, else the system's, as the window does. Only
+/// Read the catalog of the locale the session runs in from where the
+/// window reads it ([`bigsound_core::catalog::catalog_dir`]). Only
 /// messages take the locale.
 ///
 /// # Safety
@@ -68,23 +67,11 @@ const LAUNCH_TIMEOUT: Duration = Duration::from_secs(2);
 unsafe fn init_i18n() {
     // SAFETY: the caller runs this before any other thread starts.
     unsafe { gettextrs::setlocale(gettextrs::LocaleCategory::LcMessages, "") };
-    let user_dir = glib::user_data_dir().join("locale");
-    let catalog = format!("{TEXT_DOMAIN}.mo");
-    let has_catalog = glib::language_names().iter().any(|language| {
-        language != "C"
-            && user_dir
-                .join(language.as_str())
-                .join("LC_MESSAGES")
-                .join(&catalog)
-                .is_file()
-    });
-    let dir = if has_catalog {
-        user_dir
-    } else {
-        PathBuf::from("/usr/share/locale")
-    };
-    let bound = gettextrs::bindtextdomain(TEXT_DOMAIN, dir)
-        .and_then(|_| gettextrs::bind_textdomain_codeset(TEXT_DOMAIN, "UTF-8"));
+    let bound = gettextrs::bindtextdomain(
+        TEXT_DOMAIN,
+        bigsound_core::catalog::catalog_dir(TEXT_DOMAIN),
+    )
+    .and_then(|_| gettextrs::bind_textdomain_codeset(TEXT_DOMAIN, "UTF-8"));
     if let Err(e) = bound {
         eprintln!("bigsound: notifications stay in English: {e}");
     }
@@ -465,6 +452,6 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("DirectoryNotEmpty="))
             .map(|path| path.replace("%t", "/run/user/1000"));
-        assert_eq!(watched.map(PathBuf::from), Some(dir));
+        assert_eq!(watched.map(std::path::PathBuf::from), Some(dir));
     }
 }

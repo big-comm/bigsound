@@ -114,29 +114,15 @@ const INPUT_OPTION: &str = "input";
 const TEXT_DOMAIN: &str = "bigsound";
 
 /// Set up gettext so every `gettext("...")` lookup resolves against the
-/// installed `bigsound.mo` for the current locale: the one in the user's
-/// data directory (where `scripts/install.sh` puts it) when it holds a
-/// catalog for a language of the locale, else the system's
-/// `/usr/share/locale` (where the PKGBUILD installs it). English literals
-/// in the source are the msgids; translations live in `crates/gtk-app/po/`.
+/// installed `bigsound.mo` that [`bigsound_core::catalog::catalog_dir`]
+/// finds. English literals in the source are the msgids; translations live
+/// in `crates/gtk-app/po/`.
 fn init_i18n() {
     let _ = textdomain(TEXT_DOMAIN);
-    let user_dir = glib::user_data_dir().join("locale");
-    let catalog = format!("{TEXT_DOMAIN}.mo");
-    let has_catalog = glib::language_names().iter().any(|language| {
-        language != "C"
-            && user_dir
-                .join(language.as_str())
-                .join("LC_MESSAGES")
-                .join(&catalog)
-                .is_file()
-    });
-    let dir = if has_catalog {
-        user_dir
-    } else {
-        std::path::PathBuf::from("/usr/share/locale")
-    };
-    let _ = bindtextdomain(TEXT_DOMAIN, dir);
+    let _ = bindtextdomain(
+        TEXT_DOMAIN,
+        bigsound_core::catalog::catalog_dir(TEXT_DOMAIN),
+    );
     let _ = bind_textdomain_codeset(TEXT_DOMAIN, "UTF-8");
 }
 
