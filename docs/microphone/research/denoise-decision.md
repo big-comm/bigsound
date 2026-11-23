@@ -1,6 +1,6 @@
 # DENOISE-DECISION (recomendação, rev 2026-09-09)
 
-> **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/architecture.md` before implementing changes.
+> **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/microphone/architecture.md` before implementing changes.
 
 Recomendação baseada nas medições de `denoise-benchmark.md`. É **contingente** a 3
 ações de fechamento listadas no fim (port ORT, qualidade completa, experimento ao

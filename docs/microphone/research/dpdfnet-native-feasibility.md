@@ -1,6 +1,6 @@
 # DPDFNet2-HR — viabilidade de AOT/nativo/INT8 (medido 2026-09-10)
 
-> **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/architecture.md` before implementing changes.
+> **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/microphone/architecture.md` before implementing changes.
 
 Pergunta do usuário: *converter o `.onnx` do DPDFNet2-HR em C/Rust (AOT) ou
 quantizar deixaria ele tão leve quanto o FastEnhancer?*

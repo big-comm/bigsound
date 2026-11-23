@@ -1,6 +1,6 @@
 # BigLinux — escolha do modelo e engine padrão para redução de ruído neural
 
-> **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/architecture.md` before implementing changes.
+> **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/microphone/architecture.md` before implementing changes.
 
 **Revisão:** 2026-09-09  
 **Objetivo:** orientar um agente de IA a determinar, por testes reproduzíveis em Linux, qual combinação **modelo + engine/runtime** deve ser o padrão do BigLinux para redução de ruído de microfone em tempo real.
