@@ -1,6 +1,6 @@
 //! The microphones' keys of BigSound's `bigsound-devices` mirror (see
 //! [`crate::pipeline::capture`]), published by BigSound's own writer,
-//! [`Sound::change_mirror`], under the lock of BigSound's files. The
+//! `Sound::change_mirror`, under the lock of BigSound's files. The
 //! settings are read under that lock, so the last publisher read the newest
 //! file. A caller never holds the settings' lock while it publishes: the two
 //! locks are never nested. Each microphone's own chain changes here too,

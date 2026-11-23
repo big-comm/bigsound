@@ -3,7 +3,7 @@
 //! It turns pre-gain dBFS features into a gain in dB. It processes no PCM and
 //! touches no device: `agc::control::SourceController` applies the decision as
 //! the source's capture volume through WirePlumber and reads it back. Nothing
-//! in production uses the optional [`Hardware`] stage. Constants are
+//! in production uses the optional `Hardware` stage. Constants are
 //! engineering starting points, not acoustically validated.
 //!
 //! All dBFS features are measured BEFORE this policy's gain.

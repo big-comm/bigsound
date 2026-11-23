@@ -177,7 +177,7 @@ pub struct State {
     /// is Som original: `parameters` are then neutral.
     pub profile: String,
     /// Some controls or the head model differ from `profile`, as a headphone
-    /// correction has it (see [`crate::profiles::corrected_base`]).
+    /// correction has it (see `crate::profiles::corrected_base`).
     pub profile_modified: bool,
     /// The headphone correction of the device in use.
     pub headphone: Option<Headphone>,

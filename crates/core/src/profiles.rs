@@ -340,7 +340,7 @@ pub(crate) fn corrected_base(base: &Profile, corrections: &Corrections) -> Profi
 /// What a device remembered as `entry` plays, and whether the person chose
 /// it: the profile chosen with the controls they changed, or `automatic`
 /// with the controls changed on it, each as its corrections have it (see
-/// [`corrected_base`]). A chosen profile that is gone, or changes made on
+/// `corrected_base`). A chosen profile that is gone, or changes made on
 /// an automatic choice other than Automático's current one, leave
 /// `automatic` as it is.
 pub fn restore(

@@ -4,8 +4,8 @@
 //! (`voxlock-native`), reads `voxlock-native/voice.f32` under the data home,
 //! raw f32 little-endian 16 kHz mono of 3 to 30 s, and, finding none, learns
 //! whoever speaks first: so a microphone plays VoxLock only while both are
-//! there (see [`missing`]), and choosing it also asks a CPU that separates
-//! faster than the audio arrives (see [`realtime`]).
+//! there (see `missing`), and choosing it also asks a CPU that separates
+//! faster than the audio arrives (see `realtime`).
 
 use std::path::{Path, PathBuf};
 

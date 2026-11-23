@@ -22,12 +22,12 @@
 //!   takes the voice gate alone, on its `Raw` input, and no strength;
 //! - the high-pass onto `hpf_pre:` and `hpf:` (5 Hz while off) and the
 //!   volume gate onto PipeWire's builtin `noisegate` in `gate:` (see
-//!   [`gate_controls`]), which only the Voz filter sets: the microphone
+//!   `gate_controls`), which only the Voz filter sets: the microphone
 //!   leaves both open;
 //! - the equalizer onto the peaking bands `eq1:` to `eq10:`;
-//! - the de-esser onto BigDeEsser in `deesser:` (see [`deesser_controls`]);
+//! - the de-esser onto BigDeEsser in `deesser:` (see `deesser_controls`);
 //! - the compressor and gain safety onto BigLoud in `bigloud:` (see
-//!   [`loudness_controls`]).
+//!   `loudness_controls`).
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;

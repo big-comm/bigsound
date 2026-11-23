@@ -70,7 +70,7 @@ pub fn program(node: &Node) -> Option<&str> {
 }
 
 /// Whether `node` plays through the filter while the filter runs: its own
-/// entry in `runtime`, the [`METADATA`](crate::metadata::METADATA)
+/// entry in `runtime`, the [`METADATA`]
 /// entries, else its program's in `devices`, the
 /// [`DEVICES`](crate::metadata::DEVICES) entries.
 pub fn cleaned(node: &Node, runtime: Option<&Entries>, devices: Option<&Entries>) -> bool {

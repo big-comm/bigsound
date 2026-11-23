@@ -1,9 +1,9 @@
 //! Recording the voice VoxLock keeps: `pw-cat` records the named microphone
 //! at the voice file's rate while the microphones' entries leave it
-//! unfiltered (see [`mirror::publish_for_voice_recording`]), and a [`Take`]
+//! unfiltered (see [`mirror::publish_for_voice_recording`]), and a `Take`
 //! keeps the chunks in which somebody speaks, as the plugin's own learning
 //! keeps the chunks its detector hears speech in. The samples stay in memory
-//! until [`save_voice`] publishes them: no other copy is written.
+//! until `save_voice` publishes them: no other copy is written.
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};

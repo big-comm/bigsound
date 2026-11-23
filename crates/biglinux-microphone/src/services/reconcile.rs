@@ -1,6 +1,6 @@
 //! What the microphone app's command line reports and keeps running beside
 //! the settings. The microphones' graphs, the echo canceller and the Voz
-//! filter are BigSound's script's, from the entries [`super::mirror`]
+//! filter are BigSound's script's, from the entries `services::mirror`
 //! publishes, and it tells what each holds in its runtime metadata: no unit
 //! here runs them. The one process of the app's own is the level daemon.
 use bigsound_core::metadata::{CANCELLER, CLEANING, Capturing, Entries, Hosted};

@@ -309,7 +309,7 @@ enum OutputsCmd {
 #[derive(Subcommand, Debug)]
 enum HeadphoneCorrectionCmd {
     /// Play the correction in an Equalizer APO file on the output in use,
-    /// or on <DEVICE>; the profile's own equalizer curve stops playing there
+    /// or on DEVICE; the profile's own equalizer curve stops playing there
     Import {
         /// The ParametricEQ.txt file
         file: PathBuf,
@@ -317,18 +317,18 @@ enum HeadphoneCorrectionCmd {
         /// the output in use or one BigSound remembers
         device: Option<String>,
     },
-    /// Play the correction kept for the output in use, or for <DEVICE>, again
+    /// Play the correction kept for the output in use, or for DEVICE, again
     On {
         /// The output's key, as `bigsound status` prints it in brackets
         device: Option<String>,
     },
-    /// Stop playing the correction of the output in use, or of <DEVICE>,
+    /// Stop playing the correction of the output in use, or of DEVICE,
     /// and keep it
     Off {
         /// The output's key, as `bigsound status` prints it in brackets
         device: Option<String>,
     },
-    /// Forget the correction of the output in use, or of <DEVICE>
+    /// Forget the correction of the output in use, or of DEVICE
     Remove {
         /// The output's key, as `bigsound status` prints it in brackets
         device: Option<String>,

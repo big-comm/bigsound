@@ -2,7 +2,7 @@
 //! headphones, imported from a file (see [`crate::equalizer_apo`]), the
 //! same on both ears, and what the hearing test found, one correction per
 //! ear. Both play in the `correction_l` and `correction_r` nodes of the
-//! device's graph (see [`crate::controls::correction_values`]).
+//! device's graph (see `crate::controls::correction_values`).
 //!
 //! While a headphone correction plays, the device's profile plays without
 //! its own equalizer curve (see [`crate::profiles::restore`]): the Headphones
