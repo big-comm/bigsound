@@ -1189,15 +1189,6 @@ msgstr "O serviço de som não encontra uma parte das melhorias do BigSound."
 msgid "The pipewire-audio package is missing, so no device is processed."
 msgstr "Falta o pacote pipewire-audio, então nenhuma saída de som é processada."
 
-msgid "The BigSound service did not answer."
-msgstr "O serviço do BigSound não respondeu."
-
-msgid "The BigSound service running is out of date."
-msgstr "O serviço do BigSound em execução está desatualizado."
-
-msgid "The sound service did not take BigSound's last change."
-msgstr "O serviço de som não aceitou a última mudança do BigSound."
-
 msgid "One of the enhancements stopped working, and the sound plays without it."
 msgstr "Uma das melhorias parou de funcionar, e o som toca sem ela."
 
@@ -2266,9 +2257,6 @@ msgstr "Ouvir"
 msgid "Speak"
 msgstr "Falar"
 
-msgid "Change"
-msgstr "Trocar"
-
 msgid "Change where the sound plays"
 msgstr "Trocar onde o som toca"
 
@@ -2539,12 +2527,6 @@ msgstr "Abrir: {name}"
 
 msgid "Collapse: {name}"
 msgstr "Recolher: {name}"
-
-msgid "→ {device}"
-msgstr "→ {device}"
-
-msgid "Play on: {device}"
-msgstr "Tocar em: {device}"
 
 msgid "Playing on: {device}"
 msgstr "Tocando em: {device}"
