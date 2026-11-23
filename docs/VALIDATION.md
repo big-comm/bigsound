@@ -362,8 +362,9 @@ that are not numbers, negative delays or delays over 50 ms, and files over
 earlier, all four paths together, so the natural set's 256 taps hold it. The
 file is read in a child process, the `bigsound` beside the program that
 loads it run with the internal `build-head-model`, limited to 2 GiB of
-address space and 60 s of CPU and confined by Landlock to writing in the new
-directory of its sets; a crash, an exhausted limit or a 120 s wall time
+address space and 60 s of CPU, confined by Landlock to writing in the new
+directory of its sets and denied every new socket by a seccomp filter
+(`confine::tests` tries both); a crash, an exhausted limit or a 120 s wall time
 refuses the file, kills the child's process group and removes everything it
 wrote, and the window or command that loaded it keeps running. The sets
 move into place only once all of them are built.

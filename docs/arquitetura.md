@@ -117,7 +117,8 @@ passa pela cadeia.
   subcomando interno `build-head-model`, achado ao lado do programa que o
   inicia (`/usr/bin`, ou `target/release` nos testes). Ele lê o arquivo,
   limita a própria memória e o tempo de CPU, se confina com Landlock a
-  escrever só na pasta nova onde monta os conjuntos e é morto depois de dois
+  escrever só na pasta nova onde monta os conjuntos, perde com um filtro
+  seccomp o direito de abrir sockets e é morto depois de dois
   minutos; os conjuntos entram no lugar com um `rename` só quando estão
   todos prontos (`bigsound-core::heads`).
 - **Nenhum processo do BigSound fica rodando.** O WirePlumber é o único
