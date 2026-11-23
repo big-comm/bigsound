@@ -25,15 +25,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// The XDG base directory in `$var`, else `~/fallback`. The XDG spec has a
-/// relative path in `$var` ignored.
+/// The XDG base directory in `$var`, else `fallback` in the home directory,
+/// which GLib takes from `$HOME` or the password database, as the
+/// microphone app's `dirs` does. The XDG spec has a relative path in `$var`
+/// ignored.
 pub(crate) fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into())).join(fallback)
-        })
+        .unwrap_or_else(|| glib::home_dir().join(fallback))
 }
 
 /// `$XDG_CONFIG_HOME`, the root under which all of BigSound's per-user
