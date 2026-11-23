@@ -259,7 +259,10 @@ problema).
 | 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice set`, o comando do aplicativo de microfone falhando), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
 | 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |
 
-`bigsound build-head-model <arquivo.sofa> <pasta>` é interno e não aparece
-na ajuda: é o processo filho que monta os conjuntos de um modelo de cabeça,
-iniciado pela janela e por `head-model load`. Ele sai com 0, com 2 para um
-arquivo que recusa e com 1 quando não consegue se confinar ou gravar.
+Dois comandos são internos e não aparecem na ajuda. `bigsound notify-faults`
+avisa o desktop de plugins que falharam: o `bigsound-faults.path` o inicia,
+e ele sai quando nenhuma falha resta. `bigsound build-head-model
+<arquivo.sofa> <pasta>` é o processo filho que monta os conjuntos de um
+modelo de cabeça, iniciado pela janela e por `head-model load`. Ele sai com
+0, com 2 para um arquivo que recusa e com 1 quando não consegue se confinar
+ou gravar.
