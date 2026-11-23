@@ -151,7 +151,7 @@ fn measure() -> Result<f64, String> {
         .take_stdout()
         .ok_or_else(|| "no output pipe".to_owned());
     let cost = output.and_then(|mut output| {
-        let done = crate::services::preview::poll_readable(output.as_raw_fd(), PROBE_TIMEOUT)
+        let done = crate::services::poll_readable(output.as_raw_fd(), PROBE_TIMEOUT)
             .map_err(|e| e.to_string())?;
         if !done {
             return Err(format!("{ISOLATE} did not finish in {PROBE_TIMEOUT:?}"));

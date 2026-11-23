@@ -23,8 +23,6 @@ mod output_filter;
 mod paths;
 mod processing;
 mod profiles;
-mod runtime;
-pub use runtime::RuntimeConfig;
 pub mod storage;
 mod ui;
 
@@ -37,7 +35,7 @@ use std::fs::read_to_string;
 
 pub use audio::{
     CALIBRATION_TARGET_DBFS, DeviceCalibration, GateConfig, HpfConfig, MicCalibrationConfig,
-    MonitorConfig, NoiseModel, NoiseReductionConfig, SILENCE_ANCHOR_HZ, SILENCE_ANCHOR_PORTS,
+    NoiseModel, NoiseReductionConfig, SILENCE_ANCHOR_HZ, SILENCE_ANCHOR_PORTS,
     SILENCE_ANCHOR_SENTINEL, SILENCE_ANCHORS, SILENCE_DEPTH_DEFAULT, SILENCE_DEPTH_MAX,
     StereoConfig, StereoMode, VOICE_GATE_DEPTH_MAX, VOICE_LEVEL_MARGIN_DB, VOICE_SENSITIVITY_MAX,
     VOICE_TILT_MARGIN_DB, VoiceEvidence, VoiceProfile,
@@ -53,13 +51,12 @@ pub use paths::{
 };
 pub use processing::{CompressorConfig, DeEsserConfig};
 pub use profiles::{Profile, ProfileAudio, ProfilesConfig};
-pub use ui::{UiConfig, WindowConfig};
+pub use ui::UiConfig;
 
 /// Full settings snapshot, serialized to `settings.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
-    pub runtime: RuntimeConfig,
     pub gain_safety: GainSafety,
     /// Temporary master bypass; individual effect preferences are retained.
     pub mic_bypass: bool,
@@ -76,9 +73,7 @@ pub struct AppSettings {
     pub hpf: HpfConfig,
     pub stereo: StereoConfig,
     pub equalizer: EqualizerConfig,
-    pub window: WindowConfig,
     pub ui: UiConfig,
-    pub monitor: MonitorConfig,
     pub output_filter: OutputFilterSettings,
     pub echo_cancel: EchoCancelConfig,
     /// What each microphone's calibration pass settled on. Empty until somebody
@@ -162,7 +157,6 @@ impl AppSettings {
         }
         settings.equalizer.normalize();
         settings.output_filter.equalizer.normalize();
-        settings.window = settings.window.sanitized();
         Ok(settings)
     }
 
@@ -341,11 +335,10 @@ mod tests {
     fn partial_json_merges_with_defaults() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("partial.json");
-        atomic_write_private(&path, br#"{"window":{"width":900,"height":600}}"#).unwrap();
+        atomic_write_private(&path, br#"{"compressor":{"enabled":true}}"#).unwrap();
 
         let s = AppSettings::load_from(&path);
-        assert_eq!(s.window.width, 900);
-        assert_eq!(s.window.height, 600);
+        assert!(s.compressor.enabled);
         assert_eq!(s.noise_reduction, NoiseReductionConfig::default());
         assert_eq!(s.stereo, StereoConfig::default());
     }
@@ -357,7 +350,6 @@ mod tests {
         atomic_write_private(
             &path,
             br#"{
-                "window": {"width": 1, "height": 2},
                 "equalizer": {"bands": [100, -100, 0, 0, 0, 0, 0, 0, 0, 0]},
                 "output_filter": {"equalizer": {"bands": [1, 2, 3]}}
             }"#,
@@ -365,8 +357,6 @@ mod tests {
         .unwrap();
 
         let s = AppSettings::load_from(&path);
-        assert_eq!(s.window.width, ui::WINDOW_WIDTH_MIN);
-        assert_eq!(s.window.height, ui::WINDOW_HEIGHT_MIN);
         assert_eq!(s.equalizer.bands[0], EQ_BAND_MAX);
         assert_eq!(s.equalizer.bands[1], EQ_BAND_MIN);
         assert_eq!(

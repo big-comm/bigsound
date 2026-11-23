@@ -279,14 +279,6 @@ impl GainPolicy {
         Ok(())
     }
 
-    /// Update the target speech level (dBFS) live, as when the user moves the
-    /// target slider. Ignored if not finite.
-    pub fn set_target_speech_dbfs(&mut self, dbfs: f64) {
-        if dbfs.is_finite() {
-            self.config.target_speech_dbfs = dbfs;
-        }
-    }
-
     /// Update the noise ceiling live, as when the user turns noise reduction
     /// on or off. `None` removes the ceiling entirely.
     pub fn set_noise_ceiling_dbfs(&mut self, dbfs: Option<f64>) {

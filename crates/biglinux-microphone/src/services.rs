@@ -13,7 +13,6 @@ const PW_CAT: &str = "/usr/bin/pw-cat";
 pub mod audio_monitor;
 pub mod listen_back;
 pub mod pipewire;
-pub mod system_audio;
 
 pub mod microphone;
 
@@ -24,8 +23,38 @@ pub mod mirror;
 pub mod reconcile;
 
 pub mod latency;
-pub mod preview;
 pub mod profiles;
 
 /// VoxLock's recorded voice and whether VoxLock can run here.
 pub mod voice_print;
+
+/// Whether `fd` has data or hung up before `timeout`; a signal does not end
+/// the wait early.
+pub(crate) fn poll_readable(
+    fd: std::os::fd::RawFd,
+    timeout: std::time::Duration,
+) -> std::io::Result<bool> {
+    let started = std::time::Instant::now();
+    loop {
+        let left = timeout.saturating_sub(started.elapsed());
+        let millis = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
+        let mut descriptor = libc::pollfd {
+            fd,
+            events: libc::POLLIN | libc::POLLHUP,
+            revents: 0,
+        };
+        // SAFETY: descriptor is one initialized pollfd and remains valid for
+        // the call; fd is borrowed from a live stream, never closed here.
+        let result = unsafe { libc::poll(&raw mut descriptor, 1, millis) };
+        if result >= 0 {
+            return Ok(result > 0);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+        if started.elapsed() >= timeout {
+            return Ok(false);
+        }
+    }
+}

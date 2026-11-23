@@ -156,7 +156,7 @@ fn wait(readers: &mut [(&str, BigSubprocessChild)], stop: &AtomicBool) -> Result
                 return Err(format!("{name} stopped ({status:?})"));
             }
         }
-        if super::preview::poll_readable(input.as_raw_fd(), CHECK).map_err(|e| e.to_string())?
+        if super::poll_readable(input.as_raw_fd(), CHECK).map_err(|e| e.to_string())?
             && input.lock().read(&mut buffer).map_err(|e| e.to_string())? == 0
         {
             return Ok(());

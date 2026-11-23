@@ -80,15 +80,6 @@ impl NoiseModel {
             .find(|model| model.word() == word)
     }
 
-    /// Audio port names of the plugin.
-    #[must_use]
-    pub fn attenuation_ports(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Dpdfnet | Self::Voxlock => ("Input", "Output"),
-            Self::Dfn3 => ("Audio In", "Audio Out"),
-        }
-    }
-
     /// The attenuation cap for `strength` 0..=1, in 0.1 dB steps. Equal steps
     /// remove equal shares of the noise's loudness (10 dB halves it), so half
     /// strength leaves about half the background, where a cap linear in dB would

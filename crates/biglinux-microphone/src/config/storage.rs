@@ -122,56 +122,6 @@ fn merge_entry(
     ))
 }
 
-/// Incorporate settled worker values while keeping edits made after dispatch.
-/// Unlike a disk conflict, a newer edit in this same UI has a known ordering.
-pub fn rebase_local(
-    submitted: &AppSettings,
-    current: &AppSettings,
-    settled: &AppSettings,
-) -> AppSettings {
-    let values = (
-        serde_json::to_value(submitted),
-        serde_json::to_value(current),
-        serde_json::to_value(settled),
-    );
-    let (Ok(base), Ok(local), Ok(remote)) = values else {
-        return current.clone();
-    };
-    serde_json::from_value(rebase_value(&base, &local, &remote)).unwrap_or_else(|_| current.clone())
-}
-
-fn rebase_value(base: &Value, local: &Value, remote: &Value) -> Value {
-    rebase_entry(Some(base), Some(local), Some(remote)).unwrap_or_else(|| local.clone())
-}
-fn rebase_entry(
-    base: Option<&Value>,
-    local: Option<&Value>,
-    remote: Option<&Value>,
-) -> Option<Value> {
-    if local == base {
-        return remote.cloned();
-    }
-    if let (Some(base), Some(local), Some(remote)) = (
-        base.and_then(Value::as_object),
-        local.and_then(Value::as_object),
-        remote.and_then(Value::as_object),
-    ) {
-        let keys: std::collections::BTreeSet<_> = base
-            .keys()
-            .chain(local.keys())
-            .chain(remote.keys())
-            .collect();
-        let mut merged = serde_json::Map::new();
-        for key in keys {
-            if let Some(value) = rebase_entry(base.get(key), local.get(key), remote.get(key)) {
-                merged.insert(key.clone(), value);
-            }
-        }
-        return Some(Value::Object(merged));
-    }
-    local.cloned() // a newer local deletion is newer local intent too
-}
-
 /// Keep unknown schema fields, including fields within retained profiles and
 /// calibrations. Only maps whose keys the known model owns may lose keys:
 /// user-owned maps, and `output_filter`, which refuses unknown fields on load,
@@ -278,10 +228,10 @@ mod tests {
         let base = AppSettings::default();
         let mut ui = base.clone();
         let mut cli = base.clone();
-        ui.window.width = 920;
+        ui.compressor.intensity = 0.8;
         cli.noise_reduction.strength = 0.37;
         let merged = merge(&base, &ui, &cli).unwrap();
-        assert_eq!(merged.window.width, 920);
+        assert_eq!(merged.compressor.intensity, 0.8);
         assert_eq!(merged.noise_reduction.strength, 0.37);
         assert_eq!(merged, merge(&base, &cli, &ui).unwrap());
     }
@@ -298,18 +248,6 @@ mod tests {
             io::ErrorKind::WouldBlock
         );
         assert_eq!(merge(&base, &ui, &ui).unwrap(), ui);
-    }
-
-    #[test]
-    fn worker_normalization_keeps_newer_ui_edits() {
-        let submitted = AppSettings::default();
-        let mut current = submitted.clone();
-        let mut settled = submitted.clone();
-        current.noise_reduction.strength = 0.41;
-        settled.noise_reduction.model = super::super::NoiseModel::Dpdfnet;
-        let result = rebase_local(&submitted, &current, &settled);
-        assert_eq!(result.noise_reduction.strength, 0.41);
-        assert_eq!(result.noise_reduction.model, settled.noise_reduction.model);
     }
 
     #[cfg(not(miri))]
@@ -343,7 +281,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
     }
     #[test]
-    fn merge_and_rebase_keep_deletions() {
+    fn merge_keeps_deletions() {
         let base = serde_json::json!({"devices":{"a":1,"b":2},"other":0});
         let local = serde_json::json!({"devices":{"b":2},"other":0});
         let remote = serde_json::json!({"devices":{"a":1,"b":3},"other":4});
@@ -352,7 +290,6 @@ mod tests {
             merge_value(&base, &local, &remote, "root").unwrap(),
             expected
         );
-        assert_eq!(rebase_value(&base, &local, &remote), expected);
     }
     #[test]
     fn deleting_changed_entry_conflicts() {
@@ -365,7 +302,6 @@ mod tests {
                 .kind(),
             io::ErrorKind::WouldBlock
         );
-        assert_eq!(rebase_value(&base, &local, &remote), local);
         assert_eq!(
             merge_entry(None, Some(&Value::Null), None, "a").unwrap(),
             Some(Value::Null)

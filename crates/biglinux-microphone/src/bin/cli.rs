@@ -53,7 +53,6 @@ enum Cmd {
     Status,
     Doctor,
     Models,
-    PreviewQuantum,
 }
 
 impl Cmd {
@@ -76,7 +75,6 @@ impl Cmd {
             "status" => Self::Status,
             "doctor" => Self::Doctor,
             "models" => Self::Models,
-            "preview-quantum" => Self::PreviewQuantum,
             _ => return None,
         })
     }
@@ -106,7 +104,6 @@ impl Cmd {
             Self::Status => print_status(),
             Self::Doctor => biglinux_microphone::diagnostics::doctor(),
             Self::Models => print_models(),
-            Self::PreviewQuantum => biglinux_microphone::services::preview::run_child(args.next()),
         }
     }
 }
@@ -222,6 +219,8 @@ COMMANDS:
                     sample rate and whether that plugin is installed
     autostart       Retire what older releases left, then apply (runs at
                     each start of WirePlumber via the systemd user unit)
+    agc             Internal: the level daemon biglinux-microphone-agc.service
+                    runs while a microphone has a range
     show            Print, as one JSON object, the settings every microphone
                     without its own chain follows, in the words set takes:
                     mic, echo, voice-gate of the model chosen,

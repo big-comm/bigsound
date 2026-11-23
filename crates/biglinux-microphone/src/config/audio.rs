@@ -600,28 +600,6 @@ impl Default for StereoConfig {
     }
 }
 
-// Monitor (headphone passthrough, mic-only option)
-
-pub const MONITOR_DELAY_MS_DEFAULT: u32 = 2000;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct MonitorConfig {
-    pub enabled: bool,
-    pub delay_ms: u32,
-    pub volume: f32,
-}
-
-impl Default for MonitorConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            delay_ms: MONITOR_DELAY_MS_DEFAULT,
-            volume: 1.0,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

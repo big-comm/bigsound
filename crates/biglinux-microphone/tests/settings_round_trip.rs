@@ -25,9 +25,7 @@ fn save_then_load_restores_every_field() {
         channel_mode: OutputChannelMode::Stereo,
         ..OutputFilterSettings::default()
     };
-    s.window.width = 950;
-    s.window.height = 720;
-    s.ui.show_advanced = true;
+    s.ui.output_filter_notice = true;
 
     s.save_to(&path).unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -55,7 +53,6 @@ fn legacy_dfn3_ll_loads_as_dfn3() {
     assert!(s.noise_reduction.enabled && !s.noise_reduction.voice_gate);
     assert_eq!(s.noise_reduction.strength, 0.42);
     assert_eq!(s.gate, GateConfig::default());
-    assert_eq!((s.window.width, s.window.height), (950, 720));
     assert_eq!(std::fs::read(&path).unwrap(), raw);
 }
 

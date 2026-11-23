@@ -18,7 +18,7 @@ use serde::Serialize;
 
 use super::{RATE, SHORTEST};
 use crate::agc::FeatureExtractor;
-use crate::services::{PW_CAT, mirror, preview};
+use crate::services::{PW_CAT, mirror};
 use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 
 /// The voice a recording stops at, in samples: twice what the plugin
@@ -192,8 +192,10 @@ fn wait_unfiltered(microphone: &str) -> Result<(), String> {
 fn input_closed() -> io::Result<bool> {
     let input = io::stdin();
     let mut buffer = [0_u8; 64];
-    Ok(preview::poll_readable(input.as_raw_fd(), Duration::ZERO)?
-        && input.lock().read(&mut buffer)? == 0)
+    Ok(
+        crate::services::poll_readable(input.as_raw_fd(), Duration::ZERO)?
+            && input.lock().read(&mut buffer)? == 0,
+    )
 }
 
 /// Hear `child`'s audio into a take until it is full, the limit passes, or
@@ -224,7 +226,7 @@ fn listen(
         if waited >= patience {
             break;
         }
-        if !preview::poll_readable(audio.as_raw_fd(), TICK).map_err(|e| e.to_string())? {
+        if !crate::services::poll_readable(audio.as_raw_fd(), TICK).map_err(|e| e.to_string())? {
             continue;
         }
         let read = audio.read(&mut buffer).map_err(|e| e.to_string())?;
