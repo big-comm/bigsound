@@ -50,6 +50,7 @@
 //! Voz filter's settings and the microphones' chains) and as the confined child that builds a head model
 //! (see [`heads`]). bigsound-audio, the graph crate other programs link,
 //! never depends on this one.
+#![warn(missing_docs)]
 
 pub mod adjustments;
 pub mod assistant;

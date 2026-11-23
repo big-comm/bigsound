@@ -62,6 +62,7 @@ impl Plugin<PORT_COUNT> for Instance {
         // The equalizer clamps the gains to their range.
         let mut gains = [0.0; BANDS];
         for (band, gain) in gains.iter_mut().enumerate() {
+            // SAFETY: the host keeps the control ports live through `run`.
             *gain = unsafe { ports.control(band, GAIN_DB.default as f32) };
         }
         if gains != self.last_gains {
@@ -72,6 +73,7 @@ impl Plugin<PORT_COUNT> for Instance {
             self.processor.reset();
         }
 
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             ports.process(
                 [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
@@ -83,6 +85,7 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             ports.copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, 1.0);
             ports.copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, 1.0);
@@ -92,5 +95,6 @@ impl Plugin<PORT_COUNT> for Instance {
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
+    // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR, &correction::DESCRIPTOR]) }
 }

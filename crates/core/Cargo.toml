@@ -28,5 +28,5 @@ serde.workspace = true
 # Exact float parsing: a preset exported and imported keeps every value.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
-[lints.rust]
-missing_docs = "warn"
+[lints]
+workspace = true

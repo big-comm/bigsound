@@ -866,7 +866,8 @@ fn named_metadata_written(audio: &AudioConnection, graph: &Graph) {
         });
         let seen = witness(&["pw-metadata", "-n", FILTERS, "0", PROBE]);
         assert_eq!(seen.contains("value:'written'"), value.is_some(), "{seen}");
-        let read = bigsound_audio::read_metadata(TESTED, FILTERS, PATIENCE).unwrap();
+        let read =
+            bigsound_audio::read_metadata(TESTED, FILTERS, PATIENCE).expect("the graph answers");
         let read = read.expect("the filters metadata is there");
         assert_eq!(read.get(PROBE).map(String::as_str), value, "{read:?}");
     }

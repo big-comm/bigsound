@@ -24,7 +24,7 @@ const WRITES: u32 = 200;
 fn config_dir(test: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("writers-{test}"));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(&dir).expect("the target directory is writable");
     dir
 }
 
@@ -35,7 +35,7 @@ fn config_dir(test: &str) -> PathBuf {
     reason = "the test runs its own binary as the second writer"
 )]
 fn child(role: &str, dir: &Path) -> Command {
-    let mut command = Command::new(std::env::current_exe().unwrap());
+    let mut command = Command::new(std::env::current_exe().expect("the test binary has a path"));
     command
         .args(["--exact", role, "--test-threads", "1", "--nocapture"])
         .env(ROLE, "1")

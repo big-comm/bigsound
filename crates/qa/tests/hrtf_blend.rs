@@ -151,15 +151,21 @@ fn dry() -> Vec<Complex> {
 fn sets(voicing: &str) -> Vec<(String, Vec<Ear>)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/hrir");
     let mut sets: Vec<(String, Vec<Ear>)> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+        .expect("data/hrir is readable")
+        .map(|entry| entry.expect("data/hrir lists its files").path())
         .filter(|path| {
-            let name = path.file_name().unwrap().to_string_lossy();
+            let name = path
+                .file_name()
+                .expect("a listed file has a name")
+                .to_string_lossy();
             name.contains("-az") && name.ends_with(&format!("-{voicing}.wav"))
         })
         .map(|path| {
             (
-                path.file_name().unwrap().to_string_lossy().into_owned(),
+                path.file_name()
+                    .expect("a listed file has a name")
+                    .to_string_lossy()
+                    .into_owned(),
                 ears(&path),
             )
         })

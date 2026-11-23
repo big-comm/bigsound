@@ -17,3 +17,6 @@ doc = false
 [dependencies]
 big-eq = { path = "../big-eq" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

@@ -17,3 +17,6 @@ doc = false
 [dependencies]
 big-clarity = { path = "../big-clarity" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

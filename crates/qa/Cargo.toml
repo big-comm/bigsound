@@ -16,3 +16,6 @@ big-cross = { path = "../big-cross" }
 big-eq = { path = "../big-eq" }
 big-loud = { path = "../big-loud" }
 serde_json.workspace = true
+
+[lints]
+workspace = true

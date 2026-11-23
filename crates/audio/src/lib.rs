@@ -1,3 +1,4 @@
+#![warn(missing_docs)]
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! BigSound's reading of the PipeWire graph, without GTK.
 //!

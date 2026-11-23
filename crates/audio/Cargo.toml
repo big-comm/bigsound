@@ -16,8 +16,5 @@ serde_json.workspace = true
 # The spectrum of a level tap; the microphone engine uses it already.
 rustfft = "6"
 
-[lints.rust]
-missing_docs = "warn"
-
-[lints.clippy]
-undocumented_unsafe_blocks = "deny"
+[lints]
+workspace = true

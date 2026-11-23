@@ -158,6 +158,7 @@ fn descriptor_labels(path: &Path) -> Result<Vec<String>, String> {
         return Err(if error.is_null() {
             "does not load".into()
         } else {
+            // SAFETY: non-null, a NUL-terminated message dlerror keeps until the next call.
             unsafe { CStr::from_ptr(error) }
                 .to_string_lossy()
                 .into_owned()

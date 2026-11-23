@@ -176,12 +176,12 @@ enum Wake {
 }
 
 /// The bounded daemon: no graph client when nobody opted into a range.
-pub fn run() -> ! {
+pub fn run() -> std::process::ExitCode {
     info!("level: daemon started; acting only inside a calibrated window");
     let (wake, wakes) = mpsc::channel();
     if let Err(error) = watch_settings(wake.clone()) {
         error!("level: cannot follow the settings file: {error}");
-        std::process::exit(1);
+        return std::process::ExitCode::FAILURE;
     }
     let mut reported = String::new();
     // One connection for the daemon's life, replaced only when it dies: see

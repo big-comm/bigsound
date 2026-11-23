@@ -160,7 +160,11 @@ fn nonblocking(fd: RawFd) -> io::Result<()> {
     // SAFETY: fd is borrowed from a live owned pipe; neither operation takes
     // ownership. Preserve all existing flags when enabling O_NONBLOCK.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+    if flags < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: as above, on the same borrowed descriptor.
+    if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

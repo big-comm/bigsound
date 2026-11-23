@@ -65,6 +65,7 @@ static DESCRIPTOR: Descriptor = ladspa_wrapper::descriptor::<Instance, PORT_COUN
 /// # Safety
 /// The volume ports are null or live host buffers from `connect_port`.
 unsafe fn volumes(ports: &Ports<PORT_COUNT>) -> (f32, f32) {
+    // SAFETY: the host keeps the control ports live through `run`.
     let volume = |port| VOLUME.sanitise(unsafe { ports.control(port, VOLUME.default as f32) });
     (volume(PORT_VOLUME_L), volume(PORT_VOLUME_R))
 }
@@ -74,6 +75,7 @@ unsafe fn volumes(ports: &Ports<PORT_COUNT>) -> (f32, f32) {
 unsafe fn report_latency(ports: &Ports<PORT_COUNT>, samples: usize) {
     let port = ports.0[PORT_LATENCY];
     if !port.is_null() {
+        // SAFETY: a connected port stays a live host buffer until it is connected again.
         unsafe { *port = samples as f32 };
     }
 }
@@ -95,11 +97,13 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     fn activate(&mut self, ports: &Ports<PORT_COUNT>) {
+        // SAFETY: the host keeps connected ports live from `connect_port` on.
         unsafe { report_latency(ports, self.processor.latency()) };
     }
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
         // The processor clamps the controls to their ranges.
+        // SAFETY: the host keeps the control ports live through `run`.
         let params = unsafe {
             LoudnessParams {
                 amount: ports.control(PORT_AMOUNT, AMOUNT.default as f32),
@@ -110,6 +114,7 @@ impl Plugin<PORT_COUNT> for Instance {
                 bypass: false,
             }
         };
+        // SAFETY: the host keeps the control ports live through `run`.
         let (volume_l, volume_r) = unsafe { volumes(ports) };
 
         if params != self.last_params {
@@ -120,8 +125,10 @@ impl Plugin<PORT_COUNT> for Instance {
         if reset {
             self.processor.reset();
         }
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe { report_latency(ports, self.processor.latency()) };
 
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             ports.process(
                 [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
@@ -135,6 +142,7 @@ impl Plugin<PORT_COUNT> for Instance {
     /// Keeps the sink volume, which reaches the chain only through these
     /// ports, and reports no latency: the copy has none.
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             let (volume_l, volume_r) = volumes(ports);
             report_latency(ports, 0);
@@ -146,6 +154,7 @@ impl Plugin<PORT_COUNT> for Instance {
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
+    // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }
 }
 
@@ -174,6 +183,7 @@ mod tests {
         ] {
             ports.connect(port, data);
         }
+        // SAFETY: the test owns every connected buffer, two samples long, live through the call.
         unsafe { Instance::pass_through(&ports, 2) };
         assert_eq!(left, [1.0, -0.5]);
         assert_eq!(right, [2.0, -1.0], "volume above 4 is clamped");

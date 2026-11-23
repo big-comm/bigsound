@@ -17,3 +17,6 @@ doc = false
 [dependencies]
 big-cross = { path = "../big-cross" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

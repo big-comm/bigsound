@@ -95,7 +95,10 @@ threads. The total is what stays valid when a plugin offloads to a worker: DeepF
 upstream shows a near-free `run()` (0.0006 audio-thread RTF) while a worker core burns
 0.29 total. ONNX systems are timed with a warm session. Note the RTF column in the
 quality tables is host-measured — LADSPA rows there pay a per-clip ffmpeg model reload,
-so that RTF is pessimistic; the CPU table is the fair comparison.
+so that RTF is pessimistic; the CPU table is the fair comparison. Its options:
+`--rate` and `--block` set the quantum, `--seconds` the timed span after
+`--warmup-ms` of untimed runs, `--control "Name=value"` a control port, and
+`--json` the file the result goes to.
 
 **Memory / footprint.** Core artifact (the deployable file), runtime dependency (the
 ONNX Runtime a native `.so` does not need), and peak RSS measured per system on one

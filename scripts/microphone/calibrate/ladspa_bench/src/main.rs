@@ -60,7 +60,11 @@ struct Descriptor {
 /// plugin_cost.rs reads — leaving a processing threshold at zero benches a
 /// bypass, not the model).
 fn default_for(hint: &PortRangeHint, rate: u32) -> f32 {
-    let scale = if hint.hint_descriptor & HINT_SAMPLE_RATE != 0 { rate as f32 } else { 1.0 };
+    let scale = if hint.hint_descriptor & HINT_SAMPLE_RATE != 0 {
+        rate as f32
+    } else {
+        1.0
+    };
     let low = hint.lower_bound * scale;
     let high = hint.upper_bound * scale;
     let interpolate = |w: f32| {
@@ -81,7 +85,11 @@ fn default_for(hint: &PortRangeHint, rate: u32) -> f32 {
         0x2C0 => 440.0,
         _ => 0.0,
     };
-    if hint.hint_descriptor & 0x20 != 0 { value.round() } else { value }
+    if hint.hint_descriptor & 0x20 != 0 {
+        value.round()
+    } else {
+        value
+    }
 }
 
 /// Speech-like input, so a model that skips silence cheaply is not scored free.
@@ -131,12 +139,19 @@ fn parse_args() -> Args {
             "--rate" => args.rate = val().parse().unwrap_or_else(|_| usage("bad --rate")),
             "--block" => args.block = val().parse().unwrap_or_else(|_| usage("bad --block")),
             "--seconds" => args.seconds = val().parse().unwrap_or_else(|_| usage("bad --seconds")),
-            "--warmup-ms" => args.warmup_ms = val().parse().unwrap_or_else(|_| usage("bad --warmup-ms")),
+            "--warmup-ms" => {
+                args.warmup_ms = val().parse().unwrap_or_else(|_| usage("bad --warmup-ms"))
+            }
             "--json" => args.json = Some(val()),
             "--control" => {
                 let kv = val();
-                let (k, v) = kv.rsplit_once('=').unwrap_or_else(|| usage("--control needs Name=value"));
-                args.controls.insert(k.to_string(), v.parse().unwrap_or_else(|_| usage("bad control value")));
+                let (k, v) = kv
+                    .rsplit_once('=')
+                    .unwrap_or_else(|| usage("--control needs Name=value"));
+                args.controls.insert(
+                    k.to_string(),
+                    v.parse().unwrap_or_else(|_| usage("bad control value")),
+                );
             }
             other => usage(&format!("unknown flag {other}")),
         }
@@ -144,6 +159,10 @@ fn parse_args() -> Args {
     args
 }
 
+#[expect(
+    clippy::exit,
+    reason = "a usage error ends the bench before anything needs dropping"
+)]
 fn usage(msg: &str) -> ! {
     eprintln!("ladspa_bench: {msg}");
     eprintln!("usage: ladspa_bench <plugin.so> <label> [--rate R] [--block N] [--seconds S] [--warmup-ms M] [--control \"Name=value\"]... [--json out]");
@@ -162,7 +181,10 @@ struct Measured {
 
 /// Total CPU seconds this process has used across all its threads.
 fn process_cpu_seconds() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY: ts is a valid timespec; the clock id is a documented constant.
     unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
@@ -193,7 +215,7 @@ fn run_plugin(args: &Args) -> Result<Measured, String> {
 }
 
 fn drive(handle: *mut c_void, want: &CStr, args: &Args) -> Result<Measured, String> {
-    let symbol = CString::new("ladspa_descriptor").unwrap();
+    let symbol = c"ladspa_descriptor";
     // SAFETY: handle is live, symbol NUL-terminated.
     let entry = unsafe { libc::dlsym(handle, symbol.as_ptr()) };
     if entry.is_null() {
@@ -201,7 +223,9 @@ fn drive(handle: *mut c_void, want: &CStr, args: &Args) -> Result<Measured, Stri
     }
     // SAFETY: every LADSPA object declares this symbol with this signature.
     let descriptor_at = unsafe {
-        std::mem::transmute::<*mut c_void, unsafe extern "C" fn(c_ulong) -> *const Descriptor>(entry)
+        std::mem::transmute::<*mut c_void, unsafe extern "C" fn(c_ulong) -> *const Descriptor>(
+            entry,
+        )
     };
     let mut index = 0;
     let descriptor = loop {
@@ -242,10 +266,16 @@ fn drive(handle: *mut c_void, want: &CStr, args: &Args) -> Result<Measured, Stri
         // SAFETY: buffers outlive every run call below and are unaliased.
         unsafe {
             if kind & PORT_AUDIO != 0 {
-                let buffer = if kind & PORT_INPUT != 0 { input.as_mut_ptr() } else { output.as_mut_ptr() };
+                let buffer = if kind & PORT_INPUT != 0 {
+                    input.as_mut_ptr()
+                } else {
+                    output.as_mut_ptr()
+                };
                 connect(instance, port as c_ulong, buffer);
             } else {
-                let name = CStr::from_ptr(*d.port_names.add(port)).to_string_lossy().into_owned();
+                let name = CStr::from_ptr(*d.port_names.add(port))
+                    .to_string_lossy()
+                    .into_owned();
                 let default = default_for(&*d.port_range_hints.add(port), args.rate);
                 controls[port] = args.controls.get(&name).copied().unwrap_or(default);
                 connect(instance, port as c_ulong, controls.as_mut_ptr().add(port));
@@ -259,7 +289,8 @@ fn drive(handle: *mut c_void, want: &CStr, args: &Args) -> Result<Measured, Stri
     }
 
     let block = Duration::from_secs_f64(args.block as f64 / f64::from(args.rate));
-    let warmup_blocks = (Duration::from_millis(args.warmup_ms).as_secs_f64() / block.as_secs_f64()) as usize;
+    let warmup_blocks =
+        (Duration::from_millis(args.warmup_ms).as_secs_f64() / block.as_secs_f64()) as usize;
     let timed_blocks = (args.seconds / block.as_secs_f64()) as usize;
     let mut taken = Vec::with_capacity(timed_blocks);
     let mut cpu_start = 0.0;
@@ -276,11 +307,11 @@ fn drive(handle: *mut c_void, want: &CStr, args: &Args) -> Result<Measured, Stri
         })
         .collect();
 
-    for b in 0..warmup_blocks + timed_blocks {
+    for (b, samples) in stimulus.iter().enumerate() {
         if b == warmup_blocks {
             cpu_start = process_cpu_seconds();
         }
-        input.copy_from_slice(&stimulus[b]);
+        input.copy_from_slice(samples);
         let started = Instant::now();
         // SAFETY: every port is connected and the buffers are `block` long.
         unsafe { run(instance, args.block as c_ulong) };
@@ -309,7 +340,11 @@ fn drive(handle: *mut c_void, want: &CStr, args: &Args) -> Result<Measured, Stri
     if taken.is_empty() {
         return Err("no timed blocks (raise --seconds)".into());
     }
-    Ok(Measured { per_block: taken, cpu_seconds, audio_seconds })
+    Ok(Measured {
+        per_block: taken,
+        cpu_seconds,
+        audio_seconds,
+    })
 }
 
 fn percentile(sorted: &[Duration], q: f64) -> Duration {
@@ -328,7 +363,7 @@ fn report(args: &Args, m: &Measured) {
         percentile(&sorted, 0.50),
         percentile(&sorted, 0.95),
         percentile(&sorted, 0.99),
-        *sorted.last().unwrap(),
+        *sorted.last().expect("a run times at least one block"),
     );
     let mean: f64 = durations.iter().map(|d| d.as_secs_f64()).sum::<f64>() / durations.len() as f64;
     // All-thread CPU per second of audio: for a synchronous plugin this equals
@@ -338,15 +373,25 @@ fn report(args: &Args, m: &Measured) {
 
     eprintln!(
         "{} @ {} Hz, block {} ({:.1} ms), {} blocks",
-        args.label, args.rate, args.block, block * 1000.0, durations.len()
+        args.label,
+        args.rate,
+        args.block,
+        block * 1000.0,
+        durations.len()
     );
     eprintln!(
         "  audio-thread us/block:  p50 {:.1}  p95 {:.1}  p99 {:.1}  max {:.1}  mean {:.1}",
-        us(p50), us(p95), us(p99), us(max), mean * 1e6
+        us(p50),
+        us(p95),
+        us(p99),
+        us(max),
+        mean * 1e6
     );
     eprintln!(
         "  audio-thread RTF:       p50 {:.4}  p99 {:.4}  (deadline {:.1} ms)",
-        rtf(p50), rtf(p99), block * 1000.0
+        rtf(p50),
+        rtf(p99),
+        block * 1000.0
     );
     eprintln!("  total CPU RTF (all threads): {cpu_rtf:.4}");
 
@@ -355,8 +400,19 @@ fn report(args: &Args, m: &Measured) {
             "{{\"label\":{:?},\"rate\":{},\"block\":{},\"blocks\":{},\
 \"deadline_ms\":{:.4},\"us_p50\":{:.3},\"us_p95\":{:.3},\"us_p99\":{:.3},\"us_max\":{:.3},\
 \"us_mean\":{:.3},\"rtf_p50\":{:.5},\"rtf_p99\":{:.5},\"cpu_rtf\":{:.5}}}\n",
-            args.label, args.rate, args.block, durations.len(), block * 1000.0,
-            us(p50), us(p95), us(p99), us(max), mean * 1e6, rtf(p50), rtf(p99), cpu_rtf,
+            args.label,
+            args.rate,
+            args.block,
+            durations.len(),
+            block * 1000.0,
+            us(p50),
+            us(p95),
+            us(p99),
+            us(max),
+            mean * 1e6,
+            rtf(p50),
+            rtf(p99),
+            cpu_rtf,
         );
         if std::fs::write(path, json).is_err() {
             eprintln!("ladspa_bench: could not write {path}");

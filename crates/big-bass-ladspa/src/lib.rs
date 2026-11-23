@@ -68,6 +68,7 @@ impl Plugin<PORT_COUNT> for Instance {
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
         // Snapshot control values; PipeWire only updates them between
         // blocks. The enhancer clamps them to their ranges.
+        // SAFETY: the host keeps the control ports live through `run`.
         let params = unsafe {
             BassEnhancerParams {
                 target_freq: ports.control(PORT_TARGET_FREQ, TARGET_FREQ.default as f32),
@@ -87,6 +88,7 @@ impl Plugin<PORT_COUNT> for Instance {
             self.enhancer.reset();
         }
 
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             ports.process([PORT_AUDIO_IN], [PORT_AUDIO_OUT], n, |frame| {
                 self.enhancer.process_frame(frame);
@@ -95,6 +97,7 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe { ports.copy(PORT_AUDIO_IN, PORT_AUDIO_OUT, n, 1.0) };
     }
 }
@@ -103,5 +106,6 @@ impl Plugin<PORT_COUNT> for Instance {
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
+    // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }
 }

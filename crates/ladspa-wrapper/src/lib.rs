@@ -291,6 +291,7 @@ unsafe fn read_control(ptr: *const f32, default: f32) -> f32 {
     if ptr.is_null() {
         default
     } else {
+        // SAFETY: `ptr` is non-null, and the caller keeps it live through `run`.
         let value = unsafe { *ptr };
         if value.is_finite() {
             value
@@ -310,9 +311,11 @@ unsafe fn copy_audio(input: *const f32, output: *mut f32, n: usize, gain: f32) {
     if input.is_null() || output.is_null() {
         return;
     }
+    // SAFETY: both buffers are non-null and hold `n` samples (the caller's contract); `copy` allows them to overlap.
     unsafe { std::ptr::copy(input, output, n) };
     if gain != 1.0 {
         for i in 0..n {
+            // SAFETY: `i < n`, within the `n` samples of `output`.
             unsafe { *output.add(i) *= gain };
         }
     }
@@ -336,6 +339,7 @@ impl<const N: usize> Ports<N> {
     /// # Safety
     /// As for [`Plugin::run`].
     pub unsafe fn control(&self, port: usize, default: f32) -> f32 {
+        // SAFETY: the caller keeps every connected port live, as `Plugin::run` requires.
         unsafe { read_control(self.0[port], default) }
     }
 
@@ -365,6 +369,7 @@ impl<const N: usize> Ports<N> {
             let mut frame = inputs.map(|buffer| unsafe { *buffer.add(i) });
             process(&mut frame);
             for (buffer, sample) in outputs.iter().zip(frame) {
+                // SAFETY: as for the read above: non-null, live for `n` samples.
                 unsafe { *buffer.add(i) = sample };
             }
         }
@@ -376,6 +381,7 @@ impl<const N: usize> Ports<N> {
     /// # Safety
     /// As for [`Plugin::run`].
     pub unsafe fn copy(&self, input: usize, output: usize, n: usize, gain: f32) {
+        // SAFETY: the caller keeps every connected port live for `n` samples, as `Plugin::run` requires.
         unsafe { copy_audio(self.0[input], self.0[output], n, gain) };
     }
 }
@@ -489,6 +495,7 @@ unsafe extern "C" fn instantiate<P: Plugin<N>, const N: usize>(
     }
     // SAFETY: a static descriptor's label is a static C string.
     let label: &'static [u8] = match unsafe { descriptor.as_ref() } {
+        // SAFETY: a static descriptor's non-null label is a static C string.
         Some(d) if !d.label.is_null() => unsafe { CStr::from_ptr(d.label) }.to_bytes(),
         _ => b"unknown",
     };
@@ -503,6 +510,7 @@ unsafe extern "C" fn instantiate<P: Plugin<N>, const N: usize>(
             fault_file: None,
         }));
         // The instance's address names its file among the process's own.
+        // SAFETY: `inst` was just made by `Box::into_raw`, and nothing else holds it yet.
         unsafe {
             (*inst).fault_file = std::env::var_os("XDG_RUNTIME_DIR").map(|dir| {
                 PathBuf::from(dir).join("bigsound/faults").join(format!(
@@ -527,6 +535,7 @@ unsafe extern "C" fn connect_port<P: Plugin<N>, const N: usize>(
     port: c_ulong,
     data: *mut f32,
 ) {
+    // SAFETY: `handle` is a live `Guarded<P, N>` from `instantiate`, and the host calls one entry point of an instance at a time.
     let inst = unsafe { &mut *handle.cast::<Guarded<P, N>>() };
     inst.ports.connect(port as usize, data);
 }
@@ -536,6 +545,7 @@ unsafe extern "C" fn connect_port<P: Plugin<N>, const N: usize>(
 /// # Safety
 /// As for [`connect_port`].
 unsafe extern "C" fn activate<P: Plugin<N>, const N: usize>(handle: *mut c_void) {
+    // SAFETY: as in `connect_port`.
     let inst = unsafe { &mut *handle.cast::<Guarded<P, N>>() };
     if !inst.failed {
         inst.reset = true;
@@ -549,14 +559,17 @@ unsafe extern "C" fn activate<P: Plugin<N>, const N: usize>(handle: *mut c_void)
 /// As for [`connect_port`], and the connected buffers hold `sample_count`
 /// samples.
 unsafe extern "C" fn run<P: Plugin<N>, const N: usize>(handle: *mut c_void, sample_count: c_ulong) {
+    // SAFETY: as in `connect_port`.
     let inst = unsafe { &mut *handle.cast::<Guarded<P, N>>() };
     let n = sample_count as usize;
     if !inst.failed {
         let reset = std::mem::take(&mut inst.reset);
+        // SAFETY: the host keeps the connected buffers live for `n` samples.
         inst.guard(|plugin, ports| unsafe { plugin.run(ports, n, reset) });
     }
     if inst.failed {
         // A panicking pass-through leaves the output as it is.
+        // SAFETY: as for `run` above.
         let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
             P::pass_through(&inst.ports, n)
         }));
@@ -570,6 +583,7 @@ unsafe extern "C" fn run<P: Plugin<N>, const N: usize>(handle: *mut c_void, samp
 /// As for [`connect_port`]; `handle` is not used again.
 unsafe extern "C" fn cleanup<P: Plugin<N>, const N: usize>(handle: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` came from `Box::into_raw` in `instantiate`, and the host never uses it again.
         let inst = unsafe { Box::from_raw(handle.cast::<Guarded<P, N>>()) };
         if let (true, Some(file)) = (inst.failed, &inst.fault_file) {
             let _ = std::fs::remove_file(file);
@@ -605,15 +619,18 @@ mod tests {
         unsafe fn run(&mut self, ports: &Ports<2>, n: usize, reset: bool) {
             self.resets.push(reset);
             assert!(self.panic_in != "run", "probe panics in run");
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe { ports.process([0], [1], n, |[sample]| *sample *= 2.0) };
         }
 
         unsafe fn pass_through(ports: &Ports<2>, n: usize) {
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe { ports.copy(0, 1, n, 1.0) };
         }
     }
 
     fn probe(handle: *mut c_void) -> &'static mut Guarded<Probe, 2> {
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe { &mut *handle.cast::<Guarded<Probe, 2>>() }
     }
 
@@ -630,6 +647,7 @@ mod tests {
         ports.connect(2, in_place);
         ports.connect(3, out_right.as_mut_ptr());
         ports.connect(4, std::ptr::null_mut());
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe { ports.process([0, 1], [2, 3], 3, |[l, r]| (*l, *r) = (*r, *l)) };
         assert_eq!((left, out_right), ([10.0, 20.0, 30.0], [1.0, 2.0, 3.0]));
     }
@@ -641,11 +659,13 @@ mod tests {
         let mut ports = Ports::<3>::default();
         ports.connect(0, input.as_mut_ptr());
         ports.connect(2, output.as_mut_ptr());
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe {
             ports.process([0, 1], [2, 2], 2, |frame| *frame = [0.0; 2]);
             ports.copy(1, 2, 2, 1.0);
         }
         assert_eq!(output, [5.0; 2]);
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         assert_eq!(unsafe { ports.control(1, 0.7) }, 0.7);
     }
 
@@ -656,6 +676,7 @@ mod tests {
         let mut ports = Ports::<2>::default();
         ports.connect(0, shared);
         ports.connect(1, shared);
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe { ports.copy(0, 1, 2, 0.5) };
         assert_eq!(buffer, [0.5, -1.0]);
     }
@@ -667,6 +688,7 @@ mod tests {
             Port::audio_input(c"Input"),
             Port::control_output(c"latency"),
         ]);
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         let names = PORTS.names.map(|name| unsafe { CStr::from_ptr(name) });
         assert_eq!(names, [c"gain", c"Input", c"latency"]);
         // ladspa.h: input 0x1, output 0x2, control 0x4, audio 0x8.
@@ -715,12 +737,15 @@ mod tests {
 
     #[test]
     fn panicking_new_returns_null() {
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         assert!(unsafe { instantiate::<Probe, 2>(std::ptr::null(), 8000) }.is_null());
     }
 
     #[test]
     fn activate_resets_next_run() {
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), 48000) };
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe {
             run::<Probe, 2>(handle, 0);
             run::<Probe, 2>(handle, 0);
@@ -729,12 +754,14 @@ mod tests {
             run::<Probe, 2>(handle, 0);
         }
         assert_eq!(probe(handle).plugin.resets, [true, false, true, false]);
+        // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe { cleanup::<Probe, 2>(handle) };
     }
 
     #[test]
     fn panic_fails_instance_to_pass_through() {
         for entry in ["activate", "run"] {
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), 48000) };
             assert!(!handle.is_null());
             let dir = std::env::temp_dir().join(format!(
@@ -748,6 +775,7 @@ mod tests {
             // The host's pointers, taken once: a new borrow of the arrays
             // would invalidate the ones the instance holds.
             let (input_ptr, output_ptr) = (input.as_mut_ptr(), output.as_mut_ptr());
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe {
                 connect_port::<Probe, 2>(handle, 0, input_ptr);
                 connect_port::<Probe, 2>(handle, 1, output_ptr);
@@ -757,6 +785,7 @@ mod tests {
             assert!(!file.exists(), "{entry}: fault file of a healthy instance");
 
             probe(handle).plugin.panic_in = entry;
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe {
                 if entry == "activate" {
                     activate::<Probe, 2>(handle);
@@ -771,6 +800,7 @@ mod tests {
             );
             assert_eq!(output, input, "{entry}: failing run");
 
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe {
                 input_ptr.cast::<[f32; 3]>().write([0.1, 0.2, 0.3]);
                 activate::<Probe, 2>(handle);
@@ -783,6 +813,7 @@ mod tests {
                 expected_runs,
                 "{entry}: DSP called"
             );
+            // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe { cleanup::<Probe, 2>(handle) };
             assert!(!file.exists(), "{entry}: fault file left behind");
             std::fs::remove_dir_all(dir).unwrap();

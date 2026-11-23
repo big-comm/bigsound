@@ -10,3 +10,6 @@ repository.workspace = true
 
 [dependencies]
 big-bass = { path = "../big-bass" }
+
+[lints]
+workspace = true

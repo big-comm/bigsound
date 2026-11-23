@@ -34,7 +34,8 @@ fn load(data_home: &Path, path: &Path) -> Output {
 }
 
 fn mkfifo(path: &Path) {
-    let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    let name =
+        std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).expect("a path has no NUL");
     // SAFETY: `name` is a NUL-terminated path that outlives the call.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
 }

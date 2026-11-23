@@ -10,3 +10,6 @@ repository.workspace = true
 
 [lib]
 name = "ladspa_wrapper"
+
+[lints]
+workspace = true

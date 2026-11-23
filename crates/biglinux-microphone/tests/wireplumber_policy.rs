@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn read_fixture(path: &str) -> String {
-    read_to_string(Path::new(path)).unwrap()
+    read_to_string(Path::new(path)).expect("the fixture is readable")
 }
 
 /// The repository's root, which holds the package recipe.
@@ -20,8 +20,8 @@ fn stage_package_recipe(root: &Path, temporary: &Path) -> PathBuf {
     let srcdir = temporary.join("source tree");
     let release = srcdir.join("target/release");
     let package = temporary.join("staged package");
-    fs::create_dir_all(&release).unwrap();
-    fs::create_dir_all(&package).unwrap();
+    fs::create_dir_all(&release).expect("the scratch tree is writable");
+    fs::create_dir_all(&package).expect("the scratch tree is writable");
     for binary in [
         "libbig_bass.so",
         "libbig_clarity.so",
@@ -35,10 +35,10 @@ fn stage_package_recipe(root: &Path, temporary: &Path) -> PathBuf {
         "biglinux-microphone-cli",
         "biglinux-microphone-probe",
     ] {
-        fs::write(release.join(binary), b"fixture\n").unwrap();
+        fs::write(release.join(binary), b"fixture\n").expect("the scratch tree is writable");
     }
     // package() reads the checkout and writes only below pkgdir.
-    symlink(root, srcdir.join("bigsound")).unwrap();
+    symlink(root, srcdir.join("bigsound")).expect("the scratch tree takes a link");
 
     let output = Command::new("/usr/bin/timeout")
         .args([

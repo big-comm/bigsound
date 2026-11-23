@@ -87,6 +87,7 @@ impl Plugin<PORT_COUNT> for Instance {
         // The processor clamps every value to its range.
         let mut controls = defaults();
         for (port, value) in controls.iter_mut().enumerate() {
+            // SAFETY: the host keeps the control ports live through `run`.
             *value = unsafe { ports.control(port, *value) };
         }
         if controls != self.last {
@@ -105,6 +106,7 @@ impl Plugin<PORT_COUNT> for Instance {
         if reset {
             self.processor.reset();
         }
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             ports.process([PORT_AUDIO_IN], [PORT_AUDIO_OUT], n, |[x]| {
                 *x = self.processor.process(*x);
@@ -113,6 +115,7 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe { ports.copy(PORT_AUDIO_IN, PORT_AUDIO_OUT, n, 1.0) };
     }
 }

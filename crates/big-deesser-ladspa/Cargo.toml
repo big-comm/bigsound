@@ -17,3 +17,6 @@ doc = false
 [dependencies]
 big-deesser = { path = "../big-deesser" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

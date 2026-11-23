@@ -13,3 +13,6 @@ big-bass = { path = "../big-bass" }
 
 [dev-dependencies]
 big-space = { path = "../big-space" }
+
+[lints]
+workspace = true

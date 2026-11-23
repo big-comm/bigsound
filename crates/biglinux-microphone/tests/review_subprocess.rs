@@ -52,7 +52,12 @@ fn full_duplex_pipes_never_deadlock() {
 
 fn fixture_spec(directory: &Path, mode: &str) -> BigSubprocessSpec {
     BigSubprocessSpec::builder()
-        .program(std::env::current_exe().unwrap().to_str().unwrap())
+        .program(
+            std::env::current_exe()
+                .expect("the test binary has a path")
+                .to_str()
+                .expect("the test binary path is UTF-8"),
+        )
         .args(["--exact", ENTRY, "--nocapture"])
         .env(FIXTURE, directory)
         .env(ROLE, mode)
@@ -65,25 +70,42 @@ fn fixture_spec(directory: &Path, mode: &str) -> BigSubprocessSpec {
 // The subprocess exits with an unjoined descendant on purpose. That is the
 // failure scenario under test, not an application lifecycle recommendation.
 #[allow(clippy::zombie_processes)]
+#[expect(
+    clippy::exit,
+    reason = "the fixture child ends without libtest's report"
+)]
 fn fixture_process(directory: &Path, mode: &str) -> ! {
     if mode == "holder" || mode == "writer" {
         // Own duplicate writer descriptors throughout the sleep. This does
         // not depend on a shell, coreutils or libtest's Rust output capture.
-        let mut stdout =
-            std::fs::File::from(std::io::stdout().as_fd().try_clone_to_owned().unwrap());
-        let mut stderr =
-            std::fs::File::from(std::io::stderr().as_fd().try_clone_to_owned().unwrap());
-        std::fs::write(directory.join("ready"), std::process::id().to_string()).unwrap();
+        let mut stdout = std::fs::File::from(
+            std::io::stdout()
+                .as_fd()
+                .try_clone_to_owned()
+                .expect("stdout duplicates"),
+        );
+        let mut stderr = std::fs::File::from(
+            std::io::stderr()
+                .as_fd()
+                .try_clone_to_owned()
+                .expect("stderr duplicates"),
+        );
+        std::fs::write(directory.join("ready"), std::process::id().to_string())
+            .expect("the fixture directory is writable");
         std::thread::sleep(if mode == "holder" {
             Duration::from_secs(10)
         } else {
             Duration::from_millis(150)
         });
-        stdout.write_all(b"late stdout\n").unwrap();
-        stderr.write_all(b"late stderr\n").unwrap();
+        stdout
+            .write_all(b"late stdout\n")
+            .expect("stdout takes the late line");
+        stderr
+            .write_all(b"late stderr\n")
+            .expect("stderr takes the late line");
         std::process::exit(0);
     }
-    let mut descendant = Command::new(std::env::current_exe().unwrap())
+    let mut descendant = Command::new(std::env::current_exe().expect("the test binary has a path"))
         .args(["--exact", ENTRY, "--nocapture"])
         .env(
             ROLE,

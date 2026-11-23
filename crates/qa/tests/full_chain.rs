@@ -11,6 +11,7 @@ thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
 }
 struct CountingAllocator;
+// SAFETY: every call forwards to `System` with the caller's arguments.
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         TRACK.with(|track| {
@@ -18,9 +19,11 @@ unsafe impl GlobalAlloc for CountingAllocator {
                 ALLOCATIONS.with(|n| n.set(n.get() + 1));
             }
         });
+        // SAFETY: the caller's `layout`, as `GlobalAlloc::alloc` requires.
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        // SAFETY: `p` came from `System` with `layout`, through `alloc`.
         unsafe { System.dealloc(p, layout) }
     }
     unsafe fn realloc(&self, p: *mut u8, layout: Layout, size: usize) -> *mut u8 {
@@ -29,6 +32,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
                 ALLOCATIONS.with(|n| n.set(n.get() + 1));
             }
         });
+        // SAFETY: `p` came from `System` with `layout`, through `alloc`.
         unsafe { System.realloc(p, layout, size) }
     }
 }

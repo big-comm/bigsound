@@ -20,6 +20,20 @@ zbus = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[workspace.lints.rust]
+# An API its library replaced: read the docs of the locked version for the successor.
+deprecated = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+# `process::exit` runs no destructors: return `ExitCode` from `main`.
+exit = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+# `expect` states the invariant; `?` reports a failure that can happen.
+unwrap_used = "deny"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

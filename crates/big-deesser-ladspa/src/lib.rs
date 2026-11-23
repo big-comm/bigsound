@@ -48,6 +48,7 @@ impl Plugin<PORT_COUNT> for Instance {
 
     unsafe fn run(&mut self, ports: &Ports<PORT_COUNT>, n: usize, reset: bool) {
         // The de-esser clamps the controls to their ranges.
+        // SAFETY: the host keeps the control ports live through `run`.
         let controls = unsafe {
             (
                 ports.control(PORT_THRESHOLD_DB, THRESHOLD_DB.default as f32),
@@ -61,6 +62,7 @@ impl Plugin<PORT_COUNT> for Instance {
         if reset {
             self.processor.reset();
         }
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
             ports.process([PORT_AUDIO_IN], [PORT_AUDIO_OUT], n, |[x]| {
                 *x = self.processor.process(*x);
@@ -69,11 +71,13 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
+        // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe { ports.copy(PORT_AUDIO_IN, PORT_AUDIO_OUT, n, 1.0) };
     }
 }
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
+    // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }
 }

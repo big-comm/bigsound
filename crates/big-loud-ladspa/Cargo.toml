@@ -17,3 +17,6 @@ doc = false
 [dependencies]
 big-loud = { path = "../big-loud" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

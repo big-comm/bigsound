@@ -36,3 +36,5 @@ disallowed-types = [
     { path = "libadwaita::ViewSwitcher", reason = "needs an `AdwViewStack`, which leaks (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },
     # <<< big-gtk-kit bans
 ]
+# The workspace denies `unwrap_used` outside tests.
+allow-unwrap-in-tests = true
