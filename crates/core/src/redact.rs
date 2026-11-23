@@ -16,6 +16,9 @@ pub struct Identity {
     pub home: String,
     /// The serial numbers of the devices plugged in.
     pub serials: Vec<String>,
+    /// The words of the person's real name: people name their headphones
+    /// and phones after themselves.
+    pub real_name: Vec<String>,
 }
 
 impl Identity {
@@ -39,8 +42,22 @@ impl Identity {
                 .trim_end_matches('/')
                 .to_owned(),
             serials,
+            real_name: real_name_words(&glib::real_name().to_string_lossy()),
         }
     }
+}
+
+/// The words of `real_name` long enough to name someone: GLib gives
+/// "Unknown" when the password database has no name.
+fn real_name_words(real_name: &str) -> Vec<String> {
+    if real_name == "Unknown" {
+        return Vec::new();
+    }
+    real_name
+        .split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-')
+        .filter(|word| word.chars().count() >= 3)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// What a removal leaves in its place, in the person's language. A home
@@ -231,9 +248,9 @@ fn labeled_serial_len(text: &str, at: usize) -> Option<usize> {
 
 /// `text` without what identifies the person or the machine: home
 /// directories become `~`; MAC, Bluetooth and IP addresses, serial numbers,
-/// the host name and the login name become their marker. The loopback
-/// addresses stay. The login name goes only as a whole word, and the host
-/// name `localhost` stays.
+/// the host name, the login name and the words of the real name become
+/// their marker. The loopback addresses stay. The names go only as whole
+/// words, in any case, and the host name `localhost` stays.
 #[must_use]
 pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
     let placeholders = Removed::ALL.map(Removed::placeholder);
@@ -264,10 +281,11 @@ pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
             word_len(text, at, (&identity.host, true), inside)
         });
     }
-    if !identity.user.is_empty() {
+    let person = std::iter::once(&identity.user).chain(&identity.real_name);
+    for name in person.filter(|name| !name.is_empty()) {
         text = replace_where(&text, Removed::User.placeholder(), |text, at| {
             let inside = |c: char| c.is_alphanumeric() || c == '_';
-            word_len(text, at, (&identity.user, false), inside)
+            word_len(text, at, (name, true), inside)
         });
     }
     for (removed, marker) in [
@@ -292,6 +310,7 @@ pub(crate) mod tests {
             user: "ana".into(),
             home: "/home/ana".into(),
             serials: vec!["797_2020_01_17_45672".into(), "AB12 CD34".into()],
+            real_name: vec!["Ana".into(), "Souza".into()],
         }
     }
 
@@ -404,9 +423,19 @@ pub(crate) mod tests {
                 "session of [user] ([user]) opened",
             ),
             (
-                "banana anabela ana_backup Ana",
-                "banana anabela ana_backup Ana",
+                "banana anabela ana_backup Ana ANA",
+                "banana anabela ana_backup [user] [user]",
             ),
+        ]);
+    }
+
+    /// A device a person named after themselves carries their real name.
+    #[test]
+    fn real_name_removed_as_word() {
+        check(&[
+            ("AirPods de Ana Souza", "AirPods de [user] [user]"),
+            ("SOUZA's speaker", "[user]'s speaker"),
+            ("Souzana and souzas", "Souzana and souzas"),
         ]);
     }
 
