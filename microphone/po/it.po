@@ -1,57 +1,56 @@
-# SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the biglinux-noise-reduction-pipewire package.
-# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: biglinux-noise-reduction-pipewire\n"
+"Project-Id-Version: biglinux-microphone\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-21 00:31-0300\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: it\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: attranslate\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:61
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:78
 msgid "Could not read the audio status. Open settings to check the connection."
 msgstr ""
+"Impossibile leggere lo stato dell'audio. Apri le impostazioni per controllare"
+" la connessione."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:82
 msgid ""
 "The change could not be applied. Your previous choices have been kept where "
 "possible. Open settings for details."
 msgstr ""
+"Impossibile applicare la modifica. Le scelte precedenti sono state mantenute "
+"dove possibile. Apri le impostazioni per i dettagli."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:112
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:135
-#, fuzzy
 msgid "Microphone filter"
 msgstr "Filtro del microfono"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
 msgid "Audio needs attention. Open the controls for details."
-msgstr ""
+msgstr "L'audio richiede attenzione. Apri i controlli per i dettagli."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
 msgid "Open audio filter controls"
-msgstr ""
+msgstr "Apri i controlli dei filtri audio"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:122
 msgid "Filter noise"
-msgstr "Filtra rumore"
+msgstr "Filtro del rumore"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:129
 msgid "Some audio filters are not ready. Open settings to check them."
 msgstr ""
+"Alcuni filtri audio non sono pronti. Apri le impostazioni per controllarli."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:137
 msgid "Turning this off pauses the effects without erasing your preferences."
 msgstr ""
+"Spegnerlo mette in pausa gli effetti senza cancellare le tue preferenze."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:144
 msgid "Cleans your voice for calls and recordings"
@@ -59,20 +58,22 @@ msgstr "Pulisce la tua voce per chiamate e registrazioni"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:149
 msgid "Sound you hear"
-msgstr ""
+msgstr "Il suono che ascolti"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
 msgid "Choose the programs and browser tabs to clean in BigSound."
-msgstr ""
+msgstr "Scegli in BigSound i programmi e le schede del browser da pulire."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:156
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr ""
+"Installa BigSound per scegliere i programmi e le schede del browser da "
+"pulire."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:163
 msgid "Open settings…"
-msgstr "Apri le impostazioni…"
+msgstr "Apri impostazioni…"
 
 #: ../crates/biglinux-microphone/src/pipeline/voice_filter.rs:44
 msgid "Voice cleanup (BigLinux)"
-msgstr ""
+msgstr "Pulizia della voce (BigLinux)"
