@@ -170,6 +170,27 @@ fn check(result: libc::c_long) -> io::Result<libc::c_long> {
     }
 }
 
+/// Install [`socket_filter`] on the calling thread, which must have set no
+/// new privileges already.
+fn deny_sockets() -> io::Result<()> {
+    let filter = socket_filter();
+    let program = libc::sock_fprog {
+        len: u16::try_from(filter.len()).expect("the filter is short"),
+        filter: filter.as_ptr().cast_mut(),
+    };
+    // SAFETY: `program` points at `filter`, both live through the call,
+    // which copies the program; the caller set no new privileges.
+    check(unsafe {
+        libc::syscall(
+            libc::SYS_seccomp,
+            libc::SECCOMP_SET_MODE_FILTER,
+            0 as libc::c_uint,
+            &program as *const libc::sock_fprog,
+        )
+    })
+    .map(drop)
+}
+
 /// Restrict the calling thread, and every process it starts, to creating
 /// and writing regular files beneath `dir`. Files and sockets already open
 /// stay usable. Fails with `Unsupported` where the kernel cannot confine.
@@ -215,21 +236,7 @@ pub fn confine_writes_to(dir: &Path) -> io::Result<()> {
     })?;
     // SAFETY: prctl with these integer arguments reads no memory.
     check(unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) }.into())?;
-    let filter = socket_filter();
-    let program = libc::sock_fprog {
-        len: u16::try_from(filter.len()).expect("the filter is short"),
-        filter: filter.as_ptr().cast_mut(),
-    };
-    // SAFETY: `program` points at `filter`, both live through the call,
-    // which copies the program; no new privileges is set above.
-    check(unsafe {
-        libc::syscall(
-            libc::SYS_seccomp,
-            libc::SECCOMP_SET_MODE_FILTER,
-            0 as libc::c_uint,
-            &program as *const libc::sock_fprog,
-        )
-    })?;
+    deny_sockets()?;
     // SAFETY: `ruleset_fd` is an open Landlock ruleset.
     check(unsafe {
         libc::syscall(
