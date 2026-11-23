@@ -53,7 +53,7 @@ const RESET_ACTION: &str = "reset-faults";
 /// Its body: the window's own sentence for a failure it cannot pin on one
 /// module and one device. A fault file names neither the device nor, once
 /// several modules fail, one module the sentence could start with.
-const BODY: &str = "A module failed on a device: its sound plays without part of the processing.";
+const BODY: &str = "An enhancement stopped working on a device: its sound plays without it.";
 /// How long `systemd-run` may take to ask the user manager for the window.
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(2);
 
