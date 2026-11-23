@@ -32,7 +32,7 @@ log = "0.4"
 env_logger = "0.11"
 
 # XDG directories for config/data/cache discovery
-dirs = "6"
+dirs = "7"
 
 # PipeWire client — registry listening, node property inspection, live
 # parameter updates (Props). libspa is re-exported by `pipewire::spa`, so
