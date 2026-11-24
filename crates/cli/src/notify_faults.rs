@@ -26,6 +26,7 @@
 use anyhow::{Context, Result};
 use bigsound_audio::Identity;
 use bigsound_core::faults;
+use bigsound_core::redact;
 use bigsound_core::sound::Sound;
 use std::collections::HashMap;
 use std::path::Path;
@@ -71,7 +72,7 @@ unsafe fn init_i18n() {
     )
     .and_then(|_| gettextrs::bind_textdomain_codeset(TEXT_DOMAIN, "UTF-8"));
     if let Err(e) = bound {
-        eprintln!("bigsound: notifications stay in English: {e}");
+        redact::warn(&format!("notifications stay in English: {e}"));
     }
 }
 
@@ -129,7 +130,7 @@ pub fn run(identity: Identity) -> Result<()> {
             .name("bigsound-clicks".into())
             .spawn(move || {
                 if let Err(e) = zbus::block_on(follow_notification(&conn, &shown, &events_to)) {
-                    eprintln!("bigsound: a click on a notification opens nothing: {e}");
+                    redact::warn(&format!("a click on a notification opens nothing: {e}"));
                 }
             })
             .context("spawning the click thread")?;
@@ -162,14 +163,14 @@ pub fn run(identity: Identity) -> Result<()> {
 fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) {
     let reset = Sound::connect(identity).and_then(|mut sound| faults::reset(&mut sound));
     if let Err(e) = reset {
-        eprintln!("bigsound: removing the fault marks: {e}");
+        redact::warn(&format!("removing the fault marks: {e}"));
         return;
     }
     let id = shown.swap(0, Ordering::AcqRel);
     if id != 0
         && let Err(e) = zbus::block_on(close(conn, id))
     {
-        eprintln!("bigsound: withdrawing the failure notification: {e}");
+        redact::warn(&format!("withdrawing the failure notification: {e}"));
     }
 }
 
@@ -185,7 +186,7 @@ fn mark(identity: Identity, labels: &[String]) {
         sound.change_mirror(|_, written| Ok(faults::mark_writes(written, labels)))
     });
     if let Err(e) = done {
-        eprintln!("bigsound: marking {} failed: {e}", labels.join(", "));
+        redact::warn(&format!("marking {} failed: {e}", labels.join(", ")));
     }
 }
 
@@ -195,11 +196,11 @@ fn tell(conn: &zbus::Connection, shown: &AtomicU32, newly: &[String]) {
     match zbus::block_on(window_open(conn)) {
         Ok(true) => return,
         Ok(false) => {}
-        Err(e) => eprintln!("bigsound: whether the window is open is unknown: {e}"),
+        Err(e) => redact::warn(&format!("whether the window is open is unknown: {e}")),
     }
     match zbus::block_on(notify(conn, shown.load(Ordering::Acquire))) {
         Ok(id) => shown.store(id, Ordering::Release),
-        Err(e) => eprintln!("bigsound: notifying that {} failed: {e}", newly.join(", ")),
+        Err(e) => redact::warn(&format!("notifying that {} failed: {e}", newly.join(", "))),
     }
 }
 
@@ -230,7 +231,7 @@ fn watch(dir: &Path, events: mpsc::Sender<Event>) -> Result<()> {
             let mut buffer = [0_u8; 4096];
             loop {
                 if let Err(e) = inotify.read(&mut buffer) {
-                    eprintln!("bigsound: reading inotify events: {e}");
+                    redact::warn(&format!("reading inotify events: {e}"));
                     return;
                 }
                 if events.send(Event::Folder).is_err() {
@@ -380,15 +381,15 @@ fn open_window(token: Option<String>) {
     let window = match bigsound_core::tool::beside("bigsound-app") {
         Ok(window) => window,
         Err(e) => {
-            eprintln!("bigsound: opening the window: {e}");
+            redact::warn(&format!("opening the window: {e}"));
             return;
         }
     };
     let Some(window) = window.to_str() else {
-        eprintln!(
-            "bigsound: opening the window: {} is no UTF-8 path",
+        redact::warn(&format!(
+            "opening the window: {} is no UTF-8 path",
             window.display()
-        );
+        ));
         return;
     };
     let token = token.map(|token| format!("--setenv=XDG_ACTIVATION_TOKEN={token}"));
@@ -396,7 +397,7 @@ fn open_window(token: Option<String>) {
     args.extend(token.as_deref());
     args.extend(["--", window]);
     if let Err(e) = bigsound_core::tool::output("systemd-run", &args, LAUNCH_TIMEOUT) {
-        eprintln!("bigsound: opening the window: {e}");
+        redact::warn(&format!("opening the window: {e}"));
     }
 }
 

@@ -29,6 +29,9 @@ disallowed-methods = [
     { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
     { path = "std::process::Command::new", reason = "a program started without a time or output bound hangs the command on a stalled audio server; use `bigsound_core::tool::output` (crates/core/src/tool.rs)" },
 ]
+disallowed-macros = [
+    { path = "std::eprintln", reason = "a terminal's lines end up pasted into a report, between the doctor's redacted ones; use `bigsound_core::redact::warn` (crates/core/src/redact.rs)" },
+]
 
 # Matches rust-version in Cargo.toml.
 msrv = "1.98.1"

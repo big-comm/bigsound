@@ -40,6 +40,7 @@ use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::{ORIGINAL, load_profiles};
+use bigsound_core::redact;
 use bigsound_core::sound::Sound;
 use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
@@ -423,10 +424,14 @@ fn sync() -> Result<ExitCode> {
     // The microphone app's own filter source is gone: a default naming it
     // would leave WirePlumber picking a microphone by priority alone.
     if let Err(e) = sound.forget_default("default.configured.audio.source", RETIRED_SOURCE) {
-        eprintln!("bigsound: the default microphone still names {RETIRED_SOURCE}: {e}");
+        redact::warn(&format!(
+            "the default microphone still names {RETIRED_SOURCE}: {e}"
+        ));
     }
     if let Err(e) = microphones {
-        eprintln!("bigsound: the microphones and the Voz filter do not follow their settings: {e}");
+        redact::warn(&format!(
+            "the microphones and the Voz filter do not follow their settings: {e}"
+        ));
         return Ok(ExitCode::FAILURE);
     }
     Ok(ExitCode::SUCCESS)
@@ -879,7 +884,7 @@ fn export_preset_file(
     if result.is_err()
         && let Err(e) = std::fs::remove_file(&written)
     {
-        eprintln!("bigsound: removing {}: {e}", written.display());
+        redact::warn(&format!("removing {}: {e}", written.display()));
     }
     result
 }
