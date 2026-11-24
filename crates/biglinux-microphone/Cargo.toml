@@ -51,8 +51,8 @@ async-channel = "2"
 # FFI to worry about — and it compiles under Miri for unit tests.
 rustfft = "6"
 
-# gio for the settings-file watcher, preview blocking spawns and config's
-# atomic replace; the crate links no GTK.
+# gio for the settings-file watcher and preview blocking spawns; the crate
+# links no GTK.
 gio = "0.22"
 
 # The subprocess module's builder and error type.

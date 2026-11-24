@@ -2,9 +2,10 @@
 //!
 //! Model split by concern; `AppSettings` aggregates every section and
 //! provides the JSON load/save entry points. The on-disk file lives at
-//! `~/.config/biglinux-microphone/settings.json` and is written atomically
-//! (write-to-temp + fsync + rename) so a crashed save cannot leave a
-//! truncated file.
+//! `~/.config/biglinux-microphone/settings.json` and is replaced atomically,
+//! owner-only, through [`bigsound_core::state_files::atomic_write`], so a
+//! crashed save cannot leave a truncated file. It is program state, not
+//! flushed to disk: a crash may lose the last change.
 //!
 //! BigLinux-only target: always-latest PipeWire + WirePlumber 0.5+. Settings
 //! use the current schema; malformed or unsupported files fall back to
@@ -26,6 +27,7 @@ mod profiles;
 pub mod storage;
 mod ui;
 
+use bigsound_core::state_files::atomic_write;
 use std::io;
 use std::path::Path;
 
@@ -187,36 +189,27 @@ impl AppSettings {
         if !path.is_symlink() && std::fs::read(path).is_ok_and(|existing| existing == json) {
             return Ok(());
         }
-        atomic_write_private(path, &json)?;
+        atomic_write(path, &json, false)?;
         debug!("settings: saved to {}", path.display());
         Ok(())
     }
-}
-
-pub(crate) fn atomic_write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    use gio::prelude::*;
-    let parent = path
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    std::fs::create_dir_all(parent)?;
-    gio::File::for_path(path)
-        .replace_contents(
-            bytes,
-            None,
-            false,
-            gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
-            gio::Cancellable::NONE,
-        )
-        .map_err(io::Error::other)?;
-    std::fs::File::open(path)?.sync_all()?;
-    std::fs::File::open(parent)?.sync_all()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// The settings are the owner's alone, as they name the microphones.
+    #[test]
+    fn saved_settings_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        AppSettings::default().save_to(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
 
     #[test]
     fn missing_file_returns_defaults() {
@@ -230,9 +223,10 @@ mod tests {
     fn removed_model_loads_default_keeps_rest() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        atomic_write_private(
+        atomic_write(
             &path,
             br#"{"quality":"best","noise_reduction":{"model":4,"strength":0.5}}"#,
+            false,
         )
         .unwrap();
         let settings = AppSettings::load_from_strict(&path).unwrap();
@@ -246,10 +240,11 @@ mod tests {
     fn voxlock_saved_for_microphones_only() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        atomic_write_private(
+        atomic_write(
             &path,
             br#"{"noise_reduction":{"model":14},
                 "output_filter":{"noise_reduction":{"model":14}}}"#,
+            false,
         )
         .unwrap();
         let settings = AppSettings::load_from_strict(&path).unwrap();
@@ -275,7 +270,7 @@ mod tests {
     fn malformed_json_returns_defaults() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("bad.json");
-        atomic_write_private(&path, b"{ not json").unwrap();
+        atomic_write(&path, b"{ not json", false).unwrap();
         let s = AppSettings::load_from(&path);
         assert_eq!(s, AppSettings::default());
     }
@@ -319,7 +314,7 @@ mod tests {
         };
         let load = |name: &str, text: String| {
             let path = dir.path().join(name);
-            atomic_write_private(&path, text.as_bytes()).unwrap();
+            atomic_write(&path, text.as_bytes(), false).unwrap();
             AppSettings::load_from_strict(&path).unwrap()
         };
         let saved = load("saved.json", file(retired));
@@ -335,7 +330,7 @@ mod tests {
     fn partial_json_merges_with_defaults() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("partial.json");
-        atomic_write_private(&path, br#"{"compressor":{"enabled":true}}"#).unwrap();
+        atomic_write(&path, br#"{"compressor":{"enabled":true}}"#, false).unwrap();
 
         let s = AppSettings::load_from(&path);
         assert!(s.compressor.enabled);
@@ -347,12 +342,13 @@ mod tests {
     fn load_sanitizes_persisted_values() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        atomic_write_private(
+        atomic_write(
             &path,
             br#"{
                 "equalizer": {"bands": [100, -100, 0, 0, 0, 0, 0, 0, 0, 0]},
                 "output_filter": {"equalizer": {"bands": [1, 2, 3]}}
             }"#,
+            false,
         )
         .unwrap();
 

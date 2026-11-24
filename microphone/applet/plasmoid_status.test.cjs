@@ -62,8 +62,8 @@ test("the settings watcher reports a save of settings.json", { timeout: 10000 },
   const ended = new Promise((done) => watcher.on("exit", (code) => done(code)));
   await new Promise((done) => setTimeout(done, 500));
   writeFileSync(resolve(dir, "settings.lock"), "");
-  writeFileSync(resolve(dir, ".goutputstream-TEST"), "{}");
-  renameSync(resolve(dir, ".goutputstream-TEST"), resolve(dir, "settings.json"));
+  writeFileSync(resolve(dir, "settings.tmp-1-0"), "{}");
+  renameSync(resolve(dir, "settings.tmp-1-0"), resolve(dir, "settings.json"));
   let timer;
   const late = new Promise((done) => { timer = setTimeout(() => done("no event within 3 s"), 3000); });
   const code = await Promise.race([ended, late]);

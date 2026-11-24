@@ -89,7 +89,7 @@ fn measured_with(
         cpu_seconds_per_minute: cost,
     };
     let json = serde_json::to_vec(&measured).map_err(|e| e.to_string())?;
-    crate::config::atomic_write_private(cache, &json)
+    bigsound_core::state_files::atomic_write(cache, &json, false)
         .map_err(|e| format!("{}: {e}", cache.display()))?;
     Ok(cost)
 }
