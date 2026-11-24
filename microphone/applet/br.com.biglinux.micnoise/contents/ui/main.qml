@@ -26,10 +26,12 @@ PlasmoidItem {
     readonly property string openConfigCommand: "/usr/bin/bigsound-app --input"
     // The status is read when the applet loads, when settings.json changes,
     // when an action finishes and when the popup opens; nothing polls.
-    // Watch the directory: settings.json is replaced atomically. Missing
+    // Watch the directory for settings.json alone: it is replaced through a
+    // temporary file beside it, and the lock is touched on every save, so an
+    // event on either would end the watch before the rename. Missing
     // optional tools stop this lane; other failures back off instead of
     // spawning every 100 ms.
-    readonly property string watchCommand: "sh -c 'command -v inotifywait >/dev/null 2>&1 || exit 78; d=\"${XDG_CONFIG_HOME:-$HOME/.config}/biglinux-microphone\"; test -d \"$d\" || exit 75; exec inotifywait -q -e close_write,moved_to,create,delete --format=%f \"$d\" 2>/dev/null'"
+    readonly property string watchCommand: "sh -c 'command -v inotifywait >/dev/null 2>&1 || exit 78; d=\"${XDG_CONFIG_HOME:-$HOME/.config}/biglinux-microphone\"; test -d \"$d\" || exit 75; exec inotifywait -q --include \"/settings[.]json$\" -e close_write,moved_to,delete --format=%f \"$d\" 2>/dev/null'"
 
     Plasmoid.status: anyEnabled ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
     Plasmoid.icon: needsAttention ? "dialog-warning-symbolic" : (anyEnabled ? "big-noise-reduction-on" : "big-noise-reduction-off")
