@@ -45,7 +45,7 @@
         "EnabledByDefault": true,
         "Icon": "big-noise-reduction-on",
         "Id": "br.com.biglinux.micnoise",
-        "License": "GPL-2.0+",
+        "License": "GPL-3.0-or-later",
         "Name": "Noise filter",
         "Name[bg]": "Филтър на шум",
         "Name[cs]": "Filtr šumu",
