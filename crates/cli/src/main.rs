@@ -363,9 +363,12 @@ fn connect() -> Result<Sound> {
     Ok(Sound::connect(CLI)?)
 }
 
-fn main() -> Result<ExitCode> {
+fn main() -> ExitCode {
     reset_sigpipe();
-    run(Cli::parse().cmd)
+    run(Cli::parse().cmd).unwrap_or_else(|e| {
+        redact::warn(&format!("{e:#}"));
+        ExitCode::FAILURE
+    })
 }
 
 fn run(cmd: Cmd) -> Result<ExitCode> {

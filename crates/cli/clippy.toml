@@ -31,6 +31,7 @@ disallowed-methods = [
 ]
 disallowed-macros = [
     { path = "std::eprintln", reason = "a terminal's lines end up pasted into a report, between the doctor's redacted ones; use `bigsound_core::redact::warn` (crates/core/src/redact.rs)" },
+    { path = "std::eprint", reason = "a terminal's lines end up pasted into a report, between the doctor's redacted ones; use `bigsound_core::redact::warn` (crates/core/src/redact.rs)" },
 ]
 
 # Matches rust-version in Cargo.toml.

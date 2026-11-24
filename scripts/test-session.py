@@ -1317,8 +1317,8 @@ def check_sofa_loaded(s, d2):
     malformed.write_bytes(bytes(range(256)) * 4096)
     for path in (truncated, malformed, s.tmp / 'missing.sofa'):
         result = s.call(str(s.target / 'bigsound'), 'head-model', 'load', str(path))
-        assert result.returncode == 1 and result.stderr.startswith('Error: '), (path, result)
-        print(f'SOFA: {path.name} refused: {result.stderr.strip().removeprefix("Error: ")}')
+        assert result.returncode == 1 and result.stderr.startswith('bigsound: '), (path, result)
+        print(f'SOFA: {path.name} refused: {result.stderr.strip().removeprefix("bigsound: ")}')
     assert s.cli('head-model') == model
     assert [p.name for p in store.iterdir()] == [sha]
     return mine, sofa, model
