@@ -259,9 +259,11 @@ impl RulesInForce {
                 return;
             };
             super::clear(&in_force.group);
+            let found =
+                found.unwrap_or_else(|_| Err(std::io::Error::other("the check did not finish")));
             let rules = match found {
-                Ok(Ok(rules)) => rules,
-                Ok(Err(error)) => {
+                Ok(rules) => rules,
+                Err(error) => {
                     let unread = tr("The rules BigSound wrote could not be read");
                     in_force.row.set_subtitle(&unread);
                     in_force.group.add(&super::verdict_row(
@@ -271,7 +273,6 @@ impl RulesInForce {
                     ));
                     return;
                 }
-                Err(_) => Vec::new(),
             };
             for (node, adjustment) in &rules {
                 in_force.group.add(&in_force.rule(node, *adjustment));

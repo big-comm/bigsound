@@ -501,11 +501,17 @@ impl HearingTest {
         self.start.grab_focus();
     }
 
+    /// Play the output as its files hold it again; a failure is said over
+    /// Start, as the output may keep the test's neutral chain.
     fn restore(&self) {
         if let Some(client) = self.client.upgrade()
             && let Err(error) = client.hearing_test_chain(false)
         {
-            eprintln!("bigsound-app: the output plays the hearing test's chain: {error}");
+            crate::show_error(
+                &self.start,
+                &tr("Could not put the output back after the hearing test"),
+                &crate::cause(&error.into()),
+            );
         }
     }
 }

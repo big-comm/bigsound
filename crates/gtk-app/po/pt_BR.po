@@ -306,6 +306,9 @@ msgstr "{file} foi salvo por um BigSound mais novo, que este não altera, então
 msgid "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again."
 msgstr "Outro programa está alterando as configurações do BigSound há {seconds} segundos, então nada mudou. Tente de novo."
 
+msgid "Could not put the output back after the hearing test"
+msgstr "Não foi possível devolver a saída como era depois do teste de audição"
+
 msgid "No voice was heard while it listened"
 msgstr "Nenhuma voz foi ouvida enquanto ele escutava"
 
