@@ -100,7 +100,8 @@ impl HeadphoneCorrection {
         let weak = Rc::downgrade(self);
         self.remove.connect_clicked(move |_| {
             if let Some(correction) = weak.upgrade() {
-                // The row's own switch takes the focus the button leaves.
+                // Import takes the focus the button leaves: the switch hides
+                // once the correction is gone.
                 correction.import.grab_focus();
                 let command = Command::Correct(Correction::Remove);
                 crate::client::send(&correction.client, &correction.row, command);

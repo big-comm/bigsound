@@ -188,8 +188,8 @@ modelo.
 
 **Trocar** abre a lista dos microfones, **Falar por**, cada um com o ícone,
 o nome e o modelo; o em uso tem a marca. Escolher um passa a gravar dele.
-Com dois microfones ou mais, a lista termina em **Usar vários microfones
-juntos…**, que abre **Microfones**, onde cada um tem o seu volume e os
+Com dois microfones ou mais, a lista termina em **Ajustar cada
+microfone…**, que abre **Microfones**, onde cada um tem o seu volume e os
 seus ajustes (veja [Microfones](#saídas-de-som-e-microfones)).
 O mesmo Trocar fica no cartão Falar do Início.
 

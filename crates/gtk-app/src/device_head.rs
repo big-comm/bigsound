@@ -561,8 +561,8 @@ impl DeviceHead {
         button
     }
 
-    /// "Tocar em mais de um lugar ao mesmo tempo…", or "Usar vários
-    /// microfones juntos…", which opens Microfones.
+    /// "Tocar em mais de um lugar ao mesmo tempo…", or "Ajustar cada
+    /// microfone…", which opens Microfones.
     fn several_entry(self: &Rc<Self>) -> gtk::Button {
         let label = if self.kind == NodeKind::Sink {
             tr("Play on more than one place at once…")
