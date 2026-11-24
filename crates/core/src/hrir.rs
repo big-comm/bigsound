@@ -206,7 +206,6 @@ impl Drop for Transform {
     }
 }
 
-/// `n` values from `start` to `stop`, both included.
 /// The window of the Intense rounds: 1 up to [`INTENSE_KEEP_MS`] after the
 /// peak of `direct`, then a squared-cosine fade of [`INTENSE_FADE_MS`].
 fn intense_window(direct: &[f64]) -> Vec<f64> {
@@ -230,6 +229,7 @@ fn intense_window(direct: &[f64]) -> Vec<f64> {
     window
 }
 
+/// `n` values from `start` to `stop`, both included.
 fn linspace(start: f64, stop: f64, n: usize) -> Vec<f64> {
     let step = (stop - start) / (n - 1) as f64;
     let mut values: Vec<f64> = (0..n).map(|i| i as f64 * step + start).collect();
@@ -598,9 +598,9 @@ impl Builder {
                 .collect();
         }
         // The window is too short to hold the side's low-frequency
-        // attenuation: correct the side once more below INTENSE_SIDE_LF_HZ,
-        // fading to no correction an octave up. That tail is all below
-        // 250 Hz and decays under -60 dB, far from an audible echo.
+        // attenuation: correct the side once more, fully below half of
+        // INTENSE_SIDE_LF_HZ and fading over the octave up to it. That tail
+        // is all below 250 Hz and decays under -60 dB, far from an audible echo.
         let mono: Vec<f64> = direct.iter().zip(&cross).map(|(d, c)| d + c).collect();
         let side: Vec<f64> = direct.iter().zip(&cross).map(|(d, c)| d - c).collect();
         let gain: Vec<f64> = self

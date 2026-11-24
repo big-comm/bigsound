@@ -14,8 +14,9 @@
 //! loaded is built into a head model by the `bigsound` command beside this
 //! program, run as a confined child (see `bigsound_core::heads`). Voz
 //! changes the same files and metadata, and starts the microphone app's
-//! command line for its filter's settings (see `voice`). No service is
-//! asked.
+//! command line for its filter's settings (see `voice`). On the session
+//! bus it asks only the user's systemd, to restart the sound service, and
+//! the media players of Programas (see `mpris`).
 //!
 //! This file sets up the translations and the application, and holds what
 //! every page uses: the error dialogs, announcements, file dialogs and the

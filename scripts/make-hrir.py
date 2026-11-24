@@ -184,9 +184,9 @@ def voiced(paths):
         direct = (eigen[0] + eigen[1]) / 2 * window
         cross = (eigen[0] - eigen[1]) / 2 * window
     # The window is too short to hold the side's low-frequency attenuation:
-    # correct the side once more below INTENSE_SIDE_LF_HZ, fading to no
-    # correction an octave up. That tail is all below 250 Hz and decays
-    # under -60 dB, far from an audible echo.
+    # correct the side once more, fully below half of INTENSE_SIDE_LF_HZ and
+    # fading over the octave up to it. That tail is all below 250 Hz and
+    # decays under -60 dB, far from an audible echo.
     mono, side = direct + cross, direct - cross
     gain = np.sqrt(target_power(SIDE_DB) / third_octave(abs(spectrum(side)) ** 2))
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)
