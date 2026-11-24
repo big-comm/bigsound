@@ -169,28 +169,39 @@ fn home_len(text: &str, at: usize, home: &str) -> Option<usize> {
     (len > 0).then_some("/home/".len() + len)
 }
 
-/// A MAC or Bluetooth address at `at`: six or more pairs of hexadecimal
-/// digits joined by `:`, `-` or `_`, as a node name writes them.
-fn mac_len(text: &str, at: usize) -> Option<usize> {
-    if before(text, at).is_some_and(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let bytes = text.get(at..)?.as_bytes();
+/// `text` with every MAC or Bluetooth address replaced by `with`: six or
+/// more pairs of hexadecimal digits joined by `:`, `-` or `_`, as a node
+/// name writes them. Each chain is walked once: every pair in a chain that
+/// is no address ends the same chain, so none starts an address.
+fn replace_macs(text: &str, with: char) -> String {
+    let bytes = text.as_bytes();
     let pair = |from: usize| {
         bytes
             .get(from..from + 2)
             .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
     };
-    if !pair(0) {
-        return None;
+    let mut replaced = String::with_capacity(text.len());
+    let (mut kept, mut at) = (0, 0);
+    while at < bytes.len() {
+        let starts = at == 0 || !bytes[at - 1].is_ascii_hexdigit();
+        if !(starts && pair(at)) {
+            at += 1;
+            continue;
+        }
+        let (mut len, mut pairs) = (2, 1);
+        while matches!(bytes.get(at + len), Some(b':' | b'-' | b'_')) && pair(at + len + 1) {
+            len += 3;
+            pairs += 1;
+        }
+        if pairs >= 6 && !bytes.get(at + len).is_some_and(u8::is_ascii_hexdigit) {
+            replaced.push_str(&text[kept..at]);
+            replaced.push(with);
+            kept = at + len;
+        }
+        at += len;
     }
-    let (mut len, mut pairs) = (2, 1);
-    while matches!(bytes.get(len), Some(b':' | b'-' | b'_')) && pair(len + 1) {
-        len += 3;
-        pairs += 1;
-    }
-    let ends = !bytes.get(len).is_some_and(u8::is_ascii_hexdigit);
-    (pairs >= 6 && ends).then_some(len)
+    replaced.push_str(&text[kept..]);
+    replaced
 }
 
 /// Whether `candidate` is an address worth removing: any IPv4 or IPv6
@@ -229,30 +240,60 @@ fn longest_address(rest: &str) -> Option<usize> {
     })
 }
 
-/// An IP address at `at`, never inside a version, an IPv6 group run or a
-/// `.so.` version; a dotted run holding two overlapping addresses goes whole.
-fn address_len(text: &str, at: usize) -> Option<usize> {
-    let head = text.get(..at)?;
-    let continues = match head.chars().next_back() {
-        None => false,
-        Some('.') => {
-            let number = head.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-            number.ends_with(".so")
-                || (before(text, at - 1).is_some_and(|c| c.is_ascii_digit())
-                    && ends_at_boundary(number))
+/// `text` with every IP address replaced by `with`, in one pass. An
+/// address starts only where a field does: never inside a version, an IPv6
+/// group run or a `.so.` version.
+fn replace_addresses(text: &str, with: char) -> String {
+    let digit_or_dot = |c: char| c.is_ascii_digit() || c == '.';
+    let mut replaced = String::with_capacity(text.len());
+    let mut skip_to = 0;
+    // Whether a field starts after the previous character, and where the
+    // runs of digits and dots and of hexadecimal digits it ends began.
+    let (mut starts, mut previous) = (true, None);
+    let (mut number, mut group) = (0, 0);
+    for (at, character) in text.char_indices() {
+        if at >= skip_to {
+            let found = if starts {
+                address_at(&text[at..])
+            } else {
+                None
+            };
+            match found {
+                Some(len) => {
+                    replaced.push(with);
+                    skip_to = at + len;
+                }
+                None => replaced.push(character),
+            }
         }
-        Some(':') => {
-            let group = &head[..at - 1];
-            let start = group.trim_end_matches(|c: char| c.is_ascii_hexdigit());
-            group.ends_with(':')
-                || ((1..=4).contains(&(group.len() - start.len())) && ends_at_boundary(start))
+        if digit_or_dot(character) && !previous.is_some_and(digit_or_dot) {
+            number = at;
         }
-        Some(c) => c.is_alphanumeric(),
-    };
-    if continues {
-        return None;
+        let hex = previous.is_some_and(|c: char| c.is_ascii_hexdigit());
+        if character.is_ascii_hexdigit() && !hex {
+            group = at;
+        }
+        starts = match character {
+            '.' => {
+                let in_number = previous.is_some_and(|c: char| c.is_ascii_digit())
+                    && ends_at_boundary(&text[..number]);
+                !(text[..number].ends_with(".so") || in_number)
+            }
+            ':' => {
+                let in_groups =
+                    hex && (1..=4).contains(&(at - group)) && ends_at_boundary(&text[..group]);
+                previous != Some(':') && !in_groups
+            }
+            _ => !character.is_alphanumeric(),
+        };
+        previous = Some(character);
     }
-    let rest = text.get(at..)?;
+    replaced
+}
+
+/// The address at the start of `rest`: the longest there, and a dotted run
+/// holding two overlapping addresses goes whole.
+fn address_at(rest: &str) -> Option<usize> {
     let mut len = longest_address(rest)?;
     // An address after any dot the span holds stretches it, so one pass
     // over the dots, in order, finds where the run ends.
@@ -324,8 +365,8 @@ pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
     let placeholders = Removed::ALL.map(Removed::placeholder);
     let mut text: String = text.chars().filter(|c| !placeholders.contains(c)).collect();
     text = replace_where(&text, '~', |text, at| home_len(text, at, &identity.home));
-    text = replace_where(&text, Removed::Mac.placeholder(), mac_len);
-    text = replace_where(&text, Removed::Ip.placeholder(), address_len);
+    text = replace_macs(&text, Removed::Mac.placeholder());
+    text = replace_addresses(&text, Removed::Ip.placeholder());
     let word = |c: char| c.is_alphanumeric();
     for serial in &identity.serials {
         // udev writes a serial into a node name with `_` for what it cannot keep.
@@ -390,6 +431,8 @@ fn warning(message: &str) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     pub(crate) fn identity() -> Identity {
@@ -619,19 +662,43 @@ pub(crate) mod tests {
         );
     }
 
-    /// Device names any PipeWire client can publish, 10 KB of dotted
-    /// digits or of spaces: a scan that tries every dot again on each pass
-    /// takes minutes.
+    /// The time [`redact`] takes on `unit` repeated to `bytes` and then
+    /// `tail`, the best of three runs.
+    fn redaction_time(unit: &str, bytes: usize, tail: &str) -> Duration {
+        let text = format!("{}{tail}", unit.repeat(bytes / unit.len()));
+        let run = || {
+            let started = Instant::now();
+            std::hint::black_box(redact(&text, &identity(), &markers()));
+            started.elapsed()
+        };
+        (0..3).map(|_| run()).min().unwrap()
+    }
+
+    /// Device names and versions any PipeWire client can publish: a scan
+    /// that walks a run again from each position in it grows with the square
+    /// of the run, 256 times as long for sixteen times the text.
     #[test]
-    fn long_dotted_run_redacted_quickly() {
+    fn long_runs_redacted_in_linear_time() {
         let spaced = format!("{}x", " ".repeat(10_000));
-        let started = std::time::Instant::now();
         check(&[
             (&"1.".repeat(5000), "[IP]."),
             (&format!("eth0.{}", "1.".repeat(5000)), "eth0.[IP]."),
             (&spaced, &spaced),
         ]);
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        for (unit, tail) in [
+            ("1.", ""),
+            ("999.", ""),
+            ("aa:", "aaa"),
+            ("aa_", "aaa"),
+            (" ", "x"),
+        ] {
+            let small = redaction_time(unit, 8_000, tail);
+            let large = redaction_time(unit, 128_000, tail);
+            assert!(
+                large < small * 48,
+                "{unit:?}: {small:?} for 8 KB, {large:?} for 128 KB"
+            );
+        }
     }
 
     /// A marker's own words are not redacted again, and a placeholder
