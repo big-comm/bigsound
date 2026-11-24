@@ -810,8 +810,7 @@ fn show_profile(name: &str) -> Result<()> {
 
 /// Store the preset in `file` as a user preset, and print the name it got.
 fn import(file: &Path) -> Result<()> {
-    let opened = File::open(file).with_context(|| format!("opening {}", file.display()))?;
-    let json = read_preset_file(opened)?;
+    let json = read_preset_file(file)?;
     let profile = change::imported_profile(&json)?;
     let name =
         connect()?.change(|files, profiles, _| change::import_profile(files, profiles, profile))?;

@@ -161,11 +161,7 @@ pub fn open(sha256: &str) -> std::io::Result<std::fs::File> {
 /// past the limit or cannot be read.
 pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
     use std::io::ErrorKind;
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path)
+    let file = crate::state_files::open_nonblocking(path)
         .map_err(|e| Error::Refused(format!("{}: {e}", path.display())))?;
     crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
         Error::Refused(match e.kind() {

@@ -1120,8 +1120,7 @@ fn export(name: Option<&str>, preset_name: &str, path: &std::path::Path) -> Resu
 
 /// Add the preset the file at `path` holds; the name it took. Blocks.
 fn import(path: &std::path::Path) -> Result<String, Failure> {
-    let opened = std::fs::File::open(path).map_err(|e| Error::Failed(e.to_string()))?;
-    let json = read_preset_file(opened)?;
+    let json = read_preset_file(path)?;
     let profile = change::imported_profile(&json)?;
     let name = Sound::connect(BIGSOUND)?
         .change(|files, profiles, _| change::import_profile(files, profiles, profile))?;

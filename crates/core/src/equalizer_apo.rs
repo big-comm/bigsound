@@ -93,7 +93,7 @@ pub fn parse(name: &str, text: &str) -> Result<Headphone, Error> {
 /// no regular file, is larger than [`FILE_LIMIT`], is not UTF-8, or as
 /// [`parse`].
 pub fn read(path: &Path) -> Result<Headphone, Error> {
-    let file = std::fs::File::open(path)
+    let file = crate::state_files::open_nonblocking(path)
         .map_err(|e| Error::Failed(format!("opening {}: {e}", path.display())))?;
     let bytes = crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
         Error::Refused(format!(
@@ -340,6 +340,11 @@ mod tests {
         std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
         assert!(matches!(read(&binary), Err(Error::Refused(_))));
         assert!(matches!(read(&dir), Err(Error::Refused(_))));
+        let fifo = dir.join("fifo.txt");
+        let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: `fifo_name` is a NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
+        assert!(matches!(read(&fifo), Err(Error::Refused(_))));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -16,10 +16,9 @@ use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
@@ -92,11 +91,7 @@ fn open_cover(path: &Path) -> Result<(File, SystemTime), Refusal> {
         Ok(())
     };
     regular(&std::fs::metadata(path).map_err(Refusal::Unreadable)?)?;
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
-        .open(path)
-        .map_err(Refusal::Unreadable)?;
+    let file = bigsound_core::state_files::open_nonblocking(path).map_err(Refusal::Unreadable)?;
     let metadata = file.metadata().map_err(Refusal::Unreadable)?;
     regular(&metadata)?;
     let modified = metadata.modified().map_err(Refusal::Unreadable)?;

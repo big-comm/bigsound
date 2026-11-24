@@ -8,9 +8,9 @@ use crate::profiles::{
     DIRECTORY_LIMIT, PROFILE_FILE_LIMIT, PROFILE_VERSION, Profile, Target, migrate_saved_profile,
     sanitise_profile,
 };
-use crate::state_files::read_bounded;
+use crate::state_files::{open_nonblocking, read_bounded};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Characters in a preset name.
 pub(crate) const PRESET_NAME_LIMIT: usize = 64;
@@ -129,15 +129,18 @@ fn preset_size_rule() -> String {
     )
 }
 
-/// The text of the preset file a client opened, a regular file of at most
+/// The text of the preset file at `path`, a regular file of at most
 /// [`PRESET_FILE_LIMIT`] bytes.
 ///
 /// # Errors
 ///
-/// [`Error::Refused`] for anything but a regular file, past the limit, or
-/// not UTF-8, and when reading fails.
-pub fn read_preset_file(file: std::fs::File) -> Result<String, Error> {
+/// [`Error::Failed`] when it cannot be opened; [`Error::Refused`] for
+/// anything but a regular file, past the limit, or not UTF-8, and when
+/// reading fails.
+pub fn read_preset_file(path: &Path) -> Result<String, Error> {
     use std::io::ErrorKind;
+    let file = open_nonblocking(path)
+        .map_err(|e| Error::Failed(format!("opening {}: {e}", path.display())))?;
     let bytes = read_bounded(file, PRESET_FILE_LIMIT).map_err(|e| {
         Error::Refused(match e.kind() {
             ErrorKind::InvalidInput => "a preset is read from a regular file".into(),
@@ -543,47 +546,38 @@ mod tests {
         let written = |name: &str, bytes: &[u8]| {
             let path = dir.join(name);
             std::fs::write(&path, bytes).unwrap();
-            std::fs::File::open(path).unwrap()
+            path
         };
         let valid = preset_json("Mine", 7, Some("tv"));
         assert_eq!(
-            read_preset_file(written("ok.json", valid.as_bytes())).unwrap(),
+            read_preset_file(&written("ok.json", valid.as_bytes())).unwrap(),
             valid
         );
         std::fs::File::create(dir.join("big.json"))
             .unwrap()
             .set_len(PRESET_FILE_LIMIT as u64 + 1)
             .unwrap();
-        let (pipe, _writer) = std::io::pipe().unwrap();
         let fifo = dir.join("fifo");
         let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: `fifo_name` is a NUL-terminated path that outlives the call.
         assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
-        let fifo = {
-            use std::os::unix::fs::OpenOptionsExt;
-            std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NONBLOCK)
-                .open(&fifo)
-                .unwrap()
-        };
-        for (what, file) in [
-            (
-                "over the limit",
-                std::fs::File::open(dir.join("big.json")).unwrap(),
-            ),
+        // A pipe another program hands over, by its descriptor's path.
+        let (pipe, _writer) = std::io::pipe().unwrap();
+        let pipe_path = PathBuf::from(format!(
+            "/proc/self/fd/{}",
+            std::os::fd::AsRawFd::as_raw_fd(&pipe)
+        ));
+        for (what, path) in [
+            ("over the limit", dir.join("big.json")),
             (
                 "not UTF-8",
                 written("latin1.json", b"{\"name\": \"F\xe1bio\"}"),
             ),
-            ("a directory", std::fs::File::open(&dir).unwrap()),
+            ("a directory", dir.clone()),
             ("a FIFO", fifo),
-            (
-                "a pipe",
-                std::fs::File::from(std::os::fd::OwnedFd::from(pipe)),
-            ),
+            ("a pipe", pipe_path),
         ] {
-            let result = read_preset_file(file);
+            let result = read_preset_file(&path);
             assert!(
                 matches!(result, Err(Error::Refused(_))),
                 "{what}: {result:?}"

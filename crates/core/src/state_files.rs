@@ -472,6 +472,21 @@ pub(crate) fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io
     read_bounded(file, limit)
 }
 
+/// Open the file at `path` to read it, following links, without waiting on
+/// a FIFO or taking a terminal as the controlling one; [`read_bounded`]
+/// then refuses anything but a regular file.
+///
+/// # Errors
+///
+/// When opening fails.
+pub fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)
+}
+
 /// The contents of `file`, which every caller opens with its own flags:
 /// `InvalidInput` when it is not a regular file (a directory, FIFO, socket
 /// or device), `FileTooLarge` past `limit` bytes, even when it grows while
