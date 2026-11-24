@@ -2076,7 +2076,12 @@ def output_level(gui, work):
         wait_for(lambda: said({'Alto demais', 'Quase alto demais'}), 'the tone loud at 100 %')
         captures = [gui.shot('listen-loud')]
         press(details, 'toggle button')
-        wait_for(lambda: accessible('Analisador do som que toca', 'image'), 'the analyzer')
+        analyzer = wait_for(lambda: accessible('Analisador do som que toca', 'image'), 'the analyzer')
+        # The revealer slides the analyzer in; the shot waits for its full 200 px.
+        wait_for(
+            lambda: analyzer.get_extents(Atspi.CoordType.WINDOW).height >= 200,
+            'the analyzer revealed',
+        )
         captures.append(gui.shot('listen-details'))
         press('Ocultar os detalhes do analisador', 'toggle button')
         run(['pactl', 'set-sink-volume', SINK, '30%'])
