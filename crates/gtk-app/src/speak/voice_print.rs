@@ -82,7 +82,20 @@ pub(crate) fn choose(widget: &impl IsA<gtk::Widget>, choice: Choice) {
                 &unavailable_line(&reason),
             ),
             (None, Ok(VoicePrint { voice: true, .. })) => (choice.use_it)(),
-            (None, _) => record(&widget, choice),
+            (None, _) => {
+                // Chosen before a voice was recorded: saving one switches it
+                // on, as the saved page says, whether or not Usar follows.
+                let (told, use_it) = (choice.told.clone(), choice.use_it.clone());
+                let told: Rc<dyn Fn(&Standing)> = Rc::new(move |standing: &Standing| {
+                    told(standing);
+                    if unavailable(standing).is_none()
+                        && matches!(standing, Ok(VoicePrint { voice: true, .. }))
+                    {
+                        use_it();
+                    }
+                });
+                record(&widget, Choice { told, ..choice });
+            }
         }
     });
 }
