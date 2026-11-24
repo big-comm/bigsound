@@ -1,31 +1,32 @@
 # BigSound
 
-Som mais cheio e mais claro em qualquer alto-falante ou fone do BigLinux, e o microfone sem ruído, sem trocar de saída.
+Fuller, clearer sound on any BigLinux speaker or headphones, and a noise-free microphone, without switching outputs.
 
-![Janela do BigSound no Início: Tudo certo com o som, o cartão de Ouvir com Alto-falantes, o medidor e Melhorar o som, o de Falar com o microfone interno e Tirar ruído de fundo, e Algo errado com o som?](assets/screenshots/home-light.png)
+![BigSound window on Home: All good with the sound, the Listen card with the speakers, the meter and Improve the sound, the Speak card with the internal microphone and Remove background noise, and Something wrong with the sound?](assets/screenshots/home-light.png)
 
-- Grave presente em alto-falantes pequenos e agudos mais nítidos, ajustados ao
-  tipo de dispositivo: notebook, fones, Bluetooth, TV ou caixas de som.
-- Nos fones, o som vem de duas caixas à sua frente, e não de dentro da cabeça.
-- Volume uniforme entre músicas, vídeos e chamadas, sem estourar.
-- O microfone sem ruído de fundo e sem eco antes que qualquer programa grave
-  a voz, e a voz de uma aula ou chamada sem ruído, só naquele programa.
-- Volume e saída de cada programa, os dispositivos e um guia para quando o som
-  falha, na mesma janela.
+- Bass that small speakers can play and crisper treble, tuned to the kind of
+  device: laptop, headphones, Bluetooth, TV or loudspeakers.
+- On headphones, the sound comes from two speakers in front of you, not from
+  inside your head.
+- Even volume across music, videos and calls, without clipping.
+- The microphone without background noise or echo before any program records
+  the voice, and the voice of a class or call without noise, in that program
+  only.
+- Each program's volume and output, the devices, and a guide for when the
+  sound fails, in one window.
 
-O BigSound processa o som dentro do dispositivo que você escolhe no menu de
-som do sistema. Ele não cria outra saída: navegadores, players, jogos e
-chamadas passam por ele sem nenhuma configuração.
+BigSound processes the sound inside the device you pick in the system's sound
+menu. It creates no other output: browsers, players, games and calls go
+through it with no setup.
 
-## Instalação
+## Install
 
 ```sh
 sudo pacman -S bigsound
 ```
 
-O pacote liga as unidades do BigSound para todos os usuários, e o som passa
-a ser processado a partir do próximo login. Para começar agora, sem sair da
-sessão:
+The package enables BigSound's units for every user, and the sound is
+processed from the next login on. To start now, without logging out:
 
 ```sh
 systemctl --user daemon-reload
@@ -33,53 +34,55 @@ systemctl --user start bigsound-faults.path
 systemctl --user restart wireplumber.service
 ```
 
-Requisitos: PipeWire 1.6.10 ou mais novo, WirePlumber 0.5.18, GTK 4.24,
-libadwaita 1.10, libmysofa, FFTW e os modelos de redução de ruído do
-`speech-enhancement-native`; o pacote instala o que faltar. O
-`voxlock-native`, opcional, acrescenta **Só a minha voz** ao microfone.
+Requirements: PipeWire 1.6.10 or newer, WirePlumber 0.5.18, GTK 4.24,
+libadwaita 1.10, libmysofa, FFTW and the noise reduction models of
+`speech-enhancement-native`; the package installs what is missing. The
+optional `voxlock-native` adds **Only my voice** to the microphone.
 
-O pacote `bigsound` substitui o `biglinux-noise-reduction-pipewire` e o
-`biglinux-microphone`: o filtro de ruído do microfone vem nele, com os
-ajustes que já estavam em `~/.config/biglinux-microphone`.
+The `bigsound` package replaces `biglinux-noise-reduction-pipewire` and
+`biglinux-microphone`: the microphone's noise filter comes with it, with the
+settings already in `~/.config/biglinux-microphone`.
 
-Para compilar e instalar a partir do código, veja
-[CONTRIBUTING.md](CONTRIBUTING.md#compilar-e-instalar-a-partir-do-código).
+To build and install from source, see
+[CONTRIBUTING.md](CONTRIBUTING.md#compilar-e-instalar-a-partir-do-código)
+(in Brazilian Portuguese).
 
-## Uso
+## Use
 
-1. Use o som normalmente. Com o processamento ligado, o padrão, o dispositivo
-   em uso já toca pelo BigSound.
-2. Abra **BigSound** no menu de aplicativos. Quando algo impede o som, como
-   o aparelho no mudo, o volume em 0 % ou o serviço de som parado, o
-   **Início** diz o motivo no alto e oferece o botão que resolve; com tudo
-   certo, a barra lateral diz "Tudo certo".
-3. Troque de alto-falante ou fone no menu de som do sistema ou em **Trocar**,
-   no Início. O BigSound aplica o perfil do novo dispositivo na hora.
-4. Em **Ouvir**, ajuste o resultado, o equalizador e a correção do seu fone,
-   e guarde tudo com **Salvar como perfil…** no menu principal.
-5. Em **Falar**, escolha o microfone e o filtro de ruído, **Leve** ou **Alta
-   qualidade**, ou ligue **Só a minha voz**, que grava a sua voz uma vez e
-   deixa passar só ela.
-6. Em **Programas**, mude o volume e o dispositivo de cada programa, e ligue
-   **Voz mais clara** para limpar a voz de um programa ou aba.
-7. Em **Dispositivos**, veja as placas de som e os fones Bluetooth, com
-   perfis e codecs.
+1. Use the sound as usual. With processing on, the default, the device in use
+   already plays through BigSound.
+2. Open **BigSound** from the applications menu. When something keeps the
+   sound from playing, such as a muted device, the volume at 0 % or a stopped
+   sound service, **Home** says why at the top and offers the button that
+   fixes it; when all is well, the sidebar says "All good".
+3. Switch speakers or headphones in the system's sound menu, or with the
+   device name on Home (**Change where the sound plays**). BigSound applies
+   the new device's profile at once.
+4. In **Listen**, adjust the result, the equalizer and your headphones'
+   correction, and keep it all with **Save as profile…** in the main menu.
+5. In **Speak**, pick the microphone and the noise filter, **Light** or
+   **High quality**, or turn on **Only my voice**, which records your voice
+   once and lets only it through.
+6. In **Programs**, change each program's volume and device, and turn on
+   **Clearer voice** to clean up the voice of a program or tab.
+7. In **Devices**, see the sound cards and the Bluetooth headphones, with
+   their profiles and codecs.
 
-Para gravar ou transmitir com um aparelho, escolha **Som original (sem
-melhorias)** em **Otimizado para**, em Ouvir: o BigSound deixa o som daquele
-aparelho como está, sem atraso. Para ouvir sem processamento, desligue
-**Melhorar o som**.
+To record or stream with a device, choose **Original sound (no
+enhancements)** in **Optimized for**, in Listen: BigSound leaves that
+device's sound as it is, with no delay. To listen without processing, turn
+off **Improve the sound**.
 
-| Atalho | Abre |
+| Shortcut | Opens |
 |---|---|
-| `Ctrl+1` | Ouvir |
-| `Ctrl+2` | Falar |
-| `Ctrl+3` | Programas |
-| `Ctrl+4` | Dispositivos |
-| `F10` | o menu principal |
-| `Esc` ou `Alt+←` | volta de uma subpágina |
+| `Ctrl+1` | Listen |
+| `Ctrl+2` | Speak |
+| `Ctrl+3` | Programs |
+| `Ctrl+4` | Devices |
+| `F10` | the main menu |
+| `Esc` or `Alt+←` | back from a subpage |
 
-O processamento, os perfis e a voz também se controlam pelo terminal:
+Processing, profiles and the voice can also be controlled from the terminal:
 
 ```sh
 bigsound status
@@ -91,32 +94,32 @@ bigsound profile auto
 bigsound voice status
 ```
 
-`bigsound --help` lista os demais comandos, e a
-[referência da linha de comando](docs/usuario/linha-de-comando.md) explica
-cada um. O filtro do microfone tem o seu: `biglinux-microphone-cli help`.
-O applet **Filtrar ruídos**, na bandeja do Plasma, liga e desliga o filtro
-do microfone sem abrir a janela.
+`bigsound --help` lists the other commands, and the
+[command line reference](docs/usuario/linha-de-comando.md) explains each one.
+The microphone filter has its own: `biglinux-microphone-cli help`. The
+**Noise filter** applet, in the Plasma system tray, turns the microphone
+filter on and off without opening the window.
 
-Os guias descrevem cada parte em detalhe:
+The guides, in Brazilian Portuguese, describe each part in detail:
 
-- [A janela, página por página](docs/usuario/janela.md)
-- [Perfis](docs/usuario/perfis.md): otimização por
-  dispositivo, profundidade, modelo de cabeça, arquivos SOFA e os seus perfis
-- [Voz mais clara](docs/usuario/voz-mais-clara.md)
-- [Diagnóstico](docs/usuario/diagnostico.md): quando o som falha
-- [O filtro do microfone](docs/microphone/README.md), por dentro
+- [The window, page by page](docs/usuario/janela.md)
+- [Profiles](docs/usuario/perfis.md): optimization per device, depth, head
+  model, SOFA files and your own profiles
+- [Clearer voice](docs/usuario/voz-mais-clara.md)
+- [Diagnosis](docs/usuario/diagnostico.md): when the sound fails
+- [The microphone filter](docs/microphone/README.md), inside
 
-## Ajuda
+## Help
 
-Quando o som falha, abra **O que está acontecendo?…** no menu principal (☰)
-ou **Algo errado com o som?** no Início: escolha o que você percebe e veja o
-que fazer. **Copiar para um assistente de IA** prepara um resumo do sistema,
-sem dados pessoais, para colar num site de IA. O
-[guia de diagnóstico](docs/usuario/diagnostico.md) explica cada caso.
+When the sound fails, open **What is happening?…** in the main menu (☰) or
+**Something wrong with the sound?** on Home: pick what you notice and see
+what to do. **Copy for an AI assistant** prepares a summary of the system,
+with no personal data, to paste into an AI site. The
+[diagnosis guide](docs/usuario/diagnostico.md) explains each case.
 
-Para relatar um problema, abra uma issue em
-<https://github.com/big-comm/bigsound/issues> com o texto de **Relatório
-para o suporte…**, no menu principal, ou com a saída destes comandos:
+To report a problem, open an issue at
+<https://github.com/big-comm/bigsound/issues> with the text of **Support
+report…**, in the main menu, or with the output of these commands:
 
 ```sh
 bigsound doctor
@@ -124,18 +127,18 @@ biglinux-microphone-cli doctor
 journalctl --user -u bigsound-sync -u bigsound-faults -u 'biglinux-microphone*' -n 50
 ```
 
-## Contribuir
+## Contribute
 
-Correções e melhorias são bem-vindas por pull request. O
-[CONTRIBUTING.md](CONTRIBUTING.md) explica como compilar, validar e enviar
-uma alteração, e o [índice da documentação](docs/README.md) leva à
-arquitetura e ao processamento de cada módulo.
+Fixes and improvements are welcome as pull requests.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, validate and send a
+change, and the [documentation index](docs/README.md) leads to the
+architecture and the processing of each module.
 
-## Licença
+## License
 
-O código é GPL-3.0-or-later; veja [LICENSE](LICENSE). As respostas ao
-impulso do banco SADIE II em `data/hrir/` são Apache-2.0; veja
-[data/hrir/NOTICE](data/hrir/NOTICE). O módulo `subprocess` do filtro do
-microfone e os contratos de modelo que o filtro portou são MIT; veja
+The code is GPL-3.0-or-later; see [LICENSE](LICENSE). The SADIE II impulse
+responses in `data/hrir/` are Apache-2.0; see
+[data/hrir/NOTICE](data/hrir/NOTICE). The microphone filter's `subprocess`
+module and the model contracts the filter ported are MIT; see
 [crates/biglinux-microphone/src/subprocess/LICENSE](crates/biglinux-microphone/src/subprocess/LICENSE)
-e [crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).
+and [crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).

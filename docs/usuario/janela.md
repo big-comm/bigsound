@@ -30,7 +30,7 @@ com o som?** do Início abre; está em
 instalação com `bigsound doctor` para quem ajuda você; está em
 [Relatar um problema](diagnostico.md#relatar-um-problema). Sobre traz, em
 Créditos, os projetos que criaram os modelos dos filtros de voz. Os
-atalhos de teclado estão no [README](../../README.md#uso).
+atalhos de teclado estão no [README](../../README.md#use).
 
 `bigsound-app --input` abre a janela na página **Falar**, ou leva a ela a
 janela que já está aberta. É o que **Abrir configurações…**, no applet do

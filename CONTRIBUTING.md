@@ -164,8 +164,9 @@ tela. Os termos só do BigSound:
 
 ## Idioma da documentação
 
-- O README e os guias em `docs/usuario/` são em português do Brasil, com
-  acentos.
+- Escreva o README da raiz em inglês: o gettext traduz o programa, não o
+  README, e uma cópia traduzida se desatualiza. Ele aponta para os guias.
+- Os guias em `docs/usuario/` são em português do Brasil, com acentos.
 - `docs/VALIDATION.md` e os comentários do código são em inglês americano.
 - A documentação descreve o comportamento atual. O histórico das mudanças
   fica nas mensagens de commit.
