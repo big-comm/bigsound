@@ -224,7 +224,12 @@ impl ListenBack {
                     Ok(()) if said.is_empty() => {
                         tr("The microphone app stopped without saying why")
                     }
-                    Ok(()) => said.strip_prefix("error: ").unwrap_or(&said).to_owned(),
+                    Ok(()) => {
+                        // The command line's own words go to the log; the row
+                        // says it in the person's language.
+                        eprintln!("bigsound-app: {said}");
+                        tr("playing it back ended unexpectedly")
+                    }
                 };
                 listen.stopped(&cause);
             }

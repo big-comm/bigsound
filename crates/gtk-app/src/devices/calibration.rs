@@ -220,6 +220,10 @@ fn failed_page() -> (gtk::Box, gtk::Label, gtk::Button) {
 fn outcome(succeeded: bool, stdout: &str, stderr: &str) -> Result<(), String> {
     let said = stderr.trim();
     let said = said.strip_prefix("error: ").unwrap_or(said);
+    let printed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_default();
+    if !succeeded && printed["heard_speech"] == false {
+        return Err(tr("No voice was heard while it listened"));
+    }
     if !succeeded {
         return Err(if said.is_empty() {
             tr("The microphone app stopped without saying why")
@@ -227,7 +231,6 @@ fn outcome(succeeded: bool, stdout: &str, stderr: &str) -> Result<(), String> {
             said.to_owned()
         });
     }
-    let printed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_default();
     if printed["heard_speech"] == true {
         Ok(())
     } else {
@@ -488,7 +491,11 @@ mod tests {
                 silent,
                 "error: no speech was heard; nothing was saved\n"
             ),
-            Err("no speech was heard; nothing was saved".to_owned())
+            Err("No voice was heard while it listened".to_owned())
+        );
+        assert_eq!(
+            outcome(false, "", "error: microphone audio stalled for 3 seconds\n"),
+            Err("microphone audio stalled for 3 seconds".to_owned())
         );
         assert_eq!(
             outcome(false, "", ""),
