@@ -29,26 +29,20 @@ pub fn decibels(percent: f64) -> String {
 }
 
 /// The level at and under which a microphone's words say there is no
-/// sound, in dBFS.
+/// sound, in dBFS; above it the strip words a voice as Falar does.
 const SILENT_DBFS: f64 = -60.0;
 
 /// How fast the level the words read falls back after a peak, in dB per
 /// second, so a word holds between syllables.
 const WORDS_DECAY_DB_PER_SECOND: f64 = 11.76;
 
-/// What a microphone's level of `dbfs` means on its strip; Falar words a
-/// voice by [`crate::meter::Zone`]. Full scale has the "Alto demais" mark instead.
+/// What a microphone's level of `dbfs` means on its strip: no sound at
+/// [`SILENT_DBFS`] and under, else the word of [`crate::meter::Zone`].
 fn level_word(dbfs: f64) -> String {
-    let word = if dbfs <= SILENT_DBFS {
-        "No sound"
-    } else if dbfs < -20.0 {
-        "Sound detected: speak normally"
-    } else if dbfs < -9.0 {
-        "Good level"
-    } else {
-        "Near the limit: lower the microphone volume"
-    };
-    tr(word)
+    if dbfs <= SILENT_DBFS {
+        return tr("No sound");
+    }
+    crate::meter::Zone::of(dbfs).word()
 }
 
 /// A linear peak in dBFS, one decimal: "−12,3", "0,0", "−∞" for silence.
@@ -988,18 +982,22 @@ mod tests {
         assert_eq!(decibels(0.0), "\u{2212}∞ dB");
     }
 
-    /// The strip's thresholds in dBFS, each at its edge.
+    /// The strip's words at each edge, in dBFS. Oracle: the owner's choice
+    /// of no sound at -60 and under, then Falar's zones: low under -42,
+    /// good to -9, almost too loud to -3, too loud above.
     #[test]
     fn level_words_by_threshold() {
         let rows = [
             (-90.0, "No sound"),
             (-60.0, "No sound"),
-            (-59.9, "Sound detected: speak normally"),
-            (-20.1, "Sound detected: speak normally"),
-            (-20.0, "Good level"),
-            (-9.1, "Good level"),
-            (-9.0, "Near the limit: lower the microphone volume"),
-            (0.0, "Near the limit: lower the microphone volume"),
+            (-59.9, "Low"),
+            (-42.1, "Low"),
+            (-42.0, "Good level"),
+            (-9.0, "Good level"),
+            (-8.9, "Almost too loud"),
+            (-3.0, "Almost too loud"),
+            (-2.9, "Too loud"),
+            (0.0, "Too loud"),
         ];
         for (dbfs, word) in rows {
             assert_eq!(level_word(dbfs), word, "{dbfs}");

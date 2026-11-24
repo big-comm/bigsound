@@ -1581,13 +1581,14 @@ def dfn3_tunings(gui, work):
 
 def level_words(gui):
     """A microphone's strip says what its level means while a program
-    records it: a full-scale tone is near the limit, at 50 % (PipeWire's
-    cubic volume, 0.125, −18 dBFS) a good level, at 20 % (−42 dBFS) sound
-    detected; muted, or once nothing records it, it says nothing. Oracle: the
-    thresholds of the microphone app's meter. Returns the captures."""
+    records it, in Falar's words: a full-scale tone at 80 % (PipeWire's cubic
+    volume, 0.512, −5.8 dBFS) is almost too loud, at 50 % (0.125, −18 dBFS) a
+    good level, at 15 % (0.003375, −49.4 dBFS) low; muted, or once nothing
+    records it, it says nothing. Oracle: Falar's zones (low under −42 dBFS,
+    good to −9, almost too loud to −3), which the strip takes above −60.
+    Returns the captures."""
     run = gui.run
-    words = ('Sem som', 'Som detectado: fale normalmente', 'Bom nível',
-             'Perto do limite: diminua o volume do microfone')
+    words = ('Sem som', 'Baixo', 'Bom nível', 'Quase alto demais')
 
     def said():
         return next((word for word in words if accessible(word, 'label')), None)
@@ -1595,12 +1596,13 @@ def level_words(gui):
     recorder = start_test_microphone(gui)
     gui.view('microphones-view')
     scroll_to(wait_for(lambda: accessible('Volume de Microfone de teste', 'slider', showing=False), 'its strip'))
-    wait_for(lambda: said() == words[3], 'a full-scale tone near the limit')
+    run(['pactl', 'set-source-volume', TONE, '80%'])
+    wait_for(lambda: said() == words[3], 'almost too loud at 80 %')
     run(['pactl', 'set-source-volume', TONE, '50%'])
     wait_for(lambda: said() == words[2], 'a good level at 50 %')
     captures = [gui.shot('level-words')]
-    run(['pactl', 'set-source-volume', TONE, '20%'])
-    wait_for(lambda: said() == words[1], 'sound detected at 20 %')
+    run(['pactl', 'set-source-volume', TONE, '15%'])
+    wait_for(lambda: said() == words[1], 'low at 15 %')
     run(['pactl', 'set-source-mute', TONE, '1'])
     wait_for(lambda: said() is None, 'no words while muted')
     run(['pactl', 'set-source-mute', TONE, '0'])
@@ -1609,7 +1611,7 @@ def level_words(gui):
     recorder.wait(timeout=5)
     wait_for(lambda: said() is None, 'no words once nothing records')
     stop_test_microphone(gui, recorder)
-    print('ok - a microphone strip words its level as the microphone app did', flush=True)
+    print('ok - a microphone strip words its level as Falar does', flush=True)
     return captures
 
 

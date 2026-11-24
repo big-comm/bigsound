@@ -80,7 +80,7 @@ impl Zone {
         }
     }
 
-    fn word(self) -> String {
+    pub(crate) fn word(self) -> String {
         tr(match self {
             Zone::Low => "Low",
             Zone::Good => "Good level",
