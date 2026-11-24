@@ -470,6 +470,15 @@ pub fn write<T>(
     done
 }
 
+/// `path` as a warning on stderr names it: from `~` inside the home
+/// directory, as a terminal's lines end up pasted into a report.
+pub(crate) fn path_from_home(path: &Path) -> String {
+    match path.strip_prefix(glib::home_dir()) {
+        Ok(inside) => Path::new("~").join(inside).display().to_string(),
+        Err(_) => path.display().to_string(),
+    }
+}
+
 /// The state file at `path` as `parse` reads it. `None` when there is no
 /// file, or when it cannot be read or parsed, which is logged.
 pub(crate) fn load_state<T, E: std::fmt::Display>(
@@ -483,7 +492,7 @@ pub(crate) fn load_state<T, E: std::fmt::Display>(
         Err(e) => Err(e.to_string()),
     };
     if let Err(e) = &result {
-        eprintln!("bigsound: ignoring {}: {e}", path.display());
+        eprintln!("bigsound: ignoring {}: {e}", path_from_home(path));
     }
     result.ok()
 }
@@ -511,7 +520,7 @@ fn parse_state<T, E: std::fmt::Display>(
             path.display()
         ))),
         Err(e) => {
-            eprintln!("bigsound: ignoring {}: {e}", path.display());
+            eprintln!("bigsound: ignoring {}: {e}", path_from_home(path));
             Ok(None)
         }
     }
@@ -647,6 +656,19 @@ mod tests {
         );
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn warning_paths_from_home() {
+        let home = glib::home_dir();
+        assert_eq!(
+            path_from_home(&home.join(".config/bigsound/microphone-chains.json")),
+            "~/.config/bigsound/microphone-chains.json"
+        );
+        assert_eq!(
+            path_from_home(Path::new("/usr/share/x.json")),
+            "/usr/share/x.json"
+        );
     }
 
     #[test]

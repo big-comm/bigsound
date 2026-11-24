@@ -7,7 +7,7 @@ use crate::controls::{
 };
 use crate::correction::Corrections;
 use crate::head_model::Hrtf;
-use crate::state_files::{load_state, user_profiles_dir};
+use crate::state_files::{load_state, path_from_home, user_profiles_dir};
 use big_bass::control::hrtf;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -236,7 +236,7 @@ pub(crate) fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) 
                 eprintln!(
                     "bigsound: dropping unknown/malformed param {:?} from {}",
                     k,
-                    source.display()
+                    path_from_home(source)
                 );
                 dropped.push(k.clone());
             }
@@ -268,7 +268,7 @@ pub fn load_profiles() -> HashMap<String, Profile> {
                 eprintln!(
                     "bigsound: ignoring {}: its name is empty, longer than 128 bytes \
                      or has control characters",
-                    path.display()
+                    path_from_home(&path)
                 );
                 continue;
             }
@@ -299,7 +299,7 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
         Err(e) => {
-            eprintln!("bigsound: listing {}: {e}", dir.display());
+            eprintln!("bigsound: listing {}: {e}", path_from_home(dir));
             return Vec::new();
         }
     };
@@ -311,7 +311,7 @@ fn profile_files(dir: &Path) -> Vec<PathBuf> {
     if paths.len() > DIRECTORY_LIMIT {
         eprintln!(
             "bigsound: {}: reading the first {DIRECTORY_LIMIT} of {} profiles",
-            dir.display(),
+            path_from_home(dir),
             paths.len()
         );
         paths.truncate(DIRECTORY_LIMIT);

@@ -91,10 +91,10 @@ impl HeadModel {
             None => {
                 eprintln!(
                     "bigsound: {}: head model file '{}' ({}) is not in {}; playing the default",
-                    source.display(),
+                    crate::state_files::path_from_home(source),
                     sofa.name,
                     sofa.sha256,
-                    heads::dir().display()
+                    crate::state_files::path_from_home(&heads::dir())
                 );
                 HeadModel::default()
             }
