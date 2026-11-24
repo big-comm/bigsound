@@ -208,12 +208,8 @@ fn longest_address(rest: &str) -> Option<usize> {
     })
 }
 
-/// An IP address at `at`, so a port or a sentence's full stop stays. After
-/// `.` or `:` it starts a field (`tcp:`, `ipv4:`, a host label as `eth0.`),
-/// never the next number of a dotted run that starts a word (a version, an
-/// address), the next group after one of 1 to 4 hex digits that starts a
-/// word, or a library version after `.so.`. A dotted run holding two
-/// addresses that overlap (`1.192.168.1.40`) goes whole.
+/// An IP address at `at`, never inside a version, an IPv6 group run or a
+/// `.so.` version; a dotted run holding two overlapping addresses goes whole.
 fn address_len(text: &str, at: usize) -> Option<usize> {
     let head = text.get(..at)?;
     let continues = match head.chars().next_back() {
