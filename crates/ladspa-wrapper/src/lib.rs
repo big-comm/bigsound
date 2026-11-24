@@ -588,11 +588,11 @@ unsafe extern "C" fn cleanup<P: Plugin<N>, const N: usize>(handle: *mut c_void) 
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tests read only files they made, the repository holds or /proc shows"
-)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
 
     /// Mono plugin that doubles port 0 into port 1, records each run's

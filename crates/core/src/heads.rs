@@ -574,11 +574,11 @@ pub(crate) fn sets(bytes: &[u8], angles: &[Angle]) -> Result<Vec<[hrir::Paths; 2
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tests read only files they made, the repository holds or /proc shows"
-)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
 
     /// The four paths of a WAV file `hrir::wav` writes.

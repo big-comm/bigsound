@@ -901,12 +901,9 @@ fn write_export(name: Option<&str>, preset_name: &str, opened: &File) -> Result<
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tests read only files they made, the repository holds or /proc shows"
-)]
 mod tests {
     use super::*;
+    use bigsound_core::state_files::{open_nonblocking, read_bounded};
 
     /// A file or symlink already at the path stays as it was: the export
     /// creates only a new file.
@@ -924,7 +921,8 @@ mod tests {
             let error = create_export_file(path).unwrap_err();
             assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{path:?}");
         }
-        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "kept");
+        let kept = open_nonblocking(&existing).and_then(|file| read_bounded(file, 4));
+        assert_eq!(kept.unwrap(), b"kept");
         assert!(!dir.join("absent").exists());
         let new = dir.join("new.bigsound.json");
         create_export_file(&new).unwrap();

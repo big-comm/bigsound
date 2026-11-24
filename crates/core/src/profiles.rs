@@ -415,7 +415,7 @@ pub fn adjustment(
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the profiles the repository holds"
+    reason = "kept: the profiles the repository holds, for tests"
 )]
 pub(crate) fn bundled_profiles() -> HashMap<String, Profile> {
     std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))

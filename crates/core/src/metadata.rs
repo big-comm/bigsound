@@ -534,11 +534,11 @@ impl Caps {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tests read only files they made, the repository holds or /proc shows"
-)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
     use crate::controls::{LIMITER, with_defaults};
 

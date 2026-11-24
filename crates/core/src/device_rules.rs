@@ -174,11 +174,11 @@ pub fn every_in_force() -> Result<Vec<(String, Adjustment)>, Error> {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "tests read only files they made, the repository holds or /proc shows"
-)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
 
     const NODE: &str = "alsa_output.pci-0000_00_1f.3.analog-stereo";
