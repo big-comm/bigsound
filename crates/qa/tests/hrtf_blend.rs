@@ -105,6 +105,10 @@ struct Ear {
 
 /// The four ears' responses of a shipped set: left and right ear, mono and
 /// side input.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the impulse responses the repository holds"
+)]
 fn ears(path: &Path) -> Vec<Ear> {
     let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let start = bytes

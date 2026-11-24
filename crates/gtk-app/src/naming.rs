@@ -9,6 +9,10 @@ use gtk::prelude::*;
 use std::sync::OnceLock;
 
 /// Whether this machine is a laptop, from its DMI chassis type.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: a sysfs DMI field, never a FIFO"
+)]
 fn laptop() -> bool {
     static LAPTOP: OnceLock<bool> = OnceLock::new();
     *LAPTOP.get_or_init(|| {

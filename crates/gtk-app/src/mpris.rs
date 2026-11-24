@@ -170,6 +170,10 @@ impl Player {
 }
 
 /// The parent of `pid`, from `/proc/PID/stat`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: /proc/PID/stat is never a FIFO"
+)]
 fn parent(pid: u32) -> Option<u32> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // The command name is in parentheses and may hold anything, spaces and

@@ -642,6 +642,10 @@ pub fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 mod tests {
     use super::*;
 

@@ -25,6 +25,10 @@ impl Identity {
     /// The identity of the session this process runs in, with the serial
     /// numbers the USB devices give. It reads sysfs: off any main loop.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "kept: sysfs serial numbers, never a FIFO"
+    )]
     pub fn of_this_session() -> Self {
         let mut serials = Vec::new();
         if let Ok(devices) = std::fs::read_dir("/sys/bus/usb/devices") {

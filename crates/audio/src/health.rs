@@ -428,6 +428,10 @@ pub fn cause_of(health: &Health, power_save: Option<u32>) -> Cause {
 /// How long the Intel HD Audio chip may idle before it powers down, in
 /// seconds; zero never. `None` on a machine without the driver.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: a sysfs parameter, which is never a FIFO"
+)]
 pub fn power_save() -> Option<u32> {
     std::fs::read_to_string("/sys/module/snd_hda_intel/parameters/power_save")
         .ok()?

@@ -69,6 +69,10 @@ fn show_without_pipewire_prints_nothing() {
 
 /// The refusal comes before PipeWire is asked, so it holds without it.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads the file it wrote"
+)]
 fn export_keeps_existing_file() {
     let file = concat!(env!("CARGO_TARGET_TMPDIR"), "/existing.bigsound.json");
     std::fs::write(file, "kept").unwrap();

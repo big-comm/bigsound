@@ -588,6 +588,10 @@ unsafe extern "C" fn cleanup<P: Plugin<N>, const N: usize>(handle: *mut c_void) 
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 mod tests {
     use super::*;
 

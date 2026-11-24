@@ -901,6 +901,10 @@ fn write_export(name: Option<&str>, preset_name: &str, opened: &File) -> Result<
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 mod tests {
     use super::*;
 

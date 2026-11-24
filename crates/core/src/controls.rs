@@ -333,6 +333,10 @@ pub fn with_defaults(params: &HashMap<String, f64>) -> HashMap<String, f64> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 mod tests {
     use super::*;
 

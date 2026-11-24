@@ -197,6 +197,10 @@ fn descriptor_labels(path: &Path) -> Result<Vec<String>, String> {
 }
 
 /// A variable of a process of this user, from `/proc/<pid>/environ`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: /proc/PID/environ is never a FIFO"
+)]
 fn process_env(pid: u64, name: &str) -> Option<String> {
     let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
     environ.split(|&b| b == 0).find_map(|entry| {
@@ -256,9 +260,14 @@ fn without_absent_optional(
     plugins
 }
 
+/// The largest drop-in read: BigSound's is a few kilobytes.
+const DROP_IN_LIMIT: usize = 256 * 1024;
+
 fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json::Value]>) {
     const ID: &str = "plugins.load";
-    let Ok(text) = std::fs::read_to_string(drop_in) else {
+    let read = bigsound_core::state_files::open_nonblocking(drop_in)
+        .and_then(|file| bigsound_core::state_files::read_bounded(file, DROP_IN_LIMIT));
+    let Some(text) = read.ok().and_then(|bytes| String::from_utf8(bytes).ok()) else {
         let values = json!({"drop_in": drop_in.display().to_string(), "error": "unreadable"});
         report.problem(
             ID,
@@ -505,6 +514,10 @@ fn print_header(report: &mut Report, dump: Option<&[serde_json::Value]>) {
         ("wireplumber", wireplumber),
     ];
     report.header("version", &text, fields);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "kept: os-release and /proc/sys, which only the system writes"
+    )]
     let read = |path: &str| std::fs::read_to_string(path).ok();
     let system = read("/etc/os-release")
         .or_else(|| read("/usr/lib/os-release"))
@@ -561,6 +574,10 @@ pub fn run(json: bool) -> ExitCode {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 mod tests {
     use super::*;
 

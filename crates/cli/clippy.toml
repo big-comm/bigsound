@@ -25,6 +25,8 @@ disallowed-methods = [
     # <<< big-gtk-kit bans
     { path = "bigsound_core::state_files::write", reason = "a change publishes the bigsound-devices mirror under the files' lock; use `bigsound_core::sound::Sound::change` (crates/core/src/sound.rs)" },
     { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_nonblocking` (crates/core/src/state_files.rs)" },
+    { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_nonblocking` and `read_bounded` (crates/core/src/state_files.rs)" },
+    { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_nonblocking` and `read_bounded` (crates/core/src/state_files.rs)" },
     { path = "std::process::Command::new", reason = "a program started without a time or output bound hangs the command on a stalled audio server; use `bigsound_core::tool::output` (crates/core/src/tool.rs)" },
 ]
 

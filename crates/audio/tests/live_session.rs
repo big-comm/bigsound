@@ -640,6 +640,10 @@ fn format_read(audio: &AudioConnection, speakers: u32) {
 
 /// WirePlumber keeps the choice for the next time the program plays. It
 /// resolves the written target by serial; a name is saved as no target.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "WirePlumber's own state file in the harness's directory"
+)]
 fn target_remembered(sink: &str) {
     let remembered = std::env::var("XDG_STATE_HOME").expect("the harness sets it")
         + "/wireplumber/stream-properties";

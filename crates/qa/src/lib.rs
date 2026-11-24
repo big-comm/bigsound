@@ -129,6 +129,10 @@ pub fn output_bound(params: &HashMap<String, f32>) -> f32 {
 /// # Panics
 ///
 /// When the profile folder or one of its files cannot be read as JSON.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the profiles the repository holds"
+)]
 pub fn bundled_profiles() -> Vec<(String, HashMap<String, f32>)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/data/profiles");
     let mut paths: Vec<_> = std::fs::read_dir(dir)

@@ -413,6 +413,10 @@ pub fn adjustment(
 /// The profiles in `data/profiles`, as the package installs them, and Som
 /// original.
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the profiles the repository holds"
+)]
 pub(crate) fn bundled_profiles() -> HashMap<String, Profile> {
     std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/data/profiles"))
         .unwrap()

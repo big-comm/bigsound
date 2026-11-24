@@ -335,6 +335,10 @@ pub fn after_deleting(
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 mod tests {
     use super::*;
     use crate::controls::with_defaults;
