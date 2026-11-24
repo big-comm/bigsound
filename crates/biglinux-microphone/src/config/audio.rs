@@ -644,7 +644,7 @@ mod tests {
         assert_eq!(nr.voice_gate_controls()[0], ("Voice gate depth (dB)", 0.0));
         nr.dpdfnet_voice_gate = true;
         assert_eq!(nr.voice_gate_controls()[0], ("Voice gate depth (dB)", 60.0));
-        assert!(nr.dfn_extension_controls().is_empty());
+        assert_eq!(nr.dfn_extension_controls(), []);
         assert_eq!(nr.attenuation_controls(100.0, -10.0).len(), 1);
         nr.min_snr_override_db = Some(-15.0);
         nr.silence_depth = 40;

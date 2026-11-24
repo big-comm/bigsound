@@ -9,7 +9,6 @@ publish = false
 repository.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 # The modules own the range and default of each control.
 big-bass = { path = "../big-bass" }
 big-clarity = { path = "../big-clarity" }

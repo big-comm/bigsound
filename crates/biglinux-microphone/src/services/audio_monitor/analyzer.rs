@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn hann_window_handles_degenerate_sizes() {
-        assert!(hann_window(0).is_empty());
+        assert_eq!(hann_window(0), Vec::<f32>::new());
         assert_eq!(hann_window(1), vec![1.0]);
     }
 

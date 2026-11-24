@@ -219,8 +219,7 @@ fn now_rfc3339() -> String {
     // rules would need a process. A plain UTC stamp is enough to order a list.
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.as_secs())
-        .unwrap_or_default();
+        .map_or_default(|since| since.as_secs());
     let days = secs / 86_400;
     let time = secs % 86_400;
     let (year, month, day) = civil_from_days(days as i64);

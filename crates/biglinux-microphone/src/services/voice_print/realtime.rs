@@ -115,8 +115,7 @@ fn cpu_seconds(pid: u32) -> Result<f64, String> {
     // The command name, in parentheses, may hold spaces: the fields follow it.
     let fields: Vec<&str> = stat
         .rsplit_once(')')
-        .map(|(_, rest)| rest.split_whitespace().collect())
-        .unwrap_or_default();
+        .map_or_default(|(_, rest)| rest.split_whitespace().collect());
     let ticks = |field: usize| {
         fields
             .get(field)
@@ -207,8 +206,7 @@ mod tests {
     fn probe_noise_is_audible() {
         let noise = probe_noise();
         assert_eq!(noise.len(), PROBE_SECONDS * 16_000 * 4);
-        let (samples, rest) = noise.as_chunks::<4>();
-        assert!(rest.is_empty());
+        let (samples, _) = noise.as_chunks::<4>();
         let peak = samples
             .iter()
             .map(|bytes| f32::from_le_bytes(*bytes).abs())

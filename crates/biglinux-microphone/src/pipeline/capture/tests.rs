@@ -290,7 +290,7 @@ fn writes_bring_mirror_in_line() {
         .collect();
     let wanted: Vec<String> = chains.keys().map(|key| microphone_key(key)).collect();
     assert_eq!(own, wanted.iter().collect::<Vec<_>>());
-    assert!(capture_writes(&written, &settings, &chains, None).is_empty());
+    assert_eq!(capture_writes(&written, &settings, &chains, None), []);
     let none = capture_writes(&written, &settings, &BTreeMap::new(), None);
     assert_eq!(
         applied(written, none)

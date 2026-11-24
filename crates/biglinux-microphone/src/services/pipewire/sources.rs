@@ -66,8 +66,7 @@ pub fn link_dump() -> String {
         .run()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| o.stdout_lossy())
-        .unwrap_or_default()
+        .map_or_default(|o| o.stdout_lossy())
 }
 
 /// Is an application recording from a microphone?
@@ -430,7 +429,7 @@ mod tests {
     fn listing_skips_unnamed_node() {
         let stdout = "\tid 5, type PipeWire:Interface:Node\n\
                       \t\tmedia.class = \"Audio/Source\"\n";
-        assert!(parse_sources(stdout).is_empty());
+        assert_eq!(parse_sources(stdout), []);
     }
 
     #[test]

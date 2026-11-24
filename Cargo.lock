@@ -248,7 +248,6 @@ dependencies = [
 name = "bigsound-app"
 version = "0.7.3"
 dependencies = [
- "anyhow",
  "big-bass",
  "big-clarity",
  "big-eq",
@@ -299,7 +298,6 @@ dependencies = [
 name = "bigsound-core"
 version = "0.7.3"
 dependencies = [
- "anyhow",
  "big-bass",
  "big-clarity",
  "big-cross",

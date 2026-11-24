@@ -52,7 +52,6 @@ pub fn user_local_wp_script_override() -> Option<PathBuf> {
 }
 
 /// Run every probe and return an [`ExitCode`] equal to the failure count.
-#[must_use]
 pub fn doctor() -> ExitCode {
     let mut report = Report::default();
     let settings = AppSettings::load();
@@ -197,8 +196,7 @@ fn check_loaded_canceller(report: &mut Report) {
         .allow_list(["/usr/bin/pw-link"])
         .build()
         .run()
-        .map(|o| o.stdout_lossy())
-        .unwrap_or_default();
+        .map_or_default(|o| o.stdout_lossy());
     match aec_reference_state(&link_dump) {
         AecReference::Linked => report.check(
             "AEC reference linked to physical ALSA sink",
