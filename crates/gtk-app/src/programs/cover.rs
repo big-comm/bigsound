@@ -215,6 +215,63 @@ mod tests {
         }
     }
 
+    /// A PNG of `width` by `height` pixels that holds its header alone.
+    fn png_header(path: &Path, width: u32, height: u32) {
+        let mut ihdr = b"IHDR".to_vec();
+        ihdr.extend(width.to_be_bytes());
+        ihdr.extend(height.to_be_bytes());
+        ihdr.extend([8, 2, 0, 0, 0]);
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend(13_u32.to_be_bytes());
+        png.extend(&ihdr);
+        png.extend(crc32(&ihdr).to_be_bytes());
+        // An empty stored zlib stream, then the end: no pixel data.
+        let idat = b"IDAT\x78\x01\x01\x00\x00\xff\xff\x00\x00\x00\x01";
+        for chunk in [&idat[..], b"IEND"] {
+            png.extend(
+                u32::try_from(chunk.len() - 4)
+                    .expect("a short chunk")
+                    .to_be_bytes(),
+            );
+            png.extend(chunk);
+            png.extend(crc32(chunk).to_be_bytes());
+        }
+        std::fs::write(path, png).expect("a header");
+    }
+
+    /// CRC-32 of PNG chunks (ISO 3309, as the PNG specification gives it).
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = !0_u32;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    /// The pixel cap is read from the header, before any pixel is decoded.
+    #[test]
+    fn cover_pixels_capped() {
+        let dir =
+            std::env::temp_dir().join(format!("bigsound-cover-pixels-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch folder");
+        let past = dir.join("past.png");
+        png_header(&past, 4097, 4096);
+        let at_cap = dir.join("cap.png");
+        png_header(&at_cap, 4096, 4096);
+        let decoded = |path: &Path| decode(&open_cover(path).expect("the header").0);
+        let refused = decoded(&past).err().map(|e| e.to_string());
+        assert_eq!(refused.as_deref(), Some("4097x4096 pixels, over 16777216"));
+        assert!(!matches!(decoded(&at_cap), Err(Refusal::TooManyPixels(..))));
+        std::fs::remove_dir_all(dir).expect("the scratch folder goes");
+    }
+
     #[test]
     fn covers_refused() {
         let dir = std::env::temp_dir().join(format!("bigsound-covers-{}", std::process::id()));
