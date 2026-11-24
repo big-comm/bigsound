@@ -368,7 +368,10 @@ impl Hero {
         let in_use = graph
             .default_sink()
             .filter(|sink| outputs.iter().any(|output| output.id == sink.id));
-        let name = in_use
+        // The volume and the meter are the default sink's, a virtual one
+        // included; the sound test only plays on a device.
+        let sink = graph.default_sink();
+        let name = sink
             .map(|node| naming(graph, node).name)
             .unwrap_or_default();
         self.volume.name(&name);
@@ -376,7 +379,6 @@ impl Hero {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Sound level of {device}").replace("{device}", &name),
             )]);
-        let sink = graph.default_sink();
         self.volume.show(
             sink.map(|node| node.id),
             sink.and_then(|node| graph.volume_of(node.id)),
