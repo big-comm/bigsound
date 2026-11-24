@@ -500,7 +500,7 @@ mod tests {
             {"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}
         ))
         .unwrap();
-        let mut report = Report::new(true, Identity::default());
+        let mut report = Report::new(false, Identity::default());
         check_state(&mut report, &state, Some(&node("suspended")));
         let json = report.to_json();
         let checks: Vec<(&str, &str)> = json["checks"]

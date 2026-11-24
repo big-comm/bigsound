@@ -3,7 +3,8 @@
 //! each check a stable id and its values, for a program to word. Every
 //! printed line is made to be pasted, so it goes through
 //! [`bigsound_core::redact`]; the object keeps each check's text and
-//! values as read, for the program to show and redact in its own words.
+//! values as read, for the program to show and redact in its own words,
+//! so `--json` redacts nothing.
 
 use bigsound_core::redact::{Identity, Markers, redact};
 use serde_json::{Map, Value};
@@ -20,7 +21,8 @@ pub(super) struct Report {
     header: Map<String, Value>,
     /// The checks as `--json` prints them.
     checks: Vec<Value>,
-    /// Every line, header included, as the text output prints it.
+    /// Every line, header included, as the text output prints it; none
+    /// with `--json`.
     pub(super) lines: Vec<String>,
     problems: usize,
 }
@@ -51,7 +53,7 @@ impl Report {
 
     fn check(&mut self, id: &'static str, ok: bool, what: &str, values: Value) {
         let status = if ok { "ok" } else { "problem" };
-        self.print(format!("{status:<9}{}", self.redact(what)));
+        self.print(status, what);
         self.checks.push(serde_json::json!({
             "id": id,
             "status": status,
@@ -68,18 +70,21 @@ impl Report {
         text: &str,
         fields: [(&str, Option<String>); N],
     ) {
-        let text = self.redact(text);
-        self.print(format!("{label:<9}{text}"));
+        self.print(label, text);
         for (key, value) in fields {
             self.header
                 .insert(key.to_string(), value.map_or(Value::Null, Value::String));
         }
     }
 
-    fn print(&mut self, line: String) {
-        if !self.json {
-            println!("{line}");
+    /// Print `label` and `text` as a redacted line, unless `--json`
+    /// prints the object instead.
+    fn print(&mut self, label: &str, text: &str) {
+        if self.json {
+            return;
         }
+        let line = format!("{label:<9}{}", self.redact(text));
+        println!("{line}");
         self.lines.push(line);
     }
 
@@ -143,7 +148,7 @@ mod tests {
     /// read, for it to redact with markers in the person's language.
     #[test]
     fn text_redacted_values_kept() {
-        let mut report = Report::new(true, identity());
+        let mut report = Report::new(false, identity());
         let device = "device Souza's AirPods [bluez_output.AA_BB_CC_DD_EE_FF.1] on nave";
         report.ok(
             "files.drop-in",
@@ -201,13 +206,6 @@ mod tests {
             })
         );
         assert_eq!(report.exit_code(), ExitCode::FAILURE);
-        assert_eq!(
-            report.lines,
-            [
-                "version  BigSound 0.7.3",
-                "ok       WirePlumber drop-in: ~/.config/x.conf",
-                "problem  fault: big_loud failed",
-            ]
-        );
+        assert!(report.lines.is_empty(), "{:?}", report.lines);
     }
 }
