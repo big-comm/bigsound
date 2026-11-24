@@ -431,7 +431,7 @@ mod tests {
         };
         assert_eq!(MicrophoneChain::of(&State::default(), "mic"), None);
         state.microphones.insert("mic".into(), Capturing::default());
-        state.chains.insert("mic".into(), own.clone());
+        state.chains.insert("mic".into(), own);
         let chain = MicrophoneChain::of(&state, "mic").expect("the settings are read");
         assert_eq!(chain.owner, Owner::Microphone("mic".into()));
         assert!(!chain.noise_on());

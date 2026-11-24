@@ -199,7 +199,8 @@ fn bigsound_profile_keeps_its_loudness() {
         let amplitude = 10f64.powf(level / 20.0);
         let out: Vec<f32> = (0..96000)
             .map(|n| {
-                let x = (amplitude * (std::f64::consts::TAU * 1000.0 * n as f64 / 48000.0).sin())
+                let x = (amplitude
+                    * (std::f64::consts::TAU * 1000.0 * f64::from(n) / 48000.0).sin())
                     as f32;
                 chain.process([x, x])[0]
             })

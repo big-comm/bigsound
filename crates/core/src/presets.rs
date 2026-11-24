@@ -71,6 +71,10 @@ pub fn new_preset_path(dir: &std::path::Path, name: &str) -> std::io::Result<Pat
 
 /// `name`, else `name (2)`, `name (3)`... the first that `taken` refuses,
 /// shortened to stay a valid preset name.
+///
+/// # Panics
+///
+/// When `taken` refuses every numbered name up to `i32::MAX`.
 pub fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(name) {
         return name.to_string();

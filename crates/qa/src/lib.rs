@@ -124,6 +124,11 @@ pub fn output_bound(params: &HashMap<String, f32>) -> f32 {
     }
 }
 
+/// Every profile bigsound-core ships, by file name order.
+///
+/// # Panics
+///
+/// When the profile folder or one of its files cannot be read as JSON.
 pub fn bundled_profiles() -> Vec<(String, HashMap<String, f32>)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/data/profiles");
     let mut paths: Vec<_> = std::fs::read_dir(dir)
@@ -151,7 +156,7 @@ pub fn stimulus(seed: &mut u32) -> f32 {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 17;
     *seed ^= *seed << 5;
-    (*seed as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32
+    (f64::from(*seed) / f64::from(u32::MAX) * 2.0 - 1.0) as f32
 }
 
 /// Amplitude and phase (radians, relative to a sine starting at sample 0)
@@ -162,8 +167,8 @@ pub fn tone(signal: &[f32], freq: f64, sample_rate: f64) -> (f64, f64) {
     let (mut re, mut im) = (0.0, 0.0);
     for (n, &x) in signal.iter().enumerate() {
         let (s, c) = (w * n as f64).sin_cos();
-        re += x as f64 * c;
-        im += x as f64 * s;
+        re += f64::from(x) * c;
+        im += f64::from(x) * s;
     }
     let scale = if freq == 0.0 { 1.0 } else { 2.0 };
     (scale * re.hypot(im) / signal.len() as f64, re.atan2(im))

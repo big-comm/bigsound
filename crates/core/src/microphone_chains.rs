@@ -68,6 +68,10 @@ impl MicrophoneChains {
     }
 
     /// The file's contents.
+    ///
+    /// # Panics
+    ///
+    /// Never: every map in the file is keyed by text.
     pub fn to_json(&self) -> Vec<u8> {
         let file = OnDisk {
             version: VERSION,

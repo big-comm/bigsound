@@ -261,7 +261,7 @@ fn serve(shared: &Arc<Shared>, stop: pw::channel::Receiver<()>) -> Result<(), St
     let boot = Rc::new(RefCell::new(None));
     let _core = watch_core(&core, &boot, shared, &main_loop);
     let binder = Binder {
-        registry: registry.clone(),
+        registry,
         core: core.clone(),
         boot: boot.clone(),
         metadata: Rc::new(RefCell::new(BTreeMap::new())),

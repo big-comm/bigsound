@@ -87,7 +87,7 @@ mod tests {
         );
         let long = vec![b'x'; LINE_LIMIT + 1];
         assert_eq!(Lines::default().push(&long), None);
-        let mut ended = long.clone();
+        let mut ended = long;
         ended.push(b'\n');
         assert_eq!(Lines::default().push(&ended), None);
         let mut at_limit = vec![b'x'; LINE_LIMIT - 1];

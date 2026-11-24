@@ -338,7 +338,7 @@ fn laced(value: f32) -> impl Iterator<Item = f32> {
     (0..4800).map(move |i| match (i % 3, i % 2) {
         (0, 0) => value,
         (0, _) => -value,
-        _ => (0.5 * (TAU * 440.0 * i as f64 / SR).sin()) as f32,
+        _ => (0.5 * (TAU * 440.0 * f64::from(i) / SR).sin()) as f32,
     })
 }
 

@@ -136,6 +136,9 @@ pub struct ClarityProcessor {
 }
 
 impl ClarityProcessor {
+    /// # Panics
+    ///
+    /// When `sample_rate` is not finite or lies outside 8 kHz to 768 kHz.
     pub fn new(num_channels: usize, sample_rate: f32, params: ClarityParams) -> Self {
         assert!(
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),

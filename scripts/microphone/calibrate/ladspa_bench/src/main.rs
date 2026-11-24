@@ -356,7 +356,7 @@ fn percentile(sorted: &[Duration], q: f64) -> Duration {
 
 fn report(args: &Args, m: &Measured) {
     let durations = &m.per_block;
-    let mut sorted = durations.to_vec();
+    let mut sorted = durations.clone();
     sorted.sort_unstable();
     let block = args.block as f64 / f64::from(args.rate);
     let us = |d: Duration| d.as_secs_f64() * 1e6;

@@ -708,7 +708,7 @@ impl Strip {
             return;
         };
         let positions = if volume.positions.len() == volume.channels.len() {
-            volume.positions.clone()
+            volume.positions
         } else {
             vec![0; volume.channels.len()]
         };

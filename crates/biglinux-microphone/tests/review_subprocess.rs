@@ -67,9 +67,6 @@ fn fixture_spec(directory: &Path, mode: &str) -> BigSubprocessSpec {
         .build()
 }
 
-// The subprocess exits with an unjoined descendant on purpose. That is the
-// failure scenario under test, not an application lifecycle recommendation.
-#[allow(clippy::zombie_processes)]
 #[expect(
     clippy::exit,
     reason = "the fixture child ends without libtest's report"

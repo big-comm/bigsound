@@ -149,7 +149,7 @@ fn widening_reduces_crossfeed_correlation() {
     let corr_w15 = pearson(&l2[tail.clone()], &r2[tail.clone()]);
 
     let (l3, r3) = run_chain(2.0, 0.6, Order::SpaceFirst);
-    let corr_w20 = pearson(&l3[tail.clone()], &r3[tail.clone()]);
+    let corr_w20 = pearson(&l3[tail.clone()], &r3[tail]);
 
     eprintln!("inter-aural correlation (higher = more out-of-head):");
     eprintln!("  width 1.0 + cross 0.6  →  {corr_w10:.3}");

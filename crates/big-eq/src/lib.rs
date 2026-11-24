@@ -92,6 +92,9 @@ pub struct EqProcessor {
 }
 
 impl EqProcessor {
+    /// # Panics
+    ///
+    /// When `sample_rate` is not finite or lies outside 8 kHz to 768 kHz.
     pub fn new(sample_rate: f32, gains_db: [f32; BANDS]) -> Self {
         assert!(
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),

@@ -303,7 +303,7 @@ mod tests {
 
         without_voxlock(&mut chains).unwrap();
         let kept = chains_of(&chains).unwrap();
-        let mut dfn3 = voxlock.clone();
+        let mut dfn3 = voxlock;
         dfn3.noise_reduction.model = NoiseModel::Dfn3;
         assert_eq!(kept["alsa_input.a::mic"], dfn3);
         assert_eq!(kept["alsa_input.b"], dpdfnet);

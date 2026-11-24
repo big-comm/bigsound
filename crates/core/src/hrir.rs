@@ -706,7 +706,7 @@ mod tests {
     #[test]
     fn transform_round_trips() {
         let mut builder = Builder::new();
-        let x: Vec<f64> = (0..300).map(|k| (k as f64 * 0.37).sin()).collect();
+        let x: Vec<f64> = (0..300).map(|k| (f64::from(k) * 0.37).sin()).collect();
         let spectrum = builder.spectrum(&x);
         let back = builder.fft.inverse(&spectrum);
         for (k, v) in back.iter().enumerate() {

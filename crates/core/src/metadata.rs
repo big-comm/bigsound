@@ -138,6 +138,10 @@ pub fn choice_entry(
 /// neither in `devices` nor remembered in `adjustments` (see
 /// [`crate::adjustments::LIMIT`]), and the answers of outputs the person no
 /// longer said anything of.
+///
+/// # Panics
+///
+/// Never: the multi-output entry holds only text and an integer.
 pub fn entry_writes(
     written: &BTreeMap<String, String>,
     mut devices: BTreeMap<String, serde_json::Value>,

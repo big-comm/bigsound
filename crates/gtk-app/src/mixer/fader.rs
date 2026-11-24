@@ -71,8 +71,11 @@ impl Fader {
         let shown = percent_text(percent);
         let muted = self.muted.get();
         if !self.value.is_editing() {
-            self.value
-                .set_text(&if muted { muted_text() } else { shown.clone() });
+            if muted {
+                self.value.set_text(&muted_text());
+            } else {
+                self.value.set_text(&shown);
+            }
         }
         crate::processing::set_class(&self.value, "warning", muted || percent > 100.0);
         self.value.set_tooltip_text(Some(
