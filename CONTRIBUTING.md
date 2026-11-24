@@ -20,7 +20,7 @@ Este guia diz como compilar, validar e enviar uma alteração ao BigSound. A
 - clang: o bindgen gera as ligações do PipeWire com ele.
 - gettext, pkgconf e git.
 - As bibliotecas que o BigSound usa: PipeWire 1.6.10, WirePlumber 0.5.18,
-  GTK 4.22, libadwaita 1.9, libmysofa e FFTW.
+  GTK 4.24, libadwaita 1.10, libmysofa e FFTW.
 - Para os testes: Python com PyGObject e pytest, e o Node.js.
 
 No BigLinux:

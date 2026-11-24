@@ -33,8 +33,8 @@ systemctl --user start bigsound-faults.path
 systemctl --user restart wireplumber.service
 ```
 
-Requisitos: PipeWire 1.6.10 ou mais novo, WirePlumber 0.5.18, GTK 4.22,
-libadwaita 1.9, libmysofa, FFTW e os modelos de redução de ruído do
+Requisitos: PipeWire 1.6.10 ou mais novo, WirePlumber 0.5.18, GTK 4.24,
+libadwaita 1.10, libmysofa, FFTW e os modelos de redução de ruído do
 `speech-enhancement-native`; o pacote instala o que faltar. O
 `voxlock-native`, opcional, acrescenta **Só a minha voz** ao microfone.
 

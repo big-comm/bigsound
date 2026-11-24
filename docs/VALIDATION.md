@@ -1,6 +1,6 @@
 # BigSound validation
 
-Run from a clean checkout on Linux with Rust stable, GTK >=4.22, libadwaita >=1.9,
+Run from a clean checkout on Linux with Rust stable, GTK >=4.24, libadwaita >=1.10,
 gettext and Python 3. The installation script is not a test: it changes the
 user's services and audio routing. The validation scripts use offline DSP
 processing or explicitly private D-Bus/PipeWire instances.
