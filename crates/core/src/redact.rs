@@ -54,7 +54,7 @@ fn real_name_words(real_name: &str) -> Vec<String> {
         return Vec::new();
     }
     real_name
-        .split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-')
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
         .filter(|word| word.chars().count() >= 3)
         .map(str::to_owned)
         .collect()
@@ -223,7 +223,7 @@ fn word_len(
 ) -> Option<usize> {
     let found = text.get(at..)?.get(..word.len())?;
     let same = if ignore_case {
-        found.eq_ignore_ascii_case(word)
+        found.to_lowercase() == word.to_lowercase()
     } else {
         found == word
     };
@@ -240,7 +240,7 @@ fn labeled_serial_len(text: &str, at: usize) -> Option<usize> {
         .get(..at)?
         .trim_end_matches(['"', '\'', ' '])
         .strip_suffix([':', '='])?
-        .trim_end();
+        .trim_end_matches(['"', '\'', ' ']);
     let tail = label.get(label.floor_char_boundary(label.len().saturating_sub(16))..)?;
     let tail: String = tail
         .chars()
@@ -458,6 +458,14 @@ pub(crate) mod tests {
             ("SOUZA's speaker", "[user]'s speaker"),
             ("Souzana and souzas", "Souzana and souzas"),
         ]);
+        let accented = Identity {
+            real_name: real_name_words("José Ana-Maria"),
+            ..identity()
+        };
+        assert_eq!(
+            redact("JOSÉ, josé and Maria", &accented, &markers()),
+            "[user], [user] and [user]"
+        );
     }
 
     #[test]
@@ -492,6 +500,10 @@ pub(crate) mod tests {
             ("Serial Number: 0042", "Serial Number: [serial]"),
             ("ID_SERIAL_SHORT=77", "ID_SERIAL_SHORT=[serial]"),
             ("serial port: opened", "serial port: opened"),
+            (
+                "\"device.serial\": \"XYZ-0099\"",
+                "\"device.serial\": \"[serial]\"",
+            ),
         ]);
         let short = Identity {
             serials: vec!["0000".into()],
