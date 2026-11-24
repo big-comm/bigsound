@@ -308,6 +308,7 @@ dependencies = [
  "flume",
  "glib",
  "libc",
+ "regex",
  "serde",
  "serde_json",
 ]

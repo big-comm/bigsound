@@ -23,6 +23,8 @@ bigsound-audio = { path = "../audio" }
 # The receiver bigsound-audio hands its events through.
 flume = "0.12"
 libc = "0.2"
+# The address patterns of the redaction, matched in time linear in the text.
+regex = "1.12"
 serde.workspace = true
 # Exact float parsing: a preset exported and imported keeps every value.
 serde_json = { workspace = true, features = ["float_roundtrip"] }

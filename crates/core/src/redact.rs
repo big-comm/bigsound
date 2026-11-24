@@ -3,8 +3,10 @@
 //! leaves a marker in its place, so the reader sees that something was
 //! there.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::Ipv6Addr;
 use std::sync::LazyLock;
+
+use regex::Regex;
 
 /// What identifies the person and the machine in a text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -169,143 +171,87 @@ fn home_len(text: &str, at: usize, home: &str) -> Option<usize> {
     (len > 0).then_some("/home/".len() + len)
 }
 
-/// `text` with every MAC or Bluetooth address replaced by `with`: six or
-/// more pairs of hexadecimal digits joined by `:`, `-` or `_`, as a node
-/// name writes them. Each chain is walked once: every pair in a chain that
-/// is no address ends the same chain, so none starts an address.
-fn replace_macs(text: &str, with: char) -> String {
-    let bytes = text.as_bytes();
-    let pair = |from: usize| {
-        bytes
-            .get(from..from + 2)
-            .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
-    };
+/// The MAC, Bluetooth and IP addresses in a text, and the words and
+/// numbers no address starts inside: each match starts where the last one
+/// ended, so an address starts only where a word does. The character after
+/// an address, which could not continue it, belongs to the match.
+static ADDRESSES: LazyLock<Regex> = LazyLock::new(|| {
+    let end = "(?:[^0-9A-Za-z]|$)";
+    let octet = "(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])";
+    let ipv4 = format!(r"{octet}(?:\.{octet}){{3}}");
+    let h16 = "[0-9A-Fa-f]{1,4}";
+    let ls32 = format!("(?:{h16}:{h16}|{ipv4})");
+    let before = |most: u8| format!("(?:(?:{h16}:){{0,{most}}}{h16})?");
+    // IPv6address of RFC 3986 section 3.2.2, its forms in its order.
+    let ipv6 = [
+        format!("(?:{h16}:){{6}}{ls32}"),
+        format!("::(?:{h16}:){{5}}{ls32}"),
+        format!("(?:{h16})?::(?:{h16}:){{4}}{ls32}"),
+        format!("{}::(?:{h16}:){{3}}{ls32}", before(1)),
+        format!("{}::(?:{h16}:){{2}}{ls32}", before(2)),
+        format!("{}::{h16}:{ls32}", before(3)),
+        format!("{}::{ls32}", before(4)),
+        format!("{}::{h16}", before(5)),
+        format!("{}::", before(6)),
+    ]
+    .join("|");
+    let pattern = [
+        // Six or more pairs joined by `:`, `-` or `_`, as a node name writes
+        // them, or twelve hexadecimal digits alone or in a network interface's name.
+        format!(
+            "(?:enx|wlx)?(?P<mac>[0-9A-Fa-f]{{12}}|[0-9A-Fa-f]{{2}}(?:[:_-][0-9A-Fa-f]{{2}}){{5,}}){end}"
+        ),
+        // A library's version, before or after `.so`, is no address.
+        format!(r"[0-9]+(?:\.[0-9]+)+\.so{end}"),
+        r"so(?:\.[0-9]+)+[0-9A-Za-z]*".to_owned(),
+        // A dotted run holding overlapping addresses goes whole.
+        format!(r"(?P<ipv4>{ipv4}(?:\.{octet})*){end}"),
+        // A `:` before a group would continue the address.
+        format!("(?P<ipv6>{ipv6})(?:[^0-9A-Za-z:]|:[^0-9A-Fa-f]|:?$)"),
+        // A version, and a word with the `::` of a path in code.
+        r"[0-9]+(?:\.[0-9]+)+[0-9A-Za-z]*".to_owned(),
+        "[0-9A-Za-z]+(?:::[0-9A-Za-z]+)*".to_owned(),
+    ]
+    .join("|");
+    Regex::new(&pattern).unwrap_or_else(|e| panic!("the address pattern: {e}"))
+});
+
+/// Whether `address`, as [`ADDRESSES`] matched it, is the loopback or the
+/// unspecified one, which say nothing of the machine. A dotted run is read
+/// by its first four parts, which may carry the leading zeros `Ipv4Addr`
+/// refuses.
+fn says_nothing(address: &str) -> bool {
+    if address.contains(':') {
+        return address
+            .parse::<Ipv6Addr>()
+            .is_ok_and(|address| address.is_loopback() || address.is_unspecified());
+    }
+    let octets: Vec<u8> = address
+        .split('.')
+        .take(4)
+        .filter_map(|octet| octet.parse().ok())
+        .collect();
+    matches!(octets[..], [127, ..] | [0, 0, 0, 0])
+}
+
+/// `text` with every MAC, Bluetooth and IP address replaced by its
+/// placeholder, but the loopback and the unspecified one.
+fn replace_addresses(text: &str) -> String {
     let mut replaced = String::with_capacity(text.len());
-    let (mut kept, mut at) = (0, 0);
-    while at < bytes.len() {
-        let starts = at == 0 || !bytes[at - 1].is_ascii_hexdigit();
-        if !(starts && pair(at)) {
-            at += 1;
-            continue;
-        }
-        let (mut len, mut pairs) = (2, 1);
-        while matches!(bytes.get(at + len), Some(b':' | b'-' | b'_')) && pair(at + len + 1) {
-            len += 3;
-            pairs += 1;
-        }
-        if pairs >= 6 && !bytes.get(at + len).is_some_and(u8::is_ascii_hexdigit) {
-            replaced.push_str(&text[kept..at]);
-            replaced.push(with);
-            kept = at + len;
-        }
-        at += len;
+    let mut kept = 0;
+    for found in ADDRESSES.captures_iter(text) {
+        let ip = found.name("ipv4").or_else(|| found.name("ipv6"));
+        let (address, removed) = match (found.name("mac"), ip) {
+            (Some(mac), _) => (mac, Removed::Mac),
+            (None, Some(ip)) if !says_nothing(ip.as_str()) => (ip, Removed::Ip),
+            _ => continue,
+        };
+        replaced.push_str(&text[kept..address.start()]);
+        replaced.push(removed.placeholder());
+        kept = address.end();
     }
     replaced.push_str(&text[kept..]);
     replaced
-}
-
-/// Whether `candidate` is an address worth removing: any IPv4 or IPv6
-/// address but the loopback and the unspecified one, which say nothing of
-/// the machine.
-fn is_address(candidate: &str) -> bool {
-    if let Ok(address) = candidate.parse::<Ipv4Addr>() {
-        return !(address.is_loopback() || address.is_unspecified());
-    }
-    candidate
-        .parse::<Ipv6Addr>()
-        .is_ok_and(|address| !(address.is_loopback() || address.is_unspecified()))
-}
-
-/// Whether `head` ends inside a field, so the character after it starts
-/// no word: it is empty or ends in a character outside letters and digits.
-fn ends_at_boundary(head: &str) -> bool {
-    !head.chars().next_back().is_some_and(char::is_alphanumeric)
-}
-
-/// The most bytes an address takes: six IPv6 groups and an IPv4 tail, as
-/// `ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255`.
-const LONGEST_ADDRESS: usize = 45;
-
-/// The longest run of address characters at the start of `rest` that
-/// parses as an address and ends at a boundary.
-fn longest_address(rest: &str) -> Option<usize> {
-    let run = rest
-        .bytes()
-        .take(LONGEST_ADDRESS)
-        .take_while(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b':'))
-        .count();
-    (1..=run).rev().find(|len| {
-        let bounded = !at_position(rest, *len).is_some_and(char::is_alphanumeric);
-        bounded && rest.get(..*len).is_some_and(is_address)
-    })
-}
-
-/// `text` with every IP address replaced by `with`, in one pass. An
-/// address starts only where a field does: never inside a version, an IPv6
-/// group run or a `.so.` version.
-fn replace_addresses(text: &str, with: char) -> String {
-    let digit_or_dot = |c: char| c.is_ascii_digit() || c == '.';
-    let mut replaced = String::with_capacity(text.len());
-    let mut skip_to = 0;
-    // Whether a field starts after the previous character, and where the
-    // runs of digits and dots and of hexadecimal digits it ends began.
-    let (mut starts, mut previous) = (true, None);
-    let (mut number, mut group) = (0, 0);
-    for (at, character) in text.char_indices() {
-        if at >= skip_to {
-            let found = if starts {
-                address_at(&text[at..])
-            } else {
-                None
-            };
-            match found {
-                Some(len) => {
-                    replaced.push(with);
-                    skip_to = at + len;
-                }
-                None => replaced.push(character),
-            }
-        }
-        if digit_or_dot(character) && !previous.is_some_and(digit_or_dot) {
-            number = at;
-        }
-        let hex = previous.is_some_and(|c: char| c.is_ascii_hexdigit());
-        if character.is_ascii_hexdigit() && !hex {
-            group = at;
-        }
-        starts = match character {
-            '.' => {
-                let in_number = previous.is_some_and(|c: char| c.is_ascii_digit())
-                    && ends_at_boundary(&text[..number]);
-                !(text[..number].ends_with(".so") || in_number)
-            }
-            ':' => {
-                let in_groups =
-                    hex && (1..=4).contains(&(at - group)) && ends_at_boundary(&text[..group]);
-                previous != Some(':') && !in_groups
-            }
-            _ => !character.is_alphanumeric(),
-        };
-        previous = Some(character);
-    }
-    replaced
-}
-
-/// The address at the start of `rest`: the longest there, and a dotted run
-/// holding two overlapping addresses goes whole.
-fn address_at(rest: &str) -> Option<usize> {
-    let mut len = longest_address(rest)?;
-    // An address after any dot the span holds stretches it, so one pass
-    // over the dots, in order, finds where the run ends.
-    let mut from = 0;
-    while let Some(dot) = rest[from..len].find('.') {
-        let start = from + dot + 1;
-        if let Some(found) = longest_address(&rest[start..]) {
-            len = len.max(start + found);
-        }
-        from = start;
-    }
-    Some(len)
 }
 
 /// `word` at `at` as a whole word: `inside` says which characters would
@@ -365,8 +311,7 @@ pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
     let placeholders = Removed::ALL.map(Removed::placeholder);
     let mut text: String = text.chars().filter(|c| !placeholders.contains(c)).collect();
     text = replace_where(&text, '~', |text, at| home_len(text, at, &identity.home));
-    text = replace_macs(&text, Removed::Mac.placeholder());
-    text = replace_addresses(&text, Removed::Ip.placeholder());
+    text = replace_addresses(&text);
     let word = |c: char| c.is_alphanumeric();
     for serial in &identity.serials {
         // udev writes a serial into a node name with `_` for what it cannot keep.
@@ -498,6 +443,11 @@ pub(crate) mod tests {
                 "pipewire-1.6.10 and gtk4.18.5",
                 "pipewire-1.6.10 and gtk4.18.5",
             ),
+            ("IP地址192.168.1.20", "IP地址[IP]"),
+            ("192.168.1.20に接続 é192.168.1.20", "[IP]に接続 é[IP]"),
+            ("v1.2.3.4", "v1.2.3.4"),
+            ("cafe:192.168.1.20 fd:10.0.0.5", "cafe:[IP] fd:[IP]"),
+            ("192.168.001.020 127.000.000.001", "[IP] 127.000.000.001"),
         ]);
     }
 
@@ -516,6 +466,8 @@ pub(crate) mod tests {
             ("ipv6:2001:db8::1", "ipv6:[IP]"),
             ("inet6:fe80::1ff:fe23:4567:890a", "inet6:[IP]"),
             ("device:fe80::1", "device:[IP]"),
+            ("cafe:2001:0db8:85a3:0000:0000:8a2e:0370:7334", "cafe:[IP]"),
+            ("peer fe80::1: closed", "peer [IP]: closed"),
             ("Self::add and dead::beef", "Self::add and [IP]"),
             (
                 "std::string pw::node at 10:11:12",
@@ -538,6 +490,10 @@ pub(crate) mod tests {
             ),
             ("00:11:22:33:44:55:66:77", "[MAC]"),
             ("at 12:34:56", "at 12:34:56"),
+            ("enx00e04c680001 up", "enx[MAC] up"),
+            ("wlx001122334455", "wlx[MAC]"),
+            ("id 001122334455, AABBCCDDEEFF", "id [MAC], [MAC]"),
+            ("0011223344556 x001122334455", "0011223344556 x001122334455"),
             (
                 "alsa_output.pci-0000_00_1f.3.analog-stereo",
                 "alsa_output.pci-0000_00_1f.3.analog-stereo",
@@ -599,6 +555,19 @@ pub(crate) mod tests {
             redact("JOSÉ, josé and Maria", &accented, &markers()),
             "[user], [user] and [user]"
         );
+    }
+
+    /// A four-part version cannot be told from an address; beside `.so` it
+    /// names a library.
+    #[test]
+    fn versions_beside_so_kept() {
+        check(&[
+            ("firmware 1.2.3.4", "firmware [IP]"),
+            (
+                "libfoo-1.2.3.4.so and libfoo.so.1.2.3.4",
+                "libfoo-1.2.3.4.so and libfoo.so.1.2.3.4",
+            ),
+        ]);
     }
 
     #[test]
