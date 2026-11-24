@@ -848,7 +848,7 @@ fn print_status() -> ExitCode {
 
 fn apply_settings(settings: &mut AppSettings) -> Result<(), String> {
     settings.save().map_err(|error| error.to_string())?;
-    biglinux_microphone::services::reconcile::apply(settings);
+    run_level_daemon(settings);
     Ok(())
 }
 
@@ -869,7 +869,7 @@ fn reconcile_saved_locked() -> ExitCode {
     };
     match apply_settings(&mut settings) {
         Ok(()) => {
-            println!("audio settings applied and verified");
+            println!("audio settings applied");
             ExitCode::SUCCESS
         }
         Err(error) => exit_with_error(&error),
