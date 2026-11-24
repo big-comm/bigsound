@@ -22,7 +22,6 @@ use crate::mixer::{self, Strip, Write};
 use crate::naming::{naming, show_icon};
 use crate::running;
 use crate::silence::{self, ProgramName};
-use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
@@ -412,26 +411,9 @@ impl Devices {
     /// which plays Som original, what recorders hear, each microphone's
     /// volume for the voice and own filters, and the corrections of the
     /// output in use.
+    /// The client presents a state equal to the one shown only after a
+    /// write, which may have been refused: the controls show it again then.
     pub fn sync(self: &Rc<Self>, state: &State) {
-        let shown = |state: &State| {
-            (
-                state.asks_headphones,
-                state.enabled,
-                state.profile == ORIGINAL,
-                state.device.clone(),
-                state.microphones.clone(),
-                state.chains.clone(),
-                state.chains_error.clone(),
-                state.shared.clone(),
-                state.shared_error.clone(),
-                state.canceller.clone(),
-                (state.levels.clone(), state.levels_error.clone()),
-                (state.headphone.clone(), state.hearing.clone()),
-            )
-        };
-        if shown(&self.state.borrow()) == shown(state) {
-            return;
-        }
         self.state.replace(state.clone());
         if let Some(audio) = self.audio.upgrade() {
             self.show(audio.graph().as_ref());

@@ -436,16 +436,24 @@ impl Chain {
         let Some(view) = view else {
             return;
         };
-        if self.shown.borrow().as_ref() == Some(view) {
-            return;
-        }
-        self.updating.set(true);
         let on = [
             view.denoiser,
             view.compressor,
             view.deesser,
             view.mic_equalizer,
         ];
+        // A switch or the quality the person moved, in a write the files
+        // refused, differs from the view though the view is the one shown.
+        let held = self
+            .toggles
+            .iter()
+            .zip(on)
+            .all(|(toggle, on)| toggle.switch.is_active() == on)
+            && self.quality.active_name().as_deref() == Some(view.model.as_str());
+        if held && self.shown.borrow().as_ref() == Some(view) {
+            return;
+        }
+        self.updating.set(true);
         for (toggle, on) in self.toggles.iter().zip(on) {
             big_gtk_kit::switch::set_active(&toggle.switch, on);
         }
