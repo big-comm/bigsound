@@ -421,7 +421,7 @@ fn lock() -> Result<std::fs::File, Error> {
 /// process writing them was killed: those named `<file>.tmp-<pid>-<n>` of a
 /// process that is gone. Called under the lock, which every writer there
 /// holds while its own are in place.
-pub(crate) fn remove_stale_temporaries(dir: &Path) {
+pub fn remove_stale_temporaries(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

@@ -27,7 +27,7 @@ mod profiles;
 pub mod storage;
 mod ui;
 
-use bigsound_core::state_files::atomic_write;
+use bigsound_core::state_files::{atomic_write, remove_stale_temporaries};
 use std::io;
 use std::path::Path;
 
@@ -185,6 +185,9 @@ impl AppSettings {
     /// Writing identical content is skipped: the window and the applet watch
     /// this file, and an unchanged rewrite would wake them for nothing.
     pub fn save_to(&self, path: &Path) -> io::Result<()> {
+        if let Some(dir) = path.parent() {
+            remove_stale_temporaries(dir);
+        }
         let json = storage::serialized_preserving_unknown(self, path)?;
         if !path.is_symlink() && std::fs::read(path).is_ok_and(|existing| existing == json) {
             return Ok(());
@@ -209,6 +212,21 @@ mod tests {
         AppSettings::default().save_to(&path).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+
+    /// What a save killed before its rename left goes with the next save; a
+    /// live writer's stays. 4194304 is past the largest pid Linux hands out.
+    #[test]
+    fn save_removes_stale_temporaries() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let beside = |pid: u32| dir.path().join(format!("settings.tmp-{pid}-0"));
+        let (dead, live) = (beside(4_194_304), beside(std::process::id()));
+        for temporary in [&dead, &live] {
+            atomic_write(temporary, b"{", false).unwrap();
+        }
+        AppSettings::default().save_to(&path).unwrap();
+        assert_eq!((dead.exists(), live.exists()), (false, true));
     }
 
     #[test]
