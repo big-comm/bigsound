@@ -28,6 +28,7 @@ disallowed-methods = [
     { path = "gio::Menu::append_section", reason = "GTK 4.22's menu tracker keeps every section it shows; use `big_gtk_kit::menu::append_shared_section`, or `append_refilled_section` for items that vary per build" },
     # bigsound-core's own: every program it starts is bounded.
     { path = "bigsound_core::state_files::write", reason = "a change publishes the bigsound-devices mirror under the files' lock; use `bigsound_core::sound::Sound::change` (crates/core/src/sound.rs)" },
+    { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_nonblocking` (crates/core/src/state_files.rs)" },
     { path = "std::process::Command::new", reason = "a program started without a time or output bound hangs the command or the window; use `tool::output` (crates/core/src/tool.rs), or for the head model builder `heads::spawn_builder` (crates/core/src/heads.rs)" },
 ]
 disallowed-types = [

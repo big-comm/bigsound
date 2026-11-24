@@ -337,11 +337,9 @@ fn dump_settings() -> ExitCode {
     }
 }
 
-/// After a command that wrote the settings and ended with `code`, with the
-/// settings' lock released, publish the microphones' entries into
-/// BigSound's mirror under BigSound's lock: the two locks never nest. A
-/// command that failed saved nothing, as saving is the last step that can
-/// fail, so it keeps its `code` and nothing is published.
+/// Publish the microphones' entries after a command that saved and ended
+/// with `code`, once the settings' lock is released, so the two locks never
+/// nest; a failed command saved nothing and keeps its `code`.
 fn published(code: ExitCode) -> ExitCode {
     if code != ExitCode::SUCCESS {
         return code;

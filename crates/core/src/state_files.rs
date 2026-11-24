@@ -194,25 +194,7 @@ impl Files {
         adjustments.map_head_models(|model| model.or_default(&path));
 
         let programs_path = voice_programs_path();
-        let programs_bytes = read_bytes(&programs_path, VOICE_PROGRAMS_FILE_LIMIT)?;
-        if let Some(bytes) = &programs_bytes {
-            check_version(&programs_path, bytes, VOICE_PROGRAMS_VERSION)?;
-        }
-        let programs = parse_state(
-            &programs_path,
-            programs_bytes.as_deref(),
-            |bytes| serde_json::from_slice::<VoicePrograms>(bytes),
-            strict,
-        )?
-        .map(|file| match file {
-            VoicePrograms::Current { programs, .. } | VoicePrograms::List(programs) => programs,
-        })
-        .unwrap_or_default();
-        let voice_programs = programs
-            .into_iter()
-            .filter(|program| valid_voice_program(program))
-            .take(VOICE_PROGRAMS_LIMIT)
-            .collect();
+        let (voice_programs, programs_bytes) = read_voice_programs(&programs_path, strict)?;
 
         let chains_path = microphone_chains_path();
         let (microphone_chains, chains_bytes) = read_microphone_chains(&chains_path, strict)?;
@@ -344,6 +326,39 @@ impl Files {
             }
         }
     }
+}
+
+/// The programs whose voice is highlighted at `path`, the valid ones up to
+/// [`VOICE_PROGRAMS_LIMIT`], and the file's bytes, as [`read_microphone_chains`]
+/// reads its file.
+///
+/// # Errors
+///
+/// As [`Files::read`].
+fn read_voice_programs(
+    path: &Path,
+    strict: bool,
+) -> Result<(BTreeSet<String>, Option<Vec<u8>>), Error> {
+    let bytes = read_bytes(path, VOICE_PROGRAMS_FILE_LIMIT)?;
+    if let Some(bytes) = &bytes {
+        check_version(path, bytes, VOICE_PROGRAMS_VERSION)?;
+    }
+    let parsed = parse_state(
+        path,
+        bytes.as_deref(),
+        |bytes| serde_json::from_slice::<VoicePrograms>(bytes),
+        strict,
+    )?;
+    let programs = match parsed {
+        Some(VoicePrograms::Current { programs, .. } | VoicePrograms::List(programs)) => programs,
+        None => BTreeSet::new(),
+    };
+    let valid = programs
+        .into_iter()
+        .filter(|program| valid_voice_program(program))
+        .take(VOICE_PROGRAMS_LIMIT)
+        .collect();
+    Ok((valid, bytes))
 }
 
 /// The microphones' chains at `path`, and the file's bytes, `None` when
@@ -592,7 +607,13 @@ pub fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::
         }
         std::fs::rename(&tmp, path)?;
         if durable {
-            std::fs::File::open(path.parent().unwrap_or(std::path::Path::new(".")))?.sync_all()?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "kept: the directory just written into, opened to flush it"
+            )]
+            let directory =
+                std::fs::File::open(path.parent().unwrap_or(std::path::Path::new(".")))?;
+            directory.sync_all()?;
         }
         Ok(())
     })();

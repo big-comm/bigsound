@@ -366,6 +366,10 @@ fn spa_plugin_dir(maps: &str) -> Option<PathBuf> {
 fn check_ladspa_support(report: &mut Report, dump: &[serde_json::Value]) {
     for (host, pid) in hosts(dump) {
         let mut maps = String::new();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "kept: a process's maps under /proc are never a FIFO"
+        )]
         let read = std::fs::File::open(format!("/proc/{pid}/maps"))
             .and_then(|file| file.take(MAPS_LIMIT).read_to_string(&mut maps));
         const ID: &str = "pipewire.ladspa-support";

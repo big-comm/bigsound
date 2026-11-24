@@ -188,9 +188,8 @@ fn is_address(candidate: &str) -> bool {
 
 /// An IP address at `at`: the longest run of its characters that parses as
 /// one and ends at a boundary, so a port or a sentence's full stop stays.
-/// After `.` or `:` it may start a field (`tcp:`, a mDNS name's last
-/// label), but not continue a run: a version's next number, an IPv6 or MAC
-/// group, or a shared library's version after `.so.`.
+/// After `.` or `:` it starts a field (`tcp:`, a host label), never a
+/// version's next number, a hex group or a library version after `.so.`.
 fn address_len(text: &str, at: usize) -> Option<usize> {
     let continues = match before(text, at) {
         None => false,
