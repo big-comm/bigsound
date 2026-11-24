@@ -47,7 +47,7 @@ const fn port_list() -> [Port; PORT_COUNT] {
 static PORTS: PortTable<PORT_COUNT> = PortTable::new(port_list());
 
 pub static DESCRIPTOR: Descriptor = ladspa_wrapper::descriptor::<Instance, PORT_COUNT>(
-    7783,
+    7784,
     c"big_correction",
     c"BigSound correction - preamp and 16 parametric bands, one channel",
     &PORTS,
