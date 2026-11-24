@@ -162,6 +162,9 @@ fn cause(error: &client::Failure) -> String {
             "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again.",
         )
         .replace("{seconds}", &waited.as_secs().to_string()),
+        client::Failure::State(Error::Unpublished(_)) => {
+            tr("The change is saved, but the microphones do not follow it yet.")
+        }
         client::Failure::State(error) => error.to_string(),
         client::Failure::Bus(error) => bus_cause(error),
         client::Failure::Restart(word) => word.clone(),

@@ -247,3 +247,35 @@ fn listen_back_needs_a_microphone() {
         );
     }
 }
+
+/// The exit statuses a caller tells apart: a refusal keeps its own and
+/// publishes nothing; a change saved without a PipeWire to publish into
+/// (none in this harness) is 16; the settings' lock held elsewhere is 15,
+/// and nothing changed.
+#[test]
+fn set_exit_statuses() {
+    let dir = tempdir().unwrap();
+    let settings = dir.path().join("biglinux-microphone/settings.json");
+    let out = run(&["set", "mic-intensity", "140"], dir.path());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(!stderr.contains("saved"), "{stderr}");
+    assert!(!settings.exists());
+
+    let out = run(&["set", "mic", "on"], dir.path());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(16), "{stderr}");
+    assert!(settings.exists());
+
+    let before = std::fs::read(&settings).unwrap();
+    let lock = std::fs::File::open(settings.with_extension("lock")).unwrap();
+    lock.lock().unwrap();
+    let out = run(&["set", "mic", "off"], dir.path());
+    assert_eq!(
+        out.status.code(),
+        Some(15),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(std::fs::read(&settings).unwrap(), before);
+}

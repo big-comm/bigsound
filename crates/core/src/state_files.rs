@@ -78,7 +78,7 @@ pub(crate) fn microphone_chains_path() -> PathBuf {
 }
 
 /// How long [`write()`] waits for another writer to let go of the lock.
-const LOCK_WAIT: Duration = Duration::from_secs(5);
+pub(crate) const LOCK_WAIT: Duration = Duration::from_secs(5);
 
 /// The largest `device-controls.json` read.
 const ADJUSTMENTS_LIMIT: usize = 256 * 1024;
@@ -393,7 +393,7 @@ fn lock() -> Result<std::fs::File, Error> {
             }
             Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(Error::Busy {
-                    path,
+                    path: Some(path),
                     waited: LOCK_WAIT,
                 });
             }

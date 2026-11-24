@@ -106,21 +106,27 @@ pub enum Error {
         /// The newest version this build reads.
         newest: u32,
     },
-    /// Another program held the lock at `path` for `waited`.
+    /// Another program held the lock at `path` for `waited`: nothing
+    /// changed.
     Busy {
-        /// The lock file.
-        path: std::path::PathBuf,
+        /// The lock file; `None` when the microphone app's command line
+        /// waited for it.
+        path: Option<std::path::PathBuf>,
         /// How long the change waited for it.
         waited: std::time::Duration,
     },
+    /// The microphone app saved its settings, but publishing them failed,
+    /// so the microphones do not follow them yet: why, in its words.
+    Unpublished(String),
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Refused(why) | Error::Failed(why) | Error::LimitsExceeded(why) => {
-                f.write_str(why)
-            }
+            Error::Refused(why)
+            | Error::Failed(why)
+            | Error::LimitsExceeded(why)
+            | Error::Unpublished(why) => f.write_str(why),
             Error::NoDevice => f.write_str(
                 "no sound card or Bluetooth device is in use: the system output is something else",
             ),
@@ -138,12 +144,20 @@ impl std::fmt::Display for Error {
                  (up to version {newest}) does not change",
                 path.display()
             ),
-            Error::Busy { path, waited } => write!(
+            Error::Busy {
+                path: Some(path),
+                waited,
+            } => write!(
                 f,
                 "another program has been changing BigSound's settings for {} s ({} is locked); \
                  try again",
                 waited.as_secs(),
                 path.display()
+            ),
+            Error::Busy { path: None, waited } => write!(
+                f,
+                "another program has been changing BigSound's settings for {} s; try again",
+                waited.as_secs()
             ),
         }
     }

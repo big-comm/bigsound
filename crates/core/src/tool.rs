@@ -27,9 +27,15 @@ pub enum ToolError {
     /// It did not start; [`std::io::ErrorKind::NotFound`] when there is no
     /// such program.
     Start(std::io::Error),
-    /// It ran and exited unsuccessfully: what it said on stderr, trimmed
-    /// and without control characters.
-    Exit(String),
+    /// It ran and exited unsuccessfully: its exit status, `None` when a
+    /// signal ended it, and what it said on stderr, trimmed and without
+    /// control characters.
+    Exit {
+        /// The exit status.
+        status: Option<i32>,
+        /// What it said.
+        said: String,
+    },
     /// It passed the time or the output bound, or a pipe failed.
     Bound(String),
 }
@@ -38,7 +44,7 @@ impl std::fmt::Display for ToolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ToolError::Start(e) => write!(f, "{e}"),
-            ToolError::Exit(said) | ToolError::Bound(said) => f.write_str(said),
+            ToolError::Exit { said, .. } | ToolError::Bound(said) => f.write_str(said),
         }
     }
 }
@@ -104,9 +110,10 @@ pub fn output(
     let status = child.wait().map_err(|e| ToolError::Bound(e.to_string()))?;
     let (stdout, stderr) = received.map_err(ToolError::Bound)?;
     if !status.success() {
-        return Err(ToolError::Exit(printable(
-            String::from_utf8_lossy(&stderr).trim(),
-        )));
+        return Err(ToolError::Exit {
+            status: status.code(),
+            said: printable(String::from_utf8_lossy(&stderr).trim()),
+        });
     }
     Ok(stdout)
 }

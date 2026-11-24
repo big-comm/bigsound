@@ -306,6 +306,9 @@ msgstr "{file} foi salvo por um BigSound mais novo, que este não altera, então
 msgid "Another program has been changing BigSound's settings for {seconds} seconds, so nothing changed. Try again."
 msgstr "Outro programa está alterando as configurações do BigSound há {seconds} segundos, então nada mudou. Tente de novo."
 
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "A alteração foi salva, mas os microfones ainda não a seguem."
+
 msgid "Stopped"
 msgstr "Parado"
 

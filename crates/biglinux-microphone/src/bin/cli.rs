@@ -1,18 +1,5 @@
-//! CLI entry point (`biglinux-microphone-cli`).
-//!
-//! Subcommands:
-//!
-//! | Command | Action |
-//! |---------|--------|
-//! | *(none)* / `settings` | Dump current settings as JSON |
-//! | `apply`        | Publish the settings to BigSound's WirePlumber script |
-//! | `autostart`    | Reconcile graph with saved settings (login hook) |
-//! | `set`          | Set named settings to given values and re-apply |
-//! | `show`         | Print the settings every microphone follows in the words `set` takes |
-//! | `render`       | Print the entry every microphone would play with settings changed |
-//! | `microphone`   | Show, render, set or reset one microphone's own chain |
-//! | `voice-print`  | VoxLock's recorded voice and whether VoxLock can run here |
-//! | `status`       | Print one-line JSON: `{"mic_enabled":…,"output_enabled":…}` |
+//! CLI entry point (`biglinux-microphone-cli`): its commands, exit statuses
+//! and keys are in `docs/microphone/cli.md`.
 #![warn(clippy::pedantic)]
 #![allow(
     clippy::module_name_repetitions,
@@ -53,6 +40,7 @@ use biglinux_microphone::config::{AppSettings, MicrophoneChain, shared_view};
 use biglinux_microphone::pipeline;
 use biglinux_microphone::services::pipewire::{AGC_UNIT, recover_capture, snapshot_sources};
 use biglinux_microphone::services::{listen_back, mirror, voice_print};
+use bigsound_core::microphone_chains::{EXIT_BUSY, EXIT_UNPUBLISHED};
 
 #[path = "cli/keys.rs"]
 mod keys;
@@ -321,7 +309,16 @@ COMMANDS:
     status          Print one-line JSON with current enable flags
     doctor          Run end-to-end diagnostics (use this when the GUI
                     toggle does nothing on a freshly-installed system)
-    help            Show this message",
+    help            Show this message
+
+EXIT STATUS:
+    0               Done
+    1               Refused or failed; the line on standard error says why
+    10 to 14        As set model voxlock and voice-print record name them
+    15              Another program is changing the settings: nothing
+                    changed, try again
+    16              The settings are saved, but the microphones do not
+                    follow them yet; apply publishes them again",
         version = env!("CARGO_PKG_VERSION"),
     );
 }
@@ -342,23 +339,41 @@ fn dump_settings() -> ExitCode {
 
 /// After a command that wrote the settings and ended with `code`, with the
 /// settings' lock released, publish the microphones' entries into
-/// BigSound's mirror under BigSound's lock: the two locks never nest. Run
-/// whatever `code` is, as a write that failed further on was still saved.
+/// BigSound's mirror under BigSound's lock: the two locks never nest. A
+/// command that failed saved nothing, as saving is the last step that can
+/// fail, so it keeps its `code` and nothing is published.
 fn published(code: ExitCode) -> ExitCode {
+    if code != ExitCode::SUCCESS {
+        return code;
+    }
     reported(
         code,
         biglinux_microphone::services::mirror::publish_mirror(),
     )
 }
 
-/// `code`, unless `publish` failed: then that failure.
+/// `code`, unless `publish` failed: then [`EXIT_UNPUBLISHED`].
 fn reported(code: ExitCode, publish: Result<(), bigsound_core::Error>) -> ExitCode {
     match publish {
         Ok(()) => code,
-        Err(error) => exit_with_error(&format!(
-            "the microphone settings are saved, but the microphones do not follow them yet: {error}"
-        )),
+        Err(error) => exit_with(
+            EXIT_UNPUBLISHED,
+            &format!(
+                "the microphone settings are saved, but the microphones do not follow them yet: {error}"
+            ),
+        ),
     }
+}
+
+/// A failure to take the settings' lock: [`EXIT_BUSY`] while another
+/// program holds it.
+fn lock_failed(error: &std::io::Error) -> ExitCode {
+    let code = if error.kind() == std::io::ErrorKind::WouldBlock {
+        EXIT_BUSY
+    } else {
+        1
+    };
+    exit_with(code, &error.to_string())
 }
 
 fn exit_with_error(message: &str) -> ExitCode {
@@ -614,7 +629,7 @@ fn level_range(args: &[String]) -> ExitCode {
     };
     let _lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return lock_failed(&error),
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
@@ -670,7 +685,7 @@ fn set_settings(pairs: &[String]) -> ExitCode {
     };
     let _settings_lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return lock_failed(&error),
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
@@ -769,6 +784,9 @@ fn microphone(verb: Option<String>, args: Vec<String>) -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error @ bigsound_core::Error::Busy { .. }) => {
+            exit_with(EXIT_BUSY, &format!("microphone {key}: {error}"))
+        }
         Err(error) => exit_with_error(&format!("microphone {key}: {error}")),
     }
 }
@@ -845,7 +863,7 @@ fn reconcile_saved() -> ExitCode {
 fn reconcile_saved_locked() -> ExitCode {
     let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(guard) => guard,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return lock_failed(&error),
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,

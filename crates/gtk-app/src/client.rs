@@ -96,6 +96,10 @@ pub enum Command {
     /// Play the outputs besides the one in use this many ms later (see
     /// [`change::set_sync`]).
     Sync(i32),
+    /// Publish the microphone app's saved settings again, after a change
+    /// it saved but could not publish (see
+    /// [`microphone_chains::publish_again`]).
+    PublishMicrophones,
 }
 
 /// A change of the corrections of the output in use (see
@@ -311,6 +315,7 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             }
         }),
         Command::ChainDefault(key) => microphone_chains::reset(&key),
+        Command::PublishMicrophones => microphone_chains::publish_again(),
         Command::LevelRange(microphone, range) => {
             microphone_leveling::set_range(&microphone, range)
         }
@@ -896,7 +901,7 @@ impl Client {
         }
     }
 
-    fn finish(&self, completed: usize, tuned: bool, done: Done) {
+    fn finish(self: &Rc<Self>, completed: usize, tuned: bool, done: Done) {
         let ui = self.ui();
         self.pending
             .set(self.pending.get().saturating_sub(completed));
@@ -909,11 +914,15 @@ impl Client {
         if let Err(error) = done.changed {
             ui.closing.set(false);
             ui.window.set_cursor_from_name(None);
-            show_error(
-                &ui.window,
-                &tr("Could not apply the change"),
-                &crate::cause(&error.into()),
-            );
+            if matches!(error, Error::Unpublished(_)) {
+                self.offer_publish(error);
+            } else {
+                show_error(
+                    &ui.window,
+                    &tr("Could not apply the change"),
+                    &crate::cause(&error.into()),
+                );
+            }
             if tuned {
                 // The mirror holds what was dragged: back to the files.
                 self.unwritten.borrow_mut().clear();
@@ -930,6 +939,34 @@ impl Client {
                 ui.window.close();
             }
         }
+    }
+
+    /// Say that the microphone app saved a change it could not publish,
+    /// `error`, and offer to publish it again.
+    fn offer_publish(self: &Rc<Self>, error: Error) {
+        use adw::prelude::*;
+        let window = self.ui().window.clone();
+        let detail = error.to_string();
+        let alert = crate::error_alert(
+            &window,
+            &tr("Could not apply the change"),
+            Some(&crate::cause(&Failure::State(error))),
+            &detail,
+        );
+        alert.add_response("close", &tr("Close"));
+        alert.add_response("again", &tr("Try again"));
+        alert.set_response_appearance("again", adw::ResponseAppearance::Suggested);
+        alert.set_default_response(Some("again"));
+        alert.set_close_response("close");
+        let client = Rc::downgrade(self);
+        alert.choose(move |response| {
+            if response == "again"
+                && let Some(client) = client.upgrade()
+            {
+                let window = client.ui().window.clone();
+                client.send(&window, Command::PublishMicrophones);
+            }
+        });
     }
 
     /// Resolves once the writes queued so far have finished.

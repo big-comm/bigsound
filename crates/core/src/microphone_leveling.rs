@@ -86,16 +86,8 @@ fn parse(printed: &[u8]) -> Result<BTreeMap<String, Leveling>, String> {
 /// [`Error::Failed`] when the command line cannot read the settings, or
 /// prints what is no such answer.
 pub fn read() -> Result<BTreeMap<String, Leveling>, Error> {
-    let failed = |e: &dyn std::fmt::Display| {
-        Error::Failed(format!("{} settings: {e}", tool::MICROPHONE_CLI))
-    };
-    let printed = tool::output(
-        tool::beside(tool::MICROPHONE_CLI)?,
-        &["settings"],
-        READ_TIMEOUT,
-    )
-    .map_err(|e| failed(&e))?;
-    parse(&printed).map_err(|e| failed(&e))
+    let printed = crate::microphone_chains::run(&["settings"], READ_TIMEOUT)?;
+    parse(&printed).map_err(|e| Error::Failed(format!("{} settings: {e}", tool::MICROPHONE_CLI)))
 }
 
 /// The level daemon follows the voice on `microphone`, a `node.name`,
@@ -114,9 +106,7 @@ pub fn set_range(microphone: &str, range: Option<(u32, u32)>) -> Result<(), Erro
         None => args.push("off"),
     }
     args.push(microphone);
-    tool::output(tool::beside(tool::MICROPHONE_CLI)?, &args, CHANGE_TIMEOUT)
-        .map(drop)
-        .map_err(|e| Error::Failed(format!("{} {}: {e}", tool::MICROPHONE_CLI, args.join(" "))))
+    crate::microphone_chains::run(&args, CHANGE_TIMEOUT).map(drop)
 }
 
 #[cfg(test)]

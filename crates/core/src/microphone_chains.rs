@@ -254,10 +254,48 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a change may take: it waits for the files' lock and publishes.
 const CHANGE_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// The exit status of the microphone app's command line when another
+/// program holds the lock of the settings it would change: nothing changed.
+pub const EXIT_BUSY: u8 = 15;
+
+/// Its exit status when it saved the settings but could not publish them:
+/// the microphones do not follow them yet.
+pub const EXIT_UNPUBLISHED: u8 = 16;
+
 /// What the microphone app's command line prints for `args`.
-fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, Error> {
-    tool::output(tool::beside(tool::MICROPHONE_CLI)?, args, timeout)
-        .map_err(|e| Error::Failed(format!("{} {}: {e}", tool::MICROPHONE_CLI, args.join(" "))))
+///
+/// # Errors
+///
+/// [`Error::Busy`] and [`Error::Unpublished`] for [`EXIT_BUSY`] and
+/// [`EXIT_UNPUBLISHED`]; else [`Error::Failed`] with what it said.
+pub(crate) fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, Error> {
+    tool::output(tool::beside(tool::MICROPHONE_CLI)?, args, timeout).map_err(|e| {
+        let said = format!("{} {}: {e}", tool::MICROPHONE_CLI, args.join(" "));
+        match e {
+            tool::ToolError::Exit {
+                status: Some(status),
+                ..
+            } if status == i32::from(EXIT_BUSY) => Error::Busy {
+                path: None,
+                waited: crate::state_files::LOCK_WAIT,
+            },
+            tool::ToolError::Exit {
+                status: Some(status),
+                ..
+            } if status == i32::from(EXIT_UNPUBLISHED) => Error::Unpublished(said),
+            _ => Error::Failed(said),
+        }
+    })
+}
+
+/// Publish the microphone app's saved settings again, after a change it
+/// saved but could not publish ([`Error::Unpublished`]).
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn publish_again() -> Result<(), Error> {
+    run(&["apply"], CHANGE_TIMEOUT).map(drop)
 }
 
 /// `verb` on `owner`'s chain, then each `(word, value)` of `sets` in

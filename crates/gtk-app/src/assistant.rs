@@ -495,7 +495,10 @@ mod tests {
         };
         let unread = Gathered {
             units: Err(ToolError::Bound("no answer within 5 s".into())),
-            journal: Err(ToolError::Exit("no journal".into())),
+            journal: Err(ToolError::Exit {
+                status: Some(1),
+                said: "no journal".into(),
+            }),
             ..gathered(&[])
         };
         let draft = draft((None, 0), &failed, None, &unread);

@@ -24,8 +24,8 @@
 //! [`METADATA`]: crate::metadata::METADATA
 //! [`Files::voice_programs`]: crate::state_files::Files::voice_programs
 
+use crate::Error;
 use crate::metadata::{CLEANING, Entries, Hosted, METADATA};
-use crate::{Error, tool};
 use bigsound_audio::{Graph, Node, NodeKind};
 use std::time::Duration;
 
@@ -171,12 +171,7 @@ pub fn setting(name: &str, value: &str) -> Result<[String; 2], Error> {
 /// command line fails.
 pub fn set_setting(name: &str, value: &str) -> Result<(), Error> {
     let [key, value] = setting(name, value)?;
-    tool::output(
-        tool::beside(tool::MICROPHONE_CLI)?,
-        &["set", &key, &value],
-        SET_TIMEOUT,
-    )
-    .map_err(|e| Error::Failed(format!("{} set {key} {value}: {e}", tool::MICROPHONE_CLI)))?;
+    crate::microphone_chains::run(&["set", &key, &value], SET_TIMEOUT)?;
     Ok(())
 }
 
