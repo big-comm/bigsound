@@ -8,7 +8,7 @@ use super::route::{self, RouteMenu, Section};
 use super::sides::Sides;
 use super::titles::program_icons;
 use super::{Programs, send_audio};
-use crate::home::text;
+use crate::home::{card_head, text};
 use crate::meter::Meter;
 use crate::mpris::Player;
 use crate::naming::{naming, show_icon};
@@ -103,16 +103,7 @@ fn head() -> (gtk::Box, gtk::Image, gtk::Label, gtk::Label) {
         .build();
     let name = text(&["heading"]);
     let listening = text(&["caption", "dim-label"]);
-    let names = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    names.append(&name);
-    names.append(&listening);
-    let head = gtk::Box::builder().spacing(12).build();
-    head.append(&icon);
-    head.append(&names);
+    let head = card_head(&icon, &name, &listening);
     head.append(&recording_mark());
     (head, icon, name, listening)
 }

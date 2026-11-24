@@ -5,7 +5,7 @@
 use super::card::card_box;
 use super::{MODELS, VOICE_FILTER_MODELS, quality_group};
 use crate::controls::{Slider, Spec, Unit, titled_slider};
-use crate::home::{feature_line, text};
+use crate::home::{card_head, feature_line, text};
 use crate::naming::icon;
 use crate::tr;
 use crate::voice::{VoiceCommand, VoiceLink, send};
@@ -42,18 +42,7 @@ fn head() -> (gtk::Box, gtk::Label) {
     let title = text(&["heading"]);
     title.set_text(&tr("Clearer voice"));
     let about = text(&["dim-label", "caption"]);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    words.append(&title);
-    words.append(&about);
-    let head = gtk::Box::builder().spacing(12).build();
-    head.append(&tile);
-    head.append(&words);
-    (head, about)
+    (card_head(&tile, &title, &about), about)
 }
 
 /// "Qualidade" before `quality`, at the end of its line.

@@ -6,7 +6,7 @@
 use super::{BLUETOOTH_MICROPHONE, Cards};
 use crate::choices::{Choice, dropdown, name_dropdown, replace_strings};
 use crate::devices::silent::best_profile;
-use crate::home::{advice, feature_line, text};
+use crate::home::{advice, card_head, feature_line, text};
 use crate::naming::{
     Naming, card_naming, codec_hidden, codec_use, over_a_screen, phantom_profile,
     plays_and_records, profile_naming, profile_rank, show_icon,
@@ -65,16 +65,7 @@ fn head() -> (gtk::Box, gtk::Image, gtk::Label, gtk::Label) {
         .build();
     let title = text(&["home-device"]);
     let model = text(&["home-model", "dim-label"]);
-    let names = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    names.append(&title);
-    names.append(&model);
-    let head = gtk::Box::builder().spacing(12).build();
-    head.append(&tile);
-    head.append(&names);
+    let head = card_head(&tile, &title, &model);
     (head, tile, title, model)
 }
 

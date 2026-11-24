@@ -197,6 +197,27 @@ pub(crate) fn text(classes: &[&str]) -> gtk::Label {
         .build()
 }
 
+/// A card's head: `lead`, then `title` over `under`, which take the
+/// rest of the line.
+pub(crate) fn card_head(
+    lead: &impl IsA<gtk::Widget>,
+    title: &gtk::Label,
+    under: &gtk::Label,
+) -> gtk::Box {
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    words.append(title);
+    words.append(under);
+    let row = gtk::Box::builder().spacing(12).build();
+    row.append(lead);
+    row.append(&words);
+    row
+}
+
 /// A card's line of an enhancement: its title over its `note`, and its
 /// switch.
 pub(crate) fn feature_line(feature: &str, note: &str) -> (gtk::Box, gtk::Switch, gtk::Label) {
