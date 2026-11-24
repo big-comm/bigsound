@@ -142,10 +142,12 @@ fn measure() -> Result<f64, String> {
         .build()
         .spawn()
         .map_err(|e| e.to_string())?;
-    let fed = child
+    // Fed from its own thread, so a tool that stops reading is still
+    // bounded by PROBE_TIMEOUT: killing it ends the write.
+    let feeder = child
         .take_stdin()
         .ok_or_else(|| "no input pipe".to_owned())
-        .map(|mut input| input.write_all(&probe_noise()));
+        .map(|mut input| std::thread::spawn(move || input.write_all(&probe_noise())));
     let output = child
         .take_stdout()
         .ok_or_else(|| "no output pipe".to_owned());
@@ -169,7 +171,10 @@ fn measure() -> Result<f64, String> {
         ));
     }
     // A tool that ran to its end read all its input.
-    fed?.map_err(|e| e.to_string())?;
+    feeder?
+        .join()
+        .map_err(|_| "the input thread panicked".to_owned())?
+        .map_err(|e| e.to_string())?;
     Ok(cost? * 60.0 / PROBE_SECONDS as f64)
 }
 
