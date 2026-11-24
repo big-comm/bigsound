@@ -1340,8 +1340,9 @@ def only_my_voice(gui, work):
     without a voice, it opens Gravar sua voz: Fale um pouco mais alto while too quiet, Ouvindo
     sua voz… after, and Cancelar ends the command (oracle: its own record of
     the end, and /proc) and closes the dialog. Again, it records the voice;
-    Usar asks the command line for the noise filter on VoxLock (oracle: the
-    stand-in's record of it), and Falar shows Só a minha voz on, Tirar ruído
+    saving it asks the command line for the noise filter on VoxLock, as the
+    saved page says (oracle: the stand-in's record of it), Usar closes, and
+    Falar shows Só a minha voz on, Tirar ruído
     de fundo off and Intensidade waiting. A voice too short fails with Tentar de novo. A `fallback`
     in the microphone's capture entry, which processing.lua passes on, says
     the microphone uses Leve and offers Gravar sua voz. Excluir minha voz
@@ -1426,11 +1427,11 @@ def only_my_voice(gui, work):
     flag('hold', False)
     press('Só a minha voz', 'switch')
     wait_for(lambda: accessible('Sua voz foi gravada', 'label'), 'the voice recorded')
+    wait_for(lambda: chosen.exists(), 'the voice saved asked for VoxLock')
     # A dialog animates to the height of its new page.
     time.sleep(1)
     captures.append(shot('voice-recorded'))
     press('Usar Só a minha voz', 'button')
-    wait_for(lambda: chosen.exists(), 'Usar asked for VoxLock')
     again = 'Gravar sua voz de novo'
     wait_for(lambda: on('Só a minha voz') and accessible(again, 'button'), 'Só a minha voz on')
     wait_for(lambda: not on('Tirar ruído de fundo'), 'Tirar ruído de fundo off in its place')
@@ -1450,6 +1451,7 @@ def only_my_voice(gui, work):
     with eis_input().Keyboard() as keys:
         keys.press('Escape')
     wait_for(lambda: accessible('Sua voz foi gravada', 'label') is None, 'the dialog closed')
+    assert on('Só a minha voz') and chosen.exists(), 'Escape leaves Só a minha voz on'
 
     # Leve in place of VoxLock, as the engine says it.
     def entry():
@@ -2813,6 +2815,98 @@ def refusal(gui, work):
     return captures
 
 
+def chain_refusal(gui, work):
+    """Another program holds BigSound's lock: switching off Filtro de ruído
+    in the internal microphone's ⌄ on Microfones says so in BigSound's
+    words, and once the alert closes the switch is on again, as the chain
+    still is (oracle: microphone-chains.json). Returns the capture of the
+    alert."""
+    lock = work / 'config/bigsound/.lock'
+    chains = work / 'config/bigsound/microphone-chains.json'
+
+    def kept():
+        return chains.read_text(encoding='utf-8') if chains.exists() else None
+
+    gui.session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    gui.view('microphones-view')
+    if not pressed('Mais configurações de Microfone interno', 'toggle button'):
+        press('Mais configurações de Microfone interno', 'toggle button')
+    switch = wait_for(lambda: topmost('Filtro de ruído', 'switch', showing=False), 'the noise filter')
+    scroll_to(switch)
+    before = kept()
+    with lock.open('a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        press('Filtro de ruído', 'switch')
+        said = 'Outro programa está alterando as configurações do BigSound há 5 segundos, então nada mudou. Tente de novo.'
+        wait_for(lambda: accessible(said, 'label'), 'the refusal in BigSound\'s words')
+        captures = [gui.shot('microphone-chain-locked')]
+    press('Fechar', 'button')
+    wait_for(lambda: switch.get_state_set().contains(Atspi.StateType.CHECKED), 'the noise filter switch back on')
+    assert kept() == before, 'nothing changed under another program\'s lock'
+    press('Mais configurações de Microfone interno', 'toggle button')
+    gui.session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    print('ok - a refused change of a microphone\'s chain is said and undone on screen', flush=True)
+    return captures
+
+
+def unpublished_retry(gui, work):
+    """Silenciar quando não falo switched off while another program holds
+    BigSound's lock: the microphone app saves it but cannot publish it, the
+    alert says so and offers Tentar de novo, which publishes it once the lock
+    is free (oracle: the settings file and the shared capture entry). Returns
+    the capture of the alert."""
+    session = gui.session
+    lock = work / 'config/bigsound/.lock'
+    settings = work / 'config/biglinux-microphone/settings.json'
+
+    def gate():
+        return json.loads(settings.read_text(encoding='utf-8')).get('noise_reduction', {}).get('voice_gate')
+
+    def every():
+        return session.metadata('bigsound-devices').get('capture')
+
+    session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
+    speak_view(gui, 'Mais opções')
+    scroll_to(wait_for(lambda: accessible('Silenciar quando não falo', 'switch', showing=False), 'the voice gate'))
+    published = wait_for(every, 'the shared capture entry')
+    with lock.open('a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        press('Silenciar quando não falo', 'switch')
+        said = 'A alteração foi salva, mas os microfones ainda não a seguem.'
+        wait_for(lambda: accessible(said, 'label'), 'saved but not followed yet')
+        assert gate() is False and every() == published, (gate(), every())
+        captures = [gui.shot('microphone-unpublished')]
+    press('Tentar de novo', 'button')
+    wait_for(lambda: every() != published, 'Tentar de novo published the gate off')
+    press('Silenciar quando não falo', 'switch')
+    wait_for(lambda: gate() is True and every() == published, 'the gate on again')
+    session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
+    print('ok - a microphone change saved but not published is said and published again', flush=True)
+    return captures
+
+
+def virtual_default_output(gui):
+    """A virtual default output, as EasyEffects makes one: Ouvir names its
+    volume and level meter after it, as Início does."""
+    run = gui.run
+    name, description = 'bigsound_test_effects', 'Saída de efeitos'
+    props = {'factory.name': 'support.null-audio-sink', 'node.name': name, 'node.description': description,
+             'media.class': 'Audio/Sink', 'node.virtual': True, 'audio.position': '[ FL FR ]'}
+    text = ' '.join(f'{key} = {json.dumps(value)}' for key, value in props.items())
+    run(['pw-cli', 'create-node', 'adapter', '{ ' + text + ' object.linger = true }'])
+    wait_for(lambda: name in run(['pactl', 'list', 'short', 'sinks']), 'the virtual output')
+    run(['pactl', 'set-default-sink', name])
+    gui.view('listen-view')
+    wait_for(lambda: accessible(f'Volume de {description}', 'slider'), 'Ouvir\'s volume named after it')
+    assert accessible(f'Nível do som de {description}', 'level bar'), 'the meter named after it'
+    run(['pactl', 'set-default-sink', SINK])
+    node = next(o['id'] for o in json.loads(run(['pw-dump'])) if o.get('type') == 'PipeWire:Interface:Node'
+                and (o.get('info') or {}).get('props', {}).get('node.name') == name)
+    run(['pw-cli', 'destroy', str(node)])
+    wait_for(lambda: name not in run(['pactl', 'list', 'short', 'sinks']), 'the virtual output gone')
+    print('ok - Ouvir names the volume of a virtual default output', flush=True)
+
+
 def plugin_faults(gui):
     """A plugin marked failed, as notify-faults marks it: the banner names
     the module, for the speakers and for the microphone, and its Tentar de
@@ -2926,6 +3020,7 @@ def every_journey(gui, app, work):
     captures += depth_controls(gui)
     captures += window_changes(gui, work)
     captures += refusal(gui, work)
+    virtual_default_output(gui)
     captures += plugin_faults(gui)
     fault_after_try_again(gui)
     captures += sofa_in_window(gui, work)
@@ -2937,12 +3032,14 @@ def every_journey(gui, app, work):
     captures += settings_and_input(gui.run, gui.view, gui.shot)
     captures += devices_page(gui)
     captures += microphone_chain(gui, work)
+    captures += chain_refusal(gui, work)
     captures += microphone_calibration(gui, work)
     captures += follow_my_voice(gui, work)
     captures += listen_back(gui)
     captures += speak_page(gui, work)
     captures += only_my_voice(gui, work)
     captures += voice_gate(gui, work)
+    captures += unpublished_retry(gui, work)
     captures += dfn3_tunings(gui, work)
     captures += level_words(gui)
     captures += home_microphone(gui, work)
