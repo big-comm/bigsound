@@ -23,6 +23,12 @@ use std::time::Duration;
 
 const DROP_IN: &str = "wireplumber/wireplumber.conf.d/80-bigsound.conf";
 const SCRIPT: &str = "wireplumber/scripts/bigsound/processing.lua";
+/// The drop-in's other scripts, which its virtual component only wants: a
+/// missing one leaves WirePlumber running without it, unreported.
+const OTHER_SCRIPTS: [&str; 2] = [
+    "wireplumber/scripts/bigsound/reopen-chosen.lua",
+    "wireplumber/scripts/bigsound/multi-output.lua",
+];
 const VOICE_SCRIPT: &str = "wireplumber/scripts/bigsound/voice-cleanup.lua";
 
 /// The user's directories WirePlumber looks in first: the variable, and
@@ -434,7 +440,9 @@ fn check_files(report: &mut Report) -> Option<PathBuf> {
         );
     }
     let drop_in = installed(report, "files.drop-in", "WirePlumber drop-in", DROP_IN);
-    installed(report, "files.script", "WirePlumber script", SCRIPT);
+    for script in std::iter::once(SCRIPT).chain(OTHER_SCRIPTS) {
+        installed(report, "files.script", "WirePlumber script", script);
+    }
     installed(
         report,
         "files.voice-script",

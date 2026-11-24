@@ -221,7 +221,7 @@ entre versões:
 | `id` | O que confere | `values` |
 |---|---|---|
 | `files.home` | `HOME` aponta para uma pasta (só aparece como problema) | `variables`: as variáveis sem caminho absoluto |
-| `files.drop-in`, `files.script`, `files.voice-script` | A configuração, o script e o script de voz do WirePlumber estão instalados uma vez | `path` (ou `null` se falta), `shadowed`: as cópias que ele encobre |
+| `files.drop-in`, `files.script`, `files.voice-script` | A configuração, os scripts (`files.script` uma vez por script) e o script de voz do WirePlumber estão instalados uma vez | `path` (ou `null` se falta), `shadowed`: as cópias que ele encobre |
 | `pipewire.dump` | `pw-dump` respondeu (só aparece como problema) | `error` |
 | `plugins.load` | Os plugins carregam e se descrevem | `count`; num problema, `path`, `label` e `error` |
 | `plugins.search-path` | O PipeWire e o WirePlumber acham os plugins no caminho LADSPA | `host`, `search_path`, `outside`: os plugins fora dele |
