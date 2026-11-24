@@ -91,14 +91,7 @@ impl Report {
     /// `text` without what identifies the person or the machine, with the
     /// markers in English, as every line of the report is.
     fn redact(&self, text: &str) -> String {
-        let markers = Markers {
-            ip: "[IP removed]".into(),
-            mac: "[MAC removed]".into(),
-            host: "[computer]".into(),
-            user: "[user]".into(),
-            serial: "[serial number removed]".into(),
-        };
-        redact(text, &self.identity, &markers)
+        redact(text, &self.identity, &Markers::english())
     }
 
     /// The object `--json` prints: the header's fields, how many problems,

@@ -4,6 +4,7 @@
 //! there.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::LazyLock;
 
 /// What identifies the person and the machine in a text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -78,6 +79,20 @@ pub struct Markers {
     pub user: String,
     /// For a serial number.
     pub serial: String,
+}
+
+impl Markers {
+    /// The markers in English, for the text a terminal shows.
+    #[must_use]
+    pub fn english() -> Self {
+        Markers {
+            ip: "[IP removed]".into(),
+            mac: "[MAC removed]".into(),
+            host: "[computer]".into(),
+            user: "[user]".into(),
+            serial: "[serial number removed]".into(),
+        }
+    }
 }
 
 /// A removal while the text is still scanned: a private-use character no
@@ -353,6 +368,26 @@ pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
     text
 }
 
+/// Print `message` on stderr as a warning of BigSound's, redacted for
+/// this session in English: a terminal's lines end up pasted into a report,
+/// between the doctor's redacted ones. The first one reads the identity.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "the owner of the warnings on stderr"
+)]
+pub fn warn(message: &str) {
+    eprintln!("{}", warning(message));
+}
+
+/// `message` as [`warn`] prints it.
+fn warning(message: &str) -> String {
+    static SESSION: LazyLock<Identity> = LazyLock::new(Identity::of_this_session);
+    format!(
+        "bigsound: {}",
+        redact(message, &SESSION, &Markers::english())
+    )
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -567,6 +602,20 @@ pub(crate) mod tests {
         assert_eq!(
             redact("pci-0000_00_1f.3", &short, &markers()),
             "pci-0000_00_1f.3"
+        );
+    }
+
+    #[test]
+    fn warning_redacted_for_this_session() {
+        let home = glib::home_dir();
+        let user = glib::user_name().to_string_lossy().into_owned();
+        let message = format!(
+            "ignoring {}: and /run/media/{user}/x.json",
+            home.join(".config/bigsound/x.json").display()
+        );
+        assert_eq!(
+            warning(&message),
+            "bigsound: ignoring ~/.config/bigsound/x.json: and /run/media/[user]/x.json"
         );
     }
 

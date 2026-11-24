@@ -200,6 +200,10 @@ fn too_large() -> String {
 /// [`REFUSED`] for a file it cannot use, 1 when it cannot confine itself
 /// or writing fails. It limits and confines the whole process that calls
 /// it, for good: only a child started for it may.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "kept: the confined builder tells its parent why on stderr, which the parent reads"
+)]
 pub fn build(sofa: &Path, out: &Path) -> i32 {
     for (resource, limit) in [
         (libc::RLIMIT_CPU, CPU_LIMIT_SECONDS),
@@ -652,6 +656,7 @@ mod tests {
     /// `BIGSOUND_SADIE_DIR` naming the folder that holds them.
     #[test]
     #[ignore = "needs the SADIE II D1 and D2 48 kHz SOFA files in BIGSOUND_SADIE_DIR"]
+    #[expect(clippy::disallowed_macros, reason = "kept: a test reports its margins")]
     fn sadie_sets_match_bundled() {
         let dir = PathBuf::from(
             std::env::var_os("BIGSOUND_SADIE_DIR")

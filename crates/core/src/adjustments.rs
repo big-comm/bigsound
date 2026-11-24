@@ -241,11 +241,11 @@ impl Adjustments {
             let read = std::mem::take(&mut entry.corrections);
             entry.corrections = read.clone().valid_only();
             if entry.corrections != read {
-                eprintln!(
-                    "bigsound: device-controls.json: a correction of '{}' is out of range; \
+                crate::redact::warn(&format!(
+                    "device-controls.json: a correction of '{}' is out of range; \
                      it is not played",
                     crate::state::printable(&entry.device)
-                );
+                ));
             }
         }
         if adjustments.version < 1 {

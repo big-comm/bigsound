@@ -89,13 +89,13 @@ impl HeadModel {
         match heads::find(&sofa.sha256) {
             Some(sofa) => HeadModel::Own { sofa },
             None => {
-                eprintln!(
-                    "bigsound: {}: head model file '{}' ({}) is not in {}; playing the default",
-                    crate::state_files::path_from_home(source),
+                crate::redact::warn(&format!(
+                    "{}: head model file '{}' ({}) is not in {}; playing the default",
+                    source.display(),
                     sofa.name,
                     sofa.sha256,
-                    crate::state_files::path_from_home(&heads::dir())
-                );
+                    heads::dir().display()
+                ));
                 HeadModel::default()
             }
         }

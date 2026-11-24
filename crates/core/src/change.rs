@@ -82,11 +82,11 @@ pub fn in_use(
 pub fn playable(model: &HeadModel) -> HeadModel {
     match model {
         HeadModel::Own { sofa } if !heads::has_sets(&sofa.sha256) => {
-            eprintln!(
-                "bigsound: head model '{}' has no impulse responses built yet; its device plays \
+            crate::redact::warn(&format!(
+                "head model '{}' has no impulse responses built yet; its device plays \
                  the first model until it is chosen again, which builds them",
                 sofa.name
-            );
+            ));
             HeadModel::default()
         }
         model => model.clone(),

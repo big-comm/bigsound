@@ -78,7 +78,7 @@ pub fn read(dir: &Path) -> Vec<String> {
     for file in stale {
         match std::fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                eprintln!("bigsound: removing {}: {e}", file.display());
+                crate::redact::warn(&format!("removing {}: {e}", file.display()));
             }
             _ => {}
         }
