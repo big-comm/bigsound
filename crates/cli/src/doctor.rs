@@ -514,7 +514,7 @@ fn print_header(report: &mut Report, dump: Option<&[serde_json::Value]>) {
 /// Runs every check, printing a line each, or with `json` one object at
 /// the end; fails once one found a problem.
 pub fn run(json: bool) -> ExitCode {
-    let mut report = Report::new(json, std::env::var_os("HOME").as_deref());
+    let mut report = Report::new(json, bigsound_core::redact::Identity::of_this_session());
     let dump = pw_dump();
     print_header(&mut report, dump.as_deref().ok());
     let drop_in = check_files(&mut report);

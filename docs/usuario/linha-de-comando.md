@@ -25,7 +25,7 @@ o perfil recusam.
 | `bigsound status` | Mostra se o processamento está ligado, o dispositivo processado, se o grafo dele já rodou, o limitador, os microfones, o filtro de voz, o perfil e a escolha (automática ou sua). |
 | `bigsound enable` | Liga o processamento: o dispositivo em uso toca pelo BigSound. |
 | `bigsound disable` | Desliga o processamento: o dispositivo toca sem o BigSound. |
-| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
+| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`, e os endereços de rede e Bluetooth, os números de série, o nome do computador, o seu login e o seu nome saem, com uma marca no lugar. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
 | `bigsound doctor --json` | As mesmas conferências num objeto JSON, para um programa ler (veja [O relatório em JSON](#o-relatório-em-json)). |
 | `bigsound reset-faults` | Carrega de novo os plugins que falharam. Um plugin que falha fica marcado, e nenhum dispositivo carrega um grafo com ele até este comando: uma saída toca em Som original, um microfone fica sem filtro. O comando apaga as marcas e mostra o nome de cada plugin que volta. Se o plugin falhar de novo, ele é marcado de novo. |
 | `bigsound sync` | Publica de novo para o WirePlumber os ajustes que os arquivos guardam e liga ou desliga o filtro do **Voz** conforme os programas lembrados. A unidade `bigsound-sync.service` roda este comando a cada início do WirePlumber, no login e depois de um reinício; ele espera até 10 segundos o WirePlumber criar os metadados do BigSound. Sem o comando do filtro de microfone, `biglinux-microphone-cli`, o comando só avisa. |
@@ -206,14 +206,15 @@ com as próprias palavras; o código de saída é o mesmo do texto.
   "checks": [
     {"id": "files.drop-in", "status": "ok",
      "text": "WirePlumber drop-in: ~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf",
-     "values": {"path": "~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf", "shadowed": []}}
+     "values": {"path": "/home/ana/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf", "shadowed": []}}
   ]
 }
 ```
 
 Uma versão ou um nome do sistema desconhecido vem como `null`. `status` é
 `ok` ou `problem`, `text` é a linha do relatório em texto, sem o começo, e
-`values` traz o que a conferência leu. Uma conferência pode aparecer mais de
+`values` traz o que a conferência leu, como leu: o programa que mostra o
+objeto a alguém tira dele o que identifica a pessoa. Uma conferência pode aparecer mais de
 uma vez, uma por programa ou dispositivo. Os identificadores não mudam
 entre versões:
 

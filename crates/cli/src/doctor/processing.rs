@@ -347,6 +347,7 @@ fn check_other_devices(report: &mut Report, state: &State, dump: Option<&[serde_
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bigsound_core::redact::Identity;
     use std::process::ExitCode;
 
     /// A case's name, what differs from [`healthy`], the state of the
@@ -463,7 +464,7 @@ mod tests {
                 state.device_bluetooth = bluetooth;
                 state.live = bluetooth;
             }
-            let mut report = Report::new(true, None);
+            let mut report = Report::new(true, Identity::default());
             check_state(&mut report, &state, Some(&node("running")));
             let json = report.to_json();
             let ids: Vec<&str> = json["checks"]
@@ -499,7 +500,7 @@ mod tests {
             {"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}
         ))
         .unwrap();
-        let mut report = Report::new(true, None);
+        let mut report = Report::new(true, Identity::default());
         check_state(&mut report, &state, Some(&node("suspended")));
         let json = report.to_json();
         let checks: Vec<(&str, &str)> = json["checks"]
@@ -582,7 +583,7 @@ mod tests {
     fn graph_checks(
         dump: &[serde_json::Value],
     ) -> (ExitCode, Vec<(String, String, serde_json::Value)>) {
-        let mut report = Report::new(true, None);
+        let mut report = Report::new(true, Identity::default());
         check_state(&mut report, &healthy(), Some(dump));
         let json = report.to_json();
         let graphs = json["checks"]
