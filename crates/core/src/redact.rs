@@ -196,12 +196,18 @@ fn ends_at_boundary(head: &str) -> bool {
     !head.chars().next_back().is_some_and(char::is_alphanumeric)
 }
 
+/// The most bytes an address takes: six IPv6 groups and an IPv4 tail, as
+/// `ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255`.
+const LONGEST_ADDRESS: usize = 45;
+
 /// The longest run of address characters at the start of `rest` that
 /// parses as an address and ends at a boundary.
 fn longest_address(rest: &str) -> Option<usize> {
     let run = rest
-        .find(|c: char| !(c.is_ascii_hexdigit() || matches!(c, '.' | ':')))
-        .unwrap_or(rest.len());
+        .bytes()
+        .take(LONGEST_ADDRESS)
+        .take_while(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b':'))
+        .count();
     (1..=run).rev().find(|len| {
         let bounded = !at_position(rest, *len).is_some_and(char::is_alphanumeric);
         bounded && rest.get(..*len).is_some_and(is_address)
@@ -233,16 +239,17 @@ fn address_len(text: &str, at: usize) -> Option<usize> {
     }
     let rest = text.get(at..)?;
     let mut len = longest_address(rest)?;
-    loop {
-        let overlapping = rest[..len]
-            .match_indices('.')
-            .filter_map(|(dot, _)| longest_address(&rest[dot + 1..]).map(|found| dot + 1 + found))
-            .max();
-        match overlapping {
-            Some(end) if end > len => len = end,
-            _ => return Some(len),
+    // An address after any dot the span holds stretches it, so one pass
+    // over the dots, in order, finds where the run ends.
+    let mut from = 0;
+    while let Some(dot) = rest[from..len].find('.') {
+        let start = from + dot + 1;
+        if let Some(found) = longest_address(&rest[start..]) {
+            len = len.max(start + found);
         }
+        from = start;
     }
+    Some(len)
 }
 
 /// `word` at `at` as a whole word: `inside` says which characters would
@@ -268,6 +275,9 @@ fn word_len(
 /// `device.serial = "…"` or `Serial Number: …` write it.
 fn labeled_serial_len(text: &str, at: usize) -> Option<usize> {
     let in_value = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.');
+    if !at_position(text, at).is_some_and(in_value) {
+        return None;
+    }
     let label = text
         .get(..at)?
         .trim_end_matches(['"', '\'', ' '])
@@ -558,6 +568,21 @@ pub(crate) mod tests {
             redact("pci-0000_00_1f.3", &short, &markers()),
             "pci-0000_00_1f.3"
         );
+    }
+
+    /// Device names any PipeWire client can publish, 10 KB of dotted
+    /// digits or of spaces: a scan that tries every dot again on each pass
+    /// takes minutes.
+    #[test]
+    fn long_dotted_run_redacted_quickly() {
+        let spaced = format!("{}x", " ".repeat(10_000));
+        let started = std::time::Instant::now();
+        check(&[
+            (&"1.".repeat(5000), "[IP]."),
+            (&format!("eth0.{}", "1.".repeat(5000)), "eth0.[IP]."),
+            (&spaced, &spaced),
+        ]);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     /// A marker's own words are not redacted again, and a placeholder
