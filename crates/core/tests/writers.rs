@@ -216,6 +216,38 @@ fn newer_version_refused() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("result: ok"));
 }
 
+/// A file that does not parse is refused by a writer, which would
+/// otherwise save its default over every entry the file holds.
+#[test]
+fn malformed_file_refused() {
+    if acting() {
+        return;
+    }
+    for (file, malformed) in [
+        ("device-controls.json", r#"{"version": 3, "devices": 5}"#),
+        ("voice-programs.json", "{"),
+        (
+            "microphone-chains.json",
+            r#"{"version": 1, "microphones": []}"#,
+        ),
+    ] {
+        let dir = config_dir("malformed");
+        let path = dir.join("bigsound").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, malformed).unwrap();
+        let output = child("role_writes_once", &dir).output().unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            said.contains("result: Failed(") && said.contains(file),
+            "{file}: {said}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), malformed, "{file}");
+        if file != "device-controls.json" {
+            assert!(!adjustments_file(&dir).exists(), "{file}");
+        }
+    }
+}
+
 #[test]
 fn role_fails_to_publish() {
     if acting() {
