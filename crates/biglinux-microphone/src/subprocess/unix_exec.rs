@@ -212,7 +212,9 @@ fn poll(descriptors: [Option<(RawFd, i16)>; 3], duration: Duration) -> io::Resul
             revents: 0,
         }
     });
-    let timeout = i32::try_from(duration.as_millis()).unwrap_or(20).max(1);
+    let timeout = i32::try_from(duration.as_millis())
+        .unwrap_or(i32::MAX)
+        .max(1);
     // SAFETY: the array contains exactly three initialized entries. Their
     // owned pipes remain alive during poll; negative descriptors are ignored.
     let result = unsafe { libc::poll(fds.as_mut_ptr(), 3, timeout) };
