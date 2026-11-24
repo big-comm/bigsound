@@ -23,7 +23,9 @@ PlasmoidItem {
     readonly property bool anyEnabled: micEnabled || outputEnabled
     readonly property bool needsAttention: !audioAvailable || (micEnabled && !micReady) || (outputEnabled && !outputReady)
     readonly property string statusCommand: "/usr/bin/biglinux-microphone-cli status"
-    readonly property string openConfigCommand: "/usr/bin/bigsound-app --input"
+    // kstart returns once the window started, so the source ends and the
+    // next Open settings… runs again, raising the window already open.
+    readonly property string openConfigCommand: "kstart -- /usr/bin/bigsound-app --input"
     // The status is read when the applet loads, when settings.json changes,
     // when an action finishes and when the popup opens; nothing polls.
     // Watch the directory for settings.json alone: it is replaced through a
