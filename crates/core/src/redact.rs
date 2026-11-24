@@ -186,24 +186,15 @@ fn is_address(candidate: &str) -> bool {
         .is_ok_and(|address| !(address.is_loopback() || address.is_unspecified()))
 }
 
-/// An IP address at `at`: the longest run of its characters that parses as
-/// one and ends at a boundary, so a port or a sentence's full stop stays.
-/// After `.` or `:` it starts a field (`tcp:`, a host label), never a
-/// version's next number, a hex group or a library version after `.so.`.
-fn address_len(text: &str, at: usize) -> Option<usize> {
-    let continues = match before(text, at) {
-        None => false,
-        Some('.') => {
-            before(text, at - 1).is_some_and(|c| c.is_ascii_digit())
-                || text.get(..at).is_some_and(|head| head.ends_with(".so."))
-        }
-        Some(':') => before(text, at - 1).is_some_and(|c| c.is_ascii_hexdigit() || c == ':'),
-        Some(c) => c.is_alphanumeric(),
-    };
-    if continues {
-        return None;
-    }
-    let rest = text.get(at..)?;
+/// Whether `head` ends inside a field, so the character after it starts
+/// no word: it is empty or ends in a character outside letters and digits.
+fn ends_at_boundary(head: &str) -> bool {
+    !head.chars().next_back().is_some_and(char::is_alphanumeric)
+}
+
+/// The longest run of address characters at the start of `rest` that
+/// parses as an address and ends at a boundary.
+fn longest_address(rest: &str) -> Option<usize> {
     let run = rest
         .find(|c: char| !(c.is_ascii_hexdigit() || matches!(c, '.' | ':')))
         .unwrap_or(rest.len());
@@ -211,6 +202,47 @@ fn address_len(text: &str, at: usize) -> Option<usize> {
         let bounded = !at_position(rest, *len).is_some_and(char::is_alphanumeric);
         bounded && rest.get(..*len).is_some_and(is_address)
     })
+}
+
+/// An IP address at `at`, so a port or a sentence's full stop stays. After
+/// `.` or `:` it starts a field (`tcp:`, `ipv4:`, a host label as `eth0.`),
+/// never the next number of a dotted run that starts a word (a version, an
+/// address), the next group after one of 1 to 4 hex digits that starts a
+/// word, or a library version after `.so.`. A dotted run holding two
+/// addresses that overlap (`1.192.168.1.40`) goes whole.
+fn address_len(text: &str, at: usize) -> Option<usize> {
+    let head = text.get(..at)?;
+    let continues = match head.chars().next_back() {
+        None => false,
+        Some('.') => {
+            let number = head.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+            number.ends_with(".so")
+                || (before(text, at - 1).is_some_and(|c| c.is_ascii_digit())
+                    && ends_at_boundary(number))
+        }
+        Some(':') => {
+            let group = &head[..at - 1];
+            let start = group.trim_end_matches(|c: char| c.is_ascii_hexdigit());
+            group.ends_with(':')
+                || ((1..=4).contains(&(group.len() - start.len())) && ends_at_boundary(start))
+        }
+        Some(c) => c.is_alphanumeric(),
+    };
+    if continues {
+        return None;
+    }
+    let rest = text.get(at..)?;
+    let mut len = longest_address(rest)?;
+    loop {
+        let overlapping = rest[..len]
+            .match_indices('.')
+            .filter_map(|(dot, _)| longest_address(&rest[dot + 1..]).map(|found| dot + 1 + found))
+            .max();
+        match overlapping {
+            Some(end) if end > len => len = end,
+            _ => return Some(len),
+        }
+    }
 }
 
 /// `word` at `at` as a whole word: `inside` says which characters would
@@ -368,6 +400,16 @@ pub(crate) mod tests {
             ),
             ("abcd.192.168.1.40", "abcd.[IP]"),
             ("libfoo.so.1.2.3.4", "libfoo.so.1.2.3.4"),
+            ("libfoo.so.1.2.3.4.5", "libfoo.so.1.2.3.4.5"),
+            ("remote:192.168.1.20", "remote:[IP]"),
+            ("source:192.168.1.20:4713", "source:[IP]:4713"),
+            ("ip: 10.0.0.5, ipv4:10.0.0.6", "ip: [IP], ipv4:[IP]"),
+            ("eth0.192.168.1.40", "eth0.[IP]"),
+            ("host-1.192.168.1.40", "host-[IP]"),
+            (
+                "pipewire-1.6.10 and gtk4.18.5",
+                "pipewire-1.6.10 and gtk4.18.5",
+            ),
         ]);
     }
 
@@ -383,6 +425,9 @@ pub(crate) mod tests {
             ("::ffff:192.168.0.1", "[IP]"),
             ("on ::1 and ::", "on ::1 and ::"),
             ("x:fe80::1ff:fe23:4567:890a", "x:[IP]"),
+            ("ipv6:2001:db8::1", "ipv6:[IP]"),
+            ("inet6:fe80::1ff:fe23:4567:890a", "inet6:[IP]"),
+            ("device:fe80::1", "device:[IP]"),
             ("Self::add and dead::beef", "Self::add and [IP]"),
             (
                 "std::string pw::node at 10:11:12",
