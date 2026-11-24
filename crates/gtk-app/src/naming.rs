@@ -3,6 +3,7 @@
 //! sidebar uses, and its icon, all from the graph.
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, Node, NodeKind, Profile};
+use bigsound_core::state::worn_on_head;
 use gtk::gio;
 use gtk::prelude::*;
 use std::sync::OnceLock;
@@ -175,7 +176,7 @@ fn socket_naming(
 /// How an output or input of a Bluetooth `card` reads.
 fn bluetooth_naming(card: &bigsound_audio::Device, output: bool) -> Naming {
     let form = card.form_factor.as_deref().unwrap_or_default();
-    let headphone = matches!(form, "headphone" | "headset" | "hands-free" | "handsfree");
+    let headphone = worn_on_head(form);
     let (name, short) = match (output, headphone, form) {
         (false, _, _) => (tr("Bluetooth headphone microphone"), tr("BT headphones")),
         (true, true, _) => (tr("Bluetooth headphones"), tr("BT headphones")),
@@ -473,10 +474,12 @@ pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
     let form = card.form_factor.as_deref().unwrap_or_default();
     let (name, icons): (String, &'static [&'static str]) = match card.bus.as_deref() {
         Some("bluetooth") => (
-            match form {
-                "headphone" | "headset" | "hands-free" | "handsfree" => tr("Bluetooth headphones"),
-                "speaker" => tr("Bluetooth speaker"),
-                _ => tr("Bluetooth device"),
+            if worn_on_head(form) {
+                tr("Bluetooth headphones")
+            } else if form == "speaker" {
+                tr("Bluetooth speaker")
+            } else {
+                tr("Bluetooth device")
             },
             BLUETOOTH_ICONS,
         ),

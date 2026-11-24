@@ -259,6 +259,13 @@ pub struct State {
     pub multi_output: MultiOutput,
 }
 
+/// Whether a device of PipeWire's `device.form-factor` `form` is worn on
+/// the head: headphones, a headset, or a Bluetooth hands-free device,
+/// which libspa-bluez5 calls `hands-free` or `handsfree`.
+pub fn worn_on_head(form: &str) -> bool {
+    matches!(form, "headphone" | "headset" | "hands-free" | "handsfree")
+}
+
 /// Strip C0 and C1 control characters: names other programs set reach the
 /// terminal, where an escape sequence could rewrite what it shows.
 pub fn printable(text: &str) -> String {
@@ -410,7 +417,7 @@ impl State {
         self.live = self.enabled && listening.graph != ORIGINAL_GRAPH && sink.running;
         let said = reading.files.adjustments.output(&self.device);
         let unanswered = !said.headphone && !said.recording && !said.dismissed;
-        let headphone = matches!(form_factor, Some("headphone" | "headset"));
+        let headphone = form_factor.is_some_and(worn_on_head);
         let listening_kind = headphone || form_factor == Some("speaker");
         let undeclared_usb = usb
             && !self.device_bluetooth
@@ -422,6 +429,35 @@ impl State {
         match &reading.runtime {
             Some(runtime) if self.enabled => Caps::told(runtime, api),
             _ => Caps::default(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worn_on_head;
+
+    /// The `device.form-factor` values of PipeWire's ALSA and libspa-bluez5
+    /// devices: only those worn on the head ask no headphone question.
+    #[test]
+    fn form_factors_worn_on_head() {
+        for (form, worn) in [
+            ("headphone", true),
+            ("headset", true),
+            ("hands-free", true),
+            ("handsfree", true),
+            ("speaker", false),
+            ("internal", false),
+            ("handset", false),
+            ("microphone", false),
+            ("webcam", false),
+            ("tv", false),
+            ("car", false),
+            ("hifi", false),
+            ("portable", false),
+            ("", false),
+        ] {
+            assert_eq!(worn_on_head(form), worn, "{form}");
         }
     }
 }
