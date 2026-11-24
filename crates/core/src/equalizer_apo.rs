@@ -93,7 +93,7 @@ pub fn parse(name: &str, text: &str) -> Result<Headphone, Error> {
 /// no regular file, is larger than [`FILE_LIMIT`], is not UTF-8, or as
 /// [`parse`].
 pub fn read(path: &Path) -> Result<Headphone, Error> {
-    let file = crate::state_files::open_nonblocking(path)
+    let file = crate::state_files::open_regular(path)
         .map_err(|e| Error::Failed(format!("opening {}: {e}", path.display())))?;
     let bytes = crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
         Error::Refused(format!(

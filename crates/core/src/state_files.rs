@@ -535,7 +535,7 @@ pub(crate) fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io
 /// # Errors
 ///
 /// When the path cannot be resolved or the file cannot be opened.
-pub fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
+pub fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
     let named = std::fs::OpenOptions::new()
@@ -673,7 +673,7 @@ mod tests {
         let made = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: `made` is a NUL-terminated path that outlives the call.
         assert_eq!(unsafe { libc::mkfifo(made.as_ptr(), 0o600) }, 0);
-        let held = open_nonblocking(&fifo).unwrap();
+        let held = open_regular(&fifo).unwrap();
         let writer = std::fs::OpenOptions::new()
             .write(true)
             .custom_flags(libc::O_NONBLOCK)
@@ -683,7 +683,7 @@ mod tests {
             Err(Some(libc::ENXIO))
         );
         for path in [fifo.as_path(), Path::new("/dev/null"), &dir] {
-            let refused = open_nonblocking(path).and_then(|file| read_bounded(file, 16));
+            let refused = open_regular(path).and_then(|file| read_bounded(file, 16));
             assert_eq!(
                 refused.map_err(|e| e.kind()),
                 Err(std::io::ErrorKind::InvalidInput),

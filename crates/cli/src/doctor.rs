@@ -265,7 +265,7 @@ const DROP_IN_LIMIT: usize = 256 * 1024;
 
 fn check_plugins(report: &mut Report, drop_in: &Path, dump: Option<&[serde_json::Value]>) {
     const ID: &str = "plugins.load";
-    let read = bigsound_core::state_files::open_nonblocking(drop_in)
+    let read = bigsound_core::state_files::open_regular(drop_in)
         .and_then(|file| bigsound_core::state_files::read_bounded(file, DROP_IN_LIMIT));
     let Some(text) = read.ok().and_then(|bytes| String::from_utf8(bytes).ok()) else {
         let values = json!({"drop_in": drop_in.display().to_string(), "error": "unreadable"});

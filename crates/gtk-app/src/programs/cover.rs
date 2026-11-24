@@ -78,9 +78,9 @@ fn local_path(url: &str) -> Result<PathBuf, Refusal> {
 /// Open the cover at `path` and its modification time, when it is a
 /// regular file no larger than [`COVER_BYTES_LIMIT`]. Anything else, a
 /// device or a FIFO, is never opened (see
-/// [`bigsound_core::state_files::open_nonblocking`]). Blocking I/O.
+/// [`bigsound_core::state_files::open_regular`]). Blocking I/O.
 fn open_cover(path: &Path) -> Result<(File, SystemTime), Refusal> {
-    let file = bigsound_core::state_files::open_nonblocking(path).map_err(Refusal::Unreadable)?;
+    let file = bigsound_core::state_files::open_regular(path).map_err(Refusal::Unreadable)?;
     let metadata = file.metadata().map_err(Refusal::Unreadable)?;
     if !metadata.is_file() {
         return Err(Refusal::NotRegular);

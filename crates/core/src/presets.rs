@@ -8,7 +8,7 @@ use crate::profiles::{
     DIRECTORY_LIMIT, PROFILE_FILE_LIMIT, PROFILE_VERSION, Profile, Target, migrate_saved_profile,
     sanitise_profile,
 };
-use crate::state_files::{open_nonblocking, read_bounded};
+use crate::state_files::{open_regular, read_bounded};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -139,7 +139,7 @@ fn preset_size_rule() -> String {
 /// reading fails.
 pub fn read_preset_file(path: &Path) -> Result<String, Error> {
     use std::io::ErrorKind;
-    let file = open_nonblocking(path)
+    let file = open_regular(path)
         .map_err(|e| Error::Failed(format!("opening {}: {e}", path.display())))?;
     let bytes = read_bounded(file, PRESET_FILE_LIMIT).map_err(|e| {
         Error::Refused(match e.kind() {

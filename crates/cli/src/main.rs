@@ -903,7 +903,7 @@ fn write_export(name: Option<&str>, preset_name: &str, opened: &File) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bigsound_core::state_files::{open_nonblocking, read_bounded};
+    use bigsound_core::state_files::{open_regular, read_bounded};
 
     /// A file or symlink already at the path stays as it was: the export
     /// creates only a new file.
@@ -921,7 +921,7 @@ mod tests {
             let error = create_export_file(path).unwrap_err();
             assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{path:?}");
         }
-        let kept = open_nonblocking(&existing).and_then(|file| read_bounded(file, 4));
+        let kept = open_regular(&existing).and_then(|file| read_bounded(file, 4));
         assert_eq!(kept.unwrap(), b"kept");
         assert!(!dir.join("absent").exists());
         let new = dir.join("new.bigsound.json");
