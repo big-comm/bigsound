@@ -188,8 +188,20 @@ fn is_address(candidate: &str) -> bool {
 
 /// An IP address at `at`: the longest run of its characters that parses as
 /// one and ends at a boundary, so a port or a sentence's full stop stays.
+/// After `.` or `:` it may start a field (`tcp:`, a mDNS name's last
+/// label), but not continue a run: a version's next number, an IPv6 or MAC
+/// group, or a shared library's version after `.so.`.
 fn address_len(text: &str, at: usize) -> Option<usize> {
-    if before(text, at).is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | ':')) {
+    let continues = match before(text, at) {
+        None => false,
+        Some('.') => {
+            before(text, at - 1).is_some_and(|c| c.is_ascii_digit())
+                || text.get(..at).is_some_and(|head| head.ends_with(".so."))
+        }
+        Some(':') => before(text, at - 1).is_some_and(|c| c.is_ascii_hexdigit() || c == ':'),
+        Some(c) => c.is_alphanumeric(),
+    };
+    if continues {
         return None;
     }
     let rest = text.get(at..)?;
@@ -349,6 +361,14 @@ pub(crate) mod tests {
             ),
             ("hw:0,0 at 0000:00:1f.3", "hw:0,0 at 0000:00:1f.3"),
             ("999.1.1.1 and 1.2.3.4567", "999.1.1.1 and 1.2.3.4567"),
+            ("tcp:192.168.1.20:4713", "tcp:[IP]:4713"),
+            ("inet addr:192.168.1.20", "inet addr:[IP]"),
+            (
+                "raop_sink.Living.local.192.168.1.40.7000",
+                "raop_sink.Living.local.[IP].7000",
+            ),
+            ("abcd.192.168.1.40", "abcd.[IP]"),
+            ("libfoo.so.1.2.3.4", "libfoo.so.1.2.3.4"),
         ]);
     }
 
@@ -363,6 +383,8 @@ pub(crate) mod tests {
             ("[2001:db8::1]:4713", "[[IP]]:4713"),
             ("::ffff:192.168.0.1", "[IP]"),
             ("on ::1 and ::", "on ::1 and ::"),
+            ("x:fe80::1ff:fe23:4567:890a", "x:[IP]"),
+            ("Self::add and dead::beef", "Self::add and [IP]"),
             (
                 "std::string pw::node at 10:11:12",
                 "std::string pw::node at 10:11:12",
