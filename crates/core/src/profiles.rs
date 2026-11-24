@@ -37,7 +37,7 @@ pub enum Target {
 
 impl Target {
     /// The bundled profile tuned for this target.
-    pub fn bundled_profile(self) -> &'static str {
+    pub const fn bundled_profile(self) -> &'static str {
         match self {
             Target::Notebook => "Laptop Speaker",
             Target::Fones => "Headphones",

@@ -19,7 +19,7 @@ use crate::config::AppSettings;
 
 /// `node.name` of the sink Voz plays programs into, as `bigsound.voice-filter`
 /// names it.
-pub const OUTPUT_NODE_NAME: &str = "output-biglinux";
+pub const OUTPUT_NODE_NAME: &str = bigsound_core::voice::FILTER_SINK;
 
 /// The entry for `settings`: the model, channel mode and intensity in the words its
 /// command line takes, the sink's name in the person's language, and every

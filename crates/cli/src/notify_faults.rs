@@ -377,12 +377,10 @@ async fn follow_notification(
 /// child of this process would live in the unit's control group, which
 /// goes when the faults end. The token lets the window take the focus.
 fn open_window(token: Option<String>) {
-    let window = match std::env::current_exe() {
-        // An executable a package update replaced reads as
-        // "bigsound (deleted)"; the folder is still right.
-        Ok(command) => command.with_file_name("bigsound-app"),
+    let window = match bigsound_core::tool::beside("bigsound-app") {
+        Ok(window) => window,
         Err(e) => {
-            eprintln!("bigsound: opening the window: own executable unknown: {e}");
+            eprintln!("bigsound: opening the window: {e}");
             return;
         }
     };

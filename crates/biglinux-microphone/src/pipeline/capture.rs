@@ -59,8 +59,8 @@ impl Missing {
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Plugin => "voxlock-plugin-missing",
-            Self::Voice => "voxlock-voice-missing",
+            Self::Plugin => bigsound_core::metadata::FALLBACK_PLUGIN_MISSING,
+            Self::Voice => bigsound_core::metadata::FALLBACK_VOICE_MISSING,
         }
     }
 }

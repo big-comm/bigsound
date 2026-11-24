@@ -207,14 +207,8 @@ impl ListenBack {
             let command = command.clone();
             async move {
                 let waited = command.wait_future().await;
-                let said = match command.stderr_pipe() {
-                    Some(pipe) => pipe
-                        .read_bytes_future(64 * 1024, glib::Priority::DEFAULT)
-                        .await
-                        .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned())
-                        .unwrap_or_default(),
-                    None => String::new(),
-                };
+                let said = crate::command_lines::read_stderr(&command).await;
+                let said = said.trim();
                 let Some(listen) = weak.upgrade() else {
                     return;
                 };

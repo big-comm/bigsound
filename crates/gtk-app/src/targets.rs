@@ -1,19 +1,18 @@
 //! What "Otimizado para" offers: the five device targets, each a bundled
 //! profile of BigSound, and Som original, which plays without
 //! BigSound's graph; and how a profile name reads on screen.
+use crate::naming::{BLUETOOTH_ICONS, HEADPHONE_ICONS, LAPTOP_ICONS, SCREEN_ICONS, SPEAKER_ICONS};
 use crate::{n, tr};
+pub use bigsound_core::profiles::ORIGINAL;
+use bigsound_core::profiles::Target as Bundled;
 use gtk::gio;
-
-/// BigSound's profile of Som original: the device plays without
-/// BigSound's graph, a Bluetooth one with the limiter alone.
-pub const ORIGINAL: &str = "original";
 
 /// One target: the profile behind it, its icon (with the Adwaita fallback
 /// for themes without the first) and the words of its tile, which can
 /// differ on a Bluetooth device.
 pub struct Target {
     pub profile: &'static str,
-    icons: [&'static str; 2],
+    icons: &'static [&'static str],
     title: &'static str,
     subtitle: &'static str,
     /// What the Ouvir card of Início says while Automático picks it.
@@ -24,40 +23,40 @@ pub struct Target {
 /// The tiles in the order they show.
 pub const TARGETS: [Target; 6] = [
     Target {
-        profile: "Laptop Speaker",
-        icons: ["laptop-symbolic", "computer-symbolic"],
+        profile: Bundled::Notebook.bundled_profile(),
+        icons: LAPTOP_ICONS,
         title: n("Laptop speakers"),
         subtitle: n("Stronger bass and steady volume for small speakers"),
         automatic: n("Automatic: tuned for laptop speakers"),
         bluetooth_subtitle: None,
     },
     Target {
-        profile: "Headphones",
-        icons: ["audio-headphones-symbolic", "audio-headphones-symbolic"],
+        profile: Bundled::Fones.bundled_profile(),
+        icons: HEADPHONE_ICONS,
         title: n("Headphones"),
         subtitle: n("Sound in front of you, as from speakers"),
         automatic: n("Automatic: tuned for headphones"),
         bluetooth_subtitle: None,
     },
     Target {
-        profile: "Bluetooth",
-        icons: ["bluetooth-symbolic", "bluetooth-active-symbolic"],
+        profile: Bundled::Bluetooth.bundled_profile(),
+        icons: BLUETOOTH_ICONS,
         title: n("Bluetooth speaker"),
         subtitle: n("More bass and treble, without distortion at full volume"),
         automatic: n("Automatic: tuned for a Bluetooth speaker"),
         bluetooth_subtitle: None,
     },
     Target {
-        profile: "HDMI / TV",
-        icons: ["tv-symbolic", "video-display-symbolic"],
+        profile: Bundled::Tv.bundled_profile(),
+        icons: SCREEN_ICONS,
         title: n("TV or monitor"),
         subtitle: n("Light enhancement that leaves a soundbar or receiver alone"),
         automatic: n("Automatic: tuned for a TV or monitor"),
         bluetooth_subtitle: None,
     },
     Target {
-        profile: "BigSound",
-        icons: ["audio-speakers-symbolic", "audio-speakers-symbolic"],
+        profile: Bundled::Caixas.bundled_profile(),
+        icons: SPEAKER_ICONS,
         title: n("Speakers"),
         subtitle: n("Balanced enhancement for desktop, USB and other speakers"),
         automatic: n("Automatic: tuned for speakers"),
@@ -65,7 +64,7 @@ pub const TARGETS: [Target; 6] = [
     },
     Target {
         profile: ORIGINAL,
-        icons: ["media-optical-cd-audio-symbolic", "media-optical-symbolic"],
+        icons: &["media-optical-cd-audio-symbolic", "media-optical-symbolic"],
         title: n("Original sound (no enhancements)"),
         subtitle: n("BigSound leaves the sound of this device alone; no delay"),
         automatic: n("Automatic: original sound"),
@@ -95,7 +94,7 @@ impl Target {
     }
 
     pub fn icon(&self) -> gio::ThemedIcon {
-        gio::ThemedIcon::from_names(&self.icons)
+        gio::ThemedIcon::from_names(self.icons)
     }
 }
 

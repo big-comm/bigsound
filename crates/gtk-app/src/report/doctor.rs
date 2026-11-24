@@ -297,8 +297,7 @@ pub(super) fn microphone_facts(doctor: &Doctor) -> Option<[String; 4]> {
 /// executable, as `bigsound notify-faults` finds the window beside its own. Starting a
 /// process does not wait for it.
 pub(crate) fn start_doctor() -> Result<gio::Subprocess, String> {
-    let window = std::env::current_exe().map_err(|error| error.to_string())?;
-    let program = window.with_file_name("bigsound");
+    let program = bigsound_core::tool::beside("bigsound").map_err(|error| error.to_string())?;
     let argv = [program.as_os_str(), "doctor".as_ref(), "--json".as_ref()];
     let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE;
     gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())

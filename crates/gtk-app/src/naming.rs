@@ -29,12 +29,12 @@ pub struct Naming {
     pub icons: &'static [&'static str],
 }
 
-const SPEAKER_ICONS: &[&str] = &["audio-speakers-symbolic"];
-const LAPTOP_ICONS: &[&str] = &["laptop-symbolic", "computer-symbolic"];
-const HEADPHONE_ICONS: &[&str] = &["audio-headphones-symbolic"];
+pub(crate) const SPEAKER_ICONS: &[&str] = &["audio-speakers-symbolic"];
+pub(crate) const LAPTOP_ICONS: &[&str] = &["laptop-symbolic", "computer-symbolic"];
+pub(crate) const HEADPHONE_ICONS: &[&str] = &["audio-headphones-symbolic"];
 const HEADSET_ICONS: &[&str] = &["audio-headset-symbolic", "audio-headphones-symbolic"];
-const BLUETOOTH_ICONS: &[&str] = &["bluetooth-symbolic", "bluetooth-active-symbolic"];
-const SCREEN_ICONS: &[&str] = &["tv-symbolic", "video-display-symbolic"];
+pub(crate) const BLUETOOTH_ICONS: &[&str] = &["bluetooth-symbolic", "bluetooth-active-symbolic"];
+pub(crate) const SCREEN_ICONS: &[&str] = &["tv-symbolic", "video-display-symbolic"];
 const MICROPHONE_ICONS: &[&str] = &["audio-input-microphone-symbolic"];
 const CARD_ICONS: &[&str] = &["audio-card-symbolic"];
 const WEBCAM_ICONS: &[&str] = &["camera-web-symbolic", "audio-input-microphone-symbolic"];

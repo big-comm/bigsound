@@ -166,9 +166,7 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
     crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
         Error::Refused(match e.kind() {
             ErrorKind::InvalidInput => "not a regular file".into(),
-            ErrorKind::FileTooLarge => {
-                format!("the file is larger than {} MiB", FILE_LIMIT >> 20)
-            }
+            ErrorKind::FileTooLarge => too_large(),
             _ => format!("{}: {e}", path.display()),
         })
     })
@@ -186,12 +184,14 @@ pub fn check_addable(name: &str, bytes: &[u8]) -> Result<(), Error> {
         )));
     }
     if bytes.len() > FILE_LIMIT {
-        return Err(Error::Refused(format!(
-            "the file is larger than {} MiB",
-            FILE_LIMIT >> 20
-        )));
+        return Err(Error::Refused(too_large()));
     }
     Ok(())
+}
+
+/// The refusal of a SOFA file past [`FILE_LIMIT`].
+fn too_large() -> String {
+    format!("the file is larger than {} MiB", FILE_LIMIT >> 20)
 }
 
 /// The child's work: read SOFA file `sofa`, confine itself to writing in
