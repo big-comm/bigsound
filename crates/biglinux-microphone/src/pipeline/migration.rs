@@ -8,6 +8,10 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: the directory just written into, opened to flush it"
+)]
 pub(super) fn archive(path: &Path) -> io::Result<()> {
     let metadata = match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
@@ -69,6 +73,10 @@ fn same_regular_file(left: &std::fs::Metadata, right: &std::fs::Metadata) -> boo
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
 
     #[test]

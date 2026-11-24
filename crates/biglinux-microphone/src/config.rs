@@ -113,6 +113,10 @@ impl AppSettings {
         Self::load_from_strict(&settings_file())
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "kept: the settings file only this program writes"
+    )]
     pub fn load_from_strict(path: &Path) -> io::Result<Self> {
         let content = match read_to_string(path) {
             Ok(content) => content,
@@ -184,6 +188,10 @@ impl AppSettings {
 
     /// Writing identical content is skipped: the window and the applet watch
     /// this file, and an unchanged rewrite would wake them for nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "kept: the settings file only this program writes"
+    )]
     pub fn save_to(&self, path: &Path) -> io::Result<()> {
         if let Some(dir) = path.parent() {
             remove_stale_temporaries(dir);
@@ -200,6 +208,10 @@ impl AppSettings {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
     use tempfile::tempdir;
 

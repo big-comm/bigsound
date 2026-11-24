@@ -170,6 +170,10 @@ pub(crate) fn remove_file_if_exists(path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
     use tempfile::tempdir;
 

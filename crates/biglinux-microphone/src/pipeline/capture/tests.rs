@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
+
 use super::*;
 use crate::config::{AppSettings, MicrophoneChain};
 use std::io::ErrorKind;

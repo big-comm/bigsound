@@ -1,5 +1,9 @@
 //! Settings persistence: load → mutate → save → load cycles and strict
 //! rejection of fields outside the current schema.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 
 use biglinux_microphone::config::{
     AppSettings, CompressorConfig, GateConfig, NoiseModel, OutputChannelMode, OutputFilterSettings,

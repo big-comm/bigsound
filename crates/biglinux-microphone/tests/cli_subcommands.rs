@@ -11,6 +11,10 @@
 //! settings file.
 
 #![cfg(not(miri))]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests read only files they made, the repository holds or /proc shows"
+)]
 
 use biglinux_microphone::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
 

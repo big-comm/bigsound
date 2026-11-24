@@ -61,6 +61,10 @@ pub fn measured() -> Result<f64, String> {
 
 /// [`measured`] for the plugin file `plugin`, kept in `cache`, running
 /// `measure` when the cache holds nothing for that file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: the speed cache only this program writes"
+)]
 fn measured_with(
     cache: &Path,
     plugin: &Path,
@@ -109,6 +113,10 @@ fn probe_noise() -> Vec<u8> {
 
 /// The CPU time process `pid` took so far, in seconds: `utime` and `stime`
 /// of `/proc/<pid>/stat`, which a process keeps until it is reaped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: /proc/PID/stat is never a FIFO"
+)]
 fn cpu_seconds(pid: u32) -> Result<f64, String> {
     let path = PathBuf::from(format!("/proc/{pid}/stat"));
     let stat = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;

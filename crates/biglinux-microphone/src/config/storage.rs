@@ -132,6 +132,10 @@ const OWNED_MAPS: [&str; 3] = [
     "/output_filter",
 ];
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "kept: the settings file only this program writes"
+)]
 pub(super) fn serialized_preserving_unknown(
     settings: &AppSettings,
     path: &Path,
@@ -184,6 +188,10 @@ fn overlay(stored: &mut Value, known: &Value) {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
 
     #[test]

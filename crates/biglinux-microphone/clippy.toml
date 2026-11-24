@@ -41,5 +41,12 @@ allowed-duplicate-crates = []
 # big-gtk-kit skip libadwaita::InlineViewSwitcher: links no GTK
 # big-gtk-kit skip libadwaita::ViewStack: links no GTK
 # big-gtk-kit skip libadwaita::ViewSwitcher: links no GTK
+# bigsound-core owns the reading of a file another program can put in place.
+disallowed-methods = [
+    { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` (crates/core/src/state_files.rs)" },
+    { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
+    { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
+]
+
 # The workspace denies `unwrap_used` outside tests.
 allow-unwrap-in-tests = true

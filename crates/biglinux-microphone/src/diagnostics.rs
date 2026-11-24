@@ -16,18 +16,6 @@ use std::process::ExitCode;
 
 use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
-fn read_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(max_bytes + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > max_bytes {
-        return Err(std::io::Error::other("diagnostic file exceeds size limit"));
-    }
-    Ok(bytes)
-}
-
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline;
 use crate::services::pipewire::has_capture_consumer;
@@ -289,10 +277,11 @@ fn check_wireplumber_script(report: &mut Report) {
     );
 
     if let Some(override_path) = user_local_wp_script_override() {
-        let same = match (
-            read_bounded(Path::new(WP_PACKAGED_LUA), 512 * 1024),
-            read_bounded(&override_path, 512 * 1024),
-        ) {
+        let read = |path: &Path| {
+            bigsound_core::state_files::open_regular(path)
+                .and_then(|file| bigsound_core::state_files::read_bounded(file, 512 * 1024))
+        };
+        let same = match (read(Path::new(WP_PACKAGED_LUA)), read(&override_path)) {
             (Ok(a), Ok(b)) => a == b,
             _ => false,
         };

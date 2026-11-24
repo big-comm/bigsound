@@ -382,6 +382,10 @@ pub(crate) fn save_voice(path: &Path, samples: &[f32]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "tests read only files they made, the repository holds or /proc shows"
+    )]
     use super::*;
 
     /// A second of chunks, each a 200 Hz tone at `level(chunk index)` dBFS.
