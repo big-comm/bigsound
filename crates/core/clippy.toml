@@ -34,7 +34,7 @@ disallowed-methods = [
     { path = "std::process::Command::new", reason = "a program started without a time or output bound hangs the command or the window; use `tool::output` (crates/core/src/tool.rs), or for the head model builder `heads::spawn_builder` (crates/core/src/heads.rs)" },
 ]
 disallowed-macros = [
-    { path = "std::eprintln", reason = "a terminal's lines end up pasted into a report; use `bigsound_core::redact::warn` (crates/core/src/redact.rs)" },
+    { path = "std::eprintln", reason = "a terminal's lines end up pasted into a report; use `redact::warn` (crates/core/src/redact.rs)" },
 ]
 disallowed-types = [
     { path = "libadwaita::InlineViewSwitcher", reason = "leaks a widget tree per page (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },
