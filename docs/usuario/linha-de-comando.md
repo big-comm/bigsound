@@ -205,16 +205,17 @@ com as próprias palavras; o código de saída é o mesmo do texto.
   "problems": 1,
   "checks": [
     {"id": "files.drop-in", "status": "ok",
-     "text": "WirePlumber drop-in: ~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf",
+     "text": "WirePlumber drop-in: /home/ana/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf",
      "values": {"path": "/home/ana/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf", "shadowed": []}}
   ]
 }
 ```
 
 Uma versão ou um nome do sistema desconhecido vem como `null`. `status` é
-`ok` ou `problem`, `text` é a linha do relatório em texto, sem o começo, e
-`values` traz o que a conferência leu, como leu: o programa que mostra o
-objeto a alguém tira dele o que identifica a pessoa. Uma conferência pode aparecer mais de
+`ok` ou `problem`, `text` é a linha do relatório em texto, sem o começo e
+sem as remoções, e `values` traz o que a conferência leu, como leu: o
+programa que mostra o objeto a alguém tira dele o que identifica a pessoa,
+com as marcas na língua dela. Uma conferência pode aparecer mais de
 uma vez, uma por programa ou dispositivo. Os identificadores não mudam
 entre versões:
 

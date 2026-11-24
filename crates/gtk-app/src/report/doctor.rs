@@ -20,7 +20,8 @@ use serde::Deserialize;
 pub(crate) struct Check {
     pub(crate) id: String,
     pub(crate) status: String,
-    /// The check's line of the text report, without its status.
+    /// The check's line of the text report, without its status and before
+    /// redaction.
     pub(crate) text: String,
     pub(crate) values: serde_json::Value,
 }

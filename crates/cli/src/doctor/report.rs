@@ -1,9 +1,9 @@
 //! What `bigsound doctor` prints: one line per check, `ok` or `problem`,
 //! as the checks run, or with `--json` one object at the end that gives
-//! each check a stable id and its values, for a program to word. The text
-//! of every line is made to be pasted, so it goes through
-//! [`bigsound_core::redact`]; the values stay as read, for the program
-//! to show and redact in its own words.
+//! each check a stable id and its values, for a program to word. Every
+//! printed line is made to be pasted, so it goes through
+//! [`bigsound_core::redact`]; the object keeps each check's text and
+//! values as read, for the program to show and redact in its own words.
 
 use bigsound_core::redact::{Identity, Markers, redact};
 use serde_json::{Map, Value};
@@ -50,13 +50,12 @@ impl Report {
     }
 
     fn check(&mut self, id: &'static str, ok: bool, what: &str, values: Value) {
-        let text = self.redact(what);
         let status = if ok { "ok" } else { "problem" };
-        self.print(format!("{status:<9}{text}"));
+        self.print(format!("{status:<9}{}", self.redact(what)));
         self.checks.push(serde_json::json!({
             "id": id,
             "status": status,
-            "text": text,
+            "text": what,
             "values": values,
         }));
     }
@@ -140,7 +139,8 @@ mod tests {
     }
 
     /// The printed text leaves out the home folder, device addresses and
-    /// the person's names; the values a program reads stay as read.
+    /// the person's names; the text and values a program reads stay as
+    /// read, for it to redact with markers in the person's language.
     #[test]
     fn text_redacted_values_kept() {
         let mut report = Report::new(true, identity());
@@ -164,7 +164,7 @@ mod tests {
         );
         let checks = &report.to_json()["checks"];
         assert_eq!(checks[0]["values"]["path"], "/srv/ana/.config/x.conf");
-        assert_eq!(checks[1]["text"], report.lines[1][9..]);
+        assert_eq!(checks[1]["text"], device);
         assert_eq!(checks[1]["values"]["description"], "Souza's AirPods");
     }
 
@@ -193,7 +193,7 @@ mod tests {
                 "problems": 1,
                 "checks": [
                     {"id": "files.drop-in", "status": "ok",
-                     "text": "WirePlumber drop-in: ~/.config/x.conf",
+                     "text": "WirePlumber drop-in: /srv/ana/.config/x.conf",
                      "values": {"path": "/srv/ana/.config/x.conf", "shadowed": []}},
                     {"id": "daemon.fault", "status": "problem",
                      "text": "fault: big_loud failed", "values": {"plugin": "big_loud"}},
