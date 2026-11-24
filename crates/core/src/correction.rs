@@ -8,7 +8,7 @@
 //! its own equalizer curve (see [`crate::profiles::restore`]): the Headphones
 //! profile's curve is a generic headphone voicing, and the file already
 //! corrects these headphones.
-use big_eq::correction::{response_db, Band, Kind, FREQ_HZ, GAIN_DB, PREAMP_DB, Q};
+use big_eq::correction::{Band, FREQ_HZ, GAIN_DB, Kind, PREAMP_DB, Q, response_db};
 use serde::{Deserialize, Serialize};
 
 /// The most filters a headphone correction holds: as many as every

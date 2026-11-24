@@ -1,8 +1,8 @@
 //! The doctor's line for each processed device: the format it was opened
 //! with, its dropouts and the load of its graph, as `pw-top` measures them.
 
-use super::measurement::{measure, Measurement};
-use super::{printable, Report};
+use super::measurement::{Measurement, measure};
+use super::{Report, printable};
 use bigsound_core::tool;
 use serde_json::json;
 use std::time::Duration;

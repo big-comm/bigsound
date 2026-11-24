@@ -5,8 +5,8 @@
 //!
 //! Like the meter it draws only when a reading changes what it shows, and
 //! a peak held falls as readings come.
-use crate::controls::{decimal, text, Unit};
-use crate::meter::{fraction, Reading, Shown, Zone, FLOOR_DB};
+use crate::controls::{Unit, decimal, text};
+use crate::meter::{FLOOR_DB, Reading, Shown, Zone, fraction};
 use crate::tr;
 use bigsound_audio::{SPECTRUM_BANDS, SPECTRUM_FLOOR_DB, SPECTRUM_HIGH_HZ, SPECTRUM_LOW_HZ};
 use gtk::gsk;

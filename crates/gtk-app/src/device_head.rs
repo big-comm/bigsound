@@ -8,7 +8,7 @@ use crate::audio::Audio;
 use crate::client::{self, Client, Command};
 use crate::devices;
 use crate::home::text;
-use crate::naming::{naming, on_bluetooth, show_icon, Naming};
+use crate::naming::{Naming, naming, on_bluetooth, show_icon};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, NodeKind};
 use bigsound_core::state::State;
@@ -405,10 +405,9 @@ impl DeviceHead {
         if let (Some((first, _)), false) = (
             checked.first(),
             checked.iter().any(|(node, _)| Some(*node) == in_use),
-        ) {
-            if let Some(audio) = self.audio.upgrade() {
-                audio.send(AudioCommand::SetDefaultSink { node: *first });
-            }
+        ) && let Some(audio) = self.audio.upgrade()
+        {
+            audio.send(AudioCommand::SetDefaultSink { node: *first });
         }
         let names = checked.into_iter().map(|(_, name)| name).collect();
         client::send(&self.client, button, Command::PlayTogether(names));

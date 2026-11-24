@@ -41,8 +41,8 @@
 
 pub use std::ffi::{c_ulong, c_void};
 
-use std::ffi::{c_char, CStr};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::ffi::{CStr, c_char};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
 // LADSPA flag constants
@@ -293,11 +293,7 @@ unsafe fn read_control(ptr: *const f32, default: f32) -> f32 {
     } else {
         // SAFETY: `ptr` is non-null, and the caller keeps it live through `run`.
         let value = unsafe { *ptr };
-        if value.is_finite() {
-            value
-        } else {
-            default
-        }
+        if value.is_finite() { value } else { default }
     }
 }
 

@@ -2,7 +2,7 @@
 //! first card: "Parece um fone?" of a Bluetooth speaker, and "Você usa
 //! este dispositivo para gravar ou transmitir?" of a USB device, each with
 //! its answer and Dismiss.
-use crate::client::{send, Client, Command, HEADPHONE, RECORDING};
+use crate::client::{Client, Command, HEADPHONE, RECORDING, send};
 use crate::{icon_tile, tr};
 use bigsound_core::state::State;
 use gtk::prelude::*;

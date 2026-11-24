@@ -18,7 +18,7 @@
 //! DeepFilterNet3 gate open).
 
 use std::collections::HashMap;
-use std::ffi::{c_char, c_int, c_ulong, c_void, CStr, CString};
+use std::ffi::{CStr, CString, c_char, c_int, c_ulong, c_void};
 use std::time::{Duration, Instant};
 
 const PORT_INPUT: c_int = 0x1;
@@ -165,7 +165,9 @@ fn parse_args() -> Args {
 )]
 fn usage(msg: &str) -> ! {
     eprintln!("ladspa_bench: {msg}");
-    eprintln!("usage: ladspa_bench <plugin.so> <label> [--rate R] [--block N] [--seconds S] [--warmup-ms M] [--control \"Name=value\"]... [--json out]");
+    eprintln!(
+        "usage: ladspa_bench <plugin.so> <label> [--rate R] [--block N] [--seconds S] [--warmup-ms M] [--control \"Name=value\"]... [--json out]"
+    );
     std::process::exit(2);
 }
 

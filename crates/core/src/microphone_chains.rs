@@ -12,9 +12,9 @@
 //! executable, to show, render and change them, and the app's own chain,
 //! which every microphone without one follows (see [`Owner::Every`]).
 
-use crate::metadata::{microphone_key, EVERY_MICROPHONE};
+use crate::metadata::{EVERY_MICROPHONE, microphone_key};
 use crate::state_files::valid_voice_program;
-use crate::{tool, Error};
+use crate::{Error, tool};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;

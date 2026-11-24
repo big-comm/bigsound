@@ -11,10 +11,10 @@
 //! The compressor is single-band (broadband) and lives here; the limiter is
 //! in `limiter`.
 
-use big_bass::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
-use big_bass::control::Control;
-use big_bass::smooth::{one_pole_coef, Smoothed};
 use big_bass::PeakHold;
+use big_bass::biquad::{INPUT_LIMIT, finite_clamp, flush_denormal};
+use big_bass::control::Control;
+use big_bass::smooth::{Smoothed, one_pole_coef};
 
 /// [`LoudnessParams::amount`].
 pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.4);

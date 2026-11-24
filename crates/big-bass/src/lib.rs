@@ -21,7 +21,7 @@ pub mod control;
 pub mod smooth;
 
 use biquad::{Biquad, BiquadCoeffs};
-use smooth::{one_pole_coef, Smoothed, SmoothedFreq};
+use smooth::{Smoothed, SmoothedFreq, one_pole_coef};
 
 /// Chebyshev weights of the 2nd, 3rd and 4th harmonics.
 const A2: f32 = 0.57;
@@ -57,7 +57,7 @@ const ENVELOPE_RELEASE_MS: f32 = 80.0;
 const GATE_THRESHOLD: f32 = 1.0e-3;
 const GATE_MS: f32 = 20.0;
 
-use crate::biquad::{finite_clamp, flush_denormal, INPUT_LIMIT};
+use crate::biquad::{INPUT_LIMIT, finite_clamp, flush_denormal};
 use crate::control::Control;
 
 /// [`BassEnhancerParams::target_freq`] in Hz.

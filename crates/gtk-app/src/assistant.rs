@@ -8,12 +8,12 @@
 //! The doctor and the reading run only while the dialog is open.
 
 use crate::audio::Audio;
-use crate::naming::{card_naming, naming, Naming};
-use crate::report::doctor::{doctor_outcome, point, start_doctor, Outcome};
+use crate::naming::{Naming, card_naming, naming};
+use crate::report::doctor::{Outcome, doctor_outcome, point, start_doctor};
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
 use bigsound_audio::{Graph, Node};
-use bigsound_core::assistant::{compose, gather, Draft, Gathered, Section};
+use bigsound_core::assistant::{Draft, Gathered, Section, compose, gather};
 use bigsound_core::redact::Markers;
 use gettextrs::ngettext;
 use gtk::prelude::*;
@@ -105,7 +105,7 @@ fn diagnosed(outcome: &Outcome) -> Vec<Section> {
             return vec![Section {
                 title: tr("The diagnostic did not run: {cause}").replace("{cause}", cause),
                 lines: vec![format!("BigSound {}", env!("CARGO_PKG_VERSION"))],
-            }]
+            }];
         }
     };
     let known = |field: &Option<String>| field.clone().unwrap_or_else(|| tr("unknown"));

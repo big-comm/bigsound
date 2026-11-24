@@ -1,6 +1,6 @@
 //! The Simulação de profundidade row of Configurações avançadas: the bundled head models
 //! and the SOFA files loaded, and loading another one.
-use crate::client::{send, Client, Command};
+use crate::client::{Client, Command, send};
 use crate::tr;
 use bigsound_core::state::State;
 use gtk::prelude::*;

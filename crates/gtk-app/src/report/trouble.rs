@@ -6,16 +6,16 @@
 //! by itself is on Início, so this is for what only the person notices.
 
 use super::findings::{
-    why_no_microphone, why_silence, why_the_gain_is_wrong, Doing, Finding, Fix, Question,
+    Doing, Finding, Fix, Question, why_no_microphone, why_silence, why_the_gain_is_wrong,
 };
 use super::stutter::Stutter;
-use super::{asking, icon_button, leading_row, verdict_row, Verdict};
+use super::{Verdict, asking, icon_button, leading_row, verdict_row};
 use crate::audio::{Audio, GraphFollower};
 use crate::client::Client;
 use crate::devices::calibration;
 use crate::devices::listen_back::ListenBack;
 use crate::naming::naming;
-use crate::silence::{self, ProgramName, FOCUS_VOLUME};
+use crate::silence::{self, FOCUS_VOLUME, ProgramName};
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
 use bigsound_audio::{AudioCommand, GlobalId, Graph};
@@ -143,7 +143,9 @@ fn symptoms() -> Vec<Symptom> {
             tr("The sound comes out of the wrong place"),
             None,
             vec![
-                Answer::Advice(tr("A program remembers where it was last playing, even after that device is gone. Listen sets the usual device; Programs sets the exception.")),
+                Answer::Advice(tr(
+                    "A program remembers where it was last playing, even after that device is gone. Listen sets the usual device; Programs sets the exception.",
+                )),
                 Answer::Leads(
                     tr("What each program is playing to"),
                     String::new(),
@@ -155,8 +157,14 @@ fn symptoms() -> Vec<Symptom> {
             tr("The volume is too low even at 100%"),
             None,
             vec![
-                Answer::Advice(tr("Some recordings are simply quiet, and some devices are. The volume in Listen goes past 100% for those, at the cost of distortion at the top.")),
-                Answer::Leads(tr("The volume of the device in use"), String::new(), volume()),
+                Answer::Advice(tr(
+                    "Some recordings are simply quiet, and some devices are. The volume in Listen goes past 100% for those, at the cost of distortion at the top.",
+                )),
+                Answer::Leads(
+                    tr("The volume of the device in use"),
+                    String::new(),
+                    volume(),
+                ),
             ],
         ),
     ]
@@ -180,13 +188,12 @@ fn carry_out(doing: &Doing, audio: &Weak<Audio>, widget: &gtk::Widget) {
             let _ = widget.activate_action(action, None);
         }
     }
-    if doing.leaves() {
-        if let Some(dialog) = widget
+    if doing.leaves()
+        && let Some(dialog) = widget
             .ancestor(adw::Dialog::static_type())
             .and_downcast::<adw::Dialog>()
-        {
-            dialog.close();
-        }
+    {
+        dialog.close();
     }
 }
 

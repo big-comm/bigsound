@@ -8,7 +8,7 @@
 //! change steps the output. With the preamp at 0 dB and every band settled
 //! at 0 dB or off, the audio passes untouched and no filter runs.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 use big_bass::smooth::{Smoothed, SteppedRamp};
 use std::ffi::CStr;

@@ -26,13 +26,13 @@ use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{AudioCommand, ClipMarks, GlobalId, Graph, Node, NodeKind};
 use bigsound_core::state::State;
-use device::{send, Device};
+use device::{Device, send};
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use microphone_off::MicrophonesOff;
 use silent::Notices;
-pub(crate) use silent::{silent_cards, Cause};
+pub(crate) use silent::{Cause, silent_cards};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -457,13 +457,13 @@ impl Devices {
             })
             .map(|node| (node, output))
             .collect();
-        if let Some((expander, monitors)) = &self.monitors {
-            if expander.is_expanded() {
-                for monitor in monitors.borrow().iter() {
-                    let node = monitor.node.get();
-                    if graph.is_in_use(node) && !nodes.contains(&(node, true)) {
-                        nodes.push((node, true));
-                    }
+        if let Some((expander, monitors)) = &self.monitors
+            && expander.is_expanded()
+        {
+            for monitor in monitors.borrow().iter() {
+                let node = monitor.node.get();
+                if graph.is_in_use(node) && !nodes.contains(&(node, true)) {
+                    nodes.push((node, true));
                 }
             }
         }
@@ -559,11 +559,11 @@ impl Devices {
         }
         let devices = self.devices.borrow();
         let in_use = devices.iter().find(|device| device.in_use());
-        if focus == silence::FOCUS_VOLUME {
-            if let Some(device) = in_use {
-                device.strip.focus_volume();
-                return;
-            }
+        if focus == silence::FOCUS_VOLUME
+            && let Some(device) = in_use
+        {
+            device.strip.focus_volume();
+            return;
         }
         let other = devices.iter().find(|device| !device.in_use());
         let chosen = if focus == silence::FOCUS_DEVICES {

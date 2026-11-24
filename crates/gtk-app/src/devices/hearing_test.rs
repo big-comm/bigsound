@@ -11,8 +11,8 @@ use crate::audio::Audio;
 use crate::client::{Client, Command, Correction};
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
-use bigsound_audio::{channel_abbreviation, AudioCommand, GlobalId, Graph, Node, Volume};
-use bigsound_core::correction::{Hearing, HEARING_HZ, THRESHOLD_DB};
+use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, Volume, channel_abbreviation};
+use bigsound_core::correction::{HEARING_HZ, Hearing, THRESHOLD_DB};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use libadwaita as adw;
@@ -279,10 +279,10 @@ impl HearingTest {
         self.row.set_visible(in_use);
         let seen = in_use.then(|| Seen::of(graph, node));
         let running = self.run.borrow().clone();
-        if let Some(run) = running {
-            if seen.as_ref() != Some(&run.seen) {
-                self.stop(&run, &tr("The volume, the output or its socket changed, so the levels found no longer compare. Start again with them as they are."));
-            }
+        if let Some(run) = running
+            && seen.as_ref() != Some(&run.seen)
+        {
+            self.stop(&run, &tr("The volume, the output or its socket changed, so the levels found no longer compare. Start again with them as they are."));
         }
         let stereo = seen.as_ref().is_some_and(|seen| seen.ears.is_some());
         self.seen.replace(seen);
@@ -374,11 +374,11 @@ impl HearingTest {
         };
         begin.connect_clicked(act(|test, run| {
             // From here the output plays through the neutral chain.
-            if let Some(client) = test.client.upgrade() {
-                if let Err(error) = client.hearing_test_chain(true) {
-                    let detail = crate::cause(&crate::client::Failure::from(error));
-                    return test.stop(run, &detail);
-                }
+            if let Some(client) = test.client.upgrade()
+                && let Err(error) = client.hearing_test_chain(true)
+            {
+                let detail = crate::cause(&crate::client::Failure::from(error));
+                return test.stop(run, &detail);
             }
             run.stack.set_visible_child_name("tones");
             test.tone(run);
@@ -502,10 +502,10 @@ impl HearingTest {
     }
 
     fn restore(&self) {
-        if let Some(client) = self.client.upgrade() {
-            if let Err(error) = client.hearing_test_chain(false) {
-                eprintln!("bigsound-app: the output plays the hearing test's chain: {error}");
-            }
+        if let Some(client) = self.client.upgrade()
+            && let Err(error) = client.hearing_test_chain(false)
+        {
+            eprintln!("bigsound-app: the output plays the hearing test's chain: {error}");
         }
     }
 }

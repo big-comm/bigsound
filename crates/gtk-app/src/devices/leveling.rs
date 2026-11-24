@@ -6,7 +6,7 @@
 //! keeps both by the microphone's `node.name` (see
 //! [`bigsound_core::microphone_leveling`]).
 use super::calibration;
-use crate::client::{send, Client, Command};
+use crate::client::{Client, Command, send};
 use crate::controls::switch_row;
 use crate::tr;
 use bigsound_core::microphone_leveling::Leveling as Kept;

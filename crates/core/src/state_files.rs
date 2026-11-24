@@ -14,9 +14,9 @@
 //! build knows is refused, and nothing is written. A file without one is
 //! read as the current version. `enabled` holds one word, `0` or `1`.
 
+use crate::Error;
 use crate::adjustments::Adjustments;
 use crate::microphone_chains::{self, MicrophoneChains};
-use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -372,7 +372,7 @@ fn lock() -> Result<std::fs::File, Error> {
                 return Err(Error::Busy {
                     path,
                     waited: LOCK_WAIT,
-                })
+                });
             }
             Err(std::fs::TryLockError::Error(e)) => return Err(failed("locking", &path, e)),
         }
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn atomic_write_replaces_link_itself() {
-        use std::os::unix::fs::{symlink, PermissionsExt};
+        use std::os::unix::fs::{PermissionsExt, symlink};
         let dir =
             std::env::temp_dir().join(format!("bigsound-persistence-test-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();

@@ -2,7 +2,7 @@
 //! of where else, the button and menu that offer them, and the write that
 //! sends the program there.
 use crate::audio::Audio;
-use crate::naming::{icon, naming, Naming};
+use crate::naming::{Naming, icon, naming};
 use crate::running;
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};

@@ -11,8 +11,8 @@
 mod card;
 mod header;
 
-use crate::audio::{Audio, Departures, DEPARTURES_WINDOW};
-use crate::client::{send, Client, Command};
+use crate::audio::{Audio, DEPARTURES_WINDOW, Departures};
+use crate::client::{Client, Command, send};
 use crate::devices::{self, listen_back::ListenBack};
 use crate::hearing::Hearing;
 use crate::naming::naming;

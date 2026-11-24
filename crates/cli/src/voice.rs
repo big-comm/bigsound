@@ -4,11 +4,11 @@
 //! it reads the mirror; the filter's settings go through the microphone
 //! app's command line. Choices per playing stream are the window's.
 
-use crate::{connect, VoiceCmd};
+use crate::{VoiceCmd, connect};
 use anyhow::Result;
 use bigsound_core::change;
 use bigsound_core::faults::describe_mark;
-use bigsound_core::metadata::{VoiceFilter, DEVICES};
+use bigsound_core::metadata::{DEVICES, VoiceFilter};
 use bigsound_core::sound::Sound;
 use bigsound_core::state::printable;
 use bigsound_core::state_files::Files;

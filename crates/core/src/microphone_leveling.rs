@@ -4,7 +4,7 @@
 //! in its settings by the microphone's `node.name`; this crate reads them
 //! through the app's command line, found beside the running executable.
 
-use crate::{tool, Error};
+use crate::{Error, tool};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::time::Duration;

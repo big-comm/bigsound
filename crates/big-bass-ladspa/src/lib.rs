@@ -7,7 +7,7 @@
 use big_bass::{
     BassEnhancer, BassEnhancerParams, CUT_DRY_LOWS, DRIVE, LOUDNESS_DB, MIX, TARGET_FREQ,
 };
-use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
+use ladspa_wrapper::{Descriptor, Plugin, Port, PortTable, Ports, c_ulong, c_void};
 
 // Port layout
 
@@ -104,7 +104,7 @@ impl Plugin<PORT_COUNT> for Instance {
 
 // Entry point
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
     // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }

@@ -1,12 +1,12 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = ["crates/*"]
 # The microphone denoiser bench, a standalone tool with its own lock file.
 exclude = ["scripts/microphone/calibrate/ladspa_bench"]
 
 [workspace.package]
 version = "0.7.3"
-edition = "2021"
+edition = "2024"
 # big-gtk-kit, used by the app, needs this compiler; the workspace builds as one package.
 rust-version = "1.98.1"
 license = "GPL-3.0-or-later"

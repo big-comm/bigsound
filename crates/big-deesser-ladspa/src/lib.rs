@@ -6,7 +6,7 @@
 //! `configs/wireplumber/80-bigsound.conf.in`, after the equalizer.
 
 use big_deesser::{DeEsser, RATIO, THRESHOLD_DB};
-use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
+use ladspa_wrapper::{Descriptor, Plugin, Port, PortTable, Ports, c_ulong, c_void};
 
 const PORT_THRESHOLD_DB: usize = 0;
 const PORT_RATIO: usize = 1;
@@ -76,7 +76,7 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
     // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }

@@ -18,7 +18,7 @@ use crate::silence::{self, ProgramName};
 use crate::speak::Speak;
 use crate::voice::VoiceLink;
 mod meters;
-use crate::{about_dialog, n, naming, tr, APP_ID};
+use crate::{APP_ID, about_dialog, n, naming, tr};
 use bigsound_audio::{Graph, NodeKind};
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -415,7 +415,13 @@ impl Pages {
             meters.clone(),
         );
         let (home, speak) = (self.home.clone(), self.speak.clone());
-        let [home_item, listen_item, input_item, programs_item, cards_item] = items.clone();
+        let [
+            home_item,
+            listen_item,
+            input_item,
+            programs_item,
+            cards_item,
+        ] = items.clone();
         self.audio.connect_graph(move |graph| {
             // BigSound's state first: the pages below read it.
             if let Some(client) = client.upgrade() {

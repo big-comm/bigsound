@@ -10,13 +10,13 @@
 //! when it closes. A window that does not close leaves its choices to
 //! `voice-cleanup.lua`, which drops each one as its stream ends.
 use crate::audio::BIGSOUND;
-use crate::client::{coalesce, Failure};
+use crate::client::{Failure, coalesce};
 use crate::{show_error, tr};
 use bigsound_audio::Graph;
 use bigsound_core::metadata::{Entries, METADATA};
 use bigsound_core::sound::Sound;
 use bigsound_core::voice::{self, CHOSEN, REFUSED};
-use bigsound_core::{change, Error};
+use bigsound_core::{Error, change};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};

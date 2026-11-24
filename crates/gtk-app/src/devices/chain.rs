@@ -6,15 +6,15 @@
 //! the app's. Falar shows the chain of the microphone in use (see
 //! [`crate::speak`]). The microphone app renders and keeps them (see
 //! [`bigsound_core::microphone_chains`]).
-use crate::client::{drag_chain, send, Client, Command};
-use crate::controls::{slider_row, switch_row, titled_row, Slider, Spec, Unit};
+use crate::client::{Client, Command, drag_chain, send};
+use crate::controls::{Slider, Spec, Unit, slider_row, switch_row, titled_row};
 use crate::speak::voice_print;
 use crate::tr;
 use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DENOISER,
-    EQUALIZER, EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, VOXLOCK,
+    COMPRESSOR, COMPRESSOR_INTENSITY, ChainView, DEESSER, DEESSER_INTENSITY, DENOISER, EQUALIZER,
+    EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, Owner, VOXLOCK,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;

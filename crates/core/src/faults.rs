@@ -7,10 +7,10 @@
 //! itself when a microphone's graph holding it ended two starts in a row
 //! before running cleanly, as a crash leaves no file.
 
+use crate::Error;
 use crate::metadata::Entries;
 use crate::sound::Sound;
 use crate::state_files::read_regular_file;
-use crate::Error;
 use std::path::{Path, PathBuf};
 
 /// The mirror key that marks a plugin as failed, the plugin's label after

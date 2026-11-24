@@ -1,7 +1,7 @@
 //! The controls that set the audio chain: how their numbers read and are
 //! typed, the sliders with the mark of the optimization in use, and the
 //! state reaching every control.
-use crate::client::{drag, send, Client, Command};
+use crate::client::{Client, Command, drag, send};
 use crate::tr;
 use bigsound_core::state::State;
 use gtk::prelude::*;

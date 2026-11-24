@@ -6,7 +6,7 @@
 use crate::analyzer::Details;
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
-use crate::controls::{number_label, typed_number, Unit};
+use crate::controls::{Unit, number_label, typed_number};
 use crate::device_head::DeviceHead;
 use crate::devices;
 use crate::hearing::Hearing;

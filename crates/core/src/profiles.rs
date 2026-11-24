@@ -3,7 +3,7 @@
 
 use crate::adjustments;
 use crate::controls::{
-    control_value, AZIMUTH, ELEVATION, FIXED_RELEASE, HRTF_AMOUNT, HRTF_MODE, LIMITER, PARAMS,
+    AZIMUTH, ELEVATION, FIXED_RELEASE, HRTF_AMOUNT, HRTF_MODE, LIMITER, PARAMS, control_value,
 };
 use crate::correction::Corrections;
 use crate::head_model::Hrtf;

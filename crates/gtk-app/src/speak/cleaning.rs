@@ -8,14 +8,14 @@
 //! switches are never on together: turning one on plays its model in the
 //! other's place.
 use super::voice_print::{self, Choice, Standing};
-use super::{canceller_note, echo_off, switch_word, MicrophoneChain, Writer};
-use crate::controls::{titled_slider, Slider, Spec, Unit};
+use super::{MicrophoneChain, Writer, canceller_note, echo_off, switch_word};
+use crate::controls::{Slider, Spec, Unit, titled_slider};
 use crate::home::{advice, feature_line, text};
 use crate::programs::experimental;
 use crate::tr;
 use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{FALLBACK_PLUGIN_MISSING, FALLBACK_VOICE_MISSING};
-use bigsound_core::microphone_chains::{VoicePrint, ECHO, INTENSITY, MODEL, SWITCH, VOXLOCK};
+use bigsound_core::microphone_chains::{ECHO, INTENSITY, MODEL, SWITCH, VOXLOCK, VoicePrint};
 use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;

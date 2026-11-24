@@ -7,7 +7,7 @@
 //! prompt, the device's further settings).
 use crate::controls::{self, Unit};
 use crate::tr;
-use bigsound_audio::{channel_abbreviation, Volume};
+use bigsound_audio::{Volume, channel_abbreviation};
 use fader::Fader;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -891,11 +891,12 @@ impl Strip {
         // comes back after the second the tone would have lasted.
         let weak = self.weak();
         glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
-            if let Some(strip) = weak.upgrade() {
-                if strip.tests.get() == test && !strip.tone_seen.get() {
-                    strip.testing.set(None);
-                    strip.testing_shown();
-                }
+            if let Some(strip) = weak.upgrade()
+                && strip.tests.get() == test
+                && !strip.tone_seen.get()
+            {
+                strip.testing.set(None);
+                strip.testing_shown();
             }
         });
     }

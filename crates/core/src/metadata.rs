@@ -16,7 +16,7 @@ use crate::adjustments::Adjustments;
 use crate::controls::{all_values, correction_values, with_defaults};
 use crate::correction::Corrections;
 use crate::head_model::{Angle, HeadModel};
-use crate::profiles::{restore, Profile, ORIGINAL};
+use crate::profiles::{ORIGINAL, Profile, restore};
 use crate::state_files::Files;
 use crate::voice;
 use serde::Deserialize;
@@ -532,7 +532,7 @@ impl Caps {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::controls::{with_defaults, LIMITER};
+    use crate::controls::{LIMITER, with_defaults};
 
     /// The subject-0 entries `pairs` name, as the mirror holds them.
     fn mirror(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {

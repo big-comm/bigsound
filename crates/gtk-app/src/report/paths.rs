@@ -8,7 +8,7 @@
 //! Microphone → Noise reduction → Discord
 //! ```
 
-use super::{fact, verdict_row, Verdict};
+use super::{Verdict, fact, verdict_row};
 use crate::audio::Audio;
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, NodeKind};

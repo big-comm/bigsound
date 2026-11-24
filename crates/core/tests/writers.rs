@@ -7,9 +7,9 @@
     reason = "the tests of the lock call the writer itself"
 )]
 
-use bigsound_core::adjustments::Adjustment;
-use bigsound_core::state_files::{write, Files};
 use bigsound_core::Error;
+use bigsound_core::adjustments::Adjustment;
+use bigsound_core::state_files::{Files, write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;

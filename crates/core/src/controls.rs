@@ -2,7 +2,7 @@
 //! internal LADSPA controls each sets, defaults, ranges, the depth alias,
 //! and the values a device's graph takes.
 use crate::correction::Channel;
-use big_bass::control::{hrtf, Control};
+use big_bass::control::{Control, hrtf};
 use std::collections::HashMap;
 
 /// Public alias → (internal LADSPA control IDs, range and default).
@@ -282,7 +282,7 @@ pub const CORRECTION_NODES: [&str; 2] = ["correction_l", "correction_r"];
 /// each preamp and band gain at 0 dB: the bands settle silent whatever
 /// shape they hold.
 pub(crate) fn correction_values(channels: Option<&[Channel; 2]>) -> Vec<(String, f64)> {
-    use big_eq::correction::{Band, BAND_PORTS, PREAMP_PORT};
+    use big_eq::correction::{BAND_PORTS, Band, PREAMP_PORT};
     let port = |node: &str, name: &std::ffi::CStr| {
         format!("{node}:{}", name.to_str().expect("ASCII port names"))
     };

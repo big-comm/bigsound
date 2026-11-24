@@ -25,7 +25,7 @@
 //! is the one program bigsound-core starts.
 
 use crate::head_model::Angle;
-use crate::{confine, hrir, sofa, Error};
+use crate::{Error, confine, hrir, sofa};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::os::unix::process::CommandExt;

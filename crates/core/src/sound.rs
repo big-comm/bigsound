@@ -11,12 +11,12 @@
 //! change made while another program binds it). It blocks: run it off any
 //! main loop.
 
-use crate::change::{playable, Profiles};
-use crate::metadata::{mirror_writes, Entries, Listening, DEVICES, METADATA};
+use crate::Error;
+use crate::change::{Profiles, playable};
+use crate::metadata::{DEVICES, Entries, Listening, METADATA, mirror_writes};
 use crate::profiles::load_profiles;
 use crate::state::{Reading, Sink, State};
-use crate::state_files::{write, Files};
-use crate::Error;
+use crate::state_files::{Files, write};
 use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeState};
 use std::time::{Duration, Instant};
 

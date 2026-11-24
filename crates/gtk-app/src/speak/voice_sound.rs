@@ -3,7 +3,7 @@
 //! equalizer under it. Each is a preset of the microphone app's equalizer
 //! on the chain the microphone in use plays.
 use super::{MicrophoneChain, Writer};
-use crate::controls::{titled_slider, Slider};
+use crate::controls::{Slider, titled_slider};
 use crate::devices::chain::{band_name, band_sliders, gains};
 use crate::home::text;
 use crate::tr;

@@ -2,7 +2,7 @@
 //! BigSound's WirePlumber script applies to it from the `bigsound-devices`
 //! metadata, both as `pw-dump` shows them.
 
-use bigsound_core::metadata::{Caps, Listening, CAPS, DEVICES, ENTRY_PREFIX, LISTENING, METADATA};
+use bigsound_core::metadata::{CAPS, Caps, DEVICES, ENTRY_PREFIX, LISTENING, Listening, METADATA};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 

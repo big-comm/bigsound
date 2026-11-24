@@ -6,9 +6,9 @@
 //! as they are.
 
 use big_loud::{
-    LoudnessParams, LoudnessProcessor, AMOUNT, CEILING_DB, LIMITER, MIX, RELEASE_MS, VOLUME,
+    AMOUNT, CEILING_DB, LIMITER, LoudnessParams, LoudnessProcessor, MIX, RELEASE_MS, VOLUME,
 };
-use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
+use ladspa_wrapper::{Descriptor, Plugin, Port, PortTable, Ports, c_ulong, c_void};
 
 // Port layout
 
@@ -152,7 +152,7 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
     // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }

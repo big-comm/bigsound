@@ -393,8 +393,12 @@ fn add_legal_sections(about: &adw::AboutDialog) {
 /// is actually running, regardless of how the package was assembled.
 fn about_dialog() -> adw::AboutDialog {
     let comments = [
-        tr("System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose."),
-        tr("The voice cleaning uses models created and published by the projects in the credits. Thank you to those who made them."),
+        tr(
+            "System-wide audio processing for BigCommunity. A Rust DSP chain runs inside the output device in use: bass and treble harmonics, stereo width, depth for speakers and headphones, a six-band equalizer and a peak limiter, tuned for laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also cleans the voices of the programs you choose.",
+        ),
+        tr(
+            "The voice cleaning uses models created and published by the projects in the credits. Thank you to those who made them.",
+        ),
     ];
 
     let about = adw::AboutDialog::builder()

@@ -21,11 +21,11 @@ use crate::tr;
 use crate::voice::VoiceLink;
 use crate::volume_line::{Change, VolumeLine};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, NodeState, Volume};
-use bigsound_core::metadata::{VoiceFilter, DEVICES};
+use bigsound_core::metadata::{DEVICES, VoiceFilter};
 use bigsound_core::microphone_chains::VOXLOCK;
 use bigsound_core::state::State;
-use bigsound_core::voice::{self, readiness, Readiness};
-use card::{show_level, Card};
+use bigsound_core::voice::{self, Readiness, readiness};
+use card::{Card, show_level};
 use cover::Covers;
 use gtk::glib;
 use gtk::prelude::*;
@@ -413,10 +413,10 @@ impl Programs {
         self.connect_banner();
         let weak = Rc::downgrade(self);
         self.players.connect_changed(move || {
-            if let Some(page) = weak.upgrade() {
-                if let Some(audio) = page.audio.upgrade() {
-                    page.show(audio.graph().as_ref());
-                }
+            if let Some(page) = weak.upgrade()
+                && let Some(audio) = page.audio.upgrade()
+            {
+                page.show(audio.graph().as_ref());
             }
         });
     }
@@ -576,7 +576,9 @@ impl Programs {
         let (title, about) = if heard {
             (
                 tr("Nothing playing"),
-                tr("Programs show here when they play or record sound, each with its volume and where it plays."),
+                tr(
+                    "Programs show here when they play or record sound, each with its volume and where it plays.",
+                ),
             )
         } else {
             (tr("The sound service stopped"), String::new())
@@ -629,7 +631,9 @@ impl Programs {
     fn show_voice_banner(&self, readiness: &Readiness) {
         let (message, action) = match readiness {
             Readiness::NotLoaded => (
-                tr("The sound service has not loaded BigSound's configuration, so the voice cannot be highlighted."),
+                tr(
+                    "The sound service has not loaded BigSound's configuration, so the voice cannot be highlighted.",
+                ),
                 Some(tr("Restart the sound service")),
             ),
             Readiness::Fault(_) => (

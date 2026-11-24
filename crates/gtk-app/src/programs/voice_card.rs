@@ -3,12 +3,12 @@
 //! qualidade, the intensity, and "Juntar os dois lados". They apply to
 //! every program with its voice highlighted.
 use super::card::card_box;
-use super::{quality_group, MODELS, VOICE_FILTER_MODELS};
-use crate::controls::{titled_slider, Slider, Spec, Unit};
+use super::{MODELS, VOICE_FILTER_MODELS, quality_group};
+use crate::controls::{Slider, Spec, Unit, titled_slider};
 use crate::home::{feature_line, text};
 use crate::naming::icon;
 use crate::tr;
-use crate::voice::{send, VoiceCommand, VoiceLink};
+use crate::voice::{VoiceCommand, VoiceLink, send};
 use bigsound_core::metadata::VoiceFilter;
 use gtk::prelude::*;
 use libadwaita as adw;

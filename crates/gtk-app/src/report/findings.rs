@@ -4,7 +4,7 @@
 //! fix when something can be done.
 
 use super::Verdict;
-use crate::devices::{self, silent_cards, Cause};
+use crate::devices::{self, Cause, silent_cards};
 use crate::naming::{card_naming, naming};
 use crate::silence::{self, FOCUS_DEVICES};
 use crate::tr;
@@ -104,7 +104,9 @@ pub(super) fn why_silence(
         return Finding {
             verdict: Verdict::Bad,
             found: tr("No output is in use"),
-            meaning: tr("Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Listen."),
+            meaning: tr(
+                "Devices exist, but none is chosen, so a program asking for the speakers is given nothing. Choose one in Listen.",
+            ),
             fix: fix(
                 tr("Choose an output"),
                 Doing::Silence(silence::Fix::Output(FOCUS_DEVICES)),
@@ -127,7 +129,9 @@ pub(super) fn why_silence(
     Finding {
         verdict: Verdict::Good,
         found: tr("{name} is playing and turned up").replace("{name}", &name),
-        meaning: tr("The output is fine, so the silence is further in: the program's own volume, or its own choice of where to play. Programs has a row for each."),
+        meaning: tr(
+            "The output is fine, so the silence is further in: the program's own volume, or its own choice of where to play. Programs has a row for each.",
+        ),
         fix: None,
     }
 }
@@ -186,7 +190,9 @@ pub(super) fn why_no_microphone(graph: &Graph) -> Finding {
         return Finding {
             verdict: Verdict::Bad,
             found: tr("{name} is muted").replace("{name}", &name),
-            meaning: tr("Programs are given this microphone and hear nothing from it. They are not told it is muted, so they show no error either."),
+            meaning: tr(
+                "Programs are given this microphone and hear nothing from it. They are not told it is muted, so they show no error either.",
+            ),
             fix: Some(Fix {
                 label: tr("Unmute"),
                 name: tr("Unmute {name}").replace("{name}", &name),
@@ -215,7 +221,9 @@ pub(super) fn why_no_microphone(graph: &Graph) -> Finding {
     Finding {
         verdict: Verdict::Good,
         found: tr("{name} is listening").replace("{name}", &name),
-        meaning: tr("The microphone is fine here, so the problem is in the program: many ask for permission the first time, and a browser that was refused once stays refused."),
+        meaning: tr(
+            "The microphone is fine here, so the problem is in the program: many ask for permission the first time, and a browser that was refused once stays refused.",
+        ),
         fix: None,
     }
 }
@@ -237,7 +245,9 @@ pub(super) fn why_the_gain_is_wrong(graph: &Graph) -> Finding {
         return Finding {
             verdict: Verdict::Note,
             found: tr("This microphone does not say what its own level should be"),
-            meaning: tr("Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Speak if you want to move it by hand."),
+            meaning: tr(
+                "Without it there is no way to tell a quiet setting from a quiet microphone. The level is in Speak if you want to move it by hand.",
+            ),
             fix: None,
         };
     };
@@ -257,7 +267,9 @@ pub(super) fn why_the_gain_is_wrong(graph: &Graph) -> Finding {
         return Finding {
             verdict: Verdict::Bad,
             found: tr("The microphone's own level is turned well down"),
-            meaning: numbers(tr("It is at {now}% where this card expects {base}%, so everything it picks up arrives faint, and the noise filter has less to work with.")),
+            meaning: numbers(tr(
+                "It is at {now}% where this card expects {base}%, so everything it picks up arrives faint, and the noise filter has less to work with.",
+            )),
             fix: put_right,
         };
     }
@@ -265,14 +277,18 @@ pub(super) fn why_the_gain_is_wrong(graph: &Graph) -> Finding {
         return Finding {
             verdict: Verdict::Bad,
             found: tr("The microphone is amplified past what the card does cleanly"),
-            meaning: numbers(tr("It is at {now}% where this card expects {base}%. Past that point the extra is added afterwards, and what it adds is hiss and crackle rather than voice.")),
+            meaning: numbers(tr(
+                "It is at {now}% where this card expects {base}%. Past that point the extra is added afterwards, and what it adds is hiss and crackle rather than voice.",
+            )),
             fix: put_right,
         };
     }
     Finding {
         verdict: Verdict::Good,
         found: tr("The microphone's level is where this card wants it"),
-        meaning: tr("So a voice that still comes through faint is the microphone itself, how far away it is, or a filter taking volume with the noise."),
+        meaning: tr(
+            "So a voice that still comes through faint is the microphone itself, how far away it is, or a filter taking volume with the noise.",
+        ),
         fix: None,
     }
 }

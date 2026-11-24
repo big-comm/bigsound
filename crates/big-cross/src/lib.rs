@@ -30,7 +30,7 @@
 //! On speakers (not headphones), set `amount = 0`; your room already
 //! does the crossfeed physically.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 use big_bass::smooth::{Smoothed, SmoothedFreq};
 

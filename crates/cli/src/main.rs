@@ -32,14 +32,14 @@ use anyhow::{Context, Result};
 use biglinux_microphone::services::mirror::publish_mirror_with;
 use bigsound_audio::Identity;
 use bigsound_core::change;
-use bigsound_core::controls::{resolve_internal, DEPTH, PARAMS};
+use bigsound_core::controls::{DEPTH, PARAMS, resolve_internal};
 use bigsound_core::correction::{Corrections, FilterKind, Headphone};
 use bigsound_core::equalizer_apo;
 use bigsound_core::faults;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
-use bigsound_core::profiles::{load_profiles, ORIGINAL};
+use bigsound_core::profiles::{ORIGINAL, load_profiles};
 use bigsound_core::sound::Sound;
 use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
@@ -877,10 +877,10 @@ fn export_preset_file(
             Ok(())
         }
     });
-    if result.is_err() {
-        if let Err(e) = std::fs::remove_file(&written) {
-            eprintln!("bigsound: removing {}: {e}", written.display());
-        }
+    if result.is_err()
+        && let Err(e) = std::fs::remove_file(&written)
+    {
+        eprintln!("bigsound: removing {}: {e}", written.display());
     }
     result
 }

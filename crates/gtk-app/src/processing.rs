@@ -9,10 +9,10 @@ mod target_tiles;
 
 use card::EnhanceCard;
 use kind_prompt::KindPrompt;
-use target_tiles::{tile, Targets, Tile};
+use target_tiles::{Targets, Tile, tile};
 
-use crate::client::{send, Client, Command};
-use crate::controls::{quick_row, Controls, Spec};
+use crate::client::{Client, Command, send};
+use crate::controls::{Controls, Spec, quick_row};
 use crate::mixer;
 use crate::presets::Presets;
 use crate::report::Fix;
@@ -369,7 +369,9 @@ fn more_group() -> (adw::PreferencesGroup, [adw::ActionRow; 2]) {
         "outputs",
         Some(&gio::ThemedIcon::new("audio-speakers-symbolic")),
         &tr("Sound outputs"),
-        &tr("Each side's volume, connector, sync with the picture, formats, and the corrections of headphones and hearing"),
+        &tr(
+            "Each side's volume, connector, sync with the picture, formats, and the corrections of headphones and hearing",
+        ),
     );
     let more = adw::PreferencesGroup::builder()
         .title(tr("More options"))
@@ -473,10 +475,10 @@ impl Processing {
     fn connect_enhance(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.enhance.switch.connect_active_notify(move |switch| {
-            if let Some(page) = weak.upgrade() {
-                if !page.updating.get() {
-                    send(&page.client, switch, Command::Enabled(switch.is_active()));
-                }
+            if let Some(page) = weak.upgrade()
+                && !page.updating.get()
+            {
+                send(&page.client, switch, Command::Enabled(switch.is_active()));
             }
         });
         let weak = Rc::downgrade(self);
@@ -564,12 +566,11 @@ impl Processing {
         for list in [&self.targets.list, &self.targets.presets_box] {
             let weak = Rc::downgrade(self);
             list.connect_selected_children_changed(move |list| {
-                if let Some(page) = weak.upgrade() {
-                    if !page.updating.get() {
-                        if let Some(child) = list.selected_children().first() {
-                            page.choose(child, false);
-                        }
-                    }
+                if let Some(page) = weak.upgrade()
+                    && !page.updating.get()
+                    && let Some(child) = list.selected_children().first()
+                {
+                    page.choose(child, false);
                 }
             });
             let weak = Rc::downgrade(self);
@@ -816,10 +817,10 @@ impl Processing {
                 if let Some(list) = &list {
                     list.select_child(&tile.child);
                 }
-            } else if tile.child.is_selected() {
-                if let Some(list) = &list {
-                    list.unselect_child(&tile.child);
-                }
+            } else if tile.child.is_selected()
+                && let Some(list) = &list
+            {
+                list.unselect_child(&tile.child);
             }
         }
         // A tile that held the focus went: the chosen tile takes it.

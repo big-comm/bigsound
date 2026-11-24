@@ -15,7 +15,9 @@ use std::rc::Rc;
 
 /// What the row says while it is off and nothing went wrong.
 fn warning() -> String {
-    tr("Plays it 2 s later through the output in use. Use headphones: on speakers the sound goes back into the microphone.")
+    tr(
+        "Plays it 2 s later through the output in use. Use headphones: on speakers the sound goes back into the microphone.",
+    )
 }
 
 /// What turns it on and off: Microfones' switch in its row, or the

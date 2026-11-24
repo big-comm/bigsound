@@ -4,20 +4,20 @@
 //! output in use its headphone and hearing corrections, the extra delay
 //! and, on HDMI,
 //! the formats the receiver decodes).
+use super::Devices;
 use super::chain::Chain;
 use super::formats::formats_row;
 use super::headphone_correction::HeadphoneCorrection;
 use super::hearing_test::HearingTest;
-use super::leveling::{follows, Leveling};
+use super::leveling::{Leveling, follows};
 use super::listen_back::ListenBack;
-use super::Devices;
 use crate::audio::Audio;
-use crate::choices::{choices_factory, replace_strings, Choice};
+use crate::choices::{Choice, choices_factory, replace_strings};
 use crate::client::{Command, HEADPHONE};
-use crate::controls::{self, number_label, typed_number, Unit};
-use crate::hearing::{tone_on, Hearing};
+use crate::controls::{self, Unit, number_label, typed_number};
+use crate::hearing::{Hearing, tone_on};
 use crate::mixer::{self, Strip, Write};
-use crate::naming::{naming, show_icon, Naming};
+use crate::naming::{Naming, naming, show_icon};
 use crate::targets::ORIGINAL;
 use crate::tr;
 use bigsound_audio::{
@@ -70,11 +70,10 @@ fn format_text(format: Option<&AudioFormat>) -> String {
     let Some(format) = format else {
         return tr("none, nothing playing");
     };
-    let mut parts =
-        vec![
-            gettextrs::ngettext("{count} channel", "{count} channels", format.channels)
-                .replace("{count}", &format.channels.to_string()),
-        ];
+    let mut parts = vec![
+        gettextrs::ngettext("{count} channel", "{count} channels", format.channels)
+            .replace("{count}", &format.channels.to_string()),
+    ];
     if let Some(rate) = format.rate {
         // 48 kHz, 44,1 kHz, 22,05 kHz: the digits the rate has, no more.
         let kilohertz = format!("{:.3}", f64::from(rate) / 1000.0);

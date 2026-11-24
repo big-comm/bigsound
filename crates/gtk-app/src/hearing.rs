@@ -5,7 +5,7 @@
 //! output in use in Saídas de som each hold one.
 use crate::audio::Audio;
 use crate::naming::naming;
-use crate::silence::{self, Fix, ProgramName, Said, FOCUS_DEVICES};
+use crate::silence::{self, FOCUS_DEVICES, Fix, ProgramName, Said};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, TEST_TONE_NODE};
 use gtk::glib;

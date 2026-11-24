@@ -117,7 +117,7 @@ impl Mul<f64> for Complex {
 }
 
 #[link(name = "fftw3")]
-extern "C" {
+unsafe extern "C" {
     fn fftw_plan_dft_r2c_1d(
         n: c_int,
         input: *mut f64,
@@ -214,11 +214,7 @@ fn intense_window(direct: &[f64]) -> Vec<f64> {
         .iter()
         .enumerate()
         .fold((0, -1.0), |best, (k, x)| {
-            if x.abs() > best.1 {
-                (k, x.abs())
-            } else {
-                best
-            }
+            if x.abs() > best.1 { (k, x.abs()) } else { best }
         })
         .0;
     let ms = |ms: f64| (ms * f64::from(RATE) / 1000.0).round() as usize;

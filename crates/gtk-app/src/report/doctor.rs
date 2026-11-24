@@ -163,7 +163,9 @@ fn file_point(check: &Check) -> String {
         .get("path")
         .is_some_and(serde_json::Value::is_null);
     match check.id.as_str() {
-        "files.home" => tr("Your home folder is not set, so your own copies of the configuration were not checked."),
+        "files.home" => tr(
+            "Your home folder is not set, so your own copies of the configuration were not checked.",
+        ),
         "files.drop-in" if missing => tr("BigSound's configuration is not installed."),
         "files.drop-in" => tr("An old copy of BigSound's configuration hides the current one."),
         "files.script" if missing => tr("BigSound's enhancements script is not installed."),
@@ -183,7 +185,11 @@ fn file_point(check: &Check) -> String {
 /// A problem with the graph of the device in use, `device.graph`, by its
 /// `graph` value, and its fix.
 fn graph_point(check: &Check) -> (String, Option<Fix>) {
-    match check.values.get("graph").and_then(serde_json::Value::as_str) {
+    match check
+        .values
+        .get("graph")
+        .and_then(serde_json::Value::as_str)
+    {
         Some("missing") => (
             tr("The device in use plays without BigSound's enhancements."),
             Some(Fix::Reload),
@@ -197,7 +203,9 @@ fn graph_point(check: &Check) -> (String, Option<Fix>) {
             None,
         ),
         Some("unexpected") => (
-            tr("The device in use plays the original sound, yet BigSound's enhancements still run on it."),
+            tr(
+                "The device in use plays the original sound, yet BigSound's enhancements still run on it.",
+            ),
             Some(Fix::RestartWirePlumber),
         ),
         _ => (check.text.clone(), None),
@@ -242,7 +250,9 @@ pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
             Some(Fix::Reload),
         ),
         "wireplumber.configuration" => (
-            tr("The sound service has not loaded BigSound's configuration, so no device is processed."),
+            tr(
+                "The sound service has not loaded BigSound's configuration, so no device is processed.",
+            ),
             Some(Fix::RestartWirePlumber),
         ),
         "device.measurement" => (
@@ -477,16 +487,66 @@ mod tests {
     #[test]
     fn problems_said_with_their_fix() {
         let cases = [
-            ("files.script", json!({"path": null}), "BigSound's enhancements script is not installed.", None),
-            ("files.drop-in", json!({"path": null}), "BigSound's configuration is not installed.", None),
-            ("files.voice-script", json!({"path": "/usr/x", "shadowed": ["~/x"]}), "An old copy of the script that highlights the voice hides the current one.", None),
-            ("daemon.fault", json!({"plugin": "big_loud"}), "One of the enhancements stopped working, and the sound plays without it.", Some(Fix::Reload)),
-            ("device.fault", json!({"device": "alsa_output.card", "plugin": "big_eq"}), "Equalizer stopped working, so the device in use plays without BigSound's enhancements until you try again.", Some(Fix::TryAgain)),
-            ("microphone.capturing", json!({"microphone": "alsa_input.card", "graph": "original", "model": null, "fault": "dpdfnet_native_48hr"}), "Noise filter stopped working, so the microphone records without its filters until you try again.", Some(Fix::TryAgain)),
-            ("wireplumber.configuration", json!({}), "The sound service has not loaded BigSound's configuration, so no device is processed.", Some(Fix::RestartWirePlumber)),
-            ("device.graph", json!({"graph": "missing"}), "The device in use plays without BigSound's enhancements.", Some(Fix::Reload)),
-            ("device.graph", json!({"graph": "unexpected"}), "The device in use plays the original sound, yet BigSound's enhancements still run on it.", Some(Fix::RestartWirePlumber)),
-            ("pipewire.ladspa-support", json!({}), "The pipewire-audio package is missing, so no device is processed.", None),
+            (
+                "files.script",
+                json!({"path": null}),
+                "BigSound's enhancements script is not installed.",
+                None,
+            ),
+            (
+                "files.drop-in",
+                json!({"path": null}),
+                "BigSound's configuration is not installed.",
+                None,
+            ),
+            (
+                "files.voice-script",
+                json!({"path": "/usr/x", "shadowed": ["~/x"]}),
+                "An old copy of the script that highlights the voice hides the current one.",
+                None,
+            ),
+            (
+                "daemon.fault",
+                json!({"plugin": "big_loud"}),
+                "One of the enhancements stopped working, and the sound plays without it.",
+                Some(Fix::Reload),
+            ),
+            (
+                "device.fault",
+                json!({"device": "alsa_output.card", "plugin": "big_eq"}),
+                "Equalizer stopped working, so the device in use plays without BigSound's enhancements until you try again.",
+                Some(Fix::TryAgain),
+            ),
+            (
+                "microphone.capturing",
+                json!({"microphone": "alsa_input.card", "graph": "original", "model": null, "fault": "dpdfnet_native_48hr"}),
+                "Noise filter stopped working, so the microphone records without its filters until you try again.",
+                Some(Fix::TryAgain),
+            ),
+            (
+                "wireplumber.configuration",
+                json!({}),
+                "The sound service has not loaded BigSound's configuration, so no device is processed.",
+                Some(Fix::RestartWirePlumber),
+            ),
+            (
+                "device.graph",
+                json!({"graph": "missing"}),
+                "The device in use plays without BigSound's enhancements.",
+                Some(Fix::Reload),
+            ),
+            (
+                "device.graph",
+                json!({"graph": "unexpected"}),
+                "The device in use plays the original sound, yet BigSound's enhancements still run on it.",
+                Some(Fix::RestartWirePlumber),
+            ),
+            (
+                "pipewire.ladspa-support",
+                json!({}),
+                "The pipewire-audio package is missing, so no device is processed.",
+                None,
+            ),
             ("a.future-check", json!({}), "the doctor's own line", None),
         ];
         for (id, values, sentence, fix) in cases {

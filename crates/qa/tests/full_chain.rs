@@ -1,4 +1,4 @@
-use bigsound_qa::{bundled_profiles, db, output_bound, stimulus, tone_amplitude, Chain};
+use bigsound_qa::{Chain, bundled_profiles, db, output_bound, stimulus, tone_amplitude};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::collections::HashMap;

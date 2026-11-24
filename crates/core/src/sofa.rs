@@ -75,7 +75,7 @@ const MYSOFA_DEFAULT_NEIGH_STEP_ANGLE: c_float = 0.5;
 const MYSOFA_DEFAULT_NEIGH_STEP_RADIUS: c_float = 0.01;
 
 #[link(name = "mysofa")]
-extern "C" {
+unsafe extern "C" {
     fn mysofa_load_data(data: *const c_char, size: usize, err: *mut c_int) -> *mut Hrtf;
     fn mysofa_check(hrtf: *mut Hrtf) -> c_int;
     fn mysofa_resample(hrtf: *mut Hrtf, samplerate: c_float) -> c_int;

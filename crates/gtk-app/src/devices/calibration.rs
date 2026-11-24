@@ -5,7 +5,7 @@
 //! sends it SIGTERM, on which the pass puts back the volume it found. A
 //! window that goes while it runs leaves the pass to end by itself, which
 //! saves what it heard or puts the volume back.
-use crate::client::{refresh, Client};
+use crate::client::{Client, refresh};
 use crate::tr;
 use big_gtk_kit::dialog::{Dialog, WeakDialog};
 use gtk::prelude::*;

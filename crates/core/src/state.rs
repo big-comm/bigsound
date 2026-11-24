@@ -6,19 +6,19 @@
 //! node, without I/O.
 
 use crate::adjustments::MultiOutput;
-use crate::change::{in_use, playable, playing_now, tuned, Playing, Profiles};
-use crate::controls::{depth, with_defaults, DEPTH};
+use crate::change::{Playing, Profiles, in_use, playable, playing_now, tuned};
+use crate::controls::{DEPTH, depth, with_defaults};
 use crate::correction::{Headphone, Hearing};
 use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
-    choice_entry, entry_key, Caps, Capturing, Entries, Hosted, Listening, CANCELLER, CLEANING,
-    ORIGINAL_GRAPH,
+    CANCELLER, CLEANING, Caps, Capturing, Entries, Hosted, Listening, ORIGINAL_GRAPH, choice_entry,
+    entry_key,
 };
 use crate::microphone_chains::{self, ChainView, SharedView};
 use crate::microphone_leveling::{self, Leveling};
-use crate::profiles::{changes_from, corrected_base, load_profiles, Profile, Target};
+use crate::profiles::{Profile, Target, changes_from, corrected_base, load_profiles};
 use crate::state_files::Files;
-use crate::{faults, heads, Error};
+use crate::{Error, faults, heads};
 use std::collections::{BTreeMap, HashMap};
 
 /// What [`State`] is read from besides the graph.

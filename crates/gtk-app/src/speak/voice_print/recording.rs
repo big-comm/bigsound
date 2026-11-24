@@ -66,7 +66,9 @@ fn ended(last: Option<&Step>, succeeded: bool, stderr: &str) -> Ended {
         Some(Step::Saved) if succeeded => Ended::Saved,
         Some(Step::Failed { cause, .. }) if cause == "cancelled" => Ended::Cancelled,
         Some(Step::Failed { cause, .. }) if cause == "voice-too-short" => Ended::Failed(
-            tr("BigSound heard too little of your voice. Read the text aloud, close to the microphone, and try again."),
+            tr(
+                "BigSound heard too little of your voice. Read the text aloud, close to the microphone, and try again.",
+            ),
             None,
         ),
         Some(Step::Failed {
@@ -114,10 +116,10 @@ thread_local! {
 /// A reading of the sound arriving at `node`, which the open recording's
 /// meter shows when it records that microphone.
 pub(crate) fn level(node: GlobalId, peak: f32) {
-    if let Some(recording) = OPEN.with_borrow(Weak::upgrade) {
-        if recording.microphone.0 == node {
-            recording.meter.take(peak);
-        }
+    if let Some(recording) = OPEN.with_borrow(Weak::upgrade)
+        && recording.microphone.0 == node
+    {
+        recording.meter.take(peak);
     }
 }
 
@@ -339,7 +341,7 @@ impl Recording {
                 return self.finished(&Ended::Failed(
                     tr("Something went wrong while recording your voice."),
                     Some(cause),
-                ))
+                ));
             }
         };
         self.cancelling.set(false);

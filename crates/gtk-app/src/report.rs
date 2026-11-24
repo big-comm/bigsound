@@ -9,7 +9,7 @@ use crate::audio::Audio;
 use crate::client::Client;
 use crate::tr;
 use big_gtk_kit::dialog::Dialog;
-use bigsound_core::redact::{redact, Identity};
+use bigsound_core::redact::{Identity, redact};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -26,7 +26,7 @@ mod stutter;
 mod trouble;
 
 pub use doctor::Fix;
-use doctor::{doctor_outcome, microphone_facts, point, start_doctor, Check, Outcome};
+use doctor::{Check, Outcome, doctor_outcome, microphone_facts, point, start_doctor};
 pub use trouble::open as open_trouble;
 
 /// What the dialog shows while the doctor runs.

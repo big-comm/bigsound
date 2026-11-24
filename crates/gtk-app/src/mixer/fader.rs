@@ -1,7 +1,7 @@
 //! One volume of a strip: the scale with the sound arriving drawn in it,
 //! and the typed percentage.
 use super::level::Band;
-use super::{decibels, held, muted_text, percent_text, volume_number, MAX};
+use super::{MAX, decibels, held, muted_text, percent_text, volume_number};
 use crate::tr;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};

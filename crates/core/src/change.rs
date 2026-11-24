@@ -6,22 +6,22 @@
 //! caller runs it inside [`crate::state_files::write`] and publishes the
 //! mirror it leaves (see [`crate::metadata::mirror_writes`]).
 
-use crate::adjustments::{valid_output_name, Output, SYNC_MS, TOGETHER_LIMIT};
-use crate::controls::{control_value, depth_controls, with_defaults, AZIMUTH, DEPTH, ELEVATION};
+use crate::adjustments::{Output, SYNC_MS, TOGETHER_LIMIT, valid_output_name};
+use crate::controls::{AZIMUTH, DEPTH, ELEVATION, control_value, depth_controls, with_defaults};
 use crate::correction::{Corrections, Headphone};
 use crate::head_model::{HeadModel, Hrtf};
-use crate::metadata::{choice_entry, entry_key, Entries, Listening};
+use crate::metadata::{Entries, Listening, choice_entry, entry_key};
 use crate::presets::{
-    after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file, unique_name,
-    PRESETS_LIMIT,
+    PRESETS_LIMIT, after_deleting, check_preset_name, new_preset_path, parse_preset, preset_file,
+    unique_name,
 };
 use crate::profiles::{
-    adjustment, corrected_base, original_profile, playing, Profile, ORIGINAL, PROFILE_VERSION,
+    ORIGINAL, PROFILE_VERSION, Profile, adjustment, corrected_base, original_profile, playing,
 };
 use crate::state_files::{
-    read_bounded, user_profiles_dir, valid_voice_program, Files, VOICE_PROGRAMS_LIMIT,
+    Files, VOICE_PROGRAMS_LIMIT, read_bounded, user_profiles_dir, valid_voice_program,
 };
-use crate::{heads, Error};
+use crate::{Error, heads};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 

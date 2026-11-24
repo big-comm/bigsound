@@ -10,7 +10,7 @@ use crate::desktop_app;
 use crate::home::{empty_card, scrolled_column, text};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph};
-use card::{has_microphone, Card};
+use card::{Card, has_microphone};
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -177,10 +177,10 @@ impl Cards {
         });
         let weak = Rc::downgrade(&cards);
         cards.mono.connect_active_notify(move |row| {
-            if let Some(cards) = weak.upgrade() {
-                if !cards.updating.get() {
-                    cards.write_setting(MONO, row.is_active());
-                }
+            if let Some(cards) = weak.upgrade()
+                && !cards.updating.get()
+            {
+                cards.write_setting(MONO, row.is_active());
             }
         });
         cards.show(audio.graph().as_ref());
@@ -240,7 +240,9 @@ impl Cards {
         let (title, about) = if heard {
             (
                 tr("No sound device"),
-                tr("The computer found no sound card, speaker or headphones. Connect speakers, headphones or Bluetooth headphones."),
+                tr(
+                    "The computer found no sound card, speaker or headphones. Connect speakers, headphones or Bluetooth headphones.",
+                ),
             )
         } else {
             (

@@ -1,12 +1,12 @@
 //! Configurações avançadas and its Equalizador page: every control of the chain
 //! a person tunes, in the order the sound passes through them.
 use crate::angle::Angle;
-use crate::client::{send, Client, Command};
-use crate::controls::{self, slider_row, switch_row, Controls, Slider, Spec, Unit};
+use crate::client::{Client, Command, send};
+use crate::controls::{self, Controls, Slider, Spec, Unit, slider_row, switch_row};
 use crate::head_models::HeadModels;
 use crate::presets::Presets;
 use crate::{icon_tile, n, targets, tr};
-use big_bass::control::{hrtf, Control};
+use big_bass::control::{Control, hrtf};
 use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
@@ -230,7 +230,9 @@ fn amount_row(controls: &Controls) -> (adw::PreferencesRow, gtk::Scale) {
     let spec = Spec::new(
         "bighrtf:amount",
         n("Amount"),
-        n("How far the sound moves out of your head: the direct sound mixed with the virtual speakers"),
+        n(
+            "How far the sound moves out of your head: the direct sound mixed with the virtual speakers",
+        ),
         hrtf::AMOUNT.min * 100.0,
         hrtf::AMOUNT.max * 100.0,
         1.0,
@@ -270,14 +272,18 @@ fn head_and_angles(
                 &[15.0, hrtf::NATURAL_AZIMUTH, hrtf::INTENSE_AZIMUTH, 90.0],
             ),
             &tr("Speaker angle"),
-            &tr("How far to each side of the front the virtual speakers stand: wider opens the stage. Changing it pauses the sound for a moment."),
+            &tr(
+                "How far to each side of the front the virtual speakers stand: wider opens the stage. Changing it pauses the sound for a moment.",
+            ),
             client,
             updating,
         ),
         Angle::new(
             ("bighrtf:elevation", &hrtf::ELEVATIONS, &hrtf::ELEVATIONS),
             &tr("Speaker height"),
-            &tr("How far above or below your ears the virtual speakers stand. Changing it pauses the sound for a moment."),
+            &tr(
+                "How far above or below your ears the virtual speakers stand. Changing it pauses the sound for a moment.",
+            ),
             client,
             updating,
         ),

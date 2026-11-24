@@ -17,8 +17,8 @@
 //! `Channel` or `Include` line, for instance, would change what the filters
 //! below it mean.
 
-use crate::correction::{within, Filter, FilterKind, Headphone, FILTERS_LIMIT, NAME_LIMIT};
 use crate::Error;
+use crate::correction::{FILTERS_LIMIT, Filter, FilterKind, Headphone, NAME_LIMIT, within};
 use big_eq::correction::{FREQ_HZ, GAIN_DB, PREAMP_DB, Q};
 use std::path::Path;
 
@@ -208,7 +208,7 @@ fn read_filter(rest: &str) -> Result<Option<Filter>, String> {
             return Err(format!(
                 "filter kind '{}' is not supported; BigSound plays PK, LSC and HSC",
                 printable_word(kind_word)
-            ))
+            ));
         }
     };
     let (mut freq, mut gain, mut q) = (None, None, None);
@@ -222,7 +222,7 @@ fn read_filter(rest: &str) -> Result<Option<Filter>, String> {
                 return Err(format!(
                     "'{}' is not supported in a filter; BigSound reads Fc, Gain and Q",
                     printable_word(key)
-                ))
+                ));
             }
         };
         if slot.is_some() {

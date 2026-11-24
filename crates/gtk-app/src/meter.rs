@@ -8,7 +8,7 @@
 //! readings arrive while the owner meters the node, the tick falls as they
 //! come, and once it rests on the level a silent reading changes nothing.
 use crate::tr;
-use bigsound_audio::{peak_dbfs, CLIP_LEVEL};
+use bigsound_audio::{CLIP_LEVEL, peak_dbfs};
 use gtk::glib;
 use gtk::gsk;
 use gtk::prelude::*;

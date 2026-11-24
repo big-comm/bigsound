@@ -31,7 +31,7 @@
 //! says to raise it with care, at any value. Compare hard-panned material
 //! before increasing width.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 
 /// [`SpaceParams::width`].

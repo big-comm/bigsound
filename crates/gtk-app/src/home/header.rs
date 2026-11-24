@@ -1,5 +1,5 @@
 //! Início's sentence while something is wrong with the sound.
-use super::{set_class, text, Repair, Situation};
+use super::{Repair, Situation, set_class, text};
 use crate::tr;
 use gtk::prelude::*;
 use libadwaita as adw;

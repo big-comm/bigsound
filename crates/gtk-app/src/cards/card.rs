@@ -3,13 +3,13 @@
 //! the mode costs, the warning of a mode that cannot be used now, the way
 //! to a screen's formats in Saídas de som, and under a separator a
 //! Bluetooth card's codec and the switch of its microphone.
-use super::{Cards, BLUETOOTH_MICROPHONE};
-use crate::choices::{dropdown, name_dropdown, replace_strings, Choice};
+use super::{BLUETOOTH_MICROPHONE, Cards};
+use crate::choices::{Choice, dropdown, name_dropdown, replace_strings};
 use crate::devices::silent::best_profile;
 use crate::home::{advice, feature_line, text};
 use crate::naming::{
-    card_naming, codec_hidden, codec_use, over_a_screen, phantom_profile, plays_and_records,
-    profile_naming, profile_rank, show_icon, Naming,
+    Naming, card_naming, codec_hidden, codec_use, over_a_screen, phantom_profile,
+    plays_and_records, profile_naming, profile_rank, show_icon,
 };
 use crate::tr;
 use bigsound_audio::{AudioCommand, Device, GlobalId, Graph, NodeKind, Profile};
@@ -138,11 +138,15 @@ fn codec_line(codec: &gtk::DropDown) -> gtk::Box {
 /// What to check when the mode in use of `card` cannot be used now.
 fn unavailable_advice(graph: &Graph, card: &Device) -> String {
     if over_a_screen(graph, card.id) {
-        tr("This mode is not available now. Turn on the TV or the receiver and check the HDMI cable.")
+        tr(
+            "This mode is not available now. Turn on the TV or the receiver and check the HDMI cable.",
+        )
     } else if card.bus.as_deref() == Some("bluetooth") {
         tr("This mode is not available now. Connect the headphones again, or choose another mode.")
     } else {
-        tr("This mode is not available now. Check that the cable is plugged in, or choose another mode.")
+        tr(
+            "This mode is not available now. Check that the cable is plugged in, or choose another mode.",
+        )
     }
 }
 
@@ -480,7 +484,9 @@ impl Card {
             big_gtk_kit::switch::set_active(&self.microphone, on);
         }
         let note = if headsets > 1 {
-            tr("When a program asks for it, on every Bluetooth headset. Music loses quality while it records")
+            tr(
+                "When a program asks for it, on every Bluetooth headset. Music loses quality while it records",
+            )
         } else {
             tr("When a program asks for it. Music loses quality while it records")
         };

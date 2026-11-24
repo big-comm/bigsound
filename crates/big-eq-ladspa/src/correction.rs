@@ -3,7 +3,7 @@
 //! one instance per channel, `correction_l` and `correction_r`.
 
 use big_eq::correction::{
-    Band, CorrectionProcessor, Kind, BANDS, BAND_PORTS, FREQ_HZ, GAIN_DB, KIND, PREAMP_DB,
+    BAND_PORTS, BANDS, Band, CorrectionProcessor, FREQ_HZ, GAIN_DB, KIND, Kind, PREAMP_DB,
     PREAMP_PORT, Q,
 };
 use ladspa_wrapper::{Descriptor, Plugin, Port, PortTable, Ports};

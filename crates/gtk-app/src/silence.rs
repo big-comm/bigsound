@@ -4,7 +4,7 @@
 //! being heard but what lies past the computer: the TV, the speaker or the
 //! headphones themselves.
 use crate::audio::Audio;
-use crate::devices::{self, silent_cards, Cause};
+use crate::devices::{self, Cause, silent_cards};
 use crate::naming::{card_naming, naming};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};

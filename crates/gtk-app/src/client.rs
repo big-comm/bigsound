@@ -28,10 +28,10 @@ use bigsound_core::microphone_chains::{self, Owner};
 use bigsound_core::microphone_leveling;
 use bigsound_core::presets::{read_preset_file, write_preset_file};
 use bigsound_core::profiles::load_profiles;
-use bigsound_core::sound::{read_runtime, sink_in_use, Sound};
+use bigsound_core::sound::{Sound, read_runtime, sink_in_use};
 use bigsound_core::state::{Reading, State};
 use bigsound_core::state_files::Files;
-use bigsound_core::{faults, Error};
+use bigsound_core::{Error, faults};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use libadwaita as adw;
@@ -820,10 +820,10 @@ impl Client {
         for (name, value) in dragged {
             self.send(&window, Command::Set(name, value));
         }
-        if !self.previewing.get() {
-            if let Some((owner, sets)) = self.chain_dragged.take() {
-                self.send(&window, Command::Chain(owner, sets));
-            }
+        if !self.previewing.get()
+            && let Some((owner, sets)) = self.chain_dragged.take()
+        {
+            self.send(&window, Command::Chain(owner, sets));
         }
         if self.settled_now() && self.ui().closing.get() {
             window.set_cursor_from_name(None);

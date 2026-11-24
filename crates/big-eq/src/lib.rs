@@ -13,7 +13,7 @@
 
 pub mod correction;
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 use big_bass::smooth::SteppedRamp;
 

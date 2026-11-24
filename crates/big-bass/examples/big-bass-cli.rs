@@ -7,7 +7,7 @@
 //! cargo run --release -p big-bass --example big-bass-cli -- -i in.wav -o out.wav
 //! ```
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use clap::Parser;
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};

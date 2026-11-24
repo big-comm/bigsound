@@ -44,7 +44,17 @@ fn row(line: &str) -> Option<Row<'_>> {
         let end = rest.find(' ')?;
         (*column, rest) = rest.split_at(end);
     }
-    let [_state, _id, quantum, rate, _wait, _busy, wait_over_quantum, _, errors] = columns;
+    let [
+        _state,
+        _id,
+        quantum,
+        rate,
+        _wait,
+        _busy,
+        wait_over_quantum,
+        _,
+        errors,
+    ] = columns;
     // One space, FORMAT in 16 columns, one space, then the follower's mark.
     let format = rest.get(1..17)?.trim();
     let name = rest.get(18..)?;
@@ -104,10 +114,10 @@ pub fn measure(output: &str, name: &str) -> Option<Measurement> {
                 found = measured(found, &row, &row);
             }
             driver = Some(row);
-        } else if row.name == name {
-            if let Some(driver) = &driver {
-                found = measured(found, &row, driver);
-            }
+        } else if row.name == name
+            && let Some(driver) = &driver
+        {
+            found = measured(found, &row, driver);
         }
     }
     found

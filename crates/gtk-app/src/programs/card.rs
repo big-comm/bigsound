@@ -3,7 +3,7 @@
 //! arrow that opens what its owner puts under them, the volume of each side
 //! last. A program's card and "Notificações do computador" are built on it.
 use super::sides::Sides;
-use crate::meter::{Meter, Size, FLOOR_DB};
+use crate::meter::{FLOOR_DB, Meter, Size};
 use crate::tr;
 use crate::volume_line::VolumeLine;
 use bigsound_audio::peak_dbfs;

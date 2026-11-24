@@ -16,7 +16,7 @@ pub(crate) mod voice_print;
 mod voice_sound;
 
 use crate::audio::Audio;
-use crate::client::{drag_chain, send, Client, Command};
+use crate::client::{Client, Command, drag_chain, send};
 use crate::naming::naming;
 use crate::processing::{way_list, way_row};
 use crate::report::Fix;
@@ -24,7 +24,7 @@ use crate::tr;
 use bigsound_audio::{GlobalId, Graph, SPECTRUM_BANDS};
 use bigsound_core::metadata::{Capturing, Hosted};
 use bigsound_core::microphone_chains::{
-    ChainView, Owner, SharedView, DENOISER, MODEL, SWITCH, VOXLOCK,
+    ChainView, DENOISER, MODEL, Owner, SWITCH, SharedView, VOXLOCK,
 };
 use bigsound_core::state::State;
 use card::MicrophoneCard;
@@ -215,7 +215,9 @@ impl Speak {
             "speak-more",
             None,
             &tr("More options"),
-            &tr("When to remove the echo, silence when I'm not speaking, even out loud and quiet speech, and each microphone"),
+            &tr(
+                "When to remove the echo, silence when I'm not speaking, even out loud and quiet speech, and each microphone",
+            ),
         );
         let banner = crate::processing::fault_banner();
         banner.set_button_label(Some(&Fix::TryAgain.label()));

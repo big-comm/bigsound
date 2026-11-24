@@ -267,7 +267,9 @@ impl Notice {
                 self.fix.reset_property(gtk::AccessibleProperty::Label);
             }
             let what = if silent.cause == Cause::CallQuality {
-                tr("Puts {card} on {profile}, without the microphone. Change it back in Devices at any time.")
+                tr(
+                    "Puts {card} on {profile}, without the microphone. Change it back in Devices at any time.",
+                )
             } else {
                 tr("Puts {card} on {profile}. Change it back in Devices at any time.")
             };
@@ -387,10 +389,10 @@ impl Notices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bigsound_audio::Device;
     use Availability::{No, Unknown, Yes};
     use Cause::{CallQuality, MicrophoneOff, Off, OtherDirection, Unplugged};
     use NodeKind::{Sink, Source};
+    use bigsound_audio::Device;
 
     /// A card's profiles: (index, name, sinks, sources, priority, available),
     /// as `pactl list cards` shows them.

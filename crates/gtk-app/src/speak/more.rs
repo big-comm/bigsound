@@ -3,15 +3,15 @@
 //! every microphone shares (when to remove the echo, Silenciar quando não
 //! falo with its voice detection, the DFN3 tunings set on the command
 //! line, the filters' master switch), and the way to Microfones.
-use super::{echo_off, switch_word, MicrophoneChain, Writer};
+use super::{MicrophoneChain, Writer, echo_off, switch_word};
 use crate::choices::choices_factory;
-use crate::controls::{slider_row, switch_row, Slider, Spec, Unit};
+use crate::controls::{Slider, Spec, Unit, slider_row, switch_row};
 use crate::devices::chain::amount_row;
 use crate::processing::way_row;
 use crate::{n, tr};
 use bigsound_core::microphone_chains::{
-    SharedView, COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DFN3_RECOMMENDED,
-    ECHO, ECHO_MODES, SWITCH, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
+    COMPRESSOR, COMPRESSOR_INTENSITY, DEESSER, DEESSER_INTENSITY, DFN3_RECOMMENDED, ECHO,
+    ECHO_MODES, SWITCH, SharedView, VOICE_GATE, VOICE_SENSITIVITY, VOICE_SENSITIVITY_MAX,
 };
 use bigsound_core::state::State;
 use gtk::prelude::*;

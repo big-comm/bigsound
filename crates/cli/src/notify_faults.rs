@@ -30,7 +30,7 @@ use bigsound_core::sound::Sound;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 use zbus::zvariant::Variant;
 
@@ -166,10 +166,10 @@ fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) {
         return;
     }
     let id = shown.swap(0, Ordering::AcqRel);
-    if id != 0 {
-        if let Err(e) = zbus::block_on(close(conn, id)) {
-            eprintln!("bigsound: withdrawing the failure notification: {e}");
-        }
+    if id != 0
+        && let Err(e) = zbus::block_on(close(conn, id))
+    {
+        eprintln!("bigsound: withdrawing the failure notification: {e}");
     }
 }
 

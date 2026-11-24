@@ -5,8 +5,8 @@
 //! `configs/wireplumber/80-bigsound.conf.in`. The C-ABI scaffolding lives
 //! in `ladspa-wrapper`.
 
-use big_space::{SpaceParams, SpaceProcessor, BASS_KEEP_HZ, MIX, WIDTH};
-use ladspa_wrapper::{c_ulong, c_void, Descriptor, Plugin, Port, PortTable, Ports};
+use big_space::{BASS_KEEP_HZ, MIX, SpaceParams, SpaceProcessor, WIDTH};
+use ladspa_wrapper::{Descriptor, Plugin, Port, PortTable, Ports, c_ulong, c_void};
 
 const PORT_WIDTH: usize = 0;
 const PORT_BASS_KEEP: usize = 1;
@@ -93,7 +93,7 @@ impl Plugin<PORT_COUNT> for Instance {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const c_void {
     // SAFETY: every descriptor listed is a static of this crate.
     unsafe { ladspa_wrapper::descriptor_or_null(index, &[&DESCRIPTOR]) }

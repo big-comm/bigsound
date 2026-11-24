@@ -9,7 +9,7 @@
 //! clean octave whose level follows the band level. A high-pass at
 //! `target_freq` removes the slow envelope term before the mix.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 
 /// [`ClarityParams::target_freq`] in Hz.
@@ -18,8 +18,8 @@ pub const TARGET_FREQ: Control = Control::new(1500.0, 8000.0, 4000.0);
 pub const DRIVE: Control = Control::new(0.0, 1.0, 0.3);
 /// [`ClarityParams::mix`].
 pub const MIX: Control = Control::new(0.0, 1.0, 0.2);
-use big_bass::smooth::{Smoothed, SmoothedFreq};
 use big_bass::PeakHold;
+use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 /// The band is low-passed at a quarter of the sample rate, capped here.
 const BAND_LP_MAX_HZ: f32 = 12000.0;

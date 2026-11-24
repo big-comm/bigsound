@@ -21,11 +21,7 @@ pub const DENORMAL_FLOOR: f32 = 1.0e-20;
 
 #[inline]
 pub fn flush_denormal(x: f32) -> f32 {
-    if x.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        x
-    }
+    if x.abs() < DENORMAL_FLOOR { 0.0 } else { x }
 }
 
 /// Every module clamps its input samples to ±`INPUT_LIMIT` and takes NaN/Inf

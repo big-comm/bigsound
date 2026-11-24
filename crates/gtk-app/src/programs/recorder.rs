@@ -3,11 +3,11 @@
 //! Alto-falantes"), the red dot with "Gravando", the level of what it
 //! reads, "Gravar de" with the menu of where else it can record from, and
 //! the volume of the recording with mute.
-use super::card::{card_box, level_meter, LEAD_SIZE};
+use super::card::{LEAD_SIZE, card_box, level_meter};
 use super::route::{self, RouteMenu, Section};
 use super::sides::Sides;
 use super::titles::program_icons;
-use super::{send_audio, Programs};
+use super::{Programs, send_audio};
 use crate::home::text;
 use crate::meter::Meter;
 use crate::mpris::Player;

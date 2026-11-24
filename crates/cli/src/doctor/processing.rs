@@ -2,8 +2,8 @@
 //! runs BigSound's configuration, the graph of the device in use and the
 //! plugins that failed.
 
-use super::mismatches::{mismatches, Judgment};
-use super::{printable, Report};
+use super::mismatches::{Judgment, mismatches};
+use super::{Report, printable};
 use bigsound_core::state::State;
 use bigsound_core::voice::Readiness;
 use serde_json::json;

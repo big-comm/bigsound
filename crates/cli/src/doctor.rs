@@ -587,9 +587,11 @@ mod tests {
         assert!(without.iter().all(|pair| pair.0 != OPTIONAL_PLUGIN));
         assert!(found.contains(&("__BIG_LOUD_SO_PATH__".into(), "big_loud".into())));
         assert!(found.contains(&("__BIG_EQ_SO_PATH__".into(), "big_correction".into())));
-        assert!(found
-            .iter()
-            .all(|pair| pair.1.starts_with("big_") || noise_filters.contains(pair)));
+        assert!(
+            found
+                .iter()
+                .all(|pair| pair.1.starts_with("big_") || noise_filters.contains(pair))
+        );
     }
 
     /// Lines in the shape of `/proc/<pid>/maps` (proc(5)): the path is the

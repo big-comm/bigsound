@@ -2,7 +2,7 @@
 //! model chosen, the one its filters run and the delay they add, read
 //! through the engine as its own `status` and `latency` commands read them.
 
-use super::{printable, Report};
+use super::{Report, printable};
 use biglinux_microphone::config::{AppSettings, NoiseModel};
 use biglinux_microphone::services::{latency, microphone, reconcile};
 use serde_json::json;

@@ -9,10 +9,10 @@
 //! Reiss, "Digital Dynamic Range Compressor Design: A Tutorial and
 //! Analysis" (JAES 2012), fed by the peak level of the band.
 
-use big_bass::biquad::{finite_clamp, Biquad, BiquadCoeffs, INPUT_LIMIT};
+use big_bass::PeakHold;
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 use big_bass::smooth::one_pole_coef;
-use big_bass::PeakHold;
 
 /// The level in dBFS of the band above which it is compressed.
 pub const THRESHOLD_DB: Control = Control::new(-60.0, 0.0, -30.0);

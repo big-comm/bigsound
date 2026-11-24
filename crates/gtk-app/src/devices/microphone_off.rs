@@ -3,7 +3,7 @@
 //! Gravar de, under the inputs, with the button that turns it on. Turning
 //! it on puts the headphones in their conversation profile.
 use super::device::send;
-use super::silent::{cause_text, silent_cards, Cause};
+use super::silent::{Cause, cause_text, silent_cards};
 use crate::audio::Audio;
 use crate::naming::show_icon;
 use crate::tr;

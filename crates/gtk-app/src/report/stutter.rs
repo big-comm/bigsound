@@ -4,7 +4,7 @@
 //! use may help, offers the two corrections to try. Closing the dialog
 //! stops a watch still running.
 
-use super::{finding_row, rules, Verdict};
+use super::{Verdict, finding_row, rules};
 use crate::audio::Audio;
 use crate::client::Client;
 use crate::tr;

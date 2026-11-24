@@ -12,7 +12,7 @@
 //! to a length, and reach `journalctl` and `systemctl` never: both run with
 //! a fixed argv.
 
-use crate::redact::{redact, Identity, Markers};
+use crate::redact::{Identity, Markers, redact};
 use crate::state::printable;
 use crate::tool::{self, ToolError};
 use std::time::Duration;

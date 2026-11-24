@@ -1,6 +1,6 @@
 //! Stereo lookahead true-peak limiter, the output stage of BigLoud.
 
-use big_bass::smooth::{one_pole_coef, Smoothed};
+use big_bass::smooth::{Smoothed, one_pole_coef};
 
 /// How long the limiter stays on after it is turned off: the controls of
 /// the same update, here and in the modules before it, ramp with a 20 ms

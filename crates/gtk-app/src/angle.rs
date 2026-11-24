@@ -6,7 +6,7 @@
 //! shows it loading while BigSound takes the new angle. An angle typed in
 //! its number goes to the nearest stop.
 use crate::client::{Client, Command};
-use crate::controls::{number, number_label, slider_row, typed_number, Unit};
+use crate::controls::{Unit, number, number_label, slider_row, typed_number};
 use crate::{mixer, tr};
 use big_bass::control::hrtf;
 use bigsound_core::state::State;

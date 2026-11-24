@@ -1,14 +1,14 @@
 //! User presets: the profiles the person saves, renames, imports and
 //! deletes, their names and files, and the preset file format.
+use crate::Error;
 use crate::controls::PARAMS;
 use crate::head_model::HeadModel;
 use crate::heads;
 use crate::profiles::{
-    migrate_saved_profile, sanitise_profile, Profile, Target, DIRECTORY_LIMIT, PROFILE_FILE_LIMIT,
-    PROFILE_VERSION,
+    DIRECTORY_LIMIT, PROFILE_FILE_LIMIT, PROFILE_VERSION, Profile, Target, migrate_saved_profile,
+    sanitise_profile,
 };
 use crate::state_files::read_bounded;
-use crate::Error;
 use std::collections::HashMap;
 use std::path::PathBuf;
 

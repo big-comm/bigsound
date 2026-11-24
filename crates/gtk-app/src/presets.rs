@@ -278,10 +278,10 @@ impl Presets {
         });
         let field_entry = entry.downgrade();
         alert.choose(move |response| {
-            if response == "accept" {
-                if let Some(entry) = field_entry.upgrade() {
-                    done(entry.text().trim().to_string());
-                }
+            if response == "accept"
+                && let Some(entry) = field_entry.upgrade()
+            {
+                done(entry.text().trim().to_string());
             }
         });
         // A dialog asked again takes no focus by itself.

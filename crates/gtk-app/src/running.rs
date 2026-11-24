@@ -135,7 +135,9 @@ pub fn modules_failure(modules: &[String]) -> String {
             );
         }
         Some(Part::MicrophoneLimiter) => {
-            return tr("The microphone's clipping protection stopped working: the microphone records without protection.");
+            return tr(
+                "The microphone's clipping protection stopped working: the microphone records without protection.",
+            );
         }
         Some(Part::EchoCanceller) => {
             return tr("Echo removal stopped working: the microphone records with its echo.");
@@ -151,9 +153,9 @@ pub fn modules_failure(modules: &[String]) -> String {
         "bigbass" => {
             tr("Bass stopped working on a device: its sound plays without the recreated bass.")
         }
-        "bigclarity" => tr(
-            "Clarity stopped working on a device: its sound plays without the added brightness.",
-        ),
+        "bigclarity" => {
+            tr("Clarity stopped working on a device: its sound plays without the added brightness.")
+        }
         "bigspace" => {
             tr("Stereo width stopped working on a device: its sound plays without widening.")
         }
@@ -339,8 +341,10 @@ mod tests {
             "Noise filter stopped working, so the microphone records without its filters \
              until you try again."
         );
-        assert!(microphone_fault("biglinux_lookahead_limiter_mono")
-            .starts_with("Microphone's clipping protection "));
+        assert!(
+            microphone_fault("biglinux_lookahead_limiter_mono")
+                .starts_with("Microphone's clipping protection ")
+        );
     }
 
     #[test]

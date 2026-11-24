@@ -6,7 +6,7 @@
 //! it, and `scripts/stress-under-load.py` runs it under CPU load.
 
 use big_bass::biquad::INPUT_LIMIT;
-use bigsound_qa::{bundled_profiles, limiter_on, stimulus, Chain};
+use bigsound_qa::{Chain, bundled_profiles, limiter_on, stimulus};
 use std::time::Instant;
 
 fn main() {

@@ -67,12 +67,16 @@ pub(super) async fn change(
 ) -> Option<bool> {
     let (body, accept) = if wanted {
         (
-            tr("BigSound writes a rule for {device} in the sound service's settings, then restarts the sound service to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report."),
+            tr(
+                "BigSound writes a rule for {device} in the sound service's settings, then restarts the sound service to use it. The sound stops for a moment: finish calls and recordings first. You can remove the rule here or from the support report.",
+            ),
             tr("Write and restart"),
         )
     } else {
         (
-            tr("BigSound removes its rule for {device} from the sound service's settings, then restarts the sound service. The sound stops for a moment: finish calls and recordings first."),
+            tr(
+                "BigSound removes its rule for {device} from the sound service's settings, then restarts the sound service. The sound stops for a moment: finish calls and recordings first.",
+            ),
             tr("Remove and restart"),
         )
     };
@@ -167,7 +171,9 @@ impl RuleOffer {
             let said = if was {
                 tr("The rule is removed, and the sound service restarted.")
             } else {
-                tr("The rule is written, and the sound service restarted. Measure again to compare.")
+                tr(
+                    "The rule is written, and the sound service restarted. Measure again to compare.",
+                )
             };
             crate::announce(&button, &said);
         }
