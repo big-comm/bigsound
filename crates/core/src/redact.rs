@@ -254,6 +254,14 @@ fn replace_addresses(text: &str) -> String {
     replaced
 }
 
+/// Whether `a` and `b` are one letter in any case. The first character of
+/// each case mapping decides, so `İ`, `I` and `i` are one letter, as are
+/// `ı` and `I`.
+fn same_letter(a: char, b: char) -> bool {
+    a.to_lowercase().next() == b.to_lowercase().next()
+        || a.to_uppercase().next() == b.to_uppercase().next()
+}
+
 /// `word` at `at` as a whole word: `inside` says which characters would
 /// make it part of a longer one.
 fn word_len(
@@ -262,15 +270,22 @@ fn word_len(
     (word, ignore_case): (&str, bool),
     inside: fn(char) -> bool,
 ) -> Option<usize> {
-    let found = text.get(at..)?.get(..word.len())?;
-    let same = if ignore_case {
-        found.to_lowercase() == word.to_lowercase()
+    let rest = text.get(at..)?;
+    let len = if ignore_case {
+        // A letter's cases can differ in length, as `İ` and `i` do.
+        let mut found = rest.chars();
+        let mut len = 0;
+        for expected in word.chars() {
+            let character = found.next().filter(|c| same_letter(*c, expected))?;
+            len += character.len_utf8();
+        }
+        len
     } else {
-        found == word
+        rest.starts_with(word).then_some(word.len())?
     };
-    let whole = !before(text, at).is_some_and(inside)
-        && !at_position(text, at + word.len()).is_some_and(inside);
-    (same && whole).then_some(word.len())
+    let whole =
+        !before(text, at).is_some_and(inside) && !at_position(text, at + len).is_some_and(inside);
+    whole.then_some(len)
 }
 
 /// The value at `at` of a field named for a serial number, as
@@ -554,6 +569,14 @@ pub(crate) mod tests {
         assert_eq!(
             redact("JOSÉ, josé and Maria", &accented, &markers()),
             "[user], [user] and [user]"
+        );
+        let turkish = Identity {
+            real_name: real_name_words("İrem Işıl"),
+            ..identity()
+        };
+        assert_eq!(
+            redact("IREM, irem, İrem; IŞIL, ışıl", &turkish, &markers()),
+            "[user], [user], [user]; [user], [user]"
         );
     }
 
