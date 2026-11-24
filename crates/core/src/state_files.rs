@@ -536,19 +536,28 @@ pub(crate) fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io
     read_bounded(file, limit)
 }
 
-/// Open the file at `path` to read it, following links, without waiting on
-/// a FIFO or taking a terminal as the controlling one; [`read_bounded`]
-/// then refuses anything but a regular file.
+/// Open the file at `path` to read it, following links. Only a regular
+/// file is opened: anything else (a FIFO, a device, whose opening can wait
+/// or act on it) comes back as a descriptor that names it without opening
+/// it (`O_PATH`), which [`read_bounded`] refuses and nothing can read.
 ///
 /// # Errors
 ///
-/// When opening fails.
+/// When the path cannot be resolved or the file cannot be opened.
 pub fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
+    let named = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH)
+        .open(path)?;
+    if !named.metadata()?.is_file() {
+        return Ok(named);
+    }
+    // The same file, whatever has taken its name since.
     std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
-        .open(path)
+        .open(format!("/proc/self/fd/{}", named.as_raw_fd()))
 }
 
 /// The contents of `file`, which every caller opens with its own flags:
@@ -655,6 +664,39 @@ mod tests {
             0o600
         );
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A FIFO, a device or a directory is refused without being opened: a
+    /// writer finds no reader on the FIFO (ENXIO, fifo(7)).
+    #[test]
+    fn open_leaves_other_than_regular_closed() {
+        use std::os::unix::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("bigsound-open-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let fifo = dir.join("fifo.json");
+        let made = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: `made` is a NUL-terminated path that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(made.as_ptr(), 0o600) }, 0);
+        let held = open_nonblocking(&fifo).unwrap();
+        let writer = std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&fifo);
+        assert_eq!(
+            writer.map(drop).map_err(|e| e.raw_os_error()),
+            Err(Some(libc::ENXIO))
+        );
+        for path in [fifo.as_path(), Path::new("/dev/null"), &dir] {
+            let refused = open_nonblocking(path).and_then(|file| read_bounded(file, 16));
+            assert_eq!(
+                refused.map_err(|e| e.kind()),
+                Err(std::io::ErrorKind::InvalidInput),
+                "{}",
+                path.display()
+            );
+        }
+        drop(held);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

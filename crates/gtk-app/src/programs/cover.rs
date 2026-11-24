@@ -76,24 +76,18 @@ fn local_path(url: &str) -> Result<PathBuf, Refusal> {
 }
 
 /// Open the cover at `path` and its modification time, when it is a
-/// regular file no larger than [`COVER_BYTES_LIMIT`]. Its kind is looked at
-/// before it is opened, so a device is never opened, and again on the open
-/// file, which `O_NONBLOCK` keeps from waiting on a FIFO put in its place.
-/// Blocking I/O.
+/// regular file no larger than [`COVER_BYTES_LIMIT`]. Anything else, a
+/// device or a FIFO, is never opened (see
+/// [`bigsound_core::state_files::open_nonblocking`]). Blocking I/O.
 fn open_cover(path: &Path) -> Result<(File, SystemTime), Refusal> {
-    let regular = |metadata: &std::fs::Metadata| {
-        if !metadata.is_file() {
-            return Err(Refusal::NotRegular);
-        }
-        if metadata.len() > COVER_BYTES_LIMIT {
-            return Err(Refusal::TooLarge(metadata.len()));
-        }
-        Ok(())
-    };
-    regular(&std::fs::metadata(path).map_err(Refusal::Unreadable)?)?;
     let file = bigsound_core::state_files::open_nonblocking(path).map_err(Refusal::Unreadable)?;
     let metadata = file.metadata().map_err(Refusal::Unreadable)?;
-    regular(&metadata)?;
+    if !metadata.is_file() {
+        return Err(Refusal::NotRegular);
+    }
+    if metadata.len() > COVER_BYTES_LIMIT {
+        return Err(Refusal::TooLarge(metadata.len()));
+    }
     let modified = metadata.modified().map_err(Refusal::Unreadable)?;
     Ok((file, modified))
 }
