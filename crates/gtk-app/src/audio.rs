@@ -5,8 +5,6 @@
 //! reading reaches the pages without polling and nothing on the main loop
 //! waits for PipeWire.
 
-// allow-noisy-log: failures go to stderr, which the session sends to the journal.
-
 use bigsound_audio::{
     AudioCommand, AudioConnection, AudioEvent, GlobalId, Graph, Identity, Volume, SPECTRUM_BANDS,
     SPECTRUM_FLOOR_DB,

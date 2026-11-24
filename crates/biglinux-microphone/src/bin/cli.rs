@@ -45,8 +45,6 @@
 )]
 #![deny(clippy::not_unsafe_ptr_arg_deref)]
 
-// allow-noisy-log: what each command prints on stdout is its interface.
-
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -211,7 +209,6 @@ fn main() -> ExitCode {
     }
 }
 
-// shape: declares a view
 fn print_help() {
     println!(
         "biglinux-microphone-cli {version}

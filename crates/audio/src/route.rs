@@ -14,8 +14,6 @@
 //! graph. Reading one as the other puts
 //! a slider at 9% on a device playing at 45%.
 
-// allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
-
 use pipewire::spa;
 use spa::pod::{Object, Pod, Value, ValueArray};
 

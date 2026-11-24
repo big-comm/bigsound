@@ -214,7 +214,6 @@ impl Pages {
     }
 
     /// Ouvir and its subpages, and Falar and its.
-    // shape: declares a view
     fn navigations(&self) -> Navigations {
         let banner = Some(&self.processing.banner);
         let listen = navigation(vec![

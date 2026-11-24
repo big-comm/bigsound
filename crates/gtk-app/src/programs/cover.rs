@@ -10,8 +10,6 @@
 //! run in glycin's sandbox, at [`COVER_SIDE`]. Covers are kept by file and
 //! modification time while the page shows, and dropped when it hides.
 
-// allow-noisy-log: failures go to stderr, which the session sends to the journal.
-
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};

@@ -238,7 +238,6 @@ def measurement(gui, app):
     assert app_connections(gui, app) == 1, 'the watch closes with its finding'
     captures = [gui.shot('help-trouble-measured')]
     if accessible('Nada foi interrompido enquanto observávamos', 'label') is None:
-        # allow-noisy-log: a journey that did not run has to be said in the run's output.
         print('Rule journey not run: this watch did not end on a sleeping sound chip', flush=True)
         return captures, None
     try_it = [f'Experimentar: {KEEP_AWAKE}', f'Experimentar: {HEADROOM}']

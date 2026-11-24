@@ -180,7 +180,6 @@ impl<'a> Pass<'a> {
                 Ok(Event::Recovering(message)) => {
                     self.controller.interrupt();
                     self.clock.reset();
-                    // allow-noisy-log: why the meter restarted, at debug level only.
                     debug!("level: {message}");
                 }
                 Ok(Event::Fatal(message)) => return Err(format!("monitor failed: {message}")),

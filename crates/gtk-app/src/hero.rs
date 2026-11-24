@@ -223,7 +223,6 @@ pub struct Hero {
 }
 
 impl Hero {
-    // shape: maps fields
     pub fn new(audio: &Rc<Audio>, client: &Weak<Client>, program_name: &ProgramName) -> Rc<Self> {
         let weak_audio = Rc::downgrade(audio);
         let head = DeviceHead::new(NodeKind::Sink, None, (&weak_audio, client));

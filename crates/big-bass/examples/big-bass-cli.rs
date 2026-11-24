@@ -151,7 +151,6 @@ fn main() -> anyhow::Result<()> {
     }
     write_wav(&cli.output, spec, &samples)?;
 
-    // allow-noisy-log: the summary of what was written is the tool's result.
     println!(
         "wrote {} frames ({} ch @ {} Hz) → {}\n  target={:.0} Hz · drive={:.0}% · mix={:.0}% · cut_dry={} · bypass={}",
         samples.len() / channels,

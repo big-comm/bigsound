@@ -49,8 +49,6 @@
 //! - `tone`: the test tones that find which speaker is which, and whether
 //!   an output plays at all.
 
-// allow-noisy-log: the crate example prints what it reads.
-
 mod bluetooth_codec;
 mod classify;
 mod format;

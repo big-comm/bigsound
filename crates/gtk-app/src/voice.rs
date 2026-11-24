@@ -9,7 +9,6 @@
 //! while the window is open: it removes them when their streams end and
 //! when it closes. A window that does not close leaves its choices to
 //! `voice-cleanup.lua`, which drops each one as its stream ends.
-// allow-noisy-log: a removal nobody waits for fails on stderr, which the session keeps.
 use crate::audio::BIGSOUND;
 use crate::client::{coalesce, Failure};
 use crate::{show_error, tr};

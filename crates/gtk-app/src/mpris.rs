@@ -7,8 +7,6 @@
 //! subscriptions and the bus connection when the page hides. Nothing is
 //! asked at intervals.
 
-// allow-noisy-log: failures go to stderr, which the session sends to the journal.
-
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::RefCell;

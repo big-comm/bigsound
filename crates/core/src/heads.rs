@@ -24,8 +24,6 @@
 //! imported file is parsed; the bundled models need no parsing. This child
 //! is the one program bigsound-core starts.
 
-// allow-noisy-log: the builder reports its failure on stderr, which its parent passes on.
-
 use crate::head_model::Angle;
 use crate::{confine, hrir, sofa, Error};
 use serde::{Deserialize, Serialize};

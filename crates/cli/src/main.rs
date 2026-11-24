@@ -24,8 +24,6 @@
 //! `bigsound sync` is what `bigsound-sync.service` runs at each start of
 //! WirePlumber.
 
-// allow-noisy-log: printing is the interface of the command.
-
 mod doctor;
 mod notify_faults;
 mod voice;

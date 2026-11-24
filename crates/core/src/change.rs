@@ -6,8 +6,6 @@
 //! caller runs it inside [`crate::state_files::write`] and publishes the
 //! mirror it leaves (see [`crate::metadata::mirror_writes`]).
 
-// allow-noisy-log: a head model that cannot play is said on stderr.
-
 use crate::adjustments::{valid_output_name, Output, SYNC_MS, TOGETHER_LIMIT};
 use crate::controls::{control_value, depth_controls, with_defaults, AZIMUTH, DEPTH, ELEVATION};
 use crate::correction::{Corrections, Headphone};

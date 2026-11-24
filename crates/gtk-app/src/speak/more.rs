@@ -224,7 +224,6 @@ pub(super) struct More {
 }
 
 impl More {
-    // shape: declares a view
     pub(super) fn new(writer: &Rc<Writer>) -> Rc<Self> {
         let weak = Rc::downgrade(writer);
         let voice = adw::PreferencesGroup::builder().title(tr("Voice")).build();

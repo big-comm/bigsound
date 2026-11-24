@@ -174,7 +174,6 @@ fn route_menu(
 }
 
 impl Program {
-    // shape: declares a view
     pub(super) fn new(page: &Rc<Programs>) -> Rc<Self> {
         let node = Rc::new(Cell::new(0));
         let (audio, stream) = (page.audio.clone(), node.clone());

@@ -147,7 +147,6 @@ fn unavailable_advice(graph: &Graph, card: &Device) -> String {
 }
 
 impl Card {
-    // shape: declares a view
     pub(super) fn new(page: &Rc<Cards>) -> Rc<Self> {
         let (head, tile, title, model) = head();
         let profiles = gtk::StringList::new(&[]);

@@ -2,8 +2,6 @@
 //! Following what nodes, cards and metadata say about themselves: each bound
 //! proxy's events land in the graph being built.
 
-// allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
-
 use std::cell::Cell;
 use std::rc::Rc;
 

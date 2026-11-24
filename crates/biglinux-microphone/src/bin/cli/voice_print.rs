@@ -1,8 +1,6 @@
 //! `voice-print`: the voice VoxLock keeps, and whether VoxLock can be
 //! chosen on this computer.
 
-// allow-noisy-log: what each command prints on stdout is its interface.
-
 use std::io::Write;
 use std::process::ExitCode;
 

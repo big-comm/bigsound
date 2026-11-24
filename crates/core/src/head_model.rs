@@ -1,8 +1,6 @@
 //! The head model the HRTF stage plays: a bundled one or a SOFA file the
 //! person loaded (see `heads.rs`), and how profiles name it.
 
-// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
-
 use crate::controls::{AZIMUTH, ELEVATION};
 use crate::heads;
 use big_bass::control::hrtf;

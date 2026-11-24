@@ -1,7 +1,5 @@
 //! Acceptance measurements of each module through its public API.
 
-// allow-noisy-log: acceptance tests report what they measure.
-
 use big_bass::biquad::INPUT_LIMIT;
 use big_bass::{BassEnhancer, BassEnhancerParams};
 use big_clarity::{ClarityParams, ClarityProcessor};

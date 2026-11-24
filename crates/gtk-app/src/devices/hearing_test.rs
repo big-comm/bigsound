@@ -7,8 +7,6 @@
 //! played; a change of its volume, of the output in use or of its socket
 //! stops the test: the levels found would not compare.
 
-// allow-noisy-log: an output left on the test's chain is said on stderr.
-
 use crate::audio::Audio;
 use crate::client::{Client, Command, Correction};
 use crate::tr;

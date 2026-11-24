@@ -3,8 +3,6 @@
 //! each check a stable id and its values, for a program to word. Both
 //! show a path under HOME from `~`, as the report is made to be pasted.
 
-// allow-noisy-log: the report of `bigsound doctor` is its output.
-
 use serde_json::{Map, Value};
 use std::process::ExitCode;
 

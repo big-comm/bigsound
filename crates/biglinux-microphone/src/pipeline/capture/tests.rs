@@ -54,7 +54,6 @@ fn renderer_maps_settings_through_loader() {
 /// DFN3 caps at 30 dB and DPDFNet at 48 dB at full strength, and half
 /// strength keeps 0.5625 of the noise's loudness (8.3 dB); BigLoud's ratio
 /// 1 + 5 × amount is the old compressor's 2 + 4 × intensity.
-// shape: declares a view
 fn rows() -> [Row; 11] {
     [
         (

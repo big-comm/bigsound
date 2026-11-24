@@ -11,8 +11,6 @@
 //! tools (a future GUI "diagnostics" pane, integration tests, packaging
 //! smoke checks) without depending on the binary target.
 
-// allow-noisy-log: printing the report is the interface of `doctor`.
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 

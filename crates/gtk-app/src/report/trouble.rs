@@ -55,7 +55,6 @@ struct Symptom {
 
 /// The symptoms, in order: the nine a person most often has, then two more
 /// with the sentence that saves a search.
-// shape: declares a view
 fn symptoms() -> Vec<Symptom> {
     let cards = || Doing::Silence(silence::Fix::Cards);
     let volume = || Doing::Silence(silence::Fix::Output(FOCUS_VOLUME));

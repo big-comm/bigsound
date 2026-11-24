@@ -3,8 +3,6 @@
 //! [`hrtf::DRY_DELAY`] samples, the gains of [`hrtf::blend_gains`]. Every
 //! set of `data/hrir`, both heads and every angle of the grid.
 
-// allow-noisy-log: acceptance tests report what they measure.
-
 use big_bass::control::hrtf;
 use std::f64::consts::PI;
 use std::path::Path;

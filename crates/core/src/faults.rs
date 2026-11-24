@@ -7,8 +7,6 @@
 //! itself when a microphone's graph holding it ended two starts in a row
 //! before running cleanly, as a crash leaves no file.
 
-// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
-
 use crate::metadata::Entries;
 use crate::sound::Sound;
 use crate::state_files::read_regular_file;

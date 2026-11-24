@@ -5,8 +5,6 @@
 //! person said it is a headphone or something they record or stream with,
 //! or dismissed the question.
 
-// allow-noisy-log: a correction the file holds out of range is said on stderr.
-
 use crate::correction::Corrections;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

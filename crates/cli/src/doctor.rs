@@ -4,8 +4,6 @@
 //! With `--json`, one object whose checks carry stable ids and values
 //! (see `report`); `docs/usuario/linha-de-comando.md` lists the ids.
 
-// allow-noisy-log: the report of `bigsound doctor` is its output.
-
 mod devices;
 mod measurement;
 mod microphone;

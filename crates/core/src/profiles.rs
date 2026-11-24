@@ -1,8 +1,6 @@
 //! Profiles: named bundles of control values, loaded from the system and
 //! user directories, their format versions, and what a device plays.
 
-// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
-
 use crate::adjustments;
 use crate::controls::{
     control_value, AZIMUTH, ELEVATION, FIXED_RELEASE, HRTF_AMOUNT, HRTF_MODE, LIMITER, PARAMS,

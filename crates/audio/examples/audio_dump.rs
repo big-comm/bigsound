@@ -8,8 +8,6 @@
 //! scripts/audio-session.sh --fixtures cargo run -p bigsound-audio --example audio_dump
 //! ```
 
-// allow-noisy-log: the example prints the graph it reads.
-
 use bigsound_audio::{AudioConnection, AudioEvent, Graph, Identity, Node, NodeKind};
 
 /// BigSound's own words, as the mixer names itself: this prints the graph as

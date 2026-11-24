@@ -13,7 +13,6 @@
 //! page stands in for the controls until the first reading, and while none
 //! can be had. While PipeWire is away the files alone are read, and the
 //! pages say there is no sound service.
-// allow-noisy-log: a watch that cannot start is said on stderr, which the session keeps.
 
 use crate::audio::{Audio, BIGSOUND};
 use crate::targets::ORIGINAL;

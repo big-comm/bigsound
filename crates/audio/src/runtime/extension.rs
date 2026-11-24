@@ -3,8 +3,6 @@
 //! on the connection the graph is read on, beside the graph rather than on a
 //! second connection that would read the whole graph again.
 
-// allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
-
 use std::any::Any;
 
 use pipewire as pw;

@@ -14,8 +14,6 @@
 //! build knows is refused, and nothing is written. A file without one is
 //! read as the current version. `enabled` holds one word, `0` or `1`.
 
-// allow-noisy-log: errors go to stderr: the terminal, or the journal for a unit.
-
 use crate::adjustments::Adjustments;
 use crate::microphone_chains::{self, MicrophoneChains};
 use crate::Error;

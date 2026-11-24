@@ -2,8 +2,6 @@
 //! Carrying out an [`AudioCommand`]: finding, in the current reading, the
 //! proxy or metadata a write has to land on, and writing it.
 
-// allow-noisy-log: diagnostics go through `log`; the program using the crate picks the level.
-
 use std::rc::Rc;
 use std::time::Instant;
 

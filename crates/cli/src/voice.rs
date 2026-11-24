@@ -4,8 +4,6 @@
 //! it reads the mirror; the filter's settings go through the microphone
 //! app's command line. Choices per playing stream are the window's.
 
-// allow-noisy-log: printing is the interface of the command.
-
 use crate::{connect, VoiceCmd};
 use anyhow::Result;
 use bigsound_core::change;

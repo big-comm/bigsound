@@ -23,8 +23,6 @@
 //! `bigsound`), by msgids the window already uses, so the command ships no
 //! strings of its own to translate.
 
-// allow-noisy-log: errors go to stderr, which the user unit sends to the journal.
-
 use anyhow::{Context, Result};
 use bigsound_audio::Identity;
 use bigsound_core::faults;
