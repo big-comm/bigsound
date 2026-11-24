@@ -17,8 +17,8 @@ use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-/// The highest volume the level daemon sets, in percent: the microphone
-/// app's `MAX_CAPTURE_PERCENT`.
+/// The highest volume the level daemon sets, in percent: its
+/// `agc::control::MAX_VOL_DB`, 60 log10(3) dB of cubic volume.
 const MAX_PERCENT: f64 = 300.0;
 
 /// How far around the volume in use the limits start, in percent.

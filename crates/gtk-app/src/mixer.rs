@@ -33,11 +33,11 @@ pub fn decibels(percent: f64) -> String {
 const SILENT_DBFS: f64 = -60.0;
 
 /// How fast the level the words read falls back after a peak, in dB per
-/// second: the microphone app's meter, so a word holds between syllables.
+/// second, so a word holds between syllables.
 const WORDS_DECAY_DB_PER_SECOND: f64 = 11.76;
 
-/// What a microphone's level of `dbfs` means, by the thresholds of the
-/// microphone app's meter. Full scale has the "Alto demais" mark instead.
+/// What a microphone's level of `dbfs` means on its strip; Falar words a
+/// voice by [`crate::meter::Zone`]. Full scale has the "Alto demais" mark instead.
 fn level_word(dbfs: f64) -> String {
     let word = if dbfs <= SILENT_DBFS {
         "No sound"
@@ -941,8 +941,8 @@ impl Strip {
         self.word_level(peak);
     }
 
-    /// Say under the volume what the level means, as the microphone app's
-    /// meter does, while readings arrive and the strip is not muted.
+    /// Say under the volume what the level means, while readings arrive
+    /// and the strip is not muted.
     pub fn say_level(&self) {
         self.worded.set(Some((SILENT_DBFS, Instant::now())));
     }
@@ -988,9 +988,9 @@ mod tests {
         assert_eq!(decibels(0.0), "\u{2212}∞ dB");
     }
 
-    /// Oracle: the thresholds of the microphone app's meter, in dBFS.
+    /// The strip's thresholds in dBFS, each at its edge.
     #[test]
-    fn level_words_follow_the_microphone_app() {
+    fn level_words_by_threshold() {
         let rows = [
             (-90.0, "No sound"),
             (-60.0, "No sound"),
