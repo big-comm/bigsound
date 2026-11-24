@@ -201,8 +201,12 @@ static ADDRESSES: LazyLock<Regex> = LazyLock::new(|| {
         format!(
             "(?:enx|wlx)?(?P<mac>[0-9A-Fa-f]{{12}}|[0-9A-Fa-f]{{2}}(?:[:_-][0-9A-Fa-f]{{2}}){{5,}}){end}"
         ),
+        // Six groups of one or two digits joined by `:`, as ether_ntoa writes
+        // them; a `:` before a group or another `:` would make it IPv6.
+        "(?P<unpadded_mac>[0-9A-Fa-f]{1,2}(?::[0-9A-Fa-f]{1,2}){5})(?:[^0-9A-Za-z:]|:[^0-9A-Fa-f:]|:?$)"
+            .to_owned(),
         // A library's version, before or after `.so`, is no address.
-        format!(r"[0-9]+(?:\.[0-9]+)+\.so{end}"),
+        format!(r"[0-9]+(?:\.[0-9]+)*\.so(?:\.[0-9]+)*{end}"),
         r"so(?:\.[0-9]+)+[0-9A-Za-z]*".to_owned(),
         // A dotted run holding overlapping addresses goes whole.
         format!(r"(?P<ipv4>{ipv4}(?:\.{octet})*){end}"),
@@ -241,7 +245,8 @@ fn replace_addresses(text: &str) -> String {
     let mut kept = 0;
     for found in ADDRESSES.captures_iter(text) {
         let ip = found.name("ipv4").or_else(|| found.name("ipv6"));
-        let (address, removed) = match (found.name("mac"), ip) {
+        let mac = found.name("mac").or_else(|| found.name("unpadded_mac"));
+        let (address, removed) = match (mac, ip) {
             (Some(mac), _) => (mac, Removed::Mac),
             (None, Some(ip)) if !says_nothing(ip.as_str()) => (ip, Removed::Ip),
             _ => continue,
@@ -326,7 +331,6 @@ pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
     let placeholders = Removed::ALL.map(Removed::placeholder);
     let mut text: String = text.chars().filter(|c| !placeholders.contains(c)).collect();
     text = replace_where(&text, '~', |text, at| home_len(text, at, &identity.home));
-    text = replace_addresses(&text);
     let word = |c: char| c.is_alphanumeric();
     for serial in &identity.serials {
         // udev writes a serial into a node name with `_` for what it cannot keep.
@@ -343,6 +347,8 @@ pub fn redact(text: &str, identity: &Identity, markers: &Markers) -> String {
             }
         }
     }
+    // After the serials, which can end in what reads as an address.
+    text = replace_addresses(&text);
     text = replace_where(&text, Removed::Serial.placeholder(), labeled_serial_len);
     if !identity.host.is_empty() && !identity.host.eq_ignore_ascii_case("localhost") {
         text = replace_where(&text, Removed::Host.placeholder(), |text, at| {
@@ -509,6 +515,10 @@ pub(crate) mod tests {
             ("wlx001122334455", "wlx[MAC]"),
             ("id 001122334455, AABBCCDDEEFF", "id [MAC], [MAC]"),
             ("0011223344556 x001122334455", "0011223344556 x001122334455"),
+            ("ether 0:1a:2b:3c:d:5e up", "ether [MAC] up"),
+            ("peer 0:1a:2b:3c:d:5e: closed", "peer [MAC]: closed"),
+            ("1:2:3:4:5:6:7:8 and 1:2:3:4:5:6::9", "[IP] and [IP]"),
+            ("0:0:0:0:0:0:0:1", "0:0:0:0:0:0:0:1"),
             (
                 "alsa_output.pci-0000_00_1f.3.analog-stereo",
                 "alsa_output.pci-0000_00_1f.3.analog-stereo",
@@ -590,6 +600,7 @@ pub(crate) mod tests {
                 "libfoo-1.2.3.4.so and libfoo.so.1.2.3.4",
                 "libfoo-1.2.3.4.so and libfoo.so.1.2.3.4",
             ),
+            ("libpipewire-0.3.so.0.1.2.3", "libpipewire-0.3.so.0.1.2.3"),
         ]);
     }
 
@@ -637,6 +648,19 @@ pub(crate) mod tests {
         assert_eq!(
             redact("pci-0000_00_1f.3", &short, &markers()),
             "pci-0000_00_1f.3"
+        );
+        // A serial number ending in twelve hexadecimal digits is no MAC.
+        let ending_in_hex = Identity {
+            serials: vec!["6E3F2A10-1234-5678-9ABC-001122334455".into()],
+            ..identity()
+        };
+        assert_eq!(
+            redact(
+                "serial 6E3F2A10-1234-5678-9ABC-001122334455",
+                &ending_in_hex,
+                &markers()
+            ),
+            "serial [serial]"
         );
     }
 
