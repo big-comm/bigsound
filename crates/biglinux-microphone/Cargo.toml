@@ -59,6 +59,9 @@ gio = "0.22"
 bon = "3"
 thiserror = "2"
 
+# The suite's shared system calls: processes, storage, folders, dates.
+big-os-kit.workspace = true
+
 # BigSound's mirror, where the microphones' entries go under the lock of
 # BigSound's files, and what WirePlumber tells of each microphone. Core never
 # depends back: `bigsound sync` reaches the renderer through this crate.

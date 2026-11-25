@@ -16,7 +16,7 @@ Este guia diz como compilar, validar e enviar uma alteração ao BigSound. A
 
 ## Requisitos para compilar
 
-- Rust 1.98.1 ou mais novo (o `rust-version` do `Cargo.toml`) e Cargo.
+- Rust 1.100 ou mais novo (o `rust-version` do `Cargo.toml`) e Cargo.
 - clang: o bindgen gera as ligações do PipeWire com ele.
 - gettext, pkgconf e git.
 - As bibliotecas que o BigSound usa: PipeWire 1.6.10, WirePlumber 0.5.18,

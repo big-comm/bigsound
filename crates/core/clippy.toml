@@ -46,6 +46,6 @@ disallowed-types = [
 ]
 
 # Matches rust-version in Cargo.toml.
-msrv = "1.98.1"
+msrv = "1.100.0"
 # The workspace denies `unwrap_used` outside tests.
 allow-unwrap-in-tests = true

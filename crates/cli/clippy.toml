@@ -35,7 +35,7 @@ disallowed-macros = [
 ]
 
 # Matches rust-version in Cargo.toml.
-msrv = "1.98.1"
+msrv = "1.100.0"
 disallowed-types = [
     # >>> big-gtk-kit bans, written from the kit revision Cargo.lock pins
     { path = "libadwaita::InlineViewSwitcher", reason = "leaks a widget tree per page (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },
