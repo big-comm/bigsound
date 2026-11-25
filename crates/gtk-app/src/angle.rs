@@ -13,7 +13,7 @@ use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -62,7 +62,7 @@ pub struct Angle {
     /// A write of this angle is on its way to the files.
     writing: Cell<bool>,
     /// The wait after a key or a screen reader moved the slider.
-    settle: RefCell<Option<glib::SourceId>>,
+    settle: big_gtk_kit::timer::OnceTimer,
     client: Weak<Client>,
     updating: Rc<Cell<bool>>,
 }
@@ -117,7 +117,7 @@ impl Angle {
             spinner,
             applied: Cell::new(f64::NAN),
             writing: Cell::new(false),
-            settle: RefCell::new(None),
+            settle: big_gtk_kit::timer::OnceTimer::new(),
             client: client.clone(),
             updating: updating.clone(),
         });
@@ -154,7 +154,7 @@ impl Angle {
         let weak = Rc::downgrade(self);
         mixer::on_release(&self.scale, move || {
             if let Some(angle) = weak.upgrade() {
-                angle.stop_waiting();
+                angle.settle.cancel();
                 angle.apply();
             }
         });
@@ -209,22 +209,12 @@ impl Angle {
 
     /// Apply the angle once the slider rests for [`SETTLE`].
     fn wait_to_apply(self: &Rc<Self>) {
-        self.stop_waiting();
         let weak = Rc::downgrade(self);
-        let source = glib::timeout_add_local_once(SETTLE, move || {
+        self.settle.arm(SETTLE, move || {
             if let Some(angle) = weak.upgrade() {
-                // The source ran, and is gone.
-                angle.settle.take();
                 angle.apply();
             }
         });
-        self.settle.replace(Some(source));
-    }
-
-    fn stop_waiting(&self) {
-        if let Some(source) = self.settle.take() {
-            big_gtk_kit::source::remove(source);
-        }
     }
 
     /// Play the angle the slider is at, one write at a
@@ -272,7 +262,7 @@ impl Angle {
             self.applied.set(value);
             // The angle the person is choosing stays where they put it.
             let choosing =
-                self.writing.get() || self.settle.borrow().is_some() || mixer::held(&self.scale);
+                self.writing.get() || self.settle.is_pending() || mixer::held(&self.scale);
             if !choosing {
                 self.show_angle(value);
             }

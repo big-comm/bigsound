@@ -260,7 +260,7 @@ pub struct Home {
     looping: Cell<Option<Restarting>>,
     /// Ends the loop's state once WirePlumber has run for a minute; armed
     /// only while that state shows and WirePlumber runs.
-    calm: RefCell<Option<glib::SourceId>>,
+    calm: big_gtk_kit::timer::OnceTimer,
     situation: RefCell<Situation>,
     said: RefCell<Option<Said>>,
     /// The nodes the window meters while Início shows.
@@ -316,7 +316,7 @@ impl Home {
             listen,
             restarting: Cell::new(false),
             looping: Cell::new(None),
-            calm: RefCell::default(),
+            calm: big_gtk_kit::timer::OnceTimer::new(),
             situation: RefCell::new(Situation::Checking),
             said: RefCell::default(),
             metered: RefCell::default(),
@@ -440,19 +440,16 @@ impl Home {
         let now = Instant::now();
         let looping = Restarting::follow(self.looping.get(), &departures, now);
         self.looping.set(looping);
-        if let Some(source) = self.calm.take() {
-            big_gtk_kit::source::remove(source);
-        }
+        self.calm.cancel();
         if let (Some(_), Some(up)) = (looping, departures.up_for(now)) {
             // A little past the minute, so the reading it asks for finds it over.
             let left = DEPARTURES_WINDOW.saturating_sub(up) + Duration::from_millis(50);
             let audio = Rc::downgrade(&audio);
-            let source = glib::timeout_add_local_once(left, move || {
+            self.calm.arm(left, move || {
                 if let Some(audio) = audio.upgrade() {
                     audio.repeat();
                 }
             });
-            self.calm.replace(Some(source));
         }
         looping.map(|looping| looping.situation(departures.total()))
     }

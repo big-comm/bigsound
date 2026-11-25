@@ -470,7 +470,7 @@ pub struct Client {
     /// The chain's entry for the settings dragged is being rendered.
     previewing: Cell<bool>,
     /// Runs once the slider rests.
-    settle: RefCell<Option<glib::SourceId>>,
+    settle: big_gtk_kit::timer::OnceTimer,
     /// Tasks waiting for the queued writes to finish.
     settling: RefCell<Vec<Waker>>,
     /// The watch on the plugins' fault files: a plugin failing or its
@@ -502,7 +502,7 @@ impl Client {
             unwritten: RefCell::default(),
             chain_dragged: RefCell::default(),
             previewing: Cell::new(false),
-            settle: RefCell::default(),
+            settle: big_gtk_kit::timer::OnceTimer::new(),
             settling: RefCell::default(),
             faults: OnceCell::new(),
             ui: OnceCell::new(),
@@ -792,34 +792,26 @@ impl Client {
             rendered = Some((owner, sets));
         }
         self.previewing.set(false);
-        if self.settle.borrow().is_none() {
+        if !self.settle.is_pending() {
             self.rest();
         }
     }
 
     /// Run [`Client::rest`] once no slider moved for [`SETTLE`].
     fn settle_later(self: &Rc<Self>) {
-        if let Some(source) = self.settle.take() {
-            big_gtk_kit::source::remove(source);
-        }
         let client = Rc::downgrade(self);
-        let source = glib::timeout_add_local_once(SETTLE, move || {
+        self.settle.arm(SETTLE, move || {
             if let Some(client) = client.upgrade() {
-                // The source ran, and is gone.
-                client.settle.take();
                 client.rest();
             }
         });
-        self.settle.replace(Some(source));
     }
 
     /// The slider rests: the values dragged go into the files, a chain's
     /// once its last step is in the mirror, so the files' entry is the last
     /// one written there.
     fn rest(self: &Rc<Self>) {
-        if let Some(source) = self.settle.take() {
-            big_gtk_kit::source::remove(source);
-        }
+        self.settle.cancel();
         let dragged = self.dragged.take();
         let window = self.ui().window.clone();
         for (name, value) in dragged {
