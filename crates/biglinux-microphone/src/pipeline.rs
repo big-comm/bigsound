@@ -70,7 +70,7 @@ pub fn purge_legacy_files() {
     if marker.exists() {
         return;
     }
-    let config = crate::config::xdg_config_home();
+    let config = big_os_kit::settings::config_home();
     archive_legacy_under(&config);
     if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
         let path = Path::new(&runtime).join("gtcrn-ladspa-controls");

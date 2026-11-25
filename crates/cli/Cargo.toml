@@ -10,6 +10,8 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# The user's folders, as the rest of the suite finds them.
+big-os-kit.workspace = true
 bigsound-audio = { path = "../audio" }
 bigsound-core = { path = "../core" }
 # The microphone app's renderer of the microphones' entries, which `sync`

@@ -49,7 +49,7 @@ struct Measured {
 /// When the plugin's file cannot be read or the run fails, as on a CPU
 /// without AVX2: nothing is cached then.
 pub fn measured() -> Result<f64, String> {
-    let cache = dirs::cache_dir()
+    let cache = big_os_kit::settings::cache_home_checked()
         .ok_or("no cache directory")?
         .join("biglinux-microphone/voxlock-speed.json");
     measured_with(

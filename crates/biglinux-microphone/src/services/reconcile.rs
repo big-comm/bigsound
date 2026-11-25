@@ -131,7 +131,7 @@ fn bigsound_installed() -> bool {
     let system = std::env::var_os("XDG_DATA_DIRS")
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    dirs::data_dir()
+    big_os_kit::settings::data_home_checked()
         .into_iter()
         .chain(std::env::split_paths(&system))
         .any(|dir| {

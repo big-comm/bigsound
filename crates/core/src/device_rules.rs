@@ -7,7 +7,8 @@
 //! A file is BigSound's while it holds exactly the rule written: one
 //! changed by hand is reported and left alone.
 
-use crate::state_files::{atomic_write, config_base, read_regular_file, remove_stale_temporaries};
+use crate::state_files::{atomic_write, read_regular_file, remove_stale_temporaries};
+use big_os_kit::settings::config_home;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -60,7 +61,7 @@ pub fn offered(node: &str) -> bool {
 /// The directory WirePlumber reads the person's configuration fragments
 /// from.
 fn directory() -> PathBuf {
-    config_base().join("wireplumber/wireplumber.conf.d")
+    config_home().join("wireplumber/wireplumber.conf.d")
 }
 
 fn rule(node: &str, adjustment: Adjustment) -> String {

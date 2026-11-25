@@ -17,42 +17,26 @@
 use crate::Error;
 use crate::adjustments::Adjustments;
 use crate::microphone_chains::{self, MicrophoneChains};
+use big_os_kit::settings::config_home;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// The XDG base directory in `$var`, else `fallback` in the home directory,
-/// which GLib takes from `$HOME` or the password database, as the
-/// microphone app's `dirs` does. The XDG spec has a relative path in `$var`
-/// ignored.
-pub(crate) fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
-    std::env::var_os(var)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| glib::home_dir().join(fallback))
-}
-
-/// `$XDG_CONFIG_HOME`, the root under which all of BigSound's per-user
-/// state lives.
-pub(crate) fn config_base() -> PathBuf {
-    xdg_dir("XDG_CONFIG_HOME", ".config")
-}
-
 /// Where the person's presets are kept: `$XDG_CONFIG_HOME/bigsound/profiles`.
 pub fn user_profiles_dir() -> PathBuf {
-    config_base().join("bigsound").join("profiles")
+    config_home().join("bigsound").join("profiles")
 }
 
 /// "0" = processing turned off by the user; absent/anything else = on.
 pub(crate) fn enabled_state_path() -> PathBuf {
-    config_base().join("bigsound").join("enabled")
+    config_home().join("bigsound").join("enabled")
 }
 
 /// The controls adjusted per listening device (see `adjustments.rs`).
 pub fn adjustments_path() -> PathBuf {
-    config_base().join("bigsound").join("device-controls.json")
+    config_home().join("bigsound").join("device-controls.json")
 }
 
 /// Most programs remembered; each one is an entry of the mirror and a line
@@ -67,12 +51,12 @@ pub fn valid_voice_program(program: &str) -> bool {
 
 /// The programs whose streams voice cleanup takes.
 pub(crate) fn voice_programs_path() -> PathBuf {
-    config_base().join("bigsound").join("voice-programs.json")
+    config_home().join("bigsound").join("voice-programs.json")
 }
 
 /// Each microphone's own chain (see [`crate::microphone_chains`]).
 pub(crate) fn microphone_chains_path() -> PathBuf {
-    config_base()
+    config_home()
         .join("bigsound")
         .join("microphone-chains.json")
 }
@@ -385,7 +369,7 @@ fn read_microphone_chains(
 /// is open.
 fn lock() -> Result<std::fs::File, Error> {
     use std::os::unix::fs::OpenOptionsExt;
-    let dir = config_base().join("bigsound");
+    let dir = config_home().join("bigsound");
     let failed = |what: &str, path: &Path, e: std::io::Error| {
         Error::Failed(format!("{what} {}: {e}", path.display()))
     };
@@ -456,7 +440,7 @@ pub fn write<T>(
     publish: impl FnOnce(&Files) -> Result<(), Error>,
 ) -> Result<T, Error> {
     let _lock = lock()?;
-    let dir = config_base().join("bigsound");
+    let dir = config_home().join("bigsound");
     for dir in [dir.join("profiles"), dir] {
         remove_stale_temporaries(&dir);
     }

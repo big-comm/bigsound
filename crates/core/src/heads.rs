@@ -64,7 +64,7 @@ pub struct Sofa {
 
 /// `$XDG_DATA_HOME/bigsound/hrtf`, as `processing.lua` resolves it.
 pub fn dir() -> PathBuf {
-    crate::state_files::xdg_dir("XDG_DATA_HOME", ".local/share")
+    big_os_kit::settings::data_home()
         .join("bigsound")
         .join("hrtf")
 }

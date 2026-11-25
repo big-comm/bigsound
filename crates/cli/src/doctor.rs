@@ -11,6 +11,7 @@ mod mismatches;
 mod processing;
 mod report;
 
+use big_os_kit::settings;
 use bigsound_core::state::printable;
 use bigsound_core::tool;
 use report::Report;
@@ -31,25 +32,13 @@ const OTHER_SCRIPTS: [&str; 2] = [
 ];
 const VOICE_SCRIPT: &str = "wireplumber/scripts/bigsound/voice-cleanup.lua";
 
-/// The user's directories WirePlumber looks in first: the variable, and
-/// the folder under HOME it stands for when unset.
-const USER_DIRS: [(&str, &str); 2] = [
-    ("XDG_CONFIG_HOME", ".config"),
-    ("XDG_DATA_HOME", ".local/share"),
-];
-
-/// `$name`, or `home_relative` under HOME; None when neither is an
-/// absolute path, as a relative one would name a folder of the current
-/// directory.
-fn env_dir(name: &str, home_relative: &str) -> Option<PathBuf> {
-    let absolute = |path: &PathBuf| path.is_absolute();
-    std::env::var_os(name)
-        .map(PathBuf::from)
-        .filter(absolute)
-        .or_else(|| {
-            let home = std::env::var_os("HOME").map(PathBuf::from);
-            home.filter(absolute).map(|home| home.join(home_relative))
-        })
+/// The user's directories WirePlumber looks in first, each with the
+/// variable that names it; None when neither it nor HOME is an absolute path.
+fn user_dirs() -> [(&'static str, Option<PathBuf>); 2] {
+    [
+        ("XDG_CONFIG_HOME", settings::config_home_checked()),
+        ("XDG_DATA_HOME", settings::data_home_checked()),
+    ]
 }
 
 fn env_dirs(name: &str, default: &str) -> Vec<PathBuf> {
@@ -68,14 +57,14 @@ fn env_dirs(name: &str, default: &str) -> Vec<PathBuf> {
 /// from the user's and the data directories. The first copy found is used.
 fn search_order(file: &str) -> Vec<PathBuf> {
     let data_dirs = env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
-    let [config_home, data_home] = USER_DIRS;
+    let [(_, config_home), (_, data_home)] = user_dirs();
     let mut dirs = if file == DROP_IN {
-        let mut dirs: Vec<PathBuf> = env_dir(config_home.0, config_home.1).into_iter().collect();
+        let mut dirs: Vec<PathBuf> = config_home.into_iter().collect();
         dirs.extend(env_dirs("XDG_CONFIG_DIRS", "/etc/xdg"));
         dirs.push("/etc".into());
         dirs
     } else {
-        env_dir(data_home.0, data_home.1).into_iter().collect()
+        data_home.into_iter().collect()
     };
     dirs.extend(data_dirs);
     dirs.push("/usr/share".into());
@@ -432,10 +421,10 @@ fn check_ladspa_support(report: &mut Report, dump: &[serde_json::Value]) {
 
 /// The WirePlumber files; returns the drop-in WirePlumber loads.
 fn check_files(report: &mut Report) -> Option<PathBuf> {
-    let unknown: Vec<&str> = USER_DIRS
-        .iter()
-        .filter(|(name, home_relative)| env_dir(name, home_relative).is_none())
-        .map(|(name, _)| *name)
+    let unknown: Vec<&str> = user_dirs()
+        .into_iter()
+        .filter(|(_, dir)| dir.is_none())
+        .map(|(name, _)| name)
         .collect();
     if !unknown.is_empty() {
         report.problem(

@@ -29,7 +29,7 @@ const LONGEST: usize = 30 * RATE;
 /// for a process with neither `XDG_DATA_HOME` nor `HOME`.
 #[must_use]
 pub fn voice_file() -> Option<PathBuf> {
-    dirs::data_dir().map(|data| data.join("voxlock-native/voice.f32"))
+    big_os_kit::settings::data_home_checked().map(|data| data.join("voxlock-native/voice.f32"))
 }
 
 /// Whether `path` is a voice the plugin starts with: a file of whole

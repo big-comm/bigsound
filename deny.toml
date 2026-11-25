@@ -15,8 +15,6 @@ allow = [
   "BSD-3-Clause",
   "ISC",
   "MIT",
-  # option-ext, under dirs, which the microphone filter reads its folders with.
-  "MPL-2.0",
   "Unicode-3.0",
 ]
 confidence-threshold = 0.93
