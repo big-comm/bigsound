@@ -67,14 +67,14 @@ impl Band {
         }
         // The trough, not the scale: the scale's allocation includes the
         // room the handle overhangs.
-        let Some(trough) = node_named(scale.first_child(), "trough") else {
+        let Some(trough) = node_named(scale, "trough") else {
             return;
         };
         let Some(groove) = trough.compute_bounds(area) else {
             return;
         };
         let left = f64::from(groove.x());
-        let filled = node_named(trough.first_child(), "slider")
+        let filled = node_named(&trough, "slider")
             .and_then(|handle| handle.compute_bounds(area))
             .map_or(left + f64::from(groove.width()), |handle| {
                 f64::from(handle.x()) + f64::from(handle.width()) / 2.0

@@ -107,23 +107,15 @@ pub(crate) fn stereo(positions: &[u32]) -> bool {
         .eq([Some("FL"), Some("FR")])
 }
 
-/// The first of `from` and its siblings drawn under the CSS node `name`:
-/// `trough`, `slider`. GTK has no accessor for these.
-fn node_named(from: Option<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
-    let mut node = from;
-    while let Some(child) = node {
-        if child.css_name() == name {
-            return Some(child);
-        }
-        node = child.next_sibling();
-    }
-    None
+/// The first child of `parent` drawn under the CSS node `name`: `trough`,
+/// `slider`. GTK has no accessor for these.
+fn node_named(parent: &impl IsA<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
+    big_gtk_kit::widget_tree::children(parent).find(|child| child.css_name() == name)
 }
 
 /// The scale's handle, which is active while the person holds it.
 fn handle(scale: &gtk::Scale) -> Option<gtk::Widget> {
-    node_named(scale.first_child(), "trough")
-        .and_then(|trough| node_named(trough.first_child(), "slider"))
+    node_named(scale, "trough").and_then(|trough| node_named(&trough, "slider"))
 }
 
 /// Whether the person is holding the scale's handle: a reading arriving then

@@ -88,21 +88,11 @@ fn content_view(
 
 /// The back button a header bar shows in `widget`.
 fn back_button(widget: &gtk::Widget) -> Option<gtk::Widget> {
-    if widget
-        .downcast_ref::<gtk::Button>()
-        .and_then(|button| button.action_name())
-        .is_some_and(|action| action == "navigation.pop")
-    {
-        return Some(widget.clone());
-    }
-    let mut child = widget.first_child();
-    while let Some(each) = child {
-        if let Some(found) = back_button(&each) {
-            return Some(found);
-        }
-        child = each.next_sibling();
-    }
-    None
+    big_gtk_kit::widget_tree::subtree(widget).find(|each| {
+        each.downcast_ref::<gtk::Button>()
+            .and_then(|button| button.action_name())
+            .is_some_and(|action| action == "navigation.pop")
+    })
 }
 
 /// A navigation of a sidebar item's page and its subpages, each by its tag
@@ -605,13 +595,11 @@ fn show_home_item(item: &adw::SidebarItem, home: &Home) {
 
 /// The rows of `widget` and its descendants, in the order they are drawn.
 fn list_rows(widget: &gtk::Widget, rows: &mut Vec<gtk::ListBoxRow>) {
-    let mut child = widget.first_child();
-    while let Some(each) = child {
+    for each in big_gtk_kit::widget_tree::children(widget) {
         match each.downcast_ref::<gtk::ListBoxRow>() {
             Some(row) => rows.push(row.clone()),
             None => list_rows(&each, rows),
         }
-        child = each.next_sibling();
     }
 }
 
