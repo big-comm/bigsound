@@ -397,7 +397,7 @@ fn warning(message: &str) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use super::*;
 
@@ -678,14 +678,29 @@ pub(crate) mod tests {
         );
     }
 
-    /// The time [`redact`] takes on `unit` repeated to `bytes` and then
+    /// The CPU time this thread has used. Unlike the wall clock it does not
+    /// grow while the thread waits for a core on a loaded machine.
+    fn thread_cpu_time() -> Duration {
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: clock_gettime writes the timespec it is given, which lives through the call.
+        let read = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
+        assert_eq!(read, 0, "the thread CPU clock reads");
+        let seconds = u64::try_from(now.tv_sec).expect("a thread's CPU time is not negative");
+        let nanoseconds = u32::try_from(now.tv_nsec).expect("nanoseconds fit below a second");
+        Duration::new(seconds, nanoseconds)
+    }
+
+    /// The CPU time [`redact`] takes on `unit` repeated to `bytes` and then
     /// `tail`, the best of three runs.
     fn redaction_time(unit: &str, bytes: usize, tail: &str) -> Duration {
         let text = format!("{}{tail}", unit.repeat(bytes / unit.len()));
         let run = || {
-            let started = Instant::now();
+            let started = thread_cpu_time();
             std::hint::black_box(redact(&text, &identity(), &markers()));
-            started.elapsed()
+            thread_cpu_time().saturating_sub(started)
         };
         (0..3).map(|_| run()).min().unwrap()
     }
