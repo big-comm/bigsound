@@ -195,7 +195,7 @@ impl Slider {
         marked: bool,
         moved: impl Fn(&Slider) + 'static,
     ) -> Rc<Self> {
-        let scale = crate::scale::page_scale(orientation, spec.min, spec.max, spec.step);
+        let scale = big_gtk_kit::slider::with_range(orientation, spec.min, spec.max, spec.step);
         scale.set_digits(spec.unit.decimals() as i32);
         scale.set_draw_value(false);
         if marked {

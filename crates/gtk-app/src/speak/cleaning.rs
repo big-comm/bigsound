@@ -100,10 +100,9 @@ fn help_button() -> gtk::MenuButton {
         .child(&gtk::Label::new(Some("?")))
         .popover(&gtk::Popover::builder().child(&column).build())
         .valign(gtk::Align::Center)
-        .tooltip_text(&name)
         .css_classes(["circular"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label(&name)]);
+    big_gtk_kit::tooltip::name_control(&button, &name);
     button
 }
 

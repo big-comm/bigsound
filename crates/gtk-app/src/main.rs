@@ -101,7 +101,6 @@ mod processing;
 mod programs;
 mod report;
 mod running;
-mod scale;
 mod silence;
 mod speak;
 mod targets;
@@ -272,22 +271,15 @@ fn microphone_cli(args: &[&str], flags: gio::SubprocessFlags) -> Result<gio::Sub
     gio::Subprocess::newv(&argv, flags).map_err(|error| error.message().to_owned())
 }
 
-/// A file dialog titled `title` for the files `filter` takes, opening in
-/// Downloads, where a preset or a SOFA file from elsewhere usually lands.
-fn file_dialog(title: &str, filter: &gtk::FileFilter) -> gtk::FileDialog {
-    let filters = gio::ListStore::new::<gtk::FileFilter>();
-    filters.append(filter);
-    let dialog = gtk::FileDialog::builder()
-        .title(title)
-        .filters(&filters)
-        .modal(true)
-        .build();
-    if let Some(downloads) =
-        glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir())
-    {
-        dialog.set_initial_folder(Some(&gio::File::for_path(downloads)));
+/// `request`, opening in Downloads, where a preset or a SOFA file from
+/// elsewhere usually lands.
+fn from_downloads(
+    request: big_gtk_kit::file_dialog::FileRequest,
+) -> big_gtk_kit::file_dialog::FileRequest {
+    match glib::user_special_dir(glib::UserDirectory::Downloads).filter(|path| path.is_dir()) {
+        Some(downloads) => request.starting_in(downloads),
+        None => request,
     }
-    dialog
 }
 
 /// A 44 px tile holding a symbolic icon, as on every row that opens a page.

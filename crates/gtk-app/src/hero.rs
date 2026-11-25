@@ -82,7 +82,7 @@ fn sync_text(ms: i32) -> String {
 /// "Acertar a sincronia": its line, its slider and the value it shows,
 /// which can be typed.
 fn sync_line() -> (gtk::Box, gtk::Scale, gtk::EditableLabel) {
-    let scale = crate::scale::page_scale(
+    let scale = big_gtk_kit::slider::with_range(
         gtk::Orientation::Horizontal,
         f64::from(*SYNC_MS.start()),
         f64::from(*SYNC_MS.end()),

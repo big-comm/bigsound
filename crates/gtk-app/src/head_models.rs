@@ -2,6 +2,7 @@
 //! and the SOFA files loaded, and loading another one.
 use crate::client::{Client, Command, send};
 use crate::tr;
+use big_gtk_kit::file_dialog::{self, FileRequest};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -113,15 +114,16 @@ impl HeadModels {
         if self.loading.get() {
             return;
         }
-        let filter = gtk::FileFilter::new();
-        filter.set_name(Some(&tr("Head measurements (SOFA)")));
-        filter.add_suffix("sofa");
-        let dialog = crate::file_dialog(&tr("Load your head measurements (SOFA)"), &filter);
+        let request = crate::from_downloads(
+            FileRequest::open_file()
+                .titled(tr("Load your head measurements (SOFA)"))
+                .offering_suffixes(tr("Head measurements (SOFA)"), &["sofa"]),
+        );
         let models = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let file = dialog.open_future(Some(&window)).await;
+            let file = file_dialog::present_future(Some(&window), request).await;
             models.row.grab_focus();
-            if let Ok(file) = file {
+            if let Ok(Some(file)) = file {
                 models.load_file(&file).await;
             }
         });

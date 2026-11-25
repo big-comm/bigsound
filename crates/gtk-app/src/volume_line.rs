@@ -60,7 +60,8 @@ impl VolumeLine {
             .valign(gtk::Align::Center)
             .css_classes(["flat", "circular"])
             .build();
-        let scale = crate::scale::page_scale(gtk::Orientation::Horizontal, 0.0, mixer::MAX, 1.0);
+        let scale =
+            big_gtk_kit::slider::with_range(gtk::Orientation::Horizontal, 0.0, mixer::MAX, 1.0);
         scale.set_hexpand(true);
         scale.set_draw_value(false);
         scale.add_css_class("volume");

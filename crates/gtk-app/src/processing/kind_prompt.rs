@@ -219,8 +219,6 @@ impl KindPrompt {
             .reset_relation(gtk::AccessibleRelation::LabelledBy);
         self.answer
             .update_property(&[gtk::accessible::Property::Label(&answer)]);
-        self.dismiss.set_tooltip_text(Some(&dismiss));
-        self.dismiss
-            .update_property(&[gtk::accessible::Property::Label(&dismiss)]);
+        big_gtk_kit::tooltip::name_control(&self.dismiss, &dismiss);
     }
 }

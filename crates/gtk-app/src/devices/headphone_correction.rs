@@ -4,6 +4,7 @@
 //! says what it applies, turns it off and on, and removes it.
 use crate::client::{Client, Command, Correction};
 use crate::tr;
+use big_gtk_kit::file_dialog::{self, FileRequest};
 use bigsound_core::correction::Headphone;
 use bigsound_core::state::State;
 use gtk::glib;
@@ -163,16 +164,17 @@ impl HeadphoneCorrection {
         };
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let filter = gtk::FileFilter::new();
-            filter.set_name(Some(&tr("Headphone corrections (Equalizer APO)")));
-            filter.add_suffix("txt");
-            let dialog = crate::file_dialog(&tr("Import a headphone correction"), &filter);
-            let file = dialog.open_future(Some(&window)).await;
+            let request = crate::from_downloads(
+                FileRequest::open_file()
+                    .titled(tr("Import a headphone correction"))
+                    .offering_suffixes(tr("Headphone corrections (Equalizer APO)"), &["txt"]),
+            );
+            let file = file_dialog::present_future(Some(&window), request).await;
             let Some(correction) = weak.upgrade() else {
                 return;
             };
             correction.import.grab_focus();
-            let Ok(file) = file else {
+            let Ok(Some(file)) = file else {
                 return;
             };
             let shown = file

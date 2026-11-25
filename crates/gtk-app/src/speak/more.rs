@@ -50,7 +50,7 @@ impl VoiceGate {
             &tr("Silence when I'm not speaking"),
             &tr("Mutes leftover noise while you are not talking."),
         );
-        let detection = crate::scale::page_scale(
+        let detection = big_gtk_kit::slider::with_range(
             gtk::Orientation::Horizontal,
             1.0,
             f64::from(VOICE_SENSITIVITY_MAX),

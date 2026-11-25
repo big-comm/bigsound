@@ -624,9 +624,8 @@ impl Processing {
                 .icon_name("view-more-symbolic")
                 .popover(&crate::presets::tile_menu())
                 .css_classes(["flat", "circular"])
-                .tooltip_text(&options)
                 .build();
-            menu.update_property(&[gtk::accessible::Property::Label(&options)]);
+            big_gtk_kit::tooltip::name_control(&menu, &options);
             let tile = tile(
                 name,
                 &gio::ThemedIcon::new(targets::PRESET_ICON),

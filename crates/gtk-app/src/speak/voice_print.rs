@@ -63,8 +63,7 @@ pub(crate) fn unavailable_line(reason: &str) -> String {
 /// names a button after its label by a relation that outranks its own name.
 pub(crate) fn named(button: &gtk::Button, name: &str) {
     button.reset_relation(gtk::AccessibleRelation::LabelledBy);
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
-    button.set_tooltip_text(Some(name));
+    big_gtk_kit::tooltip::name_control(button, name);
 }
 
 /// Choose VoxLock over `widget`, asking first whether it can be used: it

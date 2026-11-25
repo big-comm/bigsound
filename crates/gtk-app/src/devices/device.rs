@@ -223,9 +223,8 @@ fn delay_controls() -> Delay {
             .icon_name(icon)
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
-            .tooltip_text(&name)
             .build();
-        button.update_property(&[gtk::accessible::Property::Label(&name)]);
+        big_gtk_kit::tooltip::name_control(&button, &name);
         button
     };
     let shorter = step("list-remove-symbolic", tr("Decrease the delay"));
@@ -856,8 +855,7 @@ impl Device {
             &tr("Optimize {device} for headphones").replace("{device}", &naming.name),
         )]);
         let dismissed = tr("Dismiss: {device} is not headphones").replace("{device}", &naming.name);
-        dismiss.set_tooltip_text(Some(&dismissed));
-        dismiss.update_property(&[gtk::accessible::Property::Label(&dismissed)]);
+        big_gtk_kit::tooltip::name_control(dismiss, &dismissed);
     }
 }
 

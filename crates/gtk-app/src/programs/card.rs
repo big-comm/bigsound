@@ -203,9 +203,7 @@ impl Card {
             tr("Open: {name}")
         };
         let does = does.replace("{name}", &self.label.borrow());
-        self.arrow.set_tooltip_text(Some(&does));
-        self.arrow
-            .update_property(&[gtk::accessible::Property::Label(&does)]);
+        big_gtk_kit::tooltip::name_control(&self.arrow, &does);
         self.arrow
             .update_state(&[gtk::accessible::State::Expanded(Some(open))]);
     }

@@ -228,8 +228,7 @@ impl Recorder {
         let button = &self.from.button;
         self.from.set_usable(place.is_some());
         let said = tr("Record from: {device}").replace("{device}", &from);
-        button.set_tooltip_text(Some(&said));
-        button.update_property(&[gtk::accessible::Property::Label(&said)]);
+        big_gtk_kit::tooltip::name_control(button, &said);
         self.from.show(sections, &chosen);
     }
 

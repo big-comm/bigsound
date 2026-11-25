@@ -4,6 +4,7 @@
 use crate::client::{Client, Command};
 use crate::{announce, cause, refuse_file, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
+use big_gtk_kit::file_dialog::{self, FileRequest};
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -398,12 +399,13 @@ impl Presets {
         });
     }
 
-    /// A file dialog for preset files.
-    fn file_dialog(title: &str) -> gtk::FileDialog {
-        let filter = gtk::FileFilter::new();
-        filter.set_name(Some(&tr("BigSound profiles")));
-        filter.add_pattern(PATTERN);
-        crate::file_dialog(title, &filter)
+    /// `request` for preset files, titled `title`.
+    fn file_request(request: FileRequest, title: &str) -> FileRequest {
+        crate::from_downloads(
+            request
+                .titled(title)
+                .offering(tr("BigSound profiles"), &[PATTERN]),
+        )
     }
 
     /// Choose a preset file and add it to My presets.
@@ -414,10 +416,10 @@ impl Presets {
         let presets = Rc::downgrade(self);
         let opener = opener.clone();
         glib::spawn_future_local(async move {
-            let dialog = Self::file_dialog(&tr("Import profile"));
-            let file = dialog.open_future(Some(&window)).await;
+            let request = Self::file_request(FileRequest::open_file(), &tr("Import profile"));
+            let file = file_dialog::present_future(Some(&window), request).await;
             opener.grab_focus();
-            let (Ok(file), Some(presets)) = (file, presets.upgrade()) else {
+            let (Ok(Some(file)), Some(presets)) = (file, presets.upgrade()) else {
                 return;
             };
             let Some(client) = presets.client.upgrade() else {
@@ -522,11 +524,13 @@ impl Presets {
         let opener = opener.clone();
         glib::spawn_future_local(async move {
             let shown = name.clone().unwrap_or_else(|| tr("Current settings"));
-            let dialog = Self::file_dialog(&tr("Export profile"));
-            dialog.set_initial_name(Some(&format!("{shown}{EXTENSION}")));
-            let file = dialog.save_future(Some(&window)).await;
+            let request = Self::file_request(
+                FileRequest::save_file(format!("{shown}{EXTENSION}")),
+                &tr("Export profile"),
+            );
+            let file = file_dialog::present_future(Some(&window), request).await;
             opener.grab_focus();
-            let Ok(file) = file else {
+            let Ok(Some(file)) = file else {
                 return;
             };
             let Some(path) = file.path() else {

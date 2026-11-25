@@ -393,8 +393,7 @@ impl Program {
             button.set_visible(listed);
             button.set_sensitive(can);
             let text = text.replace("{program}", name);
-            button.set_tooltip_text(Some(&text));
-            button.update_property(&[gtk::accessible::Property::Label(&text)]);
+            big_gtk_kit::tooltip::name_control(button, &text);
         }
         if let Some(player) = &player {
             let (icon, verb) = if player.playing {
@@ -405,8 +404,7 @@ impl Program {
             let play = &self.transport.play;
             play.set_icon_name(icon);
             let verb = verb.replace("{program}", name);
-            play.set_tooltip_text(Some(&verb));
-            play.update_property(&[gtk::accessible::Property::Label(&verb)]);
+            big_gtk_kit::tooltip::name_control(play, &verb);
         }
         self.player.replace(player.map(|player| player.bus));
     }
