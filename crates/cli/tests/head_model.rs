@@ -101,3 +101,31 @@ fn hostile_files_are_refused() {
     }
     std::fs::remove_dir_all(scratch).unwrap();
 }
+
+/// The builder parses a SOFA file only once it is confined: when it cannot
+/// confine itself (here the folder to confine it to is a file) it stops
+/// with status 1 before libmysofa reads the file.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test runs the builder itself, which waits for nothing"
+)]
+fn unconfined_builder_refuses() {
+    let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("head-model-unconfined");
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch).unwrap();
+    let sofa = scratch.join("head.sofa");
+    std::fs::write(&sofa, b"not a SOFA file").unwrap();
+    let out = scratch.join("out");
+    std::fs::write(&out, b"").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_bigsound"))
+        .arg(bigsound_core::heads::BUILD_COMMAND)
+        .arg(&sofa)
+        .arg(&out)
+        .output()
+        .expect("running bigsound");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("cannot be confined"), "{stderr}");
+    std::fs::remove_dir_all(scratch).unwrap();
+}
