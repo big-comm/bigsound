@@ -187,7 +187,7 @@ dependencies = [
 [[package]]
 name = "big-gtk-kit"
 version = "0.1.0"
-source = "git+https://github.com/biglinux/big-gtk-kit#cad80d1804519fedc29a14c4fa2e3ab760d4981d"
+source = "git+file:///code/big-gtk-kit?rev=f0510dfd453f8e118484dd6e841980476508a771#f0510dfd453f8e118484dd6e841980476508a771"
 dependencies = [
  "gtk4",
  "libadwaita",

@@ -496,15 +496,10 @@ fn main() -> glib::ExitCode {
     });
     app.connect_startup(|_| {
         big_gtk_kit::install();
-        let provider = gtk::CssProvider::new();
-        provider.load_from_string(include_str!("style.css"));
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
+        big_gtk_kit::css::install(
+            include_str!("style.css"),
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
     });
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
