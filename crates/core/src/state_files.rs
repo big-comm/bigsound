@@ -369,21 +369,14 @@ fn read_microphone_chains(
 /// The lock every writer of the files takes, held while the returned file
 /// is open.
 fn lock() -> Result<std::fs::File, Error> {
-    use std::os::unix::fs::OpenOptionsExt;
     let dir = config_home().join("bigsound");
     let failed = |what: &str, path: &Path, e: std::io::Error| {
         Error::Failed(format!("{what} {}: {e}", path.display()))
     };
     std::fs::create_dir_all(&dir).map_err(|e| failed("creating", &dir, e))?;
     let path = dir.join(".lock");
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(&path)
-        .map_err(|e| failed("opening", &path, e))?;
+    let file =
+        big_os_kit::file_io::open_lock_file(&path).map_err(|e| failed("opening", &path, e))?;
     let deadline = Instant::now() + LOCK_WAIT;
     loop {
         match file.try_lock() {

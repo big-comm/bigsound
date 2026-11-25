@@ -4,9 +4,8 @@
 //! it across read, merge, save and graph reconciliation. Only worker threads
 //! may acquire it: contention is bounded and never blocks the GTK main loop.
 
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -30,17 +29,7 @@ impl SettingsLock {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(path)?;
-        if !file.metadata()?.is_file() {
-            return Err(io::Error::other("settings lock is not a regular file"));
-        }
+        let file = big_os_kit::file_io::open_lock_file(path)?;
         let started = Instant::now();
         loop {
             match file.try_lock() {
