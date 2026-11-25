@@ -29,6 +29,7 @@ mod notify_faults;
 mod voice;
 
 use anyhow::{Context, Result};
+use big_os_kit::storage;
 use biglinux_microphone::services::mirror::publish_mirror_with;
 use bigsound_audio::Identity;
 use bigsound_core::change;
@@ -38,7 +39,7 @@ use bigsound_core::equalizer_apo;
 use bigsound_core::faults;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
-use bigsound_core::presets::{read_preset_file, write_preset_file};
+use bigsound_core::presets::read_preset_file;
 use bigsound_core::profiles::{ORIGINAL, load_profiles};
 use bigsound_core::redact;
 use bigsound_core::sound::Sound;
@@ -46,8 +47,6 @@ use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
 use clap::{ArgGroup, Parser, Subcommand};
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{File, OpenOptions};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -826,20 +825,6 @@ fn import(file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The mode of an exported preset file: a preset holds no secret and is
-/// made to be shared, like any document the person saves.
-const EXPORT_MODE: u32 = 0o644;
-
-/// A new file at `path`. `create_new` refuses any entry already there, a
-/// symlink included, so the export never writes through one.
-fn create_export_file(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(EXPORT_MODE)
-        .open(path)
-}
-
 /// `profile export`: profile `name`, or for `None` (--current) the
 /// settings in use named `preset_name`, into `file`.
 fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Result<()> {
@@ -856,56 +841,45 @@ fn export(name: Option<&str>, preset_name: &str, file: &Path, force: bool) -> Re
 /// without `--name`.
 const CURRENT_SETTINGS: &str = "Current settings";
 
-/// Write the preset file of profile `name`, or of the settings in use named
-/// `preset_name`, into `file`, which must not exist unless `force`. A forced
-/// write replaces `file` in one rename; a failure removes what this created.
+/// Save the preset file of profile `name`, or of the settings in use named
+/// `preset_name`, at `file`, which must not exist unless `force`.
 fn export_preset_file(
     name: Option<&str>,
     preset_name: &str,
     file: &Path,
     force: bool,
 ) -> Result<()> {
-    let written = if force {
-        file.with_added_extension(format!("{}.tmp", std::process::id()))
-    } else {
-        file.to_path_buf()
-    };
-    let opened = match create_export_file(&written) {
-        Ok(opened) => opened,
-        Err(e) if !force && e.kind() == std::io::ErrorKind::AlreadyExists => {
-            anyhow::bail!("{} exists; pass --force to replace it", file.display())
-        }
-        Err(e) => return Err(e).with_context(|| format!("creating {}", written.display())),
-    };
-    let result = write_export(name, preset_name, &opened).and_then(|()| {
-        if force {
-            std::fs::rename(&written, file).with_context(|| format!("replacing {}", file.display()))
-        } else {
-            Ok(())
-        }
-    });
-    if result.is_err()
-        && let Err(e) = std::fs::remove_file(&written)
-    {
-        redact::warn(&format!("removing {}: {e}", written.display()));
-    }
-    result
-}
-
-/// The preset file into `opened`, on disk before it returns: a document the
-/// person saved.
-fn write_export(name: Option<&str>, preset_name: &str, opened: &File) -> Result<()> {
-    let json = match name {
-        Some(name) => change::export_profile(&load_profiles(), name)?,
-        None => change::export_current(
+    save_export(file, force, || match name {
+        Some(name) => Ok(change::export_profile(&load_profiles(), name)?),
+        None => Ok(change::export_current(
             &Files::read()?,
             &load_profiles(),
             connect()?.runtime_entries(),
             preset_name,
-        )?,
+        )?),
+    })
+}
+
+/// Save the preset `json` makes at `file` as a document the person saved,
+/// on disk before it returns: a new file, or with `force` one that replaces
+/// the file there, or the file a link there names.
+fn save_export(file: &Path, force: bool, json: impl FnOnce() -> Result<String>) -> Result<()> {
+    let exists = || anyhow::anyhow!("{} exists; pass --force to replace it", file.display());
+    // Refused before the preset is made, which asks PipeWire; the save
+    // refuses one made meanwhile too.
+    if !force && file.symlink_metadata().is_ok() {
+        return Err(exists());
+    }
+    let json = json()?;
+    let saved = if force {
+        storage::atomic_save_document(file, json.as_bytes())
+    } else {
+        storage::atomic_create_document(file, json.as_bytes())
     };
-    write_preset_file(opened.try_clone()?, &json)?;
-    opened.sync_all().context("writing the preset file to disk")
+    match saved {
+        Err(e) if !force && e.kind() == std::io::ErrorKind::AlreadyExists => Err(exists()),
+        saved => saved.with_context(|| format!("saving {}", file.display())),
+    }
 }
 
 #[cfg(test)]
@@ -913,10 +887,10 @@ mod tests {
     use super::*;
     use bigsound_core::state_files::{open_regular, read_bounded};
 
-    /// A file or symlink already at the path stays as it was: the export
-    /// creates only a new file.
+    /// Without `--force` a file or link already at the path stays as it
+    /// was; with it the file is replaced, and a link keeps naming it.
     #[test]
-    fn export_refuses_existing_entries() {
+    fn export_refuses_existing_entries_unless_forced() {
         let dir = std::env::temp_dir().join(format!("bigsound-export-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let existing = dir.join("existing.bigsound.json");
@@ -926,16 +900,25 @@ mod tests {
         let dangling = dir.join("dangling.bigsound.json");
         std::os::unix::fs::symlink(dir.join("absent"), &dangling).unwrap();
         for path in [&existing, &link, &dangling] {
-            let error = create_export_file(path).unwrap_err();
-            assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{path:?}");
+            let error = save_export(path, false, || Ok("{}".into())).unwrap_err();
+            assert!(
+                error.to_string().contains("pass --force"),
+                "{path:?}: {error:#}"
+            );
         }
-        let kept = open_regular(&existing).and_then(|file| read_bounded(file, 4));
-        assert_eq!(kept.unwrap(), b"kept");
+        let read = |path: &Path| {
+            open_regular(path)
+                .and_then(|file| read_bounded(file, 4))
+                .unwrap()
+        };
+        assert_eq!(read(&existing), b"kept");
         assert!(!dir.join("absent").exists());
         let new = dir.join("new.bigsound.json");
-        create_export_file(&new).unwrap();
-        let mode = std::os::unix::fs::PermissionsExt::mode(&new.metadata().unwrap().permissions());
-        assert_eq!(mode & 0o777 & !EXPORT_MODE, 0, "mode {mode:o}");
+        save_export(&new, false, || Ok("{}".into())).unwrap();
+        assert_eq!(read(&new), b"{}");
+        save_export(&link, true, || Ok("{}".into())).unwrap();
+        assert_eq!(read(&existing), b"{}");
+        assert!(link.is_symlink());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

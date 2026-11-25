@@ -152,30 +152,6 @@ pub fn read_preset_file(path: &Path) -> Result<String, Error> {
         .map_err(|_| Error::Refused("not a BigSound preset: the file is not UTF-8 text".into()))
 }
 
-/// Replace what the regular file a client opened holds with `json`. A pipe
-/// or socket is refused: a reader that never reads would hold the writer.
-///
-/// # Errors
-///
-/// [`Error::Refused`] for anything but a regular file, [`Error::Failed`]
-/// when writing fails.
-pub fn write_preset_file(mut file: std::fs::File, json: &str) -> Result<(), Error> {
-    use std::io::{Seek, Write};
-    let is_file = file
-        .metadata()
-        .map_err(|e| Error::Refused(e.to_string()))?
-        .is_file();
-    if !is_file {
-        return Err(Error::Refused(
-            "a preset is written into a regular file".into(),
-        ));
-    }
-    file.rewind()
-        .and_then(|()| file.set_len(0))
-        .and_then(|()| file.write_all(json.as_bytes()))
-        .map_err(|e| Error::Failed(format!("writing the preset file: {e}")))
-}
-
 /// The preset a file holds and the SOFA file it carries, brought to
 /// [`PROFILE_VERSION`], or why it is refused: a newer format, an invalid
 /// name or description, no target, a control unknown, out of range or
@@ -336,10 +312,6 @@ pub fn after_deleting(
 
 #[cfg(test)]
 mod tests {
-    #![expect(
-        clippy::disallowed_methods,
-        reason = "tests read only files they made, the repository holds or /proc shows"
-    )]
     use super::*;
     use crate::controls::with_defaults;
     use crate::head_model::{Hrtf, KEMAR, KU100};
@@ -769,22 +741,5 @@ mod tests {
                 "hrtf": {"sofa": {"name": "minha.sofa", "sha256": sofa.sha256, "data": "YWJj"}},
             })
         );
-    }
-
-    #[test]
-    fn export_replaces_regular_file_only() {
-        let dir =
-            std::env::temp_dir().join(format!("bigsound-preset-write-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("old.bigsound.json");
-        std::fs::write(&path, "a longer file that was there before").unwrap();
-        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-        write_preset_file(file, "{}").unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
-        let (_reader, pipe) = std::io::pipe().unwrap();
-        let pipe = std::fs::File::from(std::os::fd::OwnedFd::from(pipe));
-        let result = write_preset_file(pipe, "{}");
-        assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -7,8 +7,9 @@
 //! A file is BigSound's while it holds exactly the rule written: one
 //! changed by hand is reported and left alone.
 
-use crate::state_files::{atomic_write, read_regular_file, remove_stale_temporaries};
+use crate::state_files::read_regular_file;
 use big_os_kit::settings::config_home;
+use big_os_kit::storage::atomic_write_private;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -114,9 +115,8 @@ fn set_in(directory: &Path, node: &str, adjustment: Adjustment, wanted: bool) ->
         return Ok(());
     }
     let path = path_in(directory, node, adjustment)?;
-    remove_stale_temporaries(directory);
     if wanted {
-        atomic_write(&path, rule(node, adjustment).as_bytes(), false)
+        atomic_write_private(&path, rule(node, adjustment).as_bytes())
     } else {
         std::fs::remove_file(&path)
     }

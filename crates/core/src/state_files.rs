@@ -1,6 +1,7 @@
 //! The per-user state files under `$XDG_CONFIG_HOME/bigsound`, the one
-//! way they change, and the bounded read and atomic write every file
-//! BigSound keeps goes through.
+//! way they change, and the bounded read every file BigSound keeps goes
+//! through. They are replaced whole by `big_os_kit::storage`'s private
+//! writers.
 //!
 //! Every program that writes the files (the command line, `bigsound sync`
 //! at each start of WirePlumber, the window) goes through [`write()`]: it takes an exclusive lock on `.lock`
@@ -18,10 +19,10 @@ use crate::Error;
 use crate::adjustments::Adjustments;
 use crate::microphone_chains::{self, MicrophoneChains};
 use big_os_kit::settings::config_home;
+use big_os_kit::storage::{atomic_write_private, atomic_write_private_durable};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// Where the person's presets are kept: `$XDG_CONFIG_HOME/bigsound/profiles`.
@@ -236,7 +237,7 @@ impl Files {
         self.written.push(path.to_path_buf());
         // A preset is a document the person saved: on disk before this
         // returns.
-        atomic_write(path, json.as_bytes(), true)
+        atomic_write_private_durable(path, json.as_bytes())
             .map_err(|e| Error::Failed(format!("writing {}: {e}", path.display())))
     }
 
@@ -267,7 +268,7 @@ impl Files {
             }
             self.written.push(path.clone());
             // Program state: replaced whole, not flushed to disk.
-            atomic_write(&path, &bytes, false)
+            atomic_write_private(&path, &bytes)
                 .map_err(|e| Error::Failed(format!("writing {}: {e}", path.display())))?;
         }
         Ok(())
@@ -299,7 +300,7 @@ impl Files {
                 continue;
             };
             let result = match before {
-                Some(bytes) => atomic_write(path, bytes, false),
+                Some(bytes) => atomic_write_private(path, bytes),
                 None => match std::fs::remove_file(path) {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
                     result => result,
@@ -401,29 +402,6 @@ fn lock() -> Result<std::fs::File, Error> {
     }
 }
 
-/// Remove the temporary files [`atomic_write`] left in `dir` when the
-/// process writing them was killed: those named `<file>.tmp-<pid>-<n>` of a
-/// process that is gone. A live writer's temporaries never go, so no lock
-/// is needed; one whose PID was reused stays until that process is gone too.
-pub fn remove_stale_temporaries(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.filter_map(Result::ok) {
-        let name = entry.file_name();
-        let Some((_, temporary)) = name.to_str().and_then(|name| name.rsplit_once(".tmp-")) else {
-            continue;
-        };
-        let pid = temporary.split_once('-').map(|(pid, _)| pid);
-        let gone = pid
-            .filter(|pid| pid.parse::<u32>().is_ok())
-            .is_some_and(|pid| !Path::new("/proc").join(pid).exists());
-        if gone {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-}
-
 /// Change the files as `change` does, under the lock: read them again,
 /// run `change`, write the files it changed, then run `publish` with them
 /// before letting go of the lock, so the caller writes the mirror (see
@@ -440,10 +418,6 @@ pub fn write<T>(
     publish: impl FnOnce(&Files) -> Result<(), Error>,
 ) -> Result<T, Error> {
     let _lock = lock()?;
-    let dir = config_home().join("bigsound");
-    for dir in [dir.join("profiles"), dir] {
-        remove_stale_temporaries(&dir);
-    }
     let mut files = Files::read_files(true)?;
     let done = change(&mut files)
         .and_then(|done| files.save().map(|()| done))
@@ -566,85 +540,9 @@ pub fn read_bounded(file: std::fs::File, limit: usize) -> std::io::Result<Vec<u8
     Ok(bytes)
 }
 
-/// Write beside the destination, creating its directory, and rename:
-/// crashes cannot leave a torn file. `durable` also flushes it to disk
-/// before returning, for files the user saved; program state (choices,
-/// history, adjustments) skips that and may lose its last change in a
-/// crash. A link at `path` is replaced, never followed.
-///
-/// # Errors
-///
-/// When the directory cannot be created, or writing, flushing or renaming
-/// fails; the temporary file is removed then.
-pub fn atomic_write(path: &std::path::Path, data: &[u8], durable: bool) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension(format!(
-        "tmp-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    let result = (|| {
-        file.write_all(data)?;
-        if durable {
-            file.sync_all()?;
-        }
-        std::fs::rename(&tmp, path)?;
-        if durable {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "kept: the directory just written into, opened to flush it"
-            )]
-            let directory =
-                std::fs::File::open(path.parent().unwrap_or(std::path::Path::new(".")))?;
-            directory.sync_all()?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
-    #![expect(
-        clippy::disallowed_methods,
-        reason = "tests read only files they made, the repository holds or /proc shows"
-    )]
     use super::*;
-
-    #[test]
-    fn atomic_write_replaces_link_itself() {
-        use std::os::unix::fs::{PermissionsExt, symlink};
-        let dir =
-            std::env::temp_dir().join(format!("bigsound-persistence-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let target = dir.join("profile.json");
-        let victim = dir.join("unrelated.json");
-        std::fs::write(&victim, b"unchanged").unwrap();
-        symlink(&victim, &target).unwrap();
-        atomic_write(&target, b"first", true).unwrap();
-        atomic_write(&target, b"second", false).unwrap();
-        assert_eq!(std::fs::read(&target).unwrap(), b"second");
-        assert_eq!(std::fs::read(&victim).unwrap(), b"unchanged");
-        assert_eq!(
-            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 
     /// A FIFO, a device or a directory is refused without being opened: a
     /// writer finds no reader on the FIFO (ENXIO, fifo(7)).

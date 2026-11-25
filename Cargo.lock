@@ -274,6 +274,7 @@ dependencies = [
  "big-eq",
  "big-gtk-kit",
  "big-loud",
+ "big-os-kit",
  "big-space",
  "bigsound-audio",
  "bigsound-core",

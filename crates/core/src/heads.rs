@@ -378,11 +378,11 @@ fn store(
         std::fs::write(&input, bytes).map_err(|e| failed("writing", &input, e))?;
         build_in_child(builder, &input, &building, timeout)?;
         let sofa = building.join("head.sofa");
-        std::fs::rename(&input, &sofa).map_err(|e| failed("storing", &sofa, e))?;
+        big_os_kit::file_io::rename(&input, &sofa).map_err(|e| failed("storing", &sofa, e))?;
         let named = building.join("name");
         std::fs::write(&named, name).map_err(|e| failed("writing", &named, e))?;
         let model = models.join(&sha256);
-        match std::fs::rename(&building, &model) {
+        match big_os_kit::file_io::rename(&building, &model) {
             Ok(()) => Ok(()),
             // Loaded at the same time by another program, which won.
             Err(_) if find_in(models, &sha256).is_some() => Ok(()),
@@ -406,7 +406,7 @@ fn rebuild(models: &Path, builder: &Path, timeout: Duration, sha256: &str) -> Re
         build_in_child(builder, &model.join("head.sofa"), &building, timeout)?;
         for file in grid_files() {
             let (from, to) = (building.join(&file), model.join(&file));
-            std::fs::rename(&from, &to).map_err(|e| failed("storing", &to, e))?;
+            big_os_kit::file_io::rename(&from, &to).map_err(|e| failed("storing", &to, e))?;
         }
         for former in ["hrir-natural.wav", "hrir-intense.wav"] {
             let _ = std::fs::remove_file(model.join(former));

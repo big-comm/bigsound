@@ -160,12 +160,15 @@ fn killed_writer_leaves_valid_file() {
         assert!(parsed.is_ok(), "after kill {kill}: {parsed:?}");
     }
     // What a writer killed between creating its temporary file and the
-    // rename leaves goes with the next write; a live writer's stays. 4194304
-    // is past the largest pid Linux hands out.
-    let beside = |pid: u32| dir.join(format!("bigsound/device-controls.tmp-{pid}-0"));
+    // rename leaves goes with the next write once a minute old; a live
+    // writer's stays. 4194304 is past the largest pid Linux hands out.
+    let beside = |pid: u32| dir.join(format!("bigsound/.device-controls.json.tmp.{pid}.0"));
     let (dead, live) = (beside(4_194_304), beside(std::process::id()));
+    let long_ago = std::time::SystemTime::now() - Duration::from_secs(600);
     for path in [&dead, &live] {
         std::fs::write(path, "{").unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(long_ago).unwrap();
     }
     assert!(child("role_writes_once", &dir).status().unwrap().success());
     assert_eq!((dead.exists(), live.exists()), (false, true));

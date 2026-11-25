@@ -6,9 +6,9 @@
 //! until `save_voice` publishes them: no other copy is written.
 
 use std::collections::VecDeque;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -328,56 +328,18 @@ fn private_directory(directory: &Path) -> io::Result<()> {
     }
 }
 
-/// Remove the staged voices in `directory` whose process is gone: each is
-/// somebody's voice.
-fn remove_stale_staged(directory: &Path, name: &str) -> io::Result<()> {
-    for entry in std::fs::read_dir(directory)? {
-        let entry = entry?;
-        let staged = entry.file_name();
-        let process = staged
-            .to_str()
-            .and_then(|staged| {
-                staged
-                    .strip_prefix(name)?
-                    .strip_prefix('.')?
-                    .strip_suffix(".tmp")
-            })
-            .and_then(|process| process.parse::<u32>().ok());
-        if process.is_some_and(|process| {
-            process == std::process::id() || !Path::new(&format!("/proc/{process}")).exists()
-        }) {
-            std::fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
-}
-
-/// Replace the voice file `path` with `samples`, raw f32 little-endian:
-/// staged beside it for its owner alone, then renamed over it, which
-/// replaces a link there. A voice can be recorded again: nothing is synced.
+/// Replace the voice file `path` with `samples`, raw f32 little-endian, in
+/// a directory of its owner's alone: staged beside it, then renamed over it,
+/// which replaces a link there. A voice can be recorded again: nothing is
+/// synced.
 pub(crate) fn save_voice(path: &Path, samples: &[f32]) -> io::Result<()> {
-    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "no voice file name");
-    let directory = path.parent().ok_or_else(invalid)?;
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(invalid)?;
+    let directory = path
+        .parent()
+        .filter(|_| path.file_name().is_some())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no voice file name"))?;
     private_directory(directory)?;
-    remove_stale_staged(directory, name)?;
-    let staged = directory.join(format!("{name}.{}.tmp", std::process::id()));
     let bytes: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&staged)
-        .and_then(|mut file| file.write_all(&bytes))
-        .and_then(|()| std::fs::rename(&staged, path));
-    if written.is_err() {
-        // Whatever it holds is part of a voice.
-        let _ = std::fs::remove_file(&staged);
-    }
-    written
+    big_os_kit::storage::atomic_write_private(path, &bytes)
 }
 
 #[cfg(test)]
@@ -453,7 +415,9 @@ mod tests {
     }
 
     /// The voice is whole f32 samples in a file and a directory of the
-    /// owner's alone, whatever the directory was, and nothing staged stays.
+    /// owner's alone, whatever the directory was, and nothing staged stays:
+    /// what a save killed a minute ago left goes with the next one. 4194304
+    /// is past the largest pid Linux hands out.
     #[test]
     fn voice_saved_private_and_whole() {
         let home = tempfile::tempdir().unwrap();
@@ -466,8 +430,14 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), wanted);
 
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let stale = directory.join("voice.f32.4294967295.tmp");
+        let stale = directory.join(".voice.f32.tmp.4194304.0");
         std::fs::write(&stale, b"a dead process's voice").unwrap();
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(600);
+        std::fs::File::options()
+            .write(true)
+            .open(&stale)
+            .and_then(|file| file.set_modified(long_ago))
+            .unwrap();
         save_voice(&path, &[1.0; 3]).unwrap();
         assert_eq!((mode(&path), mode(&directory)), (0o600, 0o700));
         assert_eq!(std::fs::read(&path).unwrap().len(), 12);

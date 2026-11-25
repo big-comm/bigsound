@@ -93,7 +93,7 @@ fn measured_with(
         cpu_seconds_per_minute: cost,
     };
     let json = serde_json::to_vec(&measured).map_err(|e| e.to_string())?;
-    bigsound_core::state_files::atomic_write(cache, &json, false)
+    big_os_kit::storage::atomic_write_private(cache, &json)
         .map_err(|e| format!("{}: {e}", cache.display()))?;
     Ok(cost)
 }

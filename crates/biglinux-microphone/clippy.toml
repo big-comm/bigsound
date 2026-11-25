@@ -45,6 +45,9 @@ allowed-duplicate-crates = []
 # big-gtk-kit skip libadwaita::ViewSwitcher: links no GTK
 # bigsound-core owns the reading of a file another program can put in place.
 disallowed-methods = [
+    # big-os-kit's owners, from big-gtk-kit's shared/clippy.toml.
+    { path = "std::fs::rename", reason = "replace a file's contents with `big_os_kit::storage::atomic_write` (or its `_private`, `_durable` and `create` forms); move an entry with `big_os_kit::file_io::rename`" },
+    # bigsound-core's own.
     { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` (crates/core/src/state_files.rs)" },
     { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
     { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },

@@ -26,7 +26,7 @@ use bigsound_core::heads;
 use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
 use bigsound_core::microphone_chains::{self, Owner};
 use bigsound_core::microphone_leveling;
-use bigsound_core::presets::{read_preset_file, write_preset_file};
+use bigsound_core::presets::read_preset_file;
 use bigsound_core::profiles::load_profiles;
 use bigsound_core::sound::{Sound, read_runtime, sink_in_use};
 use bigsound_core::state::{Reading, State};
@@ -1115,8 +1115,7 @@ async fn systemd_restart(units: &[&str]) -> zbus::Result<Vec<String>> {
 }
 
 /// The preset file of `name`, or of the settings in use named
-/// `preset_name`, into a new file beside `path`, which then replaces it.
-/// Blocks.
+/// `preset_name`, saved at `path` as a document the person chose. Blocks.
 fn export(name: Option<&str>, preset_name: &str, path: &std::path::Path) -> Result<(), Failure> {
     let json = match name {
         Some(name) => change::export_profile(&load_profiles(), name)?,
@@ -1127,24 +1126,8 @@ fn export(name: Option<&str>, preset_name: &str, path: &std::path::Path) -> Resu
             preset_name,
         )?,
     };
-    let partial = path.with_added_extension(format!("{}.part", std::process::id()));
-    let failed = |e: std::io::Error| Failure::State(Error::Failed(e.to_string()));
-    let file = std::fs::File::options()
-        .write(true)
-        .create_new(true)
-        .open(&partial)
-        .map_err(failed)?;
-    let written = file
-        .try_clone()
-        .map_err(failed)
-        .and_then(|copy| Ok(write_preset_file(copy, &json)?))
-        .and_then(|()| file.sync_all().map_err(failed))
-        .and_then(|()| std::fs::rename(&partial, path).map_err(failed));
-    if written.is_err() {
-        // The export's own failure is the one to report.
-        let _ = std::fs::remove_file(&partial);
-    }
-    written
+    big_os_kit::storage::atomic_save_document(path, json.as_bytes())
+        .map_err(|e| Failure::State(Error::Failed(e.to_string())))
 }
 
 /// Add the preset the file at `path` holds; the name it took. Blocks.

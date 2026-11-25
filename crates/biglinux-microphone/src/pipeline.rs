@@ -14,7 +14,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use bigsound_core::state_files::atomic_write;
+use big_os_kit::storage::atomic_write_private;
 
 use log::{debug, info};
 
@@ -81,7 +81,7 @@ pub fn purge_legacy_files() {
     }
     purge_legacy_services();
     retire_user_units(&config);
-    if let Err(error) = atomic_write(&marker, b"", false) {
+    if let Err(error) = atomic_write_private(&marker, b"") {
         log::warn!("pipeline: legacy cleanup will run again: {error}");
     }
 }
