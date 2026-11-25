@@ -146,23 +146,11 @@ pub(super) struct ActuatorMutex(std::fs::File);
 pub(super) struct ActuatorGuard<'a>(&'a std::fs::File);
 impl ActuatorMutex {
     pub(super) fn open() -> std::io::Result<Self> {
-        use std::os::unix::fs::OpenOptionsExt;
         let path = config::settings_file().with_extension("agc.lock");
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(path)?;
-        if !file.metadata()?.is_file() {
-            return Err(std::io::Error::other("AGC lock is not a regular file"));
-        }
-        Ok(Self(file))
+        big_os_kit::file_io::open_lock_file(&path).map(Self)
     }
     pub(super) fn try_acquire(&self) -> std::io::Result<Option<ActuatorGuard<'_>>> {
         match self.0.try_lock() {
