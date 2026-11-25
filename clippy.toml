@@ -1,6 +1,10 @@
 # GTK and libadwaita APIs that leak or crash, from big-gtk-kit's clippy.toml:
 # use the kit function each reason names. Keep in step with the kit's file.
 disallowed-methods = [
+    # >>> big-gtk-kit bans, written from the kit revision Cargo.lock pins
+    { path = "relm4::set_global_css", reason = "a provider made by relm4 answers prefers-color-scheme, prefers-contrast and prefers-reduced-motion from its own properties, light and no preference; use `big_gtk_kit::css::install`", allow-invalid = true },
+    { path = "relm4::set_global_css_with_priority", reason = "a provider made by relm4 answers prefers-color-scheme, prefers-contrast and prefers-reduced-motion from its own properties, light and no preference; use `big_gtk_kit::css::install`", allow-invalid = true },
+    # <<< big-gtk-kit bans
     { path = "gtk4::prelude::AccessibleExtManual::update_relation", reason = "leaks the list of targets on every call (gtk-rs 0.11); use `big_gtk_kit::accessible::relate`" },
     { path = "libadwaita::PasswordEntryRow::new", reason = "leaks its buffer and the password in it (libadwaita 1.9); use `big_gtk_kit::password::password_row(adw::PasswordEntryRow::builder())`" },
     { path = "libadwaita::builders::PasswordEntryRowBuilder::build", reason = "leaks its buffer and the password in it (libadwaita 1.9); pass the builder to `big_gtk_kit::password::password_row`" },
