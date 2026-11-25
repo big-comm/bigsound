@@ -254,9 +254,13 @@ mod tests {
     }
 
     /// Only a sound card's node with a plain name: a quote, a path or a
-    /// Bluetooth device never reaches the rule or the file's name.
+    /// Bluetooth device never reaches the rule or the file's name, and
+    /// writing a rule for one leaves no file in the folder or beside it.
     #[test]
     fn node_names_refused() {
+        let root = scratch("refused");
+        let directory = root.join("wireplumber.conf.d");
+        std::fs::create_dir_all(&directory).unwrap();
         for node in [
             "alsa_output.\"injected",
             "alsa_output/../../x",
@@ -265,8 +269,20 @@ mod tests {
             &format!("alsa_{}", "x".repeat(NODE_LIMIT)),
         ] {
             assert!(!offered(node), "{node}");
-            assert!(set_in(Path::new("/nonexistent"), node, Adjustment::KeepAwake, true).is_err());
+            assert!(
+                set_in(&directory, node, Adjustment::KeepAwake, true).is_err(),
+                "{node}"
+            );
         }
         assert!(offered(NODE));
+        let entries = |path: &Path| -> Vec<std::ffi::OsString> {
+            std::fs::read_dir(path)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect()
+        };
+        assert_eq!(entries(&root), ["wireplumber.conf.d"]);
+        assert!(entries(&directory).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
