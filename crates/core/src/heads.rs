@@ -21,18 +21,15 @@
 //! it, then confines itself with Landlock (see `confine.rs`) to writing the
 //! sets into a new directory beside the models, which holds nothing else
 //! yet: a parser bug cannot reach the person's files. Without Landlock no
-//! imported file is parsed; the bundled models need no parsing. This child
-//! is the one program bigsound-core starts.
+//! imported file is parsed; the bundled models need no parsing.
 
 use crate::head_model::Angle;
 use crate::{Error, confine, hrir, sofa};
+use big_os_kit::subprocess::{BigSubprocessError, BigSubprocessOutputMode, BigSubprocessSpec};
 use serde::{Deserialize, Serialize};
-use std::io::Read;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// The largest SOFA file accepted: SADIE II's 48 kHz sets are 36 MB.
 pub const FILE_LIMIT: usize = 64 << 20;
@@ -47,11 +44,6 @@ pub const BUILD_COMMAND: &str = "build-head-model";
 /// How long the builder may run before it is killed and the file refused;
 /// SADIE II's 36 MB files take about 2.5 s.
 const BUILD_TIMEOUT: Duration = Duration::from_secs(120);
-/// How much of what the builder says on stderr is kept; the rest is read
-/// and dropped, so it never blocks on a full pipe.
-const SAID_LIMIT: u64 = 64 * 1024;
-/// How often the parent looks whether the builder has exited.
-const BUILD_POLL: Duration = Duration::from_millis(20);
 
 /// A loaded SOFA file: its file name and the sha256 that keys it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -417,21 +409,34 @@ fn rebuild(models: &Path, builder: &Path, timeout: Duration, sha256: &str) -> Re
     result
 }
 
-/// Run [`build`] on `sofa` into `out` in a child (see [`spawn_builder`]),
-/// killed with its process group once `timeout` passes; what it said of a
-/// refusal or failure becomes the error.
+/// Run [`build`] on `sofa` into `out` in a child of `builder`, in a process
+/// group killed once `timeout` passes; what it said of a refusal or failure
+/// becomes the error. Only paths this module made reach its arguments.
 fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) -> Result<(), Error> {
-    let mut child = spawn_builder(builder, sofa, out)?;
-    let said = read_said(child.stderr.take().expect("stderr is piped"));
-    let Some(status) = wait_within(&mut child, timeout)? else {
-        return Err(Error::Refused("the file takes too long to read".into()));
+    let ran = BigSubprocessSpec::builder()
+        .program(builder)
+        .arg(BUILD_COMMAND)
+        .arg(sofa)
+        .arg(out)
+        .stdout(BigSubprocessOutputMode::Null)
+        .timeout(timeout)
+        .unix_process_group(true)
+        .build()
+        .run();
+    let output = match ran {
+        Ok(output) => output,
+        Err(BigSubprocessError::Timeout) => {
+            return Err(Error::Refused("the file takes too long to read".into()));
+        }
+        Err(e) => {
+            return Err(Error::Failed(format!(
+                "running the head model builder {}: {e}",
+                builder.display()
+            )));
+        }
     };
-    // Its stderr closes as it exits, unless something it started holds it.
-    let said = said
-        .recv_timeout(Duration::from_secs(1))
-        .unwrap_or_default();
     // Its last line, without control characters: it reaches a terminal.
-    let said: String = String::from_utf8_lossy(&said)
+    let said: String = String::from_utf8_lossy(&output.stderr)
         .lines()
         .last()
         .unwrap_or_default()
@@ -439,7 +444,7 @@ fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) ->
         .take(512)
         .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect();
-    match status.code() {
+    match output.status.code() {
         Some(0) => Ok(()),
         Some(REFUSED) => Err(Error::Refused(said)),
         Some(_) => Err(Error::Failed(said)),
@@ -448,94 +453,6 @@ fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) ->
             "the file is damaged or too large to read".into(),
         )),
     }
-}
-
-/// Start `builder` with [`BUILD_COMMAND`], `sofa` and `out`: in a process
-/// group of its own, holding no descriptor of this process but its
-/// standard streams, its stderr piped. Only paths this module made reach
-/// its arguments.
-fn spawn_builder(builder: &Path, sofa: &Path, out: &Path) -> Result<std::process::Child, Error> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the owner the ban names: the head model builder is the one program \
-                  bigsound-core starts"
-    )]
-    let mut command = std::process::Command::new(builder);
-    command
-        .arg(BUILD_COMMAND)
-        .arg(sofa)
-        .arg(out)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .process_group(0);
-    // SAFETY: the closure runs in the child between fork and exec, where
-    // only async-signal-safe calls are allowed: close_range is a system
-    // call that touches only the child's descriptor table, and
-    // `last_os_error` reads errno without allocating. Marking the
-    // descriptors close-on-exec instead of closing them keeps the pipe on
-    // which the standard library reports a failed exec.
-    unsafe {
-        command.pre_exec(|| {
-            let flags = libc::CLOSE_RANGE_CLOEXEC as libc::c_int;
-            if libc::close_range(3, libc::c_uint::MAX, flags) == 0 {
-                Ok(())
-            } else {
-                Err(std::io::Error::last_os_error())
-            }
-        });
-    }
-    command.spawn().map_err(|e| {
-        Error::Failed(format!(
-            "running the head model builder {}: {e}",
-            builder.display()
-        ))
-    })
-}
-
-/// The first [`SAID_LIMIT`] bytes of `stderr` once it closes, read on a
-/// thread that drops the rest, so the builder never blocks on a full pipe.
-fn read_said(mut stderr: std::process::ChildStderr) -> std::sync::mpsc::Receiver<Vec<u8>> {
-    let (said_tx, said_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut said = Vec::new();
-        let _ = stderr.by_ref().take(SAID_LIMIT).read_to_end(&mut said);
-        let _ = said_tx.send(said);
-        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
-    });
-    said_rx
-}
-
-/// `child`'s exit status, or `None` once `timeout` passes, when it is
-/// killed with its process group and reaped.
-fn wait_within(
-    child: &mut std::process::Child,
-    timeout: Duration,
-) -> Result<Option<std::process::ExitStatus>, Error> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok(Some(status)),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(BUILD_POLL),
-            Ok(None) => break,
-            Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(Error::Failed(format!(
-                    "waiting for the head model builder: {e}"
-                )));
-            }
-        }
-    }
-    if let Ok(group) = libc::pid_t::try_from(child.id()) {
-        // SAFETY: kill reads no memory. The child leads its own process
-        // group and is not reaped yet (try_wait saw it running), so its pid
-        // still names that group, which this kills with anything the
-        // builder started.
-        unsafe { libc::kill(-group, libc::SIGKILL) };
-    }
-    let _ = child.wait();
-    Ok(None)
 }
 
 /// The Natural and Intense sets of SOFA file `bytes` with the speaker pair
@@ -584,6 +501,7 @@ mod tests {
         reason = "tests read only files they made, the repository holds or /proc shows"
     )]
     use super::*;
+    use std::time::Instant;
 
     /// The four paths of a WAV file `hrir::wav` writes.
     fn read_wav(path: &Path) -> hrir::Paths {
