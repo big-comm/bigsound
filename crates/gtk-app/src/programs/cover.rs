@@ -218,7 +218,7 @@ mod tests {
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         png.extend(13_u32.to_be_bytes());
         png.extend(&ihdr);
-        png.extend(crc32(&ihdr).to_be_bytes());
+        png.extend(big_os_kit::crc32::of(&ihdr).to_be_bytes());
         // An empty stored zlib stream, then the end: no pixel data.
         let idat = b"IDAT\x78\x01\x01\x00\x00\xff\xff\x00\x00\x00\x01";
         for chunk in [&idat[..], b"IEND"] {
@@ -228,25 +228,9 @@ mod tests {
                     .to_be_bytes(),
             );
             png.extend(chunk);
-            png.extend(crc32(chunk).to_be_bytes());
+            png.extend(big_os_kit::crc32::of(chunk).to_be_bytes());
         }
         std::fs::write(path, png).expect("a header");
-    }
-
-    /// CRC-32 of PNG chunks (ISO 3309, as the PNG specification gives it).
-    fn crc32(bytes: &[u8]) -> u32 {
-        let mut crc = !0_u32;
-        for byte in bytes {
-            crc ^= u32::from(*byte);
-            for _ in 0..8 {
-                crc = if crc & 1 == 1 {
-                    (crc >> 1) ^ 0xEDB8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-        !crc
     }
 
     /// The pixel cap is read from the header, before any pixel is decoded.
