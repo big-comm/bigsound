@@ -808,7 +808,11 @@ mod tests {
         names
     }
 
-    const TIMEOUT: Duration = Duration::from_millis(500);
+    /// What a builder that ends by itself is given: far past its end, so a
+    /// loaded machine cannot turn its outcome into a timeout.
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    /// What the stalling builder is given before it is killed.
+    const STALL_TIMEOUT: Duration = Duration::from_millis(500);
     const BYTES: &[u8] = b"a SOFA file";
     /// What a stand-in builder writes before it ends: part of a set.
     const PARTIAL: &str = r#"printf part > "$3/hrir-az47-el0-natural.wav""#;
@@ -835,16 +839,19 @@ mod tests {
                 "refuses",
                 format!("{partial}; echo 'not a SOFA file' >&2; exit 2"),
                 Error::Refused("not a SOFA file".into()),
+                TIMEOUT,
             ),
             (
                 "fails",
                 format!("{partial}; echo 'disk full' >&2; exit 1"),
                 Error::Failed("disk full".into()),
+                TIMEOUT,
             ),
             (
                 "crashes",
                 format!("{partial}; kill -SEGV $$"),
                 Error::Refused("the file is damaged or too large to read".into()),
+                TIMEOUT,
             ),
             (
                 "stalls",
@@ -853,12 +860,13 @@ mod tests {
                     sleep_pid.display()
                 ),
                 Error::Refused("the file takes too long to read".into()),
+                STALL_TIMEOUT,
             ),
         ];
-        for (name, body, expected) in cases {
+        for (name, body, expected, timeout) in cases {
             let builder = fake_builder(scripts, name, &body);
             let started = Instant::now();
-            let result = store(models, &builder, TIMEOUT, "head.sofa", BYTES);
+            let result = store(models, &builder, timeout, "head.sofa", BYTES);
             assert_eq!(
                 format!("{result:?}"),
                 format!("{:?}", Err::<Sofa, _>(expected))
