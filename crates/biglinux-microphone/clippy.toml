@@ -49,9 +49,9 @@ disallowed-methods = [
     { path = "std::fs::rename", reason = "replace a file's contents with `big_os_kit::storage::atomic_write` (or its `_private`, `_durable` and `create` forms); move an entry with `big_os_kit::file_io::rename`" },
     { path = "std::process::Command::new", reason = "a program started without argv checks, a time or an output bound can hang the engine; use `big_os_kit::subprocess::BigSubprocessSpec`" },
     # bigsound-core's own.
-    { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` (crates/core/src/state_files.rs)" },
-    { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
-    { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
+    { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::open_regular`, which opens nothing but a regular file" },
+    { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::read_bounded`, or `open_regular` and `read_bounded_from`" },
+    { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::read_bounded`, or `open_regular` and `read_bounded_from`" },
 ]
 
 # The workspace denies `unwrap_used` outside tests.

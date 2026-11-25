@@ -885,7 +885,6 @@ fn save_export(file: &Path, force: bool, json: impl FnOnce() -> Result<String>) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bigsound_core::state_files::{open_regular, read_bounded};
 
     /// Without `--force` a file or link already at the path stays as it
     /// was; with it the file is replaced, and a link keeps naming it.
@@ -906,11 +905,7 @@ mod tests {
                 "{path:?}: {error:#}"
             );
         }
-        let read = |path: &Path| {
-            open_regular(path)
-                .and_then(|file| read_bounded(file, 4))
-                .unwrap()
-        };
+        let read = |path: &Path| big_os_kit::file_io::read_bounded(path, 4).unwrap();
         assert_eq!(read(&existing), b"kept");
         assert!(!dir.join("absent").exists());
         let new = dir.join("new.bigsound.json");

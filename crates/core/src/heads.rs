@@ -130,18 +130,10 @@ pub fn sort(models: &mut [Sofa]) {
 /// When `sha256` is not one, the file is missing or a link, or is not a
 /// regular file.
 pub fn open(sha256: &str) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
     if !valid_sha256(sha256) {
         return Err(std::io::Error::other("not a sha256"));
     }
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(dir().join(sha256).join("head.sofa"))?;
-    if !file.metadata()?.is_file() {
-        return Err(std::io::Error::other("not a regular file"));
-    }
-    Ok(file)
+    big_os_kit::file_io::open_regular_no_follow(&dir().join(sha256).join("head.sofa"))
 }
 
 /// Read the file the person chose at `path`, following links, without
@@ -153,13 +145,15 @@ pub fn open(sha256: &str) -> std::io::Result<std::fs::File> {
 /// past the limit or cannot be read.
 pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
     use std::io::ErrorKind;
-    let file = crate::state_files::open_regular(path)
-        .map_err(|e| Error::Refused(format!("{}: {e}", path.display())))?;
-    crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
-        Error::Refused(match e.kind() {
-            ErrorKind::InvalidInput => "not a regular file".into(),
-            ErrorKind::FileTooLarge => too_large(),
-            _ => format!("{}: {e}", path.display()),
+    big_os_kit::file_io::read_bounded(path, FILE_LIMIT as u64).map_err(|e| {
+        Error::Refused(match e {
+            big_os_kit::file_io::BigBoundedReadError::TooLarge { .. } => too_large(),
+            big_os_kit::file_io::BigBoundedReadError::Io(e)
+                if e.kind() == ErrorKind::InvalidInput =>
+            {
+                "not a regular file".into()
+            }
+            big_os_kit::file_io::BigBoundedReadError::Io(e) => format!("{}: {e}", path.display()),
         })
     })
 }

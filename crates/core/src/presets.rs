@@ -8,7 +8,7 @@ use crate::profiles::{
     DIRECTORY_LIMIT, PROFILE_FILE_LIMIT, PROFILE_VERSION, Profile, Target, migrate_saved_profile,
     sanitise_profile,
 };
-use crate::state_files::{open_regular, read_bounded};
+use big_os_kit::file_io::{BigBoundedReadError, open_regular, read_bounded_from};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -139,13 +139,14 @@ fn preset_size_rule() -> String {
 /// reading fails.
 pub fn read_preset_file(path: &Path) -> Result<String, Error> {
     use std::io::ErrorKind;
-    let file = open_regular(path)
-        .map_err(|e| Error::Failed(format!("opening {}: {e}", path.display())))?;
-    let bytes = read_bounded(file, PRESET_FILE_LIMIT).map_err(|e| {
-        Error::Refused(match e.kind() {
-            ErrorKind::InvalidInput => "a preset is read from a regular file".into(),
-            ErrorKind::FileTooLarge => preset_size_rule(),
-            _ => format!("not a BigSound preset: {e}"),
+    let file = open_regular(path).map_err(|e| match e.kind() {
+        ErrorKind::InvalidInput => Error::Refused("a preset is read from a regular file".into()),
+        _ => Error::Failed(format!("opening {}: {e}", path.display())),
+    })?;
+    let bytes = read_bounded_from(file, PRESET_FILE_LIMIT as u64).map_err(|e| {
+        Error::Refused(match e {
+            BigBoundedReadError::TooLarge { .. } => preset_size_rule(),
+            BigBoundedReadError::Io(e) => format!("not a BigSound preset: {e}"),
         })
     })?;
     String::from_utf8(bytes)

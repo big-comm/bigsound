@@ -18,9 +18,7 @@ use crate::presets::{
 use crate::profiles::{
     ORIGINAL, PROFILE_VERSION, Profile, adjustment, corrected_base, original_profile, playing,
 };
-use crate::state_files::{
-    Files, VOICE_PROGRAMS_LIMIT, read_bounded, user_profiles_dir, valid_voice_program,
-};
+use crate::state_files::{Files, VOICE_PROGRAMS_LIMIT, user_profiles_dir, valid_voice_program};
 use crate::{Error, heads};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -697,7 +695,10 @@ fn preset_text(profile: &Profile) -> Result<String, Error> {
         match &profile.hrtf.model {
             HeadModel::Own { sofa } => {
                 let opened = heads::open(&sofa.sha256);
-                let bytes = opened.and_then(|file| read_bounded(file, heads::FILE_LIMIT));
+                let bytes = opened.and_then(|file| {
+                    big_os_kit::file_io::read_bounded_from(file, heads::FILE_LIMIT as u64)
+                        .map_err(Into::into)
+                });
                 Some(bytes.map_err(|e| {
                     Error::Failed(format!("reading head model {}: {e}", sofa.sha256))
                 })?)

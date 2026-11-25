@@ -470,105 +470,13 @@ fn parse_state<T, E: std::fmt::Display>(
 
 /// Bounded, non-blocking read of a regular file; do not follow symlinks.
 pub(crate) fn read_regular_file(path: &std::path::Path, limit: usize) -> std::io::Result<Vec<u8>> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
-    read_bounded(file, limit)
-}
-
-/// Open the file at `path` to read it, following links. Only a regular
-/// file is opened: anything else (a FIFO, a device, whose opening can wait
-/// or act on it) comes back as a descriptor that names it without opening
-/// it (`O_PATH`), which [`read_bounded`] refuses and nothing can read.
-///
-/// # Errors
-///
-/// When the path cannot be resolved or the file cannot be opened.
-pub fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::fd::AsRawFd;
-    use std::os::unix::fs::OpenOptionsExt;
-    let named = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_PATH)
-        .open(path)?;
-    if !named.metadata()?.is_file() {
-        return Ok(named);
-    }
-    // The same file, whatever has taken its name since.
-    std::fs::OpenOptions::new()
-        .read(true)
-        .open(format!("/proc/self/fd/{}", named.as_raw_fd()))
-}
-
-/// The contents of `file`, which every caller opens with its own flags:
-/// `InvalidInput` when it is not a regular file (a directory, FIFO, socket
-/// or device), `FileTooLarge` past `limit` bytes, even when it grows while
-/// read.
-///
-/// # Errors
-///
-/// Those above, and when reading fails.
-pub fn read_bounded(file: std::fs::File, limit: usize) -> std::io::Result<Vec<u8>> {
-    use std::io::{Error, ErrorKind, Read};
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));
-    }
-    let too_large = || {
-        Error::new(
-            ErrorKind::FileTooLarge,
-            format!("larger than {limit} bytes"),
-        )
-    };
-    if metadata.len() > limit as u64 {
-        return Err(too_large());
-    }
-    let mut bytes = Vec::new();
-    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(too_large());
-    }
-    Ok(bytes)
+    let file = big_os_kit::file_io::open_regular_no_follow(path)?;
+    Ok(big_os_kit::file_io::read_bounded_from(file, limit as u64)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A FIFO, a device or a directory is refused without being opened: a
-    /// writer finds no reader on the FIFO (ENXIO, fifo(7)).
-    #[test]
-    fn open_leaves_other_than_regular_closed() {
-        use std::os::unix::fs::OpenOptionsExt;
-        let dir = std::env::temp_dir().join(format!("bigsound-open-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let fifo = dir.join("fifo.json");
-        let made = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
-        // SAFETY: `made` is a NUL-terminated path that outlives the call.
-        assert_eq!(unsafe { libc::mkfifo(made.as_ptr(), 0o600) }, 0);
-        let held = open_regular(&fifo).unwrap();
-        let writer = std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&fifo);
-        assert_eq!(
-            writer.map(drop).map_err(|e| e.raw_os_error()),
-            Err(Some(libc::ENXIO))
-        );
-        for path in [fifo.as_path(), Path::new("/dev/null"), &dir] {
-            let refused = open_regular(path).and_then(|file| read_bounded(file, 16));
-            assert_eq!(
-                refused.map_err(|e| e.kind()),
-                Err(std::io::ErrorKind::InvalidInput),
-                "{}",
-                path.display()
-            );
-        }
-        drop(held);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 
     #[test]
     fn bounded_read_refuses_links_and_oversize() {

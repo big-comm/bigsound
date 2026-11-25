@@ -32,9 +32,9 @@ disallowed-methods = [
     # BigSound's own owners.
     { path = "gio::AppInfo::all", reason = "parses every installed desktop file; use `desktop_app::app` (crates/gtk-app/src/desktop_app.rs), on a click or off the main loop" },
     { path = "bigsound_core::state_files::write", reason = "a change publishes the bigsound-devices mirror under the files' lock; use `bigsound_core::sound::Sound::change` (crates/core/src/sound.rs)" },
-    { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` (crates/core/src/state_files.rs)" },
-    { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
-    { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `bigsound_core::state_files::open_regular` and `read_bounded` (crates/core/src/state_files.rs)" },
+    { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::open_regular`, which opens nothing but a regular file" },
+    { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::read_bounded`, or `open_regular` and `read_bounded_from`" },
+    { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::read_bounded`, or `open_regular` and `read_bounded_from`" },
 ]
 disallowed-types = [
     { path = "libadwaita::InlineViewSwitcher", reason = "leaks a widget tree per page (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },

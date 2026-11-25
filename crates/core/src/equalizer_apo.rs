@@ -93,15 +93,18 @@ pub fn parse(name: &str, text: &str) -> Result<Headphone, Error> {
 /// no regular file, is larger than [`FILE_LIMIT`], is not UTF-8, or as
 /// [`parse`].
 pub fn read(path: &Path) -> Result<Headphone, Error> {
-    let file = crate::state_files::open_regular(path)
-        .map_err(|e| Error::Failed(format!("opening {}: {e}", path.display())))?;
-    let bytes = crate::state_files::read_bounded(file, FILE_LIMIT).map_err(|e| {
-        Error::Refused(format!(
-            "{}: {e}; an Equalizer APO file is a regular file of at most {} KiB",
-            path.display(),
-            FILE_LIMIT / 1024
-        ))
-    })?;
+    use big_os_kit::file_io::BigBoundedReadError;
+    let bytes =
+        big_os_kit::file_io::read_bounded(path, FILE_LIMIT as u64).map_err(|e| match e {
+            BigBoundedReadError::Io(e) if e.kind() != std::io::ErrorKind::InvalidInput => {
+                Error::Failed(format!("reading {}: {e}", path.display()))
+            }
+            refused => Error::Refused(format!(
+                "{}: {refused}; an Equalizer APO file is a regular file of at most {} KiB",
+                path.display(),
+                FILE_LIMIT / 1024
+            )),
+        })?;
     let text = std::str::from_utf8(&bytes)
         .map_err(|_| Error::Refused(format!("{} is not a text file", path.display())))?;
     parse(&name_of(path), text)

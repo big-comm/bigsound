@@ -280,10 +280,7 @@ fn check_wireplumber_script(report: &mut Report) {
     );
 
     if let Some(override_path) = user_local_wp_script_override() {
-        let read = |path: &Path| {
-            bigsound_core::state_files::open_regular(path)
-                .and_then(|file| bigsound_core::state_files::read_bounded(file, 512 * 1024))
-        };
+        let read = |path: &Path| big_os_kit::file_io::read_bounded(path, 512 * 1024);
         let same = match (read(Path::new(WP_PACKAGED_LUA)), read(&override_path)) {
             (Ok(a), Ok(b)) => a == b,
             _ => false,
