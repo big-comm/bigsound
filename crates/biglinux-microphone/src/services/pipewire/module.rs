@@ -5,7 +5,7 @@
 
 use std::io;
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use log::debug;
 
@@ -35,6 +35,7 @@ fn run_systemctl<const N: usize>(args: [&str; N]) -> io::Result<()> {
         .args(args)
         .stdout(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/systemctl"])
+        .unix_process_group(true)
         .build()
         .run()
         .map_err(io::Error::other)?;

@@ -138,7 +138,6 @@ architecture and the processing of each module.
 
 The code is GPL-3.0-or-later; see [LICENSE](LICENSE). The SADIE II impulse
 responses in `data/hrir/` are Apache-2.0; see
-[data/hrir/NOTICE](data/hrir/NOTICE). The microphone filter's `subprocess`
-module and the model contracts the filter ported are MIT; see
-[crates/biglinux-microphone/src/subprocess/LICENSE](crates/biglinux-microphone/src/subprocess/LICENSE)
-and [crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).
+[data/hrir/NOTICE](data/hrir/NOTICE). The model contracts the microphone
+filter ported are MIT; see
+[crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).

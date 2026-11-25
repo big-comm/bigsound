@@ -16,7 +16,7 @@
     reason = "tests read only files they made, the repository holds or /proc shows"
 )]
 
-use biglinux_microphone::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutput, BigSubprocessSpec};
 
 use tempfile::tempdir;
 

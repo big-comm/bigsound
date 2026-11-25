@@ -15,7 +15,7 @@
 use std::io::{self, BufReader, Read};
 use std::process::ChildStdout;
 
-use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 use log::debug;
 
 /// **What this stream says about itself, and why it has to say anything.**

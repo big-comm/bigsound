@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline;
@@ -180,8 +180,11 @@ fn check_loaded_canceller(report: &mut Report) {
         .arg("-l")
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/pw-link"])
+        .unix_process_group(true)
         .build()
         .run()
+        .ok()
+        .filter(|o| !o.stdout_truncated)
         .map_or_default(|o| o.stdout_lossy());
     match aec_reference_state(&link_dump) {
         AecReference::Linked => report.check(
@@ -333,6 +336,7 @@ pub(crate) fn command_succeeds(cmd: &str, args: &[&str]) -> bool {
         .stdout(BigSubprocessOutputMode::Null)
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list([cmd])
+        .unix_process_group(true)
         .build()
         .run()
         .is_ok_and(|o| o.status.success())

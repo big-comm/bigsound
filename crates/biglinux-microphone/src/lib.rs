@@ -5,8 +5,8 @@
 //! (`biglinux-microphone-cli`), which BigSound's window and the Plasma
 //! applet run, and behind `bigsound doctor`.
 //!
-//! `subprocess` runs every program the crate starts, by argv within a
-//! timeout; it is MIT-licensed, with the text in `src/subprocess/LICENSE`.
+//! Every program the crate starts runs through `big_os_kit::subprocess`,
+//! by argv within a timeout.
 #![warn(clippy::pedantic)]
 #![allow(
     clippy::module_name_repetitions,
@@ -50,9 +50,6 @@ pub mod services;
 
 /// End-to-end diagnostic probe (mirrors `biglinux-microphone-cli doctor`).
 pub mod diagnostics;
-
-/// Argv-only program runs with a timeout, bounded capture and child reaping (MIT).
-pub mod subprocess;
 
 /// Microphone auto-gain **policy** (no PCM, no hardware I/O; off by default).
 pub mod gain_policy;

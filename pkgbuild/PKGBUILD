@@ -215,10 +215,7 @@ package() {
     install -d "${pkgdir}/usr/share/doc/${pkgname}/microphone"
     cp -a docs/microphone/. "${pkgdir}/usr/share/doc/${pkgname}/microphone/"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
-    # MIT code the microphone filter carries: model contracts it ported and
-    # its subprocess module.
+    # MIT code the microphone filter carries: model contracts it ported.
     install -Dm644 crates/biglinux-microphone/LICENSE-MIT \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
-    install -Dm644 crates/biglinux-microphone/src/subprocess/LICENSE \
-        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.subprocess"
 }

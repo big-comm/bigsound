@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io;
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use serde_json::Value;
 
 /// Every object of the graph, as `pw-dump` prints them.
@@ -14,6 +14,7 @@ pub(crate) fn graph_snapshot() -> io::Result<Vec<Value>> {
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/pw-dump"])
         .timeout(std::time::Duration::from_secs(2))
+        .unix_process_group(true)
         .build()
         .run()
         .map_err(io::Error::other)?;

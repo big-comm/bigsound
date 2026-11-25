@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::PW_CAT;
-use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 
 const PIPEWIRE: &str = "/usr/bin/pipewire";
 

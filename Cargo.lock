@@ -252,7 +252,6 @@ dependencies = [
  "big-os-kit",
  "bigsound-audio",
  "bigsound-core",
- "bon",
  "env_logger",
  "gio",
  "libc",
@@ -262,7 +261,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror",
 ]
 
 [[package]]

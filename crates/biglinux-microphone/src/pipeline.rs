@@ -9,7 +9,7 @@ mod gain_safety;
 mod migration;
 pub mod voice_filter;
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -104,6 +104,7 @@ fn purge_legacy_services() {
             .allow_list(["/usr/bin/systemctl"])
             .stdout(BigSubprocessOutputMode::Null)
             .stderr(BigSubprocessOutputMode::Null)
+            .unix_process_group(true)
             .build()
             .run();
         match result {
@@ -136,6 +137,7 @@ fn retire_user_units(config: &Path) {
             .allow_list(["/usr/bin/systemctl"])
             .stdout(BigSubprocessOutputMode::Null)
             .stderr(BigSubprocessOutputMode::Null)
+            .unix_process_group(true)
             .build()
             .run();
         if let Err(e) = stopped {

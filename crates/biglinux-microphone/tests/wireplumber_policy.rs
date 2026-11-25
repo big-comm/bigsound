@@ -152,6 +152,7 @@ fn main_pkgbuild_installs_wireplumber_files() {
         "usr/share/metainfo/br.com.biglinux.microphone.metainfo.xml",
         "usr/share/icons/hicolor/scalable/apps/br.com.biglinux.microphone.svg",
         "usr/share/licenses/bigsound/LICENSE.big-gtk-kit",
+        "usr/share/licenses/bigsound/LICENSE.subprocess",
     ] {
         assert!(
             package.join(retired).symlink_metadata().is_err(),

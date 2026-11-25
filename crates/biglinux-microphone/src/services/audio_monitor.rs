@@ -28,8 +28,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use crate::subprocess::BigSubprocessChild;
 use async_channel::Sender as AsyncSender;
+use big_os_kit::subprocess::BigSubprocessChild;
 use log::warn;
 
 pub use analyzer::{
@@ -368,7 +368,7 @@ mod tests {
     #[cfg_attr(miri, ignore)]
     fn drop_never_joins_blocked_worker() {
         let (events_tx, events_rx) = async_channel::bounded::<Event>(1);
-        let capture_child = crate::subprocess::BigSubprocessSpec::builder()
+        let capture_child = big_os_kit::subprocess::BigSubprocessSpec::builder()
             .program("sleep")
             .arg("30")
             .build()

@@ -16,7 +16,7 @@ use std::io;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use log::{info, warn};
 use serde_json::Value;
 
@@ -200,6 +200,7 @@ fn cards_json() -> io::Result<Vec<Value>> {
         .args(["-f", "json", "list", "cards"])
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list([PACTL])
+        .unix_process_group(true)
         .build()
         .run()
         .map_err(io::Error::other)?;
@@ -218,6 +219,7 @@ fn set_profile(card: &str, profile: &str) -> io::Result<()> {
         .args(["set-card-profile", card, profile])
         .stdout(BigSubprocessOutputMode::Null)
         .allow_list([PACTL])
+        .unix_process_group(true)
         .build()
         .run()
         .map_err(io::Error::other)?;

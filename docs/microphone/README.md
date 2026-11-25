@@ -22,4 +22,4 @@ What each control does for a person is in BigSound's window guide, [Falar](../us
 
 ## Licenses
 
-The engine is GPL-3.0-or-later, as BigSound. `crates/biglinux-microphone/LICENSE-MIT` covers the ported model contracts and `crates/biglinux-microphone/src/subprocess/LICENSE` the subprocess module.
+The engine is GPL-3.0-or-later, as BigSound. `crates/biglinux-microphone/LICENSE-MIT` covers the ported model contracts.

@@ -12,7 +12,7 @@
 
 use std::io;
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use log::{debug, warn};
 
 use crate::pipeline::{EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, OUTPUT_NODE_NAME};
@@ -62,10 +62,11 @@ pub fn link_dump() -> String {
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/pw-link"])
         .timeout(std::time::Duration::from_secs(1))
+        .unix_process_group(true)
         .build()
         .run()
         .ok()
-        .filter(|o| o.status.success())
+        .filter(|o| o.status.success() && !o.stdout_truncated)
         .map_or_default(|o| o.stdout_lossy())
 }
 
@@ -112,10 +113,11 @@ pub fn default_source_name() -> Option<String> {
         .args(["0", "default.audio.source"])
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/pw-metadata"])
+        .unix_process_group(true)
         .build()
         .run()
         .ok()?;
-    if !output.status.success() {
+    if !output.status.success() || output.stdout_truncated {
         return None;
     }
     parse_default_source(&output.stdout_lossy())
@@ -125,21 +127,7 @@ pub fn default_source_name() -> Option<String> {
 /// pick this up live: every app following `default.audio.source`
 /// switches over without restart.
 pub fn set_default_source(node_id: u32) -> io::Result<()> {
-    let output = BigSubprocessSpec::builder()
-        .program("/usr/bin/wpctl")
-        .args(["set-default", &node_id.to_string()])
-        .stdout(BigSubprocessOutputMode::Null)
-        .allow_list(["/usr/bin/wpctl"])
-        .timeout(std::time::Duration::from_secs(1))
-        .build()
-        .run()
-        .map_err(io::Error::other)?;
-    if !output.status.success() {
-        return Err(io::Error::other(format!(
-            "wpctl set-default {node_id} exited with {:?}",
-            output.status.code()
-        )));
-    }
+    wpctl(&["set-default", &node_id.to_string()])?;
     debug!("sources: set default → {node_id}");
     Ok(())
 }
@@ -157,24 +145,31 @@ pub fn set_source_volume(node_id: u32, volume: f32) -> io::Result<()> {
         ));
     }
     let clamped = volume.clamp(0.0, 3.0);
+    wpctl(&[
+        "set-volume",
+        &node_id.to_string(),
+        &format!("{clamped:.2}"),
+        "--limit",
+        "3.0",
+    ])
+}
+
+/// Run `wpctl` with `args`; an error names them when it fails.
+fn wpctl(args: &[&str]) -> io::Result<()> {
     let output = BigSubprocessSpec::builder()
         .program("/usr/bin/wpctl")
-        .args([
-            "set-volume",
-            &node_id.to_string(),
-            &format!("{clamped:.2}"),
-            "--limit",
-            "3.0",
-        ])
+        .args(args)
         .stdout(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/wpctl"])
         .timeout(std::time::Duration::from_secs(1))
+        .unix_process_group(true)
         .build()
         .run()
         .map_err(io::Error::other)?;
     if !output.status.success() {
         return Err(io::Error::other(format!(
-            "wpctl set-volume {node_id} exited with {:?}",
+            "wpctl {} exited with {:?}",
+            args.join(" "),
             output.status.code()
         )));
     }
@@ -191,6 +186,7 @@ pub(crate) fn pw_cli_ls_node() -> io::Result<String> {
         .args(["ls", "Node"])
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list(["/usr/bin/pw-cli"])
+        .unix_process_group(true)
         .build()
         .run()
         .map_err(io::Error::other)?;
@@ -199,6 +195,11 @@ pub(crate) fn pw_cli_ls_node() -> io::Result<String> {
             "pw-cli ls Node exited with {:?}",
             output.status.code(),
         )));
+    }
+    if output.stdout_truncated {
+        return Err(io::Error::other(
+            "pw-cli ls Node printed more than can be read",
+        ));
     }
     Ok(output.stdout_lossy())
 }

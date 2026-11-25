@@ -19,7 +19,7 @@ use serde::Serialize;
 use super::{RATE, SHORTEST};
 use crate::agc::FeatureExtractor;
 use crate::services::{PW_CAT, mirror};
-use crate::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
 
 /// The voice a recording stops at, in samples: twice what the plugin
 /// enrolls, which takes the loudest 3 s of it.

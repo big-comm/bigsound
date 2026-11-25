@@ -13,7 +13,7 @@
 
 use serde::Serialize;
 
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use crate::config::{AppSettings, NoiseModel};
 use crate::services::pipewire::graph_snapshot;
@@ -93,10 +93,11 @@ fn realized_quantum(microphone: &str) -> Option<u32> {
         .stderr(BigSubprocessOutputMode::Null)
         .allow_list([PW_TOP])
         .timeout(std::time::Duration::from_secs(4))
+        .unix_process_group(true)
         .build()
         .run()
         .ok()?;
-    if !output.status.success() {
+    if !output.status.success() || output.stdout_truncated {
         return None;
     }
     quant_from_pw_top(&output.stdout_lossy(), microphone)

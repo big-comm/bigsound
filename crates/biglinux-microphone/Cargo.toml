@@ -52,10 +52,6 @@ rustfft = "6"
 # links no GTK.
 gio = "0.22"
 
-# The subprocess module's builder and error type.
-bon = "3"
-thiserror = "2"
-
 # The suite's shared system calls: processes, storage, folders, dates.
 big-os-kit.workspace = true
 

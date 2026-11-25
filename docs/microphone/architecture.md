@@ -37,7 +37,7 @@ The reports are planning estimates, not end-to-end measurements. Native DFN3 and
 
 ## Subprocesses and monitoring
 
-The subprocess module runs programs from argv arrays and an allow-list of absolute paths, with nonblocking I/O, bounded output, a deadline for the whole run and the process group killed at the end; an empty allow-list denies every program. The audio monitor reuses its FFT plans, windows and buffers, and drops frames rather than block a real-time writer.
+Programs run through big-os-kit's `subprocess` (big-gtk-kit), from argv arrays and an allow-list of absolute paths, with bounded output and a deadline; a run that waits for the program's output starts it in a process group of its own, killed when the program ends or the deadline passes, so nothing it leaves behind holds the run. An empty allow-list denies every program. The audio monitor reuses its FFT plans, windows and buffers, and drops frames rather than block a real-time writer.
 
 ## Translation
 

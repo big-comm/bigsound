@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::config::NoiseModel;
-use crate::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 const ISOLATE: &str = "/usr/bin/voxlock-isolate";
 const MODEL: &str = "/usr/share/voxlock-native/model.safetensors";
