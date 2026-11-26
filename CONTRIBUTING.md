@@ -38,7 +38,9 @@ sudo pacman -S --needed rust clang gettext pkgconf git pipewire wireplumber gtk4
 
 O script roda, nesta ordem:
 
-1. `cargo fmt --check` e `cargo clippy` com `-D warnings`;
+1. `cargo fmt --check`, `scripts/kit_revision.py --check`, que exige uma
+   só revisão do big-gtk-kit em cada manifesto e lockfile, e `cargo clippy`
+   com `-D warnings`;
 2. os testes de todo o workspace;
 3. a compilação em release;
 4. `scripts/test-ladspa.py`, que carrega os sete plugins pela ABI LADSPA;

@@ -6,6 +6,7 @@ target_dir="${CARGO_TARGET_DIR:-$PWD/target}"
 evidence_dir="${BIGSOUND_VALIDATION_DIR:-$PWD/validation-output}"
 mkdir -p "$evidence_dir"
 cargo fmt --all -- --check
+python3 scripts/kit_revision.py --check
 cargo clippy --workspace --all-targets --all-features --locked --target-dir "$target_dir" -- -D warnings
 cargo test --workspace --locked --target-dir "$target_dir" | tee "$evidence_dir/tests.txt"
 cargo build --workspace --release --locked --target-dir "$target_dir"
