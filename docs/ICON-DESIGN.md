@@ -1,23 +1,24 @@
-# Ícone do BigSound
+# BigSound icon
 
-O ícone é um alto-falante sobre uma base grafite, com um acento ciano e a
-marca Big acima do alto-falante.
+The icon is a speaker on a graphite base, with a cyan accent and the Big
+mark above the speaker.
 
-## Arquivos
+## Files
 
-- `crates/gtk-app/data/icons/com.bigcommunity.BigSound.svg`: ícone colorido,
+- `crates/gtk-app/data/icons/com.bigcommunity.BigSound.svg`: color icon,
   viewBox 128×128.
-- `crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg`: versão
-  monocromática 16×16, com tweeter e cone, sem a marca Big, que não se lê
-  nesse tamanho.
-- `assets/bigsound-speaker-big.png`: exportação 512×512 com fundo
-  transparente.
+- `crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg`:
+  monochrome 16×16 version, with tweeter and cone, without the Big mark,
+  which cannot be read at that size.
+- `assets/bigsound-speaker-big.png`: 512×512 export with a transparent
+  background.
 
-Os SVGs são autocontidos: sem bitmaps, scripts, filtros ou recursos externos.
+The SVGs are self-contained: no bitmaps, scripts, filters or external
+resources.
 
-## Origem da marca Big
+## Origin of the Big mark
 
-A marca Big reutiliza o traçado `path72` do ícone `big-audio-converter.svg`
-do BigLinux, que o pacote `big-audio-converter` instala em
-`/usr/share/icons/hicolor/scalable/apps/`. A composição do alto-falante foi
-desenhada para o BigSound.
+The Big mark reuses the `path72` outline of BigLinux's
+`big-audio-converter.svg` icon, which the `big-audio-converter` package
+installs in `/usr/share/icons/hicolor/scalable/apps/`. The speaker
+composition was drawn for BigSound.

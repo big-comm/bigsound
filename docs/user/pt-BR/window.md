@@ -26,11 +26,11 @@ perfil…** e **Exportar perfil…**; depois **O que está acontecendo?…** e
 **Relatório para o suporte…**; e **Sobre o BigSound**. O primeiro diálogo
 lista sintomas e o que fazer com cada um, e é o que a linha **Algo errado
 com o som?** do Início abre; está em
-[Diagnóstico](diagnostico.md#o-que-está-acontecendo). O relatório confere a
+[Diagnóstico](troubleshooting.md#o-que-está-acontecendo). O relatório confere a
 instalação com `bigsound doctor` para quem ajuda você; está em
-[Relatar um problema](diagnostico.md#relatar-um-problema). Sobre traz, em
+[Relatar um problema](troubleshooting.md#relatar-um-problema). Sobre traz, em
 Créditos, os projetos que criaram os modelos dos filtros de voz. Os
-atalhos de teclado estão no [README](../../README.md#use).
+atalhos de teclado estão no [README](../../../README.md#use).
 
 `bigsound-app --input` abre a janela na página **Falar**, ou leva a ela a
 janela que já está aberta. É o que **Abrir configurações…**, no applet do
@@ -57,7 +57,7 @@ controles voltam ao que as configurações guardam.
 
 ## Ouvir
 
-![Página Ouvir: tocando em Alto-falantes, o medidor com Bom nível, o volume com Testar o som, Melhorar o som, Som envolvente e Ajustar ao meu gosto](../../assets/screenshots/main-light.png)
+![Página Ouvir: tocando em Alto-falantes, o medidor com Bom nível, o volume com Testar o som, Melhorar o som, Som envolvente e Ajustar ao meu gosto](../../../assets/screenshots/main-light.png)
 
 Ouvir junta onde o som toca e como ele soa. O primeiro cartão diz
 **Tocando em:** e o nome da saída em uso, com o modelo embaixo.
@@ -79,7 +79,7 @@ vai de −200 a +200 ms: positivo atrasa os outros lugares, negativo atrasa
 a saída em uso. **Voltar a um lugar só**, em Trocar, devolve o som só à
 saída em uso; o acerto fica guardado para a próxima vez. Um programa que
 você mandou para uma saída em Programas continua só nela. A
-[linha de comando](linha-de-comando.md#tocar-em-mais-de-um-lugar-ao-mesmo-tempo)
+[linha de comando](command-line.md#tocar-em-mais-de-um-lugar-ao-mesmo-tempo)
 diz como o atraso entre as saídas é medido.
 
 Embaixo do nome fica o medidor de nível com a palavra à direita: "Bom
@@ -156,7 +156,7 @@ original**, e Som envolvente, Configurações rápidas, Configurações avançad
 Equalizador ficam indisponíveis com a nota "Este dispositivo toca o som
 original.": o BigSound recusa mudá-los. Escolha outro ladrilho para voltar
 a ajustar o som. O que o Som original faz está em
-[Perfis](perfis.md#som-original).
+[Perfis](profiles.md#som-original).
 
 **Som envolvente** escolhe Desligado, Suave, Natural ou Intensa, e a linha
 embaixo dos botões diz o que a escolha faz. A **Quantidade** de cada
@@ -176,11 +176,11 @@ escolha fica em Configurações avançadas.
 
 Com o processamento desligado, Tipo de som e Som envolvente ficam
 indisponíveis e os ajustes rápidos somem. O que cada escolha faz está em
-[Perfis](perfis.md).
+[Perfis](profiles.md).
 
 ## Falar
 
-![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir minha voz; Tirar ruído de fundo com Leve e Alta qualidade e a intensidade, Só a minha voz e Remover eco; Som da voz e Mais opções](../../assets/screenshots/speak-light.png)
+![Página Falar: Microfone interno com Trocar, o medidor, Detalhes, o volume, Ajustar volume para minha voz e Ouvir minha voz; Tirar ruído de fundo com Leve e Alta qualidade e a intensidade, Só a minha voz e Remover eco; Som da voz e Mais opções](../../../assets/screenshots/speak-light.png)
 
 Falar é a página do microfone em uso. O primeiro cartão diz o nome dele,
 como "Microfone interno", e embaixo "Você fala por este microfone" com o
@@ -301,7 +301,7 @@ equalizador, de −40 a +40 dB.
 
 ## Configurações avançadas
 
-![Configurações avançadas: Reforço de grave, Clareza e Estéreo com seus controles](../../assets/screenshots/advanced-light.png)
+![Configurações avançadas: Reforço de grave, Clareza e Estéreo com seus controles](../../../assets/screenshots/advanced-light.png)
 
 Os controles aparecem na ordem em que o som passa por eles:
 
@@ -328,11 +328,11 @@ lado do número. Com a profundidade em Desligado ou Suave,
 as três barras ficam indisponíveis e o grupo diz que valem com Natural ou
 Intensa. O que cada
 uma faz ao som está em
-[Perfis](perfis.md#profundidade).
+[Perfis](profiles.md#profundidade).
 
 ## Equalizador
 
-![Equalizador: seis pontos de 100 Hz a 12 kHz em 0 dB, com Plano e Voltar ao padrão](../../assets/screenshots/equalizer-light.png)
+![Equalizador: seis pontos de 100 Hz a 12 kHz em 0 dB, com Plano e Voltar ao padrão](../../../assets/screenshots/equalizer-light.png)
 
 Seis pontos, de 100 Hz a 12 kHz, sobre a curva da soma deles. A curva é
 calculada com os mesmos filtros que tocam o som, a 48 kHz, e a legenda diz
@@ -344,7 +344,7 @@ otimização. Em Configurações avançadas, a linha Equalizador diz "Da otimiza
 
 ## Programas
 
-![Página Programas: os cartões de Jogo, de Rádio com a capa e a faixa que toca e de Notificações do computador, e o de um gravador](../../assets/screenshots/programs-light.png)
+![Página Programas: os cartões de Jogo, de Rádio com a capa e a faixa que toca e de Notificações do computador, e o de um gravador](../../../assets/screenshots/programs-light.png)
 
 **Tocando** tem um cartão por programa que toca, na ordem em que começaram,
 e **Notificações do computador** no fim. **Gravando** aparece quando algum
@@ -369,7 +369,7 @@ E na segunda:
   abaixo).
 - **Voz mais clara**, que liga o filtro de voz só naquele programa; com
   ele ligado aparece **Ligar sempre neste programa** (veja
-  [Voz mais clara](voz-mais-clara.md)).
+  [Voz mais clara](clearer-voice.md)).
 - **Volume de cada lado** (ou **de cada canal**), num som de dois lados ou
   mais: mostra um volume para cada lado, com a porcentagem que aceita
   digitação. O volume do cartão mantém a diferença entre os lados.
@@ -524,7 +524,7 @@ do que poderia; com a lista vazia também. Cada linha diz a placa e a causa,
 e **Ligar** ou **Usar** troca a placa para o perfil que resolve. A troca
 vale na hora e pode ser desfeita em [Dispositivos](#dispositivos); a linha
 some quando o PipeWire mostra o perfil novo. As causas e a escolha do
-perfil estão em [Diagnóstico](diagnostico.md#sem-som-numa-saída-ou-entrada).
+perfil estão em [Diagnóstico](troubleshooting.md#sem-som-numa-saída-ou-entrada).
 
 O nível do som só é medido nas faixas da página à vista, numa saída que
 toca ou numa entrada que algum programa grava. Com a janela escondida ou
@@ -532,7 +532,7 @@ minimizada, ou em outra página, nada é medido.
 
 ## Dispositivos
 
-![Página Dispositivos: os cartões de Fone Bluetooth com o codec e a chave do microfone, Áudio interno, TV ou monitor e Conectar um fone Bluetooth, e Todas as saídas em mono](../../assets/screenshots/devices-light.png)
+![Página Dispositivos: os cartões de Fone Bluetooth com o codec e a chave do microfone, Áudio interno, TV ou monitor e Conectar um fone Bluetooth, e Todas as saídas em mono](../../../assets/screenshots/devices-light.png)
 
 Dispositivos mostra um cartão para cada placa de som e cada fone ou caixa
 Bluetooth, em duas colunas, ou numa só com a janela abaixo de 840 px. O

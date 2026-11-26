@@ -2,7 +2,7 @@
 
 The engine that cleans the microphone before any program records it, and the voice filter for the sound you hear: the documents of `crates/biglinux-microphone`, its Plasma applet and its research.
 
-What each control does for a person is in BigSound's window guide, [Falar](../usuario/janela.md#falar) and [Os filtros do microfone](../usuario/janela.md#os-filtros-do-microfone); the requirements and the package are in the [root README](../../README.md).
+What each control does for a person is in BigSound's [window guide](../user/en/window.md), in its sections on the Speak page and the microphone filters; the requirements and the package are in the [root README](../../README.md).
 
 ## Documents
 

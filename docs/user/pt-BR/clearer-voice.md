@@ -45,7 +45,7 @@ que valem para todos eles:
 
 O filtro de microfone guarda esses ajustes em
 `~/.config/biglinux-microphone`, separados dos ajustes do microfone. A voz
-do microfone se ajusta em [Falar](janela.md#falar).
+do microfone se ajusta em [Falar](window.md#falar).
 
 ## Quando o filtro roda
 

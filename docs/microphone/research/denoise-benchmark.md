@@ -1,45 +1,45 @@
-# DENOISE-BENCHMARK — resultados medidos (rev 2026-09-09)
+# DENOISE-BENCHMARK: measured results (rev 2026-09-09)
 
 > **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/microphone/architecture.md` before implementing changes.
 
-Execução do plano de `onnx-runtime-benchmark.md`. Foco desta rodada:
-**triagem de viabilidade** (qual combinação modelo+runtime roda ao vivo) nas duas
-máquinas disponíveis, mais **runtime** (ORT vs OpenVINO) e um cross-check de
-qualidade. Fases de qualidade completa (VoiceBank+DEMAND), escuta cega (ABX) e
-compiladores AOT/engine nativa ficam marcadas como pendentes (ver fim).
+Carries out the plan in `onnx-runtime-benchmark.md`. Focus of this round:
+**feasibility triage** (which model+runtime combination runs live) on the two
+available machines, plus the **runtime** (ORT vs OpenVINO) and a quality
+cross-check. The full quality phases (VoiceBank+DEMAND), blind listening (ABX) and
+AOT compilers/native engine stay marked as pending (see the end).
 
 ## Hardware
 
-| máquina | CPU | ISA | RAM | papel |
+| machine | CPU | ISA | RAM | role |
 |---|---|---|---|---|
-| dev | i5-13400 | AVX2 + AVX-512 | — | classe "CPU moderna" |
-| laptop `192.168.1.62` | i3-2375M (Sandy Bridge, 2011) | **só AVX** (sem AVX2/FMA3/F16C) | 3.7 GB | classe "CPU antiga" |
+| dev | i5-13400 | AVX2 + AVX-512 | — | "modern CPU" class |
+| laptop `192.168.1.62` | i3-2375M (Sandy Bridge, 2011) | **AVX only** (no AVX2/FMA3/F16C) | 3.7 GB | "old CPU" class |
 
-Sem hardware AVX-VNNI / AVX-512-VNNI → esses tiers ficam **não testados**. Não
-extrapolar de n=2 para "classe AVX2" vs "classe AVX"; tratar como 2 tiers de produto.
+No AVX-VNNI / AVX-512-VNNI hardware, so those tiers stay **untested**. Do not
+extrapolate from n=2 to "AVX2 class" vs "AVX class"; treat them as 2 product tiers.
 
-## Metodologia
+## Methodology
 
-- Inferência ORT (`onnxruntime-cpu` 1.29), **1 thread** (`intra=inter=1`,
-  sequencial) — RT usa 1 thread sempre. Governor `performance`; no i3 **turbo OFF**
-  (`intel_pstate/no_turbo=1`; base=max=1.5 GHz, freq estável 1497 MHz, sem throttle,
+- ORT inference (`onnxruntime-cpu` 1.29), **1 thread** (`intra=inter=1`,
+  sequential); RT always uses 1 thread. Governor `performance`; on the i3, **turbo OFF**
+  (`intel_pstate/no_turbo=1`; base=max=1.5 GHz, stable frequency 1497 MHz, no throttling,
   51 °C).
-- Janela ≥60 s no i3 (≥2 k–20 k inferências), ≥30 s no i5. Percentis reais.
-- Custo = **latência de inferência / hop do modelo** (DPDFNet hop 480/48k = 10 ms;
-  GTCRN hop 768/48k = 16 ms). p99 ≤ 50% = **SHIPS**; 50–80% = **MARGINAL**; >80% ou
-  não-carrega = **DEAD**. (Inferência pura; o plugin completo soma STFT+HF+OLA ~10–20%.)
-- Paridade numérica ORT vs OpenVINO: mesmo `dpdfnet2.onnx`, 400 frames com estado
-  recorrente carregado.
+- Window ≥60 s on the i3 (≥2 k–20 k inferences), ≥30 s on the i5. Real percentiles.
+- Cost = **inference latency / model hop** (DPDFNet hop 480/48k = 10 ms;
+  GTCRN hop 768/48k = 16 ms). p99 ≤ 50% = **SHIPS**; 50–80% = **MARGINAL**; >80% or
+  does not load = **DEAD**. (Pure inference; the full plugin adds STFT+HF+OLA, ~10–20%.)
+- Numerical parity ORT vs OpenVINO: the same `dpdfnet2.onnx`, 400 frames with the
+  recurrent state carried over.
 
-## Resultado 1 — Paridade de runtime (qualidade não muda com o runtime)
+## Result 1: runtime parity (quality does not change with the runtime)
 
-ORT vs OpenVINO, mesmo modelo/entrada: **correlação 1.000000, SDR 128.3 dB**
-(bit-idêntico ao piso do float). **O runtime não altera a qualidade do denoise.**
+ORT vs OpenVINO, same model and input: **correlation 1.000000, SDR 128.3 dB**
+(bit-identical down to the float floor). **The runtime does not change denoise quality.**
 
-## Resultado 2 — TRIAGEM (p99 como % do hop do modelo, ORT 1-thread)
+## Result 2: TRIAGE (p99 as % of the model hop, ORT 1 thread)
 
 ### i3-2375M (1.5 GHz, no_turbo)
-| modelo | p50 | p95 | p99 | max | RSS | veredito |
+| model | p50 | p95 | p99 | max | RSS | verdict |
 |---|---|---|---|---|---|---|
 | GTCRN-DNS3 | 22% | 24% | 26% | 34% | 71 MB | **SHIPS** |
 | DPDFNet baseline-SB | 29% | 31% | 34% | 52% | 84 MB | **SHIPS** |
@@ -48,7 +48,7 @@ ORT vs OpenVINO, mesmo modelo/entrada: **correlação 1.000000, SDR 128.3 dB**
 | DPDFNet8-HR (48k) | 263% | 278% | 281% | 330% | 100 MB | **DEAD** |
 
 ### i5-13400
-| modelo | p50 | p99 | max | RSS |
+| model | p50 | p99 | max | RSS |
 |---|---|---|---|---|
 | GTCRN-DNS3 | 3% | 6% | 29% | 71 MB |
 | DPDFNet baseline-SB | 4% | 7% | 34% | 84 MB |
@@ -56,127 +56,127 @@ ORT vs OpenVINO, mesmo modelo/entrada: **correlação 1.000000, SDR 128.3 dB**
 | DPDFNet2-HR | 15% | 21% | 96% | 86 MB |
 | DPDFNet8-HR | 45% | 60% | 131% | 98 MB |
 
-## Resultado 3 — Runtime no hardware fraco: ORT vs OpenVINO (i3)
+## Result 3: runtime on weak hardware, ORT vs OpenVINO (i3)
 
-Mesmos modelos, inferência/hop de 10 ms:
+Same models, inference per 10 ms hop:
 
-| modelo | ORT | OpenVINO |
+| model | ORT | OpenVINO |
 |---|---|---|
 | baseline | 29% | **194%** |
 | dpdfnet2 | 68% | **229%** |
 | dpdfnet2-HR | 96% | **260%** |
 
-**OpenVINO é inviável no i3** (194–260% do hop = XRUN garantido): no Sandy Bridge
-sem AVX2, o fallback `SNIPPETS_MODE=DISABLE` (imposto pelo GRU) desaba, 3–7× mais
-lento que ORT. RSS ORT ~85 MB vs OpenVINO ~135 MB. No i5, ORT ≈ OpenVINO em CPU.
-→ **OpenVINO cortado. DPDFNet precisa rodar via ORT pra servir hardware antigo.**
+**OpenVINO cannot work on the i3** (194–260% of the hop = guaranteed XRUN): on Sandy
+Bridge without AVX2, the `SNIPPETS_MODE=DISABLE` fallback (forced by the GRU) collapses,
+3–7× slower than ORT. RSS: ORT ~85 MB vs OpenVINO ~135 MB. On the i5, ORT ≈ OpenVINO on CPU.
+→ **OpenVINO dropped. DPDFNet must run through ORT to serve old hardware.**
 
-## Resultado 4 — Qualidade (cross-check DNSMOS P.835; evidência fraca)
+## Result 4: quality (DNSMOS P.835 cross-check; weak evidence)
 
-DNSMOS numa amostra sintética (voz+ruído rosa), maior=melhor:
+DNSMOS on one synthetic sample (voice+pink noise), higher=better:
 
-| modelo | SIG | BAK | OVRL |
+| model | SIG | BAK | OVRL |
 |---|---|---|---|
-| entrada ruidosa | 3.46 | 3.17 | 2.87 |
+| noisy input | 3.46 | 3.17 | 2.87 |
 | GTCRN-DNS3 | 3.17 | 4.29 | 3.14 |
 | baseline-SB | 2.86 | 4.83 | 2.97 |
 | dpdfnet2-SB | 2.70 | 4.67 | 2.83 |
 | dpdfnet2-HR | 2.57 | 4.56 | 2.72 |
 
-**Ressalva forte:** amostra única, sintética, sem referência limpa → DNSMOS pouco
-confiável aqui. Padrão observável: DPDFNet suprime mais ruído (BAK↑) ao custo de
-SIG↓; GTCRN é mais gentil. **Conflita** com o ladder PESQ do mantenedor (GTCRN 2.53
-< DPDFNet-HR 3.12 < DFN3 3.34, em `quality.rs`) e com a escuta do usuário (HR o
-melhor em ruído real; SB ≈ HR). **A qualidade real exige VoiceBank+DEMAND + PESQ/
-STOI/SI-SDR** (pendente) — não decidir por este número.
+**Strong caveat:** a single synthetic sample with no clean reference, so DNSMOS is not
+very reliable here. Observable pattern: DPDFNet suppresses more noise (BAK↑) at the cost
+of SIG↓; GTCRN is gentler. This **conflicts** with the maintainer's PESQ ladder (GTCRN 2.53
+< DPDFNet-HR 3.12 < DFN3 3.34, in `quality.rs`) and with the user's listening (HR the
+best in real noise; SB ≈ HR). **Real quality needs VoiceBank+DEMAND + PESQ/
+STOI/SI-SDR** (pending); do not decide by this number.
 
-Evidência de qualidade já estabelecida nesta sessão (medições espectrais + escuta):
-o split-band **anchor** (banda alta guiada pela máscara da rede em 5.5–7 kHz)
-iguala o HR nas fricativas e remove o sopro de onset melhor que o HR; SB e HR
-soaram equivalentes ao usuário.
+Quality evidence already established in this session (spectral measurements + listening):
+the split-band **anchor** (high band guided by the network's mask at 5.5–7 kHz)
+matches HR on fricatives and removes onset breath better than HR; SB and HR
+sounded equivalent to the user.
 
-## Resultado 5 — Port DPDFNet OpenVINO→ORT (feito) + plugin completo no i3
+## Result 5: DPDFNet port OpenVINO→ORT (done) + full plugin on the i3
 
-O port foi implementado (dpdfnet-ladspa: `engine.rs` roda `ort::Session`,
-`build.rs` embute o `.onnx`+init_state, sem IR). Validação:
-- **Paridade:** saída do plugin ORT vs OpenVINO SDR 28.7 dB (corr 0.9993); o
-  jitter de scheduling do worker é ~34 dB nos DOIS runtimes, então a diferença é
-  o agendamento, não o runtime (inferência pura é 128 dB idêntica). Qualidade
-  preservada.
-- **Compat:** um `.so` genérico construído no i5 **roda no i3** (Sandy Bridge sem
-  AVX2) — onnxruntime despacha por CPU em runtime.
-- **Corrige o crash** de teardown do OpenVINO: `measure-model` do DPDFNet agora
-  sai 0 (antes SIGABRT) → o tier automático volta a medir DPDFNet.
+The port is implemented (dpdfnet-ladspa: `engine.rs` runs `ort::Session`,
+`build.rs` embeds the `.onnx`+init_state, no IR). Validation:
+- **Parity:** ORT plugin output vs OpenVINO SDR 28.7 dB (corr 0.9993); the
+  worker's scheduling jitter is ~34 dB on BOTH runtimes, so the difference is
+  scheduling, not the runtime (pure inference is identical at 128 dB). Quality
+  preserved.
+- **Compat:** a generic `.so` built on the i5 **runs on the i3** (Sandy Bridge without
+  AVX2); onnxruntime dispatches by CPU at run time.
+- **Fixes the OpenVINO teardown crash:** DPDFNet's `measure-model` now
+  exits 0 (before: SIGABRT), so the automatic tier measures DPDFNet again.
 
-**Plugin completo no i3** (measure-model paced, quantum 960 = deadline 20 ms;
-inferência no worker/2º core, concorrente ao STFT no audio thread):
+**Full plugin on the i3** (paced measure-model, quantum 960 = 20 ms deadline;
+inference on the worker/2nd core, concurrent with the STFT on the audio thread):
 
-| modelo | ocioso | 1 core ocupado (carga) | veredito |
+| model | idle | 1 core busy (load) | verdict |
 |---|---|---|---|
-| baseline-SB | 38.7% | **43%** | **SHIPS mesmo sob carga** |
-| dpdfnet2-SB | 45.1% | **indisponível** (worker cai atrás) | SHIPS ocioso, **DEAD sob carga** |
-| dpdfnet2-HR | indisponível | indisponível | **DEAD** |
+| baseline-SB | 38.7% | **43%** | **SHIPS even under load** |
+| dpdfnet2-SB | 45.1% | **unavailable** (worker falls behind) | SHIPS idle, **DEAD under load** |
+| dpdfnet2-HR | unavailable | unavailable | **DEAD** |
 
-O ORT + os 2 cores tornam dpdfnet2-SB viável **ocioso** (era DEAD no OpenVINO),
-mas sob contenção real (navegador/videoconf roubando um core) o worker perde o
-core e cai atrás → não é default seguro no i3. baseline-SB aguenta a carga.
+ORT + the 2 cores make dpdfnet2-SB workable **idle** (it was DEAD on OpenVINO),
+but under real contention (a browser or video call taking a core) the worker loses the
+core and falls behind, so it is not a safe default on the i3. baseline-SB holds under load.
 
-## Resultado 6 — FastEnhancer-Medium + faster-enhancer.c (candidato Fase 0)
+## Result 6: FastEnhancer-Medium + faster-enhancer.c (Phase 0 candidate)
 
-Clonado (MIT, pesos `fe.q8` 565 KB inclusos, W8A8 INT8, 511 k params, sem deps,
-zero-heap após init), compilado no i5 (CMake, tier **avxvnni**).
-- **CPU (i5):** RTF racing **0.089** (1.12 s p/ 12.6 s de áudio) ≈ 9% do hop de
-  6.67 ms — muito leve. Hop 320 amostras/48 kHz, latência algorítmica 14.67 ms.
-- **Qualidade (DNSMOS, amostra única, fraco):** SIG **3.32** (melhor preservação
-  de fala do conjunto), BAK 4.03, **OVRL 3.16** (o maior) — consistente com o
-  PESQ publicado 3.06. DPDFNet suprime mais ruído (BAK↑) mas com SIG menor.
-- **Incompatível com o i3:** exige **AVX2+FMA3+F16C**, sem fallback SSE/escalar;
-  o i3 (só AVX) não roda. → seria **tier de CPU moderna**, auto-desativado no i3.
+Cloned (MIT, `fe.q8` weights of 565 KB included, W8A8 INT8, 511 k params, no deps,
+zero heap after init), compiled on the i5 (CMake, **avxvnni** tier).
+- **CPU (i5):** racing RTF **0.089** (1.12 s for 12.6 s of audio) ≈ 9% of the
+  6.67 ms hop; very light. Hop 320 samples/48 kHz, algorithmic latency 14.67 ms.
+- **Quality (DNSMOS, single sample, weak):** SIG **3.32** (best speech preservation
+  of the set), BAK 4.03, **OVRL 3.16** (the highest), consistent with the
+  published PESQ of 3.06. DPDFNet suppresses more noise (BAK↑) but with lower SIG.
+- **Incompatible with the i3:** requires **AVX2+FMA3+F16C**, with no SSE/scalar fallback;
+  the i3 (AVX only) cannot run it. → it would be a **modern CPU tier**, turned off automatically on the i3.
 
-### Wrapper LADSPA (feito)
-Escrito `fe_ladspa.c` (LADSPA inline, linka `libfe.a` PIC): label
-`fastenhancer_medium_mono`, portas Input/Output/Enable/Strength, ring de 320,
-FIFO wet/dry alinhada (latência 1024 = frame+STFT), limiter no fim. Guardas:
-- **Gate CPUID** (`__builtin_cpu_supports` avx2+fma+f16c): sem eles → **passthrough**
-  (nunca executa instrução ilegal). Verificado no i3: saída == entrada, **max|Δ| 0.00**,
-  exit 0 (auto-desativa seguro em CPU velha).
-- **Engine global único**: 1ª instância inicializa, 2ª passa direto (fe é global).
-- **Paridade** vs `fe_run_file`: corr **1.0000** (lag 1024). Instalado no i5.
-Mantido **LADSPA** (não SPA nativo): compõe na filter-chain com GTCRN/DPDFNet/EQ/gate,
-testável fora do PipeWire, portável; worker-thread (se preciso) é ortogonal ao formato.
+### LADSPA wrapper (done)
+Wrote `fe_ladspa.c` (inline LADSPA, links `libfe.a` PIC): label
+`fastenhancer_medium_mono`, ports Input/Output/Enable/Strength, ring of 320,
+aligned wet/dry FIFO (latency 1024 = frame+STFT), limiter at the end. Guards:
+- **CPUID gate** (`__builtin_cpu_supports` avx2+fma+f16c): without them → **passthrough**
+  (never executes an illegal instruction). Checked on the i3: output == input, **max|Δ| 0.00**,
+  exit 0 (turns itself off safely on an old CPU).
+- **Single global engine**: the 1st instance initializes, the 2nd passes through (fe is global).
+- **Parity** vs `fe_run_file`: corr **1.0000** (lag 1024). Installed on the i5.
+Kept as **LADSPA** (not native SPA): it composes in the filter-chain with GTCRN/DPDFNet/EQ/gate,
+can be tested outside PipeWire, and is portable; a worker thread (if needed) is orthogonal to the format.
 
-### Qualidade (evidência)
-- **PESQ-WB publicado** (FastEnh-Medium, VoiceBank+DEMAND, o mesmo dataset): **3.06**
-  — vs ladder do mantenedor GTCRN-DNS3 2.53, DPDFNet-HR 3.12, DFN3 3.34. FastEnh
-  fica **entre GTCRN e DPDFNet-HR**, perto do HR.
-- **DNSMOS** (amostra): melhor OVRL (3.16) e SIG (3.32) do conjunto.
-- **Escuta:** bom em ruído real; leve rolloff de agudos (~1-2 dB) em voz limpa; os
-  "ruins" foram artefatos de teste (clipping a 0 dBFS, ruído rosa sintético).
-- **Nota:** VoiceBank+DEMAND baixado e venv pronto (`scripts/microphone/calibrate/.venv` +
-  pesq/pystoi), mas o PESQ P.862 puro-Python é lento (~40 s/arquivo) — a corrida
-  completa não fechou nesta sessão; o número publicado (3.06) é sobre o mesmo dataset.
+### Quality (evidence)
+- **Published PESQ-WB** (FastEnh-Medium, VoiceBank+DEMAND, the same dataset): **3.06**,
+  vs the maintainer's ladder GTCRN-DNS3 2.53, DPDFNet-HR 3.12, DFN3 3.34. FastEnh
+  sits **between GTCRN and DPDFNet-HR**, close to HR.
+- **DNSMOS** (sample): best OVRL (3.16) and SIG (3.32) of the set.
+- **Listening:** good in real noise; slight treble rolloff (~1-2 dB) on clean voice; the
+  "bad" results were test artifacts (clipping at 0 dBFS, synthetic pink noise).
+- **Note:** VoiceBank+DEMAND is downloaded and the venv is ready (`scripts/microphone/calibrate/.venv` +
+  pesq/pystoi), but the pure-Python PESQ P.862 is slow (~40 s/file); the full
+  run did not finish in this session. The published figure (3.06) is on the same dataset.
 
-## Conclusão da triagem
+## Triage conclusion
 
-- **Runtime único: ONNX Runtime.** OpenVINO cortado (inviável sem AVX2, ~50 MB
-  mais pesado, crash de teardown). Port DPDFNet→ORT **feito e validado**.
-- **Piso universal:** GTCRN-DNS3 (ORT) — 26% p99 no i3, roda em qualquer x86-64.
-- **i3-class (fraco, 2 cores), sob carga real:** **GTCRN ou baseline-SB** (43%
-  sob carga). dpdfnet2-SB/HR **não** (worker cai atrás sob contenção).
-- **i5-class:** DPDFNet2-SB / HR (ORT) — folgados.
-- O **step-down por XRUN** (auto-medição ociosa a 45% não pega a falha sob carga
-  do dpdfnet2-SB no i3; o guard de runtime pega) é o mecanismo certo — validado
-  por este resultado.
+- **Single runtime: ONNX Runtime.** OpenVINO dropped (unworkable without AVX2, ~50 MB
+  heavier, teardown crash). DPDFNet→ORT port **done and validated**.
+- **Universal floor:** GTCRN-DNS3 (ORT): 26% p99 on the i3, runs on any x86-64.
+- **i3 class (weak, 2 cores), under real load:** **GTCRN or baseline-SB** (43%
+  under load). dpdfnet2-SB/HR **no** (the worker falls behind under contention).
+- **i5 class:** DPDFNet2-SB / HR (ORT), with headroom.
+- **Step-down on XRUN** (idle self-measurement at 45% does not catch dpdfnet2-SB's
+  failure under load on the i3; the runtime guard does) is the right mechanism,
+  validated by this result.
 
-## Pendências (requerem tempo/humano)
-- **Qualidade completa** VoiceBank+DEMAND (PESQ/STOI/eSTOI/SI-SDR) — precisa deps
-  (`pesq`/`pystoi`) + download ~250 MB. (DNSMOS de amostra única já feito, fraco.)
-- **Escuta cega ABX** (≥20 trials, binomial) — humano — pra decidir baseline-SB
-  vs GTCRN e dpdfnet2-SB vs HR.
-- **App:** filtro de modelo por auto-medição + step-down por XRUN (Passo 5/6 do
-  plano) — decisão de UI.
-- **Empacotamento:** `prepare_model.py` ainda usa OpenVINO só pra extrair o
-  init_state (build-time); porta pra onnxruntime pra dropar o makedep.
-- **AOT (onnx2c/Lele) e engine nativa DPDFNet** — só se `perf` de um modelo
-  MARGINAL apontar overhead, não GEMM (sem gatilho: no i3 o custo é a inferência,
-  não overhead).
+## Pending (needs time or a person)
+- **Full quality** VoiceBank+DEMAND (PESQ/STOI/eSTOI/SI-SDR): needs deps
+  (`pesq`/`pystoi`) + a ~250 MB download. (Single-sample DNSMOS already done, weak.)
+- **Blind ABX listening** (≥20 trials, binomial), by a person, to decide baseline-SB
+  vs GTCRN and dpdfnet2-SB vs HR.
+- **App:** model filter by self-measurement + step-down on XRUN (Step 5/6 of the
+  plan); a UI decision.
+- **Packaging:** `prepare_model.py` still uses OpenVINO only to extract
+  init_state (build time); port it to onnxruntime to drop the makedep.
+- **AOT (onnx2c/Lele) and a native DPDFNet engine:** only if `perf` on a
+  MARGINAL model points at overhead rather than GEMM (no trigger: on the i3 the cost is
+  inference, not overhead).

@@ -1,25 +1,28 @@
-# Documentação do BigSound
+# BigSound documentation
 
-Os guias de uso, a arquitetura e as verificações do BigSound.
+The user guides, the architecture and the checks of BigSound.
 
-## Para quem usa
+## For users
 
-| Documento | Responde |
+| Document | Answers |
 |---|---|
-| [usuario/janela.md](usuario/janela.md) | O que cada página e controle da janela faz, o filtro de ruído do microfone incluído |
-| [usuario/perfis.md](usuario/perfis.md) | Como o perfil é escolhido, profundidade, modelo de cabeça, SOFA e os seus perfis |
-| [usuario/voz-mais-clara.md](usuario/voz-mais-clara.md) | Como limpar a voz de um programa ou aba |
-| [usuario/diagnostico.md](usuario/diagnostico.md) | O que fazer quando o som não é processado |
-| [usuario/linha-de-comando.md](usuario/linha-de-comando.md) | Todos os comandos de `bigsound` e os códigos de saída |
-| [microphone/support.md](microphone/support.md) | O que mandar num relato de problema do microfone (em inglês) |
+| [user/en/window.md](user/en/window.md) | What each page and control of the window does, the microphone noise filter included |
+| [user/en/profiles.md](user/en/profiles.md) | How the profile is chosen, depth, head model, SOFA and your own profiles |
+| [user/en/clearer-voice.md](user/en/clearer-voice.md) | How to clean up the voice of a program or tab |
+| [user/en/troubleshooting.md](user/en/troubleshooting.md) | What to do when the sound is not processed |
+| [user/en/command-line.md](user/en/command-line.md) | Every `bigsound` command and the exit codes |
+| [microphone/support.md](microphone/support.md) | What to send in a microphone problem report |
 
-## Para quem desenvolve
+The Brazilian Portuguese versions of the user guides are in
+[user/pt-BR/](user/pt-BR/).
 
-| Documento | Responde |
+## For developers
+
+| Document | Answers |
 |---|---|
-| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Como compilar, validar e enviar uma alteração; o mapa dos crates |
-| [arquitetura.md](arquitetura.md) | Quem processa o som, quem guarda os ajustes, como a janela fica em dia |
-| [processamento.md](processamento.md) | O que cada módulo faz com o som e os números que importam |
-| [VALIDATION.md](VALIDATION.md) | O que cada teste comprova e como repetir as medidas (em inglês) |
-| [ICON-DESIGN.md](ICON-DESIGN.md) | Os arquivos do ícone e a origem da marca Big |
-| [microphone/README.md](microphone/README.md) | O filtro de ruído do microfone: processos, applet, testes e pesquisa dos modelos (em inglês) |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to build, validate and send a change; the crate map |
+| [architecture.md](architecture.md) | Who processes the sound, who keeps the settings, how the window stays current |
+| [processing.md](processing.md) | What each module does to the sound and the numbers that matter |
+| [VALIDATION.md](VALIDATION.md) | What each test proves and how to repeat the measurements |
+| [ICON-DESIGN.md](ICON-DESIGN.md) | The icon files and the origin of the Big mark |
+| [microphone/README.md](microphone/README.md) | The microphone noise filter: processes, applet, tests and model research |

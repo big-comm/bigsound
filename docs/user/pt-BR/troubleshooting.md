@@ -51,7 +51,7 @@ O primeiro cartão de **Ouvir** diz por que não há som quando o
 computador vê o motivo: nenhum dispositivo de som, uma placa desligada, nada
 conectado onde a saída toca, a saída no mudo ou em 0 %, ou o único
 programa que toca no mudo. Cada motivo vem com o botão que resolve, e a
-[janela](janela.md#ouvir) lista todos. Sem nenhum desses motivos, a linha
+[janela](window.md#ouvir) lista todos. Sem nenhum desses motivos, a linha
 não aparece, e com nada tocando o medidor diz **Nada tocando**.
 
 Para saber se o som chega até você, use **Testar o som**, no primeiro
@@ -208,7 +208,7 @@ system   BigLinux, Linux 7.2.15-2-big, desktop KDE
 `system` traz o `PRETTY_NAME` de `/etc/os-release`, a versão do kernel e
 a variável `XDG_CURRENT_DESKTOP`. Depois delas, cada linha começa com `ok`
 ou `problem`. O comando termina com código 1 quando encontra um problema; a
-[referência da linha de comando](linha-de-comando.md#código-de-saída)
+[referência da linha de comando](command-line.md#código-de-saída)
 lista os códigos.
 
 ## O que está acontecendo?
@@ -273,7 +273,7 @@ journalctl --user -u bigsound-sync -u bigsound-faults -n 50
 Sem terminal, **Relatório para o suporte…** no menu principal da janela
 roda `bigsound doctor --json`, as mesmas conferências num objeto que a
 janela lê (veja [O relatório em
-JSON](linha-de-comando.md#o-relatório-em-json)). O diálogo abre com
+JSON](command-line.md#o-relatório-em-json)). O diálogo abre com
 **Copiar** no cabeçalho e três linhas:
 
 - **Por onde o som passa** escreve cada caminho, do programa até a caixa ou

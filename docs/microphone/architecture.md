@@ -1,6 +1,6 @@
 # Architecture
 
-The microphone filter has no window of its own. BigSound's window (page Falar, `crates/gtk-app`, described in [docs/usuario/janela.md](../usuario/janela.md)) and the Plasma applet are its interfaces; the Rust library `biglinux_microphone` in `crates/biglinux-microphone` owns the settings, their policy and what BigSound's WirePlumber script is asked to load.
+The microphone filter has no window of its own. BigSound's window (page Speak, `crates/gtk-app`, described in [docs/user/en/window.md](../user/en/window.md)) and the Plasma applet are its interfaces; the Rust library `biglinux_microphone` in `crates/biglinux-microphone` owns the settings, their policy and what BigSound's WirePlumber script is asked to load.
 
 ## Processes
 

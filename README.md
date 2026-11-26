@@ -44,8 +44,7 @@ The `bigsound` package replaces `biglinux-noise-reduction-pipewire` and
 settings already in `~/.config/biglinux-microphone`.
 
 To build and install from source, see
-[CONTRIBUTING.md](CONTRIBUTING.md#compilar-e-instalar-a-partir-do-código)
-(in Brazilian Portuguese).
+[CONTRIBUTING.md](CONTRIBUTING.md#build-and-install-from-source).
 
 ## Use
 
@@ -95,18 +94,18 @@ bigsound voice status
 ```
 
 `bigsound --help` lists the other commands, and the
-[command line reference](docs/usuario/linha-de-comando.md) explains each one.
+[command line reference](docs/user/en/command-line.md) explains each one.
 The microphone filter has its own: `biglinux-microphone-cli help`. The
 **Noise filter** applet, in the Plasma system tray, turns the microphone
 filter on and off without opening the window.
 
-The guides, in Brazilian Portuguese, describe each part in detail:
+The guides describe each part in detail:
 
-- [The window, page by page](docs/usuario/janela.md)
-- [Profiles](docs/usuario/perfis.md): optimization per device, depth, head
+- [The window, page by page](docs/user/en/window.md)
+- [Profiles](docs/user/en/profiles.md): optimization per device, depth, head
   model, SOFA files and your own profiles
-- [Clearer voice](docs/usuario/voz-mais-clara.md)
-- [Diagnosis](docs/usuario/diagnostico.md): when the sound fails
+- [Clearer voice](docs/user/en/clearer-voice.md)
+- [Diagnosis](docs/user/en/troubleshooting.md): when the sound fails
 - [The microphone filter](docs/microphone/README.md), inside
 
 ## Help
@@ -115,7 +114,7 @@ When the sound fails, open **What is happening?…** in the main menu (☰) or
 **Something wrong with the sound?** on Home: pick what you notice and see
 what to do. **Copy for an AI assistant** prepares a summary of the system,
 with no personal data, to paste into an AI site. The
-[diagnosis guide](docs/usuario/diagnostico.md) explains each case.
+[diagnosis guide](docs/user/en/troubleshooting.md) explains each case.
 
 To report a problem, open an issue at
 <https://github.com/big-comm/bigsound/issues> with the text of **Support

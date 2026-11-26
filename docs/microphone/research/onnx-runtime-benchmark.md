@@ -1,150 +1,150 @@
-# BigLinux — escolha do modelo e engine padrão para redução de ruído neural
+# BigLinux: choosing the default model and engine for neural noise reduction
 
 > **Status:** dated research snapshot. Measurements and candidate architectures here are evidence, not the current runtime contract. Verify current behavior in the source code and `docs/microphone/architecture.md` before implementing changes.
 
-**Revisão:** 2026-09-09  
-**Objetivo:** orientar um agente de IA a determinar, por testes reproduzíveis em Linux, qual combinação **modelo + engine/runtime** deve ser o padrão do BigLinux para redução de ruído de microfone em tempo real.
+**Revision:** 2026-09-09  
+**Goal:** guide an AI agent to find, with reproducible tests on Linux, which **model + engine/runtime** combination should be the BigLinux default for real-time microphone noise reduction.
 
-> **Mudança importante em relação à versão anterior deste documento:**  
-> não avaliar apenas qual runtime executa melhor os ONNX atuais.  
-> **FastEnhancer-Medium + faster-enhancer.c deve ser tratado como candidato de prioridade máxima a substituir inclusive o modelo atual e tornar-se a solução padrão do BigLinux**, caso vença em qualidade, CPU, memória, latência, compatibilidade e estabilidade.
+> **Important change from the previous version of this document:**  
+> do not only evaluate which runtime runs the current ONNX models best.  
+> **Treat FastEnhancer-Medium + faster-enhancer.c as a top-priority candidate to replace even the current model and become the BigLinux default solution**, if it wins on quality, CPU, memory, latency, compatibility and stability.
 
-Além disso, esta revisão adiciona uma terceira linha de pesquisa: **compilar modelos ONNX antecipadamente para C/Rust/código nativo** ou criar uma implementação especializada. Se o BigLinux decidir investir em uma implementação própria especializada em C ou Rust, **o alvo definido para esse trabalho é DPDFNet**, não GTCRN.
+This revision also adds a third line of research: **compiling ONNX models ahead of time to C, Rust or native code**, or writing a specialized implementation. If BigLinux decides to invest in its own specialized implementation in C or Rust, **the defined target for that work is DPDFNet**, not GTCRN.
 
 ---
 
-# 1. Problema real a resolver
+# 1. The real problem to solve
 
-O BigLinux precisa escolher a melhor solução de redução de ruído **ao vivo**, não apenas o runtime ONNX mais rápido em benchmark isolado.
+BigLinux needs to choose the best **live** noise reduction solution, not only the ONNX runtime that is fastest in an isolated benchmark.
 
-A decisão possui agora **duas dimensões independentes**:
+The decision now has **two independent dimensions**:
 
-## A. Qual é o melhor runtime para os modelos ONNX que já usamos?
+## A. Which runtime is best for the ONNX models we already use?
 
-Comparar, pelo menos:
+Compare at least:
 
 ### Runtimes / engines
-- ONNX Runtime atual;
+- current ONNX Runtime;
 - ONNX Runtime Minimal / Reduced Operator Config;
 - OpenVINO;
 - RTen;
 - tract.
 
-### Compilação AOT / geração de código
-- **Lele — ONNX → Rust especializado**;
-- **emx-onnx-cgen — ONNX → C determinístico**;
-- **onnx2c — ONNX → C**;
-- **Burn ONNX — ONNX → código Rust/Burn**;
-- IREE — compilação antecipada;
-- ONNX-MLIR — LLVM/código nativo.
+### AOT compilation / code generation
+- **Lele: ONNX → specialized Rust**;
+- **emx-onnx-cgen: ONNX → deterministic C**;
+- **onnx2c: ONNX → C**;
+- **Burn ONNX: ONNX → Rust/Burn code**;
+- IREE: ahead-of-time compilation;
+- ONNX-MLIR: LLVM/native code.
 
-### Runtimes e ports especializados para áudio
-- **DeepFilterNet3.c.wasm / engine C nativa**;
-- **Vokra**, como runtime Rust speech-first experimental;
-- ncnn/MNN apenas quando o modelo puder ser convertido corretamente.
+### Runtimes and ports specialized for audio
+- **DeepFilterNet3.c.wasm / native C engine**;
+- **Vokra**, as an experimental speech-first Rust runtime;
+- ncnn/MNN only when the model converts correctly.
 
-Esses grupos respondem a perguntas diferentes. Um gerador ONNX→C/Rust não deve ser avaliado como se fosse apenas mais um runtime genérico.
+These groups answer different questions. Do not evaluate an ONNX→C/Rust generator as if it were one more generic runtime.
 
-## B. Qual é a melhor solução completa de redução de ruído?
+## B. Which is the best complete noise reduction solution?
 
-Aqui **não é obrigatório manter o modelo atual**.
+Here **keeping the current model is not required**.
 
-Comparar:
+Compare:
 
 ```text
-modelo atual + ONNX Runtime
-modelo atual + ONNX Runtime Minimal
-modelo atual + OpenVINO
-modelo atual + RTen
-modelo atual + tract
-modelo atual compilado com Lele
-modelo atual compilado para C, se compatível
-modelo atual compilado via ONNX-MLIR/IREE
+current model + ONNX Runtime
+current model + ONNX Runtime Minimal
+current model + OpenVINO
+current model + RTen
+current model + tract
+current model compiled with Lele
+current model compiled to C, if compatible
+current model compiled through ONNX-MLIR/IREE
 ...
 versus
 FastEnhancer-Medium + faster-enhancer.c
 versus
-DeepFilterNet3 + implementação C especializada
+DeepFilterNet3 + specialized C implementation
 versus
-DPDFNet + melhor runtime disponível
+DPDFNet + best available runtime
 versus
-DPDFNet + implementação C/Rust especializada, se desenvolvida
+DPDFNet + specialized C/Rust implementation, if developed
 ```
 
-Se `FastEnhancer-Medium + faster-enhancer.c` entregar melhor resultado global, ele pode e deve ser recomendado como padrão, mesmo que isso torne desnecessário usar ONNX para o filtro padrão.
+If `FastEnhancer-Medium + faster-enhancer.c` delivers the best overall result, it can and should be recommended as the default, even if that makes ONNX unnecessary for the default filter.
 
-Se **DPDFNet** for superior em qualidade, mas seu custo através de um runtime genérico for alto, o agente deve avaliar seriamente uma implementação especializada **DPDFNet → C ou Rust**, usando os mesmos princípios que fizeram `faster-enhancer.c` reduzir drasticamente o overhead de inferência.
+If **DPDFNet** is better in quality but costs too much through a generic runtime, the agent should seriously evaluate a specialized **DPDFNet → C or Rust** implementation, using the same principles that let `faster-enhancer.c` cut inference overhead drastically.
 
 ---
 
-# 2. Prioridades do BigLinux
+# 2. BigLinux priorities
 
-Ordem geral de importância:
+Overall order of importance:
 
-1. qualidade perceptiva da voz;
-2. nenhuma regressão grave ou artefato;
-3. cumprir deadline de áudio com grande margem;
-4. p99/pior caso de latência;
-5. ausência de XRUNs/glitches;
+1. perceived voice quality;
+2. no serious regression or artifact;
+3. meeting the audio deadline with a wide margin;
+4. p99/worst-case latency;
+5. no XRUNs or glitches;
 6. CPU;
 7. RAM/PSS;
-8. consumo energético;
-9. compatibilidade com computadores comuns;
-10. estabilidade em execução longa;
-11. tamanho instalado e dependências;
-12. facilidade de empacotamento/manutenção;
-13. licença compatível com distribuição.
+8. energy use;
+9. compatibility with common computers;
+10. stability over long runs;
+11. installed size and dependencies;
+12. ease of packaging and maintenance;
+13. a license compatible with distribution.
 
-Não escolher pela média de tempo de inferência apenas.
+Do not choose by mean inference time alone.
 
 ---
 
-# 3. Baselines já existentes
+# 3. Existing baselines
 
-O agente já testou:
+The agent has already tested:
 
 - **ONNX Runtime**
 - **OpenVINO**
 
-Preservar esses resultados quando forem comparáveis, mas repetir os testes necessários para que todos os candidatos usem exatamente:
+Keep those results where they are comparable, but repeat the tests needed so that every candidate uses exactly:
 
-- os mesmos arquivos de áudio;
-- o mesmo sample rate;
-- os mesmos frames;
-- o mesmo hardware;
-- o mesmo governor;
-- a mesma carga de sistema;
-- as mesmas métricas;
-- o mesmo período de warm-up;
-- o mesmo modo de streaming.
+- the same audio files;
+- the same sample rate;
+- the same frames;
+- the same hardware;
+- the same governor;
+- the same system load;
+- the same metrics;
+- the same warm-up period;
+- the same streaming mode.
 
-Também adicionar uma baseline que ainda é essencial:
+Also add a baseline that is still essential:
 
 ## ONNX Runtime Minimal
 
-Não comparar novas alternativas apenas contra a distribuição completa de ONNX Runtime.
+Do not compare new alternatives only against the full ONNX Runtime distribution.
 
-Criar uma build reduzida contendo somente:
+Create a reduced build that contains only:
 
-- operadores necessários pelos modelos do BigLinux;
-- tipos necessários;
-- execution providers realmente usados;
-- recursos efetivamente necessários.
+- the operators the BigLinux models need;
+- the types they need;
+- the execution providers actually used;
+- the features actually needed.
 
-Testar também, quando aplicável:
+Where it applies, also test:
 
-- formato `.ort`;
-- otimizações antecipadas;
+- the `.ort` format;
+- ahead-of-time optimizations;
 - reduced operator config;
-- build sem componentes não usados;
-- número de threads controlado;
-- arena/memory pattern configurados para o caso real.
+- a build without unused components;
+- a controlled thread count;
+- arena/memory pattern set for the real case.
 
 ---
 
-# 4. PRIORIDADE MÁXIMA — FastEnhancer-Medium + faster-enhancer.c
+# 4. TOP PRIORITY: FastEnhancer-Medium + faster-enhancer.c
 
-Projetos:
+Projects:
 
 ```text
 FastEnhancer:
@@ -153,15 +153,15 @@ https://github.com/aask1357/fastenhancer
 faster-enhancer.c:
 https://github.com/kdrkdrkdr/faster-enhancer.c
 
-paper do runtime:
+runtime paper:
 https://arxiv.org/abs/2607.25350
 ```
 
-## 4.1 O que é
+## 4.1 What it is
 
-`faster-enhancer.c` **não é um runtime ONNX genérico**.
+`faster-enhancer.c` **is not a generic ONNX runtime**.
 
-Ele é uma implementação C/SIMD altamente especializada do:
+It is a highly specialized C/SIMD implementation of:
 
 ```text
 FastEnhancer-Medium
@@ -169,49 +169,49 @@ FastEnhancer-Medium
 streaming speech enhancement
 ```
 
-A implementação usa os pesos publicados do FastEnhancer e mantém a arquitetura do modelo; o ganho vem da especialização do runtime, quantização e kernels.
+The implementation uses the published FastEnhancer weights and keeps the model architecture; the gain comes from specializing the runtime, the quantization and the kernels.
 
-Portanto, para o BigLinux, o candidato deve ser denominado:
+For BigLinux, name the candidate:
 
 > **FastEnhancer-Medium + faster-enhancer.c**
 
-e avaliado como **solução completa candidata a filtro padrão**, não apenas como exemplo de otimização.
+and evaluate it as a **complete solution that is a candidate for the default filter**, not only as an optimization example.
 
 ---
 
-# 5. Características do faster-enhancer.c que precisam ser verificadas no BigLinux
+# 5. faster-enhancer.c traits to verify on BigLinux
 
-No estado pesquisado em 2026-09-09, o projeto declara:
+As researched on 2026-09-09, the project states:
 
 - C/SIMD;
-- sem framework de inferência;
-- sem dependências externas de runtime;
+- no inference framework;
+- no external runtime dependencies;
 - CPU only;
-- inferência single-thread por frame;
+- single-thread inference per frame;
 - FastEnhancer-Medium 48 kHz;
 - mono;
-- streaming causal;
-- 320 amostras por chamada;
-- 6,67 ms de áudio por frame;
+- causal streaming;
+- 320 samples per call;
+- 6.67 ms of audio per frame;
 - zero look-ahead;
-- atraso fixo de alinhamento do STFT de 704 amostras, aproximadamente 14,67 ms;
-- pesos W8A8 INT8;
-- `511.754` parâmetros;
-- blob de pesos de `565.108 bytes`;
-- estado principal informado de aproximadamente `432.384 bytes`;
-- nenhuma alocação de heap depois da inicialização;
-- kernels específicos por ISA;
-- output byte-idêntico entre tiers da mesma família arquitetural segundo os testes do projeto.
+- fixed STFT alignment delay of 704 samples, about 14.67 ms;
+- W8A8 INT8 weights;
+- `511,754` parameters;
+- a weight blob of `565,108 bytes`;
+- main state reported at about `432,384 bytes`;
+- no heap allocation after initialization;
+- ISA-specific kernels;
+- byte-identical output across tiers of the same architecture family, according to the project's tests.
 
-Esses números devem ser tratados como **referência externa**, não como resultado do BigLinux.
+Treat these numbers as an **external reference**, not as a BigLinux result.
 
-Reproduzir tudo em Linux x86-64.
+Reproduce all of it on Linux x86-64.
 
 ---
 
-# 6. Atenção: requisitos de CPU do faster-enhancer.c
+# 6. Warning: faster-enhancer.c CPU requirements
 
-No x86-64 atual, o projeto utiliza tiers:
+On x86-64 today, the project uses these tiers:
 
 ```text
 AVX2
@@ -219,159 +219,159 @@ AVX-VNNI
 AVX-512 VNNI
 ```
 
-O tier x86 mínimo exige:
+The minimum x86 tier requires:
 
 ```text
 AVX2 + FMA3 + F16C
 ```
 
-Não existe fallback escalar/SSE4.1 no runtime atual.
+The current runtime has no scalar/SSE4.1 fallback.
 
-Isso é uma questão crítica para decidir se ele pode ser o **padrão universal** do BigLinux.
+This is a critical question for deciding whether it can be the BigLinux **universal default**.
 
-## Testar
+## Test
 
-Criar uma matriz de CPUs reais:
+Build a matrix of real CPUs:
 
-- CPU antiga que ainda é suportada pelo BigLinux;
-- Intel com AVX2;
-- AMD com AVX2;
-- Intel moderno;
-- AMD Zen 4 ou posterior quando disponível;
-- CPUs com AVX-VNNI;
-- CPUs com AVX-512 VNNI quando disponíveis.
+- an old CPU that BigLinux still supports;
+- Intel with AVX2;
+- AMD with AVX2;
+- a recent Intel;
+- AMD Zen 4 or later when available;
+- CPUs with AVX-VNNI;
+- CPUs with AVX-512 VNNI when available.
 
-Detectar features via CPUID.
+Detect features through CPUID.
 
-### Possíveis resultados
+### Possible outcomes
 
-Se FastEnhancer + faster-enhancer.c for claramente vencedor, mas não funcionar em CPUs antigas:
+If FastEnhancer + faster-enhancer.c is the clear winner but does not run on old CPUs:
 
-**não descartar automaticamente a solução.**
+**do not discard the solution automatically.**
 
-Avaliar arquitetura de seleção:
+Evaluate a selection architecture:
 
 ```text
-CPU compatível
+compatible CPU
     → FastEnhancer-Medium + faster-enhancer.c
 
-CPU sem AVX2/FMA3/F16C
-    → backend/modelo fallback
+CPU without AVX2/FMA3/F16C
+    → fallback backend/model
 ```
 
-O padrão lógico do produto pode ser FastEnhancer, mesmo existindo fallback para hardware legado.
+The product's logical default can be FastEnhancer, even with a fallback for legacy hardware.
 
 ---
 
-# 7. Benchmark publicado do faster-enhancer.c NÃO substitui benchmark Linux
+# 7. The published faster-enhancer.c benchmark does NOT replace a Linux benchmark
 
-O trabalho publicado reporta, para a mesma rede FastEnhancer-Medium:
+The published work reports, for the same FastEnhancer-Medium network:
 
 ```text
-ONNX Runtime FP32: RTF ~0,230
-faster-enhancer.c: RTF ~0,069
+ONNX Runtime FP32: RTF ~0.230
+faster-enhancer.c: RTF ~0.069
 ```
 
-no Apple M2 em sua metodologia, aproximadamente `3,3×` de diferença.
+on the Apple M2 with its methodology, a difference of about `3.3×`.
 
-Isso demonstra que a estratégia merece prioridade, mas:
+This shows the strategy deserves priority, but:
 
-> **não extrapolar o número de 3,3× para Linux x86-64.**
+> **do not extrapolate the 3.3× figure to Linux x86-64.**
 
-O próprio projeto informa que os tiers x86 compilam e passam testes funcionais, mas os números principais publicados de desempenho foram obtidos em ARM.
+The project itself says the x86 tiers compile and pass functional tests, but its main published performance numbers came from ARM.
 
-A decisão do BigLinux deve vir dos nossos próprios testes.
+The BigLinux decision must come from our own tests.
 
 ---
 
-# 8. Qualidade publicada do faster-enhancer.c
+# 8. Published faster-enhancer.c quality
 
-O projeto comparou a versão quantizada com o grafo FP32 do **mesmo FastEnhancer-Medium** em 824 utterances VoiceBank-DEMAND a 48 kHz.
+The project compared the quantized version with the FP32 graph of the **same FastEnhancer-Medium** on 824 VoiceBank-DEMAND utterances at 48 kHz.
 
-Valores declarados:
+Stated values:
 
-| Implementação | PESQ | STOI | SNR |
+| Implementation | PESQ | STOI | SNR |
 |---|---:|---:|---:|
-| FastEnhancer FP32/ONNX | 3,060 | 0,9512 | 19,43 dB |
-| faster-enhancer.c INT8 | 3,054 | 0,9509 | 19,35 dB |
+| FastEnhancer FP32/ONNX | 3.060 | 0.9512 | 19.43 dB |
+| faster-enhancer.c INT8 | 3.054 | 0.9509 | 19.35 dB |
 
-Diferença reportada:
+Reported difference:
 
 ```text
-PESQ: -0,006
-SNR:  -0,08 dB
+PESQ: -0.006
+SNR:  -0.08 dB
 ```
 
-Isso indica que o port INT8 acompanha muito de perto o modelo FP32 **naquele conjunto de testes**.
+This shows the INT8 port tracks the FP32 model very closely **on that test set**.
 
-Mas isso não responde à pergunta principal do BigLinux:
+It does not answer the main BigLinux question:
 
-> FastEnhancer é melhor ou pior que os modelos de denoise que atualmente oferecemos?
+> Is FastEnhancer better or worse than the denoise models we offer today?
 
-Essa comparação precisa ser feita por nós.
+We have to make that comparison ourselves.
 
 ---
 
-# 9. FastEnhancer deve ser avaliado como MODELO, não só como engine
+# 9. Evaluate FastEnhancer as a MODEL, not only as an engine
 
-O repositório oficial possui diferentes tamanhos do FastEnhancer.
+The official repository has several FastEnhancer sizes.
 
-Para 48 kHz, o projeto lista aproximadamente:
+For 48 kHz, the project lists about:
 
-| Variante | Parâmetros | MACs |
+| Variant | Parameters | MACs |
 |---|---:|---:|
 | Tiny | 28 K | 177 M |
 | Base | 101 K | 750 M |
-| Small | 207 K | 1,822 G |
-| Medium | 512 K | 8,0 G |
-| Large | 1.132 K | 32,4 G |
+| Small | 207 K | 1.822 G |
+| Medium | 512 K | 8.0 G |
+| Large | 1,132 K | 32.4 G |
 
-`faster-enhancer.c` está especializado atualmente no **Medium 48 kHz**.
+`faster-enhancer.c` is currently specialized for **Medium 48 kHz**.
 
-## Primeira obrigação
+## First requirement
 
-Testar diretamente:
+Test directly:
 
 ```text
 FastEnhancer-Medium + faster-enhancer.c
 ```
 
-contra a melhor solução atual do BigLinux.
+against the best current BigLinux solution.
 
-## Segunda obrigação
+## Second requirement
 
-Se Medium for excelente em qualidade, mas pesado demais para parte das CPUs, investigar se faz sentido:
+If Medium is excellent in quality but too heavy for some CPUs, check whether these make sense:
 
 - FastEnhancer Small;
 - FastEnhancer Base;
-- eventualmente Tiny;
+- possibly Tiny;
 
-e medir a relação:
+and measure the ratio:
 
 ```text
-qualidade / CPU / RAM / latência
+quality / CPU / RAM / latency
 ```
 
-## Terceira obrigação
+## Third requirement
 
-Se Base ou Small forem suficientes em qualidade, estudar se as técnicas do `faster-enhancer.c` podem ser adaptadas para essas variantes.
+If Base or Small give enough quality, study whether the `faster-enhancer.c` techniques can be adapted to those variants.
 
-Não fazer esse port antes de medir a necessidade.
+Do not write that port before measuring the need.
 
 ---
 
-# 10. O teste principal passa a ter duas tabelas diferentes
+# 10. The main test now has two different tables
 
-## Tabela A — comparação de RUNTIME com o MESMO modelo
+## Table A: RUNTIME comparison with the SAME model
 
-Serve para responder:
+It answers:
 
-> Qual runtime executa melhor cada ONNX que já usamos?
+> Which runtime runs each ONNX model we already use best?
 
-Exemplo:
+Example:
 
 ```text
-Modelo atual X:
+Current model X:
   ORT
   ORT Minimal
   OpenVINO
@@ -380,113 +380,113 @@ Modelo atual X:
   IREE
 ```
 
-Aqui a saída deve ser numericamente equivalente dentro da tolerância apropriada.
+Here the output must be numerically equivalent within the appropriate tolerance.
 
 ---
 
-## Tabela B — comparação de SOLUÇÃO COMPLETA
+## Table B: COMPLETE SOLUTION comparison
 
-Serve para responder:
+It answers:
 
-> Qual filtro deve ser o padrão do usuário?
+> Which filter should be the user's default?
 
-Exemplo:
+Example:
 
 ```text
-Modelo atual X + melhor runtime
-Modelo atual Y + melhor runtime
+Current model X + best runtime
+Current model Y + best runtime
 FastEnhancer-Medium + faster-enhancer.c
-FastEnhancer-Small + backend disponível, se testado
-FastEnhancer-Base + backend disponível, se testado
+FastEnhancer-Small + available backend, if tested
+FastEnhancer-Base + available backend, if tested
 ```
 
-Nesta tabela, as redes são diferentes.
+In this table, the networks differ.
 
-Portanto CPU não basta.
+CPU alone is therefore not enough.
 
-A decisão precisa considerar fortemente:
+The decision must weigh heavily:
 
-- qualidade de voz;
-- supressão de ruído;
-- preservação de fala;
-- artefatos;
-- comportamento em SNR extremo;
-- robustez a tipos diferentes de microfone e ruído.
-
----
-
-# 11. Tipos de áudio que devem compor o corpus BigLinux
-
-Montar um conjunto reproduzível representando desktop Linux real.
-
-Incluir, pelo menos:
-
-- ventilador de computador;
-- cooler de notebook;
-- ar-condicionado;
-- ruído elétrico/hiss;
-- teclado mecânico;
-- teclado de notebook;
-- cliques do mouse;
-- digitação com fala;
-- trânsito;
-- motocicleta;
-- ônibus;
-- pessoas ao fundo;
-- televisão;
-- música ao fundo;
-- café/escritório;
-- chuva;
-- vento;
-- reverberação de quarto;
-- sala grande;
-- microfone de webcam;
-- headset barato;
-- microfone de notebook;
-- microfone USB;
-- voz baixa;
-- voz alta;
-- voz masculina;
-- voz feminina;
-- diferentes idiomas;
-- diferentes distâncias do microfone;
-- diferentes SNRs.
-
-Sempre que legalmente possível, manter corpus de regressão fixo no projeto ou instruções reproduzíveis para obtê-lo.
+- voice quality;
+- noise suppression;
+- speech preservation;
+- artifacts;
+- behavior at extreme SNR;
+- robustness to different kinds of microphone and noise.
 
 ---
 
-# 12. Teste auditivo é obrigatório
+# 11. Audio types the BigLinux corpus must include
 
-As métricas objetivas não bastam.
+Build a reproducible set that represents a real Linux desktop.
 
-Realizar teste cego ou, no mínimo, avaliação sem mostrar ao avaliador qual backend/modelo está sendo ouvido.
+Include at least:
 
-Avaliar:
+- computer fan;
+- laptop cooler;
+- air conditioning;
+- electrical noise/hiss;
+- mechanical keyboard;
+- laptop keyboard;
+- mouse clicks;
+- typing while speaking;
+- traffic;
+- motorcycle;
+- bus;
+- people in the background;
+- television;
+- background music;
+- coffee shop/office;
+- rain;
+- wind;
+- room reverberation;
+- large room;
+- webcam microphone;
+- cheap headset;
+- laptop microphone;
+- USB microphone;
+- quiet voice;
+- loud voice;
+- male voice;
+- female voice;
+- different languages;
+- different distances from the microphone;
+- different SNRs.
 
-- naturalidade;
-- inteligibilidade;
-- preservação de consoantes;
-- preservação de sibilantes;
-- respiração;
-- voz metálica;
+Wherever legally possible, keep a fixed regression corpus in the project, or reproducible instructions to obtain it.
+
+---
+
+# 12. A listening test is required
+
+Objective metrics are not enough.
+
+Run a blind test or, at minimum, an evaluation that does not show the listener which backend/model they are hearing.
+
+Evaluate:
+
+- naturalness;
+- intelligibility;
+- preservation of consonants;
+- preservation of sibilants;
+- breathing;
+- metallic voice;
 - musical noise;
 - pumping;
-- buracos na fala;
-- início de palavras cortado;
-- final de palavras cortado;
-- mudança artificial de timbre;
-- ruído residual;
-- comportamento durante silêncio;
-- transição silêncio ↔ fala.
+- gaps in speech;
+- clipped word onsets;
+- clipped word endings;
+- artificial change of timbre;
+- residual noise;
+- behavior during silence;
+- silence ↔ speech transition.
 
-Comparar obrigatoriamente o FastEnhancer com o filtro atual.
+Always compare FastEnhancer with the current filter.
 
 ---
 
-# 13. Métricas objetivas de qualidade
+# 13. Objective quality metrics
 
-Quando houver referência limpa, medir, conforme aplicável:
+When a clean reference exists, measure, as applicable:
 
 - PESQ;
 - STOI;
@@ -494,286 +494,286 @@ Quando houver referência limpa, medir, conforme aplicável:
 - SI-SDR;
 - SNR;
 - DNSMOS;
-- SCOREQ ou métrica equivalente apropriada;
-- WER usando ASR fixo, para verificar preservação de inteligibilidade;
+- SCOREQ or an equivalent suitable metric;
+- WER with a fixed ASR, to check that intelligibility is preserved;
 - clipping;
 - DC offset;
 - NaN/Inf.
 
-Não escolher o modelo apenas por uma métrica.
+Do not choose the model by a single metric.
 
-Registrar resultados por categoria de ruído, e não somente média global.
+Record results per noise category, not only as a global mean.
 
 ---
 
-# 14. O faster-enhancer.c é especialmente interessante por ser feito para streaming
+# 14. faster-enhancer.c is especially interesting because it is built for streaming
 
-Há uma diferença crítica entre:
-
-```text
-benchmark que processa arquivo o mais rápido possível
-```
-
-e:
+There is a critical difference between:
 
 ```text
-callback de áudio que recebe um frame a cada 6,67 ms
+a benchmark that processes a file as fast as possible
 ```
 
-O próprio trabalho do `faster-enhancer.c` chama atenção para isso.
+and:
 
-Portanto executar dois benchmarks:
+```text
+an audio callback that receives one frame every 6.67 ms
+```
+
+The `faster-enhancer.c` work itself points this out.
+
+So run two benchmarks:
 
 ## Racing
 
-Processar frames continuamente o mais rápido possível.
+Process frames continuously, as fast as possible.
 
-Serve para:
+It serves for:
 
 - throughput;
-- comparação microarquitetural;
-- perfil de hotspots.
+- microarchitectural comparison;
+- hotspot profiling.
 
 ## Paced / real-time
 
-Entregar exatamente um frame no ritmo em que o áudio chega.
+Deliver exactly one frame at the rate the audio arrives.
 
-Serve para:
+It serves for:
 
-- comportamento do governor;
-- frequência real da CPU;
-- energia;
+- governor behavior;
+- real CPU frequency;
+- energy;
 - wakeups;
 - jitter;
 - p99;
-- deadlines perdidos.
+- missed deadlines.
 
-**O modo paced tem maior peso para decidir o padrão do BigLinux.**
+**Paced mode carries more weight in choosing the BigLinux default.**
 
 ---
 
-# 15. Integração real com PipeWire
+# 15. Real PipeWire integration
 
-Depois dos microbenchmarks, integrar cada finalista ao caminho real.
+After the microbenchmarks, integrate each finalist into the real path.
 
-Medir:
+Measure:
 
 ```text
 PipeWire input
     ↓
-conversão/resampling necessário
+required conversion/resampling
     ↓
-pré-processamento
+preprocessing
     ↓
-modelo
+model
     ↓
-pós-processamento
+postprocessing
     ↓
 PipeWire output
 ```
 
-Registrar:
+Record:
 
-- latência end-to-end;
+- end-to-end latency;
 - XRUNs;
 - glitches;
 - p50;
 - p95;
 - p99;
-- máximo;
-- uso de CPU;
-- CPU por thread;
+- maximum;
+- CPU use;
+- CPU per thread;
 - wakeups;
 - RAM/PSS;
-- cópias;
-- alocações.
+- copies;
+- allocations.
 
-Um runtime que vence isoladamente pode perder depois de integração.
-
----
-
-# 16. Latência algorítmica deve ser comparada separadamente
-
-Não confundir:
-
-```text
-tempo de computação
-```
-
-com:
-
-```text
-latência algorítmica
-```
-
-No `faster-enhancer.c`, o processamento ocorre em blocos de 320 samples a 48 kHz, mas existe também o alinhamento do STFT informado pelo projeto.
-
-Para cada solução, calcular:
-
-```text
-latência de buffering
-+
-latência algorítmica do modelo
-+
-latência de computação
-+
-latência adicionada pela integração
-```
-
-O relatório final deve apresentar todas separadamente e o total.
+A runtime that wins in isolation can lose after integration.
 
 ---
 
-# 17. Regra crítica: p99 vale mais que média
+# 16. Compare algorithmic latency separately
 
-Exemplo:
+Do not confuse:
+
+```text
+compute time
+```
+
+with:
+
+```text
+algorithmic latency
+```
+
+In `faster-enhancer.c`, processing runs in blocks of 320 samples at 48 kHz, but there is also the STFT alignment the project reports.
+
+For each solution, calculate:
+
+```text
+buffering latency
++
+model algorithmic latency
++
+compute latency
++
+latency added by integration
+```
+
+The final report must show each one separately, and the total.
+
+---
+
+# 17. Critical rule: p99 matters more than the mean
+
+Example:
 
 ```text
 Runtime A
-média = 1,8 ms
-p99   = 6,5 ms
+mean = 1.8 ms
+p99  = 6.5 ms
 ```
 
-contra:
+versus:
 
 ```text
 Runtime B
-média = 2,2 ms
-p99   = 2,8 ms
+mean = 2.2 ms
+p99  = 2.8 ms
 ```
 
-Para um frame de 6,67 ms, B pode ser muito mais seguro.
+For a 6.67 ms frame, B can be much safer.
 
-Registrar obrigatoriamente:
+Always record:
 
-- mínimo;
-- média;
+- minimum;
+- mean;
 - p50;
 - p90;
 - p95;
 - p99;
-- p99.9 quando houver amostras suficientes;
-- máximo;
+- p99.9 when there are enough samples;
+- maximum;
 - deadline misses.
 
 ---
 
 # 18. Real-Time Factor
 
-Calcular:
+Calculate:
 
 ```text
-RTF = tempo para processar áudio / duração daquele áudio
+RTF = time to process the audio / duration of that audio
 ```
 
-Para um sistema ao vivo:
+For a live system:
 
 ```text
 RTF < 1
 ```
 
-é apenas o mínimo matemático.
+is only the mathematical minimum.
 
-Para ser padrão, queremos margem grande.
+To be the default, we want a wide margin.
 
-Registrar:
+Record:
 
-- RTF racing;
-- RTF paced;
-- RTF médio;
-- RTF p99 equivalente.
+- racing RTF;
+- paced RTF;
+- mean RTF;
+- equivalent p99 RTF.
 
 ---
 
-# 19. Alocações — vantagem potencial importante do faster-enhancer.c
+# 19. Allocations: a potentially important advantage of faster-enhancer.c
 
-O projeto declara:
+The project states:
 
-> nenhuma alocação de heap depois do startup.
+> no heap allocation after startup.
 
-Verificar isso no Linux.
+Verify this on Linux.
 
-Após `fe_init`, perfilar várias horas e confirmar:
+After `fe_init`, profile for several hours and confirm:
 
 - `malloc`;
 - `calloc`;
 - `realloc`;
 - `free`;
-- alocadores indiretos.
+- indirect allocators.
 
-Comparar com cada runtime ONNX.
+Compare with each ONNX runtime.
 
-Um objetivo desejável para qualquer implementação de áudio ao vivo é:
+A desirable goal for any live audio implementation is:
 
 ```text
-0 alocações no hot path por frame
+0 allocations per frame in the hot path
 ```
 
-ou o mais próximo possível disso.
+or as close to that as possible.
 
 ---
 
-# 20. Cópias de memória
+# 20. Memory copies
 
-Instrumentar o caminho:
+Instrument the path:
 
 ```text
-buffer PipeWire
-→ entrada do filtro
-→ tensor/buffer do modelo
-→ estados internos
-→ saída
+PipeWire buffer
+→ filter input
+→ model tensor/buffer
+→ internal state
+→ output
 → PipeWire
 ```
 
-Contar cópias inevitáveis e evitáveis.
+Count unavoidable and avoidable copies.
 
-Investigar:
+Investigate:
 
-- processamento in-place;
-- buffers persistentes;
-- output prealocado;
-- reuse de tensores;
-- zero-copy quando a API permitir.
+- in-place processing;
+- persistent buffers;
+- preallocated output;
+- tensor reuse;
+- zero-copy where the API allows.
 
-O `faster-enhancer.c` aceita processamento in-place segundo sua API; testar se isso pode ser aproveitado na integração.
+According to its API, `faster-enhancer.c` accepts in-place processing; test whether the integration can use it.
 
 ---
 
-# 21. Uso de memória
+# 21. Memory use
 
-Medir:
+Measure:
 
 - RSS;
 - PSS;
-- memória privada;
-- pico na inicialização;
+- private memory;
+- peak at initialization;
 - steady state;
 - heap;
 - mappings;
-- crescimento em 30 min;
-- crescimento em 2 h.
+- growth over 30 min;
+- growth over 2 h.
 
-Separar:
+Separate:
 
 ```text
-pesos
-estado do modelo
+weights
+model state
 runtime
 workspace/scratch
-buffers do áudio
-bibliotecas
+audio buffers
+libraries
 ```
 
-O pequeno blob de pesos do `faster-enhancer.c` não significa automaticamente que o processo inteiro utilizará apenas esse valor.
+The small weight blob of `faster-enhancer.c` does not automatically mean the whole process uses only that much.
 
-Medir o processo real.
+Measure the real process.
 
 ---
 
 # 22. Threads
 
-Para runtimes genéricos testar:
+For generic runtimes, test:
 
 ```text
 1
@@ -782,310 +782,310 @@ Para runtimes genéricos testar:
 default/auto
 ```
 
-Para `faster-enhancer.c`, medir seu comportamento single-thread real.
+For `faster-enhancer.c`, measure its real single-thread behavior.
 
-Um filtro padrão deve evitar consumir vários cores apenas para ganhar um benchmark de throughput.
+A default filter should not consume several cores only to win a throughput benchmark.
 
-Avaliar interferência com:
+Evaluate interference with:
 
 - PipeWire;
-- navegador;
-- videoconferência;
+- browser;
+- video conferencing;
 - desktop;
-- outros filtros.
+- other filters.
 
 ---
 
-# 23. Energia
+# 23. Energy
 
-Especialmente em notebooks, medir quando possível:
+Especially on laptops, measure when possible:
 
 - package energy;
-- energia por minuto de microfone ativo;
-- frequência média;
-- tempo em turbo;
+- energy per minute of active microphone;
+- mean frequency;
+- time in turbo;
 - wakeups;
 - C-states;
-- temperatura.
+- temperature.
 
-A redução de ruído pode ficar ativa por horas.
+Noise reduction can stay on for hours.
 
-Uma diferença pequena de CPU média pode produzir diferença relevante de bateria.
-
----
-
-# 24. Teste sob carga
-
-Executar cada finalista em:
-
-## Cenário 1
-
-Filtro sozinho.
-
-## Cenário 2
-
-Filtro + navegador com múltiplas abas.
-
-## Cenário 3
-
-Filtro + videoconferência.
-
-## Cenário 4
-
-Filtro + vídeo 1080p/4K.
-
-## Cenário 5
-
-Filtro + outros processamentos de áudio BigLinux.
-
-## Cenário 6
-
-Carga curta de compilação/descompressão em background.
-
-Medir deadline misses e p99.
+A small difference in mean CPU can make a real difference in battery life.
 
 ---
 
-# 25. Teste de longa duração
+# 24. Test under load
 
-Executar:
+Run each finalist in:
+
+## Scenario 1
+
+Filter alone.
+
+## Scenario 2
+
+Filter + browser with several tabs.
+
+## Scenario 3
+
+Filter + video conferencing.
+
+## Scenario 4
+
+Filter + 1080p/4K video.
+
+## Scenario 5
+
+Filter + other BigLinux audio processing.
+
+## Scenario 6
+
+A short compile/decompression load in the background.
+
+Measure deadline misses and p99.
+
+---
+
+# 25. Long-duration test
+
+Run:
 
 ```text
-30 minutos — obrigatório
-2 horas — recomendado
+30 minutes: required
+2 hours: recommended
 ```
 
-Verificar:
+Check for:
 
-- leak;
-- crescimento de estado;
+- leaks;
+- state growth;
 - XRUNs;
 - NaN;
 - Inf;
-- crash;
-- corrupção;
-- perda de sincronização;
-- spikes tardios;
-- mudança de qualidade.
+- crashes;
+- corruption;
+- loss of synchronization;
+- late spikes;
+- change in quality.
 
 ---
 
-# 26. RTen — prioridade alta para os ONNX existentes
+# 26. RTen: high priority for the existing ONNX models
 
-Projeto:
+Project:
 
 ```text
 https://github.com/robertknight/rten
 ```
 
-Testar:
+Test:
 
-- suporte de todos os operadores;
-- `.onnx` direto;
-- formato `.rten`;
+- support for every operator;
+- `.onnx` directly;
+- the `.rten` format;
 - startup;
 - PSS;
 - CPU;
 - p50/p95/p99;
-- states recorrentes;
+- recurrent states;
 - shapes;
-- INT8 quando aplicável;
-- alocações;
-- cópias.
+- INT8 where applicable;
+- allocations;
+- copies.
 
-RTen continua sendo candidato forte para reduzir o custo dos ONNX existentes.
+RTen remains a strong candidate for lowering the cost of the existing ONNX models.
 
-Mas **não usar uma eventual vitória do RTen para deixar de testar soluções compiladas ou especializadas**.
+But **do not let a possible RTen win stop the tests of compiled or specialized solutions**.
 
 ---
 
-# 27. tract — prioridade alta para os ONNX existentes
+# 27. tract: high priority for the existing ONNX models
 
-Projeto:
+Project:
 
 ```text
 https://github.com/sonos/tract
 ```
 
-Testar:
+Test:
 
-- compatibilidade;
+- compatibility;
 - CPU;
 - PSS;
 - startup;
 - p99;
 - stateful/recurrent;
-- número de threads;
-- alocações;
-- quantização;
-- integração real.
+- thread count;
+- allocations;
+- quantization;
+- real integration.
 
-Comparar diretamente com RTen, ORT Minimal e OpenVINO.
+Compare directly with RTen, ORT Minimal and OpenVINO.
 
 ---
 
-# 28. Lele — PRIORIDADE ALTA — ONNX → Rust especializado
+# 28. Lele: HIGH PRIORITY, ONNX → specialized Rust
 
-Projeto:
+Project:
 
 ```text
 https://github.com/miuda-ai/lele
 ```
 
-Lele é particularmente importante porque **não segue a abordagem de runtime ONNX genérico**.
+Lele matters in particular because it **does not follow the generic ONNX runtime approach**.
 
-Fluxo:
+Flow:
 
 ```text
-modelo.onnx
+model.onnx
     ↓
-codegen AOT
+AOT codegen
     ↓
-código Rust especializado
-+ pesos
+specialized Rust code
++ weights
     ↓
 rustc/LLVM
     ↓
-binário nativo
+native binary
 ```
 
-Segundo o projeto:
+According to the project:
 
-- cada operador é convertido em chamada Rust direta;
-- o grafo não é percorrido a cada inferência;
-- há planejamento/reuso de buffers;
-- existem fusões de operadores;
+- each operator becomes a direct Rust call;
+- the graph is not walked on every inference;
+- buffers are planned and reused;
+- operators are fused;
 - constant folding;
-- kernels específicos para áudio, visão e fala;
-- SIMD em arquiteturas suportadas;
-- não depende de ONNX Runtime no processo final de inferência.
+- kernels specific to audio, vision and speech;
+- SIMD on supported architectures;
+- no dependency on ONNX Runtime in the final inference process.
 
-Os benchmarks publicados pelo projeto mostram que o ganho depende muito do modelo, chegando a múltiplos do desempenho do ORT em alguns casos. **Esses números são apenas referência externa e precisam ser reproduzidos no Linux/x86-64 do BigLinux.**
+The project's published benchmarks show that the gain depends heavily on the model, reaching multiples of ORT's performance in some cases. **These numbers are only an external reference and must be reproduced on BigLinux's Linux/x86-64.**
 
-## Teste obrigatório
+## Required test
 
-Tentar converter **cada modelo ONNX de denoise atualmente usado pelo BigLinux**.
+Try to convert **each ONNX denoise model BigLinux uses today**.
 
-Para cada modelo:
+For each model:
 
-1. listar operadores;
-2. tentar codegen sem alterar o grafo;
-3. documentar operadores ausentes;
-4. se faltarem poucos operadores simples, estimar se vale implementá-los no Lele;
-5. compilar Release/LTO;
-6. medir CPU/PSS/p99;
-7. medir número de alocações no hot path;
-8. validar equivalência numérica;
-9. validar streaming/state;
-10. comparar diretamente com ORT, ORT Minimal, OpenVINO, RTen e tract.
+1. list the operators;
+2. try codegen without changing the graph;
+3. document missing operators;
+4. if only a few simple operators are missing, estimate whether implementing them in Lele is worth it;
+5. compile Release/LTO;
+6. measure CPU/PSS/p99;
+7. measure the number of allocations in the hot path;
+8. validate numerical equivalence;
+9. validate streaming/state;
+10. compare directly with ORT, ORT Minimal, OpenVINO, RTen and tract.
 
-### Regra
+### Rule
 
-Se Lele suportar o modelo sem adaptações grandes, ele deve entrar na final.
+If Lele supports the model without large adaptations, it goes to the final round.
 
 ---
 
-# 29. DeepFilterNet3.c.wasm — implementação especializada C
+# 29. DeepFilterNet3.c.wasm: specialized C implementation
 
-Projeto:
+Project:
 
 ```text
 https://github.com/kdrkdrkdr/DeepFilterNet3.c.wasm
 ```
 
-Apesar do nome `.wasm`, o núcleo é uma **reimplementação em C do engine de inferência do DeepFilterNet3**, e o projeto também possui caminho/teste nativo.
+Despite the `.wasm` name, the core is a **C reimplementation of the DeepFilterNet3 inference engine**, and the project also has a native path and test.
 
-A motivação é muito próxima de `faster-enhancer.c`:
+The motivation is very close to that of `faster-enhancer.c`:
 
-- eliminar interpretador de grafo ONNX;
-- remover overhead de runtime genérico;
-- implementar diretamente GRU, Conv, matvec e demais operações necessárias;
-- usar buffers de tamanho fixo;
-- zero heap durante processamento;
+- remove the ONNX graph interpreter;
+- remove generic runtime overhead;
+- implement GRU, Conv, matvec and the other needed operations directly;
+- use fixed-size buffers;
+- zero heap during processing;
 - SIMD;
-- engine voltada especificamente ao streaming do modelo.
+- an engine built specifically for streaming that model.
 
-## Por que testar
+## Why test it
 
-Este projeto serve para responder duas perguntas:
+This project answers two questions:
 
-1. o **DeepFilterNet3 com engine C especializada** é melhor solução completa que os filtros atuais?
-2. quais técnicas dele podem ser reutilizadas numa eventual implementação especializada de **DPDFNet**?
+1. Is **DeepFilterNet3 with a specialized C engine** a better complete solution than the current filters?
+2. Which of its techniques can be reused in a possible specialized **DPDFNet** implementation?
 
-## Teste
+## Test
 
-Compilar nativamente em Linux x86-64.
+Compile natively on Linux x86-64.
 
-Não avaliar somente WASM.
+Do not evaluate only WASM.
 
-Medir:
+Measure:
 
-- qualidade;
+- quality;
 - CPU;
 - PSS;
 - p99;
-- latência;
-- alocações;
-- cópias;
-- estado persistente;
-- comportamento sob PipeWire;
-- compatibilidade AVX2/AVX-512;
-- consumo energético.
+- latency;
+- allocations;
+- copies;
+- persistent state;
+- behavior under PipeWire;
+- AVX2/AVX-512 compatibility;
+- energy use.
 
-Comparar contra FastEnhancer-Medium + faster-enhancer.c e contra o melhor DPDFNet disponível.
+Compare against FastEnhancer-Medium + faster-enhancer.c and against the best available DPDFNet.
 
 ---
 
-# 30. DPDFNet — candidato prioritário para implementação própria C/Rust
+# 30. DPDFNet: priority candidate for our own C/Rust implementation
 
-Projeto oficial:
+Official project:
 
 ```text
 https://github.com/ceva-ip/DPDFNet
 ```
 
-DPDFNet é uma família de modelos **causais, mono e adequada a speech enhancement em streaming**, derivada do DeepFilterNet2 e expandida com blocos Dual-Path RNN.
+DPDFNet is a family of **causal, mono models suited to streaming speech enhancement**, derived from DeepFilterNet2 and extended with Dual-Path RNN blocks.
 
-O projeto disponibiliza:
+The project provides:
 
-- modelos 8 kHz;
-- modelos 16 kHz;
-- modelos 48 kHz;
+- 8 kHz models;
+- 16 kHz models;
+- 48 kHz models;
 - PyTorch;
 - ONNX;
 - TFLite;
-- inferência stateful;
-- demonstração em tempo real.
+- stateful inference;
+- a real-time demo.
 
-O pacote oficial de inferência CPU utiliza atualmente ONNX Runtime, portanto existe espaço para verificar se uma implementação especializada reduz substancialmente o custo.
+The official CPU inference package currently uses ONNX Runtime, so there is room to check whether a specialized implementation cuts the cost substantially.
 
-## Modelos 48 kHz particularmente relevantes
+## 48 kHz models of particular interest
 
-No estado pesquisado em 2026-09-09:
+As researched on 2026-09-09:
 
 ```text
 dpdfnet2_48khz_hr
-≈ 2,58 M parâmetros
-≈ 2,42 G MACs
+≈ 2.58 M parameters
+≈ 2.42 G MACs
 ONNX ≈ 10 MB
 
 dpdfnet8_48khz_hr
-≈ 3,63 M parâmetros
-≈ 7,17 G MACs
-ONNX ≈ 14,2 MB
+≈ 3.63 M parameters
+≈ 7.17 G MACs
+ONNX ≈ 14.2 MB
 ```
 
-Esses números são referência externa e devem ser confirmados na revisão efetivamente empacotada.
+These numbers are an external reference; confirm them on the revision actually packaged.
 
-## Decisão de projeto BigLinux
+## BigLinux project decision
 
-> **Se formos criar uma implementação própria especializada em C ou Rust, o alvo é DPDFNet. Não direcionar esse esforço para GTCRN.**
+> **If we write our own specialized implementation in C or Rust, the target is DPDFNet. Do not direct that effort at GTCRN.**
 
-GTCRN pode continuar aparecendo eventualmente como comparação de modelo se houver motivo técnico, mas **não é o alvo da implementação especializada definida neste trabalho**.
+GTCRN can still appear as a model comparison when there is a technical reason, but **it is not the target of the specialized implementation defined in this work**.
 
-## Antes de implementar
+## Before implementing
 
-Primeiro determinar qual variante DPDFNet merece o investimento:
+First decide which DPDFNet variant deserves the investment:
 
 - baseline 16 kHz;
 - DPDFNet2;
@@ -1094,19 +1094,19 @@ Primeiro determinar qual variante DPDFNet merece o investimento:
 - DPDFNet2 48 kHz HR;
 - DPDFNet8 48 kHz HR.
 
-Para uso geral de desktop/voz de alta qualidade, dar atenção especial às variantes 48 kHz, mas deixar os testes decidirem.
+For general desktop use and high-quality voice, give special attention to the 48 kHz variants, but let the tests decide.
 
 ---
 
-# 31. Estratégia para um DPDFNet especializado em C ou Rust
+# 31. Strategy for a specialized DPDFNet in C or Rust
 
-Não iniciar pelo port manual de todo o modelo.
+Do not start with a manual port of the whole model.
 
-Executar em fases.
+Work in phases.
 
-## Fase A — estabelecer baseline
+## Phase A: establish a baseline
 
-Medir o DPDFNet escolhido usando:
+Measure the chosen DPDFNet with:
 
 ```text
 ONNX Runtime
@@ -1115,42 +1115,42 @@ OpenVINO
 RTen
 tract
 Lele
-ONNX-MLIR/IREE, quando compatíveis
+ONNX-MLIR/IREE, when compatible
 ```
 
-## Fase B — analisar o grafo
+## Phase B: analyze the graph
 
-Gerar inventário completo:
+Produce a complete inventory:
 
 ```text
-operador
+operator
 shape
 dtype
-frequência de execução
-tempo acumulado
-memória temporária
-estado recorrente
+execution frequency
+accumulated time
+temporary memory
+recurrent state
 ```
 
-Usar profiling para identificar os hotspots reais.
+Use profiling to find the real hotspots.
 
-## Fase C — protótipo automático
+## Phase C: automatic prototype
 
-Tentar:
+Try:
 
 ```text
 DPDFNet ONNX → Lele → Rust
 DPDFNet ONNX → emx-onnx-cgen → C
 DPDFNet ONNX → onnx2c → C
 DPDFNet ONNX → Burn ONNX → Rust
-DPDFNet ONNX → ONNX-MLIR → nativo
+DPDFNet ONNX → ONNX-MLIR → native
 ```
 
-Isso mostrará se é possível obter boa parte da especialização sem portar manualmente a rede.
+This shows whether much of the specialization is possible without porting the network by hand.
 
-## Fase D — especialização manual somente dos hotspots
+## Phase D: manual specialization of the hotspots only
 
-Se necessário, substituir kernels críticos por implementações próprias:
+If needed, replace critical kernels with our own implementations:
 
 - Dual-Path RNN;
 - GRU/RNN;
@@ -1160,321 +1160,321 @@ Se necessário, substituir kernels críticos por implementações próprias:
 - complex operations;
 - STFT/iSTFT;
 - deep filtering;
-- ativações;
-- quantização/dequantização.
+- activations;
+- quantization/dequantization.
 
-## Fase E — objetivos do runtime especializado
+## Phase E: goals of the specialized runtime
 
-Buscar:
+Aim for:
 
-- nenhum parser ONNX no computador do usuário;
-- nenhuma travessia de grafo em runtime;
-- nenhuma alocação de heap por frame;
-- buffers planejados antecipadamente;
-- estados persistentes reutilizados;
-- pesos prepacked;
-- fusão de operadores;
+- no ONNX parser on the user's computer;
+- no graph traversal at run time;
+- no heap allocation per frame;
+- buffers planned ahead of time;
+- persistent state reused;
+- prepacked weights;
+- operator fusion;
 - SIMD;
-- dispatch por ISA;
-- mínimo de cópias;
-- processamento single-thread eficiente quando possível.
+- dispatch by ISA;
+- a minimum of copies;
+- efficient single-thread processing when possible.
 
 ---
 
-# 32. emx-onnx-cgen — ONNX → C determinístico
+# 32. emx-onnx-cgen: ONNX → deterministic C
 
-Projeto:
+Project:
 
 ```text
 https://github.com/emmtrix/emx-onnx-cgen
 ```
 
-Este projeto converte ONNX para C explícito e determinístico.
+This project converts ONNX into explicit, deterministic C.
 
-Características relevantes:
+Relevant traits:
 
-- layout de memória conhecido em compilação;
-- código C auditável;
-- fluxo de controle explícito;
-- pode gerar código sem alocação dinâmica;
-- não exige runtime ML externo;
-- ampla cobertura recente de operadores ONNX;
-- saída apropriada para compilação posterior com GCC/Clang;
-- pode servir de entrada para otimizações mais especializadas.
+- memory layout known at compile time;
+- auditable C code;
+- explicit control flow;
+- can generate code without dynamic allocation;
+- needs no external ML runtime;
+- wide, recent coverage of ONNX operators;
+- output suited for later compilation with GCC/Clang;
+- can serve as input for more specialized optimizations.
 
-## Limitação importante
+## Important limitation
 
-O projeto declara que **otimização agressiva de desempenho não é o objetivo principal do gerador C**.
+The project states that **aggressive performance optimization is not the main goal of the C generator**.
 
-Portanto não assumir:
+So do not assume:
 
 ```text
 ONNX → C
 =
-automaticamente mais rápido que ORT
+automatically faster than ORT
 ```
 
-O interesse para BigLinux é outro:
+The interest for BigLinux lies elsewhere:
 
-1. remover runtime genérico;
-2. obter uma implementação C correta;
-3. identificar loops/hotspots;
-4. permitir que Clang/GCC otimizem;
-5. substituir somente kernels críticos por SIMD especializado.
+1. remove the generic runtime;
+2. get a correct C implementation;
+3. find loops and hotspots;
+4. let Clang/GCC optimize;
+5. replace only critical kernels with specialized SIMD.
 
-## Teste DPDFNet
+## DPDFNet test
 
-Este deve ser um dos primeiros compiladores automáticos testados caso o DPDFNet escolhido tenha shapes suficientemente estáticos.
+This should be one of the first automatic compilers tested, if the chosen DPDFNet has shapes static enough.
 
-Comparar:
+Compare:
 
 ```text
-emx C simples
+plain emx C
 emx C + -O3/LTO
-emx C + kernels especializados
+emx C + specialized kernels
 ```
 
 ---
 
-# 33. onnx2c — ONNX → um arquivo C
+# 33. onnx2c: ONNX → one C file
 
-Projeto:
+Project:
 
 ```text
 https://github.com/kraiskil/onnx2c
 ```
 
-O onnx2c:
+onnx2c:
 
-- lê ONNX;
-- gera código C;
-- aloca buffers em compile time;
-- evita memória dinâmica;
-- praticamente só depende da biblioteca matemática C;
-- gera saída em um único arquivo C.
+- reads ONNX;
+- generates C code;
+- allocates buffers at compile time;
+- avoids dynamic memory;
+- depends on little more than the C math library;
+- writes its output to a single C file.
 
-É conceitualmente muito atraente para áudio em tempo real.
+It is very attractive in concept for real-time audio.
 
-## Limitação
+## Limitation
 
-A cobertura de operadores é menor que em runtimes genéricos.
+Operator coverage is smaller than in generic runtimes.
 
-No estado pesquisado, o projeto informa implementação total ou parcial de uma fração do conjunto ONNX, não cobertura universal.
+As researched, the project reports full or partial implementation of a fraction of the ONNX set, not universal coverage.
 
-## Regra
+## Rule
 
-Tentar DPDFNet e os ONNX atuais.
+Try DPDFNet and the current ONNX models.
 
-Se falharem por apenas poucos operadores simples, registrar quais são e estimar o custo de adicionar suporte.
+If they fail on only a few simple operators, record which ones and estimate the cost of adding support.
 
-Não gastar grande esforço adaptando o modelo se a lacuna for extensa.
+Do not spend a large effort adapting the model if the gap is wide.
 
 ---
 
-# 34. Burn ONNX — ONNX → Rust modificável
+# 34. Burn ONNX: ONNX → modifiable Rust
 
-Projeto:
+Project:
 
 ```text
 https://github.com/tracel-ai/burn-onnx
 ```
 
-Burn ONNX converte modelos para **código Rust nativo do ecossistema Burn**.
+Burn ONNX converts models into **native Rust code for the Burn ecosystem**.
 
-Vantagens:
+Advantages:
 
-- código Rust gerado é legível/modificável;
-- pesos em formato próprio;
-- simplificações de grafo;
+- the generated Rust code is readable and modifiable;
+- weights in its own format;
+- graph simplifications;
 - constant folding;
 - common subexpression elimination;
 - dead-code elimination;
-- possibilidade de substituir operadores por kernels próprios;
-- múltiplos backends CPU/GPU/WGPU;
-- suporte a `std` e `no_std` em partes relevantes do ecossistema.
+- operators can be replaced with our own kernels;
+- several backends: CPU/GPU/WGPU;
+- `std` and `no_std` support in relevant parts of the ecosystem.
 
-## Interesse específico para DPDFNet
+## Specific interest for DPDFNet
 
-Pode ser uma ponte:
+It can serve as a bridge:
 
 ```text
 DPDFNet ONNX
     ↓
 Burn ONNX
     ↓
-Rust gerado
+generated Rust
     ↓
-substituir apenas hotspots
+replace only the hotspots
     ↓
-runtime Rust especializado
+specialized Rust runtime
 ```
 
-Comparar com Lele.
+Compare with Lele.
 
-Se Burn adicionar muito overhead de framework, Lele ou um port Rust mais direto podem ser melhores.
+If Burn adds a lot of framework overhead, Lele or a more direct Rust port can be better.
 
 ---
 
-# 35. Vokra — runtime Rust speech-first experimental
+# 35. Vokra: experimental speech-first Rust runtime
 
-Projeto:
+Project:
 
 ```text
 https://github.com/ayutaz/vokra
 ```
 
-Vokra é um runtime em Rust especializado em workloads de fala.
+Vokra is a Rust runtime specialized for speech workloads.
 
-Características relevantes:
+Relevant traits:
 
-- evita ONNX no runtime final;
-- conversão offline;
-- operadores de áudio/fala como primeira classe;
+- avoids ONNX in the final runtime;
+- offline conversion;
+- audio and speech operators as first-class;
 - STFT/iSTFT;
 - streaming state;
 - denoise;
-- backends CPU e aceleradores em desenvolvimento;
-- suporte/validação de DeepFilterNet3 descrito pelo projeto.
+- CPU backends, with accelerators in development;
+- DeepFilterNet3 support and validation, as described by the project.
 
-## Estado
+## Status
 
-O próprio projeto se declara **pré-release e não pronto para produção**.
+The project itself says it is **pre-release and not ready for production**.
 
-Portanto:
+So:
 
-- usar em pesquisa/benchmark;
-- estudar arquitetura;
-- não tornar dependência crítica do BigLinux sem avaliação de maturidade;
-- observar especialmente kernels e abstrações úteis para eventual DPDFNet Rust.
+- use it for research and benchmarks;
+- study its architecture;
+- do not make it a critical BigLinux dependency without assessing its maturity;
+- watch in particular for kernels and abstractions useful to a possible DPDFNet in Rust.
 
 ---
 
-# 36. IREE — opção AOT
+# 36. IREE: an AOT option
 
-Projeto:
+Project:
 
 ```text
 https://iree.dev/
 ```
 
-Fluxo:
+Flow:
 
 ```text
 ONNX
-→ importação
+→ import
 → MLIR
-→ compilação antecipada
-→ artefato
-→ runtime IREE
+→ ahead-of-time compilation
+→ artifact
+→ IREE runtime
 ```
 
-Pode remover trabalho de parsing/otimização da inicialização do usuário.
+It can move parsing and optimization work out of the user's startup.
 
-Medir:
+Measure:
 
-- runtime final;
-- artefato;
+- final runtime;
+- artifact;
 - PSS;
 - CPU;
 - p99;
 - startup;
-- dependências;
-- compatibilidade entre CPUs;
-- necessidade de artefatos por ISA.
+- dependencies;
+- compatibility across CPUs;
+- whether each ISA needs its own artifact.
 
-A compilação deve ocorrer durante build/empacotamento.
+Compilation must happen at build/packaging time.
 
 ---
 
-# 37. ONNX-MLIR — ONNX → LLVM/código nativo
+# 37. ONNX-MLIR: ONNX → LLVM/native code
 
-Projeto:
+Project:
 
 ```text
 https://github.com/onnx/onnx-mlir
 ```
 
-É especialmente interessante quando o modelo é fixo e distribuído pelo BigLinux:
+It is especially interesting when the model is fixed and shipped by BigLinux:
 
 ```text
-modelo.onnx
+model.onnx
     ↓
 ONNX-MLIR
     ↓
 LLVM
     ↓
-biblioteca nativa
+native library
 ```
 
-O ambiente pesado de compilação pode ficar somente no servidor/build system do BigLinux.
+The heavy compile environment can stay on the BigLinux server/build system only.
 
-O computador do usuário recebe apenas o necessário para executar.
+The user's computer gets only what it needs to run.
 
-## Teste
+## Test
 
-Para os modelos que compilarem corretamente:
+For the models that compile correctly:
 
 - `-O3`;
 - library output;
-- CPU específica e CPU genérica;
+- specific CPU and generic CPU;
 - PSS;
 - p99;
-- tamanho da biblioteca;
-- compatibilidade;
-- qualidade numérica;
-- custo de integração.
+- library size;
+- compatibility;
+- numerical quality;
+- integration cost.
 
 ---
 
-# 38. ncnn e MNN — secundários
+# 38. ncnn and MNN: secondary
 
-Testar apenas quando:
+Test only when:
 
-- conversão for confiável;
-- operadores forem suportados;
-- não houver mudança de qualidade;
-- o modelo se beneficiar claramente.
+- conversion is reliable;
+- the operators are supported;
+- quality does not change;
+- the model clearly benefits.
 
-Não gastar tempo excessivo tentando adaptar um modelo incompatível.
+Do not spend excessive time trying to adapt an incompatible model.
 
 ---
 
-# 39. Princípios aprendidos com faster-enhancer.c e DeepFilterNet3.c
+# 39. Principles learned from faster-enhancer.c and DeepFilterNet3.c
 
-O maior ganho não vem simplesmente da linguagem C ou Rust.
+The largest gain does not come from the C or Rust language alone.
 
-O objetivo é substituir:
+The goal is to replace:
 
 ```text
-grafo ONNX genérico
+generic ONNX graph
 + parser
 + scheduler
 + dispatch
 + tensor allocator
-+ kernels genéricos
++ generic kernels
 ```
 
-por algo próximo de:
+with something close to:
 
 ```text
-funções conhecidas em compile time
-+ ordem de execução fixa
-+ memória planejada
-+ pesos prepacked
-+ kernels específicos
-+ fusões específicas do modelo
+functions known at compile time
++ fixed execution order
++ planned memory
++ prepacked weights
++ specific kernels
++ model-specific fusions
 + SIMD
-+ INT8/FP16 quando seguro
-+ zero malloc no hot path
++ INT8/FP16 when safe
++ zero malloc in the hot path
 ```
 
-Esses princípios devem orientar qualquer port especializado de **DPDFNet**.
+These principles should guide any specialized port of **DPDFNet**.
 
 ---
 
-# 40. Profiling obrigatório
+# 40. Required profiling
 
-Usar ferramentas Linux conforme apropriado:
+Use Linux tools as appropriate:
 
 ```text
 perf
@@ -1487,80 +1487,80 @@ pmap
 strace
 ```
 
-Perguntas:
+Questions:
 
-- tempo está nos GEMMs/GEMVs?
+- is the time in the GEMMs/GEMVs?
 - STFT/iSTFT?
 - Dual-Path RNN?
 - GRU?
-- convoluções?
+- convolutions?
 - deep filtering?
-- quantização?
-- cópias?
+- quantization?
+- copies?
 - malloc?
 - resampling?
-- sincronização de threads?
-- integração PipeWire?
+- thread synchronization?
+- PipeWire integration?
 
-Não otimizar por suposição.
+Do not optimize by assumption.
 
 ---
 
-# 41. Compilação
+# 41. Compilation
 
-Para todos os candidatos:
+For every candidate:
 
 - Release;
-- `-O3`/equivalente;
-- LTO quando seguro;
-- sem debug no benchmark;
-- símbolos separados quando necessário;
-- registrar compilador e versão;
-- registrar `CFLAGS`/`CXXFLAGS`/`RUSTFLAGS`;
-- não esconder uso de `-march=native`.
+- `-O3`/equivalent;
+- LTO when safe;
+- no debug in the benchmark;
+- separate symbols when needed;
+- record the compiler and its version;
+- record `CFLAGS`/`CXXFLAGS`/`RUSTFLAGS`;
+- do not hide the use of `-march=native`.
 
-Testar separadamente:
+Test separately:
 
 ```text
-build genérica da distribuição
-build x86-64-v2, se aplicável
-build x86-64-v3 / AVX2
-build AVX-VNNI
-build AVX-512/VNNI quando houver hardware
+generic distribution build
+x86-64-v2 build, if applicable
+x86-64-v3 / AVX2 build
+AVX-VNNI build
+AVX-512/VNNI build when the hardware exists
 ```
 
-Avaliar runtime dispatch em vez de distribuir um único binário incompatível com CPUs antigas.
+Evaluate runtime dispatch instead of shipping a single binary that old CPUs cannot run.
 
 ---
 
-# 42. Compatibilidade e fallback
+# 42. Compatibility and fallback
 
-Criar tabela ampliada:
+Create an extended table:
 
-| CPU/ISA | FastEnhancer C | DPDFNet especializado | ORT Min | OpenVINO | RTen | tract | Lele |
+| CPU/ISA | FastEnhancer C | Specialized DPDFNet | ORT Min | OpenVINO | RTen | tract | Lele |
 |---|---|---|---|---|---|---|---|
-| baseline BigLinux | | | | | | | |
+| BigLinux baseline | | | | | | | |
 | AVX2/FMA | | | | | | | |
 | AVX-VNNI | | | | | | | |
 | AVX-512 VNNI | | | | | | | |
 
-Se um backend extremamente eficiente exigir CPU recente, isso **não o elimina automaticamente**.
+If a highly efficient backend requires a recent CPU, that **does not eliminate it automatically**.
 
-Pode haver:
+There can be:
 
 ```text
-backend principal para CPU moderna
+main backend for modern CPUs
 +
-fallback para CPU antiga
+fallback for old CPUs
 ```
 
-A seleção deve ser automática.
+Selection must be automatic.
 
 ---
 
-# 43. Licenças
+# 43. Licenses
 
-Confirmar a licença da revisão exata de:
+Confirm the license of the exact revision of:
 
 - FastEnhancer;
 - faster-enhancer.c;
@@ -1578,34 +1578,34 @@ Confirmar a licença da revisão exata de:
 - OpenVINO;
 - ONNX Runtime.
 
-DPDFNet atualmente publica seu projeto principal sob **Apache-2.0**, mas confirmar também:
+DPDFNet currently publishes its main project under **Apache-2.0**, but also confirm:
 
-- licença dos pesos;
+- the license of the weights;
 - notices;
 - datasets;
-- componentes incorporados;
-- arquivos de terceiros.
+- bundled components;
+- third-party files.
 
-Não confundir licença de código com licença de dados de treinamento.
+Do not confuse the code license with the license of the training data.
 
 ---
 
-# 44. Benchmark reproduzível
+# 44. Reproducible benchmark
 
-Cada execução deve registrar:
+Each run must record:
 
 ```text
-git commit BigLinux
-modelo
-variante do modelo
-SHA-256 dos pesos
-backend/compilador
-versão/commit do backend
+BigLinux git commit
+model
+model variant
+SHA-256 of the weights
+backend/compiler
+backend version/commit
 FP32/FP16/BF16/INT8
 CPU
-microarquitetura
+microarchitecture
 CPUID/features
-RAM total
+total RAM
 kernel
 governor
 SMT
@@ -1613,105 +1613,105 @@ threads
 sample rate
 frame/hop
 warm-up
-duração
+duration
 racing/paced
-flags de compilação
+compile flags
 ```
 
-Salvar em JSON/CSV.
+Save to JSON/CSV.
 
 ---
 
-# 45. Métricas mínimas por solução
+# 45. Minimum metrics per solution
 
-| Métrica | Obrigatória |
+| Metric | Required |
 |---|---|
-| Qualidade auditiva | sim |
-| PESQ/STOI/SI-SDR/etc. | sim quando aplicável |
-| Compatibilidade | sim |
-| Latência algorítmica | sim |
-| Latência computacional | sim |
-| End-to-end | sim |
-| p50 | sim |
-| p95 | sim |
-| p99 | sim |
-| máximo | sim |
-| RTF racing | sim |
-| RTF paced | sim |
-| CPU média | sim |
-| CPU pico | sim |
-| PSS | sim |
-| RSS | sim |
-| pico RAM | sim |
-| alocações no hot path | sim |
-| cópias evitáveis | sim |
-| threads | sim |
-| XRUNs | sim |
-| energia | recomendado |
-| tamanho instalado | sim |
-| dependências | sim |
-| licença | sim |
+| Listening quality | yes |
+| PESQ/STOI/SI-SDR/etc. | yes, when applicable |
+| Compatibility | yes |
+| Algorithmic latency | yes |
+| Compute latency | yes |
+| End-to-end | yes |
+| p50 | yes |
+| p95 | yes |
+| p99 | yes |
+| maximum | yes |
+| racing RTF | yes |
+| paced RTF | yes |
+| mean CPU | yes |
+| peak CPU | yes |
+| PSS | yes |
+| RSS | yes |
+| peak RAM | yes |
+| allocations in the hot path | yes |
+| avoidable copies | yes |
+| threads | yes |
+| XRUNs | yes |
+| energy | recommended |
+| installed size | yes |
+| dependencies | yes |
+| license | yes |
 
 ---
 
-# 46. Critérios eliminatórios
+# 46. Elimination criteria
 
-Eliminar como padrão se houver:
+Eliminate as the default if there is:
 
-- qualidade perceptivelmente inferior;
-- perda relevante de inteligibilidade;
-- artefatos graves;
-- crash;
-- corrupção do estado de streaming;
+- noticeably lower quality;
+- a real loss of intelligibility;
+- serious artifacts;
+- a crash;
+- corruption of the streaming state;
 - NaN/Inf;
-- XRUN recorrente;
-- p99 sem margem;
-- memory leak;
-- licença incompatível;
-- incompatibilidade de hardware sem fallback viável;
-- integração excessivamente frágil.
+- recurring XRUNs;
+- a p99 without margin;
+- a memory leak;
+- an incompatible license;
+- hardware incompatibility without a workable fallback;
+- an overly fragile integration.
 
 ---
 
-# 47. Margem de deadline
+# 47. Deadline margin
 
-Não aceitar:
-
-```text
-p99 ≈ duração do frame
-```
-
-Buscar inicialmente:
+Do not accept:
 
 ```text
-p99 do processamento <= 50% do orçamento disponível
+p99 ≈ frame duration
 ```
 
-e preferencialmente margem maior.
+Aim at first for:
 
-O teste decisivo é o pipeline PipeWire real.
+```text
+processing p99 <= 50% of the available budget
+```
+
+and preferably a wider margin.
+
+The deciding test is the real PipeWire pipeline.
 
 ---
 
-# 48. Ordem de execução recomendada — revisão atual
+# 48. Recommended order of work: current revision
 
-## Fase 0 — soluções completas mais promissoras
+## Phase 0: the most promising complete solutions
 
-Testar primeiro:
+Test first:
 
 ```text
 FastEnhancer-Medium + faster-enhancer.c
-DeepFilterNet3 + engine C especializada
-DPDFNet + implementação atual/baseline
+DeepFilterNet3 + specialized C engine
+DPDFNet + current/baseline implementation
 ```
 
-Objetivo: descobrir qual **modelo** entrega a melhor qualidade para o BigLinux.
+Goal: find which **model** gives BigLinux the best quality.
 
 ---
 
-## Fase 1 — baselines corretas dos ONNX
+## Phase 1: correct baselines for the ONNX models
 
-Para os modelos relevantes:
+For the relevant models:
 
 ```text
 ONNX Runtime
@@ -1723,276 +1723,276 @@ tract
 
 ---
 
-## Fase 2 — compilação AOT de alta prioridade
+## Phase 2: high-priority AOT compilation
 
-Testar:
+Test:
 
 ```text
-Lele              → Rust especializado
+Lele              → specialized Rust
 emx-onnx-cgen     → C
-onnx2c            → C, se compatível
+onnx2c            → C, if compatible
 Burn ONNX         → Rust/Burn
-ONNX-MLIR         → código nativo
-IREE              → código/artefato AOT
+ONNX-MLIR         → native code
+IREE              → AOT code/artifact
 ```
 
-**Lele e emx-onnx-cgen devem ser testados cedo**, pois são diretamente relevantes à hipótese de eliminar o runtime genérico.
+**Test Lele and emx-onnx-cgen early**, because they bear directly on the hypothesis of removing the generic runtime.
 
 ---
 
-## Fase 3 — decisão sobre DPDFNet especializado
+## Phase 3: decision on a specialized DPDFNet
 
-Se DPDFNet mostrar a melhor qualidade ou uma vantagem relevante, mas estiver limitado por CPU/RAM/latência:
+If DPDFNet shows the best quality or a real advantage, but is limited by CPU, RAM or latency:
 
 ```text
-AUTORIZAR PROTÓTIPO DPDFNET C/RUST
+AUTHORIZE A DPDFNET C/RUST PROTOTYPE
 ```
 
-Começar por codegen automático e profiling.
+Start with automatic codegen and profiling.
 
-Port manual somente onde houver ganho provável.
+Port by hand only where a gain is likely.
 
 ---
 
-## Fase 4 — final
+## Phase 4: final round
 
-Comparar, no mínimo:
+Compare at least:
 
 ```text
-melhor modelo atual + melhor runtime/AOT
+best current model + best runtime/AOT
 FastEnhancer-Medium + faster-enhancer.c
-DeepFilterNet3 + C especializado
-DPDFNet + melhor runtime/AOT encontrado
-DPDFNet C/Rust especializado, se desenvolvido
+DeepFilterNet3 + specialized C
+DPDFNet + best runtime/AOT found
+specialized DPDFNet C/Rust, if developed
 ```
 
 ---
 
-# 49. FastEnhancer pode ser o padrão
+# 49. FastEnhancer can be the default
 
-Se:
+If:
 
 ```text
 FastEnhancer-Medium + faster-enhancer.c
-= qualidade melhor ou equivalente
-+ CPU menor
-+ PSS menor
-+ p99 melhor
-+ estabilidade adequada
+= better or equal quality
++ lower CPU
++ lower PSS
++ better p99
++ adequate stability
 ```
 
-recomendar como padrão, com fallback quando necessário.
+recommend it as the default, with a fallback where needed.
 
 ---
 
-# 50. DPDFNet pode ser o padrão — inclusive com engine própria
+# 50. DPDFNet can be the default, even with its own engine
 
-Se os testes demonstrarem:
+If the tests show:
 
 ```text
 DPDFNet
-= melhor qualidade perceptiva
-ou melhor robustez em ruído real
+= best perceived quality
+or best robustness in real noise
 ```
 
-mas o ONNX Runtime/OpenVINO/etc. consumirem recursos demais, **não descartar DPDFNet por causa do runtime**.
+but ONNX Runtime, OpenVINO and the others use too many resources, **do not discard DPDFNet because of the runtime**.
 
-Executar a investigação:
+Run the investigation:
 
 ```text
 DPDFNet
 → Lele/Rust
 → emx/C
 → ONNX-MLIR
-→ kernels especializados
-→ eventual engine C/Rust própria
+→ specialized kernels
+→ possibly our own C/Rust engine
 ```
 
-A decisão final pode ser:
+The final decision can be:
 
 ```text
-PADRÃO BIGLINUX:
-DPDFNet + engine C/Rust especializada
+BIGLINUX DEFAULT:
+DPDFNet + specialized C/Rust engine
 ```
 
-se os dados justificarem.
+if the data justify it.
 
 ---
 
-# 51. Possibilidade de múltiplos níveis
+# 51. Possibility of several tiers
 
-Exemplo possível:
+A possible example:
 
 ```text
-Padrão:
-DPDFNet especializado ou FastEnhancer C
+Default:
+specialized DPDFNet or FastEnhancer C
 
-Fallback para CPU antiga:
-modelo leve + ORT Minimal/RTen/tract
+Fallback for old CPUs:
+light model + ORT Minimal/RTen/tract
 
-Qualidade máxima opcional:
-variante DPDFNet mais pesada ou outro modelo vencedor
+Optional maximum quality:
+heavier DPDFNet variant or another winning model
 ```
 
-A UI deve continuar simples.
+The UI must stay simple.
 
-Seleção automática sempre que possível.
-
----
-
-# 52. O que NÃO fazer
-
-Não:
-
-- escolher linguagem pela reputação;
-- assumir que C sempre vence Rust;
-- assumir que Rust sempre terá overhead;
-- confundir geração de código com otimização automática;
-- declarar Lele vencedor sem benchmark Linux;
-- declarar emx-onnx-cgen rápido apenas porque remove ORT;
-- declarar `faster-enhancer.c` 3,3× mais rápido no BigLinux sem reproduzir;
-- ignorar ORT Minimal;
-- comparar modelos diferentes e atribuir ganho ao runtime;
-- medir somente média;
-- ignorar modo paced;
-- ignorar PipeWire;
-- ignorar CPU antiga;
-- otimizar sem `perf`;
-- iniciar um port completo de DPDFNet antes de identificar hotspots;
-- direcionar a implementação própria para GTCRN: **o alvo definido é DPDFNet**.
+Select automatically whenever possible.
 
 ---
 
-# 53. Entregáveis obrigatórios
+# 52. What NOT to do
+
+Do not:
+
+- choose a language by reputation;
+- assume C always beats Rust;
+- assume Rust always has overhead;
+- confuse code generation with automatic optimization;
+- declare Lele the winner without a Linux benchmark;
+- declare emx-onnx-cgen fast only because it removes ORT;
+- declare `faster-enhancer.c` 3.3× faster on BigLinux without reproducing it;
+- ignore ORT Minimal;
+- compare different models and credit the gain to the runtime;
+- measure only the mean;
+- ignore paced mode;
+- ignore PipeWire;
+- ignore old CPUs;
+- optimize without `perf`;
+- start a full DPDFNet port before finding the hotspots;
+- direct our own implementation at GTCRN: **the defined target is DPDFNet**.
+
+---
+
+# 53. Required deliverables
 
 ## `denoise-benchmark.md`
 
-Incluir:
+Include:
 
-- modelos;
+- models;
 - engines;
-- geradores de código;
+- code generators;
 - hardware;
-- metodologia;
-- qualidade;
+- methodology;
+- quality;
 - CPU;
-- memória;
-- latência;
+- memory;
+- latency;
 - XRUNs;
-- energia;
-- compatibilidade;
-- licenças;
-- problemas encontrados.
+- energy;
+- compatibility;
+- licenses;
+- problems found.
 
 ## `denoise-benchmark.json`
 
-Dados brutos.
+Raw data.
 
 ## `DENOISE-AOT-COMPILERS.md`
 
-Registrar para cada modelo:
+Record for each model:
 
 ```text
 Lele:
-  compilou?
-  operadores ausentes?
-  resultado numérico?
+  compiled?
+  missing operators?
+  numerical result?
   CPU/PSS/p99?
 
 emx-onnx-cgen:
-  compilou?
-  malloc no hot path?
+  compiled?
+  malloc in the hot path?
   CPU/PSS/p99?
 
 onnx2c:
-  compilou?
-  operadores ausentes?
+  compiled?
+  missing operators?
   CPU/PSS/p99?
 
 Burn ONNX:
-  compilou?
-  overhead do backend?
+  compiled?
+  backend overhead?
   CPU/PSS/p99?
 
 ONNX-MLIR/IREE:
-  compilou?
-  tamanho do artefato?
+  compiled?
+  artifact size?
   CPU/PSS/p99?
 ```
 
 ## `dpdfnet-native-feasibility.md`
 
-Se DPDFNet permanecer finalista, registrar:
+If DPDFNet stays a finalist, record:
 
 ```text
-variante escolhida:
-qualidade:
-operadores:
+chosen variant:
+quality:
+operators:
 hotspots:
-estado recorrente:
-memória:
-alocações:
-cópias:
-kernels a especializar:
-viabilidade C:
-viabilidade Rust:
-ganho estimado:
-protótipo automático disponível:
-necessidade de port manual:
+recurrent state:
+memory:
+allocations:
+copies:
+kernels to specialize:
+C feasibility:
+Rust feasibility:
+estimated gain:
+automatic prototype available:
+need for a manual port:
 ```
 
 ## `DENOISE-DECISION.md`
 
-Formato mínimo:
+Minimum format:
 
 ```text
-SOLUÇÃO PADRÃO:
-modelo:
+DEFAULT SOLUTION:
+model:
 engine:
-linguagem:
-formato dos pesos:
+language:
+weight format:
 sample rate:
-CPU mínima:
+minimum CPU:
 ISA:
 threads:
-qualidade:
+quality:
 CPU:
 PSS:
 p99:
-latência algorítmica:
-latência end-to-end:
-RTF paced:
+algorithmic latency:
+end-to-end latency:
+paced RTF:
 XRUNs:
-tamanho instalado:
-licença:
+installed size:
+license:
 
 FALLBACK:
 ...
 
-MODO OPCIONAL:
+OPTIONAL MODE:
 ...
 ```
 
 ---
 
-# 54. Perguntas finais que o agente deve responder
+# 54. Final questions the agent must answer
 
-1. **Qual modelo produz a melhor redução de ruído para uso real no BigLinux?**
-2. **Qual runtime executa melhor os ONNX existentes?**
-3. **Compilar o modelo antecipadamente para C/Rust/nativo supera ORT/OpenVINO?**
-4. **FastEnhancer-Medium + faster-enhancer.c deve ser o padrão?**
-5. **DeepFilterNet3.c deve ser o padrão?**
-6. **DPDFNet deve ser o padrão?**
-7. **Se DPDFNet for o melhor modelo, vale criar uma engine C/Rust especializada para ele?**
-8. **Qual é o fallback correto para CPUs antigas?**
+1. **Which model gives the best noise reduction for real use on BigLinux?**
+2. **Which runtime runs the existing ONNX models best?**
+3. **Does compiling the model ahead of time to C, Rust or native code beat ORT/OpenVINO?**
+4. **Should FastEnhancer-Medium + faster-enhancer.c be the default?**
+5. **Should DeepFilterNet3.c be the default?**
+6. **Should DPDFNet be the default?**
+7. **If DPDFNet is the best model, is a specialized C/Rust engine for it worth writing?**
+8. **What is the right fallback for old CPUs?**
 
-A decisão deve ser baseada em medições do BigLinux.
+The decision must rest on BigLinux measurements.
 
 ---
 
-# 55. Fontes técnicas principais
+# 55. Main technical sources
 
-Consultadas/revisadas em 2026-09-09:
+Consulted and reviewed on 2026-09-09:
 
 ```text
 FastEnhancer

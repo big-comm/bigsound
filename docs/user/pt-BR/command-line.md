@@ -25,7 +25,7 @@ o perfil recusam.
 | `bigsound status` | Mostra se o processamento está ligado, o dispositivo processado, se o grafo dele já rodou, o limitador, os microfones, o filtro de voz, o perfil e a escolha (automática ou sua). |
 | `bigsound enable` | Liga o processamento: o dispositivo em uso toca pelo BigSound. |
 | `bigsound disable` | Desliga o processamento: o dispositivo toca sem o BigSound. |
-| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`, e os endereços de rede e Bluetooth, os números de série, o nome do computador, o seu login e o seu nome saem, com uma marca no lugar. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](diagnostico.md). |
+| `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`, e os endereços de rede e Bluetooth, os números de série, o nome do computador, o seu login e o seu nome saem, com uma marca no lugar. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](troubleshooting.md). |
 | `bigsound doctor --json` | As mesmas conferências num objeto JSON, para um programa ler (veja [O relatório em JSON](#o-relatório-em-json)). |
 | `bigsound reset-faults` | Carrega de novo os plugins que falharam. Um plugin que falha fica marcado, e nenhum dispositivo carrega um grafo com ele até este comando: uma saída toca em Som original, um microfone fica sem filtro. O comando apaga as marcas e mostra o nome de cada plugin que volta. Se o plugin falhar de novo, ele é marcado de novo. |
 | `bigsound sync` | Publica de novo para o WirePlumber os ajustes que os arquivos guardam e liga ou desliga o filtro do **Voz** conforme os programas lembrados. A unidade `bigsound-sync.service` roda este comando a cada início do WirePlumber, no login e depois de um reinício; ele espera até 10 segundos o WirePlumber criar os metadados do BigSound. Sem o comando do filtro de microfone, `biglinux-microphone-cli`, o comando só avisa. |
@@ -40,7 +40,7 @@ o perfil recusam.
 | `bigsound set <nome> <valor>` | Muda um controle; o valor é um número. Um valor fora da faixa é recusado. |
 | `bigsound head-model` | Mostra o modelo de cabeça da HRTF em uso. |
 | `bigsound head-model <modelo>` | Toca outro modelo: `"Neumann KU100"`, `KEMAR` ou `sofa:` seguido do SHA-256 de um arquivo SOFA já carregado. Um modelo guardado por uma versão antiga, sem os conjuntos de todos os ângulos, ganha esses conjuntos antes de tocar. O som pausa por um instante. |
-| `bigsound head-model load <arquivo.sofa>` | Guarda um arquivo SOFA (até 64 MiB), monta os conjuntos dele num processo à parte e confinado e o toca no dispositivo em uso; mostra o modelo, `sofa:` seguido do SHA-256. Um arquivo que não serve é recusado e nada dele fica guardado. Veja [Medições da sua cabeça](perfis.md#medições-da-sua-cabeça-sofa). |
+| `bigsound head-model load <arquivo.sofa>` | Guarda um arquivo SOFA (até 64 MiB), monta os conjuntos dele num processo à parte e confinado e o toca no dispositivo em uso; mostra o modelo, `sofa:` seguido do SHA-256. Um arquivo que não serve é recusado e nada dele fica guardado. Veja [Medições da sua cabeça](profiles.md#medições-da-sua-cabeça-sofa). |
 
 ```sh
 bigsound set bigloud:amount 0.5
@@ -51,7 +51,7 @@ bigsound head-model KEMAR
 
 `depth` vai de 0 a 3 (Desligado, Suave, Natural, Intensa), e as faixas do
 equalizador (`bigeq:low`, `300`, `1k`, `3k`, `6k`, `high`) vão de −12 a
-12 dB. [Perfis](perfis.md#profundidade) explica cada
+12 dB. [Perfis](profiles.md#profundidade) explica cada
 valor de `depth`.
 
 A espacialização (HRTF) tem quatro controles:
@@ -82,7 +82,7 @@ bigsound set bighrtf:elevation 15
 |---|---|
 | `bigsound profile list` | Lista o nome de todos os perfis, os incluídos e os seus. |
 | `bigsound profile show <nome>` | Mostra o JSON de um perfil. |
-| `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. `original` é o Som original, sem a cadeia do BigSound (veja [Som original](perfis.md#som-original)). |
+| `bigsound profile apply <nome>` | Toca um perfil no dispositivo em uso, como escolha sua. `original` é o Som original, sem a cadeia do BigSound (veja [Som original](profiles.md#som-original)). |
 | `bigsound profile auto` | Volta o dispositivo em uso ao Automático. |
 | `bigsound profile active` | Mostra o perfil que o dispositivo em uso toca. |
 | `bigsound profile save <nome>` | Guarda os ajustes em uso como um perfil seu, sem escolhê-lo para o dispositivo: o perfil escolhido continua o mesmo até `bigsound profile apply <nome>`. Na janela, salvar também aplica. Um perfil seu de mesmo nome é substituído. |
@@ -149,7 +149,7 @@ precisa ser uma que o BigSound já guardou.
 | `bigsound headphone-correction remove [<saída>]` | Esquece a correção. |
 | `bigsound headphone-correction show` | Mostra a correção da saída em uso e o ajuste à audição, se houver. |
 
-O que o arquivo pode ter está em [A janela](janela.md#saídas-de-som-e-microfones).
+O que o arquivo pode ter está em [A janela](window.md#saídas-de-som-e-microfones).
 Um arquivo recusado sai com o código 1 e a linha que o recusou.
 
 ## Voz mais clara
@@ -166,7 +166,7 @@ na janela, e vale enquanto ela está aberta.
 | `bigsound voice forget <programa>` | Esquece o programa; o WirePlumber descarrega o filtro se nada mais o quer. |
 | `bigsound voice set <ajuste> <valor>` | Muda um ajuste do filtro: `model dfn3\|dpdfnet`, `intensity 0..100` ou `channels stereo\|mono`. |
 
-[Voz mais clara](voz-mais-clara.md) explica o filtro.
+[Voz mais clara](clearer-voice.md) explica o filtro.
 
 ## Só a minha voz
 

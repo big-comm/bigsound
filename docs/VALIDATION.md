@@ -30,7 +30,7 @@ test: a device graph loads plugins only from the LADSPA search path.
 The session test (`scripts/test-session.py`) runs its scenario with no
 BigSound program running between the commands, so every `bigsound` command
 proves it works alone. It checks every control, the depth alias and every profile in the
-live graph, Automático against a chosen profile and an output taken for a
+live graph, Automatic against a chosen profile and an output taken for a
 headphone, presets (a Unicode name, rename in place, import with a name clash
 and a rejected file, a path-like name kept in the profiles directory),
 invalid input, concurrent writes, writes that fail while another program
@@ -78,7 +78,7 @@ second, long enough for processing.lua to settle: the application plays
 on the device chosen in the sound menu, its profile is active, no BigSound
 sink exists, and every other device's graph holds that device's own
 profile. It covers sound-menu switches, a Bluetooth device appearing and
-reconnecting, the Bluetooth speaker taken for a headphone (Automático then
+reconnecting, the Bluetooth speaker taken for a headphone (Automatic then
 picks Headphones), the USB microphone not taking the output, controls adjusted
 per device, the on/off choice `bigsound sync` publishes when the session
 starts, as bigsound-sync.service does, and turning processing off and on while the tone plays: the
@@ -91,7 +91,7 @@ host has the BigLinux microphone app installed, its WirePlumber policy picks
 the device the reference captures and links it only while a program
 records, so the test keeps a recording stream open.
 
-A second session covers Voz, with the microphone app's WirePlumber policy
+A second session covers Clearer voice, with the microphone app's WirePlumber policy
 installed. Before anything is chosen there is no `output-biglinux` and
 `processing.lua` tells `cleaning` = `{"loaded": false, "reason": "none"}`. A
 program remembered with `bigsound voice remember` makes it load the sink and
@@ -123,7 +123,7 @@ and drops the choices per tab; forgetting the browser unloads the filter. The
 default sink stays the speakers throughout.
 
 A third session covers several outputs at once, with the laptop speakers
-(the default, BigSound's chain) and the pro-audio interface (Som original,
+(the default, BigSound's chain) and the pro-audio interface (Original sound,
 no graph). With one output no converter holds `sync:Delay (s)`. After
 `bigsound outputs <laptop> <interface>` the application's stream is linked
 to both, the interface's monitor records the tone at its own level (-23.0
@@ -146,23 +146,23 @@ adds beyond what its ports report.
 
 No BigSound process stays running: `bigsound sync` exits once it has
 published the files, and `bigsound notify-faults` exits once no plugin
-fault stands. Voz runs no process of its own: WirePlumber hosts the
+fault stands. Clearer voice runs no process of its own: WirePlumber hosts the
 filter. BigSound's WirePlumber script runs a timer only while it steps the
 HRTF gains of a mode change, and for 500 ms after a change of what the echo
-canceller or the Voz filter should be.
+canceller or the Clearer voice filter should be.
 
 ## What each layer establishes
 
 | Layer | Evidence | Limit |
 |---|---|---|
 | Unit tests | filters, delay, peak safety, invalid values, subprocess deadlines, persistence and control validation | deterministic inputs, not all numerical possibilities |
-| Full DSP chain | all 6 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centring, sample-peak ceiling; Studio Reference passes a clipped master bit for bit, delayed | the Rust modules only; the HRTF stage runs in PipeWire. The chain check uses sample peaks; true peaks are checked per module |
-| DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigEq magnitude within 0.1 dB of the cookbook bands at 48 and 44.1 kHz, gain changes without a step; BigLoud clean bass under compression, true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase, the lookahead bound at limiter releases of 5, 10, 50 and 200 ms, a release change without a gain step, the limiter turned off keeping the ceiling while the controls ramp, and the makeup expander: a −60 dBFS floor keeps its level, quiet notes keep a steady gain and a fade does not pump | steady test tones, not programme material |
+| Full DSP chain | all 6 profiles at 8, 16, 22.05, 44.1, 48, 96, 192 and 384 kHz; poison recovery, mono centering, sample-peak ceiling; Studio Reference passes a clipped master bit for bit, delayed | the Rust modules only; the HRTF stage runs in PipeWire. The chain check uses sample peaks; true peaks are checked per module |
+| DSP modules | BigBass harmonic ratio across levels, no fundamental on the harmonic path and noise gate; BigClarity alias below −80 dB at maximum drive; BigSpace side response without a dip; BigCross delay and flat mono sum; BigEq magnitude within 0.1 dB of the cookbook bands at 48 and 44.1 kHz, gain changes without a step; BigLoud clean bass under compression, true peak within 0.1 dB of the ceiling for sines up to 12 kHz at any phase, the lookahead bound at limiter releases of 5, 10, 50 and 200 ms, a release change without a gain step, the limiter turned off keeping the ceiling while the controls ramp, and the makeup expander: a −60 dBFS floor keeps its level, quiet notes keep a steady gain and a fade does not pump | steady test tones, not program material |
 | Allocation counter | process, parameter update and reset allocate zero times after construction | covers the Rust chain, not PipeWire/GTK |
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed; BigDeEsser's input unchanged bit for bit at ratio 1 and its band lowered at ratio 4 | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
-| Private session | real CLI, alone, WirePlumber script and device graphs, live controls and the depth alias, Automático and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with no BigSound program running, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back playing KEMAR, carried by a preset), a SOFA file loaded with `bigsound head-model load`, refused when damaged, carried by an exported preset and its grid rebuilt when chosen (with `BIGSOUND_SADIE_DIR`), BigEq's live response, a headphone correction imported from an Equalizer APO file playing the cookbook response of its filters and preamp on both channels within 0.1 dB, refused for a `Channel` line, and flat again bit-exact once removed, Som original (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts, the limiter alone on a Bluetooth output, also when it comes back, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
-| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Som original with no graph while it plays, a USB microphone asked once whether it records and played in Som original on the answer, the echo canceller reference's graph, voice cleanup per tab and per program, the Voz filter's sink and chain loaded, reloaded, refused and marked | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
+| Private session | real CLI, alone, WirePlumber script and device graphs, live controls and the depth alias, Automatic and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with no BigSound program running, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back playing KEMAR, carried by a preset), a SOFA file loaded with `bigsound head-model load`, refused when damaged, carried by an exported preset and its grid rebuilt when chosen (with `BIGSOUND_SADIE_DIR`), BigEq's live response, a headphone correction imported from an Equalizer APO file playing the cookbook response of its filters and preamp on both channels within 0.1 dB, refused for a `Channel` line, and flat again bit-exact once removed, Original sound (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts, the limiter alone on a Bluetooth output, also when it comes back, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Original sound with no graph while it plays, a USB microphone asked once whether it records and played in Original sound on the answer, the echo canceller reference's graph, voice cleanup per tab and per program, the Clearer voice filter's sink and chain loaded, reloaded, refused and marked | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
@@ -193,14 +193,14 @@ Turning processing on or off swaps the graph at once, which clicks: with a
 0.05 to 0.27 at the switches, against 0.0003 processed and 0.0001 dry in
 steady play.
 
-## Som original
+## Original sound
 
 Measured by `scripts/test-session.py` in a private session (PipeWire
 1.6.10, WirePlumber 0.5.18) on the pipe device, with a 441 Hz tone
 playing: the converter held no graph 0.06 s after `profile apply
 original`, and the whole graph again 0.06 s after `profile apply
 BigSound`. Across both switches the output held one run of silence of 46
-to 89 ms and one of 2 ms. A device in Som original adds no delay: its
+to 89 ms and one of 2 ms. A device in Original sound adds no delay: its
 converter holds no graph. On Bluetooth the limiter graph adds the
 limiter's 77 samples at 48 kHz.
 
@@ -249,7 +249,7 @@ reads that port but does not add it to the node's Latency parameter. The
 device applies its own volume once, in its hardware mixer when it has one;
 the graph maps no volume, since a device graph would otherwise apply the
 volume a second time inside BigLoud. BigBass and BigClarity build their harmonics with
-Chebyshev polynomials of the band normalised by its peak envelope; BigClarity
+Chebyshev polynomials of the band normalized by its peak envelope; BigClarity
 band-limits its input to a quarter of the sample rate, so its 2nd harmonic
 cannot alias. Every control of the six Rust modules ramps over 20 ms, except
 BigLoud's `release_ms`, a time constant: a new release changes how fast the
@@ -275,11 +275,11 @@ from automated validation and must be recorded honestly.
 
 ## HRTF impulse responses
 
-`data/hrir/` holds the impulse responses of the spatialisation stage, one
+`data/hrir/` holds the impulse responses of the spatialization stage, one
 natural and one intense set per head model and speaker angle (azimuth 15 to
 90° in steps of 5 and 47°, elevation -15, 0, 15 and 30°: 272 files, 2.8 MB,
 about 1.4 MB compressed), generated from the SADIE II D1 (Neumann KU100) and
-D2 (KEMAR) HRIRs; `data/hrir/NOTICE` lists the source, licence and
+D2 (KEMAR) HRIRs; `data/hrir/NOTICE` lists the source, license and
 modifications. SADIE II measures no elevation of -20, -10, 10, 20 or 40°, so
 the grid takes the measured ones in that range rather than interpolating. To
 regenerate them, download `D1_HRIR_SOFA.zip` and `D2_HRIR_SOFA.zip` from
@@ -302,7 +302,7 @@ files in `data/hrir/` are the same, byte for byte.
 
 Every set is moved, its four paths together, so that the graph's dry path,
 delayed by 99 samples, cancels least against it when the two are mixed
-(`bighrtf:amount`; see [processamento.md](processamento.md#espacialização-hrtf)).
+(`bighrtf:amount`; see [processing.md](processing.md#spatialization-hrtf)).
 The KU100's intense set at 47° on the horizon already sat there and is
 byte-identical to the set shipped before the grid. The others moved: the
 KU100's natural set at 30° by -3 samples, the KEMAR's intense set at 47° by
@@ -330,7 +330,7 @@ The same method gives the KEMAR sets. Its intense set at 47° comes within
 interaural delay. Its natural set at 30° is flat from 100 Hz to 12 kHz
 within -3.1 to +0.3 dB (KU100: -1.0 to +0.3 dB): the two speakers at ±30°
 cancel 8.5 dB deep around 1.7 kHz at the KEMAR's ears (KU100: 4.9 dB), and
-the centre equaliser lifts at most 6 dB. Over the whole grid the natural
+the center equalizer lifts at most 6 dB. Over the whole grid the natural
 sets stay within -6.5 to +2.8 dB (KU100) and -7.9 to +5.1 dB (KEMAR), and
 the intense sets within 5.2 dB (KU100) and 8.2 dB (KEMAR) of the targets,
 the extremes at the widest angles and the lowest and highest elevations.
@@ -429,7 +429,7 @@ repositories. No AI coauthor trailer is added by these workflows.
 clones `big-comm/bigsound` (build-package points testing builds at the
 `dev-*` branch) and versions the package by build date. To package the
 committed state of your own branch instead, use the recipe copy in
-[CONTRIBUTING.md](../CONTRIBUTING.md#compilar-e-instalar-a-partir-do-código).
+[CONTRIBUTING.md](../CONTRIBUTING.md#build-and-install-from-source).
 
 For a bounded CPU-load soak:
 
@@ -478,7 +478,7 @@ check sends real pointer input through the compositor's EIS with libei and
 
 The harness adds private PipeWire, pipewire-pulse and WirePlumber
 instances, test profiles and XDG directories, WirePlumber's state included.
-The window does everything itself, a SOFA file loaded and Voz included.
+The window does everything itself, a SOFA file loaded and Clearer voice included.
 It does not attach to the user's display, audio server or physical devices.
 `scripts/fake-card.c`, compiled by the harness, exports three sound cards to
 the private PipeWire the way a session manager exports real ones: an
@@ -491,81 +491,83 @@ microphone app's command line is the built one beside the window, never the
 installed one.
 
 It captures its GTK views per theme at 2× scale through the application's
-actions: Ouvir, Tipo de som and Ajustar ao meu gosto, Ouvir playing a tone
-loud, with Detalhes open and quieter, Ouvir with Som original chosen, with
-the speakers muted and asking whether a USB output records, Configurações
-avançadas, Equalizador, Tipo de som after a profile is chosen, Configurações
-avançadas with Quantidade changed and with the angles moved, Saídas de som,
-Saídas de som with the HDMI device's Mais configurações open, Dispositivos, with the
-headphones in Ouvir e falar, with the receiver's mode unavailable and with no
-sound card,
-Saídas de som with the 5.1 channels and a test tone playing, with the
-internal card off and answering Não to Testar o som, Ouvir's Trocar with the
-check boxes of several places and Ouvir playing on two, Microfones with the
-headphone microphone kept off, Microfones, Falar, its "?", its Trocar, with
-Detalhes open, Som da voz in Personalizado and Mais opções, Programas with nothing playing, with two
+actions: Listen, Type of sound and Adjust to my taste, Listen playing a tone
+loud, with Details open and quieter, Listen with Original sound chosen, with
+the speakers muted and asking whether a USB output records, Advanced
+settings, Equalizer, Type of sound after a profile is chosen, Advanced
+settings with Amount changed and with the angles moved, Sound outputs,
+Sound outputs with the HDMI device's More settings open, Devices, with the
+headphones in Listening and speaking, with the receiver's mode unavailable
+and with no sound card,
+Sound outputs with the 5.1 channels and a test tone playing, with the
+internal card off and answering No to Test the sound, Listen's Change where
+the sound plays with the check boxes of several places and Listen playing on
+two, Microphones with the headphone microphone kept off, Microphones, Speak,
+its "?", its Change the microphone, with Details open, Voice sound in Custom
+and More options, Programs with nothing playing, with two
 programs playing and one recording, with a program sent to the TV and its card open, and with the voice
 highlighted, the
-diagnostic report with its technical details open, Ajustar ao meu gosto
+diagnostic report with its technical details open, Adjust to my taste
 with a preset saved in the window, and the alert of a change refused while
 another program holds the files' lock.
 
 A 1 kHz tone near full scale plays on the speakers: at 100 % the meters of
-Início and Ouvir say "Alto demais" or "Quase alto demais", at 30 % "Bom
-nível", and muted "Mudo", so they read the sound after the output's
-volume. On Ouvir, the first card names the output in use as `pactl` has
-it, the meter rests with "Nada tocando", Detalhes opens and closes the
-analyzer, and Tab from Trocar reaches Detalhes, the volume and its number,
-Testar o som,
-Melhorar o som, Tipo de som, Som envolvente and Ajustar ao meu gosto in
-that order. Som original applied from the command line selects its tile,
-says itself under Melhorar o som and in the Saídas de som tag, and leaves
-Som envolvente, Grave, Clareza, Volume uniforme and the way to Configurações
-avançadas insensitive, until BigSound is applied again. The speakers muted
-with `pactl` make the card say why, with Testar o som, and its Ativar o
-som unmutes them in PipeWire; at 0 % its Mostrar o volume gives the focus
-to their volume. In Saídas de som, Testar o som links a `bigsound.test-tone`
-stream to the speakers, then asks "Você ouviu o som?": Sim puts it at rest,
-Não says what the computer plays and at what volume, and Tentar outro
-aparelho opens Trocar on Ouvir. A null sink with `device.bus = usb` made
-the default asks whether it records, and Usar som original plays Som
-original on it. The "Alto demais" mark of Saídas de som is not driven here:
+Home and Listen say "Too loud" or "Almost too loud", at 30 % "Good
+level", and muted "Muted", so they read the sound after the output's
+volume. On Listen, the first card names the output in use as `pactl` has
+it, the meter rests with "Nothing playing", Details opens and closes the
+analyzer, and Tab from Change where the sound plays reaches Details, the
+volume and its number, Test the sound,
+Improve the sound, Type of sound, Enveloping sound and Adjust to my taste in
+that order. Original sound applied from the command line selects its tile,
+says itself under Improve the sound and in the Sound outputs tag, and leaves
+Enveloping sound, Bass, Clarity, Even volume and the way to Advanced
+settings insensitive, until BigSound is applied again. The speakers muted
+with `pactl` make the card say why, with Test the sound, and its Unmute
+unmutes them in PipeWire; at 0 % its Show the volume gives the focus
+to their volume. In Sound outputs, Test the sound links a `bigsound.test-tone`
+stream to the speakers, then asks "Did you hear the sound?": Yes puts it at
+rest, No says what the computer plays and at what volume, and Try another
+device opens Change where the sound plays on Listen. A null sink with
+`device.bus = usb` made the default asks whether it records, and Use the
+original sound plays Original sound on it. The "Too loud" mark of Sound
+outputs is not driven here:
 the fake cards' sources give silence, and a virtual source fed full scale
-is read as a monitor, which Microfones does not meter; a unit test checks
+is read as a monitor, which Microphones does not meter; a unit test checks
 which strips take the mark, and `bigsound-audio`'s test checks the latch.
 
-On Falar, opened by `input-view` and by `bigsound-app --input` on a window
+On Speak, opened by `input-view` and by `bigsound-app --input` on a window
 already open and on a new one, the first card names the microphone in use
-as `pactl` has it, with "Você fala por este microfone" and the model, the
-meter rests with "Microfone sem uso agora", and Tab from Trocar reaches
-Detalhes, the mute, the volume and its number, Ajustar volume para minha
-voz, Ouvir como estou soando, Tirar ruído de fundo, Leve or Alta
-qualidade, the "?", the intensity, Remover eco, Som da voz and Mais
-opções in that order. A test
-source a recorder records, at 50 % (−18 dBFS), is offered by Trocar with
-Ajustar cada microfone…; choosing it makes it `pactl`'s default
-source, its meter says "Bom nível", Detalhes opens and closes the analyzer,
-and Ajustar cada microfone… opens Microfones with both. The noise
-switch, Leve and Alta qualidade, the intensity (by drag in the shared
-capture entry first) and Remover eco reach the microphone app's
-settings.json and its `show`, and Remover eco then reads what
-`processing.lua` tells of the canceller; Ajustar volume para minha voz opens
-the calibration, and Ouvir minha voz links the listen-back nodes
-in `pw-dump` until pressed again. In the Som da voz card, Podcast writes the podcast
-curve to the settings and the shared entry, Personalizado shows the bands,
-and Natural turns the equalizer off; in Mais opções, Igualar voz alta e
-baixa and Filtros dos microfones reach the settings and the shared entry,
-Silenciar quando não falo and Detecção de voz wait while Tirar ruído de
-fundo is off, a DFN3 tuning set on the command line shows its note until
-Voltar ao padrão, and Microfones opens the list of microphones.
+as `pactl` has it, with "You speak through this microphone" and the model,
+the meter rests with "Microphone not in use now", and Tab from Change the
+microphone reaches Details, the mute, the volume and its number, Adjust
+volume for my voice, Hear my voice, Remove background noise, Light or High
+quality, the "?", the intensity, Remove echo, Voice sound and More
+options in that order. A test
+source a recorder records, at 50 % (−18 dBFS), is offered by Change the
+microphone with Adjust each microphone…; choosing it makes it `pactl`'s
+default source, its meter says "Good level", Details opens and closes the
+analyzer, and Adjust each microphone… opens Microphones with both. The noise
+switch, Light and High quality, the intensity (by drag in the shared
+capture entry first) and Remove echo reach the microphone app's
+settings.json and its `show`, and Remove echo then reads what
+`processing.lua` tells of the canceller; Adjust volume for my voice opens
+the calibration, and Hear my voice links the listen-back nodes
+in `pw-dump` until pressed again. In the Voice sound card, Podcast writes the podcast
+curve to the settings and the shared entry, Custom shows the bands,
+and Natural turns the equalizer off; in More options, Even out loud and
+quiet speech and Microphone filters reach the settings and the shared entry,
+Silence when I'm not speaking and Voice detection wait while Remove
+background noise is off, a DFN3 tuning set on the command line shows its
+note until Back to default, and Microphones opens the list of microphones.
 
-On Ouvir, Trocar ends in Tocar em mais de um lugar ao mesmo tempo…, which
-shows check boxes, the speakers checked, writes nothing yet and puts the
-focus on an output not in use; Space checks it and Tocar nos 2 writes both
-outputs to `device-controls.json` and links the player that follows the
-output in use to both in `pw-dump`. The card then says "Tocando em 2
-lugares", with a volume for each and Acertar a sincronia, whose +40 ms
-reaches the file, and the sidebar says "2 lugares"; Voltar a um lugar só
+On Listen, Change where the sound plays ends in Play on more than one place
+at once…, which shows check boxes, the speakers checked, writes nothing yet
+and puts the focus on an output not in use; Space checks it and Play on 2
+writes both outputs to `device-controls.json` and links the player that
+follows the output in use to both in `pw-dump`. The card then says "Playing
+on 2 places", with a volume for each and Fix the sync, whose +40 ms
+reaches the file, and the sidebar says "2 places"; Back to one place only
 plays on the speakers alone again and keeps the sync.
 
 On the mixer pages it acts through AT-SPI, as a screen reader does, and
@@ -573,101 +575,103 @@ checks each effect in `pw-dump`: the volume of a socket at 120 % and the
 note above 100 %, its mute, its extra delay in 10 ms steps, the
 device-in-use radio following an outside default change, the formats read
 back, a profile changed outside reaching the dropdown, the HDMI link opening
-Mais configurações with Volume de cada caixa on (the section absent from the strip
-and from Mais configurações before it opens), a test tone linked to the rear left
-channel alone, and both WirePlumber settings written and restored. On
-Dispositivos the sidebar counts the three cards, each card reads its model,
-the headphones' Só para ouvir and Ouvir e falar are chosen from their list
-with the pointer and change the card's profile, each with the line of what
-it costs, the receiver's 5.1 warns inside its card while it is in use and
-unavailable (`fake-card` makes its last profile unavailable on SIGUSR1), and
-Conectar um fone Bluetooth… starts the launcher the harness installs under
-the desktop entry of Plasma's Bluetooth settings. A last window, with the
-fake cards stopped, shows Nenhum conectado and the empty card with the
-Bluetooth button, and another one, whose data directories hold no such
-desktop entry, shows it without. With the 5.1 channels open, the mouse wheel
-over a volume scrolls the page and leaves the volume, and after a click on
-the slider moves the volume and not the page. With the internal card set to
-its Off profile from outside, Saídas de som names the cause, kept out of the
-focus chain, and Ligar restores the duplex profile, the best one, until its
-sink is back and the cause gone; Microfones offers the microphone of the
-Bluetooth headphones in A2DP among its inputs, and Usar este microfone puts
-them in the call profile. On Programas, with nothing playing: the card Nada
-tocando, the sidebar saying the same, no section named and Notificações do
-computador kept. Then, with a media player on the session bus that plays
-from a child process and `pw-cat` streams for a game and a recorder: a card
-for each under Tocando and Gravando, the sidebar counting "2 tocando · 1
-gravando", a card's meter at rest in silence, reading a tone near full scale
-and resting muted, and the card gone with its program; a program's volume
-and mute on its stream, Notificações do computador in WirePlumber's
-`route-settings`; "Tocando em" under each program's row sending the game to
-the TV (the target in the metadata and the link) and back to the device in
-use; Ligar sempre neste programa hidden until Voz mais clara is on, Volume
-de cada lado writing one side of the stream, Tab reaching every control of
-the cards in order and the arrows moving a volume; the recorder sent to what
-the speakers play (its line saying what it listens to, never a file, and its
-volume on its stream); the player matched to its stream and named after its
-MPRIS identity, what it plays beside the name (title, artist and album), the
-local cover shown and an http one refused, previous, play/pause and next in
-the open card reaching the player, the card wider than the old 600 px page,
-and Voz mais clara: the game linked to the filter sink with the window's
-entry for it and the filter loaded, Trocar waiting meanwhile, the card of
-the filter's settings shown only then, Ligar sempre neste programa saving
-the game in `voice-programs.json` and `bigsound-devices` and forgetting it,
-the filter's quality written and shown back, the voice turned off (the
-filter unloaded) and on again with its switch, and the game out of the
-filter. At the end the window closes normally with Voz on: its entry goes
-and the filter unloads; a second window killed with Voz on leaves its entry
-until the game's stream ends, when `voice-cleanup.lua` drops it. With the
-programs playing, the speakers' Mais configurações reads the format their node
-runs at in `pw-dump`. The help journeys are in `scripts/gui_help.py`. The
-main menu offers O que está acontecendo?, Relatório para o suporte and Sobre
-after the presets. O que está acontecendo? lists the nine symptoms in order,
-then the two kept; a microphone muted from outside is unmuted from its
-symptom; Testar plays the tone; Medir 5 segundos opens a connection for the
-watch, which closes with the finding or with the dialog, and on a sound chip
-that powers down Experimentar writes one rule file after asking; a row with
-an arrow opens its page and closes the dialog. Relatório para o suporte
-counts and removes that rule, says `bigsound doctor --json` in plain words
-under Detalhes técnicos (a summary that counts the problem lines of the text
-report, a row per problem), and Copiar puts on the clipboard, read with
-`wl-paste`, exactly the text shown. Copiar para um assistente de IA, opened
-from a symptom and from the report, shows a text within 6000 characters that
-carries the symptom and names neither the test host, nor its user, nor the
-home folder; its size is said with the locale's grouping, Copiar copies what
-is shown, and after each dialog closes the window has the child processes
-and the PipeWire connections it had before.
+More settings with Volume of each speaker on (the section absent from the
+strip and from More settings before it opens), a test tone linked to the
+rear left channel alone, and both WirePlumber settings written and restored.
+On Devices the sidebar counts the three cards, each card reads its model,
+the headphones' Listening only and Listening and speaking are chosen from
+their list with the pointer and change the card's profile, each with the
+line of what it costs, the receiver's 5.1 warns inside its card while it is
+in use and unavailable (`fake-card` makes its last profile unavailable on
+SIGUSR1), and Connect Bluetooth headphones… starts the launcher the harness
+installs under the desktop entry of Plasma's Bluetooth settings. A last
+window, with the fake cards stopped, shows None connected and the empty
+card with the Bluetooth button, and another one, whose data directories
+hold no such desktop entry, shows it without. With the 5.1 channels open,
+the mouse wheel over a volume scrolls the page and leaves the volume, and
+after a click on the slider moves the volume and not the page. With the
+internal card set to its Off profile from outside, Sound outputs names the
+cause, kept out of the focus chain, and Turn on restores the duplex profile,
+the best one, until its sink is back and the cause gone; Microphones offers
+the microphone of the Bluetooth headphones in A2DP among its inputs, and
+Use this microphone puts them in the call profile. On Programs, with
+nothing playing: the card Nothing playing, the sidebar saying the same, no
+section named and Computer alerts kept. Then, with a media player on the
+session bus that plays from a child process and `pw-cat` streams for a game
+and a recorder: a card for each under Playing and Recording, the sidebar
+counting "2 playing · 1 recording", a card's meter at rest in silence,
+reading a tone near full scale and resting muted, and the card gone with
+its program; a program's volume and mute on its stream, Computer alerts in
+WirePlumber's `route-settings`; "Playing on:" under each program's row
+sending the game to the TV (the target in the metadata and the link) and
+back to the device in use; Turn on every time in this program hidden until
+Clearer voice is on, Volume of each side writing one side of the stream,
+Tab reaching every control of the cards in order and the arrows moving a
+volume; the recorder sent to what the speakers play (its line saying what
+it listens to, never a file, and its volume on its stream); the player
+matched to its stream and named after its MPRIS identity, what it plays
+beside the name (title, artist and album), the local cover shown and an
+http one refused, previous, play/pause and next in the open card reaching
+the player, the card wider than the old 600 px page, and Clearer voice: the
+game linked to the filter sink with the window's entry for it and the
+filter loaded, Change where {program} plays waiting meanwhile, the card of
+the filter's settings shown only then, Turn on every time in this program
+saving the game in `voice-programs.json` and `bigsound-devices` and
+forgetting it, the filter's quality written and shown back, the voice
+turned off (the filter unloaded) and on again with its switch, and the game
+out of the filter. At the end the window closes normally with Clearer voice
+on: its entry goes and the filter unloads; a second window killed with
+Clearer voice on leaves its entry until the game's stream ends, when
+`voice-cleanup.lua` drops it. With the programs playing, the speakers' More
+settings reads the format their node runs at in `pw-dump`. The help
+journeys are in `scripts/gui_help.py`. The main menu offers What is
+happening?…, Support report… and About BigSound after the presets. What is
+happening? lists the nine symptoms in order, then the two kept; a
+microphone muted from outside is unmuted from its symptom; Test plays the
+tone; Measure 5 seconds opens a connection for the watch, which closes with
+the finding or with the dialog, and on a sound chip that powers down Try it
+writes one rule file after asking; a row with an arrow opens its page and
+closes the dialog. Support report counts and removes that rule, says
+`bigsound doctor --json` in plain words under Technical details (a summary
+that counts the problem lines of the text report, a row per problem), and
+Copy puts on the clipboard, read with `wl-paste`, exactly the text shown.
+Copy for an AI assistant, opened from a symptom and from the report, shows
+a text within 6000 characters that carries the symptom and names neither
+the test host, nor its user, nor the home folder; its size is said with the
+locale's grouping, Copy copies what is shown, and after each dialog closes
+the window has the child processes and the PipeWire connections it had
+before.
 
-Início's service states are in `scripts/gui_home_states.py`, which
+Home's service states are in `scripts/gui_home_states.py`, which
 `python3 scripts/gui_home_states.py` also runs alone with test-gui.py's
 options. A stand-in for the user's systemd owns `org.freedesktop.systemd1`
 on the hidden session bus for those journeys only: it answers Subscribe
 and RestartUnit, asks the test to restart the process it started for each
 unit, and ends each job with JobRemoved, "failed" for PipeWire and
 "dependency" for the others when told to fail. WirePlumber started with
-BigSound's drop-in emptied (which also hides an installed copy) shows "As
-melhorias não foram carregadas", and Reiniciar o serviço de som restarts
+BigSound's drop-in emptied (which also hides an installed copy) shows "The
+enhancements were not loaded", and Restart the sound service restarts
 `pipewire.service`, `pipewire-pulse.service` and `wireplumber.service` in
 that order. WirePlumber killed three times shows the loop with its count,
-both meters and Falar's sidebar row "Instável" and the sound test
-insensitive; the button reads "Reiniciando o serviço de som…" and waits
-while the restart runs; one more kill shows "Reiniciar não resolveu", whose
-Pedir ajuda a uma IA opens the text that counts WirePlumber's departures;
+both meters and Speak's sidebar row "Unstable" and the sound test
+insensitive; the button reads "Restarting the sound service…" and waits
+while the restart runs; one more kill shows "Restarting did not help", whose
+Ask an AI for help opens the text that counts WirePlumber's departures;
 the state ends once WirePlumber has run for a minute. PipeWire stopped
-shows "O serviço de som parou", both meters "Sem serviço de som" and a dash
-under the other pages (read as "Sem serviço de som"); a failed restart
-shows systemd's results; the window recovers after Reiniciar and after
+shows "The sound service stopped", both meters "No sound service" and a
+dash under the other pages (read as "No sound service"); a failed restart
+shows systemd's results; the window recovers after Restart and after
 PipeWire comes back by itself, and opened with PipeWire stopped it says so
-on Início instead of the settings page. The window then has the child
+on Home instead of the settings page. The window then has the child
 processes and PipeWire connections it had before.
 
 The window changes BigSound as the command does, each
 change checked in the files under `~/.config/bigsound` and in
-`bigsound-devices` as `pw-dump` shows it: Grave dragged through 18 values
+`bigsound-devices` as `pw-dump` shows it: Bass dragged through 18 values
 reaches the speakers' entry and their `Props` at once and the files once it
 rests, with one `revision` for the whole drag (the run prints the seconds
 to the entry and to `Props`); a preset saved from the card plays, then is
-renamed and deleted from its tile's menu; Fones de ouvido chosen as a tile;
+renamed and deleted from its tile's menu; Headphones chosen as a tile;
 processing turned off and on; and `bigsound set` from the terminal moves
 the slider. With the files' lock held by the test as another program would
 hold it, turning processing off ends in an alert that names the program
@@ -683,7 +687,7 @@ action, and a dropdown's list item one that chooses nothing, so choosing a
 device, ticking a format, picking a codec or socket, the monitor strips
 inside the collapsed expander, and the remember mark under a program are
 checked with real pointer and keyboard input in a hidden session, by hand.
-The test picks a card's mode in Dispositivos with the real pointer.
+The test picks a card's mode in Devices with the real pointer.
 
 The audio crate's own test runs against the private session of
 `scripts/audio-session.sh`. It is ignored by default, so a plain `cargo test`
@@ -703,28 +707,28 @@ reports on the monitor source while the output keeps playing.
 
 Measured in a hidden session (`/proc/PID/task/*/stat` and context switches
 over 60 s, frames as `wl_surface.commit` with `WAYLAND_DEBUG=client`), the
-window on Saídas de som with nothing playing: no frames, at most one tick
+window on Sound outputs with nothing playing: no frames, at most one tick
 and three context switches a minute, none of them on the PipeWire thread. With a
 steady tone playing, the output's meter wakes the main thread 25 times a
 second and draws nothing while the level holds; with a level that moves,
 the bar redraws at the frame rate, about 8 % of one core here. On another
 page, or with the window minimized, no meter exists and the cost is back to
-the idle figures. On Programas with nothing playing, the window draws no
+the idle figures. On Programs with nothing playing, the window draws no
 frames and its threads switch at most three times a minute, none of them
 the PipeWire thread, while the media players are followed. With a program
 playing silence or a steady tone and another recording, the cards' meters
 wake the main thread 25 times a second and draw no frame while the level
-holds; on another page they wake it no more. On Dispositivos, which has no
+holds; on another page they wake it no more. On Devices, which has no
 meter, the window draws no frame and uses no CPU time in a minute, and its
 threads switch three times, none of them the PipeWire thread.
 
-Ouvir meters the output in use and analyzes its spectrum only while the
+Listen meters the output in use and analyzes its spectrum only while the
 page shows and something plays. Measured the same way over 30 s with a
 release build, a chord of 17 sines from 80 Hz to 8 kHz playing, at a load of
-15 to 40: Ouvir 2.8 % of one core (the main thread 2.5 %, the realtime
-thread that runs the FFT 0.23 %), with Detalhes open 4.5 %, Início with its
+15 to 40: Listen 2.8 % of one core (the main thread 2.5 %, the realtime
+thread that runs the FFT 0.23 %), with Details open 4.5 %, Home with its
 meter alone 1.8 % (0.10 % on the realtime thread), a page without a meter
-0.03 %; Ouvir with nothing playing 0 % and no wakeups.
+0.03 %; Listen with nothing playing 0 % and no wakeups.
 
 This is a reproducible integration/capture smoke test, not a substitute for
 screen-reader review, hardware testing or complete GUI fault injection.
