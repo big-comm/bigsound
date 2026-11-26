@@ -38,7 +38,7 @@ wait_for = routing.wait_for
 NULL = 'alsa_output.qa-null'
 PIPE = 'alsa_output.qa-pipe'
 BLUETOOTH = 'bluez_output.qa-bluetooth'
-# Som original: no BigSound graph on the device.
+# Original sound: no BigSound graph on the device.
 ORIGINAL = 'original'
 # What BigSound's programs tell processing.lua, kept by WirePlumber across its restarts.
 DEVICES = 'bigsound-devices'
@@ -349,7 +349,7 @@ class Session(routing.AudioSession):
         self.set_on_pipe('bighrtf:amount', amount)
 
     def check_blend(self, subject, angle):
-        """Intensa at half the amount plays the dry impulse 99 samples
+        """Intense at half the amount plays the dry impulse 99 samples
         (DRY_DELAY) after the start of the set, both with the gains the
         graph reports: the dry path is aligned in the live graph."""
         self.set_on_pipe('bighrtf:mode', 2)
@@ -453,7 +453,7 @@ def check_device_key(s):
 
 def check_socket_entries(s):
     """Each socket of the card in use has an entry of its own, the chain
-    with a control on one and Som original on the other; a switch between
+    with a control on one and Original sound on the other; a switch between
     them gives the output the entry of the socket it plays through, with
     no BigSound program running."""
     player = s.start(['pw-cat', '--playback', '--target', PORTS, str(s.silence(600))], 'ports-player')
@@ -472,7 +472,7 @@ def check_socket_entries(s):
     s.run('pactl', 'set-sink-port', PORTS, '[Out] Headphones')
     wait_for(lambda: float(s.cli('get', 'bigbass:mix')) == .2, 'the command on the UCM socket')
     s.cli('profile', 'apply', ORIGINAL)
-    wait_for(lambda: plays('[Out] Headphones', None), 'Som original on the UCM socket')
+    wait_for(lambda: plays('[Out] Headphones', None), 'Original sound on the UCM socket')
     for port, mix in (('analog-output-headphones', .125), ('[Out] Headphones', None),
                       ('analog-output-headphones', .125)):
         s.run('pactl', 'set-sink-port', PORTS, port)
@@ -480,7 +480,7 @@ def check_socket_entries(s):
     player.terminate()
     player.wait(timeout=5)
     print('Ports: switching sockets on the output in use gives each its own entry, '
-          'the chain with its control on one and no graph in Som original on the other')
+          'the chain with its control on one and no graph in Original sound on the other')
 
 
 # The units of systemd's own a user manager needs to start BigSound's,
@@ -756,7 +756,7 @@ def check_controls_and_depth(s):
     for name in (' ', ' lead', 'x' * 65, 'tab\there'):
         cli('profile', 'save', name, ok=False)
 
-    # Depth: Suave is the crossfeed, Natural and Intensa the HRTF voicings
+    # Depth: Soft is the crossfeed, Natural and Intense the HRTF voicings
     # at 30° and 47°; the elevation stays, and an amount of 0 becomes the default, 0.5.
     assert float(cli('get', 'depth')) == 3
     cli('set', 'bighrtf:elevation', '15')
@@ -769,7 +769,7 @@ def check_controls_and_depth(s):
         cli('set', 'depth', str(depth))
         assert float(cli('get', 'depth')) == depth
         assert (float(cli('get', 'bighrtf:azimuth')), float(cli('get', 'bighrtf:elevation'))) == (azimuth, 15)
-        # Suave leaves the amount at 0; Natural brings it to 0.5, which stays.
+        # Soft leaves the amount at 0; Natural brings it to 0.5, which stays.
         assert float(cli('get', 'bighrtf:amount')) == (0 if depth == 1 else .5)
         wait_for(lambda: s.profile_is_live(controls), f'depth {depth} live')
     for value in ('4', '-1', 'nan'):
@@ -783,12 +783,12 @@ def check_controls_and_depth(s):
                         ('bighrtf:amount', '1.1'), ('bighrtf:azimuth', 'nan')):
         cli('set', name, value, ok=False)
     cli('set', 'bighrtf:azimuth', '47')
-    print('Depth: off, Suave, Natural and Intensa set the crossfeed, HRTF voicing, angle and amount live; '
+    print('Depth: off, Soft, Natural and Intense set the crossfeed, HRTF voicing, angle and amount live; '
           'the angle snaps to the grid')
 
 
 # Outputs as PipeWire 1.6 names them, what else their node says, and the
-# profile Automático plays on them, from the specification of each bundled
+# profile Automatic plays on them, from the specification of each bundled
 # profile's devices. USB_RECORDING is answered "recording" first.
 USB_RECORDING = 'alsa_output.usb-Generic_USB_Microphone-00.analog-stereo'
 AUTOMATIC = (
@@ -826,7 +826,7 @@ def check_automatic(s):
     for name, props, expected in (*AUTOMATIC, (PORTS, '', 'Headphones')):
         s.run('pactl', 'set-default-sink', name)
         wait_for(lambda name=name, expected=expected: s.listening().get('key', '').split('::')[0] == name
-                 and s.listening().get('automatic') == expected, f'Automático picks {expected} for {name}')
+                 and s.listening().get('automatic') == expected, f'Automatic picks {expected} for {name}')
         if expected == ORIGINAL:
             # PipeWire 1.6 reports the controls of a graph taken out of a
             # converter until its next Props change.
@@ -846,12 +846,12 @@ def check_automatic(s):
         player.wait(timeout=5)
     s.run('pactl', 'set-default-sink', NULL)
     wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
-    print(f'Automático: {len(AUTOMATIC) + 1} outputs (laptop speaker, HDMI, Bluetooth speaker '
+    print(f'Automatic: {len(AUTOMATIC) + 1} outputs (laptop speaker, HDMI, Bluetooth speaker '
           'and headphone, pro-audio interface, an output answered "recording", an unknown one, a headphone '
           'socket) play the profile the rules pick')
 
-    # Automático and the person's choice; the null device declares no
-    # form factor, so Automático plays BigSound on it.
+    # Automatic and the person's choice; the null device declares no
+    # form factor, so Automatic plays BigSound on it.
     assert 'choice: automatic' in cli('status')
     cli('profile', 'apply', 'Headphones')
     assert 'choice: chosen; automatic would play BigSound' in cli('status')
@@ -867,7 +867,7 @@ def check_automatic(s):
     cli('device', 'unset', USB_RECORDING)
     for name, _, _ in AUTOMATIC:
         s.run('pw-cli', 'destroy', str(s.node(name)))
-    print('Automático: a chosen profile, back to automatic, and an output taken for a headphone')
+    print('Automatic: a chosen profile, back to automatic, and an output taken for a headphone')
 
 
 # The fake card's Bluetooth headphone, as BlueZ names its output.
@@ -1030,7 +1030,7 @@ def check_restart_while_off(s):
 
 
 def check_profiles(s):
-    """Every listed profile live in the graph but Som original, which has
+    """Every listed profile live in the graph but Original sound, which has
     none (check_original); returns the controls of the last one."""
     for name in s.cli('profile', 'list').splitlines():
         if name == ORIGINAL:
@@ -1468,7 +1468,7 @@ def original_loaded(s, name):
 
 
 def check_original(s):
-    """Som original on the pipe device: the switches in and out, then the
+    """Original sound on the pipe device: the switches in and out, then the
     sound and the refusals with no graph, then Bluetooth's limiter."""
     s.run('pactl', 'set-default-sink', PIPE)
     wait_for(lambda: f'[{PIPE}]' in s.cli('status'), 'pipe device in use')
@@ -1479,7 +1479,7 @@ def check_original(s):
 
 
 def check_original_switches(s):
-    """A tone through the switch to Som original and back: each takes the
+    """A tone through the switch to Original sound and back: each takes the
     graph out of the converter or puts it back once."""
     cli = s.cli
     tone = array.array('h', (int(16000 * math.sin(2 * math.pi * 441 * (i // 2) / 48000))
@@ -1502,7 +1502,7 @@ def check_original_switches(s):
     player.wait(timeout=5)
     gaps = silent_runs(s.pipe.since(mark)[0::2])
     assert len(gaps) <= 3 and all(gap < 300 for gap in gaps), gaps
-    print(f'Som original: the switch out of the graph answered in {unloaded:.2f} s and back in {loaded:.2f} s; '
+    print(f'Original sound: the switch out of the graph answered in {unloaded:.2f} s and back in {loaded:.2f} s; '
           f'silences in the tone across both: {", ".join(f"{gap:.0f} ms" for gap in gaps) or "none"}')
 
 
@@ -1522,13 +1522,13 @@ def check_original_sound(s):
     hits = [(i, x) for i, x in enumerate(left) if x != 0.0], [(i, x) for i, x in enumerate(right) if x != 0.0]
     assert [x for _, x in hits[0]] == [.25] and [x for _, x in hits[1]] == [.25], hits
     assert hits[1][0][0] - hits[0][0][0] == 24000, hits
-    print(f'Som original: impulses come out bit-exact ({len(left)} frames captured, two samples of 0.25, '
+    print(f'Original sound: impulses come out bit-exact ({len(left)} frames captured, two samples of 0.25, '
           'every other one 0) with no BigSound node in the converter')
     for args in (('set', 'bigbass:mix', '0.1'), ('set', 'depth', '0'), ('head-model', 'KEMAR'),
                  ('profile', 'save', 'QA original')):
         cli(*args, ok=False)
 
-    # The pipe device keeps Som original while the null device in use
+    # The pipe device keeps Original sound while the null device in use
     # loads another angle: no graph comes back on it.
     s.run('pactl', 'set-default-sink', NULL)
     wait_for(lambda: f'[{NULL}]' in cli('status'), 'null device in use')
@@ -1539,21 +1539,21 @@ def check_original_sound(s):
 
 
 def check_original_restart(s):
-    """With no BigSound program running, the pipe device in Som original comes back,
+    """With no BigSound program running, the pipe device in Original sound comes back,
     then WirePlumber restarts: from what WirePlumber kept alone, the
     converter gets no graph, and an impulse played right after each comes
     out bit-exact."""
     s.reconnect_pipe()
-    assert s.plays_unchanged('original-back'), 'the pipe device back in Som original plays through a graph'
+    assert s.plays_unchanged('original-back'), 'the pipe device back in Original sound plays through a graph'
     s.stop_wireplumber()
     s.start_wireplumber()
-    assert s.plays_unchanged('original-restart'), 'the pipe device in Som original plays through a graph'
-    print('Som original across the device coming back and a WirePlumber restart: '
+    assert s.plays_unchanged('original-restart'), 'the pipe device in Original sound plays through a graph'
+    print('Original sound across the device coming back and a WirePlumber restart: '
           'an impulse comes out bit-exact')
 
 
 def check_original_bluetooth(s):
-    """A Bluetooth output in Som original keeps the limiter alone, held at
+    """A Bluetooth output in Original sound keeps the limiter alone, held at
     -1.5 dB by the configuration; then the pipe device gets BigSound back."""
     cli = s.cli
 
@@ -1589,8 +1589,8 @@ def check_original_bluetooth(s):
     player.terminate()
     player.wait(timeout=5)
     wait_for(lambda: f'[{BLUETOOTH}]' in cli('status'), 'Bluetooth device in use')
-    print('Som original on Bluetooth: BigLoud alone, the limiter on at -1.5 dB, also when it comes back '
-          'with no BigSound program running; another device\'s angle change leaves a device in Som original without a graph')
+    print('Original sound on Bluetooth: BigLoud alone, the limiter on at -1.5 dB, also when it comes back '
+          'with no BigSound program running; another device\'s angle change leaves a device in Original sound without a graph')
     cli('profile', 'auto')
     s.run('pw-cli', 'destroy', str(s.node(BLUETOOTH)))
     s.run('pactl', 'set-default-sink', PIPE)

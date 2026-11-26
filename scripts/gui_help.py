@@ -1,6 +1,5 @@
-"""The journeys of the window's help: the main menu, "O que está
-acontecendo?", "Relatório para o suporte", "Copiar para um assistente de IA"
-and Sobre. test-gui.py runs them in its hidden session, through gui_atspi."""
+"""The journeys of the window's help: the main menu, "What is happening?",
+"Support report", "Copy for an AI assistant" and About. test-gui.py runs them in its hidden session, through gui_atspi."""
 import json
 import os
 import pwd
@@ -89,10 +88,10 @@ def focused():
 
 
 def close_dialog(title, heading=None):
-    """Close the dialog titled `title` with its own Fechar; `heading` is a
+    """Close the dialog titled `title` with its own Close; `heading` is a
     label only it shows, when its title is also another's."""
     heading = heading or title
-    assert button_beside(heading, 'Fechar').get_action_iface().do_action(0), 'Fechar'
+    assert button_beside(heading, 'Fechar').get_action_iface().do_action(0), 'Close'
     wait_for(lambda: accessible(heading, 'label') is None, f'{title} closed')
 
 
@@ -149,7 +148,7 @@ def open_from_menu(item, shows):
 
 
 def main_menu(gui):
-    """The menu offers the profiles, the two ways to get help and Sobre, and
+    """The menu offers the profiles, the two ways to get help and About, and
     calls nothing a diagnosis."""
     press('Menu principal', 'toggle button')
     items = ['Salvar como perfil…', 'Importar perfil…', 'Exportar perfil…', 'O que está acontecendo?…',
@@ -164,8 +163,8 @@ def main_menu(gui):
 
 
 def muted_microphone_fix(gui, app):
-    """Under "Meu microfone não funciona", the microphone muted from outside
-    is said with Ativar o som, which unmutes it, and the finding follows
+    """Under "My microphone does not work", the microphone muted from
+    outside is said with Unmute, which unmutes it, and the finding follows
     the window's reading without a connection of its own."""
     run = gui.run
     microphone = run(['pactl', 'get-default-source']).strip()
@@ -181,10 +180,10 @@ def muted_microphone_fix(gui, app):
     run(['pactl', 'set-source-mute', microphone, '1'])
     open_row('Meu microfone não funciona')
     wait_for(unmute_button, 'the muted microphone said')
-    assert accessible('Ver o microfone em Falar', 'list item'), 'the way to Falar'
+    assert accessible('Ver o microfone em Falar', 'list item'), 'the way to Speak'
     assert accessible('Ouvir minha voz', 'list item'), 'the playback of the microphone'
     captures = [gui.shot('help-trouble-muted')]
-    assert unmute_button().get_action_iface().do_action(0), 'Ativar o som'
+    assert unmute_button().get_action_iface().do_action(0), 'Unmute'
     wait_for(lambda: not muted() and unmute_button() is None, 'the microphone unmuted')
     wait_for(lambda: any(node.get_name().endswith(' está ouvindo') for node in accessibles(None, 'label')),
              'the finding following the unmute')
@@ -193,8 +192,8 @@ def muted_microphone_fix(gui, app):
 
 
 def sound_test_and_restart(gui):
-    """One symptom is open at a time; Testar plays the tone on the output in
-    use; Reiniciar asks systemd, which the private session does not have, so
+    """One symptom is open at a time; Test plays the tone on the output in
+    use; Restart asks systemd, which the private session does not have, so
     the failure is said."""
     def tone():
         found = json.loads(gui.run(['pw-dump']))
@@ -203,9 +202,9 @@ def sound_test_and_restart(gui):
                    and names.get(o['info']['input-node-id']) == SINK for o in found)
 
     open_row('Não ouço som nenhum')
-    wait_for(lambda: accessible('Testar o som em Alto-falantes', 'button'), 'Testar o som')
+    wait_for(lambda: accessible('Testar o som em Alto-falantes', 'button'), 'Test the sound')
     wait_for(lambda: accessible('Ver o microfone em Falar', 'list item') is None, 'the other symptom closed')
-    assert accessible('Ver onde o som toca e o volume', 'list item'), 'the way to Ouvir'
+    assert accessible('Ver onde o som toca e o volume', 'list item'), 'the way to Listen'
     captures = [gui.shot('help-trouble-answer')]
     press('Testar o som em Alto-falantes', 'button')
     wait_for(tone, 'the tone plays on the speakers')
@@ -216,9 +215,9 @@ def sound_test_and_restart(gui):
 
 
 def measurement(gui, app):
-    """Medir 5 segundos opens a connection of its own for the watch and
+    """Measure 5 seconds opens a connection of its own for the watch and
     closes it with the finding. On a sound chip that powers down both
-    corrections are offered: Experimentar asks first, then writes one rule
+    corrections are offered: Try it asks first, then writes one rule
     file. Returns the captures and the rule file, None when this watch did
     not end on a sleeping sound chip."""
     sink = gui.run(['pactl', 'get-default-sink']).strip()
@@ -283,12 +282,12 @@ def assistant_text(gui, app, name, symptom=None):
     """The dialog of the text for an AI assistant, open: the text shown, with
     the symptom it was opened from, within the limit and without the host,
     the user or the home folder; its size said with the locale's grouping;
-    Copiar copies exactly what is shown and turns into Copiado; closing
+    Copy copies exactly what is shown and turns into Copied; closing
     leaves no process behind. The text is kept beside the captures."""
     wait_for(lambda: accessible(ASSISTANT_TITLE, 'label'), ASSISTANT_TITLE)
     # The doctor takes a few seconds, up to about eleven.
     def own(name):
-        # Beside the dialog's intro: the report under it has a Copiar too.
+        # Beside the dialog's intro: the report under it has a Copy too.
         column = accessible(ASSISTANT_INTRO, 'label').get_parent()
         return next((button for button in accessibles(name, 'button') if is_inside(button, column)), None)
 
@@ -304,8 +303,8 @@ def assistant_text(gui, app, name, symptom=None):
     size = f'{len(text):,}'.replace(',', '.') + ' caracteres · cabe numa conversa'
     assert accessible(size, 'label'), size
     captures = [gui.shot(name)]
-    assert own('Copiar').get_action_iface().do_action(0), 'Copiar'
-    wait_for(lambda: own('Copiado'), 'Copiar done')
+    assert own('Copiar').get_action_iface().do_action(0), 'Copy'
+    wait_for(lambda: own('Copiado'), 'Copy done')
     assert clipboard(gui) == text, 'the clipboard holds what is shown'
     (gui.capture / f'{name}-{gui.theme}.txt').write_text(text, encoding='utf-8')
     captures.append(gui.shot(name + '-copied'))
@@ -315,7 +314,7 @@ def assistant_text(gui, app, name, symptom=None):
 
 
 def what_is_happening(gui, app):
-    """"O que está acontecendo?" from the menu: the nine symptoms in order,
+    """"What is happening?" from the menu: the nine symptoms in order,
     then the two kept; a symptom's fix; the measurement and its rule; the
     ways out; and the text for an AI with the symptom that is open. Returns
     the captures and the rule file left in force."""
@@ -348,7 +347,7 @@ def report_page(title):
 
 
 def technical_details(gui):
-    """Detalhes técnicos: the doctor said in plain words, its summary
+    """Technical details: the doctor said in plain words, its summary
     counting the problems, a row per point, the microphone in use and the
     doctor's own text. Returns the captures and the text."""
     report_page('Detalhes técnicos')
@@ -380,7 +379,7 @@ def technical_details(gui):
 
 
 def paths_page(gui, app):
-    """Por onde o som passa: the window's own reading in words, a sink with
+    """Where the sound goes: the window's own reading in words, a sink with
     what plays into it and the names the server uses; it opens no
     connection of its own."""
     connections = app_connections(gui, app)
@@ -397,8 +396,8 @@ def paths_page(gui, app):
 
 
 def rules_page(gui, rule):
-    """Regras que o BigSound escreveu counts the rule the measurement left
-    and lists it with Remover, which asks, then removes its file."""
+    """Rules BigSound wrote counts the rule the measurement left and lists
+    it with Remove, which asks, then removes its file."""
     wait_for(lambda: accessible('1 regra', 'label'), 'the rule counted')
     report_page('Regras que o BigSound escreveu')
 
@@ -408,7 +407,7 @@ def rules_page(gui, rule):
 
     wait_for(remove_button, 'the rule listed')
     captures = [gui.shot('help-support-rules')]
-    assert remove_button().get_action_iface().do_action(0), 'Remover'
+    assert remove_button().get_action_iface().do_action(0), 'Remove'
     press('Remover e reiniciar', 'button')
     answer_alert(SERVICE_RESTART_FAILED, 'Fechar')
     wait_for(lambda: not rule.exists() and remove_button() is None, 'the rule removed')
@@ -418,8 +417,8 @@ def rules_page(gui, rule):
 
 
 def support_report(gui, app, rule):
-    """Relatório para o suporte from the menu: what it is for, its three
-    pages and the way to the text for an AI; Copiar copies the technical
+    """Support report from the menu: what it is for, its three pages and
+    the way to the text for an AI; Copy copies the technical
     details as they are shown, without the host, the user or the home."""
     open_from_menu('Relatório para o suporte…', REPORT_INTRO)
     for row in ('Por onde o som passa', 'Regras que o BigSound escreveu', 'Detalhes técnicos',
@@ -434,7 +433,7 @@ def support_report(gui, app, rule):
     captures += details
     captures += paths_page(gui, app)
     press('Copiar o relatório', 'button')
-    wait_for(lambda: accessible('Copiado', 'button'), 'Copiar done')
+    wait_for(lambda: accessible('Copiado', 'button'), 'Copy done')
     assert clipboard(gui) == text, 'the clipboard holds the technical details'
     assert without_identity(text), text
     open_row('Sem ninguém para ajudar agora?')
@@ -445,7 +444,7 @@ def support_report(gui, app, rule):
 
 
 def about(gui):
-    """Sobre credits the projects behind the filters."""
+    """About credits the projects behind the filters."""
     press('Menu principal', 'toggle button')
     press('Sobre o BigSound', 'button')
     open_row('Créditos')
@@ -457,12 +456,12 @@ def about(gui):
     capture = gui.shot('help-about')
     press('Voltar', 'button')
     press('Fechar', 'button')
-    wait_for(lambda: accessible('Filtros de voz', 'label', showing=False) is None, 'Sobre closed')
+    wait_for(lambda: accessible('Filtros de voz', 'label', showing=False) is None, 'About closed')
     return [capture]
 
 
 def help_dialogs(gui, app):
-    """Every journey of the help, from Início; the app's connections and
+    """Every journey of the help, from Home; the app's connections and
     child processes end as they began."""
     gui.view('home-view')
     gui.idle_children = children(app)

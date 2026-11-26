@@ -23,7 +23,7 @@ sink exists, and the devices' graphs hold each device's own controls. A
 stream recording a device's monitor as an echo canceller's reference does
 must hold that device's controls.
 
-A second session checks Voz: processing.lua loads the filter's sink,
+A second session checks Voice: processing.lua loads the filter's sink,
 output-biglinux, and the chain behind it while a program or a tab is
 chosen, as the microphone app's request that `bigsound sync` publishes asks,
 and the session runs the microphone app's WirePlumber policy, which keeps
@@ -68,7 +68,7 @@ CARD = {USB_MICROPHONE: {'device.bus': 'usb'},
         INTERFACE: {'device.bus': 'usb', 'device.profile.name': 'pro-output-0', 'device.profile.pro': 'true'}}
 # Profiles auto-applied for these names (crates/core/data/profiles). The USB
 # name carries no port, so it falls back to the BigSound profile; the
-# pro-audio interface plays Som original, without a graph.
+# pro-audio interface plays Original sound, without a graph.
 PROFILE = {LAPTOP: 'Laptop Speaker', SPEAKER: 'Bluetooth', USB_MICROPHONE: 'BigSound', INTERFACE: 'original'}
 RATE = 48000
 TONE_DB = -23
@@ -77,10 +77,10 @@ TONE_DB = -23
 MICROPHONE_SWITCH = 'microphone'
 EVERY_MICROPHONE = 'capture'
 FILTER_SINK = 'output-biglinux'
-# The Voz filter's chain, as bigsound.voice-filter names its streams.
+# The Voice filter's chain, as bigsound.voice-filter names its streams.
 FILTER_CAPTURE, FILTER_PLAYBACK = 'output-biglinux-capture', 'output-biglinux-out'
 DFN3_LABEL, DPDFNET_LABEL = 'deep_filter_net3_rs_mono', 'dpdfnet_native_48hr'
-# processing.lua's count of the Voz filter's starts in its canary.
+# processing.lua's count of the Voice filter's starts in its canary.
 VOICE_CANARY = 'voice-filter'
 REFERENCE = 'echo-cancel-sink'
 # The converter slots of processing.lua's graph (GRAPH_KEY) and of
@@ -405,7 +405,7 @@ class Machine(AudioSession):
 
     def install_microphone_policy(self):
         """The microphone app's WirePlumber policy, among it the hook that
-        keeps the Voz filter's sink from becoming the default."""
+        keeps the Voice filter's sink from becoming the default."""
         share = self.root / 'crates/biglinux-microphone/data/wireplumber'
         for conf in (share / 'wireplumber.conf.d').glob('*.conf'):
             shutil.copy(conf, self.config / 'wireplumber/wireplumber.conf.d')
@@ -572,7 +572,7 @@ class Machine(AudioSession):
         wait_for(lambda: name not in self.nodes(), name + ' gone')
 
     def cleaning(self):
-        """What processing.lua tells of the Voz filter; None before it tells."""
+        """What processing.lua tells of the Voice filter; None before it tells."""
         value = self.metadata().get('cleaning')
         return json.loads(value) if isinstance(value, str) else value
 
@@ -710,7 +710,7 @@ def check_bluetooth(m):
     m.expect(SPEAKER, 'the Bluetooth profile again on the speaker', others=[SPEAKER])
 
     # A Bluetooth headphone that declares itself a speaker: the person says
-    # it is a headphone, and Automático picks Headphones for it.
+    # it is a headphone, and Automatic picks Headphones for it.
     assert 'kind: taken for a speaker' in m.cli('status'), m.cli('status')
     m.cli('profile', 'auto')
     assert 'choice: automatic' in m.cli('status')
@@ -720,7 +720,7 @@ def check_bluetooth(m):
              'the speaker taken for a headphone plays Headphones, its limiter held for Bluetooth')
     status = m.cli('status')
     assert 'kind:' not in status and 'choice: automatic' in status, status
-    print('ok - a Bluetooth output taken for a headphone plays the Headphones profile in Automático')
+    print('ok - a Bluetooth output taken for a headphone plays the Headphones profile in Automatic')
     m.cli('device', 'unset', SPEAKER)
     m.cli('device', 'dismiss', SPEAKER)
     assert 'kind:' not in m.cli('status')
@@ -753,9 +753,9 @@ def check_adjusted_controls(m):
 
 
 def check_recording_devices(m):
-    """An interface in a pro-audio profile plays Som original in Automático,
+    """An interface in a pro-audio profile plays Original sound in Automatic,
     without a graph; the USB microphone with a jack asks once whether it
-    records or streams, and the answer gives it Som original."""
+    records or streams, and the answer gives it Original sound."""
     def plays_original(device):
         return (m.targets('test-app') == {device} and m.cli('profile', 'active').strip() == 'original'
                 and m.graph_controls(device) is None and m.node_state(device) == 'running')
@@ -765,7 +765,7 @@ def check_recording_devices(m):
         raise AssertionError(f'pro-audio interface\n  {m.describe([INTERFACE])}')
     status = m.cli('status')
     assert 'choice: automatic' in status and 'graph: none' in status and 'kind:' not in status, status
-    print('ok - an interface in its pro-audio profile plays Som original in Automático: no graph while it plays')
+    print('ok - an interface in its pro-audio profile plays Original sound in Automatic: no graph while it plays')
 
     m.sound_menu(USB_MICROPHONE)
     m.expect(USB_MICROPHONE, 'the USB microphone with a jack plays the BigSound profile', others=[SPEAKER])
@@ -779,7 +779,7 @@ def check_recording_devices(m):
     assert 'kind: if you record or stream with it' in m.cli('status')
     m.cli('device', 'dismiss', USB_MICROPHONE)
     assert 'kind:' not in m.cli('status')
-    print('ok - a USB output that declares nothing is asked once whether it records; the answer plays Som original')
+    print('ok - a USB output that declares nothing is asked once whether it records; the answer plays Original sound')
     m.disconnect(INTERFACE)
     m.sound_menu(LAPTOP)
     m.expect(LAPTOP, 'the laptop again, with its profile', others=[SPEAKER, USB_MICROPHONE])
@@ -1018,7 +1018,7 @@ def check_voice_canary(m):
 
 
 def check_voice_restarts(m, c):
-    """`bigsound sync` changes nothing of Voz while it holds; a WirePlumber
+    """`bigsound sync` changes nothing of Voice while it holds; a WirePlumber
     restart keeps the remembered programs, which its state keeps in the
     mirror, and drops the choices per tab; forgetting the last program
     unloads the filter."""
@@ -1044,7 +1044,7 @@ def check_voice_restarts(m, c):
 
 
 def voice_scenario(m):
-    """Chosen streams play through the Voz filter WirePlumber hosts, and only they."""
+    """Chosen streams play through the Voice filter WirePlumber hosts, and only they."""
     check_voice_filter(m)
     a, b, c = check_tab_choice(m)
     check_remembered_browser(m, a, b)
@@ -1125,7 +1125,7 @@ def multi_scenario(m):
 
     m.cli('outputs', LAPTOP, INTERFACE)
     wait_for(lambda: m.targets('test-app') == {LAPTOP, INTERFACE}, 'the app plays on both outputs')
-    # The interface plays Som original, no graph: faster than the laptop by
+    # The interface plays Original sound, no graph: faster than the laptop by
     # the latency of the laptop's chain.
     wanted = sink_latency(m, LAPTOP) - sink_latency(m, INTERFACE)
     assert wanted > 0, wanted

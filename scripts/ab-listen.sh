@@ -34,7 +34,7 @@ for entry in "${FILES[@]}"; do
     label="${entry#*:}"
 
     if [[ ! -f "$file" ]]; then
-        echo "▸ pulando (não existe): $file"
+        echo "▸ skipping (does not exist): $file"
         continue
     fi
 
@@ -49,12 +49,12 @@ for entry in "${FILES[@]}"; do
     # shellcheck disable=SC2016
     mpv --no-video \
         --term-status-msg='  ▸ ${time-pos} / ${duration} (vol ${volume}%)' \
-        "$file" || { echo "(interrompido)"; exit 0; }
+        "$file" || { echo "(interrupted)"; exit 0; }
 
     echo
-    echo -en "${C_DIM}  Enter pro próximo · Ctrl+C pra parar tudo... ${C_RESET}"
+    echo -en "${C_DIM}  Enter for the next one · Ctrl+C to stop... ${C_RESET}"
     read -r _
 done
 
 echo
-echo "── fim do A/B ──"
+echo "── end of A/B ──"

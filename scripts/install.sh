@@ -15,7 +15,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIGSOUND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-# Honour CARGO_TARGET_DIR (useful when the checkout lives in a
+# Honor CARGO_TARGET_DIR (useful when the checkout lives in a
 # cloud-synced folder: it keeps gigabytes of build artifacts out of sync).
 TARGET_DIR="${CARGO_TARGET_DIR:-$BIGSOUND_DIR/target}"
 LADSPA_DIR="$HOME/.local/lib/ladspa"
@@ -41,11 +41,11 @@ err() { echo -e "${C_ERR}✗${C_RST} $*" >&2; }
 step(){ echo -e "${C_DIM}▸${C_RST} $*"; }
 
 # 1. Build
-step "compilando workspace em release..."
+step "building the workspace in release mode..."
 cd "$BIGSOUND_DIR"
 TARGET_DIR="$(realpath -m "$TARGET_DIR")"
 cargo build --workspace --release --locked --quiet
-ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
+ok "build done (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
 
 # 2. Remove the audio engine and the service of earlier versions
 # The engine ran the chain in a PipeWire process of its own, as a "BigSound"
@@ -53,20 +53,20 @@ ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
 if [[ -e "$SYSTEMD_DIR/bigsound-daemon.service" ]]; then
     systemctl --user disable --now bigsound-daemon.service >/dev/null 2>&1 || true
     rm "$SYSTEMD_DIR/bigsound-daemon.service"
-    ok "serviço antigo removido (bigsound-daemon.service)"
+    ok "old service removed (bigsound-daemon.service)"
 fi
 rm -f "$BIN_DIR/bigsound-daemon"
 if [[ -e "$SYSTEMD_DIR/bigsound-filter-chain.service" ]]; then
     systemctl --user disable --now bigsound-filter-chain.service >/dev/null 2>&1 || true
     rm "$SYSTEMD_DIR/bigsound-filter-chain.service"
-    ok "motor de áudio antigo removido (bigsound-filter-chain.service)"
+    ok "old audio engine removed (bigsound-filter-chain.service)"
 fi
 rm -f "$PW_CONF_DIR/bigsound-filter-chain.conf"
 LEGACY_CONF="$PW_CONF_DIR/filter-chain.conf.d/10-bigsound.conf"
 if [[ -e "$LEGACY_CONF" ]]; then
     rm "$LEGACY_CONF"
     systemctl --user try-restart filter-chain.service
-    ok "configuração antiga removida: $LEGACY_CONF"
+    ok "old configuration removed: $LEGACY_CONF"
 fi
 
 # 3. Plugins, HRTF responses and the WirePlumber script
@@ -95,7 +95,7 @@ install -Dm 644 "$BIGSOUND_DIR/configs/pipewire/60-bigsound-capture-loop.conf" \
 # LADSPA_PATH replaces PipeWire's default search path, so it lists it too.
 printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DIR" \
     > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"
-ok "plugins em $LADSPA_DIR/, configuração em $WP_CONF_DIR/80-bigsound.conf"
+ok "plugins in $LADSPA_DIR/, configuration in $WP_CONF_DIR/80-bigsound.conf"
 
 # 4. Install binaries (CLI, GTK app)
 # `install` does an atomic unlink+copy so a currently-running program
@@ -103,22 +103,22 @@ ok "plugins em $LADSPA_DIR/, configuração em $WP_CONF_DIR/80-bigsound.conf"
 mkdir -p "$BIN_DIR"
 CLI_BUILT="$TARGET_DIR/release/bigsound"
 APP_BUILT="$TARGET_DIR/release/bigsound-app"
-[[ -f "$CLI_BUILT" ]]    || { err "bigsound (CLI) não foi gerado";  exit 1; }
-[[ -f "$APP_BUILT" ]]    || { err "bigsound-app (GTK) não foi gerado"; exit 1; }
+[[ -f "$CLI_BUILT" ]]    || { err "bigsound (CLI) was not built";  exit 1; }
+[[ -f "$APP_BUILT" ]]    || { err "bigsound-app (GTK) was not built"; exit 1; }
 install -m 755 "$CLI_BUILT"    "$BIN_DIR/bigsound"
 install -m 755 "$APP_BUILT"    "$BIN_DIR/bigsound-app"
-ok "binários instalados em $BIN_DIR/ (bigsound, bigsound-app)"
+ok "binaries installed in $BIN_DIR/ (bigsound, bigsound-app)"
 
 # 4a. Install .desktop entry so GNOME activities lists "BigSound"
 mkdir -p "$APPS_DIR"
 install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.desktop" "$APPS_DIR/"
 update-desktop-database "$APPS_DIR" 2>/dev/null || true
-ok "atalho de aplicativo registrado: $APPS_DIR/com.bigcommunity.BigSound.desktop"
+ok "application launcher registered: $APPS_DIR/com.bigcommunity.BigSound.desktop"
 install -Dm 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml" \
     "$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml"
-ok "metadados AppStream instalados em $METAINFO_DIR/"
+ok "AppStream metadata installed in $METAINFO_DIR/"
 
-# 4a.1. Install application icons (full-colour + symbolic)
+# 4a.1. Install application icons (full-color + symbolic)
 ICON_SCALABLE="$ICON_BASE/scalable/apps"
 ICON_SYMBOLIC="$ICON_BASE/symbolic/apps"
 mkdir -p "$ICON_SCALABLE" "$ICON_SYMBOLIC"
@@ -127,7 +127,7 @@ install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/icons/com.bigcommunity.BigSoun
 install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg" \
     "$ICON_SYMBOLIC/com.bigcommunity.BigSound-symbolic.svg"
 gtk-update-icon-cache -f -t "$ICON_BASE" 2>/dev/null || true
-ok "ícone instalado em $ICON_SCALABLE/ (full colour) e $ICON_SYMBOLIC/ (symbolic)"
+ok "icon installed in $ICON_SCALABLE/ (full color) and $ICON_SYMBOLIC/ (symbolic)"
 
 # 4a.2. Compile + install translation catalogs
 # `.po` (source) → `.mo` (binary), one per locale. Strings live in
@@ -145,9 +145,9 @@ if command -v msgfmt >/dev/null; then
         msgfmt -o "$target" "$po" 2>&1
         PO_COUNT=$((PO_COUNT + 1))
     done
-    ok "$PO_COUNT tradução(ões) compiladas em $LOCALE_BASE/<lang>/LC_MESSAGES/bigsound.mo"
+    ok "$PO_COUNT translation(s) compiled into $LOCALE_BASE/<lang>/LC_MESSAGES/bigsound.mo"
 else
-    err "msgfmt não encontrado — instale 'gettext' para ter traduções (a UI vai ficar em inglês)"
+    err "msgfmt not found: install 'gettext' for translations (the UI stays in English)"
 fi
 
 # 4b. Install bundled profiles
@@ -162,7 +162,7 @@ for src in "$BIGSOUND_DIR/crates/core/data/profiles/"*.json; do
     install -m 644 "$src" "$PROFILES_DIR/$base"
     PROFILE_COUNT=$((PROFILE_COUNT + 1))
 done
-ok "$PROFILE_COUNT profile(s) bundled atualizados em $PROFILES_DIR/ (user 99-user-*.json preservados)"
+ok "$PROFILE_COUNT bundled profile(s) updated in $PROFILES_DIR/ (user 99-user-*.json kept)"
 
 # 5. Install the systemd user units, pointed at the copy in ~/.local/bin
 # instead of the packaged /usr/bin/bigsound.
@@ -175,25 +175,25 @@ done
 systemctl --user daemon-reload
 systemctl --user enable bigsound-sync.service >/dev/null 2>&1
 systemctl --user enable --now bigsound-faults.path >/dev/null 2>&1
-ok "unidades instaladas em $SYSTEMD_DIR/ (bigsound-sync.service, bigsound-faults.path)"
+ok "units installed in $SYSTEMD_DIR/ (bigsound-sync.service, bigsound-faults.path)"
 
 # 6. Next steps
 echo
-echo -e "O BigSound processa a saída escolhida no ${C_OK}menu de som${C_RST}, sem criar outra saída."
-echo -e "Para ativar, saia e entre de novo na sessão, ou rode:"
+echo -e "BigSound processes the output chosen in the ${C_OK}sound menu${C_RST}, without creating another output."
+echo -e "To activate it, log out and back in, or run:"
 echo -e "  ${C_DIM}systemctl --user daemon-reload${C_RST}"
 echo -e "  ${C_DIM}systemctl --user restart pipewire.service pipewire-pulse.service wireplumber.service${C_RST}"
 echo
-echo -e "Frontend GTK: abra no menu de aplicativos como ${C_OK}'BigSound'${C_RST}, ou pelo terminal:"
+echo -e "GTK frontend: open ${C_OK}'BigSound'${C_RST} from the application menu, or from the terminal:"
 echo -e "  ${C_DIM}bigsound-app${C_RST}"
 echo
-echo -e "Tuning ao vivo via terminal:"
-echo -e "  ${C_DIM}bigsound status${C_RST}                        # dispositivo processado e perfil"
-echo -e "  ${C_DIM}bigsound show${C_RST}                          # tudo + valores atuais"
-echo -e "  ${C_DIM}bigsound set bigloud:amount 0.5${C_RST}        # exemplo"
-echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # exemplo (sync L+R)"
+echo -e "Live tuning from the terminal:"
+echo -e "  ${C_DIM}bigsound status${C_RST}                        # processed device and profile"
+echo -e "  ${C_DIM}bigsound show${C_RST}                          # everything + current values"
+echo -e "  ${C_DIM}bigsound set bigloud:amount 0.5${C_RST}        # example"
+echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # example (sync L+R)"
 echo
-echo -e "Pra desinstalar tudo:"
+echo -e "To uninstall everything:"
 echo -e "  ${C_DIM}systemctl --user disable --now bigsound-sync.service bigsound-faults.path${C_RST}"
 echo -e "  ${C_DIM}rm \"$WP_CONF_DIR/80-bigsound.conf\" \"$ENVIRONMENT_DIR/60-bigsound-ladspa.conf\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf\"${C_RST}"
