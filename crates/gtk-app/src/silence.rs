@@ -11,7 +11,7 @@ use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind};
 use gtk::prelude::*;
 use std::rc::{Rc, Weak};
 
-/// What a program playing is called, as its strip in Programas names it.
+/// What a program playing is called, as its strip in Programs names it.
 pub type ProgramName = Rc<dyn Fn(&Node) -> String>;
 
 /// Why there is no sound, the first of these that holds.
@@ -22,7 +22,7 @@ pub enum Silence {
     NoOutput,
     /// No output, and the card `card` gives none in its profile: off
     /// ([`Cause::Off`]) or only recording ([`Cause::OtherDirection`]).
-    /// Saídas de som's "Placas a conferir" offers the profile that would.
+    /// Sound outputs's "Cards to check" offers the profile that would.
     CardOff(GlobalId, Cause),
     /// The device in use, `node`, plays where nothing is plugged in.
     Unplugged(GlobalId),
@@ -69,7 +69,7 @@ pub fn silence(graph: &Graph) -> Option<Silence> {
         if volume.muted {
             return Some(Silence::Muted(in_use.id));
         }
-        // The number Saídas de som shows rounds to 0 %.
+        // The number Sound outputs shows rounds to 0 %.
         if volume.percent() < 0.5 {
             return Some(Silence::Zero(in_use.id));
         }
@@ -83,7 +83,7 @@ pub fn silence(graph: &Graph) -> Option<Silence> {
         .then_some(Silence::ProgramMuted(program.id))
 }
 
-/// Where the focus goes in Ouvir for an action that opens it: the parameter
+/// Where the focus goes in Listen for an action that opens it: the parameter
 /// of `app.output-focus`.
 pub const FOCUS_VOLUME: &str = "volume";
 pub const FOCUS_DEVICES: &str = "devices";
@@ -94,9 +94,9 @@ pub const FOCUS_CARDS: &str = "cards";
 pub enum Fix {
     /// Unmute the node, a device or a program.
     Unmute(GlobalId),
-    /// Open Ouvir with the focus on one of the `FOCUS_*` places.
+    /// Open Listen with the focus on one of the `FOCUS_*` places.
     Output(&'static str),
-    /// Open Dispositivos.
+    /// Open Devices.
     Cards,
 }
 
@@ -111,8 +111,8 @@ pub struct Said {
 }
 
 impl Said {
-    /// `sentence`, fixed in Ouvir with the focus on `focus`: the volume, or
-    /// the cards to check in Saídas de som.
+    /// `sentence`, fixed in Listen with the focus on `focus`: the volume, or
+    /// the cards to check in Sound outputs.
     fn open_output(sentence: String, focus: &'static str) -> Self {
         let action = if focus == FOCUS_VOLUME {
             tr("Show the volume")

@@ -61,7 +61,7 @@ pub mod hrtf {
     pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.5);
     /// Where Natural places the speakers.
     pub const NATURAL_AZIMUTH: f64 = 30.0;
-    /// Where Intensa places the speakers.
+    /// Where Intense places the speakers.
     pub const INTENSE_AZIMUTH: f64 = 47.0;
 
     /// The point of `grid`, sorted, nearest `value`; the lower of two

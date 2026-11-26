@@ -109,7 +109,7 @@ pub struct Node {
     /// **The one place a screen's own name arrives.** The HDA driver writes the monitor's
     /// name from its ELD into the PCM's name, WirePlumber copies that into the nick, and
     /// nothing else in the graph carries it: `node.description` is
-    /// "TU116 High Definition Audio Controller Estéreo digital (HDMI)" and the label is
+    /// "TU116 High Definition Audio Controller Stereo digital (HDMI)" and the label is
     /// that. Useless on anything else (the motherboard's nick is "ALC897 Analog"), so a
     /// reader has to know it is looking at a display adapter before trusting it.
     pub nick: Option<String>,
@@ -266,7 +266,7 @@ pub struct Port {
 pub struct Device {
     /// Registry id, good only for this connection.
     pub id: GlobalId,
-    /// `device.description`: "Áudio interno".
+    /// `device.description`: "Built-in Audio".
     pub description: String,
     /// `device.form-factor`: `internal`, `headset`, `speaker`… **Spelled with
     /// a hyphen**, unlike PulseAudio's `device.form_factor`; reading the other
@@ -350,7 +350,7 @@ pub struct Graph {
     /// sets the property once when it opens the stream; everything that moves a
     /// stream afterwards (this crate, `wpctl`, the session manager's own
     /// restore) writes metadata against the node's id, and the property never
-    /// changes. After "Seguir a saída principal" the metadata reads `-1` while
+    /// changes. After "Follow the main output" the metadata reads `-1` while
     /// the node still names the old sink, so a card reading the property alone
     /// would mark the device the person had just moved the sound off.
     ///
@@ -906,7 +906,7 @@ impl Graph {
     /// Whether anything is playing into this node right now: a sink some
     /// programme's sound reaches, however many hops away.
     ///
-    /// This is what the mixer's "Em uso" says, what decides whether a meter is
+    /// This is what the mixer's "In use" says, what decides whether a meter is
     /// worth opening, and what keeps an output on the card when the list is
     /// summarised: a sink nothing feeds is silence by construction, and a tap on
     /// it would keep the device awake to measure nothing.

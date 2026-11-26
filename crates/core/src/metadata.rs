@@ -5,12 +5,12 @@
 //! the [`DEVICES`] metadata is `true`, and applies the entry of each device
 //! (see [`entry_key`]) that this module renders. WirePlumber keeps
 //! [`DEVICES`] across its restarts; its writer writes the entries this
-//! module returns, the programs Voz remembers among them (see
+//! module returns, the programs Voice remembers among them (see
 //! [`crate::voice`]).
 //!
 //! In the [`METADATA`] metadata object `processing.lua` tells of the default
 //! sink ([`Listening`]) and publishes the bounds of each kind of output
-//! ([`Caps`]); the window writes its Voz choices per stream there.
+//! ([`Caps`]); the window writes its Voice choices per stream there.
 
 use crate::adjustments::Adjustments;
 use crate::controls::{all_values, correction_values, with_defaults};
@@ -51,7 +51,7 @@ pub const ENTRY_PREFIX: &str = "device.";
 
 /// The [`DEVICES`] entry of what the person said of the output whose
 /// `node.name` follows: `{"headphone": <bool>, "recording": <bool>}`, which
-/// `processing.lua` reads when it picks the output's profile in Automático.
+/// `processing.lua` reads when it picks the output's profile in Automatic.
 pub const ANSWER_PREFIX: &str = "output.";
 
 /// The [`DEVICES`] entry of the outputs the sound plays on at once,
@@ -62,11 +62,11 @@ pub const ANSWER_PREFIX: &str = "output.";
 pub const MULTI_OUTPUT: &str = "multi-output";
 
 /// The graph of a device's entry (see [`device_entry`]) for every profile
-/// but Som original: the configuration's `bigsound.filter-graph` with the
+/// but Original sound: the configuration's `bigsound.filter-graph` with the
 /// impulse responses of the entry's head model at its angle.
 pub const CHAIN_GRAPH: &str = "chain";
 
-/// The graph of an output playing Som original: `processing.lua` gives its
+/// The graph of an output playing Original sound: `processing.lua` gives its
 /// converter no graph, or the one `bigsound.device-caps` names for its
 /// kind of device.
 pub const ORIGINAL_GRAPH: &str = "original";
@@ -74,7 +74,7 @@ pub const ORIGINAL_GRAPH: &str = "original";
 /// The entry `processing.lua` applies to the converter of a device (see
 /// [`entry_key`]) that plays `profile` with `controls` (complete, see
 /// [`crate::controls::with_defaults`]), head model `model` and
-/// `corrections`: for Som original only the graph, [`ORIGINAL_GRAPH`]; for
+/// `corrections`: for Original sound only the graph, [`ORIGINAL_GRAPH`]; for
 /// every other profile [`CHAIN_GRAPH`], the head model and angle whose
 /// impulse responses it loads, and the values of its internal controls,
 /// the corrections' among them. The script holds them within the bounds of
@@ -109,7 +109,7 @@ pub fn device_entry(
 
 /// The [`device_entry`] of a device that plays `profile`, marked for
 /// `processing.lua`: `chosen` when the person chose it, else `automatic`,
-/// the profile, which the script plays only while Automático picks it.
+/// the profile, which the script plays only while Automatic picks it.
 ///
 /// # Panics
 ///
@@ -209,7 +209,7 @@ fn remembered_entries(
     entries
 }
 
-/// The writes that bring the Voz entries of `written`, the subject-0
+/// The writes that bring the Voice entries of `written`, the subject-0
 /// entries of [`DEVICES`], in line with `programs`: one per remembered
 /// program, then the removal of each program not remembered.
 fn voice_writes(
@@ -237,8 +237,8 @@ fn voice_writes(
 /// The writes that bring `written`, the subject-0 entries of [`DEVICES`],
 /// in line with `files`, in this order: `extra`, the writes of keys no file
 /// of BigSound renders itself, the entry of every device they remember and what the person said of each output (see [`entry_writes`]),
-/// the programs Voz remembers (see [`crate::voice`]), then [`ENABLED`],
-/// before which a device in Som original never gets the chain, then, when
+/// the programs Voice remembers (see [`crate::voice`]), then [`ENABLED`],
+/// before which a device in Original sound never gets the chain, then, when
 /// `files` changed (see [`Files::changed`]) or any of these writes is due,
 /// [`REVISION`] one above what `written` holds: the same files rendered
 /// again with other profiles, or into a mirror WirePlumber lost, change
@@ -291,7 +291,7 @@ pub struct Listening {
     /// processing is off.
     #[serde(default)]
     pub graph: String,
-    /// The profile Automático picks for it; absent when no rule names one.
+    /// The profile Automatic picks for it; absent when no rule names one.
     #[serde(default)]
     pub automatic: Option<String>,
     /// The label of a failed plugin its graph would hold, which keeps the
@@ -316,7 +316,7 @@ impl Listening {
     }
 
     /// Whether the sink's converter holds a graph: not while `graph` tells
-    /// Som original's none, processing off, or nothing.
+    /// Original sound's none, processing off, or nothing.
     pub fn holds_graph(&self) -> bool {
         !matches!(self.graph.as_str(), "" | ORIGINAL_GRAPH | "off")
     }
@@ -431,13 +431,13 @@ pub const ECHO_CANCEL: &str = "echo-cancel";
 /// `off`, `headphones`, `fault`, `no-microphone` or `failed`.
 pub const CANCELLER: &str = "canceller";
 
-/// The [`DEVICES`] entry of what the microphone app asks of the Voz filter
+/// The [`DEVICES`] entry of what the microphone app asks of the Voice filter
 /// `processing.lua` loads (see [`crate::voice`]): a JSON object of
 /// `enabled`, the noise `model`, `channels`, `intensity`, the sink's
 /// `description` and the `params` of the filter's graph.
 pub const VOICE_FILTER: &str = "voice-filter";
 
-/// The settings of the Voz filter as [`VOICE_FILTER`] holds them.
+/// The settings of the Voice filter as [`VOICE_FILTER`] holds them.
 #[derive(Debug, Default, Deserialize, PartialEq, Eq, Clone)]
 pub struct VoiceFilter {
     /// `dfn3` or `dpdfnet`.
@@ -458,7 +458,7 @@ impl VoiceFilter {
 }
 
 /// The [`METADATA`] entry where `processing.lua` tells whether it loaded
-/// the Voz filter, and why (see [`Hosted`]): loaded, `chosen` (a program or
+/// the Voice filter, and why (see [`Hosted`]): loaded, `chosen` (a program or
 /// stream plays through it); otherwise `none` (nothing chosen), `off` (the
 /// microphone app's switch is off), `fault` or `failed`.
 pub const CLEANING: &str = "cleaning";
@@ -580,7 +580,7 @@ mod tests {
         assert!(Capturing::told(&mirror(&[])).is_empty());
     }
 
-    /// Som original names no graph and no control to set; every other
+    /// Original sound names no graph and no control to set; every other
     /// profile, Studio Reference's neutral one included, names the chain at
     /// the default angle with every control as the profile sets it: the
     /// script, not the entry, holds a Bluetooth output's limiter.
@@ -810,7 +810,7 @@ mod tests {
         assert!(flat["params"].get("correction_r:16 kind").is_none());
     }
 
-    /// processing.lua plays a profile Automático picks from the section
+    /// processing.lua plays a profile Automatic picks from the section
     /// `bigsound.profiles` of the WirePlumber configuration while no entry
     /// says otherwise: it holds every bundled profile as [`device_entry`]
     /// renders it.

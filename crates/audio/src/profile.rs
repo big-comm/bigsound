@@ -21,7 +21,7 @@ pub struct Profile {
     pub index: i32,
     /// `output:hdmi-stereo-extra1`. For matching, never for showing.
     pub name: String,
-    /// What to call it: "Saída Digital Stereo (HDMI 2)".
+    /// What to call it: "Digital Stereo (HDMI 2) Output".
     pub description: String,
     /// Whether the hardware for it is there.
     pub available: Availability,
@@ -34,7 +34,7 @@ pub struct Profile {
     /// asked for once and lived with afterwards, so the interface has to say what
     /// it costs before it happens, and for the case people actually meet, a
     /// Bluetooth headset, the whole answer is here: the high-fidelity jobs have
-    /// one sink and no source, the headset job has one of each. "Sem microfone"
+    /// one sink and no source, the headset job has one of each. A profile without a microphone
     /// is not a guess about Bluetooth, it is `sources` being zero.
     ///
     /// Read from the profile's `classes`, whose shape `pw-dump` shows; see
@@ -156,7 +156,7 @@ mod tests {
     /// internal card sends it, `pw-dump`'s
     /// `classes = [ 2, [ "Audio/Source", 1, … ], [ "Audio/Sink", 1, … ] ]`.
     ///
-    /// The numbers are the consequence of a job: "sem microfone" is `sources == 0`, and
+    /// The numbers are the consequence of a job: a profile without a microphone is `sources == 0`, and
     /// a reader that skipped `classes` could only guess at it.
     #[test]
     fn profile_counts_outputs_and_inputs() {

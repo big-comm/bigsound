@@ -10,7 +10,7 @@ use std::ffi::OsStr;
 use std::time::Duration;
 
 /// The microphone app's command line, which keeps the microphones' and the
-/// Voz filter's settings.
+/// Voice filter's settings.
 pub const MICROPHONE_CLI: &str = "biglinux-microphone-cli";
 
 /// What a program may print on stdout: `pw-dump` of a busy graph fits.

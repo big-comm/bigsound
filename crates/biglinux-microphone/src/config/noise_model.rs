@@ -51,7 +51,7 @@ impl From<NoiseModel> for u8 {
 }
 
 impl NoiseModel {
-    /// The denoisers, which the microphones and the Voz filter both run.
+    /// The denoisers, which the microphones and the Voice filter both run.
     pub const ALL: [Self; 2] = [Self::Dfn3, Self::Dpdfnet];
 
     /// Whether the plugin is DeepFilterNet3, which has the SNR gate, silence
@@ -148,7 +148,7 @@ mod tests {
     }
 
     /// VoxLock is 14 in the settings and `voxlock` on the command line, and
-    /// no denoiser of [`NoiseModel::ALL`], which the Voz filter chooses from.
+    /// no denoiser of [`NoiseModel::ALL`], which the Voice filter chooses from.
     #[test]
     fn voxlock_round_trips_outside_all() {
         let json = serde_json::to_string(&NoiseModel::Voxlock).unwrap();

@@ -63,7 +63,7 @@ pub struct AppSettings {
     /// Temporary master bypass; individual effect preferences are retained.
     pub mic_bypass: bool,
     pub noise_reduction: NoiseReductionConfig,
-    /// The graph's volume gate, which only the Voz filter's rendering sets
+    /// The graph's volume gate, which only the Voice filter's rendering sets
     /// (see [`crate::pipeline::voice_filter`]): never saved nor read, so the
     /// microphone's stays open.
     #[serde(skip)]
@@ -157,7 +157,7 @@ impl AppSettings {
         let mut settings: Self = serde_json::from_value(value)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         settings.ui.output_filter_notice |= retired_global_filter;
-        // The Voz filter runs the denoisers only.
+        // The Voice filter runs the denoisers only.
         if settings.output_filter.noise_reduction.model == NoiseModel::Voxlock {
             settings.output_filter.noise_reduction.model = NoiseModel::default();
         }
@@ -264,7 +264,7 @@ mod tests {
     }
 
     /// VoxLock is saved as 14 for the microphone and one microphone's own
-    /// chain, and a Voz filter that names it loads as the default denoiser.
+    /// chain, and a Voice filter that names it loads as the default denoiser.
     #[test]
     fn voxlock_saved_for_microphones_only() {
         let dir = tempdir().unwrap();

@@ -35,7 +35,7 @@ pub struct Playing {
     /// The profile it plays, with every control and the head model as it
     /// plays them.
     pub profile: Profile,
-    /// The person chose `profile`; `false` while it plays what Automático
+    /// The person chose `profile`; `false` while it plays what Automatic
     /// picks.
     pub chosen: bool,
 }
@@ -115,7 +115,7 @@ fn remember(
 }
 
 /// Refuse a change of the controls, head model or a preset of them while
-/// `now` plays Som original, which has nothing to adjust.
+/// `now` plays Original sound, which has nothing to adjust.
 fn check_tunable(now: &Playing, what: &str) -> Result<(), Error> {
     if now.profile.name == ORIGINAL {
         return Err(Error::Refused(format!(
@@ -131,7 +131,7 @@ pub fn set_enabled(files: &mut Files, enabled: bool) {
     files.enabled = enabled;
 }
 
-/// Remember `program` for Voz, or forget it: every stream of the program
+/// Remember `program` for Voice, or forget it: every stream of the program
 /// plays through the filter, now and after a login (see [`crate::voice`]).
 ///
 /// # Errors
@@ -167,7 +167,7 @@ pub fn remember_voice_program(
 ///
 /// # Errors
 ///
-/// [`Error::Refused`] in Som original, and for an unknown control or a
+/// [`Error::Refused`] in Original sound, and for an unknown control or a
 /// value outside its range.
 pub fn tuned(now: &Playing, name: &str, value: f64) -> Result<Profile, Error> {
     check_tunable(now, "nothing to adjust")?;
@@ -232,7 +232,7 @@ pub fn head_model(id: &str) -> Result<HeadModel, Error> {
 ///
 /// # Errors
 ///
-/// Those of [`in_use`], and [`Error::Refused`] in Som original.
+/// Those of [`in_use`], and [`Error::Refused`] in Original sound.
 pub fn set_head_model(
     files: &mut Files,
     profiles: &Profiles,
@@ -267,7 +267,7 @@ pub fn apply_profile(
     remember(files, profiles, &now.key, &played, true)
 }
 
-/// The device in use plays what Automático picks, without the controls
+/// The device in use plays what Automatic picks, without the controls
 /// changed on it.
 ///
 /// # Errors
@@ -303,7 +303,7 @@ pub fn use_automatic(
 ///
 /// Those of [`in_use`] without `device`, and of `change`;
 /// [`Error::Refused`] for a device that is neither in use nor remembered,
-/// and for a correction left playing on a device in Som original, which
+/// and for a correction left playing on a device in Original sound, which
 /// plays none.
 pub fn correct(
     files: &mut Files,
@@ -349,14 +349,14 @@ pub fn correct(
 }
 
 /// The key of the device in use and the entry it plays while the hearing
-/// test plays its tones: every module neutral, as in Som original, at the
+/// test plays its tones: every module neutral, as in Original sound, at the
 /// angle and with the head model `model` it plays, so its graph stays
 /// loaded; its headphone correction as it plays and no hearing correction,
 /// so each tone reaches one ear as the headphones play it.
 ///
 /// # Errors
 ///
-/// Those of [`in_use`]; [`Error::Refused`] in Som original, which plays no
+/// Those of [`in_use`]; [`Error::Refused`] in Original sound, which plays no
 /// correction.
 pub fn hearing_test_entry(
     files: &Files,
@@ -506,7 +506,7 @@ fn save_preset(files: &mut Files, profile: &Profile, path: &Path) -> Result<(), 
 
 /// The controls and head model the device in use plays, as a preset named
 /// `name` whose base is the target of the profile in use, else of
-/// Automático's pick.
+/// Automatic's pick.
 fn snapshot(
     now: &Playing,
     profiles: &Profiles,
@@ -541,7 +541,7 @@ fn snapshot(
 /// # Errors
 ///
 /// [`Error::Refused`] for a name a preset cannot take, a bundled profile's
-/// name and in Som original; those of [`in_use`]; the limit of presets
+/// name and in Original sound; those of [`in_use`]; the limit of presets
 /// kept; and writing the file.
 pub fn save_profile(
     files: &mut Files,
@@ -676,7 +676,7 @@ pub fn export_profile(profiles: &Profiles, name: &str) -> Result<String, Error> 
 ///
 /// # Errors
 ///
-/// [`Error::Refused`] for a name a preset cannot take and in Som original;
+/// [`Error::Refused`] for a name a preset cannot take and in Original sound;
 /// those of [`in_use`]; reading the SOFA file.
 pub fn export_current(
     files: &Files,
@@ -788,7 +788,7 @@ mod tests {
         // A device neither in use nor remembered has nothing to correct.
         let other = import(&mut files, Some("bluez_output.AA"), Some(headphone()));
         assert!(matches!(other, Err(Error::Refused(_))));
-        // Som original plays no correction.
+        // Original sound plays no correction.
         apply_profile(&mut files, &profiles, Some(&runtime), ORIGINAL).unwrap();
         let original = import(&mut files, None, Some(headphone()));
         assert!(matches!(original, Err(Error::Refused(_))));

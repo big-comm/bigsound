@@ -1,8 +1,8 @@
-//! "Gravar sua voz": the dialog in which the microphone app's
+//! "Record your voice": the dialog in which the microphone app's
 //! `voice-print record` learns the person's voice from one microphone,
 //! with its level, the seconds of voice it holds out of those it wants,
-//! and Cancelar; then Usar or Gravar de novo, or why it failed with Tentar
-//! de novo. The command runs with its input held open: Cancelar, closing
+//! and Cancel; then Use or Record again, or why it failed with Try
+//! again. The command runs with its input held open: Cancel, closing
 //! the dialog or the window going closes that input and sends SIGTERM, on
 //! which it stops and keeps the voice there was; the task that reads it
 //! waits for it to exit.
@@ -157,7 +157,7 @@ fn pill(label: &str, classes: &[&str]) -> gtk::Button {
 }
 
 /// While it records: what to do, the text to read, the level, the voice
-/// held, what it hears and Cancelar.
+/// held, what it hears and Cancel.
 fn listening_page() -> (gtk::Box, Meter, gtk::ProgressBar, gtk::Label, gtk::Button) {
     let body = page();
     body.append(&centered(
@@ -187,7 +187,7 @@ fn listening_page() -> (gtk::Box, Meter, gtk::ProgressBar, gtk::Label, gtk::Butt
     (body, meter, progress, hearing, cancel)
 }
 
-/// Once the voice is saved: Usar and Gravar de novo.
+/// Once the voice is saved: Use and Record again.
 fn saved_page() -> (gtk::Box, gtk::Button, gtk::Button) {
     let body = page();
     body.append(&calibration::big_icon("object-select-symbolic", "success"));
@@ -213,8 +213,8 @@ fn saved_page() -> (gtk::Box, gtk::Button, gtk::Button) {
     (body, use_it, again)
 }
 
-/// After a recording that failed: why, the command's words, Tentar de
-/// novo.
+/// After a recording that failed: why, the command's words, Try
+/// again.
 fn failed_page() -> (gtk::Box, gtk::Label, gtk::Label, gtk::Button) {
     let body = page();
     body.append(&calibration::big_icon("dialog-warning-symbolic", "warning"));
@@ -230,8 +230,8 @@ fn failed_page() -> (gtk::Box, gtk::Label, gtk::Label, gtk::Button) {
     (body, cause, detail, again)
 }
 
-/// Open "Gravar sua voz" over `parent` and record `microphone`, its node
-/// and `node.name`. `saved` runs once a voice is saved; Usar runs `use_it`.
+/// Open "Record your voice" over `parent` and record `microphone`, its node
+/// and `node.name`. `saved` runs once a voice is saved; Use runs `use_it`.
 pub(crate) fn open(
     parent: &impl IsA<gtk::Widget>,
     microphone: (GlobalId, String),
@@ -304,7 +304,7 @@ async fn follow(recording: Weak<Recording>, process: gio::Subprocess) -> Ended {
 }
 
 impl Recording {
-    /// What Cancelar, Usar, Gravar de novo `again` and Tentar de novo do.
+    /// What Cancel, Use, Record again `again` and Try again do.
     fn connect(self: &Rc<Self>, again: &gtk::Button, use_it: Rc<dyn Fn()>) {
         for button in [again, &self.try_again] {
             let weak = Rc::downgrade(self);
@@ -452,7 +452,7 @@ mod tests {
     use super::*;
 
     /// Oracle: the steps `voice-print record` prints, as its reference in
-    /// docs/usuario/linha-de-comando.md lists them; anything else is no
+    /// docs/user/en/command-line.md lists them; anything else is no
     /// step.
     #[test]
     fn steps_parsed() {

@@ -1,5 +1,5 @@
-//! Otimizado para: Automático shows what it applies; Escolher, a tile per
-//! target, Som original among them, and the tiles of the saved presets.
+//! Optimized for: Automatic shows what it applies; Choose, a tile per
+//! target, Original sound among them, and the tiles of the saved presets.
 use crate::targets::TARGETS;
 use crate::{icon_tile, tr};
 use gtk::gio;
@@ -11,9 +11,9 @@ use libadwaita::prelude::*;
 pub(super) struct Tile {
     pub(super) profile: String,
     pub(super) child: gtk::FlowBoxChild,
-    /// "Automatic choice", on the tile Automático picks.
+    /// "Automatic choice", on the tile Automatic picks.
     pub(super) caption: gtk::Label,
-    /// What the tile does, which for Som original depends on the device.
+    /// What the tile does, which for Original sound depends on the device.
     pub(super) subtitle: gtk::Label,
 }
 
@@ -132,12 +132,12 @@ pub(super) fn tile_box() -> gtk::FlowBox {
         .build()
 }
 
-/// The group of Otimizado para and its parts.
+/// The group of Optimized for and its parts.
 pub(super) struct Targets {
     pub(super) group: adw::PreferencesGroup,
-    /// Automático or Escolher.
+    /// Automatic or Choose.
     pub(super) mode: adw::ToggleGroup,
-    /// Automático's row, or Escolher's tiles.
+    /// Automatic's row, or Choose's tiles.
     pub(super) stack: gtk::Stack,
     pub(super) auto_row: adw::ActionRow,
     pub(super) auto_icon: gtk::Image,
@@ -148,7 +148,7 @@ pub(super) struct Targets {
     pub(super) presets_box: gtk::FlowBox,
 }
 
-/// Automático or Escolher, remembered for each device.
+/// Automatic or Choose, remembered for each device.
 fn mode_toggles() -> adw::ToggleGroup {
     let mode = adw::ToggleGroup::builder()
         .css_classes(["small"])
@@ -231,7 +231,7 @@ impl Targets {
         targets
     }
 
-    /// Automático's row and Escolher's tiles in the stack, under the mode.
+    /// Automatic's row and Choose's tiles in the stack, under the mode.
     fn assemble(&self) {
         let auto_list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)

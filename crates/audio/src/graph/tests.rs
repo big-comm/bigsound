@@ -439,7 +439,7 @@ mod outputs {
     }
 
     /// An empty jack is not a place the sound can come out of, and a row
-    /// saying "Disponível" over one would be the desktop inventing hardware.
+    /// saying "Available" over one would be the desktop inventing hardware.
     #[test]
     fn empty_jack_is_hidden() {
         let graph = internal(Availability::No);

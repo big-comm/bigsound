@@ -1,10 +1,10 @@
-//! Falar's card that cleans the voice, one switch each: "Tirar ruído de
-//! fundo" with Leve or Alta qualidade, the "?" that tells them apart in
-//! plain words first, and the filter's intensity; "Só a minha voz" with
-//! Gravar de novo and Excluir minha voz while it plays; "Remover eco" with
+//! Speak's card that cleans the voice, one switch each: "Remove background
+//! noise" with Light or High quality, the "?" that tells them apart in
+//! plain words first, and the filter's intensity; "Only my voice" with
+//! Record again and Delete my voice while it plays; "Remove echo" with
 //! what echo removal does now.
 //!
-//! Só a minha voz is the noise filter playing VoxLock, so the two filter
+//! Only my voice is the noise filter playing VoxLock, so the two filter
 //! switches are never on together: turning one on plays its model in the
 //! other's place.
 use super::voice_print::{self, Choice, Standing};
@@ -31,17 +31,17 @@ pub(super) struct Cleaning {
     pub(super) root: gtk::Box,
     noise: gtk::Switch,
     noise_note: gtk::Label,
-    /// Leve or Alta qualidade; while Só a minha voz plays it keeps the one
+    /// Light or High quality; while Only my voice plays it keeps the one
     /// the noise filter goes back to.
     quality: adw::ToggleGroup,
     voice: gtk::Switch,
-    /// Why Só a minha voz cannot be chosen, while it cannot.
+    /// Why Only my voice cannot be chosen, while it cannot.
     voice_off: gtk::Box,
     voice_off_text: gtk::Label,
-    /// Gravar de novo and Excluir minha voz, while Só a minha voz plays.
+    /// Record again and Delete my voice, while Only my voice plays.
     voice_on: gtk::Box,
-    /// While the microphone plays Leve in place of Só a minha voz: why,
-    /// with Gravar sua voz when a voice is what it lacks.
+    /// While the microphone plays Light in place of Only my voice: why,
+    /// with Record your voice when a voice is what it lacks.
     fallback: gtk::Box,
     fallback_text: gtk::Label,
     record: gtk::Button,
@@ -51,7 +51,7 @@ pub(super) struct Cleaning {
     /// Said while the microphone in use has filters of its own.
     scope: gtk::Label,
     writer: Rc<Writer>,
-    /// Whether Só a minha voz can be chosen here, once asked.
+    /// Whether Only my voice can be chosen here, once asked.
     standing: RefCell<Option<Standing>>,
     asking: Cell<bool>,
     /// The microphone in use: its node and `node.name`.
@@ -119,7 +119,7 @@ fn intensity(writer: &Weak<Writer>) -> (gtk::Box, Rc<Slider>) {
     (titled_slider(&tr("Intensity"), &slider), slider)
 }
 
-/// The line that says why Só a minha voz cannot be chosen, hidden.
+/// The line that says why Only my voice cannot be chosen, hidden.
 fn voice_off() -> (gtk::Box, gtk::Label) {
     let line = gtk::Box::builder()
         .spacing(8)
@@ -139,8 +139,8 @@ fn voice_off() -> (gtk::Box, gtk::Label) {
     (line, said)
 }
 
-/// Why the microphone plays Leve in place of Só a minha voz, with Gravar a
-/// sua voz, hidden.
+/// Why the microphone plays Light in place of Only my voice, with "Record your
+/// voice", hidden.
 fn fallback() -> (gtk::Box, gtk::Label, gtk::Button) {
     let (line, said) = advice();
     line.add_css_class("caution");
@@ -154,7 +154,7 @@ fn fallback() -> (gtk::Box, gtk::Label, gtk::Button) {
     (line, said, record)
 }
 
-/// Why a microphone on Só a minha voz plays Leve, as the engine's
+/// Why a microphone on Only my voice plays Light, as the engine's
 /// `fallback` word names it.
 fn fallback_note(word: &str) -> String {
     match word {
@@ -187,7 +187,7 @@ fn tile(icon: &str) -> gtk::Image {
         .build()
 }
 
-/// Só a minha voz's line: its tile, its title with the experimental tag
+/// Only my voice's line: its tile, its title with the experimental tag
 /// over what it does, and its switch.
 fn voice_line() -> (gtk::Box, gtk::Switch) {
     let feature = tr("Only my voice");
@@ -215,7 +215,7 @@ fn voice_line() -> (gtk::Box, gtk::Switch) {
     (line, switch)
 }
 
-/// Gravar de novo and Excluir minha voz, hidden.
+/// Record again and Delete my voice, hidden.
 fn voice_on() -> (gtk::Box, gtk::Button, gtk::Button) {
     let button = |label: &str, icon: &str, name: &str, classes: &[&str]| {
         // Not an AdwButtonContent: it names the button after its label over
@@ -326,7 +326,7 @@ impl Cleaning {
         cleaning
     }
 
-    /// What Gravar de novo `again`, Gravar sua voz and Excluir minha voz
+    /// What Record again `again`, Record your voice and Delete my voice
     /// `delete` do.
     fn connect_voice(self: &Rc<Self>, again: &gtk::Button, delete: &gtk::Button) {
         let weak = Rc::downgrade(self);
@@ -361,7 +361,7 @@ impl Cleaning {
             let chain = writer.chain.borrow().clone();
             if let (Some(chain), false) = (chain, writer.updating.get()) {
                 let on = switch.is_active();
-                // On in Só a minha voz's place: back to Leve or Alta qualidade.
+                // On in Only my voice's place: back to Light or High quality.
                 let model = (on && chain.view.model == VOXLOCK).then(|| cleaning.quality_model());
                 chain.write_noise(&writer.client, switch, on, model.as_deref());
                 cleaning.offer_noise_controls(on);
@@ -406,10 +406,10 @@ impl Cleaning {
         });
     }
 
-    /// The person turned Só a minha voz on or off with `switch`. On, it
+    /// The person turned Only my voice on or off with `switch`. On, it
     /// plays only with a voice recorded; otherwise the switch goes back
     /// off while the voice is recorded or the reason it cannot is said.
-    /// Off, the noise filter stops and keeps Leve or Alta qualidade.
+    /// Off, the noise filter stops and keeps Light or High quality.
     fn voice_switched(self: &Rc<Self>, switch: &gtk::Switch) {
         let Some(chain) = self.writer.chain.borrow().clone() else {
             return;
@@ -442,14 +442,14 @@ impl Cleaning {
         }
     }
 
-    /// Leve or Alta qualidade, as the choice shows it.
+    /// Light or High quality, as the choice shows it.
     fn quality_model(&self) -> String {
         self.quality
             .active_name()
             .map_or_else(|| crate::programs::LIGHT.to_owned(), String::from)
     }
 
-    /// Só a minha voz for the microphone in use and the chain it plays now;
+    /// Only my voice for the microphone in use and the chain it plays now;
     /// `None` while either is unknown.
     fn choice(self: &Rc<Self>) -> Option<Choice> {
         let microphone = self.microphone.borrow().clone()?;
@@ -474,7 +474,7 @@ impl Cleaning {
         })
     }
 
-    /// Ask whether Só a minha voz can be chosen here, unless that is being
+    /// Ask whether Only my voice can be chosen here, unless that is being
     /// asked already.
     pub(super) fn check(self: &Rc<Self>) {
         if self.asking.replace(true) {
@@ -491,7 +491,7 @@ impl Cleaning {
         });
     }
 
-    /// Só a minha voz offered while this computer can use it, else
+    /// Only my voice offered while this computer can use it, else
     /// unavailable with the reason; unavailable while unknown, and without
     /// a chain to play it on. Playing, it stays usable to be turned off.
     fn show_standing(&self) {
@@ -516,7 +516,7 @@ impl Cleaning {
     }
 
     /// Show the noise filter of `chain`, the one the microphone in use,
-    /// called `device`, plays, why it plays Leve in its place when the
+    /// called `device`, plays, why it plays Light in its place when the
     /// engine's `fallback` says, and echo removal as `state` tells; the
     /// intensity moves when the settings are `fresh`.
     pub(super) fn show(

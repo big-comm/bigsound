@@ -1,6 +1,6 @@
 //! The microphones of Bluetooth headphones playing music, which keep their
-//! microphone off so the music plays better: a row each in Microfones'
-//! Gravar de, under the inputs, with the button that turns it on. Turning
+//! microphone off so the music plays better: a row each in Microphones'
+//! Record from, under the inputs, with the button that turns it on. Turning
 //! it on puts the headphones in their conversation profile.
 use super::device::send;
 use super::silent::{Cause, cause_text, silent_cards};

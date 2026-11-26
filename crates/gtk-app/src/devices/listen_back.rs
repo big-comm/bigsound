@@ -1,5 +1,5 @@
-//! Ouvir o microfone, in a microphone's ⌄ on Microfones, and "Ouvir como
-//! estou soando" on Início and Falar: while it is on, the microphone app's `listen-back`
+//! Listen to the microphone, in a microphone's ⌄ on Microphones, and "Listen como
+//! estou soando" on Home and Speak: while it is on, the microphone app's `listen-back`
 //! plays the microphone through the output in use two seconds late. Turning it off, the microphone going (its strip
 //! goes with it) and the window closing close the command's input, on
 //! which it stops; the window's exit closes that input too, a crash
@@ -20,8 +20,8 @@ fn warning() -> String {
     )
 }
 
-/// What turns it on and off: Microfones' switch in its row, or the
-/// button of Início and Falar, which says why it stopped on a line of its
+/// What turns it on and off: Microphones' switch in its row, or the
+/// button of Home and Speak, which says why it stopped on a line of its
 /// own.
 enum Control {
     Switch(gtk::Switch),
@@ -29,7 +29,7 @@ enum Control {
 }
 
 pub(crate) struct ListenBack {
-    /// Microfones' row; the button's owner places the button instead.
+    /// Microphones' row; the button's owner places the button instead.
     pub(super) row: adw::ActionRow,
     control: Control,
     /// The microphone's `node.name`.
@@ -55,13 +55,13 @@ impl ListenBack {
         listen
     }
 
-    /// "Ouvir minha voz", "Parar de ouvir" while on, with the line
+    /// "Hear my voice", "Stop listening" while on, with the line
     /// that says why it stopped.
     pub(crate) fn button() -> Rc<Self> {
         Self::button_saying(tr("Hear my voice"))
     }
 
-    /// The same button as "Ouvir", for a row that says the rest.
+    /// The same button as "Listen", for a row that says the rest.
     pub(crate) fn short_button() -> Rc<Self> {
         Self::button_saying(tr("Listen"))
     }

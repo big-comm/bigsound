@@ -1,4 +1,4 @@
-//! Configurações avançadas and its Equalizador page: every control of the chain
+//! Advanced settings and its Equalizer page: every control of the chain
 //! a person tunes, in the order the sound passes through them.
 use crate::angle::Angle;
 use crate::client::{Client, Command, send};
@@ -159,7 +159,7 @@ fn detail_row(controls: &Controls, param: &str) -> adw::PreferencesRow {
 }
 
 /// The page's head: which device the settings apply to, which the label it
-/// returns says, Save as preset, and the note of Som original, which it
+/// returns says, Save as preset, and the note of Original sound, which it
 /// returns too.
 fn intro_group(
     presets: &Rc<Presets>,
@@ -195,7 +195,7 @@ fn intro_group(
     (top, intro, save, original)
 }
 
-/// The way to the Equalizador page, with the label that says what the
+/// The way to the Equalizer page, with the label that says what the
 /// equalizer plays.
 fn equalizer_group() -> (adw::PreferencesGroup, gtk::Label) {
     let equalizer = gtk::Label::builder()
@@ -224,7 +224,7 @@ fn equalizer_group() -> (adw::PreferencesGroup, gtk::Label) {
     (group, equalizer)
 }
 
-/// Quantidade: how much of the HRTF plays against the direct sound, its
+/// Amount: how much of the HRTF plays against the direct sound, its
 /// row and its slider.
 fn amount_row(controls: &Controls) -> (adw::PreferencesRow, gtk::Scale) {
     let spec = Spec::new(
@@ -247,8 +247,8 @@ fn amount_row(controls: &Controls) -> (adw::PreferencesRow, gtk::Scale) {
     (value_row(&slider), slider.scale.clone())
 }
 
-/// Profundidade: the head model, Quantidade, then Abertura and Altura, the
-/// angle of the virtual speakers; with the row and slider of Quantidade.
+/// Depth: the head model, Amount, then Speaker angle and Speaker height, the
+/// angle of the virtual speakers; with the row and slider of Amount.
 fn head_and_angles(
     controls: &Controls,
     client: &Weak<Client>,
@@ -294,7 +294,7 @@ fn head_and_angles(
     (depth, head_models, amount, angles)
 }
 
-/// Volume e proteção: the input gain, the clipping protection's switch, and
+/// Volume and protection: the input gain, the clipping protection's switch, and
 /// the ceiling and the release, which apply with it on: each row and its
 /// slider.
 fn protection_group(
@@ -329,7 +329,7 @@ pub struct Advanced {
     pub limiter: gtk::Switch,
     intro: gtk::Label,
     save: gtk::Button,
-    /// Why the settings are unavailable while the device plays Som original.
+    /// Why the settings are unavailable while the device plays Original sound.
     original_note: gtk::Box,
     /// The groups of settings under the head, unavailable then.
     groups: Vec<adw::PreferencesGroup>,
@@ -340,9 +340,9 @@ pub struct Advanced {
     protection: adw::PreferencesGroup,
     depth: adw::PreferencesGroup,
     head_models: Rc<HeadModels>,
-    /// Quantidade's row and slider.
+    /// Amount's row and slider.
     amount: (adw::PreferencesRow, gtk::Scale),
-    /// Abertura and Altura.
+    /// Speaker angle and Speaker height.
     angles: [Rc<Angle>; 2],
 }
 
@@ -421,7 +421,7 @@ impl Advanced {
     /// Show `state`, whose optimization sets `reference`; called with the
     /// shared `updating` flag set.
     pub fn sync(&self, state: &State, reference: Option<&HashMap<String, f64>>) {
-        // BigSound refuses every write while the device plays Som original.
+        // BigSound refuses every write while the device plays Original sound.
         let original = state.profile == targets::ORIGINAL;
         self.original_note.set_visible(original);
         self.save.set_sensitive(!original);
@@ -448,7 +448,7 @@ impl Advanced {
                 .as_deref(),
         );
         self.head_models.sync(state);
-        // The angle places the speakers of a voicing: Natural or Intensa.
+        // The angle places the speakers of a voicing: Natural or Intense.
         let voiced = state
             .parameters
             .get("bighrtf:mode")
@@ -497,7 +497,7 @@ pub struct Equalizer {
     flat: gtk::Button,
     restore: gtk::Button,
     sliders: Vec<Rc<Slider>>,
-    /// Why the bands are unavailable while the device plays Som original.
+    /// Why the bands are unavailable while the device plays Original sound.
     original_note: adw::PreferencesGroup,
     /// The bands, the curve and the buttons, unavailable then.
     bands: adw::PreferencesGroup,
@@ -837,7 +837,7 @@ mod tests {
     use super::*;
 
     /// Every bundled profile's values sit on the detailed sliders, and the
-    /// bundled profiles are the targets' but Som original, which BigSound
+    /// bundled profiles are the targets' but Original sound, which BigSound
     /// plays without a graph, and Studio Reference, a profile of the
     /// command line and a base of presets without a tile.
     #[test]

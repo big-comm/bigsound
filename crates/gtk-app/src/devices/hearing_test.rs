@@ -1,4 +1,4 @@
-//! "Ajustar à minha audição", in the ⌄ of the output in use on Saídas de som: with
+//! "Adjust to my hearing", in the ⌄ of the output in use on Sound outputs: with
 //! headphones, a tone at each of six frequencies in one ear, then the
 //! other, which the person raises from quiet until they just hear it.
 //! BigSound then evens out what each ear hears (see

@@ -2,7 +2,7 @@
 //! sound, one line each, `ok` or `problem`, under two lines naming the
 //! versions and the system, so the output is a support report as it is.
 //! With `--json`, one object whose checks carry stable ids and values
-//! (see `report`); `docs/usuario/linha-de-comando.md` lists the ids.
+//! (see `report`); `docs/user/en/command-line.md` lists the ids.
 
 mod devices;
 mod measurement;

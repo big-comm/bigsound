@@ -177,12 +177,12 @@ pub fn resolve_internal(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, internals, _)| *internals)
 }
 
-/// Public alias over the crossfeed and the HRTF mode: 0 off, 1 Suave
-/// (crossfeed), 2 Natural, 3 Intensa (HRTF modes 1 and 2). Profiles hold
+/// Public alias over the crossfeed and the HRTF mode: 0 off, 1 Soft
+/// (crossfeed), 2 Natural, 3 Intense (HRTF modes 1 and 2). Profiles hold
 /// the controls it sets, never the alias.
 pub const DEPTH: &str = "depth";
 
-/// Suave's crossfeed amount, cutoff and delay.
+/// Soft's crossfeed amount, cutoff and delay.
 pub(crate) const SUAVE: [(&str, f64); 3] = [
     ("bigcross:amount", 0.4),
     ("bigcross:cutoff_hz", 720.0),
@@ -191,7 +191,7 @@ pub(crate) const SUAVE: [(&str, f64); 3] = [
 
 /// The controls that set the depth to `value` over `controls`, or `None`
 /// outside 0..=3. The value rounds to a whole depth, as the HRTF mode does.
-/// Natural and Intensa are presets of the HRTF stage: their voicing with
+/// Natural and Intense are presets of the HRTF stage: their voicing with
 /// the speakers at [`hrtf::NATURAL_AZIMUTH`] or [`hrtf::INTENSE_AZIMUTH`],
 /// the elevation kept, and the default amount when the amount was 0.
 pub fn depth_controls(value: f64, controls: &HashMap<String, f64>) -> Option<HashMap<String, f64>> {
@@ -221,7 +221,7 @@ pub fn depth_controls(value: f64, controls: &HashMap<String, f64>) -> Option<Has
     Some(set)
 }
 
-/// The depth `controls` play: an HRTF mode, else Suave while the crossfeed
+/// The depth `controls` play: an HRTF mode, else Soft while the crossfeed
 /// runs.
 pub fn depth(controls: &HashMap<String, f64>) -> f64 {
     match controls[HRTF_MODE] {
@@ -340,8 +340,8 @@ mod tests {
     )]
     use super::*;
 
-    /// The depth alias, from the specification: Desligado and Suave set
-    /// the crossfeed and turn the HRTF stage off; Natural and Intensa set
+    /// The depth alias, from the specification: Off and Soft set
+    /// the crossfeed and turn the HRTF stage off; Natural and Intense set
     /// their voicing at 30° and 47°, keep the elevation, and bring the
     /// amount to its default only from 0.
     #[test]
@@ -486,7 +486,7 @@ mod tests {
         graph
     }
 
-    /// The limiter graph of Som original on Bluetooth holds what BigLoud
+    /// The limiter graph of Original sound on Bluetooth holds what BigLoud
     /// holds on a Bluetooth output with the compressor off: the limiter
     /// within the bounds of `bigsound.device-caps` for `bluez5`, the rest at
     /// the defaults. The bounds keep the ceiling at most at -1.5 dBTP,

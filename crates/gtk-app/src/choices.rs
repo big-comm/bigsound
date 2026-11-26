@@ -125,7 +125,7 @@ pub fn dropdown(model: &gtk::StringList, choices: &Rc<RefCell<Vec<Choice>>>) -> 
     dropdown
 }
 
-/// Name a dropdown "Modo de Áudio interno: Estéreo analógico duplex": what
+/// Name a dropdown "Built-in Audio mode: Analog Stereo Duplex": what
 /// it chooses, then the choice it shows. GTK names its button after the
 /// choice alone, by a relation that outranks a label, so that goes first.
 pub fn name_dropdown(dropdown: &gtk::DropDown, what: &str) {

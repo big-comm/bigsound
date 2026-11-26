@@ -1,5 +1,5 @@
-//! "O som picota ou demora a começar": the measurement under that symptom.
-//! "Medir 5 segundos" watches the graph's timings for five seconds, then
+//! "The sound stutters or takes a moment to start": the measurement under that symptom.
+//! "Measure 5 seconds" watches the graph's timings for five seconds, then
 //! says in one sentence what was late and, where a rule for the output in
 //! use may help, offers the two corrections to try. Closing the dialog
 //! stops a watch still running.

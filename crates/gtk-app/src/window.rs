@@ -46,13 +46,13 @@ const PROGRAMS_PAGE: u32 = 3;
 const CARDS_PAGE: u32 = 4;
 const HOME_ICON: &str = "go-home-symbolic";
 const LISTEN_ICON: &str = "audio-speakers-symbolic";
-/// Ouvir's subpages, by their navigation tags, from the page itself.
+/// Listen's subpages, by their navigation tags, from the page itself.
 const LISTEN: &[&str] = &["listen"];
 const KIND: &[&str] = &["listen", "kind"];
 const ADVANCED: &[&str] = &["listen", "taste", "advanced"];
 const EQUALIZER: &[&str] = &["listen", "taste", "advanced", "equalizer"];
 const OUTPUTS: &[&str] = &["listen", "taste", "outputs"];
-/// Falar's subpages, by their navigation tags, from the page itself.
+/// Speak's subpages, by their navigation tags, from the page itself.
 const SPEAK: &[&str] = &["speak"];
 const MICROPHONES: &[&str] = &["speak", "speak-more", "microphones"];
 /// The icon of a sidebar item whose page shows a fault.
@@ -113,7 +113,7 @@ fn navigation(pages: Vec<(&str, String, adw::ToolbarView)>) -> adw::NavigationVi
     navigation
 }
 
-/// The navigations of Ouvir and Falar.
+/// The navigations of Listen and Speak.
 #[derive(Clone)]
 struct Navigations {
     listen: adw::NavigationView,
@@ -139,10 +139,10 @@ struct Pages {
     advanced: Rc<Advanced>,
     equalizer: Rc<Equalizer>,
     audio: Rc<Audio>,
-    /// Ouvir's first card.
+    /// Listen's first card.
     hero: Rc<Hero>,
     outputs: Rc<Devices>,
-    /// Microfones, under Falar.
+    /// Microphones, under Speak.
     inputs: Rc<Devices>,
     speak: Rc<Speak>,
     programs: Rc<Programs>,
@@ -152,7 +152,7 @@ struct Pages {
 }
 
 impl Pages {
-    /// The pages, over `audio` and the state's `client`, Voz over `voice`;
+    /// The pages, over `audio` and the state's `client`, Voice over `voice`;
     /// `shown` is the state shown last, which the dialogs read.
     fn new(
         (audio, client, voice): (Rc<Audio>, &Weak<Client>, &Weak<VoiceLink>),
@@ -188,8 +188,8 @@ impl Pages {
         }
     }
 
-    /// Ouvir: its first card, the questions about the device in use,
-    /// Melhorar o som and Som envolvente, and the way to Ajustar ao meu
+    /// Listen: its first card, the questions about the device in use,
+    /// Improve the sound and Enveloping sound, and the way to Adjust to my
     /// gosto.
     fn listen_page(&self) -> gtk::ScrolledWindow {
         crate::home::scrolled_column(
@@ -203,7 +203,7 @@ impl Pages {
         )
     }
 
-    /// Ouvir and its subpages, and Falar and its.
+    /// Listen and its subpages, and Speak and its.
     fn navigations(&self) -> Navigations {
         let banner = Some(&self.processing.banner);
         let listen = navigation(vec![
@@ -258,8 +258,8 @@ impl Pages {
         Navigations { listen, speak }
     }
 
-    /// Dispositivos, whose link to a screen's formats opens the card's
-    /// output in Saídas de som.
+    /// Devices, whose link to a screen's formats opens the card's
+    /// output in Sound outputs.
     fn cards(&self, sidebar: &adw::Sidebar, navigation: &adw::NavigationView) -> Rc<Cards> {
         let (sidebar, navigation, outputs, audio) = (
             sidebar.downgrade(),
@@ -289,7 +289,7 @@ impl Pages {
     fn content(&self, navigations: &Navigations, cards: &Cards) -> gtk::Stack {
         let content = gtk::Stack::new();
         let stack_name = |page: u32| Some(PAGES[page as usize].0);
-        // Its own state sentence heads Início, in place of a title.
+        // Its own state sentence heads Home, in place of a title.
         content.add_named(
             &content_view(&self.home.page, None, false),
             stack_name(HOME_PAGE),
@@ -350,8 +350,8 @@ impl Pages {
         })
     }
 
-    /// The sound arriving at a node, and the spectrum of Ouvir's output or
-    /// of Falar's microphone, reach the page in view.
+    /// The sound arriving at a node, and the spectrum of Listen's output or
+    /// of Speak's microphone, reach the page in view.
     fn follow_levels(&self, sidebar: &adw::Sidebar) {
         let (hero, outputs, inputs, programs, home, speak, sidebar) = (
             self.hero.clone(),
@@ -454,8 +454,8 @@ impl Pages {
     }
 
     /// Below 840 px the tools of the strips keep their icons and lose their
-    /// words, the names take the room, the cards of Início and Ouvir stack,
-    /// and those of Dispositivos take one column.
+    /// words, the names take the room, the cards of Home and Listen stack,
+    /// and those of Devices take one column.
     fn narrow_breakpoint(&self, window: &adw::ApplicationWindow, cards: &Rc<Cards>) {
         let breakpoint = adw::Breakpoint::new(
             adw::BreakpointCondition::parse("max-width: 839px")
@@ -503,7 +503,7 @@ fn minimized(window: &adw::ApplicationWindow) -> bool {
 }
 
 /// The window itself; a close waits for the writes accepted, then the
-/// application stays until Voz's choices per stream are removed.
+/// application stays until Voice's choices per stream are removed.
 fn new_window(
     app: &adw::Application,
     client: &Weak<Client>,
@@ -537,8 +537,8 @@ fn new_window(
 
 /// The sidebar's items, in the order of [`PAGES`]. A sidebar item takes an
 /// icon by name only. A fault shows in place of the icon: a suffix would
-/// take the room of the title. Início has a section of its own above the
-/// pages of the sound, and Dispositivos one under them.
+/// take the room of the title. Home has a section of its own above the
+/// pages of the sound, and Devices one under them.
 fn sidebar_items(sidebar: &adw::Sidebar) -> [adw::SidebarItem; 5] {
     let sections = [(); 3].map(|()| adw::SidebarSection::new());
     let items = PAGES.map(|(name, title, icon)| {
@@ -561,7 +561,7 @@ fn sidebar_items(sidebar: &adw::Sidebar) -> [adw::SidebarItem; 5] {
     items
 }
 
-/// Ouvir's sidebar item: the output in use and its volume, or how many
+/// Listen's sidebar item: the output in use and its volume, or how many
 /// places the sound plays on, and an error icon while something keeps
 /// processing from running, which its banner explains.
 fn show_listen_item(
@@ -580,12 +580,12 @@ fn show_listen_item(
         Some(graph) => outputs.summary(graph),
     };
     item.set_subtitle(Some(&subtitle));
-    // Without PipeWire there is no runtime to read, which is Início's to say.
+    // Without PipeWire there is no runtime to read, which is Home's to say.
     let fault = graph.is_some() && Fault::of(state).is_some();
     item.set_icon_name(Some(if fault { FAULT_ICON } else { LISTEN_ICON }));
 }
 
-/// Início's sidebar item: how the sound is, and an error icon while
+/// Home's sidebar item: how the sound is, and an error icon while
 /// something fails.
 fn show_home_item(item: &adw::SidebarItem, home: &Home) {
     let (summary, fault) = home.summary();
@@ -632,7 +632,7 @@ fn name_sidebar_rows(sidebar: &adw::Sidebar, items: &[adw::SidebarItem; 5]) {
 }
 
 /// Choosing a sidebar item shows its page, and the meters follow the page
-/// in view, the subpage of Ouvir or Falar, and the window coming into
+/// in view, the subpage of Listen or Speak, and the window coming into
 /// sight or going out of it.
 fn follow_view(
     window: &adw::ApplicationWindow,
@@ -676,9 +676,9 @@ fn view_actions(
     navigations: &Navigations,
 ) -> Vec<gio::SimpleAction> {
     let mut actions = Vec::new();
-    // "processing-view" and "output-view" lead to where Ouvir keeps what
-    // their pages held: Ouvir itself, and Saídas de som; "input-view" to
-    // Falar, which holds what Entrada held.
+    // "processing-view" and "output-view" lead to where Listen keeps what
+    // their pages held: Listen itself, and Sound outputs; "input-view" to
+    // Speak, which holds what Entrada held.
     for (name, page, tags, accelerator) in [
         ("home-view", HOME_PAGE, &[][..], None),
         ("listen-view", LISTEN_PAGE, LISTEN, Some("<Primary>1")),
@@ -711,7 +711,7 @@ fn view_actions(
     actions
 }
 
-/// "Proteção contra estouro" under a volume past 100 %: Configurações avançadas,
+/// "Clipping protection" under a volume past 100 %: Advanced settings,
 /// scrolled to the protection, with the focus on its switch.
 fn protection_action(
     app: &adw::Application,
@@ -742,8 +742,8 @@ fn protection_action(
     action
 }
 
-/// Dispositivos with the focus on "Todas as saídas em mono", where "Ouço de
-/// um lado só" leads.
+/// Devices with the focus on "All outputs in mono", where "I hear
+/// from one side only" leads.
 fn mono_action(window: &adw::ApplicationWindow, sidebar: &adw::Sidebar, cards: &Rc<Cards>) {
     let action = gio::SimpleAction::new("mono-view", None);
     let (sidebar, cards) = (sidebar.downgrade(), Rc::downgrade(cards));
@@ -763,9 +763,9 @@ fn mono_action(window: &adw::ApplicationWindow, sidebar: &adw::Sidebar, cards: &
     window.add_action(&action);
 }
 
-/// Ouvir with the focus where an action that opens it leads: the parameter
+/// Listen with the focus where an action that opens it leads: the parameter
 /// is one of the `silence::FOCUS_*` places. The volume of the output in use
-/// and Trocar are on Ouvir itself, the cards to check in Saídas de som.
+/// and the device menu are on Listen itself, the cards to check in Sound outputs.
 fn output_focus_action(
     app: &adw::Application,
     (sidebar, navigation): (&adw::Sidebar, &adw::NavigationView),
@@ -841,7 +841,7 @@ fn menu_actions(
     });
     window.add_action(&about);
     // Open while the state cannot be read too, when a diagnosis matters
-    // most; "troubleshoot" is "O que está acontecendo?".
+    // most; "troubleshoot" is "What is happening?".
     for (name, troubleshoot) in [("diagnostic-report", false), ("troubleshoot", true)] {
         let help = gio::SimpleAction::new(name, None);
         let (window_ref, client, shown) = (window.downgrade(), client.clone(), shown.clone());
@@ -869,7 +869,7 @@ fn menu_actions(
     actions
 }
 
-/// A preset just imported: Escolher, with its tile focused.
+/// A preset just imported: Choose, with its tile focused.
 fn show_preset_action(
     window: &adw::ApplicationWindow,
     sidebar: &adw::Sidebar,
@@ -949,8 +949,8 @@ fn split_view(
         .build()
 }
 
-/// What a state read reaches: the pages, the sidebar's items of Início and
-/// Ouvir, and the values of the profile in use, which the sliders mark and
+/// What a state read reaches: the pages, the sidebar's items of Home and
+/// Listen, and the values of the profile in use, which the sliders mark and
 /// Restaurar returns to.
 struct Followers {
     updating: Rc<Cell<bool>>,
@@ -971,8 +971,8 @@ struct Followers {
 }
 
 impl Followers {
-    /// What the state reaches: the `pages`, the sidebar's items of Início
-    /// and of Ouvir, and `shown`, the state the dialogs read.
+    /// What the state reaches: the `pages`, the sidebar's items of Home
+    /// and of Listen, and `shown`, the state the dialogs read.
     fn new(
         pages: Pages,
         [home_item, listen_item]: [adw::SidebarItem; 2],
@@ -1049,7 +1049,7 @@ fn actions(
 }
 
 /// The content beside the sidebar, its pages following the sidebar, the
-/// levels and the graph: the navigations of Ouvir and Falar, the sidebar's
+/// levels and the graph: the navigations of Listen and Speak, the sidebar's
 /// items and the content's page.
 fn follow_pages(
     window: &adw::ApplicationWindow,
@@ -1081,7 +1081,7 @@ fn follow_pages(
     (navigations, items, content_page)
 }
 
-/// The window, on Falar when `on_input`, else on Início.
+/// The window, on Speak when `on_input`, else on Home.
 pub fn build_window(app: &adw::Application, on_input: bool) {
     let updating = Rc::new(Cell::new(false));
     let audio = Audio::new();
@@ -1098,7 +1098,7 @@ pub fn build_window(app: &adw::Application, on_input: bool) {
     let sidebar = adw::Sidebar::new();
     let (navigations, items, content_page) =
         follow_pages(&window, &sidebar, &pages, (&dispatch, &shown));
-    // The window owns the PipeWire connection, BigSound's state and Voz.
+    // The window owns the PipeWire connection, BigSound's state and Voice.
     let owned = (pages.audio.clone(), client.clone(), voice);
     window.connect_destroy(move |_| {
         let _ = &owned;

@@ -1,5 +1,5 @@
-//! The analyzer under "Detalhes" on Ouvir and Falar, drawn as the noise reducer's old
-//! one: "Agora / Pico" in dB, the level bar with its ruler from −50 to
+//! The analyzer under "Details" on Listen and Speak, drawn as the noise reducer's old
+//! one: "Now / Peak" in dB, the level bar with its ruler from −50 to
 //! −10 dB, a bar per band of the spectrum with the peak it held, the grid
 //! every 20 dB and the frequencies under it. Colors are the meter's zones.
 //!
@@ -188,7 +188,7 @@ mod imp {
             width
         }
 
-        /// "Agora / Pico" and the two numbers.
+        /// "Now / Peak" and the two numbers.
         fn readout(&self, snapshot: &gtk::Snapshot, level: Option<Shown>) {
             let foreground = self.obj().color();
             let dim = foreground.with_alpha(foreground.alpha() * 0.6);
@@ -422,7 +422,7 @@ impl Analyzer {
     }
 }
 
-/// "Detalhes", closed at first, and the analyzer it reveals under it.
+/// "Details", closed at first, and the analyzer it reveals under it.
 pub struct Details {
     pub button: gtk::ToggleButton,
     pub revealer: gtk::Revealer,
@@ -478,7 +478,7 @@ impl Details {
         self.revealer.reveals_child()
     }
 
-    /// The `meter` with "Detalhes" at the end of its line.
+    /// The `meter` with "Details" at the end of its line.
     pub fn beside(&self, meter: &impl IsA<gtk::Widget>) -> gtk::Box {
         meter.set_hexpand(true);
         let line = gtk::Box::builder().spacing(8).build();
@@ -488,7 +488,7 @@ impl Details {
     }
 }
 
-/// Name "Detalhes" after what it does now, open or closed.
+/// Name "Details" after what it does now, open or closed.
 fn name_details(button: &gtk::ToggleButton) {
     let open = button.is_active();
     button.update_property(&[gtk::accessible::Property::Label(&if open {

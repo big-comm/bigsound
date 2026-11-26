@@ -1,6 +1,6 @@
-//! What the Voz filter plays, rendered from the settings into the
+//! What the Voice filter plays, rendered from the settings into the
 //! `voice-filter` entry of BigSound's `bigsound-devices` mirror. BigSound's
-//! WirePlumber script loads the filter while Voz sends a program through
+//! WirePlumber script loads the filter while Voice sends a program through
 //! it: a sink BigSound moves chosen programs and browser tabs into, and a
 //! chain behind it that runs the microphones' voice graph of the entry's
 //! model (`bigsound.voice-filter` and `bigsound.capture-graphs` in
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::capture;
 use crate::config::AppSettings;
 
-/// `node.name` of the sink Voz plays programs into, as `bigsound.voice-filter`
+/// `node.name` of the sink Voice plays programs into, as `bigsound.voice-filter`
 /// names it.
 pub const OUTPUT_NODE_NAME: &str = bigsound_core::voice::FILTER_SINK;
 
@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(chosen["params"]["voice:Voice gate depth (dB)"], 0.0);
     }
 
-    /// The microphone's master switch leaves Voz alone, and the output's
+    /// The microphone's master switch leaves Voice alone, and the output's
     /// denoiser off leaves the model attenuating nothing.
     #[test]
     fn request_follows_the_switches() {

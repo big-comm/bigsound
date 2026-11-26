@@ -1,9 +1,9 @@
 //! The head of a device card: its tile, the device in use with its
-//! product, and Trocar with the list it opens. The list of outputs ends in
-//! "Tocar em mais de um lugar ao mesmo tempo…", which turns it into check
+//! product, and the device menu with the list it opens. The list of outputs ends in
+//! "Play on more than one place at once…", which turns it into check
 //! boxes and plays on every output checked once there are two; the list of
-//! microphones in "Ajustar cada microfone…", which opens Microfones.
-//! Início's cards, Ouvir and Falar hold one.
+//! microphones in "Adjust each microphone…", which opens Microphones.
+//! Home's cards, Listen and Speak hold one.
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
 use crate::devices;
@@ -19,7 +19,7 @@ use std::rc::{Rc, Weak};
 /// The page of the list with one place, and the one with check boxes.
 const ONE: &str = "one";
 const SEVERAL: &str = "several";
-/// The action that opens Microfones, every microphone with its settings.
+/// The action that opens Microphones, every microphone with its settings.
 pub const MICROPHONES_VIEW: &str = "app.microphones-view";
 
 /// A device the list offers: its node, `node.name`, name, product, and
@@ -101,8 +101,8 @@ fn consequence(listed: &Listed) -> String {
     }
 }
 
-/// "Escolha 2 ou mais lugares": the check boxes, the note, Voltar a um
-/// lugar só and Tocar nos N.
+/// "Choose 2 places or more": the check boxes, the note, "Back to one
+/// place only" and "Play on N".
 struct Several {
     page: gtk::Box,
     list: gtk::Box,
@@ -170,7 +170,7 @@ impl Several {
             .collect()
     }
 
-    /// "Tocar nos N", which plays on two places or more.
+    /// "Play on N", which plays on two places or more.
     fn count(&self) {
         let checked = self.checked().len();
         let count = u32::try_from(checked).unwrap_or(u32::MAX);
@@ -183,7 +183,7 @@ impl Several {
 }
 
 /// The words of the head: `overline` over the device, or on an output
-/// "Tocando em:" before it, and its product under it; the box, the prefix,
+/// "Playing on:" before it, and its product under it; the box, the prefix,
 /// the name and the product.
 fn names(
     overline: Option<&str>,
@@ -277,9 +277,9 @@ fn picker(
 pub struct DeviceHead {
     pub root: gtk::Box,
     tile: gtk::Image,
-    /// "Tocando em:", before the name on Ouvir.
+    /// "Playing on:", before the name on Listen.
     prefix: Option<gtk::Label>,
-    /// Falar's head, which says the microphone is the one you speak
+    /// Speak's head, which says the microphone is the one you speak
     /// through.
     speaks: bool,
     name: gtk::Label,
@@ -294,7 +294,7 @@ pub struct DeviceHead {
     /// `node.name`, as BigSound's state says.
     together: RefCell<Vec<String>>,
     kind: NodeKind,
-    /// Whether the head shows the device in use; Ouvir shows several places
+    /// Whether the head shows the device in use; Listen shows several places
     /// in its stead while the sound plays on them.
     own_title: Cell<bool>,
     audio: Weak<Audio>,
@@ -304,7 +304,7 @@ pub struct DeviceHead {
 impl DeviceHead {
     /// The head of the output in use for `NodeKind::Sink`, else of the
     /// microphone in use; `overline` names the card above the device, else
-    /// "Tocando em:" goes before it. Writes go to `audio` and `client`.
+    /// "Playing on:" goes before it. Writes go to `audio` and `client`.
     pub fn new(
         kind: NodeKind,
         overline: Option<&str>,
@@ -484,7 +484,7 @@ impl DeviceHead {
     }
 
     /// Show `title` over `detail` with `icons` in place of the device in
-    /// use, as Ouvir does while the sound plays on several places; `None`
+    /// use, as Listen does while the sound plays on several places; `None`
     /// shows the device in use again from the next reading.
     pub fn show_title(&self, title: Option<(&str, &str, &[&str])>) {
         self.own_title.set(title.is_none());
@@ -561,8 +561,8 @@ impl DeviceHead {
         button
     }
 
-    /// "Tocar em mais de um lugar ao mesmo tempo…", or "Ajustar cada
-    /// microfone…", which opens Microfones.
+    /// "Play on more than one place at once…", or "Adjust each
+    /// microphone…", which opens Microphones.
     fn several_entry(self: &Rc<Self>) -> gtk::Button {
         let label = if self.kind == NodeKind::Sink {
             tr("Play on more than one place at once…")

@@ -1,7 +1,7 @@
-//! The card of something that plays in Programas: its icon or cover, its
+//! The card of something that plays in Programs: its icon or cover, its
 //! name and what it plays over its level, its volume with mute, and the
 //! arrow that opens what its owner puts under them, the volume of each side
-//! last. A program's card and "Notificações do computador" are built on it.
+//! last. A program's card and "Computer alerts" are built on it.
 use super::sides::Sides;
 use crate::meter::{FLOOR_DB, Meter, Size};
 use crate::tr;
@@ -19,7 +19,7 @@ const VOLUME_WIDTH: i32 = 260;
 /// Between the lines of a card.
 const GAP: i32 = 10;
 
-/// A program's level meter, which rests saying "Em silêncio".
+/// A program's level meter, which rests saying "Silent".
 pub(super) fn level_meter() -> Meter {
     Meter::new(Size::Row, &tr("Silent"))
 }
@@ -35,7 +35,7 @@ pub(super) fn show_level(meter: &Meter, volume: &VolumeLine, peak: Option<f32>) 
     }
 }
 
-/// A card of Programas, a group to a screen reader.
+/// A card of Programs, a group to a screen reader.
 pub(super) fn card_box() -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)

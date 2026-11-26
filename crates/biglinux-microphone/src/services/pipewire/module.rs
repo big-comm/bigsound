@@ -1,5 +1,5 @@
 //! The level daemon's systemd unit. The microphones' filters, the echo
-//! canceller and the Voz filter are BigSound's WirePlumber script's, from the
+//! canceller and the Voice filter are BigSound's WirePlumber script's, from the
 //! entries the microphone app publishes (`pipeline::capture`): no unit here
 //! runs them, and setting changes restart nothing.
 

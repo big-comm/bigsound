@@ -1,5 +1,5 @@
 //! What the microphone app's command line reports and keeps running beside
-//! the settings. The microphones' graphs, the echo canceller and the Voz
+//! the settings. The microphones' graphs, the echo canceller and the Voice
 //! filter are BigSound's script's, from the entries `services::mirror`
 //! publishes, and it tells what each holds in its runtime metadata: no unit
 //! here runs them. The one process of the app's own is the level daemon.
@@ -14,7 +14,7 @@ use crate::pipeline::{self, capture};
 /// Configuration and observed endpoints are separate: an idle source is ready
 /// for a client, whereas a saved switch alone says nothing about the graph.
 /// What the microphone in use holds is what BigSound's script tells in
-/// `capturing`, the echo canceller what it tells in `canceller` and the Voz
+/// `capturing`, the echo canceller what it tells in `canceller` and the Voice
 /// filter in `cleaning`; each unknown while it cannot be read.
 pub fn status(settings: &AppSettings) -> Value {
     let graph = pipewire::graph_snapshot();
@@ -105,7 +105,7 @@ fn status_from_graph(
     serde_json::json!({
         "settings": settings,
         "mic_enabled": capture::filter_wanted(&runtime),
-        // BigSound sends a program or a stream through the Voz filter.
+        // BigSound sends a program or a stream through the Voice filter.
         "output_enabled": cleaning.as_ref().is_some_and(|told| told.loaded || told.reason != "none"),
         "audio_available": graph.is_some(),
         "mic_running": filtered,

@@ -1,7 +1,7 @@
-//! A card of Dispositivos: a sound card's icon, name and model, its mode
+//! A card of Devices: a sound card's icon, name and model, its mode
 //! (the profile that decides which outputs and inputs it offers) with what
 //! the mode costs, the warning of a mode that cannot be used now, the way
-//! to a screen's formats in Saídas de som, and under a separator a
+//! to a screen's formats in Sound outputs, and under a separator a
 //! Bluetooth card's codec and the switch of its microphone.
 use super::{BLUETOOTH_MICROPHONE, Cards};
 use crate::choices::{Choice, dropdown, name_dropdown, replace_strings};
@@ -39,7 +39,7 @@ pub(super) struct Card {
     no_microphone: gtk::Box,
     use_microphone: gtk::Button,
     microphone_mode: Cell<Option<i32>>,
-    /// The way to a screen's formats and speaker test in Saídas de som.
+    /// The way to a screen's formats and speaker test in Sound outputs.
     link: gtk::Button,
     /// What only a Bluetooth card shows.
     bluetooth: gtk::Box,
@@ -69,7 +69,7 @@ fn head() -> (gtk::Box, gtk::Image, gtk::Label, gtk::Label) {
     (head, tile, title, model)
 }
 
-/// "Modo da placa de som" over the mode's dropdown and what the mode
+/// "Sound card mode" over the mode's dropdown and what the mode
 /// costs.
 fn mode_column(profile: &gtk::DropDown, consequence: &gtk::Label) -> gtk::Box {
     let caption = text(&["caption", "dim-label"]);
@@ -98,7 +98,7 @@ fn column(role: gtk::AccessibleRole, parts: &[&gtk::Widget]) -> gtk::Box {
     column
 }
 
-/// The way to a screen's formats and speaker test in Saídas de som, its
+/// The way to a screen's formats and speaker test in Sound outputs, its
 /// words on as many lines as the card needs.
 fn formats_link() -> gtk::Button {
     let link = gtk::Button::builder()
@@ -114,7 +114,7 @@ fn formats_link() -> gtk::Button {
     link
 }
 
-/// "Qualidade do som sem fio (codec)" with its choice, `codec`, at the end of the line.
+/// "Wireless sound quality (codec)" with its choice, `codec`, at the end of the line.
 fn codec_line(codec: &gtk::DropDown) -> gtk::Box {
     codec.add_css_class("flat");
     let name = text(&[]);

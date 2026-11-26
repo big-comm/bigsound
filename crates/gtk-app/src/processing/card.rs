@@ -1,6 +1,6 @@
-//! Ouvir's "Melhorar o som": the switch that turns processing on and off,
+//! Listen's "Improve the sound": the switch that turns processing on and off,
 //! what it does now under its title, the command that brings it back when
-//! WirePlumber did not load it, and "Tipo de som", which opens the targets.
+//! WirePlumber did not load it, and "Type of sound", which opens the targets.
 use crate::home::text;
 use crate::tr;
 use gtk::prelude::*;
@@ -13,12 +13,12 @@ pub(super) struct EnhanceCard {
     /// What keeps processing from running, as text to copy: the command
     /// that restarts WirePlumber.
     pub(super) detail: gtk::Label,
-    /// "Tipo de som", which opens the targets, and what it plays.
+    /// "Type of sound", which opens the targets, and what it plays.
     pub(super) kind: gtk::Button,
     pub(super) kind_note: gtk::Label,
 }
 
-/// The line of "Tipo de som": its title over what it plays, and the arrow.
+/// The line of "Type of sound": its title over what it plays, and the arrow.
 fn kind_line() -> (gtk::Button, gtk::Label) {
     let title = text(&[]);
     title.set_text(&tr("Type of sound"));

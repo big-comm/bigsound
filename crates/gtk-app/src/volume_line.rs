@@ -1,7 +1,7 @@
 //! The volume of one device or program on a card: mute, the scale and its
-//! number, which can be typed and says "Mudo" while muted. They write to the
+//! number, which can be typed and says "Mute" while muted. They write to the
 //! node they show, or through their owner for a volume that is no node's.
-//! Início's cards, Ouvir and Programas hold them.
+//! Home's cards, Listen and Programs hold them.
 use crate::audio::Audio;
 use crate::mixer;
 use crate::processing::set_class;
@@ -125,7 +125,7 @@ impl VolumeLine {
         });
     }
 
-    /// The number: the scale's percentage, or "Mudo" in the warning color
+    /// The number: the scale's percentage, or "Mute" in the warning color
     /// while muted; left alone while the person types it.
     fn show_number(&self) {
         let shown = mixer::percent_text(self.scale.value());

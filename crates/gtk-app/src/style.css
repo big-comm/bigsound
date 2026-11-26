@@ -18,7 +18,7 @@ banner.error { --banner-color: var(--error-bg-color); }
 .off-note { font-size: 0.91em; font-weight: 700; margin: 0 2px; }
 .off-note image.accent { color: @accent_color; }
 
-/* "Otimizado para": a card per target, the chosen one in the accent. */
+/* "Optimized for": a card per target, the chosen one in the accent. */
 .tiles > flowboxchild { padding: 0; border-radius: 12px; background: none; }
 .tiles .tile {
   padding: 12px;
@@ -106,7 +106,7 @@ list.mixer > label.placeholder { padding: 14px 12px; }
 /* Placas a conferir: the card, why it gives no sound, and Usar under it. */
 .notice-row { padding: 12px; }
 .notice-link { margin-top: 6px; padding: 0; }
-/* "Você ouviu o som?" under the test, its answers large pills. */
+/* "Did you hear the sound?" under the test, its answers large pills. */
 .hearing { margin: 6px 0 4px; }
 .hearing-question > label { margin-right: 6px; }
 /* "Alto demais": the sound reached full scale, until clicked. */
@@ -125,7 +125,7 @@ levelmeter.good > label { color: var(--success-color); }
 levelmeter.low > label, levelmeter.mid > label { color: var(--warning-color); }
 levelmeter.high > label { color: var(--error-color); }
 
-/* Início (home.rs): the state's sentence, the largest text of the page and
+/* Home (home.rs): the state's sentence, the largest text of the page and
    the one place its tone colors; then the cards, outlined in the tone of
    the part at fault. */
 .home-badge { min-width: 40px; min-height: 40px; border-radius: 20px; margin-top: 2px; }
@@ -169,7 +169,7 @@ button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px
 .advice.caution { background-color: alpha(var(--warning-bg-color), 0.12); }
 .advice.caution image { color: var(--warning-color); }
 .listen-block { border-radius: 18px; padding: 16px 18px; }
-/* Falar: Só a minha voz, its tag in the accent, and the recording's warning
+/* Speak: Only my voice, its tag in the accent, and the recording's warning
    in bold. */
 .experimental-tag {
   padding: 0 7px;

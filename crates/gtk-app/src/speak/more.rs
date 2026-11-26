@@ -1,8 +1,8 @@
-//! Falar's Mais opções: the filters after the noise filter on the chain the
-//! microphone in use plays (Igualar voz alta e baixa, the de-esser), what
-//! every microphone shares (when to remove the echo, Silenciar quando não
-//! falo with its voice detection, the DFN3 tunings set on the command
-//! line, the filters' master switch), and the way to Microfones.
+//! Speak's More options: the filters after the noise filter on the chain the
+//! microphone in use plays (Even out loud and quiet speech, the de-esser), what
+//! every microphone shares (when to remove the echo, "Silence when I'm not
+//! speaking" with its voice detection, the DFN3 tunings set on the command
+//! line, the filters' master switch), and the way to Microphones.
 use super::{MicrophoneChain, Writer, echo_off, switch_word};
 use crate::choices::choices_factory;
 use crate::controls::{Slider, Spec, Unit, slider_row, switch_row};
@@ -29,7 +29,7 @@ const SENSITIVITIES: [&str; VOICE_SENSITIVITY_MAX as usize] = [
     n("Very strict"),
 ];
 
-/// Silenciar quando não falo: the noise model's voice gate, with how
+/// Silence when I'm not speaking: the noise model's voice gate, with how
 /// readily it hears a voice.
 struct VoiceGate {
     switch: gtk::Switch,
@@ -165,7 +165,7 @@ impl Filter {
     }
 }
 
-/// When to remove the echo: Automático, Sempre or Desligado.
+/// When to remove the echo: Automatic, Always or Off.
 fn echo_row() -> adw::ComboRow {
     let modes = gtk::StringList::new(&[]);
     for mode in ECHO_MODES {
@@ -209,7 +209,7 @@ fn tuned_row() -> (adw::ActionRow, gtk::Button) {
 
 pub(super) struct More {
     pub(super) page: adw::PreferencesPage,
-    /// Igualar voz alta e baixa and the de-esser, under whose they are.
+    /// Even out loud and quiet speech and the de-esser, under whose they are.
     voice: adw::PreferencesGroup,
     compressor: Filter,
     deesser: Filter,

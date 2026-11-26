@@ -3,7 +3,7 @@
 //! window: what `processing.lua` tells in BigSound's runtime metadata, the
 //! node of the device in use, the `bigsound-devices` mirror a change
 //! publishes under the files' lock (see [`crate::state_files::write`]), and
-//! the window's Voz choices in the runtime metadata.
+//! the window's Voice choices in the runtime metadata.
 //!
 //! [`Sound`] holds one connection, for the graph and for the writes into
 //! `bigsound-devices`; each metadata object is read whole on a connection of
@@ -256,7 +256,7 @@ impl Sound {
     /// Write `writes` into BigSound's runtime metadata, each `(key,
     /// value)`, a `None` value removing the key, and read it again (see
     /// [`Sound::runtime_entries`]): every write must be there. Only the
-    /// window's Voz writes there (see [`crate::voice`]); the files are not
+    /// window's Voice writes there (see [`crate::voice`]); the files are not
     /// touched, so no lock is taken.
     ///
     /// # Errors

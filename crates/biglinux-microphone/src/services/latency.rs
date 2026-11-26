@@ -4,8 +4,8 @@
 //! can see the acoustic path from a mouth to a capsule, the device's own DMA
 //! buffering, or how much audio the application on the other side holds before
 //! it plays. A number that pretends otherwise is worse than no number, and the
-//! project's own plan says so in as many words: *"não gravar '14,67 ms ponta a
-//! ponta' na interface"*.
+//! project's own plan says so in as many words: *"do not put '14.67 ms end to
+//! end' in the interface"*.
 //!
 //! So this reports the stages it can account for, each one saying whether it
 //! was measured and where the figure came from, a total that is explicitly a

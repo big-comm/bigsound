@@ -293,7 +293,7 @@ pub fn preset_file(profile: &Profile, sofa_file: Option<&[u8]>) -> serde_json::R
 
 /// What a device playing `preset` takes once it is deleted, and whether
 /// that counts as the person's choice: the bundled profile of the preset's
-/// target, else `automatic`, Automático's pick, else BigSound.
+/// target, else `automatic`, Automatic's pick, else BigSound.
 pub fn after_deleting(
     profiles: &HashMap<String, Profile>,
     preset: &Profile,
@@ -574,7 +574,7 @@ mod tests {
         let mut without_tv = profiles.clone();
         without_tv.remove("HDMI / TV");
         // The rule the window followed: the target's bundled profile, as
-        // chosen, else Automático.
+        // chosen, else Automatic.
         for (profiles, base, automatic, wanted) in [
             (
                 &profiles,

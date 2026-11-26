@@ -29,7 +29,7 @@ pub fn decibels(percent: f64) -> String {
 }
 
 /// The level at and under which a microphone's words say there is no
-/// sound, in dBFS; above it the strip words a voice as Falar does.
+/// sound, in dBFS; above it the strip words a voice as Speak does.
 const SILENT_DBFS: f64 = -60.0;
 
 /// How fast the level the words read falls back after a peak, in dB per
@@ -199,7 +199,7 @@ pub fn tool(icon: &str, word: &str, word_first: bool) -> (gtk::ToggleButton, gtk
     (button, label)
 }
 
-/// The line a page adds under the strip, such as "Parece um fone?": hidden
+/// The line a page adds under the strip, such as "Looks like headphones?": hidden
 /// until the page fills it.
 fn page_line() -> gtk::Box {
     gtk::Box::builder()
@@ -352,10 +352,10 @@ pub struct Strip {
     over: gtk::Box,
     channels: gtk::Grid,
     lines: RefCell<Vec<Line>>,
-    /// A line the page adds under the strip, such as "Parece um fone?".
+    /// A line the page adds under the strip, such as "Looks like headphones?".
     pub below: gtk::Box,
     /// Lines the page adds under the strip's own, such as the answer to
-    /// "Testar o som".
+    /// "Test the sound".
     pub after: gtk::Box,
     /// The device's further settings, which the page fills.
     pub details: gtk::Revealer,
@@ -975,7 +975,7 @@ mod tests {
     }
 
     /// The strip's words at each edge, in dBFS. Oracle: the owner's choice
-    /// of no sound at -60 and under, then Falar's zones: low under -42,
+    /// of no sound at -60 and under, then Speak's zones: low under -42,
     /// good to -9, almost too loud to -3, too loud above.
     #[test]
     fn level_words_by_threshold() {

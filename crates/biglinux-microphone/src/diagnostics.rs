@@ -2,7 +2,7 @@
 //!
 //! `doctor` probes every layer the GUI toggle relies on (LADSPA
 //! plugins on disk, PipeWire daemon, WirePlumber, what BigSound's script
-//! tells of the microphone, the echo canceller and the Voz filter) and
+//! tells of the microphone, the echo canceller and the Voice filter) and
 //! prints a numbered report.
 //! Exit code = number of failed checks (0 = all green) so scripts can
 //! branch on it.
@@ -156,7 +156,7 @@ fn check_echo_cancel(report: &mut Report) {
     }
 }
 
-/// Judge the Voz filter by what BigSound's WirePlumber script tells in
+/// Judge the Voice filter by what BigSound's WirePlumber script tells in
 /// `cleaning`: nothing chosen or the switch off is no failure.
 fn check_voice_filter(report: &mut Report) {
     let module = (

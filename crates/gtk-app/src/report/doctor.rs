@@ -2,8 +2,8 @@
 //! and what it found in plain words, each problem with the action that
 //! fixes it.
 //!
-//! The doctor's contract (docs/usuario/linha-de-comando.md, "O relatório em
-//! JSON"): one object with the versions, the system, the count of problems
+//! The doctor's contract (docs/user/en/command-line.md, "The JSON
+//! report"): one object with the versions, the system, the count of problems
 //! and the checks, each with a stable `id`, `status` `ok` or `problem`, its
 //! line of the text report and the `values` it read; exit status 0 when no
 //! check found a problem, 1 when one did. One run gives both: the text
@@ -409,7 +409,7 @@ mod tests {
     }
 
     /// The text report rebuilt from the object. Oracle: the lines of
-    /// `bigsound doctor` in docs/usuario/diagnostico.md, a label in nine
+    /// `bigsound doctor` in docs/user/en/troubleshooting.md, a label in nine
     /// columns, "unknown" for what it could not read.
     #[test]
     fn text_report_rebuilt() {
@@ -443,7 +443,7 @@ mod tests {
     }
 
     /// The microphone's rows by check `microphone.in-use`. Oracle: its
-    /// values in docs/usuario/linha-de-comando.md and the window's names
+    /// values in docs/user/en/command-line.md and the window's names
     /// of the qualities.
     #[test]
     fn microphone_rows_read() {
@@ -482,7 +482,7 @@ mod tests {
     }
 
     /// Each problem's words and fix by its id and values. Oracle: the ids
-    /// of docs/usuario/linha-de-comando.md and plan v2's actions; an id
+    /// of docs/user/en/command-line.md and plan v2's actions; an id
     /// unknown here reads as the doctor's line.
     #[test]
     fn problems_said_with_their_fix() {

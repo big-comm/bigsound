@@ -1,7 +1,7 @@
-//! Programas: a card for every program playing, in the order they started,
-//! with "Notificações do computador" at the end of Tocando, and a card for every
-//! program recording under Gravando; "Nada tocando" while there is neither.
-//! "Destacar a voz" sends a playing program through the noise filter
+//! Programs: a card for every program playing, in the order they started,
+//! with "Computer alerts" at the end of Playing, and a card for every
+//! program recording under Recording; "Nothing playing" while there is neither.
+//! "Clearer voice" sends a playing program through the noise filter
 //! WirePlumber hosts, whose settings show in a card of their own while a
 //! program uses it.
 mod card;
@@ -46,7 +46,7 @@ fn voice_usable(readiness: &Readiness) -> bool {
     *readiness != Readiness::NotLoaded
 }
 
-/// "Destacar a voz" of one playing stream, as its card shows it.
+/// "Clearer voice" of one playing stream, as its card shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct StreamVoice {
     /// The voice can be highlighted (see [`voice_usable`]).
@@ -60,18 +60,18 @@ pub(crate) struct StreamVoice {
     remembered: bool,
 }
 
-/// What Programas shows of the voice filter beside the cards: what it can
+/// What Programs shows of the voice filter beside the cards: what it can
 /// do, its settings, and the programs whose voice is highlighted.
 type VoiceShown = (Readiness, Option<VoiceFilter>, Vec<String>);
 
-/// Leve's model, the noise filter's first.
+/// Light's model, the noise filter's first.
 pub(crate) const LIGHT: &str = "dfn3";
 
 /// The noise models, as the microphone app names them, and what they are
-/// called here: Leve, Alta qualidade, Só a minha voz.
+/// called here: Light, High quality, Only my voice.
 const MODELS: [&str; 3] = [LIGHT, "dpdfnet", VOXLOCK];
 
-/// How many of [`MODELS`] the Voz filter offers: VoxLock is a
+/// How many of [`MODELS`] the Voice filter offers: VoxLock is a
 /// microphone's alone.
 const VOICE_FILTER_MODELS: usize = 2;
 
@@ -100,7 +100,7 @@ fn playback_streams(graph: &Graph) -> impl Iterator<Item = &Node> {
     })
 }
 
-/// The programs playing, without the alerts, which "Notificações do computador"
+/// The programs playing, without the alerts, which "Computer alerts"
 /// stands for. Oldest first.
 pub(crate) fn playing(graph: &Graph) -> Vec<&Node> {
     let mut found: Vec<&Node> = playback_streams(graph)
@@ -202,7 +202,7 @@ fn card_list() -> gtk::Box {
         .build()
 }
 
-/// "Notificações do computador": the card of the desktop's alerts and
+/// "Computer alerts": the card of the desktop's alerts and
 /// notifications, whose volume WirePlumber gives each of them.
 fn system_card(audio: &Rc<Audio>) -> Rc<Card> {
     let writes = Rc::downgrade(audio);
@@ -293,13 +293,13 @@ pub(crate) fn experimental(label: &gtk::Label) -> gtk::Box {
     line
 }
 
-/// Leve or Alta qualidade, as the Voz filter offers them, the group named
+/// Light or High quality, as the Voice filter offers them, the group named
 /// `name`.
 pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
     quality_toggles(name, VOICE_FILTER_MODELS)
 }
 
-/// Leve, Alta qualidade or Só a minha voz, as a microphone's ⌄ offers
+/// Light, High quality or Only my voice, as a microphone's ⌄ offers
 /// them, the group named `name`.
 pub(crate) fn microphone_quality_group(name: &str) -> adw::ToggleGroup {
     let quality = quality_toggles(name, MODELS.len());
@@ -311,18 +311,18 @@ pub struct Programs {
     pub page: adw::BreakpointBin,
     /// Why the voice cannot be highlighted, when it cannot.
     pub banner: adw::Banner,
-    /// "Nada tocando", its title and what it says under it.
+    /// "Nothing playing", its title and what it says under it.
     empty: gtk::Box,
     empty_title: gtk::Label,
     empty_about: gtk::Label,
-    /// Tocando: its name, the programs' cards and "Notificações do computador".
+    /// Playing: its name, the programs' cards and "Computer alerts".
     playing_head: gtk::Label,
     playing: gtk::Box,
     programs: RefCell<Vec<Rc<Program>>>,
     system: Rc<Card>,
-    /// The alerts playing, whose level "Notificações do computador" shows.
+    /// The alerts playing, whose level "Computer alerts" shows.
     alerts: RefCell<Vec<GlobalId>>,
-    /// Gravando: its name and the recording programs' cards.
+    /// Recording: its name and the recording programs' cards.
     recording_head: gtk::Label,
     recording: gtk::Box,
     recorders: RefCell<Vec<Rc<Recorder>>>,
@@ -565,8 +565,8 @@ impl Programs {
         }
     }
 
-    /// The sections' names while a program plays or records, else "Nada
-    /// tocando", or that the sound service stopped while not `heard`.
+    /// The sections' names while a program plays or records, else "Nothing
+    /// playing", or that the sound service stopped while not `heard`.
     fn show_sections(&self, heard: bool, none_playing: bool, none_recording: bool) {
         let nothing = none_playing && none_recording;
         self.empty.set_visible(nothing);
@@ -744,7 +744,7 @@ impl Programs {
         }
     }
 
-    /// What the sidebar says: "2 tocando · 1 gravando", or "Nada tocando".
+    /// What the sidebar says: "2 playing · 1 recording", or "Nothing playing".
     pub fn summary(graph: &Graph) -> String {
         let counted = |count: usize, one: &str, many: &str| {
             let forms = u32::try_from(count).unwrap_or(u32::MAX);

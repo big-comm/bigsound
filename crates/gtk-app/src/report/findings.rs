@@ -157,7 +157,7 @@ fn open_speak() -> Option<Fix> {
 }
 
 /// No microphone at all: a card whose mode does not record is named, and
-/// Microfones offers the mode that does.
+/// Microphones offers the mode that does.
 fn no_microphone(graph: &Graph) -> Finding {
     let card = card_that_could_record(graph);
     Finding {
@@ -200,7 +200,7 @@ pub(super) fn why_no_microphone(graph: &Graph) -> Finding {
             }),
         };
     }
-    // The number Falar shows rounds to 0 %.
+    // The number Speak shows rounds to 0 %.
     if volume.is_some_and(|volume| volume.percent() < 0.5) {
         return Finding {
             verdict: Verdict::Bad,
@@ -404,7 +404,7 @@ mod tests {
     }
 
     /// No microphone at all: a card in a mode that only plays is named, and
-    /// Microfones offers its mode; without one there is nothing to press.
+    /// Microphones offers its mode; without one there is nothing to press.
     #[test]
     fn no_microphone_names_card() {
         let mut graph = Graph::default();

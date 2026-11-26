@@ -1,9 +1,9 @@
-//! Voz in the window, without a service. Each write runs in order off the
+//! Voice in the window, without a service. Each write runs in order off the
 //! main loop, slider bursts coalesced: a choice per playing stream into
 //! BigSound's runtime metadata, a program remembered into the files and
 //! the mirror, a setting of the filter through the microphone app's command
 //! line. WirePlumber loads and unloads the filter as they ask, and tells
-//! what it did in the runtime metadata, which Programas shows.
+//! what it did in the runtime metadata, which Programs shows.
 //!
 //! The choices per playing stream live in BigSound's runtime metadata only
 //! while the window is open: it removes them when their streams end and
@@ -26,7 +26,7 @@ use std::rc::{Rc, Weak};
 /// Most writes waiting at once; more means they have stopped finishing.
 const QUEUE_LIMIT: usize = 64;
 
-/// A write of Voz.
+/// A write of Voice.
 #[derive(Clone, Debug, PartialEq)]
 pub enum VoiceCommand {
     /// Clean a playing stream, by `object.serial`, or keep it plain, while
@@ -65,7 +65,7 @@ impl Job {
     }
 }
 
-/// The window's side of Voz. Widget closures hold it weakly; a write
+/// The window's side of Voice. Widget closures hold it weakly; a write
 /// running holds it strongly until the queue drains.
 #[derive(Default)]
 pub struct VoiceLink {

@@ -1,4 +1,4 @@
-//! The Simulação de profundidade row of Configurações avançadas: the bundled head models
+//! The Simulação de profundidade row of Advanced settings: the bundled head models
 //! and the SOFA files loaded, and loading another one.
 use crate::client::{Client, Command, send};
 use crate::tr;

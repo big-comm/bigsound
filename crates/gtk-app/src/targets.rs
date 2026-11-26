@@ -1,5 +1,5 @@
-//! What "Otimizado para" offers: the five device targets, each a bundled
-//! profile of BigSound, and Som original, which plays without
+//! What "Optimized for" offers: the five device targets, each a bundled
+//! profile of BigSound, and Original sound, which plays without
 //! BigSound's graph; and how a profile name reads on screen.
 use crate::naming::{BLUETOOTH_ICONS, HEADPHONE_ICONS, LAPTOP_ICONS, SCREEN_ICONS, SPEAKER_ICONS};
 use crate::{n, tr};
@@ -15,7 +15,7 @@ pub struct Target {
     icons: &'static [&'static str],
     title: &'static str,
     subtitle: &'static str,
-    /// What the Ouvir card of Início says while Automático picks it.
+    /// What the Listen card of Home says while Automatic picks it.
     automatic: &'static str,
     bluetooth_subtitle: Option<&'static str>,
 }

@@ -1,8 +1,8 @@
-//! "Testar o som": a short tone at a moderate level on an output, then
-//! "Você ouviu o som?" with Sim and Não. Não says why there is no sound
+//! "Test the sound": a short tone at a moderate level on an output, then
+//! "Did you hear the sound?" with Yes and No. No says why there is no sound
 //! when the graph explains it, else what the computer is doing and what to
-//! check past it. The cards of Início and Ouvir and the strip of the
-//! output in use in Saídas de som each hold one.
+//! check past it. The cards of Home and Listen and the strip of the
+//! output in use in Sound outputs each hold one.
 use crate::audio::Audio;
 use crate::naming::naming;
 use crate::silence::{self, FOCUS_DEVICES, Fix, ProgramName, Said};
@@ -50,15 +50,15 @@ enum Stage {
     Playing {
         seen: bool,
     },
-    /// "Você ouviu o som?" waits for Sim or Não.
+    /// "Did you hear the sound?" waits for Yes or No.
     Asking,
-    /// Não, or a tone that did not start: the reply shows.
+    /// No, or a tone that did not start: the reply shows.
     Replied,
 }
 
-/// "Testar o som", the question and the reply.
+/// "Test the sound", the question and the reply.
 pub struct Hearing {
-    /// "Testar o som", which the owner places.
+    /// "Test the sound", which the owner places.
     pub test: gtk::Button,
     /// The test's word, which a narrow window can hide.
     pub word: gtk::Label,
@@ -85,7 +85,7 @@ pub struct Hearing {
     this: Weak<Hearing>,
 }
 
-/// "Testar o som" and its word.
+/// "Test the sound" and its word.
 fn test_button() -> (gtk::Button, gtk::Label) {
     let word = gtk::Label::new(Some(&tr("Test the sound")));
     let content = gtk::Box::builder().spacing(4).build();
@@ -100,7 +100,7 @@ fn test_button() -> (gtk::Button, gtk::Label) {
     (button, word)
 }
 
-/// "Você ouviu o som?" with Sim and Não, large; Sim and Não go under the
+/// "Did you hear the sound?" with Yes and No, large; Yes and No go under the
 /// question where the line is narrow.
 fn question() -> (adw::WrapBox, gtk::Button, gtk::Button) {
     let asked = tr("Did you hear the sound?");
@@ -289,7 +289,7 @@ impl Hearing {
         focus_and_say(&self.yes, &tr("Did you hear the sound?"));
     }
 
-    /// Não: why there is no sound, or what the computer does and what to
+    /// No: why there is no sound, or what the computer does and what to
     /// check past it.
     fn not_heard(&self) {
         let Some(audio) = self.audio.upgrade() else {
@@ -350,7 +350,7 @@ impl Hearing {
         focus_and_say(&self.reply_fix, &said.sentence);
     }
 
-    /// "Testar o som" as a card shows it: a button of its own, at the start
+    /// "Test the sound" as a card shows it: a button of its own, at the start
     /// of its line, rather than a tool of a strip.
     pub fn on_card(&self) {
         self.test.remove_css_class("flat");

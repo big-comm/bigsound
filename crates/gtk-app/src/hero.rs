@@ -1,8 +1,8 @@
-//! Ouvir's first card: where the sound plays with Trocar, its level meter,
-//! "Detalhes" with the analyzer, why there
+//! Listen's first card: where the sound plays with its device menu, its level meter,
+//! "Details" with the analyzer, why there
 //! is no sound with its fix, the advice when it is too loud, and the volume
-//! with mute and "Testar o som". While the sound plays on several outputs
-//! it shows a volume for each and "Acertar a sincronia".
+//! with mute and "Test the sound". While the sound plays on several outputs
+//! it shows a volume for each and "Fix the sync".
 use crate::analyzer::Details;
 use crate::audio::Audio;
 use crate::client::{self, Client, Command};
@@ -35,7 +35,7 @@ struct Place {
     volume: Rc<VolumeLine>,
 }
 
-/// "Alto demais: pode distorcer.", with what to do about it.
+/// "Too loud: it may distort.", with what to do about it.
 fn advice() -> gtk::Box {
     let (line, said) = crate::home::advice();
     said.set_markup(&format!(
@@ -74,12 +74,12 @@ fn problem_line() -> (adw::WrapBox, gtk::Label, gtk::Button) {
     (line, said, fix)
 }
 
-/// The value "Acertar a sincronia" shows, as `+20 ms`.
+/// The value "Fix the sync" shows, as `+20 ms`.
 fn sync_text(ms: i32) -> String {
     tr("{ms} ms").replace("{ms}", &format!("{ms:+}"))
 }
 
-/// "Acertar a sincronia": its line, its slider and the value it shows,
+/// "Fix the sync": its line, its slider and the value it shows,
 /// which can be typed.
 fn sync_line() -> (gtk::Box, gtk::Scale, gtk::EditableLabel) {
     let scale = big_gtk_kit::slider::with_range(
@@ -144,7 +144,7 @@ fn joined(places: &[String]) -> String {
     }
 }
 
-/// The volume of each place and "Acertar a sincronia", hidden until the
+/// The volume of each place and "Fix the sync", hidden until the
 /// sound plays on several: the part, the box of the places, the sync's
 /// slider and its value.
 fn several_places() -> (gtk::Box, gtk::Box, gtk::Scale, gtk::EditableLabel) {
@@ -194,7 +194,7 @@ pub struct Hero {
     problem: adw::WrapBox,
     problem_text: gtk::Label,
     fix: gtk::Button,
-    /// The volume of the output in use, with "Testar o som".
+    /// The volume of the output in use, with "Test the sound".
     single: gtk::Box,
     volume: Rc<VolumeLine>,
     hearing: Rc<Hearing>,
@@ -493,7 +493,7 @@ impl Hero {
         self.places_count.get()
     }
 
-    /// The output worth metering while Ouvir shows: the one in use while
+    /// The output worth metering while Listen shows: the one in use while
     /// something plays into it, not muted.
     pub fn metered(&self, graph: &Graph) -> Option<GlobalId> {
         self.volume
@@ -535,7 +535,7 @@ impl Hero {
         }
     }
 
-    /// "Detalhes", whose analyzer needs readings while open.
+    /// "Details", whose analyzer needs readings while open.
     pub fn details(&self) -> &gtk::ToggleButton {
         &self.details.button
     }
@@ -565,7 +565,7 @@ impl Hero {
         };
     }
 
-    /// Open Trocar, to try another output.
+    /// Open the device menu, to try another output.
     pub fn open_picker(&self) {
         self.head.change.grab_focus();
         self.head.change.popup();

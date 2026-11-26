@@ -13,7 +13,7 @@
 //! stopped at the first thing calling itself a source would report "Fonte
 //! virtual" on every machine that has one, including this one,, three times
 //! over. The walk goes through them and names them in passing, which is how the
-//! answer comes out as "Microfone USB → Redução de ruído → Discord".
+//! answer comes out as "USB microphone → Noise reduction → Discord".
 
 use crate::graph::{GlobalId, Graph, Node, NodeKind};
 
@@ -74,7 +74,7 @@ pub struct Recording {
     /// What they are recording.
     pub origin: Origin,
     /// The whole path in the order the sound travels, filters included, ending
-    /// with the recorder: `["Microfone USB", "Redução de ruído", "Discord"]`.
+    /// with the recorder: `["USB microphone", "Noise reduction", "Discord"]`.
     pub chain: Vec<String>,
     /// The node the sound comes FROM, when the walk ended on one of this
     /// machine's: the microphone itself, past whatever filters sit between.

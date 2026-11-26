@@ -1,4 +1,4 @@
-//! Voz: the playing streams that play through [`FILTER_SINK`], the noise
+//! Voice: the playing streams that play through [`FILTER_SINK`], the noise
 //! filter sink, as `voice-cleanup.lua` links them. Two kinds of entries
 //! carry the choices to that script:
 //!
@@ -29,7 +29,7 @@ use crate::metadata::{CLEANING, Entries, Hosted, METADATA};
 use bigsound_audio::{Graph, Node, NodeKind};
 use std::time::Duration;
 
-/// The noise filter sink: `node.name` of the sink Voz plays streams into.
+/// The noise filter sink: `node.name` of the sink Voice plays streams into.
 pub const FILTER_SINK: &str = "output-biglinux";
 
 /// What starts the mirror entry of a remembered program.
@@ -89,7 +89,7 @@ pub fn cleaned(node: &Node, runtime: Option<&Entries>, devices: Option<&Entries>
     }
 }
 
-/// What Voz can do now, as the command and the window say it.
+/// What Voice can do now, as the command and the window say it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Readiness {
     /// WirePlumber does not run BigSound's configuration, so nothing links
@@ -108,7 +108,7 @@ pub enum Readiness {
     Failed,
 }
 
-/// What Voz can do in `graph`, by what `processing.lua` tells in
+/// What Voice can do in `graph`, by what `processing.lua` tells in
 /// [`CLEANING`], while some stream or program is `chosen` or not.
 pub fn readiness(graph: &Graph, chosen: bool) -> Readiness {
     match graph.metadata(METADATA) {

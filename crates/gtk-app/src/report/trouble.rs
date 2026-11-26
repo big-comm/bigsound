@@ -1,9 +1,9 @@
-//! "O que está acontecendo?": the symptoms in the person's words, each
+//! "What is happening?": the symptoms in the person's words, each
 //! opening its answer. The three this window can check say what is true of
 //! this computer now, from the reading the window already keeps, and follow
 //! it while the dialog is open; every one carries the rows that lead to the
 //! page that answers it, or the button that acts here. What BigSound sees
-//! by itself is on Início, so this is for what only the person notices.
+//! by itself is on Home, so this is for what only the person notices.
 
 use super::findings::{
     Doing, Finding, Fix, Question, why_no_microphone, why_silence, why_the_gain_is_wrong,
@@ -34,15 +34,15 @@ enum Answer {
     /// A row that leads to a place in the window: its words, what is there,
     /// and the place.
     Leads(String, String, Doing),
-    /// "Testar o som" on the output in use.
+    /// "Test the sound" on the output in use.
     TestSound,
-    /// "Ouvir minha voz".
+    /// "Hear my voice".
     ListenBack,
-    /// "Ajustar volume para minha voz".
+    /// "Adjust volume for my voice".
     AdjustVolume,
-    /// "Medir 5 segundos" and the corrections it offers.
+    /// "Measure 5 seconds" and the corrections it offers.
     Measure,
-    /// "Reiniciar o serviço de som".
+    /// "Restart the sound service".
     Restart,
 }
 
@@ -249,7 +249,7 @@ fn lead_row(title: &str, subtitle: &str, doing: Doing, audio: &Weak<Audio>) -> a
     row
 }
 
-/// "Reiniciar o serviço de som", through `client`; a failure shows over
+/// "Restart the sound service", through `client`; a failure shows over
 /// the button.
 fn restart_row(client: &Weak<Client>) -> adw::ActionRow {
     let title = tr("Restart the sound service");
@@ -291,7 +291,7 @@ struct InUse {
     test: gtk::Button,
     adjust_row: adw::ActionRow,
     adjust: gtk::Button,
-    /// "Ouvir minha voz" and the line that says why it stopped.
+    /// "Hear my voice" and the line that says why it stopped.
     listen_rows: Vec<gtk::Widget>,
     listen: Rc<ListenBack>,
     /// The output a test plays on and its name.
@@ -300,7 +300,7 @@ struct InUse {
     microphone: RefCell<Option<(String, String)>>,
 }
 
-/// "Ouvir minha voz" with `listen`'s button, then the line that
+/// "Hear my voice" with `listen`'s button, then the line that
 /// says why it stopped, a row only while it says something.
 fn listen_rows(listen: &ListenBack) -> Vec<gtk::Widget> {
     let Some((button, said)) = listen.button_parts() else {
@@ -441,7 +441,7 @@ struct Trouble {
     content: adw::ToolbarView,
     checked: Vec<Rc<Checked>>,
     in_use: Rc<InUse>,
-    /// The measurement of "O som picota ou demora a começar".
+    /// The measurement of "The sound stutters or takes a moment to start".
     measured: Option<Rc<Stutter>>,
     audio: Weak<Audio>,
     program_name: ProgramName,
@@ -475,7 +475,7 @@ fn one_open(expanders: &[adw::ExpanderRow], open: &Rc<RefCell<Option<String>>>) 
     }
 }
 
-/// "Nada disso resolveu?" with "Pedir ajuda a uma IA", which carries the
+/// "None of this solved it?" with "Ask an AI for help", which carries the
 /// symptom `open`.
 fn footer(audio: &Weak<Audio>, open: &Rc<RefCell<Option<String>>>) -> gtk::Box {
     let question = gtk::Label::builder()
@@ -706,7 +706,7 @@ fn insert_after(expander: &adw::ExpanderRow, row: &adw::ActionRow, sibling: &adw
     }
 }
 
-/// Open "O que está acontecendo?" over `parent`: its findings follow
+/// Open "What is happening?" over `parent`: its findings follow
 /// `audio`'s reading, naming a program as `program_name` does, and its
 /// buttons act through `client`. Closing it stops a measurement or a
 /// playback it started.

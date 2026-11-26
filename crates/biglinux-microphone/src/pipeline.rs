@@ -1,6 +1,6 @@
 //! What the settings render for BigSound's WirePlumber script: the
 //! microphones' graphs and the echo canceller's request (`capture`) and
-//! the Voz filter's (`voice_filter`); and the retirement of what older
+//! the Voice filter's (`voice_filter`); and the retirement of what older
 //! releases left in the account.
 
 pub mod capture;

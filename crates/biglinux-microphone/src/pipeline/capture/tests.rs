@@ -172,7 +172,7 @@ fn rows() -> [Row; 11] {
     ]
 }
 
-/// The graph's gate and high-pass, which the Voz filter sets: the gate at
+/// The graph's gate and high-pass, which the Voice filter sets: the gate at
 /// 50 of 50, or past it, opens at -30 dBFS, holds 100 ms and releases over
 /// 150 ms; both high-passes take the cutoff.
 #[test]

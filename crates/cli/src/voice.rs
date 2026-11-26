@@ -1,4 +1,4 @@
-//! `bigsound voice`: Voz by the command itself, through `bigsound_core`'s
+//! `bigsound voice`: Voice by the command itself, through `bigsound_core`'s
 //! `voice`. A program remembered or forgotten goes into the files and the
 //! mirror under their lock, and WirePlumber loads or unloads the filter as
 //! it reads the mirror; the filter's settings go through the microphone
@@ -61,7 +61,7 @@ fn print_voice(sound: &Sound, files: &Files) {
     }
 }
 
-/// What Voz can do, as the command says it.
+/// What Voice can do, as the command says it.
 pub fn shown(readiness: &Readiness) -> String {
     match readiness {
         Readiness::NotLoaded => "BigSound's WirePlumber configuration is not loaded: restart \

@@ -1,4 +1,4 @@
-//! Ajustar volume: the dialog in which the microphone app's calibration
+//! Adjust volume: the dialog in which the microphone app's calibration
 //! pass sets one microphone's volume while the person speaks, its bar
 //! filling with the speech the pass hears. It runs `calibrate quick` of the
 //! app's command line for that microphone; Cancel, or closing the dialog,
@@ -238,7 +238,7 @@ fn outcome(succeeded: bool, stdout: &str, stderr: &str) -> Result<(), String> {
     }
 }
 
-/// Open Ajustar volume over `parent` for the microphone whose `node.name`
+/// Open Adjust volume over `parent` for the microphone whose `node.name`
 /// is `microphone`, named `device`; the levels read again through `client`
 /// once a pass sets the volume.
 pub(crate) fn open(

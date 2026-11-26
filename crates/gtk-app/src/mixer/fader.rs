@@ -16,7 +16,7 @@ pub(super) struct Fader {
     pub(super) overlay: gtk::Overlay,
     /// What the scale is called, for its accessible names.
     name: RefCell<String>,
-    /// The number says "Mudo" in place of the percentage.
+    /// The number says "Mute" in place of the percentage.
     muted: Cell<bool>,
 }
 
@@ -103,7 +103,7 @@ impl Fader {
         self.describe();
     }
 
-    /// Say "Mudo" in place of the percentage while `muted`.
+    /// Say "Mute" in place of the percentage while `muted`.
     pub(super) fn set_muted(&self, muted: bool) {
         if self.muted.replace(muted) != muted {
             self.describe();

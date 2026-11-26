@@ -17,7 +17,7 @@ pub enum Running {
     Waiting,
     /// On, and the system output is not a sound card or Bluetooth device.
     NoDevice,
-    /// On, and the person chose Som original for the device in use: it
+    /// On, and the person chose Original sound for the device in use: it
     /// plays without BigSound's graph, a Bluetooth one with the limiter.
     Original,
     /// On, and WirePlumber does not run BigSound's configuration, so no
@@ -55,7 +55,7 @@ impl Running {
 }
 
 /// What keeps part of the processing from running, as the banner of
-/// Ouvir and Início's state say it.
+/// Listen and Home's state say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
     /// WirePlumber does not run BigSound's configuration.
@@ -113,7 +113,7 @@ impl Fault {
 /// plays hears it without BigSound's adjustments: the one place that
 /// decides it for every output. The sound reaches a recorder before the
 /// output's graph processes it, so it holds for every output while
-/// processing is on, except one that plays Som original: its recorders
+/// processing is on, except one that plays Original sound: its recorders
 /// hear what it plays. The state says which profile only of the device
 /// in use.
 pub fn recorded_unprocessed(state: &State, device: &str) -> bool {
@@ -246,7 +246,7 @@ mod tests {
                 },
                 Running::NoDevice,
             ),
-            // Som original runs no graph, or on Bluetooth the limiter's.
+            // Original sound runs no graph, or on Bluetooth the limiter's.
             (
                 State {
                     profile: ORIGINAL.into(),
@@ -294,7 +294,7 @@ mod tests {
     }
 
     /// A recorder hears an output before its graph: unprocessed while
-    /// processing is on, except on the device in use playing Som original.
+    /// processing is on, except on the device in use playing Original sound.
     #[test]
     fn recorders_hear_before_the_graph() {
         let speakers = live();

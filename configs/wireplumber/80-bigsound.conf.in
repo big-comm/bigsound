@@ -4,7 +4,7 @@
 # below into each output's converter, and into an echo canceller's
 # reference stream, while the "enabled" key of the "bigsound-devices"
 # metadata is true, and sets each graph's controls from the output's entry
-# in that metadata, which BigSound's programs write, or from the profile Automático
+# in that metadata, which BigSound's programs write, or from the profile Automatic
 # picks for it (bigsound.rules and bigsound.profiles below). An output in
 # Som original gets no graph, or on Bluetooth the limiter graph below.
 # While the "microphone" key is "1", every ALSA microphone gets the noise
@@ -1010,7 +1010,7 @@ bigsound.voice-filter = {
     }
 }
 
-# What Automático plays on an output: the profile of the last rule that
+# What Automatic plays on an output: the profile of the last rule that
 # matches it. A rule matches the output node's properties, and two of
 # processing.lua: "route.name", the Route its card plays it through (the
 # port pipewire-pulse reports), and "bigsound.answer", "headphone" or
@@ -1074,7 +1074,7 @@ bigsound.rules = [
 ]
 
 # Every bundled profile as bigsound-core renders it into a device's entry,
-# which processing.lua plays on an output whose profile Automático picks
+# which processing.lua plays on an output whose profile Automatic picks
 # while no entry says otherwise. A cargo test holds it equal to the
 # rendering (crates/core/src/metadata.rs) of crates/core/data/profiles.
 bigsound.profiles = {

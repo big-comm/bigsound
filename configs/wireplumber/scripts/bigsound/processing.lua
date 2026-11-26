@@ -23,7 +23,7 @@
 -- Until that state is loaded no converter is touched; the nodes seen before
 -- are handled once it is. Without the `enabled` entry processing is off.
 --
--- Automático is decided here: an output plays the profile of the last
+-- Automatic is decided here: an output plays the profile of the last
 -- rule of the "bigsound.rules" section that matches it, as the section
 -- "bigsound.profiles" renders it, unless its entry was chosen by the
 -- person ("chosen") or was written for the profile the rules pick now
@@ -79,7 +79,7 @@
 --
 -- where the id is the graph loaded, "<model>@<azimuth>,<elevation>" or
 -- "limiter", "original" for none, or "off" while processing is off, and
--- the profile is the one Automático picks for that output, whatever it
+-- the profile is the one Automatic picks for that output, whatever it
 -- plays; "fault" names a failed plugin its graph would hold (see below).
 -- The entry is absent while the default sink is no ALSA or Bluetooth
 -- output.
@@ -580,7 +580,7 @@ local function follow_route (source, node)
   node.key = node.route and (node.name .. "::" .. node.route) or node.name
 end
 
--- The profile Automático picks for `output` (see the top); nil when no
+-- The profile Automatic picks for `output` (see the top); nil when no
 -- rule names one.
 local function automatic_of (output)
   if rules == nil then
@@ -606,8 +606,8 @@ local function automatic_of (output)
 end
 
 -- What `output` plays: its entry while it has no `automatic` (the person
--- chose it) or Automático still picks the profile it names, else
--- Automático's pick as "bigsound.profiles" holds it.
+-- chose it) or Automatic still picks the profile it names, else
+-- Automatic's pick as "bigsound.profiles" holds it.
 local function entry_of (output)
   local automatic = automatic_of (output)
   local value = devices:get (ENTRY .. output.key)

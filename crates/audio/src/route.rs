@@ -234,8 +234,8 @@ pub enum Availability {
     /// The card cannot tell. Offer it.
     #[default]
     Unknown,
-    /// There is nothing plugged in. **Do not offer it**: a row reading "Fone com
-    /// fio · Disponível" over an empty jack is the desktop inventing hardware.
+    /// There is nothing plugged in. **Do not offer it**: a row reading "Headphones ·
+    /// Available" over an empty jack is the desktop inventing hardware.
     No,
     /// It is there.
     Yes,
@@ -278,7 +278,7 @@ pub struct Route {
     /// The card's own name for it: `analog-output-lineout`. Not for showing:
     /// it is the identifier a rule matches a chain against.
     pub name: String,
-    /// What to call it in front of a person: "Saída de linha", "Headphones".
+    /// What to call it in front of a person: "Line Out", "Headphones".
     pub description: String,
     /// The level of everything that goes through here. Empty for a route that is
     /// only being offered: a socket the card is not using has no level yet.

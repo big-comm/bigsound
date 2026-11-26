@@ -1,4 +1,4 @@
-//! Album covers for the strips of Programas: the picture a media player
+//! Album covers for the strips of Programs: the picture a media player
 //! names in `mpris:artUrl`, only when it is a file on this machine. Nothing
 //! is fetched from the network: an http(s) cover is refused like any URI
 //! that is not `file://`, and the strip keeps the program's icon.

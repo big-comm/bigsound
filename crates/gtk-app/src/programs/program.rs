@@ -1,9 +1,9 @@
-//! One playing program in Programas, as a card. Its lead is the program's
+//! One playing program in Programs, as a card. Its lead is the program's
 //! icon, or the cover of what its media player plays when the player names
-//! a local file for it. Under it, "Tocando em" opens where else it can
-//! play, the media player's previous, play/pause and next follow, "Voz mais
-//! clara" sends it through the voice filter, and "Volume de cada lado" opens
-//! a volume per channel; "Ligar sempre neste programa", which remembers the
+//! a local file for it. Under it, "Playing on:" opens where else it can
+//! play, the media player's previous, play/pause and next follow, "Clearer
+//! voice" sends it through the voice filter, and "Volume of each side" opens
+//! a volume per channel; "Turn on every time in this program", which remembers the
 //! clearer voice for the program, shows while it is on.
 use super::card::{Card, LEAD_SIZE};
 use super::cover::Covers;
@@ -92,14 +92,14 @@ pub(super) struct Program {
     pub(super) card: Rc<Card>,
     pub(super) node: Rc<Cell<GlobalId>>,
     icon: gtk::Image,
-    /// "Tocando em: Alto-falantes", the dropdown of where it can play.
+    /// "Playing on: Alto-falantes", the dropdown of where it can play.
     place: gtk::Label,
     change: Rc<RouteMenu>,
     /// Why the dropdown waits while the voice filter plays the stream.
     filtered_note: gtk::Label,
     transport: Transport,
     voice: gtk::ToggleButton,
-    /// "Sempre neste programa": its line, its switch and what it does.
+    /// "Turn on every time in this program": its line, its switch and what it does.
     keep_line: gtk::Box,
     keep: gtk::Switch,
     keep_note: gtk::Label,
@@ -135,7 +135,7 @@ fn lead_images(lead: &gtk::Box) -> (gtk::Image, gtk::Image) {
     (icon, cover)
 }
 
-/// The line under a program's row: "Tocando em: …" as a dropdown of where
+/// The line under a program's row: "Playing on: …" as a dropdown of where
 /// it can play, its words, and then its toggles.
 fn place_line() -> (gtk::Box, gtk::Label, gtk::MenuButton) {
     let place = text(&[]);
@@ -197,7 +197,7 @@ impl Program {
             .valign(gtk::Align::Center)
             .build();
         where_line.append(&voice);
-        // "Volume de cada lado" sits on the line; what it opens stays below.
+        // "Volume of each side" sits on the line; what it opens stays below.
         card.sides.root.remove(&card.sides.toggle);
         where_line.append(&card.sides.toggle);
         card.set_openable(false);
@@ -439,8 +439,8 @@ impl Program {
         self.change.show(sections, &chosen);
     }
 
-    /// "Destacar a voz" of the stream, as `voice` says, and "Sempre neste
-    /// programa", which remembers it for the program `name`.
+    /// "Clearer voice" of the stream, as `voice` says, and "Turn on every
+    /// time in this program", which remembers it for the program `name`.
     fn show_voice(&self, voice: &StreamVoice, name: &str) {
         let StreamVoice {
             usable,

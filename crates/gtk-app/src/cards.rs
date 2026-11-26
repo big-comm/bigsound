@@ -1,7 +1,7 @@
-//! The Dispositivos page: a card for every sound card, in two columns
+//! The Devices page: a card for every sound card, in two columns
 //! where the window is wide enough, each with the mode that decides which
 //! outputs and inputs it offers; a last card that opens the desktop's
-//! Bluetooth settings; "Nenhum aparelho de som" while there is no card;
+//! Bluetooth settings; "No sound device" while there is no card;
 //! and under them the WirePlumber setting that plays every output in mono.
 mod card;
 
@@ -42,7 +42,7 @@ fn open_bluetooth(button: &gtk::Button, entry: &'static str) {
     });
 }
 
-/// "Conectar um fone Bluetooth…", the last card of the grid.
+/// "Connect Bluetooth headphones…", the last card of the grid.
 fn connect_card(entry: &'static str) -> gtk::Button {
     let title = text(&["heading"]);
     title.set_text(&tr("Connect Bluetooth headphones…"));
@@ -96,7 +96,7 @@ fn connect_button(entry: &'static str) -> gtk::Button {
     button
 }
 
-/// "Todas as saídas em mono", in a list of its own under the cards.
+/// "All outputs in mono", in a list of its own under the cards.
 fn mono_row() -> (gtk::ListBox, adw::SwitchRow) {
     let mono = adw::SwitchRow::builder()
         .title(tr("All outputs in mono"))
@@ -116,7 +116,7 @@ pub struct Cards {
     pub page: gtk::ScrolledWindow,
     grid: gtk::Grid,
     cards: RefCell<Vec<Rc<Card>>>,
-    /// "Conectar um fone Bluetooth…"; none without a program that opens the
+    /// "Connect Bluetooth headphones…"; none without a program that opens the
     /// desktop's Bluetooth settings.
     connect: Option<gtk::Button>,
     /// How many columns the grid has: two, or one in a narrow window.
@@ -131,7 +131,7 @@ pub struct Cards {
     mono: adw::SwitchRow,
     audio: Weak<Audio>,
     updating: Cell<bool>,
-    /// Open the further settings of a card's output in Saídas de som.
+    /// Open the further settings of a card's output in Sound outputs.
     open_output: Box<dyn Fn(GlobalId)>,
 }
 
@@ -206,7 +206,7 @@ impl Cards {
         }
     }
 
-    /// Put the cards in the grid, "Conectar um fone Bluetooth…" last, each
+    /// Put the cards in the grid, "Connect Bluetooth headphones…" last, each
     /// in a cell as tall as its row: Tab orders the grid's children by
     /// their middles, which cards of different heights would take out of
     /// the reading order.
@@ -305,7 +305,7 @@ impl Cards {
         self.updating.set(false);
     }
 
-    /// Put the focus on "Todas as saídas em mono".
+    /// Put the focus on "All outputs in mono".
     pub fn focus_mono(&self) {
         self.mono.grab_focus();
     }

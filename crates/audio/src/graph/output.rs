@@ -16,7 +16,7 @@ pub struct Output {
     pub card: GlobalId,
     /// The route's own index, which is what a write has to name.
     pub route: i32,
-    /// What to call it: "Fones de ouvido", "HDMI / DisplayPort 2".
+    /// What to call it: "Headphones", "HDMI / DisplayPort 2".
     pub description: String,
     /// The card's own ranking, kept so the caller can explain an order it did
     /// not choose.
@@ -34,7 +34,7 @@ pub struct Output {
 pub struct ProfileSwitch {
     /// The card's number for it.
     pub index: i32,
-    /// What to call it: "Saída Digital Stereo (HDMI 2)".
+    /// What to call it: "Digital Stereo (HDMI 2) Output".
     pub description: String,
     /// The sockets that stop working if this is selected.
     ///
@@ -59,7 +59,7 @@ impl Graph {
     ///   which has to be explained before it happens.
     ///
     /// Sockets with nothing plugged into them are left out: a row reading
-    /// "Disponível" over an empty jack invents hardware, and `available` is the
+    /// "Available" over an empty jack invents hardware, and `available` is the
     /// card's own answer rather than our guess. Ordered by the card's own
     /// priority so the headphones come above the line in wherever the driver
     /// ranks them that way, then by description so two identical cards do not

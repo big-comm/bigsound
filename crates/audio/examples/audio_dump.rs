@@ -86,7 +86,7 @@ fn dump(graph: &Graph) {
 }
 
 /// **Every job each card can be doing, with what it gives and what it costs.**
-/// The counts are what a job costs ("sem microfone" is `0 in`), and they come
+/// The counts are what a job costs (a profile without a microphone is `0 in`), and they come
 /// from the profile's `classes`, which is the one part of a profile that cannot
 /// be read off `wpctl status`. A card in `off` prints `0 out · 0 in`, which is
 /// exactly why an HDMI output can be missing from the list of outputs.

@@ -1,4 +1,4 @@
-//! Abertura and Altura, the angle of the virtual speakers: sliders that
+//! Speaker angle and Speaker height, the angle of the virtual speakers: sliders that
 //! stop only at the angles of the grid BigSound plays. An angle chooses
 //! the impulse responses the device's graph loads, so a change reloads the
 //! graph and the sound pauses for about a second. The slider applies its

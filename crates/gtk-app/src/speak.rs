@@ -1,9 +1,9 @@
-//! Falar, the page of the microphone in use: its card (the microphone with
-//! Trocar, its level and "Detalhes", its volume with mute, "Ajustar volume
-//! para minha voz" and "Ouvir minha voz"), the card that cleans the
-//! voice (the noise filter, Leve or Alta qualidade, its intensity, Só a
-//! minha voz and echo removal), the card of Som da voz, and the way to Mais
-//! opções, which leads on to Microfones.
+//! Speak, the page of the microphone in use: its card (the microphone with
+//! the device menu, its level and "Details", its volume with mute, "Adjust volume
+//! for my voice" and "Hear my voice"), the card that cleans the
+//! voice (the noise filter, Light or High quality, its intensity, Only my
+//! voice and echo removal), the card of Voice sound, and the way to More
+//! options, which leads on to Microphones.
 //!
 //! The controls change the chain the microphone in use plays: its own when
 //! it has one, else every microphone's (see [`MicrophoneChain`]). Echo
@@ -88,7 +88,7 @@ impl MicrophoneChain {
         send(client, widget, Command::Chain(self.owner.clone(), sets));
     }
 
-    /// Whether Só a minha voz plays: the noise filter on with VoxLock.
+    /// Whether Only my voice plays: the noise filter on with VoxLock.
     pub(crate) fn only_my_voice(&self) -> bool {
         self.noise_on() && self.view.model == VOXLOCK
     }
@@ -123,7 +123,7 @@ fn canceller_note(shared: &SharedView, told: Option<&Hosted>) -> String {
     }
 }
 
-/// Where Falar's controls write: the chain of the microphone in use, and
+/// Where Speak's controls write: the chain of the microphone in use, and
 /// every microphone's settings.
 struct Writer {
     chain: RefCell<Option<MicrophoneChain>>,
@@ -174,14 +174,14 @@ impl Writer {
     }
 }
 
-/// The microphone in use, as Falar names it: its node, `node.name` and
+/// The microphone in use, as Speak names it: its node, `node.name` and
 /// name.
 type InUse = Option<(GlobalId, String, String)>;
 
 pub struct Speak {
     pub page: gtk::ScrolledWindow,
     /// A failed plugin that keeps the filters out of the microphone in use,
-    /// with Tentar de novo, as Ouvir's banner says it.
+    /// with Try again, as Listen's banner says it.
     banner: adw::Banner,
     pub more_page: adw::PreferencesPage,
     card: Rc<MicrophoneCard>,
@@ -327,7 +327,7 @@ impl Speak {
         }
     }
 
-    /// The microphone worth metering while Falar shows: the one in use while
+    /// The microphone worth metering while Speak shows: the one in use while
     /// a program records it, not muted.
     pub fn metered(&self, graph: &Graph) -> Option<GlobalId> {
         self.card.metered(graph)
@@ -349,7 +349,7 @@ impl Speak {
         self.card.spectrum(node, bands);
     }
 
-    /// "Detalhes", whose analyzer needs the spectrum while it is open.
+    /// "Details", whose analyzer needs the spectrum while it is open.
     pub fn details(&self) -> &gtk::ToggleButton {
         &self.card.details.button
     }

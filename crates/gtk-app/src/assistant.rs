@@ -1,4 +1,4 @@
-//! "Copiar para um assistente de IA": the text a person pastes into an AI
+//! "Copy for an AI assistant": the text a person pastes into an AI
 //! site to ask for help, shown whole before it is copied. Nothing is sent:
 //! the clipboard is the only way out.
 //!
@@ -440,7 +440,7 @@ impl Assistant {
     }
 }
 
-/// Open "Copiar para um assistente de IA" over `parent`: the text about the
+/// Open "Copy for an AI assistant" over `parent`: the text about the
 /// sound of this computer, with the `symptom` the person chose when there
 /// is one, read from `audio`'s graph, the doctor and this session's
 /// journal. Closing it stops what it still runs and gives the focus back.

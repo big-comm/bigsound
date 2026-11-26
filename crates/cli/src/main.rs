@@ -4,7 +4,7 @@
 //! what `processing.lua` tells and publishes the `bigsound-devices`
 //! mirror). No service is asked. This crate owns the arguments, what it
 //! prints and the exit status. `bigsound --help` lists the commands,
-//! `docs/usuario/linha-de-comando.md` documents them. The hidden
+//! `docs/user/en/command-line.md` documents them. The hidden
 //! `build-head-model` is the confined child that builds a head model from
 //! a SOFA file, which `bigsound-core` starts (see `bigsound_core::heads`)
 //! for this command and for the window.
@@ -13,7 +13,7 @@
 //! (`change`, `state`, `voice`) and `bigsound-audio`
 //! (`Sound`), which the window shares. Modules:
 //!
-//! - `voice`: `bigsound voice`, Voz's remembered programs and the filter
+//! - `voice`: `bigsound voice`, Voice's remembered programs and the filter
 //!   WirePlumber hosts;
 //! - `doctor`: `bigsound doctor`, the read-only checks of the WirePlumber
 //!   files, the LADSPA plugins, the state and the processed devices'
@@ -55,7 +55,7 @@ use std::time::Duration;
 #[command(
     name = "bigsound",
     about = "Control BigSound: turn processing on or off, tune its controls, \
-             play profiles and save presets, tell Automático what an output is, \
+             play profiles and save presets, tell Automatic what an output is, \
              clean voices in chosen programs, and check the installation with doctor"
 )]
 struct Cli {
@@ -97,7 +97,7 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ProfileCmd,
     },
-    /// What an output is, for Automático
+    /// What an output is, for Automatic
     Device {
         #[command(subcommand)]
         cmd: DeviceCmd,
@@ -210,7 +210,7 @@ enum ProfileCmd {
         /// Profile or preset, as `profile list` prints it
         name: String,
     },
-    /// Play what Automático picks on the device in use
+    /// Play what Automatic picks on the device in use
     Auto,
     /// Save the settings in use as a preset, without choosing it for the
     /// device in use (`profile apply` does)
@@ -267,18 +267,18 @@ enum ProfileCmd {
 
 #[derive(Subcommand, Debug)]
 enum DeviceCmd {
-    /// Automático takes the output for a headphone
+    /// Automatic takes the output for a headphone
     Headphone {
         /// The output's node.name, as `bigsound status` prints it in brackets
         device: String,
     },
-    /// Automático takes the output for one you record or stream with, and
+    /// Automatic takes the output for one you record or stream with, and
     /// plays the original sound on it, without BigSound
     Recording {
         /// The output's node.name, as `bigsound status` prints it in brackets
         device: String,
     },
-    /// Automático takes the output for what it declares
+    /// Automatic takes the output for what it declares
     Unset {
         /// The output's node.name, as `bigsound status` prints it in brackets
         device: String,
@@ -375,7 +375,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
         Cmd::Doctor { json } => return Ok(doctor::run(json)),
         Cmd::Voice { cmd } => voice::run(cmd)?,
         Cmd::Sync => {
-            // The Voz filter's sink is named in the language of the
+            // The Voice filter's sink is named in the language of the
             // session, as the microphone app's command line names it.
             // SAFETY: no other thread exists yet.
             unsafe { gettextrs::setlocale(gettextrs::LocaleCategory::LcMessages, "") };
@@ -770,7 +770,7 @@ fn profile(cmd: ProfileCmd) -> Result<()> {
         }
         ProfileCmd::Auto => {
             connect()?.change(change::use_automatic)?;
-            println!("playing what Automático picks");
+            println!("playing what Automatic picks");
         }
         ProfileCmd::Rename { old, new } => {
             connect()?

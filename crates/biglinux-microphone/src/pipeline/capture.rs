@@ -3,7 +3,7 @@
 //! the `microphone` switch, the `capture` entry every microphone without
 //! an entry of its own plays, the `echo-cancel` entry of what the echo
 //! canceller `processing.lua` loads is asked, and the `voice-filter` entry
-//! of the Voz filter (see [`super::voice_filter`]). The keys and the graph are described where
+//! of the Voice filter (see [`super::voice_filter`]). The keys and the graph are described where
 //! they are read: the head of `configs/wireplumber/scripts/bigsound/
 //! processing.lua` and `bigsound.capture-graphs` in
 //! `configs/wireplumber/80-bigsound.conf.in`, whose controls are what
@@ -22,7 +22,7 @@
 //!   takes the voice gate alone, on its `Raw` input, and no strength;
 //! - the high-pass onto `hpf_pre:` and `hpf:` (5 Hz while off) and the
 //!   volume gate onto PipeWire's builtin `noisegate` in `gate:` (see
-//!   `gate_controls`), which only the Voz filter sets: the microphone
+//!   `gate_controls`), which only the Voice filter sets: the microphone
 //!   leaves both open;
 //! - the equalizer onto the peaking bands `eq1:` to `eq10:`;
 //! - the de-esser onto BigDeEsser in `deesser:` (see `deesser_controls`);
@@ -213,7 +213,7 @@ pub fn echo_request(settings: &AppSettings) -> Value {
 /// The writes that bring the microphones' keys of `written`, the mirror's
 /// entries now, in line with `settings` and `chains`, each microphone's own
 /// by its key, each `(key, value)`, a `None` value removing the key: the
-/// switch on, [`every_microphone`], [`echo_request`], the Voz filter's
+/// switch on, [`every_microphone`], [`echo_request`], the Voice filter's
 /// [`super::voice_filter::request`], and the entry of each microphone of
 /// `chains` and of no other; `missing` is what VoxLock lacks here.
 #[must_use]

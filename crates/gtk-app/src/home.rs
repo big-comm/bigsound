@@ -1,6 +1,6 @@
-//! Início, the page the window opens on: what is wrong with the sound, in
+//! Home, the page the window opens on: what is wrong with the sound, in
 //! one sentence with the action that fixes it, then a card for where the sound plays
-//! (Ouvir) and one for the microphone in use (Falar), each with its level,
+//! (Listen) and one for the microphone in use (Speak), each with its level,
 //! its volume, the switch of its enhancement and its test, and the way to
 //! the troubleshooting of the report.
 //!
@@ -43,17 +43,17 @@ enum Repair {
 }
 
 /// How many times WirePlumber leaves within [`DEPARTURES_WINDOW`] before
-/// Início says it restarts in a loop: one crash is a crash, three in a
+/// Home says it restarts in a loop: one crash is a crash, three in a
 /// minute is a loop systemd keeps feeding.
 const LOOP_DEPARTURES: usize = 3;
 
-/// WirePlumber restarting in a loop, from when Início says so until it has
+/// WirePlumber restarting in a loop, from when Home says so until it has
 /// run for [`DEPARTURES_WINDOW`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Restarting {
     /// The most departures within the window it has seen.
     count: usize,
-    /// The departures counted when a restart from Início ended.
+    /// The departures counted when a restart from Home ended.
     restarted: Option<u64>,
 }
 
@@ -80,7 +80,7 @@ impl Restarting {
         }
     }
 
-    /// Início's situation for it, with `total` departures counted so far.
+    /// Home's situation for it, with `total` departures counted so far.
     fn situation(self, total: u64) -> Situation {
         if self.restarted.is_some_and(|at| total > at) {
             Situation::StillRestarting
@@ -100,7 +100,7 @@ enum Situation {
     /// WirePlumber left this many times within a minute (see
     /// [`Restarting`]).
     Restarting(usize),
-    /// It went on leaving after a restart from Início.
+    /// It went on leaving after a restart from Home.
     StillRestarting,
     Fault(Fault),
     Silent(Silence),
@@ -161,7 +161,7 @@ impl Situation {
         }
     }
 
-    /// The sidebar's subtitle of Início.
+    /// The sidebar's subtitle of Home.
     fn summary(&self) -> String {
         match self {
             Situation::Checking => tr("Checking…"),
@@ -177,7 +177,7 @@ impl Situation {
     }
 }
 
-/// What "Melhorar o som" says under it: off, stopped, or what it is tuned
+/// What "Improve the sound" says under it: off, stopped, or what it is tuned
 /// for.
 fn improvement(state: &State) -> String {
     match Running::of(state) {
@@ -254,16 +254,16 @@ pub struct Home {
     /// The fix of a silence, in place of the sound test.
     fix: gtk::Button,
     listen: Rc<ListenBack>,
-    /// "Reiniciar o serviço de som" runs.
+    /// "Restart the sound service" runs.
     restarting: Cell<bool>,
-    /// WirePlumber restarting in a loop, while Início says so.
+    /// WirePlumber restarting in a loop, while Home says so.
     looping: Cell<Option<Restarting>>,
     /// Ends the loop's state once WirePlumber has run for a minute; armed
     /// only while that state shows and WirePlumber runs.
     calm: big_gtk_kit::timer::OnceTimer,
     situation: RefCell<Situation>,
     said: RefCell<Option<Said>>,
-    /// The nodes the window meters while Início shows.
+    /// The nodes the window meters while Home shows.
     metered: RefCell<Vec<GlobalId>>,
     audio: Weak<Audio>,
     client: Weak<Client>,
@@ -418,7 +418,7 @@ impl Home {
         });
     }
 
-    /// A restart from Início ended: a WirePlumber that leaves from now on
+    /// A restart from Home ended: a WirePlumber that leaves from now on
     /// was not fixed by it.
     fn restarted(&self) {
         let Some(audio) = self.audio.upgrade() else {
@@ -432,7 +432,7 @@ impl Home {
             }));
     }
 
-    /// The loop WirePlumber restarts in now, as Início's situation; the
+    /// The loop WirePlumber restarts in now, as Home's situation; the
     /// timeout that ends it armed while WirePlumber runs.
     fn follow_loop(&self) -> Option<Situation> {
         let audio = self.audio.upgrade()?;
@@ -454,7 +454,7 @@ impl Home {
         looping.map(|looping| looping.situation(departures.total()))
     }
 
-    /// WirePlumber restarts in a loop, which the sidebar says of Falar too.
+    /// WirePlumber restarts in a loop, which the sidebar says of Speak too.
     pub fn unstable(&self) -> bool {
         self.situation.borrow().unstable()
     }
@@ -621,7 +621,7 @@ impl Home {
         }
     }
 
-    /// The sidebar's subtitle of Início, and whether its icon shows an
+    /// The sidebar's subtitle of Home, and whether its icon shows an
     /// error: not for the enhancements not loaded, which the sound plays
     /// on without.
     pub fn summary(&self) -> (String, bool) {
@@ -632,7 +632,7 @@ impl Home {
         (situation.summary(), error)
     }
 
-    /// The nodes worth metering while Início shows: the output in use while
+    /// The nodes worth metering while Home shows: the output in use while
     /// something plays into it, and the microphone in use while a program
     /// records it, neither muted.
     pub fn metered(&self, graph: &Graph) -> Vec<(GlobalId, bool)> {
@@ -691,7 +691,7 @@ impl Home {
     }
 }
 
-/// Ouvir's actions in `actions`: Testar o som with its question, and the
+/// Listen's actions in `actions`: Test the sound with its question, and the
 /// fix of a silence that takes its place, hidden until there is one.
 fn sound_test(
     audio: &Weak<Audio>,
@@ -795,7 +795,7 @@ pub(crate) fn scrolled_column(top: i32, parts: &[&gtk::Widget]) -> gtk::Scrolled
         .build()
 }
 
-/// "Algo errado com o som?", which opens the report on what sounds wrong.
+/// "Something wrong with the sound?", which opens the report on what sounds wrong.
 fn trouble_row() -> gtk::Widget {
     let row = adw::ActionRow::builder()
         .title(tr("Something wrong with the sound?"))
@@ -908,7 +908,7 @@ mod tests {
 
     /// The brief's rule: three departures within a minute start the loop,
     /// which ends once WirePlumber has run for a minute, and turns into
-    /// "Reiniciar não resolveu" when it leaves after a restart.
+    /// "Restarting did not help" when it leaves after a restart.
     #[test]
     fn loop_starts_and_ends() {
         let start = Instant::now();

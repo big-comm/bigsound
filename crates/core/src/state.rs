@@ -174,7 +174,7 @@ pub struct State {
     /// Processing on.
     pub enabled: bool,
     /// The profile the device in use plays; BigSound without one. `original`
-    /// is Som original: `parameters` are then neutral.
+    /// is Original sound: `parameters` are then neutral.
     pub profile: String,
     /// Some controls or the head model differ from `profile`, as a headphone
     /// correction has it (see `crate::profiles::corrected_base`).
@@ -183,10 +183,10 @@ pub struct State {
     pub headphone: Option<Headphone>,
     /// What the hearing test found on the device in use.
     pub hearing: Option<Hearing>,
-    /// The person chose `profile`; `false` while it plays what Automático
+    /// The person chose `profile`; `false` while it plays what Automatic
     /// picks.
     pub chosen: bool,
-    /// What Automático picks for the device in use, whatever the person
+    /// What Automatic picks for the device in use, whatever the person
     /// chose; "" without a device or until `processing.lua` tells.
     pub auto_profile: String,
     /// Every profile, sorted: bundled ones and user presets.
@@ -204,7 +204,7 @@ pub struct State {
     pub asks_headphones: bool,
     /// The device in use is a USB output outside a pro-audio profile that
     /// declares no headphone, headset or speaker, plays BigSound in
-    /// Automático, and the person neither said what it is nor dismissed the
+    /// Automatic, and the person neither said what it is nor dismissed the
     /// question.
     pub asks_recording: bool,
     /// BigSound's graph runs on the device: processing is on, the device
@@ -240,7 +240,7 @@ pub struct State {
     /// What `processing.lua` tells of the echo canceller; `None` before it
     /// tells.
     pub canceller: Option<Hosted>,
-    /// What `processing.lua` tells of the Voz filter; `None` before it
+    /// What `processing.lua` tells of the Voice filter; `None` before it
     /// tells.
     pub voice_filter: Option<Hosted>,
     /// Whether the device's limiter is on, and its ceiling, held within what

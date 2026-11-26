@@ -136,7 +136,7 @@ fn main_pkgbuild_installs_wireplumber_files() {
     ] {
         assert!(docs.join(document).is_file(), "{document} is not installed");
     }
-    // The old window's command stays, opening Falar, for launchers that still
+    // The old window's command stays, opening Speak, for launchers that still
     // run it.
     let launcher = package.join("usr/bin/biglinux-microphone");
     assert_eq!(

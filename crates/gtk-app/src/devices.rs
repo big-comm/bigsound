@@ -1,9 +1,9 @@
-//! The Saídas de som and Microfones pages, under Ouvir and Falar: every
+//! The Sound outputs and Microphones pages, under Listen and Speak: every
 //! output or input of the machine as a mixer strip, in the system's order.
 //! The radio puts one in use; ⌄ opens the volume of each channel, the
 //! socket, on an input its volume for the voice and its own filters, the
 //! extra delay and, on HDMI, the formats the receiver decodes. Above them,
-//! a card that gives no sound here and the profile that would. Microfones
+//! a card that gives no sound here and the profile that would. Microphones
 //! adds what each output plays, for recording.
 pub(crate) mod calibration;
 pub(crate) mod chain;
@@ -86,7 +86,7 @@ pub(crate) fn recorded(graph: &Graph, source: GlobalId) -> bool {
         .any(|recording| recording.from == Some(source))
 }
 
-/// What one output plays, as a strip in Microfones: its monitor's volume, which
+/// What one output plays, as a strip in Microphones: its monitor's volume, which
 /// is how loud a program recording it hears it.
 struct Monitor {
     strip: Rc<Strip>,
@@ -187,7 +187,7 @@ fn row_group(row: &impl IsA<gtk::Widget>) -> adw::PreferencesGroup {
     group
 }
 
-/// Saídas de som or Microfones.
+/// Sound outputs or Microphones.
 pub struct Devices {
     pub page: adw::PreferencesPage,
     kind: NodeKind,
@@ -196,25 +196,25 @@ pub struct Devices {
     devices: RefCell<Vec<Rc<Device>>>,
     /// The cards that need another profile in this direction.
     notices: Notices,
-    /// The card whose "Usar" had the focus when its row went: the focus goes
+    /// The card whose "Use" had the focus when its row went: the focus goes
     /// to its device once the device appears.
     handoff: Cell<Option<GlobalId>>,
     /// The group every radio joins, never shown: a lone device still draws
     /// a radio rather than a check box.
     radios: gtk::CheckButton,
-    /// Microfones' "O som que toca, para gravação".
+    /// Microphones' "The sound that plays, for recording".
     monitors: Option<(adw::ExpanderRow, RefCell<Vec<Monitor>>)>,
-    /// Microfones' headphone microphones kept off, under the inputs.
+    /// Microphones' headphone microphones kept off, under the inputs.
     microphones: Option<MicrophonesOff>,
     audio: Weak<Audio>,
-    /// Names a program in the reply of "Testar o som".
+    /// Names a program in the reply of "Test the sound".
     pub(super) program_name: ProgramName,
     client: Weak<Client>,
     /// BigSound's state as the page last showed it: the output asked
-    /// "Parece um fone?" about, and what recorders of each output hear.
+    /// "Looks like headphones?" about, and what recorders of each output hear.
     state: RefCell<State>,
     /// The devices whose sound reached full scale, until the person clears
-    /// the mark: inputs, and the output in use playing Som original.
+    /// the mark: inputs, and the output in use playing Original sound.
     marks: RefCell<ClipMarks>,
     words: Cell<bool>,
 }
@@ -407,8 +407,8 @@ impl Devices {
         }
     }
 
-    /// BigSound's state: which output it asks "Parece um fone?" about,
-    /// which plays Som original, what recorders hear, each microphone's
+    /// BigSound's state: which output it asks "Looks like headphones?" about,
+    /// which plays Original sound, what recorders hear, each microphone's
     /// volume for the voice and own filters, and the corrections of the
     /// output in use.
     /// The client presents a state equal to the one shown only after a
@@ -452,7 +452,7 @@ impl Devices {
         nodes
     }
 
-    /// A reading of the sound arriving at `node`, and its "Alto demais"
+    /// A reading of the sound arriving at `node`, and its "Too loud"
     /// mark when the device takes one.
     pub fn level(&self, node: GlobalId, peak: f32) {
         for device in self.devices.borrow().iter() {
@@ -472,7 +472,7 @@ impl Devices {
         }
     }
 
-    /// Clear the "Alto demais" mark of `node`, as the person clicking it
+    /// Clear the "Too loud" mark of `node`, as the person clicking it
     /// does.
     pub(super) fn reset_clip(&self, node: GlobalId) {
         self.marks.borrow_mut().reset(node);

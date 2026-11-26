@@ -1,4 +1,4 @@
-//! Início's sentence while something is wrong with the sound.
+//! Home's sentence while something is wrong with the sound.
 use super::{Repair, Situation, set_class, text};
 use crate::tr;
 use gtk::prelude::*;
@@ -13,7 +13,7 @@ pub(super) struct Header {
     phrase: gtk::Label,
     meaning: gtk::Label,
     pub(super) repair: gtk::Button,
-    /// "Pedir ajuda a uma IA", once restarting did not help.
+    /// "Ask an AI for help", once restarting did not help.
     ask: gtk::Button,
 }
 

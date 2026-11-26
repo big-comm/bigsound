@@ -2,7 +2,7 @@
 //! a slim track filled in the color of its zone, a thin tick at the peak
 //! that holds for a while and turns red after the sound reached full
 //! scale, and the word that says what the level means. At rest the track
-//! is empty and the word is the owner's ("Nada tocando").
+//! is empty and the word is the owner's ("Nothing playing").
 //!
 //! It draws only when a reading changes what it shows, and runs no timer:
 //! readings arrive while the owner meters the node, the tick falls as they
@@ -29,7 +29,7 @@ const GAP: i32 = 12;
 const GAP_UNDER: i32 = 6;
 const MIN_TRACK: i32 = 40;
 
-/// Where the meter sits: a program's row, a card of Início, or a page of
+/// Where the meter sits: a program's row, a card of Home, or a page of
 /// its own. Each has its own thickness and puts the word beside the track,
 /// or under it on a card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -434,7 +434,7 @@ impl Meter {
         self.queue_draw();
     }
 
-    /// Whether the peak held says "Alto demais".
+    /// Whether the peak held says "Too loud".
     pub fn too_loud(&self) -> bool {
         self.imp()
             .shown

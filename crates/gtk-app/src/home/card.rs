@@ -1,6 +1,6 @@
-//! A card of Início: the device in use with Trocar, its level, its volume
-//! with mute, its enhancement's switch and the actions its owner adds. Ouvir
-//! shows the output in use, Falar the microphone in use.
+//! A card of Home: the device in use with its device menu, its level, its volume
+//! with mute, its enhancement's switch and the actions its owner adds. Listen
+//! shows the output in use, Speak the microphone in use.
 use super::feature_line;
 use crate::audio::Audio;
 use crate::client::Client;
@@ -32,7 +32,7 @@ pub(super) struct Card {
 }
 
 impl Card {
-    /// The card of `kind`, Sink for Ouvir and Source for Falar, with
+    /// The card of `kind`, Sink for Listen and Source for Speak, with
     /// `feature` and its `note`; its writes go to `audio` and `client`.
     pub(super) fn new(
         kind: NodeKind,
@@ -91,7 +91,7 @@ impl Card {
         self.volume.muted()
     }
 
-    /// The outputs BigSound's `state` plays on together, which Trocar
+    /// The outputs BigSound's `state` plays on together, which the device menu
     /// offers.
     pub(super) fn sync(&self, state: &State) {
         self.head.sync(state);
@@ -132,7 +132,7 @@ impl Card {
     }
 
     /// Keep the volume, the enhancement and the actions out of reach while
-    /// `held`: the device may be gone the next moment. Trocar stays.
+    /// `held`: the device may be gone the next moment. The device menu stays.
     pub(super) fn hold(&self, held: bool) {
         for part in [&self.volume.root, &self.feature, &self.actions] {
             part.set_sensitive(!held);

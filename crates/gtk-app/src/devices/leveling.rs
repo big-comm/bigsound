@@ -1,6 +1,6 @@
-//! The volume rows of a microphone's ⌄ on Microfones: whether the microphone
-//! app adjusted the microphone's volume for somebody's voice, with Ajustar
-//! volume (see [`super::calibration`]), and Seguir minha voz, the range its
+//! The volume rows of a microphone's ⌄ on Microphones: whether the microphone
+//! app adjusted the microphone's volume for somebody's voice, with Adjust
+//! volume (see [`super::calibration`]), and Follow my voice, the range its
 //! level daemon moves that volume inside while it follows the voice, once
 //! a pass adjusted it. The daemon follows the microphone in use. The app
 //! keeps both by the microphone's `node.name` (see
@@ -60,7 +60,7 @@ fn limit_row(title: &str, lower: f64, upper: f64) -> (adw::ActionRow, gtk::SpinB
     (row, spin)
 }
 
-/// The row of Aplicar limites de volume.
+/// The row of Apply volume limits.
 fn apply_row() -> (gtk::ListBoxRow, gtk::Button) {
     let apply = gtk::Button::builder()
         .label(tr("Apply volume limits"))
@@ -127,7 +127,7 @@ impl Leveling {
         leveling
     }
 
-    /// What Ajustar volume, Seguir minha voz, the limits and Aplicar do.
+    /// What Adjust volume, Follow my voice, the limits and Aplicar do.
     fn connect(self: &Rc<Self>) {
         let (weak, client) = (Rc::downgrade(self), self.client.clone());
         self.adjust.connect_clicked(move |button| {
@@ -221,7 +221,7 @@ impl Leveling {
         self.show_follow(name, percent, in_use, leveling);
     }
 
-    /// Seguir minha voz of the microphone `name` at `percent`, `in_use` or
+    /// Follow my voice of the microphone `name` at `percent`, `in_use` or
     /// not, as the app levels it.
     fn show_follow(&self, name: &str, percent: f64, in_use: bool, leveling: Kept) {
         let fresh = self

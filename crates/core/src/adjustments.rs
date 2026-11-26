@@ -1,5 +1,5 @@
 //! Per listening device: whether the person chose its profile or it plays
-//! what Automático picks, that profile, and the controls and head model the
+//! what Automatic picks, that profile, and the controls and head model the
 //! person changed on it. Only the differences are kept, so a device follows updates of its
 //! profile in every control the person left alone. Per output: whether the
 //! person said it is a headphone or something they record or stream with,
@@ -28,7 +28,7 @@ pub(crate) const VERSION: u32 = 3;
 pub struct Adjustment {
     /// The device's key, its `node.name`, `::` and its active Route.
     pub device: String,
-    /// The profile it plays: the one chosen, or Automático's pick.
+    /// The profile it plays: the one chosen, or Automatic's pick.
     pub profile: String,
     /// The controls that differ from `profile`, by name.
     #[serde(default)]
@@ -36,9 +36,9 @@ pub struct Adjustment {
     /// The head model the person chose, when it is not the profile's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_model: Option<crate::head_model::HeadModel>,
-    /// The person chose `profile`; `false` when Automático picked it. `None`
+    /// The person chose `profile`; `false` when Automatic picked it. `None`
     /// in entries written before version 2: chosen when `profile` is not
-    /// what Automático picks.
+    /// what Automatic picks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<bool>,
     /// What corrects the device's headphones, whatever profile it plays.
@@ -57,10 +57,10 @@ pub fn valid_output_name(name: &str) -> bool {
 pub struct Output {
     /// The output's `node.name`.
     pub name: String,
-    /// Automático takes it for a headphone.
+    /// Automatic takes it for a headphone.
     #[serde(default)]
     pub headphone: bool,
-    /// The person records or streams with it: Automático plays Som original
+    /// The person records or streams with it: Automatic plays Sound original
     /// on it. Absent in files that predate the question: false.
     #[serde(default)]
     pub recording: bool,
@@ -357,7 +357,7 @@ mod tests {
 
     /// A device whose voicing the person changed before the angle was a
     /// control keeps the angle that voicing played at: Natural 30°,
-    /// Intensa 47°.
+    /// Intense 47°.
     #[test]
     fn version_two_voicing_keeps_its_angle() {
         let old = br#"{"version": 2, "devices": [

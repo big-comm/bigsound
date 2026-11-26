@@ -1,6 +1,6 @@
 //! Cards that give no sound in this direction, or poor sound, and the
-//! profile that would: the rows of "Placas a conferir" above the devices of
-//! Saídas de som and Microfones.
+//! profile that would: the rows of "Cards to check" above the devices of
+//! Sound outputs and Microphones.
 //!
 //! A card does one job at a time, its profile, and the profile decides
 //! which outputs and inputs it publishes. These rows read the cause from
@@ -23,13 +23,13 @@ pub(crate) enum Cause {
     /// Its profile gives neither an output nor an input.
     Off,
     /// Its profile gives only the other direction: an output-only profile
-    /// seen from Microfones, a Bluetooth high-fidelity profile among them.
+    /// seen from Microphones, a Bluetooth high-fidelity profile among them.
     OtherDirection,
-    /// A Bluetooth card in its call profile, seen from Saídas de som: it plays in
+    /// A Bluetooth card in its call profile, seen from Sound outputs: it plays in
     /// call quality while a profile the card ranks higher plays better.
     CallQuality,
-    /// A Bluetooth card playing music, seen from Microfones: its microphone is
-    /// off so the music plays better. Microfones offers it among the inputs,
+    /// A Bluetooth card playing music, seen from Microphones: its microphone is
+    /// off so the music plays better. Microphones offers it among the inputs,
     /// not among the cards to check.
     MicrophoneOff,
     /// The card marks its profile unavailable: nothing is plugged in for it,
@@ -57,7 +57,7 @@ fn gives(profile: &Profile, kind: NodeKind) -> bool {
     }
 }
 
-/// The profile "Usar" switches to: the other offered, real profile that gives
+/// The profile "Use" switches to: the other offered, real profile that gives
 /// this direction and the card ranks highest, the lowest index between equals.
 pub(crate) fn best_profile(
     graph: &Graph,
@@ -134,7 +134,7 @@ pub(crate) fn silent_cards(graph: &Graph, kind: NodeKind) -> Vec<Silent> {
     found
 }
 
-/// What the row says about `silent` in Saídas de som (`output`) or Microfones, in
+/// What the row says about `silent` in Sound outputs (`output`) or Microphones, in
 /// plain words: the profile's name is the button's.
 pub(super) fn cause_text(silent: &Silent, output: bool) -> String {
     match (silent.cause, output) {
@@ -149,11 +149,11 @@ pub(super) fn cause_text(silent: &Silent, output: bool) -> String {
     }
 }
 
-/// One card's row: its icon and name, the cause, and "Ligar" or "Usar" with
+/// One card's row: its icon and name, the cause, and "Turn on" or "Use" with
 /// the profile that fixes it.
 struct Notice {
     card: Cell<GlobalId>,
-    /// The index of the profile "Usar" switches to.
+    /// The index of the profile "Use" switches to.
     profile: Cell<Option<i32>>,
     row: gtk::ListBoxRow,
     tile: gtk::Image,
@@ -206,7 +206,7 @@ impl Notice {
     }
 
     /// Put the parts in the row: the card's icon, then its name, the cause
-    /// and "Usar" under one another. The button goes under the text, never
+    /// and "Use" under one another. The button goes under the text, never
     /// beside it: a profile's name can be long enough to squeeze the cause
     /// to a word per line.
     fn assemble(&self) {
@@ -285,8 +285,8 @@ impl Notice {
     }
 }
 
-/// "Placas a conferir": a row per card that needs another profile in this
-/// direction, and the way to Dispositivos.
+/// "Cards to check": a row per card that needs another profile in this
+/// direction, and the way to Devices.
 pub(super) struct Notices {
     pub(super) group: adw::PreferencesGroup,
     list: gtk::ListBox,
@@ -359,7 +359,7 @@ impl Notices {
         self.group.set_visible(!silent.is_empty());
     }
 
-    /// The card whose "Usar" has the keyboard focus.
+    /// The card whose "Use" has the keyboard focus.
     pub(super) fn focused_card(&self) -> Option<GlobalId> {
         self.rows
             .borrow()

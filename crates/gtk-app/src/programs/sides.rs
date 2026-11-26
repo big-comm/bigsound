@@ -1,4 +1,4 @@
-//! "Volume de cada lado" of a card in Programas: its toggle and, while it
+//! "Volume of each side" of a card in Programs: its toggle and, while it
 //! is on, one volume per channel. The card's own volume keeps the balance
 //! they set.
 use crate::controls::{Slider, Spec, Unit};
@@ -13,7 +13,7 @@ use std::rc::Rc;
 pub(super) struct Sides {
     /// The toggle and the lines; hidden for one channel, which has no side.
     pub(super) root: gtk::Box,
-    /// "Volume de cada lado", which its owner may place elsewhere.
+    /// "Volume of each side", which its owner may place elsewhere.
     pub(super) toggle: gtk::ToggleButton,
     lines: gtk::Grid,
     sliders: RefCell<Vec<Rc<Slider>>>,

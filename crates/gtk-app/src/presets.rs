@@ -438,7 +438,7 @@ impl Presets {
             // A preset file is read within its size limit, a SOFA file in it
             // included.
             match client.import_file(path).await {
-                // Escolher shows its tile, focused, and says it was imported.
+                // Choose shows its tile, focused, and says it was imported.
                 Ok(name) => opener
                     .activate_action("win.show-preset", Some(&name.to_variant()))
                     .expect("the window has the show-preset action"),

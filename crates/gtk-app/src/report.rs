@@ -1,9 +1,9 @@
-//! The two dialogs of the main menu that help with a problem. "O que está
-//! acontecendo?" (`trouble`) is for the person. "Relatório para o suporte",
+//! The two dialogs of the main menu that help with a problem. "What is
+//! happening?" (`trouble`) is for the person. "Support report",
 //! here, is for whoever helps them: where the sound goes, the rules
 //! BigSound wrote, and the technical details, which are what `bigsound
 //! doctor` found in plain words with its fixes, over the doctor's own
-//! English report. Copiar copies that report with what identifies the
+//! English report. Copy copies that report with what identifies the
 //! person or the machine taken out, as the text for an AI assistant has it.
 use crate::audio::Audio;
 use crate::client::Client;
@@ -213,7 +213,7 @@ fn subpage(title: &str, content: &gtk::Box) -> adw::NavigationPage {
         .build()
 }
 
-/// "Detalhes técnicos": "checking" while the doctor runs, then the summary,
+/// "Technical details": "checking" while the doctor runs, then the summary,
 /// the points to check, the microphone and the doctor's text, with Check
 /// again in the header.
 struct Details {
@@ -313,7 +313,7 @@ impl Details {
     }
 }
 
-/// The report's first page: Copiar in the header, what the report is for,
+/// The report's first page: Copy in the header, what the report is for,
 /// the rows that open its pages and the way to the text for an AI.
 struct Front {
     root: adw::NavigationView,
@@ -626,7 +626,7 @@ impl Report {
     }
 }
 
-/// Open "Relatório para o suporte" over `parent` and run the doctor for
+/// Open "Support report" over `parent` and run the doctor for
 /// it; its fixes go through `client`, with the state the window `shown`,
 /// and its graph pages draw `audio`'s reading. Closing the dialog stops a
 /// doctor still running.

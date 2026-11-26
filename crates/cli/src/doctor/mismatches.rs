@@ -67,7 +67,7 @@ fn graph_controls(node: &Value) -> HashMap<String, f64> {
 /// What an entry in `bigsound-devices` asks of a graph.
 struct Entry {
     params: serde_json::Map<String, Value>,
-    /// The profile Automático picked when it was written; `None` when the
+    /// The profile Automatic picked when it was written; `None` when the
     /// person chose it.
     automatic: Option<String>,
 }
@@ -77,9 +77,9 @@ struct Entry {
 pub(super) enum Judgment {
     /// The controls that differ from the entry or are missing, sorted.
     Mismatched(Vec<String>),
-    /// The controls differ from an entry written for Automático's pick
-    /// `automatic`, which `processing.lua` plays only while Automático
-    /// still picks it, and it tells no such pick: `picked`, Automático's
+    /// The controls differ from an entry written for Automatic's pick
+    /// `automatic`, which `processing.lua` plays only while Automatic
+    /// still picks it, and it tells no such pick: `picked`, Automatic's
     /// pick now, on the default sink; `None` on another output, whose pick
     /// it does not tell.
     Unjudged {
@@ -191,7 +191,7 @@ pub(super) fn mismatches(dump: &[Value]) -> BTreeMap<String, Judgment> {
             continue;
         }
         differing.sort();
-        // processing.lua plays an entry written for Automático's pick only
+        // processing.lua plays an entry written for Automatic's pick only
         // while it still picks that profile, which it tells for the default
         // sink alone.
         let picked = told.and_then(|listening| listening.automatic.clone());
@@ -295,7 +295,7 @@ mod tests {
 
     /// PipeWire 1.6.10 keeps the controls of a graph taken out of the
     /// converter in its Props until the next real change: an output whose
-    /// graph `processing.lua` tells is none (Som original, processing off,
+    /// graph `processing.lua` tells is none (Original sound, processing off,
     /// or no graph told) is not judged against its entry, while one that
     /// holds a graph is.
     #[test]

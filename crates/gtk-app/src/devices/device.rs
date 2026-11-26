@@ -1,4 +1,4 @@
-//! One output or input in Saídas de som or Microfones: its strip, the radio that puts
+//! One output or input in Sound outputs or Microphones: its strip, the radio that puts
 //! it in use, and what ⌄ opens (the volume of each channel, the socket, on
 //! an input its volume for the person's voice and its filters, on the
 //! output in use its headphone and hearing corrections, the extra delay
@@ -65,7 +65,7 @@ pub(super) fn send(audio: &Weak<Audio>, command: AudioCommand) {
 
 /// The format a device runs at, as ⌄ shows it: "2 canais, 48 kHz, S32LE",
 /// the rate left out when the node leaves it to the graph. A device
-/// suspended while nothing uses it has no format: "nenhum, nada tocando".
+/// suspended while nothing uses it has no format: "none, nothing playing".
 fn format_text(format: Option<&AudioFormat>) -> String {
     let Some(format) = format else {
         return tr("none, nothing playing");
@@ -123,24 +123,24 @@ pub(super) struct Device {
     formats_group: gtk::Box,
     /// The format the device runs at, read only.
     sound_format: gtk::Label,
-    /// "Parece um fone?", on outputs.
+    /// "Looks like headphones?", on outputs.
     prompt: Option<(gtk::Label, gtk::Button, gtk::Button)>,
-    /// "Testar o som", on outputs, shown on the one in use.
+    /// "Test the sound", on outputs, shown on the one in use.
     hearing: Option<Rc<Hearing>>,
     /// The volume of an input for the person's voice.
     leveling: Option<Rc<Leveling>>,
-    /// Ouvir o microfone, on an input.
+    /// Listen to the microphone, on an input.
     listen_back: Option<Rc<ListenBack>>,
     /// The filters of an input.
     chain: Option<Rc<Chain>>,
-    /// "Corrigir meu fone", on outputs, shown on the one in use.
+    /// "Correct my headphones", on outputs, shown on the one in use.
     correction: Option<Rc<HeadphoneCorrection>>,
-    /// "Ajustar à minha audição", on outputs, shown on the one in use.
+    /// "Adjust to my hearing", on outputs, shown on the one in use.
     hearing_test: Option<Rc<HearingTest>>,
-    /// "Alto demais", latched while the page's mark of this device is set.
+    /// "Too loud", latched while the page's mark of this device is set.
     clip: gtk::Button,
     /// Whether the device takes the mark: an input, or the output in use
-    /// playing Som original. After BigSound's limiter nothing reaches full
+    /// playing Original sound. After BigSound's limiter nothing reaches full
     /// scale, so a processed output never would.
     clips: Cell<bool>,
     updating: Cell<bool>,
@@ -266,20 +266,20 @@ fn more_tool(strip: &Strip) -> (gtk::ToggleButton, gtk::Image) {
     (more, icon)
 }
 
-/// Whether `node` is the output in use playing Som original, as the
+/// Whether `node` is the output in use playing Original sound, as the
 /// `state` says: it does only of the device in use.
 fn plays_original(node: &Node, in_use: bool, state: &State) -> bool {
     in_use && state.profile == ORIGINAL && state.device == node.name
 }
 
-/// Whether `node` takes the "Alto demais" mark: an input, or the output in
-/// use playing Som original. A processed output never reaches full scale:
+/// Whether `node` takes the "Too loud" mark: an input, or the output in
+/// use playing Original sound. A processed output never reaches full scale:
 /// BigSound's limiter holds it under its ceiling.
 fn takes_clip_mark(node: &Node, in_use: bool, state: &State) -> bool {
     node.kind == NodeKind::Source || plays_original(node, in_use, state)
 }
 
-/// "Alto demais", hidden until the sound reaches full scale, and its word.
+/// "Too loud", hidden until the sound reaches full scale, and its word.
 fn clip_mark() -> (gtk::Button, gtk::Label) {
     let word = gtk::Label::new(Some(&tr("Too loud")));
     let content = gtk::Box::builder().spacing(4).build();
@@ -295,8 +295,8 @@ fn clip_mark() -> (gtk::Button, gtk::Label) {
     (button, word)
 }
 
-/// The tools before ⌄ on the strip of a device of `page`: "Alto demais",
-/// and on an output "Testar o som", shown on the one in use, with its
+/// The tools before ⌄ on the strip of a device of `page`: "Too loud",
+/// and on an output "Test the sound", shown on the one in use, with its
 /// question and reply under the strip.
 fn mark_and_test(strip: &Strip, page: &Devices) -> (gtk::Button, Option<Rc<Hearing>>) {
     let (clip, clip_word) = clip_mark();
@@ -313,7 +313,7 @@ fn mark_and_test(strip: &Strip, page: &Devices) -> (gtk::Button, Option<Rc<Heari
     (clip, hearing)
 }
 
-/// "Parece um fone?" under the strip of an output: the question, Optimize
+/// "Looks like headphones?" under the strip of an output: the question, Optimize
 /// for headphones and Dismiss.
 fn headphone_prompt(strip: &Strip) -> (gtk::Label, gtk::Button, gtk::Button) {
     let ask = gtk::Label::new(Some(&tr("Looks like headphones?")));
@@ -489,7 +489,7 @@ impl Device {
                 more.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
             }
         });
-        // A click clears "Alto demais" until the sound reaches full scale
+        // A click clears "Too loud" until the sound reaches full scale
         // again.
         let (weak, page_weak) = (Rc::downgrade(self), Rc::downgrade(page));
         self.clip.connect_clicked(move |_| {
@@ -664,12 +664,12 @@ impl Device {
         self.radio.is_active()
     }
 
-    /// Whether the device takes the "Alto demais" mark.
+    /// Whether the device takes the "Too loud" mark.
     pub(super) fn clips(&self) -> bool {
         self.clips.get()
     }
 
-    /// Show "Alto demais" while the page's mark is set.
+    /// Show "Too loud" while the page's mark is set.
     pub(super) fn show_clip(&self, marked: bool) {
         self.clip.set_visible(marked);
     }
@@ -841,7 +841,7 @@ impl Device {
             )]);
     }
 
-    /// "Parece um fone?" while BigSound `asks` it about this output.
+    /// "Looks like headphones?" while BigSound `asks` it about this output.
     fn show_prompt(&self, asks: bool, naming: &Naming) {
         let Some((ask, optimize, dismiss)) = &self.prompt else {
             return;
@@ -893,8 +893,8 @@ mod tests {
         assert_eq!(format_text(None), "none, nothing playing");
     }
 
-    /// Which strips take "Alto demais". Oracle: plan v2, inputs and Som
-    /// original outputs only, the state's profile being that of the device
+    /// Which strips take "Too loud". Oracle: plan v2, inputs and Original
+    /// sound outputs only, the state's profile being that of the device
     /// in use.
     #[test]
     fn clip_mark_on_inputs_and_original() {

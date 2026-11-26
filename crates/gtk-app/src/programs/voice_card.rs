@@ -1,6 +1,6 @@
-//! The card of the voice filter's settings in Programas, shown while a
-//! program has its voice highlighted: which programs, Leve or Alta
-//! qualidade, the intensity, and "Juntar os dois lados". They apply to
+//! The card of the voice filter's settings in Programs, shown while a
+//! program has its voice highlighted: which programs, Light or Alta
+//! qualidade, the intensity, and "Join both sides". They apply to
 //! every program with its voice highlighted.
 use super::card::card_box;
 use super::{MODELS, VOICE_FILTER_MODELS, quality_group};
@@ -27,7 +27,7 @@ pub(super) struct VoiceCard {
     link: Weak<VoiceLink>,
 }
 
-/// The card's tile, "Destacar a voz" and, under it, the line that says
+/// The card's tile, "Clearer voice" and, under it, the line that says
 /// which programs.
 fn head() -> (gtk::Box, gtk::Label) {
     let tile = gtk::Image::builder()

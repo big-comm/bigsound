@@ -1,4 +1,4 @@
-//! The WirePlumber rules "O som picota ou demora a começar" offers for the
+//! The WirePlumber rules "The sound stutters or takes a moment to start" offers for the
 //! output in use, and the support report's page of those in force. A rule
 //! takes effect when
 //! WirePlumber restarts, which stops the sound for a moment: each change

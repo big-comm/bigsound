@@ -1,5 +1,5 @@
 //! How devices and cards read: what a device is, then the product behind
-//! it ("Alto-falantes do notebook · Realtek ALC257"), the short name the
+//! it ("Laptop speakers · Realtek ALC257"), the short name the
 //! sidebar uses, and its icon, all from the graph.
 use crate::tr;
 use bigsound_audio::{GlobalId, Graph, Node, NodeKind, Profile};
@@ -95,7 +95,7 @@ fn chip(card: &bigsound_audio::Device) -> Option<String> {
 }
 
 /// How a device node reads. The kind of device comes first, the product
-/// after it: "Alto-falantes do notebook · Realtek ALC257".
+/// after it: "Laptop speakers · Realtek ALC257".
 pub fn naming(graph: &Graph, node: &Node) -> Naming {
     let output = node.kind == NodeKind::Sink;
     let card = node.device_id.and_then(|id| graph.card(id));
@@ -526,7 +526,7 @@ fn screen_played_on(graph: &Graph, card: GlobalId) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// The device line of the status card: "Alto-falantes do notebook · Realtek
+/// The device line of the status card: "Laptop speakers · Realtek
 /// ALC257" for the output named `device`.
 pub fn described(graph: &Graph, device: &str) -> Option<String> {
     let node = graph

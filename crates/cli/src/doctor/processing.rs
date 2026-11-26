@@ -44,7 +44,7 @@ pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[ser
     check_voice_filter(report, state);
 }
 
-/// What the Voz filter WirePlumber hosts is: a problem while a mark keeps
+/// What the Voice filter WirePlumber hosts is: a problem while a mark keeps
 /// it out or its module did not load.
 fn check_voice_filter(report: &mut Report, state: &State) {
     const ID: &str = "voice.filter";
@@ -134,7 +134,7 @@ fn graph_values(state: &State, graph: &str) -> serde_json::Value {
     })
 }
 
-/// The verdict on device `name` in Som original: no graph, or on Bluetooth
+/// The verdict on device `name` in Original sound: no graph, or on Bluetooth
 /// the limiter alone; a graph reporting controls on another output is a
 /// WirePlumber script older than this command.
 fn original_verdict(report: &mut Report, state: &State, name: &str) {
@@ -296,8 +296,8 @@ fn judged_verdict(
     let automatic = printable(automatic);
     let picked = picked.as_deref().map(printable);
     let playing = match &picked {
-        Some(picked) => format!("Automático picks {picked} now, which WirePlumber plays instead"),
-        None => "WirePlumber plays it only while Automático still picks it".to_owned(),
+        Some(picked) => format!("Automatic picks {picked} now, which WirePlumber plays instead"),
+        None => "WirePlumber plays it only while Automatic still picks it".to_owned(),
     };
     let text = format!(
         "device {name}: graph not judged: its entry was written for {automatic}, and {playing}"
@@ -634,8 +634,8 @@ mod tests {
         );
     }
 
-    /// `processing.lua` plays an entry written for Automático's pick only while
-    /// Automático picks that profile, so a graph that differs from it is a
+    /// `processing.lua` plays an entry written for Automatic's pick only while
+    /// Automatic picks that profile, so a graph that differs from it is a
     /// mismatch only on the device in use whose `listening` pick is the entry's.
     #[test]
     fn stale_automatic_entry_unjudged() {

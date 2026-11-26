@@ -1,7 +1,7 @@
-//! One recording program in Programas, as a card: its icon and name, what
-//! it listens to ("Ouvindo o Microfone USB", "Gravando o que toca em
-//! Alto-falantes"), the red dot with "Gravando", the level of what it
-//! reads, "Gravar de" with the menu of where else it can record from, and
+//! One recording program in Programs, as a card: its icon and name, what
+//! it listens to ("Listening to USB microphone", "Recording what plays on
+//! Speakers"), the red dot with "Recording", the level of what it
+//! reads, "Record from" with the menu of where else it can record from, and
 //! the volume of the recording with mute.
 use super::card::{LEAD_SIZE, card_box, level_meter};
 use super::route::{self, RouteMenu, Section};
@@ -27,7 +27,7 @@ pub(super) struct Recorder {
     /// What it listens to, under its name.
     listening: gtk::Label,
     pub(super) meter: Meter,
-    /// "Gravar de" and the volume, side by side or stacked.
+    /// "Record from" and the volume, side by side or stacked.
     choices: gtk::Box,
     from: Rc<RouteMenu>,
     from_word: gtk::Label,
@@ -39,7 +39,7 @@ pub(super) struct Recorder {
     pub(super) source: Cell<Option<GlobalId>>,
 }
 
-/// The red dot and "Gravando", at the end of the card's head.
+/// The red dot and "Recording", at the end of the card's head.
 fn recording_mark() -> gtk::Box {
     let mark = gtk::Box::builder()
         .spacing(10)
@@ -60,7 +60,7 @@ fn recording_mark() -> gtk::Box {
     mark
 }
 
-/// The button of "Gravar de" and the word on it, which says where from.
+/// The button of "Record from" and the word on it, which says where from.
 fn from_button() -> (gtk::MenuButton, gtk::Label) {
     let word = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -188,7 +188,7 @@ impl Recorder {
     }
 
     /// What the recording of the program `name` reads, said under the name
-    /// and on "Gravar de", and what its volume is for.
+    /// and on "Record from", and what its volume is for.
     fn show_source(self: &Rc<Self>, graph: &Graph, node: &Node, name: &str, sections: &[Section]) {
         let (place, chosen) = route::place(graph, node, true, false);
         self.source.set(place.as_ref().map(|place| place.device));
@@ -232,7 +232,7 @@ impl Recorder {
         self.from.show(sections, &chosen);
     }
 
-    /// In a `narrow` page the volume goes under "Gravar de".
+    /// In a `narrow` page the volume goes under "Record from".
     pub(super) fn set_narrow(&self, narrow: bool) {
         self.choices.set_orientation(if narrow {
             gtk::Orientation::Vertical

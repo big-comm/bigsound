@@ -1,9 +1,9 @@
-//! The filters of one microphone's chain, in its ⌄ on Microfones: the
+//! The filters of one microphone's chain, in its ⌄ on Microphones: the
 //! noise filter with its quality and intensity, and the compressor,
 //! de-esser and equalizer in a group of their own, under a heading that
 //! says whether it follows the microphone app's settings or has its own,
 //! and what its graph does now; any change gives it its own, starting from
-//! the app's. Falar shows the chain of the microphone in use (see
+//! the app's. Speak shows the chain of the microphone in use (see
 //! [`crate::speak`]). The microphone app renders and keeps them (see
 //! [`bigsound_core::microphone_chains`]).
 use crate::client::{Client, Command, drag_chain, send};
@@ -87,7 +87,7 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Leve, Alta qualidade or Só a minha voz under their title, without the
+/// Light, High quality or Only my voice under their title, without the
 /// experimental tag: the ⌄'s indent leaves no room for more in a narrow
 /// window.
 fn quality_row() -> (adw::PreferencesRow, adw::ToggleGroup) {
@@ -202,7 +202,7 @@ pub(crate) fn amount_row(slider: &Rc<Slider>) -> adw::PreferencesRow {
     )
 }
 
-/// Mais filtros: the compressor, the de-esser and the equalizer with its
+/// More filters: the compressor, the de-esser and the equalizer with its
 /// bands, behind one row.
 fn more_filters(
     toggles: &[Toggle],
@@ -323,7 +323,7 @@ impl Chain {
         });
     }
 
-    /// The person chose Só a minha voz in `quality`: the choice stays on
+    /// The person chose Only my voice in `quality`: the choice stays on
     /// the model the chain plays until this computer and a recorded voice
     /// let it be written.
     fn choose_voxlock(self: &Rc<Self>, quality: &adw::ToggleGroup) {

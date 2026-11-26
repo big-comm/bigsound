@@ -51,9 +51,9 @@ const QUEUE_LIMIT: usize = 64;
 /// How long a slider rests before its value goes into the files.
 const SETTLE: Duration = Duration::from_millis(300);
 
-/// The kinds `DeviceKind` takes: an output Automático treats as a
+/// The kinds `DeviceKind` takes: an output Automatic treats as a
 /// headphone, or as one the person records or streams with, which plays
-/// Som original.
+/// Original sound.
 pub const HEADPHONE: &str = "headphone";
 pub const RECORDING: &str = "recording";
 
@@ -70,7 +70,7 @@ pub enum Command {
     SaveProfile(String),
     RenameProfile(String, String),
     DeleteProfile(String),
-    /// An output's `node.name`, and what Automático takes it for:
+    /// An output's `node.name`, and what Automatic takes it for:
     /// [`HEADPHONE`] or [`RECORDING`].
     DeviceKind(String, &'static str),
     DismissKindPrompt(String),
@@ -700,7 +700,7 @@ impl Client {
         }
         (ui.sync)(&state, self.reference(&state.profile).as_ref());
         ui.show(None);
-        // A preset keeps the adjustments, and Som original has none.
+        // A preset keeps the adjustments, and Original sound has none.
         let save = ui
             .view_actions
             .iter()
@@ -1035,7 +1035,7 @@ pub const RESTART_WIREPLUMBER: &str = "systemctl --user restart wireplumber.serv
 
 const WIREPLUMBER: &str = "wireplumber.service";
 
-/// The units "Reiniciar o serviço de som" restarts, in the order
+/// The units "Restart the sound service" restarts, in the order
 /// `systemctl --user restart` takes them.
 const SOUND_SERVICE: [&str; 3] = ["pipewire.service", "pipewire-pulse.service", WIREPLUMBER];
 

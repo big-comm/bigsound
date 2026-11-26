@@ -198,7 +198,7 @@ impl AudioConnection {
 /// arrives. Startup is a burst: the registry describes every object, then each
 /// proxy answers with its properties, then the metadata says which device is the
 /// default, so the first reading is real but incomplete, and a page drawn from
-/// it would be missing the word "Principal": the first reading has no default
+/// it would be missing the word "In use": the first reading has no default
 /// output and the next one, a roundtrip later, does.
 ///
 /// # Errors

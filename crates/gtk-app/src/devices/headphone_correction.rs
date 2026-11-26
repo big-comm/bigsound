@@ -1,4 +1,4 @@
-//! "Corrigir meu fone", in the ⌄ of the output in use on Saídas de som: the person
+//! "Correct my headphones", in the ⌄ of the output in use on Sound outputs: the person
 //! imports the ParametricEQ.txt autoeq.app makes for their headphone model
 //! (Equalizer APO format), which BigSound plays on that output; the row
 //! says what it applies, turns it off and on, and removes it.

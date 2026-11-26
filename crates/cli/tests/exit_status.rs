@@ -1,4 +1,4 @@
-//! The exit statuses `docs/usuario/linha-de-comando.md` lists: 0 when the
+//! The exit statuses `docs/user/en/command-line.md` lists: 0 when the
 //! command did what it asked, 1 when PipeWire did not answer or the doctor
 //! found a problem, 2 for a command typed wrong.
 

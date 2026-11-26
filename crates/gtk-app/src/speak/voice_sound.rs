@@ -1,5 +1,5 @@
-//! Falar's card Som da voz: Natural, Podcast or Personalizado, a line that
-//! says what the one chosen does, and in Personalizado the bands of the
+//! Speak's card Voice sound: Natural, Podcast or Custom, a line that
+//! says what the one chosen does, and in Custom the bands of the
 //! equalizer under it. Each is a preset of the microphone app's equalizer
 //! on the chain the microphone in use plays.
 use super::{MicrophoneChain, Writer};
@@ -57,7 +57,7 @@ pub(super) struct VoiceSound {
     pub(super) root: gtk::Box,
     sound: adw::ToggleGroup,
     about: gtk::Label,
-    /// The equalizer's bands, shown in Personalizado.
+    /// The equalizer's bands, shown in Custom.
     bands_box: gtk::Box,
     bands: Vec<Rc<Slider>>,
 }
@@ -203,8 +203,8 @@ fn sound_sets(name: &str, gains: String) -> Vec<(&'static str, String)> {
 mod tests {
     use super::*;
 
-    /// Natural for an equalizer off or flat, Personalizado for any preset
-    /// Som da voz does not offer.
+    /// Natural for an equalizer off or flat, Custom for any preset
+    /// Voice sound does not offer.
     #[test]
     fn voice_sound_reads_the_equalizer() {
         let chain = |on: bool, preset: &str| ChainView {

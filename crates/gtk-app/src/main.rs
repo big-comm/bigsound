@@ -2,7 +2,7 @@
 //!
 //! A sidebar of pages, each with its state as the subtitle, beside the page
 //! chosen; a status page until BigSound's state is read. The window opens at
-//! once; `--input` opens it on Falar, or turns the window already open to
+//! once; `--input` opens it on Speak, or turns the window already open to
 //! it, for the Plasma microphone applet's "Open settings…".
 //!
 //! It reads and changes BigSound as the `bigsound` command does, through
@@ -12,11 +12,11 @@
 //! loop, writes in order and slider bursts coalesced. The mixer pages read
 //! and change PipeWire directly through `bigsound-audio`. A SOFA file
 //! loaded is built into a head model by the `bigsound` command beside this
-//! program, run as a confined child (see `bigsound_core::heads`). Voz
+//! program, run as a confined child (see `bigsound_core::heads`). Voice
 //! changes the same files and metadata, and starts the microphone app's
 //! command line for its filter's settings (see `voice`). On the session
 //! bus it asks only the user's systemd, to restart the sound service, and
-//! the media players of Programas (see `mpris`).
+//! the media players of Programs (see `mpris`).
 //!
 //! This file sets up the translations and the application, and holds what
 //! every page uses: the error dialogs, announcements, file dialogs and the
@@ -30,41 +30,41 @@
 //!   queued, and the status page;
 //! - `command_lines`: the lines a command of the microphone app prints
 //!   while it runs, read as they arrive;
-//! - `voice`: Voz's writes, run in order off the main loop, and the
+//! - `voice`: Voice's writes, run in order off the main loop, and the
 //!   choices per stream the window removes when it closes;
-//! - `home`: Início, the page the window opens on: how the sound is, with
+//! - `home`: Home, the page the window opens on: how the sound is, with
 //!   its fix, and the cards of the output and the microphone in use;
 //! - `meter`, `spectrum`, `analyzer`: the level meter every page draws a
-//!   sound's level with, and Ouvir's spectrum and the analyzer under
-//!   "Detalhes" on Ouvir and Falar;
-//! - `device_head`, `volume_line`: the device in use with Trocar, and its
-//!   volume, on the cards of Início, Ouvir and Falar;
-//! - `hero`: Ouvir's first card, where and how loud the sound plays;
-//! - `speak`: Falar, the microphone in use, the card that cleans the voice,
-//!   Som da voz and Mais opções;
+//!   sound's level with, and Listen's spectrum and the analyzer under
+//!   "Details" on Listen and Speak;
+//! - `device_head`, `volume_line`: the device in use with its device menu, and its
+//!   volume, on the cards of Home, Listen and Speak;
+//! - `hero`: Listen's first card, where and how loud the sound plays;
+//! - `speak`: Speak, the microphone in use, the card that cleans the voice,
+//!   Voice sound and More options;
 //! - `silence`, `hearing`: why there is no sound, read from the graph, and
-//!   its fix; "Testar o som" and "Você ouviu o som?";
+//!   its fix; "Test the sound" and "Did you hear the sound?";
 //! - `processing`, `running`, `advanced`, `controls`, `targets`,
-//!   `presets`: the rest of Ouvir and its subpages, what processing does now,
+//!   `presets`: the rest of Listen and its subpages, what processing does now,
 //!   its advanced settings and equalizer, the sliders and switches of the
 //!   chain, the optimizations offered, and saving, importing and exporting
 //!   presets;
 //! - `head_models`, `angle`: in the advanced settings' depth group, the
-//!   head model row with loading a SOFA file, and Abertura and Altura, the
+//!   head model row with loading a SOFA file, and Speaker angle and Speaker height, the
 //!   angle of the virtual speakers;
 //! - `audio`, `mixer`, `naming`, `choices`: the PipeWire graph on the main
 //!   loop, the mixer strip every volume is drawn with, how devices read,
 //!   and dropdowns whose choices can be unavailable;
 //! - `scale`: every slider, which leaves the mouse wheel to the page
 //!   unless it has the focus;
-//! - `programs`, `mpris`: Programas and what media players say they play;
-//! - `devices`, `cards`: Saídas de som and Microfones, and Dispositivos;
+//! - `programs`, `mpris`: Programs and what media players say they play;
+//! - `devices`, `cards`: Sound outputs and Microphones, and Devices;
 //! - `desktop_app`: a program installed on the system, found by its desktop
 //!   entry and started, as the desktop's Bluetooth settings are;
 //! - `report`: the diagnostic report of the main menu, `bigsound doctor`
 //!   said in plain words with its fixes, its text behind an expander to
 //!   copy;
-//! - `assistant`: "Copiar para um assistente de IA", the text about this
+//! - `assistant`: "Copy for an AI assistant", the text about this
 //!   computer's sound that a person pastes into an AI site.
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
 use gtk::prelude::*;
@@ -109,7 +109,7 @@ mod volume_line;
 mod window;
 
 const APP_ID: &str = "com.bigcommunity.BigSound";
-/// The command-line option that opens the window on Falar.
+/// The command-line option that opens the window on Speak.
 const INPUT_OPTION: &str = "input";
 const TEXT_DOMAIN: &str = "bigsound";
 

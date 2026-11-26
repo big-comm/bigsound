@@ -1,6 +1,6 @@
-//! The questions BigSound asks about the device in use, under Ouvir's
-//! first card: "Parece um fone?" of a Bluetooth speaker, and "Você usa
-//! este dispositivo para gravar ou transmitir?" of a USB device, each with
+//! The questions BigSound asks about the device in use, under Listen's
+//! first card: "Looks like headphones?" of a Bluetooth speaker, and "Do you
+//! record or stream with this device?" of a USB device, each with
 //! its answer and Dismiss.
 use crate::client::{Client, Command, HEADPHONE, RECORDING, send};
 use crate::{icon_tile, tr};
@@ -15,11 +15,11 @@ use std::rc::{Rc, Weak};
 /// What BigSound asks.
 #[derive(Clone, Copy)]
 enum Question {
-    /// A Bluetooth device that may be a headphone: Automático takes it for
+    /// A Bluetooth device that may be a headphone: Automatic takes it for
     /// one.
     Headphones,
     /// A USB device that declares nothing: the person records or streams
-    /// with it, and it plays Som original.
+    /// with it, and it plays Original sound.
     Recording,
 }
 

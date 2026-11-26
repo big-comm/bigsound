@@ -1,8 +1,8 @@
 //! What media players say they play, over MPRIS: the title, artist, album
 //! and cover, whether it is paused, what the player calls itself and its
-//! icon, and play/pause, previous and next, for the strips of Programas.
+//! icon, and play/pause, previous and next, for the strips of Programs.
 //!
-//! Followed only while Programas is in view: [`Players::follow`] subscribes
+//! Followed only while Programs is in view: [`Players::follow`] subscribes
 //! to players coming and going and to their changes, and drops the
 //! subscriptions and the bus connection when the page hides. Nothing is
 //! asked at intervals.

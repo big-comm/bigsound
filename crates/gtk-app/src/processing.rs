@@ -1,7 +1,7 @@
-//! What Ouvir changes of BigSound's processing: "Melhorar o som" and the
-//! type of sound it plays, Som envolvente, the questions about the device in
-//! use, the banner of what keeps processing from running, and "Ajustar ao
-//! meu gosto" with the quick adjustments, the settings changed and the way
+//! What Listen changes of BigSound's processing: "Improve the sound" and the
+//! type of sound it plays, Enveloping sound, the questions about the device in
+//! use, the banner of what keeps processing from running, and "Adjust to
+//! my taste" with the quick adjustments, the settings changed and the way
 //! to the advanced settings, the equalizer and each output.
 mod card;
 mod kind_prompt;
@@ -46,7 +46,7 @@ fn depths() -> [(String, String); 4] {
     ]
 }
 
-/// The icon of the device in use: the kind Automático takes it for. Som
+/// The icon of the device in use: the kind Automatic takes it for. Sound
 /// original says nothing of the kind.
 fn device_icon(state: &State) -> gio::ThemedIcon {
     match targets::of_profile(&state.auto_profile)
@@ -60,7 +60,7 @@ fn device_icon(state: &State) -> gio::ThemedIcon {
     }
 }
 
-/// What "Melhorar o som" says under its title while processing is
+/// What "Improve the sound" says under its title while processing is
 /// `running`.
 fn enhance_note(running: Running) -> String {
     match running {
@@ -74,7 +74,7 @@ fn enhance_note(running: Running) -> String {
     }
 }
 
-/// What "Tipo de som" plays: the type chosen, or what Automático picks.
+/// What "Type of sound" plays: the type chosen, or what Automatic picks.
 pub(crate) fn kind_note(state: &State) -> String {
     if state.chosen {
         return targets::title(&state.profile);
@@ -89,25 +89,25 @@ pub struct Processing {
     pub banner: adw::Banner,
     /// What the banner's button does, for the problem it shows.
     banner_fix: Cell<Option<Fix>>,
-    /// Melhorar o som and Som envolvente, side by side.
+    /// Improve the sound and Enveloping sound, side by side.
     pub cards: gtk::Box,
     enhance: EnhanceCard,
-    /// Som envolvente's card.
+    /// Enveloping sound's card.
     surround: gtk::Box,
     depth: adw::ToggleGroup,
     depth_hint: gtk::Label,
-    /// "Parece um fone?" and "Você usa este dispositivo para gravar ou
-    /// transmitir?", which Ouvir shows under its first card.
+    /// "Looks like headphones?" and "Do you record or stream with this
+    /// device?", which Listen shows under its first card.
     pub prompts: gtk::Box,
     questions: [KindPrompt; 2],
-    /// Tipo de som: the targets and the saved presets.
+    /// Type of sound: the targets and the saved presets.
     pub kind_page: adw::PreferencesPage,
-    /// Ajustar ao meu gosto.
+    /// Adjust to my taste.
     pub taste_page: adw::PreferencesPage,
-    /// The row of Ouvir that opens Ajustar ao meu gosto.
+    /// The row of Listen that opens Adjust to my taste.
     pub taste_row: gtk::ListBox,
     /// The notes that the settings wait for processing to be on, and that
-    /// the device in use plays Som original, on each subpage.
+    /// the device in use plays Original sound, on each subpage.
     off_notes: [adw::PreferencesGroup; 2],
     original_notes: [gtk::Box; 2],
     /// "You changed these settings.", with Back to default and Save as preset.
@@ -120,13 +120,13 @@ pub struct Processing {
     /// The sliders of the page: "You changed these settings." waits for their handle
     /// to be let go.
     scales: Vec<gtk::Scale>,
-    /// The rows into Configurações avançadas and the equalizer, unavailable while
-    /// Som original plays.
+    /// The rows into Advanced settings and the equalizer, unavailable while
+    /// Original sound plays.
     advanced: [adw::ActionRow; 2],
     /// Whether the settings differ from the optimization's.
     modified: Cell<bool>,
-    /// The person picked Escolher and has not chosen a tile yet: the
-    /// device still plays Automático's pick.
+    /// The person picked Choose and has not chosen a tile yet: the
+    /// device still plays Automatic's pick.
     choosing: Cell<bool>,
     /// A preset just imported, whose tile takes the focus once it shows.
     revealing: RefCell<Option<String>>,
@@ -173,7 +173,7 @@ fn off_note() -> adw::PreferencesGroup {
     group
 }
 
-/// Why the settings of a device playing Som original are unavailable: the
+/// Why the settings of a device playing Original sound are unavailable: the
 /// state refuses to change them.
 pub fn original_note() -> gtk::Box {
     let note = info_note(&tr("This device plays the original sound."));
@@ -181,8 +181,8 @@ pub fn original_note() -> gtk::Box {
     note
 }
 
-/// Som envolvente: its card, the four values and the line that describes
-/// the one chosen. Quantidade is in Configurações avançadas, with the angles.
+/// Enveloping sound: its card, the four values and the line that describes
+/// the one chosen. Amount is in Advanced settings, with the angles.
 fn surround_card() -> (gtk::Box, adw::ToggleGroup, gtk::Label) {
     let title = tr("Enveloping sound");
     let depth = adw::ToggleGroup::new();
@@ -226,7 +226,7 @@ fn surround_card() -> (gtk::Box, adw::ToggleGroup, gtk::Label) {
     (card, depth, hint)
 }
 
-/// Configurações rápidas: Bass, Clarity and Even volume, and their sliders.
+/// Quick adjustments: Bass, Clarity and Even volume, and their sliders.
 fn quick_group(controls: &Controls) -> (adw::PreferencesGroup, Vec<gtk::Scale>) {
     let quick = adw::PreferencesGroup::builder()
         .title(tr("Quick adjustments"))
@@ -307,7 +307,7 @@ pub(crate) fn way_list(rows: &[&adw::ActionRow]) -> gtk::ListBox {
     list
 }
 
-/// The row of Ouvir into Ajustar ao meu gosto.
+/// The row of Listen into Adjust to my taste.
 fn taste_row() -> gtk::ListBox {
     way_list(&[&way_row(
         "taste",
@@ -350,7 +350,7 @@ fn adjusted_group() -> (adw::PreferencesGroup, gtk::Button, gtk::Button) {
     (group, restore, save)
 }
 
-/// The rows of Ajustar ao meu gosto into the equalizer, Configurações avançadas
+/// The rows of Adjust to my taste into the equalizer, Advanced settings
 /// and each output.
 fn more_group() -> (adw::PreferencesGroup, [adw::ActionRow; 2]) {
     let equalizer = way_row(
@@ -529,7 +529,7 @@ impl Processing {
         });
     }
 
-    /// Automático or Escolher, the depth, and the tiles.
+    /// Automatic or Choose, the depth, and the tiles.
     fn connect_choices(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.targets.mode.connect_active_name_notify(move |mode| {
@@ -583,7 +583,7 @@ impl Processing {
     }
 
     /// Apply the profile of tile `child`. An activation also applies the
-    /// profile in use, which Automático was playing, as the person's choice.
+    /// profile in use, which Automatic was playing, as the person's choice.
     fn choose(&self, child: &gtk::FlowBoxChild, activated: bool) {
         let tiles = self.presets.borrow();
         let Some(tile) = self
@@ -661,7 +661,7 @@ impl Processing {
         }
     }
 
-    /// Name the device in use as the graph does: "Alto-falantes do notebook ·
+    /// Name the device in use as the graph does: "Laptop speakers ·
     /// Realtek ALC257".
     pub fn set_device_line(&self, line: Option<String>) {
         self.device_line.replace(line);
@@ -697,7 +697,7 @@ impl Processing {
         self.targets.group.set_sensitive(settings);
         self.quick.set_visible(state.enabled);
         // BigSound refuses every write but the choice of optimization
-        // while the device plays Som original.
+        // while the device plays Original sound.
         let original = state.profile == targets::ORIGINAL;
         for note in &self.original_notes {
             note.set_visible(original && settings);
@@ -735,8 +735,8 @@ impl Processing {
         }
     }
 
-    /// Melhorar o som: the switch, what processing does now, the command
-    /// that brings it back, what Tipo de som plays, and whether the
+    /// Improve the sound: the switch, what processing does now, the command
+    /// that brings it back, what Type of sound plays, and whether the
     /// settings are the optimization's.
     fn show_enhance(&self, state: &State) {
         let running = Running::of(state);
@@ -765,7 +765,7 @@ impl Processing {
             )]);
     }
 
-    /// Automático or a chosen optimization, and what Automático picks.
+    /// Automatic or a chosen optimization, and what Automatic picks.
     fn show_targets(&self, state: &State) {
         if self.state.borrow().device != state.device {
             self.choosing.set(false);
@@ -838,7 +838,7 @@ impl Processing {
         self.focus_revealed();
     }
 
-    /// Show Escolher with the tile of preset `name`, just imported, focused
+    /// Show Choose with the tile of preset `name`, just imported, focused
     /// once the state lists it.
     pub fn reveal_preset(&self, name: &str) {
         self.choosing.set(true);

@@ -1,6 +1,6 @@
-//! Falar's first card: the microphone in use with Trocar, its level with
-//! the word at the right, "Detalhes" with the analyzer, its volume with
-//! mute, "Ajustar volume para minha voz" and "Ouvir minha voz".
+//! Speak's first card: the microphone in use with its device menu, its level with
+//! the word at the right, "Details" with the analyzer, its volume with
+//! mute, "Adjust volume for my voice" and "Hear my voice".
 use crate::analyzer::Details;
 use crate::audio::Audio;
 use crate::client::Client;
@@ -33,7 +33,7 @@ pub(super) struct MicrophoneCard {
     stopped: Cell<bool>,
 }
 
-/// "Ajustar volume para minha voz".
+/// "Adjust volume for my voice".
 fn adjust_button() -> gtk::Button {
     gtk::Button::builder()
         .child(
@@ -96,8 +96,8 @@ impl MicrophoneCard {
         card
     }
 
-    /// The outputs BigSound's `state` plays on together, which Trocar
-    /// keeps for Início's and Ouvir's heads.
+    /// The outputs BigSound's `state` plays on together, which the device menu
+    /// keeps for Home's and Listen's heads.
     pub(super) fn sync(&self, state: &State) {
         self.head.sync(state);
     }

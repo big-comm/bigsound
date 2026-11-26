@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 /// What a profile is tuned for. `Neutro` is Studio Reference, every module
-/// neutral inside the graph; `Original` is Som original, no graph at all
+/// neutral inside the graph; `Original` is Original sound, no graph at all
 /// (see [`ORIGINAL`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,7 +32,7 @@ pub enum Target {
     Caixas,
     /// Studio Reference.
     Neutro,
-    /// Som original.
+    /// Original sound.
     Original,
 }
 
@@ -51,7 +51,7 @@ impl Target {
     }
 }
 
-/// Som original: the profile of a device whose converter carries no
+/// Original sound: the profile of a device whose converter carries no
 /// BigSound graph, so it plays the sound as it comes, bit for bit. A
 /// Bluetooth output keeps a graph of the limiter alone (see
 /// `bigsound.device-caps` in the WirePlumber configuration). Built in
@@ -60,10 +60,10 @@ impl Target {
 pub const ORIGINAL: &str = "original";
 
 /// Studio Reference as the package installs it: its controls, every module
-/// neutral and the limiter off, are the ones Som original reports.
+/// neutral and the limiter off, are the ones Original sound reports.
 const STUDIO_REFERENCE: &str = include_str!("../data/profiles/50-studio-reference.json");
 
-/// The Som original profile (see [`ORIGINAL`]).
+/// The Original sound profile (see [`ORIGINAL`]).
 pub(crate) fn original_profile() -> Profile {
     let neutral: Profile =
         serde_json::from_str(STUDIO_REFERENCE).expect("the bundled Studio Reference parses");
@@ -81,7 +81,7 @@ pub(crate) fn original_profile() -> Profile {
     }
 }
 
-/// Profile = a named bundle of parameter values. Which one Automático plays
+/// Profile = a named bundle of parameter values. Which one Automatic plays
 /// on a device is the WirePlumber configuration's `bigsound.rules`; the
 /// `match_patterns` and `priority` of older files are not read.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -122,7 +122,7 @@ pub struct Profile {
 pub const PROFILE_VERSION: u32 = 8;
 
 /// The azimuth HRTF `mode` played at before the angle was a control:
-/// Natural's 30° or Intensa's 47°; `None` while the stage is off.
+/// Natural's 30° or Intense's 47°; `None` while the stage is off.
 pub(crate) fn legacy_azimuth(mode: f64) -> Option<f64> {
     if mode == 1.0 {
         Some(hrtf::NATURAL_AZIMUTH)
@@ -339,7 +339,7 @@ pub(crate) fn corrected_base(base: &Profile, corrections: &Corrections) -> Profi
 /// it: the profile chosen with the controls they changed, or `automatic`
 /// with the controls changed on it, each as its corrections have it (see
 /// `corrected_base`). A chosen profile that is gone, or changes made on
-/// an automatic choice other than Automático's current one, leave
+/// an automatic choice other than Automatic's current one, leave
 /// `automatic` as it is.
 pub fn restore(
     profiles: &HashMap<String, Profile>,
@@ -371,9 +371,9 @@ pub fn restore(
 }
 
 /// What the device remembered as `entry` plays, and whether the person
-/// chose it (see [`restore`]), with `automatic` the profile Automático
+/// chose it (see [`restore`]), with `automatic` the profile Automatic
 /// picks for it as `processing.lua` tells it. Until the script names one,
-/// the pick is taken to be the profile Automático played there last, else
+/// the pick is taken to be the profile Automatic played there last, else
 /// BigSound. `None` when not even BigSound is there.
 pub fn playing(
     profiles: &HashMap<String, Profile>,
@@ -410,7 +410,7 @@ pub fn adjustment(
     }
 }
 
-/// The profiles in `data/profiles`, as the package installs them, and Som
+/// The profiles in `data/profiles`, as the package installs them, and Original
 /// original.
 #[cfg(test)]
 #[expect(
@@ -507,9 +507,9 @@ mod tests {
         }
     }
 
-    /// Choices saved before Som original keep meaning what they meant: a
+    /// Choices saved before Original sound keep meaning what they meant: a
     /// device the person set to Studio Reference plays Studio Reference, in
-    /// the graph; Som original is a choice of its own.
+    /// the graph; Original sound is a choice of its own.
     #[test]
     fn saved_neutral_choice_stays_studio_reference() {
         let profiles = bundled_profiles();
@@ -638,12 +638,12 @@ mod tests {
         let plain = automatic.params["bigbass:mix"];
         let cases = [
             (None, ("Bluetooth", plain, false)),
-            // Automático with the person's changes.
+            // Automatic with the person's changes.
             (
                 Some(entry("Bluetooth", Some(false))),
                 ("Bluetooth", 0.05, false),
             ),
-            // Changes made on what Automático picked before: not carried over.
+            // Changes made on what Automatic picked before: not carried over.
             (
                 Some(entry("Headphones", Some(false))),
                 ("Bluetooth", plain, false),
@@ -731,7 +731,7 @@ mod tests {
     }
 
     /// A version 7 preset, from before the amount and the angle, plays as
-    /// it did: Natural at 30°, Intensa at 47°, on the horizon, the whole
+    /// it did: Natural at 30°, Intense at 47°, on the horizon, the whole
     /// HRTF path. A version 8 one keeps what it states.
     #[test]
     fn version_seven_profile_keeps_its_sound() {

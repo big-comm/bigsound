@@ -31,7 +31,7 @@
 //! - [`sound`]: the one module that talks to PipeWire, through
 //!   bigsound-audio: the runtime metadata, the node of the device in use,
 //!   and the `bigsound-devices` mirror a change publishes under the lock.
-//! - [`voice`]: Voz, which playing streams play through the noise filter
+//! - [`voice`]: Voice, which playing streams play through the noise filter
 //!   sink, the metadata entries that say so, and what WirePlumber tells of
 //!   the filter;
 //! - [`tool`]: every program started and read, bounded in time and output;
@@ -48,7 +48,7 @@
 //! D-Bus or GTK. Programs start only through [`tool`] (`pw-dump` and
 //! `pw-top` for the doctor, `systemctl` and `journalctl` for the assistant's
 //! text, the microphone app's command line for the
-//! Voz filter's settings and the microphones' chains) and as the confined child that builds a head model
+//! Voice filter's settings and the microphones' chains) and as the confined child that builds a head model
 //! (see [`heads`]). bigsound-audio, the graph crate other programs link,
 //! never depends on this one.
 #![warn(missing_docs)]
