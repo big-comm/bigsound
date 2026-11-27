@@ -778,10 +778,16 @@ fn paths_read_source_to_device() {
             input_port: id * 10 + 1,
         });
     }
-    assert_eq!(graph.paths_through(3, false), vec![vec![1, 2, 3], vec![4, 3]]);
+    assert_eq!(
+        graph.paths_through(3, false),
+        vec![vec![1, 2, 3], vec![4, 3]]
+    );
     assert_eq!(graph.paths_through(5, true), vec![vec![5, 6]]);
     assert!(graph.paths_through(7, false).is_empty());
-    assert_eq!(graph.path_in_words(&[1, 2, 3]), "firefox → equalizer → speakers");
+    assert_eq!(
+        graph.path_in_words(&[1, 2, 3]),
+        "firefox → equalizer → speakers"
+    );
     assert_eq!(graph.endpoints(false), vec![7, 3], "sinks by label");
     assert_eq!(graph.endpoints(true), vec![5]);
 }
@@ -810,4 +816,39 @@ fn paths_end_at_devices_and_loops() {
     }
     assert_eq!(graph.paths_through(1, false), vec![vec![3, 2, 1]]);
     assert_eq!(graph.paths_through(4, false), vec![vec![6, 5, 4]]);
+}
+
+/// A video card's audio offers HDMI or DisplayPort profiles and nothing
+/// analog; a motherboard card with HDMI beside its analog jacks is no screen.
+#[test]
+fn screen_audio_by_profiles() {
+    let mut graph = Graph::default();
+    for (card, names) in [
+        (
+            1,
+            &["off", "output:hdmi-stereo", "output:hdmi-stereo-extra1"][..],
+        ),
+        (
+            2,
+            &["off", "output:analog-stereo", "output:hdmi-stereo"][..],
+        ),
+        (3, &["off", "pro-audio"][..]),
+        (4, &["off", "output:displayport-stereo"][..]),
+    ] {
+        for (index, name) in (0..).zip(names) {
+            graph.upsert_profile(
+                card,
+                Profile {
+                    index,
+                    name: (*name).to_owned(),
+                    ..Profile::default()
+                },
+            );
+        }
+    }
+    assert!(graph.over_a_screen(1));
+    assert!(!graph.over_a_screen(2));
+    assert!(!graph.over_a_screen(3));
+    assert!(graph.over_a_screen(4));
+    assert!(!graph.over_a_screen(9), "a card the graph does not hold");
 }

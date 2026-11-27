@@ -8,8 +8,8 @@ use crate::choices::{Choice, dropdown, name_dropdown, replace_strings};
 use crate::devices::silent::best_profile;
 use crate::home::{advice, card_head, feature_line, text};
 use crate::naming::{
-    Naming, card_naming, codec_hidden, codec_use, over_a_screen, phantom_profile,
-    plays_and_records, profile_naming, profile_rank, show_icon,
+    Naming, card_naming, codec_hidden, codec_use, phantom_profile, plays_and_records,
+    profile_naming, profile_rank, show_icon,
 };
 use crate::tr;
 use bigsound_audio::{AudioCommand, Device, GlobalId, Graph, NodeKind, Profile};
@@ -128,7 +128,7 @@ fn codec_line(codec: &gtk::DropDown) -> gtk::Box {
 
 /// What to check when the mode in use of `card` cannot be used now.
 fn unavailable_advice(graph: &Graph, card: &Device) -> String {
-    if over_a_screen(graph, card.id) {
+    if graph.over_a_screen(card.id) {
         tr(
             "This mode is not available now. Turn on the TV or the receiver and check the HDMI cable.",
         )
@@ -301,7 +301,7 @@ impl Card {
         self.show_no_microphone(graph, card);
         // The way to a screen's formats and speaker test, while it has an output.
         self.link.set_visible(
-            over_a_screen(graph, card.id)
+            graph.over_a_screen(card.id)
                 && graph
                     .nodes()
                     .any(|node| node.device_id == Some(card.id) && node.kind == NodeKind::Sink),

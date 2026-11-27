@@ -542,6 +542,20 @@ impl Graph {
         Some((off, selected))
     }
 
+    /// Whether a card's profiles say it is a display adapter's audio: HDMI or
+    /// DisplayPort and no analog one. Profile names, which are not translated.
+    #[must_use]
+    pub fn over_a_screen(&self, card: GlobalId) -> bool {
+        let mut screen = false;
+        for profile in self.profiles_of(card) {
+            if profile.name.contains("analog") {
+                return false;
+            }
+            screen |= profile.name.contains("hdmi") || profile.name.contains("displayport");
+        }
+        screen
+    }
+
     /// Every job a card can be doing, in no particular order.
     pub fn profiles_of(&self, card: GlobalId) -> impl Iterator<Item = &Profile> {
         self.profiles

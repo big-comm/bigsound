@@ -63,19 +63,6 @@ pub fn on_bluetooth(graph: &Graph, node: &Node) -> bool {
         .is_some_and(|card| card.bus.as_deref() == Some("bluetooth"))
 }
 
-/// Whether a card's profiles say it is a display adapter's audio: HDMI or
-/// DisplayPort and no analogue. Profile names, which are not translated.
-pub fn over_a_screen(graph: &Graph, card: GlobalId) -> bool {
-    let mut screen = false;
-    for profile in graph.profiles_of(card) {
-        if profile.name.contains("analog") {
-            return false;
-        }
-        screen |= profile.name.contains("hdmi") || profile.name.contains("displayport");
-    }
-    screen
-}
-
 /// The monitor's own name, which the HDA driver writes into an HDMI node's
 /// nick from the screen's EDID; `None` for the driver's placeholder
 /// ("HDMI 1"), which no person can match to a cable.
@@ -124,7 +111,7 @@ pub fn naming(graph: &Graph, node: &Node) -> Naming {
         Some("usb") => return usb_naming(card, output),
         _ => {}
     }
-    if output && (socket.contains("hdmi") || over_a_screen(graph, card.id)) {
+    if output && (socket.contains("hdmi") || graph.over_a_screen(card.id)) {
         let profile = graph
             .active_profile(card.id)
             .and_then(|active| graph.profiles_of(card.id).find(|p| p.index == active))
@@ -490,7 +477,7 @@ pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
         Some("usb") if form == "headset" => (tr("USB headset"), HEADSET_ICONS),
         Some("usb") if form == "webcam" => (tr("Webcam"), WEBCAM_ICONS),
         Some("usb") if form == "microphone" => (tr("USB microphone"), MICROPHONE_ICONS),
-        _ if over_a_screen(graph, card.id) => (tr("TV or monitor"), SCREEN_ICONS),
+        _ if graph.over_a_screen(card.id) => (tr("TV or monitor"), SCREEN_ICONS),
         _ => (card.description.clone(), CARD_ICONS),
     };
     let detail = if name == card.description {
@@ -513,7 +500,7 @@ pub fn card_naming(graph: &Graph, card: &bigsound_audio::Device) -> Naming {
 /// socket: "AVR-X1700H · HDMI / DisplayPort". `None` for another card, and
 /// while it has no output.
 fn screen_played_on(graph: &Graph, card: GlobalId) -> Option<String> {
-    if !over_a_screen(graph, card) {
+    if !graph.over_a_screen(card) {
         return None;
     }
     let output = graph
