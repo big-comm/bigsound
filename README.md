@@ -2,6 +2,8 @@
 
 Fuller, clearer sound on any BigLinux speaker or headphones, and a noise-free microphone, without switching outputs.
 
+[Português brasileiro](README.pt-BR.md)
+
 ![BigSound window on Home: All good with the sound, the Listen card with the speakers, the meter and Improve the sound, the Speak card with the internal microphone and Remove background noise, and Something wrong with the sound?](assets/screenshots/home-light.png)
 
 - Bass that small speakers can play and crisper treble, tuned to the kind of
