@@ -517,7 +517,7 @@ impl Graph {
     /// with no format and no ports, and stays that way after the device is free;
     /// WirePlumber will not make it the default. A configured node has ports.
     #[must_use]
-    pub(crate) fn card_to_reopen(
+    pub fn card_to_reopen(
         &self,
         card: GlobalId,
         device: i32,
